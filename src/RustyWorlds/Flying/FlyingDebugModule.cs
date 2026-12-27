@@ -52,5 +52,6 @@ public sealed class FlyingDebugModule(FlyingView view) : IDebugCommandModule
         ["above"] = view.Above,
         ["speed"] = view.Speed,
         ["level"] = view.Level,
+        ["stays"] = view.Stays,
     };
 }

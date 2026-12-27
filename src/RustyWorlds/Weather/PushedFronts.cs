@@ -59,6 +59,7 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
 
     public int Revision { get; private set; }
     public IReadOnlyList<double> Sudden { get; private set; } = [];
+    public int Outright { get; private set; }
     public double KnownSince { get; private set; } = double.NegativeInfinity;
     public IReadOnlyList<Push> Pushes => pushes;
     public IReadOnlyList<CalledFront> Called => called;
@@ -140,6 +141,7 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
             Work(front.Id);
         }
         if (kind is not null) Calls(kind, new("", kind.Name, x, z, default, from, lasts, radius, by) { AtOnce = true });
+        Outright++;
     }
 
     private void Known(WeatherKind kind)
@@ -188,6 +190,7 @@ public sealed class PushedFronts(IFronts fronts, params IReadOnlyList<WeatherKin
         (count, KnownSince) = (state.Count, state.KnownSince ?? double.NegativeInfinity);
         foreach (string id in called.Select(one => one.Id).Concat(pushes.Select(push => push.Front)).Distinct()) Work(id);
         Look();
+        Outright++;
     }
 
     private void Work(string id)

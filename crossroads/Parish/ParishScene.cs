@@ -52,8 +52,6 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private const float OriginWithin = 12;
     private static readonly BodySize Person = new(.3f, 1.8f), Crouched = new(.3f, new PlayerTuning().CrouchedHeight);
     private static readonly Color Brown = new(.45f, .31f, .18f, 1), Grey = new(.40f, .41f, .44f, 1), Blue = new(.24f, .30f, .48f, 1), Skin = new(.80f, .62f, .48f, 1), Oak = new(.36f, .24f, .14f, 1), Iron = new(.22f, .23f, .26f, 1), Shaft = new(.74f, .64f, .42f, 1);
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-
     private readonly BoxWorld world;
     private readonly EntityStore store = new();
     private readonly Ledger<object, object> ledger;
@@ -353,14 +351,14 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return making => new ParishScene(making, JsonSerializer.Deserialize<ParishSave>(text, Plain));
+        return making => new ParishScene(making, JsonSerializer.Deserialize<ParishSave>(text, AsJson.Whole));
     }
 
-    public string Written() => JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands, Maps = Maps.Save(), Journal = Journal.Save() }, Plain);
+    public string Written() => JsonSerializer.Serialize(new ParishSave(ledger.Read(), now, PlayerCrouches, Trips.Anchor, Trips.Charges, Trips.Owed, doors.Things.Read(), doors.Hammers, doors.Memory.Read(), happenings.Count, [.. happenings.Last]) { Hotbar = Hotbar, OwnCommands = OwnCommands, Maps = Maps.Save(), Journal = Journal.Save() }, AsJson.Whole);
 
     internal static Func<Making, IScene> From(string text)
     {
-        ParishSave saved = JsonSerializer.Deserialize<ParishSave>(text, Plain)!;
+        ParishSave saved = JsonSerializer.Deserialize<ParishSave>(text, AsJson.Whole)!;
         return making => new ParishScene(making, saved);
     }
 
@@ -412,9 +410,9 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         seen["anchor"] = $"{Trips.Anchor}";
         foreach (ActorId who in new[] { Wolf, Guard }) seen[ledger.OriginOf(who).Name] = $"{Roster.PresenceOf(who)} {Roster.Where(who)}{(IsAfterYou(who) ? " after you" : "")}";
         seen["arrows"] = new JsonArray([.. bow.Strikes.Shots.ToArray().Select(shot => JsonValue.Create(shot.ToString()))]);
-        seen["things"] = JsonSerializer.SerializeToNode(doors.Things.Read());
+        seen["things"] = AsJson.Seen(doors.Things.Read());
         seen["hammers"] = doors.Hammers;
-        seen["left"] = JsonSerializer.SerializeToNode(doors.Memory.Read());
+        seen["left"] = AsJson.Seen(doors.Memory.Read());
         seen["now"] = now;
         seen["trips"] = $"{Trips.Ended} {Trips.Crossings.UnderWay?.Why} {Trips.Owed}";
         return seen;

@@ -1,7 +1,9 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Cubes;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -22,11 +24,11 @@ namespace Crossroads.Street;
 /// <summary>The street to walk about in. E does everything that can be done here.</summary>
 internal sealed class StreetScene : IScene
 {
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
     private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1), Traveller = new(.30f, .34f, .46f, 1), Hound = new(.24f, .19f, .15f, 1), Coat = new(.20f, .26f, .42f, 1), Flame = new(1, .86f, .55f, 1);
 
     private readonly BoxWorld world;
     private readonly RosterThings everyone;
+    private readonly Swing legs = new();
     private CharacterObstacle[] shut = [];
     private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
@@ -40,7 +42,9 @@ internal sealed class StreetScene : IScene
 
     internal StreetScene(Making making, StreetSave? saved = null, bool night = false)
     {
-        world = making.World(night ? StreetMap.AtNight : StreetMap.Boxes, dark: night);
+        // The night has things of its own, and no models for them yet.
+        CubeScene? cubes = night ? null : new(making.Engine, making.Drawn, StreetMap.InCubes, StreetMap.AlsoInCubes);
+        world = making.World(night ? StreetMap.AtNight : StreetMap.Boxes, dark: night, cubes: cubes);
         if (night) lights = making.Own(new NightLights(making.Engine));
         Street = new Street(making.Engine, Session, making.Play, saved, night);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
@@ -50,7 +54,7 @@ internal sealed class StreetScene : IScene
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
         feet = PlayerFeet;
         Keys = [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
-        Pages = Night is Night tonight ? [NightPage(tonight)] : [];
+        Pages = Night is Night tonight ? [NightPage(tonight)] : [cubes!.Page];
     }
 
     internal Street Street { get; }
@@ -194,6 +198,7 @@ internal sealed class StreetScene : IScene
             while (Night.Sleeps) Street.Step(.1f, playerFeet, Facing.Yaw(looking));
             slept = (from, Street.Happened);
         }
+        foreach (ActorId who in Street.Roster.Here) legs.Step(who, Street.Roster.StandingOf(who).Feet, seconds);
         (Action? to, home) = (home, null);
         to?.Invoke();
     }
@@ -241,68 +246,84 @@ internal sealed class StreetScene : IScene
     public void Publish()
     {
         ulong id = 1;
-        Draw(StreetMap.Gate, StreetMap.Raised * Street.Gate.Far);
-        Door("postern", StreetMap.Postern);
-        Door("inn-door", StreetMap.InnDoor);
-        Door("shop-door", StreetMap.ShopDoor);
-        Door("house-door", StreetMap.HouseDoor);
-        if (Street.Things.TryGet("house-door", out Actor? barred) && barred.Get<Bar>().Up) Draw(new Box(StreetMap.HouseDoor.Box.Centre + new Vector3(.12f, 0, 0), new(.1f, .14f, 1.5f), StreetMap.Iron));
+        Draw("gate", StreetMap.Gate, StreetMap.Raised * Street.Gate.Far);
+        Door("postern", "postern", StreetMap.Postern);
+        Door("inn-door", "door", StreetMap.InnDoor);
+        Door("shop-door", "shop_door", StreetMap.ShopDoor);
+        Door("house-door", "door", StreetMap.HouseDoor);
+        if (Street.Things.TryGet("house-door", out Actor? barred) && barred.Get<Bar>().Up) Draw("bar", new Box(StreetMap.HouseDoor.Box.Centre + new Vector3(.12f, 0, 0), new(.1f, .14f, 1.5f), StreetMap.Iron));
         // The shutter rolls up to its top.
         float down = MathF.Max(.15f, 1 - Street.Opening("shutter").Far);
-        Draw(new Box(StreetMap.Shutter.Centre + Vector3.UnitY * (StreetMap.Shutter.Size.Y * (1 - down) / 2), StreetMap.Shutter.Size with { Y = StreetMap.Shutter.Size.Y * down }, StreetMap.Timber));
+        if (!Slats(1 - Street.Opening("shutter").Far)) Draw(null, new Box(StreetMap.Shutter.Centre + Vector3.UnitY * (StreetMap.Shutter.Size.Y * (1 - down) / 2), StreetMap.Shutter.Size with { Y = StreetMap.Shutter.Size.Y * down }, StreetMap.Timber));
         if (Night is Night night)
         {
             lights!.Show(night);
-            Draw(new Box(night.Lantern, new(.16f, .22f, .16f), Flame) { Shines = true });
-            Draw(new Box(StreetMap.InnLamp, new(.2f, .26f, .2f), Flame) { Shines = true });
-            if (night.Candle) Draw(new Box(StreetMap.Window - new Vector3(.45f, .35f, .3f), new(.06f, .2f, .06f), Flame) { Shines = true });
-            if (night.Traces.Read().Each.Count > 0) Draw(StreetMap.Gap);
+            Draw(null, new Box(night.Lantern, new(.16f, .22f, .16f), Flame) { Shines = true });
+            Draw(null, new Box(StreetMap.InnLamp, new(.2f, .26f, .2f), Flame) { Shines = true });
+            if (night.Candle) Draw(null, new Box(StreetMap.Window - new Vector3(.45f, .35f, .3f), new(.06f, .2f, .06f), Flame) { Shines = true });
+            if (night.Traces.Read().Each.Count > 0) Draw(null, StreetMap.Gap);
         }
-        Draw(StreetMap.Board);
-        Draw(StreetMap.Book);
-        Draw(StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
-        if (Street.Things.TryGet("key", out Usable _)) Draw(StreetMap.Key);
-        if (Street.Things.TryGet("ring", out Usable _)) Draw(StreetMap.Ring);
-        if (Street.Things.TryGet("bag", out Usable bag)) Draw(StreetMap.Bag with { Centre = bag.Placed.At });
-        foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw(StreetMap.Bag with { Centre = one.Placed.At });
-        if (Street.Things.TryGet("coins", out Usable coins)) Draw(StreetMap.Coins with { Centre = coins.Placed.At });
+        Draw("board", StreetMap.Board);
+        Draw("book", StreetMap.Book);
+        Draw("lever", StreetMap.Lever, Street.Things.TryGet("lever", out Actor? lever) && lever.Get<Switch>().On ? new(0, -.35f, 0) : default);
+        if (Street.Things.TryGet("key", out Usable _)) Draw("key", StreetMap.Key);
+        if (Street.Things.TryGet("ring", out Usable _)) Draw("ring", StreetMap.Ring);
+        if (Street.Things.TryGet("bag", out Usable bag)) Draw("bag", StreetMap.Bag with { Centre = bag.Placed.At });
+        foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw("bag", StreetMap.Bag with { Centre = one.Placed.At });
+        if (Street.Things.TryGet("coins", out Usable coins)) Draw("coins", StreetMap.Coins with { Centre = coins.Placed.At });
         // To draw it decides nothing: as long as nobody has looked closer, there is something on it.
-        if (Street.Shelf.IsEmpty != true) Draw(StreetMap.Shelf);
+        if (Street.Shelf.IsEmpty != true) Draw("goods", StreetMap.Shelf);
         Lid("chest", StreetMap.Chest);
         Lid("barrel", StreetMap.Barrel);
-        if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(StreetMap.Hatch with { Color = !hatch.Actor.Get<Openable>().Shut ? StreetMap.Dark : StreetMap.Timber });
+        if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(hatch.Actor.Get<Openable>().Shut ? "hatch" : "hatch_open", StreetMap.Hatch with { Color = !hatch.Actor.Get<Openable>().Shut ? StreetMap.Dark : StreetMap.Timber });
         foreach (ActorId who in Street.Roster.Here)
         {
             if (who == Street.Player) continue;
             Standing one = Street.Roster.StandingOf(who);
             if (one.Fate != Fate.Alive)
             {
-                world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(Street.Lying.Radius * 2, .3f, 1.6f), Traveller), one.Yaw);
+                if (!world.Show("traveller", one.Feet, one.Yaw)) world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(Street.Lying.Radius * 2, .3f, 1.6f), Traveller), one.Yaw);
                 continue;
             }
+            // Which way they look, with a face, so that it can be seen.
+            float looks = Night?.HeadOf(Street.NameOf(who), one) ?? one.Yaw, swing = legs.Of(who);
+            if (world.Show(Street.NameOf(who), one.Feet, one.Yaw, new("head", one.Yaw - looks), new("left_leg", swing), new("right_leg", -swing), new("left_arm", -swing), new("right_arm", swing))) continue;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
             world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), Street.NameOf(who) switch { "fox" => Fur, Night.Dog => Hound, "keeper" => Keeper, Night.Guard => Coat, _ => Neighbour }), one.Yaw);
-            // A face, so that it can be seen which way they look.
-            float looks = Night?.HeadOf(Street.NameOf(who), one) ?? one.Yaw;
             world.Draw(id++, new Box(one.Feet + Facing.Forward(looks) * wide * .5f + Vector3.UnitY * (tall - .15f), new(wide * .6f, .18f, .12f), Skin), looks);
         }
         world.Publish();
 
-        void Draw(Box box, Vector3 off = default) => world.Draw(id++, box with { Centre = box.Centre + off });
+        void Draw(string? model, Box box, Vector3 off = default)
+        {
+            box = box with { Centre = box.Centre + off };
+            if (model is null || !world.Show(model, StreetMap.FootOf(box))) world.Draw(id++, box);
+        }
 
-        void Door(string thing, Leaf leaf)
+        void Door(string thing, string model, Leaf leaf)
         {
             (Box box, float yaw) = leaf.At(Street.Opening(thing).Far);
-            world.Draw(id++, box, yaw);
+            if (!world.Show(model, StreetMap.FootOf(box), yaw)) world.Draw(id++, box, yaw);
+        }
+
+        // In small cubes it is slats, which go up into the roll above them one after the other.
+        bool Slats(float down)
+        {
+            if (!world.Show("roll", StreetMap.FootOf(StreetMap.RolledUp) - new Vector3(.2f, 0, 0))) return false;
+            Vector3 foot = StreetMap.FootOf(StreetMap.Shutter);
+            float high = StreetMap.Shutter.Size.Y;
+            for (float at = high * (1 - down); at < high - .06f; at += .125f) world.Show("slat", foot + Vector3.UnitY * at);
+            return true;
         }
 
         // Open, a lid stands up at the back, and it is dark inside.
         void Lid(string thing, Box box)
         {
             bool open = Street.Things.TryGet(thing, out Actor? its) && !its.Get<Openable>().Shut;
+            if (world.Show(thing, StreetMap.FootOf(box), 0, new Turn("lid", open ? -1.85f : 0))) return;
             float top = box.Centre.Y + box.Size.Y / 2;
-            if (open) Draw(new Box(box.Centre with { Y = top + .01f }, new(box.Size.X - .1f, .02f, box.Size.Z - .1f), StreetMap.Dark));
-            Draw(open ? new Box(new(box.Centre.X, top + box.Size.Z / 2, box.Centre.Z - box.Size.Z / 2), new(box.Size.X, box.Size.Z, .05f), StreetMap.Timber)
+            if (open) Draw(null, new Box(box.Centre with { Y = top + .01f }, new(box.Size.X - .1f, .02f, box.Size.Z - .1f), StreetMap.Dark));
+            Draw(null, open ? new Box(new(box.Centre.X, top + box.Size.Z / 2, box.Centre.Z - box.Size.Z / 2), new(box.Size.X, box.Size.Z, .05f), StreetMap.Timber)
                 : new Box(box.Centre with { Y = top + .03f }, new(box.Size.X + .06f, .06f, box.Size.Z + .06f), StreetMap.Timber));
         }
     }
@@ -313,7 +334,7 @@ internal sealed class StreetScene : IScene
         {
             ["hour"] = Math.Round(Street.Hours.Hour, 2),
             ["gate"] = Street.Gate.Shut ? "down" : "up",
-            ["things"] = JsonSerializer.SerializeToNode(Street.Things.Read()),
+            ["things"] = AsJson.Seen(Street.Things.Read()),
             ["people"] = new JsonArray([.. Street.Now().Select(one => (JsonNode)one)]),
             // With the place in which each lies.
             ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
@@ -321,25 +342,25 @@ internal sealed class StreetScene : IScene
             ["outcome"] = Street.Outcome,
             ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
         };
-        if (Night is not null) all["night"] = JsonSerializer.SerializeToNode(Night.Save(Night.Now), Plain);
+        if (Night is not null) all["night"] = JsonSerializer.SerializeToNode(Night.Save(Night.Now), AsJson.Whole);
         return all;
     }
 
-    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
+    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), AsJson.Whole)}";
 
     /// <summary>The street from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<Making, IScene> Kept()
     {
         string text = Written();
         bool night = Night is not null;
-        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, Plain), night);
+        return making => new StreetScene(making, JsonSerializer.Deserialize<StreetSave>(text, AsJson.Whole), night);
     }
 
-    public string Written() => JsonSerializer.Serialize(Save(), Plain);
+    public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
 
     internal static Func<Making, IScene> From(string text, bool night = false)
     {
-        StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, Plain)!;
+        StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, AsJson.Whole)!;
         return making => new StreetScene(making, saved, night);
     }
 

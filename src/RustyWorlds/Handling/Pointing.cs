@@ -4,6 +4,7 @@ using Rusty.Engine;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -59,6 +60,8 @@ public sealed record PointingTuning
 /// <param name="tuning">How exactly they have to.</param>
 public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = null)
 {
+    private static readonly Part timedAs = new("pointing");
+
     private readonly InteractionFocus focus = new();
     private readonly List<Usable> near = [];
     private readonly List<Use> offered = [], asked = [];
@@ -96,6 +99,7 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
     /// <summary>Looks where they point now. Called after every step, and whenever they turn. It changes nothing.</summary>
     public void Look(in Gaze from)
     {
+        using Timing timing = timedAs.Time();
         At = null;
         offered.Clear();
         candidates.Clear();

@@ -223,6 +223,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Where the last blows and shots are kept with why they missed, for a developer who switches that on. Null where nobody strikes.</summary>
     StrikeLog? Blows => null;
 
+    /// <summary>Who can be followed here with the view, or null in a scene with nobody in it. A scene whose people are in no roster says it itself.</summary>
+    IFollowed? Followed => Inspector is Inspector all ? new FollowedPeople(all, Minds) : null;
+
     /// <summary>What a tool reads of the scene, or null when there is nothing to say.</summary>
     JsonObject? Observe();
 

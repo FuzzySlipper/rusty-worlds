@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -151,6 +152,8 @@ public readonly record struct PursuitStep(PursuitState State, WalkStep Walk, boo
 /// <param name="turns">Who strikes up close and where the rest stand; none, everyone closes in at once.</param>
 public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
 {
+    private static readonly Part timedAs = new("going after somebody");
+
     /// <summary>The least share of its stride a waiter must come nearer its place to count as on its way rather than queued.</summary>
     private const float QueuedShare = .25f;
 
@@ -168,6 +171,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
     /// <param name="gait">How it gets about.</param>
     public PursuitStep Step(in Walker walker, ref PursuitMemory memory, in Quarry? quarry, in PursuitOrder order, in Gait gait)
     {
+        using Timing timing = timedAs.Time();
         order.Validate();
         if (walker.Down)
         {

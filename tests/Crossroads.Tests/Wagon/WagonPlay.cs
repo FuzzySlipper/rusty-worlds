@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Crossroads.Causeway;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Wagon;
 using Rusty.Engine;
@@ -24,8 +25,6 @@ internal sealed class WagonPlay : IDisposable
 
     /// <summary>So far off that there is ground by no part of the road.</summary>
     internal static readonly Vector3 Far = new(58, 0, 6);
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-
     private readonly IEngineContext engine;
     private readonly BoxWorld world;
     private readonly PlayTime play = new();
@@ -224,10 +223,10 @@ internal sealed class WagonPlay : IDisposable
     /// <param name="whole">Whether a save of that is the same. It isn't in the step in which a driver dies: the wagon had rolled a hair further.</param>
     internal void SaveAndLoad(bool whole = true)
     {
-        string text = JsonSerializer.Serialize(Game.Save(), Plain);
-        Game = new WagonGame(engine, world.Session, play, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
+        string text = JsonSerializer.Serialize(Game.Save(), AsJson.Whole);
+        Game = new WagonGame(engine, world.Session, play, JsonSerializer.Deserialize<WagonSave>(text, AsJson.Whole), pace, guards, causeway: causeway);
         Check();
-        if (whole) Assert.Equal(Rounded(text), Rounded(JsonSerializer.Serialize(Game.Save(), Plain)));
+        if (whole) Assert.Equal(Rounded(text), Rounded(JsonSerializer.Serialize(Game.Save(), AsJson.Whole)));
 
         // Where somebody stands is worked out from the middle of their body and back, which costs the last digit.
         static string Rounded(string save) => Regex.Replace(save, @"-?\d+\.\d{5,}(E-\d+)?", number => (Math.Round(double.Parse(number.Value, CultureInfo.InvariantCulture), 4) + 0.0).ToString(CultureInfo.InvariantCulture));

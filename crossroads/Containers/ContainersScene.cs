@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -157,7 +158,7 @@ internal sealed class ContainersScene : IScene
 
     public JsonObject Observe() => new()
     {
-        ["held"] = JsonSerializer.SerializeToNode(holdings.Save()),
+        ["held"] = AsJson.Seen(holdings.Save()),
         ["near"] = Near,
         ["outcome"] = holdings.Outcome,
     };

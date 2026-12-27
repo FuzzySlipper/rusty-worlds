@@ -7,7 +7,14 @@ namespace RustyWorlds.Weather;
 /// A kind of weather: what the game calls it, and what the Engine makes of a front of it. A game derives from it for whatever its weather brings
 /// besides: what it costs to march in it, its sounds, its words.
 /// </summary>
-public record WeatherKind(string Name, WeatherBrings Brings);
+public record WeatherKind(string Name, WeatherBrings Brings)
+{
+    /// <summary>
+    /// How often lightning strikes in an hour, on each hundred square kilometres that a front of it covers with all its strength (<see cref="Lightning"/>).
+    /// None, unless the game says so. In a strong thunderstorm it is a few hundred. More than 600 by the day needs <see cref="Lightning.MostByDay"/>.
+    /// </summary>
+    public double StrikesAnHour { get; init => field = value >= 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(nameof(value)); }
+}
 
 /// <summary>Where the middle of a front is, in metres, and how strong it is there, from 0 to 1.</summary>
 public readonly record struct FrontPoint(double X, double Z, double Strength);

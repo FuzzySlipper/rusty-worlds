@@ -7,16 +7,27 @@ export interface Command {
 
 /** What the Engine's live-debug transport can do, as far as the line needs it. */
 export interface CommandLink {
-  catalog(signal?: AbortSignal): Promise<{
-    available: boolean;
-    commands: { name: string; description: string; parameters: { name: string; type: string }[] }[];
-  }>;
+  catalog(signal?: AbortSignal): Promise<Catalog>;
   execute(command: string, signal?: AbortSignal): Promise<CommandResult>;
+}
+
+export interface Catalog {
+  available: boolean;
+  commands: { name: string; description: string; parameters: { name: string; type: string }[] }[];
 }
 
 export interface CommandResult {
   readonly succeeded: boolean;
   readonly message: string;
+}
+
+/**
+ * How commands are given on this page: by the page itself where no host is behind it, as in the browser build (`rusty build --web --live-debug`), and
+ * otherwise by the link to the host.
+ * @param host `createLiveDebugHttpTransport()` of `@rusty-engine/live-debug`.
+ */
+export function linkHere(host: CommandLink): CommandLink {
+  return (globalThis as { rustyDebug?: CommandLink }).rustyDebug ?? host;
 }
 
 /** One line that is offered, as the Engine's console shows it. */
@@ -73,7 +84,7 @@ export class WordsLine {
   readonly #waiting = new Map<number, (answer: CommandResult) => void>();
   readonly #own = new Set<number>();
   #turn: Promise<unknown> = Promise.resolve();
-  #commands: Awaited<ReturnType<CommandLink['catalog']>>['commands'] = [];
+  #commands: Catalog['commands'] = [];
   #last = 0;
 
   /** @param show Told how the console stands after each look, and what is new in it. What was typed with `type` and its answer aren't in that. */

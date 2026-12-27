@@ -19,6 +19,8 @@ namespace RustyWorlds.Living;
 /// </summary>
 public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules rules) : IExplains
 {
+    private static readonly Part timedAs = new("effects");
+
     /// <summary>The cause that is given when someone gets up because time has mended them.</summary>
     public const string Time = "time";
 
@@ -65,6 +67,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// <summary>Lets everything happen that is due by now to anyone awake, in the order of its moments.</summary>
     public void Happen(double at)
     {
+        using Timing timing = timedAs.Time();
         double now = Math.Max(at, roster.Now);
         for (int many = 0; ; many++)
         {
@@ -87,6 +90,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// <summary>Someone awake lives through a stretch of play, up to this moment.</summary>
     public void Live(ActorId who, Actor actor, double to)
     {
+        using Timing timing = timedAs.Time();
         if (!actor.TryGet(out Condition? condition)) return;
         condition.Reached ??= roster.Now;
         Work(who, actor, condition, to, Deals.No);
@@ -98,6 +102,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// </summary>
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse)
     {
+        using Timing timing = timedAs.Time();
         if (!actor.TryGet(out Condition? condition)) return;
         double from = roster.CaughtUpFrom(who);
         condition.Reached ??= from;

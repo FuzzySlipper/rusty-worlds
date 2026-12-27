@@ -2,7 +2,7 @@
 
 Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
 
-There are five and a menu for them, and a game can take each by itself.
+There are several and a menu for them, and a game can take each by itself.
 
 | | What it is for |
 | --- | --- |
@@ -11,7 +11,9 @@ There are five and a menu for them, and a game can take each by itself.
 | [Why a blow missed](#why-a-blow-missed) | What kept each blow and shot from landing, and by how much, drawn where it happened |
 | [Jumping about](#jumping-about) | Going to a person or a place, and putting somebody somewhere |
 | [Inspecting anyone](#inspecting-anyone) | One answer to who this is, what they are doing and why |
+| [Following somebody](#following-somebody) | The view stays behind somebody, and tells each time they decide otherwise |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
+| [Slow moments](#slow-moments) | What made the game slow, and which part of it |
 
 All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
@@ -22,9 +24,12 @@ All of them are developer commands. You click them in the menu, type them there 
 | `overlays.data` | Every overlay here, what it shows, and whether it is on |
 | `people.data guard` | One of them, or everybody with `all`: name, number, place, where they stand, and each line of `people.inspect` with what it answers |
 | `blows.data` | The last forty blows and shots, and for each: whose, whom it was meant for, whether it landed, why not, by how much, and where everything was |
+| `follow.data` | Whom the view follows, how it is with them, for how long they have stood still, and each thing that was told with what it was before and how many times |
 | `jump.data` | Where the player is, and everything here with a name, the nearest first |
 | `jump.fits 4 0 -12 true` | Whether a body fits there, why not, and how high the floor is |
 | `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
+| `slow.data` | The slowest moments of the last ten minutes, and what each part of an update takes |
+| `slow.moment 7` | One of those moments with every part of it |
 
 Every command that does something also says whether it was done.
 
@@ -46,14 +51,17 @@ Every command that does something also says whether it was done.
 | Overlays | Tick what is to be drawn |
 | People | Inspect somebody, follow them, go to them or bring them |
 | Blows | Have it said why blows miss, and read the last ones, in scenes where somebody strikes |
+| Follow | Have the view stay behind anybody here, and read what they decide |
 | Jump | Go to a person, a thing, a spot or an hour, or have the view fly without you |
 | Weather | Choose which weather it is, in scenes that have any |
+| Slow moments | Have every update timed, see the slowest moments, and open one |
 
 Some scenes have a page of their own, for what there is to try out in them:
 
 | Scene | What is on its page |
 | --- | --- |
 | The downpour | Just before the rain, any later hour, time 16 times as fast for everybody but you, and somebody who pushes the storm away |
+| The street | Whether it is drawn as boxes or as [small cubes](small-cubes.md), in three ways, and whether the sun throws shadows |
 | The night | The rain, the marks, what each has taken in, why somebody noticed you, and who knows what by now |
 | The parish | Fainting, and every place to visit |
 | The island | Another island, any island by its number, and without plants |
@@ -88,7 +96,7 @@ A page is written anew about once a second while somebody looks at it, and after
 
 ### What a game does for it
 
-It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key. A game with the line to type in too asks `takesBack` when that closes, before it takes the keys back.
+It registers `MenuDebugModule` with its pages. Those above are in `EveryGamesPages`, and each takes the part that it is for. On its page in the browser it calls `mountDeveloperMenu`, and gives it the Engine's shell and console. In Crossroads that is about forty lines, with the key. A game with the line to type in too asks `takesBack` when that closes, before it takes the keys back. A game that is also built as a page (`rusty build --web`) gives both the link to its commands as `linkHere(createLiveDebugHttpTransport())`. Of the Engine's own tabs only Objects works there.
 
 ### What each game would delete
 
@@ -114,7 +122,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `things` | Everything you could use near by. Green is within your reach, with what you could do with it. Red is near enough, but something is in the way. Grey is too far off |
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |
-| `ways` | The way everyone is on, where to, and how the search for it went |
+| `ways` | The way everyone is on, where to, their next corner in orange, and how the search for it went |
 | `noticing` | Which way everybody looks, how much they have taken in of what, and where they think it is. Orange is uneasy, red knows, grey has their eyes shut. Only where a scene uses [noticing](noticing.md), so far `night`, whose page in the menu has it too |
 
 You don't see yourself in `people` and `bodies` unless the view flies, because it would only be in your way. The village has one of its own, `days`: where everybody would be at this hour, by their day.
@@ -251,7 +259,7 @@ A game that decides blows itself, as the ring does, calls `StrikeLog.Step` as it
 
 **A game you have jumped in no longer saves itself.** So a test can't damage a world you care about. You are told once, the first time. Saving by hand still works, for then you mean it. A game that wants to be stricter can refuse that as well, as Wandering does today. It saves itself again once you start or load a game. Only asking, as with `jump.where`, doesn't count.
 
-**The weather is there at once,** out of a clear sky, which nothing in play can do. It stays for as long as the game says, in Crossroads for a day, and as far as you can see. Whatever would have come over you by itself in that time is gone, also for later. What was before stays as it was: the ground is as wet as it was, and no tracks are washed away by rain that nobody saw. Everybody goes by it from then on, so people go in when you have it pour. `jump.data` says which weather it is and which there are. In Crossroads the three downpour scenes have fine weather, rain and a cloudburst. The other scenes have none that can be set this way, and say so.
+**The weather is there at once,** out of a clear sky, which nothing in play can do. It stays for as long as the game says, in Crossroads for a day, and as far as you can see. Whatever would have come over you by itself in that time is gone, also for later. What was before stays as it was: the ground is as wet as it was, and no tracks are washed away by rain that nobody saw. Everybody goes by it from then on, so people go in when you have it pour. The clouds and the wet ground are drawn within a second or so, and the light on the ground just after, also while the time stands. Only weather that comes by itself or that somebody calls in play passes over gently, in steps of a few seconds. `jump.data` says which weather it is and which there are. In Crossroads the three downpour scenes have fine weather, rain and a cloudburst. The other scenes have none that can be set this way, and say so.
 
 ### What a game does for it
 
@@ -320,6 +328,54 @@ A game makes one `Inspector` for its people and registers `InspectDebugModule`. 
 
 **Wandering:** the lines of `craft.people.inspect` and `craft.people.live` that say where somebody is and what they do. `craft.creatures.why` stays: it says why a creature finds no way, which is another question.
 
+## Following somebody
+
+The view stays behind somebody you choose until you let go, and each time they decide otherwise you are told. You yourself stay where you are, as with the flying view.
+
+**In the menu,** open the page Follow and click on whoever it is, or click Follow beside their name on the page People. Close the menu or click into the game, and the mouse turns the view round them while the wheel takes it nearer or further off. The page has buttons and a slider for the same. "Let go" brings the view back to you, and so does the key that brings back the flying view.
+
+| You type | What it does |
+| --- | --- |
+| `follow.behind guard` | Stays behind them. Besides a name it takes a number, `nearest`, or `ahead` for whoever you look at with your own eyes |
+| `follow.let-go` | Brings the view back to you |
+| `follow.far 8` | Looks from eight metres off. It takes 1.5 to 40, and is kept for the next one you follow |
+| `follow.turn 90` | Turns the view round them by so many degrees. `180` looks at them from the other side |
+| `follow.read` | Says who it is, how it is with them, and the last twelve things that were told |
+
+This is what stood on the screen while the shopkeeper of the scene `street` went home, with what they do now, why, and what it was before:
+
+```
+You follow keeper.
+9:21  go to -2.1 -4.7, because on their way to read board at -2.1 -4.7
+9:33  read board, because they are at it: read board at -2.1 -4.7 (before: go to -2.1 -4.7)
+9:33  stay, because they rest for 1.0 s more after what they did last (before: read board)
+9:36  go to -4.9 0.7, because on their way to stand at -7 -1.5 (before: stay)
+```
+
+**Somebody who swings between two things has one line,** with how many times they have changed over: `to and fro 14 times: now go after guard, …, and before get away, …`. A place that moves along with whoever is there also stays one line, with how many times it has moved.
+
+**It says when they stand still though they want to get somewhere,** from two seconds on, and for how long. Once they go on, a line keeps how long it was. Whoever strikes, uses something or has arrived doesn't count.
+
+**It says what becomes of them.** They can go indoors, to another place or to one that isn't loaded, be knocked down or die. The view then stays where it last had them, and goes on with them when they come back.
+
+While you follow somebody, the overlay `ways` is on, so you see the way they are on. An orange cross is their next corner. If you had it on already, it stays on afterwards. The one you follow is always in the middle of the picture.
+
+A wall behind the view has it come nearer, so that you still see them indoors. Something low, such as a wall of half their height, can still hide their legs.
+
+In the wagon scenes and the parish the view follows anybody too, but what they decide can't be told there: nobody there is asked for it in a way that Worlds could listen to. The screen says so.
+
+`people.follow` is still there. It keeps what somebody decides without moving the view. Only one at a time can be listened to, whichever of the two it is, and the screen says so when that is somebody else.
+
+### What a game does for it
+
+It needs the flying view (`FlyingView`), and says for that how far one sees from one point to another (`IFlownOver.Clear`), or the view goes through walls. It makes one `Following`, calls `Look` in every update before it places its camera, and registers `FollowDebugModule`. A game with a `Roster` gives it `FollowedPeople`, and one whose people are something else writes an `IFollowed` of its own. In Crossroads that is about ten lines, and eighty more for the fighters in the ring, who are in no roster. It calls `LetGo` when another scene begins.
+
+### What each game would delete
+
+**Wandering:** `debug.observe.follow` with its part of `ObserverCamera.cs`, once it has the flying view of Worlds. That one looks down on somebody in a town and tells nothing of what they decide. It keeps its view over a whole town and its simple drawing. `craft.creature.watch` stays as long as its creatures have minds of their own: it writes down more than decisions, such as each change of their movement.
+
+**Dagger:** nothing yet. It has no view that follows anybody. `actor.trace` says of each decision which conditions it passed and which it didn't, and that is more than this tells. Its reasons could be told here as well, by an `IFollowed` of its own.
+
 ## Time speeds
 
 | You type | What it does |
@@ -346,3 +402,78 @@ It makes one `Pace`, gives it each `PlayTime` it makes, and registers `PaceDebug
 **Wandering:** `SimulationTimeControl.cs` and `TimeDebugModule.cs`, about 350 lines without the weather, which is under [jumping about](#jumping-about). Its faster time isn't the same as this. It takes steps of up to a quarter of a second, so that what happens can differ from ordinary play. With ordinary steps its towns may not reach sixty times on a slow machine, and that has to be measured there first.
 
 **Dagger:** nothing, for it has no such command.
+
+## Slow moments
+
+| You type | What it does |
+| --- | --- |
+| `slow.on` | Times the parts of every update from now on. It begins anew |
+| `slow.list` | The slowest moments of the last ten minutes, the longest first, and which part took the time in each |
+| `slow.show 413` | Everything about one of them |
+| `slow.parts` | What each part takes as a rule, and the longest it ever took |
+| `slow.forget` | Begins anew, to look at what comes next by itself |
+| `slow.off` | Times nothing any more. What was found stays to be read |
+
+On the page in the menu it is a box to tick, and "Open" beside each moment. To try it in Crossroads, click "Keep the world for 300 ms" there. This is what it finds:
+
+```
+413: 301 ms, 0 s ago, raid, after 0:45 of play, simulation step 2722
+  took  calls  as a rule  new memory
+301 ms      1    0.49 ms       14 KB  update
+300 ms      1    0.07 ms      1.1 KB    the scene
+300 ms      1   ran once        none      something slow on purpose
+and 14 more that took next to nothing
+```
+
+**Parts are inside parts.** The name you are given is the innermost part that alone took at least half the update. If several share the time, it names the part they are all in, and you open the moment to see them.
+
+**"As a rule" tells two kinds of slow apart.** A part that takes 12 ms in every update is slow each time. One that takes 0.1 ms and once 300 holds the world up once in a while, and `slow.parts` says so. The figure is right to about an eighth.
+
+**Six moments of each minute are kept, for ten minutes.** So the bad first minute after arriving somewhere doesn't take the place of what comes later.
+
+**It also tells what isn't the game's code:**
+
+- *Outside the update.* Nothing of the game ran, and the next update came late all the same. Then the Engine was at work, or the machine at something else. A pause doesn't count.
+- *Clearing up memory.* .NET stops everything for it now and then. The part it fell into needn't be the one that made the memory, so look at the new memory of all of them.
+- *Drawing* goes on beside the update and doesn't stop the world. What it costs is in the tab Drawing.
+- *Calls to the Engine* count as part of whatever made them. They will have names of their own once the Engine tells of them (rusty-engine #12914).
+
+**On a busy machine a few milliseconds mean nothing.** They come to whichever part is running when the machine turns to something else. Look for a part that comes again.
+
+**For a tool:** the `simulationStep` of a moment is the one the Engine gives its own figures. `updateAttribution` in its [diagnostics](https://github.com/FuzzySlipper/rusty-engine/blob/main/docs/runtime-profiling.md) has the slowest update with what the Engine did after it, and `window.shown` in `engine.renderer` has the last frames, each with the step it showed.
+
+### Naming a part
+
+A part has a name, and is timed while it is in use. Whatever runs meanwhile is inside it. Nothing has to be handed about or registered:
+
+```csharp
+private static readonly Part errands = new("errands");
+
+using (errands.Time()) PlanErrands();
+```
+
+Inside `PlanErrands` other parts can have names in the same way. That is worth it wherever something is done for many people at once, or only now and then. What is done a thousand times in a step gets one name around all of it.
+
+These parts of Worlds have names: the clock and time passing at once, coming and going, catching up, deciding (with sensing, choosing and acting), fighting, noticing, effects, journeys, weather, things, using things, gathering, containers, doors, places, pointing, maps, what the player sees, overlays, loading, and walking.
+
+Walking has the most of them, because a stop is often there: going after somebody, keeping apart, a place to strike from, looking for a way, what stands between, light on a place, and the map for walking. Keeping up that map, making it, what is blocked on it and reading a column of it each have a name of their own.
+
+**Nothing in the game can go by it.** What `Time()` returns can only be ended. A game comes out the same with it on or off.
+
+**What it costs.** Off, a part costs about 4 ns more than the bare call, a twentieth of taking the time twice by hand. On, it costs about one and a half times as much as that. Neither makes new memory, except when a moment is kept. All of it was compared in one run, on a busy machine. In a raid in the village the difference was smaller than that between one run and the next.
+
+### What a game does for it
+
+It makes one `Timings`, and registers `SlowDebugModule`. `EveryGamesPages.Slow` is its page. At the start of its update it says:
+
+```csharp
+using Timings.Update timed = timings.Begin(update.Facts);
+```
+
+In Crossroads that is five lines, and one for each part of its own.
+
+### What each game would delete
+
+**Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go once the Engine tells of its calls.
+
+**Dagger:** nothing yet, for it only times a few things by themselves. Those that a developer looks at can become parts, such as what hangs and what lies about loose.

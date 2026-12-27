@@ -1,6 +1,7 @@
 using System.Numerics;
 using Rusty.Engine;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Walking;
 
@@ -11,6 +12,8 @@ namespace RustyWorlds.Walking;
 /// <param name="barriers">What stands in the way of a body. Its session is the one walked in, and every point is in its coordinates.</param>
 public sealed class WalkGround(Barriers barriers)
 {
+    private static readonly Part search = new("looking for a way");
+
     /// <summary>How far from a body's foot and top it is felt for walls, in metres: at its shins and its chest.</summary>
     private const float ProbeInset = .3f;
 
@@ -50,19 +53,28 @@ public sealed class WalkGround(Barriers barriers)
     public ulong Revision => barriers.Revision;
 
     /// <summary>One step of the Engine's route over a grid, without the cells of it. It allocates nothing.</summary>
-    public NavigationWaypointReadout Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
+    public NavigationWaypointReadout Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited)
+    {
+        using Timing timing = search.Time();
+        return Waypoint(grid, from, to, stride, visited);
+    }
+
+    private NavigationWaypointReadout Waypoint(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
         spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(session, from, to, stride, visited, grid));
 
     /// <summary>The same step with every cell of the route, which the Engine copies into its answer.</summary>
-    public NavigationStepResult AskWhole(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
-        spatial.EvaluateNavigationStep(new NavigationStepRequest(session, from, to, stride, visited, grid));
+    public NavigationStepResult AskWhole(ulong grid, Vector3 from, Vector3 to, float stride, uint visited)
+    {
+        using Timing timing = search.Time();
+        return spatial.EvaluateNavigationStep(new NavigationStepRequest(session, from, to, stride, visited, grid));
+    }
 
     /// <summary>Whether a grid has a cell to stand on at a point, blocked or not.</summary>
-    public bool Holds(ulong grid, Vector3 point) => Ask(grid, point, point, 1f, 1).Outcome
+    public bool Holds(ulong grid, Vector3 point) => Waypoint(grid, point, point, 1f, 1).Outcome
         is not (NavigationPathOutcome.StartNotWalkable or NavigationPathOutcome.GoalNotWalkable or NavigationPathOutcome.ProjectionUnavailable);
 
     /// <summary>Whether a grid lets a walker stand at a point: a cell it has and nothing blocks.</summary>
-    public bool Admits(ulong grid, Vector3 point) => Ask(grid, point, point, 1f, 1).Outcome == NavigationPathOutcome.Reached;
+    public bool Admits(ulong grid, Vector3 point) => Waypoint(grid, point, point, 1f, 1).Outcome == NavigationPathOutcome.Reached;
 
     public bool Routes(ulong grid, Vector3 from, Vector3 to, uint visited) => Ask(grid, from, to, 1f, visited).Outcome == NavigationPathOutcome.Reached;
 

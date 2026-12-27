@@ -4,6 +4,8 @@
   <PropertyGroup>
     <!-- Code compiled once and for good, as in Worlds' own tests: a test counts bytes, and code that .NET hasn't optimised yet allocates more. -->
     <TieredCompilation>false</TieredCompilation>
+    <!-- As on a page that is built for the browser: JSON that brings no resolver of its own throws. -->
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
@@ -13,9 +15,16 @@
     <ProjectReference Include="../../words/Crossroads.Words.csproj" />
     <Content Include="../../words/scripts/*.txt" Link="scripts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- What a scene draws comes from the game's own files. -->
-    <Content Include="../../crossroads/content/**" Exclude="../../crossroads/content/.gitkeep" LinkBase="content" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../crossroads/content/**" Exclude="../../crossroads/content/.gitkeep;../../crossroads/content/models/**" LinkBase="content" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
     <AssemblyMetadata Include="WorldsVersion" Value="$(WorldsVersion)" Condition="'$(WorldsSource)' == ''" />
     <AssemblyMetadata Include="WorldsVersion" Value="0.1.0-source" Condition="'$(WorldsSource)' != ''" />
   </ItemGroup>
+  <!-- The models of small cubes are packed while Crossroads is built, which is after the files above were listed. -->
+  <Target Name="TakePackedCubeModels" AfterTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <PackedCubeModel Include="../../crossroads/content/models/*.cubeobject" />
+      <Content Include="@(PackedCubeModel)" Link="content/models/%(PackedCubeModel.Filename)%(PackedCubeModel.Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

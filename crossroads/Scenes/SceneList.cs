@@ -44,7 +44,7 @@ internal static class SceneList
 
     private static CausewayStart Rains(Storm storm) => new(Storm: storm);
 
-    private const string Rain = "The causeway on the morning of the gun, with a storm that comes over the horizon. Behind the depot the road forks, and two carts set out from there, one before the rain and one after it. The people go in when it gets too hard for them. At half past ten a scout looks in the sunshine for the marks of the first. You can push the storm away, have time go faster, and ask everybody.";
+    private const string Rain = "The causeway on the morning of the gun, with a storm that comes over the horizon. Behind the depot the road forks, and two carts set out from there, one before the rain and one after it. The people go in when it gets too hard for them, and lightning strikes the old tree in the field. At half past ten a scout looks in the sunshine for the marks of the first. You can push the storm away, have time go faster, and ask everybody.";
 
     private const string Den = "A room, and a corridor north to a den behind a shut door. What lives there comes for you when the door opens. You can't fight, but you can work the door and flood the corridor.",
         Village = "A village in the morning. There are people to deal with, a stall, an inn, and beyond the gateway a moor with deer and wolves. You have a sword and a bow.";

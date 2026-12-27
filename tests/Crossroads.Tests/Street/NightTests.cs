@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Rusty.Engine.Testing;
@@ -296,7 +297,7 @@ public sealed class NightTests
             for (int i = 0; i < 2000; i++)
             {
                 scene.Step(Step, at);
-                if (save is null && scene.Street.Night!.Watch.Does == Watch.Doing.Listens) (save, listens, saved, stood) = (JsonSerializer.Serialize(scene.Street.Save(), Fields), scene.Street.Night.Watch, scene.Street.Night.Now, Where(scene));
+                if (save is null && scene.Street.Night!.Watch.Does == Watch.Doing.Listens) (save, listens, saved, stood) = (JsonSerializer.Serialize(scene.Street.Save(), AsJson.Whole), scene.Street.Night.Watch, scene.Street.Night.Now, Where(scene));
                 if (save is not null && scene.Street.Night!.Caught > 0) break;
             }
             (whole, ended) = (Of(scene), Where(scene));
@@ -312,14 +313,13 @@ public sealed class NightTests
             parts = Of(scene);
             // For the same reason he may stand a step's breadth apart.
             Assert.InRange(Vector3.Distance(ended, Where(scene)), 0, .05);
-        }, JsonSerializer.Deserialize<StreetSave>(save, Fields));
+        }, JsonSerializer.Deserialize<StreetSave>(save, AsJson.Whole));
         Assert.Equal(whole, parts);
 
         static Vector3 Where(StreetScene scene) => scene.Street.Roster.StandingOf(scene.Street.Of(Night.Guard)).Feet;
-        static string Of(StreetScene scene) => $"{scene.Street.Night!.Now:0.000} {scene.Street.Night.Watch} {JsonSerializer.Serialize(scene.Street.Night.Knows.Read(scene.Street.Night.Now), Fields)}";
+        static string Of(StreetScene scene) => $"{scene.Street.Night!.Now:0.000} {scene.Street.Night.Watch} {JsonSerializer.Serialize(scene.Street.Night.Knows.Read(scene.Street.Night.Now), AsJson.Whole)}";
     }
 
-    private static readonly JsonSerializerOptions Fields = new() { IncludeFields = true };
     private static Portion Loaf(Crossroads.Street.Street street) => new(street.Shelf.Lots.First(lot => lot.Item.Value.EndsWith("bread")), 1);
     private static ulong Loaves(Crossroads.Street.Street street) => street.Shelf.Lots.Where(lot => lot.Item.Value.EndsWith("bread")).Aggregate(0ul, (sum, lot) => sum + lot.Count);
 

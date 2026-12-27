@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { WordsLine, isDeveloper, quoted } from '../../local/ui/words-line.js';
+import { WordsLine, isDeveloper, linkHere, quoted } from '../../local/ui/words-line.js';
 import { standing } from '../../local/ui/words-console.js';
 
 /** A game's console as far as the page can tell: entries with numbers, and answers that come when the test says so. */
@@ -160,4 +160,18 @@ test('one sentence says what goes on', () => {
   const script = { line: 3, says: 'wait 1', of: 9, speed: 20, wrong: 0 };
   assert.equal(standing({ ...state, script }), 'Script, line 3 of 9, 20 times as fast: wait 1');
   assert.equal(standing({ ...state, script: { ...script, rests: 'Mark 1 is here.' } }), 'Script, line 3 of 9. Mark 1 is here.');
+});
+
+test('a page in the browser gives commands itself, and is asked whether it takes any', async () => {
+  const host = { catalog: async () => { throw new Error('503'); }, execute: async () => { throw new Error('503'); } };
+  assert.equal(linkHere(host), host);
+  const { link } = game();
+  try {
+    globalThis.rustyDebug = link;
+    const line = new WordsLine(linkHere(host), () => {});
+    assert.equal(await line.available(), true);
+    assert.deepEqual((await line.suggest('scene')).map((one) => one.line), ['strike guard', 'strike wolf-1', 'scene.list', 'scene.start ']);
+  } finally {
+    delete globalThis.rustyDebug;
+  }
 });

@@ -2,6 +2,7 @@ using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Handling;
@@ -36,6 +37,8 @@ public enum InTheWay
 /// <param name="place">The place whose people are asked about, with any that lies in one scene with it.</param>
 public sealed class Doorways(ClosedWays ways, Things things, People people, Barriers barriers, string place)
 {
+    private static readonly Part timedAs = new("doors");
+
     /// <summary>How far from a shut door a thing lies that was pushed aside, in metres.</summary>
     private const float Clear = .02f;
 
@@ -48,6 +51,7 @@ public sealed class Doorways(ClosedWays ways, Things things, People people, Barr
     /// <summary>One step of every door that moves, and of whatever waits to close until somebody has gone.</summary>
     public void Step(float seconds)
     {
+        using Timing timing = timedAs.Time();
         for (int i = moving.Count - 1; i >= 0; i--)
             if (!moving[i].Step(seconds)) moving.RemoveAt(i);
         for (int i = waiting.Count - 1; i >= 0; i--)

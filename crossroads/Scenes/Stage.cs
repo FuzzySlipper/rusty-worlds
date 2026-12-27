@@ -1,10 +1,12 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using System.Text.Json;
+using Crossroads.Cubes;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Between;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
@@ -27,6 +29,8 @@ namespace Crossroads.Scenes;
 /// </summary>
 internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 {
+    private static readonly Part loading = new("loading ground"), saving = new("saving"), walking = new("the player"), everyone = new("the scene"), dawdling = new("something slow on purpose");
+
     private readonly IEngineContext engine;
     private readonly PlayerTuning tuning;
     private readonly FpsInput input;
@@ -64,9 +68,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <param name="first">The scene to begin with.</param>
     /// <param name="saves">Where saved games are kept, or null for only as long as this lasts.</param>
     /// <param name="drawn">What the Engine says of how much it has drawn, or null for the Engine's own word.</param>
-    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null, Func<ResourcePreparationReadout>? drawn = null)
+    /// <param name="looks">How things with a model of small cubes are drawn, or null for boxes, as where nothing is drawn at all.</param>
+    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null, Func<ResourcePreparationReadout>? drawn = null, DrawnAs? looks = null)
     {
         this.engine = engine;
+        Drawn = looks ?? new(Way.Boxes);
         picture = new(drawn ?? (() => engine.Graphics.ReadResourcePreparation()), stands => Warns?.Invoke(stands.InWords(Name), stands.Is == Standstill.Began))
         {
             Words = seconds => $"The picture has been standing still for {seconds} seconds. It can come back after some minutes, and then you are there. If it doesn't, start Crossroads again. If you go on now, you may see where you were before.",
@@ -102,6 +108,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Whether a developer has changed this game in a way that play couldn't. It doesn't save itself then.</summary>
     internal Meddling Meddling { get; } = new();
 
+    /// <summary>For how many milliseconds something is to keep the next step of the world, so that a developer can see how that is found (<see cref="Timings"/>).</summary>
+    internal double Dawdles { get; set; }
+
+    /// <summary>How things with a model of small cubes are drawn, in this scene and in every one after it.</summary>
+    internal DrawnAs Drawn { get; }
+
     /// <summary>How fast a developer has the world go.</summary>
     internal Pace Pace => field ??= new(Meddling);
 
@@ -110,6 +122,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>The view that flies about without the player, for looking a place over. While it does, the keys are its own, and the player stands still.</summary>
     internal FlyingView View { get; }
+
+    /// <summary>Whoever a developer follows with it. The product gives it, for it draws the way they are on too.</summary>
+    internal Following? Following { get; set; }
 
     /// <summary>Everything the player can do here, and the keys that ask for it.</summary>
     internal Actions Actions => now.Actions;
@@ -204,6 +219,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// it was asked for.
     /// </summary>
     internal LoadingScreen? Loading { get; init; }
+
+    /// <summary>Whether it runs on a page in the browser (<c>rusty build --web</c>), where a person presses what is a tool's command elsewhere.</summary>
+    internal bool OnAPage { get; init; } = OperatingSystem.IsBrowser();
 
     /// <summary>For trying it out: the step at which the next way into a scene fails, and whether every step takes long enough to read what it says.</summary>
     internal string? FailsAt { get; set; }
@@ -390,6 +408,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Every scene begins with the player's own eyes. The further one sees in it, the faster the view flies at first.</summary>
     private void BeginView()
     {
+        Following?.LetGo();
         View.Return();
         View.Choose(Scene.DrawnTo / 150);
         View.Level = false;
@@ -604,14 +623,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         get
         {
             // The names are as of when the game last had the keys. So they are looked up again once it has them back.
-            (ulong, bool, string, string?, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp);
+            (ulong, bool, string, string?, bool, bool) now = (engine.PlayerOptions.Read().Revision, Controls.OnController, Name, keysOf, View.IsUp, View.Stays);
             if (helpFor == now) return help;
             helpFor = now;
-            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, Scene.Place, View.IsUp), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name), KeyHelp.Codes(Controls, Scenes.Keys.Developer.Name));
+            return help = (KeyHelp.Of(input, engine.PlayerOptions.ReadLook().SticksSwapped, Hotbar is not null, Scene.Place, View.IsUp, View.Stays), KeyHelp.OfScenes(Controls, Name), KeyHelp.Codes(Controls, Scenes.Keys.Type.Name), KeyHelp.Codes(Controls, Scenes.Keys.Developer.Name));
         }
     }
 
-    private (ulong, bool, string, string?, bool) helpFor;
+    private (ulong, bool, string, string?, bool, bool) helpFor;
     private (string, string, string[], string[]) help;
 
     /// <summary>
@@ -786,8 +805,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     private void Load()
     {
-        Scene.SeenFrom(View.IsUp ? View.Eyes : null);
-        Scene.Meanwhile();
+        using (loading.Time())
+        {
+            Scene.SeenFrom(View.IsUp ? View.Eyes : null);
+            Scene.Meanwhile();
+        }
+        using Timing timing = saving.Time();
         if (Saves.Look() is string failed) outcome ??= failed;
     }
 
@@ -805,10 +828,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Scene.Look(Player.Forward);
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
-        Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
+        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
         if (Player.Size != size) Scene.Reshape(Player.Size);
         float went = Vector3.Distance(was, Player.Feet);
-        Scene.Step(seconds, Player.Feet);
+        using (everyone.Time())
+        {
+            Scene.Step(seconds, Player.Feet);
+            if (Dawdles > 0) Dawdle();
+        }
         Scene.Maps?.Look(Scene.Ground.Barriers, Player.Gaze, Player.Feet);
         Played += seconds;
         Saves.Autosave.Passed(seconds);
@@ -825,6 +852,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         listens &= Play.ByHand;
         Typist?.Stepped(seconds);
         return true;
+    }
+
+    private void Dawdle()
+    {
+        using Timing timing = dawdling.Time();
+        Thread.Sleep(TimeSpan.FromMilliseconds(Dawdles));
+        Dawdles = 0;
     }
 
     /// <summary>Holds the stick the way the walk goes, however the player faces, and turns the view that way as somebody would who walks.</summary>
@@ -975,7 +1009,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, Func<Making, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
-        using Making making = new(engine, play);
+        using Making making = new(engine, play) { Drawn = Drawn };
         IScene scene = make(making);
         making.Made();
         making.Own(scene);
@@ -988,6 +1022,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, IScene scene, PlayerBody player, PlayTime play)
     {
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
+        if (scene.Inspector is { } inspector) inspector.Looks = () => player.Forward;
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         Pace.Governs(play);
         play.Holds("the way to another scene", () => Loading is { IsOpen: true });
@@ -1111,6 +1146,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     (Vector3 Eyes, LookState Look) IFlownOver.Player => (Player.Eyes, Player.Looks);
     float? IFlownOver.GroundUnder(Vector3 eyes) => Scene.GroundUnder(eyes);
+    float IFlownOver.Clear(Vector3 from, Vector3 to) => Scene.Ground.Barriers.Clear(Reaching.Look, from, to);
 
     string? IFlownOver.SetDown(Vector3 eyes, LookState look)
     {
@@ -1135,19 +1171,21 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         get
         {
+            string also = View.WhyNot is string why ? $"\n{why}" : comesDown is null ? "" : "\nThe ground is loading.";
+            if (View.Stays && Following is { IsOn: true } following) return $"{following.Says}{also}";
             float? ground = Scene.GroundUnder(View.Eyes), water = Scene.WaterUnder(View.Eyes);
             string high = water is float level && !(level < ground) ? View.Eyes.Y < level ? $"{level - View.Eyes.Y:0} m under water" : $"{View.Eyes.Y - level:0} m above the water"
                 : ground is float floor ? $"{View.Eyes.Y - floor:0} m above the ground" : "with no ground under you";
-            return $"You fly {(View.Level ? "level " : "")}at {View.Speed:0} m a second, {high}.{(View.WhyNot is string why ? $"\n{why}" : comesDown is null ? "" : "\nThe ground is loading.")}";
+            return $"You fly {(View.Level ? "level " : "")}at {View.Speed:0} m a second, {high}.{also}";
         }
     }
 
     /// <summary>What the player can do in every scene.</summary>
     private IEnumerable<PlayerAction> Everywhere() =>
     [
-        new("go", "Walks you to someone or something you have seen, or toward a wind for as far as you see. It finds the way round what stands in between.", Go)
+        new("go", "Walks you to someone or something you have seen, or toward a wind for so many metres or until there is no going on. It finds the way round what stands in between.", Go)
         {
-            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", .5, 100), Takes = "walking", Refuses = CantGo,
+            Plain = true, On = ActsOn.WhatIsKnown, NeedsOne = true, Choices = () => Bearing.Winds, Much = new("metres", .5, FarthestWalk), Takes = "walking", Refuses = CantGo,
         },
         new("hold", "Walks that way for so long, as with the key held down.", asked => holding = (Ways[asked.To!], asked.Much!.Value))
         {
@@ -1256,6 +1294,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>How long anything asked for goes on at most when nobody has said how long.</summary>
     private const double Longest = 30;
 
+    /// <summary>How far one walk toward a wind goes at most, in metres.</summary>
+    private const double FarthestWalk = 100;
+
     /// <summary>Why they can't move now. What they asked for while the world is held would come once it goes on, whatever they did in the meantime.</summary>
     private Refusal? CantMove => Scene.Held is string why ? new(RefusalKind.AgainstTheRules, why)
         : Scene.Loads ? new(RefusalKind.NotReady, Scene.Grid is null ? "The ground here is still loading." : "You are on your way.")
@@ -1265,17 +1306,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private void Go(Asked asked)
     {
         holding = null;
-        if (Toward(asked) is { } way) Going.Begin(way.Floor, Player.Feet);
+        if (Bearing.Winds.Contains(asked.To)) Going.Begin(Bearing.Toward(asked.To!), Metres(asked), Player.Eyes, Player.Feet);
         else Going.Begin(asked.To!, Player.Feet);
     }
 
     private Refusal? CantGo(Asked asked) => CantMove
         ?? (!Bearing.Winds.Contains(asked.To) ? asked.Much is null ? null : new(RefusalKind.NoSuchCommand, "So many metres go with a wind, and you go to a thing all the way.") { Meant = [$"go {asked.To}", $"go north {asked.Much:0.##}"] }
-            : Toward(asked) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
+            : Going.Along(Player.Eyes, Player.Feet, Bearing.Toward(asked.To!), Metres(asked)) is null ? new(RefusalKind.AgainstTheRules, $"Something stands right before you to the {asked.To}.") : null);
 
-    /// <summary>How far one can go toward a wind, or null when it isn't a wind that was asked for or there is no going that way.</summary>
-    private (float Far, Vector3 Floor)? Toward(Asked asked) =>
-        Bearing.Winds.Contains(asked.To) ? Going.Along(Player.Eyes, Player.Feet, Bearing.Toward(asked.To!), (float)(asked.Much ?? 100)) : null;
+    /// <summary>How far a walk toward a wind goes at most.</summary>
+    private static float Metres(Asked asked) => (float)(asked.Much ?? FarthestWalk);
 
     private void Wait(Asked asked)
     {

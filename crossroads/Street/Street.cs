@@ -91,7 +91,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             Character = standard with { Shape = standard.Shape with { StandingHeight = Person.Height, Radius = Person.Radius } },
         }, Shut);
         grid.Derive(new Vector3(StreetMap.West, -1, StreetMap.North), new Vector3(StreetMap.East, night ? StreetMap.LoftFloor + 2 : 3, StreetMap.South));
-        Ground = new WalkGround(new Barriers(engine.Spatial, session, Shut));
+        Ground = new WalkGround(new Barriers(engine.Spatial, session, Shut, audio: engine.Audio));
         ways = new Wayfinder(Ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Footing = new Footing(Ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
 
         Store.Register(EngineComponentTypes.Transform);
@@ -188,6 +188,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
         if (Night is Night tonight)
         {
+            // The Engine works out the street's air while the scene begins, and has it when somebody first makes a noise.
+            Ground.Barriers.Readies(StreetMap.Counter + Vector3.UnitY);
             Put("straw", StreetMap.Straw, thing => thing.Give(new OneUse(new(new("sleep", "Sleeps on it until just before the shop opens."), "Sleep until morning"), _ => tonight.Sleep())));
             foreach ((string id, Box box) in ((string, Box)[])[("wall", StreetMap.Wall), ("wall-end", StreetMap.WallEnd), ("crates", StreetMap.Crates)]) Put(id, box, static _ => { });
         }

@@ -24,6 +24,19 @@ public enum GoingState
     Gone,
 }
 
+/// <summary>What lies beyond the end of a walk toward a wind.</summary>
+public enum Onward
+{
+    /// <summary>They have gone as far as was asked, or haven't got there yet, and nothing is said of what comes after.</summary>
+    Open,
+
+    /// <summary>From where they stand no way leads on: a wall is there, or the floor ends.</summary>
+    NoWay,
+
+    /// <summary>The grid ends there and nothing is seen to stop them, so nobody can tell.</summary>
+    Unknown,
+}
+
 /// <summary>
 /// Knows the way over land too wide for one grid, which only covers the ground about the player: by a coarse map of the land, or by
 /// its roads. The grid still finds the way round what stands before them.
@@ -57,6 +70,12 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     private const ulong LooksAfter = 30;
     private const float Apart = .25f;
 
+    /// <summary>How far apart the floor is looked at toward a wind, and how much short of what was asked is still all of it.</summary>
+    private const float Stride = .5f, MostShort = .5f;
+
+    /// <summary>So far beyond the grid's end it is looked whether a wall stands there or the floor ends.</summary>
+    private const float Beyond = 1;
+
     /// <summary>So near the end of the straight way the body needs no room of its whole width.</summary>
     private const float AtIt = 1;
 
@@ -81,6 +100,9 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     private (Vector3 At, Vector3 For, ulong Grid)? aim;
     // The point of the far way they are on their way to, the goal it is for, and how near it the next one is asked for.
     private (Vector3 At, Vector3 For, float Until)? leg;
+    // For a walk toward a wind: which way, how far, from where, how high their eyes are, and how near the end of what they have seen
+    // they look again, for from there they may see further.
+    private (Vector3 Way, float Metres, Vector3 Start, float Eyes, float Until)? wind;
     private float still;
     private ulong steps, looked;
     private bool straight;
@@ -93,6 +115,9 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
 
     /// <summary>What they are going to, by name, or null for a way in a direction.</summary>
     public string? To { get; private set; }
+
+    /// <summary>What lies beyond the end of a walk toward a wind that is over.</summary>
+    public Onward Onward { get; private set; }
 
     /// <summary>How far they have walked, and how far off the end of it is in a straight line, in metres.</summary>
     public float Walked { get; private set; }
@@ -113,15 +138,32 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     public void Begin(Vector3 point, Vector3 feet)
     {
         (To, goal, from, anchor, still, Walked, Left, State) = (null, point, feet, feet, 0, 0, Across(point - feet).Length(), GoingState.UnderWay);
-        (aim, leg) = (null, null);
+        (aim, leg, wind, Onward) = (null, null, null, Onward.Open);
         route.Clear();
         ways.Forget(0);
+    }
+
+    /// <summary>
+    /// Goes toward a wind for so many metres, or until there is no going on. On the way they look again, so it isn't over where the
+    /// first look ended, at the brow of a hill or the edge of the grid. False, and no walk begins, when something is right before them.
+    /// </summary>
+    /// <param name="way">Which way, across the floor and 1 long.</param>
+    /// <param name="metres">How far at most.</param>
+    /// <param name="eyes">Where their eyes are, and they stay as high above their feet.</param>
+    /// <param name="feet">Where they stand.</param>
+    public bool Begin(Vector3 way, float metres, Vector3 eyes, Vector3 feet)
+    {
+        if (Along(eyes, feet, way, metres) is not { } seen) return false;
+        Begin(seen.Floor, feet);
+        wind = (way, metres, feet, eyes.Y - feet.Y, Left / 2);
+        return true;
     }
 
     /// <summary>The scene's origin has moved, and where they are going with it. The grid has to have moved already.</summary>
     public void MoveOrigin(Vector3 by)
     {
         (goal, from, anchor) = (goal + by, from + by, anchor + by);
+        if (wind is { } to) wind = to with { Start = to.Start + by };
         // The way there is looked for again on the grid as it is now numbered.
         (aim, leg) = (null, null);
         route.Clear();
@@ -141,14 +183,13 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
     public (float Far, Vector3 Floor)? Along(Vector3 eyes, Vector3 feet, Vector3 way, float metres)
     {
         float far = MathF.Min(metres, sight.Ground.Barriers.Clear(Reaching.Body, eyes, eyes + way * (metres + body.Radius)) - body.Radius);
-        const float stride = .5f;
         (float gone, float height) = (0, feet.Y);
         (float Far, Vector3 Floor)? end = null;
         while (gone < far)
         {
-            gone = MathF.Min(far, gone + stride);
+            gone = MathF.Min(far, gone + Stride);
             Vector3 over = (feet + way * gone) with { Y = height };
-            if (sight.Ground.FloorUnder(over, stride * 1.5f, stride * 1.5f) is not float floor) break;
+            if (sight.Ground.FloorUnder(over, Stride * 1.5f, Stride * 1.5f) is not float floor) break;
             height = floor;
             // Something small in the way can be walked round, but nobody can stop on it.
             if (sight.Ground.Admits(grid.Id, over with { Y = floor })) end = (gone, over with { Y = floor });
@@ -168,6 +209,11 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (To is not null && sight.Knows(To, out Sighting there)) (thing, seen, goal) = (there.Thing, there.InView, there.Thing.OnMap ? goal : there.Thing.Feet);
         Vector3 across = Across(goal - feet);
         Left = across.Length();
+        if (wind is { } on && Left <= MathF.Max(on.Until, AtTheEnd))
+        {
+            LookOn(on, feet);
+            Left = Across(goal - feet).Length();
+        }
         bool near = thing is Thing other && other.Kind != ThingKind.Place ? seen && Left <= other.Body.Radius + body.Radius + (other.Kind == ThingKind.Someone ? Before : Near) : Left <= (thing is null ? AtTheEnd : OnIt);
         if (near && Reaches(feet, goal, thing?.Body.Radius ?? 0)) return End(GoingState.There);
         if (!seen && thing?.Kind == ThingKind.Someone && Left < 1) return End(GoingState.Gone);
@@ -190,6 +236,26 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
             return End(step.Joined && Left <= (thing?.Body.Radius ?? 0) + body.Radius + Beside ? GoingState.There : GoingState.NoWay);
         // Slower at the end, so as not to run past it.
         return Vector3.Normalize(way) * Math.Clamp(togo / .8f, .3f, 1);
+    }
+
+    /// <summary>
+    /// Looks again how far they can go toward the wind, and has them go on if it is further than they knew of. A look that ends sooner
+    /// changes nothing: they may be on their way round something that the first one saw past.
+    /// </summary>
+    private void LookOn(in (Vector3 Way, float Metres, Vector3 Start, float Eyes, float Until) on, Vector3 feet)
+    {
+        Vector3 way = on.Way, start = on.Start;
+        float known = Gone(goal);
+        if (on.Metres - known > Further && Along(feet + Vector3.UnitY * on.Eyes, feet, way, on.Metres - Gone(feet)) is { } seen && Gone(seen.Floor) > known + Further)
+            (goal, known) = (seen.Floor, Gone(seen.Floor));
+        wind = on with { Until = Across(goal - feet).Length() / 2 };
+        Onward = on.Metres - known <= MostShort ? Onward.Open : grid.Covers(goal + way * Stride) || Ends(goal + Vector3.UnitY * on.Eyes) ? Onward.NoWay : Onward.Unknown;
+
+        float Gone(Vector3 at) => Vector3.Dot(Across(at - start), way);
+
+        // A wall may stand right where the grid ends, as in a room.
+        bool Ends(Vector3 eyes) => sight.Ground.Barriers.Stops(Reaching.Body, eyes, eyes + way * (Beyond + body.Radius))
+            || sight.Ground.FloorUnder(goal + way * Beyond, Beyond * 1.5f, Beyond * 1.5f) is null;
     }
 
     /// <summary>Where they walk to for now: the goal once the grid has a way there, and until then the next point of the far way.</summary>

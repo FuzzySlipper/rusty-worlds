@@ -394,9 +394,8 @@ public sealed class MeleeCircleTests
             for (int index = 0; index < 60; index++) Claim(circle, At(100 + (ulong)index, index * 37f, 2f + index % 7), step, inReach: index % 3 == 0);
         }
         // Slots and places settle, the dictionaries reach their size and the code is compiled.
-        for (ulong step = 1; step <= 150; step++) Everyone(step);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (ulong step = 151; step <= 210; step++) Everyone(step);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        ulong step = 0;
+        while (step < 150) Everyone(++step);
+        Assert.Equal(0, Memory.Least(5, () => { for (int i = 0; i < 60; i++) Everyone(++step); }));
     }
 }

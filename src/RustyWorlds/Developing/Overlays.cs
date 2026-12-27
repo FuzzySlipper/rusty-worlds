@@ -16,6 +16,8 @@ namespace RustyWorlds.Developing;
 /// <param name="show">What is told that a set is to be seen from now on, or no longer.</param>
 public sealed class Overlays(Action<OverlaySetRequest> publish, Action<OverlaySetShowRequest> show)
 {
+    private static readonly Part timedAs = new("overlays");
+
     /// <summary>What stands for all of them.</summary>
     internal const string All = "all";
 
@@ -75,6 +77,7 @@ public sealed class Overlays(Action<OverlaySetRequest> publish, Action<OverlaySe
     /// <param name="fromWithin">Whether the view is out of the player's own eyes, who then isn't drawn themselves.</param>
     public void Draw(string place, Vector3 at, int steps, bool fromWithin = true)
     {
+        using Timing timing = timedAs.Time();
         if (wanted.Count == 0) return;
         drawing.NoNotes();
         foreach (IOverlay one in here)

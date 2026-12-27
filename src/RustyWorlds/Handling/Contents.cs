@@ -5,6 +5,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
+using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Handling;
@@ -75,6 +76,8 @@ public readonly record struct Holder(string? Thing, ActorId? Person);
 /// <param name="rules">What the game decides.</param>
 public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemContainers containers, IContentRules rules)
 {
+    private static readonly Part timedAs = new("containers");
+
     private readonly List<HoldsThings> here = [];
     private readonly Trial[] trials = new Trial[8];
     private int nextTrial;
@@ -178,6 +181,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// </summary>
     public void Step()
     {
+        using Timing timing = timedAs.Time();
         if (!look && containers.Store.Revision == emptiedAt) return;
         look = false;
         for (int i = here.Count - 1; i >= 0; i--) if (i < here.Count) GoIfEmpty(here[i]);

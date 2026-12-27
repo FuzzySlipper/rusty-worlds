@@ -6,12 +6,18 @@
   "about": "The player never has to think about saving. If the game stops, they come back at most a few moments behind.",
   "games": {
     "dagger": {
-      "state": "no",
-      "how": "The player saves by hand or with the quick save key. Quitting asks only if something has changed since the last save. Nothing saves by itself, and no open task asks for it.",
+      "state": "yes",
+      "how": "The game saves itself every ten minutes of play, before a rest or a journey, after a journey and at a dungeon's door, into three slots of its own beside the player's saves. It waits while a foe is after the player, and during a fall, a spell in the air, talk or an arrest. Quitting saves without asking, and asks only where no save can be made. A switch in the settings turns it off.",
+      "gaps": "The three slots are shared by all characters. Closing the window in a bad moment makes no save.",
       "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallAutosave.cs",
         "src/WorldRpg.Host/WorldRpgProduct.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "45a0517dd",
+      "usesWorlds": true,
+      "tasks": [
+        12821
+      ]
     },
     "wandering": {
       "state": "yes",

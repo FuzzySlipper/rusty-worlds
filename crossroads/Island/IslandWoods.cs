@@ -86,6 +86,9 @@ internal sealed class IslandWoods : IDisposable
     /// </summary>
     private const float Lines = 1080, AsLighter = 420, AsPicture = 130, AsSmall = 40, ShadowOfPicture = 48;
 
+    /// <summary>How many squares are worked out in one update on a page in the browser, each in one or two milliseconds. The player walks about meanwhile, so more of them would be felt.</summary>
+    private const int TilesOnAPage = 8;
+
     private const uint Trees = 1_000_000, Clumps = 200_000;
 
     /// <summary>How many clumps of grass grow on a square metre where it is closest, and that many metres a tree is let into the ground, for its foot is on a slope.</summary>
@@ -134,8 +137,8 @@ internal sealed class IslandWoods : IDisposable
                 SlopeLimitDegrees = 45, Align = .5f, Seed = (uint)land.Seed, MaximumInstances = Clumps, Fade = GrassTo * .4f,
             });
         }
-        plants = new VegetationStreamer(engine.Vegetation, woods, new Standing(land), commitsPerUpdate: 24);
-        blades = new VegetationStreamer(engine.Vegetation, lawns, new Growing(land));
+        plants = new VegetationStreamer(engine.Vegetation, woods, new Standing(land), commitsPerUpdate: 24, maxInFlight: IslandGround.Ahead(TilesOnAPage));
+        blades = new VegetationStreamer(engine.Vegetation, lawns, new Growing(land), maxInFlight: IslandGround.Ahead(TilesOnAPage));
     }
 
     internal IslandLand Land { get; }

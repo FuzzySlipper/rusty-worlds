@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Causeway;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
@@ -34,7 +35,6 @@ internal sealed class WagonScene : IScene
     /// <summary>How many times as fast time can go on the morning of the downpour, so that nobody has to wait for the storm for twenty minutes.</summary>
     internal const int Hurries = 16;
 
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
     private static readonly (string Carter, Color Load)[] CartLoads = [(Downpour.Baker.Name, new(.72f, .45f, .20f, 1)), (Downpour.Mason.Name, new(.55f, .55f, .53f, 1))];
     private static readonly Dictionary<string, Color> Coats = new()
     {
@@ -58,13 +58,17 @@ internal sealed class WagonScene : IScene
 
     // Only the downpour has a sky, and time in it that can be hurried.
     private readonly DownpourSky? sky;
+    private readonly DownpourThunder? thunder;
+
+    /// <summary>How bright lightning has the land just now, from 0 to 1.</summary>
+    internal float Flash => thunder?.Bright ?? 0;
     private bool hurries;
 
     internal WagonScene(Making making, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
     {
         (this.pace, this.guards, this.causeway) = (pace, guards, causeway);
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
-        if (causeway?.Storm is not null) sky = making.Own(new DownpourSky(engine));
+        if (causeway?.Storm is not null) (sky, thunder) = (making.Own(new DownpourSky(engine)), making.Own(new DownpourThunder(engine)));
         world = making.World(causeway?.Boxes ?? WagonMap.Boxes, dark: sky is not null);
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         if (saved is null && causeway?.From is double from) Game.PassTo(from);
@@ -153,13 +157,18 @@ internal sealed class WagonScene : IScene
     {
         // Everybody else goes on so many steps meanwhile, and nobody skips anything.
         for (int i = hurries ? Hurries : 1; i > 0 && !Game.WaitsForGround; i--) Game.Step(seconds, playerFeet, looking);
+        if (Game.Rain is Downpour rain) thunder!.Step(rain, Game.Clock.Now, seconds, playerFeet);
     }
 
     /// <summary>On a clear day one sees the woods on the horizon, and in a cloudburst not to the store.</summary>
     public float DrawnTo => sky is null ? 120 : 12_000;
     public float Farthest => Game.Rain is Downpour rain ? DownpourSkies.Hides.Sees(rain.Here.Air) : float.PositiveInfinity;
 
-    public void IsSeen(bool seen) => sky?.IsSeen(seen, Session);
+    public void IsSeen(bool seen)
+    {
+        sky?.IsSeen(seen, Session);
+        if (!seen) thunder?.Hush();
+    }
 
     public string Place => Game.Rain is not null ? Scenes.Keys.Downpour : Game.Note is null ? Scenes.Keys.Wagon : Scenes.Keys.Note;
     public IReadOnlyList<Key> Keys => Game.Note is null ? Armed : Unarmed;
@@ -183,6 +192,11 @@ internal sealed class WagonScene : IScene
         if (Game.Rain is Downpour rain)
         {
             actions.Add(new("hurry", $"Has time go {Hurries} times as fast for everybody but you, or as it does.", _ => hurries = !hurries) { Plain = true });
+            // For whoever wants to see and hear some without waiting. It comes from no storm, and hits nothing.
+            actions.Add(new("lightning", "Has lightning strike so many metres ahead of you, to see and hear. It hits nothing. Without a number it is a kilometre off.", asked => came = thunder!.Trial(Game.Clock.Now, Game.Roster.StandingOf(Game.Player).Feet, looking, asked.Much ?? 1000))
+            {
+                Plain = true, Much = new("metres", 50, DownpourThunder.TrialsTo),
+            });
             actions.Add(new("push", "Has somebody push the storm away to the north, or stop.", _ => came = rain.Push()) { Plain = true, Refuses = _ => rain.CantPush is string why ? new(RefusalKind.AgainstTheRules, why) : null });
         }
 
@@ -197,9 +211,9 @@ internal sealed class WagonScene : IScene
         };
     }
 
-    // What came of pushing.
+    // What came of pushing, or of lightning that was asked for.
     private string? came;
-    public string? CameOf(string action) => action switch { "push" => came, "hurry" => hurries ? $"Time goes {Hurries} times as fast." : "Time goes as it does.", _ => null };
+    public string? CameOf(string action) => action switch { "push" or "lightning" => came, "hurry" => hurries ? $"Time goes {Hurries} times as fast." : "Time goes as it does.", _ => null };
 
     private Refusal? StillAtIt => Game.Uses.Busy(Game.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;
 
@@ -263,7 +277,13 @@ internal sealed class WagonScene : IScene
                     if (Game.Roster.PresenceOf(Game.Of(ActorOrigin.Named(carter))) == Presence.Away && Game.Journeys.TryGet(carter, out _))
                         world.Draw(id++, new Box((cart.Feet with { Y = .87f }) + Facing.Forward(cart.Yaw) * WagonGame.Trace, new(.45f, 1.75f, .45f), Drives), cart.Yaw);
                 }
-            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (Game.Play.Goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), Game.Roster.StandingOf(Game.Player).Feet);
+            DownpourMap.DrawTree(rain.TreeIsSplit, (box, turn) => world.Draw(id++, box, turn));
+            // While the world stands still no flash stands with it.
+            bool goes = Game.Play.Goes;
+            Vector3 feet = Game.Roster.StandingOf(Game.Player).Feet;
+            if (goes) thunder!.Draw((box, turn) => world.Draw(id++, box, turn));
+            thunder!.Light(goes);
+            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), feet, thunder.Bright);
         }
 
         void DrawWagon(Vector3 at, float yaw)
@@ -329,16 +349,16 @@ internal sealed class WagonScene : IScene
                 ["metres"] = Math.Round(way.At(Game.Clock.Now), 3), ["inPlay"] = way.InPlay, ["held"] = way.Held is { } held ? $"{held.Kind} {held.By}" : null, ["next"] = way.Next,
                 ["people"] = new JsonArray([.. way.People.Select(who => (JsonNode)Game.NameOf(who))]),
             },
-            ["fight"] = Game.Fight is null ? null : JsonSerializer.SerializeToNode(Game.Fight.Now),
-            ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, Plain),
+            ["fight"] = Game.Fight is null ? null : AsJson.Seen(Game.Fight.Now),
+            ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, AsJson.Whole),
             ["timesAsFast"] = Game.Rain is null ? null : hurries ? Hurries : 1,
-            ["rain"] = Game.Rain is null ? null : JsonSerializer.SerializeToNode(Game.Rain.Now, Plain),
+            ["rain"] = Game.Rain is null ? null : JsonSerializer.SerializeToNode(Game.Rain.Now, AsJson.Whole),
             ["onTheWagon"] = Game.OnTheWagon,
             ["inTheStore"] = Game.InTheStore,
             ["gate"] = Game.GateShut ? "shut" : "open",
             // What lies in each place of the pack.
             ["pack"] = Game.InPlaces,
-            ["things"] = JsonSerializer.SerializeToNode(Game.Things.Read()),
+            ["things"] = AsJson.Seen(Game.Things.Read()),
             ["people"] = new JsonArray([.. Game.Now().Select(one => (JsonNode)one)]),
             ["happened"] = Game.Happened,
             ["outcome"] = Game.Happenings is [.., Happening last] ? Say(last) : "",
@@ -346,28 +366,29 @@ internal sealed class WagonScene : IScene
         };
     }
 
-    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), Plain)}";
+    public string Everything() => $"{Observe().ToJsonString()} {JsonSerializer.Serialize(Save(), AsJson.Whole)}";
 
     /// <summary>The road from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<Making, IScene> Kept()
     {
         string text = Written();
-        return making => new WagonScene(making, JsonSerializer.Deserialize<WagonSave>(text, Plain), pace, guards, causeway: causeway);
+        return making => new WagonScene(making, JsonSerializer.Deserialize<WagonSave>(text, AsJson.Whole), pace, guards, causeway: causeway);
     }
 
-    public string Written() => JsonSerializer.Serialize(Save(), Plain);
+    public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
 
     /// <summary>The gunner's blow comes by the clock and not by an attack, so nothing else tells of it.</summary>
     public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a blow", () => Game.Fight?.Now.BlowFalls is not null);
 
     internal static Func<Making, IScene> From(string text, CausewayStart? causeway = null)
     {
-        WagonSave saved = JsonSerializer.Deserialize<WagonSave>(text, Plain)!;
+        WagonSave saved = JsonSerializer.Deserialize<WagonSave>(text, AsJson.Whole)!;
         return making => new WagonScene(making, saved, causeway: causeway);
     }
 
     public void Dispose()
     {
+        thunder?.Dispose();
         sky?.Dispose();
         world.Dispose();
     }

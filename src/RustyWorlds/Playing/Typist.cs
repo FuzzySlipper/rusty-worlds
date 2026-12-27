@@ -599,11 +599,14 @@ public sealed class Typist
         }
         if (game.Going is not Going going) return null;
         string to = going.To ?? "the end of it", left = Number($"{going.Left:0.0}");
-        // A walk toward a wind ends early where nobody can go on, or as far as they see.
-        bool early = !(asked.Much <= moved + .5);
         return Number($"You walk {going.Walked:0.0} m. ") + going.State switch
         {
-            GoingState.There when going.To is null => early ? "You see no way further in that direction." : "That is as far as you meant to go.",
+            GoingState.There when going.To is null => going.Onward switch
+            {
+                Onward.NoWay => "You see no way further in that direction.",
+                Onward.Unknown => "What lies further on in that direction isn't known from here.",
+                _ => asked.Much is null ? "The way goes on from here." : "That is as far as you meant to go.",
+            },
             GoingState.There => $"You are {(sight.Knows(to, out Sighting there) && there.Thing.Kind != ThingKind.Place ? "beside" : "at")} {to}.",
             GoingState.Stuck => $"You are stuck: you got less than 20 cm further in a second, with {left} m to go. That is worth a note.",
             GoingState.NoWay => $"There is no way on that walking knows, with {left} m to go. You can steer by hand: hold forward 1.",

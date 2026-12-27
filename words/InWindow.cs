@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crossroads.Saving;
 using RustyWorlds.Playing;
 
 namespace Crossroads.Words;
@@ -26,14 +27,14 @@ internal static class InWindow
     {
         Wait(To(address).Since(long.MaxValue));
         string name = ScriptFile.Claim(Open.Folder);
-        File.WriteAllText(FileOf(name), JsonSerializer.Serialize(new Place(address, Open.Here, developer)));
+        File.WriteAllText(FileOf(name), JsonSerializer.Serialize(new Place(address, Open.Here, developer), AsJson.Plain));
         return name;
     }
 
     /// <summary>Types a line in the window, and returns what it answers. "close" closes the console there and gives the number up.</summary>
     internal static string Type(string name, string line, bool json)
     {
-        Place place = JsonSerializer.Deserialize<Place>(File.ReadAllText(FileOf(name)))!;
+        Place place = JsonSerializer.Deserialize<Place>(File.ReadAllText(FileOf(name)), AsJson.Plain)!;
         if (place.From != Open.Here) throw new InvalidOperationException(Open.NotYours(name, place.From, Open.Here));
         OutsideConsole console = To(place.Address);
         bool command = OutsideConsole.IsDeveloper(line), close = line == "close";

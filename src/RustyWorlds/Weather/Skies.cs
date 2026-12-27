@@ -1,4 +1,5 @@
 using Rusty.Engine;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Weather;
 
@@ -30,6 +31,8 @@ public readonly record struct Meeting(Front Front, double At);
 /// </summary>
 public sealed class Skies
 {
+    private static readonly Part timedAs = new("weather");
+
     private readonly IWeatherService engine;
     private readonly IFronts fronts;
     private readonly double hour, every;
@@ -40,6 +43,9 @@ public sealed class Skies
     private readonly List<Front> drawn = [];
     private string? climate;
     private int revision = -1;
+
+    // How often the weather had been set outright when it was last drawn, or null while none was.
+    private int? outright;
 
     /// <param name="engine">The Engine's weather.</param>
     /// <param name="fronts">Which fronts come.</param>
@@ -87,6 +93,7 @@ public sealed class Skies
     /// <summary>What the weather is at a place.</summary>
     public Outside At(double x, double z, double at)
     {
+        using Timing timing = timedAs.Time();
         (double moment, double hours) = MomentOf(at);
         return new(moment, Ask(x, z, hours), Over(x, z, hours));
     }
@@ -115,6 +122,7 @@ public sealed class Skies
     /// <param name="least">How long it has to do so, by the game's clock.</param>
     public Stay? Strongest(double x, double z, double at, double covers = 1e-3, double least = 0)
     {
+        using Timing timing = timedAs.Time();
         double hours = MomentOf(at).Hours;
         foreach (Covering one in Over(x, z, hours))
         {
@@ -136,6 +144,7 @@ public sealed class Skies
     /// <param name="covers">How much of it has to cover the place to count, from 0 to 1.</param>
     public IReadOnlyList<Stay> Coming(double x, double z, double from, double to, double covers = .3)
     {
+        using Timing timing = timedAs.Time();
         near.Clear();
         fronts.Near(x, z, 0, from / hour, to / hour, near);
         return [.. near.SelectMany(front => front.Over(x, z, covers)).Where(one => one.Until * hour > from && one.From * hour <= to).Select(Told).OrderBy(one => one.From).ThenBy(one => one.Front.Id, StringComparer.Ordinal)];
@@ -144,6 +153,7 @@ public sealed class Skies
     /// <summary>The fronts that somebody comes under who will be at these places at these times, each once, where it first covers them so much.</summary>
     public IReadOnlyList<Meeting> Met(IEnumerable<Waypoint> way, double covers = .3)
     {
+        using Timing timing = timedAs.Time();
         ArgumentNullException.ThrowIfNull(way);
         List<Meeting> met = [];
         foreach (Waypoint point in way)
@@ -158,6 +168,7 @@ public sealed class Skies
     /// </summary>
     public double? When(double x, double z, double after, double until, Func<Outside, bool> holds)
     {
+        using Timing timing = timedAs.Time();
         ArgumentNullException.ThrowIfNull(holds);
         near.Clear();
         fronts.Near(x, z, 0, after / hour, until / hour, near);
@@ -181,6 +192,7 @@ public sealed class Skies
     /// </summary>
     public double? Fell(double x, double z, double from, double to)
     {
+        using Timing timing = timedAs.Time();
         long first = (long)Math.Floor(from / Measured);
         if (first * Measured / hour < fronts.KnownSince) return null;
         if (to <= from) return 0;
@@ -211,9 +223,15 @@ public sealed class Skies
     /// <summary>
     /// Gives the Engine what it needs to draw the weather about a place: every front that is, was or will be within so many metres of it, from as far back
     /// as the ground is still wet from to so far ahead. It does nothing while that is what it has, so it can be called at every moment.
+    /// <para>The first weather that is shown is drawn at once, and so is any that was set outright since (<see cref="IFronts.Outright"/>), also while the
+    /// time stands. All other weather the Engine goes over to within ten seconds or so.</para>
     /// </summary>
     public void Show(double x, double z, double about, double at, double ahead)
     {
+        using Timing timing = timedAs.Time();
+        // Also when a question has given the Engine these fronts already: that drew nothing.
+        if (outright != fronts.Outright) engine.DrawAtOnce();
+        outright = fronts.Outright;
         near.Clear();
         fronts.Near(x, z, about, at / hour - PushedFronts.Dries, (at + ahead) / hour, near);
         bool same = revision == fronts.Revision && drawn.Count == near.Count;

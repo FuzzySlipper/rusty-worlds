@@ -4,6 +4,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 
 namespace RustyWorlds.Actors;
 
@@ -110,6 +111,8 @@ public readonly record struct Meeting(ActorId? Who, Breakable? Thing, float Afte
 /// <param name="rules">What the game decides.</param>
 public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Barriers barriers, IStrikeRules rules)
 {
+    private static readonly Part timedAs = new("fighting");
+
     private const float InLine = .001f;
 
     private readonly Nearby near = new();
@@ -156,6 +159,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <summary>One step of every attack begun and every shot in the air.</summary>
     public void Step(float seconds)
     {
+        using Timing timing = timedAs.Time();
         step++;
         Log?.Step(seconds);
         // Shots first, so that one loosed in this step starts where the shooter stands.

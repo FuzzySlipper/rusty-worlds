@@ -28,6 +28,8 @@ namespace RustyWorlds.Roads;
 /// </code></example>
 public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) : IExplains
 {
+    private static readonly Part timedAs = new("journeys");
+
     /// <summary>What <see cref="IRosterRules.Directed"/> is given for whoever holds the reins of a journey.</summary>
     public const string Director = "journeys";
 
@@ -127,6 +129,7 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     /// <param name="pace">How much of the game's time goes by in one of those (<see cref="Time.Clock.Pace"/>).</param>
     public void Step(double seconds, double pace = 1)
     {
+        using Timing timing = timedAs.Time();
         ArgumentOutOfRangeException.ThrowIfNegative(seconds);
         played += seconds;
         double now = roster.Now, until = now + seconds * pace;

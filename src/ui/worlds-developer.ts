@@ -26,11 +26,12 @@ export interface DeveloperMenuOptions<Panel> {
     readonly panels: readonly (Panel | MenuPanel)[];
     readonly presentation: 'tabs';
     readonly side: 'right';
+    readonly transport: CommandLink;
     readonly onClose: () => void;
   }) => MenuShell;
   /** `mountLiveDebugPanel` of the same: the Engine's console, for the tab of that name. */
   readonly mountConsole: MountPanel;
-  /** `createLiveDebugHttpTransport()` of the same. */
+  /** `linkHere(createLiveDebugHttpTransport())`, the second of the same. Without `linkHere` there is no menu in a game that is built for the browser. */
   readonly link: CommandLink;
   /** What the game has beside this in the shell: panels of its own, or more of the Engine's. */
   readonly panels?: readonly Panel[];
@@ -536,6 +537,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     shell ??= options.mountShell(host, {
       presentation: 'tabs',
       side: 'right',
+      transport: link,
       onClose: () => {
         host.hidden = true;
         // After a click the pointer stays free, for the button. The next click into the game takes it.

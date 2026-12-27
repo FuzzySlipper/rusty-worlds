@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Cubes;
 using Crossroads.Island;
 using Crossroads.Player;
 using Crossroads.Ring;
@@ -32,7 +33,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiValueBuilder values = new();
     private readonly PlayConsole console;
     private readonly Overlays overlays;
+    private readonly Timings timings;
+    private readonly Following following;
     private readonly Pages pages;
+    private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
     private readonly Func<bool> step;
     private float stepSeconds;
     // The scene whose overlays there are.
@@ -46,7 +50,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal CrossroadsProduct(IEngineContext engine, Func<ResourcePreparationReadout>? drawn = null)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn) { Loading = new() };
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn, new DrawnAs(Way.Meshes) { Shadows = true }) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
         stage.Warns = (says, stands) =>
         {
@@ -55,6 +59,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         };
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         overlays = new Overlays(engine.Graphics);
+        timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
+        stage.Following = following = new Following(stage.View, () => stage.Scene.Followed, overlays);
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -66,12 +72,13 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal Stage Stage => stage;
     internal PlayConsole Console => console;
     internal Overlays Overlays => overlays;
+    internal Timings Timings => timings;
 
     public void Start()
     {
         running = true;
         engine.GameplayTime.SetRate(stage.Play.Rate);
-        Publish(0, 0);
+        Publish(0, 0, 0);
     }
 
     public ProductUpdateResult Update(ProductUpdate update)
@@ -79,6 +86,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         if (!running || disposed) return ProductUpdateResult.None;
         broken = true;
         ProductUpdateFacts facts = update.Facts;
+        using Timings.Update timed = timings.Begin(facts);
         // The console can open and close while something is loading.
         if (stage.Loading!.IsOpen && console.TakesKeys != typing) Types();
         // The way to another scene has the update to itself.
@@ -94,7 +102,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
         stage.Saves.Shown(facts.HostElapsedSeconds);
-        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)steps);
+        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)steps, (float)facts.HostElapsedSeconds);
         broken = false;
         return ProductUpdateResult.None;
     }
@@ -142,12 +150,15 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
         registrar.Register(new FlyingDebugModule(stage.View));
+        registrar.Register(new FollowDebugModule(following));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
         registrar.Register(new OverlaysDebugModule(overlays));
         Jumps jumps = new(new Jumping(stage));
         registrar.Register(new JumpDebugModule(() => jumps, stage.Meddling));
+        registrar.Register(new CubesDebugModule(stage.Drawn));
         registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
+        registrar.Register(new SlowDebugModule(timings));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
         registrar.Register(new BlowsDebugModule(() => stage.Scene.Blows));
         DeveloperPage[] menu =
@@ -160,8 +171,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 page.Switch("Pause", stage.Paused, "words.do pause", "words.do pause");
             }),
             EveryGamesPages.OverlaysOf(overlays),
-            EveryGamesPages.People(() => stage.Scene.Inspector),
+            EveryGamesPages.People(() => stage.Scene.Inspector, views: true),
+            EveryGamesPages.Follow(following),
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
+            EveryGamesPages.Slow(timings, page => page.Button("Keep the world for 300 ms", "scene.dawdle 300", "Something in the next step takes that long, and is found.")),
         ];
         DeveloperPage[] blows = [EveryGamesPages.Blows(() => stage.Scene.Blows)];
         DeveloperPage[] weather = [EveryGamesPages.Weather(() => jumps, () => stage.Scene.WeatherSays)];
@@ -178,6 +191,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     /// </summary>
     private bool Keys(ReadOnlySpan<ProductInputEvent> input, float hostSeconds)
     {
+        using Timing timing = keys.Time();
         if (Types()) return false;
         (float yaw, float pitch) = (stage.Player.YawDegrees, stage.Player.PitchDegrees);
         IScene before = stage.Scene;
@@ -250,13 +264,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal (Search? Open, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
         : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null, stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
 
-    private void Publish(double worldSeconds, int steps)
+    private void Publish(double worldSeconds, int steps, float hostSeconds)
     {
+        following.Look(steps * stepSeconds, hostSeconds);
         // Where they point is worked out last, so that the key does what the words on the screen say.
         stage.Look();
-        stage.Player.Publish(worldSeconds, stage.View);
-        stage.Scene.Publish();
-        DrawOver(steps);
+        using (drawing.Time())
+        {
+            stage.Player.Publish(worldSeconds, stage.View);
+            stage.Scene.Publish();
+            DrawOver(steps);
+        }
+        using Timing timing = showing.Time();
         values.Clear();
         (Search? open, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.

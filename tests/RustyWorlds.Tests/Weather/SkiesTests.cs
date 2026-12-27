@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Reflection;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Weather;
@@ -308,6 +309,65 @@ public sealed class SkiesTests
         Assert.Equal([begins, other, other + 24 * Hour], fronts.Sudden.Select(hours => hours * Hour), (one, two) => Math.Abs(one - two) < 1e-6);
         Assert.Equal((12 * 33.3 + 3 * (24 * Hour)) / Hour, skies.Fell(0, 0, begins - Hour, other + 25 * Hour)!.Value, 1e-3);
     });
+
+    /// <summary>Weather that is set outright is drawn at once, each time once, and whatever is done to it in play passes over as the Engine has it.</summary>
+    [Fact]
+    public void Only_weather_that_is_set_outright_is_drawn_at_once() => With(engine =>
+    {
+        IWeatherService told = Told.Of(engine, out Func<int> atOnce);
+        Front storm = new("storm", Kinds.Rain, 90, 30, [new(0, 0, 1), new(0, 0, 1)], 60_000);
+        PushedFronts fronts = new(new FrontsByHand(storm), Kinds.Rain, Kinds.Downpour);
+        Skies skies = new(told, fronts, Hour, 10);
+        double now = 100 * Hour;
+        Shown(1, "the first there is");
+        now += 600;
+        Shown(0, "time went on");
+        fronts.Call(Kinds.Downpour, -40_000, 0, new(20_000, 0), 100, 8, 9000);
+        Shown(0, "called in play");
+        fronts.Push("storm", 100, new(0, 500), by: "mast");
+        fronts.Stop("mast", 101);
+        Shown(0, "pushed in play");
+        // The time stands, and somebody asks before it is drawn. By then the Engine has the fronts, and nothing of them is drawn.
+        foreach (WeatherKind? kind in new[] { null, Kinds.Downpour, Kinds.Downpour, null, null })
+        {
+            fronts.Have(kind, 0, 0, now / Hour, 24, 60_000);
+            int before = atOnce();
+            skies.At(0, 0, now);
+            Assert.Equal(before, atOnce());
+            Shown(1, $"{kind?.Name ?? "none"} at once");
+        }
+        fronts.Restore(fronts.Read());
+        Shown(1, "read from a save");
+
+        void Shown(int times, string after)
+        {
+            int before = atOnce();
+            for (int i = 0; i < 3; i++) skies.Show(0, 0, 60_000, now + i, Hour);
+            Assert.True(atOnce() == before + times, $"{after}: {atOnce() - before} times");
+        }
+    });
+
+    /// <summary>The real weather, with a count kept of how often it was to be drawn at once.</summary>
+    public class Told : DispatchProxy
+    {
+        private IWeatherService real = null!;
+        private int atOnce;
+
+        internal static IWeatherService Of(IWeatherService real, out Func<int> atOnce)
+        {
+            IWeatherService service = Create<IWeatherService, Told>();
+            Told its = (Told)(object)service;
+            its.real = real;
+            atOnce = () => its.atOnce;
+            return service;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? arguments)
+        {
+            if (method!.Name == nameof(IWeatherService.DrawAtOnce)) atOnce++;
+            return method.Invoke(real, arguments);
+        }
+    }
 
     [Fact]
     public void Showing_the_same_weather_again_costs_the_Engine_nothing() => With(engine =>

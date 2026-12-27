@@ -65,6 +65,7 @@ internal sealed class RingScene : IScene
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         Fight = new RingFight(Values, Ground.Barriers) { Rules = EmptyHands.Rules };
         Fight.Begin(new(0, 0, -2.5f), PlayerFeet);
+        followed = new RingFollowed(Fight, NameOf, () => looking);
         eyes = PlayerFeet + Vector3.UnitY * Mine.EyeHeight;
         play.Takes("your blow", () => Fight.Yours.Strikes);
         // Holding it takes time, in a world that waits as well, and one can walk and strike out of it.
@@ -75,6 +76,10 @@ internal sealed class RingScene : IScene
 
     internal RingValues Values { get; } = new();
     internal RingFight Fight { get; }
+
+    /// <summary>His blows and his guard are what there is to hear of him.</summary>
+    public IFollowed Followed => followed;
+    private readonly RingFollowed followed;
     internal RingStore Store => store;
 
     /// <summary>Whether the world is held for a look at the last blow.</summary>
@@ -135,6 +140,7 @@ internal sealed class RingScene : IScene
         for (int i = 0; i < Fight.Foes.Count; i++) were[i] = Fight.Foes[i].Feet;
         eyes = playerFeet + Vector3.UnitY * EyeHeight;
         Fight.Step(seconds, playerFeet, eyes, looking);
+        followed.Step();
         for (int i = 0; i < Fight.Foes.Count; i++) walked[i] += Vector3.Distance(were[i], Fight.Foes[i].Feet);
         foreach ((string what, int who) in Fight.Happened)
         {

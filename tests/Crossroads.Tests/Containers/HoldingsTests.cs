@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Crossroads.Containers;
+using Crossroads.Saving;
 using RustyWorlds.Containers;
 
 namespace Crossroads.Tests.Containers;
@@ -28,14 +29,14 @@ public sealed class HoldingsTests
         holdings.Take(holdings.Corpse);
         Saved before = holdings.Save();
 
-        string file = JsonSerializer.Serialize(before);
-        holdings = new Holdings(JsonSerializer.Deserialize<Saved>(file)!);
+        string file = JsonSerializer.Serialize(before, AsJson.Plain);
+        holdings = new Holdings(JsonSerializer.Deserialize<Saved>(file, AsJson.Plain)!);
 
-        Assert.Equal(file, JsonSerializer.Serialize(holdings.Save()));
+        Assert.Equal(file, JsonSerializer.Serialize(holdings.Save(), AsJson.Plain));
         AssertNothingLost();
         // And it is still a chest with no space for an apple.
         holdings.Stow(holdings.Chest);
-        Assert.Equal(file, JsonSerializer.Serialize(holdings.Save()));
+        Assert.Equal(file, JsonSerializer.Serialize(holdings.Save(), AsJson.Plain));
         Assert.Equal("Nothing more goes in: there is no space.", holdings.Outcome);
     }
 
@@ -56,12 +57,12 @@ public sealed class HoldingsTests
         foreach (Container with in (Container[])[holdings.Chest, holdings.Chest, holdings.Chest, holdings.Corpse, holdings.Corpse, holdings.Chest, holdings.Corpse])
             foreach (bool take in (bool[])[false, true, false])
             {
-                (ulong revision, string outcome, string held) = (holdings.Revision, holdings.Outcome, JsonSerializer.Serialize(holdings.Save()));
+                (ulong revision, string outcome, string held) = (holdings.Revision, holdings.Outcome, JsonSerializer.Serialize(holdings.Save(), AsJson.Plain));
                 string? why = take ? holdings.WhyNotTake(with) : holdings.WhyNotStow(with);
-                Assert.Equal((revision, outcome, held), (holdings.Revision, holdings.Outcome, JsonSerializer.Serialize(holdings.Save())));
+                Assert.Equal((revision, outcome, held), (holdings.Revision, holdings.Outcome, JsonSerializer.Serialize(holdings.Save(), AsJson.Plain)));
                 if (take) holdings.Take(with);
                 else holdings.Stow(with);
-                Assert.Equal(why is not null, held == JsonSerializer.Serialize(holdings.Save()));
+                Assert.Equal(why is not null, held == JsonSerializer.Serialize(holdings.Save(), AsJson.Plain));
                 if (why is not null) Assert.Equal(why, holdings.Outcome);
                 _ = why is null ? went++ : refused++;
             }
@@ -111,7 +112,7 @@ public sealed class HoldingsTests
         Assert.Equal([new(100, "lantern", 40)], holdings.Save().Pack.Items);
     }
 
-    private void AssertHeld(Saved expected) => Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(holdings.Save()));
+    private void AssertHeld(Saved expected) => Assert.Equal(JsonSerializer.Serialize(expected, AsJson.Plain), JsonSerializer.Serialize(holdings.Save(), AsJson.Plain));
 
     /// <summary>Every kind of item is somewhere, as many as the scene started with, less nothing.</summary>
     private void AssertNothingLost()

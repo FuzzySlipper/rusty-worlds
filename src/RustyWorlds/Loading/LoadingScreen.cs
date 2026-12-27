@@ -1,3 +1,5 @@
+using RustyWorlds.Developing;
+
 namespace RustyWorlds.Loading;
 
 /// <summary>How far a step has come that goes on beside the game, such as ground that is loaded.</summary>
@@ -58,6 +60,8 @@ public sealed record LoadingFailure(string Title, LoadingStep Step, Exception Wh
 /// </code></example>
 public sealed class LoadingScreen
 {
+    private static readonly Part timedAs = new("loading");
+
     private IReadOnlyList<LoadingStep> steps = [];
     private Action<LoadingFailure>? failed;
     private string title = "";
@@ -96,6 +100,7 @@ public sealed class LoadingScreen
     /// </summary>
     public bool Update()
     {
+        using Timing timing = timedAs.Time();
         if (!IsOpen) return false;
         if (at == steps.Count)
         {

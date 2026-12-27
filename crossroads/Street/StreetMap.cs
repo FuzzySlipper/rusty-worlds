@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Cubes;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Containers;
@@ -88,8 +89,8 @@ internal static class StreetMap
 
     internal static readonly Box[] Boxes =
     [
-        Solid(new(West - 1, -.5f, WallZ), new(East + 1, 0, South + 1), Cobbles),
-        Solid(new(West - 1, -.5f, North - 1), new(East + 1, 0, WallZ), Field),
+        Solid(new(West - 1, -.5f, WallZ), new(East + 1, 0, South + 1), Cobbles) with { HasModel = false },
+        Solid(new(West - 1, -.5f, North - 1), new(East + 1, 0, WallZ), Field) with { HasModel = false },
         // The edges of the scene, and the town's wall with the openings for its gate and its small door.
         Solid(new(West - .5f, 0, North), new(West, High, South), Stone),
         Solid(new(East, 0, North), new(East + .5f, High, South), Stone),
@@ -117,6 +118,31 @@ internal static class StreetMap
         Solid(new(-5.8f, GateHigh, 6), new(-5.5f, High, 7.3f), Plaster),
         Chest, Barrel, Well, Bed, Table, InnTable,
     ];
+
+    /// <summary>
+    /// What stands in place of these boxes while the street is drawn in small cubes (<c>models/street.json</c>). A town wall goes metre by metre, with
+    /// its face to the street where the box has it, and two of them run on past the corners. The chest and the barrel aren't here, because they open.
+    /// </summary>
+    internal static readonly Fixture[] InCubes =
+    [
+        .. Metres(West - 1, East + 1, North, back: true), .. Metres(West - 1, East + 1, South, back: false), .. Metres(West, -1, WallZ), .. Metres(1, 3, WallZ), .. Metres(4, East, WallZ),
+        .. Enumerable.Range(0, (int)(South - North)).SelectMany(at => (Fixture[])[new(Section(at), new(West - Thick / 2, 0, North + at + .5f), 1), new(Section(at + 1), new(East + Thick / 2, 0, North + at + .5f), 1)]),
+        new("gate_lintel", new(0, Lintel, WallZ)), new("postern_lintel", new(3.5f, Lintel, WallZ)),
+        new("shop", new(-8.25f, 0, -1.5f)), new("counter", new(-5.9f, 0, -1.7f)), new("house", new(8.25f, 0, -1.5f)), new("inn", new(-8.25f, 0, 6.75f)),
+        new("well", FootOf(Well)), new("bed", FootOf(Bed)), new("table", FootOf(Table)), new("inn_table", FootOf(InnTable)),
+    ];
+
+    /// <summary>The models of all that moves, opens, lies about or comes and goes. Each stands where its box does.</summary>
+    internal static readonly string[] AlsoInCubes = ["gate", "postern", "door", "shop_door", "slat", "roll", "bar", "hatch", "hatch_open", "chest", "barrel", "board", "lever", "bag", "key", "ring", "book", "coins", "goods", "keeper", "neighbour", "cousin", "traveller", "fox"];
+
+    internal static Vector3 FootOf(in Box box) => box.Centre with { Y = box.Centre.Y - box.Size.Y / 2 };
+
+    // A wall of the models is ten cubes thick, and what is over an opening begins with its 36th cube from the ground.
+    private const float Thick = .625f, Lintel = 2.1875f;
+    private static string Section(int at) => (at * 7 % 5) switch { 0 or 3 => "town_wall_a", 1 or 4 => "town_wall_b", _ => "town_wall_c" };
+
+    private static IEnumerable<Fixture> Metres(float west, float east, float z, bool? back = null) =>
+        Enumerable.Range(0, (int)(east - west)).Select(at => new Fixture(Section((int)(west + at) + 20), new(west + at + .5f, 0, back switch { true => z - Thick / 2, false => z + Thick / 2, null => z })));
 
     // The night has more to it: a floor above the shop with a window to the street, where its keeper sleeps, a lamp at the inn, and something to hide behind.
     internal const float LoftFloor = High + .15f;
@@ -165,5 +191,5 @@ internal static class StreetMap
         west < 0 ? Solid(new(west, 0, north), new(west + .3f, High, south), color) : Solid(new(east - .3f, 0, north), new(east, High, south), color),
     ];
 
-    private static Box Solid(Vector3 min, Vector3 max, Color color) => new((min + max) / 2, max - min, color);
+    private static Box Solid(Vector3 min, Vector3 max, Color color) => new((min + max) / 2, max - min, color) { HasModel = true };
 }
