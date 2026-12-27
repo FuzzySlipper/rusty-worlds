@@ -126,7 +126,7 @@ guard.Swings();
 
 - **`Hands` is where the game's own swing comes in.** `Taken`: the guard waits, and one that is up comes down. `GiveWay`: a new press breaks the swing off, and one from before waits. `Free`: nothing is in the way, and that is also the rest of a blow that a guard may cut short.
 - **`Step(0, now)` makes what was just asked for happen now,** for a game that decides within an update.
-- **A long update comes to the same as many short ones,** to within the length of the step at which you look. A game that wants the very moments cuts its time at `Until`.
+- **A long update comes to the same as many short ones,** to within the length of the step at which you look. A game that wants the very moments cuts its time at `Until(now)`.
 - **`Height` is what is drawn, and `Counts` goes by it.** So what is seen and what is true can't part.
 - **A world that waits** goes on while `WantsTime` is true. A press isn't lost, however late the next step comes.
 - **`KeptDown` says why it stays down,** and `GuardStep.Kept` also why a tap came to nothing.

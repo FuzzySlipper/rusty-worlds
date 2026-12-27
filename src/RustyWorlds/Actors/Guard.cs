@@ -93,6 +93,21 @@ public readonly record struct GuardValues()
         float grown = up <= Grace ? 0 : up >= Whole ? Grows / (Bends + 1) + up - Whole : MathF.Pow((up - Grace) / Grows, Bends + 1) * Grows / (Bends + 1);
         return FromStart <= 0 ? grown : FromStart * up + (1 - FromStart) * grown;
     }
+
+    /// <summary>After how many seconds that comes to so much: the other way round. While it costs nothing yet, that is the end of it.</summary>
+    internal float When(float sum)
+    {
+        if (FromStart >= 1) return sum;
+        if (Until(Whole) is float whole && sum >= whole) return Whole + sum - whole;
+        float from = 0, to = Whole;
+        for (int i = 0; i < 24; i++)
+        {
+            float middle = (from + to) / 2;
+            if (Until(middle) < sum) from = middle;
+            else to = middle;
+        }
+        return to;
+    }
 }
 
 /// <summary>How things are with whoever guards, for one step.</summary>
@@ -258,11 +273,13 @@ public sealed class Guard
     public void RunsOut() => Out = true;
 
     /// <summary>
-    /// How long until something about it changes by itself, in seconds: it begins or ceases to count, is all the way up or down, or is no longer fresh.
-    /// Only a game that wants those very moments asks for it. One with steps of its own length needn't.
+    /// How long until something about it changes by itself, in seconds: it begins or ceases to count, is all the way up or down, is no longer fresh, or
+    /// breaks because holding it takes the last of their stamina. Only a game that wants those very moments asks for it. One with steps of its own length
+    /// needn't.
     /// </summary>
-    public float Until(in GuardValues values)
+    public float Until(in GuardNow now)
     {
+        GuardValues values = now.Values;
         float left = Ends(values), counts = Does switch
         {
             GuardIs.Rising => values.CountsFrom * Rising(values) - into,
@@ -271,7 +288,17 @@ public sealed class Guard
         };
         if (counts > 1e-5f) left = MathF.Min(left, counts);
         if (IsUp && values.FromStart < 1 && values.Grace - tires is > 1e-5f and float fresh) left = MathF.Min(left, fresh);
-        return left;
+        return IsUp ? MathF.Min(left, Lasts(values, now.Breath)) : left;
+    }
+
+    // How long they can hold it before it breaks.
+    private float Lasts(in GuardValues values, float left)
+    {
+        if (values.Holds <= 0) return float.PositiveInfinity;
+        float over = left - values.BreaksAt, before = MathF.Min(tires, values.Whole);
+        // With nothing left it breaks as soon as it costs anything.
+        float then = over > Last ? values.When(values.Until(before) + (over - Last / 2) / values.Holds) : values.FromStart > 0 ? before : MathF.Max(before, values.Grace) + 1e-5f;
+        return MathF.Max(Shortest, then - before);
     }
 
     // When it is all the way up or down, or comes down because nobody holds it.
@@ -290,12 +317,16 @@ public sealed class Guard
     {
         float spends = 0;
         bool rose = false, broke = false;
+        // There may be enough again since the last step.
+        if (now.Breath >= now.Values.Again) Out = false;
         if (seconds <= 0 || since >= Long || now.Hands == GuardHands.Taken || now.Forbidden) Comes(now);
         Raises(now, now.Breath, ref rose);
         KeptDown kept = KeptDown;
         while (seconds > 0)
         {
-            float piece = MathF.Min(seconds, Ends(now.Values));
+            float piece = MathF.Min(seconds, Ends(now.Values)), left = now.Breath - spends;
+            // It never costs more than its whole, so mostly there is nothing to work out.
+            if (IsUp && left - now.Values.Holds * piece <= now.Values.BreaksAt + Last) piece = MathF.Min(piece, Lasts(now.Values, left));
             seconds -= piece;
             Goes(piece, now, ref spends, ref broke);
             Comes(now);
@@ -319,15 +350,9 @@ public sealed class Guard
         }
         else (tires, WasDown) = (MathF.Max(0, tires - values.Rests * seconds), MathF.Min(Long, WasDown + seconds));
         float left = now.Breath - spends;
-        if (cost > 0 && left - cost <= values.BreaksAt + Last) Out = true;
-        cost = MathF.Min(cost, MathF.Max(0, left));
+        if (cost > 0 && left - cost <= values.BreaksAt + Last) (Out, cost) = (true, MathF.Max(0, left - values.BreaksAt));
         spends += cost;
         if (Out) Out = left - cost < values.Again;
-        if (Out && IsUp)
-        {
-            Breaks(values);
-            broke = true;
-        }
         // On its way up it counts for a part of this piece only.
         float counts = Does == GuardIs.Rising ? into + seconds - values.CountsFrom * Rising(values) : seconds;
         into += seconds;
@@ -336,6 +361,9 @@ public sealed class Guard
         else if (Does == GuardIs.Falling && into >= Falling(values) - 1e-6f) (Does, into) = (GuardIs.Down, 0);
         Stands(values);
         Counted = Counts(values) ? Counted + Math.Clamp(counts, 0, seconds) : 0;
+        if (!Out || !IsUp) return;
+        Breaks(values);
+        broke = true;
     }
 
     // Down again, if nobody holds it any more and a tap has had its time, or something else needs their arms.

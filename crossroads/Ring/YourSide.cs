@@ -87,7 +87,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
 
     /// <summary>How much breath you have, and whether you ran out of it and have yet to get enough back for a guard.</summary>
     internal float Breath => breath.Left(Values.Breath);
-    internal bool Winded => guard.Out;
+    internal bool Winded => guard.Out && Breath < As.Values.Again;
 
     /// <summary>How tired your guard is, from 0, fresh, to 1, where it has its whole cost. With the flat cost of before it doesn't tire, and this is null.</summary>
     internal float? Tired => Flat ? null : guard.Tired(As.Values);
@@ -132,7 +132,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
     {
         get
         {
-            float left = MathF.Min(guard.Until(As.Values), swing switch { YourDoing.Warning => Warning - swung, YourDoing.Recovery => Recovery - swung, _ => float.PositiveInfinity });
+            float left = MathF.Min(guard.Until(How()), swing switch { YourDoing.Warning => Warning - swung, YourDoing.Recovery => Recovery - swung, _ => float.PositiveInfinity });
             if (lasts > 0) left = MathF.Min(left, lasts);
             // In the comparison the arms don't show when it counts, and still that moment is worked out.
             float shows = !Dagger.Gap ? 0 : guard.Does switch
@@ -221,8 +221,9 @@ internal sealed class YourSide(RingFight fight, uint dice)
     {
         SinceCaught += seconds;
         blending = MathF.Max(0, blending - seconds);
-        if (!guard.IsUp) breath.Rests(seconds, Values.Breath);
+        bool rests = !guard.IsUp;
         Guards(seconds);
+        if (rests) breath.Rests(seconds, Values.Breath);
         bool changes = lasts > 0 && (lasts -= seconds) <= 1e-5f;
         if (changes) Asks(false);
         YourDoing at = swing;
@@ -243,8 +244,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
                 Now(YourDoing.Ready);
                 break;
         }
-        // With your swing and the key as they are now.
-        if (changes || swing != at) Guards(0);
+        // With your swing, the key and your breath as they are now.
+        if (changes || swing != at || guard.Out && !Winded) Guards(0);
         Turned();
     }
 

@@ -67,36 +67,70 @@ public sealed class RaisedGuardTests
         Assert.Equal((GuardIs.Down, 0f), (who.Guard.Does, who.Guard.Height));
     }
 
-    /// <summary>The same guard in exact moments, in steps of 1/60 s, and in one long step.</summary>
+    /// <summary>The same guard in exact moments, in steps of 1/60 s, and in one long step, also through the moment at which holding it breaks it.</summary>
     [Theory]
-    [InlineData(.4f)]
-    [InlineData(1.5f)]
-    [InlineData(6)]
-    public void Steps_of_any_length_come_to_the_same(float seconds)
+    [InlineData(.4f, 60, 0)]
+    [InlineData(1.5f, 60, 0)]
+    [InlineData(6, 60, 0)]
+    [InlineData(6, 10, 0)]
+    [InlineData(3.55f, 10, 0)]
+    [InlineData(2.5f, 1, 0)]
+    [InlineData(1.1f, 0, 0)]
+    [InlineData(4, 10, .3f)]
+    [InlineData(1.9f, 3, .3f)]
+    [InlineData(4, 10, 1)]
+    public void Steps_of_any_length_come_to_the_same(float seconds, float breath, float fromStart)
     {
-        Someone exact = new(), short60 = new(), once = new();
-        foreach (Someone who in (Someone[])[exact, short60, once])
+        Someone exact = new(), sixty = new(), once = new();
+        foreach (Someone who in (Someone[])[exact, sixty, once])
         {
+            (who.Breath, who.Values) = (breath, who.Values with { FromStart = fromStart });
             who.Guard.Press();
             who.Goes(0);
         }
+        bool exactly = false, bySixty = false;
         for (float left = seconds; left > 1e-5f;)
         {
-            float piece = MathF.Min(left, exact.Guard.Until(exact.Values));
-            exact.Goes(piece);
+            float piece = MathF.Min(left, exact.Guard.Until(exact.Now));
+            exactly |= exact.Goes(piece).Broke;
             left -= piece;
         }
-        short60.Goes(seconds, Sixtieth);
-        once.Goes(seconds);
-        foreach (Someone who in (Someone[])[short60, once])
+        for (int i = 0; i < (int)MathF.Round(seconds * 60); i++) bySixty |= sixty.Goes(Sixtieth).Broke;
+        Assert.Equal((exactly, exactly), (bySixty, once.Goes(seconds).Broke));
+        foreach (Someone who in (Someone[])[sixty, once])
         {
             Assert.Equal(exact.Breath, who.Breath, .01f);
             Assert.Equal(exact.Guard.Up, who.Guard.Up, .001f);
+            Assert.Equal(exact.Guard.WasDown, who.Guard.WasDown, .001f);
             Assert.Equal(exact.Guard.Counted, who.Guard.Counted, .001f);
-            Assert.Equal(exact.Guard.Tired(exact.Values), who.Guard.Tired(who.Values), .001f);
-            Assert.Equal(exact.Guard.Does, who.Guard.Does);
+            Assert.Equal(exact.Guard.State.Tires, who.Guard.State.Tires, .001f);
+            Assert.Equal(exact.Guard.Height, who.Guard.Height, .01f);
+            Assert.Equal((exact.Guard.Does, exact.Guard.Out), (who.Guard.Does, who.Guard.Out));
         }
-        Assert.Equal(seconds - .8f * .13f, once.Guard.Counted, .001f);
+        if (!exactly) Assert.Equal(seconds - .8f * .13f, once.Guard.Counted, .001f);
+    }
+
+    /// <summary>Their stamina comes back between two updates, and they tap in the same one: there is enough, so it comes up. A little less isn't enough.</summary>
+    [Theory]
+    [InlineData(25, Sixtieth, true)]
+    [InlineData(25, 0, true)]
+    [InlineData(25, 10, true)]
+    [InlineData(24.99f, Sixtieth, false)]
+    [InlineData(24.99f, 0, false)]
+    public void A_tap_goes_by_the_stamina_there_is_now(float breath, float seconds, bool comes)
+    {
+        Someone who = new() { Breath = 8, Values = new() { Grace = 0, Grows = 0 } };
+        who.Guard.Press();
+        who.Goes(.3f);
+        Assert.Equal(GuardMet.Broke, who.Meets(20));
+        who.Guard.Release();
+        who.Goes(1);
+        Assert.Equal((GuardIs.Down, true), (who.Guard.Does, who.Guard.Out));
+        who.Breath = breath;
+        who.Guard.Press();
+        who.Guard.Release();
+        GuardStep step = who.Goes(seconds);
+        Assert.Equal((comes, comes ? KeptDown.Nothing : KeptDown.Breath), (step.Rose, step.Kept));
     }
 
     [Theory]

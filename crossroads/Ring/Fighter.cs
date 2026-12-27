@@ -119,7 +119,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal void Stand(Vector3 feet, float yaw) => (Feet, Yaw) = (feet, yaw);
 
     /// <summary>When what he is at ends, or he commits himself, if that is sooner. He does both at exactly their moment, so that you always have all of your time.</summary>
-    internal float Until => MathF.Min(MathF.Min(Ends - Into, Does == Doing.Guarding ? guard.Until(As.Values) : float.PositiveInfinity), now is { Committed: null } && Values.CommitsAt - (float)BlowInto is > 1e-6f and float left ? left : float.PositiveInfinity);
+    internal float Until => MathF.Min(MathF.Min(Ends - Into, Does == Doing.Guarding ? guard.Until(How()) : float.PositiveInfinity), now is { Committed: null } && Values.CommitsAt - (float)BlowInto is > 1e-6f and float left ? left : float.PositiveInfinity);
 
     private float Ends => Does switch
     {
