@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. `Strikes` doesn't ask whose turn it is yet, and that comes next. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -307,7 +307,7 @@ if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(
 **With a roster** `Strikes` does all of that. The game says who has a pressure, and names whom its enemies go for. For everybody else nothing changes.
 
 ```csharp
-public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? tactical : null;      // asked often, so it is one that is kept
+public PressureValues? PressureOn(ActorId who, Actor actor) => who == player ? adventurous : null;   // asked often, so it is one that is kept
 
 strikes.IsAfter(archer, player);                                    // sooner than their first blow, if the game wants it
 strikes.Begin(archer, "shoot", at: player);                         // asks for the turn at whoever is named
