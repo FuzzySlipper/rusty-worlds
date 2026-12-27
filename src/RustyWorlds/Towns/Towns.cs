@@ -23,6 +23,7 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     private readonly Dictionary<string, Town> towns = [];
     private readonly Queue<(Town Town, UpClose Seen, int Spot)> waiting = [];
     private readonly HashSet<Town> looked = [], planless = [];
+    private bool steps;
 
     /// <summary>How much room somebody on foot needs, for a spot that says nothing else.</summary>
     public BodySize OnFoot { get; init; } = onFoot;
@@ -57,8 +58,24 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
     /// <param name="most">At how many.</param>
     public void Step(int most = 2)
     {
-        if (waiting.Count == 0 && planless.Count == 0) return;
+        // Whoever is told something in a step may not take the next one.
+        if (steps || waiting.Count == 0 && planless.Count == 0) return;
         using Timing timing = timedAs.Time();
+        steps = true;
+        try
+        {
+            GoOn();
+            Look(most);
+        }
+        finally
+        {
+            looked.Clear();
+            steps = false;
+        }
+    }
+
+    private void GoOn()
+    {
         foreach (Town town in planless) looked.Add(town);
         int left = AskedAtOnce;
         foreach (Town town in looked)
@@ -67,6 +84,10 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
             if (!town.Waits) planless.Remove(town);
         }
         looked.Clear();
+    }
+
+    private void Look(int most)
+    {
         for (long asked = Math.Min(waiting.Count, (long)most * AskedForEach); asked > 0 && most > 0; asked--)
         {
             (Town town, UpClose seen, int spot) = waiting.Dequeue();
@@ -80,7 +101,6 @@ public sealed class Towns(ITownSource source, ITownRules rules, ISpotCheck? grou
             looked.Add(town);
         }
         foreach (Town town in looked) town.Settle();
-        looked.Clear();
     }
 
     /// <summary>

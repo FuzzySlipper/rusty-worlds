@@ -35,14 +35,23 @@ internal sealed class Seating(Town town, Towns all)
     private readonly Queue<ActorId> untold = [];
     private readonly Dictionary<ActorId, Seat?> toldOf = [];
     private readonly HashSet<ActorId> hears = [];
-    private bool tellShared, asking;
+    private bool tellShared;
+
+    // Those who came in addition and for whom nothing was free. They stay in their order until everybody has been asked.
+    private readonly List<ActorId> inVain = [];
+
+    // Whether this was loaded, or let go of, in the middle of a part of the day, and nobody has named those whose day it is.
+    private bool unnamed;
+
+    // Whether something is just being worked out, and the game must not begin anything else from within its own answer.
+    private bool busy;
 
     internal void Restore(TownState? saved)
     {
         now = new Seats(this);
         if (saved is null) return;
         foreach (GuestEntry guest in saved.Guests) now.Guests.Add(guest.Who, guest);
-        (placed, since) = (saved.Placed, saved.Since);
+        (placed, since, unnamed) = (saved.Placed, saved.Since, saved.Since is not null);
         Owe(saved.Guests);
     }
 
@@ -51,7 +60,7 @@ internal sealed class Seating(Town town, Towns all)
     /// <summary>Where a building is. The plan has to be in.</summary>
     internal Vector3? MiddleOf(Slots place)
     {
-        if (place.Located.Layout != town.Layout) place.Located = (town.Layout, town.MiddleOf(place.Building.Number));
+        if (place.Located.Layout != town.Layout) place.Located = (town.Layout, town.MiddleOf(place.Building.Number, place.IsElsewhere));
         return place.Located.Middle;
     }
 
@@ -78,14 +87,22 @@ internal sealed class Seating(Town town, Towns all)
     /// <summary>Somebody's place: the one they asked for, and otherwise the one of their usual day.</summary>
     internal Seat? Of(ActorId who) => OfGuest(who) ?? OfUsual(who);
 
-    internal Seat? OfGuest(ActorId who) => now.Guests.TryGetValue(who, out GuestEntry? guest) && guest.Seat is Seat seat && (!Waits || !queue.Exists(one => one.Drops(who)) && IsThere(seat)) ? seat : null;
+    internal Seat? OfGuest(ActorId who) => now.Guests.TryGetValue(who, out GuestEntry? guest) && guest.Seat is Seat seat && (!Waits || !IsDropped(who) && IsThere(seat)) ? seat : null;
     internal Seat? OfUsual(ActorId who) => now.Usual.TryGetValue(who, out Seat seat) && (!Waits || IsThere(seat)) ? seat : null;
+
+    /// <summary>Whether somebody gives up what they had asked for by something that waits.</summary>
+    private bool IsDropped(ActorId who)
+    {
+        foreach (Happening one in queue)
+            if (one.Drops(who)) return true;
+        return false;
+    }
 
     /// <summary>Whether a place is still there after all that waits.</summary>
     private bool IsThere(Seat seat)
     {
         for (int i = queue.Count - 1; i >= 0; i--)
-            if (queue[i] is Changing change && change.Of(seat.Building) is Changed building) return building.Rooms.Any(room => room.For == seat.For && room.IsThere(seat.Index));
+            if (queue[i] is Changing change && change.Of(seat.Building) is Changed building) return building.IsThere(seat);
         return now.At(seat.Building, seat.For)?.IsThere(seat.Index) == true;
     }
 
@@ -113,20 +130,24 @@ internal sealed class Seating(Town town, Towns all)
     {
         Ready();
         bool begins = at != since;
+        since = at;
         if (queue.Count > 0 && queue[^1] is Sharing last)
         {
-            // Nothing has happened since that hung on it.
-            begins |= last.Begins;
-            queue.RemoveAt(queue.Count - 1);
+            // It is said again and again until it counts, or the next part of the day has begun and nobody will see how this one was.
+            if (!begins && last.IsFor(everyone))
+            {
+                int left = all.AskedAtOnce;
+                return Run(ref left, last);
+            }
+            if (begins && last.Begins) queue.RemoveAt(queue.Count - 1);
         }
-        since = at;
         return Push(new Sharing(this, everyone, at, begins), all.AskedAtOnce);
     }
 
     internal void Ask(ActorId who, IReadOnlyList<Choice> choices, double at)
     {
         Ready();
-        if (!Push(new Asking(this, new GuestEntry(who, null, at, choices, false)))) hears.Add(who);
+        Push(new Asking(this, new GuestEntry(who, null, at, choices, false)));
     }
 
     internal void GiveUp(ActorId who)
@@ -137,10 +158,16 @@ internal sealed class Seating(Town town, Towns all)
         Push(new Leaving(this, who));
     }
 
-    /// <summary>A building isn't as it was. Nobody has to be told of anything if nobody has asked for places yet.</summary>
-    internal void Change(IReadOnlyCollection<Changed> buildings)
+    /// <summary>A building isn't as it was. Nobody has to be told of anything if nobody has a place yet.</summary>
+    internal void Change(IReadOnlyList<Changed> buildings)
     {
-        if (!laid) return;
+        Guard();
+        if (!laid)
+        {
+            // Whoever was loaded with a place there has lost it.
+            if (now.Guests.Count > 0) Ready();
+            return;
+        }
         foreach (Changed one in buildings)
             foreach (Slots place in now.Of(one.Number))
                 foreach (ActorId who in place.Who.Values.Order()) Note(who);
@@ -150,26 +177,29 @@ internal sealed class Seating(Town town, Towns all)
     /// <summary>Goes on where it had to wait.</summary>
     internal void GoOn(ref int left)
     {
-        if (!laid && Owes) Ready();
-        if (queue.Count > 0 && left > 0 && (!NeedsPlan || IsPlanned)) Run(ref left);
+        if (queue.Count == 0 && !Owes) return;
+        Guard();
+        if (!laid) Ready();
+        if (queue.Count > 0 && left > 0) Run(ref left);
     }
 
     /// <summary>Throws when the game asks from within its own answer.</summary>
     internal void Guard()
     {
-        if (asking) throw new InvalidOperationException($"'{town}' is just asking who may go where ({nameof(ITownRules.MayUse)}). Only what doesn't share out places can be asked from there.");
+        if (busy) throw new InvalidOperationException($"'{town}' is just asking who may go where ({nameof(ITownRules.MayUse)}). Only what doesn't share out places can be asked from there.");
     }
 
     internal bool May(ActorId who, Building building, GoodFor what, double at)
     {
-        asking = true;
+        bool was = busy;
+        busy = true;
         try
         {
             return all.Rules.MayUse(who, town, building, what, at);
         }
         finally
         {
-            asking = false;
+            busy = was;
         }
     }
 
@@ -190,7 +220,8 @@ internal sealed class Seating(Town town, Towns all)
     {
         if (!toldOf.Remove(who, out Seat? was)) return;
         Seat? has = Of(who);
-        bool hasWaited = hears.Contains(who) && !queue.Exists(one => one.Drops(who)) && hears.Remove(who);
+        // One who has asked and has no place yet is still to be asked.
+        bool hasWaited = !IsDropped(who) && now.Guests.GetValueOrDefault(who) is not { Seat: null } && hears.Remove(who);
         if (has != was || hasWaited) all.Rules.Moved(who, town, was, has);
     }
 
@@ -202,10 +233,11 @@ internal sealed class Seating(Town town, Towns all)
         now = new Seats(this);
         foreach (GuestEntry guest in guests) now.Guests.Add(guest.Who, guest);
         queue.Clear();
-        untold.Clear();
-        toldOf.Clear();
-        hears.Clear();
-        (laid, seekers, turns, touched, tellShared, NeedsPlan) = (false, null, [], false, false, false);
+        inVain.Clear();
+        // Whoever is still to be told of the place they asked for hears of it. The others are for the game to ask, once it has named them again.
+        foreach (ActorId who in untold)
+            if (turns.ContainsKey(who) && !now.Guests.ContainsKey(who)) toldOf.Remove(who);
+        (laid, seekers, turns, touched, tellShared, NeedsPlan, unnamed) = (false, null, [], false, false, false, since is not null);
         Owe(guests);
     }
 
@@ -224,9 +256,11 @@ internal sealed class Seating(Town town, Towns all)
     /// </summary>
     internal IReadOnlyList<PlacedEntry> ReadPlaced()
     {
-        if (queue.FindLast(one => one is Sharing) is Sharing { Begins: var begins } && (begins || seekers is null)) return begins ? [] : placed;
+        // The next part of the day begins as soon as nothing waits any more, and nothing is known of it.
+        if (queue.Exists(one => one is Sharing { Begins: true })) return [];
         if (seekers is null) return placed;
         if (!touched && !Waits) return [];
+        Guard();
         Seats? fresh = Waits ? null : now.Empty();
         (int next, int left) = (0, int.MaxValue);
         if (fresh is not null)
@@ -249,41 +283,68 @@ internal sealed class Seating(Town town, Towns all)
     {
         Guard();
         if (laid) return;
+        // The game may throw here, and then nothing has happened.
+        Changed[] buildings = [.. town.AllAsTheyAre()];
         (laid, Owes) = (true, false);
-        foreach (Changed one in town.AllAsTheyAre())
-            foreach (Room room in one.Rooms) now.Add(new Slots(one.Building!, room));
+        foreach (Changed one in buildings)
+            foreach (Room room in one.Rooms) now.Add(new Slots(one, room));
         List<Asker> lost = [];
         Seats empty = now.Empty();
         // Who has just been loaded sits where the save has them. If that isn't there, it is seen to when the places are shared out, or now if they never were.
         Bring(empty, now.Guests.Values, lost, begins: false);
         now = empty;
-        foreach (Asker one in lost) hears.Add(one.Who);
-        if (since is null && lost.Count > 0) Push(new Changing(this, []) { Rest = lost });
+        foreach (Asker one in lost)
+        {
+            GuestEntry guest = now.Guests[one.Who];
+            if (guest.Seat is null) hears.Add(one.Who);
+            if (toldOf.TryAdd(one.Who, guest.Seat)) untold.Enqueue(one.Who);
+            now.Guests[one.Who] = guest with { Seat = null };
+        }
+        if (!unnamed && lost.Count > 0) Push(new Changing(this, []) { Rest = lost, IsDone = true });
     }
 
     private bool Push(Happening one, int left = int.MaxValue)
     {
-        // Whatever only waits for the next step is dealt with first, so that this finds everything as it will be.
-        int whole = int.MaxValue;
-        if (queue.Count > 0) GoOn(ref whole);
         queue.Add(one);
-        return queue.Count == 1 && Run(ref left);
+        return Run(ref left, one);
     }
 
-    private bool Run(ref int left)
+    /// <summary>Lets what waits happen, one after the other, as far as that goes.</summary>
+    /// <param name="left">How many may still be asked now.</param>
+    /// <param name="last">
+    /// If it is given, that number is only for this one, and what comes before it is finished, so that it finds everything as it will be.
+    /// </param>
+    /// <returns>Whether nothing waits any more.</returns>
+    private bool Run(ref int left, Happening? last = null)
     {
-        NeedsPlan = false;
-        while (queue.Count > 0)
+        busy = true;
+        try
         {
-            if (!queue[0].Do(ref left))
+            if (NeedsPlan && !IsPlanned) return false;
+            NeedsPlan = false;
+            while (queue.Count > 0)
             {
-                NeedsPlan = left > 0;
-                all.GoesOn(town);
-                return false;
+                int whole = int.MaxValue;
+                bool isFirst = last is not null && queue[0] != last;
+                if (!(isFirst ? queue[0].Do(ref whole) : queue[0].Do(ref left)))
+                {
+                    NeedsPlan = isFirst || left > 0;
+                    return false;
+                }
+                queue.RemoveAt(0);
             }
-            queue.RemoveAt(0);
+            return true;
         }
-        return true;
+        finally
+        {
+            busy = false;
+            // Also when the game has thrown. Then it goes on in the next step.
+            if (queue.Count > 0)
+            {
+                foreach (Happening one in queue) one.HasWaited = true;
+                all.GoesOn(town);
+            }
+        }
     }
 
     /// <summary>Remembers where somebody is before that changes, so that they can be told.</summary>
@@ -299,7 +360,7 @@ internal sealed class Seating(Town town, Towns all)
         {
             GuestEntry one = begins ? guest with { Before = guest.Seat is not null } : guest;
             into.Guests.Add(one.Who, one);
-            if (one.Seat is not Seat seat || !into.Take(one.Who, seat)) lost.Add(new Asker(one.Before ? 0 : 2, into.Guests.Count, one.Who));
+            if (one.Seat is not Seat seat || !into.Take(one.Who, seat)) lost.Add(new Asker(one.Before ? 0 : 2, into.Guests.Count - 1, one.Who));
         }
     }
 
@@ -327,14 +388,20 @@ internal sealed class Seating(Town town, Towns all)
         while (rest.Count > 0)
         {
             Asker one = rest[0];
+            IReadOnlyList<Choice> choices = one.Class == 1 ? everyone[one.Turn].Choices : into.Guests[one.Who].Choices;
             GuestEntry? guest = one.Class == 1 ? null : into.Guests[one.Who];
-            if (!into.Find(one.Who, guest?.Choices ?? everyone[one.Turn].Choices, Math.Max(at, guest?.At ?? at), one.Class < 2, out Slots? found)) return false;
+            double hour = Math.Max(at, guest?.At ?? at);
+            if (!into.Find(one.Who, choices, hour, false, out Slots? found) || found is null && one.Class < 2 && !into.Find(one.Who, choices, hour, true, out found)) return false;
             rest.RemoveAt(0);
             if (tells) Note(one.Who);
             if (found is null)
             {
                 if (guest is null) into.Without.Add(one.Who);
-                else into.Guests.Remove(one.Who);
+                else
+                {
+                    into.Guests[one.Who] = guest with { Seat = null };
+                    inVain.Add(one.Who);
+                }
                 continue;
             }
             if (found.Free <= 0)
@@ -350,6 +417,8 @@ internal sealed class Seating(Town town, Towns all)
             if (guest is null) into.Usual[one.Who] = seat;
             else into.Guests[one.Who] = guest with { Seat = seat };
         }
+        foreach (ActorId who in inVain) into.Guests.Remove(who);
+        inVain.Clear();
         return true;
     }
 
@@ -365,6 +434,9 @@ internal sealed class Seating(Town town, Towns all)
     /// <summary>Something that happens to the places.</summary>
     private abstract class Happening
     {
+        /// <summary>Whether it didn't happen at once. Then whoever asked for something is told what became of it.</summary>
+        internal bool HasWaited { get; set; }
+
         /// <summary>Lets it happen. False when it has to wait. Then it goes on where it was the next time.</summary>
         /// <param name="left">How many may still be asked now.</param>
         internal abstract bool Do(ref int left);
@@ -383,6 +455,7 @@ internal sealed class Seating(Town town, Towns all)
         private bool filled;
 
         internal bool Begins => begins;
+        internal bool IsFor(Seeker[] others) => everyone.Length == others.Length && everyone.Zip(others).All(both => both.First with { Choices = both.Second.Choices } == both.Second && both.First.Choices.SequenceEqual(both.Second.Choices));
 
         internal override bool Do(ref int left)
         {
@@ -410,8 +483,10 @@ internal sealed class Seating(Town town, Towns all)
                 foreach (ActorId who in on.now.Usual.Keys) on.Note(who);
                 foreach (ActorId who in next.Usual.Keys) on.Note(who);
             }
-            on.touched = !begins && (on.touched || on.placed.Count > 0);
+            // Whoever is named again in the middle of it may be with others than the first time.
+            on.touched = !begins && (on.touched || on.seekers is not null || on.placed.Count > 0);
             (on.now, on.seekers, on.turns, on.began, on.placed, on.tellShared) = (next, everyone, turns, at, [], true);
+            on.unnamed = false;
             return true;
         }
 
@@ -447,7 +522,7 @@ internal sealed class Seating(Town town, Towns all)
             on.now.Guests.Remove(entry.Who);
             on.touched = true;
             if (!on.now.Find(entry.Who, entry.Choices, entry.At, before: false, out Slots? found)) return false;
-            if (on.hears.Contains(entry.Who)) on.Note(entry.Who);
+            if (HasWaited && on.hears.Add(entry.Who) || on.hears.Contains(entry.Who)) on.Note(entry.Who);
             if (found is not null) on.now.Guests.Add(entry.Who, entry with { Seat = found.TakeFirst(entry.Who) });
             return true;
         }
@@ -468,20 +543,31 @@ internal sealed class Seating(Town town, Towns all)
     }
 
     /// <summary>Buildings aren't as they were, or something else was found in them.</summary>
-    private sealed class Changing(Seating on, IReadOnlyCollection<Changed> buildings) : Happening
+    private sealed class Changing(Seating on, IReadOnlyList<Changed> buildings) : Happening
     {
-        /// <summary>Those who have lost their place, once that is known.</summary>
-        internal List<Asker>? Rest { get; set; }
+        /// <summary>Those who have lost their place, as far as that is known.</summary>
+        internal List<Asker> Rest { get; init; } = [];
 
-        internal Changed? Of(int building) => buildings.FirstOrDefault(one => one.Number == building);
+        /// <summary>Whether that is known of all the buildings.</summary>
+        internal bool IsDone { get; set; }
+
+        private int next;
+        private bool more;
+
+        internal Changed? Of(int building)
+        {
+            foreach (Changed one in buildings)
+                if (one.Number == building) return one;
+            return null;
+        }
 
         internal override bool Do(ref int left)
         {
-            if (Rest is null)
+            on.touched = true;
+            for (; next < buildings.Count; next++) Change(buildings[next]);
+            if (!IsDone)
             {
-                Rest = [];
-                bool more = false;
-                foreach (Changed one in buildings) Change(one, Rest, ref more);
+                IsDone = true;
                 if (more)
                 {
                     // There is more room than there was, so whoever has none asks again.
@@ -489,46 +575,55 @@ internal sealed class Seating(Town town, Towns all)
                     on.now.Without.Clear();
                 }
                 Rest.Sort();
-                on.touched = true;
             }
-            return on.AskAgain(on.now, Rest, on.seekers ?? [], on.seekers is null ? double.NegativeInfinity : on.began, tells: true);
+            // Those whose day it is come first, and nobody has named them yet.
+            return on.unnamed || on.AskAgain(on.now, Rest, on.seekers ?? [], on.seekers is null ? double.NegativeInfinity : on.began, tells: true);
         }
 
         /// <summary>
         /// The last to come leave if the house is too full, and whoever had a place that isn't there takes one that is free. Nobody else changes theirs.
         /// </summary>
-        private void Change(Changed one, List<Asker> lost, ref bool more)
+        private void Change(Changed one)
         {
             Seats now = on.now;
+            // The game is asked before anything is moved, since it may throw.
+            List<(Slots Place, List<(Asker Who, int Index, bool May)> Whom)> all = [];
+            foreach (Slots place in now.Of(one.Number))
+            {
+                bool stands = one.Has(place.For);
+                List<(Asker Who, int Index, bool May)> whom = [];
+                foreach ((int index, ActorId who) in place.Who) whom.Add((AskerOf(who, place.SeatOf(index)), index, stands));
+                whom.Sort(static (one, other) => one.Who.CompareTo(other.Who));
+                if (stands && one.IsAnew)
+                    foreach (ref (Asker Who, int, bool May) its in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(whom)) its.May = on.May(its.Who.Who, one.Building!, place.For, HourOf(its.Who));
+                all.Add((place, whom));
+            }
             foreach (Room room in one.Rooms)
                 if (now.At(one.Number, room.For) is not Slots place)
                 {
-                    now.Add(new Slots(one.Building!, room));
+                    now.Add(new Slots(one, room));
                     more |= room.Many > 0;
                 }
                 else
                 {
                     more |= room.Many > place.Many;
-                    place.Becomes(one.Building!, room);
+                    place.Becomes(one, room);
                 }
-            foreach (Slots place in now.Of(one.Number).ToArray())
+            foreach ((Slots place, List<(Asker Who, int Index, bool May)> whom) in all)
             {
-                bool stands = one.Rooms.Any(room => room.For == place.For);
-                List<(Asker Who, int Index)> all = [.. place.Who.Select(its => (AskerOf(its.Value, place.SeatOf(its.Key)), its.Key))];
-                all.Sort(static (one, other) => one.Item1.CompareTo(other.Item1));
                 int stay = 0;
                 List<Asker> move = [];
-                foreach ((Asker who, int index) in all)
+                foreach ((Asker who, int index, bool may) in whom)
                 {
-                    bool may = stands && stay < place.Many && (!one.IsAnew || on.May(who.Who, place.Building, place.For, HourOf(who)));
-                    if (may) stay++;
-                    if (may && place.IsThere(index)) continue;
+                    bool stays = may && stay < place.Many;
+                    if (stays) stay++;
+                    if (stays && place.IsThere(index)) continue;
                     on.Note(who.Who);
                     place.Leave(index);
-                    if (may) move.Add(who);
+                    if (stays) move.Add(who);
                     else
                     {
-                        lost.Add(who);
+                        Rest.Add(who);
                         if (who.Class == 1) now.Usual.Remove(who.Who);
                         else now.Guests[who.Who] = now.Guests[who.Who] with { Seat = null };
                     }
@@ -539,7 +634,7 @@ internal sealed class Seating(Town town, Towns all)
                     if (who.Class == 1) now.Usual[who.Who] = seat;
                     else now.Guests[who.Who] = now.Guests[who.Who] with { Seat = seat };
                 }
-                if (!stands) now.Remove(place);
+                if (!one.Has(place.For)) now.Remove(place);
             }
         }
 
@@ -553,4 +648,20 @@ internal sealed class Seating(Town town, Towns all)
 /// <param name="Building">What it is now, or null when it is gone.</param>
 /// <param name="Rooms">What it is good for, and for how many. There are none when it is gone.</param>
 /// <param name="IsAnew">Whether the game has said something of it, and not only looked. Then it is asked again who may be there.</param>
-internal sealed record Changed(int Number, Building? Building, IReadOnlyList<Room> Rooms, bool IsAnew);
+/// <param name="IsElsewhere">Whether it may stand elsewhere than in the plan (<see cref="ITownSource.SiteOf"/>).</param>
+internal sealed record Changed(int Number, Building? Building, IReadOnlyList<Room> Rooms, bool IsAnew, bool IsElsewhere)
+{
+    internal bool IsThere(in Seat seat)
+    {
+        foreach (Room room in Rooms)
+            if (room.For == seat.For) return room.IsThere(seat.Index);
+        return false;
+    }
+
+    internal bool Has(GoodFor what)
+    {
+        foreach (Room room in Rooms)
+            if (room.For == what) return true;
+        return false;
+    }
+}

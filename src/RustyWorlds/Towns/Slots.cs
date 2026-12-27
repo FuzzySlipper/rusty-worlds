@@ -21,10 +21,14 @@ internal sealed class Slots
     // Nothing below this is free.
     private int from;
 
-    internal Slots(Building building, in Room room) => (Building, this.room) = (building, room);
+    internal Slots(Changed building, in Room room) => (Building, IsElsewhere, this.room) = (building.Building!, building.IsElsewhere, room);
+    private Slots(Slots like) => (Building, IsElsewhere, room, Located) = (like.Building, like.IsElsewhere, like.room, like.Located);
 
     internal Building Building { get; private set; }
     internal GoodFor For => room.For;
+
+    /// <summary>Whether it may stand elsewhere than in the plan, as far as what has happened up to now goes.</summary>
+    internal bool IsElsewhere { get; private set; }
 
     /// <summary>Where it is, or null when it stands nowhere, and by which layout of the town (<see cref="Town.Layout"/>). Anything else means that nobody has asked yet.</summary>
     internal (int Layout, Vector3? Middle) Located { get; set; }
@@ -35,10 +39,10 @@ internal sealed class Slots
     internal int Free => room.Many - Who.Count;
     internal int Many => room.Many;
     internal bool IsThere(int index) => room.IsThere(index);
-    internal Slots Empty() => new(Building, room) { Located = Located };
+    internal Slots Empty() => new(this);
     internal Seat SeatOf(int index) => new(Building.Number, For, index);
 
-    internal void Becomes(Building building, in Room now) => (Building, room, from, Located) = (building, now, 0, default);
+    internal void Becomes(Changed building, in Room now) => (Building, IsElsewhere, room, from, Located) = (building.Building!, building.IsElsewhere, now, 0, default);
 
     internal bool Take(ActorId who, int index) => Free > 0 && IsThere(index) && Who.TryAdd(index, who);
 
@@ -65,6 +69,11 @@ internal sealed class Less
     /// <summary>Which of them nobody can stand at.</summary>
     internal SortedSet<int> Bad { get; init; } = [];
 
+    /// <summary>
+    /// Whether the spots count that are more than was said, because one of the others was bad. It stays so when that is good again, or whoever has got one would have to move for nothing.
+    /// </summary>
+    internal bool HasSpare { get; set; }
+
     /// <summary>Which of those are to be looked at again.</summary>
     internal HashSet<int> Again { get; init; } = [];
 
@@ -72,7 +81,7 @@ internal sealed class Less
 
     /// <summary>
     /// How many of the spots are taken into account. Whoever named more than they said has some to spare for those that nobody can stand at, and only for those: a save has nothing of
-    /// a house where all is well.
+    /// a house where all has been well.
     /// </summary>
-    internal int Within(int said) => Spots is not int spots ? said : Bad.Count > 0 ? spots : Math.Min(said, spots);
+    internal int Within(int said) => Spots is not int spots ? said : HasSpare ? spots : Math.Min(said, spots);
 }
