@@ -37,11 +37,12 @@ internal static class RingLog
         return seen.Came switch
         {
             Came.BrokenOff => one with { Why = WhyMissed.BrokenOff, Also = "because you struck him" },
-            Came.Lowered => one with { Why = Lowered, Also = "because somebody stood in the way" },
+            Came.Lowered => one with { Why = Lowered, Between = seen.InTheWay is Fighter other ? RingScene.NameOf(other.Number) : null, Also = $"because {(seen.InTheWay is Fighter by ? RingScene.NameOf(by.Number) : "somebody")} stood in the way" },
             Came.Stopped or Came.Broke => one with { Why = Guarded, Also = seen.Came == Came.Broke ? "and that broke the guard" : null },
             Came.Blade or Came.Smear => one with { Struck = [new(You, seen.Foe.Takes * 100)] },
             // At some moment it would have met you, had that not been there.
             _ when seen.Wall is SpatialHit wall => one with { Why = WhyMissed.Between, Between = RingScene.Solid(wall.Point), StoppedAt = wall.Point },
+            Came.WallBetween => one with { Why = WhyMissed.Between },
             _ => Missed(one, seen),
         };
     }
@@ -60,7 +61,7 @@ internal static class RingLog
             _ when spared is not null => one with { Why = LetOff, Also = $"because {spared}", Metres = Near(seen), Struck = another is null ? [] : [new(RingScene.NameOf(another.Number), 0)] },
             Came.AnotherOne => one with { Struck = [new(RingScene.NameOf(another!.Number), 0)], Why = WhyMissed.Between, Between = RingScene.NameOf(another.Number), StoppedAt = shot.At },
             Came.WallBetween => one with { Why = WhyMissed.Between, Between = RingScene.Solid(shot.At), StoppedAt = shot.At },
-            _ => Stepped(one with { Why = WhyMissed.Beside, Metres = Near(seen), Side = Side(Vector3.Dot(you - shot.From, new(-shot.Way.Z, 0, shot.Way.X))) }),
+            _ => Stepped(seen, one with { Why = WhyMissed.Beside, Metres = Near(seen), Side = Side(Vector3.Dot(you - shot.From, new(-shot.Way.Z, 0, shot.Way.X))) }),
         };
     }
 
@@ -83,32 +84,15 @@ internal static class RingLog
     {
         By = RingScene.NameOf(foe.Number), With = Words.Of(seen.Blow).Says.ToLowerInvariant(), Whom = You, From = default, To = default,
         // He commits himself to where you are then, so whatever has changed since, you did.
-        Stood = you, StoodFirst = seen.Committed is null ? null : seen.YouThen, Body = RingFight.Body,
+        Stood = you, StoodFirst = seen.YouThen, Body = RingFight.Body,
     };
 
-    /// <summary>By the figures with which it was decided: how far ahead of him and beside him you were, or how near a swing came.</summary>
-    private static LoggedStrike Missed(LoggedStrike one, Seen seen)
-    {
-        float turned = MathF.Atan2(seen.Aside, seen.Ahead) * 180 / MathF.PI, off = MathF.Abs(turned);
-        string side = Side(seen.Aside);
-        if (seen.Foe.Counts == Counts.AimedAtYou)
-        {
-            float far = new Vector2(seen.Ahead, seen.Aside).Length() - seen.Curve.Climax;
-            return Stepped(far > 0 ? TooFar(far) : Turned(Seen.ToEitherSide * 180 / MathF.PI));
-        }
-        if (Swing.SideOf(seen.Blow) != 0) return Stepped(seen.Beyond ? TooFar(Near(seen)) : Beside(Near(seen)));
-        // It counts only ahead of him.
-        if (seen.Ahead <= 0) return Stepped(Turned(90));
-        float beside = MathF.Abs(seen.Aside) - seen.Curve.ToSide;
-        return Stepped(beside > 0 ? Beside(beside) : TooFar(seen.Ahead - seen.Curve.Climax));
+    /// <summary>As the last check that it failed has it.</summary>
+    private static LoggedStrike Missed(LoggedStrike one, Seen seen) => Stepped(seen, seen.Short is not Short by ? one with { Why = WhyMissed.Beside }
+        : one with { Why = by.Beside ? WhyMissed.Beside : WhyMissed.TooFar, Metres = by.Metres, Degrees = by.Degrees, Off = by.Off, Side = by.Beside ? Side(by.Aside) : null });
 
-        LoggedStrike TooFar(float? by) => one with { Why = WhyMissed.TooFar, Metres = by };
-        LoggedStrike Beside(float? by) => one with { Why = WhyMissed.Beside, Metres = by, Side = side };
-        LoggedStrike Turned(float takesIn) => one with { Why = WhyMissed.Beside, Degrees = off - takesIn, Off = off, Side = side };
-    }
-
-    /// <summary>Whoever went less far than it missed them by would have been missed where they stood, too.</summary>
-    private static LoggedStrike Stepped(LoggedStrike one) => one.Moved > .15f && one.Moved >= (one.Metres ?? 0) ? one with { Why = WhyMissed.SteppedAway } : one;
+    /// <summary>You stepped away if it would have met you where you stood when he committed himself, by the same check, and you aren't there any more.</summary>
+    private static LoggedStrike Stepped(Seen seen, LoggedStrike one) => seen.WouldHaveMet && one.Moved > .15f ? one with { Why = WhyMissed.SteppedAway } : one;
     private static float? Near(Seen seen) => float.IsFinite(seen.Gap) ? seen.Gap : null;
     private static string Side(float right) => right < 0 ? "left" : "right";
 

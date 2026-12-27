@@ -199,7 +199,7 @@ And this from the ring:
 | nobody near | It was meant for nobody, and nobody was near |
 | by the rules, or a reason of the game | It met them, and the game's own rules said no. In the village that is `by chance`, and with the blunt arrows of the parish `blunt` |
 
-The ring says `guarded` for a blow that a guard stopped, and `let off` for a shot that was meant to miss you, with the reason. A blow somebody lowered because another stood in the way is `lowered`.
+The ring says `guarded` for a blow that a guard stopped, and `let off` for a shot that was meant to miss you, with the reason. A shot he gave up because another stood in the way is `lowered`, with who that was.
 
 **Every reason comes from the place that decided it.** `Strikes` notes it while it looks for whom a blow meets, and nothing is worked out a second time. A blow that lasts keeps the moment in which it came nearest to landing. A blow of yours is meant for nobody in particular, so it names whoever was nearest.
 

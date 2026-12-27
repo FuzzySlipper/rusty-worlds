@@ -75,6 +75,57 @@ public sealed class WhyBlowsMissTests
         Assert.Equal(WhyMissed.TooFar, one.Why);
     }
 
+    /// <summary>One who was out of reach when he committed himself and comes nearer, but not near enough, hasn't stepped away. That goes for each way to miss.</summary>
+    [Theory]
+    [InlineData("above", 0, .5f, 0, -.3f, WhyMissed.TooFar)]
+    [InlineData("above", .5f, 0, -.3f, 0, WhyMissed.Beside)]
+    [InlineData("side", 0, 1.2f, 0, -.3f, WhyMissed.TooFar)]
+    [InlineData("aimed", 0, .5f, 0, -.3f, WhyMissed.TooFar)]
+    public void Whoever_was_never_in_its_way_has_not_stepped_away(string how, float outAside, float outBack, float byAside, float byBack, string why)
+    {
+        RingFight fight = Begins(RingValues.Sword, how == "side" ? Blow.FromRight : Blow.Above, also: values => values.Count(how == "aimed" ? "dark-messiah" : "as-the-page"));
+        bool put = false;
+        Vector3 at = default;
+        LoggedStrike one = Next(fight, now =>
+        {
+            if (now.Committed is null) return default;
+            Fighter he = fight.Foes[0];
+            if (!put)
+            {
+                // Where he will strike to, and so far outside of it. He counts it as where you stood.
+                float beyond = how == "above" && outAside > 0 ? now.Curve.Climax / 2 : now.Curve.Climax;
+                at = new(outAside > 0 ? now.Curve.ToSide + outAside : 0, 0, beyond + outBack);
+                (put, now.YouThen) = (true, at);
+                he.Stand(default, MathF.PI);
+                return at - fight.You;
+            }
+            he.Stand(default, MathF.PI);
+            Vector3 to = at + new Vector3(byAside, 0, byBack), left = to - fight.You;
+            return left.Length() < .05f ? left : Vector3.Normalize(left) * .05f;
+        });
+        Assert.Equal((false, why), (one.Landed, one.Why));
+        Assert.InRange(one.Moved, .25f, .35f);
+        Assert.True(how == "side" || MathF.Abs(one.Metres!.Value - .2f) < .02f, $"{one}");
+    }
+
+    /// <summary>Off, nothing is noted for it, in a blow that misses, one that meets the post, or a shot.</summary>
+    [Fact]
+    public void Off_the_ring_notes_nothing_for_it()
+    {
+        foreach (string who in (string[])[RingValues.Sword, RingValues.Archer])
+        {
+            RingFight fight = Begins(who);
+            fight.Log.Switch(false);
+            for (int i = 0; i < 60 * 30; i++)
+            {
+                Vector3 you = new(MathF.Sin(i * .05f) * 2, 0, 0);
+                fight.Step(Step, you, you + Vector3.UnitY * 1.6f, Toward);
+                if (fight.Last is { } seen) Assert.Equal((null, false, null, null, null), (seen.YouThen, seen.WouldHaveMet, seen.Short, seen.Wall, seen.InTheWay));
+            }
+            Assert.True(fight.Missed > 0);
+        }
+    }
+
     [Fact]
     public void What_stands_between_is_named_for_his_blow_and_for_yours() => Loaded.Play("ring", stage =>
     {
@@ -164,7 +215,8 @@ public sealed class WhyBlowsMissTests
             fight.Step(Step, default, Vector3.UnitY * 1.6f, Toward);
         }
         LoggedStrike one = fight.Log.Last.First(one => one.By == "fighter");
-        Assert.Equal((false, RingLog.Lowered, "lowered, because somebody stood in the way"), (one.Landed, one.Why, one.Says));
+        Assert.Equal((false, RingLog.Lowered, "lowered, because fighter-2 stood in the way"), (one.Landed, one.Why, one.Says));
+        Assert.Equal("fighter-2", one.Between);
     }
 
     [Fact]

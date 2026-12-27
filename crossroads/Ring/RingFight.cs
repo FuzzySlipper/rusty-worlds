@@ -202,11 +202,11 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Whether he stands where you don't see him.</summary>
     internal bool Unseen(Fighter foe) => Pressure.Unseen(foe, Looks);
 
-    /// <summary>Whether another of them stands in the way of his shot.</summary>
-    internal bool InLine(Fighter foe)
+    /// <summary>Which other of them stands in the way of his shot, or null.</summary>
+    internal Fighter? InLine(Fighter foe)
     {
-        foreach (Fighter other in foes) if (other != foe && other.Stands && Between(foe.Middle, YourMiddle, other.Feet, other.Kind.Body, out _) < other.Kind.Body.Radius + .2f) return true;
-        return false;
+        foreach (Fighter other in foes) if (other != foe && other.Stands && Between(foe.Middle, YourMiddle, other.Feet, other.Kind.Body, out _) < other.Kind.Body.Radius + .2f) return other;
+        return null;
     }
 
     /// <summary>All of them but one, for the look from above.</summary>
@@ -350,10 +350,10 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Your blow is at its hit point.</summary>
     internal void YourBlowFalls(Vector3 eyes, Vector3 way)
     {
-        List<(Fighter Foe, string By)> met = Reached(eyes, way, out Passed? nearest);
+        List<(Fighter Foe, string By)> met = Reached(eyes, way, Log.IsOn, out Passed? nearest);
         if (met.Count == 0)
         {
-            Logs([], null, false);
+            if (Log.IsOn) Logs([], null, false);
             YourCame = "Your blow met nobody.";
             Happened.Add(new("you miss", 0));
             return;
@@ -385,10 +385,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         YourCame = string.Join(' ', came);
         if (struck is not null) Logs(struck, stopped?.Foe, stopped?.Broke == true);
 
-        void Logs(List<Hit> struck, Fighter? guarded, bool broke)
-        {
-            if (Log.IsOn) Log.Add(RingLog.Yours(Words.Of(Yours.Blow).Says.ToLowerInvariant(), eyes, eyes + way * values.Yours.Reach, struck, guarded, broke, nearest));
-        }
+        void Logs(IReadOnlyList<Hit> struck, Fighter? guarded, bool broke) =>
+            Log.Add(RingLog.Yours(Words.Of(Yours.Blow).Says.ToLowerInvariant(), eyes, eyes + way * values.Yours.Reach, struck, guarded, broke, nearest));
     }
 
     /// <summary>You guard instead of striking.</summary>
@@ -399,11 +397,12 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     }
 
     /// <summary>Whom a blow of yours would strike now, and by what: the one under the crosshair, and with a blow that has a width whoever stands beside them, from the middle outwards.</summary>
-    internal List<(Fighter Foe, string By)> Reached(Vector3 eyes, Vector3 way) => Reached(eyes, way, out _);
+    internal List<(Fighter Foe, string By)> Reached(Vector3 eyes, Vector3 way) => Reached(eyes, way, false, out _);
 
-    /// <param name="nearest">Of those it would miss, the one it comes nearest to.</param>
+    /// <param name="misses">Whether to look for the nearest of those it would miss.</param>
+    /// <param name="nearest">That one, or null.</param>
     /// <inheritdoc cref="Reached(Vector3, Vector3)"/>
-    private List<(Fighter Foe, string By)> Reached(Vector3 eyes, Vector3 way, out Passed? nearest)
+    private List<(Fighter Foe, string By)> Reached(Vector3 eyes, Vector3 way, bool misses, out Passed? nearest)
     {
         nearest = null;
         YourValues blow = values.Yours;
@@ -418,7 +417,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             SpatialHit wall = default;
             if (by < 3 && Free(eyes, on, out wall)) found.Add((foe, by, by == 0 ? Vector3.Distance(eyes, on) : beside));
             // One behind a wall is nearer than any whom it passes.
-            else if (nearest is not { } other || wall.Present && !other.Wall.Present || !other.Wall.Present && beside < other.By) nearest = new(foe, beside, Vector3.Distance(on, end) < .001f, wall);
+            else if (misses && (nearest is not { } other || wall.Present && !other.Wall.Present || !other.Wall.Present && beside < other.By)) nearest = new(foe, beside, Vector3.Distance(on, end) < .001f, wall);
         }
         found.Sort((one, other) => one.By != other.By ? one.By - other.By : one.Far.CompareTo(other.Far));
         if (blow.Width <= 0 && found.Count > 1) found.RemoveRange(1, found.Count - 1);

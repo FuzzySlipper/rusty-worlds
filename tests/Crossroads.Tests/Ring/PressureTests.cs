@@ -343,7 +343,7 @@ public sealed class PressureTests
         (Fighter archer, Fighter other) = (fight.Foes[0], fight.Foes[1]);
         other.Stand(new(0, 0, -4), 0);
         Goes(fight, Toward);
-        Assert.True(fight.InLine(archer));
+        Assert.NotNull(fight.InLine(archer));
         // Out of his way until he has loosed, and then right before it.
         while (fight.Shots.Count == 0)
         {
