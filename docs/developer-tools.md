@@ -55,6 +55,7 @@ Some scenes have a page of their own, for what there is to try out in them:
 | Scene | What is on its page |
 | --- | --- |
 | The downpour | Just before the rain, any later hour, time 16 times as fast for everybody but you, and somebody who pushes the storm away |
+| The street | Whether it is drawn as boxes or as [small cubes](small-cubes.md), in three ways, and whether the sun throws shadows |
 | The night | The rain, the marks, what each has taken in, why somebody noticed you, and who knows what by now |
 | The parish | Fainting, and every place to visit |
 | The island | Another island, any island by its number, and without plants |

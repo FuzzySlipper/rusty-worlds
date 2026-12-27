@@ -33,6 +33,7 @@ seen, played and tested without loading any of them.
 - [docs/weather.md](docs/weather.md): which weather comes when and where, seeing it coming, and what it does to everybody out in it.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body, on trial in Crossroads.
 - [docs/saving.md](docs/saving.md): when a game saves by itself, and in which slot, on trial in Crossroads.
+- [docs/small-cubes.md](docs/small-cubes.md): the street of Crossroads in small cubes, how to compare them with plain boxes, and how to change a model.
 - [planning/](planning/README.md): every feature of both games, and which are meant
   to move here.
 - [AGENTS.md](AGENTS.md): how to work in this repository.
@@ -80,6 +81,25 @@ a scene's name.
 Tab lets the view fly about without you, for looking a place over: the wheel
 sets how fast, E has you stand under it, and Tab brings it back. From a tool,
 `fly.over` looks at a spot from a height.
+
+The street is drawn in [small cubes](docs/small-cubes.md). That page says how to
+compare them with plain boxes, and how to change a model.
+
+### On Windows, in a window of its own
+
+It needs Git, the .NET 10 SDK, Node.js 22 or later, and a graphics driver with
+Vulkan. In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/FuzzySlipper/rusty-engine/main/scripts/install-rusty.ps1 | iex
+git clone https://github.com/FuzzySlipper/rusty-worlds
+cd rusty-worlds\crossroads
+rusty install
+rusty dev --live-debug --output window
+```
+
+The first start gets what the window needs, and takes a while longer.
+`--output window` does the same on Linux.
 
 The [fresh-machine](.github/workflows/fresh-machine.yml) workflow runs these
 commands on a machine with only this list whenever Crossroads' pins or this page

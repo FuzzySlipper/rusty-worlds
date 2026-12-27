@@ -56,6 +56,20 @@
       "apiProxy": {"command": ["node", "planning/server.mjs", "--port", "{port}"], "healthPath": "/health"}
     },
     {
+      "id": "voxel-kit",
+      "label": "Voxel Lab",
+      "tabLabel": "Voxel Lab",
+      "icon": "🧊",
+      "group": "Assets",
+      "preset": "voxel-kit",
+      "slots": ["tab"],
+      "config": {
+        "files": [
+          {"id": "street", "label": "Crossroads: the street", "path": "crossroads/models/street.json", "surfaces": "crossroads/models/surfaces.json"}
+        ]
+      }
+    },
+    {
       "id": "crossroads-web",
       "label": "Crossroads — Play in Browser",
       "tabLabel": "Crossroads",
