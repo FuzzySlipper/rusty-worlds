@@ -302,6 +302,10 @@ Eight threads at once hardly slow each other down. Slopes are measured over `Slo
 
 **A game that changes the land first,** say for a deeper sea, gives its own `ILand`: the land without rivers, the river at a point, and how that cuts in. `LandMap` and `LandPieces` are the two that are there.
 
+**Crossroads' island stands on it.** A trail leads from where you begin over a bridge to a shelter. The developer menu takes the trail away and brings it back, so you can see the same ground with it and without.
+- [`IslandLand`](../crossroads/Island/IslandLand.cs) has the ground, with a deeper sea as an `ILand` of its own. What is drawn, what is solid, where plants grow and how somebody walks all come from it.
+- [`IslandTrail`](../crossroads/Island/IslandTrail.cs) looks for a site behind a river, lays the trail and builds the bridge. A trail it doesn't like, with too long a bridge or too deep a cutting, it takes back and tries the next site.
+
 ## Giving it to the Engine's sea
 
 The Engine can draw a sea with waves that break on the shore (`engine.Ocean`, explained in its `docs/ocean.md`). It has to know the land for that. A game gives it two numbers for each place of a grid, once, after the land is made:
@@ -345,7 +349,7 @@ On a slope a dug basin gets a steep edge uphill, because all of it lies below th
 - **The drawing,** and every rule about it: which countries touch, where the passes are, what may not be under water.
 - **What people did to the land:** which kinds of places there are, their names, how they are built, their fields and their ruins. Where they stand and how trails run between them can be worked out here.
 - **Drawing it and walking on it.** `LandMap` gives numbers. Turning them into ground, water and grass is the game's, with the Engine. The scene `island` in Crossroads shows one way to do it: its own recipe, ground and water to walk on, and long walks over land wider than one grid. Far off its ground is drawn in cells wider than any river, and there one picture over the whole island shows where they run ([`IslandRivers`](../crossroads/Island/IslandRivers.cs)).
-- **Small bumps.** Points are 32 m apart in a world of up to 16 km, and the ground between them is smooth. `Ground.Uneven` says how rough a place should be; the game adds the roughness.
+- **How rough the ground is.** `Ground.Uneven` says where it may have bumps. How long and how high they are is for the game to say, in the layers of its `WalkedGround`.
 - **Saving.** Worlds writes no files. `LandFields` holds what to save.
 
 ## The same seed, the same world
