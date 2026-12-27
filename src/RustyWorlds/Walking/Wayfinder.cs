@@ -48,6 +48,13 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
     /// </summary>
     public Vector3? Straight { get; init; }
 
+    /// <summary>
+    /// Whether its goal is a spot picked for it to go to, such as one to run to, and not someone. Someone may stand where no grid holds
+    /// them, and the walker goes to the nearest ground beside them (<see cref="WalkRules.Footing"/>). To a spot like that there is
+    /// no way, and it is told so, so that another can be picked.
+    /// </summary>
+    public bool ToSpot { get; init; }
+
     /// <summary>Whether its goal is someone it closes in on until something else stops it, and no place to stop at itself.</summary>
     internal bool ClosesIn { get; init; }
 
@@ -115,9 +122,9 @@ public sealed record WalkRules
     public IKeepApart? KeepApart { get; init; }
 
     /// <summary>
-    /// Where a walker off the grid, or whose goal is off it, is stood in for. A game whose walkers go after anyone wants one:
-    /// someone right against a wall can stand where the grid has no cell. None, a walker off the grid goes straight, and one
-    /// whose goal is off it stays where it is.
+    /// Where a walker off the grid, or whose goal is off it, is stood in for; not for a goal that is a mere spot
+    /// (<see cref="WalkRequest.ToSpot"/>). A game whose walkers go after anyone wants one: someone right against a wall can stand
+    /// where the grid has no cell. None, a walker off the grid goes straight, and one whose goal is off it stays where it is.
     /// </summary>
     public IFooting? Footing { get; init; }
 
@@ -319,7 +326,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             if (request.Grids.Count > 1 && crossings.Find(walker.Id, floor, goal, start, request.Grids, request.MostVisited, request.Step) is Vector3 crossing)
                 (route, goal, end) = (Search(walker, request, start, floor, crossing), crossing, RouteEnd.Crossing);
             else if (closing is ulong none) (route, carrier) = (closed, none);
-            else if (rules.Footing?.StandIn(new(start, walker, goal, goal, FootingFor.Goal)) is Vector3 beside)
+            else if (!request.ToSpot && rules.Footing?.StandIn(new(start, walker, goal, goal, FootingFor.Goal)) is Vector3 beside)
                 (route, goal, end) = (Search(walker, request, start, floor, beside), beside, RouteEnd.Beside);
             // The Engine says a goal is off the grid before it says the walker's own cell is closed.
             if (route.Outcome == NavigationPathOutcome.GoalNotWalkable && Search(request with { Route = null, MostVisited = 1 }, start, floor, floor) is { Outcome: not NavigationPathOutcome.Reached } own) route = own;
