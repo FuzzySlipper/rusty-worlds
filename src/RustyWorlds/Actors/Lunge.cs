@@ -238,7 +238,10 @@ public sealed record Lunge(BlowTimes Times, BlowPath Path, BlowCurve Curve, Turn
     /// <summary>What a swing from the side counts in so far into the strike, for the one who sees it from inside: the drawn weapon carried on along its own line, and its front ahead of that.</summary>
     public Smear SmearAt(float into) => SmearAt(Path.At(into), Curve.Reaches(into));
 
-    private Smear SmearAt(in WeaponArm arm, float reaches)
+    /// <summary>The same for an arm that whoever draws the blow has already, so that both are of one moment to the last digit.</summary>
+    /// <param name="arm">Where the arm is.</param>
+    /// <param name="reaches">How far the blow counts then.</param>
+    public Smear SmearAt(in WeaponArm arm, float reaches)
     {
         Vector2 hand = new(arm.Hand.X, arm.Hand.Z), blade = new(arm.Blade.X, arm.Blade.Z), way = Vector2.Normalize(blade);
         float along = Vector2.Dot(hand, way), under = along * along - hand.LengthSquared() + reaches * reaches;
