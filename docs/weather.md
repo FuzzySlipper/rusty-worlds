@@ -161,7 +161,7 @@ This is Wandering's list, with two additions:
 | How often | One chance in three, for each 40 km of land and each 12 hours |
 | What it brings, for the Engine | Cloud, rain, wind, cold, fog |
 | What it brings of the game's own | Nothing. For a sandstorm it is sand, and for the glass storm glass |
-| **Strikes an hour** (new) | None so far |
+| **Strikes an hour** (new) | None so far. It counts for each hundred square kilometres that lie under the front's full strength |
 
 - **What the land is like at a place, the game says,** through one function. Worlds doesn't know what a climate is called, and takes neither a map nor its recipe from the game. Wandering's lead asks for that.
 - **Any size of world works as in Wandering.** A small one gets smaller and slower fronts, so that one takes about as long to pass.
@@ -275,7 +275,13 @@ The Engine's own page gives a few hundredths of a millisecond for one place and 
 - **Weather at once, for whoever works on a game** (`PushedFronts.Have`): the [developer's command](developer-tools.md#jumping-about) `jump.weather` and its page in the menu. In play nothing appears out of a clear sky, as Patch decided.
 - **How much it hides and drowns** (`WeatherHides`), for [noticing](noticing.md) and for the picture from the same numbers. Whoever is hidden from you by the rain is hidden from everybody else as well.
 - **The rain that falls round you** (`Rainfall`): how many drops, how fast and how slanted.
+- **Lightning** (`WeatherKind.StrikesAnHour`, `Lightning`). Each strike's moment and place follow from the seed and its front. Where a front is weaker fewer strike, and a storm that is pushed away takes its lightning along. By the day the weather at the very place counts, however small its climate. No kind has any unless the game says so, and nothing of it is in a save.
+- **What a strike hits is the game's rule** (`Lightning.Line`): a line on the clock's list with every strike about a barn, a tree or a whole town. A game that leaves it out has lightning only to see and hear.
+- **Thunder that comes late** (`Thunder`), by seconds of play and by where you are when it gets there. What strikes while hours pass at once is neither seen nor heard.
+- **How bright a flash is** (`LightningFlash`), by how far off it was. It lights up twice at the most, because light that flickers more than three times in a second can bring on a fit. A game can offer to have it light up once.
 - **The trial,** in Crossroads. `downpour` is the morning of the table above. In `downpour-early` the storm comes sooner, `downpour-by-day` has Dagger's way, and `downpour-near` begins at 09:34, right before the first drops. The page says when the rain gets there, how long it lasts, and that it is over. All of it can be tried from its page in the [developer menu](developer-tools.md#the-menu): just before the rain, any later hour, time 16 times as fast for everybody but you, and somebody who pushes the storm away. Lying down lets five minutes pass. What everybody does, the marks, the sacks and the scout's way come out the same with you near, with you far away, with a save in the rain and with the hours passing at once.
+- **Lightning in the trial.** The storm flashes on its way here about once a minute, and ten strikes come down within two kilometres of the depot while it is over it. The one at 09:37:21 splits the old tree in the field north-west of the depot, and nothing and nobody else is ever hit. Push the storm away before it gets here and the tree stays whole. The page in the developer menu has the moment just before that, and lightning up to twelve kilometres off, to count the seconds. For whoever plays by typing each strike near the depot is told with its direction, its distance and how long its thunder takes.
+- **The first sounds in Crossroads are its thunder:** one near, one far and one between. `crossroads/Causeway/thunder-sounds.py` makes them out of noise, so they come from nobody else and need no licence.
 
 **Found out while building it:**
 
@@ -288,6 +294,6 @@ The Engine's own page gives a few hundredths of a millisecond for one place and 
 
 **Not built yet:**
 
-- **Lightning.**
+- **A storm cloud that lights up from within.** The Engine can do that only for a cloud that a game sets by hand, and not for those of a front (Engine #12916). Until then the trial has all the clouds, the air and the land light up for a moment.
 - **Effects as a list of names and numbers,** such as "rain: a journey takes 1.2 times as long". Sight and hearing have their names already. The rest comes with the first game that needs it, because nothing in the trial does.
 - **Asking about many places at once.** The trial has only a few.

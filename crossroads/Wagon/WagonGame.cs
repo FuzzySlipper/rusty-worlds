@@ -159,7 +159,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         gateway = plan.Road.Gates.ToList().FindIndex(one => one.Name == WagonMap.Gate);
         if (causeway is not null) Fight = new SmallFight(this, causeway, saved?.Fight);
         if (causeway?.Note == true) (Note, guards, gate) = (new ClerksNote(this, saved?.Note), 0, NoteMap.Gate);
-        if (causeway?.Storm is Storm storm) Rain = new Downpour(this, engine.Weather, storm, saved?.Rain);
+        if (causeway?.Storm is Storm storm) Rain = new Downpour(this, engine.Weather, storm, saved?.Rain, saved?.Clock.Now ?? plan.Begins);
         (Play, Pace, this.guards, this.gate) = (play, pace, guards, saved?.Gate ?? gate);
         Shut = new ShutDoors(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();

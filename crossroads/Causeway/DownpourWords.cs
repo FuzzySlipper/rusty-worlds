@@ -5,6 +5,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Developing;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
+using RustyWorlds.Weather;
 
 namespace Crossroads.Causeway;
 
@@ -71,10 +72,21 @@ internal sealed class DownpourWords : IKnowingRules
         "takes" => $"{Who(one.By)}'s cart takes the road on the {one.With}.",
         "put out" => "The rain puts the fire out in the store.",
         "reads" => $"{Who(one.By)} looks for marks at the fork, {(one.With is null ? "and finds none that the rain has left." : $"finds {(one.Much == 1 ? "only those on one road" : "those of two carts")}, and goes {one.With}, {(one.With == DownpourMap.Left ? "after the bread" : "after a cart full of stones")}.")}",
+        "lightning" => Flash(one.With, one.Much ?? 0),
+        "splits" => "Lightning strikes the old tree in the field and splits it, and the thunder comes with it.",
         "pushes" => "Somebody has begun to push the storm away to the north.",
         "lets go" => "Nobody pushes the storm any more.",
         _ => null,
     };
+
+    /// <summary>Lightning as it is told: which way, how far off, and how long the thunder takes.</summary>
+    internal static string Flash(string? way, double metres)
+    {
+        int seconds = (int)Math.Round(metres / Thunder.Speed);
+        return $"Lightning strikes {OffTo(metres)} to the {way}. The thunder comes {(seconds < 1 ? "with it" : seconds == 1 ? "a second later" : $"{seconds} seconds later")}.";
+    }
+
+    private static string OffTo(double metres) => metres < 950 ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(10, Math.Round(metres / 50) * 50):0} metres") : string.Create(CultureInfo.InvariantCulture, $"{metres / 1000:0.0} km");
 
     private static string Who(string? by) => by is null or Sight.Someone ? "Someone" : $"The {by}";
 
@@ -131,6 +143,9 @@ internal sealed class DownpourWords : IKnowingRules
         page.Says(Stands(game, (_, _) => ""));
         (double? before, string? whyNot) = rain.BeforeTheRain;
         page.Button("Just before the rain", PageLines.Command("jump.hour", Math.Round((before ?? 0) / 3600 % 24, 4)), "Has the time pass until five minutes before it gets to you.", whyNot);
+        (double? tree, string? whyNoTree) = rain.BeforeTheTree;
+        page.Button("Just before lightning strikes the tree", PageLines.Command("jump.hour", Math.Round((tree ?? 0) / 3600 % 24, 4)), "Has the time pass until ten seconds before it. The old tree stands in the field to the north-west of the depot.", whyNoTree);
+        page.Slider("Lightning now, this far off", $"words.do \"lightning {PageLines.Value}\"", 1000, 50, DownpourThunder.TrialsTo, 50, "m");
         page.Button("Five minutes on", "words.do rest", "You lie down for them, and they pass at once.");
         double hour = Math.Ceiling(game.Clock.Now / 3600 % 24 * 4) / 4;
         if (hour < 23.5) page.Slider("Until the hour", $"jump.hour {PageLines.Value}", hour, hour, 23.75, .25, "h");
@@ -139,7 +154,7 @@ internal sealed class DownpourWords : IKnowingRules
         else page.Switch("Somebody pushes the storm away", rain.Pushed, "words.do push", "words.do push", "To the north, for as long as this is on. It goes on from where it is by then.");
     });
 
-    private static string Way(double x, double z)
+    internal static string Way(double x, double z)
     {
         int eighth = ((int)Math.Round(Math.Atan2(x, -z) / (Math.PI / 4)) + 8) % 8;
         return ((string[])["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"])[eighth];
@@ -149,6 +164,7 @@ internal sealed class DownpourWords : IKnowingRules
     {
         Downpour rain = game.Rain!;
         things.Add(new(DownpourMap.Fork, ThingKind.Place, DownpourMap.ForkAt, new(.6f, 2)));
+        things.Add(new("tree", ThingKind.Something, DownpourMap.TreeAt, new(.8f, rain.TreeIsSplit ? 5 : DownpourMap.TreeTall)));
         things.Add(new(DownpourMap.Shed, ThingKind.Place, new(6, 0, 6.2f), new(.6f, 2)));
         foreach (string carter in (ReadOnlySpan<string>)[Downpour.Baker.Name, Downpour.Mason.Name])
             if (rain.CartOf(carter) is Spot at) things.Add(new($"{carter}'s-cart", ThingKind.Something, at.Feet with { Y = 0 }, new(Wagon.WagonMap.CartSize.X, Wagon.WagonMap.CartSize.Y)));
@@ -157,6 +173,7 @@ internal sealed class DownpourWords : IKnowingRules
 
     internal static void Describe(Downpour rain, string id, List<Fact> facts)
     {
+        if (id == "tree") facts.Add(rain.TreeIsSplit ? new("state", "split", "split by lightning, and black") : new("state", "whole", "old and tall"));
         if (rain.Marks.FirstOrDefault(one => $"marks-{one.Trace.What}" == id) is not { Trace: not null } mark) return;
         string state = mark.Left > .7f ? "clear" : mark.Left > Downpour.Found ? "blurred" : "faint";
         facts.Add(new("state", state, state));
@@ -170,5 +187,8 @@ internal sealed class DownpourWords : IKnowingRules
         facts.Add(new("rain", due, char.ToLowerInvariant(says[0]) + says[1..].TrimEnd('.')));
         // What stands on the horizon anybody can see who isn't in it.
         if (air.Rain < Downpour.Over && rain.TheStorm is { } storm) facts.Add(new("horizon", Way(storm.X, storm.Z), $"rain stands on the horizon to the {Way(storm.X, storm.Z)}"));
+        System.Numerics.Vector3 at = rain.PlayerAt;
+        if (rain.LastSeen(at.X, at.Z, DownpourThunder.Heard) is { } last)
+            facts.Add(new("lightning", (int)Math.Round(last.From(at.X, at.Z)), $"the last lightning was {OffTo(last.From(at.X, at.Z))} to the {Way(last.X - at.X, last.Z - at.Z)}, {(int)Math.Round(now - last.At)} seconds ago"));
     }
 }

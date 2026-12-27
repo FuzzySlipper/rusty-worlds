@@ -28,6 +28,10 @@ internal sealed class DownpourSky : IDisposable
     private (double At, int Changed) shown = (double.NaN, 0);
     private bool seen;
 
+    // How thick the air is and what colour it has without a flash, and how bright the flash is that is in the view.
+    private (Vector3 Tone, float Dull, float Thick, WeatherAir Air) looks;
+    private float lit;
+
     internal DownpourSky(IEngineContext engine)
     {
         this.engine = engine;
@@ -69,7 +73,8 @@ internal sealed class DownpourSky : IDisposable
     /// <param name="at">The time, by the scene's clock.</param>
     /// <param name="rate">How many of its seconds go by in one.</param>
     /// <param name="eyes">Where they stand.</param>
-    internal void Show(Skies skies, int changed, double at, double rate, Vector3 eyes)
+    /// <param name="flash">How bright the lightning is just now, from 0 to 1.</param>
+    internal void Show(Skies skies, int changed, double at, double rate, Vector3 eyes, float flash)
     {
         if (!seen) return;
         // The Engine counts on by itself. It is told when the hours jump, and when they go faster or not at all.
@@ -80,24 +85,44 @@ internal sealed class DownpourSky : IDisposable
             clock = (at, rate);
         }
         // What hangs over the player changes slowly.
-        if (Math.Abs(at - shown.At) < Looks && shown.Changed == changed) return;
+        if (Math.Abs(at - shown.At) < Looks && shown.Changed == changed)
+        {
+            if (flash != lit) Lit(flash);
+            return;
+        }
         shown = (at, changed);
         skies.Show(eyes.X, eyes.Z, About, at, Ahead);
         WeatherAir air = engine.Weather.Ask(eyes.X, eyes.Z, at / DownpourSkies.Hour);
         float dull = MathF.Min(1, MathF.Max(air.Cover * air.Darkness, air.Rain / Pours)), thick = DownpourSkies.Hides.Density(air);
-        Vector3 tone = Vector3.Lerp(Sunny, Grey, dull);
-        Color color = new(tone.X, tone.Y, tone.Z, 1);
+        looks = (Vector3.Lerp(Sunny, Grey, dull), dull, thick, air);
         ICameraViewService view = engine.CameraView;
         engine.Graphics.UpdateLight(new(sun, new LightRequest(sunId, false, 0, Sun(1 - .92f * dull))));
-        view.SetBackgroundColor(new(color));
         view.SetSkyLight(new(Intensity: float.Lerp(.75f, 1.8f, dull)));
-        // The Engine takes the cover from the fronts. The one given here stands until its first map of them is there, and on a card that can't hold one.
-        view.SetClouds(new(air.Cover, air.Wind, Altitude: 1300, Scale: 1700, Color: Vector3.One * (1 + .45f * dull), Thickness: 1200, CloudKind.Cumulus, 6) { Wisps = .3f });
-        view.SetFog(new(FogMode.ExponentialSquared, color, 0, 0, MathF.Sqrt(thick * thick + 4 / (Clear * Clear))));
-        view.SetAtmosphere(new(FogBaseHeight: 0, FogFalloffHeight: 0, HazeColor: color, HazeExponent: 10, SunRadiusDegrees: 1.3f, SunHalo: .3f * (1 - dull)));
         view.SetPrecipitation(Falls.Of(air));
         view.SetWind(new(air.Wind, MathF.Min(1, air.Wind.LengthSquared() / 144), .5f));
+        Lit(flash);
     }
+
+    /// <summary>
+    /// The air and the clouds, brighter for a moment when lightning strikes. All of the clouds light up alike: a storm that comes from fronts can't be lit from within
+    /// yet (Engine #12916).
+    /// </summary>
+    private void Lit(float flash)
+    {
+        lit = flash;
+        (Vector3 tone, float dull, float thick, WeatherAir air) = looks;
+        tone = Vector3.Lerp(tone, Flashes, .55f * flash);
+        Color color = new(tone.X, tone.Y, tone.Z, 1);
+        ICameraViewService view = engine.CameraView;
+        view.SetBackgroundColor(new(color));
+        // The Engine takes the cover from the fronts. The one given here stands until its first map of them is there, and on a card that can't hold one.
+        view.SetClouds(new(air.Cover, air.Wind, Altitude: 1300, Scale: 1700, Color: Vector3.One * (1 + .45f * dull) + Flashes * (2 * flash), Thickness: 1200, CloudKind.Cumulus, 6) { Wisps = .3f });
+        view.SetFog(new(FogMode.ExponentialSquared, color, 0, 0, MathF.Sqrt(thick * thick + 4 / (Clear * Clear))));
+        view.SetAtmosphere(new(FogBaseHeight: 0, FogFalloffHeight: 0, HazeColor: color, HazeExponent: 10, SunRadiusDegrees: 1.3f, SunHalo: .3f * (1 - dull)));
+    }
+
+    /// <summary>The colour of a flash.</summary>
+    internal static readonly Vector3 Flashes = new(.75f, .83f, 1);
 
     /// <summary>How often it looks what hangs over the player, and how often it tells the Engine the hour again, in seconds of the scene's clock.</summary>
     private const double Looks = .5, Again = 60;

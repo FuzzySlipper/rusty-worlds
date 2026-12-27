@@ -26,7 +26,7 @@ public sealed class KeysAndWordsTests
     private const float Step = 1f / 60;
 
     /// <summary>What there is to ask and to switch in the street at night.</summary>
-    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push"];
+    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
@@ -389,8 +389,8 @@ public sealed class KeysAndWordsTests
             Assert.True(stage.Ask(asked) is null, $"{asked}: {stage.Refused?.Why}");
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
-            // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has.
-            if (action.Name is not ("pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
+            // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard.
+            if (action.Name is not ("lightning" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }

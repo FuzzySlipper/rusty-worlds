@@ -44,6 +44,9 @@ internal sealed record RainSave
     public KnowledgeState? Knows { get; init; }
     public ScoutFound? Found { get; init; }
 
+    /// <summary>When lightning split the old tree, or null while it stands.</summary>
+    public double? Split { get; init; }
+
     /// <summary>A cart whose carter was lost on the way, by the carter's name, and where it stands.</summary>
     public IReadOnlyList<(string Carter, Spot At)> Left { get; init; } = [];
 }
@@ -74,6 +77,12 @@ internal sealed class Downpour
     internal const double WashesOut = 2, Lasts = 36 * DownpourSkies.Hour;
     internal const float Found = .15f;
 
+    /// <summary>
+    /// Of the lightning about the depot everybody there tells, so many metres off. The old tree is struck by what comes down so near to it, and nothing and nobody else is
+    /// ever hit. That is this scene's rule: under other weather, or in another scene, lightning is only there to see and hear.
+    /// </summary>
+    private const double Told = 2000, Draws = 40;
+
     /// <summary>A shower that is over sooner sends nobody in, how far ahead the next change is looked for, and how often the factor looks at the sky, in seconds.</summary>
     private const double Shower = 5 * 60, Ahead = 60 * 60, Looks = 30 * 60, Again = 10;
 
@@ -96,7 +105,7 @@ internal sealed class Downpour
     private (Vector2 Where, double At, int Revision, Outside? Air) here;
     private (Outside? Of, (double From, double Until)? Is) rain;
 
-    internal Downpour(WagonGame game, IWeatherService engine, Storm storm, RainSave? saved)
+    internal Downpour(WagonGame game, IWeatherService engine, Storm storm, RainSave? saved, double since)
     {
         this.game = game;
         double begins = DownpourMap.Plan.Begins;
@@ -110,12 +119,18 @@ internal sealed class Downpour
         engine.SetLand(new WeatherLandRequest(0, 0, 1, 0, 0, default));
         engine.SetFair(DownpourSkies.Fair);
         Skies = new Skies(engine, fronts, DownpourSkies.Hour, DownpourSkies.Every) { Measured = 60 };
+        Lightning = new Lightning(fronts, DownpourSkies.Strikes, DownpourSkies.Hour);
+        this.since = since;
         Traces = new Traces(StillThere);
         if (now.Traces is { } traces) Traces.Restore(traces);
         if (now.Knows is { } knows) Knowledge.Restore(knows);
     }
 
     internal Skies Skies { get; }
+    internal Lightning Lightning { get; }
+
+    // The time by the clock when this was made.
+    private readonly double since;
 
     /// <summary>Counts how often somebody has changed what comes.</summary>
     internal int Changed => fronts.Revision;
@@ -123,6 +138,7 @@ internal sealed class Downpour
     internal Knowledge Knowledge { get; } = new(new DownpourWords());
     internal Storm Storm => now.Storm;
     internal ScoutFound? Scouted => now.Found;
+    internal bool TreeIsSplit => now.Split is not null;
     internal RainSave Now
     {
         get
@@ -245,7 +261,52 @@ internal sealed class Downpour
         new Due("the scout sets out", () => now.Scout, _ => SetsOut(Scout, DownpourMap.ScoutWay, now with { Scout = null })),
         .. Enumerable.Range(0, Minds.Length + 1).Select(i => new Due(i == 0 ? "the rain" : $"the {Minds[i - 1].Who.Name} and the rain", () => Turns(i), at => Turned(i, at))),
         new Due("rain on the fire", RainsOnTheFire, at => game.Fight!.PutOut(at)),
+        Lightning.Line("lightning", Depot.X, Depot.Z, Told, since, Struck),
     ];
+
+    private static Vector3 Depot => CausewayMap.Depot.Feet;
+
+    private void Struck(Strike strike)
+    {
+        if (HitsTheTree(strike))
+        {
+            now = now with { Split = strike.At };
+            game.Tell("splits", at: strike.At);
+        }
+        else game.Tell("lightning", with: DownpourWords.Way(strike.X - Depot.X, strike.Z - Depot.Z), much: Math.Round(strike.From(Depot.X, Depot.Z)), at: strike.At);
+    }
+
+    private bool HitsTheTree(in Strike strike) => now.Split is null && strike.From(DownpourMap.TreeAt.X, DownpourMap.TreeAt.Z) <= Draws;
+
+    /// <summary>Where a strike comes down for the eye: in the old tree if it is the one that split it, and else where it is.</summary>
+    internal Vector3 Meets(in Strike strike) => strike.At == now.Split ? DownpourMap.TreeAt with { Y = 1.5f } : new((float)strike.X, 0, (float)strike.Z);
+
+    /// <summary>Where the player stands.</summary>
+    internal Vector3 PlayerAt => game.Roster.StandingOf(game.Player).Feet;
+
+    /// <summary>The last lightning that somebody at a place could see or hear, in the last two minutes, or null.</summary>
+    internal Strike? LastSeen(double x, double z, double within)
+    {
+        List<Strike> all = [];
+        Lightning.Between(x, z, within, Math.Max(game.Clock.Now - 120, 0), game.Clock.Now, all);
+        return all.Count > 0 ? all[^1] : null;
+    }
+
+    /// <summary>When it is some seconds until the old tree is struck, or why there is no such time to come.</summary>
+    internal (double? At, string? WhyNot) BeforeTheTree
+    {
+        get
+        {
+            const double Before = 10;
+            double at = game.Clock.Now;
+            if (now.Split is not null) return (null, "The tree is split already.");
+            if (tree.Revision != fronts.Revision || !(at >= tree.Since) || at > (tree.Strike?.At ?? tree.Since + Ahead))
+                tree = (at, fronts.Revision, Lightning.Next(DownpourMap.TreeAt.X, DownpourMap.TreeAt.Z, Draws, at, at + 6 * DownpourSkies.Hour));
+            return tree.Strike is not { } strikes ? (null, "No lightning strikes it any more.") : strikes.At - Before <= at ? (null, "It is about to be struck.") : (strikes.At - Before, null);
+        }
+    }
+
+    private (double Since, int Revision, Strike? Strike) tree = (double.NaN, 0, null);
 
     private void SetsOut(ActorOrigin who, Road way, RainSave after)
     {
