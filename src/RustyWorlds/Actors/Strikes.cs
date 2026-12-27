@@ -271,7 +271,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
                 if (attack.Speed <= 0) Keep(who, attack, doing.Nearly);
                 doing.Nearly = null;
             }
-            if (doing.Into >= attack.Whole) doing.Stop();
+            if (doing.Into >= doing.Whole) doing.Stop();
         }
         if (underWay.Count > 0) KeepLost();
     }
@@ -626,6 +626,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             HarmDone done = harm.Hurt(of.Met, blow with { Amount = hit.Harm }, may: true);
             (hit.Lost, hit.Fells) = (done.Amount, done.WentDown || done.Died);
         }
+        steps.HarmIsDone(ref hit);
         steps.AfterHarm(ref hit, doing, reels);
         // The ledger alone says who is down, and by now it has. A fall that the game wants without that is refused.
         bool loses = doing.Takes(hit is { Does: HitDoes.Fall, Fells: true } ? HitDoes.Nothing : hit.Does, hit.Moves, reels);

@@ -43,7 +43,7 @@ public sealed class PeopleOverlay(Roster roster, Func<ActorId, string> name, Fun
         if (now.Attack is null && now.Is != DoingIs.Free) return Named(now.Is);
         if (now.Attack is not Attack attack) return now.Now switch { Stance.Standing => "stands", Stance.Walking => "walks", Stance.Falling => "falls", _ => null };
         string at = now.At is ActorId other ? $" at {name(other)}" : "";
-        return $"{attack.Name}{at}, {now.Into:0.0} of {attack.Whole:0.0} s";
+        return $"{attack.Name}{at}, {now.Into:0.0} of {now.Whole:0.0} s";
     }
 
     /// <summary>Anything but an attack, in a word.</summary>

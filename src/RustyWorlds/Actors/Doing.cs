@@ -92,6 +92,9 @@ public readonly record struct DoingState()
     public float Into { get; init; }
     public float Lasts { get; init; }
 
+    /// <summary>Whether it is a recovery in which they are open because their weapon was turned aside.</summary>
+    public bool IsOpen { get; init; }
+
     /// <summary>How far a push still moves them, and in how many seconds.</summary>
     public Vector3 Push { get; init; }
     public float PushLasts { get; init; }
@@ -208,14 +211,14 @@ public sealed class Doing
             bool keeps = !IsFallen && phase >= Phase.Recovery;
             return new()
             {
-                Is = keeps ? Is : DoingIs.Free, Into = keeps ? Lasted : 0, Lasts = keeps ? Ends : 0,
+                Is = keeps ? Is : DoingIs.Free, Into = keeps ? Lasted : 0, Lasts = keeps ? Ends : 0, IsOpen = keeps && opens > 0,
                 Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft, SinceFlinch = sinceFlinch,
             };
         }
         set
         {
             Enter(value.Is switch { DoingIs.Recovery => Phase.Recovery, DoingIs.Flinch => Phase.Flinch, DoingIs.Stagger => Phase.Stagger, DoingIs.Down when line is null => Phase.Down, _ => Phase.None });
-            if (phase != Phase.None) (into, lasts, times) = (value.Into, value.Lasts, new(0, 0, value.Lasts));
+            if (phase != Phase.None) (into, lasts, times, opens) = (value.Into, value.Lasts, new(0, 0, value.Lasts), value.IsOpen ? value.Lasts : 0);
             (pushing, pushLeft, pushTakes, sinceFlinch, goes, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, default, null);
         }
     }
@@ -226,6 +229,9 @@ public sealed class Doing
     /// <summary>Which way it goes: where they looked when they began or have looked since.</summary>
     internal Vector3 Aim { get; set; }
     internal bool Loosed { get; set; }
+
+    /// <summary>How long after the beginning of their attack they are free again. That is later than the attack says if their weapon was turned aside.</summary>
+    internal float Whole => Making is Attack attack ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) : 0;
     internal bool IsOver { get; set; }
 
     /// <summary>The step in which Strikes last had them, or null if it never has. Whoever was left out of one has slept.</summary>

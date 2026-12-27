@@ -113,7 +113,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         if (doing.Attack is not Attack attack) of.Add(About.Does, doing.Is == DoingIs.Free ? doing.Now.ToString().ToLowerInvariant() : PeopleOverlay.Named(doing.Is));
         else
         {
-            of.Add(About.Does, $"{attack.Name}, {doing.Into:0.0} of {attack.Whole:0.0} s, {(doing.Into < attack.WindUp ? "still coming" : "it has fallen")}");
+            of.Add(About.Does, $"{attack.Name}, {doing.Into:0.0} of {doing.Whole:0.0} s, {(doing.Into < attack.WindUp ? "still coming" : "it has fallen")}");
             if (doing.At is ActorId at) of.Add(About.After, name(at));
         }
     }

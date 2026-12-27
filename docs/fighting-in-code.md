@@ -190,7 +190,7 @@ if (steps.May(ref hit))                                             // 1: a frie
 - **`Now` is only how somebody carries themselves:** standing, walking, falling or striking. It is read from the same state and can't disagree with it.
 - **Down is the ledger's word** for whoever is in one, whatever brought them down, and it is saved there only. Without a ledger the game or the count puts them down, and they get up when the time is over.
 - **Each person has one clock.** For whoever is in a roster it is `Strikes`. A game that calls `Step` or `Begin` for them as well gets an error at the first call.
-- **A save keeps `doing.State`:** a flinch, a stagger, a recovery, a push, and how long ago they flinched. **A blow under way isn't kept yet,** and whoever was at one is free after loading. It can be added later as one more value, and older saves then have none.
+- **A save keeps `doing.State`:** a flinch, a stagger, a recovery and whether they are open in it, a push, and how long ago they flinched. **A blow under way isn't kept yet,** and whoever was at one is free after loading. It can be added later as one more value, and older saves then have none.
 - **The times are to be in the game's files,** written by a tool that isn't built: `length`, `back`, `strike`, `hit`, `end`, and `way`, the direction at the hit point. A value that the game has set itself says so, and the tool leaves it alone.
 - **The test needs no pictures and no window.** It reads the motions' files and the values, and fails where they are more than 0.03 seconds apart. That is a first guess, two pictures at sixty a second.
 

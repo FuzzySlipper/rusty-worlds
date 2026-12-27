@@ -183,6 +183,9 @@ public sealed class HitSteps<TOf>
         hit.Harm = hit.Turned >= 1 ? 0 : Math.Max(0, hit.Harm * (1 - hit.Turned));
     }
 
+    /// <summary>What the game has put after the harm, once <see cref="Actors.Harm"/> has done it and the hit says how much was lost.</summary>
+    internal void HarmIsDone(ref Impact<TOf> hit) => Takes(HitStep.Harm, ref hit);
+
     /// <summary>The last two steps.</summary>
     internal void AfterHarm(ref Impact<TOf> hit, Doing struck, in ReelValues reels)
     {

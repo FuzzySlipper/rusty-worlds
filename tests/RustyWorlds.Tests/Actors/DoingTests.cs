@@ -216,6 +216,21 @@ public sealed class DoingTests
         Assert.Equal(doing.State, loaded.State with { Push = doing.State.Push });
     }
 
+    [Fact]
+    public void Whoever_is_open_still_is_after_loading()
+    {
+        Doing doing = new(), loaded = new();
+        doing.Begin(new BlowTimes(.2f, 0, .5f));
+        doing.Opens(1.2f);
+        doing.Step(.2f);
+        doing.Step(.3f);
+        loaded.State = doing.State;
+        Assert.Equal((DoingIs.Recovery, true, doing.Until, doing.Over), (loaded.Is, loaded.IsOpen, loaded.Until, loaded.Over));
+        loaded.Step(1);
+        loaded.Next();
+        Assert.Equal((DoingIs.Free, false), (loaded.Is, loaded.IsOpen));
+    }
+
     /// <summary>Not built yet: a blow under way isn't kept.</summary>
     [Fact]
     public void A_save_forgets_a_blow_under_way_and_keeps_the_push()

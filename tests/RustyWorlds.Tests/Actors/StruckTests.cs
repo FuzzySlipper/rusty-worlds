@@ -87,6 +87,65 @@ public sealed class StruckTests
         Assert.Equal(18.5, game.LifeOf(captain));
     }
 
+    /// <summary>What a game puts after a step is asked in a roster as it is without one, and after the harm it knows how much was lost.</summary>
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(0f)]
+    public void Every_step_and_all_that_was_put_after_them_is_asked_once_and_in_order(float stops)
+    {
+        Hamlet game = Field();
+        List<string> asked = [];
+        HitSteps<BlowAt> steps = game.Steps!;
+        HitRule<BlowAt> Says(string what) => (ref Impact<BlowAt> hit) => asked.Add($"{what} {hit.Lost}");
+        (steps.Allows, steps.Noticed, steps.Aside, steps.Strength, steps.Critical, steps.Armour, steps.Stays, steps.Push) = (Says("1"), Says("2"), Says("3"), Says("4"), Says("5"), Says("6"), Says("8"), Says("9"));
+        foreach (HitStep step in Enum.GetValues<HitStep>()) steps.After(step, $"after {step}", Says($"{(int)step}+"));
+        game.AsksGuard = (ref Impact<BlowAt> hit) => hit.Stops = stops;
+        ActorId guard = Put(game, "guard", 0);
+        Put(game, "captain", 1);
+        Strike(game, guard, "cut");
+        int lost = stops > 0 ? 0 : 3;
+        Assert.Equal(["1 0", "1+ 0", "2 0", "2+ 0", "3 0", "3+ 0", "4 0", "4+ 0", "5 0", "5+ 0", "6 0", "6+ 0", $"7+ {lost}", $"8 {lost}", $"8+ {lost}", $"9 {lost}", $"9+ {lost}"], asked);
+    }
+
+    /// <summary>Whose weapon a guard turned aside is open for as long as the game says, counted from the hit point, and can't strike in that time.</summary>
+    [Theory]
+    [InlineData(0f, 1.2f, 1.2f)]
+    [InlineData(.2f, 1.2f, 1.2f)]
+    [InlineData(0f, .1f, .5f)]
+    public void Whose_weapon_was_turned_aside_strikes_no_sooner_than_that_is_over(float lasts, float opens, float free)
+    {
+        const float step = .01f;
+        Hamlet game = Field();
+        ActorId guard = Put(game, "guard", 0), captain = Put(game, "captain", 1);
+        game.Attacks["cut"] = game.Attacks["cut"] with { Recovery = .5f, Lasts = lasts };
+        game.AsksGuard = (ref Impact<BlowAt> hit) =>
+        {
+            hit.Stops = 1;
+            DoingOf(game, hit.Of.By).Opens(opens);
+        };
+        Doing doing = new();
+        Assert.True(game.Roster.TryGet(guard, out Actor? actor));
+        actor.Add(doing);
+        Assert.True(game.Strikes.Begin(guard, "cut", at: captain));
+        float open = 0, clock = 0;
+        do
+        {
+            game.Strikes.Step(step);
+            clock += step;
+            if (doing.Is == DoingIs.Recovery) open += step;
+            if (doing.Is != DoingIs.Recovery) continue;
+            Assert.True(doing.IsOpen);
+            game.Strikes.Begin(guard, "cut", at: captain);
+            Assert.Equal(1u, doing.Count);
+        }
+        while (doing.Is != DoingIs.Free && clock < 5);
+        Assert.Equal(free, open, .021f);
+        Assert.Equal(.2f + lasts + free, clock, .021f);
+        Assert.False(doing.IsOpen);
+        game.Strikes.Begin(guard, "cut", at: captain);
+        Assert.Equal(2u, doing.Count);
+    }
+
     /// <summary>However somebody goes down, they are down at once, their blow is gone, and it is written in one place.</summary>
     [Theory]
     [InlineData("on purpose", false)]
