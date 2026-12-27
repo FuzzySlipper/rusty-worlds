@@ -1,0 +1,42 @@
+{
+  "id": "what-a-town-says",
+  "title": "What a town says about itself",
+  "area": "towns",
+  "summary": "Which buildings a town has, where people can sleep, work and sit, how wide its streets are and where you get in.",
+  "about": "People, wagons, guards and quests all ask a town the same things: where is a free bed, where does the smith stand, does a wagon fit through this gate. The answer should not depend on whether the town was drawn long ago or made up a minute ago.\n\nIt also has to stay true. When a house burns or a gate shuts, whoever asks next gets the new answer, and whoever counted on the old one is told.",
+  "games": {
+    "dagger": {
+      "state": "partly",
+      "how": "The classic data says which buildings a town has and of what kind, and where people stand. How many visitors a building takes is a fixed number for its kind, whatever stands in it: six in a tavern, four in a temple, three in a house.",
+      "gaps": "Places in a house are not checked against its walls. If there is no room for somebody after all, they are nowhere.",
+      "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallScheduleShelterResolver.cs"
+      ],
+      "checked": "1cec4c878"
+    },
+    "wandering": {
+      "state": "partly",
+      "how": "Each building gives its people places to sleep, work and sit, and no two people get the same one.",
+      "gaps": "The second and third worker of a building stand a fixed step to the side of the first, and the kind of work is read from the name of the place.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/People/TownAnchors.cs"
+      ],
+      "checked": "c425a015"
+    }
+  },
+  "compare": "Both guess in different ways. A shared answer needs places with a kind, checked against the ground, and room that is counted for guests apart from those who live there.",
+  "worlds": {
+    "plan": "planned",
+    "core": "Buildings with a number that lasts, places for one person each, streets with their width and ways in with their size. One place where the game says what has changed. Whoever asks can't tell who made the town.",
+    "design": "docs/towns.md",
+    "reason": "Patch agreed on 2026-12-27 that this comes first, because people's days wait for it and all three games can use it. What a building is for, and who may go in when, stays with each game.",
+    "startFrom": "neither",
+    "needs": [
+      "one-answer-to-where-you-are"
+    ],
+    "tasks": [
+      12969,
+      12970
+    ]
+  }
+}
