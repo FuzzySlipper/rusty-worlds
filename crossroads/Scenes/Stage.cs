@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using System.Text.Json;
+using Crossroads.Cubes;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Rusty.Engine;
@@ -66,9 +67,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <param name="first">The scene to begin with.</param>
     /// <param name="saves">Where saved games are kept, or null for only as long as this lasts.</param>
     /// <param name="drawn">What the Engine says of how much it has drawn, or null for the Engine's own word.</param>
-    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null, Func<ResourcePreparationReadout>? drawn = null)
+    /// <param name="looks">How things with a model of small cubes are drawn, or null for boxes, as where nothing is drawn at all.</param>
+    internal Stage(IEngineContext engine, PlayerTuning tuning, string first, ISaveStore? saves = null, Func<ResourcePreparationReadout>? drawn = null, DrawnAs? looks = null)
     {
         this.engine = engine;
+        Drawn = looks ?? new(Way.Boxes);
         picture = new(drawn ?? (() => engine.Graphics.ReadResourcePreparation()), stands => Warns?.Invoke(stands.InWords(Name), stands.Is == Standstill.Began))
         {
             Words = seconds => $"The picture has been standing still for {seconds} seconds. It can come back after some minutes, and then you are there. If it doesn't, start Crossroads again. If you go on now, you may see where you were before.",
@@ -106,6 +109,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>For how many milliseconds something is to keep the next step of the world, so that a developer can see how that is found (<see cref="Timings"/>).</summary>
     internal double Dawdles { get; set; }
+
+    /// <summary>How things with a model of small cubes are drawn, in this scene and in every one after it.</summary>
+    internal DrawnAs Drawn { get; }
 
     /// <summary>How fast a developer has the world go.</summary>
     internal Pace Pace => field ??= new(Meddling);
@@ -995,7 +1001,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, Func<Making, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
-        using Making making = new(engine, play);
+        using Making making = new(engine, play) { Drawn = Drawn };
         IScene scene = make(making);
         making.Made();
         making.Own(scene);

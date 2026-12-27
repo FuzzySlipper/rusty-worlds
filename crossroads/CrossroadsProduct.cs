@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Cubes;
 using Crossroads.Island;
 using Crossroads.Player;
 using Crossroads.Ring;
@@ -48,7 +49,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal CrossroadsProduct(IEngineContext engine, Func<ResourcePreparationReadout>? drawn = null)
     {
         this.engine = engine;
-        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn) { Loading = new() };
+        stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn, new DrawnAs(Way.Meshes)) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
         stage.Warns = (says, stands) =>
         {
@@ -152,6 +153,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new OverlaysDebugModule(overlays));
         Jumps jumps = new(new Jumping(stage));
         registrar.Register(new JumpDebugModule(() => jumps, stage.Meddling));
+        registrar.Register(new CubesDebugModule(stage.Drawn));
         registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
         registrar.Register(new SlowDebugModule(timings));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));

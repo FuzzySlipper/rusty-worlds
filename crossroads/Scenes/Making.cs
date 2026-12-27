@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Cubes;
 using Rusty.Engine;
 using RustyWorlds.Time;
 
@@ -17,6 +18,9 @@ internal sealed class Making(IEngineContext engine, PlayTime play) : IDisposable
     /// <summary>The scene's own time, to which it adds what takes time in it and what holds it.</summary>
     internal PlayTime Play => play;
 
+    /// <summary>How things with a model of small cubes are drawn. A scene for which nobody says so draws boxes.</summary>
+    internal DrawnAs Drawn { get; init; } = new(Way.Boxes);
+
     /// <summary>Notes something the scene will let go itself, once it is made.</summary>
     internal T Own<T>(T thing) where T : IDisposable
     {
@@ -25,7 +29,7 @@ internal sealed class Making(IEngineContext engine, PlayTime play) : IDisposable
     }
 
     /// <summary>The boxes that nearly every scene is built from.</summary>
-    internal BoxWorld World(ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false) => Own(new BoxWorld(engine, boxes, lamp, sky, dark));
+    internal BoxWorld World(ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false, CubeScene? cubes = null) => Own(new BoxWorld(engine, boxes, lamp, sky, dark, cubes));
 
     /// <summary>It is made, and lets go of everything itself from here on.</summary>
     internal void Made() => owned.Clear();

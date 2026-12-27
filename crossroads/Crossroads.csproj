@@ -32,6 +32,9 @@
     <AssemblyMetadata Include="Engine" Value="$(RustyEnginePackageVersion)" />
     <!-- In the program itself, so that they are there in a test and when it is played in words. water-pictures.py makes them. -->
     <EmbeddedResource Include="Island/*.png" LogicalName="%(Filename)%(Extension)" />
+    <!-- What the small cubes are made of. The Voxel Lab edits it, as it does the models. -->
+    <EmbeddedResource Include="models/surfaces.json" LogicalName="surfaces.json" />
+    <CubeModels Include="models/*.json" Exclude="models/surfaces.json" />
     <RustyEngineProductInputIntent Include="worlds.pack" Value="payload:worlds.pack.v1" />
     <RustyEngineProductInputIntent Include="worlds.hotbar" Value="payload:worlds.hotbar.v1" />
     <RustyEngineProductInputIntent Include="worlds.commands" Value="payload:worlds.commands.v1" />
@@ -40,6 +43,26 @@
     <RustyEngineProductInputIntent Include="worlds.loading" Value="payload:worlds.loading.v1" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
   </ItemGroup>
+
+  <!-- The models of small cubes, from the Voxel Lab's files into those that the Engine opens. It is done again when one of them has changed,
+       and says what is wrong with a model that can't be packed. -->
+  <PropertyGroup>
+    <PackedCubeModels>$(MSBuildProjectDirectory)/content/models</PackedCubeModels>
+    <PinnedRusty>$(RustyEngineCache)/pairs/$(RustyEnginePackageVersion)/runtime-pack/bin/rusty</PinnedRusty>
+    <PinnedRusty Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(PinnedRusty).exe</PinnedRusty>
+  </PropertyGroup>
+  <Target Name="PackCubeModels" BeforeTargets="BeforeBuild;StageRustyEngineProductAssets"
+          Inputs="@(CubeModels);$(MSBuildProjectFullPath);Directory.Build.props" Outputs="$(PackedCubeModels)/.packed">
+    <RemoveDir Directories="$(PackedCubeModels)" />
+    <MakeDir Directories="$(PackedCubeModels)" />
+    <Exec Command="&quot;$(PinnedRusty)&quot; asset cube-objects @(CubeModels->'&quot;%(FullPath)&quot;', ' ') --output &quot;$(PackedCubeModels)&quot;"
+          StandardOutputImportance="low" ConsoleToMSBuild="true" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="PackingSaid" />
+      <Output TaskParameter="ExitCode" PropertyName="PackingEnded" />
+    </Exec>
+    <Error Condition="'$(PackingEnded)' != '0'" Text="The models of small cubes can't be packed: $(PackingSaid)" />
+    <Touch Files="$(PackedCubeModels)/.packed" AlwaysCreate="true" />
+  </Target>
 
   <!-- TypeScript comes from npm at the version package-lock.json pins, the first time a UI build needs it. -->
   <Target Name="InstallTypeScript" BeforeTargets="BuildRustyEngineProductUi"

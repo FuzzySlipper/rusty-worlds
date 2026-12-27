@@ -10,3 +10,6 @@ local/
 crossroads/ui/worlds/
 crossroads/ui/engine-types/
 .asset-studio/
+
+# The models of small cubes, packed by the build from crossroads/models.
+crossroads/content/models/
