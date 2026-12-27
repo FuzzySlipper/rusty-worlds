@@ -263,14 +263,16 @@ public sealed class GoingTests
         Assert.EndsWith(asMeant ? "That is as far as you meant to go." : "You see no way further in that direction.", answer.Came);
     });
 
-    /// <summary>The yard's floor goes on to the north, and its grid ends 8 m from the middle.</summary>
-    [Fact]
-    public void Where_the_grid_ends_nobody_says_there_is_no_way() => YardGame.Play([], new(0, 0, 0), game =>
+    /// <summary>The yard's floor goes on to the north, and its grid ends 8 m from the middle. A wall right behind that is an end all the same.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Where_the_grid_ends_only_a_wall_is_no_way(bool wall) => YardGame.Play(wall ? [new(new(-6, 0, -8.4f), new(6, 3, -8.1f))] : [], new(0, 0, 0), game =>
     {
         Answer answer = game.Type("go north 30");
-        Assert.Equal((GoingState.There, Onward.Unknown), (game.Going.State, game.Going.Onward));
+        Assert.Equal((GoingState.There, wall ? Onward.NoWay : Onward.Unknown), (game.Going.State, game.Going.Onward));
         Assert.InRange(game.Going.Walked, 7, 8);
-        Assert.EndsWith("What lies further on in that direction isn't known from here.", answer.Came);
+        Assert.EndsWith(wall ? "You see no way further in that direction." : "What lies further on in that direction isn't known from here.", answer.Came);
     });
 
     /// <summary>

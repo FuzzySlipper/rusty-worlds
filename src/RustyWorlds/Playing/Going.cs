@@ -33,7 +33,7 @@ public enum Onward
     /// <summary>From where they stand no way leads on: a wall is there, or the floor ends.</summary>
     NoWay,
 
-    /// <summary>The grid ends there, so nobody can tell.</summary>
+    /// <summary>The grid ends there and nothing is seen to stop them, so nobody can tell.</summary>
     Unknown,
 }
 
@@ -72,6 +72,9 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
 
     /// <summary>How far apart the floor is looked at toward a wind, and how much short of what was asked is still all of it.</summary>
     private const float Stride = .5f, MostShort = .5f;
+
+    /// <summary>So far beyond the grid's end it is looked whether a wall stands there or the floor ends.</summary>
+    private const float Beyond = 1;
 
     /// <summary>So near the end of the straight way the body needs no room of its whole width.</summary>
     private const float AtIt = 1;
@@ -246,9 +249,13 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         if (on.Metres - known > Further && Along(feet + Vector3.UnitY * on.Eyes, feet, way, on.Metres - Gone(feet)) is { } seen && Gone(seen.Floor) > known + Further)
             (goal, known) = (seen.Floor, Gone(seen.Floor));
         wind = on with { Until = Across(goal - feet).Length() / 2 };
-        Onward = on.Metres - known <= MostShort ? Onward.Open : grid.Covers(goal + way * Stride) ? Onward.NoWay : Onward.Unknown;
+        Onward = on.Metres - known <= MostShort ? Onward.Open : grid.Covers(goal + way * Stride) || Ends(goal + Vector3.UnitY * on.Eyes) ? Onward.NoWay : Onward.Unknown;
 
         float Gone(Vector3 at) => Vector3.Dot(Across(at - start), way);
+
+        // A wall may stand right where the grid ends, as in a room.
+        bool Ends(Vector3 eyes) => sight.Ground.Barriers.Clear(Reaching.Body, eyes, eyes + way * (Beyond + body.Radius)) < Beyond + body.Radius
+            || sight.Ground.FloorUnder(goal + way * Beyond, Beyond * 1.5f, Beyond * 1.5f) is null;
     }
 
     /// <summary>Where they walk to for now: the goal once the grid has a way there, and until then the next point of the far way.</summary>
