@@ -576,7 +576,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         Vector3 next = waypoint;
         if (rules.Crowd is WalkCrowd crowd && request.Height is null)
         {
-            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step));
+            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), ground);
             return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, route, grid) with { Waypoint = next };
         }
         bool aside = direct != waypoint;

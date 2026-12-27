@@ -77,6 +77,19 @@ public sealed class WalkCrowdTests
     });
 
     [Fact]
+    public void In_a_press_everyone_faces_where_it_heads_and_not_where_it_is_shoved() => Bed.Run([], bed =>
+    {
+        Pack pack = new(bed, [.. Enumerable.Range(0, 6).Select(i => new Vector3(-1 + i % 3, 0, 3 + i / 3))]);
+        Vector3 goal = new(0, 0, -4);
+        for (int step = 0; step < 180; step++)
+            pack.Step(figure =>
+            {
+                Vector3 way = goal - figure.Feet;
+                Assert.True(Vector3.Dot(Facing.Forward(pack.Goes(figure, goal).Yaw), way) >= 0, $"{figure.Id} turned its back on the way after {step} steps.");
+            });
+    });
+
+    [Fact]
     public void One_that_its_game_throws_back_goes_on_from_where_it_lands() => Bed.Run([], bed =>
     {
         Pack pack = new(bed, new Vector3(0, 0, 5));
