@@ -85,14 +85,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal float SinceStruck { get; private set; } = 100;
     internal bool Stands => Is != DoingIs.Down;
 
-    /// <summary>How long ago you last saw or heard him or were struck by him, in seconds. You begin knowing nothing.</summary>
-    internal float SinceKnown { get; set; } = 1000;
-
-    /// <summary>Whether he has shot at you before in this fight.</summary>
-    internal bool HasShot { get; private set; }
-
-    /// <summary>Whether he stands where he could strike, and only waits for his turn.</summary>
-    internal bool WantsTurn { get; private set; }
+    /// <summary>What your side of it knows of him: whether you know about him, whether he waits for his turn, and whether he has shot at you before.</summary>
+    internal Threat Threat { get; } = fight.Pressure.Adds();
 
     /// <summary>In how long his blow would hurt you, or his shot if it is meant to, or null. For a shot it is known from when he has settled where it goes.</summary>
     internal float? HurtsIn => now is null ? null : !Kind.Shoots ? HitsIn : now.Shot is { Spared: null } aimed ? HitsIn + Vector3.Distance(aimed.Aim, Muzzle) / Values.Flies : null;
@@ -123,7 +117,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 
     internal void Step(float seconds)
     {
-        if (Is != DoingIs.Free) WantsTurn = false;
+        if (Is != DoingIs.Free) Threat.LetsGo();
         SinceStruck += seconds;
         blending = MathF.Max(0, blending - seconds);
         // His guard may be down or broken by the end of this.
@@ -156,7 +150,6 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 if (Kind.Shoots)
                 {
                     fight.Looses(this, now, Muzzle, shoots);
-                    HasShot = true;
                 }
                 else if (now.Came == Came.UnderWay) Misses();
                 if (doing.IsOpen) (was, blending) = (ArmDrawn(), fight.Values.Blends);
@@ -308,22 +301,18 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         // Round what is in his way he goes to the side, and so he does round you to your back, and away from another of them.
         if (!sees && Vector3.DistanceSquared(at, Feet) < 1e-8f) Move(beside * pace);
         else if (Aside(way, beside) is not 0 and float side) Move(beside * (side * pace));
-        WantsTurn = false;
+        Threat.LetsGo();
         if (wait > 0 || !sees || wants > .3f || MathF.Abs(off) > Faces) return;
         bool unseen = fight.Unseen(this);
         FoeValues his = Mine;
-        if (unseen) his = his with { Warning = his.Warning * fight.Values.FromBehind };
+        if (unseen) his = his with { Warning = his.Warning * fight.Values.Pressure.FromBehind };
         if (Kind.Shoots && fight.InLine(this) is not null)
         {
             // Another of them stands in the way, so he goes to the side.
             Move(beside * pace);
             return;
         }
-        if (!Kind.Shoots && !fight.Pressure.HasTurn(this, his.HitsAt, -wait))
-        {
-            WantsTurn = true;
-            return;
-        }
+        if (!Kind.Shoots && !fight.Pressure.HasTurn(Threat, his.HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
         longer = his.Warning - Mine.Warning;
         Blow blow = fight.Only is { } only && Kind.Blows.Contains(only) ? only : Kind.Blows[Math.Min(Kind.Blows.Length - 1, (int)(Dice() * Kind.Blows.Length))];
         if (fight.Values.Varies)
@@ -395,13 +384,12 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         Vector3 muzzle = Muzzle, to = (fight.You - Feet) with { Y = 0 };
         float leaves = Values.HitsAt - (float)BlowInto, comes = leaves + to.Length() / Values.Flies;
-        string? spared = fight.Pressure.Spares(this, comes);
         Fighter? between = fight.InLine(this);
         bool inLine = between is not null;
         // How long he has aimed beyond the time he needs.
         double aims = fight.Clock - now!.Started - Values.CommitsAt;
-        if (to.Length() < fight.Values.Pressure.Near && spared == Pressure.First && aims >= Values.CommitsAt) spared = null;
-        if (inLine || spared is not null && to.Length() < fight.Values.Pressure.Near)
+        ShotSettled settled = fight.Pressure.Settles(Threat, comes, to.Length(), aims >= Values.CommitsAt, fight.Coming());
+        if (inLine || settled.AimsOn)
         {
             if (inLine && aims > 1)
             {
@@ -417,15 +405,15 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             return false;
         }
         Vector3 going = fight.You + fight.Going * (Values.AimsAhead * comes), aim = going + Vector3.UnitY * 1.15f;
-        if (spared is not null)
+        if (settled.Why != Spared.No)
         {
-            // Beside you where you see it: into the ground ahead of you, or past your ear. And on the side that you are going away from.
-            Vector3 ahead = Vector3.Normalize(to), right = new(-ahead.Z, 0, ahead.X);
-            float goes = Vector3.Dot(fight.Going, right), side = goes > .3f ? -1 : goes < -.3f ? 1 : Dice() < .5f ? -1 : 1;
-            aim = !fight.Unseen(this) && Dice() < .5f ? going - ahead * 1.3f + right * (side * .4f) : going + right * (side * (RingFight.Body.Radius + .35f)) + Vector3.UnitY * 1.5f;
+            Vector3 ahead = Vector3.Normalize(to);
+            float side = WideShot.Side(ahead, fight.Going);
+            if (side == 0) side = Dice() < .5f ? -1 : 1;
+            aim = !fight.Unseen(this) && Dice() < .5f ? WideShot.IntoTheGround(going, ahead, side) : WideShot.PastTheEar(going, ahead, side, RingFight.Body.Radius, ear: 1.5f);
         }
         shoots = Vector3.Normalize(aim - muzzle);
-        now.Shot = new(aim, spared, going);
+        now.Shot = new(aim, Aimed.Says(settled.Why), going);
         return true;
     }
 
@@ -436,7 +424,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal void Follows(Seen seen, Vector3 at, Vector3 way)
     {
         Vector2 tip = Flat(at), hand = Flat(at - way * .7f);
-        seen.Moments.Add(new(fight.Clock - seen.Started, Flat(Feet), Yaw, 0, hand, tip, Flat(fight.You), Facing.Yaw(fight.Looks), hand, hand, fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
+        seen.Moments.Add(new(fight.Clock - seen.Started, Flat(Feet), Yaw, 0, hand, tip, Flat(fight.You), Facing.Yaw(fight.Looks), hand, hand, fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Knows(this), Pause = fight.Pressure.Left });
     }
 
     /// <param name="reaches">How far it counts now.</param>
@@ -448,7 +436,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         WeaponArm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
         Smear smear = reaches > 0 && Sweeps ? doing.Lunging.Lunge!.SmearAt(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
-        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
+        now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Knows(this), Pause = fight.Pressure.Left });
     }
 
     /// <summary>Whether his blow comes round from the side, and counts where the blade is.</summary>
@@ -631,5 +619,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
+    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
 }

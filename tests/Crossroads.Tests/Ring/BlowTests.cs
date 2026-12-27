@@ -512,7 +512,7 @@ public sealed partial class BlowTests
         }
         Assert.Contains(hits, hit => hit.Who == 1);
         Assert.Contains(hits, hit => hit.Who == 2);
-        for (int i = 1; i < hits.Count; i++) Assert.InRange(hits[i].At - hits[i - 1].At, values.Apart - 2 * Step, 60);
+        for (int i = 1; i < hits.Count; i++) Assert.InRange(hits[i].At - hits[i - 1].At, values.Pressure.Apart - 2 * Step, 60);
     });
 
     /// <summary>What is saved under a name, and what a game takes over, is every value, and it comes back as it was.</summary>

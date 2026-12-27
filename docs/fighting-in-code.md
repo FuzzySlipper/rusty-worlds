@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. Whose turn it is comes next. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. `Strikes` doesn't ask whose turn it is yet, and that comes next. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -273,6 +273,38 @@ for (float left = seconds, piece; left > 0; left -= piece)
 - **A shot commits itself by a rule of the game's.** It can turn its shooter with `Lunging.InWarning`, as the ring does.
 - **None of it is saved.** After loading he is free, and turns from standing still.
 
+### Whose turn it is
+
+[Who may hurt you next](fighting.md#who-may-hurt-you-next) is `Actors/Pressure.cs`. There is one `Pressure` for each person who is seen from inside, and one `Threat` for each who is after them. How much comes at once is the game's data (`PressureValues`). So are the sets that the ring calls adventurous and tactical, and the page has [a table of them](fighting.md#each-game-chooses-how-hard).
+
+```csharp
+Pressure pressure = new(new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true });    // on the one who is struck at
+Threat threat = pressure.Adds();                                    // one for each who is after them
+
+// In each step of the world:
+pressure.Step(seconds);
+if (!Pressure.Unseen(met.At, looks, striker.At) && !WallBetween(striker, met)) threat.Noticed();     // so is whoever is heard, or strikes
+
+// Before a blow begins:
+if (!pressure.HasTurn(threat, hitsIn: 1, late, patience: 2, coming)) return;                          // coming: what else is under way at them
+
+// When somebody who shoots commits himself:
+ShotSettled shot = pressure.Settles(threat, hitsIn: .6f, away, aimedLonger, coming);
+if (shot.AimsOn) return;                                            // too near to miss on purpose
+Vector3 way = Vector3.Normalize(met.At - striker.At), aim = met.At + Vector3.UnitY * 1.2f;
+if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(way, met.Going) is 0 ? 1 : WideShot.Side(way, met.Going), met.Body.Radius, ear: 1.5f);
+```
+
+- **It knows nobody's place and nobody's blow.** Whoever has those hands in what would hit that person as things stand (`Coming`): the shots in the air first, and then what each of them is at.
+- **Whoever is refused wants the turn from then on,** and those who aren't known about let them go first. `Threat.LetsGo` ends that.
+- **`Hurt` begins the pause,** with the share of their health that a blow or a shot took. What hurts without one, such as a fall or a poison, isn't for it.
+- **`Settles` is asked as the shooter commits himself.** From too near he goes on aiming and it is asked again. A first shot may hit once he has aimed for twice as long as he needs.
+- **`WideShot` says where a shot goes that isn't meant to hit:** into the ground ahead of them where they see it, or past their ear. Then it flies like any other.
+- **A save keeps** `Pressure.Left` and the `State` of each threat: since when they are known about, and whether their first shot is used up.
+- **Time is what the game gives `Step`,** so in a world that waits standing still uses up no pause.
+- **`Strikes` doesn't use it yet.** For whoever is in a roster that comes next.
+- **Not built:** a volley of which more than one ball may hit, a longer pause for whoever shoots from far away or badly, and shots from the far hill.
+
 ### How a shot ended
 
 `Strikes` tells the game once of every shot in `IStrikeRules.Ended`: where it ended, on what and why. Holes, dust and sounds come from that, and nobody has to ask a second time what a shot met.
@@ -430,5 +462,5 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | Force | `DaggerfallStrikes.cs`; `src/WorldRpg.Kit/Actors/ActorReactions.cs` | `Creatures/CreatureModule.Combat.cs` | `Actors/HitSteps.cs`, `Actors/Doing.cs`. Moving the body is the game's |
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
-| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. Nothing about who may hurt you next, nor about shots |
+| Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. `Actors/Pressure.cs`: who may hurt you next, and which shots may |
 | Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |

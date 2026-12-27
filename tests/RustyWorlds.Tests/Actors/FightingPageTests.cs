@@ -211,6 +211,67 @@ public sealed class FightingPageTests
         bool WallBetween(Person _, Person __) => wall;
     }
 
+    /// <summary>Whose turn it is, for a game that has no roster.</summary>
+    [Fact]
+    public void Whose_turn_it_is()
+    {
+        // page
+        Pressure pressure = new(new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true });    // on the one who is struck at
+        Threat threat = pressure.Adds();                                    // one for each who is after them
+        // end
+        Person met = who;
+        Vector3 looks = Vector3.UnitZ, aimed = default;
+        List<Coming> all = [];
+        bool began = false;
+        float away = 10;
+        striker.At = new(0, 0, 10);
+        Looks(1);
+        Assert.True(pressure.Knows(threat));
+        Begins(0);
+        Assert.True(began);
+        all.Add(new(pressure.Adds(), 1.1f, IsShot: false));
+        Begins(0);
+        Assert.False(began);
+        all.Clear();
+        Shoots(aimedLonger: false);
+        Assert.Equal((.65f, 1.5f), (MathF.Abs(aimed.X), aimed.Y));
+        threat.Shoots();
+        Shoots(aimedLonger: false);
+        Assert.Equal(new(0, 1.2f, 0), aimed);
+
+        void Looks(float seconds)
+        {
+            // page
+            pressure.Step(seconds);
+            if (!Pressure.Unseen(met.At, looks, striker.At) && !WallBetween(striker, met)) threat.Noticed();     // so is whoever is heard, or strikes
+            // end
+        }
+
+        void Begins(float late)
+        {
+            began = false;
+            ReadOnlySpan<Coming> coming = all.ToArray();
+            // page
+            if (!pressure.HasTurn(threat, hitsIn: 1, late, patience: 2, coming)) return;                          // coming: what else is under way at them
+            // end
+            began = true;
+        }
+
+        void Shoots(bool aimedLonger)
+        {
+            ReadOnlySpan<Coming> coming = all.ToArray();
+            // page
+            ShotSettled shot = pressure.Settles(threat, hitsIn: .6f, away, aimedLonger, coming);
+            if (shot.AimsOn) return;                                            // too near to miss on purpose
+            Vector3 way = Vector3.Normalize(met.At - striker.At), aim = met.At + Vector3.UnitY * 1.2f;
+            if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(way, met.Going) is 0 ? 1 : WideShot.Side(way, met.Going), met.Body.Radius, ear: 1.5f);
+            // end
+            aimed = aim;
+        }
+
+        static bool WallBetween(Person _, Person __) => false;
+    }
+
     /// <summary>The same blow for whoever is in a roster: the game begins it and answers three questions.</summary>
     [Fact]
     public void An_enemy_in_a_roster_who_comes_at_you()

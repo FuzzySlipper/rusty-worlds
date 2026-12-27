@@ -194,7 +194,7 @@ public sealed class WhyBlowsMissTests
     {
         RingFight fight = Begins(RingValues.Archer);
         LoggedStrike first = Next(fight, _ => default), second = Next(fight, _ => default);
-        Assert.Equal((true, false, RingLog.LetOff, $"let off, because {Pressure.First}"), (first.IsShot, first.Landed, first.Why, first.Says));
+        Assert.Equal((true, false, RingLog.LetOff, $"let off, because {Aimed.First}"), (first.IsShot, first.Landed, first.Why, first.Says));
         Assert.True(second.Landed);
     }
 

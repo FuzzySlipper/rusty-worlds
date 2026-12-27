@@ -1,6 +1,6 @@
 # Fighting
 
-This is a proposal, and parts of it are built. The [four border cases](#what-crossroads-has-to-show) have been tried and hold, and [the ring](#the-ring) can be played. A game can take from Worlds [the guard](fighting-in-code.md#how-a-game-takes-the-guard), [what somebody is doing](#what-somebody-is-doing), and [the nine steps from a hit to a wound](#from-the-hit-to-the-wound) with the push, the flinch and the stagger, and [an enemy's blow at you](#an-enemys-blow-at-you) with its curve, how he turns and when he commits himself. Patch chose on 2026-12-27 that the ring's enemy becomes shared code. Whose turn it is comes next. Nothing else is built until Patch agrees. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
+This is a proposal, and parts of it are built. The [four border cases](#what-crossroads-has-to-show) have been tried and hold, and [the ring](#the-ring) can be played. A game can take from Worlds [the guard](fighting-in-code.md#how-a-game-takes-the-guard), [what somebody is doing](#what-somebody-is-doing), and [the nine steps from a hit to a wound](#from-the-hit-to-the-wound) with the push, the flinch and the stagger, and [an enemy's blow at you](#an-enemys-blow-at-you) with its curve, how he turns and when he commits himself, and [whose turn it is](#who-may-hurt-you-next). Patch chose on 2026-12-27 that the ring's enemy becomes shared code. Nothing else is built until Patch agrees. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
 
 New since then:
 
@@ -439,7 +439,7 @@ The slowed instant of a heavy blow is a line on [time](time.md)'s list.
 
 ## Whose turn it is
 
-**How much comes at you at once, from where, and how you notice it.** All of this is a proposal, and its numbers are guesses. Most of it can be tried in [the ring](#several-at-once-in-the-ring).
+**How much comes at you at once, from where, and how you notice it.** Its numbers are guesses. Most of it can be tried in [the ring](#several-at-once-in-the-ring), and a game can take [who may hurt you next](fighting-in-code.md#whose-turn-it-is) from Worlds. The rest is a proposal: a place in front of you, volleys, a longer pause for shots from far away, and what comes from the far hill.
 
 What you would notice:
 
