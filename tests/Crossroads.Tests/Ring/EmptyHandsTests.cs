@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Ring;
 using Xunit;
+using GuardedBlow = RustyWorlds.Actors.GuardedBlow;
 
 namespace Crossroads.Tests.Ring;
 
@@ -184,16 +185,16 @@ public sealed class EmptyHandsTests
     [Fact]
     public void A_game_can_let_a_guard_take_a_part_of_a_blow_and_ask_another_price()
     {
-        List<GuardedBlow> asked = [];
-        GuardRules half = new() { Meets = (ref GuardedBlow blow) => { asked.Add(blow); (blow.Stops, blow.Costs) = (.5f, 7); } };
+        List<(GuardedBlow Blow, Exchange Of)> asked = [];
+        GuardRules half = new() { Meets = (ref GuardedBlow blow, ref Exchange of) => { asked.Add((blow, of)); (blow.Stops, blow.Costs) = (.5f, 7); } };
         RingFight fight = Begins(RingValues.Axe, Blow.Above, empty: false, rules: half);
         Seen blow = Next(fight, .3f);
         Assert.True(blow.Came is Came.Blade or Came.Smear);
         Assert.EndsWith(" Your guard took 50 percent of it.", blow.Says, StringComparison.Ordinal);
         Assert.Equal(fight.Values.Breath.Most - 7, fight.Yours.Breath, 2);
         // It was asked once, and told who and with what, and what usually comes of it.
-        GuardedBlow told = Assert.Single(asked);
-        Assert.Equal((1, Held.Axe, Blow.Above, true, 0, Held.Sword, 1f, 0f, false), (told.By, told.With, told.Blow, told.Hard, told.At, told.Holds, told.Stops, told.Costs, told.Breaks));
+        (GuardedBlow told, Exchange of) = Assert.Single(asked);
+        Assert.Equal((1, Held.Axe, Blow.Above, true, 0, Held.Sword, 1f, 0f, false), (of.By, of.With, of.Blow, of.Hard, of.At, of.Holds, told.Stops, told.Costs, told.Breaks));
         Assert.InRange(told.Up, .2f, .35f);
         Assert.InRange(told.Off, -5, 5);
     }
@@ -201,13 +202,13 @@ public sealed class EmptyHandsTests
     [Fact]
     public void A_game_can_break_a_guard_or_keep_one_whole()
     {
-        RingFight breaks = Begins(RingValues.Sword, Blow.Above, empty: false, rules: new() { Meets = static (ref GuardedBlow blow) => blow.Breaks = true });
+        RingFight breaks = Begins(RingValues.Sword, Blow.Above, empty: false, rules: new() { Meets = static (ref GuardedBlow blow, ref Exchange of) => blow.Breaks = true });
         Assert.Equal(Came.Broke, Next(breaks, .2f).Came);
         Assert.True(breaks.Yours.Winded);
 
         // A blow that would take the last breath of a tired guard doesn't break this one.
         RingFight whole = Begins(RingValues.Giant, Blow.Above, empty: false, values => { values.Guards(RingValues.AsBefore); Slide(values, "breath.most", 25); Slide(values, "guard.holds", 0); },
-            rules: new() { Meets = static (ref GuardedBlow blow) => { Assert.True(blow.Breaks); blow.Breaks = false; } });
+            rules: new() { Meets = static (ref GuardedBlow blow, ref Exchange of) => { Assert.True(blow.Breaks); blow.Breaks = false; } });
         Assert.Equal(Came.Stopped, Next(whole, .2f).Came);
         Assert.False(whole.Yours.Winded);
     }
@@ -221,7 +222,7 @@ public sealed class EmptyHandsTests
         Assert.EndsWith("you have nothing to guard with.", blow.Says, StringComparison.Ordinal);
 
         // This one stays fresh for longer, whoever has it, and covers all round.
-        RingFight wide = Begins(RingValues.Sword, null, empty: false, rules: new() { Raises = static (ref RaisedGuard guard) => (guard.Tires, guard.Values) = (guard.Tires with { Grace = 2 }, guard.Values with { Covers = 180 }) });
+        RingFight wide = Begins(RingValues.Sword, null, empty: false, rules: new() { Raises = static (ref RaisedGuard guard) => guard.Values = guard.Values with { Grace = 2, Covers = 180 } });
         wide.Yours.Asks(true);
         for (float up = 0; up < 1.9f; up += Step) Goes(wide);
         Assert.Equal(0, wide.Yours.Tired);
@@ -232,7 +233,7 @@ public sealed class EmptyHandsTests
     [Fact]
     public void A_game_can_have_a_guard_cover_a_side_that_it_usually_does_not()
     {
-        RingFight fight = Begins(RingValues.Sword, Blow.Above, empty: false, rules: new() { Meets = static (ref GuardedBlow blow) => { Assert.Equal(0, blow.Stops); blow.Stops = 1; } });
+        RingFight fight = Begins(RingValues.Sword, Blow.Above, empty: false, rules: new() { Meets = static (ref GuardedBlow blow, ref Exchange of) => { Assert.Equal(0, blow.Stops); blow.Stops = 1; } });
         fight.Yours.Asks(true);
         for (int i = 0; i < 60 * 20 && fight.Struck + fight.Stopped == 0; i++) Goes(fight, looks: Vector3.UnitZ);
         Assert.Equal((0, 1), (fight.Struck, fight.Stopped));

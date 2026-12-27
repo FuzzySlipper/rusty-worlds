@@ -16,7 +16,7 @@ namespace Crossroads.Island;
 /// <summary>
 /// An island made from a number, to walk all over. Its land is made while the world waits, which takes a second or two, and the ground
 /// loads about the player as they go. One wades through a river and swims in a lake or the sea. A dog comes along, and another
-/// number is another island.
+/// number is another island. A trail leads over a bridge to a shelter, unless the developer menu has taken it away.
 /// </summary>
 internal sealed class IslandScene : IScene
 {
@@ -42,6 +42,10 @@ internal sealed class IslandScene : IScene
     private Task<MadeIsland>? making;
     private IslandGround? ground;
     private IslandTrunks? trunks;
+    // The bridge and the shelter.
+    private IDisposable? built;
+    // Where they go on who stay while the island is made anew, and which way they look then.
+    private (Vector3 Feet, float Yaw)? stays;
     // Whether anything draws the island. In a game in words nothing does, and nobody waits there for ground that only is to be seen.
     private bool isDrawn;
     // Only what draws the island makes these.
@@ -105,8 +109,23 @@ internal sealed class IslandScene : IScene
     private void Make(ulong seed)
     {
         Seed = seed;
-        (Loads, arriving) = (true, true);
-        making = MadeIsland.From(seed);
+        (Loads, arriving, stays) = (true, true, null);
+        making = MadeIsland.From(seed, HasTrail);
+    }
+
+    /// <summary>Whether islands have their trail, with the bridge and the shelter, or no more than nature has made.</summary>
+    internal bool HasTrail { get; private set; } = true;
+
+    /// <summary>Makes the same island anew with its trail or without. Everybody stays where they are.</summary>
+    /// <returns>False while they are still on their way to one.</returns>
+    internal bool HaveTrail(bool trail)
+    {
+        if (Loads) return false;
+        if (trail == HasTrail) return true;
+        HasTrail = trail;
+        Make(Seed);
+        stays = (feet, yaw);
+        return true;
     }
 
     public void Meanwhile()
@@ -117,10 +136,11 @@ internal sealed class IslandScene : IScene
             (IslandLand land, IslandCoast coast, byte[] rivers, MadeIn) = making.GetAwaiter().GetResult();
             making = null;
             Leave();
+            if (land.Trail is IslandTrail trail) built = world.Add(trail.Built());
             ground = new IslandGround(engine, Session, land, coast, rivers);
             routes = new IslandRoutes(engine, land);
             trunks = new IslandTrunks(engine, Session, land.Plants);
-            feet = land.Start;
+            feet = stays is var (spot, _) ? spot with { Y = (float)land.Walks(spot.X, spot.Z).Height } : land.Start;
             brought = null;
         }
         ground!.HaveWaves(options.Get(IslandSea.Waves));
@@ -134,16 +154,17 @@ internal sealed class IslandScene : IScene
     }
 
     public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
-    public float? GroundUnder(Vector3 eyes) => (float?)ground?.Land.Height(eyes.X, eyes.Z);
+    public float? GroundUnder(Vector3 eyes) => (float?)ground?.Land.Walks(eyes.X, eyes.Z).Height;
     public float? WaterUnder(Vector3 eyes) => Land is IslandLand land && land.Depth(eyes.X, eyes.Z) > 0 ? (float)land.Level(eyes.X, eyes.Z) : null;
 
     /// <summary>The land itself says so, for far from the player no ground is solid.</summary>
     public Landing Under(Vector3 eyes, BodySize body, float steepest)
     {
         if (Land is not IslandLand land) return new(eyes, LandingStop.NoGround);
-        double x = eyes.X, z = eyes.Z, half = IslandGround.Cell / 2, east = land.Height(x + half, z) - land.Height(x - half, z), south = land.Height(x, z + half) - land.Height(x, z - half);
-        return new(land.On(x, z), land.Depth(x, z) > IslandLand.Wades ? LandingStop.TooDeep
-            : Math.Atan(Math.Sqrt(east * east + south * south) / IslandGround.Cell) > steepest ? LandingStop.TooSteep
+        double x = eyes.X, z = eyes.Z;
+        (double height, double level) = land.Walks(x, z);
+        return new(eyes with { Y = (float)height }, level - height > IslandLand.Wades ? LandingStop.TooDeep
+            : land.Trail?.Deck(x, z) is null && Math.Atan(land.At(x, z).Slope) > steepest ? LandingStop.TooSteep
             : land.Plants.InTheWay(eyes, body.Radius) ? LandingStop.NoRoom : LandingStop.None);
     }
 
@@ -170,7 +191,8 @@ internal sealed class IslandScene : IScene
     {
         arriving = swims = false;
         // Whatever they looked at while they waited, this is the view from here.
-        yaw = land.StartYaw;
+        yaw = stays?.Yaw ?? land.StartYaw;
+        stays = null;
         deep.Land = land;
         // Another island is other ground, and a grid of its own tells the player's map so.
         grid = world.WaysOf(1, WideAs, deep);
@@ -189,7 +211,8 @@ internal sealed class IslandScene : IScene
         trunks?.Dispose();
         ground?.Dispose();
         routes?.Dispose();
-        (grid, dog, woods, trunks, ground, routes, tree) = (null, null, null, null, null, null, null);
+        built?.Dispose();
+        (grid, dog, woods, trunks, ground, routes, tree, built) = (null, null, null, null, null, null, null, null);
     }
 
     public void Step(float seconds, Vector3 playerFeet)
@@ -255,6 +278,8 @@ internal sealed class IslandScene : IScene
         page.Says($"This is island {Seed}.");
         page.Button("Another island", "words.do island", "The one with the next number.", whyNot);
         page.Ask("Island", $"words.do \"island {PageLines.Value}\"", $"A number up to {Last}. Each is another one, and always the same.", numbers: true);
+        page.Switch("A trail to a shelter", HasTrail, "island.trail true", "island.trail false", "The island is made anew, and you stay where you are. The trail is cut and filled into the slope and crosses a river on a bridge.");
+        if (HasTrail && Land is { Trail: null }) page.Says("This island has none, for no river is near enough.");
         page.Button("Leave out the plants", "plants.show false", "Trees, shrubs and grass aren't drawn. The trunks stay solid.");
         page.Button("Draw the plants", "plants.show true");
     })];
@@ -268,6 +293,7 @@ internal sealed class IslandScene : IScene
         things.Add(new Thing("dog", ThingKind.Someone, dog!.Feet, IslandDog.Body) { Place = Called, InCompany = true });
         foreach ((string name, Vector3? spot) in nearest)
             if (spot is Vector3 at) things.Add(new Thing(name, ThingKind.Place, at, new(.5f, .5f)) { Place = Called, OnMap = true });
+        if (Land.Trail is IslandTrail trail) things.Add(new Thing("shelter", ThingKind.Place, trail.Door, new(.5f, .5f)) { Place = Called, OnMap = true });
         // One of them stands for all, or else there would be no end of them.
         if (tree is Plant near) things.Add(new Thing("tree", ThingKind.Something, near.Foot, new(near.Trunk, 3)) { Place = Called, OnMap = true });
     }
@@ -278,13 +304,17 @@ internal sealed class IslandScene : IScene
     public void Here(List<Fact> facts)
     {
         if (Land is not IslandLand land) return;
-        string country = land.Country(feet.X, feet.Z);
+        string country = OnBridge(land) ? "on a bridge" : land.Country(feet.X, feet.Z);
         facts.Add(new("island", Seed, $"you are on island {Seed}"));
         facts.Add(new("country", country, $"you are {country}"));
         facts.Add(Trees());
-        double deep = land.Depth(feet.X, feet.Z);
+        double deep = Deep(land);
         facts.Add(new("water", swims ? "swimming" : deep > .05 ? "wading" : "none", swims ? "you swim" : deep > .05 ? $"you wade, {deep:0.0} m deep" : ""));
     }
+
+    /// <summary>Whether the bridge carries them, and how deep they stand in water. Under the bridge they wade as anywhere.</summary>
+    private bool OnBridge(IslandLand land) => land.Trail?.Deck(feet.X, feet.Z) is double deck && feet.Y > deck - .3;
+    private double Deep(IslandLand land) => OnBridge(land) ? land.Level(feet.X, feet.Z) - feet.Y : land.Depth(feet.X, feet.Z);
 
     /// <summary>Whether trees stand about the player, and which.</summary>
     private Fact Trees()
@@ -313,8 +343,9 @@ internal sealed class IslandScene : IScene
     {
         JsonObject seen = new() { ["island"] = Seed, ["loads"] = Loads };
         if (Land is not IslandLand land) return seen;
-        seen["country"] = land.Country(feet.X, feet.Z);
-        seen["deep"] = Math.Round(land.Depth(feet.X, feet.Z), 2);
+        seen["country"] = OnBridge(land) ? "on a bridge" : land.Country(feet.X, feet.Z);
+        seen["trail"] = land.Trail is IslandTrail trail ? $"{trail.Road.Length:0} m to {trail.Door}" : null;
+        seen["deep"] = Math.Round(Deep(land), 2);
         seen["swims"] = swims;
         seen["dog"] = $"{dog!.Feet}";
         seen["trunks"] = trunks!.Count;

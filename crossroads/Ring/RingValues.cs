@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Player;
+using RustyWorlds.Actors;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
@@ -352,7 +353,7 @@ internal sealed class RingValues
     private GuardValues? guardNow;
     private BreathValues? breathNow;
     private AsInDagger? daggerNow;
-    private TiringValues? tiresNow;
+    private GuardAndSwing? swingNow;
     private PressureValues? pressureNow;
 
     internal string Who { get; private set; } = Sword;
@@ -395,12 +396,16 @@ internal sealed class RingValues
     }
 
     internal YourValues Yours => yoursNow ??= new(this[You, Hands == Empty ? "reachEmpty" : "reach"], this[You, "thick"], this[You, "width"], this[You, "warning"], this[You, "recovery"], this[You, "push"], this[You, "leans"], Is("shows", You), this[You, "costs"], this[You, "costsHard"]);
-    internal GuardValues Guard => guardNow ??= new(this[You, "guard.rises"], this[You, "guard.falls"], this[You, "guard.countsFrom"], this[You, "guard.least"], this[You, "guard.covers"], this[You, "guard.holds"],
-        Is("guard.breaksOff", You), this[You, "guard.commitsAt"], Is("guard.cutsRecovery", You), Is("guard.callsOff", You));
 
-    /// <summary>What there has to be for a guard to come back is never more than there is at all.</summary>
-    internal BreathValues Breath => breathNow ??= new(this[You, "breath.most"], this[You, "breath.back"], this[You, "breath.pause"], MathF.Min(this[You, "breath.again"], this[You, "breath.most"]));
-    internal TiringValues Tires => tiresNow ??= new(this[You, "guard.grace"], this[You, "guard.grows"], this[You, "guard.bends"], this[You, "guard.rests"], Is("guard.flat", You));
+    /// <summary>Your guard. What there has to be for one to come back is never more than there is at all.</summary>
+    internal GuardValues Guard => guardNow ??= new()
+    {
+        Rises = this[You, "guard.rises"], Falls = this[You, "guard.falls"], CountsFrom = this[You, "guard.countsFrom"], Least = this[You, "guard.least"], Covers = this[You, "guard.covers"],
+        Holds = this[You, "guard.holds"], Grace = this[You, "guard.grace"], Grows = this[You, "guard.grows"], Bends = this[You, "guard.bends"], Rests = this[You, "guard.rests"],
+        FromStart = Is("guard.flat", You) ? 1 : 0, Again = MathF.Min(this[You, "breath.again"], this[You, "breath.most"]),
+    };
+    internal GuardAndSwing ByHand => swingNow ??= new(Is("guard.breaksOff", You), this[You, "guard.commitsAt"], Is("guard.cutsRecovery", You), Is("guard.callsOff", You));
+    internal BreathValues Breath => breathNow ??= new(this[You, "breath.most"], this[You, "breath.back"], this[You, "breath.pause"]);
     internal AsInDagger Dagger => daggerNow ??= new(Is("dagger.dice", You), this[You, "dagger.chance"] / 100, Is("dagger.falseCatch", You), Is("dagger.swingHolds", You), Is("dagger.flickers", You), Is("dagger.gap", You));
 
     /// <summary>Which of these guards you have, or "own" when only some of the switches are on.</summary>
@@ -535,7 +540,7 @@ internal sealed class RingValues
     {
         Revision++;
         (Foe, Another, Another3) = (null!, null!, null!);
-        (yoursNow, guardNow, breathNow, daggerNow, tiresNow, pressureNow) = (null, null, null, null, null, null);
+        (yoursNow, guardNow, breathNow, daggerNow, swingNow, pressureNow) = (null, null, null, null, null, null);
     }
 
     private FoeValues Read(string who)
