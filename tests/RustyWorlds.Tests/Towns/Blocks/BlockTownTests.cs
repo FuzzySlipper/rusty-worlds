@@ -149,6 +149,45 @@ public sealed class BlockTownTests
         }
     }
 
+    /// <summary>On level ground a side street meets the main street two metres from the edge. Where the next block lies higher that is on the stairs, and it would lead nowhere.</summary>
+    [Fact]
+    public void No_street_goes_up_where_another_one_meets_it()
+    {
+        Block early = new("early", "street", "street", "street", "open") { Streets = [new("main", [new(8, 0), new(8, 16)], 2), new("side", [new(16, 8), new(14, 2), new(8, 2)], 2)] };
+        Block alley = new("alley", "street", "open", "street", "open") { Streets = [early.Streets[0], new("side", [new(14, 2), new(8, 2)], 2)] };
+        BlockSet blocks = new(Long, ["street"], [.. All, early, alley]);
+        TownWish wish = new("stairs", blocks, [new(new(0, 0), 3), new(new(0, 1), 0)]) { Arrivals = [BlockSide.South] };
+        foreach ((string low, string says) in ((string, string)[])[("early", "a street that can't be reached from where one arrives"), ("alley", "goes up where another one meets it")])
+        {
+            TownWish own = wish with { Fixed = new Dictionary<Cell, TurnedBlock> { [new(0, 0)] = blocks["lane"], [new(0, 1)] = blocks[low] } };
+            // Two metres up it only meets the stairs halfway, and nobody could step over there either.
+            foreach (float height in (float[])[3, 2])
+            {
+                Assert.False(TownMaker.TryMake(own with { Cells = [new(new(0, 0), height), new(new(0, 1), 0)] }, out _, out WhyNoTown? why));
+                Assert.Contains(says, why.Says);
+            }
+            // It may lie there if it is level, if the other end climbs, or if there is room for the steps before the side street.
+            Assert.Empty(ThousandTownsTests.CutOff(Made(own with { Cells = [new(new(0, 0)), new(new(0, 1))] })));
+            Assert.Empty(ThousandTownsTests.CutOff(Made(own with { Cells = [new(new(0, 0)), new(new(0, 1), 3)] })));
+            Assert.Empty(ThousandTownsTests.CutOff(Made(own with { Slope = .6f })));
+            Assert.Empty(ThousandTownsTests.CutOff(Made(own with { Cells = [new(new(0, 0), 1), new(new(0, 1), 0)] })));
+        }
+        // Left to choose it lays them, and only where they are good.
+        int laid = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            BlockTown town = Made(wish with { Name = $"stairs {i}", Cells = [.. Cells(3, 3).Select(one => one with { Height = one.Cell.Row % 2 * 3 })] });
+            laid += town.Shape.Cells.Count(one => town[one.Cell].Block == early || town[one.Cell].Block == alley);
+            Assert.Empty(ThousandTownsTests.CutOff(town));
+        }
+        Assert.True(laid > 40, $"{laid}");
+        // Up at both ends there has to be room for both.
+        TownWish valley = new("valley", blocks, [new(new(0, 0), 5), new(new(0, 1), 0), new(new(0, 2), 5)]) { Climbs = 5, Fixed = new Dictionary<Cell, TurnedBlock> { [new(0, 1)] = blocks["lane"] } };
+        Assert.False(TownMaker.TryMake(valley, out _, out WhyNoTown? narrow));
+        Assert.Contains("no room to get up", narrow.Says);
+        Assert.Empty(ThousandTownsTests.CutOff(Made(valley with { Slope = 1.6f })));
+    }
+
     [Fact]
     public void The_wall_goes_round_and_has_a_gate_for_each_street()
     {
@@ -219,6 +258,14 @@ public sealed class BlockTownTests
         Assert.Contains("other ground", town.Refuses(new(new(0, 0), "paved")));
         Assert.Contains("no block 'gone'", town.Refuses(new(new(0, 0), "gone")));
         Assert.Contains("no cell", town.Refuses(new(new(4, 0), "lane")));
+        // Two may be drawn in squares of another size, and then every place counts where one of them changes.
+        Block halves = lane with { Name = "halves", Ground = ["ab", "ab"] };
+        BlockSet drawn = new(Long, ["street"], [halves, halves with { Name = "thirds", Ground = ["abb", "abb", "abb"] }, halves with { Name = "quarters", Ground = ["aabb", "aabb", "aabb", "aabb"] }]);
+        BlockTown ground = Made(new TownWish("ground", drawn, [.. Cells(1, 1)]) { Fixed = new Dictionary<Cell, TurnedBlock> { [new(0, 0)] = drawn["halves"] } });
+        Assert.Contains("other ground", ground.Refuses(new(new(0, 0), "thirds")));
+        Assert.Null(ground.Refuses(new(new(0, 0), "quarters")));
+        BlockTown thirds = Made(new TownWish("thirds", drawn, [.. Cells(1, 1)]) { Fixed = new Dictionary<Cell, TurnedBlock> { [new(0, 0)] = drawn["thirds"] } });
+        Assert.Contains("other ground", thirds.Refuses(new(new(0, 0), "halves")));
         // A save can be older than the blocks. What is no good any more is left out.
         Assert.Equal([new BlockSwap(new(0, 0), "shop lane")], town.With([new(new(0, 1), "gone"), new(new(0, 0), "shop lane")]).Swaps);
         Assert.Throws<ArgumentException>(() => town.Since(Made(Wish("other", 1, 2))));
@@ -234,6 +281,14 @@ public sealed class BlockTownTests
         Assert.Equal((false, 2), (why.GaveUp, why.Without.Count));
         Assert.Equal([inns, back], why.Without);
         Assert.Contains("without 'at least 2 'inn''", why.Says);
+
+        // Every cell has a block, and only then is it looked at whether the streets lead anywhere or a rule holds.
+        TownWish across = new("across", Set, [.. Cells(1, 1)]) { LooksAhead = false, Arrivals = [BlockSide.South], Fixed = new Dictionary<Cell, TurnedBlock> { [new(0, 0)] = Set["lane", new(1)] } };
+        Assert.False(TownMaker.TryMake(across, out _, out why));
+        Assert.Equal((null, 0, 1), (why.Stuck, why.Without.Count, why.Closest.Count));
+        Assert.EndsWith("Every cell got a block, but that would leave a street that can't be reached from where one arrives.", why.Says);
+        Assert.False(TownMaker.TryMake(across with { Arrivals = [BlockSide.East], Rules = [inns] }, out _, out why));
+        Assert.EndsWith("Every cell got a block, but that would break 'at least 2 'inn''.", why.Says);
 
         // One that isn't found in time isn't proof that there is none.
         Assert.False(TownMaker.TryMake(Wish("large", 5, 5, new HowMany("market", 1), new HowMany("shop", 3)) with { Tries = 3 }, out _, out why));

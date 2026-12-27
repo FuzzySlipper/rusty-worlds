@@ -83,18 +83,85 @@ public sealed class TurnedBlock
         _ => new(0, length / 2),
     };
 
-    private void Join()
+    /// <summary>
+    /// A street of the block as a line east, up and south from its north-west corner, which goes up at the sides beyond which the next block lies higher.
+    /// </summary>
+    /// <param name="street">One of <see cref="Streets"/>.</param>
+    /// <param name="rises">How much higher the ground lies beyond each side, or nothing where the street stays level.</param>
+    /// <param name="slope">How far it goes for each metre.</param>
+    /// <param name="side">How long a block's side is.</param>
+    internal static List<Vector3> Climbing(BlockStreet street, ReadOnlySpan<float> rises, float slope, float side)
     {
-        Street[] lines = [.. Streets.Select(street => new Street(street.Name, [.. street.Line.Select(point => new Vector3(point.X, 0, point.Y))], street.Width))];
+        List<Vector3> line = [.. street.Line.Select(point => new Vector3(point.X, 0, point.Y))];
+        for (int i = 0; i < rises.Length; i++)
+        {
+            if (rises[i] <= 0) continue;
+            Vector2 edge = MiddleOf((BlockSide)i, side), foot = edge + Ahead((BlockSide)i) * (rises[i] * slope);
+            Vector3 low = new(foot.X, 0, foot.Y), high = new(edge.X, rises[i], edge.Y);
+            if (Vector2.Distance(street.Line[0], edge) < BlockSet.Close) Begin(line, low, high);
+            if (Vector2.Distance(street.Line[^1], edge) >= BlockSet.Close) continue;
+            line.Reverse();
+            Begin(line, low, high);
+            line.Reverse();
+        }
+        return line;
+
+        // The steps may be longer than the first stretch, if the next one goes on straight ahead.
+        static void Begin(List<Vector3> line, Vector3 low, Vector3 high)
+        {
+            line[0] = high;
+            float run = Flat(low, high);
+            while (line.Count > 1 && Flat(high, line[1]) < run + BlockSet.Close) line.RemoveAt(1);
+            line.Insert(1, low);
+        }
+    }
+
+    /// <summary>
+    /// The same as <see cref="Joined"/> where streets climb, or null when the block is no good there: a street has no room to get up, or it goes up where another one meets it, and that one then leads nowhere.
+    /// </summary>
+    internal int[]? JoinedWith(ReadOnlySpan<float> rises, float slope)
+    {
+        Street[] lines = new Street[Streets.Count];
+        for (int i = 0; i < lines.Length; i++)
+        {
+            List<Vector3> line = Climbing(Streets[i], rises, slope, set.Side);
+            for (int k = 1; k < line.Count; k++)
+                if (MathF.Abs(line[k].Y - line[k - 1].Y) * slope > Flat(line[k], line[k - 1]) + BlockSet.Close) return null;
+            lines[i] = new(Streets[i].Name, line, Streets[i].Width);
+        }
+        // What lies higher than a step is beside the stairs and not on them.
+        int[] group = Groups(lines, BlockTown.Step), joined = [-1, -1, -1, -1];
+        for (int side = 0; side < 4; side++)
+            for (int i = 0; i < lines.Length; i++)
+                if (IsStreet[side] && (IsAt(Streets[i].Line[0], side) || IsAt(Streets[i].Line[^1], side))) joined[side] = group[i];
+        // In a street that leads out nowhere any more nobody could be.
+        foreach (int one in group)
+            if (!joined.Contains(one)) return null;
+        return joined;
+
+        bool IsAt(Vector2 point, int side) => Vector2.Distance(point, MiddleOf((BlockSide)side, set.Side)) < BlockSet.Close;
+    }
+
+    private static float Flat(Vector3 one, Vector3 other) => Vector2.Distance(Local.Flat(one), Local.Flat(other));
+
+    /// <summary>For each street a number, which is the same for those that meet.</summary>
+    private static int[] Groups(Street[] lines, float? level = null)
+    {
         int[] group = [.. Enumerable.Range(0, lines.Length)];
         Dictionary<string, int> named = [];
         for (int i = 0; i < lines.Length; i++) named.Add(lines[i].Name, i);
-        foreach (StreetMeeting meeting in Meet.Find(lines, []))
+        foreach (StreetMeeting meeting in level is float most ? Meet.Find(lines, [], most) : Meet.Find(lines, []))
         {
             (int one, int other) = (group[named[meeting.Street]], group[named[meeting.With]]);
             for (int i = 0; i < group.Length; i++)
                 if (group[i] == other) group[i] = one;
         }
+        return group;
+    }
+
+    private void Join()
+    {
+        int[] group = Groups([.. Streets.Select(street => new Street(street.Name, [.. street.Line.Select(point => new Vector3(point.X, 0, point.Y))], street.Width))]);
         HashSet<int> leading = [];
         foreach (BlockSide side in Enum.GetValues<BlockSide>())
         {
@@ -114,10 +181,13 @@ public sealed class TurnedBlock
         if (group.FirstOrDefault(one => !leading.Contains(one), -1) is >= 0 and int lost) throw set.Wrong(Block, $"nobody gets to its street '{Streets[lost].Name}' from any side");
     }
 
+    /// <summary>Which way one goes who comes in at a side.</summary>
+    private static Vector2 Ahead(BlockSide side) => side switch { BlockSide.North => new(0, 1), BlockSide.East => new(-1, 0), BlockSide.South => new(0, -1), _ => new(1, 0) };
+
     /// <summary>How far a street that comes in at a side goes straight ahead.</summary>
     private static float StraightFrom(IReadOnlyList<Vector2> line, BlockSide side)
     {
-        Vector2 ahead = side switch { BlockSide.North => new(0, 1), BlockSide.East => new(-1, 0), BlockSide.South => new(0, -1), _ => new(1, 0) };
+        Vector2 ahead = Ahead(side);
         float far = 0;
         for (int i = 1; i < line.Count; i++)
         {

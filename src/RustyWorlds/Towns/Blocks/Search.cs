@@ -6,7 +6,8 @@ internal sealed class Search : TownSoFar
     /// <summary>After so many tries it begins again with the blocks in another order, and each time it goes on for longer. A search that had bad luck early is often through at once the next time.</summary>
     private const int First = 2000;
 
-    private const string NoWay = "would have something to visit where no way leads", TooSteep = "would have a street where the next block lies too much higher or lower";
+    private const string NoWay = "would have something to visit where no way leads", TooSteep = "would have a street where the next block lies too much higher or lower",
+        ComesApart = "would have a street that goes up where another one meets it, or that has no room to get up";
 
     private readonly TownWish wish;
     private readonly TownRule[] rules;
@@ -33,6 +34,10 @@ internal sealed class Search : TownSoFar
     private readonly int[] root;
     private readonly bool[] arrives;
 
+    // Which sides of a block one gets to from which, where its streets climb: for the block and how much higher the ground lies beyond each side.
+    private readonly Dictionary<(int Block, float North, float East, float South, float West), int[]?> climbing = [];
+    private readonly int[]?[] joined;
+
     // Whether any block that may lie in a cell has a street on that side.
     private readonly bool[,] leads;
     private TurnedBlock?[] furthest;
@@ -58,6 +63,7 @@ internal sealed class Search : TownSoFar
         for (int i = 0; i < cells.Length; i++) Array.Sort([.. draw[i]], mayLie[i]);
         sides = [.. mayLie.Select(blocks => blocks.Select(block => library[block].Kinds).DistinctBy(kinds => (kinds[0], kinds[1], kinds[2], kinds[3])).ToArray())];
         (laid, furthest, counts) = (new TurnedBlock?[cells.Length], new TurnedBlock?[cells.Length], new int[wish.Blocks.Words.Count]);
+        joined = new int[cells.Length][];
         (root, arrives, leads) = (new int[cells.Length * 4], new bool[cells.Length * 4], new bool[cells.Length, 4]);
         for (int i = 0; i < cells.Length; i++)
             for (int side = 0; side < 4; side++) leads[i, side] = mayLie[i].Any(block => library[block].IsStreet[side]);
@@ -107,6 +113,9 @@ internal sealed class Search : TownSoFar
     /// <summary>What was wrong before anything lay, if something was.</summary>
     internal string? Hopeless { get; private set; }
 
+    /// <summary>What was wrong when for the first time every cell had a block, or null when it never got that far.</summary>
+    internal string? Whole { get; private set; }
+
     /// <summary>What lay when it had got furthest.</summary>
     internal IReadOnlyDictionary<Cell, TurnedBlock> Furthest
     {
@@ -124,21 +133,21 @@ internal sealed class Search : TownSoFar
     {
         for (int i = 0; i < cells.Length; i++)
             if (mayLie[i].Length == 0) Hopeless = $"No block may lie at {cells[i]}.";
-            else if (wish.Fixed.TryGetValue(cells[i], out TurnedBlock? own) && IsTooSteep(i, own)) Hopeless = $"The block '{own}' that is laid by hand at {cells[i]} {TooSteep}.";
+            else if (wish.Fixed.TryGetValue(cells[i], out TurnedBlock? own) && WhyNotLevel(i, own) is string steep) Hopeless = $"The block '{own}' that is laid by hand at {cells[i]} {steep}.";
         if (wish.LooksAhead && WhatIsMissing() is TownRule rule) Hopeless = $"There is no room for '{rule.Says}', whatever lies where.";
         if (Hopeless is not null) return null;
-        if (!wish.LooksAhead) return Fill(0, tries) ? Whole() : null;
+        if (!wish.LooksAhead) return Fill(0, tries) ? All() : null;
         for (int most = First; ; most += most / 2)
         {
             int until = Math.Min(tries, Tried + most);
             GaveUp = false;
-            if (Fill(0, until)) return Whole();
+            if (Fill(0, until)) return All();
             // Either everything was tried, or there are no tries left.
             if (!GaveUp || until == tries) return null;
             Shuffle();
         }
 
-        TurnedBlock[] Whole() => [.. laid.Select(block => block!)];
+        TurnedBlock[] All() => [.. laid.Select(block => block!)];
     }
 
     /// <summary>Puts the blocks for each cell in another order, which follows from the one before.</summary>
@@ -164,8 +173,14 @@ internal sealed class Search : TownSoFar
             GaveUp = true;
             return false;
         }
-        if (index > reached) (reached, furthest) = (index, [.. laid]);
-        if (index == order.Length) return IsWhole();
+        bool isFurthest = index > reached;
+        if (isFurthest) (reached, furthest) = (index, [.. laid]);
+        if (index == order.Length)
+        {
+            string? wrong = WhyNotWhole();
+            if (isFurthest) Whole = wrong;
+            return wrong is null;
+        }
         int at = order[index];
         foreach (int next in mayLie[at])
         {
@@ -182,7 +197,7 @@ internal sealed class Search : TownSoFar
 
     private void Lay(int at, TurnedBlock block)
     {
-        laid[at] = block;
+        (laid[at], joined[at]) = (block, JoinedAt(at, block));
         for (int i = 0; i < counts.Length; i++) counts[i] += block.Counts[i];
     }
 
@@ -196,25 +211,44 @@ internal sealed class Search : TownSoFar
     private string? Bars(int at, TurnedBlock block)
     {
         if (block.Block.OnlyToSwap) return "would only be there to be swapped in";
-        if (IsTooSteep(at, block)) return TooSteep;
+        if (WhyNotLevel(at, block) is string steep) return steep;
         if (block.IsCutOffAlone && level.Count(one => one == level[at]) == 1) return NoWay;
         foreach (TownRule rule in rules)
-            if (!rule.MayLie(Shape, cells[at], block)) return $"would break '{rule.Says}'";
+            if (!rule.MayLie(Shape, cells[at], block)) return Breaks(rule);
         return null;
     }
 
-    private bool IsTooSteep(int at, TurnedBlock block)
+    /// <summary>Why the streets of a block can't go up or down to the cells beside this one, or null when they can.</summary>
+    private string? WhyNotLevel(int at, TurnedBlock block)
     {
         for (int side = 0; side < 4; side++)
-            if (block.IsStreet[side] && beside[at, side] is >= 0 and int next && !Climbs(at, next, block.Straight[side])) return true;
-        return false;
+            if (block.IsStreet[side] && beside[at, side] is >= 0 and int next && !Climbs(at, next, block.Straight[side])) return TooSteep;
+        return JoinedAt(at, block) is null ? ComesApart : null;
     }
+
+    /// <summary>Which sides one gets to from which within a block that lies here. A street climbs in the lower block, and there it can pass over another that it would meet on level ground.</summary>
+    private int[]? JoinedAt(int at, TurnedBlock block)
+    {
+        Span<float> rises = stackalloc float[4];
+        bool any = false;
+        for (int side = 0; side < 4; side++)
+        {
+            rises[side] = block.IsStreet[side] && beside[at, side] is >= 0 and int next && !IsWallBetween(at, next) ? MathF.Max(0, wish.Cells[next].Height - wish.Cells[at].Height) : 0;
+            any |= rises[side] > 0;
+        }
+        if (!any) return block.Joined;
+        (int, float, float, float, float) key = (block.Index, rises[0], rises[1], rises[2], rises[3]);
+        if (!climbing.TryGetValue(key, out int[]? found)) climbing.Add(key, found = block.JoinedWith(rises, wish.Slope));
+        return found;
+    }
+
+    private bool IsWallBetween(int at, int next) => wish.Wall is not null && wish.Cells[at].Outside != wish.Cells[next].Outside;
 
     /// <summary>Whether a street can go from one cell to the next: it doesn't climb too much, and there is room for the steps if they lie here. Through the wall it goes level.</summary>
     private bool Climbs(int at, int next, float straight)
     {
         float up = wish.Cells[next].Height - wish.Cells[at].Height;
-        if (wish.Wall is not null && wish.Cells[at].Outside != wish.Cells[next].Outside) return MathF.Abs(up) <= BlockSet.Close;
+        if (IsWallBetween(at, next)) return MathF.Abs(up) <= BlockSet.Close;
         return MathF.Abs(up) <= wish.Climbs && up * wish.Slope <= straight;
     }
 
@@ -234,14 +268,16 @@ internal sealed class Search : TownSoFar
         return null;
     }
 
-    /// <summary>Whether everything holds now that every cell has a block.</summary>
-    private bool IsWhole()
+    /// <summary>What is wrong now that every cell has a block, or null when everything holds.</summary>
+    private string? WhyNotWhole()
     {
-        if (Streets() is not null || CutOff() is not null) return false;
+        if ((Streets() ?? CutOff()) is string wrong) return wrong;
         foreach (TownRule rule in rules)
-            if (!rule.Holds(this)) return false;
-        return true;
+            if (!rule.Holds(this)) return Breaks(rule);
+        return null;
     }
+
+    private static string Breaks(TownRule rule) => $"would break '{rule.Says}'";
 
     /// <summary>Why there can be no town any more with what has been laid here, or null when there still may.</summary>
     private string? WhyDead(int at)
@@ -264,7 +300,7 @@ internal sealed class Search : TownSoFar
             for (int side = 1; side < 3; side++)
             {
                 if (beside[i, side] is not (>= 0 and int next) || MathF.Abs(wish.Cells[i].Height - wish.Cells[next].Height) > BlockTown.Step) continue;
-                if (wish.Wall is not null && wish.Cells[i].Outside != wish.Cells[next].Outside) continue;
+                if (IsWallBetween(i, next)) continue;
                 (int one, int other) = (found[i], found[next]);
                 for (int of = 0; of < found.Length; of++)
                     if (found[of] == other) found[of] = one;
@@ -330,7 +366,7 @@ internal sealed class Search : TownSoFar
             {
                 if (!Leads(i, side)) continue;
                 for (int other = 0; other < side; other++)
-                    if (Leads(i, other) && (laid[i] is not TurnedBlock block || block.Joined[other] == block.Joined[side])) Join(i * 4 + other, i * 4 + side);
+                    if (Leads(i, other) && (laid[i] is null || joined[i]![other] == joined[i]![side])) Join(i * 4 + other, i * 4 + side);
                 int next = beside[i, side];
                 if (next >= 0 && Leads(next, (side + 2) % 4)) Join(i * 4 + side, next * 4 + (side + 2) % 4);
             }
@@ -386,7 +422,7 @@ internal sealed class Search : TownSoFar
             // One that doesn't even fit its neighbours tells nobody anything.
             if (!Fits(at, block) || block.Block.OnlyToSwap) continue;
             string? kept = own is null ? Bars(at, block) : null;
-            if (kept is null && Refuses(at, block) is TownRule rule) kept = $"would break '{rule.Says}'";
+            if (kept is null && Refuses(at, block) is TownRule rule) kept = Breaks(rule);
             if (kept is null)
             {
                 Lay(at, block);

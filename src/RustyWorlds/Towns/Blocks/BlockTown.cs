@@ -134,11 +134,20 @@ public sealed class BlockTown
             if (next[side] != was[side]) return $"'{next}' has other sides than '{was}'.";
         if (next.Plots.Count != was.Plots.Count || next.Plots.Any(plot => !was.Plots.Any(other => IsSame(plot, other)))) return $"'{next}' has other plots than '{was}'.";
         if (next.Streets.Count != was.Streets.Count || next.Streets.Any(street => !was.Streets.Any(other => IsSame(street, other)))) return $"'{next}' has other streets than '{was}'.";
-        float letter = wish.Blocks.Side / MathF.Max(1, MathF.Max(next.Block.Ground.Count, was.Block.Ground.Count));
-        for (float x = letter / 2; x < wish.Blocks.Side; x += letter)
-            for (float z = letter / 2; z < wish.Blocks.Side; z += letter)
+        // Each of the two may be drawn in squares of its own size. Between the lines of both the letter can't change.
+        float[] middles = [.. Between(next.Block.Ground.Count, was.Block.Ground.Count)];
+        foreach (float x in middles)
+            foreach (float z in middles)
                 if (next.GroundAt(new(x, z)) != was.GroundAt(new(x, z))) return $"'{next}' has other ground than '{was}'.";
         return null;
+
+        // The lines lie at whole numbers if the side is as long as both counts multiplied. A block turned or mirrored has them in the same places.
+        IEnumerable<float> Between(int one, int other)
+        {
+            (one, other) = (Math.Max(1, one), Math.Max(1, other));
+            int[] lines = [.. Enumerable.Range(0, one + 1).Select(i => i * other).Union(Enumerable.Range(0, other + 1).Select(i => i * one)).Order()];
+            return lines.Zip(lines.Skip(1), (from, to) => (from + to) / 2f / (one * other) * wish.Blocks.Side);
+        }
 
         static bool IsSame(object one, object other) => (one, other) switch
         {
@@ -305,29 +314,10 @@ public sealed class BlockTown
     /// <summary>A street of a block, which goes up where the next block lies higher.</summary>
     private IReadOnlyList<Vector3> Climbing(Cell cell, BlockStreet street)
     {
-        List<Vector3> line = [.. street.Line.Select(point => At(cell, point))];
-        foreach (BlockSide side in Enum.GetValues<BlockSide>())
-        {
-            if (Beside(cell, side) is not float beyond || beyond <= ground[cell].Height || !blocks[cell].IsStreet[(int)side] || !blocks[cell.Beside(side)].IsStreet[((int)side + 2) % 4]) continue;
-            Vector2 edge = TurnedBlock.MiddleOf(side, wish.Blocks.Side);
-            float rise = beyond - ground[cell].Height;
-            Vector3 low = At(cell, edge) - Walking.Facing.Forward(YawOf(side)) * (rise * wish.Slope), high = At(cell, edge, rise);
-            if (Vector2.Distance(street.Line[0], edge) < BlockSet.Close) Begin(line, low, high);
-            if (Vector2.Distance(street.Line[^1], edge) >= BlockSet.Close) continue;
-            line.Reverse();
-            Begin(line, low, high);
-            line.Reverse();
-        }
-        return line;
-
-        // The steps may be longer than the first stretch, if the next one goes on straight ahead.
-        static void Begin(List<Vector3> line, Vector3 low, Vector3 high)
-        {
-            line[0] = high;
-            float run = Distance(high, low);
-            while (line.Count > 1 && Distance(high, line[1]) < run + BlockSet.Close) line.RemoveAt(1);
-            line.Insert(1, low);
-        }
+        Span<float> rises = stackalloc float[4];
+        for (int side = 0; side < 4; side++)
+            rises[side] = Beside(cell, (BlockSide)side) is float beyond && blocks[cell].IsStreet[side] && blocks[cell.Beside((BlockSide)side)].IsStreet[(side + 2) % 4] ? MathF.Max(0, beyond - ground[cell].Height) : 0;
+        return [.. TurnedBlock.Climbing(street, rises, wish.Slope, wish.Blocks.Side).Select(point => At(cell, new(point.X, point.Z), point.Y))];
     }
 
     /// <summary>Where a block ends and a lower one begins. A wall holds the ground there, with an opening for the street.</summary>

@@ -79,7 +79,7 @@ public sealed class ThousandTownsTests(ITestOutputHelper output)
     }
 
     /// <summary>The streets to which no other leads, from the first way in along the places where they meet.</summary>
-    private static IEnumerable<string> CutOff(BlockTown town)
+    internal static IEnumerable<string> CutOff(BlockTown town)
     {
         ILookup<string, string> next = town.Plan.Meetings.SelectMany(one => (((string, string)[])[(one.Street, one.With), (one.With, one.Street)])).ToLookup(one => one.Item1, one => one.Item2);
         HashSet<string> reached = [town.Plan.WaysIn[0].Name];

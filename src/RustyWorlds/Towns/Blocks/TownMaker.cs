@@ -24,7 +24,7 @@ public sealed class WhyNoTown
     /// <summary>What lay when it had got furthest.</summary>
     public IReadOnlyDictionary<Cell, TurnedBlock> Closest { get; }
 
-    /// <summary>The cell for which there was no block then, or null when every cell had one and something still was wrong.</summary>
+    /// <summary>The cell for which there was no block then, or null when every cell had one and the town still was no good. <see cref="Says"/> tells what was wrong with it.</summary>
     public Cell? Stuck { get; }
 
     /// <summary>All of it in words.</summary>
@@ -91,7 +91,7 @@ public static class TownMaker
             StringBuilder says = new($"There is no town '{wish.Name}' {(gaveUp ? $"within {wish.Tries} tries" : "with these blocks and rules")}.");
             if (why.Without.Count > 0) says.Append($" There would be one without {string.Join(", or without ", why.Without.Select(rule => $"'{rule.Says}'"))}.");
             if (best.Hopeless is not null) return says.Append($" {best.Hopeless}").ToString();
-            says.Append(stuck is null ? " Every cell got a block, and then something still was wrong." : $" It got to {closest.Count} of {wish.Cells.Count} blocks, and none could be laid at {stuck}.");
+            says.Append(stuck is null ? $" Every cell got a block, but that {best.Whole}." : $" It got to {closest.Count} of {wish.Cells.Count} blocks, and none could be laid at {stuck}.");
             if (stuck is not null) says.Append(kept.Count == 0 ? " None has the sides for it." : $" Of those that have the sides for it, {string.Join(", ", kept.Take(4).Select(one => $"{one.Many} {one.Why}"))}.");
             return says.ToString();
         }
