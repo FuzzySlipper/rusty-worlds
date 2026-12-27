@@ -10,14 +10,14 @@ namespace Crossroads.Tests.Island;
 /// </summary>
 internal static class KeptIslands
 {
-    private static readonly ConcurrentDictionary<ulong, Lazy<Task<MadeIsland>>> Kept = new();
-    private static Func<ulong, Task<MadeIsland>> makes = null!;
+    private static readonly ConcurrentDictionary<(ulong, bool), Lazy<Task<MadeIsland>>> Kept = new();
+    private static Func<ulong, bool, Task<MadeIsland>> makes = null!;
 
     [ModuleInitializer]
     internal static void Keep() => (makes, MadeIsland.From) = (MadeIsland.From, Of);
 
-    internal static IslandLand Land(ulong seed) => Made(seed).Land;
-    internal static MadeIsland Made(ulong seed) => Of(seed).GetAwaiter().GetResult();
+    internal static IslandLand Land(ulong seed, bool trail = true) => Made(seed, trail).Land;
+    internal static MadeIsland Made(ulong seed, bool trail = true) => Of(seed, trail).GetAwaiter().GetResult();
 
-    private static Task<MadeIsland> Of(ulong seed) => Kept.GetOrAdd(seed, _ => new(() => makes(seed))).Value;
+    private static Task<MadeIsland> Of(ulong seed, bool trail) => Kept.GetOrAdd((seed, trail), _ => new(() => makes(seed, trail))).Value;
 }

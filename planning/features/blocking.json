@@ -13,7 +13,10 @@
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactGuard.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactTuning.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "1cec4c878",
+      "tasks": [
+        12956
+      ]
     },
     "wandering": {
       "state": "no",
@@ -31,10 +34,13 @@
   "compare": "In Wandering most attackers are animals that bite once and draw off, so a guard would be worth raising at the moment of the bite. It would have to work with a roll to hit rather than a chance to turn a blow.",
   "worlds": {
     "plan": "planned",
-    "reason": "When a guard goes up, what it costs and what it interrupts belong with the other attack moves, and move with them. What a raised guard does to a blow stays each game's rule.",
-    "startFrom": "dagger",
-    "needs": [
-      "attack-moves"
-    ]
+    "release": "0.1.72-dev",
+    "reason": "Patch asked on 2026-12-26 for Dagger to get the guard he had tried in Crossroads' ring. When a guard goes up, what it costs, which side it covers and when it breaks are Worlds'. The numbers, the stamina, what is held and what a raised guard does to a particular blow stay each game's.",
+    "design": "docs/fighting-in-code.md",
+    "startFrom": "neither",
+    "tasks": [
+      12957
+    ],
+    "notes": "It was made new in Crossroads' ring, not taken from Dagger's guard, whose five faults are listed in docs/fighting-in-code.md. It doesn't wait for the other attack moves: a game keeps its own swing beside it."
   }
 }

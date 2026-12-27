@@ -64,7 +64,7 @@ Some scenes have a page of their own, for what there is to try out in them:
 | The street | Whether it is drawn as boxes or as [small cubes](small-cubes.md), in three ways, and whether the sun throws shadows |
 | The night | The rain, the marks, what each has taken in, why somebody noticed you, and who knows what by now |
 | The parish | Fainting, and every place to visit |
-| The island | Another island, any island by its number, and without plants |
+| The island | Another island, any island by its number, the island without its trail, and without plants |
 | The walking hall | The flood in the corridor |
 
 So these things have no keys any more, and neither have the scenes. The ring keeps its sliders beside the fight, because you look at what counted while you turn them.

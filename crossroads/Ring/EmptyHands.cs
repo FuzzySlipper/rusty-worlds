@@ -1,3 +1,5 @@
+using RustyWorlds.Actors;
+
 namespace Crossroads.Ring;
 
 /// <summary>
@@ -19,11 +21,11 @@ internal static class EmptyHands
         {
             if (guard.Holds == Held.Nothing) (guard.AtFirst, guard.AtFirstFor, guard.Pose) = (Reaching, Turns, Covering);
         },
-        Meets = static (ref GuardedBlow blow) =>
+        Meets = static (ref GuardedBlow blow, ref Exchange of) =>
         {
-            if (blow.Holds != Held.Nothing || blow.With is Held.Nothing or Held.Teeth || blow.Stops <= 0) return;
-            if (blow.Up <= Turns && blow.Fresh) blow.OpensFor = OpenFor;
-            else (blow.Stops, blow.Costs, blow.Breaks, blow.Why) = (0, 0, false, blow.Up <= Turns ? "hands up too often to turn a weapon" : TooLong(blow.With));
+            if (of.Holds != Held.Nothing || of.With is Held.Nothing or Held.Teeth || blow.Stops <= 0) return;
+            if (blow.Up <= Turns && blow.Fresh) of.OpensFor = OpenFor;
+            else (blow.Stops, blow.Costs, blow.Breaks, of.Why) = (0, 0, false, blow.Up <= Turns ? "hands up too often to turn a weapon" : TooLong(of.With));
         },
     };
 

@@ -244,9 +244,10 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         {
             // A guard doesn't stop a shot, unless the game says so.
             Guarded guarded = Yours.Covers(You - shot.Way, out float off);
-            GuardedBlow blow = new() { By = by.Number, With = by.Kind.Holds, Blow = Blow.Shot, Hard = false, At = 0, Holds = Yours.Holding, Off = off };
-            guarded = guarded == Guarded.Stopped ? Yours.Meets(ref blow, Guarded.Through, 0) : Guarded.Down;
-            (seen.Guard, seen.GuardOff, seen.Took, seen.Why) = (guarded, off, blow.Stops, blow.Why);
+            Exchange of = new() { By = by.Number, With = by.Kind.Holds, Blow = Blow.Shot, Hard = false, At = 0, Holds = Yours.Holding };
+            GuardedBlow blow = default;
+            guarded = guarded == Guarded.Stopped ? Yours.Meets(Guarded.Through, off, 0, ref of, out blow) : Guarded.Down;
+            (seen.Guard, seen.GuardOff, seen.Took, seen.Why) = (guarded, off, blow.Stops, of.Why);
             if (guarded is Guarded.Stopped or Guarded.Broke)
             {
                 seen.Stopped = new(by.Number, 0, Blow.Shot, false, blow.Tired, blow.Up, blow.Costs, blow.Breaks, 0);
@@ -366,18 +367,18 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         foreach ((Fighter foe, string by) in met)
         {
             string whom = foes.Count == 1 ? "him" : foe.Number switch { 1 => "the first", 2 => "the second", _ => "the third" };
-            Guarded guarded = foe.Guards(Yours.Hard, out GuardedBlow at);
-            if (at.OpensFor > 0) Yours.TurnedAside(at.OpensFor);
+            Guarded guarded = foe.Guards(Yours.Hard, out GuardedBlow at, out Exchange of);
+            if (of.OpensFor > 0) Yours.TurnedAside(of.OpensFor);
             if (guarded is Guarded.Stopped or Guarded.Broke)
             {
                 YouWereStopped++;
-                came.Add(guarded == Guarded.Broke ? $"You broke the guard of {whom}. He staggers." : $"You struck at {whom}, and his guard stopped it{Stops[^1].Says}.{(at.OpensFor > 0 ? " Your weapon was turned aside, and you are open." : "")}");
+                came.Add(guarded == Guarded.Broke ? $"You broke the guard of {whom}. He staggers." : $"You struck at {whom}, and his guard stopped it{Stops[^1].Says}.{(of.OpensFor > 0 ? " Your weapon was turned aside, and you are open." : "")}");
                 Tell(guarded == Guarded.Broke ? "you break his guard" : "he stops it", foe);
                 stopped = (foe, guarded == Guarded.Broke);
                 continue;
             }
             YouStruck++;
-            came.Add($"You hit {whom} {by}{(guarded == Guarded.Aside ? ", past his guard" : "")}. He {foe.Struck(Swing.Turned(goes, Facing.Yaw(way)), Yours.Hard && at.Stops <= 0)}.{(at.Stops > 0 ? $" His guard took {at.Stops * 100:0} percent of it." : "")}{(at.Why is string why ? $" He had his {why}." : "")}");
+            came.Add($"You hit {whom} {by}{(guarded == Guarded.Aside ? ", past his guard" : "")}. He {foe.Struck(Swing.Turned(goes, Facing.Yaw(way)), Yours.Hard && at.Stops <= 0)}.{(at.Stops > 0 ? $" His guard took {at.Stops * 100:0} percent of it." : "")}{(of.Why is string why ? $" He had his {why}." : "")}");
             if (foe.Last is { Came: Came.BrokenOff } broken) Last = broken;
             Tell("you hit", foe);
             struck?.Add(new(RingScene.NameOf(foe.Number), 0));

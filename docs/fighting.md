@@ -1,6 +1,6 @@
 # Fighting
 
-This is a proposal. Nothing on it is built until Patch agrees, and so far that is the [four border cases](#what-crossroads-has-to-show), which have been tried and hold, and [the ring](#the-ring), which can be played. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
+This is a proposal. Nothing on it is built until Patch agrees, and so far that is the [four border cases](#what-crossroads-has-to-show), which have been tried and hold, [the ring](#the-ring), which can be played, and [the guard](fighting-in-code.md#how-a-game-takes-the-guard), which a game can take from Worlds. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
 
 New since then:
 
@@ -60,6 +60,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 
 - **One clock for each blow.** What you see, the sounds and the harm all follow it ([what somebody is doing](#what-somebody-is-doing)).
 - **Nobody turns once he has committed himself.** When that is, each game says ([how he turns](#how-he-turns)). Your own goes where you look at its hit point.
+- **An enemy is seen to mean it.** He stands, gets ready, holds, strikes fast, recovers, and stands again. Patch, on Dagger's orc: "the orc's attacks still need adjusting so they have more intention and pause before executing… needs more of a idle, shift to preparing to strike, then fast strike, then recovery and then idle." For it he chose a blow that lands 1.0 seconds after the first movement: 0.40 up, 0.48 held and 0.12 for the strike. Then 0.60 of recovery, and 1.2 to 2.0 seconds of standing.
 - **It costs what it costs when it begins,** whether it meets anyone or not.
 - **Tap and hold can be two different blows,** as [actions](actions.md) has it. A heavy one is drawn back for as long as you hold it, and that takes time. What holding does belongs to the thing in your hand: Wandering's pickaxe digs on, and a gun is aimed.
 - **The game's list says what a blow is:** its times, path, reach, cost, how many it can hit, and what may follow it. A kick, a bite and a spear are lines on that list. So are a drawn bow and a spell being cast, which have no path. That way none of them can start in the middle of another.
@@ -335,7 +336,7 @@ So one number says how tired the guard is, from 0 to 1:
 
 A quick growth after it feels like an edge, and a slow one forgives.
 
-**Whoever stops a blow is told about it:** how tired the guard was, how long it had been up, what kind of blow it was and what it cost. A game can make a parry of that, a stagger or an answer, with a time window of its own. Worlds gives the numbers and brings no parry.
+**Whoever stops a blow is told about it:** how tired the guard was, how long it had been up, what kind of blow it was and what it cost. The guard also says how long it has counted by then, and how long it had been down before. A game can make a parry of that, a stagger or an answer, with a time window of its own. Worlds gives the numbers and brings no parry.
 
 **And a game can change what a guard does, by who guards and who strikes.** Bare hands may hold off fists for as long as you like, and turn a sword aside only in the first quarter of a second. Such a rule is a few lines in the game ([in code](fighting-in-code.md#what-a-guard-does-is-the-games-to-say)). Without one, a guard is as described here.
 
@@ -588,6 +589,8 @@ Nothing in it decides the final code. If the curve turns out wrong there, that i
 **State and motion side by side.** Among the sliders for the ring is a switch that writes over his head what he is doing: free, warning, committed, strike, recovery, guard, flinch, stagger or down, with a bar for how much of it is over. Another slider says how long the picture may take to follow when his state changes all at once. And each enemy has the switch for [light hits](#what-somebody-is-doing): he flinches and loses his blow, or goes on with it and you see all of it, with a small jolt. At first he goes on.
 
 ### The guard in the ring
+
+It is the guard of Worlds, for you and for him. The ring brings the numbers, the breath, the poses, what is in your hands and your own swing. The switches for Dagger's faults are the ring's too.
 
 Patch asked for it on 2026-12-25: "Dagger's guard actually feels sometimes unresponsive and I'd never gotten around to figuring out if that was an animation quirk or logic under it". It is both. [Five things](fighting-in-code.md#five-faults-of-daggers-guard) in Dagger do it, and here each can be switched on by itself.
 
