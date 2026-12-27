@@ -24,6 +24,17 @@ A tool chooses with `cubes.draw boxes`, `meshes`, `voxels` or `objects`, and wit
 
 **What it costs** is best read from the Engine: `engine.renderer`, typed on the menu's Console, or sent by a tool. It has the last 120 frames with what each part of them took, and what the graphics card spent on each step. Compare only what was measured on one machine, in the same window and the same view. Start the game twice first, because the first start after an update still has things to prepare. And go through all the ways once before you compare them, because the first use of a way in each run costs more. On the Windows test machine, cube objects held up one frame for 0.18 seconds when they were first chosen after another way. The page [Slow moments](developer-tools.md#slow-moments) shows what the game itself took.
 
+On 2026-12-26 it cost this, in milliseconds. It was measured on the shared Windows test machine (RTX 3080, Vulkan), in a window of 2560 × 1369 pixels at 60 frames per second, with the sun's shadows, standing where the street begins:
+
+| Drawn as | Drawing on the processor, usual | Longest | On the graphics card, usual | At most | Longest from one frame to the next |
+| --- | --- | --- | --- | --- | --- |
+| Boxes | 0.9 | 3.6 | 2.4 | 5.1 | 19 |
+| Shared meshes | 1.1 | 3.8 | 4.9 | 10.1 | 20 |
+| A voxel scene | 1.2 | 4.0 | 3.7 | 8.0 | 20 |
+| Cube objects | 1.3 | 4.2 | 4.7 | 9.4 | 20 |
+
+A frame comes every 17 milliseconds there, so none was left out. Walking through the street looked the same. The graphics card ran far below its full speed, because it had so little to do, so its times are only roughly comparable.
+
 ## Changing a model
 
 The models are made in the Voxel Lab of Asset Studio, which has them under "Voxel Lab" in this project.
