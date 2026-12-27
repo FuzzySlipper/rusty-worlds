@@ -130,6 +130,7 @@ public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules) : IExp
     private readonly Knowing knowing = new();
     private readonly List<Decision> decided = [];
     private Func<ActorId, string> named = static who => $"{who.Value}";
+    private Action<Decision>? tells;
 
     /// <summary>Whom a developer follows, if anyone.</summary>
     public ActorId? Followed { get; private set; }
@@ -137,12 +138,16 @@ public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules) : IExp
     /// <summary>What they have decided since, as long as it isn't too much. The latest is the last.</summary>
     public IReadOnlyList<Decision> Decided => decided;
 
+    /// <summary>What they wanted at the last step, whether or not it was anything new. Null until they have been asked.</summary>
+    internal Wish? Wants { get; private set; }
+
     /// <summary>Keeps what somebody decides from now on, or nobody's. It costs nothing while nobody is followed.</summary>
     /// <param name="who">Whom to follow, or null for nobody.</param>
     /// <param name="name">What anybody is called, for the reasons their mind gives.</param>
-    public void Follow(ActorId? who, Func<ActorId, string>? name = null)
+    /// <param name="tells">Told of each decision as it is made, until somebody else is followed or nobody. It may change nothing in the game.</param>
+    public void Follow(ActorId? who, Func<ActorId, string>? name = null, Action<Decision>? tells = null)
     {
-        (Followed, named) = (who, name ?? (static other => $"{other.Value}"));
+        (Followed, named, this.tells, Wants) = (who, name ?? (static other => $"{other.Value}"), tells, null);
         decided.Clear();
     }
 
@@ -157,22 +162,25 @@ public sealed class Minds(Ledger ledger, Roster roster, IMindRules rules) : IExp
 
     private void Note(ActorId who, Actor actor, IMind mind, in Wish wish)
     {
+        Wants = wish;
         if (decided.Count > 0 && Same(decided[^1].Wish, wish)) return;
         Inspected of = new(who, actor, roster.Now, named, at => $"{at}");
         (mind as IExplains)?.Explain(of);
         if (decided.Count == Kept) decided.RemoveAt(0);
         decided.Add(new(roster.Now, wish, of.Lines.FirstOrDefault(one => one.About == About.Why).Line));
+        tells?.Invoke(decided[^1]);
     }
 
     /// <summary>Whoever goes after somebody or away from them has decided nothing new because that one moves.</summary>
     private static bool Same(in Wish one, in Wish other) => (one.Way, one.Do, one.At, one.With) == (other.Way, other.Do, other.At, other.With)
         && (one.Way != Way.To || Vector3.Distance(one.Toward, other.Toward) < Another);
 
-    private static string Say(in Wish wish, Func<ActorId, string> name)
+    /// <summary>A wish in words, with the place they go to or without.</summary>
+    internal static string Say(in Wish wish, Func<ActorId, string> name, bool where = true)
     {
         string? way = wish.Way switch
         {
-            Way.To => $"go to {wish.Toward.X:0.0} {wish.Toward.Z:0.0}",
+            Way.To => where ? $"go to {wish.Toward.X:0.0} {wish.Toward.Z:0.0}" : "go somewhere",
             Way.Along => "go straight on",
             Way.After => wish.At is ActorId after ? $"go after {name(after)}" : "go after somebody",
             Way.From => "get away",

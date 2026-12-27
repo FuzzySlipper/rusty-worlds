@@ -34,6 +34,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly PlayConsole console;
     private readonly Overlays overlays;
     private readonly Timings timings;
+    private readonly Following following;
     private readonly Pages pages;
     private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
     private readonly Func<bool> step;
@@ -59,6 +60,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
         overlays = new Overlays(engine.Graphics);
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
+        stage.Following = following = new Following(stage.View, () => stage.Scene.Followed, overlays);
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -76,7 +78,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         running = true;
         engine.GameplayTime.SetRate(stage.Play.Rate);
-        Publish(0, 0);
+        Publish(0, 0, 0);
     }
 
     public ProductUpdateResult Update(ProductUpdate update)
@@ -100,7 +102,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
         stage.Saves.Shown(facts.HostElapsedSeconds);
-        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)steps);
+        Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)steps, (float)facts.HostElapsedSeconds);
         broken = false;
         return ProductUpdateResult.None;
     }
@@ -148,6 +150,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
         registrar.Register(new FlyingDebugModule(stage.View));
+        registrar.Register(new FollowDebugModule(following));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new ConsoleDebugModule(console));
         registrar.Register(new OverlaysDebugModule(overlays));
@@ -167,7 +170,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 page.Switch("Pause", stage.Paused, "words.do pause", "words.do pause");
             }),
             EveryGamesPages.OverlaysOf(overlays),
-            EveryGamesPages.People(() => stage.Scene.Inspector),
+            EveryGamesPages.People(() => stage.Scene.Inspector, views: true),
+            EveryGamesPages.Follow(following),
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
             EveryGamesPages.Slow(timings, page => page.Button("Keep the world for 300 ms", "scene.dawdle 300", "Something in the next step takes that long, and is found.")),
         ];
@@ -258,8 +262,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal (Search? Open, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
         : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null, stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
 
-    private void Publish(double worldSeconds, int steps)
+    private void Publish(double worldSeconds, int steps, float hostSeconds)
     {
+        following.Look(steps * stepSeconds, hostSeconds);
         // Where they point is worked out last, so that the key does what the words on the screen say.
         stage.Look();
         using (drawing.Time())

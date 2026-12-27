@@ -80,7 +80,8 @@ a scene's name.
 
 Tab lets the view fly about without you, for looking a place over: the wheel
 sets how fast, E has you stand under it, and Tab brings it back. From a tool,
-`fly.over` looks at a spot from a height.
+`fly.over` looks at a spot from a height. It can also
+[stay behind somebody](docs/developer-tools.md#following-somebody).
 
 The street is drawn in [small cubes](docs/small-cubes.md). That page says how to
 compare them with plain boxes, and how to change a model.

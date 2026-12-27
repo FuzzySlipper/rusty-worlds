@@ -85,14 +85,30 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
         }
     }
 
-    /// <summary>The shut doors as whole boxes, however askew they stand, as the Engine's light knows them.</summary>
+    /// <summary>The shut doors as whole boxes, however askew they stand, for what knows such boxes: the Engine's light, and the way a sound takes.</summary>
     internal ReadOnlyMemory<SpatialBox> Leaves
     {
         get
         {
             if (leavesAt == doors.Revision) return leaves;
-            // The Engine turns the other way.
-            (leaves, leavesAt) = ([.. from door in doors.All where door.Shut select new SpatialBox(door.Key, door.Min, door.Max, -door.Turn)], doors.Revision);
+            List<SpatialBox> now = [];
+            // A door of several boxes has one key, and each of its boxes needs a number that is its own, and stays so while others open and shut. The first
+            // has the door's. The others are numbered on from one that is worked out from the key, past every number that is taken.
+            HashSet<ulong> taken = [.. doors.All.Select(door => door.Key)], begun = [];
+            Dictionary<ulong, ulong> last = [];
+            foreach (Door door in doors.All)
+            {
+                ulong id = door.Key;
+                if (!begun.Add(id))
+                {
+                    if (!last.TryGetValue(door.Key, out id)) id = unchecked(door.Key * 0x9E3779B97F4A7C15);
+                    while (!taken.Add(id)) id = unchecked(id + 1);
+                    last[door.Key] = id;
+                }
+                // The Engine turns the other way.
+                if (door.Shut) now.Add(new SpatialBox(id, door.Min, door.Max, -door.Turn));
+            }
+            (leaves, leavesAt) = ([.. now], doors.Revision);
             return leaves;
         }
     }

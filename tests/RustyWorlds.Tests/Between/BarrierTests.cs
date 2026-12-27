@@ -122,6 +122,111 @@ public sealed class BarrierTests
         Assert.InRange(most, 1, town.Colliders.Length / 10);
     });
 
+    /// <summary>
+    /// With the gate open a sound goes through the gateway, and otherwise over the wall, which is further. The gate here is two leaves with the same key,
+    /// and in one case they stand askew. The Engine works out its air on a thread of its own, and nobody is told of the way as it was before.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(.6f)]
+    public void A_sound_goes_round_by_an_open_door_and_not_through_a_shut_one(float turn)
+    {
+        // Off the edges of the pieces of 16 metres in which the Engine keeps the air. Right on one it takes a way through a doorway for longer than it is.
+        Vector3 off = new(6, 0, 7);
+        Bed.Run([.. Yard.Select(one => new Solid(one.Min + off, one.Max + off))], bed =>
+        {
+            // Askew they are as wide as they have to be to close the gateway.
+            Vector3 half = new(.35f / MathF.Cos(turn) + .1f, 1.5f, .05f), left = off + new Vector3(-.35f, 1.5f, 0), right = off + new Vector3(.35f, 1.5f, 0);
+            TestDoors gate = new(new Door(Gate, left - half, left + half, Shut: false, turn), new Door(Gate, right - half, right + half, Shut: false, turn));
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session, new ShutDoors(gate), audio: bed.Engine.Audio);
+            Vector3 here = off + new Vector3(1.2f, 1.2f, 1);
+            Vector3[] to = [here with { Z = off.Z - 1 }];
+            float[] metres = new float[2];
+            float open = Around();
+            Assert.InRange(open, 2, 4);
+            float shut = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                gate.Shut(true);
+                Assert.InRange(Around(), open + 1, 7);
+                if (i == 0) shut = metres[0];
+                Assert.Equal(shut, metres[0]);
+                gate.Shut(false);
+                Assert.Equal(open, Around());
+            }
+            Assert.NotEqual(TimeSpan.Zero, barriers.StoodStill);
+            gate.Shut(true);
+            // Whoever knocks at it is heard on both sides of it, from about as far as they are.
+            barriers.Around(off + new Vector3(-.3f, 1.2f, 0), new[] { off + new Vector3(0, 1.2f, -1.5f), off + new Vector3(0, 1.2f, 1.5f) }, 10, metres);
+            Assert.All(metres, one => Assert.InRange(one, 1, 2.6f));
+            // It isn't told of what is further than it may be.
+            barriers.Around(here, to, open, metres);
+            Assert.Equal(float.PositiveInfinity, metres[0]);
+            gate.Shut(false);
+            // Said ahead, and asked when the Engine has had the time, it has nothing to wait for.
+            barriers.Readies(here);
+            Thread.Sleep(2000);
+            TimeSpan stood = barriers.StoodStill;
+            Assert.Equal((open, stood, 0), (Around(), barriers.StoodStill, barriers.GaveUp));
+            // Without the Engine's sound there is only the straight way.
+            new Barriers(bed.Engine.Spatial, bed.Session, new ShutDoors(gate)).Around(here, to, 30, metres);
+            Assert.Equal(float.PositiveInfinity, metres[0]);
+
+            float Around()
+            {
+                barriers.Around(here, to, 30, metres);
+                return metres[0];
+            }
+        });
+    }
+
+    /// <summary>
+    /// A door may be of several boxes, all with its key, and the Engine knows each box by a number of its own. No two may have the same one, or it would leave
+    /// one of them out, and a sound would come through a shut door.
+    /// </summary>
+    [Fact]
+    public void Every_box_of_every_door_is_told_to_the_engine_by_a_number_of_its_own() => Bed.Run(Yard, bed =>
+    {
+        TestDoors gates = new([.. from key in Enumerable.Range(1, 40)
+                                  from box in Enumerable.Range(0, 1 + key % 4)
+                                  select new Door((ulong)key, new(key * .5f, box * .5f, 5), new(key * .5f + .4f, box * .5f + .4f, 5.1f), Shut: true)]);
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        Barriers barriers = new(asked.Service, bed.Session, new ShutDoors(gates));
+        Dictionary<ulong, SpatialBox> known = [];
+        Tell();
+        for (ulong key = 1; key <= 40; key++)
+        {
+            gates.Set(key, shut: false);
+            Tell();
+            gates.Set(key, shut: true);
+            Tell();
+        }
+
+        // What the Engine has afterwards is what is shut, and nothing else.
+        void Tell()
+        {
+            barriers.TellDoors();
+            foreach (ulong gone in asked.Solids[^1].Removed.Span) Assert.True(known.Remove(gone));
+            foreach (SpatialBox box in asked.Solids[^1].Solids.Span) known[box.Id] = box;
+            Assert.Equal(gates.All.Where(door => door.Shut).Select(door => (door.Min, door.Max)).ToHashSet(), known.Values.Select(box => (box.Min, box.Max)).ToHashSet());
+        }
+    });
+
+    /// <summary>The Engine takes the doors along by itself when the origin moves, and saying again where they are now changes nothing.</summary>
+    [Fact]
+    public void Only_a_door_that_has_moved_is_told_to_the_engine() => Bed.Run(Yard, bed =>
+    {
+        TestDoors gates = new([.. Enumerable.Range(0, 50).Select(i => new Door((ulong)i + 1, new(i * .2f, 0, 5), new(i * .2f + .1f, 2, 5.1f), Shut: true))]);
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        Barriers barriers = new(asked.Service, bed.Session, new ShutDoors(gates));
+        for (int i = 0; i < 3; i++) barriers.TellDoors();
+        gates.Set(7, shut: false);
+        for (int i = 0; i < 3; i++) barriers.TellDoors();
+        gates.Set(7, shut: true);
+        barriers.TellDoors();
+        Assert.Equal(["50 set, 0 gone", "0 set, 1 gone", "1 set, 0 gone"], asked.Solids.Select(one => $"{one.Solids.Length} set, {one.Removed.Length} gone"));
+    });
+
     /// <summary>The gate is a grating and the fence has gaps.</summary>
     private sealed class Loose : IBarrierRules
     {

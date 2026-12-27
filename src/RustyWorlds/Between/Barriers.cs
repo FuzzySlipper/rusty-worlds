@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Rusty.Engine;
 using RustyWorlds.Developing;
@@ -51,7 +52,8 @@ public interface IBarrierRules
 /// <param name="session">The session whose collision is asked. Every point is in its coordinates.</param>
 /// <param name="doors">The game's doors; none, only the scene's collision stands in the way.</param>
 /// <param name="rules">What gets past in this game; none, nothing does.</param>
-public sealed class Barriers(ISpatialService spatial, SpatialSession session, ShutDoors? doors = null, IBarrierRules? rules = null)
+/// <param name="audio">The Engine's sound, which knows the way round corners; none, a sound only goes straight here.</param>
+public sealed class Barriers(ISpatialService spatial, SpatialSession session, ShutDoors? doors = null, IBarrierRules? rules = null, IAudioService? audio = null)
 {
     private static readonly Part timedAs = new("what stands between"), light = new("light on a place");
 
@@ -66,12 +68,35 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
 
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
+    /// <summary>How far past a door one has to go to be in the air on that side of it, in metres.</summary>
+    private const float PastLeaf = .3f;
+
     /// <summary>How far toward the sun or the moon something can stand in their light, in metres.</summary>
     private const float TowardSun = 60;
+
+    /// <summary>How far the Engine is sure to have the whole air for a sound, in metres.</summary>
+    private const float MostAir = 55;
+
+    /// <summary>How long the game stands still for the Engine at most, for one sound.</summary>
+    private static readonly TimeSpan LongestStill = TimeSpan.FromSeconds(2);
+
+    // The shut doors that the Engine has been told of, for the way a sound takes.
+    private readonly Dictionary<ulong, SpatialBox> told = [];
+    private readonly HashSet<ulong> still = [];
+    private ulong? toldAt;
 
     internal ISpatialService Spatial => spatial;
     internal SpatialSession Session => session;
     internal ShutDoors? Doors => doors;
+
+    /// <summary>Whether <see cref="Around"/> can find a way.</summary>
+    internal bool KnowsWays => audio is not null;
+
+    /// <summary>How long the game has stood still in all, because the Engine didn't have the air for a sound yet (<see cref="Around"/>). It is for whoever works on the game.</summary>
+    public TimeSpan StoodStill { get; private set; }
+
+    /// <summary>How often the Engine still didn't have it after two seconds. From then on the same game can come out differently on another machine, so it should stay at none.</summary>
+    public int GaveUp { get; private set; }
 
     /// <summary>Changes when a door does.</summary>
     public ulong Revision => doors?.Revision ?? 0;
@@ -121,7 +146,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
 
     /// <summary>
     /// How much of a sound made at one point is left at another, from 0 to 1. Walls and shut doors deaden it, and
-    /// never silence it unless the game says so. The line is straight: a sound doesn't find its way round a corner yet.
+    /// never silence it unless the game says so. The line is straight. <see cref="Around"/> goes round corners.
     /// </summary>
     public float Heard(Vector3 from, Vector3 to)
     {
@@ -134,6 +159,113 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
         if (!first.Present) return 1;
         SpatialHit last = Cast(to, -way, length);
         return rules?.Left(first, last.Present ? last : first) ?? .5f;
+    }
+
+    /// <summary>
+    /// How many metres a sound has to go from one point to each of these, round walls and through open doors, as the Engine finds it
+    /// (<c>Audio.QueryArrival</c>). Endlessly many when there is no way, or it is further than that, or this has no <c>audio</c>. It is for points that the
+    /// sound doesn't reach straight.
+    /// <para>The Engine keeps the open air of a scene on a thread of its own, and works it out again where a door has moved. If it isn't done with that, this
+    /// waits for it, so that the answer never depends on how fast the machine is. To keep that rare, say ahead where something will sound
+    /// (<see cref="Readies"/>) and ask about a third of a second later.</para>
+    /// <para>Four points take about half a millisecond among houses, and up to two if somebody can only be reached by a winding way. So ask for a few at a time.
+    /// A way of up to 16 m comes out at most 1.6 m too long, a longer one now and then by 5 m or more. One of more than 27 m
+    /// only counts where it is louder than through the wall, and none is longer than 55 m.</para>
+    /// </summary>
+    /// <param name="from">Where the sound is made.</param>
+    /// <param name="to">Where it is asked, at any number of points.</param>
+    /// <param name="within">How far it may be at most, in metres.</param>
+    /// <param name="metres">The answers, one for each point.</param>
+    public void Around(Vector3 from, ReadOnlyMemory<Vector3> to, float within, Span<float> metres)
+    {
+        metres = metres[..to.Length];
+        metres.Fill(float.PositiveInfinity);
+        if (audio is null || !(within > 0)) return;
+        TellDoors();
+        if (InALeaf(from) is not Vector3 beside)
+        {
+            Ask(audio, from, to, within, metres);
+            return;
+        }
+        // A knock at a shut door, or its bolt, sounds on both sides of it.
+        Ask(audio, from + beside, to, within, metres);
+        Ask(audio, from - beside, to, within, metres);
+    }
+
+    /// <summary>Asks how far it is to each point, and notes it where that is less than what is there.</summary>
+    private void Ask(IAudioService audio, Vector3 from, ReadOnlyMemory<Vector3> to, float within, Span<float> metres)
+    {
+        for (int done = 0; done < to.Length; done += AudioAcousticsConvenience.MaxArrivalPoints)
+        {
+            ReadOnlyMemory<Vector3> some = to[done..Math.Min(to.Length, done + AudioAcousticsConvenience.MaxArrivalPoints)];
+            // The Engine names the way round only where it is louder than through the wall. A wall takes half at least, so asked like this every way that is short enough is louder.
+            float range = MathF.Min(within * 2, MostAir);
+            AudioArrivalResult answer = audio.QueryArrival(session, from, range, some, AudioRolloff.Linear);
+            if (answer.Truncated) answer = Await(audio, from, range, some);
+            ReadOnlySpan<AudioArrival> arrivals = answer.Arrivals.Span;
+            for (int i = 0; i < arrivals.Length; i++)
+                if (arrivals[i].Path is AudioArrivalPath.Around or AudioArrivalPath.Open && arrivals[i].PathMetres <= within) metres[done + i] = MathF.Min(metres[done + i], arrivals[i].PathMetres);
+        }
+    }
+
+    /// <summary>Asks again until the Engine has all of the air that the answer goes by. The game stands still meanwhile: which step it is answered in may not depend on the machine.</summary>
+    private AudioArrivalResult Await(IAudioService audio, Vector3 from, float range, ReadOnlyMemory<Vector3> to)
+    {
+        long began = Stopwatch.GetTimestamp();
+        AudioArrivalResult answer;
+        do
+        {
+            Thread.Sleep(1);
+            answer = audio.QueryArrival(session, from, range, to, AudioRolloff.Linear);
+        }
+        while (answer.Truncated && Stopwatch.GetElapsedTime(began) < LongestStill);
+        StoodStill += Stopwatch.GetElapsedTime(began);
+        if (answer.Truncated) GaveUp++;
+        return answer;
+    }
+
+    /// <summary>Has the Engine begin with the air round a point, and with the doors that have moved, so that <see cref="Around"/> has nothing to wait for a little later.</summary>
+    public void Readies(Vector3 from)
+    {
+        if (audio is null) return;
+        TellDoors();
+        audio.QueryArrival(session, from, MostAir, new[] { from }, AudioRolloff.Linear);
+    }
+
+    /// <summary>How far one has to go from a point inside a shut door to be out of it, to one side and as far to the other. Null for a point that is in none.</summary>
+    private Vector3? InALeaf(Vector3 at)
+    {
+        if (doors is null) return null;
+        foreach (ref readonly SpatialBox leaf in doors.Leaves.Span)
+        {
+            Vector3 half = (leaf.Max - leaf.Min) / 2, off = at - (leaf.Min + leaf.Max) / 2;
+            (float sin, float cos) = MathF.SinCos(-leaf.Turn);
+            if (MathF.Abs(off.Y) > half.Y || MathF.Abs(off.X * cos + off.Z * sin) > half.X || MathF.Abs(off.Z * cos - off.X * sin) > half.Z) continue;
+            float thin = 2 * MathF.Min(half.X, MathF.Min(half.Y, half.Z)) + PastLeaf;
+            return half.Y <= half.X && half.Y <= half.Z ? new(0, thin, 0) : half.X <= half.Z ? new(cos * thin, 0, sin * thin) : new(-sin * thin, 0, cos * thin);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Tells the Engine which doors are shut now, for the way a sound takes. <see cref="Around"/> does it by itself. A game that plays its sounds through the
+    /// Engine's acoustic space does it once a step as well, so that a door is heard to shut. It costs nothing while none has moved.
+    /// </summary>
+    public void TellDoors()
+    {
+        if (doors is null || toldAt == doors.Revision) return;
+        toldAt = doors.Revision;
+        List<SpatialBox> set = [];
+        still.Clear();
+        foreach (ref readonly SpatialBox leaf in doors.Leaves.Span)
+        {
+            still.Add(leaf.Id);
+            if (told.TryGetValue(leaf.Id, out SpatialBox was) && was == leaf) continue;
+            set.Add(told[leaf.Id] = leaf);
+        }
+        ulong[] gone = [.. told.Keys.Where(id => !still.Contains(id))];
+        foreach (ulong id in gone) told.Remove(id);
+        if (set.Count > 0 || gone.Length > 0) spatial.SetSoundSolids(new SoundSolidsRequest(session, set.ToArray(), gone));
     }
 
     /// <summary>
