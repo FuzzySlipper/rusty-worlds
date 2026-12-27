@@ -33,6 +33,6 @@
       12861,
       12947
     ],
-    "notes": "Dagger needs fronts that pass over before its strikes can have a place. A flash brightens all the clouds alike so far. From 0.1.0-dev.193cda75e7e4 on the Engine can light a storm's own clouds from within (rusty-engine #12916), and Crossroads takes that with #12947."
+    "notes": "Dagger needs fronts that pass over before its strikes can have a place. A game lights the storm's own cloud from within with the Engine's CameraView.SetCloudLight, as strong as LightningFlash says for no distance at all. Crossroads shows how (#12947)."
   }
 }

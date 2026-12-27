@@ -7,6 +7,8 @@ namespace RustyWorlds.Presentation;
 /// <example><code>
 /// float strong = flash.Of(ago, strike.From(eye.X, eye.Z), strike.Draw);
 /// engine.Graphics.UpdateLight(new(light, new LightRequest(id, false, 0, Flash(strong))));
+/// // The storm's own cloud, lit from within. How far off that is, the Engine shows by itself, so none of it is taken off here.
+/// engine.CameraView.SetCloudLight(new(1, new((float)strike.X, (float)strike.Z), 4500, colour * flash.Of(ago, 0, strike.Draw)));
 /// </code></example>
 public sealed record LightningFlash
 {
