@@ -29,8 +29,11 @@ internal sealed class IslandTrail
 
     private static readonly RoadRules Rules = new() { Steepest = .12, HalfWidth = 1.5, Skirt = 3, Clearance = 1 };
 
-    /// <summary>A deck goes so far on over each bank, and is so thick.</summary>
-    private const double OnTheBank = 1, Thick = .25;
+    /// <summary>
+    /// A deck goes so far on over each bank, lies so much higher than it, and is so thick, in metres. The trail may climb from the bank on, and the ground
+    /// is drawn in cells of a metre, so it would come up through planks that lie level with it.
+    /// </summary>
+    private const double OnTheBank = .3, Raised = .1, Thick = .25;
 
     private static readonly Color Planks = Color.FromSrgb(.50f, .37f, .24f), Beams = Color.FromSrgb(.36f, .26f, .17f), Thatch = Color.FromSrgb(.62f, .53f, .33f);
 
@@ -134,7 +137,7 @@ internal sealed class IslandTrail
             (double alongX, double alongZ) = ((over.To.X - over.From.X) / Flat(over), (over.To.Z - over.From.Z) / Flat(over));
             double along = (x - over.From.X) * alongX + (z - over.From.Z) * alongZ, off = (z - over.From.Z) * alongX - (x - over.From.X) * alongZ;
             if (along >= -OnTheBank && along <= Flat(over) + OnTheBank && Math.Abs(off) <= Rules.HalfWidth)
-                return over.From.Height + (over.To.Height - over.From.Height) * Math.Clamp(along / Flat(over), 0, 1);
+                return Raised + over.From.Height + (over.To.Height - over.From.Height) * Math.Clamp(along / Flat(over), 0, 1);
         }
         return null;
     }
@@ -148,7 +151,7 @@ internal sealed class IslandTrail
         foreach (RoadCrossing over in Road.Crossings)
         {
             Vector3 from = new((float)over.From.X, (float)over.From.Height, (float)over.From.Z), to = new((float)over.To.X, (float)over.To.Height, (float)over.To.Z);
-            Vector3 middle = (from + to) / 2, along = Vector3.Normalize(to - from), aside = Vector3.Normalize(new(-along.Z, 0, along.X));
+            Vector3 middle = (from + to) / 2 + Vector3.UnitY * (float)Raised, along = Vector3.Normalize(to - from), aside = Vector3.Normalize(new(-along.Z, 0, along.X));
             float wide = (float)Rules.HalfWidth * 2, length = Vector3.Distance(from, to) + 2 * (float)OnTheBank, yaw = MathF.Atan2(-along.Z, along.X);
             built.Add(new(middle - Vector3.UnitY * (float)Thick / 2, new(length, (float)Thick, wide), Planks) { Turned = yaw });
             foreach (float side in (float[])[-1, 1])

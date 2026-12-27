@@ -57,6 +57,39 @@ public sealed class TrailTests
             if (land.At(grid.X(node), grid.Z(node)) is { RoadShare: 0, PlaceShare: 0 } spot) Assert.Equal(wild.Height(grid.X(node), grid.Z(node)), spot.Height);
     }
 
+    /// <summary>The ground is drawn and solid in cells of a metre. Each is two triangles, and whichever way it is split, none of it comes up through the planks. And one can step onto them.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    public void No_ground_comes_up_through_the_bridge(int seed)
+    {
+        IslandLand land = KeptIslands.Land((ulong)seed);
+        RoadCrossing over = land.Trail!.Road.Crossings[0];
+        double length = over.To.Along - over.From.Along, alongX = (over.To.X - over.From.X) / length, alongZ = (over.To.Z - over.From.Z) / length;
+        for (double along = -1; along <= length + 1; along += .1)
+            for (double off = -1.4; off <= 1.4; off += .1)
+            {
+                (double x, double z) = (over.From.X + along * alongX - off * alongZ, over.From.Z + along * alongZ + off * alongX);
+                if (land.Trail.Deck(x, z) is double deck) Assert.InRange(Drawn(x, z), double.NegativeInfinity, deck - .005);
+            }
+        foreach (double end in (double[])[-.4, length + .4])
+        {
+            (double x, double z) = (over.From.X + end * alongX, over.From.Z + end * alongZ);
+            Assert.Null(land.Trail.Deck(x, z));
+            Assert.InRange(land.Trail.Deck(over.From.X, over.From.Z)!.Value - land.Height(x, z), -.1, .2);
+        }
+
+        double Drawn(double x, double z)
+        {
+            (double west, double north) = (Math.Floor(x), Math.Floor(z));
+            (double u, double v) = (x - west, z - north);
+            (double nw, double ne, double sw, double se) = (land.Height(west, north), land.Height(west + 1, north), land.Height(west, north + 1), land.Height(west + 1, north + 1));
+            double one = u + v <= 1 ? nw + (ne - nw) * u + (sw - nw) * v : se + (sw - se) * (1 - u) + (ne - se) * (1 - v);
+            double other = u >= v ? nw + (ne - nw) * u + (se - ne) * v : nw + (sw - nw) * v + (se - sw) * u;
+            return Math.Max(one, other);
+        }
+    }
+
     /// <summary>What is drawn, what is solid and what walkers go by is one ground. It is asked for by tiles of two sizes and by single points.</summary>
     [Fact]
     public void They_walk_along_it_over_the_bridge_to_the_shelter_and_the_dog_comes_along()
@@ -119,7 +152,7 @@ public sealed class TrailTests
         Vector3 bridge = new((float)(over.From.X + over.To.X) / 2, (float)over.From.Height, (float)(over.From.Z + over.To.Z) / 2);
         host.Call(_ => scene.Brings(bridge, 1));
         Loaded.Wait(host, () => stage);
-        Assert.Equal(over.From.Height, stage.Player.Feet.Y, .05);
+        Assert.Equal(trail.Deck(bridge.X, bridge.Z)!.Value, stage.Player.Feet.Y, .05);
         Assert.Equal(("on a bridge", true), Seen());
 
         Switch(false);
@@ -130,7 +163,7 @@ public sealed class TrailTests
         Assert.Equal(("in a river", false), Seen());
 
         Switch(true);
-        Assert.Equal(over.From.Height, stage.Player.Feet.Y, .05);
+        Assert.Equal(trail.Deck(bridge.X, bridge.Z)!.Value, stage.Player.Feet.Y, .05);
         Assert.Equal(("on a bridge", true), Seen());
         host.Call(_ => stage.Dispose());
 
