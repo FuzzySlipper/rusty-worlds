@@ -1,6 +1,6 @@
 ## What a game has to change
 
-- Nothing. **The Engine moves from `0.1.0-dev.41f9afdaea77` to `0.1.0-dev.3e7b4509cca3`,** and no call changes. What follows counts for a game that comes
+- **The Engine moves from `0.1.0-dev.41f9afdaea77` to `0.1.0-dev.3e7b4509cca3`.** No call changes. What follows counts for a game that comes
   from `41f9afdaea77`; one from an older pair reads the notes of the releases in between as well. (#13002)
 
 ## What looks, behaves or costs differently
@@ -16,7 +16,3 @@
   at once. (rusty-engine #12952)
 - **In a crowd one of a pack goes through a free doorway at once,** and the others make way. Two who stood left and right of a door for one could hold
   each other up for seconds. Bodies with a `Narrows` of 1 press through doors sooner than they did. Worlds uses no crowds yet. (rusty-engine #12982)
-
-## What is new
-
-- Nothing.
