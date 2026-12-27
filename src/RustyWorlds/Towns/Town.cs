@@ -36,7 +36,6 @@ public sealed class Town
 
     // Where buildings stand that the game has said something about.
     private readonly Dictionary<int, Standing> elsewhere = [];
-    private bool areFound;
 
     // Whether the places have still to be laid out as the town is now.
     private bool isMadeAnew;
@@ -414,32 +413,18 @@ public sealed class Town
     private Standing StandingOf(int building)
     {
         if (elsewhere.TryGetValue(building, out Standing? its)) return its;
-        areFound = false;
-        elsewhere.Add(building, its = new Standing(building));
+        elsewhere.Add(building, its = new Standing(buildingChanges[building]));
         return its;
     }
 
     /// <summary>Where that is.</summary>
-    internal Site? Find(Standing its)
+    internal Site? Find(Standing its, TownPlan plan)
     {
         if (its.IsKnown) return its.Site;
-        Site? site = all.Source.SiteOf(Name, its.Building);
-        if (site is not null && site.Number != its.Building) throw new InvalidOperationException($"Building {its.Building} of '{this}' was asked for, and {site.Number} came.");
-        (its.Site, its.IsKnown) = (site, site is not null || Laying.Plan is not null);
+        Site? site = all.Source.SiteOf(Name, its.Change, plan);
+        if (site is not null && site.Number != its.Change.Number) throw new InvalidOperationException($"Building {its.Change.Number} of '{this}' was asked for, and {site.Number} came.");
+        (its.Site, its.IsKnown) = (site, true);
         return site;
-    }
-
-    /// <summary>Somebody has to wait. Where the buildings are is asked now, because the game may say otherwise before it is their turn.</summary>
-    internal void FindAll()
-    {
-        if (areFound) return;
-        foreach (int number in buildingChanges.Keys.Where(IsSaidOf).ToArray())
-            if (Said.ContainsKey(number) && StandingOf(number) is { IsKnown: false, WasAsked: false } its)
-            {
-                Find(its);
-                its.WasAsked = true;
-            }
-        areFound = true;
     }
 
     /// <summary>The plan, to see whether there is what somebody speaks of. If the game throws, what it has said counts all the same.</summary>
@@ -569,7 +554,7 @@ public sealed class Town
         foreach (Site site in from.Sites)
             if (!anew.Contains(site.Number) && Said.ContainsKey(site.Number)) yield return site;
         foreach (int number in anew.Order())
-            if (Said.ContainsKey(number) && Find(StandingOf(number)) is Site site) yield return site;
+            if (Said.ContainsKey(number) && Find(StandingOf(number), from) is Site site) yield return site;
     }
 
     private Street WithWhatLiesThere(Street street)
@@ -597,7 +582,7 @@ public sealed class Town
         SortedDictionary<int, UpClose> near = [];
         foreach (int building in buildings)
         {
-            if (elsewhere.Remove(building)) areFound = false;
+            elsewhere.Remove(building);
             if (!close.Remove(building, out UpClose? was)) continue;
             near.Add(building, was);
             was.Gone = true;

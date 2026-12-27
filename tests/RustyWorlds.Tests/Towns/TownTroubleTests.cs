@@ -23,7 +23,7 @@ public sealed class TownTroubleTests
 
     private static string At(Town town, params int[] people) => string.Join(' ', people.Select(i => town.Of(Person(i)) is Seat seat ? $"{seat.Building}{seat.For.What}{seat.Index}" : "nowhere"));
 
-    /// <summary>The same with the plan there and with the plan coming at the end.</summary>
+    /// <summary>The same with the plan there, and with the plan coming at the end.</summary>
     private static void Same(Action<Shire, Town> happens, params int[] people)
     {
         string[] came = [.. new[] { true, false }.Select(planned =>
@@ -93,8 +93,8 @@ public sealed class TownTroubleTests
     public void Whoever_asked_before_a_house_was_moved_is_measured_against_where_it_was() => Same((own, one) =>
     {
         one.Ask(Person(1), [new(GuestBed, Near: new(80, 0, 0))], 0);
-        own.Sites[Inn] = House(Inn, new(80, 0, 0));
-        own.Sites[Aunt] = House(Aunt, new(300, 0, 0));
+        own.Sites[(Inn, "elsewhere")] = House(Inn, new(80, 0, 0));
+        own.Sites[(Aunt, "elsewhere")] = House(Aunt, new(300, 0, 0));
         foreach (int house in new[] { Inn, Aunt }) one.Say(new BuildingChange(house) { Kind = "elsewhere" });
     }, 1);
 
@@ -104,7 +104,7 @@ public sealed class TownTroubleTests
     {
         one.Say(new BuildingChange(Inn) { Kind = "white inn" });
         one.Ask(Person(1), nearest, 0);
-        own.Sites[Inn] = House(Inn, new(300, 0, 0));
+        own.Sites[(Inn, "far inn")] = House(Inn, new(300, 0, 0));
         one.Say(new BuildingChange(Inn) { Kind = "far inn" });
         Assert.True(!own.Planned || At(one, 1) == "1sleep0");
         one.Ask(Person(2), nearest, 0);
@@ -127,7 +127,6 @@ public sealed class TownTroubleTests
             Record.Exception(() => one.Ask(Person(2), [new(Bed, Near: new(59, 0, 0))], 0));
             // The houses have changed places, and nobody has to move for it.
             own.Plans[Village] = new TownPlan([.. own.Lists[Village].Where(house => house.Number != 0).Select(house => House(house.Number, new(100 - house.Number * 20, 0, 0)))], [], []);
-            own.Sites[Aunt] = House(Aunt, new(20, 0, 0));
             Record.Exception(() => one.Say(new MadeAnew([])));
             own.May = (_, _, _) => true;
             all.Step();

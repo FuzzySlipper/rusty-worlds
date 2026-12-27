@@ -71,8 +71,8 @@ public sealed class AnyTownTests
                 if (dice.Next(3) == 0)
                 {
                     float x = dice.Next(100);
-                    shire.Sites[house] = slow.Sites[house] = Shire.House(house, new(x, 0, 0));
-                    change = change with { Kind = "elsewhere" };
+                    change = change with { Kind = $"at {x}" };
+                    shire.Sites[(house, change.Kind)] = slow.Sites[(house, change.Kind)] = Shire.House(house, new(x, 0, 0));
                 }
                 SayRightAfterLoading(change);
                 Both(all => all[Village].Say(change));
