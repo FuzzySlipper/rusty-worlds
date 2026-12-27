@@ -132,9 +132,12 @@ public sealed class DownpourSkyTests
         double stands = RainOf(product).Clock.Now;
         foreach ((string kind, bool rains) in new[] { ("cloudburst", true), ("fine", false), ("rain", true) })
         {
+            int before = told.AtOnce;
             Assert.Null(product.Stage.Scene.HaveWeather(kind));
             window.Update(1);
-            Assert.Equal((stands, rains), (RainOf(product).Clock.Now, told.Drops > 1000));
+            Assert.Equal((stands, rains, before + 1), (RainOf(product).Clock.Now, told.Drops > 1000, told.AtOnce));
+            window.Update(3);
+            Assert.Equal(before + 1, told.AtOnce);
         }
     });
 
@@ -270,6 +273,9 @@ public sealed class DownpourSkyTests
         internal uint Drops { get; private set; }
         internal double Hour { get; private set; }
 
+        /// <summary>How often the clouds were to be drawn at once.</summary>
+        internal int AtOnce { get; private set; }
+
         /// <summary>How many sounds there have been, and how loud each was.</summary>
         internal int Sounds => Loud.Count;
         internal List<float> Loud { get; } = [];
@@ -298,10 +304,11 @@ public sealed class DownpourSkyTests
             if (view is not null && method!.ReturnType == typeof(ICameraViewService)) return view;
             if (weather is not null && method!.ReturnType == typeof(IWeatherService)) return weather;
             if (audio is not null && method!.ReturnType == typeof(IAudioService)) return audio;
+            if (method!.Name == nameof(IWeatherService.DrawAtOnce)) notes.AtOnce++;
             if (arguments is [AudioEmitRequest sound]) notes.Loud.Add(sound.Descriptor.Volume);
             if (arguments is [PrecipitationRequest rain]) notes.Drops = rain.Drops;
             if (arguments is [WeatherClock clock]) notes.Hour = clock.Hours;
-            return method!.Invoke(real, arguments);
+            return method.Invoke(real, arguments);
         }
     }
 }

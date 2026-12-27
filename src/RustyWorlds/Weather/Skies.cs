@@ -44,6 +44,9 @@ public sealed class Skies
     private string? climate;
     private int revision = -1;
 
+    // How often the weather had been set outright when it was last drawn, or null while none was.
+    private int? outright;
+
     /// <param name="engine">The Engine's weather.</param>
     /// <param name="fronts">Which fronts come.</param>
     /// <param name="hour">How much of the game's clock is an hour: 3600 if it counts seconds.</param>
@@ -220,10 +223,15 @@ public sealed class Skies
     /// <summary>
     /// Gives the Engine what it needs to draw the weather about a place: every front that is, was or will be within so many metres of it, from as far back
     /// as the ground is still wet from to so far ahead. It does nothing while that is what it has, so it can be called at every moment.
+    /// <para>The first weather that is shown is drawn at once, and so is any that was set outright since (<see cref="IFronts.Outright"/>), also while the
+    /// time stands. All other weather the Engine goes over to within ten seconds or so.</para>
     /// </summary>
     public void Show(double x, double z, double about, double at, double ahead)
     {
         using Timing timing = timedAs.Time();
+        // Also when a question has given the Engine these fronts already: that drew nothing.
+        if (outright != fronts.Outright) engine.DrawAtOnce();
+        outright = fronts.Outright;
         near.Clear();
         fronts.Near(x, z, about, at / hour - PushedFronts.Dries, (at + ahead) / hour, near);
         bool same = revision == fronts.Revision && drawn.Count == near.Count;

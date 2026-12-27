@@ -18,6 +18,10 @@ public interface IFronts
     /// <summary>The hours, in order, at which somebody had other weather at once (<see cref="PushedFronts.Have"/>), and at which that was over. What there is then holds from just then, and not from the next fixed moment on.</summary>
     IReadOnlyList<double> Sudden => [];
 
+    /// <summary>Changes whenever the weather was set outright: somebody had other weather at once, or it was read from a save. Then it is drawn at once
+    /// as well (<see cref="Skies.Show"/>). Whatever is done to it in play leaves this as it is.</summary>
+    int Outright => 0;
+
     /// <summary>What was earlier than this hour isn't known any more.</summary>
     double KnownSince => double.NegativeInfinity;
 }

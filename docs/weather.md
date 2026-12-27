@@ -215,7 +215,7 @@ Its lead asked for this, and it holds. I went through every place in its code th
 - **Lightning goes by the world's clock, and thunder by seconds of play,** because it is for your ears. A strike that matters, such as one that sets a barn on fire, is a moment on the list.
 - **What time skips, it doesn't lose.** Wet ground, soaked clothes and spoiled tracks come out as if you had been awake.
 
-**Handing it to the Engine:** `SetFronts` replaces all fronts at once. Worlds gives it those near the player and those over the places asked about, for the hours asked about, each with the 16 hours before that the ground stays wet from. One list can hold last Tuesday and tomorrow, because each front knows its own hours.
+**Handing it to the Engine:** `SetFronts` replaces all fronts at once. Worlds gives it those near the player and those over the places asked about, for the hours asked about, each with the 16 hours before that the ground stays wet from. One list can hold last Tuesday and tomorrow, because each front knows its own hours. Weather that comes by itself or that somebody calls passes over gently, as the Engine has it. Weather that is set outright is drawn at once (`DrawAtOnce`): the first that is shown, what a developer has, and what a save brings back. `Skies` sees to that, and a game has nothing to do for it.
 
 ## In a save
 
