@@ -254,7 +254,7 @@ public sealed class Going(Sight sight, WalkGrid grid, BodySize body)
         float Gone(Vector3 at) => Vector3.Dot(Across(at - start), way);
 
         // A wall may stand right where the grid ends, as in a room.
-        bool Ends(Vector3 eyes) => sight.Ground.Barriers.Clear(Reaching.Body, eyes, eyes + way * (Beyond + body.Radius)) < Beyond + body.Radius
+        bool Ends(Vector3 eyes) => sight.Ground.Barriers.Stops(Reaching.Body, eyes, eyes + way * (Beyond + body.Radius))
             || sight.Ground.FloorUnder(goal + way * Beyond, Beyond * 1.5f, Beyond * 1.5f) is null;
     }
 

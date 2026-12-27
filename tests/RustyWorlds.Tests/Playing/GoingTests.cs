@@ -276,6 +276,26 @@ public sealed class GoingTests
     });
 
     /// <summary>
+    /// The same wherever the grid ends, for the length of a look isn't the same to the last digit everywhere: at 16 m it comes out
+    /// shorter than what was asked for.
+    /// </summary>
+    [Theory]
+    [InlineData(-12)]
+    [InlineData(-14.5f)]
+    [InlineData(-16)]
+    [InlineData(-17.5f)]
+    public void Open_floor_beyond_the_grid_is_never_taken_for_a_wall(float edge) => Bed.Run([], bed =>
+    {
+        WalkGrid grid = bed.Grid(1, new(-8, -1, edge), new(8, 3, 0));
+        Vector3 feet = new(0, 0, -8);
+        Going going = new(new Sight(new Yard(), new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session))), grid, Bed.Person);
+        Assert.True(going.Begin(Bearing.Toward("north"), 30, feet + Vector3.UnitY * 1.65f, feet));
+        for (int step = 0; step < 60 * 60 && going.UnderWay; step++) feet += going.Step(feet, 3, 1f / 60) * 3 / 60;
+        Assert.Equal((GoingState.There, Onward.Unknown), (going.State, going.Onward));
+        Assert.InRange(feet.Z, edge - .3f, edge + .7f);
+    });
+
+    /// <summary>
     /// A grid that covers 6 m about the player and moves along with them, as on wide land. They see its end from where they begin, and
     /// it isn't the end of the way. A walk of its own length ends there, one before a wall ends at the wall, and the origin may move meanwhile.
     /// </summary>
