@@ -660,7 +660,7 @@ public sealed partial class StreetTests
 
     private static void InTheWindow(Action<CrossroadsProduct, Window> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using CrossroadsProduct product = new(engine);

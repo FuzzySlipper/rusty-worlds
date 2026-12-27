@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using Crossroads.Border;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
@@ -25,8 +26,6 @@ internal sealed class BorderPlay
 
     /// <summary>Beside the fighting, and so far away that nothing of it is near.</summary>
     internal static readonly Vector3 There = new(0, 0, 3), Away = new(0, 0, 60);
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-
     private readonly IEngineContext engine;
     private readonly SpatialSession session;
     private readonly IReadOnlyList<Fighter> cast;
@@ -106,9 +105,9 @@ internal sealed class BorderPlay
 
     internal void SaveAndLoad()
     {
-        string text = JsonSerializer.Serialize(Fight.Save(), Plain);
-        Fight = new BorderFight(engine, session, cast, rules, Feet, JsonSerializer.Deserialize<BorderSave>(text, Plain));
-        Assert.Equal(text, JsonSerializer.Serialize(Fight.Save(), Plain));
+        string text = JsonSerializer.Serialize(Fight.Save(), AsJson.Whole);
+        Fight = new BorderFight(engine, session, cast, rules, Feet, JsonSerializer.Deserialize<BorderSave>(text, AsJson.Whole));
+        Assert.Equal(text, JsonSerializer.Serialize(Fight.Save(), AsJson.Whole));
     }
 
     /// <summary>What has to be so between any two steps.</summary>

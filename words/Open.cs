@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Crossroads.Saving;
 using RustyWorlds.Playing;
 
 namespace Crossroads.Words;
@@ -34,7 +35,7 @@ internal static class Open
     internal static string Here => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
     /// <summary>A game that has been opened or closed, as data.</summary>
-    internal static string About(string name, string now) => JsonSerializer.Serialize(new { game = name, now, script = ScriptOf(name) });
+    internal static string About(string name, string now) => JsonSerializer.Serialize(new { game = name, now, script = ScriptOf(name) }, AsJson.Plain);
 
     /// <summary>Opens a game in the background and answers with its name once it listens.</summary>
     /// <param name="scene">Which scene.</param>

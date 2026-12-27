@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using Crossroads.Parish;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Rusty.Engine;
@@ -220,7 +221,7 @@ public sealed class MapTests
     private static ProductInputEvent Payload(string page, object data) => new()
     {
         Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes($"worlds.{page}"),
-        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
+        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data, AsJson.Plain),
     };
 
     private static void InTheWindow(Action<CrossroadsProduct, Window> play) => Loaded.InTheWindow("parish", play);

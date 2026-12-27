@@ -279,7 +279,7 @@ public sealed class ControllerTests
 
     private static void InTheWindow(string scene, string pace, Action<CrossroadsProduct, Window> play)
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using CrossroadsProduct product = new(engine);

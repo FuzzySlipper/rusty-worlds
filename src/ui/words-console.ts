@@ -14,7 +14,7 @@ export type MountPanel = (host: HTMLElement, options: {
 export interface WordsConsoleOptions {
   /** `mountLiveDebugPanel` of `@rusty-engine/live-debug`. */
   readonly mountPanel: MountPanel;
-  /** `createLiveDebugHttpTransport()` of the same. */
+  /** `linkHere(createLiveDebugHttpTransport())`, the second of the same. Without `linkHere` nobody can type in a game that is built for the browser. */
   readonly link: CommandLink;
   /**
    * Gives the keys back to the game: `context.ui.setInteractionMode('gameplay')`, then `context.ui.focusGameplay()`. After a click into the

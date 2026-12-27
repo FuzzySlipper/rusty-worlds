@@ -4,6 +4,7 @@ import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
+import { linkHere } from './worlds/words-line.js';
 import { mountDeveloperMenu } from './worlds/worlds-developer.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
@@ -270,9 +271,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   panel.append(style, notice.element, words, aim, use, foot, time, saving);
   root.append(panel);
 
+  const host = createLiveDebugHttpTransport(), link = linkHere(host);
   const typing = mountWordsConsole(root, {
     mountPanel: mountLiveDebugPanel,
-    link: createLiveDebugHttpTransport(),
+    link,
     focusGame: (clicked) => {
       if (!context.ui.active() || !clicked && developer.takesBack()) return;
       context.ui.setInteractionMode('gameplay');
@@ -348,8 +350,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const menu = addOptionsMenu(root, { context });
   const night = mountNight(root);
   const ring = mountRing(root, {
-    mountSliders: mountTunablesPanel,
-    link: createLiveDebugHttpTransport(),
+    mountSliders: (sliders) => mountTunablesPanel(sliders, { transport: link }),
+    link,
     aim,
     under: words,
     over: foot,
@@ -363,8 +365,9 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const developer = mountDeveloperMenu<DeveloperShellPanel>(root, {
     mountShell: mountDeveloperShell,
     mountConsole: mountLiveDebugPanel,
-    link: createLiveDebugHttpTransport(),
-    panels: [{ kind: 'view', title: 'View', options: { viewport: context.viewport } }, { kind: 'scene', title: 'Objects' }, { kind: 'metrics', title: 'Drawing' }],
+    link,
+    // The other two need a host behind the page.
+    panels: link === host ? [{ kind: 'view', title: 'View', options: { viewport: context.viewport } }, { kind: 'scene', title: 'Objects' }, { kind: 'metrics', title: 'Drawing' }] : [{ kind: 'scene', title: 'Objects' }],
     focusGame: (clicked) => {
       if (!context.ui.active()) return;
       context.ui.setInteractionMode('gameplay');

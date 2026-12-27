@@ -17,16 +17,14 @@ namespace Crossroads.Saving;
 /// <param name="Text">What the scene has written of itself.</param>
 internal sealed record SavedGame(string Slot, string Scene, string? Where, IReadOnlyList<string> Reasons, double Played, long Number, DateTime? At, SightState Seen, string Text)
 {
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
-
-    internal byte[] Bytes => JsonSerializer.SerializeToUtf8Bytes(this, Plain);
+    internal byte[] Bytes => JsonSerializer.SerializeToUtf8Bytes(this, AsJson.Whole);
 
     /// <summary>Null when it is damaged, or from a version that wrote it in another way. Nobody converts those.</summary>
     internal static SavedGame? Of(byte[]? bytes)
     {
         try
         {
-            return bytes is null ? null : JsonSerializer.Deserialize<SavedGame>(bytes, Plain);
+            return bytes is null ? null : JsonSerializer.Deserialize<SavedGame>(bytes, AsJson.Whole);
         }
         catch (JsonException)
         {

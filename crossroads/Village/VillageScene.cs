@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -27,7 +28,6 @@ namespace Crossroads.Village;
 internal sealed class VillageScene : IScene
 {
     private const float LabelHeight = .06f;
-    private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
     private static readonly Color Dead = new(.22f, .20f, .20f, 1), Striking = new(.95f, .85f, .55f, 1), Skin = new(.80f, .62f, .48f, 1), Arrow = new(.85f, .80f, .65f, 1), Health = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .18f, 1);
 
     private readonly BoxWorld world;
@@ -201,22 +201,22 @@ internal sealed class VillageScene : IScene
 
     public long Happened => Village.Happened;
     public JsonObject Observe() => VillageFacts.Of(Village);
-    public string Everything() => $"{Village.Hours.Clock.Played:R} {string.Join('\n', Village.Now())} {JsonSerializer.Serialize(Village.Save(), Plain)}";
+    public string Everything() => $"{Village.Hours.Clock.Played:R} {string.Join('\n', Village.Now())} {JsonSerializer.Serialize(Village.Save(), AsJson.Whole)}";
 
     /// <summary>The village from what a save of it has, by way of its text, as after leaving the game and coming back.</summary>
     public Func<Making, IScene> Kept()
     {
         string text = Written();
         IRuleset ruleset = Village.Rules;
-        return making => new VillageScene(making, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, Plain));
+        return making => new VillageScene(making, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole));
     }
 
-    public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, Plain);
+    public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, AsJson.Whole);
 
     /// <summary>The rules begin anew with it, and so do their dice.</summary>
     internal static Func<Making, IScene> From(string text, Func<IRuleset> rules)
     {
-        VillageSave saved = JsonSerializer.Deserialize<VillageSave>(text, Plain)!;
+        VillageSave saved = JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole)!;
         return making => new VillageScene(making, rules(), saved: saved);
     }
 

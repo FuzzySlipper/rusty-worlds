@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Cubes;
 using Crossroads.Player;
 using Rusty.Engine;
 using RustyWorlds.Handling;
@@ -11,6 +12,9 @@ internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
 {
     /// <summary>Whether it is as bright as its colour by itself, like a lamp. It lights nothing round it.</summary>
     internal bool Shines { get; init; }
+
+    /// <summary>Whether models take its place while small cubes are drawn (<see cref="CubeScene"/>). It is as solid as ever then.</summary>
+    internal bool HasModel { get; init; }
 
     /// <summary>The same about its own middle, for something that is used. Without a way it faces, it is used from all sides, and without a reach as far off as a hand goes.</summary>
     internal Shape Shape(Vector3 facing = default, float? reach = null) => new(new Extent(-Size / 2, Size / 2)) { Facing = facing, Reach = reach };
@@ -31,19 +35,24 @@ internal sealed class BoxWorld : IDisposable
     private readonly List<AppearanceFact> drawn = [];
     // The still boxes. They are the first that are drawn, in the same order.
     private readonly List<StaticMeshInstance> solid = [];
+    private readonly HashSet<ulong> hasModel = [];
+    private readonly CubeScene? cubes;
+    private readonly (Light Light, ulong Id)? sun;
     private MeshResource? shape;
     private ulong lastId;
+    private bool inCubes, shadows;
 
     private static long lights;
 
     /// <summary>A number that no light has had yet, for while a scene is made the one before it still has its own.</summary>
     internal static ulong NextLight() => (ulong)Interlocked.Increment(ref lights);
 
-    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false)
+    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false, CubeScene? cubes = null)
     {
-        this.engine = engine;
+        (this.engine, this.cubes) = (engine, cubes);
         Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes)));
         Add(boxes);
+        if (cubes is not null) Own(cubes);
         if (sky is not null)
         {
             Own(sky);
@@ -51,12 +60,17 @@ internal sealed class BoxWorld : IDisposable
         }
         // The scene has lights of its own.
         if (dark) return;
-        Own(engine.Graphics.CreateLight(new LightRequest(NextLight(), false, 0, lamp is Vector3 at
-            ? new LightDescriptor(LightKind.Point, new Vector3(1, .84f, .62f), 14, true, at, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled)
-            : new LightDescriptor(LightKind.Directional, new Vector3(1, .95f, .85f), 2.2f, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), false, 0, 0, 0, 0, LightShadowIntent.Disabled))));
+        ulong id = NextLight();
+        Light light = Own(engine.Graphics.CreateLight(new LightRequest(id, false, 0, lamp is Vector3 at
+            ? new LightDescriptor(LightKind.Point, new Vector3(1, .84f, .62f), 14, true, at, Vector3.Zero, true, 14, 2, 0, 0, LightShadowIntent.Disabled) : Sun(false))));
+        if (lamp is null) sun = (light, id);
         Own(engine.Graphics.CreateLight(new LightRequest(NextLight(), false, 0,
             LightDescriptor.Hemisphere(new Vector3(.62f, .72f, .85f), new Vector3(.28f, .25f, .22f), lamp is null ? 1.4f : .7f))));
     }
+
+    /// <summary>With shadows it draws them as far as a street is long.</summary>
+    private static LightDescriptor Sun(bool shadows) => new(LightKind.Directional, new Vector3(1, .95f, .85f), 2.2f, true, Vector3.Zero, Vector3.Normalize(new Vector3(-.5f, -1, -.35f)), shadows, shadows ? 40 : 0, 0, 0, 0,
+        shadows ? LightShadowIntent.Requested : LightShadowIntent.Disabled);
 
     internal SpatialSession Session { get; }
 
@@ -74,6 +88,7 @@ internal sealed class BoxWorld : IDisposable
             Transform pose = new(box.Centre + at, Quaternion.Identity, box.Size);
             drawn.Insert(solid.Count, new AppearanceFact(++lastId, false, 0, pose, appearance, true, RenderLayer.Scene));
             solid.Add(new StaticMeshInstance(lastId, CubeAsset, pose));
+            if (box.HasModel) hasModel.Add(lastId);
         }
         if (first) Collide();
         else engine.Spatial.ApplyCollisionResidency(new CollisionResidencyRequest(Session, default, default, default, solid[^boxes.Length..].ToArray(), default, default));
@@ -154,8 +169,21 @@ internal sealed class BoxWorld : IDisposable
         drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, layer));
     }
 
+    /// <summary>Shows a model of small cubes this time only (<see cref="CubeScene.Show"/>). False while boxes are drawn, and then it is for the scene to draw one.</summary>
+    internal bool Show(string model, Vector3 foot, float yaw = 0, params ReadOnlySpan<Turn> turned) => cubes?.Show(model, foot, yaw, turned) == true;
+
     internal void Publish()
     {
+        if (cubes is not null)
+        {
+            if (cubes.IsOn != inCubes)
+            {
+                inCubes = !inCubes;
+                for (int i = 0; i < solid.Count; i++) if (hasModel.Contains(solid[i].Id)) drawn[i] = drawn[i] with { Visible = !inCubes };
+            }
+            if (sun is var (light, id) && cubes.Chosen.Shadows != shadows) engine.Graphics.UpdateLight(new(light, new LightRequest(id, false, 0, Sun(shadows = cubes.Chosen.Shadows))));
+            cubes.Publish(drawn);
+        }
         engine.Graphics.PublishSnapshot(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn));
         drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
     }

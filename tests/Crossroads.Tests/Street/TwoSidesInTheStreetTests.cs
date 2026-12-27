@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Rusty.Engine;
@@ -109,6 +110,6 @@ public sealed partial class StreetTests
     private static ProductInputEvent Page(object data) => new()
     {
         Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes(PackPage.Intent.Name),
-        PayloadContract = Encoding.UTF8.GetBytes(PackPage.Intent.PayloadContract), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
+        PayloadContract = Encoding.UTF8.GetBytes(PackPage.Intent.PayloadContract), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data, AsJson.Plain),
     };
 }

@@ -34,6 +34,9 @@
     <EmbeddedResource Include="Island/*.png" LogicalName="%(Filename)%(Extension)" />
     <!-- The same for the thunder. thunder-sounds.py makes it. -->
     <EmbeddedResource Include="Causeway/*.ogg" LogicalName="%(Filename)%(Extension)" />
+    <!-- What the small cubes are made of. The Voxel Lab edits it, as it does the models. -->
+    <EmbeddedResource Include="models/surfaces.json" LogicalName="surfaces.json" />
+    <CubeModels Include="models/*.json" Exclude="models/surfaces.json" />
     <RustyEngineProductInputIntent Include="worlds.pack" Value="payload:worlds.pack.v1" />
     <RustyEngineProductInputIntent Include="worlds.hotbar" Value="payload:worlds.hotbar.v1" />
     <RustyEngineProductInputIntent Include="worlds.commands" Value="payload:worlds.commands.v1" />
@@ -43,14 +46,66 @@
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
   </ItemGroup>
 
+  <!-- The models of small cubes, from the Voxel Lab's files into those that the Engine opens. They are packed again when one of the Lab's files
+       has changed, and a model that can't be packed stops the build and says why. Only a packed file that has other contents than before is put
+       into content, which `rusty dev` watches. -->
+  <PropertyGroup>
+    <CubeModelsInContent>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/content/models'))</CubeModelsInContent>
+    <PinnedRusty>$(RustyEngineCache)/pairs/$(RustyEnginePackageVersion)/runtime-pack/bin/rusty</PinnedRusty>
+    <PinnedRusty Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(PinnedRusty).exe</PinnedRusty>
+  </PropertyGroup>
+  <Target Name="PackCubeModels" Inputs="@(CubeModels);$(MSBuildProjectFullPath);Directory.Build.props" Outputs="$(IntermediateOutputPath)cube-models/.packed">
+    <RemoveDir Directories="$(IntermediateOutputPath)cube-models" />
+    <MakeDir Directories="$(IntermediateOutputPath)cube-models" />
+    <Exec Command="&quot;$(PinnedRusty)&quot; asset cube-objects @(CubeModels->'&quot;%(FullPath)&quot;', ' ') --output &quot;$(IntermediateOutputPath)cube-models&quot;"
+          StandardOutputImportance="low" ConsoleToMSBuild="true" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="PackingSaid" />
+      <Output TaskParameter="ExitCode" PropertyName="PackingEnded" />
+    </Exec>
+    <Error Condition="'$(PackingEnded)' != '0'" Text="The models of small cubes can't be packed: $(PackingSaid)" />
+    <Touch Files="$(IntermediateOutputPath)cube-models/.packed" AlwaysCreate="true" />
+  </Target>
+  <Target Name="ListPackedCubeModels" DependsOnTargets="PackCubeModels">
+    <ItemGroup>
+      <PackedCubeModel Include="$(IntermediateOutputPath)cube-models/*.cubeobject" />
+      <CubeModelWanted Include="@(PackedCubeModel->'$(CubeModelsInContent)/%(Filename)%(Extension)')" />
+      <!-- Exclude and not Remove: on Windows, Remove doesn't see that these are the same files, and would take them all. -->
+      <CubeModelNoMore Include="$(CubeModelsInContent)/*" Exclude="@(CubeModelWanted)" />
+    </ItemGroup>
+    <Delete Files="@(CubeModelNoMore)" />
+  </Target>
+  <Target Name="PlaceCubeModels" BeforeTargets="BeforeBuild;StageRustyEngineProductAssets" DependsOnTargets="ListPackedCubeModels" Outputs="%(PackedCubeModel.Filename)">
+    <PropertyGroup>
+      <CubeModelHere>$(CubeModelsInContent)/%(PackedCubeModel.Filename)%(PackedCubeModel.Extension)</CubeModelHere>
+      <CubeModelHashHere />
+    </PropertyGroup>
+    <GetFileHash Files="@(PackedCubeModel)">
+      <Output TaskParameter="Hash" PropertyName="CubeModelHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(CubeModelHere)" Condition="Exists('$(CubeModelHere)')">
+      <Output TaskParameter="Hash" PropertyName="CubeModelHashHere" />
+    </GetFileHash>
+    <Copy SourceFiles="@(PackedCubeModel)" DestinationFiles="$(CubeModelHere)" Condition="'$(CubeModelHash)' != '$(CubeModelHashHere)'" />
+  </Target>
+
   <!-- TypeScript comes from npm at the version package-lock.json pins, the first time a UI build needs it. -->
   <Target Name="InstallTypeScript" BeforeTargets="BuildRustyEngineProductUi"
           Inputs="$(TypeScriptRoot)/package-lock.json" Outputs="$(TypeScriptRoot)/node_modules/.package-lock.json">
     <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(TypeScriptRoot)" />
   </Target>
 
-  <!-- The pinned Engine's declarations, beside the source so an editor finds them too. -->
+  <!-- The pinned Engine's declarations, beside the source so an editor finds them too. They are written only when they say something else. By their
+       times they would be written at every build on a shared drive, and `rusty dev`, which watches them, would build and load the page again and again. -->
   <Target Name="CopyEngineUiTypes" BeforeTargets="BuildRustyEngineProductUi">
-    <Copy SourceFiles="$(RustyEngineProductUiTypes)" DestinationFolder="$(RustyEngineProductUiSourceRoot)/engine-types" SkipUnchangedFiles="true" />
+    <PropertyGroup>
+      <EngineUiTypesHere>$(RustyEngineProductUiSourceRoot)/engine-types/$([System.IO.Path]::GetFileName('$(RustyEngineProductUiTypes)'))</EngineUiTypesHere>
+    </PropertyGroup>
+    <GetFileHash Files="$(RustyEngineProductUiTypes)">
+      <Output TaskParameter="Hash" PropertyName="EngineUiTypesHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(EngineUiTypesHere)" Condition="Exists('$(EngineUiTypesHere)')">
+      <Output TaskParameter="Hash" PropertyName="EngineUiTypesHashHere" />
+    </GetFileHash>
+    <Copy SourceFiles="$(RustyEngineProductUiTypes)" DestinationFiles="$(EngineUiTypesHere)" Condition="'$(EngineUiTypesHash)' != '$(EngineUiTypesHashHere)'" />
   </Target>
 </Project>

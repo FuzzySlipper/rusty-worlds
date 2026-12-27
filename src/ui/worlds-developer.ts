@@ -1,4 +1,4 @@
-import { commandOffered, isDeveloper, quoted, type Command, type CommandLink, type CommandResult } from './words-line.js';
+import { commandOffered, isDeveloper, offeredFrom, quoted, type Command, type CommandLink, type CommandResult } from './words-line.js';
 import type { MountPanel } from './words-console.js';
 
 /** Something the shell shows, which it has gone again when it closes. */
@@ -26,11 +26,12 @@ export interface DeveloperMenuOptions<Panel> {
     readonly panels: readonly (Panel | MenuPanel)[];
     readonly presentation: 'tabs';
     readonly side: 'right';
+    readonly transport: CommandLink;
     readonly onClose: () => void;
   }) => MenuShell;
   /** `mountLiveDebugPanel` of the same: the Engine's console, for the tab of that name. */
   readonly mountConsole: MountPanel;
-  /** `createLiveDebugHttpTransport()` of the same. */
+  /** `linkHere(createLiveDebugHttpTransport())`, the second of the same. Without `linkHere` there is no menu in a game that is built for the browser. */
   readonly link: CommandLink;
   /** What the game has beside this in the shell: panels of its own, or more of the Engine's. */
   readonly panels?: readonly Panel[];
@@ -410,7 +411,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     const inside = make('div', 'console');
     slot.append(inside);
     let gone = false, mounted: Awaited<ReturnType<MountPanel>> | null = null, wanted = false;
-    const commands = link.catalog().then((catalog) => catalog.commands);
+    const commands = link.catalog().then(offeredFrom);
     consoleSlot = slot;
     toTheLine = () => {
       wanted = true;
@@ -457,7 +458,12 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       count.textContent = `${found} of ${rows.length}`;
     };
     search.addEventListener('input', show);
-    void link.catalog().then(({ commands }) => {
+    void link.catalog().then(({ commands, whyNotAll }) => {
+      if (whyNotAll !== undefined) {
+        search.hidden = true;
+        count.textContent = whyNotAll;
+        return;
+      }
       rows = [...commands].sort((one, other) => one.name.localeCompare(other.name)).map(({ name, description, parameters }) => {
         const element = make('div', 'row'), does = make('div', 'does');
         if (parameters.length === 0) does.append(button('Run', () => void give(name).then(({ succeeded, message }) => {
@@ -536,6 +542,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     shell ??= options.mountShell(host, {
       presentation: 'tabs',
       side: 'right',
+      transport: link,
       onClose: () => {
         host.hidden = true;
         // After a click the pointer stays free, for the button. The next click into the game takes it.

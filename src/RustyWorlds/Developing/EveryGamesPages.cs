@@ -54,7 +54,10 @@ public static class EveryGamesPages
     });
 
     /// <summary>Everybody, with what they are doing (<see cref="InspectDebugModule"/>). They stand in the order of their names, so that a row doesn't move away from under the mouse when they do. In a game with <see cref="JumpDebugModule"/> one can go to them, and bring them.</summary>
-    public static DeveloperPage People(Func<Inspector?> inspector, bool jumps = true) => new("people", "People", page =>
+    /// <param name="inspector">Who answers where the player is now.</param>
+    /// <param name="jumps">Whether the game has <see cref="JumpDebugModule"/>.</param>
+    /// <param name="views">Whether it has <see cref="FollowDebugModule"/>, and to follow somebody is to have the view stay behind them.</param>
+    public static DeveloperPage People(Func<Inspector?> inspector, bool jumps = true, bool views = false) => new("people", "People", page =>
     {
         if (inspector() is not Inspector one)
         {
@@ -64,7 +67,8 @@ public static class EveryGamesPages
         ActorId player = one.Player;
         page.Button("Whoever is ahead", $"people.inspect {Inspector.Ahead}", "Tells everything about whoever you look at.");
         page.Button("Whoever is nearest", $"people.inspect {Inspector.Nearest}");
-        page.Button("Follow nobody", "people.follow off", "Keeps nobody's decisions any more.");
+        if (views) page.Button("Follow nobody", "follow.let-go", "Looks with your own eyes again.");
+        else page.Button("Follow nobody", "people.follow off", "Keeps nobody's decisions any more.");
         Inspected[] all = [.. one.Everybody.Select(one.Of).OrderBy(of => of.Name(of.Who), StringComparer.OrdinalIgnoreCase)];
         foreach (bool here in (bool[])[true, false])
         {
@@ -77,11 +81,35 @@ public static class EveryGamesPages
                 bool isPlayer = of.Who == player;
                 page.Row(name, string.Join("; ", of.Lines.Where(line => line.About is About.Where or About.Does).Select(line => line.Line)), isPlayer,
                 [
-                    ("Inspect", PageLines.Command("people.inspect", name)), ("Follow", PageLines.Command("people.follow", name)),
+                    ("Inspect", PageLines.Command("people.inspect", name)), .. views && (isPlayer || !here) ? ((string, string)[])[] : [("Follow", PageLines.Command(views ? "follow.behind" : "people.follow", name))],
                     .. jumps && !isPlayer ? ((string, string)[])[("Go to", PageLines.Command("jump.to", name)), ("Bring", PageLines.Command("jump.bring", name))] : [],
                 ]);
             }
         }
+    });
+
+    /// <summary>Whom the view stays behind, what they decide, and everybody it could stay behind instead (<see cref="FollowDebugModule"/>).</summary>
+    public static DeveloperPage Follow(Following following) => new("follow", "Follow", page =>
+    {
+        if (following.Here is not IFollowed all)
+        {
+            page.Says("There is nobody here to follow.");
+            return;
+        }
+        page.Button("Whoever is ahead", $"follow.behind {Inspector.Ahead}", "Whoever you look at with your own eyes.");
+        page.Button("Whoever is nearest", $"follow.behind {Inspector.Nearest}");
+        page.Button("Let go", "follow.let-go", "Looks with your own eyes again.", following.IsOn ? null : "Nobody is followed.");
+        if (following.IsOn)
+        {
+            page.Slider("How far off", $"follow.far {PageLines.Value}", Math.Round(following.View.Far, 1), 1.5, 40, .5, "m");
+            page.Button("Turn left", "follow.turn 45", "Round them. In the game the mouse does it, and the wheel goes nearer and further off.");
+            page.Button("Turn right", "follow.turn -45");
+            page.Button("The other side", "follow.turn 180");
+            page.Says(following.Everything);
+        }
+        page.Under("Everybody here");
+        foreach ((_, string name) in all.Everybody.OrderBy(one => one.Name, StringComparer.OrdinalIgnoreCase))
+            page.Row(name, "", name == following.Name, [("Follow", PageLines.Command("follow.behind", name))]);
     });
 
     /// <summary>Where one can jump (<see cref="JumpDebugModule"/>), and the view that flies without the player (<see cref="FlyingDebugModule"/>) in a game that has one.</summary>
