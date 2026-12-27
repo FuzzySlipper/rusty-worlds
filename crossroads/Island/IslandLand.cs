@@ -245,7 +245,9 @@ internal sealed class IslandLand
         color = Mix(color, Sand, (1 - inland) * (1 - LandNoise.Ease(SandTo, SandTo + SandThins, height)));
         color = Mix(color, Bed, inland * (1 - LandNoise.Ease(level, level + .5, height)));
         // A trail is trodden earth, and so is the ground about the shelter. Its edges are as ragged as the shade. In the village only the streets are.
-        double trodden = Math.Max(at.Crossing is null ? at.RoadShare : 0, IslandVillage.Is(at) ? Village?.Trodden(x, z) ?? 0 : at.PlaceShare);
+        // Under a bridge it ends where the bank falls away.
+        double road = at.Crossing is null ? at.RoadShare : at.RoadShare * LandNoise.Ease(-.5, -.1, height - Math.Min(at.Crossing.From.Height, at.Crossing.To.Height));
+        double trodden = Math.Max(road, IslandVillage.Is(at) ? Village?.Trodden(x, z) ?? 0 : at.PlaceShare);
         color = Mix(color, Trodden, .85 * LandNoise.Ease(.55, 1, trodden + .25 * LandNoise.Gradient(Seed ^ ShadeSalt, x / 2.3, z / 2.3)));
         // Whatever is or was just under water is dark.
         double wet = 1 - LandNoise.Ease(level + .05, level + .35, height);

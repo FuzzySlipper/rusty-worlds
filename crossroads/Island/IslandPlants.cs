@@ -40,8 +40,8 @@ internal sealed class IslandPlants(IslandLand land)
     /// <summary>How far above water and beach the first plants grow, in metres, and on how much bare rock and how steep a slope the last.</summary>
     private const double Dry = .4, OffTheSand = .8, MostRock = .5, Steepest = .75;
 
-    /// <summary>Grass grows on a trail's banks up to where this much of the ground is the trail's.</summary>
-    private const double Trodden = .7;
+    /// <summary>Grass grows on a trail's banks up to where this much of the ground is the trail's, and there the trodden earth begins.</summary>
+    private const double Trodden = .5;
 
     private const ulong TreeSalt = 0xB5297A4D3F84D5B5UL, ShrubSalt = 0x8CB92BA72F3D8DD7UL, GrassSalt = 0xAEF17502108EF2D9UL, ClearingSalt = 0xC6BC279692B5C323UL;
 
