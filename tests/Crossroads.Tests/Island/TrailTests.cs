@@ -67,7 +67,7 @@ public sealed class TrailTests
         RoadCrossing over = land.Trail!.Road.Crossings[0];
         double length = over.To.Along - over.From.Along, alongX = (over.To.X - over.From.X) / length, alongZ = (over.To.Z - over.From.Z) / length;
         for (double along = -1; along <= length + 1; along += .1)
-            for (double off = -1.4; off <= 1.4; off += .1)
+            for (double off = -1.5; off <= 1.501; off += .1)
             {
                 (double x, double z) = (over.From.X + along * alongX - off * alongZ, over.From.Z + along * alongZ + off * alongX);
                 if (land.Trail.Deck(x, z) is double deck) Assert.InRange(Drawn(x, z), double.NegativeInfinity, deck - .005);
