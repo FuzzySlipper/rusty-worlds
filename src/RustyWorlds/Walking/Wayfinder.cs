@@ -614,9 +614,10 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         return Waiting(walker, request, floor, grid, why);
     }
 
-    /// <summary>It waits, facing what it waits for; a flyer still rises or sinks to its height.</summary>
-    private WalkStep Waiting(in Walker walker, in WalkRequest request, Vector3 floor, ulong grid, NavigationPathOutcome why) =>
-        Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
+    /// <summary>It waits, facing what it waits for, and in a crowd makes way; a flyer still rises or sinks to its height.</summary>
+    private WalkStep Waiting(in Walker walker, in WalkRequest request, Vector3 floor, ulong grid, NavigationPathOutcome why) => rules.Crowd is not null && request.Height is null
+        ? Rest(walker, request.Goal, request.Seconds) with { Route = why, Grid = grid }
+        : Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
 
     private WalkStep OffEveryGrid(in Walker walker, in WalkRequest request, Vector3 floor, NavigationPathOutcome why)
     {
