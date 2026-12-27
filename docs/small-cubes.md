@@ -22,7 +22,7 @@ The choice stays when you start the street again, load a game or go to another s
 
 A tool chooses with `cubes.draw boxes`, `meshes`, `voxels` or `objects`, and with `cubes.shadows true` or `false`.
 
-**What it costs** is best read from the Engine: `engine.renderer`, typed on the menu's Console, or sent by a tool. It has the last 120 frames with what each part of them took, and what the graphics card spent on each step. Compare only what was measured on one machine, in the same window and the same view. Start the game twice first, because the first start after an update still has things to prepare. The page [Slow moments](developer-tools.md#slow-moments) shows what the game itself took.
+**What it costs** is best read from the Engine: `engine.renderer`, typed on the menu's Console, or sent by a tool. It has the last 120 frames with what each part of them took, and what the graphics card spent on each step. Compare only what was measured on one machine, in the same window and the same view. Start the game twice first, because the first start after an update still has things to prepare. And go through all the ways once before you compare them, because the first use of a way in each run costs more. On the Windows test machine, cube objects held up one frame for 0.18 seconds when they were first chosen after another way. The page [Slow moments](developer-tools.md#slow-moments) shows what the game itself took.
 
 ## Changing a model
 

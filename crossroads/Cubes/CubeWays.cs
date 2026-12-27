@@ -17,54 +17,72 @@ internal abstract class CubeWay : IDisposable
     internal static float YawOf(int quarters) => quarters * MathF.PI / 2;
 }
 
-/// <summary>A mesh for each part of a model, drawn as often as it is there. Voxels are drawn on top of that for what stands for good, when they are asked for.</summary>
+/// <summary>A mesh for each part of a model, drawn as often as it is there.</summary>
 internal sealed class MeshWay : CubeWay
 {
-    private const ulong FirstStanding = 2_000_000, FirstShown = 3_000_000;
+    private const ulong FirstStanding = 2_000_000, FirstShown = 3_000_000, EachModel = 10_000;
 
     private readonly IEngineContext engine;
     private readonly Surfaces surfaces;
     private readonly Stack<IDisposable> owned = [];
-    private readonly Dictionary<CubeModel, Appearance[]> looks = [];
+    private readonly Dictionary<CubeModel, Looks> looks = [];
     private readonly List<AppearanceFact> standing = [], shown = [];
+
+    /// <summary>
+    /// What a model's parts look like, and the numbers that the Engine knows those by which are shown this time. Every model has numbers of its own,
+    /// so that a bag that is gone doesn't give its number to whatever is shown after it.
+    /// </summary>
+    private sealed class Looks(Appearance[] parts, ulong first)
+    {
+        internal readonly Appearance[] Parts = parts;
+        internal readonly ulong First = first;
+        internal ulong Next = first;
+    }
 
     internal MeshWay(IEngineContext engine, Surfaces surfaces, IEnumerable<(CubeModel Model, Fixture At)> still, IEnumerable<CubeModel> others)
     {
         (this.engine, this.surfaces) = (engine, surfaces);
         foreach ((CubeModel model, Fixture at) in still)
-            Add(standing, FirstStanding, model, at.Foot, YawOf(at.Quarters), default);
+        {
+            ulong id = FirstStanding + (ulong)standing.Count;
+            Add(standing, ref id, model, Look(model), at.Foot, YawOf(at.Quarters), default);
+        }
         // Made now, and not in the moment in which one is seen for the first time.
         foreach (CubeModel model in others) Look(model);
     }
 
-    internal override void Show(CubeModel model, Vector3 foot, float yaw, ReadOnlySpan<Turn> turned) => Add(shown, FirstShown, model, foot, yaw, turned);
+    internal override void Show(CubeModel model, Vector3 foot, float yaw, ReadOnlySpan<Turn> turned)
+    {
+        Looks look = Look(model);
+        Add(shown, ref look.Next, model, look, foot, yaw, turned);
+    }
 
     internal override void Publish(List<AppearanceFact> into)
     {
         into.AddRange(standing);
         into.AddRange(shown);
         shown.Clear();
+        foreach (Looks look in looks.Values) look.Next = look.First;
     }
 
-    private void Add(List<AppearanceFact> to, ulong first, CubeModel model, Vector3 foot, float yaw, ReadOnlySpan<Turn> turned)
+    private static void Add(List<AppearanceFact> to, ref ulong id, CubeModel model, Looks look, Vector3 foot, float yaw, ReadOnlySpan<Turn> turned)
     {
-        Appearance[] parts = Look(model);
-        for (int part = 0; part < parts.Length; part++)
-            to.Add(new AppearanceFact(first + (ulong)to.Count, false, 0, model.PoseOf(part, foot, yaw, turned), parts[part], true, RenderLayer.Scene));
+        for (int part = 0; part < look.Parts.Length; part++)
+            to.Add(new AppearanceFact(id++, false, 0, model.PoseOf(part, foot, yaw, turned), look.Parts[part], true, RenderLayer.Scene));
     }
 
-    private Appearance[] Look(CubeModel model)
+    private Looks Look(CubeModel model)
     {
-        if (looks.TryGetValue(model, out Appearance[]? parts)) return parts;
-        parts = new Appearance[model.Parts.Length];
+        if (looks.TryGetValue(model, out Looks? look)) return look;
+        Appearance[] parts = new Appearance[model.Parts.Length];
         for (int part = 0; part < parts.Length; part++)
         {
             MeshResource mesh = engine.Graphics.CreateCubeMesh(new CubeMeshRequest(model.Parts[part].Size, model.CellSize, default, model.Cells(part), surfaces.Bindings) with { CornerOcclusion = Surfaces.CornerShade, Relief = true });
             owned.Push(mesh);
             owned.Push(parts[part] = engine.Graphics.CreateMeshAppearance(mesh));
         }
-        looks.Add(model, parts);
-        return parts;
+        looks.Add(model, look = new(parts, FirstShown + (ulong)looks.Count * EachModel));
+        return look;
     }
 
     public override void Dispose()
