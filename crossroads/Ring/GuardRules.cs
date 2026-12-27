@@ -22,12 +22,12 @@ internal struct RaisedGuard
     internal required GuardValues Values { get; set; }
 
     /// <summary>How their arms are while it is up, and how else they are for the first moments, if a guard is another one then.</summary>
-    internal required Swing.Arm Pose { get; set; }
-    internal Swing.Arm AtFirst { get; set; }
+    internal required WeaponArm Pose { get; set; }
+    internal WeaponArm AtFirst { get; set; }
     internal float AtFirstFor { get; set; }
 
     /// <summary>The arms of a guard that has been up for so long.</summary>
-    internal readonly Swing.Arm Posed(float up) => AtFirstFor <= 0 ? Pose : Swing.Between(AtFirst, Pose, Swing.Eased((up - AtFirstFor) / Comes));
+    internal readonly WeaponArm Posed(float up) => AtFirstFor <= 0 ? Pose : Swing.Between(AtFirst, Pose, Swing.Eased((up - AtFirstFor) / Comes));
 
     /// <summary>How long the arms take from the first into the other, in seconds. Only what is drawn takes it, and the rule doesn't.</summary>
     private const float Comes = .08f;

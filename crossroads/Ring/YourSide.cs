@@ -47,7 +47,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
     private readonly Breath breath = new();
     private readonly Doing doing = new() { Guard = new() };
     private Guard OwnGuard => doing.Guard!;
-    private Swing.Arm raisedFrom = Form.Man.AtRest, was = Form.Man.AtRest;
+    private WeaponArm raisedFrom = Form.Man.AtRest, was = Form.Man.AtRest;
 
     private RingValues Values => fight.Values;
     private GuardAndSwing ByHand => Values.ByHand;
@@ -260,7 +260,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
         (GuardHands hands, string? why) = Busy();
         bool was = OwnGuard.IsUp, drew = DrawsBack;
         float height = OwnGuard.Height;
-        Swing.Arm drawn = ArmDrawn();
+        WeaponArm drawn = ArmDrawn();
         GuardStep step = doing.Guards(seconds, How(hands));
         if (step.Spends > 0 || was && Flat) breath.Spend(step.Spends, Values.Breath);
         // As long as it is fresh, breath goes on coming back.
@@ -301,7 +301,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
         GuardNow now = How();
         blow = OwnGuard.Meets(now, off, Dagger.Flickers ? 0 : costs);
         if (usual is Guarded.Dice or Guarded.Through) (blow.Stops, blow.Costs, blow.Breaks) = (0, 0, false);
-        Swing.Arm drawn = ArmDrawn();
+        WeaponArm drawn = ArmDrawn();
         Guarded guarded = fight.Rules.Settles(OwnGuard, now, ref blow, ref of, breath, Values.Breath);
         if (blow.Stops > 0) SinceCaught = 0;
         if (blow.Breaks)
@@ -326,13 +326,13 @@ internal sealed class YourSide(RingFight fight, uint dice)
         fight.Turned(Counts);
     }
 
-    private void Blends(in Swing.Arm from) => (was, blending) = (from, Values.Blends);
+    private void Blends(in WeaponArm from) => (was, blending) = (from, Values.Blends);
 
     /// <summary>Your arm as it is drawn. Out of a guard into a blow it comes over within a moment.</summary>
-    internal Swing.Arm ArmDrawn() => Drawn(ArmNow());
-    private Swing.Arm Drawn(in Swing.Arm now) => blending <= 0 ? now : Swing.Between(was, now, 1 - blending / MathF.Max(.001f, Values.Blends));
+    internal WeaponArm ArmDrawn() => Drawn(ArmNow());
+    private WeaponArm Drawn(in WeaponArm now) => blending <= 0 ? now : Swing.Between(was, now, 1 - blending / MathF.Max(.001f, Values.Blends));
 
-    private Swing.Arm ArmNow()
+    private WeaponArm ArmNow()
     {
         Form man = Form;
         // The arm goes back for the first half of the time until the hit point, and comes round in the second.

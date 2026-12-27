@@ -28,7 +28,7 @@ internal static class RingLook
         (Quaternion lean, float sinks) = Lean(fight);
         Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw);
         // He leans into a blow and away from it, and one can read a cut from the turn of his chest.
-        Swing.Arm arm = fight.ArmDrawn();
+        WeaponArm arm = fight.ArmDrawn();
         float twist = Math.Clamp(-arm.Hand.X / large * .5f + .1f, -.4f, .4f), forward = Math.Clamp(arm.Hand.Z / large - .2f, -.25f, .4f) * .35f;
         float step = MathF.Sin(walked * 5) * .16f;
 
@@ -114,7 +114,7 @@ internal static class RingLook
         (Quaternion lean, _) = Lean(rat);
         Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -rat.Yaw);
         bool committed = rat.UnderWay is { Committed: not null };
-        Swing.Arm arm = rat.ArmDrawn();
+        WeaponArm arm = rat.ArmDrawn();
         float gapes = rat.Holds || rat.Is == DoingIs.Strike ? .45f : rat.DrawsBack ? .45f * Swing.Eased(rat.Into / rat.Values.Warning) : 0, step = MathF.Sin(walked * 14) * .06f;
         // It crouches before it leaps, and in the air its nose is up.
         Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, rat.Rise > 0 ? .3f : -.1f * gapes);
@@ -186,7 +186,7 @@ internal static class RingLook
     /// <summary>Draws what is in your hand, as it is seen from your eyes. It is there for the look alone.</summary>
     internal static ulong Hand(BoxWorld world, YourSide yours, ulong id, float eyes)
     {
-        Swing.Arm arm = yours.ArmDrawn();
+        WeaponArm arm = yours.ArmDrawn();
         // A blow that is caught drives your arms in, toward your eyes.
         float caught = yours.SinceCaught < YourSide.Jolts ? MathF.Sin(MathF.PI * yours.SinceCaught / YourSide.Jolts) : 0;
         // Before your eyes it is held a little lower and further out than he sees it, so that it doesn't hide him.

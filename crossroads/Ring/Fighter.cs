@@ -7,8 +7,8 @@ using RustyWorlds.Walking;
 namespace Crossroads.Ring;
 
 /// <summary>
-/// One enemy in the ring: where he stands, his blow, and how he turns, comes in and is thrown. What he is at is Worlds' <see cref="Doing"/>, and what a hit
-/// does to him comes from Worlds' road (<see cref="RingFight.Steps"/>).
+/// One enemy in the ring: where he stands, which blow he picks and when, and what comes of it. What he is at is Worlds' <see cref="Doing"/>, his blow at you with
+/// how he turns and comes in is Worlds' <see cref="Lunge"/>, and what a hit does to him comes from Worlds' road (<see cref="RingFight.Steps"/>).
 /// </summary>
 /// <param name="fight">The fight he is in, which knows where you are and whose turn it is.</param>
 /// <param name="number">1 for the first one.</param>
@@ -28,8 +28,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>How near he lets another of them come, in metres from one middle to the other.</summary>
     private const float Room = 1.5f;
 
-    private Vector3 from;
-    private float spin, wait = 1 + .6f * number, comes;
+    private float wait = 1 + .6f * number;
     private Seen? now;
 
     // The weapon has met you, and your guard has until the hit point to be up.
@@ -39,6 +38,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private float raisesAt = -1, keepsUp, answersIn = -1;
     private readonly Breath breath = new();
     private readonly Doing doing = new() { Guard = new() };
+    private readonly Lunging lunging = new();
     private Guard OwnGuard => doing.Guard!;
     private RaisedGuard raised;
     private int revision = -1;
@@ -47,7 +47,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private float longer;
     private Vector3 shoots;
     private float blending;
-    private Swing.Arm was;
+    private WeaponArm was;
 
     /// <summary>His values: those of the blow while it lasts, and else as the sliders have them.</summary>
     internal FoeValues Values => now?.Foe ?? Mine;
@@ -57,7 +57,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Vector3 Feet { get; private set; }
 
     /// <summary>How high a leap has him now, in metres.</summary>
-    internal float Rise { get; private set; }
+    internal float Rise => lunging.Rise;
     internal float Yaw { get; private set; }
 
     /// <summary>What he is at. It is the one truth about him: what is drawn follows it and never decides.</summary>
@@ -106,6 +106,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal double BlowInto => doing.IsUnderWay ? doing.Into : 0;
     internal float? HitsIn => now is null ? null : now.Foe.HitsAt - (float)BlowInto;
 
+    /// <summary>How he stands now, for his blow.</summary>
+    private Striker Stance => new(Feet, Yaw, Rise);
+
     internal void Stand(Vector3 feet, float yaw) => (Feet, Yaw) = (feet, yaw);
 
     /// <summary>When what he is at ends, or he commits himself, if that is sooner. He does both at exactly their moment, so that you always have all of your time.</summary>
@@ -115,6 +118,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         GuardIs.Falling => As.Values.Falls - Into,
         _ => MathF.Min(keepsUp - Into, OwnGuard.Until(How())),
     });
+
+    /// <summary>When his blow has to be asked again. In a strike that is sooner, for the weapon is fast.</summary>
+    internal float Asks => Lunging.Until(doing);
 
     internal void Step(float seconds)
     {
@@ -129,7 +135,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (Kind.Guards && !OwnGuard.IsUp) breath.Rests(seconds, HisBreath);
         Guards(seconds);
         // Whoever has leapt comes down again when the blow is over, or was broken off.
-        if (now is null) Rise = MathF.Max(0, Rise - 3 * seconds);
+        if (now is null) lunging.ComesDown(seconds);
         switch (at)
         {
             case DoingIs.Free:
@@ -144,9 +150,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 break;
             case DoingIs.Strike:
                 Draws(seconds);
-                float into = step.Hits ? 1 : Math.Clamp(Into / Values.Strike, 0, 1), reaches = Swing.Reaches(now!.Curve, Values.GrowsFrom, into);
+                float into = doing.IntoStrike, reaches = now!.Curve.Reaches(into);
                 Notes(reaches);
-                if (now.Came == Came.UnderWay && !Kind.Shoots) Meets(into, reaches);
+                if (now.Came == Came.UnderWay && !Kind.Shoots) Meets(into);
                 if (!step.Hits) break;
                 if (Kind.Shoots)
                 {
@@ -163,7 +169,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 doing.Next();
                 break;
             case DoingIs.Guard:
-                Turn(Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning.Between, seconds, float.PositiveInfinity);
+                Turns(seconds);
                 if (Is != DoingIs.Guard || GuardIs != GuardIs.Up || Into < keepsUp - 1e-6f) break;
                 OwnGuard.Release();
                 Guards(0);
@@ -212,7 +218,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         GuardNow now = How();
         blow = OwnGuard.Meets(now, Guard.Off(Feet, Ahead, fight.You), of.Hard ? his.CostsHard : his.Costs);
         if (blow.Usual == GuardMet.Down) return Guarded.Down;
-        Swing.Arm drawn = ArmDrawn();
+        WeaponArm drawn = ArmDrawn();
         Guarded guarded = fight.Rules.Settles(OwnGuard, now, ref blow, ref of, breath, HisBreath);
         if (guarded is Guarded.Stopped or Guarded.Broke) fight.Stops.Add(new(0, Number, of.Blow, of.Hard, blow.Tired, blow.Up, blow.Costs, blow.Breaks, of.OpensFor));
         // He is driven back a little, and it is seen that the blow went no further.
@@ -261,7 +267,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         if (!Kind.Guards) return;
         bool was = OwnGuard.IsUp;
-        Swing.Arm drawn = ArmDrawn();
+        WeaponArm drawn = ArmDrawn();
         GuardStep step = doing.Guards(seconds, How());
         if (step.Spends > 0 || was && As.Values.FromStart >= 1) breath.Spend(step.Spends, HisBreath);
         else if (was) breath.Rests(seconds, HisBreath);
@@ -289,7 +295,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             return;
         }
         Vector3 to = (fight.You - Feet) with { Y = 0 };
-        float far = to.Length(), off = Turn(Facing.Yaw(to, Yaw), Values.Turning.Between, seconds, float.PositiveInfinity);
+        float far = to.Length(), off = Turns(seconds);
         if (far < .01f) return;
         bool sees = fight.Free(Middle, fight.YourMiddle);
         float wants = far - Values.Threatens, pace = Kind.Pace * seconds;
@@ -323,12 +329,13 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         Blow blow = fight.Only is { } only && Kind.Blows.Contains(only) ? only : Kind.Blows[Math.Min(Kind.Blows.Length - 1, (int)(Dice() * Kind.Blows.Length))];
         if (fight.Values.Varies)
         {
-            Curve plain = his.Curves[blow];
-            his = his with { Curves = new Dictionary<Blow, Curve> { [blow] = plain with { Climax = MathF.Max(plain.Drawn, plain.Climax * (.85f + .3f * Dice())), ToSide = plain.ToSide * (.7f + .6f * Dice()), Leads = plain.Leads * (.7f + .6f * Dice()) } } };
+            BlowCurve plain = his.Curves[blow];
+            his = his with { Curves = new Dictionary<Blow, BlowCurve> { [blow] = plain with { Climax = MathF.Max(plain.Drawn, plain.Climax * (.85f + .3f * Dice())), ToSide = plain.ToSide * (.7f + .6f * Dice()), Leads = plain.Leads * (.7f + .6f * Dice()) } } };
         }
         now = Last = fight.Begins(blow, his, this);
         (met, raisesAt, answersIn) = (null, -1, -1);
-        doing.Begin(new BlowTimes(his.Warning, his.Strike, his.Recovery) { Holds = his.Holds, Commits = his.CommitsAt });
+        doing.Begin(his.Times);
+        lunging.Begins(his.LungeOf(blow));
         fight.Tell(unseen ? "draws back behind" : "draws back", this);
     }
 
@@ -345,33 +352,40 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return 0;
     }
 
-    /// <summary>He draws back: he turns as his values have it, commits himself, and then comes in without turning any more.</summary>
+    /// <summary>Between two blows, and behind his guard, he turns to you. Returns how far off he still was.</summary>
+    private float Turns(float seconds)
+    {
+        (Yaw, float off) = lunging.Between(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+        return off;
+    }
+
+    /// <summary>He draws back, commits himself, and comes in, as Worlds has it. A shot settles itself by the ring's own rule.</summary>
     private void Draws(float seconds)
     {
-        double at = BlowInto;
-        // The one of the comparisons that follows you to the last moment.
-        if (Values.Counts == Counts.AimedAtYou && now!.Committed is not null && Is != DoingIs.Strike) Turn(Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, float.PositiveInfinity);
-        if (now!.Committed is null)
+        if (Kind.Shoots)
         {
-            Vector3 aim = fight.You + fight.Going * (Values.AimsAhead * MathF.Max(0, Values.HitsAt - (float)at));
-            Turn(Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning.InWarning, seconds, Kind.Shoots ? float.PositiveInfinity : Values.CommitsAt - (float)at);
-            if (at < Values.CommitsAt - 1e-6) return;
-            if (Kind.Shoots && !Aims()) return;
-            now.Committed = at;
-            if (fight.Log.IsOn) now.YouThen = fight.You;
-            Where(out _, out float aside);
-            now.Began = aside;
-            spin = 0;
-            from = Feet;
-            comes = Math.Clamp(Vector3.Dot((aim - Feet) with { Y = 0 }, Ahead) - Values.ComesTo, 0, Values.ComesAtMost);
-            fight.Tell("commits", this);
+            if (now!.Committed is not null) return;
+            Vector3 aim = fight.You + fight.Going * (Values.AimsAhead * MathF.Max(0, Values.HitsAt - (float)BlowInto));
+            (Yaw, _) = lunging.InWarning(Yaw, Facing.Yaw((aim - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+            if (BlowInto < Values.CommitsAt - 1e-6 || !Aims()) return;
+            lunging.Stops();
+            Commits();
             return;
         }
-        float whole = Values.HitsAt - (float)now.Committed.Value, far = Swing.Eased((float)(at - now.Committed.Value) / whole);
-        Rise = Kind.Leaps * far;
-        float goes = comes * far - Vector3.Dot(Feet - from, Ahead);
-        // Somebody who pushes him away takes that off his way in, and he doesn't make up for it.
-        if (goes > 0 && !doing.IsPushed) Move(Ahead * MathF.Min(goes, 9 * seconds));
+        // The one of the comparisons that follows you to the last moment.
+        if (Values.Counts == Counts.AimedAtYou && lunging.IsCommitted && Is != DoingIs.Strike) (Yaw, _) = lunging.InWarning(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+        LungeStep goes = lunging.Goes(seconds, doing, Stance, new LungeTarget(fight.You, fight.Going));
+        Yaw = goes.Yaw;
+        if (goes.Commits) Commits();
+        Move(goes.By);
+    }
+
+    private void Commits()
+    {
+        now!.Committed = BlowInto;
+        if (fight.Log.IsOn) now.YouThen = fight.You;
+        now.Began = Stance.Where(fight.You).Aside;
+        fight.Tell("commits", this);
     }
 
     /// <summary>
@@ -426,92 +440,68 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         seen.Moments.Add(new(fight.Clock - seen.Started, Flat(Feet), Yaw, 0, hand, tip, Flat(fight.You), Facing.Yaw(fight.Looks), hand, hand, fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
     }
 
-    /// <summary>Turns him toward a yaw, no faster than that, and so that he stands still again in the time that is left. Returns how far off he still is.</summary>
-    private float Turn(float to, float degrees, float seconds, float left)
-    {
-        float most = degrees * MathF.PI / 180, off = MathF.IEEERemainder(to - Yaw, MathF.Tau), smooth = Values.Turning.Smooth;
-        if (smooth < .005f) spin = Math.Clamp(off / seconds, -most, most);
-        else
-        {
-            float gains = MathF.Max(most, .01f) / smooth;
-            // He may come from something in which he turned faster, as from between two blows into a warning.
-            spin = Math.Clamp(spin, -most, most);
-            // As fast as he can still stop from, at the right place and in time.
-            float wants = MathF.Min(most, MathF.Min(MathF.Sqrt(2 * gains * MathF.Abs(off)), gains * MathF.Max(0, left)));
-            wants = MathF.CopySign(MathF.Min(wants, MathF.Abs(off) / seconds), off);
-            spin += Math.Clamp(wants - spin, -gains * seconds, gains * seconds);
-        }
-        Yaw = MathF.IEEERemainder(Yaw + spin * seconds, MathF.Tau);
-        return off;
-    }
-
+    /// <param name="reaches">How far it counts now.</param>
     private void Notes(float reaches)
     {
         // One every hundredth of a second, or in a strike a few thousandths, is as fine as anybody can look at.
         double at = BlowInto;
         if (now!.Moments is [.., var last] && at - last.At < (Is == DoingIs.Strike ? .004 : .02) && doing.Until > 1e-6f) return;
-        Swing.Arm arm = ArmNow();
+        WeaponArm arm = ArmNow();
         (Vector3 hand, Vector3 tip) = Weapon(arm);
-        Smear smear = reaches > 0 && Sweeps ? Smears(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
+        Smear smear = reaches > 0 && Sweeps ? lunging.Lunge!.SmearAt(arm, reaches) : new(new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z), new(arm.Hand.X, arm.Hand.Z));
         now.Moments.Add(new(at, Flat(Feet), Yaw, reaches, Flat(hand), Flat(tip), Flat(fight.You), Facing.Yaw(fight.Looks), Flat(InTheRing(new(smear.Far.X, 0, smear.Far.Y))), Flat(InTheRing(new(smear.Front.X, 0, smear.Front.Y))), fight.Yours.Height, fight.Yours.Counts, fight.Yours.Tired) { Around = fight.Around(this), Knows = fight.Pressure.Knows(this), Pause = fight.Pressure.Left });
     }
 
     /// <summary>Whether his blow comes round from the side, and counts where the blade is.</summary>
     private bool Sweeps => Swing.SideOf(now!.Blow) != 0 && Values.Counts != Counts.AimedAtYou;
-    private Smear Smears(in Swing.Arm arm, float reaches) => Swing.SmearOf(now!.Blow, arm, Kind.Form.LengthOf(now.Blow, now.Curve.Drawn), reaches, now.Curve.Leads);
 
     /// <summary>
-    /// Whether the blow meets you at this moment: the weapon as it is drawn on any part of you, or its smear. That is a lane ahead of him, on
-    /// your middle, for a blow that goes straight at you. For a swing from the side it goes round with the blade, and any part of you counts.
+    /// Whether the blow meets you at this moment, as Worlds has it: the drawn weapon on any part of you, or its smear. What is aimed at you counts once instead,
+    /// at the hit point, at wherever you are then.
     /// </summary>
-    private void Meets(float into, float reaches)
+    private void Meets(float into)
     {
         if (met is not null)
         {
             Settles(into >= 1);
             return;
         }
-        Where(out float ahead, out float aside);
-        Swing.Arm arm = Kind.Form.Struck(now!.Blow, into);
-        (Vector3 hand, Vector3 tip) = Weapon(arm);
-        bool blade = Values.Counts != Counts.AimedAtYou && RingFight.Touches(hand, tip, fight.You, RingFight.Body), beyond = false;
-        float gap = Sweeps && reaches > 0 ? Smears(arm, reaches).From(new(aside, ahead), out beyond) - RingFight.Body.Radius : float.PositiveInfinity;
-        if (Sweeps) now.Nears(gap, beyond);
-        bool smear = InSmear(into, reaches, ahead, aside, gap);
-        if (fight.Log.IsOn) NotesForLog(into, reaches, ahead, aside, arm, hand, tip);
-        if (!blade && !smear) return;
+        LungeNear near = NearTo(into, fight.You);
+        if (Sweeps) now!.Nears(near.Gap, near.Beyond);
+        if (fight.Log.IsOn) NotesForLog(into, near);
+        if (!near.Meets) return;
         if (!fight.Free(Middle, fight.YourMiddle, out SpatialHit wall))
         {
-            if (fight.Log.IsOn) now.Wall = wall;
+            if (fight.Log.IsOn) now!.Wall = wall;
             return;
         }
-        met = (blade || Values.Counts != Counts.AimedAtYou && !Sweeps && ahead <= now.Curve.Drawn, ahead, aside, BlowInto);
+        met = (near.ByTheBlade, near.Ahead, near.Aside, BlowInto);
         Settles(into >= 1);
     }
 
-    /// <summary>Whether whoever is so far ahead of him and to his right is where the blow counts at this moment, wherever its weapon is drawn.</summary>
-    /// <param name="gap">For a swing from the side, how far its smear is from them.</param>
-    private bool InSmear(float into, float reaches, float ahead, float aside, float gap) =>
-        // Once, at the hit point, at wherever you are then.
-        Values.Counts == Counts.AimedAtYou ? into >= 1 && MathF.Sqrt(ahead * ahead + aside * aside) <= now!.Curve.Climax && MathF.Abs(MathF.Atan2(aside, ahead)) <= Seen.ToEitherSide
-        : Sweeps ? gap <= 0
-        : ahead > 0 && ahead <= reaches && MathF.Abs(aside) <= now!.Curve.ToSide;
+    /// <summary>Where somebody of your size who stands there is to his blow.</summary>
+    private LungeNear NearTo(float into, Vector3 feet)
+    {
+        if (Values.Counts != Counts.AimedAtYou) return lunging.Lunge!.Near(into, Stance, feet, RingFight.Body, StruckAt.SeenFromInside);
+        (float ahead, float aside) = Stance.Where(feet);
+        return new(into >= 1 && MathF.Sqrt(ahead * ahead + aside * aside) <= now!.Curve.Climax && MathF.Abs(MathF.Atan2(aside, ahead)) <= Seen.ToEitherSide, false, ahead, aside);
+    }
 
     /// <summary>For the log of blows: which condition you were outside of, and whether you would have been met where you stood when he committed himself.</summary>
-    private void NotesForLog(float into, float reaches, float ahead, float aside, in Swing.Arm arm, Vector3 hand, Vector3 tip)
+    private void NotesForLog(float into, in LungeNear near)
     {
-        bool aimed = Values.Counts == Counts.AimedAtYou;
+        (float ahead, float aside) = (near.Ahead, near.Aside);
         float off = MathF.Abs(MathF.Atan2(aside, ahead)) * 180 / MathF.PI, beside = MathF.Abs(aside) - now!.Curve.ToSide;
+        bool aimed = Values.Counts == Counts.AimedAtYou;
         if (Sweeps) now.Short = new(!now.Beyond, float.IsFinite(now.Gap) ? now.Gap : null, null, aside, null);
         else if (aimed) now.Short = MathF.Sqrt(ahead * ahead + aside * aside) - now.Curve.Climax is > 0 and float far ? new(false, far, null, aside, null) : new(true, null, off - Seen.ToEitherSide * 180 / MathF.PI, aside, off);
-        else now.Short = ahead <= 0 ? new(true, null, off - 90, aside, off) : beside > 0 ? new(true, beside, null, aside, null) : new(false, ahead - reaches, null, aside, null);
+        else now.Short = ahead <= 0 ? new(true, null, off - 90, aside, off) : beside > 0 ? new(true, beside, null, aside, null) : new(false, ahead - now.Curve.Reaches(into), null, aside, null);
 
         if (now.WouldHaveMet || now.YouThen is not Vector3 then) return;
-        Where(then, out float aheadThen, out float asideThen);
         // One who turns with you to the last would have turned to you there, so only how far off it is counts.
-        if (aimed) (aheadThen, asideThen) = (MathF.Sqrt(aheadThen * aheadThen + asideThen * asideThen), 0);
-        float gapThen = Sweeps && reaches > 0 ? Smears(arm, reaches).From(new(asideThen, aheadThen), out _) - RingFight.Body.Radius : float.PositiveInfinity;
-        now.WouldHaveMet = (!aimed && RingFight.Touches(hand, tip, then, RingFight.Body) || InSmear(into, reaches, aheadThen, asideThen, gapThen)) && fight.Free(Middle, then + (fight.YourMiddle - fight.You));
+        (float aheadThen, float asideThen) = Stance.Where(then);
+        bool meets = aimed ? into >= 1 && MathF.Sqrt(aheadThen * aheadThen + asideThen * asideThen) <= now.Curve.Climax : NearTo(into, then).Meets;
+        now.WouldHaveMet = meets && fight.Free(Middle, then + (fight.YourMiddle - fight.You));
     }
 
     /// <summary>
@@ -540,7 +530,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 
     private void Misses()
     {
-        Where(out float ahead, out float aside);
+        (float ahead, float aside) = Stance.Where(fight.You);
         bool inStrip = Sweeps ? now!.Gap <= 0 : Values.Counts != Counts.AimedAtYou && ahead > 0 && ahead <= now!.Curve.Climax && MathF.Abs(aside) <= now.Curve.ToSide;
         Over(inStrip ? Came.WallBetween : Came.Missed, ahead, aside);
         fight.Miss(this);
@@ -556,23 +546,14 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (fight.Log.IsOn) fight.Log.Add(RingLog.Of(this, now, fight.You));
     }
 
-    /// <summary>How far ahead of him and to his right you are.</summary>
-    private void Where(out float ahead, out float aside) => Where(fight.You, out ahead, out aside);
-
-    private void Where(Vector3 feet, out float ahead, out float aside)
-    {
-        Vector3 to = (feet - Feet) with { Y = 0 }, right = Swing.Turned(Vector3.UnitX, Yaw);
-        (ahead, aside) = (Vector3.Dot(to, Ahead), Vector3.Dot(to, right));
-    }
-
     /// <summary>
     /// His arm as it is drawn. When his state has changed all at once, it comes over from where it was within a moment. Whether a blow
     /// meets you never goes by this.
     /// </summary>
-    internal Swing.Arm ArmDrawn() => blending <= 0 ? ArmNow() : Swing.Between(was, ArmNow(), 1 - blending / MathF.Max(.001f, fight.Values.Blends));
+    internal WeaponArm ArmDrawn() => blending <= 0 ? ArmNow() : Swing.Between(was, ArmNow(), 1 - blending / MathF.Max(.001f, fight.Values.Blends));
 
     /// <summary>His arm as his state has it now.</summary>
-    internal Swing.Arm ArmNow()
+    internal WeaponArm ArmNow()
     {
         Form form = Kind.Form;
         // Turned aside, his arm is thrown out to the side and comes back late.
@@ -582,7 +563,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return Is == DoingIs.Strike ? form.Struck(now.Blow, Into / Values.Strike) : Holds ? form.Back(now.Blow) : Swing.Between(form.AtRest, form.Back(now.Blow), Swing.Eased(Into / Values.Warning));
     }
 
-    private (Vector3 Hand, Vector3 Tip) Weapon(in Swing.Arm arm) => (InTheRing(arm.Hand), InTheRing(arm.Hand + arm.Blade * Kind.Form.LengthOf(now!.Blow, now.Curve.Drawn)));
+    private (Vector3 Hand, Vector3 Tip) Weapon(in WeaponArm arm) => (InTheRing(arm.Hand), InTheRing(arm.Hand + arm.Blade * Kind.Form.LengthOf(now!.Blow, now.Curve.Drawn)));
 
     /// <summary>What a hit does to him, by his weight and by the switch for light ones.</summary>
     private ReelValues Reels => new()
@@ -613,7 +594,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         (was, blending) = (ArmDrawn(), fight.Values.Blends);
         if (broken)
         {
-            Where(out float ahead, out float aside);
+            (float ahead, float aside) = Stance.Where(fight.You);
             Over(Came.BrokenOff, ahead, aside);
         }
         if (now is not null || Is == DoingIs.Recovery) Waits();
@@ -638,7 +619,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         bool Nears(Vector3 whom, float apart) => ((next - whom) with { Y = 0 }).Length() is float then && then < apart && then < ((Feet - whom) with { Y = 0 }).Length();
     }
 
-    private Vector3 InTheRing(Vector3 his) => Feet + Vector3.UnitY * Rise + Swing.Turned(his, Yaw);
+    private Vector3 InTheRing(Vector3 his) => Stance.At(his);
 
     // A blow of something low goes over no wall that is higher than a man's belt, and a giant's over none that a man couldn't look over.
     internal Vector3 Middle => Feet + Vector3.UnitY * Math.Clamp(Kind.Body.Height / 2, .3f, 1);
@@ -651,5 +632,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
+    internal string Everything => $"{MathF.Min(SinceKnown, 1000):R} {HasShot} {WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
 }

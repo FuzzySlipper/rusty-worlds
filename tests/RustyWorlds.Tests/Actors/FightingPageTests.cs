@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Walking;
 using static RustyWorlds.Tests.Actors.FightingPageTests.Weapon;
 
 namespace RustyWorlds.Tests.Actors;
@@ -26,7 +27,12 @@ public sealed class FightingPageTests
         internal bool Friend;
         internal readonly Guard Guard = new();
         internal readonly Doing Doing = new();
-        internal Vector3 At;
+        internal readonly Lunging Lunging = new();
+        internal readonly StruckAt StruckAt = StruckAt.SeenFromInside;
+        internal readonly BodySize Body = new(.3f, 1.8f);
+        internal Vector3 At, Going = default;
+        internal float Yaw;
+        internal Striker Stands => new(At, Yaw, Lunging.Rise);
         internal ReelValues Reels = new();
         internal GuardNow Now => new() { Values = new() { Grace = 0, Grows = .1f }, Breath = Stamina };
         internal void Moves(Vector3 by) => At += by;
@@ -150,6 +156,59 @@ public sealed class FightingPageTests
         Meets();
         Assert.Equal("Nothing 0", told[^1]);
         Assert.True(met.Stamina <= 40);
+    }
+
+    /// <summary>An enemy's blow at you, from its values to the moment at which it meets you.</summary>
+    [Theory]
+    [InlineData(1f / 60, false, true)]
+    [InlineData(.5f, false, true)]
+    [InlineData(1f / 60, true, false)]
+    public void An_enemy_who_comes_at_you(float seconds, bool wall, bool meets)
+    {
+        Person met = who;
+        bool hasMet = false;
+        int times = 0;
+        met.At = new(.5f, 0, -2.4f);
+        // page
+        Lunge cut = new(
+            new BlowTimes(Back: .4f, Strike: .12f, Recovery: .6f) { Holds = .48f },
+            new BlowPath(From: new(.62f, 1.4f, -.1f), To: new(.05f, 1.3f, .5f), Right: 125, Up: 12),    // his hand, and how the blade is turned
+            new BlowCurve(Drawn: 1.4f, Climax: 2) { From = SwingsFrom.Right, Leads = 16, OutAt = .6f },
+            new TurnValues(InWarning: 60, Until: .6f, Between: 150, Smooth: .25f))
+        {
+            ComesTo = 1.8f, ComesAtMost = 1.5f,
+        };
+        // end
+
+        // page
+        striker.Doing.Begin(cut.TimesFor(met.StruckAt));                    // it takes longer if they would have too little time
+        striker.Lunging.Begins(cut);
+        // end
+        for (float gone = 0; gone < 1.2f; gone += seconds) Goes(seconds);
+        Assert.Equal((meets, meets ? 1 : 0), (hasMet, times));
+        Assert.True(striker.At.Z < -.5f && striker.Yaw > .05f, $"{striker.At} {striker.Yaw}");
+
+        void Goes(float seconds)
+        {
+            // page
+            for (float left = seconds, piece; left > 0; left -= piece)
+            {
+                piece = MathF.Min(left, Lunging.Until(striker.Doing));          // a blow is cut finer, or its blade would go past somebody
+                striker.Doing.Step(piece);
+                LungeStep goes = striker.Lunging.Goes(piece, striker.Doing, striker.Stands, new LungeTarget(met.At, met.Going));
+                striker.Yaw = goes.Yaw;                                         // toward them until the commitment, and then no more
+                striker.Moves(goes.By + striker.Doing.Goes());                  // walls and other bodies stop it
+                if (striker.Doing.Is != DoingIs.Strike || hasMet) continue;     // it meets each person once
+                LungeNear near = cut.Near(striker.Doing.IntoStrike, striker.Stands, met.At, met.Body, met.StruckAt);
+                if (!near.Meets || WallBetween(striker, met)) continue;
+                hasMet = true;
+                Meets();                                                        // their guard and the nine steps, as above
+            }
+            // end
+        }
+
+        void Meets() => times++;
+        bool WallBetween(Person _, Person __) => wall;
     }
 
     /// <summary>The page has each of these examples line for line.</summary>

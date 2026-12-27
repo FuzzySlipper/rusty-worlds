@@ -45,7 +45,9 @@ public readonly record struct BlowTimes(float Back, float Strike, float Recovery
 
     /// <summary>How long after the beginning the hit point is.</summary>
     public float HitsAt => Back + Holds + Strike;
-    internal float CommitsAt => Commits ?? Back + Holds;
+
+    /// <summary>How long after the beginning they commit themselves, whichever way that is said.</summary>
+    public float CommitsAt => Commits ?? Back + Holds;
 }
 
 /// <summary>What a step came to. It goes no further than to the next moment at which something happens, so there is never more than one end in it.</summary>
@@ -128,7 +130,7 @@ public sealed class Doing
     // How much of the blow lies before what they are at now, how long they have been at that, and, under the clock of Strikes, where in it that began.
     private float before, into, start;
     private float lasts, opens, committed;
-    private bool commits, ended, byHand;
+    private bool commits, ended, hits, byHand;
     private GuardIs guards;
 
     private Vector3 pushing, goes;
@@ -175,6 +177,18 @@ public sealed class Doing
 
     /// <summary>Whether a blow is under way that hasn't come to its hit point.</summary>
     public bool IsUnderWay => !IsFallen && phase is Phase.Back or Phase.Hold or Phase.Strike;
+
+    /// <summary>
+    /// How far into the strike the weapon is, from 0 to 1. It is exactly 1 in the step that has the hit point, until <see cref="Next"/>. That is what
+    /// <see cref="Lunge.Near"/> wants to know.
+    /// </summary>
+    public float IntoStrike => IsFallen ? 0 : hits ? 1 : phase == Phase.Strike ? Over : 0;
+
+    /// <summary>Whether they have committed themselves in the blow that is under way.</summary>
+    internal bool HasCommitted => IsUnderWay && commits;
+
+    /// <summary>The times of the blow they are at.</summary>
+    internal BlowTimes Times => times;
 
     /// <summary>Whether their arm is back and waits there.</summary>
     public bool IsHeld => !IsFallen && phase == Phase.Hold;
@@ -281,7 +295,7 @@ public sealed class Doing
         bool now = IsUnderWay && !commits && (double)Into >= times.CommitsAt - 1e-6;
         if (now) Commits();
         ended = Lasted >= Ends - Tiny;
-        bool hits = ended && phase switch { Phase.Back => times.Holds <= 0 && times.Strike <= 0, Phase.Hold => times.Strike <= 0, var other => other == Phase.Strike };
+        hits = ended && phase switch { Phase.Back => times.Holds <= 0 && times.Strike <= 0, Phase.Hold => times.Strike <= 0, var other => other == Phase.Strike };
         return new(now, hits, ended, seconds - piece);
     }
 
@@ -305,7 +319,7 @@ public sealed class Doing
             Enter(next, keepsArms: true);
             return;
         }
-        (phase, before, into, ended) = (next, sum, 0, false);
+        (phase, before, into, ended, hits) = (next, sum, 0, false, false);
         // The arm that is back is still the same warning.
         if (next != Phase.Hold) Changes++;
     }
@@ -469,7 +483,7 @@ public sealed class Doing
 
     private void Enter(Phase to, bool keepsArms = false)
     {
-        (phase, before, into, start, opens, commits, ended, Making, At) = (to, 0, 0, 0, 0, false, false, null, null);
+        (phase, before, into, start, opens, commits, ended, hits, Making, At) = (to, 0, 0, 0, 0, false, false, false, null, null);
         Changes++;
         if (!keepsArms) Guard?.Swings();
         guards = GuardIs.Down;
