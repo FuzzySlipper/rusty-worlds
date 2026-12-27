@@ -58,13 +58,17 @@ internal sealed class WagonScene : IScene
 
     // Only the downpour has a sky, and time in it that can be hurried.
     private readonly DownpourSky? sky;
+    private readonly DownpourThunder? thunder;
+
+    /// <summary>How bright lightning has the land just now, from 0 to 1.</summary>
+    internal float Flash => thunder?.Bright ?? 0;
     private bool hurries;
 
     internal WagonScene(Making making, WagonSave? saved = null, double pace = 1, int guards = 2, GateTimes gate = default, CausewayStart? causeway = null)
     {
         (this.pace, this.guards, this.causeway) = (pace, guards, causeway);
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
-        if (causeway?.Storm is not null) sky = making.Own(new DownpourSky(engine));
+        if (causeway?.Storm is not null) (sky, thunder) = (making.Own(new DownpourSky(engine)), making.Own(new DownpourThunder(engine)));
         world = making.World(causeway?.Boxes ?? WagonMap.Boxes, dark: sky is not null);
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         if (saved is null && causeway?.From is double from) Game.PassTo(from);
@@ -152,13 +156,18 @@ internal sealed class WagonScene : IScene
     {
         // Everybody else goes on so many steps meanwhile, and nobody skips anything.
         for (int i = hurries ? Hurries : 1; i > 0 && !Game.WaitsForGround; i--) Game.Step(seconds, playerFeet, looking);
+        if (Game.Rain is Downpour rain) thunder!.Step(rain, Game.Clock.Now, seconds, playerFeet);
     }
 
     /// <summary>On a clear day one sees the woods on the horizon, and in a cloudburst not to the store.</summary>
     public float DrawnTo => sky is null ? 120 : 12_000;
     public float Farthest => Game.Rain is Downpour rain ? DownpourSkies.Hides.Sees(rain.Here.Air) : float.PositiveInfinity;
 
-    public void IsSeen(bool seen) => sky?.IsSeen(seen, Session);
+    public void IsSeen(bool seen)
+    {
+        sky?.IsSeen(seen, Session);
+        if (!seen) thunder?.Hush();
+    }
 
     public string Place => Game.Rain is not null ? Scenes.Keys.Downpour : Game.Note is null ? Scenes.Keys.Wagon : Scenes.Keys.Note;
     public IReadOnlyList<Key> Keys => Game.Note is null ? Armed : Unarmed;
@@ -182,6 +191,11 @@ internal sealed class WagonScene : IScene
         if (Game.Rain is Downpour rain)
         {
             actions.Add(new("hurry", $"Has time go {Hurries} times as fast for everybody but you, or as it does.", _ => hurries = !hurries) { Plain = true });
+            // For whoever wants to see and hear some without waiting. It comes from no storm, and hits nothing.
+            actions.Add(new("lightning", "Has lightning strike so many metres ahead of you, to see and hear. It hits nothing. Without a number it is a kilometre off.", asked => came = thunder!.Trial(Game.Clock.Now, Game.Roster.StandingOf(Game.Player).Feet, looking, asked.Much ?? 1000))
+            {
+                Plain = true, Much = new("metres", 50, 15_000),
+            });
             actions.Add(new("push", "Has somebody push the storm away to the north, or stop.", _ => came = rain.Push()) { Plain = true, Refuses = _ => rain.CantPush is string why ? new(RefusalKind.AgainstTheRules, why) : null });
         }
 
@@ -196,9 +210,9 @@ internal sealed class WagonScene : IScene
         };
     }
 
-    // What came of pushing.
+    // What came of pushing, or of lightning that was asked for.
     private string? came;
-    public string? CameOf(string action) => action switch { "push" => came, "hurry" => hurries ? $"Time goes {Hurries} times as fast." : "Time goes as it does.", _ => null };
+    public string? CameOf(string action) => action switch { "push" or "lightning" => came, "hurry" => hurries ? $"Time goes {Hurries} times as fast." : "Time goes as it does.", _ => null };
 
     private Refusal? StillAtIt => Game.Uses.Busy(Game.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;
 
@@ -262,7 +276,13 @@ internal sealed class WagonScene : IScene
                     if (Game.Roster.PresenceOf(Game.Of(ActorOrigin.Named(carter))) == Presence.Away && Game.Journeys.TryGet(carter, out _))
                         world.Draw(id++, new Box((cart.Feet with { Y = .87f }) + Facing.Forward(cart.Yaw) * WagonGame.Trace, new(.45f, 1.75f, .45f), Drives), cart.Yaw);
                 }
-            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (Game.Play.Goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), Game.Roster.StandingOf(Game.Player).Feet);
+            DownpourMap.DrawTree(rain.TreeIsSplit, (box, turn) => world.Draw(id++, box, turn));
+            // While the world stands still no flash stands with it.
+            bool goes = Game.Play.Goes;
+            Vector3 feet = Game.Roster.StandingOf(Game.Player).Feet;
+            if (goes) thunder!.Draw((box, turn) => world.Draw(id++, box, turn));
+            thunder!.Light(goes);
+            sky!.Show(rain.Skies, rain.Changed, Game.Clock.Now, (goes ? Game.Play.Speed : 0) * (hurries ? Hurries : 1), feet, thunder.Bright);
         }
 
         void DrawWagon(Vector3 at, float yaw)
@@ -367,6 +387,7 @@ internal sealed class WagonScene : IScene
 
     public void Dispose()
     {
+        thunder?.Dispose();
         sky?.Dispose();
         world.Dispose();
     }

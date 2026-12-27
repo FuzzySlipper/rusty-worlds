@@ -27,6 +27,10 @@ internal static class DownpourMap
     /// <summary>The middle of the shed, at its roof.</summary>
     internal static readonly Vector3 ShedAt = new(5.8f, 2.4f, 7.7f);
 
+    /// <summary>Where the old tree stands, in the field north of the road, and how tall it is, in metres.</summary>
+    internal static readonly Vector3 TreeAt = new(-22, 0, -14);
+    internal const float TreeTall = 11;
+
     internal static Vector3 MarksAt(string way) => way == Left ? LeftAt : RightAt;
 
     // To whoever goes west the left is the south.
@@ -51,7 +55,8 @@ internal static class DownpourMap
     internal static readonly Road[] Roads = [LeftRoad, RightRoad, ScoutLeft, ScoutRight, ScoutWay, .. ((Road[])[FactorIn, CookIn, PorterIn]).SelectMany(way => (Road[])[way, Back(way)])];
 
     private static readonly Color Boards = new(.36f, .27f, .18f, 1), Thatch = new(.50f, .42f, .24f, 1), Woods = new(.12f, .19f, .10f, 1), Plain = new(.27f, .34f, .20f, 1), Field = new(.42f, .40f, .20f, 1), Wall = new(.70f, .66f, .56f, 1),
-        Dry = new(.43f, .37f, .28f, 1), Rut = new(.17f, .13f, .09f, 1);
+        Dry = new(.43f, .37f, .28f, 1), Rut = new(.17f, .13f, .09f, 1),
+        Bark = new(.25f, .19f, .13f, 1), Leaves = new(.16f, .27f, .11f, 1), Char = new(.05f, .045f, .04f, 1), Heartwood = new(.66f, .52f, .33f, 1);
 
     internal static readonly Box[] Boxes =
     [
@@ -62,6 +67,8 @@ internal static class DownpourMap
         Solid(new(2.4f, 2.4f, 5.4f), new(9.2f, 2.6f, 9.8f), Thatch),
         // The cook's hearth.
         Solid(new(-5.1f, 0, 7.4f), new(-3.9f, .5f, 8.4f), WagonMap.Stone),
+        // The foot of the old tree. The rest of it is only drawn, because it doesn't stay as it is.
+        new(TreeAt + Vector3.UnitY * .7f, new(1.1f, 1.4f, 1.1f), Bark),
     ];
 
     private static readonly (Vector3 At, float Yaw, float Long)[] Tracks = [.. ((Vector3[][])[[.. LeftRoad.Points], [.. RightRoad.Points]]).SelectMany(Pieces)];
@@ -104,6 +111,37 @@ internal static class DownpourMap
                 foreach (float side in (ReadOnlySpan<float>)[-.55f, .55f]) draw(new Box((at + aside * side) with { Y = -.012f }, new(.16f, .08f, metres), color), yaw);
             }
         }
+    }
+
+    /// <summary>Draws the old tree above its foot: whole, or as the lightning has left it, split down to there and black, with its crown on the ground.</summary>
+    internal static void DrawTree(bool split, Action<Box, Quaternion> draw)
+    {
+        if (!split)
+        {
+            Piece(new(0, 4, 0), new(.9f, 5.4f, .9f), Bark);
+            Piece(new(0, 7, 0), new(5.6f, 2.8f, 5.2f), Leaves);
+            Piece(new(-1.5f, 6, 1.3f), new(3.4f, 2, 3.2f), Leaves, .5f);
+            Piece(new(1.6f, 6.2f, -1.2f), new(3.2f, 2.2f, 3.4f), Leaves, .8f);
+            Piece(new(.2f, 9.3f, .1f), new(3.4f, 3, 3.2f), Leaves, .3f);
+            return;
+        }
+        // Two halves that lean apart to the north and the south, so that it is seen from the ridge, and pale where they were torn.
+        Quaternion across = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+        foreach (float side in (ReadOnlySpan<float>)[-1, 1])
+        {
+            Quaternion leans = across * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -side * (side < 0 ? .5f : .24f));
+            Vector3 from = Vector3.Transform(new Vector3(side * .28f, 1.3f, 0), across), up = Vector3.Transform(Vector3.UnitY, leans), aside = Vector3.Transform(Vector3.UnitX * side, leans);
+            float tall = side < 0 ? 3 : 4.6f;
+            draw(new Box(TreeAt + from + up * tall / 2, new(.45f, tall, .85f), Char), leans);
+            draw(new Box(TreeAt + from + up * (tall * .52f) - aside * .24f, new(.04f, tall * .9f, .6f), Heartwood), leans);
+        }
+        // What came down.
+        draw(new Box(TreeAt + new Vector3(.6f, .5f, 3.4f), new(.7f, 4.4f, .7f), Bark), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 1.5f));
+        Piece(new(.4f, 1.3f, 6.8f), new(4.4f, 2.6f, 4), Leaves, .4f);
+        Piece(new(1.8f, .8f, 4.6f), new(2.4f, 1.6f, 2.6f), Leaves, .9f);
+        Piece(new(1.4f, .3f, -2.1f), new(1.6f, .6f, 1.2f), Char, .4f);
+
+        void Piece(Vector3 at, Vector3 size, Color color, float yaw = 0) => draw(new Box(TreeAt + at, size, color), Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
     }
 
     private static IEnumerable<(Vector3 At, float Yaw, float Long)> Pieces(Vector3[] line)
