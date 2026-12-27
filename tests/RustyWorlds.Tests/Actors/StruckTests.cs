@@ -122,7 +122,7 @@ public sealed class StruckTests
         Strike(game, guard, "cut");
         Strike(game, guard, "cut");
         game.Roster.Step(game.Roster.Now);
-        Assert.Equal((Fate.Dead, Presence.Away), (game.Ledger.FateOf(child), game.Roster.PresenceOf(child)));
+        Assert.False(game.Roster.TryGet(child, out _));
         Assert.Equal("", game.Log.Last[^1].Why);
     }
 
