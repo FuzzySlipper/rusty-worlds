@@ -60,6 +60,7 @@ internal sealed class IslandLand
         (Seed, Map, red, green, blue) = (wild.Seed, wild.Map, wild.red, wild.green, wild.blue);
         (ground, dry) = Laid();
         Trail = IslandTrail.Lay(wild, ground);
+        if (Trail is not null) Village = IslandVillage.Lay(wild, ground, Trail);
         foreach (LevelPlace place in ground.Places) dry.Add(place);
         (Ways, Places, Plants) = (wild.Ways, wild.Places, new IslandPlants(this));
         (Start, StartYaw) = (On(wild.Start.X, wild.Start.Z), wild.StartYaw);
@@ -104,6 +105,9 @@ internal sealed class IslandLand
 
     /// <summary>The trail, or null where the island has none or was made without.</summary>
     internal IslandTrail? Trail { get; }
+
+    /// <summary>The ground for a village beyond the shelter, or null where there is no trail or no room for one.</summary>
+    internal IslandVillage? Village { get; }
 
     /// <summary>Where one begins: dry, level, and with a view. The way one looks is in radians.</summary>
     internal Vector3 Start { get; }
@@ -240,8 +244,8 @@ internal sealed class IslandLand
         double inland = LandNoise.Ease(Sea, Sea + .3, level);
         color = Mix(color, Sand, (1 - inland) * (1 - LandNoise.Ease(SandTo, SandTo + SandThins, height)));
         color = Mix(color, Bed, inland * (1 - LandNoise.Ease(level, level + .5, height)));
-        // A trail is trodden earth, and so is the ground about the shelter. Its edges are as ragged as the shade.
-        double trodden = Math.Max(at.Crossing is null ? at.RoadShare : 0, at.PlaceShare);
+        // A trail is trodden earth, and so is the ground about the shelter. Its edges are as ragged as the shade. In the village only the streets are.
+        double trodden = Math.Max(at.Crossing is null ? at.RoadShare : 0, IslandVillage.Is(at) ? Village?.Trodden(x, z) ?? 0 : at.PlaceShare);
         color = Mix(color, Trodden, .85 * LandNoise.Ease(.55, 1, trodden + .25 * LandNoise.Gradient(Seed ^ ShadeSalt, x / 2.3, z / 2.3)));
         // Whatever is or was just under water is dark.
         double wet = 1 - LandNoise.Ease(level + .05, level + .35, height);

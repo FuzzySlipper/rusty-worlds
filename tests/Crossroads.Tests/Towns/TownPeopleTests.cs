@@ -99,10 +99,10 @@ public sealed class TownPeopleTests
         Assert.False(IsOpen());
         Assert.Equal([], TownFaults.Of(game.Town).Select(fault => fault.Says));
         Everybody(game, 12.2);
-        game.Life.Open(true);
+        Assert.True(game.Life.Open(new(-40, 0, -10)));
         game.Step();
         Assert.True(IsOpen());
-        game.Life.Open(false);
+        Assert.True(game.Life.Open(null));
         game.Step();
         Assert.False(IsOpen());
         game.Life.Shut(false);

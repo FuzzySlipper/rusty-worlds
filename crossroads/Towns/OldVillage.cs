@@ -3,6 +3,7 @@ using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Towns;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Towns;
 
@@ -19,6 +20,9 @@ internal static class OldVillage
 
     /// <summary>How far it reaches from the well, with its palisade.</summary>
     internal const float Radius = 44;
+
+    /// <summary>The way from the well to the gate that the road comes to, while it isn't turned.</summary>
+    internal static readonly float GateFrom = Facing.Yaw(new(2, 0, 41));
 
     private const float GateWide = 3.6f, WellBeds = .25f;
 
@@ -78,7 +82,7 @@ internal static class OldVillage
         {
             Streets = [.. streets.Select(street => new Street(street.Name, [.. street.Line.Select(point => At(point.X, point.Y))], street.Wide))],
             WaysIn = [new("the south gate", new(Name, At(2, 41), Yaw(0)), GateWide, 3.6f), new("the back gate", new(Name, At(25, -31), Yaw(-129.3f)), GateWide, 3.6f)],
-            Walls = [wall], InTheOpen = open, Outside = outside, Gap = new("a gap in the palisade", new(Name, At(-38.5f, -13.5f), Yaw(119.3f)), 3),
+            Walls = [wall], InTheOpen = open, Outside = outside,
         };
 
         Vector3 At(float e, float s, float up = 0) => middle + east * e + south * s + Vector3.UnitY * up;

@@ -43,7 +43,7 @@ internal static class Keys
 
     /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
     internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, InFlight];
-    private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Wagon, Note, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
+    private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
 
     /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;

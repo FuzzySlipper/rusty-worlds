@@ -110,6 +110,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             else Roster.Pass(stretch.To);
         })], Begins) { Pace = Pace };
         Uses = new Uses(Ledger, Roster, ground.Barriers, this, new People(Roster, Lying, NameOf)) { Play = play };
+        // The player looks about before the first step is taken.
+        Roster.Send(Player, Whereabouts.At(new Spot(Country, default, 0)));
+        Roster.Step(Roster.Now);
     }
 
     internal Ledger<object, object> Ledger { get; }
@@ -179,6 +182,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
     }
 
+    /// <summary>Whether they can come, or nobody is near enough to see them.</summary>
+    internal bool IsReady()
+    {
+        if (grid is null || grid.Usable) return true;
+        if (grid.Update()) TakeUp();
+        return grid.Usable;
+    }
+
     private void Derive(LaidTown town, bool deferred)
     {
         Vector3 reach = new(town.Radius + 2, 8, town.Radius + 2);
@@ -191,6 +202,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (grid is null) return;
         grid.Clear();
         (grid, ways) = (null, null);
+        // The player doesn't live here, and stays where they are.
+        Roster.Enter(Player, Country);
         if (Laid is not null) Roster.LeaveAll(Laid.Name);
         foreach (Villager one in people) (one.Route, one.Goal) = (null, null);
     }
@@ -200,12 +213,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     {
         step++;
         if (!Clock.Step(seconds)) return;
-        if (Roster.PresenceOf(Player) == Presence.Away) Roster.Send(Player, Whereabouts.At(new Spot(PlaceAt(playerFeet), playerFeet, playerYaw)));
-        else
-        {
-            Roster.Enter(Player, PlaceAt(playerFeet));
-            Roster.Walk(Player, playerFeet, playerYaw);
-        }
+        Roster.Enter(Player, PlaceAt(playerFeet));
+        Roster.Walk(Player, playerFeet, playerYaw);
         if (grid is not null && Laid is not null)
         {
             if (grid.Update()) TakeUp();
@@ -331,15 +340,20 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal bool IsShut => Town?.Plan!.WaysIn.Any(way => !way.Open) == true;
 
     /// <summary>A hole is made in the wall, or mended.</summary>
-    internal void Open(bool open)
+    /// <param name="near">Where it is made, or null to mend it.</param>
+    /// <returns>False where there is no wall.</returns>
+    internal bool Open(Vector3? near)
     {
-        if (Laid?.Gap is not WayIn gap) return;
-        Town!.Say(open ? new WayInChange(gap.Name) { At = gap.At, Width = gap.Width } : new WayInChange(gap.Name));
+        if (Laid?.GapNear(near ?? default) is not WayIn gap) return false;
+        // Another one mends the first, and one that is there stays where it is.
+        Town!.Say(new WayInChange(LaidTown.Gap));
+        if (near is not null) Town.Say(new WayInChange(LaidTown.Gap) { At = gap.At, Width = gap.Width });
         built!.Walls(Town!.Plan!);
         Changed();
+        return true;
     }
 
-    internal bool IsOpened => Town?.Plan!.WaysIn.Any(way => way.Name == Laid!.Gap?.Name) == true;
+    internal bool IsOpened => Town?.Plan!.WaysIn.Any(way => way.Name == LaidTown.Gap) == true;
 
     private void Changed()
     {
@@ -373,6 +387,17 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         string home = day.HomeOf(who) is int number && Town!.BuildingOf(number)?.RoomFor(Good.Bed) > 0 ? "" : " They have no home any more.";
         return $"{NameOf(who)} {being.Stay.Does}, {where}{until}.{home}";
     }
+
+    /// <summary>Everybody who is here, for whoever can't see them.</summary>
+    internal void About(List<Thing> things, string place)
+    {
+        if (!isHere) return;
+        foreach (Villager one in people)
+            if (Roster.PresenceOf(one.Who) != Presence.Away) things.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
+    }
+
+    /// <summary>The hour and where everybody is, to the last digit.</summary>
+    internal string Everything() => $"{Clock.Now:R} {Laid?.Name} {string.Join(' ', people.Select(one => Roster.PresenceOf(one.Who) == Presence.Away ? "away" : $"{Roster.StandingOf(one.Who).Feet} {Roster.StandingOf(one.Who).Yaw:R}"))}";
 
     /// <summary>Everybody with where they are, for the drawing from above.</summary>
     internal IEnumerable<TownMark> Marks()

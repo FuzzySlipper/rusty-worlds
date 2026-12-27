@@ -42,6 +42,8 @@ public sealed class IslandTests
         LandMap map = land.Map;
         foreach (Vector2 at in Around(new(0, 0), 3900, 61))
         {
+            // Where a village or a road was levelled, the ground is meant to be another.
+            if (land.At(at.X, at.Y) is { PlaceShare: > 0 } or { RoadShare: > 0 }) continue;
             Ground made = map.At(at.X, at.Y);
             double added = land.Height(at.X, at.Y) - made.Elevation;
             if (made.Elevation < IslandLand.Sea - 1 && !made.InLake) Assert.InRange(added, -IslandLand.SeaDepth, 0);

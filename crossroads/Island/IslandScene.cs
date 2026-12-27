@@ -1,14 +1,18 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Scenes;
+using Crossroads.Towns;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Options;
+using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
+using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
+using RustyWorlds.Towns;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Island;
@@ -16,7 +20,7 @@ namespace Crossroads.Island;
 /// <summary>
 /// An island made from a number, to walk all over. Its land is made while the world waits, which takes a second or two, and the ground
 /// loads about the player as they go. One wades through a river and swims in a lake or the sea. A dog comes along, and another
-/// number is another island. A trail leads over a bridge to a shelter, unless the developer menu has taken it away.
+/// number is another island. A trail leads over a bridge to a shelter, unless the developer menu has taken it away, and a road goes on from there to a village where twelve people live.
 /// </summary>
 internal sealed class IslandScene : IScene
 {
@@ -27,6 +31,9 @@ internal sealed class IslandScene : IScene
 
     /// <summary>The grid keeps so much ground about the player, and is derived again after so many metres. Hills rise a good deal within that.</summary>
     private static readonly GridReach Reach = new(Across: 32, Below: 22, Above: 24, Slack: 16, MoveDistance: 8);
+
+    /// <summary>The villagers come when the player is so near to their village, and go when they are this far away again, in metres.</summary>
+    private const float VillageFrom = 220, VillageTo = 280;
 
     private static readonly Color Fur = Color.FromSrgb(.55f, .40f, .24f), Muzzle = Color.FromSrgb(.30f, .22f, .15f);
 
@@ -42,8 +49,11 @@ internal sealed class IslandScene : IScene
     private Task<MadeIsland>? making;
     private IslandGround? ground;
     private IslandTrunks? trunks;
-    // The bridge and the shelter.
+    // The bridge, the shelter, and what the village stands on.
     private IDisposable? built;
+    private readonly TownLife life;
+    // Which village stands there.
+    private string village = IslandVillage.Kinds[0];
     // Where they go on who stay while the island is made anew, and which way they look then.
     private (Vector3 Feet, float Yaw)? stays;
     // Whether anything draws the island. In a game in words nothing does, and nobody waits there for ground that only is to be seen.
@@ -76,6 +86,7 @@ internal sealed class IslandScene : IScene
         options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
+        life = new TownLife(world, Ground, play);
         Make(seed);
     }
 
@@ -136,7 +147,8 @@ internal sealed class IslandScene : IScene
             (IslandLand land, IslandCoast coast, byte[] rivers, MadeIn) = making.GetAwaiter().GetResult();
             making = null;
             Leave();
-            if (land.Trail is IslandTrail trail) built = world.Add(trail.Built());
+            if (land.Trail is IslandTrail trail) built = world.Add([.. trail.Built(), .. land.Village?.Floor() ?? []]);
+            life.MoveInto(land.Village?.Stands(village));
             ground = new IslandGround(engine, Session, land, coast, rivers);
             routes = new IslandRoutes(engine, land);
             trunks = new IslandTrunks(engine, Session, land.Plants);
@@ -147,7 +159,10 @@ internal sealed class IslandScene : IScene
         // Whoever comes to an island sees it from where they will stand, and is there as soon as that is loaded.
         ground.Follow(feet, !isDrawn ? null : arriving ? feet : seenFrom ?? feet);
         // Whoever comes here sees the whole of it at once. As they walk on, it is enough that the ground carries.
-        Loads = !ground.Carries(feet) || arriving && isDrawn && !ground.IsDrawn;
+        bool carries = ground.Carries(feet);
+        // Whoever is set down near the village finds its people there, and not a moment later.
+        if (carries) BeNearVillage();
+        Loads = !carries || (arriving || brought is not null) && !life.IsReady() || arriving && isDrawn && !ground.IsDrawn;
         if (Loads) return;
         if (arriving) Arrive(ground.Land);
         else if (brought is float way) StandAt(feet with { Y = Ground.FloorUnder(feet, 2, 2) ?? feet.Y }, way);
@@ -207,6 +222,7 @@ internal sealed class IslandScene : IScene
     private void Leave()
     {
         grid?.Clear();
+        life.MoveInto(null);
         woods?.Dispose();
         trunks?.Dispose();
         ground?.Dispose();
@@ -225,7 +241,14 @@ internal sealed class IslandScene : IScene
         if (grid!.Left(Reach, feet)) grid.Derive(Reach, feet, deferred: !play.Waits);
         grid.Update();
         dog!.Step(seconds, feet, yaw, swims, step);
+        BeNearVillage();
+        life.Step(seconds, feet, yaw);
         LookRound(ground.Land);
+    }
+
+    private void BeNearVillage()
+    {
+        if (life.Laid is LaidTown town) life.BeNear(Off(town.Middle) < (life.Grid is null ? VillageFrom : VillageTo), deferred: !play.Waits);
     }
 
     public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);
@@ -282,8 +305,58 @@ internal sealed class IslandScene : IScene
         if (HasTrail && Land is { Trail: null }) page.Says("This island has none, for no river is near enough.");
         page.Button("Leave out the plants", "plants.show false", "Trees, shrubs and grass aren't drawn. The trunks stay solid.");
         page.Button("Draw the plants", "plants.show true");
-    })];
+    }), new("village", "The village", OfTheVillage)];
     private DeveloperPage[]? pages;
+
+    // The people of the village.
+    internal TownLife Life => life;
+    public (Uses, ActorId)? Usable => (life.Uses, life.Player);
+    public Inspector? Inspector => life.Inspector;
+    public long Happened => life.Happened.Count;
+    public void HappenedSince(long number, List<Happening> into) => life.Happened.Since(number, into);
+    public string Say(Happening known) => known.Why ?? "";
+    public HourCame PassTo(double hour) => Loads ? HourCame.Refused("You are still on your way to an island.") : life.PassTo(hour);
+    public string PlayersPlace => life.PlaceAt(feet);
+    public string PlaceAt(Vector3 feet) => life.PlaceAt(feet);
+    public BodySize? BodyOf(ActorId who) => null;
+    public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
+        [new GridOverlay(() => life.IsHere ? life.Grid : Grid, Ground.Barriers), new PeopleOverlay(life.Roster, life.NameOf), new ThingsOverlay(life.Uses, () => life.Player)];
+
+    /// <summary>Another village on the same ground, with the same people in it. False where there is no ground for one.</summary>
+    internal bool HaveVillage(string kind)
+    {
+        if (Land?.Village is not IslandVillage ground) return false;
+        village = kind;
+        life.MoveInto(ground.Stands(kind));
+        return true;
+    }
+
+    private void OfTheVillage(PageLines page)
+    {
+        if (life.Laid is not LaidTown laid || life.Town is not { } town)
+        {
+            page.Says(Loads ? "You are still on your way to an island." : "There is no village here. It stands beyond the shelter at the end of the trail, on islands with room for one.");
+            return;
+        }
+        page.Says($"It is {TownLife.Says(life.Hour)}. The well is {Off(laid.Middle):0} m from you.");
+        page.Button("Go there", "town.go", "You are set down on the road before its gate.");
+        page.Choice("Village", village, IslandVillage.Kinds.Select(kind => (kind, PageLines.Command("town.village", kind))));
+        LaidHouse nearest = laid.Houses.MinBy(house => Off(house.Foot))!;
+        foreach (LaidHouse house in laid.Houses)
+            if (house == nearest || life.IsBurnt(house.Number))
+                page.Switch($"{house.Name} has burnt down", life.IsBurnt(house.Number), $"town.burn {house.Number} true", $"town.burn {house.Number} false", house == nearest ? "The house nearest to you. Whoever lives there looks for a bed at night." : "");
+        if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
+        if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");
+        page.Picture("The village from above", new TownDrawing().Of(town, [.. life.Marks(), new TownMark("you", feet)]));
+    }
+
+    /// <summary>Sets the player down on the road before the village, looking at it. False where there is none.</summary>
+    internal bool GoToVillage()
+    {
+        if (Land?.Village is not IslandVillage ground || life.Laid is not LaidTown town) return false;
+        Vector3 off = Facing.Forward(ground.FromRoad) * (town.Radius + 8);
+        return Brings(Land.On(town.Middle.X + off.X, town.Middle.Z + off.Z), Facing.Yaw(-off));
+    }
     public string? CameOf(string action) => action == "island" ? $"You are on island {Seed} now." : null;
 
     /// <summary>The player has a map in their head: they know where the nearest water of each kind is, and what they have seen on another island they don't see here.</summary>
@@ -294,6 +367,13 @@ internal sealed class IslandScene : IScene
         foreach ((string name, Vector3? spot) in nearest)
             if (spot is Vector3 at) things.Add(new Thing(name, ThingKind.Place, at, new(.5f, .5f)) { Place = Called, OnMap = true });
         if (Land.Trail is IslandTrail trail) things.Add(new Thing("shelter", ThingKind.Place, trail.Door, new(.5f, .5f)) { Place = Called, OnMap = true });
+        if (life.Laid is LaidTown town)
+        {
+            things.Add(new Thing("village", ThingKind.Place, town.Middle, new(.5f, .5f)) { Place = Called, OnMap = true });
+            if (Off(town.Middle) < town.Radius)
+                foreach (LaidHouse house in town.Houses) things.Add(new Thing(house.Name, ThingKind.Place, town.Plan.SiteOf(house.Number)!.Doors[0].Step.Feet, new(.5f, .5f)) { Place = Called });
+            life.About(things, Called);
+        }
         // One of them stands for all, or else there would be no end of them.
         if (tree is Plant near) things.Add(new Thing("tree", ThingKind.Something, near.Foot, new(near.Trunk, 3)) { Place = Called, OnMap = true });
     }
@@ -308,6 +388,7 @@ internal sealed class IslandScene : IScene
         facts.Add(new("island", Seed, $"you are on island {Seed}"));
         facts.Add(new("country", country, $"you are {country}"));
         facts.Add(Trees());
+        if (life.PlaceAt(feet) is var place and not TownLife.Country) facts.Add(new("village", place, $"it is {TownLife.Says(life.Hour)} in {place}"));
         double deep = Deep(land);
         facts.Add(new("water", swims ? "swimming" : deep > .05 ? "wading" : "none", swims ? "you swim" : deep > .05 ? $"you wade, {deep:0.0} m deep" : ""));
     }
@@ -354,7 +435,7 @@ internal sealed class IslandScene : IScene
         return seen;
     }
 
-    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {tree?.Spot} {string.Join(' ', nearest)}";
+    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {tree?.Spot} {string.Join(' ', nearest)} {life.Everything()}";
 
     public void Publish()
     {
@@ -381,6 +462,7 @@ internal sealed class IslandScene : IScene
             world.Draw(5, new Box(at + new Vector3(0, .14f, 0) + forward * .27f, new(.24f, .28f, .09f), Muzzle), dog.Yaw);
             world.Draw(6, new Box(at + new Vector3(0, .14f, 0) - forward * .27f, new(.24f, .28f, .09f), Muzzle), dog.Yaw);
         }
+        life.Publish();
         world.Publish();
     }
 
@@ -400,6 +482,7 @@ internal sealed class IslandScene : IScene
         ground?.Dispose();
         routes?.Dispose();
         options.Dispose();
+        life.Dispose();
         world.Dispose();
     }
 }

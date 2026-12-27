@@ -16,6 +16,9 @@ internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
     /// <summary>Whether models take its place while small cubes are drawn (<see cref="CubeScene"/>). It is as solid as ever then.</summary>
     internal bool HasModel { get; init; }
 
+    /// <summary>Whether it is only there to be stood on or run into, and is never drawn. This is for still boxes.</summary>
+    internal bool IsHidden { get; init; }
+
     /// <summary>How far a still box is turned about the up axis, in radians against the clock as seen from above.</summary>
     internal float Turned { get; init; }
 
@@ -92,7 +95,7 @@ internal sealed class BoxWorld : IDisposable
         {
             if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (shape, appearance) = Cube(box.Color, box.Shines);
             Transform pose = new(box.Centre + at, box.Turned == 0 ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.UnitY, box.Turned), box.Size);
-            drawn.Insert(solid.Count, new AppearanceFact(++lastId, false, 0, pose, appearance, true, RenderLayer.Scene));
+            drawn.Insert(solid.Count, new AppearanceFact(++lastId, false, 0, pose, appearance, !box.IsHidden, RenderLayer.Scene));
             solid.Add(new StaticMeshInstance(lastId, CubeAsset, pose));
             if (box.HasModel) hasModel.Add(lastId);
         }

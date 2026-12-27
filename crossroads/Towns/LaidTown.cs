@@ -43,8 +43,32 @@ internal sealed class LaidTown(string name, Vector3 middle, float radius, IReadO
     internal IReadOnlyList<TownSpot> InTheOpen { get; init; } = [];
     internal IReadOnlyList<Box> Outside { get; init; } = [];
 
-    /// <summary>Where its wall can be opened, by a gap that isn't there until somebody makes it, or null for a town without a wall.</summary>
-    internal WayIn? Gap { get; init; }
+    /// <summary>What a hole in the wall is called, and how wide it is, in metres.</summary>
+    internal const string Gap = "a gap in the wall";
+    private const float GapWide = 3;
+
+    /// <summary>A hole in the wall where that is nearest to a point, but in no corner and beside no gate, or null for a town without a wall.</summary>
+    internal WayIn? GapNear(Vector3 at)
+    {
+        const float corner = GapWide / 2 + .5f, step = .5f;
+        (WayIn? best, float least) = (null, float.PositiveInfinity);
+        foreach (TownWall wall in Walls)
+            for (int i = 1; i < wall.Line.Count; i++)
+            {
+                (Vector3 from, Vector3 to) = (wall.Line[i - 1], wall.Line[i]);
+                float length = Vector3.Distance(from, to);
+                for (float along = corner; along <= length - corner; along += step)
+                {
+                    Vector3 foot = Vector3.Lerp(from, to, along / length);
+                    float far = Vector3.Distance(foot, at);
+                    if (far >= least || WaysIn.Any(way => Vector3.Distance(way.At.Feet, foot) < (way.Width + GapWide) / 2 + Post)) continue;
+                    // One comes in towards the middle.
+                    Vector3 across = new(-(to.Z - from.Z), 0, to.X - from.X);
+                    (best, least) = (new(Gap, new Spot(name, foot, Facing.Yaw(Vector3.Dot(across, middle - foot) > 0 ? across : -across)), GapWide), far);
+                }
+            }
+        return best;
+    }
 
     internal IReadOnlyList<Building> Buildings => field ??=
     [

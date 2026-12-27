@@ -1,0 +1,37 @@
+using Crossroads.Scenes;
+using Rusty.Engine.Debugging;
+
+namespace Crossroads.Island;
+
+/// <summary>What can be done to the village of an island, to see what its people do then.</summary>
+internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
+{
+    [DebugCommand("town.go", Description = "Set yourself down on the road before the village.")]
+    public DebugCommandResult Go() => InTown(island => island.GoToVillage() ? null : "You are still on your way to an island.", "You stand before the village.");
+
+    [DebugCommand("town.village", Description = "Another village on the same ground, by its name, with the same twelve people in it.")]
+    public DebugCommandResult Village(string name) => InTown(island => !IslandVillage.Kinds.Contains(name) ? $"There is no '{name}'. There are: {string.Join(", ", IslandVillage.Kinds)}." : island.HaveVillage(name) ? null : "There is no ground for one here.", $"village={name}");
+
+    [DebugCommand("town.burn", Description = "Have a house of the village burn down, by its number, or stand again.")]
+    public DebugCommandResult Burn(int house, bool burnt) => InTown(island =>
+    {
+        if (island.Life.Laid!.Houses.All(one => one.Number != house)) return $"There is no house {house} here.";
+        if (island.Life.IsBurnt(house) != burnt) island.Life.Burn(house, burnt);
+        return null;
+    }, $"house={house} burnt={burnt}");
+
+    [DebugCommand("town.gates", Description = "Shut all gates of the village, or open them.")]
+    public DebugCommandResult Gates(bool shut) => InTown(island =>
+    {
+        if (island.Life.Laid!.WaysIn.Count == 0) return "It has no gates.";
+        island.Life.Shut(shut);
+        return null;
+    }, $"shut={shut}");
+
+    [DebugCommand("town.gap", Description = "Open the wall of the village where it is nearest to the player, or mend it.")]
+    public DebugCommandResult Gap(bool open) => InTown(island => island.Life.Open(open ? island.PlayerFeet : null) ? null : "It has no wall.", $"open={open}");
+
+    private DebugCommandResult InTown(Func<IslandScene, string?> does, string done) =>
+        (stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. It is on the islands, beyond the shelter.") is string why
+            ? DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why) : DebugCommandResult.Success(done);
+}
