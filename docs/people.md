@@ -76,8 +76,9 @@ There is a list of reasons to be somewhere. The first that applies wins:
 The list and its answer are `RustyWorlds.Days`. Fear, answering a shot, talk and feelings aren't in it yet.
 
 ```csharp
+Reasons reasons = null!;            // The two need each other.
 SetOut setOut = new(over => reasons.Settle(clock.Now, over.Select(one => one.Entry.Who)));
-Reasons reasons = new(towns,
+reasons = new(towns,
     Reason.WhatBecame(ledger),    // Dead, or down.
     Reason.WithSomebody(ledger),  // In company, or on the way.
     setOut.AsReason(),            // Going for the guard.
