@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace RustyWorlds.Land;
 
@@ -14,7 +16,7 @@ public sealed record LandPiece(int X, int Z, double MiddleX, double MiddleZ, Lan
 /// valleys that lead down to the rivers of the <see cref="RiverNetwork"/>. Neighbours blend into each other, and a piece made again is the
 /// same, so nobody can tell where one ends or which was there first. Several threads may ask at once.
 /// </summary>
-public sealed class LandPieces
+public sealed class LandPieces : ILand
 {
     // How far beyond a piece a river may run whose banks still reach into it.
     private const double BanksReach = 128;
@@ -71,6 +73,12 @@ public sealed class LandPieces
         }
     }
 
+    public HeightSettings Heights => map.Heights;
+    public WaterSettings Water => map.Water;
+
+    /// <inheritdoc cref="LandMap.Cut"/>
+    public Ground Cut(Ground land, NearRiver river) => map.Cut(land, river);
+
     /// <summary>The land at a point. If its piece isn't there yet, it is made first, which takes a moment: see <see cref="Prepare"/>.</summary>
     public Ground At(double x, double z)
     {
@@ -108,6 +116,65 @@ public sealed class LandPieces
             uneven += w * land.Uneven;
         }
         return new(height, temperature, moisture, rock, uneven, LakeSurface: map.LakeAt(x, z)?.Level ?? double.NegativeInfinity);
+    }
+
+    /// <summary>
+    /// Asks about many points close together. It keeps the pieces they are in, so that it has to wait for other threads only when it comes to another
+    /// piece, and answers the same to the last digit. It is for one thread, and for no longer than a patch takes.
+    /// </summary>
+    internal struct Near
+    {
+        // A point has land of four pieces at most.
+        private const int Most = 4;
+        private Pieces pieces;
+        private int next;
+
+        internal Ground WithoutRivers(LandPieces land, double x, double z) => Blended(land, x, z, x, z, middle: false);
+
+        internal NearRiver? RiverAt(LandPieces land, double x, double z)
+        {
+            (int px, int pz) = land.Owner(x, z);
+            ref Kept kept = ref Of(land, px, pz);
+            return kept.Piece!.Rivers.Nearest(x, z, ref kept.Square) is not NearRiver river ? null
+                : land.map.Water.LevelsOut > 0 ? land.map.Levelled(river, Blended(land, river.MiddleX, river.MiddleZ, x, z, middle: true)) : river;
+        }
+
+        private Ground Blended(LandPieces land, double x, double z, double nearX, double nearZ, bool middle)
+        {
+            Span<(int, int, double)> parts = stackalloc (int, int, double)[Most];
+            double height = 0, temperature = 0, moisture = 0, rock = 0, uneven = 0;
+            foreach ((int px, int pz, double w) in parts[..land.Parts(nearX, nearZ, parts)])
+            {
+                ref Kept kept = ref Of(land, px, pz);
+                Ground at = kept.Piece!.Land.Smooth(x - kept.Piece.MiddleX, z - kept.Piece.MiddleZ, ref middle ? ref kept.Middle : ref kept.Here);
+                height += w * at.Elevation;
+                temperature += w * at.Temperature;
+                moisture += w * at.Moisture;
+                rock += w * at.Rock;
+                uneven += w * at.Uneven;
+            }
+            return new(height, temperature, moisture, rock, uneven, LakeSurface: land.map.LakeAt(x, z)?.Level ?? double.NegativeInfinity);
+        }
+
+        [UnscopedRef]
+        private ref Kept Of(LandPieces land, int x, int z)
+        {
+            for (int i = 0; i < Most; i++)
+                if (pieces[i].Piece is LandPiece piece && piece.X == x && piece.Z == z) return ref pieces[i];
+            ref Kept kept = ref pieces[next];
+            next = (next + 1) % Most;
+            kept = new() { Piece = land.Piece(x, z) };
+            return ref kept;
+        }
+
+        private struct Kept
+        {
+            internal LandPiece? Piece;
+            internal LandMap.Cell Here, Middle;
+            internal Rivers.Square Square;
+        }
+
+        [InlineArray(Most)] private struct Pieces { private Kept first; }
     }
 
     /// <summary>A game's own field, with one value for each node of a piece's grid, at a point: as smooth as the land itself.</summary>
