@@ -35,7 +35,7 @@ public static class WhyMissed
     /// <summary>Whoever struck went down or fell asleep before it fell.</summary>
     public const string BrokenOff = "broken off";
 
-    /// <summary>The ground it flew over is no longer there.</summary>
+    /// <summary>It came to where the ground isn't ready, or no longer. It is no miss: nobody knows what it would have met there.</summary>
     public const string NoGround = "no ground";
 
     /// <summary>There was nobody near.</summary>
@@ -147,7 +147,7 @@ public sealed record LoggedStrike
             WhyMissed.Between => Whom is null ? $"stopped by {Between ?? Something}" : $"{Between ?? Something} in between",
             WhyMissed.Spared => "spared: it goes past them",
             WhyMissed.Gone => "dead or gone by then",
-            WhyMissed.NoGround => "the ground there is no longer loaded",
+            WhyMissed.NoGround => "it flew to where the ground isn't loaded, so nobody knows what it would have met",
             _ => Why,
         };
         return Also is null ? why : $"{why}, {Also}";

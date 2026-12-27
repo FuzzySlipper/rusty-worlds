@@ -5,6 +5,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Between;
 using RustyWorlds.Developing;
+using RustyWorlds.Walking;
 
 namespace RustyWorlds.Actors;
 
@@ -78,6 +79,12 @@ public interface IStrikeRules
 
     /// <summary>One of those was struck.</summary>
     void Struck(ActorId who, Attack attack, Breakable met) { }
+
+    /// <summary>
+    /// A shot is over: where it ended, on what and why. Every shot is told of once, after whatever it did there. It is for the hole, the dust and
+    /// the sound, so that nobody has to ask <see cref="Strikes.Meets(in Shot, float)"/> again what a shot has met.
+    /// </summary>
+    void Ended(in ShotEnd end) { }
 }
 
 /// <summary>A shot in the air. It stays its shooter's, whatever becomes of them or whoever drives them.</summary>
@@ -92,6 +99,43 @@ public readonly record struct Shot(ActorId By, Attack Attack, string Place, Vect
     /// <summary>What is noted of it for the log, and whom it is meant for, for one that is switched on while it flies.</summary>
     internal Nearly? Nearly { get; init; }
     internal ActorId? Whom { get; init; }
+}
+
+/// <summary>What brought a shot to its end.</summary>
+public enum EndedOn
+{
+    /// <summary>It met somebody. The rules may still have said that they were missed after all.</summary>
+    Somebody,
+
+    /// <summary>It met something that can be struck and is nobody.</summary>
+    Breakable,
+
+    /// <summary>It met something solid.</summary>
+    Wall,
+
+    /// <summary>It has flown as far as it goes, and met nothing.</summary>
+    Reach,
+
+    /// <summary>
+    /// It came to where the ground isn't ready. What it would have met there nobody knows, so it is no miss. A game may leave out the hole and
+    /// the sound, or widen the ground that is ready about whoever shoots so far.
+    /// </summary>
+    NoGround,
+}
+
+/// <summary>How a shot ended.</summary>
+/// <param name="Shot">The shot. <see cref="Shot.At"/> is where it ended and <see cref="Shot.Gone"/> how far it has flown to there.</param>
+/// <param name="On">On what, and so why.</param>
+public readonly record struct ShotEnd(Shot Shot, EndedOn On)
+{
+    /// <summary>Whom it met, or null.</summary>
+    public ActorId? Who { get; init; }
+
+    /// <summary>What it met that can be struck, or null.</summary>
+    public Breakable? Thing { get; init; }
+
+    /// <summary>The solid thing it met, as the Engine found it and in the coordinates of the scene, or null. Its normal is the side that was hit.</summary>
+    public SpatialHit? Wall { get; init; }
 }
 
 /// <summary>What a shot meets on its way: somebody, something that can be struck, or with neither of them a wall.</summary>
@@ -364,36 +408,97 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (doing.Nearly is Nearly nearly) NoteLoosed(nearly, own, doing);
     }
 
-    /// <summary>One shot's step: where it is after it, or null when it has met something or flown its reach.</summary>
+    /// <summary>One shot's step: where it is after it, or null when it is over.</summary>
     private Shot? Fly(in Shot shot, float seconds)
     {
         Nearly? nearly = Log is { IsOn: true } ? shot.Nearly ?? Note(shot) : null;
-        // With the ground under it, whatever it could have met has gone too.
-        if (!roster.IsReady(new Spot(shot.Place, shot.At)))
-        {
-            Tell(shot.By, new News(NewsKind.Missed));
-            Keep(shot.By, shot.Attack, nearly, WhyMissed.NoGround);
-            return null;
-        }
-        float far = MathF.Min(shot.Attack.Speed * seconds, shot.Attack.Reach - shot.Gone);
-        Meeting? meets = Meets(shot, far, nearly, out SpatialHit wall);
-        nearly?.Ends(shot.At + shot.Way * (meets?.After ?? far));
-        if (meets is Meeting there)
-        {
-            if (there.Thing is Breakable broken)
-            {
-                nearly?.Struck.Add(new(Thing, 0));
-                rules.Struck(shot.By, shot.Attack, broken);
-            }
-            else if (there.Who is ActorId struck) Land(shot.By, shot.Attack, struck, shot.Place, nearly);
-            else Tell(shot.By, new News(NewsKind.Missed));
-        }
-        else if (shot.Gone + far < shot.Attack.Reach) return shot with { At = shot.At + shot.Way * far, Gone = shot.Gone + far, Nearly = nearly };
-        else Tell(shot.By, new News(NewsKind.Missed));
-        if (nearly is not null) NoteAhead(nearly, shot, meets, wall);
-        Keep(shot.By, shot.Attack, nearly);
+        float most = MathF.Min(shot.Attack.Speed * seconds, shot.Attack.Reach - shot.Gone), far = OverGround(shot, most);
+        SpatialHit wall = default;
+        Meeting? meets = far > 0 ? Meets(shot, far, nearly, out wall) : null;
+        float goes = meets?.After ?? far;
+        Shot now = shot with { At = shot.At + shot.Way * goes, Gone = shot.Gone + goes, Nearly = nearly };
+        nearly?.Ends(now.At);
+        if (meets is null && far >= most && now.Gone < shot.Attack.Reach) return now;
+        Settles(shot, now, meets, wall, leaves: meets is null && far < most);
         return null;
     }
+
+    /// <summary>The one place where a shot comes to its end, and everybody hears of it.</summary>
+    /// <param name="shot">The shot before its last step.</param>
+    /// <param name="end">And at its end.</param>
+    /// <param name="meets">What it met, if anything.</param>
+    /// <param name="wall">What was solid there, if anything.</param>
+    /// <param name="leaves">Whether it was about to leave the ground that is ready.</param>
+    private void Settles(in Shot shot, in Shot end, in Meeting? meets, in SpatialHit wall, bool leaves)
+    {
+        Nearly? nearly = end.Nearly;
+        ShotEnd how = meets switch
+        {
+            { Thing: Breakable thing } => new(end, EndedOn.Breakable) { Thing = thing },
+            { Who: ActorId who } => new(end, EndedOn.Somebody) { Who = who },
+            not null => new(end, EndedOn.Wall) { Wall = wall },
+            _ => new(end, leaves ? EndedOn.NoGround : EndedOn.Reach),
+        };
+        switch (how.On)
+        {
+            case EndedOn.Breakable:
+                nearly?.Struck.Add(new(Thing, 0));
+                rules.Struck(shot.By, shot.Attack, how.Thing!.Value);
+                break;
+            case EndedOn.Somebody:
+                Land(shot.By, shot.Attack, how.Who!.Value, shot.Place, nearly);
+                break;
+            default:
+                Tell(shot.By, new News(leaves ? NewsKind.Lost : NewsKind.Missed));
+                break;
+        }
+        if (nearly is not null && !leaves) NoteAhead(nearly, shot, meets, wall);
+        Keep(shot.By, shot.Attack, nearly, leaves ? WhyMissed.NoGround : null);
+        rules.Ended(how);
+    }
+
+    /// <summary>How far apart the spots are at which a shot asks whether the ground is ready, in metres of its flight.</summary>
+    private const float Asks = 1;
+
+    /// <summary>How often it halves the way between two of them to find the edge, which it then has to a millimetre.</summary>
+    private const int Halves = 10;
+
+    /// <summary>
+    /// How much further a shot flies over ground that is ready. It asks at the same spots of its flight however far one step takes it, or a fast shot
+    /// would meet somebody beyond the edge whom a slower one never comes to. So a gap between two of those spots stops neither, wherever a step ends.
+    /// </summary>
+    private float OverGround(in Shot shot, float far)
+    {
+        if (far <= 0) return 0;
+        // The spot of those that it passed last, which was ready then.
+        float passed = MathF.Floor(shot.Gone / Asks) * Asks - shot.Gone, left = shot.Attack.Reach - shot.Gone, asked = passed;
+        if (!ReadyAt(shot, passed))
+        {
+            // The ground has gone since. If that is only what lies behind it, it flies on.
+            if (!ReadyAt(shot, 0)) return 0;
+            asked = 0;
+        }
+        for (float next = passed + Asks; asked < far; next += Asks)
+        {
+            float on = MathF.Min(next, left);
+            if (ReadyAt(shot, on))
+            {
+                asked = on;
+                continue;
+            }
+            // Somewhere between the two. As long as this step doesn't come to it, the shot flies on.
+            for (int halved = 0; halved < Halves; halved++)
+            {
+                float half = (asked + on) / 2;
+                if (ReadyAt(shot, half)) asked = half;
+                else on = half;
+            }
+            return Math.Clamp(asked, 0, far);
+        }
+        return far;
+    }
+
+    private bool ReadyAt(in Shot shot, float on) => roster.IsReady(new Spot(shot.Place, shot.At + shot.Way * on));
 
     /// <summary>
     /// What a shot meets first on so much more of its way, or null when nothing is in it. It harms nobody and moves no shot. Like
@@ -416,9 +521,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         foreach (Standing standing in near.All)
         {
             if (standing.Who == shot.By || standing.Fate is Fate.Dead or Fate.Removed) continue;
-            Vector3 reach = new(standing.Body.Radius + girth, girth, standing.Body.Radius + girth);
-            if (Enters(from, to, standing.Feet - reach, standing.Feet + Vector3.UnitY * standing.Body.Height + reach) is not float at || at >= first
-                || !Round(standing, at)) continue;
+            if (Enters(from, to, standing.Feet, standing.Body, girth) is not float at || at >= first) continue;
             if (rules.Spares(shot.By, standing.Who))
             {
                 nearly?.Notes(Of(standing, shot.Place, Kept.Spared));
@@ -434,14 +537,6 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
                 (first, met, thing) = (at, null, breakable);
         if (nearly is not null) NotePassed(nearly, shot, from, first * far, met);
         return thing is null && met is null && !wall.Present ? null : new Meeting(met, thing, first * far);
-
-        // A body is round, so a shot past the corner of its box goes by.
-        bool Round(in Standing standing, float at)
-        {
-            Vector2 way = new(to.X - from.X, to.Z - from.Z), start = new(from.X - standing.Feet.X, from.Z - standing.Feet.Z);
-            float along = way.LengthSquared() < .000001f ? at : Math.Clamp(-Vector2.Dot(start, way) / way.LengthSquared(), at, 1);
-            return (start + way * along).Length() <= standing.Body.Radius + girth;
-        }
     }
 
     private void Land(ActorId who, Attack attack, ActorId met, string place, Nearly? nearly)
@@ -467,6 +562,28 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
 
     private Standing StandingOf(ActorId who) => roster.StandingOf(who);
     internal static Vector3 StartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
+
+    /// <summary>How far along a line it comes to the skin of somebody, from 0 to 1, or null when it goes by. A body is round, and as thick a shot as this touches it sooner.</summary>
+    private static float? Enters(Vector3 from, Vector3 to, Vector3 feet, BodySize body, float girth)
+    {
+        float low = feet.Y - girth, high = feet.Y + body.Height + girth, rises = to.Y - from.Y, enters = 0, leaves = 1;
+        if (MathF.Abs(rises) >= .000001f)
+        {
+            float one = (low - from.Y) / rises, other = (high - from.Y) / rises;
+            (enters, leaves) = (MathF.Max(0, MathF.Min(one, other)), MathF.Min(1, MathF.Max(one, other)));
+        }
+        else if (from.Y < low || from.Y > high) return null;
+        Vector2 way = new(to.X - from.X, to.Z - from.Z), start = new(from.X - feet.X, from.Z - feet.Z);
+        float round = body.Radius + girth, far = way.Length();
+        if (far < .000001f) return start.Length() <= round && enters <= leaves ? enters : null;
+        way /= far;
+        // From where the line comes nearest to the middle it is as far back to the skin as this.
+        float nearest = -Vector2.Dot(start, way), beside = (start + way * nearest).LengthSquared(), back = round * round - beside;
+        if (back < 0) return null;
+        back = MathF.Sqrt(back);
+        (enters, leaves) = (MathF.Max(enters, (nearest - back) / far), MathF.Min(leaves, (nearest + back) / far));
+        return enters <= leaves ? enters : null;
+    }
 
     /// <summary>How far along a line it enters a box, from 0 to 1, or null when it goes by.</summary>
     private static float? Enters(Vector3 from, Vector3 to, Vector3 min, Vector3 max)
