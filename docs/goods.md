@@ -56,7 +56,7 @@ A deal has two sides, and each gives something: goods, money, or nothing. One si
 - **You pay the price you were shown.** If it has changed, or the last loaf has gone, nothing happens and you are told. Pressing twice doesn't buy twice.
 - **All or nothing, or as much as fits:** the deal says which. A shop sells you the three loaves you asked for, or none. A wagon unloads what fits, and the rest stays on it. Either way what has moved is what has been paid for.
 - **A deal happens at a moment, and never while hours pass by.** If ten things happen during a night's sleep, each happens at its own hour, one after the other.
-- **A save has both sides of it or neither.** A save is made between two steps. And a game that saves its parts a few seconds apart, as Wandering does, keeps all goods, accounts and promises in one part.
+- **A save has both sides of it or neither.** A save is made between two steps. And a game that saves its parts a few seconds apart, as Wandering does, keeps in one part everything a deal can change: goods, accounts, promises, and the hunger that a meal stills.
 
 ### What a price is made of
 
