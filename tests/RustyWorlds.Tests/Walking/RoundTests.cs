@@ -134,6 +134,29 @@ public sealed class RoundTests
             Assert.True(stuck <= closing * 2, $"One closing in asks {closing:0.0} questions a step, and one that is stuck {stuck:0.0}.");
         });
 
+    /// <summary>
+    /// A piece of the floor beside the target stands by itself, with a deep trench about it. One could strike from it, but nobody gets onto it. Whoever
+    /// comes from that side has its first place there.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(4, 2)]
+    public void One_that_finds_no_way_to_its_place_is_given_another(int hunters, int slots) => Bed.Run([], bed =>
+    {
+        const float near = .7f, far = 2.6f, wide = 1.4f, trench = .5f;
+        bed.Lay([new(new(-18, -1, -14), new(near, 0, 14)), new(new(far, -1, -14), new(18, 0, 14)), new(new(near, -1, -14), new(far, 0, -wide)), new(new(near, -1, wide), new(far, 0, 14)),
+            new(new(near + trench, -1, -wide + trench), new(far - trench, 0, wide - trench)), new(new(-18, -5, -14), new(18, -4, 14))]);
+        Hunt hunt = new(bed, Vector3.Zero, slots, [], [.. Enumerable.Range(0, hunters).Select(i => new Vector3(5 + i / 2 * 1.5f, 0, (i % 2 - .5f) * 1.5f))]);
+        int longest = 0, lost = 0;
+        Assert.True(hunt.Until(() =>
+        {
+            for (int i = 0; i < hunters; i++) longest = Math.Max(longest, lost = i == 0 && hunt.Last[i].State == PursuitState.Blocked ? lost + 1 : i == 0 ? 0 : lost);
+            return hunt.Last.Count(one => one.State == PursuitState.Strike) == slots;
+        }, 360), hunt.ToString());
+        Assert.True(longest < 30, $"One was held up for {longest} steps.");
+    });
+
     /// <summary>A few hunters after one target that stands still, each put where walking says.</summary>
     private sealed class Hunt
     {

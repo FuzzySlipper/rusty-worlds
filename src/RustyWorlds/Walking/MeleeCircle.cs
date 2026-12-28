@@ -76,6 +76,9 @@ public interface IMeleeTurns
 
     /// <summary>Lets an attacker go: it changed target, died, fled or lost it.</summary>
     void Release(ulong attacker);
+
+    /// <summary>No way leads an attacker to the place of its turn, so that its next claim is better answered with another.</summary>
+    void NoWay(ulong attacker) { }
 }
 
 /// <summary>
@@ -96,6 +99,8 @@ public interface IMeleeTurns
 /// or left further off than the waiting ring and <see cref="MeleeCircleTuning.Approach"/>, or goes
 /// <see cref="MeleeCircleTuning.PatienceSeconds"/> without reaching its target while another waits; then it takes no
 /// slot again while another waits that can reach one.</item>
+/// <item>A holder that finds no way to its slot, as over a ledge or behind a rail, gives it up at once, and has another place for the next
+/// 120 steps.</item>
 /// <item>A freed slot goes to the waiter nearest the target.</item>
 /// </list>
 /// A claim is made every update by every melee attacker near its target; one that stops claiming is let go a few steps
@@ -109,6 +114,7 @@ public sealed class MeleeCircle : IMeleeTurns
     private readonly Func<MeleeBody, Vector3, float, bool> reachable;
     private readonly Dictionary<ulong, Ring> rings = [];
     private readonly Dictionary<ulong, Claimant> claimants = [];
+    private readonly List<Barred> barred = [];
     // The arcs about one target that a claim now being settled keeps clear of.
     private Arc[] arcs = new Arc[16];
 
@@ -138,6 +144,10 @@ public sealed class MeleeCircle : IMeleeTurns
     private const float LookAgainWithin = .25f;
     private const ulong LookAgainAfter = 15;
 
+    /// <summary>For how many steps an attacker isn't given a place again that it found no way to, unless its target has moved this far meanwhile, in metres.</summary>
+    private const ulong BarredFor = 120;
+    private const float BarredWithin = .5f;
+
     /// <param name="tuning">The circle's numbers.</param>
     /// <param name="reachable">
     /// Whether a body of a radius may stand at a slot (the point) and strike its target there: ground the grid holds,
@@ -153,6 +163,8 @@ public sealed class MeleeCircle : IMeleeTurns
     {
         internal readonly Dictionary<ulong, Hold> Holders = [];
         internal readonly Dictionary<ulong, Waiter> Waiters = [];
+        /// <summary>Where the target stood at the last claim.</summary>
+        internal Vector3 Target;
     }
 
     /// <summary>
@@ -162,6 +174,9 @@ public sealed class MeleeCircle : IMeleeTurns
     private readonly record struct Claimant(ulong Target, Vector3 Offset, ulong Until);
 
     private readonly record struct Arc(float Angle, float HalfWidth);
+
+    /// <summary>A place an attacker found no way to, where its target stood then, and until when it isn't given it again.</summary>
+    private readonly record struct Barred(ulong Attacker, Arc Arc, Vector3 Target, ulong Until);
 
     /// <summary>
     /// A holder: its arc, when it last claimed and how long it has gone without its target in reach, where it stood
@@ -189,7 +204,10 @@ public sealed class MeleeCircle : IMeleeTurns
             claimants[attacker.Id] = known = new(target.Id, default, 0);
         }
         if (!rings.TryGetValue(target.Id, out Ring? ring)) rings[target.Id] = ring = new();
+        ring.Target = target.Feet;
         Prune(ring, step);
+        for (int i = barred.Count - 1; i >= 0; i--)
+            if (barred[i].Until <= step || barred[i].Attacker == attacker.Id && Bodies.Planar(barred[i].Target - target.Feet) > BarredWithin) barred.RemoveAt(i);
 
         // Where the strike, as it is measured, is just within reach, and never closer than the bodies keep apart.
         float radius = MathF.Max(claim.Reach * StandIn + claim.MeasuredShort, target.Radius + attacker.Radius + tuning.Gap);
@@ -288,6 +306,13 @@ public sealed class MeleeCircle : IMeleeTurns
         if (ring.Holders.Count == 0 && ring.Waiters.Count == 0) rings.Remove(claimant.Target);
     }
 
+    public void NoWay(ulong attacker)
+    {
+        if (!claimants.TryGetValue(attacker, out Claimant claimant) || !rings.TryGetValue(claimant.Target, out Ring? ring)
+            || !ring.Holders.Remove(attacker, out Hold held)) return;
+        barred.Add(new(attacker, held.Arc, ring.Target, held.Step + BarredFor));
+    }
+
     /// <summary>Whether an attacker holds a slot in a target's circle.</summary>
     public bool Holds(ulong attacker, ulong target) => rings.TryGetValue(target, out Ring? ring) && ring.Holders.ContainsKey(attacker);
 
@@ -374,7 +399,7 @@ public sealed class MeleeCircle : IMeleeTurns
             Arc end = new(MathF.Atan2(off.Z, off.X), MathF.Max(0f, MathF.Asin(claim.Attacker.Radius / far) - EdgeSlack));
             if (!Taken(taken, end.Angle, end.HalfWidth)) return (end, at);
         }
-        if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground) is float angle) return (new(angle, halfWidth), OnRing(claim.Target, angle, radius));
+        if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground, claim.Attacker.Id) is float angle) return (new(angle, halfWidth), OnRing(claim.Target, angle, radius));
         // The ring before it is no ground to stand on, so its place is not there.
         return claim.InReach && !Taken(taken, bearing, halfWidth) ? (new(bearing, halfWidth), claim.Attacker.Feet) : null;
     }
@@ -430,10 +455,11 @@ public sealed class MeleeCircle : IMeleeTurns
     /// stand on and strike from, and with ground all along the circle from the bearing to it, so a slot behind the
     /// target in a corridor, which it could reach only through the target, is not handed out. Null when there is none.
     /// <paramref name="ground"/> turns true once there is ground for one, taken or not, and that is looked at no further.
+    /// A slot is for somebody, and none that they found no way to counts.
     /// </summary>
-    private float? FreeArc(ReadOnlySpan<Arc> taken, MeleeBody target, float bearing, float radius, float halfWidth, float body, ref bool ground)
+    private float? FreeArc(ReadOnlySpan<Arc> taken, MeleeBody target, float bearing, float radius, float halfWidth, float body, ref bool ground, ulong? slotFor = null)
     {
-        Round round = new(this, target, bearing, radius, body, ground);
+        Round round = new(this, target, bearing, radius, body, ground, slotFor);
         // Every step round the circle, nearest first, and between them each place just beside a taken arc, so a gap
         // barely wide enough is found too.
         float tried = -1f;
@@ -485,7 +511,7 @@ public sealed class MeleeCircle : IMeleeTurns
     /// has to walk round the circle to its place, so past the first point along it with no ground there is none for it on
     /// that side, and nothing further that way is asked about.
     /// </summary>
-    private ref struct Round(MeleeCircle circle, MeleeBody target, float bearing, float radius, float body, bool ground)
+    private ref struct Round(MeleeCircle circle, MeleeBody target, float bearing, float radius, float body, bool ground, ulong? slotFor)
     {
         // The next point to walk through, to the left and to the right, or none once the ground has ended there.
         private float left = AroundStep, right = AroundStep;
@@ -503,10 +529,17 @@ public sealed class MeleeCircle : IMeleeTurns
             ref float next = ref (turn < 0f ? ref left : ref right);
             for (; next < MathF.Abs(turn); next += AroundStep)
                 if (!circle.Reaches(target, Bearing + next * MathF.Sign(turn), radius, body)) next = float.PositiveInfinity;
-            if (float.IsPositiveInfinity(next) || !circle.Reaches(target, Bearing + turn, radius, body)) return false;
+            if (float.IsPositiveInfinity(next) || slotFor is ulong attacker && circle.IsBarred(attacker, Bearing + turn) || !circle.Reaches(target, Bearing + turn, radius, body)) return false;
             Ground = true;
             return true;
         }
+    }
+
+    private bool IsBarred(ulong attacker, float angle)
+    {
+        foreach (Barred place in barred)
+            if (place.Attacker == attacker && MathF.Abs(Difference(angle, place.Arc.Angle)) < place.Arc.HalfWidth) return true;
+        return false;
     }
 
     private bool Reaches(MeleeBody target, float angle, float radius, float body) => reachable(target, OnRing(target, angle, radius), body);

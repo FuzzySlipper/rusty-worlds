@@ -294,7 +294,12 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
             else
             {
                 memory = memory with { Failures = Math.Min(memory.Failures, uint.MaxValue - 1) + 1 };
-                if (memory.Failures >= order.BlockedAfter) state = PursuitState.Blocked;
+                if (memory.Failures >= order.BlockedAfter)
+                {
+                    // It would only keep the others from having a turn there.
+                    if (state == PursuitState.Chase && turn is { Kind: MeleeTurnKind.Slot } && end is null) turns!.NoWay(walker.Id);
+                    state = PursuitState.Blocked;
+                }
             }
             // One that is there already isn't told to go anywhere.
             if (step.Kind == WalkKind.Straight && Vector3.Distance(step.Feet, walker.Feet) > gait.Stride * LeastOn) memory = memory with { Stood = walker.Feet };
