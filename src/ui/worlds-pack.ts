@@ -1,3 +1,5 @@
+import { makePicture, type ShownPicture } from './worlds-pictures.js';
+
 /** What `RustyWorlds.Presentation.PackPage` publishes of one side. */
 export interface PackSideFacts {
   readonly title: string;
@@ -16,6 +18,8 @@ export interface PackSideFacts {
 export interface PackPlaceFacts {
   readonly key: string;
   readonly text: string;
+  /** Where its picture is, or '' for none. */
+  readonly picture: string;
   /** How many there are of it, or 0 for a single thing. */
   readonly count: number;
   readonly about: string;
@@ -132,6 +136,7 @@ interface Holding {
 interface Cell {
   readonly element: HTMLElement;
   readonly mark: HTMLElement;
+  readonly picture: ShownPicture;
   readonly text: HTMLElement;
   readonly count: HTMLElement;
   readonly about: HTMLElement;
@@ -143,7 +148,8 @@ interface Cell {
  * element stays the same one while its place is there, which keeps a press that has begun.
  *
  * It has no look of its own beyond where things stand. The game styles these classes: `worlds-pack`, `side`, `list`, `places`,
- * `place` with `chosen`, `carried`, `takes` and `cannot`, and in it `mark`, `text`, `count` and `about` with `why`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`, `in-hand`.
+ * `place` with `chosen`, `carried`, `takes` and `cannot`, `pictured` and `drawn`, and in it `mark`, `picture`, `text`, `count` and `about` with `why`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`,
+ * and with `pictured` and `drawn` too `amount` and `in-hand`, which show what is carried.
  *
  * No element takes the focus. The Engine gives a page's focused button the controller, and the game's own keys work this page.
  */
@@ -199,6 +205,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const said = make('p', 'said', foot);
   said.setAttribute('role', 'status');
   const amount = make('div', 'amount', foot);
+  // What was picked up with the keys isn't at the pointer, so it is seen here.
+  const carriedHere = makePicture(amount);
   const fewer = button('fewer', amount, () => options.ask({ act: 'more', many: -1 }));
   fewer.textContent = '−';
   const many = make('span', 'many', amount);
@@ -212,6 +220,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const inHand = make('div', 'in-hand', element);
   inHand.hidden = true;
   Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  const carriedThere = makePicture(inHand);
   const held = make('span', 'held', inHand);
   // Why it can't lie where the pointer is. It stands beside the pointer, where they look.
   const against = make('span', 'why', inHand);
@@ -349,10 +358,11 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       if (!cell) {
         const whole = make('div', 'place', its.places);
         whole.setAttribute('role', 'option');
-        cell = { element: whole, mark: make('span', 'mark', whole), text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
+        cell = { element: whole, mark: make('span', 'mark', whole), picture: makePicture(whole), text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
         its.cells.push(cell);
       }
       set(cell.text, there?.text ?? '');
+      cell.picture.show(there?.picture ?? '');
       set(cell.count, there && there.count > 0 ? String(there.count) : '');
       const chosen = all.onOwn === its.own && all.chosen === place;
       const whyNot = now.whyNot[place];
@@ -436,6 +446,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
         one.classList.toggle('minded', use.minded);
       });
       set(keys, now.keys);
+      const picture = now.carried ? ((now.carried.own ? now.own : now.open)?.places.find((there) => there?.key === now.carried!.key)?.picture ?? '') : '';
+      carriedHere.show(picture);
+      carriedThere.show(picture);
       set(held, now.carried ? `${now.carried.words}${now.many > 1 ? ` ${now.many}` : ''}` : '');
       showWhy();
       if (!was) {

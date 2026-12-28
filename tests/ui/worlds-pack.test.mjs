@@ -14,6 +14,7 @@ class Part {
   append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
   remove() { this.parentElement.children = this.parentElement.children.filter((one) => one !== this); this.parentElement = null; }
   setAttribute(name, value) { this.attributes[name] = value; }
+  removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, act) { (this.listeners[name] ??= []).push(act); }
   setPointerCapture(id) { this.captured = id; }
   hasPointerCapture(id) { return this.captured === id; }
@@ -43,7 +44,7 @@ function page() {
   };
 }
 
-const thing = (key, count = 1, about = '') => ({ key, text: key, count, about });
+const thing = (key, count = 1, about = '') => ({ key, text: key, picture: '', count, about });
 const own = (...places) => ({ title: 'Your pack', holds: '', columns: 3, hasPlaces: true, sort: '', places, marks: [], whyNot: [] });
 const list = (...places) => ({ title: 'Chest', holds: '', columns: 1, hasPlaces: false, sort: '', places, marks: [], whyNot: [] });
 let revision = 0;
