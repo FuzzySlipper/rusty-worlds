@@ -14,6 +14,7 @@ There are several and a menu for them, and a game can take each by itself.
 | [Following somebody](#following-somebody) | The view stays behind somebody, and tells each time they decide otherwise |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 | [Slow moments](#slow-moments) | What made the game slow, and which part of it |
+| [Who got stuck](#who-got-stuck) | Where the crowd got somebody no further, so that they went on alone |
 
 All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
@@ -30,6 +31,7 @@ All of them are developer commands. You click them in the menu, type them there 
 | `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
 | `slow.data` | The slowest moments of the last ten minutes, and what each part of an update takes |
 | `slow.moment 7` | One of those moments with every part of it |
+| `stuck.data` | How often somebody in the crowd got stuck, and for the last sixteen times who, where, where to, on which grid, how big and how fast |
 
 Every command that does something also says whether it was done.
 
@@ -483,3 +485,25 @@ In Crossroads that is five lines, and one for each part of its own.
 **Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go once the Engine tells of its calls.
 
 **Dagger:** nothing yet, for it only times a few things by themselves. Those that a developer looks at can become parts, such as what hangs and what lies about loose.
+
+## Who got stuck
+
+Somebody who walks in a crowd (`WalkCrowd`) and gets no nearer to where they are going for a second and a half or so, with nobody to wait for, goes on alone, as they would without a crowd, until they are past the spot. So nobody is left standing for good. **Each time is a fault all the same,** of the crowd or of its grid, and is counted.
+
+| Command | What it does |
+| --- | --- |
+| `stuck.list` | How often it happened, and the last sixteen times: who, where, and where they were going |
+| `stuck.data` | The same as data, with the grid, the size of the body and its speed |
+
+Whoever waits in a queue, before a full doorway, at a shut door or for a place that somebody has isn't stuck, and doesn't count. The crowd can't always tell: while others who are on their way too are within three metres, it takes it for a queue.
+
+A game takes the commands and the page with the crowd it has:
+
+```csharp
+new StuckDebugModule(() => crowd);
+EveryGamesPages.Stuck(() => crowd);
+```
+
+`WalkCrowdTuning.StuckAfter` says how long it takes. With `null` nobody goes on alone: that is for finding out what the crowd does by itself. A test can ask `WalkCrowd.TimesStuck`, which should be 0.
+
+Crossroads has nobody who walks in a crowd yet, and so not this page either.
