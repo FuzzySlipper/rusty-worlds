@@ -209,6 +209,34 @@ public sealed class WalkCrowdTests
         Assert.All(pack.Figures.All, figure => Assert.True(Figures.Planar(figure.Feet - Place(figure)) < Near, pack.Figures.Where()));
     });
 
+    /// <summary>
+    /// A town's own grid may know nothing of its doors. The leaf stops whoever comes to it all the same, from close behind it and in a lunge as
+    /// well, and nobody is shoved through it who stands there.
+    /// </summary>
+    [Theory]
+    [InlineData(1.3f)]
+    [InlineData(4.8f)]
+    [InlineData(14f)]
+    public void Nobody_goes_through_a_shut_door_that_the_grid_does_not_know(float speed) => Bed.Run(Doorway, bed =>
+    {
+        ShutDoors shut = new(new TestDoors(new Door(7, new(-.5f, 0, -.05f), new(.5f, 2.5f, .05f), true)));
+        foreach (float from in new[] { 3f, .6f, -.6f })
+            foreach (bool rests in new[] { false, true })
+            {
+                float side = MathF.Sign(from);
+                Pack pack = new(bed, shut, new(Narrows: .9f), [new(.1f, 0, from), .. rests ? [new Vector3(0, 0, side * .5f), new(.2f, 0, from + side)] : Array.Empty<Vector3>()], knows: false);
+                for (int step = 0; step < 180; step++)
+                {
+                    pack.Step(figure =>
+                    {
+                        if (rests && figure.Id == 101) figure.Place(pack.Ways.Rest(figure.Walker, Vector3.Zero, Seconds));
+                        else pack.Goes(figure, new(0, 0, -side * 2), speed: speed);
+                    });
+                    Assert.All(pack.Figures.All, figure => Assert.True(figure.Feet.Z * side > .05f, $"From {from}, step {step}: {pack.Figures.Where()}"));
+                }
+            }
+    });
+
     [Fact]
     public void They_walk_on_from_where_they_are_when_the_origin_moves() => Bed.Run(Doorway, bed =>
     {
@@ -267,11 +295,11 @@ public sealed class WalkCrowdTests
 
         internal Pack(Bed bed, params Vector3[] feet) : this(bed, null, new(), feet) { }
 
-        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet)
+        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet, bool knows = true)
         {
             this.bed = bed;
             Figures = new([.. feet.Select((at, index) => new Figure(100 + (ulong)index, at, Rat))]);
-            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, doors is null ? [] : [doors]);
+            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, doors is null || !knows ? [] : [doors]);
             crowd = new(bed.Engine.Crowd, bed.Session, Figures, tuning);
             Ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, doors)), new WalkRules { Crowd = crowd });
         }
@@ -279,9 +307,9 @@ public sealed class WalkCrowdTests
         internal Figures Figures { get; }
         internal Wayfinder Ways { get; }
 
-        internal WalkStep Goes(Figure figure, Vector3 goal, bool put = true)
+        internal WalkStep Goes(Figure figure, Vector3 goal, bool put = true, float speed = Speed)
         {
-            WalkStep next = Ways.Step(figure.Walker, new(goal, Speed * Seconds, Seconds, grids, 8192, step));
+            WalkStep next = Ways.Step(figure.Walker, new(goal, speed * Seconds, Seconds, grids, 8192, step));
             if (put) figure.Place(next);
             return next;
         }

@@ -103,7 +103,7 @@ public interface IMeleeTurns
 /// <see cref="MeleeCircleTuning.PatienceSeconds"/> without reaching its target while another waits; then it takes no
 /// slot again while another waits that can reach one.</item>
 /// <item>A holder that finds no way to its slot, as over a ledge or behind a rail, gives it up at once, and has another place for the next
-/// 120 steps.</item>
+/// 120 steps: none behind that one on the same side, which it could reach only by a long way round.</item>
 /// <item>A freed slot goes to the waiter nearest the target.</item>
 /// </list>
 /// A claim is made every update by every melee attacker near its target; one that stops claiming is let go a few steps
@@ -519,6 +519,10 @@ public sealed class MeleeCircle : IMeleeTurns
     {
         // The next point to walk through, to the left and to the right, or none once the ground has ended there.
         private float left = AroundStep, right = AroundStep;
+        // How far to the left and to the right the first place begins that it found no way to: it would walk through that
+        // one to any beyond, whoever has it now.
+        private readonly float leftEnd = slotFor is ulong id ? circle.FirstBarred(id, bearing, -1) : float.PositiveInfinity;
+        private readonly float rightEnd = slotFor is ulong id ? circle.FirstBarred(id, bearing, 1) : float.PositiveInfinity;
 
         internal readonly float Bearing = bearing;
 
@@ -531,6 +535,7 @@ public sealed class MeleeCircle : IMeleeTurns
         internal bool Allows(float turn)
         {
             ref float next = ref (turn < 0f ? ref left : ref right);
+            if (MathF.Abs(turn) > (turn < 0f ? leftEnd : rightEnd)) next = float.PositiveInfinity;
             for (; next < MathF.Abs(turn); next += AroundStep)
                 if (!circle.Reaches(target, Bearing + next * MathF.Sign(turn), radius, body)) next = float.PositiveInfinity;
             if (float.IsPositiveInfinity(next) || slotFor is ulong attacker && circle.IsBarred(attacker, Bearing + turn) || !circle.Reaches(target, Bearing + turn, radius, body)) return false;
@@ -544,6 +549,23 @@ public sealed class MeleeCircle : IMeleeTurns
         foreach (Barred place in barred)
             if (place.Attacker == attacker && MathF.Abs(Difference(angle, place.Arc.Angle)) < place.Arc.HalfWidth) return true;
         return false;
+    }
+
+    /// <summary>
+    /// How far round to one side of a bearing the first place begins that an attacker found no way to. One it stands before
+    /// itself ends neither side.
+    /// </summary>
+    private float FirstBarred(ulong attacker, float bearing, int side)
+    {
+        float first = float.PositiveInfinity;
+        foreach (Barred place in barred)
+        {
+            if (place.Attacker != attacker) continue;
+            float turn = Difference(place.Arc.Angle, bearing) * side;
+            if (MathF.Abs(turn) < place.Arc.HalfWidth) continue;
+            first = MathF.Min(first, (turn < 0f ? turn + 2f * MathF.PI : turn) - place.Arc.HalfWidth);
+        }
+        return first;
     }
 
     private bool Reaches(MeleeBody target, float angle, float radius, float body) => reachable(target, OnRing(target, angle, radius), body);
