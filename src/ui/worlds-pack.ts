@@ -26,10 +26,28 @@ export interface PackPlaceFacts {
   readonly about: string;
 }
 
-/** What lies on the two sides. Nothing is open beside their own pack when `open` is null. */
+/** One place for something that is worn, and where it stands beside the others. */
+export interface PackWornFacts {
+  readonly id: string;
+  readonly name: string;
+  readonly column: number;
+  readonly row: number;
+  readonly holds: PackPlaceFacts | null;
+}
+
+/** The places for what the player wears, and what the game says beside them. */
+export interface PackGearFacts {
+  readonly places: readonly PackWornFacts[];
+  readonly lines: readonly string[];
+  /** While something is carried: why each place won't take it, or ''. */
+  readonly whyNot: readonly string[];
+}
+
+/** What lies on the two sides, and what is worn. Nothing is open beside their own pack when `open` is null, and a game without places for what is worn has no `worn`. */
 export interface PackSidesFacts {
   readonly open: PackSideFacts | null;
   readonly own: PackSideFacts;
+  readonly worn?: PackGearFacts | null;
 }
 
 /** What `RustyWorlds.Presentation.PackPage` publishes, or null while nothing is open. */
@@ -39,6 +57,8 @@ export interface PackFacts {
   readonly sides: PackSidesFacts | null;
   readonly onOwn: boolean;
   readonly chosen: number;
+  /** Which of the places for what is worn is chosen, or -1 for none. Then `chosen` is -1. */
+  readonly chosenWorn?: number;
   readonly many: number;
   readonly carried: { readonly own: boolean; readonly key: string; readonly words: string } | null;
   readonly uses: readonly { readonly verb: string; readonly words: string; readonly whyNot: string; readonly minded: boolean }[];
@@ -52,6 +72,8 @@ export interface PackRequest {
   readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'sort' | 'close' | 'have' | 'want';
   readonly own?: boolean;
   readonly place?: number;
+  /** Which of the places for what is worn, by its id. Then `place` is -1. */
+  readonly worn?: string;
   readonly key?: string | null;
   readonly many?: number;
   /** The end of a drag, after which nothing stays in the hand that can't be put down there. */
@@ -98,6 +120,8 @@ const SECOND_WITHIN = 400;
 interface Spot {
   readonly own: boolean;
   readonly place: number;
+  /** Which of the places for what is worn it is. It isn't there for any other. */
+  readonly worn?: string;
   readonly key: string | null;
 }
 
@@ -143,6 +167,19 @@ interface Cell {
   readonly about: HTMLElement;
 }
 
+/** A place for something that is worn, with what the player calls it. */
+interface WornCell extends Cell {
+  readonly name: HTMLElement;
+}
+
+/** What is to be seen of a place while something is chosen or carried. */
+interface PlaceLook {
+  readonly chosen: boolean;
+  readonly carried: boolean;
+  readonly mark: string;
+  readonly whyNot: string | undefined;
+}
+
 /**
  * Draws what the player has open, two sides beside each other, and passes on what they do with the pointer. The game knows
  * everything: which place is chosen, what can be done there, and what is carried. So nothing is done here but asked for, and an
@@ -150,6 +187,7 @@ interface Cell {
  *
  * It has no look of its own beyond where things stand. The game styles these classes: `worlds-pack`, `side`, `list`, `places`,
  * `place` with `chosen`, `carried`, `takes` and `cannot`, `pictured` and `drawn`, and in it `mark`, `picture`, `text`, `count` and `about` with `why`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`,
+ * `gear` for what is worn, in which `places` has the columns and rows of the game and each `place` a `name`, with `beside` and in it `line`,
  * and with `pictured` and `drawn` too `amount` and `in-hand`, which show what is carried.
  *
  * No element takes the focus. The Engine gives a page's focused button the controller, and the game's own keys work this page.
@@ -202,6 +240,13 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   };
   const open = side(false);
   const own = side(true);
+  const gear = make('section', 'side gear', sides);
+  gear.hidden = true;
+  const wornPlaces = make('div', 'places', gear);
+  wornPlaces.setAttribute('role', 'listbox');
+  const beside = make('div', 'beside', gear);
+  const wornCells: WornCell[] = [];
+  const besideLines: HTMLElement[] = [];
   const foot = make('div', 'foot', element);
   const said = make('p', 'said', foot);
   said.setAttribute('role', 'status');
@@ -227,6 +272,13 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const against = make('span', 'why', inHand);
   root.append(element);
 
+  const wornAt = (target: EventTarget | null): number => {
+    for (let one = target as HTMLElement | null; one && one !== element; one = one.parentElement) {
+      const place = wornCells.findIndex((cell) => cell.element === one);
+      if (place >= 0) return place;
+    }
+    return -1;
+  };
   const cellOf = (target: EventTarget | null): { side: Side; place: number; cell: Cell | null } | null => {
     for (let one = target as HTMLElement | null; one && one !== element; one = one.parentElement) {
       for (const its of [open, own]) {
@@ -238,7 +290,10 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     }
     return null;
   };
+  const wornSpot = (its: PackWornFacts): Spot => ({ own: true, place: -1, worn: its.id, key: its.holds?.key ?? null });
   const spotOf = (target: EventTarget | null): Spot | null => {
+    const worn = facts?.worn?.places[wornAt(target)];
+    if (worn) return wornSpot(worn);
     const found = cellOf(target);
     return found && { own: found.side.own, place: found.place, key: found.side.facts?.places[found.place]?.key ?? null };
   };
@@ -247,14 +302,21 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const use = facts?.uses[index];
     if (!facts || !use) return null;
     const its = facts.onOwn ? facts.own : facts.open;
+    const worn = facts.worn?.places[facts.chosenWorn ?? -1];
+    if (worn) return { act: 'use', ...wornSpot(worn), verb: use.verb, words: use.words, carries: facts.carried?.key ?? null };
     return { act: 'use', own: facts.onOwn, place: facts.chosen, key: its?.places[facts.chosen]?.key ?? null, verb: use.verb, words: use.words, carries: facts.carried?.key ?? null };
   };
+  const isChosen = (at: Spot, now: Shown): boolean => (at.worn === undefined ? now.chosen === at.place : now.worn?.places[now.chosenWorn ?? -1]?.id === at.worn);
   const doUse = (index: number, held: boolean): void => {
     const use = useOf(index);
     if (use) options.ask({ ...use, held, press: ++presses });
   };
 
-  const showWhy = (): void => set(against, (over && facts?.carried && (over.own ? facts.own : facts.open)?.whyNot[over.place]) || '');
+  const whyNotAt = (at: Spot, now: Shown): string | undefined => {
+    if (at.worn === undefined) return (at.own ? now.own : now.open)?.whyNot[at.place];
+    return now.worn?.whyNot[now.worn.places.findIndex((one) => one.id === at.worn)];
+  };
+  const showWhy = (): void => set(against, (over && facts?.carried && whyNotAt(over, facts)) || '');
   const follow = (event: PointerEvent): void => {
     inHand.style.left = `${event.clientX}px`;
     inHand.style.top = `${event.clientY}px`;
@@ -280,7 +342,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     event.preventDefault();
     if (pressed || (event.button !== 0 && event.button !== 2)) return;
     const at = spotOf(event.target);
-    const cell = cellOf(event.target)?.cell;
+    const cell = wornCells[wornAt(event.target)] ?? cellOf(event.target)?.cell;
     // Beside the lines something can only be put down.
     if (!at || (!cell && !facts?.carried)) return;
     if (event.button === 2) {
@@ -314,10 +376,10 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const before = clicked;
     clicked = null;
     if (!drags) {
-      const again = before !== null && before.at.own === at.own && before.at.place === at.place && before.at.key === at.key && event.timeStamp - before.when <= SECOND_WITHIN;
+      const again = before !== null && before.at.own === at.own && before.at.place === at.place && before.at.worn === at.worn && before.at.key === at.key && event.timeStamp - before.when <= SECOND_WITHIN;
       if (facts?.carried) options.ask({ act: 'put', ...at, carries: facts.carried.key });
       // The first click has chosen it. Until the game has said so, its uses are those of something else.
-      else if (again && at.key !== null && facts?.onOwn === at.own && facts.chosen === at.place) doUse(facts.doing, false);
+      else if (again && at.key !== null && facts?.onOwn === at.own && isChosen(at, facts)) doUse(facts.doing, false);
       else {
         clicked = { at, when: event.timeStamp };
         options.ask({ act: 'choose', ...at });
@@ -343,6 +405,56 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const set = (part: HTMLElement, text: string): void => {
     if (part.textContent !== text) part.textContent = text;
   };
+  const chosenOf = (now: Shown): PackPlaceFacts | null | undefined => now.worn?.places[now.chosenWorn ?? -1]?.holds ?? (now.onOwn ? now.own : now.open)?.places[now.chosen];
+  const carriedOf = (now: Shown, { own: isOwn, key }: { readonly own: boolean; readonly key: string }): PackPlaceFacts | null | undefined =>
+    (isOwn ? now.worn?.places.find((there) => there.holds?.key === key)?.holds : null) ?? (isOwn ? now.own : now.open)?.places.find((there) => there?.key === key);
+  const makeCell = (parent: HTMLElement): Cell => {
+    const whole = make('div', 'place', parent);
+    whole.setAttribute('role', 'option');
+    return { element: whole, mark: make('span', 'mark', whole), picture: makePicture(whole), text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
+  };
+  const showCell = (cell: Cell, there: PackPlaceFacts | null, { chosen, carried, mark, whyNot }: PlaceLook): void => {
+    set(cell.text, there?.text ?? '');
+    cell.picture.show(there?.picture ?? '');
+    set(cell.count, there && there.count > 0 ? String(there.count) : '');
+    // Where they are with something in hand that can't lie there, the place itself says why.
+    const says = chosen && whyNot && !carried;
+    set(cell.mark, mark);
+    set(cell.about, says ? whyNot : (there?.about ?? ''));
+    cell.about.classList.toggle('why', Boolean(says));
+    if (chosen && !cell.element.classList.contains('chosen')) cell.element.scrollIntoView?.({ block: 'nearest' });
+    cell.element.classList.toggle('chosen', chosen);
+    cell.element.classList.toggle('empty', there === null);
+    cell.element.classList.toggle('carried', carried);
+    cell.element.classList.toggle('takes', whyNot === '' && !carried);
+    cell.element.classList.toggle('cannot', whyNot !== undefined && whyNot !== '');
+    cell.element.setAttribute('aria-selected', String(chosen));
+    cell.element.title = whyNot ?? '';
+  };
+  const showGear = (now: PackGearFacts | null | undefined, all: Shown): void => {
+    gear.hidden = !now;
+    if (!now) return;
+    while (wornCells.length > now.places.length) wornCells.pop()!.element.remove();
+    now.places.forEach((its, place) => {
+      let cell = wornCells[place];
+      if (!cell) {
+        const made = makeCell(wornPlaces);
+        cell = { ...made, name: make('span', 'name', made.element) };
+        wornCells.push(cell);
+      }
+      set(cell.name, its.name);
+      cell.element.setAttribute('aria-label', its.name);
+      Object.assign(cell.element.style, { gridColumn: String(its.column + 1), gridRow: String(its.row + 1) });
+      const carried = all.carried?.own === true && all.carried.key === its.holds?.key;
+      showCell(cell, its.holds, { chosen: all.chosenWorn === place, carried, mark: '', whyNot: now.whyNot[place] });
+    });
+    gear.classList.toggle('chosen', (all.chosenWorn ?? -1) >= 0);
+    while (besideLines.length < now.lines.length) besideLines.push(make('p', 'line', beside));
+    besideLines.forEach((line, index) => {
+      line.hidden = now.lines[index] === undefined;
+      set(line, now.lines[index] ?? '');
+    });
+  };
   const showSide = (its: Side, now: PackSideFacts | null, all: Shown): void => {
     its.facts = now;
     its.element.hidden = now === null;
@@ -357,32 +469,13 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     now.places.forEach((there, place) => {
       let cell = its.cells[place];
       if (!cell) {
-        const whole = make('div', 'place', its.places);
-        whole.setAttribute('role', 'option');
-        cell = { element: whole, mark: make('span', 'mark', whole), picture: makePicture(whole), text: make('span', 'text', whole), count: make('span', 'count', whole), about: make('span', 'about', whole) };
+        cell = makeCell(its.places);
         its.cells.push(cell);
       }
-      set(cell.text, there?.text ?? '');
-      cell.picture.show(there?.picture ?? '');
-      set(cell.count, there && there.count > 0 ? String(there.count) : '');
-      const chosen = all.onOwn === its.own && all.chosen === place;
-      const whyNot = now.whyNot[place];
       const carried = all.carried !== null && all.carried.own === its.own && all.carried.key === there?.key;
-      // Where they are with something in hand that can't lie there, the place itself says why.
-      const says = chosen && whyNot && !carried;
-      set(cell.mark, now.marks[place] ?? '');
-      set(cell.about, says ? whyNot : (there?.about ?? ''));
-      cell.about.classList.toggle('why', Boolean(says));
-      if (chosen && !cell.element.classList.contains('chosen')) cell.element.scrollIntoView?.({ block: 'nearest' });
-      cell.element.classList.toggle('chosen', chosen);
-      cell.element.classList.toggle('empty', there === null);
-      cell.element.classList.toggle('carried', carried);
-      cell.element.classList.toggle('takes', whyNot === '' && !carried);
-      cell.element.classList.toggle('cannot', whyNot !== undefined && whyNot !== '');
-      cell.element.setAttribute('aria-selected', String(chosen));
-      cell.element.title = whyNot ?? '';
+      showCell(cell, there, { chosen: all.onOwn === its.own && all.chosen === place, carried, mark: now.marks[place] ?? '', whyNot: now.whyNot[place] });
     });
-    its.element.classList.toggle('chosen', all.onOwn === its.own);
+    its.element.classList.toggle('chosen', all.onOwn === its.own && (all.chosenWorn ?? -1) < 0);
     its.places.setAttribute('data-nothing', now.places.length === 0 ? labels.nothing : '');
   };
   const useButton = (index: number): HTMLElement => {
@@ -427,10 +520,11 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       }
       showSide(open, now.open, now);
       showSide(own, now.own, now);
+      showGear(now.worn, now);
       set(said, now.said);
       // Picked up with the keys it isn't at the pointer, so what it is stands here.
       set(many, now.carried ? `${now.many} ${now.carried.words}` : String(now.many));
-      amount.hidden = now.many < 1 || (now.carried === null && (now.onOwn ? now.own : now.open)?.places[now.chosen]?.count === 0);
+      amount.hidden = now.many < 1 || (now.carried === null && chosenOf(now)?.count === 0);
       while (useButtons.length < now.uses.length) useButtons.push(useButton(useButtons.length));
       useButtons.forEach((one, index) => {
         const use = now.uses[index];
@@ -442,7 +536,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
         one.classList.toggle('minded', use.minded);
       });
       set(keys, now.keys);
-      const picture = now.carried ? ((now.carried.own ? now.own : now.open)?.places.find((there) => there?.key === now.carried!.key)?.picture ?? '') : '';
+      const picture = now.carried ? carriedOf(now, now.carried)?.picture ?? '' : '';
       carriedHere.show(picture);
       carriedThere.show(picture);
       set(held, now.carried ? `${now.carried.words}${now.many > 1 ? ` ${now.many}` : ''}` : '');

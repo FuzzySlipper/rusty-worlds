@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Rusty.Engine;
+using Rusty.Engine.Mechanics;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 
@@ -32,6 +33,11 @@ public interface IPackWords
     /// </summary>
     string Mark(Search search, bool own, int place) => "";
 
+    /// <summary>
+    /// What stands beside the places for what they wear (<see cref="Search.Gear"/>), line by line, such as "Armour 12" and "Warmth 3".
+    /// </summary>
+    IReadOnlyList<string> Wears(Search search) => [];
+
     /// <summary>What the button for sorting a side says. With "" the page has its own word. Say there what it leaves alone.</summary>
     string Sort(Search search, bool own) => "";
 }
@@ -53,7 +59,7 @@ public sealed class PackPage(IPackWords words)
     public string HoldForIt { get; init; } = "Somebody would mind that. Hold the button if you mean it.";
 
     private readonly KnownPictures pictures = new();
-    private uint[] cells = [], corners = [], marks = [], uses = [];
+    private uint[] cells = [], corners = [], marks = [], uses = [], worn = [], wornMarks = [];
     // What lies on the two sides.
     private readonly KeptPart sides = new();
     // The last press on one of its buttons for a use, and what came of it.
@@ -86,6 +92,7 @@ public sealed class PackPage(IPackWords words)
             ("sides", sends ? Sides(values, search) : values.Null()),
             ("onOwn", values.Boolean(search.OnOwn)),
             ("chosen", values.Number(search.Chosen)),
+            ("chosenWorn", values.Number(search.ChosenWorn)),
             ("many", values.Number(search.Many)),
             ("carried", search.Carried is Lot lot ? values.Object(("own", values.Boolean(search.CarriesOwn)), ("key", values.String(lot.Key)), ("words", values.String(Call(search, lot)))) : values.Null()),
             ("uses", values.Array(uses)),
@@ -96,10 +103,31 @@ public sealed class PackPage(IPackWords words)
 
     private uint Sides(UiValueBuilder values, Search search) => values.Object(
         ("open", search.Showing is null ? values.Null() : Side(values, search, own: false)),
-        ("own", Side(values, search, own: true)));
+        ("own", Side(values, search, own: true)),
+        ("worn", search.Mine.Worn.Count == 0 ? values.Null() : Worn(values, search)));
+
+    private uint Worn(UiValueBuilder values, Search search)
+    {
+        IReadOnlyList<WornPlace> places = search.Mine.Worn;
+        if (worn.Length != places.Count) (worn, wornMarks) = (new uint[places.Count], new uint[places.Count]);
+        for (int i = 0; i < worn.Length; i++)
+        {
+            GearPlace at = places[i].Place;
+            worn[i] = values.Object(("id", values.String(at.Id.Value)), ("name", values.String(at.Name)), ("column", values.Number(at.Column)), ("row", values.Number(at.Row)), ("holds", places[i].Line is SearchLine line ? Cell(values, line) : values.Null()));
+            if (search.Carried is not null) wornMarks[i] = values.String(search.WhyNotThere(i) ?? "");
+        }
+        IReadOnlyList<string> lines = words.Wears(search);
+        uint[] says = new uint[lines.Count];
+        for (int i = 0; i < says.Length; i++) says[i] = values.String(lines[i]);
+        return values.Object(("places", values.Array(worn)), ("lines", values.Array(says)), ("whyNot", values.Array(search.Carried is null ? [] : wornMarks)));
+    }
+
+    private uint Cell(UiValueBuilder values, SearchLine line) =>
+        values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("picture", values.String(pictures.AddressOf(words.Picture(line)))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))));
 
     private string Call(Search search, in Lot lot)
     {
+        foreach (WornPlace on in search.Mine.Worn) if (on.Line is SearchLine line && line.Lot.Is(lot)) return words.Call(line);
         foreach (SearchLine? there in (search.CarriesOwn ? search.Mine : search.Open).Places) if (there is SearchLine line && line.Lot.Is(lot)) return words.Call(line);
         return "";
     }
@@ -111,9 +139,7 @@ public sealed class PackPage(IPackWords words)
         if (cells.Length != count) (cells, corners, marks) = (new uint[count], new uint[count], new uint[count]);
         for (int i = 0; i < count; i++)
         {
-            cells[i] = side.Places[i] is SearchLine line
-                ? values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("picture", values.String(pictures.AddressOf(words.Picture(line)))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))))
-                : values.Null();
+            cells[i] = side.Places[i] is SearchLine line ? Cell(values, line) : values.Null();
             corners[i] = values.String(side.HasPlaces ? words.Mark(search, own, i) : "");
             if (search.Carried is not null) marks[i] = values.String(search.WhyNotThere(own, i) ?? "");
         }
@@ -171,7 +197,7 @@ public sealed class PackPage(IPackWords words)
         }
         // They may have let go of it by now, or carry something else.
         if (asked.Act is "put" or "use" && search.Carried?.Key != asked.Carries) return new(RefusalKind.Changed, "It isn't there any more.");
-        if (search.Point(asked.Own, asked.Place, asked.Key) is Refusal gone)
+        if ((asked.Worn is string on ? search.Point(EquipmentSlotId.Parse(on), asked.Key) : search.Point(asked.Own, asked.Place, asked.Key)) is Refusal gone)
         {
             if (asked.Dragged) search.LetGo();
             return gone;
@@ -181,7 +207,7 @@ public sealed class PackPage(IPackWords words)
             case "choose": return null;
             case "pick": return search.Carried is null ? search.PickUp(asked.Half) : null;
             // What somebody would mind stays in their hand, and the button for it is there to be held.
-            case "put" when search.CarriesOwn != search.OnOwn && search.Offered.Count > 0 && IsMinded(search.Offered[search.Doing]): return new(RefusalKind.AgainstTheRules, HoldForIt);
+            case "put" when search.Offered.Count > 0 && IsMinded(search.Offered[search.Doing]): return new(RefusalKind.AgainstTheRules, HoldForIt);
             case "put":
                 Refusal? refused = search.PutDown();
                 // The button of the mouse is up, so what was dragged can't stay in their hand: it lies where it was.
@@ -212,9 +238,10 @@ public sealed class PackPage(IPackWords words)
 /// <param name="Carries">What they carried then, by its key, for "put" and "use", or null for nothing.</param>
 /// <param name="Dragged">Whether "put" is the end of a drag. What can't lie there goes back then.</param>
 /// <param name="Revision">For "have", the number of the two sides that the page has now.</param>
+/// <param name="Worn">Which of the places for what is worn it is, by its id, and then <paramref name="Place"/> is none. Null for all others.</param>
 /// <param name="Press">For "use", which press on a button it is. No two have the same number.</param>
 internal sealed record PackRequest(string Act, bool Own = false, int Place = -1, string? Key = null, int Many = 0, bool Half = false, string? Verb = null, string? Words = null, bool Held = false,
-    string? Carries = null, bool Dragged = false, int Revision = 0, long? Press = null);
+    string? Carries = null, bool Dragged = false, int Revision = 0, string? Worn = null, long? Press = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PackRequest))]

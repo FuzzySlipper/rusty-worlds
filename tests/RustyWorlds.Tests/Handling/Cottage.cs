@@ -21,7 +21,7 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal static readonly Shape Bag = new(new Extent(new(-.15f, 0, -.15f), new(.15f, .3f, .15f)));
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
-    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true, bool counts = false, bool told = true)
+    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true, bool counts = false, bool told = true, Func<Cottage, Gear>? gear = null)
     {
         Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
@@ -39,7 +39,7 @@ internal sealed class Cottage : IUseRules, ISightRules
         Pointing = new Pointing(Uses, Player);
         Sight = new Sight(this, new WalkGround(Barriers));
         Actions = new Actions(Sight, LookAt, () => Sight.Look(Gaze, 0));
-        Search = new Search(Uses, Contents, Player, Ask);
+        Search = new Search(Uses, Contents, Player, Ask) { Gear = gear?.Invoke(this) };
         Key = new UseKey(Uses, Pointing, Player, Ask) { Search = Search };
         Typed = new UseActions(Actions, Sight, Uses, Key, Player, Search);
     }
