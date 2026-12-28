@@ -80,6 +80,9 @@ public readonly record struct Portion(Lot? Of, ulong Many)
     /// </summary>
     public int? Onto { get; init; }
 
+    /// <summary>In which of the places for what is worn it should go (<see cref="GearPlace"/>), or null for wherever it goes. It is one of it then, whatever lies in the pile.</summary>
+    public EquipmentSlotId? Worn { get; init; }
+
     /// <summary>All of a lot.</summary>
     public Portion(Lot of) : this(of, of.Count) { }
 

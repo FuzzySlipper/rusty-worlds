@@ -121,6 +121,37 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 - **The figure in its clothes, the tabs and what a click does first** stay each game's.
 - **You can try it in Crossroads,** in the street, which you choose in the [developer menu](developer-tools.md#the-menu). Point at the barrel and press E, and it opens beside your pack. With the mouse you drag. With the keys the arrows move, Space picks up and puts down, H picks up half, X goes to the other side, Z sorts, and Backspace lets go and then closes. On a controller those are the cross, A, the left shoulder button, the right one, pushing in the left stick, and B.
 
+### Places for what is worn
+
+A game in which people [wear things](goods.md#what-is-worn-and-what-burns-in-code) can show them in places of their own, to the right of the pack. A game that doesn't say so sees nothing of it.
+
+- **You drag a thing onto its place and it goes on. You drag it back and it comes off,** and lies where you put it. While you drag, the places that take it light up, and every other says why it doesn't.
+- **If something is there already, the two change places.** What comes off lies where the other lay. You can also drag what you wear onto something in the pack that goes on instead of it.
+- **It is the same as putting it on in any other way.** It takes the time that the game says and is refused in the same words, and then nothing has moved.
+- **What is worn is in one place and not in two.** It isn't among the places of the pack, and once it comes off it needs a free one there.
+- **With the keys** the right arrow goes over from the end of a row, and the arrows go from place to place there. X goes over too when nothing else is open. With nothing else open, the key for things puts on what can be worn, and on its place it takes it off. A second click does the same.
+- **From a chest you take a thing first,** and then put it on. What you wear can be put into a chest straight away.
+
+**What a game writes:** the places and the uses, and gives them to its `Search`. Its pack has to have `WearsApart`.
+
+```csharp
+sealed class Clothes : IGearRules
+{
+    // What it is called, and in which column and row it stands.
+    public IReadOnlyList<GearPlace> Places { get; } = [new(body, "Body", 0, 0), new(rightHand, "Right hand", 0, 1), new(leftHand, "Left hand", 1, 1)];
+    public Verb? PutsOn(in Lot lot) => IsLight(lot) ? light : IsWorn(lot) ? wear : null;   // The game's own uses, from its IPackUseRules.
+    public Verb TakesOff => takeOff;
+}
+
+new Search(uses, contents, player, ask) { Gear = new Gear(wearing, new Clothes()) };
+```
+
+In its `IPackUseRules` the game passes on which place was meant: `wearing.PutOn(lot, asking.What?.Worn)`, and the same for `WhyNot`, `Light` and `WhyNotLight`. An answer that it keeps has to be kept for each place. `IPackWords.Wears` gives the lines beside the places, such as "Armour 12".
+
+**What its styles do:** the places are in `gear`, each with a `name`, and the lines are in `beside`. A game that wants them about a figure sets the rows and columns there.
+
+**In Crossroads** the coat, the sword and the torch or lantern have such places on the island and in its villages, with `crossroads/Trade/VillageGear.cs`.
+
 ### Pictures of things
 
 Worlds knows no things and brings no pictures. A game says which file each thing has, and a thing without one stands there with its name, as before.
@@ -372,7 +403,7 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | Options | `settings.ts`, `controls.ts`, `video.ts` | The Engine's menu, in `main.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | The Engine's menu, in `crossroads/ui/main.ts`. Engine: `render/packages/options-menu` |
 | Dragging | `drag.ts` | `drag.ts` | `src/ui/worlds-pack.ts` |
 | The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Handling/PackLayout.cs`, `PackOrder.cs`; `src/RustyWorlds/Containers/` |
-| Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs`, `src/RustyWorlds.Presentation/PackPage.cs`, `src/ui/worlds-pack.ts` |
+| Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs`, `Gear.cs`, `src/RustyWorlds.Presentation/PackPage.cs`, `src/ui/worlds-pack.ts` |
 | Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/`, `src/RustyWorlds.Presentation/HotbarPage.cs`, `src/ui/worlds-hotbar.ts`, `crossroads/Scenes/Quick.cs` |
 | Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/`, `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
 | Compass | `hud.ts` | `compass.ts` | `src/RustyWorlds/Maps/Compass.cs`, `src/RustyWorlds.Presentation/CompassPage.cs`, `src/ui/worlds-compass.ts` |

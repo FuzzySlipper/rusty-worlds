@@ -1,3 +1,4 @@
+using Rusty.Engine.Mechanics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
@@ -25,7 +26,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     private Named? waiting;
     private bool down, minded;
     // What they are holding the key for in what they have open.
-    private (Lot? Lot, int? Onto, Asked Asked, Use Use)? holding;
+    private (Lot? Lot, int? Onto, EquipmentSlotId? Worn, Asked Asked, Use Use)? holding;
     private float held;
 
     /// <summary>How long the key is held until the list shows, in seconds on the player's own clock.</summary>
@@ -106,7 +107,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
             return new(RefusalKind.AgainstTheRules, HoldForIt);
         }
         // They have gone on to something else with the key down, or it isn't as it was.
-        if (open.Meant is not { } now || now.Asked != about.Asked || now.Onto != about.Onto || now.Use.Words != about.Use.Words || (now.Lot, about.Lot) is (Lot one, Lot other) && !one.Is(other)) holding = null;
+        if (open.Meant is not { } now || now.Asked != about.Asked || now.Onto != about.Onto || now.Worn != about.Worn || now.Use.Words != about.Use.Words || (now.Lot, about.Lot) is (Lot one, Lot other) && !one.Is(other)) holding = null;
         else if ((held += seconds) >= HoldFor)
         {
             holding = null;

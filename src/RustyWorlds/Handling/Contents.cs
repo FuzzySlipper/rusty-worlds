@@ -748,9 +748,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         HoldsThings its = lot.Its!;
         if (IsNone(its, place)) return IsNoPlace;
         if (its.IsApart(lot)) return IsWorn;
+        // What is worn has no place that anything could change with.
+        if (its.Places[place] is Lot worn && its.IsApart(worn)) return IsTaken;
         if (its.Places[place] is not Lot there || there.Is(lot) || Joins(lot, there, Its(lot))) return null;
         // What lies there goes where this comes from, if that is a place at all.
-        return many == lot.Count && !(there.Stack is not null && IsNone(its, Of(its, lot))) ? null : IsTaken;
+        return many == lot.Count && !(there.Stack is not null && IsNone(its, its.PlaceOf(lot))) ? null : IsTaken;
     }
 
     internal Mark Its(in Lot lot) => containers.Marks is not ItemMarks marks ? Mark.None : lot.Unique is EntityId one ? marks.Of(one) : marks.Of(new StackPlace(lot.In, lot.Stack!));
@@ -785,13 +787,6 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return done;
     }
 
-    private static int Of(HoldsThings its, in Lot lot)
-    {
-        IReadOnlyList<Lot?> places = its.Places;
-        for (int i = 0; i < places.Count; i++) if (places[i] is Lot there && there.Is(lot)) return i;
-        return -1;
-    }
-
     /// <summary>Has so many of a lot lie in another place. A stack in a slot lies where its slot is, and the layout has the place of everything else.</summary>
     private bool Lie(HoldsThings its, PackLayout layout, in Lot lot, int place, ulong many, bool joins)
     {
@@ -813,7 +808,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         }
         if (lot.Stack is not null && lies?.Unique is null) return Rearrange(its, lot, slots[place], many, joins: joins);
         // A stack and a single thing change places. The single one goes first, or its slot isn't free.
-        int from = Of(its, lot);
+        int from = its.PlaceOf(lot);
         (Lot stack, Lot single, int to, int back) = lot.Stack is null ? (lies!.Value, lot, from, from) : (lot, lies!.Value, place, place);
         layout.Put(null, single.Unique, lot.Stack is null ? place : from);
         if (Rearrange(its, stack, slots[to], stack.Count)) return true;

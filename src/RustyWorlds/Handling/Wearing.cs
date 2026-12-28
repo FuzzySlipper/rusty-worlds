@@ -120,6 +120,19 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         return true;
     }
 
+    /// <summary>Whether something of theirs belongs in one of somebody's places, whatever is there now and whoever forbids it. One of a pile that becomes something else once it is lit goes where that does.</summary>
+    public bool Goes(in Lot lot, EquipmentSlotId place)
+    {
+        if (lot.Its?.Person is not ActorId who) return false;
+        ItemDefinition item = contents.Containers.Define(lot.Unique is null && Lights?.KindOf(lot.Item)?.Becomes is ItemDefinitionId lit ? lit : lot.Item);
+        if (item.Equipment is null) return false;
+        IReadOnlyList<EquipmentSlotDefinition> places = rules.PlacesOf(who);
+        for (int i = 0; i < places.Count; i++) if (places[i].Id == place) return Takes(places[i], item);
+        return false;
+    }
+
+    private static bool Takes(EquipmentSlotDefinition its, ItemDefinition item) => its.AllowedClassifications.Count == 0 || its.AllowedClassifications.Any(item.Classifications.Contains);
+
     // Putting on and taking off.
 
     /// <summary>Why somebody couldn't put on something of their own, or null when they could. Nothing changes by it.</summary>
@@ -127,7 +140,7 @@ public sealed class Wearing(Contents contents, IWearRules rules)
     /// <param name="place">Where, or null for wherever it goes.</param>
     public Refused? WhyNot(in Lot lot, EquipmentSlotId? place = null) => WhyNot(lot, lot.Item, place, out _, out _);
 
-    /// <summary>Somebody puts on something of their own, and what was there goes into their pack. Null when that is done, or else why not, and then nothing has changed.</summary>
+    /// <summary>Somebody puts on something of their own, and what was there goes into their pack, where the new one lay if it lay in a place. Null when that is done, or else why not, and then nothing has changed.</summary>
     /// <inheritdoc cref="WhyNot(in Lot, EquipmentSlotId?)"/>
     public Refused? PutOn(in Lot lot, EquipmentSlotId? place = null) => lot.Unique is null ? No(IsNotWorn) : PutOn(lot, null, place);
 
@@ -137,6 +150,11 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         HoldsThings pack = lot.Its!;
         Container container = pack.Container;
         contents.Containers.Wears(container.Owner);
+        // The place that is free afterwards: that of a single thing, or of the last of a pile. What lay behind the slots of a full pack had none.
+        int leaves = off.Count > 0 && container.WearsApart && pack.Layout is not null && (made is null || lot.Count == 1) ? pack.PlaceOf(lot) : -1;
+        if (container.Slots is { } slots && leaves >= slots.Count) leaves = -1;
+        // Of two things that make room for one it is the one from the place that was meant.
+        Lot changes = leaves < 0 ? default : In(pack, place ?? goes[0].Id) ?? off[0];
         using (ContainerEdit edit = contents.Containers.Edit())
         {
             foreach (Lot one in off) edit.TakeOff(container, one.Unique!.Value);
@@ -148,6 +166,8 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         foreach (Lot one in off) Lights?.PutOut(one.Unique!.Value);
         // Its place is free from now on, also for what comes before anybody looks into the pack.
         if (made is null && container.WearsApart) pack.Layout?.Forget(lot);
+        // That may be a place which the container fills last (Container.FillOrder). Something lay there before too.
+        if (leaves >= 0) pack.Layout!.Put(null, changes.Unique, leaves);
         pack.Touch();
         return null;
     }
@@ -163,8 +183,8 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         IReadOnlyList<Worn> worn = Of(pack);
         // Of some things nobody wears two, wherever those would go.
         if (policy.ExclusiveGroup is not null) foreach (Worn other in worn) if (contents.Containers.Define(other.Lot.Item).Equipment?.ExclusiveGroup == policy.ExclusiveGroup) Add(off, other.Lot);
-        EquipmentSlotDefinition[] would = [.. rules.PlacesOf(who).Where(its => (place is null || policy.RequiredSlots > 1 || its.Id == place) && (its.AllowedClassifications.Count == 0 || its.AllowedClassifications.Any(item.Classifications.Contains)))];
-        if (would.Length < policy.RequiredSlots) return No(IsNotWorn);
+        EquipmentSlotDefinition[] would = [.. rules.PlacesOf(who).Where(its => (place is null || policy.RequiredSlots > 1 || its.Id == place) && Takes(its, item))];
+        if (would.Length < policy.RequiredSlots || place is EquipmentSlotId meant && !would.Any(its => its.Id == meant)) return No(IsNotWorn);
         List<Lot> comes = off;
         goes.AddRange(would.OrderBy(its => its.Id == place ? 0 : There(its) is null ? 1 : 2).Take(policy.RequiredSlots));
         foreach (EquipmentSlotDefinition its in goes) if (There(its) is Lot had) Add(off, had);
@@ -228,7 +248,9 @@ public sealed class Wearing(Contents contents, IWearRules rules)
     // Lights.
 
     /// <summary>Why somebody couldn't light something of their own, or null when they could.</summary>
-    public Refused? WhyNotLight(in Lot lot)
+    /// <param name="lot">What, out of somebody's pack.</param>
+    /// <param name="place">In which hand, or null for whichever it goes in. What is worn already stays where it is.</param>
+    public Refused? WhyNotLight(in Lot lot, EquipmentSlotId? place = null)
     {
         if (Lights?.KindOf(lot.Item) is not KindOfLight kind) return No(IsNotWorn);
         if (lot.Unique is EntityId item)
@@ -238,28 +260,29 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         }
         if (Lights.Left(lot) <= 0) return No(IsBurntOut);
         ItemDefinitionId lit = kind.Becomes ?? lot.Item;
-        return IsWorn(lot) || contents.Containers.Define(lit).Equipment is null && lot.Unique is not null ? null : WhyNot(lot, lit, null, out _, out _);
+        return IsWorn(lot) || contents.Containers.Define(lit).Equipment is null && lot.Unique is not null ? null : WhyNot(lot, lit, place, out _, out _);
     }
 
     /// <summary>
     /// Somebody takes a light in their hand and lights it. One out of a pile is a thing of its own from then on. Null when it burns,
     /// or else why not, and then nothing has changed.
     /// </summary>
-    public Refused? Light(in Lot lot)
+    /// <inheritdoc cref="WhyNotLight"/>
+    public Refused? Light(in Lot lot, EquipmentSlotId? place = null)
     {
-        if (WhyNotLight(lot) is Refused why) return why;
+        if (WhyNotLight(lot, place) is Refused why) return why;
         Lot burns = lot;
         if (lot.Unique is null)
         {
             ItemState made = rules.Make(Lights!.KindOf(lot.Item)!.Becomes ?? throw new InvalidOperationException($"What '{lot.Item.Value}' is once it is lit has to be said, because it lies in piles."));
-            if (PutOn(lot, made, null) is Refused not)
+            if (PutOn(lot, made, place) is Refused not)
             {
                 contents.Rules.Gone([made.Entity]);
                 return not;
             }
             burns = lot.Its!.Lots.First(one => one.Unique == made.Entity);
         }
-        else if (!IsWorn(lot) && contents.Containers.Define(lot.Item).Equipment is not null && PutOn(lot, null, null) is Refused not) return not;
+        else if (!IsWorn(lot) && contents.Containers.Define(lot.Item).Equipment is not null && PutOn(lot, null, place) is Refused not) return not;
         Lights!.Light(burns);
         lot.Its!.Touch();
         return null;

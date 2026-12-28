@@ -44,6 +44,12 @@ const STYLE = `
   .worlds-pack .sides { display: flex; gap: 16px; align-items: flex-start; max-width: 100%; }
   .worlds-pack .side, .worlds-pack .foot { background: rgb(16 22 28 / .92); border: 1px solid #3b444c; border-radius: 6px; padding: 12px; box-sizing: border-box; }
   .worlds-pack .side { width: min(30em, 45vw); }
+  .worlds-pack .gear { width: min(13em, 22vw); }
+  .worlds-pack .gear .place { min-height: 7.6em; }
+  .worlds-pack .gear .name { grid-row: 1; color: #d8a657; font-size: .8em; line-height: 1.25; }
+  .worlds-pack .gear .place.pictured .name { grid-column: 2; }
+  .worlds-pack .gear .beside { margin-top: 10px; color: #a9a69d; font-size: .85em; }
+  .worlds-pack .gear .line { margin: 0; }
   .worlds-pack .side.chosen { border-color: #d8a657; }
   .worlds-pack .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
   .worlds-pack .title { flex: 1; margin: 0; font-size: 1.1em; }
