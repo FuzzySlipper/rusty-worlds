@@ -186,7 +186,7 @@ public sealed class VillageGearTests(ITestOutputHelper output)
         // They look north over the counter from its south side, whichever way the shop stands.
         Shop shop = game.Life.Trade.Shops[0];
         (float sin, float cos) = MathF.SinCos(shop.House.Yaw);
-        game.Player = shop.Stands.Centre with { Y = 0 } + Vector3.UnitZ * (MathF.Abs(cos) * shop.Stands.Size.Z / 2 + MathF.Abs(sin) * shop.Stands.Size.X / 2 + .4f);
+        game.Player = shop.Stands.Centre with { Y = 0 } + Vector3.UnitZ * (MathF.Min(shop.Stands.Size.Z / MathF.Abs(cos), shop.Stands.Size.X / MathF.Abs(sin)) / 2 + .4f);
         game.Step(.1);
         Give(game, Goods.Lantern);
         Assert.Null(Use(game, "set-down", Goods.Lantern));
