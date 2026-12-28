@@ -345,7 +345,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>The same without its name: whose it is when it isn't theirs, and what all of it weighs and is worth.</summary>
     internal string About(in Lot lot)
     {
-        ulong weighs = StreetGoods.Weighs(lot.Item) * lot.Count, worth = StreetGoods.Worth(lot.Item) * lot.Count;
+        ulong weighs = Goods.Weighs(lot.Item) * lot.Count, worth = StreetGoods.Worth(lot.Item) * lot.Count;
         return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", IsSold(lot) ? $"costs {Trades.ForGoods * lot.Count}" : worth == 0 ? "" : $"worth {worth}" }.Where(said => said.Length > 0));
     }
 
@@ -354,7 +354,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
-        ? $"{pack.Lots.Count} of {StreetGoods.Places} places, weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + StreetGoods.Weighs(lot.Item) * lot.Count)} of {StreetGoods.Carries}" : "";
+        ? $"{pack.Lots.Count} of {StreetGoods.Places} places, weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + Goods.Weighs(lot.Item) * lot.Count)} of {StreetGoods.Carries}" : "";
 
     internal StreetSave Save() => new(Ledger.Read(), Things.Read(), played, happenings.Count, [.. happenings.Last], Gathers.Read(), Uses.Owed(Player)) { Journal = Journal.Save(), Night = Night?.Save(played) };
 
