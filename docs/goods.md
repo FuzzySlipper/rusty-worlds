@@ -90,7 +90,7 @@ There is one limit, and every way of getting something asks it: picking up, buyi
 - **There is one sum of what everything you wear does for you,** and you can look at its parts, as with a price.
 - **Everybody wears things in the same way.** A guard's breastplate protects him, and you can take it off his body.
 - **Things wear out if the game says so.** It says how much each blow costs. What is worn out is broken: it comes off and is no use until it is mended, but it isn't gone.
-- **A light is something you hold that burns down.** A torch is gone in the end, and a lantern goes dark until you pour in oil. If it leaves your hands it goes out. Something else can put it out as well, and then it comes back: in Wandering some creatures drink your lantern dark, and that has nothing to do with oil. Others see your light too, as [noticing](noticing.md) says.
+- **A light is something you hold that burns down.** A torch is gone in the end, and a lantern goes dark until you pour in oil. Put away it goes out, and set down it burns on where it stands. Something else can put it out as well, and then it comes back: in Wandering some creatures drink your lantern dark, and that has nothing to do with oil. Others see your light too, as [noticing](noticing.md) says.
 
 ## 4. What is promised
 
