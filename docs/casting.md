@@ -55,6 +55,7 @@ The blast comes first because it needs nothing new beneath it and the most thing
 - **What breaks is the game's:** the ground, a wall, a door, a crate. It does that in its own way. People are judged by the walls as they stood when it went off, so nobody is hit through a hole that the same blast has just made.
 - **Something else can go off because of it.** Whatever it reaches and can burst does so a moment later, as a blast of its own. It still belongs to whoever began it, so if you shoot at a barrel and three more go up, that was you.
 - **Something thrown keeps its fuse.** A grenade bounces off a wall, rolls and lies there until its time is up. You can light it and hold it first, and then it has less time left. If you hold it too long, it goes off in your hand.
+- **It is one road for a game to take it,** and [the page about fighting in code](fighting-in-code.md#how-something-goes-off) shows it.
 - **You can see or hear it coming.** A grenade hisses. A spell that lands beside you was a warning in somebody's hands first. Whether an enemy may aim one at you just now is decided where it is decided for [blows and shots](fighting.md#whose-turn-it-is).
 
 ## 2. A cast
@@ -104,7 +105,7 @@ A beam, a stream of healing, a shield you hold in front of you, or a front of we
 | **The caster dies or leaves** | Ends at once | Goes on, and is still his | Goes on, unless the game says that it goes with him |
 | **You go away and come back** | | | Is there if its hour hasn't come yet |
 
-**So a save changes nothing about a spell.** That is the rule the fighting page has for [a blow and an arrow](fighting.md#what-a-save-holds-and-hours-that-pass-at-once), and it isn't built for those either: today a save in Worlds forgets them and says so when you load. Casting would come with it and not have a rule of its own. A save that the game makes by itself is another matter. That one [waits for a better moment](saving.md#when-it-waits), as it does for a blow.
+**So a save changes nothing about a spell.** That is the rule the fighting page has for [a blow and an arrow](fighting.md#what-a-save-holds-and-hours-that-pass-at-once), and it isn't built for those either: today a save in Worlds forgets them and says so when you load. Something that burns is the exception: what `Blasts.Save` gives has all of it, and a game that puts that in its save has it go on after loading. Casting would come with the rest and not have a rule of its own. A save that the game makes by itself is another matter. That one [waits for a better moment](saving.md#when-it-waits), as it does for a blow.
 
 A fight that nobody watches has none of this. There a spell is one of the [blows that are counted](far-fights.md).
 

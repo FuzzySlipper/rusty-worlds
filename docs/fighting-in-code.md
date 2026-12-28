@@ -364,6 +364,35 @@ Blow? IStrikeRules.BlowOf(ActorId who, Attack attack, ActorId met, out string? w
 - **Only the flight asks,** so a game can cut the hole there. Whoever asks what a shot would meet never does.
 - **A shot that isn't meant to hit goes through nothing.** Where it goes, only the way to the first solid thing has been looked at.
 
+### How something goes off
+
+`Blasts` stands beside `Strikes` and is made with them. The game says what goes off, where and whose it is. Worlds finds whom it meets and how much reaches each, and from there it goes the same road as a blow, with the same steps. What a blast is for the player stands on [the page about casting](casting.md#1-a-blast).
+
+```csharp
+Charge powder = new(new Attack("barrel", 4.5f, 0, 0) { Push = 3, Heavy = true });       // how far it goes, and how hard it pushes
+Blasts blasts = new(strikes, rules);                                                   // Strikes has it go on in its own step
+
+blasts.GoesOff(new Burst(powder, place, at, by));                                      // a barrel, a trap. By is null when it is nobody's
+
+void IStrikeRules.Ended(in ShotEnd end)                                                // a fireball bursts where it ends
+{
+    if (end.Shot.Attack.Name == "fireball") blasts.GoesOff(Burst.Where(end, fire));
+}
+
+Blow? IBlastRules.BlowOf(in Burst blast, ActorId met, float share, out string? why) => /* ... */ new Blow(70 * share, blast.Of.Name, blast.By);
+void IBlastRules.WentOff(in Burst blast, ReadOnlySpan<BurstMet> met) => Crater(blast); // people have had their share, by the walls as they stood
+```
+
+- **Something thrown** is an attack with `Throws`. It leaves the hand at the end of its wind-up, and only then does `IStrikeRules.LetsGo` take it from the pack. Whoever is staggered before that still has it. `Blasts.Lights` lights it in the hand first.
+- **It bounces off whatever stops a blow.** `IBlastRules.Bumps` is for what else it bounces off, such as a crate that moves.
+- **Where it burns, which way it is turned, and its number** are in `Blasts.Lit`, for the game to draw it. The number stays the same until it goes off.
+- **One blast sets off another** when `IBlastRules.Reached` answers with a charge. The game takes away whatever has gone off, in `WentOff`. If it doesn't, the next blast sets it off again.
+- **A push is a push like that of a blow.** The game moves people by it as it does then.
+- **Harm that is nobody's** has `ActorId.Nobody` as its owner in the steps of a hit. A step that looks up who struck finds nobody there.
+- **Minds are told once** when something burns that would reach them (`NewsKind.AboutToGoOff`, with `News.Where`). Whether they run is the game's.
+- **A save** has what burns, from `Blasts.Save`. A blow and a shot under way are still forgotten.
+- **When the game moves the beginning of its world,** nothing has to be done for what burns: it is kept in the coordinates of its place.
+
 ## What Dagger has today
 
 Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. Its lead added to it, and then checked the whole table against `main` at `ee3893036`. Not looked at closely: a monster's several hits, the drift of spectres, the curses of quest foes, spells that an item casts on a strike, and fights of whole bands out of sight. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
