@@ -44,8 +44,13 @@ public sealed class Blasts
     private readonly List<BurstMet> met = [];
     private readonly List<Breakable> things = [];
     private readonly Nearby near = new(), warned = new();
+    // Who has been told of a fuse. A set is used again for a later one, so that telling many takes no new memory.
+    private readonly Stack<HashSet<ActorId>> spare = new();
+    private readonly List<(IMind Mind, News News)> hear = [];
     private float owed;
     private uint numbers, ticks;
+    // Which of what burns the step has come to, and how many of them it goes through. What is set off meanwhile comes after those.
+    private int turn, until;
     private bool goes;
 
     /// <param name="strikes">What it hits by, and what moves it on. It has one of these at most.</param>
@@ -95,8 +100,8 @@ public sealed class Blasts
     public bool Lights(in Lit one)
     {
         ArgumentNullException.ThrowIfNull(one.Of);
-        if (one.Thing is Breakable thing) foreach (ref readonly Lit other in Lit) if (other.Thing?.Key == thing.Key && other.Place == one.Place) return false;
-        lit.Add(one with { Number = ++numbers });
+        if (one.Thing is Breakable thing && Burning(thing, one.Place) >= 0) return false;
+        lit.Add(one with { Number = ++numbers, Told = null });
         return true;
     }
 
@@ -119,7 +124,7 @@ public sealed class Blasts
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(named);
-        lit.Clear();
+        while (lit.Count > 0) PutsOut(lit.Count - 1);
         owed = 0;
         foreach (LitState one in saved)
             lit.Add(new Lit(named(one.Of), one.Place, one.At, one.By) { Number = ++numbers, Going = one.Going, Turn = one.Turn, Fuse = one.Fuse, Holder = one.Holder, Thing = one.Thing });
@@ -137,6 +142,25 @@ public sealed class Blasts
         };
         if (held >= 0) lit[held] = one;
         else lit.Add(one);
+    }
+
+    /// <summary>It burns no longer. The step may be going through them just now, and goes on with the one that it had come to.</summary>
+    private void PutsOut(int which)
+    {
+        if (lit[which].Told is { } told)
+        {
+            told.Clear();
+            spare.Push(told);
+        }
+        lit.RemoveAt(which);
+        if (which < turn) turn--;
+        if (which < until) until--;
+    }
+
+    private int Burning(in Breakable thing, string place)
+    {
+        for (int i = 0; i < lit.Count; i++) if (lit[i].Thing?.Key == thing.Key && lit[i].Place == place) return i;
+        return -1;
     }
 
     private int InHandOf(ActorId who) => lit.FindIndex(one => one.Holder == who);
@@ -161,19 +185,18 @@ public sealed class Blasts
         {
             bool asks = ++ticks % Asks == 0;
             // What is set off in this step burns from the next one on.
-            for (int i = 0, count = lit.Count; i < count;)
+            for ((turn, until) = (0, lit.Count); turn < until;)
             {
-                Lit one = Moves(lit[i]);
+                Lit one = Moves(lit[turn]);
                 if (one.Fuse > Tick / 2)
                 {
-                    lit[i++] = asks ? Warns(one) : one;
+                    lit[turn++] = asks ? Warns(one) : one;
+                    // Whoever hears of it may do something about it at once.
+                    if (asks) foreach ((IMind mind, News news) in hear) mind.Told(news);
                     continue;
                 }
-                lit.RemoveAt(i);
-                count--;
+                PutsOut(turn);
                 GoesOff(new Burst(one.Of, one.Place, one.At, one.By) { Thing = one.Thing });
-                // The game may have put them out, or loaded something, as it was told.
-                count = Math.Min(count, lit.Count);
             }
         }
     }
@@ -253,28 +276,36 @@ public sealed class Blasts
         return across < .01f ? one.Turn : Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis / across, MathF.Min(Spins, across / one.Of.Radius) * Tick) * one.Turn);
     }
 
-    /// <summary>Tells everybody whom it would reach, once each, and not whoever holds it. What they make of it is up to their minds.</summary>
+    /// <summary>Who is to hear of it: everybody whom it would reach, once each, and not whoever holds it. What they make of it is up to their minds.</summary>
     private Lit Warns(in Lit one)
     {
         Burst blast = new(one.Of, one.Place, one.At, one.By) { Thing = one.Thing };
         Vector3 at = Roster.InScene(one.Place, one.At);
-        ActorId[]? told = one.Told;
+        HashSet<ActorId>? told = one.Told;
+        hear.Clear();
         Roster.Near(one.Place, at, one.Of.With.Reach, warned);
         foreach (Standing standing in warned.All)
         {
             if (standing.Fate != Fate.Alive || standing.Who == one.Holder || told?.Contains(standing.Who) == true || Roster.PresenceOf(standing.Who) != Presence.Awake) continue;
             if (!Roster.TryGet(standing.Who, out Actor? actor) || !actor.TryGet(out IMind? mind) || Reaches(blast, at, standing) is not { Share: > 0 }) continue;
-            told = [.. told ?? [], standing.Who];
-            mind.Told(new News(NewsKind.AboutToGoOff, one.By) { Where = Roster.InPlace(standing.Place, at) });
+            told ??= spare.TryPop(out HashSet<ActorId>? used) ? used : [];
+            told.Add(standing.Who);
+            hear.Add((mind, new News(NewsKind.AboutToGoOff, one.By) { Where = Roster.InPlace(standing.Place, at) }));
         }
         return one with { Told = told };
     }
 
     // How it goes off.
 
-    private void Goes(in Burst blast)
+    private void Goes(Burst blast)
     {
         using Timing timing = timedAs.Time();
+        // Something else had set it off, and it goes off sooner than that. It does so once, and it is still the doing of whoever began.
+        if (blast.Thing is Breakable own && Burning(own, blast.Place) is >= 0 and int burning)
+        {
+            blast = blast with { By = lit[burning].By };
+            PutsOut(burning);
+        }
         Attack with = blast.Of.With;
         Vector3 at = Roster.InScene(blast.Place, blast.At);
         met.Clear();

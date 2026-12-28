@@ -164,6 +164,61 @@ public sealed class BlastTests
         Assert.True(game.LifeOf(last) < 20);
     }
 
+    /// <summary>
+    /// The second of three is shot at while it burns already because of the first. It goes off there and then, once, and still belongs to whoever set off the first. One
+    /// that is thrown beside them, before or after it in the list, goes on as if nothing had been taken out.
+    /// </summary>
+    [Fact]
+    public void One_that_burns_already_goes_off_once_and_is_still_of_whoever_began()
+    {
+        (Hamlet game, Powder powder) = Field();
+        ActorId first = Put(game, 0, 15), second = Put(game, 3, 15);
+        for (int i = 0; i < 3; i++) Barrel(game, 1 + (ulong)i, 3 * i, 0);
+        powder.SetsOff = _ => new(powder.Barrel, .2f);
+        powder.WhenOver = () => game.Seals.RemoveAll(one => one.Key == powder.Went[^1].Thing?.Key);
+        Breakable next = game.Seals[1];
+        game.Blasts!.Lights(new Lit(powder.Barrel, Hamlet.Gate, new(40, 5, 0), null) { Fuse = .5f });
+        GoesOff(game.Seals[0], first);
+        game.Blasts.Lights(new Lit(powder.Barrel, Hamlet.Gate, new(50, 5, 0), null) { Fuse = .5f });
+        game.Strikes.Step(1 / 60f);
+        Assert.Equal((1, 3), (powder.Over, game.Blasts.Lit.Length));
+        GoesOff(next, second);
+        Assert.Equal((2, 3), (powder.Over, game.Blasts.Lit.Length));
+        for (int i = 0; i < 28; i++) game.Strikes.Step(1 / 60f);
+        Assert.Equal([1ul, 2, 3], powder.Went.Select(one => one.Thing!.Value.Key));
+        Assert.All(powder.Went, one => Assert.Equal(first, one.By));
+        for (int i = 0; i < 2; i++) game.Strikes.Step(1 / 60f);
+        Assert.Equal((5, 0), (powder.Over, game.Blasts.Lit.Length));
+
+        void GoesOff(Breakable barrel, ActorId by) => game.Blasts!.GoesOff(new Burst(powder.Barrel, Hamlet.Gate, Middle(barrel), by) { Thing = barrel });
+    }
+
+    /// <summary>One that goes off in the middle of a step sets off another that burns, wherever that stands in the list. Everything else burns for exactly its own time.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_taken_out_in_the_middle_of_a_step_costs_no_other_its_time(bool before)
+    {
+        (Hamlet game, Powder powder) = Field();
+        Breakable barrel = new(7, new(-.3f, 0, 20), new(.3f, .9f, 20.6f));
+        if (before) Lights(new(Middle(barrel).X, .45f, 20.3f), 5, barrel);
+        Lights(new(0, 5, -20), .25f);
+        if (!before) Lights(new(Middle(barrel).X, .45f, 20.3f), 5, barrel);
+        Lights(new(60, 5, 0), 1);
+        powder.WhenOver = () =>
+        {
+            if (powder.Over > 1) return;
+            game.Blasts!.GoesOff(new Burst(powder.Barrel, Hamlet.Gate, Middle(barrel)) { Thing = barrel });
+            // What begins to burn now has its whole time from the next step on.
+            Lights(new(80, 5, 0), 1);
+        };
+        for (int i = 0; i < 15; i++) game.Strikes.Step(1 / 60f);
+        Assert.Equal(2, powder.Over);
+        Assert.Equal([.75f, 1], game.Blasts!.Lit.ToArray().Select(one => MathF.Round(one.Fuse, 3)));
+
+        void Lights(Vector3 at, float fuse, Breakable? thing = null) => Assert.True(game.Blasts!.Lights(new Lit(powder.Barrel, Hamlet.Gate, at, null) { Fuse = fuse, Thing = thing }));
+    }
+
     /// <summary>They are thrown away from it, the further the more of it they got, and only whoever got enough of it staggers.</summary>
     [Fact]
     public void It_pushes_away_and_those_close_by_stagger()

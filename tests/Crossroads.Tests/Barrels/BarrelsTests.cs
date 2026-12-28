@@ -34,6 +34,19 @@ public sealed class BarrelsTests
         Assert.Equal(Fate.Dead, FateOf(game, "Ned"));
     });
 
+    /// <summary>Whoever sets off the second one while the first has it burning already has it go off now, and not once more later.</summary>
+    [Fact]
+    public void Each_barrel_goes_off_once_however_it_is_set_off() => Loaded.Play("barrels", stage =>
+    {
+        BarrelsGame game = ((BarrelsScene)stage.Scene).Game;
+        Assert.Null(stage.Ask(new("set-off", "barrel-1")));
+        Assert.Contains(game.Blasts.Lit.ToArray(), one => one.Thing?.Key == 2);
+        Assert.Null(stage.Ask(new("set-off", "barrel-2")));
+        Assert.Equal(2, game.Blasts.Count);
+        for (int i = 0; i < 120; i++) stage.Step(default, 1f / 60);
+        Assert.Equal((4, 0, 0), (game.Blasts.Count, game.All.Count, game.Blasts.Lit.Length));
+    });
+
     /// <summary>Behind the low wall only the head is in its way, and behind the high one nothing is. Through a thin wall half of it gets, if one has it so.</summary>
     [Fact]
     public void A_wall_covers_as_much_as_it_is_high() => Loaded.Play("barrels", stage =>

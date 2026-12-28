@@ -54,7 +54,10 @@ public readonly record struct Burst(Charge Of, string Place, Vector3 At, ActorId
     /// </summary>
     public Vector3 Off { get; init; } = Vector3.UnitY;
 
-    /// <summary>What burst, if that was a thing in the scene, such as a barrel: its own box is in nobody's way. In the coordinates of the place, like the rest.</summary>
+    /// <summary>
+    /// What burst, if that was a thing in the scene, such as a barrel: its own box is in nobody's way. If something had set it off already and it still burned, it goes off now
+    /// and not once more after that, and belongs to whoever set it off first. In the coordinates of the place, like the rest.
+    /// </summary>
     public Breakable? Thing { get; init; }
 
     /// <summary>A shot that bursts where it ended.</summary>
@@ -85,7 +88,7 @@ public readonly record struct Lit(Charge Of, string Place, Vector3 At, ActorId? 
     public Breakable? Thing { get; init; }
 
     /// <summary>Who has been told of it (<see cref="NewsKind.AboutToGoOff"/>).</summary>
-    internal ActorId[]? Told { get; init; }
+    internal HashSet<ActorId>? Told { get; init; }
 }
 
 /// <summary>What a save keeps of something that burns, as plain values.</summary>

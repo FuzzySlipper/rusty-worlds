@@ -209,6 +209,35 @@ public sealed class FuseTests
         Assert.Equal(0, Memory.Least(20, () => game.Strikes.Step(1 / 60f)));
     });
 
+    /// <summary>To tell a hundred people takes no new memory either, once there has been a fuse that so many heard of. Every round tells all of them anew.</summary>
+    [Fact]
+    public void Telling_a_crowd_takes_no_new_memory() => Bed.Run([], bed =>
+    {
+        (Hamlet game, BlastTests.Powder powder) = BlastTests.Field(new Barriers(bed.Engine.Spatial, bed.Session));
+        Counts counts = new();
+        for (int i = 0; i < 100; i++)
+        {
+            game.Roster.TryGet(BlastTests.Put(game, i % 10 * .4f - 1.8f, i / 10 * .4f - 1.8f), out var actor);
+            actor!.Add<IMind>(counts);
+        }
+        int rounds = 0;
+        Assert.Equal(0, Memory.Least(8, () =>
+        {
+            rounds++;
+            for (int i = 0; i < 2; i++) Lights(game, powder, new(i, 2.5f, 0), default, fuse: 9);
+            for (int i = 0; i < 15; i++) game.Strikes.Step(1 / 60f);
+            game.Blasts!.Restore([], static _ => throw new InvalidOperationException());
+        }));
+        Assert.Equal(200 * rounds, counts.Heard);
+    });
+
+    private sealed class Counts : IMind
+    {
+        internal int Heard { get; private set; }
+        public Wish Choose(Knowing knowing) => default;
+        public void Told(in News news) => Heard += news.Kind == NewsKind.AboutToGoOff ? 1 : 0;
+    }
+
     private static ActorId Throwing(Hamlet game, BlastTests.Powder powder)
     {
         game.Attacks[Throws] = new Attack("throws a barrel", 15, .5f, .2f) { Speed = 8, Lift = 2, Throws = powder.Barrel };
