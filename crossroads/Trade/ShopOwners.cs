@@ -12,7 +12,8 @@ namespace Crossroads.Trade;
 /// <param name="nameOf">What somebody is called.</param>
 /// <param name="player">The player.</param>
 /// <param name="keeps">Whether somebody has their work in that shop.</param>
-internal sealed class ShopOwners(Func<string, string?> shopOf, Func<string, string> says, Func<ActorId, string> nameOf, Func<ActorId> player, Func<ActorId, string, bool> keeps) : IOwnerRules
+/// <param name="isAnimal">Whether somebody is an animal, whose meat and hide are free to all once it is dead.</param>
+internal sealed class ShopOwners(Func<string, string?> shopOf, Func<string, string> says, Func<ActorId, string> nameOf, Func<ActorId> player, Func<ActorId, string, bool> keeps, Func<ActorId, bool> isAnimal) : IOwnerRules
 {
     private readonly Dictionary<Owner, string> said = [];
 
@@ -22,7 +23,7 @@ internal sealed class ShopOwners(Func<string, string?> shopOf, Func<string, stri
     public Leave May(in Asking asking, Verb verb, in Owner owner) => verb.Name == "take" || verb.Name == "search" && asking.Of.Id.StartsWith(VillageTrade.Till, StringComparison.Ordinal) ? Leave.No : Leave.Free;
 
     public bool IsOf(ActorId who, string group) => keeps(who, group);
-    public Owner? After(in Owner gone) => null;
+    public Owner? After(in Owner gone) => gone.Person is ActorId who && isAnimal(who) ? Owner.Nobody : null;
 
     public string Says(in Owner owner)
     {

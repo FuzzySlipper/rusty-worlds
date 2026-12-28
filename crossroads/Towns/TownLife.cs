@@ -123,7 +123,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         store.Register(EngineComponentTypes.Transform);
         country = atlas.Outermost(Country);
         Ledger = new Ledger<object, object>(this);
-        if (saved?.Life is not null) Ledger.Restore(saved.Life.People);
+        if ((saved?.Life?.People ?? saved?.Wild) is { } before) Ledger.Restore(before);
         Roster = new Roster(store, Ledger, this, saved?.Clock.Now ?? Begins);
         if (saved is not null) happenings.Restore(saved.Happened, saved.Happenings);
         Player = Ledger.Know(ActorOrigin.Named("player"));
@@ -142,7 +142,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays));
-        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
+        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);
@@ -194,7 +194,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>Everybody who is in town: the twelve in the order of their names, and after them whoever has come from the farms.</summary>
     internal IReadOnlyList<ActorId> People => all ??= [.. people.Select(one => one.Who)];
     private IReadOnlyList<ActorId>? all;
-    internal string NameOf(ActorId who) => who == Player ? "player" : Of(who)?.Name ?? Folk.NameOf(who) ?? $"{who}";
+    internal string NameOf(ActorId who) => who == Player ? "player" : Of(who)?.Name ?? Folk.NameOf(who) ?? Trade.Country.NameOf(who) ?? $"{who}";
     internal double Hour => Clock.Now % TownDay.Hours;
     internal static string Says(double at) => $"{(int)(at % 24):00}:{(int)(at % 1 * 60):00}";
     internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, SaysDay, () => Player, Reasons, Answers.Responses, Answers.WhatTheyKnow, Talk.Talk, Feelings.Feelings, Asking.Conversations, Folk.Rumours, towns);
@@ -263,13 +263,26 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal TownSave Save(bool stay = true) => new(Clock.Read(), happenings.Count, [.. happenings.Last], !stay || Laid is null ? null : new(Laid.Name, OfThem(), towns.Read(), IsNear,
         // Between loading and the first step they stand where they did.
         !isHere ? stood?.All ?? [] : [.. people.Where(one => Roster.PresenceOf(one.Who) != Presence.Away).Select(Stands)],
-        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save(), Folk.Save()));
+        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save(), Folk.Save()), !stay || Laid is null ? OfTheWild() : null);
 
     // Where the player is, the scene knows.
     private LedgerState<object, object> OfThem()
     {
         LedgerState<object, object> all = Ledger.Read();
         return all with { Entries = [.. all.Entries.Where(one => one.Id != Player)] };
+    }
+
+    /// <summary>What has become of the animals, or null when nothing has.</summary>
+    private LedgerState<object, object>? OfTheWild()
+    {
+        LedgerState<object, object> all = Ledger.Read();
+        return all.Herds.Count == 0 ? null : all with { Entries = [.. all.Entries.Where(one => one.Origin.Kind == OriginKind.Born)] };
+    }
+
+    /// <summary>A piece of the country has a name of its own, so that what belongs there comes and goes with it.</summary>
+    internal void Joins(string name)
+    {
+        if (atlas.Find(name) is null) atlas.Joined(name, country, new Bounds(new(-1e5f), new(1e5f)), comesFirst: -1);
     }
 
     private StandsThere Stands(Villager one) => new(one.Name, new Spot(Laid!.Name, Roster.StandingOf(one.Who).Feet, Roster.StandingOf(one.Who).Yaw), one.TalksUntil);
@@ -648,11 +661,12 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>Everybody who is here, for whoever can't see them.</summary>
     internal void About(List<Thing> into, string place)
     {
-        if (!isHere) return;
-        // They are kept under the town, and whoever looks at them is somewhere on the island.
+        // They are kept under the town or the land about it, and whoever looks at them is somewhere on the island.
         int before = into.Count;
-        things.About(into, Laid!.Name);
+        things.About(into, Country);
         for (int i = before; i < into.Count; i++) into[i] = into[i] with { Place = place };
+        Trade.Country.About(into, place);
+        if (!isHere) return;
         foreach (Villager one in people)
             if (Roster.PresenceOf(one.Who) != Presence.Away) into.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
     }
@@ -724,13 +738,20 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal string PlaceAt(Vector3 feet) => Laid is LaidTown town && Vector2.Distance(new(feet.X, feet.Z), new(town.Middle.X, town.Middle.Z)) <= town.Radius ? town.Name : Country;
 
     // What a roster asks.
-    public Ground GroundAt(in Spot spot) => spot.Place == Country || isHere && spot.Place == Laid?.Name ? RustyWorlds.Actors.Ground.Ready : RustyWorlds.Actors.Ground.Elsewhere;
-    public Spot? Room(ActorId who, in Spot near, BodySize body) => who == Player ? near : spots.Near(who, near, body);
+    public Ground GroundAt(in Spot spot) => spot.Place == Country || spot.Place == Trade.Country.Place || isHere && spot.Place == Laid?.Name ? RustyWorlds.Actors.Ground.Ready : RustyWorlds.Actors.Ground.Elsewhere;
+    public Spot? Room(ActorId who, in Spot near, BodySize body) => who == Player || Trade.Country.IsDeer(who) ? near : spots.Near(who, near, body);
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
     public bool Together(string place, string other) => atlas.Together(place, other);
     public bool Within(string place, string around) => atlas.Within(place, around);
     public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes)
     {
+        if (origin.Kind == OriginKind.Born)
+        {
+            actor.Add(new Body(Countryside.Body));
+            Answers.Give(who, actor);
+            Trade.Give(who, actor);
+            return;
+        }
         actor.Add(new Body(who == Player ? new BodySize(new PlayerTuning().Radius, new PlayerTuning().Height) : Person));
         if (who != Player)
         {

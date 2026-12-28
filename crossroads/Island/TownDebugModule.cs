@@ -9,6 +9,10 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
     [DebugCommand("town.go", Description = "Set yourself down on the road before the old village, or before the walled one.")]
     public DebugCommandResult Go(bool walled) => InTown(island => island.GoToVillage(walled) ? null : "There is no such village on this island.", "You stand before the village.");
 
+    [DebugCommand("land.go", Description = "Set yourself down where the land gives something: bush, deer or chest.")]
+    public DebugCommandResult Land(string what) => stage().Scene is IslandScene island && island.GoToLand(what) ? DebugCommandResult.Success($"You stand near the {what}.")
+        : DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "There is no such thing here. There are bush, deer and chest, on islands with a trail.");
+
     [DebugCommand("town.village", Description = "Another village on the ground beyond the shelter, by its name, with the same twelve people in it.")]
     public DebugCommandResult Village(string name) => InTown(island => !IslandVillage.Kinds.Contains(name) ? $"There is no '{name}'. There are: {string.Join(", ", IslandVillage.Kinds)}." : island.HaveVillage(name) ? null : "There is no ground for one here.", $"village={name}");
 

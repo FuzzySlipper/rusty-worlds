@@ -695,14 +695,15 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     TrackId IHarmRules.Health => health;
 
-    /// <summary>Nobody who lives in a town dies by chance.</summary>
-    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => true;
-    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Down;
+    /// <summary>Nobody who lives in a town dies by chance. A deer does.</summary>
+    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => origin.Kind != OriginKind.Born;
+    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => life.Trade.Country.IsDeer(who) ? Fate.Dead : Fate.Down;
 
     void IHarmRules.FateChanged(in FateChange change, Actor actor)
     {
         ActorId who = change.Who;
-        if (change.Is == Fate.Down)
+        if (change.Is == Fate.Dead) life.Trade.Country.Died(who);
+        else if (change.Is == Fate.Down)
         {
             SetOut.EndAll(who);
             Responses.EndAll(who);

@@ -8,7 +8,7 @@ using RustyWorlds.Trading;
 namespace Crossroads.Trade;
 
 /// <summary>What people buy and sell in the villages, what each is worth, and which kind of shop has what.</summary>
-internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMarks marks, Action<string> warn, Tally tally) : Belongings(entities, whose, marks, Of, Carries, warn, tally)
+internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMarks marks, Action<string> warn, Tally tally, GoesOff food) : Belongings(entities, whose, marks, Of, Carries, warn, tally, food)
 {
     /// <summary>How much somebody can carry, how many places the player's pack has, and how many of them stand in a row.</summary>
     internal const ulong Carries = 16;
@@ -16,11 +16,16 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
 
     internal static readonly ItemDefinition Copper = new(ItemDefinitionId.Parse("copper"), ItemKind.Fungible, 100), Silver = new(ItemDefinitionId.Parse("silver"), ItemKind.Fungible, 100),
         Bread = new(ItemDefinitionId.Parse("bread"), ItemKind.Fungible, 10, capacityCosts: [new(Goods.Weight, 1)]), Knife = new(ItemDefinitionId.Parse("knife"), ItemKind.Unique, 1, capacityCosts: [new(Goods.Weight, 1)]),
-        Flour = new(ItemDefinitionId.Parse("flour"), ItemKind.Fungible, 6, capacityCosts: [new(Goods.Weight, 4)]), Cup = new(ItemDefinitionId.Parse("cup"), ItemKind.Unique, 1, capacityCosts: [new(Goods.Weight, 1)]);
+        Flour = new(ItemDefinitionId.Parse("flour"), ItemKind.Fungible, 6, capacityCosts: [new(Goods.Weight, 4)]), Cup = new(ItemDefinitionId.Parse("cup"), ItemKind.Unique, 1, capacityCosts: [new(Goods.Weight, 1)]),
+        Berries = new(ItemDefinitionId.Parse("berries"), ItemKind.Fungible, 20), Meat = new(ItemDefinitionId.Parse("meat"), ItemKind.Fungible, 5, capacityCosts: [new(Goods.Weight, 2)]),
+        Hide = new(ItemDefinitionId.Parse("hide"), ItemKind.Fungible, 3, capacityCosts: [new(Goods.Weight, 4)]), Antlers = new(ItemDefinitionId.Parse("antlers"), ItemKind.Fungible, 2, capacityCosts: [new(Goods.Weight, 2)]);
+
+    /// <summary>For how many days after the one on which it was had something is good, or null for what keeps. Bread and berries keep here.</summary>
+    internal static int? Keeps(ItemDefinitionId item) => item == Meat.Id ? 1 : null;
 
     internal static readonly Money Money = new(new(Silver.Id, 10), new(Copper.Id, 1));
 
-    private static readonly (ItemDefinition Item, ulong Worth)[] worth = [(Goods.Apple, 1), (Bread, 2), (Goods.Torch, 3), (Flour, 4), (Knife, 12), (Goods.Lantern, 20), (Cup, 30)];
+    private static readonly (ItemDefinition Item, ulong Worth)[] worth = [(Goods.Apple, 1), (Bread, 2), (Goods.Torch, 3), (Flour, 4), (Knife, 12), (Goods.Lantern, 20), (Cup, 30), (Meat, 4), (Hide, 10), (Antlers, 16)];
 
     /// <summary>What a shop has on its counter in the morning, by the kind of house it is in. Any house with a counter that isn't here has nothing.</summary>
     private static readonly Dictionary<string, (ItemDefinition Item, ulong Count)[]> stock = new()
@@ -67,5 +72,5 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
         return silver == 0 ? $"{copper} copper" : copper == 0 ? $"{silver} silver" : $"{silver} silver {copper} copper";
     }
 
-    private static ItemDefinition Of(ItemDefinitionId id) => Array.Find([Copper, Silver, Bread, Flour, Knife, Cup], item => item.Id == id) ?? Goods.Of(id);
+    internal static ItemDefinition Of(ItemDefinitionId id) => Array.Find([Copper, Silver, Bread, Flour, Knife, Cup, Berries, Meat, Hide, Antlers], item => item.Id == id) ?? Goods.Of(id);
 }
