@@ -637,7 +637,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         Vector3 next = waypoint;
         if (rules.Crowd is WalkCrowd crowd && request.Height is null)
         {
-            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+            ApartStep going = Together(crowd, walker, request, floor, waypoint, goal, grid);
             return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, route, grid) with { Waypoint = next };
         }
         bool aside = direct != waypoint;
@@ -652,6 +652,20 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             ?? new(waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), Held: false);
         bool still = apart.Held || apart.Floor == floor;
         return Placed(still && request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, apart.Floor, apart.Yaw, route, grid) with { Waypoint = next };
+    }
+
+    /// <summary>
+    /// A step in a crowd. The crowd keeps to the cells of the grid, and a goal may lie past them, as one in a doorway does: over what is left the walker
+    /// goes by itself, just as it would without a crowd.
+    /// </summary>
+    private ApartStep Together(WalkCrowd crowd, in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 goal, ulong grid)
+    {
+        if (!crowd.FallsShort(walker, goal))
+            return crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+        Vector3 next = Bodies.Within(floor, waypoint, request.Stride);
+        next = ground.Walled(walker.Body, floor, next) ? floor : ground.HeldOff(walker.Body, floor, next, request.Stride);
+        crowd.Walks(walker, next);
+        return new(next, Facing.Yaw(goal - floor, walker.Yaw), Held: next == floor);
     }
 
     /// <summary>The step of a walker nothing joins to its goal: as near as the grid takes it, or none.</summary>
@@ -686,7 +700,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         // would hold it against that wall.
         if (request.Height is null && rules.Crowd?.Carries(walker, request.Grids) is ulong carried)
         {
-            ApartStep goes = rules.Crowd.Going(walker, new(carried, floor, request.Goal, request.Goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+            ApartStep goes = Together(rules.Crowd, walker, request, floor, request.Goal, request.Goal, carried);
             return new(goes.Held ? WalkKind.Stay : WalkKind.Walk, goes.Floor, goes.Yaw, NavigationPathOutcome.Reached, carried);
         }
         if (rules.Footing is null) return Straight(walker, request, why);

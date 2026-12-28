@@ -237,6 +237,61 @@ public sealed class WalkCrowdTests
             }
     });
 
+    /// <summary>A wall with a place close by its end, where a body has room but the nearest cell the crowd can take one to is most of a metre off.</summary>
+    private static readonly Solid ByTheEnd = new(new(-1.1f, 0, 2.8f), new(1.9f, 3, 3.1f));
+    private static readonly Vector3 PastTheCells = new(1.8f, 0, 2.45f);
+
+    [Fact]
+    public void One_whose_goal_lies_past_the_cells_goes_all_the_way_and_rests_there() => Bed.Run([ByTheEnd], bed =>
+    {
+        Pack pack = new(bed, .8, Bed.Person, new Vector3(-1, 0, 4.5f));
+        Figure figure = pack.Figures.All[0];
+        Walks(pack, 600, _ => PastTheCells);
+        Assert.True(Figures.Planar(figure.Feet - PastTheCells) < .06f, $"It stands at {figure.Feet}.");
+        for (int step = 0; step < 300; step++)
+        {
+            pack.Step(one => one.Place(pack.Ways.Rest(one.Walker, PastTheCells, Seconds)));
+            Assert.True(Figures.Planar(figure.Feet - PastTheCells) < .06f, $"At rest it was drawn off to {figure.Feet}.");
+        }
+        Vector3 back = new(-1, 0, 4.5f);
+        Walks(pack, 600, _ => back);
+        Assert.True(Figures.Planar(figure.Feet - back) < Near, $"It never got away again, and stands at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void Two_who_change_places_where_one_place_lies_past_the_cells_get_there() => Bed.Run([ByTheEnd], bed =>
+    {
+        Vector3 other = new(-1, 0, 4.5f);
+        Pack pack = new(bed, .8, Bed.Person, other, new Vector3(3, 0, 0));
+        (Figure first, Figure second) = (pack.Figures.All[0], pack.Figures.All[1]);
+        Walks(pack, 600, figure => figure == first ? PastTheCells : new(3, 0, 0));
+        Assert.True(Figures.Planar(first.Feet - PastTheCells) < .06f, $"The first stands at {first.Feet}.");
+        Walks(pack, 900, figure => figure == first ? new(3, 0, 0) : PastTheCells);
+        Assert.True(Figures.Planar(second.Feet - PastTheCells) < .06f && Figures.Planar(first.Feet - new Vector3(3, 0, 0)) < Near, pack.Figures.Where());
+    });
+
+    [Fact]
+    public void One_whose_place_past_the_cells_is_taken_stands_still_beside_it() => Bed.Run([ByTheEnd], bed =>
+    {
+        Pack pack = new(bed, .8, Bed.Person, new Vector3(-1, 0, 4.5f), new Vector3(3, 0, 0));
+        Walks(pack, 900, _ => PastTheCells);
+        float went = 0;
+        Assert.True(pack.Figures.All.Count(figure => Figures.Planar(figure.Feet - PastTheCells) < .06f) == 1, pack.Figures.Where());
+        for (int step = 0; step < 300; step++)
+        {
+            Vector3[] stood = [.. pack.Figures.All.Select(figure => figure.Feet)];
+            Walks(pack, 1, _ => PastTheCells);
+            for (int i = 0; i < stood.Length; i++) went += Figures.Planar(pack.Figures.All[i].Feet - stood[i]);
+        }
+        Assert.True(went < .1f, $"They went {went:0.00} m in five seconds, and stand at {pack.Figures.Where()}.");
+        Assert.True(pack.Figures.Closest() > -.05f, pack.Figures.Where());
+    });
+
+    private static void Walks(Pack pack, int steps, Func<Figure, Vector3> to)
+    {
+        for (int step = 0; step < steps; step++) pack.Step(figure => pack.Goes(figure, to(figure)));
+    }
+
     [Fact]
     public void They_walk_on_from_where_they_are_when_the_origin_moves() => Bed.Run(Doorway, bed =>
     {
@@ -295,11 +350,13 @@ public sealed class WalkCrowdTests
 
         internal Pack(Bed bed, params Vector3[] feet) : this(bed, null, new(), feet) { }
 
-        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet, bool knows = true)
+        internal Pack(Bed bed, double cell, BodySize body, params Vector3[] feet) : this(bed, null, new(), feet, cell: cell, body: body) { }
+
+        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet, bool knows = true, double cell = .5, BodySize? body = null)
         {
             this.bed = bed;
-            Figures = new([.. feet.Select((at, index) => new Figure(100 + (ulong)index, at, Rat))]);
-            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, doors is null || !knows ? [] : [doors]);
+            Figures = new([.. feet.Select((at, index) => new Figure(100 + (ulong)index, at, body ?? Rat))]);
+            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), cell, doors is null || !knows ? [] : [doors]);
             crowd = new(bed.Engine.Crowd, bed.Session, Figures, tuning);
             Ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, doors)), new WalkRules { Crowd = crowd });
         }
