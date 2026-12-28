@@ -139,17 +139,17 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         One one = Of(walker);
         (one.Asked, one.Wants, one.Whom, one.Heading, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, heading, way.Most / way.Seconds, way.Grid);
         grid = way.Grid;
-        return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal);
+        return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal, ground);
     }
 
     /// <summary>Where the crowd has one go that stays about where it is: it makes way for who cannot get by, and comes back.</summary>
-    internal ApartStep Resting(in Walker walker, float seconds, Vector3 faces)
+    internal ApartStep Resting(in Walker walker, float seconds, Vector3 faces, WalkGround ground)
     {
         // Before anybody has walked no grid is known to stand on.
         if (grid == 0 && !ones.ContainsKey(walker.Id)) return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
         One one = Of(walker);
         one.Asked = Asked.Rest;
-        return Told(walker, one, seconds, faces);
+        return Told(walker, one, seconds, faces, ground);
     }
 
     /// <summary>
@@ -196,13 +196,15 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         return one;
     }
 
-    private static ApartStep Told(in Walker walker, One one, float seconds, Vector3 faces)
+    private static ApartStep Told(in Walker walker, One one, float seconds, Vector3 faces, WalkGround ground)
     {
         // The crowd has gone on already with one it moves. One that didn't follow, or was moved by its game since, goes as it would like to from where it is.
         one.Told = one.Body.Mover == CrowdMover.Crowd && one.Body.Id != 0 && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There
             ? one.At : walker.Feet + (one.Velocity with { Y = 0f }) * seconds;
         float most = MathF.Max(one.Speed, Shoved) * seconds + There, far = Bodies.Planar(one.Told - walker.Feet);
         if (far > most) one.Told = Vector3.Lerp(walker.Feet, one.Told, most / far);
+        // The grid may know nothing of a door that has shut, and has it walk on through the leaf.
+        one.Told = ground.HeldOff(walker.Body.Least, walker.Feet, one.Told, most);
         // It faces where it heads and not where it is shoved, so it doesn't turn about in a press.
         return new(one.Told, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: Vector3.DistanceSquared(one.Told, walker.Feet) <= .0001f * .0001f);
     }

@@ -292,7 +292,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     public WalkStep Rest(in Walker walker, Vector3 faces, float seconds)
     {
         if (walker.Down || rules.Crowd is not WalkCrowd crowd) return new(WalkKind.Stay, walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
-        ApartStep rests = crowd.Resting(walker, seconds, faces);
+        ApartStep rests = crowd.Resting(walker, seconds, faces, ground);
         bool stays = rests.Held || rules.MayStep is not null && !rules.MayStep(walker, rests.Floor);
         return new(stays ? WalkKind.Stay : WalkKind.Walk, stays ? walker.Feet : rests.Floor, rests.Yaw, NavigationPathOutcome.Reached, null);
     }
@@ -644,8 +644,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         if (walker.Body.WalksIn is not null) waypoint = PastDoors(walker.Body, request, floor, waypoint, goal, grid);
         else
         {
-            (waypoint, goal) = (HeldOff(walker.Body, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
-            if (aside) direct = HeldOff(walker.Body, floor, direct, request.Stride);
+            (waypoint, goal) = (ground.HeldOff(walker.Body, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
+            if (aside) direct = ground.HeldOff(walker.Body, floor, direct, request.Stride);
         }
         WalkWay way = new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step);
         ApartStep apart = rules.KeepApart?.Step(walker, aside ? way with { Direct = direct } : way, ground)
@@ -712,18 +712,6 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     }
 
     /// <summary>
-    /// A step that would take a body into a shut door, held off it: the walker slides along the leaf, and one the door
-    /// shut on comes out of it, a stride at a time.
-    /// </summary>
-    private Vector3 HeldOff(BodySize body, Vector3 floor, Vector3 to, float stride)
-    {
-        // A leaf may cut an open cell in two, and the route go on from the other half of it. The walker keeps to its own side.
-        Vector3 clear = ground.ClearOfDoors(body, ground.DoorBetween(body, floor, to) ? floor : to);
-        if (clear == to) return to;
-        return Vector3.DistanceSquared(clear, floor) <= Touching * Touching ? floor : Bodies.Within(floor, clear, stride);
-    }
-
-    /// <summary>
     /// Where one that walks in less than its whole body stops for a place beside a shut door: where all of it is clear of
     /// the leaf. None, it stops at the place itself: it is as wide as it walks, or there is no such place, or it closes in
     /// on someone there with no room for that.
@@ -778,7 +766,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             Vector3 past = Bodies.Within(floor, ground.ClearOfDoors(body.Least, ground.AlongWalls(body, floor + heading * request.Stride, inWall)), request.Stride);
             if (far - Bodies.Planar(floor + way - past) > least && ground.Fits(grid, body, floor, past, inWall)) return OnWay(past);
         }
-        return HeldOff(body.Least, floor, to, request.Stride);
+        return ground.HeldOff(body.Least, floor, to, request.Stride);
 
         // The route's own step may go aside on a slope where this one goes on, so the floor is looked for under this one.
         Vector3 OnWay(Vector3 step) => step with { Y = ground.FloorUnder(step with { Y = to.Y }, FloorAbove, FloorAbove) ?? to.Y };
@@ -809,9 +797,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         Vector3 to = Bodies.Within(floor, point, request.Stride);
         if (kind == WalkKind.WayOut)
         {
-            Vector3 whole = HeldOff(walker.Body, floor, to, request.Stride);
+            Vector3 whole = ground.HeldOff(walker.Body, floor, to, request.Stride);
             // In a passage too narrow for all of it, that would be into the wall opposite.
-            to = walker.Body.WalksIn is not null && ground.InWall(walker.Body, whole) > ground.InWall(walker.Body, floor) + Touching ? HeldOff(walker.Body.Least, floor, to, request.Stride) : whole;
+            to = walker.Body.WalksIn is not null && ground.InWall(walker.Body, whole) > ground.InWall(walker.Body, floor) + Touching ? ground.HeldOff(walker.Body.Least, floor, to, request.Stride) : whole;
         }
         return Placed(kind, walker, request, to, Facing.Yaw(to - floor, walker.Yaw), why, grid);
     }
