@@ -29,7 +29,7 @@ internal sealed class MarketScene : IScene
     private const ulong FirstBody = 100_000, FirstFlame = 200_000;
     private const string Attack = "your throw";
     private static readonly Color Timber = new(.42f, .30f, .19f, 1), Red = new(.62f, .20f, .16f, 1), Blue = new(.20f, .32f, .50f, 1), Straw = new(.78f, .66f, .36f, 1), Clay = new(.55f, .30f, .20f, 1),
-        Pool = new(.07f, .06f, .05f, 1), Flame = new(1, .5f, .1f, 1), Spark = new(1, .78f, .25f, 1), Whole = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .15f, 1);
+        Pool = new(.07f, .06f, .05f, 1), Flame = new(.95f, .20f, .02f, 1), Spark = new(1, .52f, .08f, 1), Whole = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .15f, 1);
 
     /// <summary>Two rows of three stalls. Between them is the lane, four metres wide, and behind each row is a way between it and the houses.</summary>
     private static readonly Box[] Stalls = [.. new[] { -1.75f, .8f, 3.35f }.SelectMany(z => new[] { -2.45f, 2.45f }.Select(x => new Box(new(x, .45f, z), new(.9f, .9f, 2.55f), Timber)))];
@@ -162,8 +162,8 @@ internal sealed class MarketScene : IScene
         get
         {
             int burn = Game.Goers.Count(Game.IsBurning), wait = Game.Goers.Count(Game.IsWaiting), dare = Game.Goers.Count(Game.Dares);
-            return $"Of the twelve, {Number(burn)} burning, {Number(wait)} waiting before it, and {Number(dare)} had enough of waiting.";
-            static string Number(int count) => count switch { 0 => "none is", 1 => "one is", _ => $"{count} are" };
+            return $"Of the twelve, {Number(burn, "is", "are")} burning, {Number(wait, "is", "are")} waiting before it, and {Number(dare, "has", "have")} had enough of waiting.";
+            static string Number(int count, string one, string more) => count switch { 0 => $"none {one}", 1 => $"one {one}", _ => $"{count} {more}" };
         }
     }
 
@@ -239,7 +239,7 @@ internal sealed class MarketScene : IScene
     {
         float now = (float)Game.Now, up = high * (.65f + .35f * MathF.Sin(now * (7 + which % 5) + which * 1.7f));
         world.Draw(id++, new Box(foot + Vector3.UnitY * up / 2, new(.2f, up, .2f), Flame) { Shines = true }, which + now * .7f);
-        world.Draw(id++, new Box(foot + Vector3.UnitY * up * .3f, new(.13f, up * .6f, .24f), Spark) { Shines = true }, which + .8f);
+        world.Draw(id++, new Box(foot + Vector3.UnitY * up * .3f, new(.11f, up * .6f, .22f), Spark) { Shines = true }, which + .8f);
     }
 
     public void Dispose()
