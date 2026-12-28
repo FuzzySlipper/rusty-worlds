@@ -262,6 +262,43 @@ public sealed class DealTests
         Assert.Equal(("torch 2", ""), (Holds("till"), Holds("wagon")));
     }
 
+    [Fact]
+    public void The_same_part_twice_is_so_much_twice()
+    {
+        Away("wagon", null, (Larder.Apple, 5));
+        Away("barn");
+        Goes unit = new("wagon", "barn", Larder.Apple.Id, 1);
+        Assert.Equal(2UL, game.Contents.Do(new Deal(unit, unit), out _)!.Count(unit));
+        Assert.Equal(("apple 3", "apple 2"), (Holds("wagon"), Holds("barn")));
+        Goes many = new("wagon", "barn", Larder.Apple.Id, 2) { AsFarAsItFits = true };
+        Assert.Equal(3UL, game.Contents.Do(new Deal(many, many), out _)!.Count(many));
+        Assert.Equal(("", "apple 5"), (Holds("wagon"), Holds("barn")));
+    }
+
+    /// <summary>Whether something is short or has to stay goes by what is left of it in the deal, and not by what there was before.</summary>
+    [Theory]
+    // Five coins that may go, and two payments of three.
+    [InlineData(false, 3, false, ContainerStop.SourceShort, "You haven't enough.")]
+    // Five that have to stay.
+    [InlineData(true, 3, false, ContainerStop.Kept, null)]
+    [InlineData(true, 3, true, ContainerStop.Kept, null)]
+    // There wouldn't be seven, whether they have to stay or not. As far as it goes, it is that they have to stay which keeps them.
+    [InlineData(true, 7, false, ContainerStop.SourceShort, "You haven't enough.")]
+    [InlineData(true, 7, true, ContainerStop.Kept, null)]
+    public void Short_or_kept_goes_by_what_is_left(bool stays, ulong many, bool asFar, ContainerStop stop, string? said)
+    {
+        Away("purse", 50, (Larder.Coin, 5));
+        Away("till");
+        Away("box");
+        if (stays) larder.Needed.Add("coin");
+        Goes first = Pays("till"), second = Pays("box");
+        Assert.Null(game.Contents.Do(stays ? new Deal(second) : new Deal(first, second), out Refused? why));
+        Assert.Equal((stop, second, said), (why!.Value.Stop, why.Value.Part, why.Value.Said));
+        Assert.Equal(("coin 5", "", ""), (Holds("purse"), Holds("till"), Holds("box")));
+
+        Goes Pays(string to) => new("purse", to, Larder.Coin.Id, many) { WhenShort = "You haven't enough.", AsFarAsItFits = asFar };
+    }
+
     /// <summary>
     /// A deal in which two people, a chest and a store that isn't here all take part, with amounts and things like no other, is
     /// broken off wherever anything can say no. All there is anywhere is as before.

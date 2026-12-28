@@ -49,7 +49,7 @@ public sealed class DealsAtRandomTests
             }
             done++;
             Assert.Null(said);
-            foreach (Goes part in deal.Parts)
+            foreach (Goes part in deal.Parts.Distinct())
                 foreach (Handed one in went.Went.Where(one => one.For == part))
                 {
                     if (part.From.IsNobody) expected[one.Item.Value] = expected.GetValueOrDefault(one.Item.Value) + (long)one.Count;
@@ -111,7 +111,8 @@ public sealed class DealsAtRandomTests
         internal Deal Any(Random dice)
         {
             Goes[] parts = [.. Enumerable.Range(0, dice.Next(1, 4)).Select(_ => Part(dice))];
-            return new Deal(parts);
+            // The same part twice is so much twice.
+            return new Deal(dice.Next(8) == 0 && parts[0].Made is null ? [.. parts, parts[0]] : parts);
         }
 
         private Goes Part(Random dice)
