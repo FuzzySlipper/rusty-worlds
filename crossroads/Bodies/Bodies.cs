@@ -16,7 +16,12 @@ internal sealed class Bodies : IDisposable
     private const float Slowest = .1f, Fastest = 4;
 
     /// <summary>One of the bodies, as the Engine has it.</summary>
-    private readonly record struct Kind(RenderResource Mesh, Appearance Look, uint[] Clips);
+    private readonly record struct Kind(RenderResource Mesh, RenderResource Pack, Appearance Look, Played[] Moves);
+
+    /// <summary>A move as a body plays it.</summary>
+    /// <param name="Lasts">In seconds.</param>
+    /// <param name="Stride">How far it goes in that time, in metres, or nothing if it stays where it is.</param>
+    private readonly record struct Played(uint Clip, float Lasts, float Stride);
 
     /// <summary>Somebody who is shown. How far along each move is, and how much of it is to be seen.</summary>
     private sealed class One(Kind kind, ulong thing, int moves)
@@ -35,9 +40,7 @@ internal sealed class Bodies : IDisposable
 
     private readonly IEngineContext engine;
     private readonly BoxWorld world;
-    private readonly RenderResource pack;
     private readonly Motion[] motions;
-    private readonly float[] lasts;
     private readonly Dictionary<string, Kind> kinds = [];
     private readonly Dictionary<ulong, One> all = [];
 
@@ -45,23 +48,43 @@ internal sealed class Bodies : IDisposable
     {
         (this.engine, this.world) = (engine, world);
         motions = [.. Enum.GetValues<Move>().Select(move => table[move])];
-        lasts = new float[motions.Length];
-        using (ContentReference file = engine.Content.OpenReference(new(table.Motions))) pack = engine.Animation.OpenAnimationClipPackFromContent(new(file));
-        foreach ((string name, string path) in table.Bodies)
-        {
-            using ContentReference file = engine.Content.OpenReference(new(path));
-            RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
-            engine.Animation.AssociateAnimationClipPackByJointNames(new(mesh, pack, "crossroads/Bodies/make-people.mjs", "MIT"));
-            ReadOnlySpan<AnimationClipInfo> clips = engine.Animation.ReadClips(mesh).Span;
-            uint[] indices = new uint[motions.Length];
-            for (int i = 0; i < motions.Length; i++)
-            {
-                indices[i] = AnimationClips.IndexOf(clips, motions[i].Clip);
-                lasts[i] = clips[(int)indices[i]].DurationSeconds;
-            }
-            kinds.Add(name, new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), indices));
-        }
+        foreach ((string name, BodyFiles files) in table.Bodies) kinds.Add(name, Open(files));
         world.Published += Play;
+    }
+
+    private Kind Open(BodyFiles files)
+    {
+        using ContentReference model = engine.Content.OpenReference(new(files.Model)), clipsFile = engine.Content.OpenReference(new(files.Motions));
+        RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clipsFile));
+        engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "crossroads/Bodies/make-people.mjs", "MIT"));
+        ReadOnlySpan<AnimationClipInfo> clips = engine.Animation.ReadClips(mesh).Span;
+        Played[] played = new Played[motions.Length];
+        for (int i = 0; i < motions.Length; i++)
+        {
+            uint clip = AnimationClips.IndexOf(clips, motions[i].Clip);
+            float lasts = clips[(int)clip].DurationSeconds;
+            played[i] = new(clip, lasts, motions[i].Goes ? Stride(mesh, motions[i].Clip) : 0);
+        }
+        return new(mesh, pack, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played);
+    }
+
+    /// <summary>How far one goes in one turn of a walk, in metres: as far as the foot that is on the ground goes back under the body.</summary>
+    private float Stride(RenderResource mesh, string clip)
+    {
+        const int Looks = 48;
+        AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+        int left = Array.FindIndex(joints, joint => joint.Id == "ball_l"), right = Array.FindIndex(joints, joint => joint.Id == "ball_r");
+        List<float> back = [];
+        (Vector3 Left, Vector3 Right) before = default;
+        for (int i = 0; i <= Looks; i++)
+        {
+            ReadOnlySpan<JointPose> pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clip, i / (float)Looks, new(default, Quaternion.Identity, Vector3.One))).Span;
+            (Vector3 Left, Vector3 Right) now = (pose[left].Model.Translation, pose[right].Model.Translation);
+            if (i > 0) back.Add(now.Left.Y + before.Left.Y < now.Right.Y + before.Right.Y ? before.Left.Z - now.Left.Z : before.Right.Z - now.Right.Z);
+            before = now;
+        }
+        back.Sort();
+        return back[Looks / 2] * Looks;
     }
 
     /// <summary>The names of the bodies there are.</summary>
@@ -71,7 +94,7 @@ internal sealed class Bodies : IDisposable
     /// <param name="id">Their own number among what the scene draws.</param>
     /// <param name="body">Which body they have.</param>
     /// <param name="move">What they do. Whoever stands and gets further all the same is walking.</param>
-    /// <param name="at">Where their feet are, or the middle of the bed for whoever lies.</param>
+    /// <param name="at">Where their feet are, or the middle of the top of the seat or bed for whoever sits or lies.</param>
     /// <param name="yaw">Which way they face, or for whoever lies, which way their feet point.</param>
     /// <param name="now">The world's time in seconds. While it stands still, so do they.</param>
     internal void Show(ulong id, string body, Move move, Vector3 at, float yaw, double now)
@@ -92,14 +115,15 @@ internal sealed class Bodies : IDisposable
             bool atOnce = motions[(int)move].Laid is not null || one.Share[(int)Move.Lie] > 0;
             for (int i = 0; i < motions.Length; i++)
             {
-                one.Along[i] = (one.Along[i] + (motions[i].Pace > 0 ? went < Fastest * seconds ? went / motions[i].Pace : 0 : seconds) / lasts[i]) % 1;
+                Played plays = kind.Moves[i];
+                one.Along[i] = (one.Along[i] + (plays.Stride > 0 ? went < Fastest * seconds ? went / plays.Stride : 0 : seconds / plays.Lasts)) % 1;
                 float whole = i == (int)move ? 1 : 0;
                 one.Share[i] = atOnce ? whole : one.Share[i] + Math.Clamp(whole - one.Share[i], -seconds / Turns, seconds / Turns);
             }
             (one.Feet, one.At) = (at, now);
         }
         one.IsShown = true;
-        world.Draw(id, kind.Look, motions[(int)move].Laid is float above ? Laid(at, yaw, above) : new Transform(at, Upright(yaw), Vector3.One));
+        world.Draw(id, kind.Look, motions[(int)move].Laid is float above ? Laid(at, yaw, above) : new Transform(at - Vector3.UnitY * motions[(int)move].Seat, Upright(yaw), Vector3.One));
     }
 
     /// <summary>How long somebody is, near enough to lay them in the middle of a bed.</summary>
@@ -133,7 +157,7 @@ internal sealed class Bodies : IDisposable
             for (int i = 0; i < motions.Length; i++)
             {
                 under += one.Share[i];
-                one.Layers[i] = new(one.Kind.Clips[i], one.Share[i] > 0 ? one.Share[i] / under : 0, false, (float)one.Along[i], true, 0, 0, 0);
+                one.Layers[i] = new(one.Kind.Moves[i].Clip, one.Share[i] > 0 ? one.Share[i] / under : 0, false, (float)one.Along[i], true, 0, 0, 0);
             }
             engine.Animation.SetLayers(new(one.Plays, one.Layers, ReadOnlyMemory<AnimationJointWeight>.Empty));
         }
@@ -148,7 +172,7 @@ internal sealed class Bodies : IDisposable
         {
             kind.Look.Dispose();
             kind.Mesh.Dispose();
+            kind.Pack.Dispose();
         }
-        pack.Dispose();
     }
 }

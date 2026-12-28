@@ -12,7 +12,7 @@ namespace Crossroads.Tests.Bodily;
 public sealed class BodiesTests
 {
     [Fact]
-    public void EveryBodyPlaysEveryMoveFromTheOneFile()
+    public void EveryBodyPlaysEveryMoveOnItsOwnBones()
     {
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
@@ -28,6 +28,33 @@ public sealed class BodiesTests
                     foreach (string body in bodies.Names) bodies.Show(id++, body, move, new Vector3(id, 0, move == Move.Walk ? step / 45f : 0), 0, now);
                     world.Publish();
                 }
+        });
+    }
+
+    /// <summary>A body whose motions were made for other bones sinks into the ground or floats, by its ankles.</summary>
+    [Theory]
+    [InlineData("stand"), InlineData("walk"), InlineData("sit")]
+    public void TheFeetOfEveryBodyAreOnTheGround(string move)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            MoveTable table = MoveTable.Read();
+            foreach ((string name, BodyFiles files) in table.Bodies)
+            {
+                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Motions));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
+                engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
+                AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+                int left = Array.FindIndex(joints, joint => joint.Id == "foot_l"), right = Array.FindIndex(joints, joint => joint.Id == "foot_r");
+                float Lower(string clip, float at)
+                {
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clip, at, new(default, Quaternion.Identity, Vector3.One))).Span;
+                    return MathF.Min(pose[left].Model.Translation.Y, pose[right].Model.Translation.Y);
+                }
+                float ankles = Lower("", 0), lowest = Enumerable.Range(0, 32).Min(i => Lower(table.Moves[move].Clip, i / 32f));
+                Assert.True(MathF.Abs(lowest - ankles) < .015f, $"The {name}'s lower ankle comes down to {lowest:0.000} m, and belongs at {ankles:0.000} m.");
+            }
         });
     }
 

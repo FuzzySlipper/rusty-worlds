@@ -1,8 +1,13 @@
 {
-  "motions": "people/motions.glb",
   "bodies": {
-    "man": "people/man.glb",
-    "woman": "people/woman.glb"
+    "man": {
+      "model": "people/man.glb",
+      "motions": "people/man-motions.glb"
+    },
+    "woman": {
+      "model": "people/woman.glb",
+      "motions": "people/woman-motions.glb"
+    }
   },
   "moves": {
     "stand": {
@@ -10,10 +15,11 @@
     },
     "walk": {
       "clip": "Walk",
-      "pace": 1.3
+      "goes": true
     },
     "sit": {
-      "clip": "Sit"
+      "clip": "Sit",
+      "seat": 0.48
     },
     "lie": {
       "clip": "Lie",

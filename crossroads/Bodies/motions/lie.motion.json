@@ -25,10 +25,10 @@
       "L.arm.raise": 14,
       "L.arm.direction": 5,
       "L.elbow.bend": 14,
-      "R.arm.raise": 24,
-      "R.arm.direction": 30,
+      "R.arm.raise": 20,
+      "R.arm.direction": 20,
       "R.elbow.bend": 88,
-      "R.arm.twist": -40,
+      "R.arm.twist": -66,
       "L.hand.curl": 0.3,
       "R.hand.curl": 0.2
     }

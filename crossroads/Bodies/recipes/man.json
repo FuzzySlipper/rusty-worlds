@@ -11,7 +11,7 @@
   },
   "params": {
     "frame.basis": "gnm",
-    "frame.height": 1.76,
+    "frame.height": 1.86,
     "body.archetype": "neutral",
     "body.gender": 1,
     "body.age": 0.5,
