@@ -68,6 +68,15 @@ public sealed class KnowledgeTests
         Assert.Equal("00:22:00  prowler: somebody is out. Told by the keeper, 00:22:10. Fairly sure.", knows.Tell("guard", 1330)[0]);
     }
 
+    /// <summary>She hears the bang and sees who lies there minutes later. It is one thing to her, and she hasn't seen it for all that time.</summary>
+    [Fact]
+    public void Whoever_heard_it_first_and_saw_it_later_is_not_said_to_have_seen_it_since()
+    {
+        knows.Learns("edda", new Account("shot", "a bang") { At = 600, Happening = 1, Sure = Sure.Fairly }, How.Heard, 600);
+        knows.Learns("edda", new Account("shot", "Kaya lay there") { At = 1020, Happening = 1, Who = "kaya" }, How.Saw, 1020);
+        Assert.Equal("00:17:00  shot: Kaya lay there. Saw it, and knew that there was something from 00:10:00 on. Certain.", Assert.Single(knows.Tell("edda", 1020)));
+    }
+
     [Fact]
     public void Without_the_bells_they_go_by_the_best_they_have()
     {
