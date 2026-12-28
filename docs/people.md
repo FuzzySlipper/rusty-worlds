@@ -169,7 +169,7 @@ new Due("what they do about it", () => responses.NextAt, responses.SettleAt),
 - **Asking about anybody** shows what each answer was worth to them, what their dice said and what they went by. Give the `Responses` to the `Inspector`.
 - **Two things are the game's own:** how somebody comes to know of it, and what comes of it when they arrive. Near the player their senses and their legs say so. Far away a rule does: who was in the open with nothing in between, and how long the way is. Whoever is on the way when the player leaves takes as long as is left of it.
 
-**To see it:** go to a village on the island and type `shot`, or take "A shot at the well" on the developer menu. `crossroads/Towns/TownAnswers.cs` has all that the game says.
+**To see it:** go to a village on the island and type `shot`, or take "A shot at the well" on the developer menu. With `fire` it is you who fires. `crossroads/Towns/TownAnswers.cs` has what they do about it, and `TownTalk.cs` what they say.
 
 ## How word travels
 
@@ -193,6 +193,34 @@ Gossip in a village, Dagger's news from the next town, word of a storm in Wander
 - **Creatures can tell too,** if the game says so. A scout that has smelled food brings its den to the trail.
 - **You are part of it.** You can be the one who tells, whispers, lies or carries the letter, and they go by that as by anyone's word.
 - **A post passes on at once, and a memory doesn't.** When the captain falls, his second gives the orders from the next minute. What the captain alone had seen, the second doesn't know, unless it was told or stands in the watch book.
+
+### Talk, in code
+
+`RustyWorlds.Telling` has it. It keeps nothing of what anybody knows, for that stands in the [record](noticing.md).
+
+```csharp
+Talk talk = new(rules, knowledge, (who, learned, at) => responses.Learns(who, learned, at));
+
+// Whoever is at one place is in one company. The game says who comes and who goes.
+talk.Joins("mara", "the last house", clock.Now);
+talk.Leaves("mara");
+// On the clock's list, after whoever arrives and before those who decide what to do about it:
+new Due("what they tell each other", () => talk.NextAt, talk.SettleAt),
+
+// The messenger is there.
+talk.Tell("brother", "guard", clock.Now, "shot 12");
+// The guard writes it down, and Mara comes by.
+talk.Tell("guard", "the board", clock.Now);
+talk.Reads("mara", "the board", clock.Now);
+```
+
+- **Everybody in a company says what they know after a while** (`ITalkRules.Until`), and again when they have learned something more. Whoever knows nothing costs nothing.
+- **The game says what one says to another** (`ITalkRules.Says`): the account they have, the same with something left out, nothing, or something else.
+- **Something else is a lie.** `Talk` sees that by itself, because it isn't in what they know. It gets a number of its own and begins with them, and told again it is the same lie. `Talk.Lies` has them all.
+- **`KeepsBack`** says that they leave something out on purpose. `Tell` counts it, so the player can be shown that there is something.
+- **Say only what is worth telling.** If somebody knows five accounts of one shot, have them tell the best. Otherwise everybody soon has all five.
+- **Paper is a holder like a person.** A board that is torn down is `Knowledge.Forget`.
+- **A messenger needs nothing of their own here.** Their errand is a `SetOut` entry, near the player their legs say when they are there, and far away the length of the way does. A rider or a letter between places goes on a [journey](journeys.md). `Tell` is for the moment at which they arrive.
 
 ## What they feel, and why
 
@@ -252,7 +280,22 @@ A summer evening in a street with a shop, an inn and a house. Just after nine a 
 
 If you had held up the brother at the well, the guard would have come all the same, for the bang. He would have looked for the gun and had no name. If you had been miles away, the same people would have done the same with what they knew. Only two things are found out differently near you and far away, as in a [fight](far-fights.md): who saw or heard it, and to the second how long somebody took to get there.
 
-In Crossroads this plays in the village on the [island](#the-answers-in-code) and not in the street, because twelve people there have a home and a day. What they do in the first quarter of an hour is there: the shot, who runs in, who helps, and the guard who leaves his post.
+**In Crossroads this plays in the village on the [island](#the-answers-in-code)** and not in the street, because twelve people there have a home and a day. This is one day of it, in which you fire at the well at ten:
+
+| Time | What happens |
+| --- | --- |
+| 10:00 | Kaya goes down. Cora, Joss and the guard, Holm, see who it was. Lorn sees only Kaya, and runs home. Ada and Finn hear a bang |
+| 10:05 | Bram sees Kaya lie there, and helps |
+| 10:22 | Edda has told Dell at home, and Dell runs for the guard |
+| 11:01 | The guard has seen to it, and puts up a notice at the well with what he knows. Ines reads it on her way to work |
+| Noon | At table Holm tells it to those who sit with him. To neighbours the others don't say who it was |
+| Afterwards | Lorn is ashamed of having run away, and tells you it was only a bang. Joss saw you, and looks away. Cora says it to your face |
+
+- **Hold up whoever runs for the guard** by talking to them. They stop for a minute, or until you talk to them again or go. The guard comes all the same, for the bang, and has no name.
+- **Tear down the notice,** and whoever hasn't read it knows only what they are told.
+- **The developer menu shows how word went,** each below whoever they have it from. `town.word` prints the same.
+- **Save in the middle of it,** and they go on from there: whoever runs runs on, whoever you hold up still wants to get past you, and at noon they tell the same at table.
+- **Not in it yet:** what they feel about it, asking them for more than this one thing, and the next village.
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
 

@@ -96,7 +96,7 @@ public sealed class Knowledge(IKnowingRules rules)
     }
 
     /// <summary>
-    /// They still have before them what they know, and where it is now. It makes nothing new, so it can be said at every look. False once they
+    /// They still have before them what they know, and where it is now. Of a happening they keep when and where it was. It makes nothing new, so it can be said at every look. False once they
     /// have forgotten it.
     /// </summary>
     /// <param name="holder">Who that is.</param>
@@ -109,7 +109,9 @@ public sealed class Knowledge(IKnowingRules rules)
         foreach (Entry one in its)
         {
             if (one.Learned.Account.Number != number) continue;
-            (one.At, one.Fresh, one.Where) = (at, at, where ?? one.Where);
+            one.Fresh = at;
+            // What happened at one moment happened then, however long they look at what came of it.
+            if (one.Learned.Account.Happening is null) (one.At, one.Where) = (at, where ?? one.Where);
             return true;
         }
         return false;
