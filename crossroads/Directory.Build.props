@@ -3,9 +3,9 @@
     <!-- Crossroads' pins, as any game has them that makes land. The first two move together: a Worlds release works with
          the one Engine version it was built for. The hashes are on the release page, with all four lines ready to paste. -->
     <RustyEnginePackageVersion>0.1.0-dev.092ba1f80dcf</RustyEnginePackageVersion>
-    <WorldsVersion>0.1.89-dev</WorldsVersion>
-    <WorldsSha256>043b85c97986742833685b354c3eda2df4b980d43e53c6aa74b0e6d4c435282c</WorldsSha256>
-    <WorldsLandSha256>71d64f00eecad4925e5c11dde30a7aed605a54547477f5ae4b2eb39f9c209670</WorldsLandSha256>
+    <WorldsVersion>0.1.90-dev</WorldsVersion>
+    <WorldsSha256>bcccd2718f6643e9b6a2d2a8801b63a2c51669df72696d54fcb5f0c5f316261a</WorldsSha256>
+    <WorldsLandSha256>59807e24600548c43005f47c04d29f32edab73dda3b6ec6e1a412552e8709fbe</WorldsLandSha256>
 
     <!-- The product `rusty dev` and `rusty build` run when no project is named. -->
     <RustyEngineProject>Crossroads.csproj</RustyEngineProject>

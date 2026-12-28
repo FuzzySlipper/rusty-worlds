@@ -30,6 +30,9 @@ public sealed class PackPageTests : IPackWords
     public string Title(Search search, bool own) => own ? "You carry" : $"In the {search.Showing}";
     public string About(in SearchLine line) => $"weighs {line.Lot.Count}";
 
+    public string? Picture(in SearchLine line) => pictured && line.Name != "torch" ? $"pictures/{line.Name}.png" : null;
+    private bool pictured;
+
     private Search Search => game.Search;
     private string Pack => game.Larder.In(pack);
 
@@ -198,6 +201,59 @@ public sealed class PackPageTests : IPackWords
         foreach (string told in (string[])["no. 1", "no. 2", "Sort from 3 on"]) Assert.Contains(told, text);
         Assert.DoesNotContain("no. 3", text);
     }
+
+    /// <summary>A thing without a picture is only named, and one with a picture is named as well. A step tells of none of it again.</summary>
+    [Fact]
+    public void Things_have_the_pictures_that_the_game_names()
+    {
+        UiValueBuilder values = new();
+        Open();
+        Assert.DoesNotContain("product-content", Write());
+        pictured = true;
+        string all = Write();
+        foreach (string told in (string[])["product-content/pictures/apple.png", "product-content/pictures/coin.png", "torch", "weighs 6"]) Assert.Contains(told, all);
+        Assert.DoesNotContain("torch.png", all);
+        page.Do(Search, Asks(new { act = "have", revision = 2 }), out _);
+        Assert.Null(Search.PickUp());
+        // It says now why each place won't take it, so the two sides are new once more.
+        Assert.Contains("apple.png", Write());
+        page.Do(Search, Asks(new { act = "have", revision = 3 }), out _);
+        for (int step = 0; step < 4; step++)
+        {
+            Search.Go(1, 0);
+            Assert.DoesNotContain("pictures", Write());
+        }
+
+        string Write()
+        {
+            values.Clear();
+            page.Write(values, Search);
+            return Encoding.UTF8.GetString(values.Utf8);
+        }
+    }
+
+    [Theory]
+    [InlineData("pictures/apple.png", "product-content/pictures/apple.png")]
+    [InlineData("a_b-c@2x+~.svg", "product-content/a_b-c@2x+~.svg")]
+    [InlineData("/__rusty/product/runtime/ui-images/17", "/__rusty/product/runtime/ui-images/17")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void A_picture_is_a_file_of_the_games_content(string? picture, string address) => Assert.Equal(address, Pictures.AddressOf(picture));
+
+    [Theory]
+    [InlineData("https://example.org/apple.png")]
+    [InlineData("//example.org/apple.png")]
+    [InlineData("data:image/png;base64,AAAA")]
+    [InlineData("/pictures/apple.png")]
+    [InlineData("pictures/../../secrets.png")]
+    [InlineData("./apple.png")]
+    [InlineData("pictures//apple.png")]
+    [InlineData("pictures\\apple.png")]
+    [InlineData("pictures/apple.png?x=1")]
+    [InlineData("pictures/red apple.png")]
+    [InlineData("/__rusty/product/runtime/ui-images/")]
+    [InlineData("/__rusty/product/runtime/ui-images/../stop")]
+    public void Nothing_else_is_shown(string picture) => Assert.Contains(picture, Assert.Throws<ArgumentException>(() => Pictures.AddressOf(picture)).Message);
 
     private bool marks;
     public string Mark(Search search, bool own, int place) => marks && own && place < 2 ? $"no. {place + 1}" : "";
