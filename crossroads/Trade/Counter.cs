@@ -13,17 +13,21 @@ namespace Crossroads.Trade;
 internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
 {
     internal static readonly Verb Buy = new("buy", "Buys something at a counter, or as many of it as you say.") { Portions = true, HandsOver = true }, Sell = new("sell", "Sells something of yours to the shop.") { Portions = true, HandsOver = true },
-        Offer1 = new("offer", "Offers something of yours for what you buy next, or takes the offer back.") { Portions = true };
+        Offers = new("offer", "Offers something of yours for what you buy next, or takes the offer back.") { Portions = true };
 
     private const string Alone = "Nobody is here to deal with.";
 
     /// <summary>What is on offer to do with some of a lot, and what would come of it. It holds until anything changes.</summary>
-    private sealed record Bargain(Deal? Deal, Price Price, long Pays, string Words, string? WhyNot);
+    private sealed record Bargain(Deal? Deal, Price Price, long Pays, string Words, string? WhyNot)
+    {
+        /// <summary>What the containers have against it. The words for that depend on who asks.</summary>
+        internal Refused? No { get; init; }
+    }
 
     private readonly Dictionary<(string Verb, Portion What), Bargain> bargains = [];
     private ((ulong, ulong) Held, ActorId? Keeper, double Liking, int Offers) from;
 
-    public IReadOnlyList<Verb> Verbs { get; } = [Buy, Sell, Offer1];
+    public IReadOnlyList<Verb> Verbs { get; } = [Buy, Sell, Offers];
 
     public void Offer(in Asking asking, List<Use> uses)
     {
@@ -32,34 +36,36 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
         {
             if (!trade.IsOf(shop, lot)) return;
             Bargain its = Of(Buy, what, pack, counter);
-            uses.Add(new Use(Buy, its.Words) { WhyNot = trade.Contents.Short(asking) ?? its.WhyNot });
+            uses.Add(new Use(Buy, its.Words) { WhyNot = WhyNot(asking, its) });
         }
         else if (lot.In == pack.Container.Owner && !TradeGoods.Money.Is(lot.Item))
         {
             Bargain its = Of(Sell, what, pack, counter);
-            uses.Add(new Use(Sell, its.Words) { WhyNot = trade.Contents.Short(asking) ?? its.WhyNot });
-            uses.Add(new Use(Offer1, trade.Offers.Contains(what) ? "Take the offer back" : its.Price.Total == 0 ? "Offer it" : $"Offer it for something ({TradeGoods.Say(its.Price.Total)})")
+            uses.Add(new Use(Sell, its.Words) { WhyNot = WhyNot(asking, its) });
+            uses.Add(new Use(Offers, trade.OffersAt(shop).Contains(what) ? "Take the offer back" : its.Price.Total == 0 ? "Offer it" : $"Offer it for something ({TradeGoods.Say(its.Price.Total)})")
             {
                 WhyNot = trade.Contents.Short(asking) ?? (trade.KeeperOf(shop) is null ? Alone : trade.IsOf(shop, lot) ? IsTheirs : null),
             });
         }
     }
 
+    private string? WhyNot(in Asking asking, Bargain its) => trade.Contents.Short(asking) ?? its.WhyNot ?? (its.No is Refused no ? trade.Contents.Say(asking, no) : null);
+
     private const string IsTheirs = "That is the shop's own.";
 
     public string? Do(in Asking asking, Verb verb)
     {
         if (asking.What is not Portion what || Contents.PackOf(asking.By) is not HoldsThings pack || !trade.Contents.TryGet(shop.Counter, out HoldsThings? counter)) return "Say what.";
-        if (verb == Offer1)
+        if (verb == Offers)
         {
-            trade.Toggle(what);
+            trade.Toggle(shop, what);
             return null;
         }
         Bargain its = Of(verb, what, pack, counter);
         if (its.Deal is not Deal deal) return its.WhyNot;
         if (trade.Contents.Do(deal, out Refused? why) is not Handover done) return trade.Contents.Say(asking, why!.Value);
         foreach (Handed one in done.Went) if (one.For == deal.Parts[0]) asking.Hands?.Add(one);
-        trade.Done(shop, verb == Buy, what, done, deal, its.Price, its.Pays);
+        trade.Done(shop, verb == Buy, what, its.Price, its.Pays);
         return null;
     }
 
@@ -93,7 +99,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
         List<Goes> parts = [buys ? new(shop.Counter, trade.Player, what) : new(trade.Player, shop.Counter, what)];
         ulong offered = 0;
         if (buys)
-            foreach (Portion one in trade.Offers)
+            foreach (Portion one in trade.OffersAt(shop))
             {
                 offered += TradeGoods.Selling(one.Of!.Value.Item, one.Many, liking).Total;
                 parts.Add(new(trade.Player, shop.Counter, one));
@@ -108,7 +114,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
             return new(null, price, pays, words, why == Unpaid.NoChange ? "Nobody here has the change for it." : pays > 0 ? $"You have only {TradeGoods.Say(TradeGoods.Money.In(pack.Lots))}."
                 : $"There is only {TradeGoods.Say(TradeGoods.Money.In(till.Lots))} in the till.{(buys ? "" : " Offer it for something instead.")}");
         Deal deal = new([.. parts, .. coins]);
-        return new(deal, price, pays, words, trade.Contents.WhyNot(deal) is Refused no ? no.Said ?? trade.Why(no) : null);
+        return new(deal, price, pays, words, null) { No = trade.Contents.WhyNot(deal) };
 
         string Words(Price price, ulong offered, long pays) => !buys ? $"Sell ({TradeGoods.Say(price.Total)})" : offered == 0 ? $"Buy ({TradeGoods.Say(price.Total)})"
             : $"Buy ({TradeGoods.Say(price.Total)}, for what you offer{(pays > 0 ? $" and {TradeGoods.Say((ulong)pays)}" : pays < 0 ? $", and {TradeGoods.Say((ulong)-pays)} back" : "")})";

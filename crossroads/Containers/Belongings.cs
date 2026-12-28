@@ -47,6 +47,13 @@ internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks
     internal ulong Unmarked(Container container, ItemDefinition item) =>
         Containers.Read(container).Stacks.Where(stack => stack.Definition == item.Id && marks.Of(new StackPlace(container.Owner, stack.Id)) == Mark.None).Aggregate(0ul, (sum, stack) => sum + stack.Quantity);
 
+    /// <summary>How many of a kind there are, whoever's they are.</summary>
+    internal ulong Has(Container container, ItemDefinition item)
+    {
+        ContainerContents its = Containers.Read(container);
+        return its.Stacks.Where(stack => stack.Definition == item.Id).Aggregate((ulong)its.UniqueItems.Count(one => one.Definition.Id == item.Id), (sum, stack) => sum + stack.Quantity);
+    }
+
     /// <summary>Everything in a container by its kinds, such as "2 bread, 5 coin".</summary>
     internal static string Say(IEnumerable<(ItemDefinitionId Item, ulong Count)> lots)
     {
