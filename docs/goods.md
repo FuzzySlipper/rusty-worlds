@@ -236,7 +236,7 @@ Handover? done = contents.Do(new Deal([new Goes(shelf, buyer, what), .. coins]),
 
 ### What came and what went
 
-A `Tally` counts what comes into the world and what leaves it, by kind and day. Give one to `ItemContainers`, and it sees every `ContainerEdit`. What only goes from one to another isn't in it, and neither is loading. So what there is now is what there was, and what came, less what went. If it isn't, something has doubled or vanished. What a game grants or consumes directly in the Engine's edit goes past it.
+A `Tally` counts what comes into the world and what leaves it, by kind and day. Give one to `ItemContainers`, and it sees every `ContainerEdit`. What only goes from one to another isn't in it, and neither is loading. So what there is now is what there was, and what came, less what went. If it isn't, something has doubled or vanished. What is in a chest comes into the world when it is filled, and not before. With a tally the save then has it, even if nobody has opened the chest yet. What a game grants or consumes directly in the Engine's edit goes past it.
 
 ## Fixes that must not be lost
 

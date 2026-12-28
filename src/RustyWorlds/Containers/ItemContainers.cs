@@ -17,6 +17,9 @@ public sealed record ContainerContents(IReadOnlyList<InventoryStack> Stacks, IRe
 /// <param name="tally">Counts what comes into the world and what leaves it, if the game wants to know.</param>
 public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null, ItemMarks? marks = null, Tally? tally = null)
 {
+    /// <summary>Whether everything that comes into the world is counted. Then nothing that has come may be forgotten and come again.</summary>
+    internal bool Counts => tally is not null;
+
     /// <summary>
     /// Starts a change to any number of containers. Nothing happens until it is published, and the store must not be
     /// changed directly in between.

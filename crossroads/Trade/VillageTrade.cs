@@ -19,7 +19,8 @@ namespace Crossroads.Trade;
 /// <param name="Things">What lies on the counters and in the tills, of those that anybody has opened.</param>
 /// <param name="Packs">What everybody has with them, by name.</param>
 /// <param name="Tally">What has come into the world and what has left it.</param>
-internal sealed record GoodsSave(ThingsState Things, IReadOnlyList<PackSave> Packs, TallyState Tally);
+/// <param name="In">The towns they are in, by name, and how those were laid out.</param>
+internal sealed record GoodsSave(ThingsState Things, IReadOnlyList<PackSave> Packs, TallyState Tally, SortedDictionary<string, string> In);
 
 /// <summary>What somebody has with them, and in which places.</summary>
 internal sealed record PackSave(string Who, string Pack, string? Laid);
@@ -59,7 +60,7 @@ internal sealed class VillageTrade
     private readonly List<Shop> shops = [];
     private readonly Dictionary<string, Shop> byKey = [];
     // The town that stood last under each name. Another one of that name begins with goods of its own.
-    private readonly Dictionary<string, LaidTown> stood = [];
+    private readonly Dictionary<string, string> stood = [];
     private readonly Dictionary<string, PackSave> packs = [];
     private readonly ItemMarks marks = new();
     private readonly Eating food = new();
@@ -83,6 +84,7 @@ internal sealed class VillageTrade
         things.Restore(saved.Things);
         foreach (PackSave one in saved.Packs) packs[one.Who] = one;
         Tally.Restore(saved.Tally);
+        foreach ((string name, string laid) in saved.In) stood[name] = laid;
     }
 
     internal Tally Tally { get; }
@@ -99,7 +101,7 @@ internal sealed class VillageTrade
         foreach (ActorId who in life.People.Append(Player))
             if (life.Roster.TryGet(who, out Actor? actor) && Contents.PackOf(actor) is HoldsThings pack) all[life.NameOf(who)] = Written(who, pack);
         ThingsState its = things.Read();
-        return new(its with { Changed = [.. its.Changed.Where(state => ShopOf(state.Id) is not null)] }, [.. all.Values.OrderBy(one => one.Who, StringComparer.Ordinal)], Tally.State);
+        return new(its with { Changed = [.. its.Changed.Where(state => ShopOf(state.Id) is not null)] }, [.. all.Values.OrderBy(one => one.Who, StringComparer.Ordinal)], Tally.State, new(stood, StringComparer.Ordinal));
     }
 
     // The shops.
@@ -116,12 +118,10 @@ internal sealed class VillageTrade
         foreach (LaidTown town in now)
         {
             if (shops.Exists(shop => shop.In == town)) continue;
-            Shop[] its = [.. town.Houses.Select(house => ShopIn(town, house)).OfType<Shop>()];
             // Another town has other goods, whatever its name is.
-            if (stood.TryGetValue(town.Name, out LaidTown? was) && (was.Middle != town.Middle || !was.Houses.SequenceEqual(town.Houses))) Forget(was, its);
-            stood[town.Name] = town;
-            foreach (Shop shop in its) byKey[shop.Key] = shop;
-            shops.AddRange(its);
+            if (stood.TryGetValue(town.Name, out string? was) && was != Laid(town)) Forget(town.Name);
+            stood[town.Name] = Laid(town);
+            foreach (Shop shop in town.Houses.Select(house => ShopIn(town, house)).OfType<Shop>()) shops.Add(byKey[shop.Key] = shop);
         }
         Offered(null);
         Step();
@@ -138,16 +138,15 @@ internal sealed class VillageTrade
     }
 
     /// <summary>What there was in a town that is no more goes out of the world with it, and is counted as gone.</summary>
-    private void Forget(LaidTown town, IEnumerable<Shop> next)
+    private void Forget(string town)
     {
-        foreach (Shop shop in byKey.Values.Where(shop => shop.In.Name == town.Name).Concat(next).DistinctBy(shop => shop.Key).ToArray())
-        {
-            foreach (string id in (ReadOnlySpan<string>)[shop.Counter, shop.Till])
-                if (things.WhereIs(id) is not null || things.Remembered.Contains(town.Name)) Contents.Change(id, (edit, its) => edit.Empty(its));
-            byKey.Remove(shop.Key);
-        }
-        things.Forget(town.Name);
+        foreach (ThingState state in things.Read().Changed)
+            if (ShopOf(state.Id)?.StartsWith($"{town}/", StringComparison.Ordinal) == true) Contents.Change(state.Id, static (edit, its) => edit.Empty(its));
+        things.Forget(town);
     }
+
+    /// <summary>By this one tells a town from another of the same name: where it is, and which house stands where.</summary>
+    private static string Laid(LaidTown town) => $"{town.Middle.X:R} {town.Middle.Z:R} {string.Join(' ', town.Houses.Select(house => $"{house.Number}{house.Kind}"))}";
 
     /// <summary>One step of the world. A counter that has burnt down is gone with what lay on it, until the house stands again.</summary>
     internal void Step()
@@ -292,6 +291,8 @@ internal sealed class VillageTrade
     internal void Give(ActorId who, Actor actor)
     {
         string name = life.NameOf(who);
+        // Whoever comes from a farm for a day brings nothing, and would be in every save for good.
+        if (who != life.Player && !TownLife.Names.Contains(name)) return;
         bool isPlayer = who == life.Player, isNew = !packs.TryGetValue(name, out PackSave? had);
         HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, had?.Pack ?? "", isPlayer ? TradeGoods.Places : 0), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = isPlayer ? new PackLayout(TradeGoods.InARow) : null };
         if (isNew)

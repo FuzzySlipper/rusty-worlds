@@ -77,7 +77,7 @@ public sealed class DealsAtRandomTests
 
         internal World(IReadOnlyList<ThingState> saved, string yours, string maras, TallyState? counted = null, long day = 0)
         {
-            Game = new Cottage(owners: new Everyone());
+            Game = new Cottage(owners: new Everyone(), counts: true);
             larder = Game.Larder;
             (larder.Most["shelf"], larder.Most["wagon"], larder.Most["barn"]) = (30, 60, 120);
             people = [Game.Player, Game.Put("keeper", new(4, 0, 0), "Mara")];

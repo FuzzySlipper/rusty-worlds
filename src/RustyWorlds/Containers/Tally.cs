@@ -5,10 +5,13 @@ namespace RustyWorlds.Containers;
 /// <summary>How many of a kind came into the world on a day, and how many left it.</summary>
 public readonly record struct Counted(long Day, ItemDefinitionId Item, ulong Came, ulong Went);
 
+/// <summary>The same as a save has it, with the kind by its name.</summary>
+public sealed record CountedState(long Day, string Item, ulong Came, ulong Went);
+
 /// <summary>What a <see cref="Tally"/> has to save.</summary>
 /// <param name="Before">The days that are too long ago to be kept one by one, all in one, by kind. Their day is the last of them.</param>
 /// <param name="Days">The days since.</param>
-public sealed record TallyState(IReadOnlyList<Counted> Before, IReadOnlyList<Counted> Days);
+public sealed record TallyState(IReadOnlyList<CountedState> Before, IReadOnlyList<CountedState> Days);
 
 /// <summary>
 /// Counts what comes into the world and what leaves it, by kind and day: what is found, baked, eaten or worn out. What only goes
@@ -43,7 +46,9 @@ public sealed class Tally(Func<long> today, int keeps = 30)
         }
     }
 
-    public TallyState State => new([.. In(until, before)], Days);
+    public TallyState State => new(Saved(In(until, before)), Saved(Days));
+
+    private static CountedState[] Saved(IEnumerable<Counted> all) => [.. all.Select(one => new CountedState(one.Day, one.Item.Value, one.Came, one.Went))];
 
     /// <summary>Starts over with what a save had.</summary>
     public void Restore(TallyState? state)
@@ -53,12 +58,12 @@ public sealed class Tally(Func<long> today, int keeps = 30)
         until = long.MinValue;
         Changes++;
         if (state is null) return;
-        foreach (Counted one in state.Before)
+        foreach (CountedState one in state.Before)
         {
-            Put(before, one.Item, one.Came, one.Went);
+            Put(before, ItemDefinitionId.Parse(one.Item), one.Came, one.Went);
             until = Math.Max(until, one.Day);
         }
-        foreach (Counted one in state.Days) Put(On(one.Day), one.Item, one.Came, one.Went);
+        foreach (CountedState one in state.Days) Put(On(one.Day), ItemDefinitionId.Parse(one.Item), one.Came, one.Went);
     }
 
     /// <summary>Counts what one change to the containers added to the world or took from it, by kind.</summary>

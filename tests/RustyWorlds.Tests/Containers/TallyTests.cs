@@ -58,9 +58,10 @@ public sealed class TallyTests
     {
         for (; day < 10; day++) Do(edit => { edit.Add(pack, Loaf.Id, 3, WhenFull.RefuseAll); });
         Do(edit => edit.Use(pack, Loaf.Id, 1));
-        Assert.Equal(("9 loaf +3-0, 10 loaf +0-1", "10 loaf +15-1", "8 loaf +12-0"), (Said(tally.Days), Said(tally.All), Said(tally.State.Before)));
+        Assert.Equal(("9 loaf +3-0, 10 loaf +0-1", "10 loaf +15-1", "8 loaf +12-0"), (Said(tally.Days), Said(tally.All), string.Join(", ", tally.State.Before.Select(one => $"{one.Day} {one.Item} +{one.Came}-{one.Went}"))));
         Tally again = new(() => day, keeps: 2);
-        again.Restore(tally.State);
+        // As a game writes it and reads it again.
+        again.Restore(System.Text.Json.JsonSerializer.Deserialize<TallyState>(System.Text.Json.JsonSerializer.Serialize(tally.State)));
         Assert.Equal((Said(tally.Days), Said(tally.All)), (Said(again.Days), Said(again.All)));
         again.Restore(null);
         Assert.Empty(again.All);

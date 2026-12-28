@@ -377,6 +377,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     internal string? KindOf(in Lot lot) => rules.KindOf(lot);
+    internal bool Counts => containers.Counts;
 
     /// <summary>
     /// Why there isn't as much of a lot as somebody means, or null when there is. For a part of the game's own that uses what a

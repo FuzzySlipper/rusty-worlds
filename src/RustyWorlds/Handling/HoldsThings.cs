@@ -302,7 +302,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public string? Read()
     {
         if (IsPack) return null;
-        if (Filled is not null && !touched) return untouched;
+        if (Filled is not null && !touched && !contents.Counts) return untouched;
         string? now = container is not null ? contents.Write(container) : written;
         // As long as nobody has opened it there is nothing to say, but for what somebody has put there.
         return Filled is null && string.IsNullOrEmpty(now) ? null : Say(Filled, now ?? "", SaysPlaces());

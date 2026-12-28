@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Player;
 using Crossroads.Scenes;
+using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
@@ -116,7 +117,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <param name="ground">What they walk on.</param>
     /// <param name="play">What time goes by in play, or none in a test.</param>
     /// <param name="saved">What a save has of them, or null at the beginning. Their life goes on with <see cref="GoOn"/>, once the towns stand.</param>
-    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null)
+    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null, GoodsSave? goods = null)
     {
         (this.world, this.ground, this.play) = (world, ground, play);
         store.Register(EngineComponentTypes.Transform);
@@ -137,6 +138,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         things = new Things(store, this, static what => throw new InvalidOperationException(what));
         Talk = new TownTalk(this, day, Answers, things);
         Feelings = new TownFeelings(this, day, Answers);
+        Trade = new VillageTrade(this, day, store, things, laid.IsRuin, goods);
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays));
@@ -145,7 +147,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);
         })], saved?.Clock ?? new ClockState(Begins)) { Pace = Pace };
-        Uses = new Uses(Ledger, Roster, ground.Barriers, this, things, new People(Roster, Lying, NameOf)) { Play = play };
+        Uses = new Uses(Ledger, Roster, ground.Barriers, this, things, new People(Roster, Lying, NameOf)) { Ownership = Trade.Whose, Play = play };
         // The player looks about before the first step is taken.
         Roster.Send(Player, Whereabouts.At(new Spot(Country, default, 0)));
         Roster.Step(Roster.Now);
@@ -168,6 +170,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     /// <summary>Those from the farms round about, of whom one or another comes here.</summary>
     internal TownFolk Folk { get; }
+
+    /// <summary>The shops, and what everybody has with them.</summary>
+    internal VillageTrade Trade { get; }
     internal Clock Clock { get; }
     internal Uses Uses { get; }
     internal Happenings Happened => happenings;
@@ -215,6 +220,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             boxes.Build(this.towns[town.Name].Plan!, number => laid.IsRuin(town.Name, number));
             standing.Add(town.Name, (town, boxes, atlas.Joined(town.Name, country, new Bounds(town.Middle - reach, town.Middle + reach))));
         }
+        Trade.Stand(Standing);
     }
 
     /// <summary>The towns that stand here.</summary>
@@ -410,6 +416,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             Go(seconds, playerFeet);
             Folk.Step();
         }
+        Trade.Step();
         Answers.Step();
     }
 
@@ -666,6 +673,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     internal void Publish()
     {
+        Trade.Draw(world, 1000);
         if (!isHere) return;
         Talk.Draw(world, 90);
         foreach (Villager one in people)
@@ -721,10 +729,15 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes)
     {
         actor.Add(new Body(who == Player ? new BodySize(new PlayerTuning().Radius, new PlayerTuning().Height) : Person));
-        if (who == Player) return;
-        actor.Give(Asking.With(who, Talks));
-        Answers.Give(who, actor);
+        if (who != Player)
+        {
+            actor.Give(Asking.With(who, Talks));
+            Answers.Give(who, actor);
+        }
+        Trade.Give(who, actor);
     }
+
+    public void Unmake(ActorId who, Actor actor) => Trade.PutAway(who, actor);
 
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
 
@@ -777,7 +790,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     // What a town tells.
     void ITownRules.Moved(ActorId who, Town town, Seat? was, Seat? now) => asks = true;
     void ITownRules.Shared(Town town) => asks = true;
-    void IUseRules.Told(in Used used) { }
+    void IUseRules.Told(in Used used) => Trade.Told(used);
     void IUseRules.Warn(string what) => throw new InvalidOperationException(what);
     string? ITimeRules.HeldBy => play?.HeldBy;
 
