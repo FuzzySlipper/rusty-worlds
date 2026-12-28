@@ -38,11 +38,11 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Ring = "ring", Night = "night", Downpour = "downpour";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels";
     internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", OnMap = "map", OnJournal = "journal", Lettering = "letters", InFlight = "in flight", Stands = "stands";
 
     /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, InFlight];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, Barrels, InFlight];
     private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering];
 
     /// <summary>How many places the hotbar has.</summary>
@@ -57,7 +57,8 @@ internal static class Keys
         Journal = new("journal", "Your journal", KeyboardControl.KeyJ) { Group = "Things", Sets = [Street, Parish, Night] },
 
         Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Wagon, Downpour, Ring] },
-        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Wagon, Downpour] },
+        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Wagon, Downpour, Barrels] },
+        Throw = new("throw", "Light one, and let go to throw it", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Barrels] },
         Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring] },
         Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon, Note, Downpour] },
 
@@ -135,7 +136,7 @@ internal static class Keys
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
     [
-        Use, Pack, Map, Journal, Strike, Shoot, Guard, Rest,
+        Use, Pack, Map, Journal, Strike, Shoot, Throw, Guard, Rest,
         .. Numbers, PreviousPlace, NextPlace, UseChosen, Commands, RingBack,
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
         Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close, ToHotbar, TakeOff, MapAway,
@@ -231,7 +232,7 @@ internal static class Keys
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
-        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "flood", "island", "shot", "fire"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
+        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "flood", "island", "shot", "fire", "set-off", "wide", "even", "thin-walls", "they-run"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
         .. ((string[])["knows", "why-not"]).Select(one => (one, "The developer menu shows it for everybody at once.")),
     ];
 }
