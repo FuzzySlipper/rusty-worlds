@@ -22,6 +22,9 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     /// </summary>
     public ContainerEdit Edit() => new(store, definitions, details, marks);
 
+    /// <summary>The same for trying something, which keeps what the containers were asked and what they said.</summary>
+    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks) { Answers = answers };
+
     public ContainerContents Read(Container container)
     {
         InventoryView view = store.View(container.Owner);

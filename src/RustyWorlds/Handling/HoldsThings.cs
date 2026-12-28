@@ -38,6 +38,9 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>For a person, whose pack the game makes along with them, saves and lets go of. Others get at it once they are dead.</summary>
     public HoldsThings(Contents contents, Container pack, ActorId whose) : this(contents) => (container, Person) = (Lays(pack ?? throw new ArgumentNullException(nameof(pack))), whose);
 
+    /// <summary>What a thing holds that isn't here, for as long as somebody has it open there.</summary>
+    internal static HoldsThings Elsewhere(Contents contents, string thing, Container container) => new(contents) { container = container, Thing = thing, IsList = true };
+
     /// <summary>To look inside, which moves nothing. Left out, nobody looks into it: it is a single thing, or something that is only taken whole.</summary>
     public Use? Look { get; init; }
 

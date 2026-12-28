@@ -41,6 +41,9 @@ public enum ContainerStop
 
     /// <summary>An earlier part of the same edit was refused.</summary>
     EditRefused,
+
+    /// <summary>There is no such container, or nobody who carries one.</summary>
+    NotThere,
 }
 
 /// <summary>Part or all of one stack going to one stack in the other container.</summary>

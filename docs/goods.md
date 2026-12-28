@@ -137,7 +137,7 @@ On 2026-12-27 he took all five answers as this page suggested them.
 
 Each is a short branch of its own under #13042, reviewed, released, and playable by typing.
 
-1. **The deal underneath.** Goods from here to there in one edit or not at all, between any two holders, loaded or not. Two full packs can swap. One limit that everything asks. The street's shop goes by it.
+1. **The deal underneath** ([built](#the-deal-in-code)). Goods from here to there in one edit or not at all, between any two holders, loaded or not. Two full packs can swap. One limit that everything asks. The street's shop goes by it.
 2. **Price, money and a shop in the village.** A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
 3. **What the days bring and take.** The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
 4. **What the land gives.** A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
@@ -169,7 +169,7 @@ Nothing now. When its turn comes:
 
 **The first piece**
 
-- **A deal between any two holders, wherever they are.** `Contents.Give` moves goods between two that are here, with more in the same edit. `Contents.Change` reaches one that is far away, but only one. Unloading a wagon in a place that isn't loaded needs both ends in one edit. That is the one thing missing underneath.
+- **A deal between any two holders, wherever they are.** `Contents.Give` moves goods between two that are here, with more in the same edit. `Contents.Change` reaches one that is far away, but only one. Unloading a wagon in a place that isn't loaded needs both ends in one edit, and `Contents.Do` has that.
 - **Everything goes in one `ContainerEdit`:** both sides' goods, the money, the marks of whose it is, and also what is worn, because the Engine's edit can equip and unequip too. What isn't in a container, such as the owner of a house or a promise, is asked before and written after the edit is published, and can't refuse by then.
 - **A side is a list of holders,** in the order in which they pay: purse, then account; pack, then wagon. An account can be reached from wherever the game lets somebody pay with it, so the bank is a question of who may, and not of where.
 - **A limit can be a count as well as a weight.** A Dagger account holds 2,147,483,647 coins, which is three stacks, and says so in words of its own when it is full.
@@ -177,8 +177,8 @@ Nothing now. When its turn comes:
 - **Money for what isn't goods,** such as a lesson, a blessing or a room, is a deal in which the other side gives nothing. What is written afterwards must not be able to refuse. If it can, it has to be asked before.
 - **Where it lands in the pack is asked of the pack** (`Container.FillOrder`). Wandering keeps places free that its hotbar points to, until no other is left. Every deal has to go by that, whoever makes it.
 - **A body and the count of the herd it came from are saved in one part.** Otherwise a load right after a kill doubles the deer, or loses it.
-- **Two full packs can swap.** One after the other, either move would be refused for want of room. The goods have to leave both sides before they arrive. Try that first. If the Engine's edit has no way to do it, file it there.
-- **The street's shop is the small model** (`crossroads/Street/StreetOwners.cs`): `Counter` and `ForSale` do the same thing in two ways, and both go when the deal is there.
+- **Two full packs can swap.** One after the other, either move would be refused for want of room. The goods have to leave both sides before they arrive.
+- **The street's shop is the small model** (`Trades` in `crossroads/Street/StreetOwners.cs`): the counter and the shelf make the same deal.
 
 **The others**
 
@@ -187,6 +187,30 @@ Nothing now. When its turn comes:
 - The day on which food goes off is kept with the stack (`ItemDetails`), as a whole day. By the hour every venison would lie by itself.
 - A promise is plain values: who, to whom, what for, due when. The goods aren't in it. They lie in a container of their own in the smithy, with the mark that they are yours.
 - Written order for one moment: what spoils, what is made, what is eaten, what leaves, what arrives, then who is reminded. The game can change it.
+
+### The deal in code
+
+This is built (#13043), in `RustyWorlds.Handling`. A `Deal` is a list of `Goes`: what, from whom, to whom. `Contents.WhyNot` says whether it could be done, and `Contents.Do` does it.
+
+```csharp
+Deal bought = new(
+    new Goes("shelf", buyer, what),
+    new Goes(Party.Of(purse, account), keeper, coin, price) { WhenShort = "You haven't enough coins." })
+{ Asks = () => shop.IsOpen ? null : "They open at eight." };
+
+if (contents.Do(bought, out Refused? why) is not Handover done) return contents.Say(asking, why!.Value);
+```
+
+- **Who takes part** is a thing by its name or a person by their number, or several in order, or `Party.Nobody`. Whoever isn't here is opened for that moment and put away again.
+- **What goes** is a lot that somebody chose, so many of a kind, everything there is, or something new. It is the same for an amount and for things of their own.
+- **All of it or none** unless a part says `AsFarAsItFits`. Such parts go last, and `why` then says what kept the rest. `done.Count(part)` is how many went.
+- **What somebody gets is theirs,** if it was the giver's to give. `With` lends it, `Ends` ends every other claim, and `StaysTheirs` is for a carter, who only brings it.
+- **The dice fall between the two calls.** `Do` asks everything again, so nothing can have changed unseen.
+- **Asked at every step,** keep the deal and ask `WhyNot` with that one. It makes no new memory until something changes. With somebody in it who isn't here it is tried each time, so that is for now and then.
+- **Whose a store is that isn't here** only the game knows: `IOwnerRules.Away`.
+- **The limit is the container's** (`Container.Limit`). Everything that goes in through a `ContainerEdit` asks it, and new things like no other go in with `AddUnique`. A limit given to the Engine when a container is registered is stricter: there somebody who carries too much can't swap for something lighter. So limits that can drop belong in `Container.Limit`.
+
+Two full packs swap because everything is taken out before anything is put in. The Engine's edit does that as it is.
 
 ## Fixes that must not be lost
 

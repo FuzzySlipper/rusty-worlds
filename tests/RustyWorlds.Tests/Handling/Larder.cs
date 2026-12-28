@@ -12,7 +12,7 @@ internal sealed class Larder : IContentRules
 {
     internal static readonly CapacityMetricId Weight = CapacityMetricId.Parse("weight");
     internal static readonly ItemDefinition Apple = Stacked("apple", 10), Coin = Stacked("coin", 100, 0), Anvil = Stacked("anvil", 1, 50),
-        Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1, capacityCosts: [new(Weight, 4)]), Torch = Stacked("torch", 5),
+        Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1, capacityCosts: [new(Weight, 4)], equipment: new ItemEquipmentPolicy(1)), Torch = Stacked("torch", 5),
         Drug = new(ItemDefinitionId.Parse("drug"), ItemKind.Unique, 1), Book = new(ItemDefinitionId.Parse("book"), ItemKind.Unique, 1);
     private static readonly Dictionary<ItemDefinitionId, ItemDefinition> Kinds = new[] { Apple, Coin, Anvil, Hammer, Torch, Drug, Book }.ToDictionary(item => item.Id);
 
@@ -33,11 +33,21 @@ internal sealed class Larder : IContentRules
     internal HashSet<string> Needed { get; } = [];
     internal List<EntityId> Destroyed { get; } = [];
 
+    /// <summary>How much a thing holds, of those that don't hold any amount.</summary>
+    internal Dictionary<string, ulong> Most { get; } = [];
+    /// <summary>Whether what was written of a thing has been spoilt.</summary>
+    internal bool Unreadable { get; set; }
+    public Container Make(EntityId owner, string thing) => Most.TryGetValue(thing, out ulong most) ? new Pack(owner, this) { Carries = most } : new Container(owner);
+
+    /// <summary>A new thing like no other, for a deal.</summary>
+    internal ItemState New(ItemDefinition item) => new(new EntityId(++made), item);
+
     /// <summary>Gives somebody a pack that carries so much, with so many places if it has any.</summary>
-    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0, PackLayout? layout = null)
+    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0, PackLayout? layout = null, string written = "")
     {
         Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who, Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"place.{place}"))] };
-        Containers.Restore(pack, new([], []));
+        if (written.Length == 0) Containers.Restore(pack, new([], []));
+        else Read(pack, written);
         game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search, Layout = layout, IsList = layout is null });
         return pack;
     }
@@ -99,6 +109,7 @@ internal sealed class Larder : IContentRules
 
     public void Read(Container container, string written)
     {
+        if (Unreadable) throw new FormatException("ink on it");
         string[][] rows = [.. written.Split(';').Select(row => row.Split(','))];
         Containers.Restore(container, new(
             [.. rows.Where(row => row[0] != "*").Select(row => new InventoryStack(InventoryStackId.Parse(row[0]), ItemDefinitionId.Parse(row[1]), ulong.Parse(row[2], CultureInfo.InvariantCulture)))],
