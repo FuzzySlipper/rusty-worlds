@@ -329,7 +329,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             && Stands(walker.Id, wait, floor, request.NoRoute)) return Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome);
 
         if (request.Route?.Next(floor, request.Goal, toSpot: request.ToSpot) is Vector3 point && StillEnds(walker, request, request.Route)
-            && !Shut(walker, request, request.Route.Grid.Id, request.Route.OwnStand(floor), point))
+            && !Shut(walker, request, request.Route.Grid.Id, request.Route.OwnStand(floor), point, request.Route.EndFor(request.Goal)))
             return Along(walker, request, floor, request.Route, point, request.Route.EndFor(request.Goal), NavigationPathOutcome.Reached);
 
         if (request.Straight is Vector3 straight)
@@ -384,7 +384,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         if (route.Outcome == NavigationPathOutcome.Reached && end != RouteEnd.Crossing && StopsAt(walker, carrier, goal, request.ClosesIn) is Vector3 clear
             && clear != goal && Search(walker, request, carrier, floor, clear) is { Outcome: NavigationPathOutcome.Reached } there)
             (route, goal, end) = (there, clear, RouteEnd.Beside);
-        if (route.Outcome == NavigationPathOutcome.Reached && Shut(walker, request, carrier, route.Own, route.Next)) route = route with { Outcome = NavigationPathOutcome.GoalBlocked, Nearest = floor };
+        if (route.Outcome == NavigationPathOutcome.Reached && Shut(walker, request, carrier, route.Own, route.Next, goal)) route = route with { Outcome = NavigationPathOutcome.GoalBlocked, Nearest = floor };
         switch (route.Outcome)
         {
             case NavigationPathOutcome.Reached:
@@ -417,12 +417,26 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// Whether the way to a mere spot goes on through a shut door that the grid doesn't know. The walker would stand before it for good, with
     /// a route. Someone behind it is still gone up to.
     /// </summary>
-    private bool Shut(in Walker walker, in WalkRequest request, ulong grid, Vector3 own, Vector3 next)
+    private bool Shut(in Walker walker, in WalkRequest request, ulong grid, Vector3 own, Vector3 next, Vector3 goal)
     {
         if (!request.ToSpot || ground.KnowsDoors(grid)) return false;
         // The leaf holds it off by as much as it is wide.
-        float far = Bodies.Planar(next - own);
-        return far > Rounded && ground.DoorBetween(walker.Body, own, own + (next - own) * ((far + walker.Body.Radius) / far));
+        float far = Bodies.Planar(next - own), left = walker.Body.Radius;
+        if (far <= Rounded || !ground.DoorBetween(walker.Body, own, own + (next - own) * ((far + left) / far))) return false;
+        // Past the next cell the way may turn aside before the door, and is followed for as far as that.
+        while (Bodies.Planar(next - goal) > Rounded)
+        {
+            if (ground.DoorBetween(walker.Body, own, next)) return true;
+            if (left <= 0f) return false;
+            Way on = Search(request with { Route = null }, grid, next, goal);
+            if (on.Outcome != NavigationPathOutcome.Reached) return true;
+            float further = Bodies.Planar(on.Next - next);
+            if (further <= Rounded) break;
+            left -= further;
+            (own, next) = (next, on.Next);
+        }
+        far = Bodies.Planar(next - own);
+        return ground.DoorBetween(walker.Body, own, far <= Rounded || left <= 0f ? next : own + (next - own) * ((far + left) / far));
     }
 
     /// <summary>

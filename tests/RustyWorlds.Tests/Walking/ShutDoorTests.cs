@@ -310,6 +310,42 @@ public sealed class ShutDoorTests
             }
     });
 
+    /// <summary>
+    /// A spot before a shut door that the grid doesn't know, with room for all of a wide body. The way there may lead towards the door for a cell
+    /// and then aside. It isn't told that there is none.
+    /// </summary>
+    [Theory]
+    [InlineData(.3f, false)]
+    [InlineData(.3f, true)]
+    [InlineData(.45f, false)]
+    [InlineData(.45f, true)]
+    [InlineData(.99f, false)]
+    [InlineData(.99f, true)]
+    public void One_that_goes_to_a_spot_before_a_shut_door_its_grid_does_not_know_arrives(float radius, bool keeps) =>
+        // The Engine leads along x first, so the door stands across that. It is as thick as its wall, and people stand close before it.
+        Bed.Run([new(new(-HalfThick, 0, -20), new(HalfThick, 3, -HalfWidth)), new(new(-HalfThick, 0, HalfWidth), new(HalfThick, 3, 20))], bed =>
+    {
+        BodySize body = new(radius, 1.8f) { WalksIn = radius > Bed.Person.Radius ? Bed.Person.Radius : null };
+        ShutDoors shut = new(new TestDoors(new Door(7, new(-HalfThick, 0, -HalfWidth), new(HalfThick, 2.5f, HalfWidth), Shut: true)));
+        List<string> not = [];
+        foreach (double cell in new[] { .5, .8, 1 })
+        {
+            WalkGrid grid = bed.Grid(1, Min, Max, cell);
+            for (float room = radius + .1f; room < radius + .9f; room += .1f)
+                foreach (Vector3 from in new Vector3[] { new(4, 0, 0), new(radius + .3f, 0, -2), new(radius + .7f, 0, 1.7f), new(radius + 1.1f, 0, -1.2f), new(radius + .5f, 0, 2.6f) })
+                    foreach (float aside in new[] { -.3f, .2f })
+                    {
+                        Vector3 spot = new(HalfThick + room, 0, aside);
+                        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { Backoff = new(8, 64) });
+                        Figure figure = new(1, from, body);
+                        WalkRoute? route = keeps ? new(grid, drift: .5f) : null;
+                        for (ulong step = 1; step <= 200; step++) figure.Place(ways.Step(figure.Walker, To(spot, step) with { ToSpot = true, Route = route }));
+                        if (Figures.Planar(figure.Feet - spot) > .1f) not.Add($"cells {cell}, from {from} to {spot}: at {figure.Feet}");
+                    }
+        }
+        Assert.True(not.Count == 0, $"{not.Count} don't arrive:\n{string.Join("\n", not.Take(12))}");
+    });
+
     [Theory]
     [InlineData(PursuitMove.Chase, false, false)]
     [InlineData(PursuitMove.Chase, true, false)]
