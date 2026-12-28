@@ -31,7 +31,11 @@
     ],
     "design": "docs/goods.md",
     "tasks": [
-      13023
-    ]
+      13023,
+      13083,
+      13089
+    ],
+    "release": "0.1.93-dev",
+    "notes": "Mending that takes time, such as a smith's by the next noon, goes with the promises of 0.1.96-dev."
   }
 }

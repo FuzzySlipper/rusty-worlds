@@ -38,7 +38,9 @@
     ],
     "design": "docs/goods.md",
     "tasks": [
-      13023
-    ]
+      13023,
+      13056
+    ],
+    "release": "0.1.91-dev"
   }
 }
