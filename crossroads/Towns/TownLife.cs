@@ -92,6 +92,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     private readonly BoxWorld world;
     private readonly WalkGround ground;
+    internal WalkGround Ground => ground;
     private readonly PlayTime? play;
     private readonly EntityStore store = new();
     private readonly Atlas atlas = new();

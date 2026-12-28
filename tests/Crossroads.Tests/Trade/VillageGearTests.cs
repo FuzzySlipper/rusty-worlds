@@ -161,7 +161,7 @@ public sealed class VillageGearTests(ITestOutputHelper output)
         Whole(game, "set down");
         List<Vector3> flames = [];
         game.Life.Trade.Gear.Flames(flames);
-        Assert.Single(flames);
+        Assert.InRange(Assert.Single(flames).Y, .3f, .5f);
         for (int i = 0; i < 2; i++)
         {
             Reload(game);
@@ -177,6 +177,22 @@ public sealed class VillageGearTests(ITestOutputHelper output)
         // It is in the pack now, and not in the hand, and nothing burns in a pack.
         Assert.Null(game.Life.Trade.Gear.Lights.NextAt);
         Whole(game, "taken along");
+    });
+
+    /// <summary>Whoever stands before a wall sets a light down at their own feet, and not in it.</summary>
+    [Fact]
+    public void A_light_is_not_set_down_in_a_wall() => Play(game =>
+    {
+        // They look north over the counter from its south side, whichever way the shop stands.
+        Shop shop = game.Life.Trade.Shops[0];
+        (float sin, float cos) = MathF.SinCos(shop.House.Yaw);
+        game.Player = shop.Stands.Centre with { Y = 0 } + Vector3.UnitZ * (MathF.Abs(cos) * shop.Stands.Size.Z / 2 + MathF.Abs(sin) * shop.Stands.Size.X / 2 + .4f);
+        game.Step(.1);
+        Give(game, Goods.Lantern);
+        Assert.Null(Use(game, "set-down", Goods.Lantern));
+        string thing = Assert.Single(game.Life.Things.Lying, VillageGear.IsStanding);
+        Vector3 stands = game.Life.Things.WhereIs(thing)!.Value.Feet;
+        Assert.True(Vector3.Distance(stands, game.Player) < .1f, $"It stands at {stands}, and you at {game.Player}.");
     });
 
     /// <summary>A torch that is set down is gone when it has burnt down, and leaves nothing behind that one could look into.</summary>

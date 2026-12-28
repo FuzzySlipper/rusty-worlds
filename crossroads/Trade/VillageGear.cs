@@ -7,6 +7,7 @@ using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Handling;
@@ -163,7 +164,7 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
     {
         if (trade.Country.Place is not string place) return "There is no good place for it on this island.";
         Standing at = life.Roster.StandingOf(asking.Who);
-        string kind = lot.Item == Goods.Lantern.Id ? Goods.Lantern.Id.Value : Goods.Torch.Id.Value, id = things.Put(kind, new Spot(place, at.Feet + Facing.Forward(at.Yaw) * .8f, at.Yaw));
+        string kind = lot.Item == Goods.Lantern.Id ? Goods.Lantern.Id.Value : Goods.Torch.Id.Value, id = things.Put(kind, new Spot(place, Before(at), at.Yaw));
         if (trade.Contents.Do(new Deal(new Goes(asking.Who, id, new Portion(lot, 1))), out Refused? why) is not Handover done)
         {
             things.Remove(id);
@@ -172,6 +173,13 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
         foreach (Handed one in done.Went) asking.Hands?.Add(one);
         Tells(asking, "set-down", $"You set your {kind} down{(lot.Unique is EntityId its && Lights.Shines(its) ? ", and it burns on" : "")}.");
         return null;
+    }
+
+    /// <summary>On the floor before somebody, or at their feet if a wall is there or a drop.</summary>
+    private Vector3 Before(in Standing at)
+    {
+        Vector3 hands = at.Middle, before = hands + Facing.Forward(at.Yaw) * .8f;
+        return !life.Ground.Barriers.Stops(Reaching.Hand, hands, before) && life.Ground.FloorUnder(before, 0, hands.Y - at.Feet.Y + .8f) is float floor ? before with { Y = floor } : at.Feet;
     }
 
     private void Over(BurntDown its)
