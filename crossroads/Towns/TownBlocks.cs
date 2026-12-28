@@ -55,7 +55,7 @@ internal static class TownBlocks
             Words = ["market"], Streets = [Street("street", new(8, 0), new(8, 16)), Street("cross street", new(0, 8), new(16, 8))], Ground = paved,
             Spots =
             [
-                new("bench 1", Good.Seat, new(1.4f, 0, 3.6f), East), new("bench 2", Good.Seat, new(5.8f, 0, 3.6f), West), new("bench 3", Good.Seat, new(3.6f, 0, 1.4f), South), new("bench 4", Good.Seat, new(3.6f, 0, 5.8f), North),
+                OnBench("bench 1", 1.4f, 3.6f, East), OnBench("bench 2", 5.8f, 3.6f, West), OnBench("bench 3", 3.6f, 1.4f, South), OnBench("bench 4", 3.6f, 5.8f, North),
                 new("stall 1", Good.Work, new(12.6f, 0, 2), South), new("stall 2", Good.Work, new(3.4f, 0, 14), North), new("stall 3", Good.Work, new(12.6f, 0, 14), North),
                 // Whoever has nowhere else to be stands about here, and looks to where the streets cross.
                 .. new Vector2[] { new(6, 6), new(10, 6), new(6, 10), new(10, 10), new(6, 1.2f), new(10, 1.2f), new(14.8f, 6), new(14.8f, 10), new(10, 14.8f), new(6, 14.8f), new(1.2f, 10), new(1.2f, 6.4f) }
@@ -66,9 +66,12 @@ internal static class TownBlocks
         End("smithy", 7, Home("west", Behind, First, East), Home("east", Side - Behind, First, West), new Plot("house", new(8, 12.2f), North, new(8.2f, 7.2f)) { Words = ["smithy"] }),
         End("barnyard", 5, new Plot("house", new(8, 11.2f), North, new(10.2f, 8.2f)) { Words = ["barn"] }) with { Spots = [new("wood 1", Good.Work, new(2.2f, 0, 4), North), new("wood 2", Good.Work, new(3.8f, 0, 4), North)] },
         End("court", 8, Home("west", Behind, 6.6f, East), Home("east", Side - Behind, 6.6f, West), Home("south", 8, Side - Behind, North)),
-        End("green", 6) with { Words = ["green"], Ground = ["gggppggg", "gggppggg", "gggppggg", .. Enumerable.Repeat("gggggggg", 5)], Spots = [new("under the trees 1", Good.Seat, new(7, 0, 8.6f), East), new("under the trees 2", Good.Seat, new(9.4f, 0, 10.4f), North)] },
+        End("green", 6) with { Words = ["green"], Ground = ["gggppggg", "gggppggg", "gggppggg", .. Enumerable.Repeat("gggggggg", 5)], Spots = [OnBench("under the trees 1", 7, 8.6f, East, .8f), OnBench("under the trees 2", 9.4f, 10.4f, North, .8f)] },
         End("orchard", 3) with { Words = ["orchard"], Ground = ["gggppggg", .. Enumerable.Repeat("gggggggg", 7)] },
     ]);
+
+    /// <summary>A place on a bench, which stands so far behind it.</summary>
+    private static LocalSpot OnBench(string name, float east, float south, float yaw, float far = HouseKind.ToSeat) => new(name, Good.Seat, new(east, 0, south), yaw) { Rest = LaidTown.Behind(new(east, 0, south), yaw, far) };
 
     /// <summary>What stands in a block besides its houses.</summary>
     internal static IEnumerable<Prop> Props(string block)
@@ -86,10 +89,10 @@ internal static class TownBlocks
                 yield return new(new(3.6f, .45f, 3.6f), new(1.7f, .9f, 1.7f), stone);
                 yield return new(new(3.6f, 2.6f, 3.6f), new(2.2f, .2f, 2.2f), oak);
                 foreach (float side in (float[])[-.95f, .95f]) yield return new(new(3.6f + side, 1.3f, 3.6f), new(.15f, 2.6f, .15f), oak);
-                foreach (float side in (float[])[-2.8f, 2.8f])
+                foreach (float side in (float[])[-2.2f - HouseKind.ToSeat, 2.2f + HouseKind.ToSeat])
                 {
-                    yield return new(new(3.6f + side, .22f, 3.6f), new(.45f, .45f, 1.8f), oak);
-                    yield return new(new(3.6f, .22f, 3.6f + side), new(1.8f, .45f, .45f), oak);
+                    yield return new(new(3.6f + side, HouseKind.Seat / 2, 3.6f), new(.45f, HouseKind.Seat, 1.8f), oak);
+                    yield return new(new(3.6f, HouseKind.Seat / 2, 3.6f + side), new(1.8f, HouseKind.Seat, .45f), oak);
                 }
                 foreach ((float x, float z, Color color) in ((float, float, Color)[])[(12.6f, 3.3f, cloth), (3.4f, 12.7f, sail), (12.6f, 12.7f, cloth)])
                 {
@@ -115,8 +118,8 @@ internal static class TownBlocks
             case "green":
                 foreach ((float x, float z, float high) in ((float, float, float)[])[(4, 4, 4.4f), (12, 4.6f, 3.6f), (4.6f, 12.6f, 3.8f), (13, 12.8f, 4.8f)])
                     foreach (Prop part in Tree(x, z, high)) yield return part;
-                yield return new(new(6.2f, .22f, 8.6f), new(.45f, .45f, 1.8f), oak);
-                yield return new(new(9.4f, .22f, 11.2f), new(1.8f, .45f, .45f), oak);
+                yield return new(new(6.2f, HouseKind.Seat / 2, 8.6f), new(.45f, HouseKind.Seat, 1.8f), oak);
+                yield return new(new(9.4f, HouseKind.Seat / 2, 11.2f), new(1.8f, HouseKind.Seat, .45f), oak);
                 break;
         }
     }

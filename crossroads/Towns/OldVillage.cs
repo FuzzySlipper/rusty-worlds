@@ -56,9 +56,10 @@ internal static class OldVillage
         {
             float way = 45 + i * 90;
             (float e, float s) = Off(way, 4.4f);
-            (float be, float bs) = Off(way, 5);
-            Put(be, bs, way, new(1.8f, .45f, .45f), .22f, oak);
+            (float be, float bs) = Off(way, 4.4f + HouseKind.ToSeat);
+            Put(be, bs, way, new(1.8f, HouseKind.Seat, .45f), HouseKind.Seat / 2, oak);
             Spot($"bench {i + 1}", Good.Seat, e, s, way + 180);
+            open[^1] = open[^1] with { Rest = LaidTown.Behind(open[^1].At.Feet, open[^1].At.Yaw) };
         }
         // Four who work out of doors, at two beds of beans and at the wood.
         foreach ((float e, float s) in ((float, float)[])[(29, -3), (-20, 24)])

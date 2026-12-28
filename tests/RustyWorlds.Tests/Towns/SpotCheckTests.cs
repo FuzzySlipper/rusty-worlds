@@ -114,6 +114,23 @@ public sealed class SpotCheckTests
         }
     });
 
+    [Fact]
+    public void A_bed_stays_where_it_is_when_the_spot_beside_it_is_moved() => On([new(new(-5, 0, -1), new(5, 3, 0))], place =>
+    {
+        Rest lies = new(Posture.Lies, new(1.4f, .5f, 1), North), sits = new(Posture.Sits, new(4, .45f, 3), South);
+        Shire shire = new();
+        shire.SpotsOf[(Village, Inn)] =
+        [
+            new("bed", GuestBed, new Spot(Street, new(0, 0, .05f), South)) { Rest = lies }, new("chair", new GoodFor("sit"), new Spot(Street, new(4, 0, 3.6f), South)) { Rest = sits },
+            new("counter", new GoodFor("work"), new Spot(Street, new(-4, 0, 4), South)),
+        ];
+        shire.Lists[Village] = [new(Inn, "The inn", "inn", [new(GuestBed, 1), new(new GoodFor("sit"), 1), new(new GoodFor("work"), 1)])];
+        Town town = new AllTowns(shire, shire, place.Checks)[Village];
+        town.Share(0, [new Seeker(Person(1), [new(GuestBed, Inn)]), new Seeker(Person(2), [new(new GoodFor("sit"), Inn)]), new Seeker(Person(3), [new(new GoodFor("work"), Inn)])]);
+        Assert.NotEqual(.05f, town.SpotOf(Person(1))!.Value.Feet.Z);
+        Assert.Equal((lies, sits, null, null), (town.RestOf(Person(1)), town.RestOf(Person(2)), town.RestOf(Person(3)), town.RestOf(Person(4))));
+    });
+
     /// <summary>Whoever wrote the list put four on one point. The first stays there, and the others stand round it, whoever is looked at first.</summary>
     [Fact]
     public void Several_on_one_point_all_get_room_of_their_own() => On([], place =>
