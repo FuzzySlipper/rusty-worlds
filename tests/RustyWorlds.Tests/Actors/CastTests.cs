@@ -510,6 +510,86 @@ public sealed class CastTests
         Assert.NotNull(mage.DoingOf(foe).Attack);
     }
 
+    /// <summary>Whoever wakes and strikes at once, before anything has passed for them, has still lost what they held ready.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sleep_takes_it_also_from_whoever_begins_something_at_once(bool handsFree)
+    {
+        Mage mage = new();
+        mage.Game.Attacks["bow"] = Bow with { Cast = Bow.Cast! with { HandsFree = handsFree } };
+        Assert.True(mage.Begins("bow", North, holds: true));
+        mage.Goes(1);
+        Assert.Equal("bow", mage.Doing.Ready?.Name);
+        mage.Game.Roster.Sleep(mage.Who);
+        mage.Game.Roster.Step(mage.Game.Roster.Now);
+        mage.Goes(.1f);
+        mage.Game.Roster.Wake(mage.Who);
+        mage.Game.Roster.Step(mage.Game.Roster.Now);
+        Assert.True(mage.Begins("cut"));
+        Assert.Null(mage.Doing.Ready);
+        mage.Goes(1);
+        Assert.False(mage.Game.Strikes.LetsGo(mage.Who));
+        mage.Goes(1);
+        Assert.Equal((0, 0), (mage.Paid, mage.Game.Strikes.Shots.Length));
+    }
+
+    /// <summary>A game that has them flinch by itself, and not by the road of a hit, takes no cast from them either. It pushes them, and an ordinary blow is lost to it as ever.</summary>
+    [Theory]
+    [InlineData("heals", false, false)]
+    [InlineData("heals", true, true)]
+    [InlineData("cut", false, true)]
+    public void A_flinch_that_the_game_says_breaks_only_what_it_may(string what, bool flinchBreaks, bool breaks)
+    {
+        foreach (bool release in what == "cut" ? (bool[])[false] : [false, true])
+        {
+            Mage mage = new();
+            mage.Game.Attacks["heals"] = Heals with { Cast = Heals.Cast! with { FlinchBreaks = flinchBreaks } };
+            Assert.True(mage.Begins(what, holds: release));
+            mage.Goes(release ? 1 : .1f);
+            if (release)
+            {
+                Assert.True(mage.Game.Strikes.LetsGo(mage.Who));
+                mage.Goes(.05f);
+                Assert.True(mage.Doing.IsRelease);
+            }
+            Assert.Equal(breaks, mage.Doing.Takes(HitDoes.Flinch, Vector3.UnitX, new()));
+            Assert.Equal((breaks ? DoingIs.Flinch : DoingIs.Warning, breaks), (mage.Doing.Is, mage.Doing.Attack is null));
+            mage.Goes(.1f);
+            Assert.True(mage.Doing.Goes().X > 0);
+            mage.Goes(2);
+            Assert.Equal(breaks ? 0 : 1, mage.Game.Cast.Count);
+        }
+    }
+
+    /// <summary>However many wait for their turn with what they hold ready, asking again at each step takes no new memory.</summary>
+    [Fact]
+    public void Waiting_for_the_turn_takes_no_new_memory()
+    {
+        Mage mage = new();
+        mage.Game.Log.Switch(false);
+        ActorId foe = BlastTests.Put(mage.Game, 0, -1), you = BlastTests.Put(mage.Game, 1, -1);
+        mage.Game.Attacks["fire"] = Fire with { Cast = Fire.Cast! with { Holds = float.PositiveInfinity } };
+        mage.Game.Attacks["cut"] = new Attack("cut", 3, 1000, .3f);
+        mage.Game.Presses = who => who == you ? Pressed : null;
+        List<ActorId> waiting = [];
+        for (int i = 0; i < 20; i++)
+        {
+            waiting.Add(BlastTests.Put(mage.Game, i * 2, 20));
+            Assert.True(mage.Game.Strikes.Begin(waiting[i], "fire", at: you, holds: true));
+        }
+        Assert.True(mage.Game.Strikes.Begin(foe, "cut", at: you));
+        mage.Goes(2);
+        foreach (ActorId who in waiting) Assert.True(mage.Game.Strikes.LetsGo(who));
+        mage.Goes(1);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) mage.Game.Strikes.Step(Seconds);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.All(waiting, who => Assert.Equal("fire", mage.DoingOf(who).Ready?.Name));
+    }
+
+    private static readonly PressureValues Pressed = new() { Pause = 2, AtOnce = 1, Knows = 5 };
+
     /// <summary>A hundred who hold something ready take no new memory at a step.</summary>
     [Fact]
     public void Holding_it_ready_takes_no_new_memory()

@@ -352,8 +352,10 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (attack is null && refusal is null) return false;
         if (!actor.TryGet(out Doing? doing)) actor.Add(doing = new Doing());
         if (!doing.IsDriven) doing.Drives(ledger.Line(who));
+        // What they held ready is lost to sleep, also when they begin something before they have been seen awake.
+        if (doing.Seen + 1 < step) doing.LosesReady();
         if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
-        else if ((doing.IsBusy || doing.InHand is { Attack.Cast.HandsFree: false }) && !(doing.Seen + 1 < step)) refusal = "busy";
+        else if (doing.IsBusy && !(doing.Seen + 1 < step) || doing.InHand is { Attack.Cast.HandsFree: false }) refusal = "busy";
         else if (attack?.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
         else if (attack?.Cast is not null)
         {

@@ -444,6 +444,8 @@ public sealed class Doing
     {
         if (push != default) (pushing, pushLeft, pushTakes) = (push, MathF.Max(.001f, reels.Pushed), MathF.Max(.001f, reels.Pushed));
         if (IsFallen || does is HitDoes.Nothing or HitDoes.Jolt) return false;
+        // It is only a jolt to whoever casts, whoever says so.
+        if (does == HitDoes.Flinch && IsUnderWay && Making?.Cast is { FlinchBreaks: false }) return false;
         if (does == HitDoes.Fall && line is not null) throw new InvalidOperationException("Somebody in a ledger goes down by losing their health. Use Harm.");
         bool isLost = (does != HitDoes.Flinch || InHand is { Attack.Cast.FlinchBreaks: true }) && LosesReady();
         bool loses = IsUnderWay || isLost;
@@ -634,6 +636,9 @@ public sealed class Doing
 internal sealed class Held(Attack attack)
 {
     internal Attack Attack { get; } = attack;
+
+    /// <summary>The short rest of it, for when they let go. They may have to wait for their turn with it, so it is made once.</summary>
+    internal Attack Release => field ??= Attack with { WindUp = Attack.Cast!.Release };
 
     /// <summary>Whom it is meant for, and which way it goes, or null for the way to them or the way they face.</summary>
     internal ActorId? At { get; set; }

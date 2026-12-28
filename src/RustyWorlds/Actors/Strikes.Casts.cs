@@ -87,7 +87,7 @@ public sealed partial class Strikes
     private bool Releases(ActorId who, Doing doing, Held held)
     {
         if (doing.IsBusy) return false;
-        Attack attack = held.Attack with { WindUp = held.Attack.Cast!.Release };
+        Attack attack = held.Release;
         ActorId? at = held.At;
         LeavesOthers(who, at);
         (Pressed? on, float longer) = PressedBy(who, attack, at);
