@@ -169,7 +169,7 @@ internal sealed class TownTalk : ITalkRules
         if (to == all.Who && all.By is null) return Saying.Nothing;
         if (to == Notice || who == answers.Guard || Find(to) is ActorId other && (other == answers.Guard || day.HomeOf(who) is int home && day.HomeOf(other) == home)) return all;
         if (known.Own && all.Who is not null && all.Who != teller && answers.BoldnessOf(who) < Timid && (Lied(teller, known) || answers.Responses.Of(who, all.Matter, at)?.Response == TownAnswers.Home))
-            return all with { What = "a bang", Who = null, By = null, Where = new Spot(life.Laid!.Name, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
+            return all with { What = TownAnswers.ABang, Who = null, By = null, Where = new Spot(life.Laid!.Name, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
         if (all.By is null) return all;
         // To whoever did it only the bold say that they know.
         return to == all.By && answers.BoldnessOf(who) >= Shy ? all : new Saying(all with { By = null }, KeepsBack: true);
@@ -204,12 +204,12 @@ internal sealed class TownTalk : ITalkRules
         (string name, double at) = (life.NameOf(who), life.Clock.Now);
         if (Best(name, shot.Matter, at) is not Learned known || ((ITalkRules)this).Says(name, "player", known, at) is not { Account: Account said } saying) return "";
         Talk.Tell(name, "player", at, shot.Matter);
-        string what = said.Who == name ? "I was shot" : said.What, by = said.By switch { null => "", "player" => " It was you.", var one => $" It was {one}." };
-        string from = said.Who is null ? "I heard a bang at the well." : known.How switch
+        string what = said.Who == name ? "I was shot" : said.What == TownAnswers.ABang ? "there was a bang at the well" : said.What, by = said.By switch { null => "", "player" => " It was you.", var one => $" It was {one}." };
+        string from = known.Own && said.What == TownAnswers.ABang ? "I heard a bang at the well." : known.How switch
         {
             How.Told => $"{known.From} says that {what}.",
             How.Read => $"It says at the well that {what}.",
-            How.Saw => $"I saw it. {what}.",
+            How.Saw => $"I saw it. {char.ToUpperInvariant(what[0])}{what[1..]}.",
             _ => $"{what}.",
         };
         return $"\"{from}{by}\"{(saying.KeepsBack ? $" {name} looks away. There is something they aren't saying." : "")}";

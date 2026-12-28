@@ -106,12 +106,21 @@ public sealed class Conversations : IExplains
 
     private static bool IsBetween(Said one, Spoken spoken) => one.Who == spoken.Who && one.By == spoken.By;
 
-    // What was said in earlier conversations goes first, and then what doesn't matter for what one can ask next. There is always something of the kind, for more is kept than there are topics.
+    // What was said in earlier conversations goes first, and then what doesn't matter for what one can ask next: whatever was refused, or has been answered again since. There is always something of the kind, for more is kept than
+    // there are topics. It goes by where it stands and not by what it says, for the same question can get the same answer twice at one moment.
     private void MakeRoom(Said now, Spoken spoken)
     {
-        if (said.Count(one => IsBetween(one, spoken)) <= kept) return;
-        int least = said.FindIndex(one => IsBetween(one, spoken) && one.Conversation != now.Conversation);
-        if (least < 0) least = said.FindIndex(one => IsBetween(one, spoken) && one != now && (one.Refused || said.FindLast(other => IsBetween(other, spoken) && other.Topic == one.Topic && !other.Refused) != one));
-        said.RemoveAt(least < 0 ? said.FindIndex(one => IsBetween(one, spoken)) : least);
+        int last = said.Count - 1, many = 0, first = -1, least = -1;
+        for (int i = last; i >= 0; i--)
+        {
+            Said one = said[i];
+            if (!IsBetween(one, spoken)) continue;
+            many++;
+            first = i;
+            if (one.Conversation != now.Conversation || i != last && (one.Refused || IsAnsweredAfter(i))) least = i;
+        }
+        if (many > kept) said.RemoveAt(least < 0 ? first : least);
+
+        bool IsAnsweredAfter(int which) => said.FindIndex(which + 1, other => IsBetween(other, spoken) && other.Conversation == now.Conversation && other.Topic == said[which].Topic && !other.Refused) >= 0;
     }
 }

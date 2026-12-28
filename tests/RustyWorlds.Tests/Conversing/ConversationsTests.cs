@@ -96,6 +96,26 @@ public sealed class ConversationsTests : IConversationRules
         Assert.Equal(2, Ask("ask", 30)!.Conversation);
     }
 
+    /// <summary>The clock may stand still while they talk, and then the same question gets the very same answer.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_a_question_hangs_on_is_kept_while_the_clock_stands_still(bool saves)
+    {
+        Conversations its = talk;
+        its.Ask(new("mara", "you", 0), "ask");
+        for (int i = 0; i < 12; i++)
+        {
+            Assert.NotNull(its.Ask(new("mara", "you", 0), "who-told"));
+            if (!saves) continue;
+            Said[] saved = JsonSerializer.Deserialize<Said[]>(JsonSerializer.Serialize(its.Read()))!;
+            its = new(this, Topics(), kept: 4);
+            its.Restore(saved);
+        }
+        Assert.Equal(4, its.Read().Count);
+        Assert.Contains(its.Read(), one => one.Topic == "ask");
+    }
+
     [Fact]
     public void A_list_that_cannot_work_is_refused()
     {

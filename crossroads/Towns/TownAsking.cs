@@ -90,9 +90,9 @@ internal sealed class TownAsking : IConversationRules
         string name = life.NameOf(who);
         if (life.Talk.Tells(who) is not { } tells) return $"{name} thinks about it. \"Of a shot? I know nothing of that.\"";
         (Learned known, Account said, bool keepsBack, Learned? own) = tells;
-        string words = said.Who is null ? "I heard a bang at the well, and that is all I know."
+        string words = known.Own && said.What == TownAnswers.ABang ? "I heard a bang at the well, and that is all I know."
             : known.Own ? $"{(known.How == How.Felt ? "" : "I saw it. ")}{What(said, name)}{ByWhom(said)}"
-            : $"{(own is null ? "I wasn't there. I was told: " : own.Account.Who == name ? "" : own.Account.Who is null ? "I heard a bang at the well. The rest I was told: " : $"I saw {own.Account.Who} lie there. The rest I was told: ")}{What(said, name)}{ByWhom(said)}";
+            : $"{(own is null ? "I wasn't there. I was told: " : own.Account.Who == name ? "" : own.Account.What == TownAnswers.ABang ? "I heard a bang at the well. The rest I was told: " : own.Account.Who is null ? "I saw that somebody shot. The rest I was told: " : $"I saw {own.Account.Who} lie there. The rest I was told: ")}{What(said, name)}{ByWhom(said)}";
         return new($"{name}: \"{words}\"{(keepsBack ? $" {name} looks away. There is something they aren't saying." : "")}") { KeepsBack = keepsBack };
     }
 
@@ -100,7 +100,7 @@ internal sealed class TownAsking : IConversationRules
     {
         string name = life.NameOf(who);
         return life.Talk.Tells(who) is not { } tells ? $"{name}: \"From nobody. I know nothing.\""
-            : tells.Known.Own || tells.Said.Who is null ? $"{name}: \"From nobody. I was here myself.\""
+            : tells.Known.Own ? $"{name}: \"From nobody. I was here myself.\""
             : tells.Known.How == How.Read ? $"{name}: \"It stood at the well, {When(tells.Known)}. The guard has put it up.\""
             : $"{name}: \"From {tells.Known.From}, {When(tells.Known)}.\"";
     }
@@ -116,8 +116,8 @@ internal sealed class TownAsking : IConversationRules
             null => "No. Why should I?",
         }}\"";
 
-    private static string What(Account said, string name) => said.Who == name ? "I was shot." : $"{said.What}.";
-    private static string ByWhom(Account said) => said.By switch { null => " Who it was I can't say.", Player => " It was you.", var one => $" It was {one}." };
+    private static string What(Account said, string name) => said.Who == name ? "I was shot." : said.What == TownAnswers.ABang ? "There was a bang at the well." : $"{char.ToUpperInvariant(said.What[0])}{said.What[1..]}.";
+    private static string ByWhom(Account said) => said.By switch { null when said.What == TownAnswers.ABang => "", null => " Who it was I can't say.", Player => " It was you.", var one => $" It was {one}." };
 
     private string When(Learned known)
     {

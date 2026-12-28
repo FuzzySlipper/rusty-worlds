@@ -2,6 +2,7 @@ using System.Numerics;
 using Crossroads.Towns;
 using RustyWorlds.Actors;
 using RustyWorlds.Conversing;
+using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using Xunit.Abstractions;
 
@@ -45,6 +46,28 @@ public sealed class TownAskingTests(ITestOutputHelper output)
 
         string[] Each(string verb) => [.. life.People.Select(who => Do(game, who, verb))];
         static bool IsMinding(string one) => one.Contains("I haven't forgotten it", StringComparison.Ordinal);
+    });
+
+    /// <summary>One was told of a bang, and another saw somebody shoot and hit nobody. Neither of them says that they heard it themselves and know no more.</summary>
+    [Fact]
+    public void Nobody_says_that_they_heard_themselves_what_they_were_told() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownLife life = game.Life;
+        life.PassTo(10);
+        life.Answers.TakesIn = false;
+        string matter = life.Answers.Shoot(life.Player, null).Matter;
+        ActorId[] people = [.. life.People.Where(who => who != life.Answers.Guard && life.Answers.BoldnessOf(who) >= .5).Take(3)];
+        (string heard, string told, string saw) = (life.NameOf(people[0]), life.NameOf(people[1]), life.NameOf(people[2]));
+        double now = TownAnswers.Seconds(life.Clock.Now);
+        life.Answers.Knows.Learns(heard, new Account(matter, TownAnswers.ABang) { At = now, Sure = Sure.Fairly }, How.Heard, now);
+        life.Answers.Knows.Learns(saw, new Account(matter, "somebody shot, and hit nobody") { At = now, By = "player" }, How.Saw, now);
+        life.Talk.Talk.Tell(heard, told, life.Clock.Now, matter);
+        Assert.Equal($"{heard}: \"I heard a bang at the well, and that is all I know.\"", Do(game, people[0], "ask"));
+        Assert.Equal($"{told}: \"I wasn't there. I was told: There was a bang at the well.\"", Do(game, people[1], "ask"));
+        Assert.StartsWith($"{told}: \"From {heard}, today at ", Do(game, people[1], "who-told"));
+        Assert.Contains($"\"{heard} says that there was a bang at the well.\"", Do(game, people[1], "talk"));
+        Assert.Equal($"{saw}: \"I saw it. Somebody shot, and hit nobody. It was you.\"", Do(game, people[2], "ask"));
+        Assert.Contains("\"I saw it. Somebody shot, and hit nobody. It was you.\"", Do(game, people[2], "talk"));
     });
 
     [Fact]
