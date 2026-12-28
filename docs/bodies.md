@@ -24,6 +24,7 @@ somebody does.
    ```
 
    It says how much shape each piece lost when it was thinned out. Look at anything that lost more than a centimetre.
+   Bodies are thinned out to 36,000 triangles. With 18,000 the waistcoat got a hole, and skin came through the shirt.
 3. Add it to `bodies` in `moves.json`, and its licences to `LICENSES.md`. This repository is public: what has no clear licence stays out.
    Clothes, shoes and hair that Studio makes in code are fine. Ready-made ones and Mixamo's motions are not.
 

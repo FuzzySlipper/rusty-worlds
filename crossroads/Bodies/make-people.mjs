@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const studio = process.env.STUDIO, here = path.dirname(fileURLToPath(import.meta.url)), into = path.join(here, '../content/people');
 if (!studio) throw new Error('Set STUDIO to the folder of an Asset Studio checkout.');
 // Flesh is how much of it is between the hip joint and the seat, as a share of how high the hips are.
-const Triangles = 18000, Picture = 1024, Flesh = .087, read = file => JSON.parse(fs.readFileSync(path.join(here, file), 'utf8'));
+const Triangles = 36000, Picture = 1024, Flesh = .087, read = file => JSON.parse(fs.readFileSync(path.join(here, file), 'utf8'));
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'people-'));
 const worker = spawn(process.execPath, [path.join(studio, 'apps/node-worker/dist/main.js')], { cwd: studio, stdio: ['pipe', 'pipe', 'inherit'] });
