@@ -33,8 +33,10 @@
       "R.elbow.bend": 32,
       "R.forearm.turn": -60,
       "R.hand.curl": 0.25,
-      "L.wrist.bend": -42,
-      "R.wrist.bend": -42
+      "L.wrist.bend": -32,
+      "R.wrist.bend": -32,
+      "L.arm.twist": -22,
+      "R.arm.twist": -22
     }
   },
   "layers": [
