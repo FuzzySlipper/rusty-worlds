@@ -73,6 +73,9 @@ internal sealed class RingScene : IScene
         play.Takes("your blow", () => Fight.Yours.Strikes);
         // Holding it takes time, in a world that waits as well, and one can walk and strike out of it.
         play.Takes("your guard", () => Fight.Yours.WantsGuard || Fight.Yours.Height > 0, canAct: true);
+        play.Takes("your spell", () => Fight.CastsNow && Fight.Casting!.Yours.Ready is null);
+        // What has left your hand flies on by itself. One that you hold ready takes no time, or a world that waits would run until it is lost.
+        play.Takes("your spell in the air", () => Fight.YourSpellFlies, canAct: true);
         play.Holds(Looks, () => Looking);
         play.Holds("the sliders", () => AtSliders && Values.WaitsForSliders);
     }
@@ -156,9 +159,9 @@ internal sealed class RingScene : IScene
             bool fresh = what is "stopped" or "he stops it" && Fight.Stops.Exists(one => one.Tired <= 0 && who == (what == "stopped" ? one.By : one.At));
             events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice or Guarded.Through ? Through() : fresh ? $"{what} fresh" : what);
             if (what is "commits") continue;
-            bool yours = what.StartsWith("you ", StringComparison.Ordinal);
+            bool yours = what.StartsWith("you", StringComparison.Ordinal);
             if (what == "he stops it") happenings.Add(new Happening(0, played, what) { Who = "player", By = NameOf(who) });
-            else happenings.Add(new Happening(0, played, what) { Who = yours ? NameOf(who) : "player", By = yours ? "player" : NameOf(who), Hurts = what is "hit" or "you hit" });
+            else happenings.Add(new Happening(0, played, what) { Who = yours ? NameOf(who) : "player", By = yours ? "player" : NameOf(who), Hurts = what is "hit" or "you hit" or "his spell hits" or "your spell hits" });
             if (what is not ("hit" or "missed" or "stopped" or "broke")) continue;
             looks |= Values.Holds;
             if (Doing is not { Over: false }) continue;
@@ -195,7 +198,8 @@ internal sealed class RingScene : IScene
     }
 
     private static readonly PlayerKey Strikes = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .25);
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Strikes), Key.Of(Scenes.Keys.Guard, PlayerKey.While(new Asked("guard", "up"), new Asked("guard", "down"))), Key.Of(Scenes.Keys.WhatCounted, new Asked("what-counted")), Key.Of(Scenes.Keys.ThatWasWrong, new Asked("wrong"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Strikes), Key.Of(Scenes.Keys.Guard, PlayerKey.While(new Asked("guard", "up"), new Asked("guard", "down"))), Key.Of(Scenes.Keys.CastBolt, new Asked("cast", Casting.Bolt)), Key.Of(Scenes.Keys.CastFireball, new Asked("cast", Casting.Fireball)), Key.Of(Scenes.Keys.ReadyFireball, new Asked("ready", Casting.Fireball)),
+        Key.Of(Scenes.Keys.WhatCounted, new Asked("what-counted")), Key.Of(Scenes.Keys.ThatWasWrong, new Asked("wrong"))];
 
     /// <summary>Your guard has to know whether you are drawing back for a blow, and may drop that.</summary>
     public void Hears(Presses presses)
@@ -216,13 +220,26 @@ internal sealed class RingScene : IScene
         actions.Add(new("what-counted", "Holds the world and shows from above what counted in his last blow. Another 'what-counted' ends that.", _ => Looking = !Looking) { WhileHeld = true });
         actions.Add(new("wrong", "Says that his last blow was wrong: a hit that you had got away from, or a miss that should have hit. It is written down with all the values.", _ => Note()) { WhileHeld = true });
 
+        actions.Add(Spell("cast", "Casts one of your two spells, the quick bolt or the fireball, which takes longer and bursts. It goes where you look when it leaves your hand. One that you hold ready leaves at once.", holds: false));
+        actions.Add(Spell("ready", "Makes a spell ready and holds it until you cast it. Your guard puts it away, and that costs nothing.", holds: true));
+
+        PlayerAction Spell(string name, string says, bool holds) => new(name, says, asked =>
+        {
+            if (Fight.Casting is not Casting casting) return;
+            string spell = asked.To!;
+            if (holds || casting.Yours.Ready?.Name != spell || !casting.LetsGo()) casting.Cast(spell, looking, holds);
+        })
+        {
+            On = ActsOn.AChoice, Choices = static () => Casting.Spells, NeedsOne = true, Takes = "your spell",
+            Refuses = asked => Fight.Casting?.WhyNot(holds ? null : asked.To) is string why ? new(RefusalKind.NotReady, why) : null,
+        };
         PlayerAction Blow(string name, string says, bool hard) => new(name, says, _ => Fight.Strike(hard))
         {
             // To name him only turns your eyes to him. Whom it meets, the crosshair says.
             On = ActsOn.WhatIsSeen,
             Fits = thing => Called(thing.Id) is not null,
             Takes = "your blow",
-            Refuses = _ => !Fight.Yours.Strikes ? null : new(RefusalKind.NotReady, "You are still at your last blow."),
+            Refuses = _ => Fight.Yours.Strikes ? new(RefusalKind.NotReady, "You are still at your last blow.") : Fight.CastsNow ? new(RefusalKind.NotReady, "You are at a spell.") : null,
         };
     }
 
@@ -357,6 +374,14 @@ internal sealed class RingScene : IScene
         "you hit" => $"You hit {known.Who}.",
         "he stops it" => $"{known.By} stops your blow with his guard.",
         "you break his guard" => $"You break {known.Who}'s guard.",
+        "casts" => $"{known.By} begins a spell.",
+        "casts behind" => $"{known.By} begins a spell behind you.",
+        "loses his spell" => $"{known.By} loses his spell.",
+        "his spell hits" => $"{known.By}'s spell hits you.",
+        "his spell misses" => $"{known.By}'s spell misses you.",
+        "your spell hits" => $"Your spell hits {known.Who}.",
+        "your spell misses" => "Your spell hits nobody.",
+        "you lose your spell" => "You lose your spell.",
         _ => "You hit nobody.",
     };
 

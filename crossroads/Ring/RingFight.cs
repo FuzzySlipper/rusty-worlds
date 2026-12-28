@@ -36,6 +36,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal double Clock { get; private set; }
 
     internal RingValues Values => values;
+    internal Barriers? Barriers => barriers;
     internal IReadOnlyList<Fighter> Foes => foes;
 
     /// <summary>What the game has to say about guards.</summary>
@@ -54,6 +55,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     /// <summary>Whether you are at a spell or hold one ready.</summary>
     internal bool CastsNow => casting is { Busy: true };
+
+    internal bool YourSpellFlies => casting is { YoursFlies: true };
 
     /// <summary>You drop a spell that hasn't left your hand.</summary>
     internal void PutsYourSpellAway() => casting?.PutsAway();
@@ -133,6 +136,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal void Begin(Vector3 his, Vector3 yours)
     {
         You = yours;
+        // Nothing that flew or was held ready is there any more.
+        casting = null;
         foreach (Fighter foe in foes) Pressure.Drops(foe.Threat);
         foes.Clear();
         foes.Add(new Fighter(this, 1, behind: false, dice));
@@ -144,6 +149,13 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Has a second one and a third come or go, as the values say.</summary>
     private void Joins()
     {
+        // Whoever becomes a mage, or stops being one, begins anew where he stands, since what he is at goes by another clock then.
+        for (int i = 0; i < foes.Count; i++)
+        {
+            if (foes[i].Kind.Casts == foes[i].IsMage) continue;
+            Pressure.Drops(foes[i].Threat);
+            foes[i] = foes[i].Anew();
+        }
         for (int number = 2; number <= 3; number++)
         {
             string place = values.PlaceOf(number);

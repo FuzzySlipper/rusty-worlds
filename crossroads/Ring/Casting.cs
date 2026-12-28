@@ -75,6 +75,14 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
 
     /// <summary>What flies.</summary>
     internal ReadOnlySpan<RustyWorlds.Actors.Shot> Flying => strikes.Shots;
+    internal bool YoursFlies
+    {
+        get
+        {
+            foreach (ref readonly RustyWorlds.Actors.Shot shot in strikes.Shots) if (shot.By == you) return true;
+            return false;
+        }
+    }
 
     private Doing DoingOf(ActorId who) => roster.TryGet(who, out Actor? actor) ? actor.Get<Doing>() : throw new InvalidOperationException($"{who} isn't in the ring.");
 
@@ -91,7 +99,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <param name="looks">Which way you look, and so where your spell goes when it leaves.</param>
     internal void Step(float seconds, Vector3 looks)
     {
-        gone.AddRange(all.Keys.Where(foe => !fight.Foes.Contains(foe)));
+        foreach ((Fighter foe, _) in all) if (!fight.Foes.Contains(foe)) gone.Add(foe);
         foreach (Fighter foe in gone)
         {
             roster.Remove(all[foe], "has left the ring");
@@ -151,12 +159,14 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <param name="holds">Whether you hold it ready until you let go.</param>
     internal string? Cast(string spell, Vector3 looks, bool holds = false)
     {
-        if (WhyNot() is string why) return why;
+        if (WhyNot(null) is string why) return why;
         strikes.Begin(you, spell, looks, holds: holds);
         return null;
     }
 
-    private string? WhyNot() => fight.Yours.Strikes ? "You are still at your blow." : fight.Yours.Height > 0 ? "Your guard is up." : Yours.Is is DoingIs.Stagger ? "You stagger." : Busy ? "You are still at your last spell." : null;
+    /// <summary>Why you can't cast just now, or null.</summary>
+    /// <param name="spell">One that you may let go if you hold it ready, or null.</param>
+    internal string? WhyNot(string? spell) => spell is not null && Yours.Ready?.Name == spell ? null : fight.Yours.Strikes ? "You are still at your blow." : fight.Yours.Height > 0 ? "Your guard is up." : Yours.Is is DoingIs.Stagger ? "You stagger." : Busy ? "You are still at your last spell." : null;
 
     /// <summary>You let go of what you hold ready, or put it away.</summary>
     internal bool LetsGo() => strikes.LetsGo(you);
@@ -206,7 +216,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
             Speed = spell.Flies, Starts = mage is null ? .85f : .65f, Girth = .08f, As = Reaching.Spell,
             Cast = new(CastTo.Line)
             {
-                Harms = true, FlinchBreaks = mage?.Values.FlinchStops ?? false, Holds = mage is null ? spell.Holds : 0,
+                Harms = true, FlinchBreaks = mage?.Values.FlinchStops ?? false, Slows = spell.Bursts > 0, Holds = mage is null ? spell.Holds : 0,
                 Bursts = spell.Bursts > 0 ? new(new Attack(deed, spell.Bursts, 0, 0) { As = Reaching.Spell }) : null,
             },
         };
@@ -215,7 +225,12 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     public Wound? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
         why = null;
-        Vector3 to = (roster.StandingOf(met).Middle - roster.StandingOf(who).Middle) with { Y = 0 };
+        if ((who == you ? fight.You : Of(who)?.Feet) is not Vector3 from)
+        {
+            why = "whoever cast it has left";
+            return null;
+        }
+        Vector3 to = (roster.StandingOf(met).Feet - from) with { Y = 0 };
         (reached, way) = (1, to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitY);
         return new Wound(1, attack.Name, who);
     }

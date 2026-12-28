@@ -96,7 +96,7 @@ internal static class RingLook
         (WeaponArm arm, Vector3 left, Vector3 string_, float draws) = holds;
         bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing, bow = kind.Holds == Held.Bow, gun = kind.Holds == Held.Gun;
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
-        float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
+        float length = kind.Casts ? 0 : kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
         Vector3 tip = arm.Hand + arm.Blade * length;
         if (kind.Form == Form.Giant)

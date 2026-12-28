@@ -1,0 +1,252 @@
+using System.Numerics;
+using Crossroads.Ring;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using RustyWorlds.Actors;
+using Fighter = Crossroads.Ring.Fighter;
+
+namespace Crossroads.Tests.Ring;
+
+/// <summary>A mage in the ring, and your own two spells: the rules alone, whatever any of it looks like.</summary>
+public sealed class MageTests
+{
+    private const float Step = 1f / 60;
+    private static readonly Vector3 North = -Vector3.UnitZ;
+
+    /// <summary>Left alone he casts again and again, and hits whoever stands still with both.</summary>
+    [Fact]
+    public void He_casts_at_whoever_stands_still() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Goes(fight, 30);
+        Assert.InRange(fight.Struck, 6, 20);
+        Assert.Equal((0, 0), (fight.Missed, fight.Casting!.Broken));
+        Assert.InRange(Vector3.Distance(fight.You, fight.Foes[0].Feet), 6, 8);
+    });
+
+    /// <summary>A light blow of yours doesn't take his spell from him, unless the slider says so. A heavy one does, unless he stands too firmly.</summary>
+    [Theory]
+    [InlineData(false, 0, 1, false)]
+    [InlineData(false, 1, 1, true)]
+    [InlineData(true, 0, 1, true)]
+    [InlineData(true, 0, 3.5f, false)]
+    public void What_takes_his_spell(bool hard, float flinchStops, float weight, bool breaks) => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Slide(values, RingValues.Mage, "threatens", 3);
+        Slide(values, RingValues.Mage, "longOften", 1);
+        Slide(values, RingValues.Mage, "flinchStops", flinchStops);
+        Slide(values, RingValues.Mage, "weight", weight);
+        fight.Begin(new(0, 0, -3), default);
+        Fighter mage = fight.Foes[0];
+        for (int i = 0; i < 600 && !mage.Doing.IsUnderWay; i++) Goes(fight, Step);
+        Assert.Equal(DoingIs.Warning, mage.Is);
+        // You go up to him and strike.
+        Vector3 to = mage.Feet + new Vector3(0, 0, 1.4f);
+        Goes(fight, Step, to);
+        Assert.True(fight.Strike(hard));
+        Goes(fight, .6f, to);
+        Assert.Equal((1, breaks ? 1 : 0), (fight.YouStruck, fight.Casting!.Broken));
+        Assert.Equal(breaks, !mage.Doing.IsUnderWay);
+        Assert.EndsWith(breaks ? "and loses his spell." : "goes on with his spell.", fight.YourCame);
+    });
+
+    /// <summary>He falls from as many hits as his kind bears, lies there, gets up and casts again.</summary>
+    [Fact]
+    public void He_falls_and_gets_up_again() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Slide(values, RingValues.Mage, "threatens", 3);
+        fight.Begin(new(0, 0, -3), default);
+        Fighter mage = fight.Foes[0];
+        for (int i = 0; i < 1800 && mage.Stands; i++)
+        {
+            fight.Strike(hard: true);
+            Goes(fight, Step, mage.Feet + new Vector3(0, 0, 1.4f));
+        }
+        Assert.Equal(DoingIs.Down, mage.Is);
+        int struck = fight.Struck;
+        Goes(fight, 2.5f);
+        Assert.False(mage.Stands);
+        Goes(fight, 12);
+        Assert.True(mage.Stands && fight.Struck > struck);
+    });
+
+    /// <summary>You can step out of the way of a fireball once he has settled where it goes, and no further than it bursts you can't.</summary>
+    [Fact]
+    public void One_can_get_away_from_it() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Slide(values, RingValues.Mage, "longOften", 1);
+        Fighter mage = fight.Foes[0];
+        for (int i = 0; i < 600 && mage.Is != DoingIs.Committed; i++) Goes(fight, Step);
+        Assert.Equal(DoingIs.Committed, mage.Is);
+        // Past you it flies on to the wall, and only there has it missed.
+        for (int i = 0; i < 120; i++) Goes(fight, Step, fight.You with { X = MathF.Min(5, fight.You.X + 3.5f * Step) });
+        Assert.Equal((0, 1), (fight.Struck, fight.Missed));
+    });
+
+    // Yours.
+
+    [Theory]
+    [InlineData(Casting.Bolt)]
+    [InlineData(Casting.Fireball)]
+    public void Your_spells_meet_him(string spell) => Fight(RingValues.Sword, (fight, values) =>
+    {
+        Fighter he = fight.Foes[0];
+        fight.Begin(new(0, 0, -5), default);
+        he = fight.Foes[0];
+        Assert.Null(fight.Casting!.Cast(spell, North));
+        Assert.Equal("You are still at your last spell.", fight.Casting.Cast(spell, North));
+        // Whoever casts has no hand for a blow.
+        Assert.False(fight.Strike(false));
+        Goes(fight, 3);
+        Assert.Equal((1, spell == Casting.Fireball ? 2 : 1), (fight.YouStruck, he.Bore));
+        Goes(fight, 1);
+        Assert.True(fight.Strike(false));
+        Assert.Equal("You are still at your blow.", fight.Casting.Cast(spell, North));
+    }, waits: 60);
+
+    /// <summary>Held ready it costs nothing to put away, and your guard does that for you.</summary>
+    [Fact]
+    public void Yours_can_be_held_and_your_guard_comes_before_it() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        // He is far enough off that he isn't at you before this is over.
+        fight.Begin(new(0, 0, -9), default);
+        Casting casting = fight.Casting!;
+        Assert.Null(casting.Cast(Casting.Fireball, North, holds: true));
+        Goes(fight, 1.7f);
+        Assert.Equal((Casting.Fireball, 0), (casting.Yours.Ready?.Name, fight.YouStruck));
+        fight.Yours.Asks(down: true);
+        Assert.False(casting.Busy);
+        Goes(fight, .5f);
+        Assert.True(fight.Yours.Counts);
+        Assert.Equal("Your guard is up.", casting.Cast(Casting.Bolt, North));
+        fight.Yours.Asks(down: false);
+        Goes(fight, .5f);
+        fight.Begin(new(0, 0, -9), default);
+        casting = fight.Casting!;
+        Assert.Null(casting.Cast(Casting.Fireball, North, holds: true));
+        Goes(fight, 1.7f);
+        Assert.True(casting.LetsGo());
+        Goes(fight, 1.5f);
+        Assert.Equal(1, fight.YouStruck);
+    }, waits: 60);
+
+    /// <summary>A blow from above takes your spell from you, and one from the side doesn't.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void What_takes_yours(bool above, bool breaks) => Fight(RingValues.Sword, (made, values) =>
+    {
+        RingFight fight = new(values, made.Barriers) { Only = above ? Crossroads.Ring.Blow.Above : Crossroads.Ring.Blow.FromRight };
+        fight.Begin(new(0, 0, -1.8f), default);
+        for (int i = 0; i < 1200 && !fight.Foes[0].Doing.IsUnderWay; i++) Goes(fight, Step);
+        Assert.Null(fight.Casting!.Cast(Casting.Fireball, Vector3.UnitZ));
+        for (int i = 0; i < 90 && fight.Struck == 0; i++) Goes(fight, Step);
+        Assert.Equal((1, breaks ? 1 : 0), (fight.Struck, fight.Casting.YoursBroken));
+        Assert.Equal(!breaks, fight.Casting.Yours.IsUnderWay);
+    });
+
+    /// <summary>Beside a swordsman the mage waits for his turn, and no spell of his comes within a moment of a blow.</summary>
+    [Fact]
+    public void His_spells_and_the_blows_of_others_take_turns() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        Assert.True(values.JoinedBy(RingValues.Mage) && values.Joined(RingValues.InFront));
+        fight.Begin(new(0, 0, -2.4f), default);
+        List<(double At, int By)> hits = [];
+        for (int i = 0; i < 90 * 60; i++)
+        {
+            Goes(fight, Step);
+            foreach (Told told in fight.Happened) if (told.What is "hit" or "his spell hits") hits.Add((fight.Clock, told.Foe));
+        }
+        Assert.All((int[])[1, 2], by => Assert.True(hits.Count(hit => hit.By == by) > 8, string.Join(' ', hits)));
+        double nearest = hits.Zip(hits.Skip(1), static (one, next) => next.At - one.At).Min();
+        Assert.True(nearest > values.Pressure.Apart - .06, $"Two came {nearest:0.00} s apart.");
+    });
+
+    /// <summary>The same fight goes the same way, and without a mage or a spell nothing of this is there.</summary>
+    [Fact]
+    public void It_goes_the_same_way_each_time() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        string one = Run(), other = Run();
+        Assert.Equal(one, other);
+        string Run()
+        {
+            RingFight again = new(values, fight.Barriers, 7);
+            again.Begin(new(0, 0, -7), default);
+            Goes(again, 20);
+            return again.Everything;
+        }
+    });
+
+    /// <summary>The panel can make a mage of him and take it back at any moment, also in the middle of a spell or a blow, and with a bolt in the air.</summary>
+    [Fact]
+    public void He_can_become_a_mage_and_stop_being_one_at_any_moment() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        (int mage, int sword) = (0, 0);
+        for (int i = 0; i < 40; i++)
+        {
+            bool casts = i % 2 == 0;
+            Assert.True(values.Choose(casts ? RingValues.Mage : RingValues.Sword));
+            for (int j = 0; j < 100 + 37 * i; j++)
+            {
+                Goes(fight, Step);
+                foreach (Told told in fight.Happened)
+                {
+                    if (told.What == "his spell hits") mage++;
+                    if (told.What == "hit") sword++;
+                }
+            }
+            Assert.Equal(casts, fight.Foes[0].IsMage);
+        }
+        Assert.True(mage > 20 && sword > 20, $"{mage} spells and {sword} blows");
+    });
+
+    /// <summary>Your fireball fells a mage in the middle of his spell, and he gets up from that too.</summary>
+    [Fact]
+    public void Your_spells_fell_a_mage() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Fighter mage = fight.Foes[0];
+        for (int i = 0; i < 3600 && mage.Stands; i++)
+        {
+            if (!fight.Casting!.Busy) fight.Casting.Cast(Casting.Fireball, Vector3.Normalize(mage.Middle - (fight.You + Vector3.UnitY * 1.6f)));
+            Goes(fight, Step);
+        }
+        Assert.Equal(DoingIs.Down, mage.Is);
+        Goes(fight, 4);
+        Assert.True(mage.Stands);
+    });
+
+    /// <summary>Your two spells lie on the number keys, and a third holds one ready.</summary>
+    [Fact]
+    public void Yours_are_actions_on_the_number_keys() => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        Assert.Equal(["cast bolt", "cast fireball", "ready fireball"], new[] { Crossroads.Scenes.Keys.CastBolt, Crossroads.Scenes.Keys.CastFireball, Crossroads.Scenes.Keys.ReadyFireball }.Select(action => scene.Keys.Single(key => key.Action == action).Stands!.Asks.First().ToString()));
+        Assert.Null(stage.Ask(new("ready", Casting.Fireball)));
+        Assert.True(scene.Fight.CastsNow);
+        Assert.Equal("You are at a spell.", stage.Ask(new("strike"))?.Why);
+        Assert.Equal("You are still at your last spell.", stage.Ask(new("cast", Casting.Bolt))?.Why);
+    });
+
+    private static void Goes(RingFight fight, float seconds, Vector3? to = null)
+    {
+        for (int i = 0; i < Math.Max(1, MathF.Round(seconds / Step)); i++)
+        {
+            Vector3 feet = to ?? fight.You;
+            fight.Step(Step, feet, feet + Vector3.UnitY * 1.6f, North);
+        }
+    }
+
+    private static void Slide(RingValues values, string owner, string name, float to) => values.Set(RingValues.All.First(dial => dial.Owner == owner && dial.Name == name), to);
+
+    /// <param name="waits">How long whoever has a sword waits between two blows, for a test in which he is only to stand there.</param>
+    private static void Fight(string who, Action<RingFight, RingValues> play, float? waits = null) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        scene.Values.Choose(who);
+        foreach (string name in (string[])["guard.often", "guard.against"]) Slide(scene.Values, RingValues.Sword, name, 0);
+        if (waits is not null) Slide(scene.Values, RingValues.Sword, "waits", 5);
+        RingFight fight = new(scene.Values, scene.Ground.Barriers);
+        fight.Begin(new(0, 0, -scene.Values.Foe.Threatens), default);
+        play(fight, scene.Values);
+    });
+}

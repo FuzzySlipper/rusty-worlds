@@ -39,6 +39,18 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private readonly Breath breath = new();
     private readonly Doing doing = new() { Guard = new() };
     internal Doing Doing => doing;
+
+    /// <summary>Whether he was made as one who casts.</summary>
+    internal bool IsMage { get; } = fight.Values.FoeOf(number).Kind.Casts;
+
+    /// <summary>The same one in the same place, who has done nothing yet.</summary>
+    internal Fighter Anew()
+    {
+        Fighter one = new(fight, number, behind, dice);
+        one.Stand(Feet, Yaw);
+        return one;
+    }
+
     private bool wasFree = true;
     private float lay;
     private Guard OwnGuard => doing.Guard!;

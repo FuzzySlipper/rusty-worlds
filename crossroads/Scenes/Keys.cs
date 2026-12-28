@@ -113,6 +113,9 @@ internal static class Keys
         PutDown = new("put-down", "Put something down", KeyboardControl.Comma) { Group = "Parish", Sets = [Parish] },
 
 
+        CastBolt = new("cast-bolt", "Cast the bolt", KeyboardControl.Digit1, ControllerButton.Button14) { Group = "Ring", Sets = [Ring] },
+        CastFireball = new("cast-fireball", "Cast the fireball, or let go of the one you hold", KeyboardControl.Digit2, ControllerButton.Button15) { Group = "Ring", Sets = [Ring] },
+        ReadyFireball = new("ready-fireball", "Make a fireball ready and hold it", KeyboardControl.Digit3, ControllerButton.Button2) { Group = "Ring", Sets = [Ring] },
         WhatCounted = new("what-counted", "Look at what counted, or go on", KeyboardControl.KeyV, ControllerButton.Button3) { Group = "Ring", Sets = [Ring] },
         ThatWasWrong = new("wrong", "That was wrong", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "Ring", Sets = [Ring] },
 
@@ -143,7 +146,7 @@ internal static class Keys
         NewNote, ChangeNote, KeepNote, LetterBack, LetterSpace, JournalAway,
         Take, Stow, Door,
         Recall, Anchor, Journey, Unstick, PutDown,
-        WhatCounted, ThatWasWrong,
+        CastBolt, CastFireball, ReadyFireball, WhatCounted, ThatWasWrong,
         Fly, FlyFaster, FlySlower, FlyLevel, SetDown,
         Restart, Type, Developer,
     ];

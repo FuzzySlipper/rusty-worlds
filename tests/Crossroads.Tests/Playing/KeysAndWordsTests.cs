@@ -364,6 +364,7 @@ public sealed class KeysAndWordsTests
                 "knows" or "why-not" => new(action.Name, "watchman"),
                 "set-off" => new(action.Name, "barrel-1"),
                 "wide" => new(action.Name, Much: 6),
+                "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.
