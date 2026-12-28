@@ -212,6 +212,32 @@ if (contents.Do(bought, out Refused? why) is not Handover done) return contents.
 
 Two full packs swap because everything is taken out before anything is put in. The Engine's edit does that as it is.
 
+### Prices and coins in code
+
+This is built (#13044), in `RustyWorlds.Trading`.
+
+```csharp
+Price price = new Pricing("worth", loaf.Worth * many)
+    .Times("the shop's share", 1.4m)
+    .Times("she likes you", .9m)
+    .Round(atLeast: 1);
+
+if (money.Pay(price.Total, buyer, purse.Lots, till, itsTill.Lots, out Unpaid why) is not Goes[] coins)
+    return why == Unpaid.NotEnough ? "You haven't enough coins." : "They can't give you change.";
+
+Handover? done = contents.Do(new Deal([new Goes(shelf, buyer, what), .. coins]), out Refused? no);
+```
+
+- **A price is worked out once,** for all that is bought together, and rounded once at the end. Its parts always add up to it, so a list on the screen is never a coin off.
+- **What nobody may know,** such as a curse, goes in with `Secretly`. It is in the price, and its amount hides in the line before it.
+- **`Money` finds the coins** that go over and the change that comes back, whenever there is a way, and moves no more of them than it has to. Each coin must be worth a whole number of the next smaller one. A game whose money isn't like that puts the parts of the deal together itself.
+- **Coins come out of what is there now.** So work them out anew when a purse or a till has changed.
+- **`BackAndForth.Of` is for a game's tests.** It names all goods with which somebody earns by buying them and selling them straight back, also when only rounding does it.
+
+### What came and what went
+
+A `Tally` counts what comes into the world and what leaves it, by kind and day. Give one to `ItemContainers`, and it sees every `ContainerEdit`. What only goes from one to another isn't in it, and neither is loading. So what there is now is what there was, and what came, less what went. If it isn't, something has doubled or vanished. What a game grants or consumes directly in the Engine's edit goes past it.
+
 ## Fixes that must not be lost
 
 Each becomes a test in Worlds before any game switches.
