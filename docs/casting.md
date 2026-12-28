@@ -20,7 +20,7 @@ It stands on [the fight](fighting.md): the clock of a blow, shots that fly and g
 | | Dagger's area spells | Wandering's charge | Chaos' crater |
 | --- | --- | --- | --- |
 | Meets | People and creatures | Ground and buildings | Ground and buildings |
-| How far | 4 metres | Up to 3 metres from its menu | 1.6 metres, and up to 6 |
+| How far | 4 metres | Up to 4 metres | 1.6 metres, and up to 6 |
 | Further out | The same as in the middle | Less, against how hard the block is | Less, against how hard the block is |
 | A wall in the way | Changes nothing | Is what it breaks | Is what it breaks |
 | Pushes | Nobody | Nobody | Nobody |
