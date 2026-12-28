@@ -1,6 +1,6 @@
 # Goods
 
-A draft for Patch (#13023), written on 2026-12-27. Nothing of it is built. It covers what you have on you, and finding, making and trading things. [Five questions for him](#questions-for-patch) come after everything he needs to read, and what follows them is for whoever builds it. Crossroads comes first, and no game changes until he agrees to that too.
+A draft for Patch (#13023), written on 2026-12-27. Nothing of it is built. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it. It covers what you have on you, and finding, making and trading things. [Five questions for him](#questions-for-patch) come after everything he needs to read, and what follows them is for whoever builds it. Crossroads comes first, and no game changes until he agrees to that too.
 
 **The idea:** goods never appear, vanish or change hands by halves. Buying a loaf, baking it, eating it, finding it in a chest and unloading a wagon full of flour are all the same thing: some goods go from here to there, at one moment, all together or not at all. "There" may be nowhere, as with the loaf you eat. Whatever takes longer, such as a repair or a loan, is two of those moments and a promise in between.
 
@@ -38,6 +38,7 @@ Fourteen sacks of grain are an **amount**: nobody can tell one from another. A s
 - **An amount is a whole number of the smallest piece that matters.** Chaos counts sacks. A game that sells half a sack counts pounds. There are no fractions, so nothing gets lost in rounding.
 - **Two amounts of one kind stay apart if something about them differs:** whose they are, or when they go off. In the pack they are one line all the same, and the oldest is used first.
 - **Whatever can be taken, stolen or burnt lies in a container somewhere,** also in a town that isn't loaded. Any other number for it is a copy, and sooner or later it is wrong.
+- **A thing of its own can hold an amount:** a rifle its cartridge, a lantern its oil. If the rifle changes hands, so does the cartridge.
 - **What nobody can ever touch may stay a number.** How much grain the whole kingdom has is the game's to know.
 
 ## 1. The deal
@@ -78,7 +79,7 @@ There is one limit, and every way of getting something asks it: picking up, buyi
 ## 2. What the days bring and take
 
 - **A shop's shelf is made new each morning.** What is on it follows from the shop and the day, so loading the game doesn't change it. After a month away you find today's goods, and what you sold there is still there unless somebody has bought it.
-- **A store fills and empties.** A mill brings fourteen sacks every morning, and a town eats twelve every evening. The game says from where, to where, how many and when, and whose work it is. If there is less, less moves, and the game is told how much was missing. What hunger does to a town is the game's affair.
+- **A store fills and empties.** A mill brings fourteen sacks every morning, and a town eats twelve every evening. The game says from where, to where, how many and when, and whose work it is. If there is less, less moves, and the game is told how much was missing. If nobody holds that post just now, it waits until somebody does or is left out, as the game wants, and you can see why. What hunger does to a town is the game's affair.
 - **It is the same whether you watch, sleep or are far away.** Every delivery and every meal has its hour. A store that nothing else depends on is only worked out when somebody looks.
 - **Food can spoil,** if the game wants it. It has a day by which it goes off, wherever it lies. What becomes of it is the game's to say: nothing, or something you eat at your own risk.
 - **What is in a chest is decided once,** by a list of chances, and is the same after loading. What a body has on it is what it carried and wore in life, and whatever the list adds. You find the sword he fought with.
@@ -167,7 +168,7 @@ Nothing now. When its turn comes:
 **The others**
 
 - `HoldsThings.Fills` and `FillsAgain` are how a shelf is stocked. What is drawn goes by the thing's own name and the day. It never goes by when somebody looked.
-- A flow is one `Due` on the clock's list. When a stretch of days is worked out later, it goes day by day, because a full store takes in less and an empty one gives less.
+- A flow is one `Due` on the clock's list. When a stretch of days is worked out later, it goes day by day, because a full store takes in less and an empty one gives less. It moves goods while the clock is passing hours, also between places that aren't loaded.
 - The day on which food goes off is kept with the stack (`ItemDetails`), as a whole day. By the hour every venison would lie by itself.
 - A promise is plain values: who, to whom, what for, due when. The goods aren't in it. They lie in a container of their own in the smithy, with the mark that they are yours.
 - Written order for one moment: what spoils, what is made, what is eaten, what leaves, what arrives, then who is reminded. The game can change it.
