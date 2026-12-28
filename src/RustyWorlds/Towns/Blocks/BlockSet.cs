@@ -19,8 +19,13 @@ public sealed class TurnedBlock
         Streets = [.. block.Streets.Select(street => street with { Line = [.. street.Line.Select(point => turning.Of(point, side))] })];
         Spots = [.. block.Spots.Select(spot =>
         {
-            Vector2 at = turning.Of(new Vector2(spot.At.X, spot.At.Z), side);
-            return spot with { At = new(at.X, spot.At.Y, at.Y), Yaw = turning.Of(spot.Yaw) };
+            return spot with { At = Turned(spot.At), Yaw = turning.Of(spot.Yaw), Rest = spot.Rest is Rest rest ? rest with { At = Turned(rest.At), Yaw = turning.Of(rest.Yaw) } : null };
+
+            Vector3 Turned(Vector3 drawn)
+            {
+                Vector2 at = turning.Of(new Vector2(drawn.X, drawn.Z), side);
+                return new(at.X, drawn.Y, at.Y);
+            }
         })];
         counts = new int[set.Words.Count];
         foreach (string word in block.Words.Concat(block.Plots.SelectMany(plot => plot.Words))) counts[set.Words[word]]++;

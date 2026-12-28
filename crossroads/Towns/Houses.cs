@@ -16,14 +16,28 @@ internal static class Good
 internal readonly record struct Part(Vector3 Middle, Vector3 Size, Color Color);
 
 /// <summary>Somewhere to be in a house, by the same directions. The way one looks is counted from the way the house does, in degrees.</summary>
-/// <param name="Lies">For a bed: its middle, where whoever sleeps in it lies.</param>
-internal readonly record struct Place(string Name, GoodFor For, float Right, float Out, float Looks = 0, Cover Cover = Cover.Indoors, Vector3? Lies = null);
+/// <param name="Rest">Where one sits or lies there, by the same directions, on a chair, a stool or a bed.</param>
+/// <param name="HasBack">Whether that is a chair, which one can lean back in.</param>
+internal readonly record struct Place(string Name, GoodFor For, float Right, float Out, float Looks = 0, Cover Cover = Cover.Indoors, Rest? Rest = null, bool HasBack = false);
 
 /// <summary>What all houses of one kind are like: how large, of what colour, and what stands in them. The door is in the middle of the front.</summary>
 internal sealed record HouseKind(string Name, float Wide, float Deep, Color Walls, Part[] Parts, Place[] Places)
 {
     internal const string Ruin = "ruin";
     internal const float Thick = .2f, Storey = 2.6f, DoorWide = 1.4f, DoorHigh = 2.15f, Step = .75f, Floor = .06f, RuinHigh = 1.1f;
+
+    /// <summary>
+    /// How high a chair, a bench or a log is, and how wide one for one person. It is more than the step that Worlds takes for a floor, so that nobody is ever set down standing on one
+    /// (<see cref="RustyWorlds.Places.ClearSpots"/>).
+    /// </summary>
+    internal const float Seat = .48f;
+    private const float SeatWide = .42f;
+
+    /// <summary>
+    /// From where one stands to the middle of what one sits on. Between them there is room for a body and for half a square of the grid that people walk by, however the house is turned. With
+    /// less there may be no way to the spot.
+    /// </summary>
+    internal const float ToSeat = .72f;
 
     private static readonly Color Oak = Color.FromSrgb(.42f, .30f, .19f), Linen = Color.FromSrgb(.80f, .76f, .66f), Iron = Color.FromSrgb(.25f, .26f, .29f), Brick = Color.FromSrgb(.55f, .30f, .23f), Straw = Color.FromSrgb(.80f, .69f, .38f),
         Thatch = Color.FromSrgb(.60f, .51f, .32f), Tiles = Color.FromSrgb(.56f, .31f, .23f), Slates = Color.FromSrgb(.37f, .39f, .43f),
@@ -40,20 +54,20 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
             [
                 Sleeps("bed 1", Good.Bed, -5.2f, -3.2f, 1), Sleeps("bed 2", Good.Bed, -3.2f, -3.2f, 1), Sleeps("guest bed 1", Good.GuestBed, .9f, -3.2f, -1), Sleeps("guest bed 2", Good.GuestBed, 2.9f, -3.2f, -1), Sleeps("guest bed 3", Good.GuestBed, 4.9f, -3.2f, -1),
                 new("counter 1", Good.Work, -4.4f, -.5f), new("counter 2", Good.Work, -3.1f, -.5f),
-                .. Seats(1, 1.6f, 1.4f), .. Seats(3, 4.2f, 1.4f), .. Seats(5, -3.6f, 2.9f),
+                .. Chairs(Good.Seat, 1, 1.6f, 1.4f), .. Chairs(Good.Seat, 3, 4.2f, 1.4f), .. Chairs(Good.Seat, 5, -3.6f, 2.9f),
             ]),
         new("smithy", 8, 7, Stone, [Bed(-3.2f, -2.2f), new(new(1.7f, .4f, -.1f), new(.5f, .8f, .4f), Iron), new(new(2.8f, .55f, -2.5f), new(1.7f, 1.1f, 1.3f), Brick)],
-            [Sleeps("bed", Good.Bed, -3.2f, -2.2f, 1), new("anvil", Good.Work, .9f, -.1f, 90), new("stool", Good.HomeSeat, -2.4f, 1.2f, 90)]),
+            [Sleeps("bed", Good.Bed, -3.2f, -2.2f, 1), new("anvil", Good.Work, .9f, -.1f, 90), Stool("stool", -2.4f, 1.2f, 90)]),
         new("bakery", 8, 7, Lime, [Bed(-3.2f, -2.2f), Bed(-1.1f, -2.2f), new(new(2.7f, .8f, -2.4f), new(1.9f, 1.6f, 1.5f), Brick), new(new(2.1f, .5f, 1.3f), new(2.2f, 1, .6f), Oak)],
-            [Sleeps("bed 1", Good.Bed, -3.2f, -2.2f, 1), Sleeps("bed 2", Good.Bed, -1.1f, -2.2f, 1), new("counter", Good.Work, 2.1f, .5f), new("stool 1", Good.HomeSeat, -2.6f, 2.1f, 90), new("stool 2", Good.HomeSeat, -2.6f, .9f, 90)]),
+            [Sleeps("bed 1", Good.Bed, -3.2f, -2.2f, 1), Sleeps("bed 2", Good.Bed, -1.1f, -2.2f, 1), new("counter", Good.Work, 2.1f, .5f), Stool("stool 1", -2.6f, 2.1f, 90), Stool("stool 2", -2.6f, .9f, 90)]),
         new("shop", 8, 6, Blue, [Bed(-3.2f, -1.7f), new(new(1.9f, .5f, .8f), new(2.4f, 1, .6f), Oak), new(new(1.9f, .95f, -2.6f), new(3, 1.9f, .35f), Oak)],
-            [Sleeps("bed", Good.Bed, -3.2f, -1.7f, 1), new("counter", Good.Work, 1.9f, 0), new("stool", Good.HomeSeat, -2.5f, 1.2f, 90)]),
+            [Sleeps("bed", Good.Bed, -3.2f, -1.7f, 1), new("counter", Good.Work, 1.9f, 0), Stool("stool", -2.5f, 1.2f, 90)]),
         new("cottage", 7, 6, Lime, [Bed(-2.7f, -1.7f), Bed(2.7f, -1.7f), Table(0, -1)],
-            [Sleeps("bed 1", Good.Bed, -2.7f, -1.7f, 1), Sleeps("bed 2", Good.Bed, 2.7f, -1.7f, -1), new("chair 1", Good.HomeSeat, -.9f, -.4f, 90), new("chair 2", Good.HomeSeat, .9f, -.4f, -90)]),
+            [Sleeps("bed 1", Good.Bed, -2.7f, -1.7f, 1), Sleeps("bed 2", Good.Bed, 2.7f, -1.7f, -1), .. Chairs(Good.HomeSeat, 1, 0, -1)]),
         new("barn", 10, 8, Boards, [new(new(-3.9f, .8f, -2.9f), new(1.8f, 1.6f, 1.8f), Straw), new(new(3.7f, .6f, -2.8f), new(2.2f, 1.2f, 2), Straw), new(new(0, .15f, -.5f), new(1.6f, .3f, 1.6f), Straw)],
             [new("floor 1", Good.Work, -1.6f, -.5f, 90), new("floor 2", Good.Work, 1.6f, -.5f, -90)]),
         new("guardhouse", 6, 6, Stone, [Bed(-2.2f, -1.7f), new(new(2.55f, .9f, -.6f), new(.3f, 1.8f, 2.2f), Iron)],
-            [Sleeps("bed", Good.Bed, -2.2f, -1.7f, 1), new("beside the door", Good.Work, 1.7f, 3.8f, 0, Cover.None), new("stool", Good.HomeSeat, 1.2f, 1.2f, -90)]),
+            [Sleeps("bed", Good.Bed, -2.2f, -1.7f, 1), new("beside the door", Good.Work, 1.7f, 3.8f, 0, Cover.None), Stool("stool", 1.2f, 1.2f, -90)]),
     ];
 
     // Those of a town, where houses stand close and have a floor more. They are no deeper than there is room for beside a street.
@@ -61,15 +75,15 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
     [
         .. old, Array.Find(old, one => one.Name == "inn")! with { Name = "town inn", High = 2 * Storey, Roof = Slates }, Array.Find(old, one => one.Name == "smithy")! with { Name = "town smithy", Roof = Slates },
         new("tall house", 7.2f, 5, Lime, [Bed(-2.9f, -1.3f), Bed(2.9f, -1.3f), Table(0, -1.4f)],
-            [Sleeps("bed 1", Good.Bed, -2.9f, -1.3f, 1), Sleeps("bed 2", Good.Bed, 2.9f, -1.3f, -1), new("chair 1", Good.HomeSeat, -.95f, -.2f, 90), new("chair 2", Good.HomeSeat, .95f, -.2f, -90)]) { High = 2 * Storey, Roof = Tiles },
+            [Sleeps("bed 1", Good.Bed, -2.9f, -1.3f, 1), Sleeps("bed 2", Good.Bed, 2.9f, -1.3f, -1), .. Chairs(Good.HomeSeat, 1, 0, -1.4f)]) { High = 2 * Storey, Roof = Tiles },
         new("narrow house", 5.4f, 5, Ochre, [Bed(-2, -1.3f), Table(1.6f, -1.6f)],
-            [Sleeps("bed", Good.Bed, -2, -1.3f, 1), new("chair", Good.HomeSeat, 1.6f, -.6f, 0)]) { High = 2 * Storey, Roof = Tiles },
+            [Sleeps("bed", Good.Bed, -2, -1.3f, 1), new("chair", Good.HomeSeat, 1.6f - ToSeat, -1.6f + AtTable, 0, Cover.Indoors, Sits(1.6f, -1.6f + AtTable, 180), true)]) { High = 2 * Storey, Roof = Tiles },
         new("corner shop", 7.2f, 5, Blue, [Bed(-2.9f, -1.3f), new(new(1.9f, .5f, .9f), new(2.4f, 1, .6f), Oak), new(new(1.9f, .95f, -2.1f), new(3, 1.9f, .35f), Oak)],
-            [Sleeps("bed", Good.Bed, -2.9f, -1.3f, 1), new("counter", Good.Work, 1.9f, .1f), new("stool", Good.HomeSeat, -2.4f, 1.2f, 90)]) { High = 2 * Storey, Roof = Tiles },
+            [Sleeps("bed", Good.Bed, -2.9f, -1.3f, 1), new("counter", Good.Work, 1.9f, .1f), Stool("stool", -2.4f, 1.2f, 90)]) { High = 2 * Storey, Roof = Tiles },
         new("oven house", 7.2f, 5, Lime, [Bed(-2.9f, -1.3f), new(new(2.5f, .8f, -1.5f), new(1.9f, 1.6f, 1.5f), Brick), new(new(2.1f, .5f, 1.4f), new(2, 1, .5f), Oak)],
-            [Sleeps("bed", Good.Bed, -2.9f, -1.3f, 1), new("counter", Good.Work, 2.1f, .6f), new("stool", Good.HomeSeat, -2.4f, 1.2f, 90)]) { High = 2 * Storey, Roof = Tiles },
+            [Sleeps("bed", Good.Bed, -2.9f, -1.3f, 1), new("counter", Good.Work, 2.1f, .6f), Stool("stool", -2.4f, 1.2f, 90)]) { High = 2 * Storey, Roof = Tiles },
         new("guard post", 5.4f, 5, Stone, [Bed(-2, -1.3f), new(new(2.3f, .9f, -.6f), new(.3f, 1.8f, 1.6f), Iron)],
-            [Sleeps("bed", Good.Bed, -2, -1.3f, 1), new("beside the door", Good.Work, 1.7f, 3.1f, 0, Cover.None), new("stool", Good.HomeSeat, 1, 1, -90)]) { Roof = Slates },
+            [Sleeps("bed", Good.Bed, -2, -1.3f, 1), new("beside the door", Good.Work, 1.7f, 3.1f, 0, Cover.None), Stool("stool", 1, 1, -90)]) { Roof = Slates },
     ];
 
     /// <summary>What the walls of a street are painted with, each house its own.</summary>
@@ -96,8 +110,36 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
     private static Part Table(float right, float back) => new(new(right, .4f, back), new(.9f, .75f, .9f), Oak);
 
     /// <summary>A bed, and where one gets out of it: beside it, on its right or its left.</summary>
-    private static Place Sleeps(string name, GoodFor what, float right, float back, int side) => new(name, what, right + side * .95f, back + .1f, 0, Cover.Indoors, new(right, .55f, back));
-    private static Place[] Seats(int first, float right, float back) => [new($"chair {first}", Good.Seat, right - .85f, back, 90), new($"chair {first + 1}", Good.Seat, right + .85f, back, -90)];
+    private static Place Sleeps(string name, GoodFor what, float right, float back, int side) => new(name, what, right + side * .95f, back + .1f, 0, Cover.Indoors, new(Posture.Lies, new(right, .53f, back), 0));
+
+    // From the middle of a table to that of a chair, so that there is room for one's knees.
+    private const float AtTable = .95f;
+
+    /// <summary>Two chairs that face each other over a table. One gets up from each on another side of it, so that nobody is in the way of the next table.</summary>
+    private static Place[] Chairs(GoodFor what, int first, float right, float back) =>
+    [
+        new($"chair {first}", what, right - AtTable, back + ToSeat, 90, Cover.Indoors, Sits(right - AtTable, back, 90), true), new($"chair {first + 1}", what, right + AtTable, back + (what == Good.Seat ? -ToSeat : ToSeat), -90, Cover.Indoors, Sits(right + AtTable, back, -90), true),
+    ];
+
+    /// <summary>A stool behind whoever stands there.</summary>
+    private static Place Stool(string name, float right, float back, float looks) =>
+        new(name, Good.HomeSeat, right, back, looks, Cover.Indoors, Sits(right - ToSeat * MathF.Sin(looks * MathF.PI / 180), back - ToSeat * MathF.Cos(looks * MathF.PI / 180), looks));
+
+    private static Rest Sits(float right, float back, float looks) => new(Posture.Sits, new(right, Floor + Seat, back), looks * MathF.PI / 180);
+
+    /// <summary>The chairs and stools, each where one sits.</summary>
+    private IEnumerable<Part> Seating()
+    {
+        foreach (Place place in Places)
+        {
+            if (place.Rest is not { How: Posture.Sits } rest) continue;
+            Vector3 ahead = new(MathF.Sin(rest.Yaw), 0, MathF.Cos(rest.Yaw));
+            yield return new(rest.At - Vector3.UnitY * (Seat / 2), new(SeatWide, Seat, SeatWide), Oak);
+            const float thick = .06f, high = .5f;
+            bool sideways = MathF.Abs(ahead.X) > .5f;
+            if (place.HasBack) yield return new(rest.At + Vector3.UnitY * (high / 2) - ahead * ((SeatWide - thick) / 2), new(sideways ? thick : SeatWide, high, sideways ? SeatWide : thick), Oak);
+        }
+    }
 
     /// <summary>Its walls with the door in them, its floor and its roof, or what a fire leaves of it: walls as high as one's hip and nothing in them.</summary>
     /// <param name="ruin">Whether it has burnt down.</param>
@@ -128,6 +170,6 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
         const int courses = 5;
         const float course = .34f, eaves = .35f;
         for (int i = 0; i < courses; i++) yield return new(new(0, High + course * (i + .5f), 0), new(Wide + 2 * eaves - i * .3f, course, (Deep + 2 * eaves) * (1 - (float)i / courses)), roof ?? Roof);
-        foreach (Part part in Parts) yield return part;
+        foreach (Part part in Parts.Concat(Seating())) yield return part;
     }
 }

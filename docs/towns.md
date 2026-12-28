@@ -165,6 +165,7 @@ Town town = towns["village"];
 town.Share(clock.Now, everyone.Select(one => new Seeker(one.Who, [new(bed, one.Home), new(guestBed)], one.Turn, Seeker.DrawOf(one.Who, day))));
 Seat? seat = town.Of(mara);     // In which house. It is known from afar.
 Spot? spot = town.SpotOf(mara); // Where exactly, once there is ground.
+Rest? rest = town.RestOf(mara); // The chair or the bed there, or null where one stands.
 
 // Somebody whose house is gone, or who is on the run.
 town.Ask(mara, [new(guestBed, Near: feet)], clock.Now);
@@ -194,6 +195,8 @@ towns.Step();
 - **Less room up close** is found when a spot is looked at. It holds until the game says that something has changed in that building, or has the spots looked at again (`LookAgain`), as when water has fallen.
 - **A change to a building** has its outline, its doors and its spots asked for anew, and nobody else's. So it can bring spots too, such as on both sides of a gap when it is said of the open air. Where it stands goes by the change and the plan alone (`ITownSource.SiteOf`), because somebody may still wait who asked before the next change. So a house that has moved says so in the change, such as by its `Kind`. If only the spots differ, say its `Rooms` again. What lies in the open and is still there isn't looked at twice.
 - **A spot is good for one thing.** Of several that lie on one point the first on the list stays there, and the others are moved beside it, or are none if there is no room. Of two houses it is the one that was looked at first. Whoever has a point keeps it when all of them are looked at again, also one that was moved there. For a bed it is where one gets out of it.
+- **Where one sits or lies** is said with the spot (`TownSpot.Rest`): the middle of the chair or the bed, at the height of its top, and which way one looks there. Someone's feet stay on the spot in front of it or beside it, so nothing changes for walking, and whoever draws them puts them on the chair once they have come. It stays where the game named it, also when the spot is moved a little. Whether they get up when somebody talks to them is the game's to say. If the player should be able to point at them on the chair, the game gives them a `Shape` there.
+- **Leave room between a spot and its furniture,** however the house is turned: a body's radius and half the diagonal of a square of the grid. With less there may be no way to the spot itself. So ask the grid for a way to that very point in `ClearSpots.Accepts`, and not to somewhere near it.
 - **A spot is moved by a metre at most,** to either side or down, to its own side of every wall, and never nearer to another spot than halfway. A good spot is never moved, however close the next one is. The Engine can't tell the inside of a thick wall from a room. So a game says what else it wants of a spot (`ClearSpots.Accepts`), such as that one can walk there from the street.
 - **Which way one looks** is found by looking along sixteen ways at two heights, over a counter or a fence. If the ground that is looked at knows its doors, a shut one is a wall to it. A game whose doors open and shut gives ground that knows none.
 - **Whoever relies on a street or a gate,** such as a wagon, says so (`Rely`) and is told when it changes. That isn't saved, because whoever has the journey says it again.
