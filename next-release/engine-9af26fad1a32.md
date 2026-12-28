@@ -12,8 +12,8 @@
   neither. (rusty-engine #12950)
 - **A frame rate measured while another window is in front** is the limited one. `window.behind` in `engine.renderer` says so. (rusty-engine #12950)
 - **The picture no longer stops** when a voxel body starts to move for the first time. (rusty-engine #12925)
-- **The water of a voxel place no longer stops for good** when a room changes behind a wall or floor four or eight voxels thick, or when one place with
-  water gives way to another. (rusty-engine #13008)
+- **The water of a voxel place no longer stops for good** when a room changes behind a wall or floor four or eight voxels thick. (rusty-engine
+  #13008)
 - **Less graphics memory** on a Radeon under Linux: 360 MB less in a large scene. (rusty-engine #12963)
 
 ## What is new
