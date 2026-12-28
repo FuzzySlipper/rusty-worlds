@@ -63,6 +63,21 @@ public sealed class TalkTests
         Assert.Empty(game.Talk.Tell("innkeeper", "brother", 6).New);
     }
 
+    /// <summary>A messenger who isn't of the house tells one of those who sit there, and the others hear it from that one.</summary>
+    [Fact]
+    public void Whoever_is_told_by_a_messenger_passes_it_on_to_their_company()
+    {
+        Hamlet game = new() { Says = (_, _, known) => known.Account };
+        game.Talk.Joins("innkeeper", Home, 0);
+        game.Talk.Joins("wife", Home, 0);
+        Assert.Null(game.Talk.NextAt);
+        game.Sees("brother", Shot, "the pedlar");
+        game.Talk.Tell("brother", "innkeeper", 1);
+        Assert.NotNull(game.Talk.NextAt);
+        game.PassTo(100);
+        Assert.Equal("innkeeper", Assert.Single(game.Knows.Of("wife", 100)).From);
+    }
+
     [Fact]
     public void A_lie_is_an_account_of_its_own_however_many_repeat_it()
     {
@@ -71,6 +86,9 @@ public sealed class TalkTests
         game.Talk.Tell("guest", "innkeeper", 1);
         // By then the guest isn't so sure any more when it was, and it is the same lie.
         game.Talk.Tell("guest", "wife", 300);
+        Account late = Assert.Single(game.Knows.Of("wife", 300)).Account, first = Assert.Single(game.Knows.Of("innkeeper", 1)).Account;
+        Assert.Equal((first.Number, "guest"), (late.Number, late.Began));
+        Assert.True(late.GiveOrTake > first.GiveOrTake && late.GiveOrTake == Assert.Single(game.Knows.Of("guest", 300)).Account.GiveOrTake, $"The wife was told it within {late.GiveOrTake}, and the innkeeper within {first.GiveOrTake}.");
         game.Talk.Tell("innkeeper", "guard", 301);
         Assert.Empty(game.Talk.Tell("wife", "guard", 302).New);
         Lie lie = Assert.Single(game.Talk.Lies);

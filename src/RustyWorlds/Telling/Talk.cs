@@ -106,7 +106,7 @@ public sealed class Talk(ITalkRules rules, Knowledge knowledge, Action<string, L
             {
                 // Whoever has just been told may be up and away already, or the teller may.
                 if (CompanyOf(one.Who) != company) break;
-                if (CompanyOf(other.Who) == company && Tell(one.Who, other.Who, one.At).New.Count > 0) Learns(other.Who, one.At);
+                if (CompanyOf(other.Who) == company) Tell(one.Who, other.Who, one.At);
             }
         }
     }
@@ -133,6 +133,8 @@ public sealed class Talk(ITalkRules rules, Knowledge knowledge, Action<string, L
         }
         // Only now, for whoever learns something may do something about it.
         foreach (Learned one in heard) learnt(to, one, at);
+        // Whoever they are with by then hears of it from them.
+        if (heard.Count > 0) Learns(to, at);
         return new(heard, kept);
     }
 
@@ -194,12 +196,15 @@ public sealed class Talk(ITalkRules rules, Knowledge knowledge, Action<string, L
         next.Insert(place < 0 ? next.Count : place, turn);
     }
 
-    /// <summary>The account that goes over. It is the one they have, with as much left out as they leave out, or else a lie. Whoever tells the same lie again tells the same one.</summary>
+    /// <summary>
+    /// The account that goes over. It is the one they have, with as much left out as they leave out, or else a lie. Whoever tells the same lie again tells the same one, as exactly and as surely as they say it this time.
+    /// </summary>
     private Account Given(string teller, Account known, Account said)
     {
         Account same = said with { Number = known.Number, Began = known.Began };
         if (IsPartOf(same, known)) return same;
-        if (lies.Find(one => one.Teller == teller && one.Instead == known.Number && IsTheSame(one.Account, said)) is Lie before) return before.Account;
+        if (lies.Find(one => one.Teller == teller && one.Instead == known.Number && IsTheSame(one.Account, said)) is Lie before)
+            return said with { Number = before.Account.Number, Began = before.Account.Began };
         Account made = knowledge.Retells(said, teller);
         lies.Add(new(teller, known.Number, made));
         return made;

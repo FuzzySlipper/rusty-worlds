@@ -533,7 +533,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal void About(List<Thing> into, string place)
     {
         if (!isHere) return;
-        things.About(into, place);
+        // They are kept under the town, and whoever looks at them is somewhere on the island.
+        int before = into.Count;
+        things.About(into, Laid!.Name);
+        for (int i = before; i < into.Count; i++) into[i] = into[i] with { Place = place };
         foreach (Villager one in people)
             if (Roster.PresenceOf(one.Who) != Presence.Away) into.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
     }
