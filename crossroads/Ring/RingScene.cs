@@ -264,7 +264,7 @@ internal sealed class RingScene : IScene
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
         !Looking && Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
-        $"\n{(Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
+        $"\n{(Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.CastBolt, " casts a bolt, ")}{key(Scenes.Keys.CastFireball, " a fireball, and ")}{key(Scenes.Keys.ReadyFireball, " holds one ready. ")}")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
 
     private string Beside(int number)
     {

@@ -30,7 +30,8 @@ internal static class SpellLook
         for (int i = 1; i <= 5; i++)
         {
             float behind = i * (burns ? .24f : .3f);
-            if (behind > spell.Gone) break;
+            // Not right where it began, which for your own is at your eyes.
+            if (behind + .7f > spell.Gone) break;
             // It wavers a little, each bit its own way.
             Vector3 off = new Vector3(MathF.Sin(i * 2.4f + spell.Gone * 3), MathF.Cos(i * 1.7f + spell.Gone * 4), 0) * (burns ? .05f : .015f) * i;
             world.Draw(id++, new Box(spell.At - spell.Way * behind + off, new Vector3((burns ? .24f : .075f) * (1 - i * .15f)), !burns ? Blue : i < 4 ? Fire : Ash) { Shines = !burns || i < 4 }, Turned(spell.Gone * 2 + i, 0));
