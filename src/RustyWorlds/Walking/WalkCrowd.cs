@@ -8,8 +8,8 @@ namespace RustyWorlds.Walking;
 /// <param name="Acceleration">How fast they gain and lose speed, in metres a second each second: 2 for somebody strolling, 20 and more for a creature in a fight.</param>
 /// <param name="Narrows">
 /// The part of its radius one takes that turns sideways in a press, and so how much they shove past one another: .6 for a person. With 1 a beast
-/// keeps its whole width, and a pack waits in turn before a doorway. At .9 it squeezes by a tenth, which is hardly seen, and shoves past about as
-/// often as with <see cref="BodiesApart"/>. The less, the further they reach into each other's bodies.
+/// keeps its whole width, and a pack waits in turn before a doorway. At .9 it squeezes by a tenth, which is hardly seen, and shoves past, though
+/// less than with <see cref="BodiesApart"/>. The less, the further they reach into each other's bodies.
 /// </param>
 /// <param name="Restless">
 /// How long one that can't get on stands behind the others before it looks for a gap beside them, in seconds: half a second for a pack in a fight,

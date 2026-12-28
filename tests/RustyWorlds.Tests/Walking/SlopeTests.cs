@@ -112,6 +112,58 @@ public sealed class SlopeTests
         }
     });
 
+    /// <summary>
+    /// One that backs off asks for the very next step. Where the lower part of each cell is off the grid it stops at the first such place, and
+    /// with a footing it goes to and fro there. A grid for slopes has it back all the way down, and up.
+    /// </summary>
+    [Theory]
+    [InlineData(.5)]
+    [InlineData(.8)]
+    [InlineData(1)]
+    public void One_that_backs_off_down_a_ramp_goes_on_where_the_grid_is_for_slopes(double cell) => Bed.Run([], bed =>
+    {
+        const float stride = 2.5f / 60;
+        float steepest = MathF.Tan((float)bed.Body.Surface.MaximumSlopeRadians) * .98f;
+        foreach (float rise in new[] { .2f, .5625f, .8f, steepest })
+        {
+            float over = Bed.Person.Radius * (MathF.Sqrt(1 + rise * rise) - 1);
+            bed.LaySlope(rise * 40);
+            // Over 45 degrees the next cell is more than one level up.
+            CollisionNavigationConfig config = bed.Engine.Spatial.DefaultCollisionNavigationConfig() with { GridId = 1, CellSize = cell, Character = bed.Body, DiagonalNeighbors = true, VerticalSearchCells = 2 };
+            WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+            Assert.Equal(rise < .5f, Backs(config, down: true) is null);
+            Assert.Null(Backs(WalkGrid.ForSlopes(config), down: true));
+            Assert.Null(Backs(WalkGrid.ForSlopes(config), down: false));
+
+            // Where it stood still or turned back, if it did.
+            Vector3? Backs(CollisionNavigationConfig settings, bool down)
+            {
+                WalkGrid grid = new(bed.Engine.Spatial, bed.Session, settings);
+                grid.Derive(new(-10, -2, -10), new(10, 42, 10));
+                Wayfinder ways = new(ground, new WalkRules { Footing = new Footing(ground, [grid], new(6, 1), 0, 0) });
+                float way = down ? 1 : -1;
+                Figure figure = new(1, At(-6 * way), Bed.Person);
+                for (ulong step = 1; figure.Feet.Z * way < 6; step++)
+                {
+                    float before = figure.Feet.Z;
+                    WalkStep next = ways.Step(figure.Walker, new WalkRequest(At(before + 1.5f * way), stride, 1f / 60, [1], 8192, step) { ToSpot = true, Straight = At(before + stride * way) });
+                    figure.Place(next with { Feet = At(next.Feet.Z) });
+                    if ((figure.Feet.Z - before) * way <= .0005f) return figure.Feet;
+                }
+                return null;
+            }
+
+            Vector3 At(float z) => new(.1f, (20 - z) * rise + over, z);
+        }
+    });
+
+    [Fact]
+    public void A_grid_for_slopes_keeps_what_a_game_asks_for_beyond_that() => Bed.Run([], bed =>
+    {
+        CollisionNavigationConfig config = bed.Engine.Spatial.DefaultCollisionNavigationConfig() with { CellSize = .8, SnapAbove = 1.2 };
+        Assert.Equal(config with { SnapBelow = .4 * Math.Sqrt(2) * Math.Tan(config.Character.Surface.MaximumSlopeRadians) }, WalkGrid.ForSlopes(config));
+    });
+
     private static CharacterControllerConfig Steps(Bed bed, float step, float radius) =>
         bed.Body with { Shape = bed.Body.Shape with { Radius = radius }, Surface = bed.Body.Surface with { MaximumStepHeight = step } };
 
