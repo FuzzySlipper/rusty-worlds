@@ -15,7 +15,20 @@ namespace RustyWorlds.Walking;
 /// How long one that can't get on stands behind the others before it looks for a gap beside them, in seconds: half a second for a pack in a fight,
 /// longer for a patient crowd. Without it, it stands until they move.
 /// </param>
-public sealed record WalkCrowdTuning(float Room = .1f, float Acceleration = 30f, float Narrows = 1f, float? Restless = null);
+/// <param name="StuckAfter">
+/// After how many seconds one that the crowd gets no nearer to its goal, though it has nobody to wait for, goes on by itself as it would without a crowd,
+/// until it is past the spot (<see cref="WalkCrowd.TimesStuck"/>). A slow one gets the time it takes to cross two large cells. None, never: to see what the Engine's crowd does alone.
+/// </param>
+public sealed record WalkCrowdTuning(float Room = .1f, float Acceleration = 30f, float Narrows = 1f, float? Restless = null, float? StuckAfter = 1.5f);
+
+/// <summary>A time when the crowd got somebody no further and they went on by themselves.</summary>
+/// <param name="Walker">Who.</param>
+/// <param name="Feet">Where they were stuck.</param>
+/// <param name="Goal">Where they were going.</param>
+/// <param name="Grid">The grid they walked on.</param>
+/// <param name="Body">How big they are.</param>
+/// <param name="Speed">How fast they go, in metres a second.</param>
+public readonly record struct CrowdStuck(ulong Walker, Vector3 Feet, Vector3 Goal, ulong Grid, BodySize Body, float Speed);
 
 /// <summary>
 /// Everyone who walks on a grid, walked together by the Engine's crowd (<see cref="ICrowdService"/>): they go round one another, pass
@@ -71,6 +84,22 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// <summary>How far to the side one looks for a gap, in its radii, how far back at the same time, as a share of that, and for how long, in seconds.</summary>
     private const float Beside = 1.5f, Back = .4f, Looks = .5f;
 
+    /// <summary>By how much the way left has to shrink for one to have got on, and how much further it may get at once before that is another way, in metres.</summary>
+    private const float Gains = .05f, OtherWay = .5f;
+
+    /// <summary>What one walks at the least before it can be known that it gets no nearer, in metres: the way left shrinks by a whole cell at a time.</summary>
+    private const float Cells = 2.5f;
+
+    /// <summary>For how long one may have had nobody to wait for before it counts as stuck, in seconds, and how near those are that it may wait for, in metres between the two bodies.</summary>
+    private const float Sure = .5f, Company = 3f;
+
+    /// <summary>How far one that was stuck goes by itself, in metres. If it is stuck again that close to the same spot, it goes twice as far as the last time.</summary>
+    private const float Past = 1.5f;
+
+    /// <summary>How far before it nobody may stand while it goes by itself, in metres. It is asked in every step, and the way may turn off soon.</summary>
+    private const float Clear = .5f;
+
+    private readonly CrowdStuck[] stuck = new CrowdStuck[16];
     private readonly Dictionary<ulong, One> ones = [];
     private readonly Crowd crowd = crowds.Create(session, CrowdStepping.Product);
     private CrowdBody[] bodies = new CrowdBody[16];
@@ -105,6 +134,24 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal int Tries;
         /// <summary>Where its goal was when it left the crowd for it, to go by itself past where the crowd can take it; none, the crowd has it.</summary>
         internal Vector3? Alone;
+        /// <summary>The least way that was left, where it was when it last took another way, and for how long it hasn't got any nearer.</summary>
+        internal float Least = float.MaxValue, Left, Lost;
+        internal Vector3 Turned = new(float.MaxValue), Aimed;
+        /// <summary>Where it was stuck last, how far it goes by itself from there, and for how much longer it does; 0, the crowd has it.</summary>
+        internal Vector3 Spot = new(float.MaxValue);
+        internal float Far, Helped;
+    }
+
+    /// <summary>
+    /// How often the crowd got somebody no nearer to their goal for a while, with nobody to wait for, so that they went on by themselves
+    /// (<see cref="WalkCrowdTuning.StuckAfter"/>). Each time is a fault of the crowd or of its grid, and none of a queue.
+    /// </summary>
+    public int TimesStuck { get; private set; }
+
+    /// <summary>The last of these times, up to sixteen, the latest first.</summary>
+    public IEnumerable<CrowdStuck> LastStuck()
+    {
+        for (int i = 1; i <= Math.Min(TimesStuck, stuck.Length); i++) yield return stuck[(TimesStuck - i) % stuck.Length];
     }
 
     /// <summary>Where one goes that is on its way: there, or for a moment beside those it is stuck behind, on one side, on the other and then behind it.</summary>
@@ -139,6 +186,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     internal ApartStep Going(in Walker walker, in WalkWay way, ulong whom, WalkGround ground, bool heading = false)
     {
         One one = Of(walker);
+        one.Helped = 0f;
         (one.Asked, one.Wants, one.Whom, one.Heading, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, heading, way.Most / way.Seconds, way.Grid);
         grid = way.Grid;
         return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal, ground);
@@ -150,6 +198,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         // Before anybody has walked no grid is known to stand on.
         if (grid == 0 && !ones.ContainsKey(walker.Id)) return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
         One one = Of(walker);
+        one.Helped = 0f;
         // Where the crowd couldn't take it, it can't stand either, and would be drawn back to the nearest cell.
         if (one.Alone is not null && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There)
         {
@@ -193,6 +242,98 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         // Where it left the crowd for stays as it was then: a goal that creeps on a little in each step is a new one once it has moved away from that.
         one.Alone = (goesOn || stops) && Frees(walker, goal) ? goesOn ? one.Alone : goal : null;
         return one.Alone is not null;
+    }
+
+    /// <summary>
+    /// Whether the crowd may have got a walker stuck, or it is on its way past such a spot. Then <see cref="GoesPast"/> says, for which its own next step
+    /// has to be known. That one costs something, and a whole queue would ask for it at once.
+    /// </summary>
+    internal bool MayBeStuck(in Walker walker, Vector3 goal)
+    {
+        if (tuning.StuckAfter is null || !ones.TryGetValue(walker.Id, out One? one)) return false;
+        if (one.Helped > 0f) return true;
+        if (one.Lost < Patience(one) - Sure) return false;
+        if (!Waits(walker, goal)) return true;
+        one.Lost = 0f;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a walker that may be stuck goes on by itself. Where it couldn't do that either, as before a shut door, it stays with the crowd.
+    /// </summary>
+    /// <param name="walker">Who.</param>
+    /// <param name="goal">Where it is going.</param>
+    /// <param name="next">Its next step without a crowd.</param>
+    /// <param name="seconds">How long the step is.</param>
+    internal bool GoesPast(in Walker walker, Vector3 goal, Vector3 next, float seconds)
+    {
+        One one = ones[walker.Id];
+        Vector3 on = (next - walker.Feet) with { Y = 0f };
+        float step = on.Length(), left = Bodies.Planar(goal - walker.Feet);
+        bool free = step > There && Frees(walker, walker.Feet + on * (MathF.Min(Clear, MathF.Max(left, step)) / step));
+        if (one.Helped > 0f)
+        {
+            one.Helped -= seconds;
+            // Come all the way, it stays there as one does that went the last stretch by itself.
+            if (left <= Within) one.Alone = goal;
+            if (one.Alone is null && free && one.Helped > 0f && Bodies.Planar(walker.Feet - one.Spot) < one.Far) return true;
+            one.Helped = 0f;
+            return one.Alone is not null;
+        }
+        if (!free) one.Lost = 0f;
+        if (one.Lost < Patience(one)) return false;
+        one.Far = Bodies.Planar(walker.Feet - one.Spot) < Past ? one.Far * 2f : Past;
+        // It goes round corners, and so not straight away from the spot.
+        (one.Spot, one.Helped, one.Lost) = (walker.Feet, 3f * one.Far / one.Speed, 0f);
+        stuck[TimesStuck++ % stuck.Length] = new(walker.Id, walker.Feet, goal, one.Grid, walker.Body, one.Speed);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a walker may be waiting for somebody: others near it are on their way too, as in a queue or at a door, or somebody has the place it is going
+    /// to. Whoever only stands by keeps nobody.
+    /// </summary>
+    private bool Waits(in Walker walker, Vector3 goal)
+    {
+        for (int i = 0; i < about.Count; i++)
+        {
+            Walker other = about[i];
+            if (other.Id == walker.Id || other.Down || !walker.MeetsHeight(other)) continue;
+            float both = walker.Body.Radius + other.Body.Radius;
+            if (Bodies.Planar(other.Feet - goal) < both + Company / 2f && Bodies.Planar(walker.Feet - goal) < both + Company) return true;
+            if (Bodies.Planar(other.Feet - walker.Feet) < both + Company && ones.TryGetValue(other.Id, out One? one) && one.Goal.Aim == CrowdAim.Go) return true;
+        }
+        return false;
+    }
+
+    private float Patience(One one) => MathF.Max(tuning.StuckAfter ?? float.MaxValue, Cells / one.Speed);
+
+    /// <summary>Whether the crowd gets one nearer to its goal, by the way it still has: round a wall that leads away from the goal at first.</summary>
+    private static void GetsOn(One one, in CrowdWalker now, float seconds)
+    {
+        // One that waits, that its game holds or throws, or that goes by itself isn't stuck.
+        if (one.Goal.Aim != CrowdAim.Go || one.Heading || one.Body.Mover != CrowdMover.Crowd || now.State != CrowdState.Walks)
+        {
+            (one.Lost, one.Least, one.Aimed) = (0f, float.MaxValue, one.Wants);
+            return;
+        }
+        // A target that walks away takes the goal along. One that keeps up with it gets on.
+        float moved = Vector3.Distance(one.Wants, one.Aimed);
+        one.Aimed = one.Wants;
+        one.Least = moved > Ahead ? float.MaxValue : one.Least + moved;
+        // For a moment it goes to a gap beside the others, and not to its goal.
+        if (one.Looking > 0f || now.DistanceLeft <= 0f)
+        {
+            one.Lost += seconds;
+            return;
+        }
+        // A door has shut, and it goes another way: but one that turns about on the spot doesn't.
+        bool other = now.DistanceLeft > one.Left + OtherWay && Bodies.Planar(now.Position - one.Turned) > Ahead;
+        if (other) one.Turned = now.Position;
+        bool gets = other || now.DistanceLeft < one.Least - Gains;
+        one.Left = now.DistanceLeft;
+        if (gets) one.Least = now.DistanceLeft;
+        one.Lost = gets ? 0f : one.Lost + seconds;
     }
 
     /// <summary>Whether nobody stands in a walker's way straight to a place.</summary>
@@ -282,7 +423,11 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         // A list too long for its room came in memory of its own, and that is the room from now on.
         if (read.Length > walkers.Length) walkers = new CrowdWalker[read.Length * 2];
         foreach (ref readonly CrowdWalker walker in read.Span)
-            if (ones.TryGetValue(walker.Id, out One? one)) (one.At, one.Velocity, one.State) = (walker.Position, walker.Velocity, walker.State);
+        {
+            if (!ones.TryGetValue(walker.Id, out One? one)) continue;
+            (one.At, one.Velocity, one.State) = (walker.Position, walker.Velocity, walker.State);
+            if (tuning.StuckAfter is not null) GetsOn(one, walker, seconds);
+        }
     }
 
     private static bool Differs(in CrowdBody one, in CrowdBody other) => one.Mover != other.Mover || one.GridId != other.GridId || one.Radius != other.Radius
@@ -310,8 +455,10 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         foreach (One one in ones.Values)
         {
             (one.At, one.Stood, one.Told, one.Wants, one.Gap, one.Alone) = (one.At + by, one.Stood + by, one.Told + by, one.Wants + by, one.Gap + by, one.Alone + by);
+            (one.Turned, one.Aimed, one.Spot) = (one.Turned + by, one.Aimed + by, one.Spot + by);
             one.Goal = one.Goal with { Point = one.Goal.Point + by };
         }
+        for (int i = 0; i < stuck.Length; i++) stuck[i] = stuck[i] with { Feet = stuck[i].Feet + by, Goal = stuck[i].Goal + by };
     }
 
     public void Dispose() => crowd.Dispose();
