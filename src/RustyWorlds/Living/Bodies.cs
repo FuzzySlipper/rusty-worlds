@@ -146,12 +146,35 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             if (kind.Second.AsAWhole == SecondDose.Whole.Longer && !(after + (lasts ?? double.PositiveInfinity) > (had.Left(now) ?? double.PositiveInfinity))) return null;
             Remove(who, visit.Actor, condition, had, Ending.Replaced);
         }
-        Effect effect = new(kind, condition.Count++) { Strength = strength, First = strength, By = by, From = from, Begins = now + after, Lasts = lasts };
+        return Put(who, visit.Actor, condition, new Effect(kind, condition.Count++) { Strength = strength, First = strength, By = by, From = from, Begins = now + after, Lasts = lasts }, now);
+    }
+
+    private Effect Put(ActorId who, Actor actor, Condition condition, Effect effect, double now)
+    {
         condition.List.Add(effect);
         condition.Reckoned = null;
         // It begins at once, unless something is happening to them right now. Then it is next.
-        if (after == 0) Work(who, visit.Actor, condition, now, Deals.Now);
+        if (effect.Begins <= now) Work(who, actor, condition, now, Deals.Now);
         return effect;
+    }
+
+    /// <summary>
+    /// Puts an effect on somebody again that a zone gave them before: it began when it did, and has acted so often. Whoever asks has seen that they carry none like it.
+    /// </summary>
+    internal Effect? PutBack(ActorId who, EffectKind kind, double strength, double begins, long times, double? lasts, ActorId? by, string from)
+    {
+        using Visit visit = roster.Visit(who);
+        if (ledger.FateOf(who) is Fate.Dead or Fate.Removed || !visit.Actor.TryGet(out Condition? condition)) return null;
+        double now = roster.TimeOf(who);
+        condition.Reached ??= now;
+        return Put(who, visit.Actor, condition, new Effect(kind, condition.Count++) { Strength = strength, First = strength, By = by, From = from, Begins = begins, Lasts = lasts, Times = times }, now);
+    }
+
+    /// <summary>An effect lasts so long in all from now on, or until something ends it.</summary>
+    internal static void Lasts(Condition condition, Effect effect, double? lasts)
+    {
+        effect.Lasts = lasts;
+        condition.Reckoned = null;
     }
 
     /// <summary>Ends an effect. Returns whether they carried it.</summary>

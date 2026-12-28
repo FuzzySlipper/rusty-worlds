@@ -14,26 +14,27 @@ namespace RustyWorlds.Tests.Living;
 internal sealed record Chart(double? Life = null, ConditionState? On = null);
 
 /// <summary>Everything a save has of the ward.</summary>
-internal sealed record WardSave(ClockState Clock, LedgerState<Chart, string> People, string[] Told, Dictionary<string, double> Lost);
+internal sealed record WardSave(ClockState Clock, LedgerState<Chart, string> People, string[] Told, Dictionary<string, double> Lost, ZonesState? Zones = null);
 
 /// <summary>
 /// The smallest game with bodies, in minutes. Everyone has a hundred points of life and ten of strength, and mends a point in
 /// twenty minutes unless something poisons them. A person who has no life left is out cold for three hours, and a deer dies.
 /// </summary>
-internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRules, IBodyRules, ITimeRules
+internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRules, IBodyRules, IZoneRules, ITimeRules
 {
     internal const double Hour = 60, Day = 24 * Hour;
     internal static readonly TrackId Life = TrackId.Parse("life");
     internal static readonly StatId MostLife = StatId.Parse("most-life"), Strength = StatId.Parse("strength");
-    private const string Place = "ward";
+    internal const string Place = "ward";
     private static readonly JsonSerializerOptions Plain = new() { IncludeFields = true };
 
     /// <summary>Being out cold is an effect like any other.</summary>
     internal static readonly EffectKind OutCold = new("out cold") { Second = SecondDose.Nothing };
     private readonly Dictionary<string, EffectKind> kinds;
+    private readonly Dictionary<string, ZoneKind> zoneKinds;
     private readonly Dictionary<(ActorId Who, string Cause), string> lostBy = [];
 
-    internal Ward(IEnumerable<EffectKind> kinds, WardSave? saved = null, double start = 0)
+    internal Ward(IEnumerable<EffectKind> kinds, WardSave? saved = null, double start = 0, IEnumerable<ZoneKind>? zones = null)
     {
         this.kinds = kinds.Append(OutCold).ToDictionary(static kind => kind.Name);
         Store.Register(EngineComponentTypes.Transform);
@@ -42,6 +43,9 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
         Roster = new Roster(Store, Ledger, this, saved?.Clock.Now ?? start);
         Harm = new Harm(Ledger, Roster, this);
         Bodies = new Bodies(Ledger, Roster, Harm, this);
+        zoneKinds = (zones ?? []).ToDictionary(static kind => kind.Name);
+        Zones = new Zones(Ledger, Roster, Bodies, this);
+        if (saved?.Zones is ZonesState there) Zones.Restore(there, name => zoneKinds[name]);
         Told = [.. saved?.Told ?? []];
         Lost = new(saved?.Lost ?? []);
         Clock = new Clock(this,
@@ -49,6 +53,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
             new Steady("people", Live),
             new Turns("rain", time => Turns(time)),
             new Due("bodies", () => Bodies.Next, Bodies.Happen),
+            new Due("zones", () => Zones.Next, Zones.Happen),
             new AtAStop("people", _ => Stops++),
         ], saved?.Clock ?? new ClockState(start));
     }
@@ -58,6 +63,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal Roster Roster { get; }
     internal Harm Harm { get; }
     internal Bodies Bodies { get; }
+    internal Zones Zones { get; }
     internal Clock Clock { get; }
     internal int Stops { get; private set; }
 
@@ -134,8 +140,20 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
         {
             Clock.Step(Math.Min(step, until - Clock.Now));
             Roster.Step(Clock.Now);
+            Zones.Step();
         }
     }
+
+    /// <summary>They stand so many metres to the east of the middle, and so high.</summary>
+    internal void Stand(string name, float east, float up = 0) => Roster.Walk(Of(name), new Vector3(east, up, 0), 0);
+
+    /// <summary>Whom a zone does nothing to, where it isn't after all, and which are over.</summary>
+    internal Func<Zone, string, bool> Spared { get; set; } = (_, _) => false;
+    internal Func<Vector3, bool> Burns { get; set; } = _ => true;
+    internal Action<Zone> Over { get; set; } = _ => { };
+    bool IZoneRules.Spares(Zone zone, ActorId who) => Spared(zone, NameOf(who));
+    bool IZoneRules.IsAt(Zone zone, Vector3 feet) => Burns(feet);
+    void IZoneRules.Ended(Zone zone) => Over(zone);
 
     /// <summary>They are left behind, and nobody sees them until someone asks.</summary>
     internal void Leave(string name)
@@ -146,8 +164,8 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
 
     internal Ward SaveAndLoad(params string[] names)
     {
-        WardSave save = JsonSerializer.Deserialize<WardSave>(JsonSerializer.Serialize(new WardSave(Clock.Read(), Ledger.Read(), [.. Told], Lost), Plain), Plain)!;
-        Ward loaded = new(kinds.Values.Where(static kind => kind != OutCold), save) { MendsBy = MendsBy, Holds = Holds, Enough = Enough, Has = Has, HasIt = HasIt, RateBy = RateBy, Marked = Marked, Turns = Turns };
+        WardSave save = JsonSerializer.Deserialize<WardSave>(JsonSerializer.Serialize(new WardSave(Clock.Read(), Ledger.Read(), [.. Told], Lost, Zones.Save()), Plain), Plain)!;
+        Ward loaded = new(kinds.Values.Where(static kind => kind != OutCold), save, zones: zoneKinds.Values) { MendsBy = MendsBy, Holds = Holds, Enough = Enough, Has = Has, HasIt = HasIt, RateBy = RateBy, Marked = Marked, Turns = Turns };
         loaded.Admit(names);
         return loaded;
     }
@@ -203,6 +221,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     {
         Tell(change.Who, $"{change.Is}: {change.Cause}");
         Bodies.FateChanged(change, actor);
+        Zones.FateChanged(change);
         if (change.Is == Fate.Down && Enough(change.Who) is null) Bodies.Give(change.Who, OutCold, lasts: 3 * Hour);
     }
 
