@@ -490,9 +490,12 @@ internal sealed class IslandScene : IScene
     public (Uses, ActorId)? Usable => (life.Uses, life.Player);
     public Contents? Contents => life.Trade.Contents;
     public void Opens(Search search) => life.Trade.Search = search;
+    public Gear? Gear => life.Trade.Gear.Places;
+    public IReadOnlyList<string> Wears => life.Trade.Gear.Beside;
     public string? Titled(string thing) => life.Trade.Titled(thing);
     public bool PackHasPlaces => true;
     public string Say(in Lot lot) => life.Trade.Line(lot);
+    public string Call(in Lot lot) => VillageGear.Name(lot.Item);
     public string About(in Lot lot) => life.Trade.About(lot);
     public string Holds(bool own) => own ? life.Trade.HowFull : "";
     public Inspector? Inspector => life.Inspector;

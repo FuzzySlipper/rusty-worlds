@@ -175,6 +175,10 @@ internal interface IScene : ISightRules, IDisposable
     Contents? Contents => null;
     void Opens(Search search) { }
 
+    /// <summary>The places for what the player wears, in a scene where they wear anything, and what stands beside them.</summary>
+    Gear? Gear => null;
+    IReadOnlyList<string> Wears => [];
+
     /// <summary>What stands above it while it is open, such as "On the counter", or null when its name will do.</summary>
     string? Titled(string thing) => null;
 

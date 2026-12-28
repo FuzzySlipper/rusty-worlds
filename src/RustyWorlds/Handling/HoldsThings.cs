@@ -79,6 +79,13 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
 
     /// <summary>Whether somebody wears it and it lies apart from the rest.</summary>
     internal bool IsApart(in Lot lot) => lot.Unique is EntityId one && Container.WearsApart && contents.Containers.IsWorn(lot.In, one);
+    internal int PlaceOf(in Lot lot)
+    {
+        IReadOnlyList<Lot?> places = Places;
+        for (int i = 0; i < places.Count; i++) if (places[i] is Lot there && there.Is(lot)) return i;
+        return -1;
+    }
+
     internal bool Shift(in Lot lot, int place) => contents.Shift(this, lot, place);
 
     /// <summary>What lies in each place of <see cref="Layout"/>, row by row, or null where nothing does. Without one there are no places.</summary>

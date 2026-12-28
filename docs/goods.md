@@ -307,7 +307,7 @@ wearing.Sum(pack, its => its.Item == coat ? 8 : 0);   // The total, and which th
 ```
 
 - **Where something can be worn is the Engine's:** `ItemDefinition.Equipment` says how many places it takes, and `IWearRules.PlacesOf` which places somebody has. Only a single thing can be worn, and no stack. What is worn is still in the pack of whoever wears it, so taking the pack off a body takes it as well.
-- **`Container.WearsApart`** is for a pack in which what is worn takes up no place.
+- **`Container.WearsApart`** is for a pack in which what is worn takes up no place. What comes off for something else gets the place where that lay. The pack screen can show [places for what is worn](screens.md#places-for-what-is-worn).
 - **`Total` is `Sum` without its parts.** It makes no new memory, so a limit or a blow can ask it each time.
 - **Nothing has to be done for a light in each step.** When it will have burnt down is known as soon as it is lit. `NextAt` and `SettleAt` go on the clock's list, and so it comes out the same slept through.
 - **`Container.KeepsLit`** is for where a light stands and burns on. Anywhere else it goes out when it leaves whoever holds it. Give the thing it stands as `KnownAtOnce`, or nobody knows that it burns until somebody looks into it.

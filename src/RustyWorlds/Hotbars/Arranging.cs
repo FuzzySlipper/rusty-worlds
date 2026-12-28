@@ -122,8 +122,7 @@ public sealed class Arranging
         Lot? meant = search.Carried;
         if (meant is null)
         {
-            SearchSide side = search.OnOwn ? search.Mine : search.Open;
-            if (search.Chosen < 0 || search.Chosen >= side.Places.Count || side.Places[search.Chosen] is not SearchLine line) return null;
+            if (search.Line is not SearchLine line) return null;
             meant = line.Lot;
         }
         Asked? asks = search.Request(meant.Value, out string? whyNot);

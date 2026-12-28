@@ -20,7 +20,7 @@ public sealed class WearingTests
         pack = game.Larder.PackFor(game.Player, carries: 40, places: 4, new PackLayout(4), apart: true);
     }
 
-    private sealed class Body : IWearRules
+    internal sealed class Body : IWearRules
     {
         internal static readonly EquipmentSlotId Trunk = EquipmentSlotId.Parse("body"), Right = EquipmentSlotId.Parse("right-hand"), Left = EquipmentSlotId.Parse("left-hand"), Finger = EquipmentSlotId.Parse("finger-1"), Other = EquipmentSlotId.Parse("finger-2");
         private static readonly EquipmentSlotDefinition[] places = [Of(Trunk, "clothes"), Of(Right, "weapon"), Of(Left, "light"), Of(Finger, "ring"), Of(Other, "ring")];

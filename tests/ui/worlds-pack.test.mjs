@@ -165,6 +165,55 @@ test('the other button takes half, and a second click does what is offered', () 
   assert.ok(presses.length >= 2);
 });
 
+test('what is worn has places of its own, which are dragged to and from', () => {
+  const { window, pack, down, move, up, take } = page();
+  const worn = (holds = null, whyNot = []) => ({ places: [{ id: 'body', name: 'Body', column: 0, row: 0, holds }, { id: 'hand', name: 'Hand', column: 1, row: 2, holds: null }], lines: ['Armour 12'], whyNot });
+  const at = () => pack.element.find('gear')[0].find('place');
+  pack.show(facts());
+  assert.equal(pack.element.find('gear')[0].hidden, true);
+  const mine = own(thing('coat', 0), null, null);
+  const send = (more, its) => pack.show({ ...facts({ onOwn: true, open: null, own: mine, ...more }), sides: { open: null, own: mine, worn: its } });
+  send({}, worn());
+  assert.equal(pack.element.find('gear')[0].hidden, false);
+  assert.deepEqual(at().map((one) => [one.find('name')[0].textContent, one.style.gridColumn, one.style.gridRow]), [['Body', '1', '1'], ['Hand', '2', '3']]);
+  assert.deepEqual(pack.element.find('line').map((one) => one.textContent), ['Armour 12']);
+  const coat = pack.element.find('own')[0].find('place')[0];
+  down(coat);
+  move(coat, 200);
+  take();
+  send({ carried: { own: true, key: 'coat', words: 'Coat' } }, worn(null, ['', "That doesn't go there."]));
+  assert.deepEqual(at().map((one) => [one.classList.contains('takes'), one.classList.contains('cannot')]), [[true, false], [false, true]]);
+  move(coat, 210, {}, at()[1]);
+  assert.equal(pack.element.find('in-hand')[0].find('why')[0].textContent, "That doesn't go there.");
+  up(coat, at()[0]);
+  assert.deepEqual(take(), [{ act: 'put', own: true, place: -1, worn: 'body', key: null, carries: 'coat', dragged: true }]);
+  // Now it is worn. A click chooses it, a second one takes it off, and only one place is chosen.
+  const uses = [{ verb: 'take-off', words: 'Take off', whyNot: '', minded: false }];
+  const click = () => {
+    down(at()[0]);
+    up(at()[0]);
+    window.now += 100;
+  };
+  send({ chosen: 0, uses }, worn(thing('coat', 0)));
+  click();
+  assert.deepEqual(take(), [{ act: 'choose', own: true, place: -1, worn: 'body', key: 'coat' }]);
+  send({ chosen: -1, chosenWorn: 0, uses }, worn(thing('coat', 0)));
+  assert.deepEqual([...pack.element.find('own'), ...pack.element.find('gear')].map((one) => one.find('chosen').length), [0, 2]);
+  click();
+  assert.deepEqual(take(), [{ act: 'use', own: true, place: -1, worn: 'body', key: 'coat', verb: 'take-off', words: 'Take off', carries: null, held: false }]);
+  // From there into the pack.
+  down(at()[0]);
+  move(at()[0], 200);
+  up(at()[0], pack.element.find('own')[0].find('place')[2]);
+  assert.deepEqual(take(), [{ act: 'pick', own: true, place: -1, worn: 'body', key: 'coat' }, { act: 'put', own: true, place: 2, key: null, carries: 'coat', dragged: true }]);
+  // And into one that is a list with nothing in it.
+  pack.show({ ...facts({ onOwn: true, chosen: -1, chosenWorn: 0 }), sides: { open: null, own: { ...list(), title: 'Your pack' }, worn: worn(thing('coat', 0)) } });
+  down(at()[0]);
+  move(at()[0], 200);
+  up(at()[0], pack.element.find('own')[0].find('places')[0]);
+  assert.deepEqual(take()[1], { act: 'put', own: true, place: -1, key: null, carries: 'coat', dragged: true });
+});
+
 test('what somebody would mind has to be held', () => {
   const { window, pack, take } = page();
   pack.show(facts({ uses: [{ verb: 'take', words: "Take 6 (the neighbour's)", whyNot: '', minded: true }] }));
