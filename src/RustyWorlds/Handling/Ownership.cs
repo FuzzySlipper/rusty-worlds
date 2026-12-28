@@ -18,6 +18,13 @@ public interface IOwnerRules
     Owner Around(string thing, in Spot began);
 
     /// <summary>
+    /// Whose a thing is in a place that isn't loaded, for goods that go there or come from there meanwhile
+    /// (<see cref="Contents.Do(Deal, out Refused?)"/>). Whoever it was sold or left to is known without asking. Left out, it is
+    /// nobody's, and what is brought there has its owner said with it.
+    /// </summary>
+    Owner Away(string thing) => Owner.Nobody;
+
+    /// <summary>
     /// What its owner says to somebody who would do this with it: open it, sit down on it, take it along. It is asked each time,
     /// because a bed may be theirs since they paid for it, and as often as <see cref="Around"/>. What nobody owns, what is their
     /// own and what is their household's isn't asked about.
@@ -85,7 +92,11 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
         string about = thing;
         for (int i = 0; i < Furthest; i++)
         {
-            if (!things.TryGet(about, out Actor? actor)) break;
+            if (!things.TryGet(about, out Actor? actor))
+            {
+                if (i > 0 || things.KindOf(about) is not null || things.IsGone(about)) break;
+                return things.KeptOf(about, Belongs.Kept) is string kept ? ReadOwner(kept) : rules.Away(about);
+            }
             thing = about;
             if (!actor.TryGet(out Belongs? its)) break;
             if (its.To is Owner said) return said;
@@ -351,6 +362,13 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
         return owner == giver || giver.Person is ActorId who && IsTheirs(who, Now(owner)) ? Mark.None : new Mark(owner, Leave.Found);
     }
 
+    /// <summary>How something is marked where it is only brought, for whoever has it there. It stays whose it is, and how they had it.</summary>
+    internal Mark Brought(in Lot lot, HoldsThings to)
+    {
+        Owner owner = Of(lot);
+        return NeedsNone(owner, lot, to) ? Mark.None : new Mark(owner, MarkOf(lot).With, to.Person is null ? HadBy(lot) : null);
+    }
+
     /// <summary>Whether it is with its owner there, or with whoever has the claim now, or is nobody's. A coin in a pack is always its owner's.</summary>
     private bool NeedsNone(Owner owner, in Lot lot, HoldsThings to) => Now(owner) is not { IsNobody: false } now || now == Now(Of(to)) || to.Person is not null && rules.AreAllAlike(lot.Item);
 
@@ -418,7 +436,8 @@ public sealed class Belongs : IKeeps
     /// <summary>It belongs to someone else from now on: it was sold, given away or left to them.</summary>
     public void Becomes(Owner owner) => (To, changed) = (owner, true);
 
-    string IKeeps.Part => "belongs";
+    internal const string Kept = "belongs";
+    string IKeeps.Part => Kept;
     string? IKeeps.Read() => changed ? ownership.Write(To!.Value) : null;
     void IKeeps.Restore(string kept) => Becomes(ownership.ReadOwner(kept));
 }

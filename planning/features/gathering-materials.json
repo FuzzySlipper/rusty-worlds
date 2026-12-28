@@ -35,6 +35,10 @@
     "needs": [
       "clock-calendar-and-passing-time",
       "loot-and-drops"
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
     ]
   }
 }

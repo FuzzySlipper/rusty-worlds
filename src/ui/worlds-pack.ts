@@ -57,6 +57,8 @@ export interface PackRequest {
   readonly held?: boolean;
   readonly carries?: string | null;
   readonly revision?: number;
+  /** For 'use', which press it is, so that one that arrives twice is done once. */
+  readonly press?: number;
 }
 
 export interface PackOptions {
@@ -168,6 +170,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   let holding: Holding | null = null;
   let pressed: Pressed | null = null;
   let heldTimer = 0;
+  // It doesn't begin at nothing, so a page that is loaded again gives out other numbers.
+  let presses = Date.now();
   let clicked: { readonly at: Spot; readonly when: number } | null = null;
   // What the pointer is over while something is dragged.
   let over: Spot | null = null;
@@ -237,7 +241,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   };
   const doUse = (index: number, held: boolean): void => {
     const use = useOf(index);
-    if (use) options.ask({ ...use, held });
+    if (use) options.ask({ ...use, held, press: ++presses });
   };
 
   const showWhy = (): void => set(against, (over && facts?.carried && (over.own ? facts.own : facts.open)?.whyNot[over.place]) || '');

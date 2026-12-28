@@ -193,6 +193,9 @@ public sealed class WalkGround(Barriers barriers)
         }
     }
 
+    /// <summary>Whether shut doors close a grid's cells, or there are none to know of. Over any other grid a route may lead through one.</summary>
+    internal bool KnowsDoors(ulong grid) => doors is null || doors.Close(grid);
+
     /// <summary>
     /// Open ground for a walker to make for when only a shut door closes its goal's cell: straight out from the leaf, on
     /// the goal's side of it. None when anything else closes that ground, or a wall stands before it.
@@ -214,6 +217,18 @@ public sealed class WalkGround(Barriers barriers)
             if (Off(leaf, body.Height, floor) is not null && (Meets(leaf, floor, to - floor) || Off(leaf, body.Height, to) is Vector3 end && end.LengthSquared() <= InLeaf * InLeaf)
                 && !Inside(leaf.Entity, body.Height, floor)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// A step that would take a body into a shut door, held off it: the walker slides along the leaf, and one the door
+    /// shut on comes out of it, a stride at a time.
+    /// </summary>
+    internal Vector3 HeldOff(BodySize body, Vector3 floor, Vector3 to, float stride)
+    {
+        // A leaf may cut an open cell in two, and the route go on from the other half of it. The walker keeps to its own side.
+        Vector3 clear = ClearOfDoors(body, DoorBetween(body, floor, to) ? floor : to);
+        if (clear == to) return to;
+        return Vector3.DistanceSquared(clear, floor) <= Touching * Touching ? floor : Bodies.Within(floor, clear, stride);
     }
 
     /// <summary>Whether a way across the floor meets a leaf's box.</summary>

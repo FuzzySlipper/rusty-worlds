@@ -209,6 +209,115 @@ public sealed class WalkCrowdTests
         Assert.All(pack.Figures.All, figure => Assert.True(Figures.Planar(figure.Feet - Place(figure)) < Near, pack.Figures.Where()));
     });
 
+    /// <summary>
+    /// A town's own grid may know nothing of its doors. The leaf stops whoever comes to it all the same, from close behind it and in a lunge as
+    /// well, and nobody is shoved through it who stands there.
+    /// </summary>
+    [Theory]
+    [InlineData(1.3f)]
+    [InlineData(4.8f)]
+    [InlineData(14f)]
+    public void Nobody_goes_through_a_shut_door_that_the_grid_does_not_know(float speed) => Bed.Run(Doorway, bed =>
+    {
+        ShutDoors shut = new(new TestDoors(new Door(7, new(-.5f, 0, -.05f), new(.5f, 2.5f, .05f), true)));
+        foreach (float from in new[] { 3f, .6f, -.6f })
+            foreach (bool rests in new[] { false, true })
+            {
+                float side = MathF.Sign(from);
+                Pack pack = new(bed, shut, new(Narrows: .9f), [new(.1f, 0, from), .. rests ? [new Vector3(0, 0, side * .5f), new(.2f, 0, from + side)] : Array.Empty<Vector3>()], knows: false);
+                for (int step = 0; step < 180; step++)
+                {
+                    pack.Step(figure =>
+                    {
+                        if (rests && figure.Id == 101) figure.Place(pack.Ways.Rest(figure.Walker, Vector3.Zero, Seconds));
+                        else pack.Goes(figure, new(0, 0, -side * 2), speed: speed);
+                    });
+                    Assert.All(pack.Figures.All, figure => Assert.True(figure.Feet.Z * side > .05f, $"From {from}, step {step}: {pack.Figures.Where()}"));
+                }
+            }
+    });
+
+    /// <summary>A wall with a place close by its end, where a body has room but the nearest cell the crowd can take one to is most of a metre off.</summary>
+    private static readonly Solid ByTheEnd = new(new(-1.1f, 0, 2.8f), new(1.9f, 3, 3.1f));
+    private static readonly Vector3 PastTheCells = new(1.8f, 0, 2.45f);
+
+    [Fact]
+    public void One_whose_goal_lies_past_the_cells_goes_all_the_way_and_rests_there() => Bed.Run([ByTheEnd], bed =>
+    {
+        Pack pack = new(bed, .8, Bed.Person, new Vector3(-1, 0, 4.5f));
+        Figure figure = pack.Figures.All[0];
+        Walks(pack, 600, _ => PastTheCells);
+        Assert.True(Figures.Planar(figure.Feet - PastTheCells) < .06f, $"It stands at {figure.Feet}.");
+        for (int step = 0; step < 300; step++)
+        {
+            pack.Step(one => one.Place(pack.Ways.Rest(one.Walker, PastTheCells, Seconds)));
+            Assert.True(Figures.Planar(figure.Feet - PastTheCells) < .06f, $"At rest it was drawn off to {figure.Feet}.");
+        }
+        Vector3 back = new(-1, 0, 4.5f);
+        Walks(pack, 600, _ => back);
+        Assert.True(Figures.Planar(figure.Feet - back) < Near, $"It never got away again, and stands at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void One_gone_past_the_cells_is_back_with_the_crowd_when_its_goal_creeps_away() => Bed.Run([ByTheEnd], bed =>
+    {
+        Pack pack = new(bed, .8, Bed.Person, new Vector3(-1, 0, 4.5f));
+        Walks(pack, 600, _ => PastTheCells);
+        Figure figure = pack.Figures.All[0];
+        // A goal that only trembles leaves it where it is.
+        for (int step = 0; step < 120; step++)
+        {
+            Walks(pack, 1, _ => PastTheCells + Vector3.UnitX * (step % 2 == 0 ? .03f : -.03f));
+            Assert.True(Figures.Planar(figure.Feet - PastTheCells) < .06f, $"It was drawn off to {figure.Feet}.");
+        }
+        Vector3 goal = PastTheCells;
+        for (int step = 0; step < 200; step++)
+        {
+            // Four centimetres a step: never far from where it was the step before.
+            goal.Z -= .04f;
+            Walks(pack, 1, _ => goal);
+        }
+        // By itself it would stand on the goal in every step. The crowd has it gain speed and slow down behind it.
+        Assert.InRange(Figures.Planar(figure.Feet - goal), .2f, 2f);
+        Vector3 stood = figure.Feet;
+        Walks(pack, 300, _ => goal);
+        Assert.True(Figures.Planar(figure.Feet - goal) < Near && figure.Feet != stood, $"It stands at {figure.Feet}.");
+    });
+
+    [Fact]
+    public void Two_who_change_places_where_one_place_lies_past_the_cells_get_there() => Bed.Run([ByTheEnd], bed =>
+    {
+        Vector3 other = new(-1, 0, 4.5f);
+        Pack pack = new(bed, .8, Bed.Person, other, new Vector3(3, 0, 0));
+        (Figure first, Figure second) = (pack.Figures.All[0], pack.Figures.All[1]);
+        Walks(pack, 600, figure => figure == first ? PastTheCells : new(3, 0, 0));
+        Assert.True(Figures.Planar(first.Feet - PastTheCells) < .06f, $"The first stands at {first.Feet}.");
+        Walks(pack, 900, figure => figure == first ? new(3, 0, 0) : PastTheCells);
+        Assert.True(Figures.Planar(second.Feet - PastTheCells) < .06f && Figures.Planar(first.Feet - new Vector3(3, 0, 0)) < Near, pack.Figures.Where());
+    });
+
+    [Fact]
+    public void One_whose_place_past_the_cells_is_taken_stands_still_beside_it() => Bed.Run([ByTheEnd], bed =>
+    {
+        Pack pack = new(bed, .8, Bed.Person, new Vector3(-1, 0, 4.5f), new Vector3(3, 0, 0));
+        Walks(pack, 900, _ => PastTheCells);
+        float went = 0;
+        Assert.True(pack.Figures.All.Count(figure => Figures.Planar(figure.Feet - PastTheCells) < .06f) == 1, pack.Figures.Where());
+        for (int step = 0; step < 300; step++)
+        {
+            Vector3[] stood = [.. pack.Figures.All.Select(figure => figure.Feet)];
+            Walks(pack, 1, _ => PastTheCells);
+            for (int i = 0; i < stood.Length; i++) went += Figures.Planar(pack.Figures.All[i].Feet - stood[i]);
+        }
+        Assert.True(went < .1f, $"They went {went:0.00} m in five seconds, and stand at {pack.Figures.Where()}.");
+        Assert.True(pack.Figures.Closest() > -.05f, pack.Figures.Where());
+    });
+
+    private static void Walks(Pack pack, int steps, Func<Figure, Vector3> to)
+    {
+        for (int step = 0; step < steps; step++) pack.Step(figure => pack.Goes(figure, to(figure)));
+    }
+
     [Fact]
     public void They_walk_on_from_where_they_are_when_the_origin_moves() => Bed.Run(Doorway, bed =>
     {
@@ -267,11 +376,13 @@ public sealed class WalkCrowdTests
 
         internal Pack(Bed bed, params Vector3[] feet) : this(bed, null, new(), feet) { }
 
-        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet)
+        internal Pack(Bed bed, double cell, BodySize body, params Vector3[] feet) : this(bed, null, new(), feet, cell: cell, body: body) { }
+
+        internal Pack(Bed bed, ShutDoors? doors, WalkCrowdTuning tuning, Vector3[] feet, bool knows = true, double cell = .5, BodySize? body = null)
         {
             this.bed = bed;
-            Figures = new([.. feet.Select((at, index) => new Figure(100 + (ulong)index, at, Rat))]);
-            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, doors is null ? [] : [doors]);
+            Figures = new([.. feet.Select((at, index) => new Figure(100 + (ulong)index, at, body ?? Rat))]);
+            grid = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), cell, doors is null || !knows ? [] : [doors]);
             crowd = new(bed.Engine.Crowd, bed.Session, Figures, tuning);
             Ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, doors)), new WalkRules { Crowd = crowd });
         }
@@ -279,9 +390,9 @@ public sealed class WalkCrowdTests
         internal Figures Figures { get; }
         internal Wayfinder Ways { get; }
 
-        internal WalkStep Goes(Figure figure, Vector3 goal, bool put = true)
+        internal WalkStep Goes(Figure figure, Vector3 goal, bool put = true, float speed = Speed)
         {
-            WalkStep next = Ways.Step(figure.Walker, new(goal, Speed * Seconds, Seconds, grids, 8192, step));
+            WalkStep next = Ways.Step(figure.Walker, new(goal, speed * Seconds, Seconds, grids, 8192, step));
             if (put) figure.Place(next);
             return next;
         }

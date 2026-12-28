@@ -28,10 +28,12 @@ internal sealed class IslandDog(WalkGround ground, WalkGrid grid)
     }
 
     /// <summary>It stands there from now on, for something has come up where it stood.</summary>
-    internal void StandAt(Vector3 feet)
+    /// <param name="feet">Where.</param>
+    /// <param name="yaw">Which way it faces, or null for the way it does.</param>
+    internal void StandAt(Vector3 feet, float? yaw = null)
     {
         ways.ForgetPlaces();
-        Feet = feet;
+        (Feet, Yaw) = (feet, yaw ?? Yaw);
     }
 
     internal void Step(float seconds, Vector3 master, float yaw, bool swims, ulong step)

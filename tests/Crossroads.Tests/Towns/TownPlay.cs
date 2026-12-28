@@ -1,6 +1,9 @@
 using System.Numerics;
+using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Towns;
+using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
@@ -14,20 +17,28 @@ namespace Crossroads.Tests.Towns;
 internal sealed class TownPlay : IDisposable
 {
     internal const float Seconds = .05f;
-    private readonly BoxWorld world;
+    private readonly IEngineContext engine;
+    private readonly LaidTown town;
+    private BoxWorld world;
 
     private TownPlay(IEngineContext engine, LaidTown town)
     {
-        world = new BoxWorld(engine, [new(new(0, -1, 0), new(140, 2, 140), new(.3f, .5f, .3f, 1))]);
-        Ground = new WalkGround(new Barriers(engine.Spatial, world.Session));
+        (this.engine, this.town) = (engine, town);
+        (world, Ground) = OnFlatGround();
         Life = new TownLife(world, Ground);
         Life.MoveInto(town);
         Life.BeNear(true, deferred: false);
         Step();
     }
 
-    internal TownLife Life { get; }
-    internal WalkGround Ground { get; }
+    private (BoxWorld, WalkGround) OnFlatGround()
+    {
+        BoxWorld made = new(engine, [new(new(0, -1, 0), new(140, 2, 140), new(.3f, .5f, .3f, 1))]);
+        return (made, new WalkGround(new Barriers(engine.Spatial, made.Session)));
+    }
+
+    internal TownLife Life { get; private set; }
+    internal WalkGround Ground { get; private set; }
     internal Town Town => Life.Town!;
 
     /// <summary>Where the player stands: out of everybody's way, unless a test has them somewhere else.</summary>
@@ -50,6 +61,28 @@ internal sealed class TownPlay : IDisposable
             Life.MakeRoom();
             Life.Step(Seconds, Player, 0);
         }
+    }
+
+    /// <summary>What a save has of them now, as text.</summary>
+    internal string Written() => JsonSerializer.Serialize(Life.Save(), AsJson.Whole);
+
+    /// <summary>Saves the town and goes on from that save alone, with everything else made anew. The player is as near as before.</summary>
+    /// <param name="older">Makes of it what an older version would have saved, or null for one of today.</param>
+    internal void Reload(Func<string, string>? older = null)
+    {
+        string text = Written(), read = older?.Invoke(text) ?? text;
+        string goods = JsonSerializer.Serialize(Life.Trade.Save(), AsJson.Whole);
+        bool near = Life.IsNear;
+        Dispose();
+        TownSave saved = JsonSerializer.Deserialize<TownSave>(read, AsJson.Whole)!;
+        (world, Ground) = OnFlatGround();
+        Life = new TownLife(world, Ground, saved: saved, goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole));
+        Life.Stand(town);
+        Life.GoOn(saved.Life!);
+        // Whoever saves again at once has the same save.
+        if (older is null) Assert.Equal(text, Written());
+        Assert.Equal(goods, JsonSerializer.Serialize(Life.Trade.Save(), AsJson.Whole));
+        Life.BeNear(near, deferred: false);
     }
 
     internal Standing Of(ActorId who) => Life.Roster.StandingOf(who);

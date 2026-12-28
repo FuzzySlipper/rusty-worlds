@@ -21,13 +21,13 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal static readonly Shape Bag = new(new Extent(new(-.15f, 0, -.15f), new(.15f, .3f, .15f)));
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
-    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true)
+    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true, bool counts = false)
     {
         Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
         Things = new Things(Village.Store, Village, Warned.Add) { Floor = new WalkGround(Barriers), Makes = (kind, thing) => Made(kind, thing) };
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
-        Larder = new Larder(this);
+        Larder = new Larder(this, counts);
         if (owners is not null) Ownership = new Ownership(Things, Village.Ledger, Larder.Marks, owners);
         Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Ownership = Ownership };
         if (!drops) Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { Drop = null };

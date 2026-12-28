@@ -62,53 +62,77 @@ internal sealed class StreetOwners(Ledger ledger, Func<bool> open, Func<ActorId,
 }
 
 /// <summary>
-/// What somebody at the counter does for whoever comes: sell what is on the shop's shelf, and buy a ring. A loaf is a coin, and a
-/// ring is five. The keeper buys in good faith. The cousin knows better and says nothing, and then nobody has a claim to it.
+/// What the shop sells and buys. Somebody at the counter does it for whoever asks them, a loaf or a ring at a time, and on the shelf
+/// itself whoever comes points at what they want and says how many. It is the same deal either way: a loaf is a coin, a ring is
+/// five, and both sides of it go or neither does. Without anybody of the shop there one can only take something, and that is stealing.
+/// <para>The keeper buys in good faith, and what wasn't the seller's stays whoever's it is, on the shelf too. The cousin knows
+/// better and says nothing, and then nobody has a claim to it.</para>
 /// </summary>
-internal sealed class Counter(Street street, ActorId who) : IOffersUses
+/// <param name="street">The street.</param>
+/// <param name="at">Who is asked, or null for the shelf.</param>
+internal sealed class Trades(Street street, ActorId? at = null) : IOffersUses
 {
     internal const ulong ForGoods = 1, ForARing = 5;
     internal static readonly Use Buy = new(new("buy", "Buys something to eat.") { Portions = true, HandsOver = true }, "Buy bread"), Sell = new(new("sell", "Sells something of yours.") { Portions = true, HandsOver = true }, "Sell a ring");
+
+    // The deals and the words that were asked for last. They are asked for at every step.
+    private readonly Dictionary<(Verb, ActorId, ActorId, Portion), Deal> deals = [];
+    private readonly Dictionary<(Verb, ulong), string> words = [];
     public IReadOnlyList<Verb> Verbs { get; } = [Buy.Verb, Sell.Verb];
 
     public void Offer(in Asking asking, List<Use> uses)
     {
-        if (asking.What is not null || who != street.ShopKeeper || asking.Who == who || Contents.PackOf(asking.By) is not HoldsThings pack) return;
-        string? away = StreetMap.Rooms[0].Has(asking.Of.Placed.At) ? null : "They aren't in the shop.";
-        uses.Add(Buy with { WhyNot = away ?? (!HasBread ? "There is no bread left." : Find(pack, Wares.Coin) is null ? "You have no coin." : null) });
-        if (Find(pack, StreetGoods.Ring) is not null) uses.Add(Sell with { WhyNot = away ?? (Count(Contents.PackOf(asking.Of.Actor)!, Wares.Coin) < ForARing ? "They can't pay for it." : null) });
+        if (Contents.PackOf(asking.By) is not HoldsThings pack) return;
+        if (at is ActorId keeper)
+        {
+            if (asking.What is not null || keeper != street.ShopKeeper || asking.Who == keeper) return;
+            string? away = StreetMap.Rooms[0].Has(asking.Of.Placed.At) ? null : "They aren't in the shop.";
+            // As long as nobody has looked at the shelf since morning, there is bread, and what is on it isn't decided by asking.
+            uses.Add(Buy with { WhyNot = away ?? (street.Shelf.IsEmpty is null ? Coins(pack) == 0 ? NotEnough : null : WhyNot(asking, Buy.Verb, keeper, Bread())) });
+            if (Find(pack, StreetGoods.Ring) is Lot ring) uses.Add(Sell with { WhyNot = away ?? WhyNot(asking, Sell.Verb, keeper, new(ring, 1)) });
+        }
+        else if (asking.What is { Of: Lot lot } what && Keeper(asking.Who) is ActorId there && street.Shelf is { IsEmpty: not null } shelf)
+        {
+            // What somebody else has left there isn't the shop's to sell.
+            Use? use = lot.In == shelf.Container.Owner ? street.Whose.Of(lot) == StreetOwners.Shop ? Buy : null : lot.In == pack.Container.Owner && lot.Item == StreetGoods.Ring.Id ? Sell : null;
+            if (use is Use one) uses.Add(one with { Words = Words(one, what.Many), WhyNot = street.Contents.Short(asking) ?? WhyNot(asking, one.Verb, there, what) });
+        }
     }
 
-    /// <summary>
-    /// Both sides of it go in one edit, or neither does. What is bought is the buyer's, if it was the seller's to sell. A ring
-    /// that wasn't stays whoever's it is, on the shelf too, unless a fence has bought it.
-    /// </summary>
     public string? Do(in Asking asking, Verb verb)
     {
-        HoldsThings buyer = Contents.PackOf(asking.By)!, till = Contents.PackOf(asking.Of.Actor)!, shelf = street.Shelf;
-        bool buys = verb == Buy.Verb;
-        (HoldsThings from, HoldsThings to) = buys ? (shelf, buyer) : (buyer, shelf);
-        if ((buys ? Find(shelf, StreetGoods.Bread, street) : Find(buyer, StreetGoods.Ring)) is not Lot goods) return "It isn't there any more.";
-        // What is in them is decided before any of it moves.
-        Container source = from.Container, target = to.Container, payer = (buys ? buyer : till).Container, paid = (buys ? till : buyer).Container;
-        Mark mark = who == street.Of("cousin") ? Mark.None : street.Whose.Given(goods, from, to);
-        // So is whose it was, which nobody can tell any more once it is sold.
-        Owner was = street.Whose.Of(goods);
-        IReadOnlyList<StackMove> stacks = [];
-        bool done = street.Contents.Change("shelf", (edit, _) =>
-        {
-            stacks = (goods.Unique is EntityId one ? edit.MoveUnique(source, target, one, WhenFull.RefuseAll, mark) : edit.MoveStack(source, target, goods.Stack!, 1, WhenFull.RefuseAll, mark: mark)).Stacks;
-            edit.Move(payer, paid, Wares.Coin.Id, buys ? 1 : ForARing, WhenFull.RefuseAll);
-        });
-        if (!done) return "You can't carry any more.";
-        asking.Hands?.Add(new Handed(goods.Item, 1, source.Owner, target.Owner) { Stack = stacks is [StackMove one] ? one.To : null, Unique = goods.Unique, Of = was, With = mark.With });
+        if ((at ?? Keeper(asking.Who)) is not ActorId keeper || Contents.PackOf(asking.By) is not HoldsThings pack) return "Nobody is there to deal with.";
+        // What is on the shelf is decided now at the latest.
+        _ = street.Shelf.Container;
+        Portion? what = asking.What ?? (verb == Buy.Verb ? Bread() : Find(pack, StreetGoods.Ring) is Lot ring ? new(ring, 1) : null);
+        if (what is not Portion some) return NothingLeft;
+        Deal deal = Of(verb, keeper, asking.Who, some);
+        if (street.Contents.Do(deal, out Refused? why) is not Handover given) return street.Contents.Say(asking, why!.Value);
+        foreach (Handed one in given.Went) if (one.For == deal.Parts[0]) asking.Hands?.Add(one);
         return null;
     }
 
-    /// <summary>Whether there is bread to sell. As long as nobody has looked at the shelf since morning, there is.</summary>
-    private bool HasBread => street.Shelf.IsEmpty is null || Find(street.Shelf, StreetGoods.Bread, street) is not null;
+    private const string NotEnough = "You haven't enough coins.", NothingLeft = "There is no bread left.";
 
-    /// <summary>Something of a kind. Of a shelf only what is the shop's own to sell.</summary>
+    private string? WhyNot(in Asking asking, Verb verb, ActorId keeper, Portion? what) =>
+        what is not Portion some ? NothingLeft : street.Contents.WhyNot(Of(verb, keeper, asking.Who, some)) is Refused why ? street.Contents.Say(asking, why) : null;
+
+    /// <summary>The goods one way and the coins the other.</summary>
+    private Deal Of(Verb verb, ActorId keeper, ActorId with, Portion what)
+    {
+        if (deals.TryGetValue((verb, keeper, with, what), out Deal? deal)) return deal;
+        if (deals.Count >= 32) deals.Clear();
+        bool ends = keeper == street.Of("cousin");
+        deal = verb == Buy.Verb
+            ? new(new Goes("shelf", with, what) { Ends = ends }, new Goes(with, keeper, Wares.Coin.Id, ForGoods * what.Many) { WhenShort = NotEnough })
+            : new(new Goes(with, "shelf", what) { Ends = ends }, new Goes(keeper, with, Wares.Coin.Id, ForARing) { WhenShort = "They can't pay for it." });
+        deals.Add((verb, keeper, with, what), deal);
+        return deal;
+    }
+
+    /// <summary>A loaf that is the shop's own to sell.</summary>
+    private Portion? Bread() => Find(street.Shelf, StreetGoods.Bread, street) is Lot loaf ? new(loaf, 1) : null;
+
     private static Lot? Find(HoldsThings its, ItemDefinition item, Street? shops = null)
     {
         IReadOnlyList<Lot> lots = its.Lines;
@@ -116,61 +140,23 @@ internal sealed class Counter(Street street, ActorId who) : IOffersUses
         return null;
     }
 
-    internal static ulong Count(HoldsThings its, ItemDefinition item)
+    private static ulong Coins(HoldsThings its)
     {
         ulong all = 0;
-        for (int i = 0; i < its.Lots.Count; i++) if (its.Lots[i].Item == item.Id) all += its.Lots[i].Count;
+        for (int i = 0; i < its.Lots.Count; i++) if (its.Lots[i].Item == Wares.Coin.Id) all += its.Lots[i].Count;
         return all;
     }
-}
 
-/// <summary>
-/// What lies on the shop's shelf can be bought there, as many of it as one says, as long as somebody of the shop stands in it to be
-/// paid. They also buy a ring there. Without them one can only take something, and that is stealing.
-/// </summary>
-internal sealed class ForSale(Street street) : IOffersUses
-{
-    // The words with each price, which are asked for at every step.
-    private readonly Dictionary<(Verb, ulong), string> words = [];
-    public IReadOnlyList<Verb> Verbs { get; } = [Counter.Buy.Verb, Counter.Sell.Verb];
-
-    public void Offer(in Asking asking, List<Use> uses)
+    private string Words(in Use use, ulong many)
     {
-        if (asking.What is not { Of: Lot lot } what || Contents.PackOf(asking.By) is not HoldsThings pack || Till(asking.Who) is not HoldsThings till || street.Shelf is not { IsEmpty: not null } shelf) return;
-        if (lot.In == shelf.Container.Owner)
-        {
-            // What somebody else has left there isn't the shop's to sell.
-            if (street.Whose.Of(lot) != StreetOwners.Shop) return;
-            ulong price = Counter.ForGoods * what.Many;
-            uses.Add(Words(Counter.Buy, price) with { WhyNot = Counter.Count(pack, Wares.Coin) < price ? "You haven't enough coins." : street.Contents.Short(asking) ?? street.Contents.WhyNot(asking, Counter.Buy.Verb, shelf, pack, what) });
-        }
-        else if (lot.In == pack.Container.Owner && lot.Item == StreetGoods.Ring.Id)
-            uses.Add(Words(Counter.Sell, Counter.ForARing) with { WhyNot = Counter.Count(till, Wares.Coin) < Counter.ForARing ? "They can't pay for it." : street.Contents.Short(asking) ?? street.Contents.WhyNot(asking, Counter.Sell.Verb, pack, shelf, what) });
+        ulong price = use.Verb == Buy.Verb ? ForGoods * many : ForARing;
+        if (!words.TryGetValue((use.Verb, price), out string? said)) words.Add((use.Verb, price), said = $"{(use.Verb == Buy.Verb ? "Buy" : "Sell")} ({price} {(price == 1 ? "coin" : "coins")})");
+        return said;
     }
 
-    /// <summary>The goods and the coins change hands together, or neither do.</summary>
-    public string? Do(in Asking asking, Verb verb)
-    {
-        if (Contents.PackOf(asking.By) is not HoldsThings pack || Till(asking.Who) is not HoldsThings till || asking.What is not Portion what) return "Nobody is there to deal with.";
-        bool buys = verb == Counter.Buy.Verb;
-        (HoldsThings from, HoldsThings to, HoldsThings payer, HoldsThings paid) = buys ? (street.Shelf, pack, pack, till) : (pack, street.Shelf, till, pack);
-        ulong price = buys ? Counter.ForGoods * what.Many : Counter.ForARing;
-        // What is in them is decided before any of it moves.
-        Container payers = payer.Container, theirs = paid.Container;
-        if (street.Contents.Give(from, to, what, ends: street.ShopKeeper == street.Of("cousin"), along: edit => edit.Move(payers, theirs, Wares.Coin.Id, price, WhenFull.RefuseAll)) is not Handover given) return buys ? "You can't carry so much." : "They can't take it.";
-        foreach (Handed one in given.Went) asking.Hands?.Add(one);
-        return null;
-    }
-
-    private Use Words(in Use use, ulong price)
-    {
-        if (!words.TryGetValue((use.Verb, price), out string? said)) words.Add((use.Verb, price), said = $"{(use.Verb == Counter.Buy.Verb ? "Buy" : "Sell")} ({price} {(price == 1 ? "coin" : "coins")})");
-        return use with { Words = said };
-    }
-
-    /// <summary>What the shop's money is in, while somebody of the shop is there.</summary>
-    private HoldsThings? Till(ActorId buyer) => street.ShopKeeper is ActorId keeper && keeper != buyer && street.Roster.TryGet(keeper, out Actor? actor) && street.Roster.StandingOf(keeper) is { Fate: Fate.Alive } there
-        && StreetMap.Rooms[0].Has(there.Feet) ? Contents.PackOf(actor) : null;
+    /// <summary>Who of the shop stands in it to be paid, if anybody does.</summary>
+    private ActorId? Keeper(ActorId buyer) => street.ShopKeeper is ActorId keeper && keeper != buyer && street.Roster.TryGet(keeper, out _) && street.Roster.StandingOf(keeper) is { Fate: Fate.Alive } there
+        && StreetMap.Rooms[0].Has(there.Feet) ? keeper : null;
 }
 
 /// <summary>Lends the player the spare key when they ask for it.</summary>

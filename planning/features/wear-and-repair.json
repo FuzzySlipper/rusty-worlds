@@ -28,6 +28,10 @@
     "startFrom": "dagger",
     "needs": [
       "items-with-their-own-details"
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
     ]
   }
 }

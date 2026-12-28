@@ -6,6 +6,7 @@ using Crossroads.Tests.Towns;
 using Crossroads.Towns;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Playing;
 using RustyWorlds.Towns;
 using RustyWorlds.Walking;
 
@@ -227,6 +228,119 @@ public sealed class IslandVillageTests
         }
 
         bool HasRoom() => host.Call(_ => scene.Ground.Fits(stage.Player.Upright, stage.Player.Feet + new Vector3(0, .02f, 0)) && !(scene.Ground.FloorUnder(stage.Player.Feet, .3f, 0) > stage.Player.Feet.Y + .03f));
+    }
+
+    /// <summary>You fire at the well, and by noon the guard's notice hangs there: it is seen among the things of the island, read and torn down by typing.</summary>
+    [Fact]
+    public void The_notice_is_seen_and_can_be_read_and_torn_down_by_typing()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        IslandScene scene = (IslandScene)stage.Scene;
+        host.Call(_ => scene.GoToVillage());
+        Arrive(host, stage, scene);
+        Vector3 before = host.Call(_ =>
+        {
+            Assert.Null(stage.Ask(new("fire")));
+            Assert.Empty(Notices());
+            Assert.Null(scene.PassTo(12.5).Not);
+            Thing notice = Assert.Single(Notices());
+            Assert.Equal($"island {scene.Seed}", notice.Place);
+            Vector3 away = Vector3.Normalize((notice.Feet - scene.Life.Laid!.Middle) with { Y = 0 });
+            return notice.Feet with { Y = scene.Life.Laid.Middle.Y } + away;
+        });
+        host.Call(_ => scene.Brings(before, 0));
+        Arrive(host, stage, scene);
+        host.Call(_ =>
+        {
+            Assert.Null(stage.Ask(new("read", "notice")));
+            stage.Step(1f / 60);
+            Assert.StartsWith("The notice says: ", scene.Life.Heard);
+            Assert.Null(stage.Ask(new("tear", "notice")));
+            stage.Step(1f / 60);
+            Assert.Empty(Notices());
+            Assert.False(scene.Life.Talk.Hangs);
+            stage.Dispose();
+        });
+
+        Thing[] Notices()
+        {
+            List<Thing> all = [];
+            scene.About(all);
+            return [.. all.Where(one => one.Id == TownTalk.Notice)];
+        }
+    }
+
+    /// <summary>You fire at the well, help up whoever you have hit, and say that you are sorry, all of it by typing.</summary>
+    [Fact]
+    public void Whoever_was_hit_is_helped_up_and_told_that_you_are_sorry_by_typing()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        IslandScene scene = (IslandScene)stage.Scene;
+        host.Call(_ => scene.GoToVillage());
+        Arrive(host, stage, scene);
+        ActorId hit = default;
+        Vector3 beside = host.Call(_ =>
+        {
+            Assert.Null(stage.Ask(new("fire")));
+            hit = scene.Life.Answers.Shots[^1].Hit!.Value;
+            return scene.Life.Roster.StandingOf(hit).Feet + Vector3.UnitX;
+        });
+        host.Call(_ => scene.Brings(beside, 0));
+        Arrive(host, stage, scene);
+        host.Call(_ =>
+        {
+            string name = scene.Life.NameOf(hit);
+            Assert.NotNull(stage.Ask(new("sorry", name)));
+            Assert.Null(stage.Ask(new("raise", name)));
+            stage.Step(1f / 60);
+            Assert.Equal($"You help {name} up.", scene.Life.Heard);
+            Assert.True(scene.Life.Answers.IsUp(hit));
+            Assert.Null(stage.Ask(new("sorry", name)));
+            stage.Step(1f / 60);
+            Assert.StartsWith($"{name} ", scene.Life.Heard);
+            Assert.Contains($"{name}: liking 4, fear 0, for you helped me up", scene.Life.Feelings.Tells());
+            stage.Dispose();
+        });
+    }
+
+    /// <summary>You fire at the well, and ask whoever stands nearest what they know, from whom, and whether they mind, all of it by typing.</summary>
+    [Fact]
+    public void The_villagers_are_asked_by_typing()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        IslandScene scene = (IslandScene)stage.Scene;
+        host.Call(_ => scene.GoToVillage());
+        Arrive(host, stage, scene);
+        ActorId hit = default;
+        Vector3 beside = host.Call(_ =>
+        {
+            Assert.Null(stage.Ask(new("fire")));
+            hit = scene.Life.Answers.Shots[^1].Hit!.Value;
+            return scene.Life.Roster.StandingOf(hit).Feet + Vector3.UnitX;
+        });
+        host.Call(_ => scene.Brings(beside, 0));
+        Arrive(host, stage, scene);
+        host.Call(_ =>
+        {
+            string name = scene.Life.NameOf(hit);
+            Assert.Null(stage.Ask(new("raise", name)));
+            Assert.Equal("They haven't told you anything yet.", stage.Ask(new("who-told", name))?.Why);
+            Assert.Equal($"{name}: \"I was shot. Who it was I can't say.\"", Asks("ask"));
+            Assert.Equal($"{name}: \"From nobody. I was here myself.\"", Asks("who-told"));
+            Assert.Equal($"{name}: \"No. You helped me up. I haven't forgotten that.\"", Asks("mind"));
+            Assert.Contains(scene.Life.Asking.Heard(), line => line.Contains($"Told by {name}", StringComparison.Ordinal));
+            stage.Dispose();
+
+            string? Asks(string verb)
+            {
+                Assert.Null(stage.Ask(new(verb, name)));
+                stage.Step(1f / 60);
+                return scene.Life.Heard;
+            }
+        });
     }
 
     private static void Arrive(EngineTestHost host, Stage stage, IslandScene scene)

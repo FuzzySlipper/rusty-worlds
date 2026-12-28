@@ -8,8 +8,8 @@ namespace RustyWorlds.Walking;
 /// <param name="Acceleration">How fast they gain and lose speed, in metres a second each second: 2 for somebody strolling, 20 and more for a creature in a fight.</param>
 /// <param name="Narrows">
 /// The part of its radius one takes that turns sideways in a press, and so how much they shove past one another: .6 for a person. With 1 a beast
-/// keeps its whole width, and a pack waits in turn before a doorway. At .9 it squeezes by a tenth, which is hardly seen, and shoves past about as
-/// often as with <see cref="BodiesApart"/>. The less, the further they reach into each other's bodies.
+/// keeps its whole width, and a pack waits in turn before a doorway. At .9 it squeezes by a tenth, which is hardly seen, and shoves past, though
+/// less than with <see cref="BodiesApart"/>. The less, the further they reach into each other's bodies.
 /// </param>
 /// <param name="Restless">
 /// How long one that can't get on stands behind the others before it looks for a gap beside them, in seconds: half a second for a pack in a fight,
@@ -103,6 +103,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal float Waited, Looking;
         internal Vector3 Gap;
         internal int Tries;
+        /// <summary>Where its goal was when it left the crowd for it, to go by itself past where the crowd can take it; none, the crowd has it.</summary>
+        internal Vector3? Alone;
     }
 
     /// <summary>Where one goes that is on its way: there, or for a moment beside those it is stuck behind, on one side, on the other and then behind it.</summary>
@@ -139,17 +141,23 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         One one = Of(walker);
         (one.Asked, one.Wants, one.Whom, one.Heading, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, heading, way.Most / way.Seconds, way.Grid);
         grid = way.Grid;
-        return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal);
+        return Told(walker, one, way.Seconds, ground.Walled(walker.Body, way.Floor, way.Goal) ? way.Waypoint : way.Goal, ground);
     }
 
     /// <summary>Where the crowd has one go that stays about where it is: it makes way for who cannot get by, and comes back.</summary>
-    internal ApartStep Resting(in Walker walker, float seconds, Vector3 faces)
+    internal ApartStep Resting(in Walker walker, float seconds, Vector3 faces, WalkGround ground)
     {
         // Before anybody has walked no grid is known to stand on.
         if (grid == 0 && !ones.ContainsKey(walker.Id)) return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
         One one = Of(walker);
-        one.Asked = Asked.Rest;
-        return Told(walker, one, seconds, faces);
+        // Where the crowd couldn't take it, it can't stand either, and would be drawn back to the nearest cell.
+        if (one.Alone is not null && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There)
+        {
+            (one.Asked, one.Told) = (Asked.Itself, walker.Feet);
+            return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
+        }
+        (one.Asked, one.Alone) = (Asked.Rest, null);
+        return Told(walker, one, seconds, faces, ground);
     }
 
     /// <summary>
@@ -170,6 +178,21 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     {
         One one = Of(walker);
         (one.Asked, one.Told) = (Asked.Itself, to);
+    }
+
+    /// <summary>
+    /// Whether the crowd has brought a walker as near to its goal as the cells of the grid go, and nobody stands in its way over the rest. From then on
+    /// it is so until the goal moves or somebody gets in its way.
+    /// </summary>
+    internal bool FallsShort(in Walker walker, Vector3 goal)
+    {
+        if (!ones.TryGetValue(walker.Id, out One? one)) return false;
+        bool goesOn = one.Alone is Vector3 alone && Vector3.DistanceSquared(alone, goal) <= Moved * Moved;
+        bool stops = one.Goal.Aim == CrowdAim.Go && !one.Heading && one.State == CrowdState.Stands && one.Velocity == Vector3.Zero
+            && Vector3.DistanceSquared(one.Goal.Point, goal) <= Moved * Moved && Bodies.Planar(goal - walker.Feet) > Within;
+        // Where it left the crowd for stays as it was then: a goal that creeps on a little in each step is a new one once it has moved away from that.
+        one.Alone = (goesOn || stops) && Frees(walker, goal) ? goesOn ? one.Alone : goal : null;
+        return one.Alone is not null;
     }
 
     /// <summary>Whether nobody stands in a walker's way straight to a place.</summary>
@@ -196,13 +219,15 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         return one;
     }
 
-    private static ApartStep Told(in Walker walker, One one, float seconds, Vector3 faces)
+    private static ApartStep Told(in Walker walker, One one, float seconds, Vector3 faces, WalkGround ground)
     {
         // The crowd has gone on already with one it moves. One that didn't follow, or was moved by its game since, goes as it would like to from where it is.
         one.Told = one.Body.Mover == CrowdMover.Crowd && one.Body.Id != 0 && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There
             ? one.At : walker.Feet + (one.Velocity with { Y = 0f }) * seconds;
         float most = MathF.Max(one.Speed, Shoved) * seconds + There, far = Bodies.Planar(one.Told - walker.Feet);
         if (far > most) one.Told = Vector3.Lerp(walker.Feet, one.Told, most / far);
+        // The grid may know nothing of a door that has shut, and has it walk on through the leaf.
+        one.Told = ground.HeldOff(walker.Body.Least, walker.Feet, one.Told, most);
         // It faces where it heads and not where it is shoved, so it doesn't turn about in a press.
         return new(one.Told, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: Vector3.DistanceSquared(one.Told, walker.Feet) <= .0001f * .0001f);
     }
@@ -284,7 +309,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     {
         foreach (One one in ones.Values)
         {
-            (one.At, one.Stood, one.Told, one.Wants, one.Gap) = (one.At + by, one.Stood + by, one.Told + by, one.Wants + by, one.Gap + by);
+            (one.At, one.Stood, one.Told, one.Wants, one.Gap, one.Alone) = (one.At + by, one.Stood + by, one.Told + by, one.Wants + by, one.Gap + by, one.Alone + by);
             one.Goal = one.Goal with { Point = one.Goal.Point + by };
         }
     }

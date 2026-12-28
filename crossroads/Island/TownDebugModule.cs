@@ -41,6 +41,13 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         return null;
     }, $"who={who}");
 
+    [DebugCommand("town.wagon", Description = "Have the wagon with flour come to the village every morning, or stay away.")]
+    public DebugCommandResult Wagon(bool comes) => InTown(island =>
+    {
+        island.Life.Trade.Bread.NoWagon = !comes;
+        return null;
+    }, $"comes={comes}");
+
     [DebugCommand("town.gap", Description = "Open the wall of the village where it is nearest to the player, or mend it.")]
     public DebugCommandResult Gap(bool open) => InTown(island => island.Life.Open(open ? island.PlayerFeet : null) ? null : "It has no wall.", $"open={open}");
 
@@ -50,6 +57,50 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         island.Life.Answers.Shoot();
         return null;
     }, "There is a shot. Look at 'people.inspect' for what each of them does, and why.");
+
+    [DebugCommand("town.fire", Description = "The same, fired by the player, who has to be in the village. Whoever sees it can say so.")]
+    public DebugCommandResult Fire() => InTown(island =>
+    {
+        if (!island.Life.IsHere) return "You aren't in the village.";
+        island.Life.Answers.Shoot(island.Life.Player);
+        return null;
+    }, "You fire. Look at 'town.word' for who knows of it, and from whom.");
+
+    [DebugCommand("town.word", Description = "Everybody in the village whom word of the last shot has reached, each below whoever they have it from.")]
+    public DebugCommandResult Word()
+    {
+        string went = "";
+        return InTown(island => (went = string.Join('\n', island.Life.Talk.Went())).Length > 0 ? null : "Nobody knows of any shot.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(went);
+    }
+
+    [DebugCommand("town.feels", Description = "What everybody in the village feels about the player, and for what reasons.")]
+    public DebugCommandResult Feels()
+    {
+        string all = "";
+        return InTown(island => (all = string.Join('\n', island.Life.Feelings.Tells())).Length > 0 ? null : "Nobody feels anything about you.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(all);
+    }
+
+    [DebugCommand("town.folk", Description = "What is said on the farms about the village, how many there have heard of it, and who of them is somebody by name.")]
+    public DebugCommandResult Folk()
+    {
+        string all = "";
+        return InTown(island => (all = string.Join('\n', island.Life.Folk.Tells())).Length > 0 ? null : "Nothing is said on the farms, and nobody has come yet.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(all);
+    }
+
+    [DebugCommand("town.heard", Description = "What the player has been told and has read in the village, and from whom, the latest first.")]
+    public DebugCommandResult Heard()
+    {
+        string all = "";
+        return InTown(island => (all = string.Join('\n', island.Life.Asking.Heard())).Length > 0 ? null : "Nobody has told you anything.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(all);
+    }
+
+    [DebugCommand("town.tear", Description = "Tear down the notice that the guard has put up at the well. Whoever has read it knows it all the same.")]
+    public DebugCommandResult Tear() => InTown(island =>
+    {
+        if (!island.Life.Talk.Hangs) return "There is no notice.";
+        island.Life.Talk.TearDown();
+        return null;
+    }, "It is torn down.");
 
     private DebugCommandResult InTown(Func<IslandScene, string?> does, string done) =>
         (stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. They are on the islands, beside the trail and beyond the shelter.") is string why

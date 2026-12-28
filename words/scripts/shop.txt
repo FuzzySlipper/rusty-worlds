@@ -1,0 +1,32 @@
+# Into the old village and to its shop, by day: the prices, something bought, something sold back, the cup swapped for the knife, a torch stolen, and all of it still there after a save.
+start island
+within 200 go village
+within 200 go village
+within 200 go village
+within 200 go village
+within 200 go village
+expect village
+go barn
+go north 12
+go shop
+go counter
+prices counter
+expect told apple at 1 copper
+search counter
+buy apple 3
+expect told You buy 3 apple for 4 copper
+sell apple 3
+expect told You sell 3 apple for 2 copper
+offer cup
+expect told You offer a cup
+buy knife
+expect told You buy a knife for a cup
+take torch 1
+expect told You take 1 torch without paying
+reload
+wait 0.5
+pack
+expect came knife
+expect came torch 1 (not yours)
+search counter
+expect came cup

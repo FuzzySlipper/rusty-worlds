@@ -52,6 +52,7 @@ public interface IContentRules
         ContainerStop.Slots => intoPack ? "You have no room for it." : "There is no room for it.",
         ContainerStop.NotTaken => intoPack ? "You can't carry that." : "That doesn't go in there.",
         ContainerStop.Kept => "It has to stay where it is.",
+        ContainerStop.NotThere => "Nobody is there to deal with.",
         ContainerStop.Equipped => "It is in use.",
         _ => "There is nothing left of it.",
     };
@@ -79,6 +80,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private static readonly Part timedAs = new("containers");
 
     private readonly List<HoldsThings> here = [];
+    private Dealing Dealing => field ??= new(this, things, ledger, roster, containers);
     private readonly Trial[] trials = new Trial[8];
     private int nextTrial;
     private ulong emptiedAt = ulong.MaxValue;
@@ -128,8 +130,8 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
 
-    /// <summary>Changes with everything that any container holds, and with whose that is.</summary>
-    internal (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
+    /// <summary>Changes with everything that any container holds, and with whose that is. Whatever is worked out from that, such as a price, holds until then.</summary>
+    public (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
 
     /// <summary>Everything a container holds, as a list to show: stacks first, and then what is like no other.</summary>
     internal void Fill(Container container, List<Lot> into, HoldsThings its)
@@ -188,7 +190,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         emptiedAt = containers.Store.Revision;
     }
 
-    private void GoIfEmpty(HoldsThings its)
+    internal void GoIfEmpty(HoldsThings its)
     {
         if (its is { Goes: true, Thing: string thing }) things.Remove(thing);
     }
@@ -211,17 +213,52 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             return true;
         }
         if (things.IsHere(thing) || things.IsGone(thing)) return false;
-        (double? filled, string written, string? places) = things.KeptOf(thing, "holds") is string kept ? HoldsThings.Hear(kept) : (null, "", null);
-        return For(thing, written, container =>
+        Away away = Open(thing, out HoldsThings held);
+        try
         {
-            InventoryView before = containers.Store.View(container.Owner);
-            if (!Change(container, change)) return false;
-            string now = rules.Write(container);
-            // One that somebody put down and that has nothing in it any more is gone.
-            if (now.Length == 0 && written.Length > 0 && Things.WasPutDown(thing)) things.Remove(thing);
-            else things.Keep(thing, "holds", filled is null && now.Length == 0 ? null : HoldsThings.Say(filled, now, places is null ? null : Stay(places, before, containers.Store.View(container.Owner))));
+            InventoryView before = containers.Store.View(held.Container.Owner);
+            if (!Change(held.Container, change)) return false;
+            Keep(away, held.Container, before);
             return true;
-        });
+        }
+        finally
+        {
+            Close(away, held.Container);
+        }
+    }
+
+    /// <summary>A thing that isn't here, opened for a moment, and what was kept of it.</summary>
+    internal readonly record struct Away(string Thing, EntityId Owner, double? Filled, string Written, string? Places);
+
+    internal Away Open(string thing, out HoldsThings held)
+    {
+        (double? filled, string written, string? places) = things.KeptOf(thing, "holds") is string kept ? HoldsThings.Hear(kept) : (null, "", null);
+        EntityId owner = things.Store.Create();
+        try
+        {
+            held = HoldsThings.Elsewhere(this, thing, Register(rules.Make(owner, thing), written));
+            return new(thing, owner, filled, written, places);
+        }
+        catch
+        {
+            things.Store.Destroy(owner);
+            throw;
+        }
+    }
+
+    /// <summary>Writes down what a thing holds now that isn't here.</summary>
+    internal void Keep(in Away away, Container container, InventoryView before)
+    {
+        string now = rules.Write(container);
+        // One that somebody put down and that has nothing in it any more is gone.
+        if (now.Length == 0 && away.Written.Length > 0 && Things.WasPutDown(away.Thing)) things.Remove(away.Thing);
+        else things.Keep(away.Thing, "holds", away.Filled is null && now.Length == 0 ? null : HoldsThings.Say(away.Filled, now, away.Places is null ? null : Stay(away.Places, before, containers.Store.View(container.Owner))));
+    }
+
+    internal void Close(in Away away, Container container)
+    {
+        Retire(container);
+        things.Store.Destroy(away.Owner);
     }
 
     /// <summary>What is still there lies where it did, and what is new gets a place when somebody looks. Null when that says nothing, as when nothing is left.</summary>
@@ -340,6 +377,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     internal string? KindOf(in Lot lot) => rules.KindOf(lot);
+    internal bool Counts => containers.Counts;
 
     /// <summary>
     /// Why there isn't as much of a lot as somebody means, or null when there is. For a part of the game's own that uses what a
@@ -503,6 +541,14 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return many;
     }
 
+    /// <summary>The same as a list.</summary>
+    internal List<(Lot Lot, ulong Many)> Shared(in Lot line, ulong many, Container source, ActorId? who, HoldsThings? to)
+    {
+        List<(Lot, ulong)> goes = [];
+        Share(line, many, source, who, to, goes);
+        return goes;
+    }
+
     /// <summary>Where nothing belongs to anybody all go alike.</summary>
     private int Rank(ActorId who, in Lot lot, HoldsThings? to) => Ownership?.Rank(who, lot, to) ?? 0;
 
@@ -577,31 +623,41 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
-        Decide(from, to);
-        List<Handed> hands = [];
-        using ContainerEdit edit = containers.Edit();
-        Moved move = Move(edit, from.Person, from, to, what, hands, Ownership is not Ownership ownership ? null : (in Lot lot) =>
-        {
-            Mark mark = ends ? Mark.None : ownership.Given(lot, from, to, with);
-            return (mark, mark.With);
-        });
-        if (move.Went == 0 || move.Went < move.Wanted) return null;
-        along?.Invoke(edit);
-        if (!edit.Publish()) return null;
-        Lay(to, what, hands);
-        from.Touch();
-        to.Touch();
-        Handover handover = new();
-        foreach (Handed handed in hands) handover.Add(handed);
-        GoIfEmpty(from);
-        return handover;
+        return Do(new Deal(new Goes(from, to, what) { With = with, Ends = ends }) { Also = along }, out _);
     }
+
+    /// <summary>
+    /// Why nothing would come of a deal, or null when it would. It is the same edit that would be done, so what is said and what
+    /// happens can't differ. As long as nothing has changed it isn't tried again, so whoever is asked at every step keeps the
+    /// deal and asks for that one. With somebody or something in it that isn't here it is tried each time, which is for now and then.
+    /// </summary>
+    public Refused? WhyNot(Deal deal)
+    {
+        ArgumentNullException.ThrowIfNull(deal);
+        return Dealing.WhyNot(deal);
+    }
+
+    /// <summary>
+    /// Does a deal: all of it, or nothing and the answer is null. It happens at one moment, wherever those are who take part in
+    /// it, and whatever asks about it afterwards can't undo it: the dice fall between <see cref="WhyNot(Deal)"/> and this.
+    /// </summary>
+    /// <param name="deal">What goes from where to where.</param>
+    /// <param name="why">Why nothing came of it. When something did, what kept the rest of a part that goes as far as it fits (<see cref="Goes.AsFarAsItFits"/>).</param>
+    /// <returns>What went, part by part (<see cref="Handover.Count"/>).</returns>
+    public Handover? Do(Deal deal, out Refused? why)
+    {
+        ArgumentNullException.ThrowIfNull(deal);
+        return Dealing.Do(deal, out why);
+    }
+
+    /// <summary>Why nothing came of a deal, in a sentence for whoever asked.</summary>
+    public string Say(in Asking asking, in Refused why) => why.Said ?? rules.Why(asking, why.Stop, intoPack: why.At?.Person == asking.Who);
 
     /// <summary>
     /// Why nothing gets into the place that somebody means, whatever it is and however much, or null when it may. It answers too
     /// which stack that place is, or null when any will do.
     /// </summary>
-    private string? Where(HoldsThings to, in Portion what, out InventoryStackId? onto)
+    internal string? Where(HoldsThings to, in Portion what, out InventoryStackId? onto)
     {
         onto = null;
         if (what is not { Of: Lot lot, Onto: int place } || to.Layout is null) return null;
@@ -626,7 +682,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>What has gone where somebody meant it to lies there. A stack in a slot does by itself.</summary>
-    private static void Lay(HoldsThings to, in Portion what, List<Handed> hands)
+    internal static void Lay(HoldsThings to, in Portion what, List<Handed> hands)
     {
         if (what.Onto is int place && to.Layout is PackLayout layout)
             foreach (Handed handed in hands) if (handed.Unique is not null || to.Container.Slots is null) layout.Put(handed.Stack, handed.Unique, place);

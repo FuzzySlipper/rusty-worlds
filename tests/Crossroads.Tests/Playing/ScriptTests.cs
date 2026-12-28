@@ -41,6 +41,10 @@ public sealed class ScriptTests
     [InlineData("parish-far")]
     public void The_parishs_crossings_go_as_their_scripts_expect(string script) => Play(Script(script), marks: false);
 
+    /// <summary>A whole visit to the shop of the old village: the way there, the prices, buying, selling, swapping, stealing, and all of it again after a save.</summary>
+    [Fact]
+    public void A_visit_to_the_shop_goes_as_its_script_expects() => Play(Script("shop"), marks: false);
+
     /// <summary>The second of the two games that decide whether a small fight can go on without the player. The first is the causeway's own script.</summary>
     [Fact]
     public void A_shot_that_comes_down_far_away_goes_as_its_script_expects() => Play(Script("causeway-far"), marks: false);

@@ -169,7 +169,7 @@ new Due("what they do about it", () => responses.NextAt, responses.SettleAt),
 - **Asking about anybody** shows what each answer was worth to them, what their dice said and what they went by. Give the `Responses` to the `Inspector`.
 - **Two things are the game's own:** how somebody comes to know of it, and what comes of it when they arrive. Near the player their senses and their legs say so. Far away a rule does: who was in the open with nothing in between, and how long the way is. Whoever is on the way when the player leaves takes as long as is left of it.
 
-**To see it:** go to a village on the island and type `shot`, or take "A shot at the well" on the developer menu. `crossroads/Towns/TownAnswers.cs` has all that the game says.
+**To see it:** go to a village on the island and type `shot`, or take "A shot at the well" on the developer menu. With `fire` it is you who fires. `crossroads/Towns/TownAnswers.cs` has what they do about it, and `TownTalk.cs` what they say.
 
 ## How word travels
 
@@ -194,6 +194,34 @@ Gossip in a village, Dagger's news from the next town, word of a storm in Wander
 - **You are part of it.** You can be the one who tells, whispers, lies or carries the letter, and they go by that as by anyone's word.
 - **A post passes on at once, and a memory doesn't.** When the captain falls, his second gives the orders from the next minute. What the captain alone had seen, the second doesn't know, unless it was told or stands in the watch book.
 
+### Talk, in code
+
+`RustyWorlds.Telling` has it. It keeps nothing of what anybody knows, for that stands in the [record](noticing.md).
+
+```csharp
+Talk talk = new(rules, knowledge, (who, learned, at) => responses.Learns(who, learned, at));
+
+// Whoever is at one place is in one company. The game says who comes and who goes.
+talk.Joins("mara", "the last house", clock.Now);
+talk.Leaves("mara");
+// On the clock's list, after whoever arrives and before those who decide what to do about it:
+new Due("what they tell each other", () => talk.NextAt, talk.SettleAt),
+
+// The messenger is there.
+talk.Tell("brother", "guard", clock.Now, "shot 12");
+// The guard writes it down, and Mara comes by.
+talk.Tell("guard", "the board", clock.Now);
+talk.Reads("mara", "the board", clock.Now);
+```
+
+- **Everybody in a company says what they know after a while** (`ITalkRules.Until`), and again when they have learned something more. Whoever knows nothing costs nothing.
+- **The game says what one says to another** (`ITalkRules.Says`): the account they have, the same with something left out, nothing, or something else.
+- **Something else is a lie.** `Talk` sees that by itself, because it isn't in what they know. It gets a number of its own and begins with them, and told again it is the same lie. `Talk.Lies` has them all.
+- **`KeepsBack`** says that they leave something out on purpose. `Tell` counts it, so the player can be shown that there is something.
+- **Say only what is worth telling.** If somebody knows five accounts of one shot, have them tell the best. Otherwise everybody soon has all five.
+- **Paper is a holder like a person.** A board that is torn down is `Knowledge.Forget`.
+- **A messenger needs nothing of their own here.** Their errand is a `SetOut` entry, near the player their legs say when they are there, and far away the length of the way does. A rider or a letter between places goes on a [journey](journeys.md). `Tell` is for the moment at which they arrive.
+
 ## What they feel, and why
 
 A feeling goes from one person to **anybody**: you, a neighbour, a family, a town, one of the powers. It has reasons, and the feeling is what they come to together.
@@ -206,8 +234,36 @@ A feeling goes from one person to **anybody**: you, a neighbour, a family, a tow
 - **It can be settled:** paid for, made good, forgiven, or fought out. The reason stays and no longer weighs, so somebody can still remind you of it.
 - **Liking and fear are two things,** and each reason weighs on one or on both. A town can hate its lord and still do as he says.
 - **Whoever knows nothing of you** goes by what their side thinks of yours, and by what is said about you in town.
-- **Few are kept.** Many small reasons about one person melt into one: "you have often been kind". The weighty ones stay by themselves.
+- **Few are told.** Many small reasons about one person are told as one: "you have often been kind". The weighty ones stay by themselves. Underneath each is kept, so that it can fade, be settled or be put right by itself.
 - **There is one owner.** Whether somebody attacks you, stands by you or lets you be is in the ledger today as one word. That word then follows from the feeling, by limits the game sets.
+
+### Feelings, in code
+
+`RustyWorlds.Minding` has it. It asks the [record](noticing.md) what somebody knows, and keeps only the reasons that come of it.
+
+```csharp
+Feelings feelings = new(rules, knowledge, (who, toward, attitude, at) => ledger.Hold(Of(who), Of(toward), attitude));
+
+// Somebody has seen it, heard it or been told. Say it wherever you say it to the Responses:
+feelings.Learns("mara", "shot 12", clock.Now);
+// Something was between the two, and nobody has to hear of it first:
+feelings.Feels("mara", "water in spring", new Felt("ostler", "he carried her water", Liking: 2, Fades: aMonth), clock.Now);
+// Paid for, made good, forgiven or fought out:
+feelings.Settle("mara", "ostler", "he has paid for it", clock.Now);
+// On the clock's list, after what they tell each other and before what they do about it:
+new Due("what they feel", () => feelings.NextAt, feelings.SettleAt),
+```
+
+- **The game says what a thing they know does to them** (`IFeelingRules.Feels`): about whom, in which words, how much it weighs for liking and for fear, and after how long it is gone. To have it spread, look at how they feel about whoever it was done to (`Feelings.Of`).
+- **What they feel before anything has happened** is `Usual`: about those of their house, about a stranger. It is worked out and not kept.
+- **`Limits` says from where on somebody is a foe or a friend.** Only what has happened makes them one, so a kindness never makes a foe of somebody whose side dislikes yours. Hold nothing in the ledger about the same two beside this.
+- **They go by what they know now.** If they were wrong about who it was, the reason goes over to the other one.
+- **Being told again changes nothing,** also after it has faded or was settled, until they have forgotten the matter itself.
+- **`Why`** has the reasons, the weightiest first, in words that they can say. Of more than `Most` the least are told as one. Each is kept until it has faded and they have forgotten the matter, so give small things a time after which they are gone. Give the `Feelings` to the `Inspector`, and it shows them with when each is gone.
+- **Down for good or gone:** `Forget`. **A save** needs `Read` and `Restore`, after the record's.
+- **What it costs,** measured with 300 people who have three reasons each: about 4 millionths of a second for a new reason and 0.3 for asking about one of them, with no new memory for asking. Nothing is done in a step in which nobody learns anything. A save has 120 KB of it.
+
+**To see it:** `fire` in a village on the island, wait for the notice, and talk to them. The developer menu says what each feels about you and why, and `town.feels` prints it. `crossroads/Towns/TownFeelings.cs` has the numbers.
 
 ## Talking, coming along, taking over
 
@@ -217,9 +273,38 @@ A feeling goes from one person to **anybody**: you, a neighbour, a family, a tow
 - **Whether they say it** goes by how they feel about you, and by what they keep back.
 - Tone, skill, faces and every word are the game's. Dagger keeps its manners, and Wandering its few warm lines.
 
+[In code](#talking-in-code) it is `RustyWorlds.Conversing`.
+
 **Somebody who comes along** is the same person with a new master and a mind that follows you. Following, waiting, keeping out of the way, coming through doors and catching up are in Worlds. New is why they stay: a wage, a promise, a liking, or fear. The reasons are looked at on the day a wage is due and whenever something happens between you. When none is left, they say so and go home, or turn on you if you gave them cause. Meanwhile their post at home has somebody standing in.
 
 **Taking over.** A post names a usual holder and sometimes somebody standing in. New is that it can pass on for good, on a day the game sets, to somebody it names: first kin, then somebody of the town, then somebody who has to travel there first. That is the same for a shop, a captain and, in the new game, a crown. Who has a claim, and what a throne means, are each game's.
+
+### Talking, in code
+
+`RustyWorlds.Conversing` has the list and no window. A game shows it among the uses of somebody, or in a window of its own.
+
+```csharp
+Conversations talk = new(rules,
+[
+    new(new Verb("ask", "Asks what they know of the shot."), _ => anyShot ? "What do you know of the shot?" : null, spoken => WhatTheySay(spoken.Who)),
+    new(new Verb("who-told", "Asks from whom they have it."), _ => anyShot ? "From whom do you have it?" : null, spoken => FromWhom(spoken.Who)) { After = "ask" },
+    new(new Verb("sorry", "Says that you are sorry."), _ => "Say that you are sorry", spoken => Settles(spoken.Who)) { WhyNot = _ => isFighting ? "Not now." : null },
+]);
+
+// Among the uses of a person, or as a list for a window:
+talk.Offer(new Spoken("mara", "player", clock.Now), uses);
+// One of them is chosen. Show the words, and do what else has to come of it in the answer:
+Said? said = talk.Ask(new Spoken("mara", "player", clock.Now), "ask");
+```
+
+- **Not offered, or not now.** Without words there is nothing of the kind to ask. With `WhyNot` it stands in the list and says why it can't be asked.
+- **One question after another.** `After` names what has to have been answered in the same conversation. That is over after `Lasts` without a word, when an answer `Ends` it, or when the game says so (`Part`).
+- **They needn't let themselves be asked.** `Refuses` is what somebody says instead, because they are in a hurry or want nothing to do with whoever asks. Then nothing else comes of it.
+- **The same question gets the same answer** as long as they know and feel the same. So work the answer out from the [record](noticing.md) and from what they [feel](#feelings-in-code), and throw no dice for it. When they tell something, pass it on with `Talk.Tell`: whoever asked knows it from then on, and from whom.
+- **What was said** is kept, some ten lines for every two (`With`), for a game that wants to refer to it. It needs `Read` and `Restore`. Give the `Conversations` to the `Inspector`, and it shows what each was asked and what they said (`About.Says`).
+- Tone and skill have no place of their own yet: a game with several tones works them into its words, its `Refuses` and its answers.
+
+**To see it:** `fire` in a village on the island, and ask the people there: Use at somebody, or `ask kaya`, `who-told kaya` and `mind kaya` by typing. Ask again the next day, and a week later. `town.heard` prints what you have been told and from whom. `crossroads/Towns/TownAsking.cs` has the list.
 
 ## Few or many
 
@@ -234,6 +319,36 @@ A feeling goes from one person to **anybody**: you, a neighbour, a family, a tow
 - **For everyone else a town's talk is one line:** what, since when, and how far it has got. Whether this one woman has heard is worked out when it matters, from that line and her own number. The answer is then hers and stays the same. The same goes for whether she is one of those who stay in. So a town doesn't change because you walk through it.
 - **Whoever becomes a person comes out of the number,** and is always the same one in the same house. If you leave and nothing has changed about them, they go back into it. If something has, they stay a person. A herd is counted like that today.
 - **When many die far away,** those whom somebody knows are asked for one by one, with the same chance as everyone. The rest are taken off the number. That is settled when it happens, so it doesn't matter whom you look for first. If the game protects them, they are down and not dead.
+
+### Many, in code
+
+Who they are is a [herd](actors.md) in the ledger: so many, each with a number that is theirs for good. What is said among them is `Rumours`, in `RustyWorlds.Telling`. The place they live in is a holder in the record of what people know, as a notice is.
+
+```csharp
+Rumours rumours = new(rules, knowledge, (who, learned, at) => feelings.Learns(who, learned.Account.Matter, at));
+
+// Somebody comes home and tells it. The one whom Talk tells what somebody has learned passes it on, and the place begins to talk about it:
+talk.Tell("tam birch", "the farms", clock.Now);
+if (who == "the farms") rumours.Learns(who, learned, at);
+// You meet one of the three hundred. They have heard by now what they would have:
+rumours.ComesOut("nan ford", "the farms", clock.Now);
+// They are gone again. If nothing of their own has happened, nothing is kept of them:
+rumours.GoesBack("nan ford", clock.Now);
+// On the clock's list, after what people tell each other:
+new Due("what is said on the farms", () => rumours.NextAt, rumours.SettleAt),
+```
+
+- **How something gets about** is the game's `Spread`: after how long half of them have heard, how many ever will, and for how long they talk about it. `HowFar` says how many have by now, as a share.
+- **Whether and when one of them hears of it** (`HearsAt`) follows from the line and from their name. It changes nothing, and is the same whether you ask early, late or never.
+- **What they do about it** goes the same way: `IsAmong("nan ford", "stays in", 0.5)` is always the same answer for the same one, and true for half of them.
+- **Whom it concerns** (`Concerns`): they are told by name. They hear of it for certain, before half of the others have and while it is still talked about, and are somebody from then on.
+- **Whoever has come out of the number** hears the rest when it comes to them, on the clock, and `learnt` says so. For whoever has just come out, that is told with the moment at which it was, so call `Feelings.SettleAt` afterwards.
+- **Back into the number** goes only who knows nothing but what is said at home, and has nothing still to hear that concerns them. Look first at whatever else the game has of them: whether they are hurt, whom they mind, what you have between you.
+- **When nobody talks about it any more,** whoever is only a number knows nothing of it. Whoever is somebody keeps it for as long as they remember things.
+- **What it costs,** measured: 0.5 thousandths of a second for somebody to come out of the number where 200 places have twenty things each to talk about, 0.1 millionths for asking whether one of them has heard of one thing, and nothing in a step.
+- **Not there yet:** many who die far away.
+
+**To see it:** in a village on the island. Three hundred people live on the farms round about, and by day one after another comes in, stands about the well and goes home with what they have heard. `fire`, and wait until the next day: kin of whoever was hit come to see how they are, and want nothing to do with you. Half of the others who have heard stay away for a day. `town.folk` prints what is said on the farms and how many have heard of it. `crossroads/Towns/TownFolk.cs` has the numbers.
 
 ## How it plays out
 
@@ -252,7 +367,26 @@ A summer evening in a street with a shop, an inn and a house. Just after nine a 
 
 If you had held up the brother at the well, the guard would have come all the same, for the bang. He would have looked for the gun and had no name. If you had been miles away, the same people would have done the same with what they knew. Only two things are found out differently near you and far away, as in a [fight](far-fights.md): who saw or heard it, and to the second how long somebody took to get there.
 
-In Crossroads this plays in the village on the [island](#the-answers-in-code) and not in the street, because twelve people there have a home and a day. What they do in the first quarter of an hour is there: the shot, who runs in, who helps, and the guard who leaves his post.
+**In Crossroads this plays in the village on the [island](#the-answers-in-code)** and not in the street, because twelve people there have a home and a day. This is one day of it, in which you fire at the well at ten:
+
+| Time | What happens |
+| --- | --- |
+| 10:00 | Kaya goes down. Cora, Joss and the guard, Holm, see who it was. Lorn sees only Kaya, and runs home. Ada and Finn hear a bang |
+| 10:05 | Bram sees Kaya lie there, and helps |
+| 10:22 | Edda has told Dell at home, and Dell runs for the guard |
+| 11:01 | The guard has seen to it, and puts up a notice at the well with what he knows. Ines reads it on her way to work |
+| Before noon | Holm has told Kaya who it was, and she is against you from then on. Lorn is ashamed of having run away, and tells you it was only a bang. Joss saw you, and looks away. Cora says it to your face |
+| Noon | At table Holm tells it to those who sit with him. To neighbours the others don't say who it was. Kaya tells Lorn, who lives with her and is now against you as well |
+| The next day | Nine of the twelve know that it was you, and mind it. Kaya and Lorn turn away when you talk to them, and say why. Seven others still answer |
+| A week later | Only Kaya and Lorn still mind, and Lorn answers again |
+| A month later | Only Kaya does. She was shot, and that doesn't fade |
+
+- **Hold up whoever runs for the guard** by talking to them. They stop for a minute, or until you talk to them again or go. The guard comes all the same, for the bang, and has no name.
+- **Tear down the notice,** and whoever hasn't read it knows only what they are told.
+- **The developer menu shows how word went,** each below whoever they have it from. `town.word` prints the same.
+- **Save in the middle of it,** and they go on from there: whoever runs runs on, whoever you hold up still wants to get past you, and at noon they tell the same at table.
+- **Help up whoever lies there,** and they hold it less against you, for as long as they remember the help. **Say that you are sorry** (`sorry kaya`), and it is settled. Whoever minds it much won't hear of it on the same day, unless you have helped them. Whoever doesn't know that it was you asks what for.
+- **Not in it yet:** asking them for more than this one thing, and the next village.
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
 

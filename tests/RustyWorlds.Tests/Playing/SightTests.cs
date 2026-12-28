@@ -479,6 +479,20 @@ public sealed class SightTests
     public void A_word_means_a_name_or_every_name_that_begins_with_it(string word, string meant) =>
         Assert.Equal(meant.Split(' ', StringSplitOptions.RemoveEmptyEntries), Sight.Meant(word, ["wolf-1", "wolf-10", "inn-door"]));
 
+    /// <summary>Typed words come joined with hyphens and without "the", and a name may have spaces and begin with it.</summary>
+    [Theory]
+    [InlineData("shop", "the shop")]
+    [InlineData("the-shop", "the shop")]
+    [InlineData("the shop", "the shop")]
+    [InlineData("walled-village", "walled village")]
+    [InlineData("walled", "walled village")]
+    [InlineData("village", "village")]
+    [InlineData("house", "house 49, house 51")]
+    [InlineData("house-51", "house 51")]
+    [InlineData("the", "")]
+    public void A_name_with_spaces_can_be_typed(string word, string meant) =>
+        Assert.Equal(meant, string.Join(", ", Sight.Meant(word, ["the shop", "village", "walled village", "house 49", "house 51"])));
+
     /// <summary>A lake behind the wall, which they have on a map. The nearest one may be another as they walk.</summary>
     [Fact]
     public void What_is_on_a_map_is_known_without_being_seen_and_seen_when_it_is() => Play((yard, sight, _) =>

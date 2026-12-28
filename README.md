@@ -30,6 +30,7 @@ seen, played and tested without loading any of them.
 - [docs/bodies.md](docs/bodies.md): how a person's body, clothes and motions get from Asset Studio into a game, with Crossroads as the example.
 - [docs/towns.md](docs/towns.md): what a town says about itself, whoever made it, and making up new towns from blocks. Agreed, and to be tried in Crossroads.
 - [docs/noticing.md](docs/noticing.md): how anybody comes to notice something, and what they then know of it, near you and far away. What its trial needs is built.
+- [docs/goods.md](docs/goods.md): trading, prices and money, stores that fill and empty, wearing things and wearing them out, and what is promised. Patch agreed to it on 2026-12-27, and it is being built in Crossroads.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.
 - [docs/weather.md](docs/weather.md): which weather comes when and where, seeing it coming, and what it does to everybody out in it.

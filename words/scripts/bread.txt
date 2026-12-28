@@ -1,0 +1,32 @@
+# The daily bread of the old village: a night of waiting inside its gate, the wagon with flour robbed in the morning, and what a loaf costs then. Without that it is 3 copper.
+# Two days of play take twenty seconds, so no check runs it. DailyBreadTests has the same without the walk.
+start island
+within 200 go village
+expect village
+# Nobody comes by here, and it is a quarter past six then.
+wait 600
+wait 600
+wait 600
+wait 600
+wait 20
+go wagon
+search wagon
+expect came flour 6
+take flour
+expect told You take 3 flour without paying
+go barn
+go north 12
+go bakery
+go bin
+# Whoever comes near cuts a wait short, and the baker has to have baked.
+wait 120
+wait 120
+wait 120
+wait 60
+prices counter
+expect told Bread is dear, for there is hardly any flour
+search bin
+expect came flour 2
+search counter
+buy bread 1
+expect told You buy 1 bread for 4 copper

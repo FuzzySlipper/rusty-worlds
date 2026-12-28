@@ -35,6 +35,10 @@
     "needs": [
       "clock-calendar-and-passing-time",
       "moving-items-between-containers"
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
     ]
   }
 }

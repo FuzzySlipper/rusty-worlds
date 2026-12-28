@@ -268,17 +268,31 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
 
     /// <summary>
     /// The names among these that someone may mean by a word: that very name, or else every name that begins with it, so that
-    /// "wolf" means wolf-1 as long as there is no other.
+    /// "wolf" means wolf-1 as long as there is no other. A name may have spaces in it, and "the" before it: "the old inn" is meant by
+    /// "old-inn", which is what typed words come to.
     /// </summary>
     public static IReadOnlyList<string> Meant(string word, IEnumerable<string> names)
     {
         List<string> meant = [];
+        ReadOnlySpan<char> asked = Bare(word);
         foreach (string name in names)
         {
             if (name.Equals(word, StringComparison.OrdinalIgnoreCase)) return [name];
-            if (name.StartsWith(word, StringComparison.OrdinalIgnoreCase) && name[word.Length] == '-') meant.Add(name);
+            ReadOnlySpan<char> its = Bare(name);
+            if (asked.Length > its.Length || !Begins(its, asked)) continue;
+            if (its.Length == asked.Length) return [name];
+            if (its[asked.Length] is '-' or ' ') meant.Add(name);
         }
         return meant;
+
+        static ReadOnlySpan<char> Bare(ReadOnlySpan<char> name) => name.StartsWith("the ", StringComparison.OrdinalIgnoreCase) || name.StartsWith("the-", StringComparison.OrdinalIgnoreCase) ? name[4..] : name;
+
+        static bool Begins(ReadOnlySpan<char> name, ReadOnlySpan<char> word)
+        {
+            for (int i = 0; i < word.Length; i++)
+                if (char.ToUpperInvariant(name[i] == ' ' ? '-' : name[i]) != char.ToUpperInvariant(word[i] == ' ' ? '-' : word[i])) return false;
+            return true;
+        }
     }
 
     /// <summary>The scene's origin has moved, so everything they saw or remember lies this much further on.</summary>

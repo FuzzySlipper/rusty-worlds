@@ -141,6 +141,7 @@ public sealed class WalkGrid
     /// point may lie and still stand on it. A game whose walkers aim for the middle of a body sets SnapAbove past that.
     /// The Engine's MaximumDrop stays at 0.4 m whatever step the body has, so a game that sets the step sets the drop with it.
     /// It also looks for the next floor only one cell up or down: cells lower than a step need more VerticalSearchCells.
+    /// Where there are slopes, pass it through <see cref="ForSlopes"/>.
     /// </param>
     /// <param name="spatial">The Engine's spatial service.</param>
     /// <param name="session">The session whose collision the grid is derived from.</param>
@@ -157,6 +158,17 @@ public sealed class WalkGrid
         Config = config;
         this.parts = parts;
         handed = Array.ConvertAll(parts, _ => new GridCells(this));
+    }
+
+    /// <summary>
+    /// The same settings for ground with slopes. A cell is stood in at the height of its middle, and a slope is higher at one edge of the
+    /// cell and lower at the other. The Engine's own 0.1 m leaves whoever stands there off the grid. This raises SnapAbove and SnapBelow to
+    /// what the steepest slope the body walks rises from a cell's middle to its corner. A game that asks for more keeps its own.
+    /// </summary>
+    public static CollisionNavigationConfig ForSlopes(in CollisionNavigationConfig config)
+    {
+        double rise = config.CellSize / 2 * Math.Sqrt(2) * Math.Tan(config.Character.Surface.MaximumSlopeRadians);
+        return config with { SnapAbove = Math.Max(config.SnapAbove, rise), SnapBelow = Math.Max(config.SnapBelow, rise) };
     }
 
     public SpatialSession Session { get; }

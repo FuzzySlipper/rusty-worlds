@@ -208,6 +208,27 @@ public sealed class SearchingTests
         Assert.Equal(("apple 1", "apple 8, coin 7"), (larder.In("bag"), larder.In(pack)));
     }
 
+    /// <summary>What somebody only pointed at is as it was after a save, and is filled again when they come back. Where goods are counted it would be counted twice, so there it stays filled.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_only_looked_at_is_counted_once(bool counts)
+    {
+        Cottage first = new(counts: counts), later = new(counts: counts);
+        Furnish(first);
+        Assert.True(first.Contents.TryGet("basket", out HoldsThings? its));
+        Assert.Single(its.Lots);
+        Assert.Equal(counts, first.Changed.Count == 1);
+        later.Larder.Tally.Restore(first.Larder.Tally.State);
+        Furnish(later);
+        later.Things.Restore(new(0, first.Changed));
+        Assert.True(later.Contents.TryGet("basket", out its));
+        Assert.Equal(3UL, Assert.Single(its.Lots).Count);
+        Assert.Equal(counts ? [3UL] : [], later.Larder.Tally.All.Select(one => one.Came));
+
+        void Furnish(Cottage game) => game.Add("basket", Before, new HoldsThings(game.Contents) { Whole = Larder.Whole, GoesWhenEmpty = true, TakesIn = false, Fills = filling => game.Larder.Put(filling, (Larder.Apple, 3)) });
+    }
+
     /// <summary>A hammer on a bench is a thing with one item in it. It isn't looked into, and pointing at it decides nothing.</summary>
     [Fact]
     public void A_single_thing_is_taken_as_it_is()

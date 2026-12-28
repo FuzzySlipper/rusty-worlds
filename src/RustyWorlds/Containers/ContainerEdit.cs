@@ -23,15 +23,25 @@ public sealed class ContainerEdit : IDisposable
     private readonly IItemDetails? details;
     private readonly ItemMarks? marks;
     private readonly ulong startedAt;
+    // What is in the world more or less for it by kind, for whoever counts that.
+    private readonly Tally? tally;
+    private readonly Dictionary<ItemDefinitionId, long>? change;
     // Stacks this edit made, each with where its details come from, and stacks it used up.
     private readonly Dictionary<StackPlace, DetailsSource> made = [];
     private readonly HashSet<StackPlace> gone = [];
     // Whose they are after it: every stack it made, and whatever it marked.
     private readonly Dictionary<StackPlace, Mark> marked = [];
     private readonly Dictionary<EntityId, Mark> markedItems = [];
+    // What each container held before the edit, of those with a limit.
+    private readonly Dictionary<EntityId, IReadOnlyList<CapacityUsage>> before = [];
 
-    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks)
+    /// <summary>What the containers were asked and what they answered, for whoever wants to know later whether they still would.</summary>
+    internal List<Answered>? Answers { get; init; }
+
+    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks, Tally? tally)
     {
+        this.tally = tally;
+        if (tally is not null) change = [];
         this.store = store;
         this.definitions = definitions;
         this.details = details;
@@ -100,7 +110,7 @@ public sealed class ContainerEdit : IDisposable
 
     /// <summary>
     /// Puts new items of one stacked kind into a container, by its own <see cref="Container.FillOrder"/> and under its own
-    /// limits: something found, made or bought. A new unique item goes in through <see cref="Inventory"/>, with its entity.
+    /// limits: something found, made or bought. A new unique item goes in with <see cref="AddUnique"/>.
     /// With <paramref name="given"/> the game says what it knows about these items. The containers' <see cref="IItemDetails"/>
     /// gets that as <see cref="DetailsSource.Given"/>, and decides by it which stacks they join. With <paramref name="mark"/>
     /// they belong to somebody else than the container does.
@@ -114,6 +124,7 @@ public sealed class ContainerEdit : IDisposable
         if (Refusal != ContainerStop.None) return new ContainerAddition(quantity, 0, ContainerStop.EditRefused, []);
 
         ItemDefinition definition = definitions(item);
+        if (definition.Kind == ItemKind.Unique) throw new ArgumentException($"'{item.Value}' is like no other, and goes in with its entity.", nameof(item));
         IReadOnlyList<InventoryStack> held = Inventory.View(to.Owner).Stacks;
         InventoryStack arriving = new(Container.NumberedStacks().First(id => held.All(stack => stack.Id != id)), item, quantity);
         List<InventoryStack> stacks = [];
@@ -121,6 +132,7 @@ public sealed class ContainerEdit : IDisposable
         ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), mark ?? Mark.None, null, (id, amount) =>
         {
             stacks.Add(new InventoryStack(id, item, amount));
+            Count(item, (long)amount);
             return Inventory.Grant(to.Owner, definition, id, amount).AfterQuantity;
         }, ref stop);
 
@@ -130,6 +142,24 @@ public sealed class ContainerEdit : IDisposable
             return new ContainerAddition(quantity, 0, stop, []);
         }
         return new ContainerAddition(quantity, added, stop, stacks);
+    }
+
+    /// <summary>
+    /// Puts a new unique item into a container under its own limits. The game makes its entity, and destroys that again when
+    /// this is false: then it isn't taken there, or doesn't fit, and the edit is refused.
+    /// </summary>
+    public bool AddUnique(Container to, ItemState item, Mark? mark = null)
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        ArgumentNullException.ThrowIfNull(item);
+        NeedMarks(mark);
+        if (Refusal != ContainerStop.None) return false;
+        ContainerStop stop = ContainerStop.None;
+        if (!HasRoom(to, item, ref stop)) return Refuse(stop);
+        Inventory.MaterializeUnique(item, to.Owner);
+        Count(item.Definition.Id, 1);
+        if (mark is Mark its) markedItems[item.Entity] = its;
+        return true;
     }
 
     /// <summary>
@@ -143,13 +173,13 @@ public sealed class ContainerEdit : IDisposable
         foreach (InventoryStack stack in from.EmptyOrder(Inventory.View(from.Owner)).Where(stack => stack.Definition == item))
         {
             if (quantity == 0) break;
-            if (!from.LetsGo(stack))
+            if (!LetsGo(from, stack))
             {
                 keeps = true;
                 continue;
             }
             ulong used = Math.Min(quantity, stack.Quantity);
-            UseUp(from, stack.Id, used);
+            UseUp(from, stack, used);
             quantity -= used;
         }
         return quantity == 0 || Refuse(keeps ? ContainerStop.Kept : ContainerStop.SourceShort);
@@ -165,8 +195,8 @@ public sealed class ContainerEdit : IDisposable
         if (quantity == 0) return true;
         InventoryStack held = Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack);
         if (held.Quantity < quantity) return Refuse(ContainerStop.SourceShort);
-        if (!from.LetsGo(held)) return Refuse(ContainerStop.Kept);
-        UseUp(from, stack, quantity);
+        if (!LetsGo(from, held)) return Refuse(ContainerStop.Kept);
+        UseUp(from, held, quantity);
         return true;
     }
 
@@ -179,10 +209,11 @@ public sealed class ContainerEdit : IDisposable
         ArgumentNullException.ThrowIfNull(from);
         if (Refusal != ContainerStop.None) return false;
         if (Inventory.View(from.Owner).UniqueItems.Where(held => held.Entity == item).ToArray() is not [UniqueInventoryItem its]) return Refuse(ContainerStop.SourceShort);
-        if (!from.LetsGo(its)) return Refuse(ContainerStop.Kept);
+        if (!LetsGo(from, its)) return Refuse(ContainerStop.Kept);
         try
         {
             Inventory.DestroyUnique(item);
+            Count(its.Definition, -1);
         }
         catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Equipped)
         {
@@ -200,17 +231,18 @@ public sealed class ContainerEdit : IDisposable
     {
         if (Refusal != ContainerStop.None) return [];
         InventoryView contents = Inventory.View(container.Owner);
-        if (!contents.Stacks.All(container.LetsGo) || !contents.UniqueItems.All(container.LetsGo))
+        if (!contents.Stacks.All(stack => LetsGo(container, stack)) || !contents.UniqueItems.All(item => LetsGo(container, item)))
         {
             Refuse(ContainerStop.Kept);
             return [];
         }
         try
         {
-            foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack.Id, stack.Quantity);
+            foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack, stack.Quantity);
             foreach (UniqueInventoryItem item in contents.UniqueItems)
             {
                 Inventory.DestroyUnique(item.Entity);
+                Count(item.Definition, -1);
                 if (marks is not null) markedItems[item.Entity] = Mark.None;
             }
         }
@@ -307,7 +339,7 @@ public sealed class ContainerEdit : IDisposable
         ulong Joins()
         {
             ItemDefinition item = definitions(moving.Definition);
-            ulong most = Math.Min(within.StackLimit(item), item.MaximumQuantity);
+            ulong most = Math.Min(StackLimit(within, item), item.MaximumQuantity);
             return there.Definition == moving.Definition && most > there.Quantity && its.Mark == other.Mark && CanJoin(its.Source, other.Source) ? most - there.Quantity : 0;
         }
 
@@ -337,6 +369,70 @@ public sealed class ContainerEdit : IDisposable
         }
     }
 
+    /// <summary>
+    /// Takes some of a stack out of its container without putting it anywhere yet, so that several containers can give before any
+    /// of them gets. Null, and the edit is refused, when it isn't there or has to stay.
+    /// </summary>
+    internal Lifted? Lift(Container from, InventoryStackId stack, ulong quantity)
+    {
+        StackPlace place = new(from.Owner, stack);
+        (DetailsSource Details, Mark Mark) its = (Origin(place), MarkOf(place));
+        InventoryStack held = Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack);
+        return UseStack(from, stack, quantity) ? new Lifted(held, null, quantity, its.Details, its.Mark) : null;
+    }
+
+    /// <inheritdoc cref="Lift(Container, InventoryStackId, ulong)"/>
+    internal Lifted? Lift(Container from, EntityId item)
+    {
+        if (Refusal != ContainerStop.None) return null;
+        Mark mark = MarkOf(item);
+        _ = Inventory.TryGetItem(item, out ItemState? state);
+        return UseUnique(from, item) ? new Lifted(default, state, 1, default, mark) : null;
+    }
+
+    /// <summary>Puts as many as fit of what was taken out into a container, and says how many those were and in which stacks.</summary>
+    internal ulong SetDown(Container to, in Lifted lifted, ulong quantity, Mark mark, InventoryStackId? onto, List<InventoryStack> stacks, ref ContainerStop stop)
+    {
+        if (lifted.One is ItemState one)
+        {
+            if (!HasRoom(to, one, ref stop)) return 0;
+            Inventory.MaterializeUnique(one, to.Owner);
+            Count(one.Definition.Id, 1);
+            if (marks is not null) markedItems[one.Entity] = mark;
+            return 1;
+        }
+        ItemDefinition item = definitions(lifted.Stack.Definition);
+        return Place(to, lifted.Stack, quantity, lifted.Details, mark, onto, (id, amount) =>
+        {
+            stacks.Add(new InventoryStack(id, item.Id, amount));
+            Count(item.Id, (long)amount);
+            return Inventory.Grant(to.Owner, item, id, amount).AfterQuantity;
+        }, ref stop);
+    }
+
+    /// <summary>
+    /// Whether a container holds no more than it may of anything, however it came to that in this edit. What is too much already
+    /// may stay, as long as it doesn't get any more. The edit is refused when it isn't so.
+    /// </summary>
+    internal bool IsWithin(Container container)
+    {
+        if (Refusal != ContainerStop.None) return false;
+        foreach (CapacityUsage usage in Inventory.View(container.Owner).Capacity)
+            if (usage.Used > (Limit(container, usage.Metric) ?? ulong.MaxValue) && usage.Used > Before(container, usage.Metric)) return Refuse(ContainerStop.Limit);
+        return true;
+    }
+
+    /// <summary>
+    /// How many a container still has of a stack that was there before this edit, or 1 while it has a unique item. When all of a
+    /// stack has left, something else may have arrived since under the same name.
+    /// </summary>
+    internal ulong Holds(Container container, InventoryStackId? stack, EntityId? item)
+    {
+        if (stack is not null && gone.Contains(new StackPlace(container.Owner, stack))) return 0;
+        InventoryView contents = Inventory.View(container.Owner);
+        return item is EntityId one ? contents.UniqueItems.Any(held => held.Entity == one) ? 1ul : 0 : contents.Stacks.FirstOrDefault(held => held.Id == stack).Quantity;
+    }
+
     /// <summary>Makes every part happen. False, and nothing changes, when any part was refused.</summary>
     /// <exception cref="MechanicsException">The store was changed directly after this edit began. Nothing changes.</exception>
     public bool Publish()
@@ -360,6 +456,7 @@ public sealed class ContainerEdit : IDisposable
             }
         }
         Inventory.Publish();
+        if (change is not null) tally!.Count(change);
         return true;
     }
 
@@ -384,7 +481,7 @@ public sealed class ContainerEdit : IDisposable
             foreach (InventoryStack stack in stacks)
             {
                 if (left == 0) break;
-                if (!from.LetsGo(stack))
+                if (!LetsGo(from, stack))
                 {
                     Note(ref stop, ContainerStop.Kept);
                     continue;
@@ -400,7 +497,7 @@ public sealed class ContainerEdit : IDisposable
             }
             foreach (UniqueInventoryItem item in items)
             {
-                if (!from.LetsGo(item))
+                if (!LetsGo(from, item))
                 {
                     Note(ref stop, ContainerStop.Kept);
                     continue;
@@ -435,8 +532,8 @@ public sealed class ContainerEdit : IDisposable
         Func<InventoryStackId, ulong, ulong> put, ref ContainerStop stop)
     {
         ItemDefinition item = definitions(stack.Definition);
-        ulong stackLimit = Math.Min(to.StackLimit(item), item.MaximumQuantity);
-        if (stackLimit == 0 || !to.Takes(item))
+        ulong stackLimit = Math.Min(StackLimit(to, item), item.MaximumQuantity);
+        if (stackLimit == 0 || !Takes(to, item))
         {
             Note(ref stop, ContainerStop.NotTaken);
             return 0;
@@ -468,46 +565,72 @@ public sealed class ContainerEdit : IDisposable
 
     private bool Place(Container from, Container to, UniqueInventoryItem item, ref ContainerStop stop)
     {
-        if (!to.Takes(definitions(item.Definition)))
-        {
-            Note(ref stop, ContainerStop.NotTaken);
-            return false;
-        }
-
         // The edit knows what the item weighs now, also when it was added or given another weight in this same edit.
         _ = Inventory.TryGetItem(item.Entity, out ItemState? state);
-        InventoryView contents = Inventory.View(to.Owner);
-        if (Room(to, contents, state!.CapacityCosts) == 0)
-        {
-            Note(ref stop, ContainerStop.Limit);
-            return false;
-        }
-        if (to.IsFull(contents.Stacks.Count, contents))
-        {
-            Note(ref stop, ContainerStop.Slots);
-            return false;
-        }
+        if (!HasRoom(to, state!, ref stop)) return false;
         Inventory.TransferUnique(item.Entity, from.Owner, to.Owner);
         return true;
     }
 
-    /// <summary>How many items with these costs fit under every limit on them, the game's and the Engine's.</summary>
-    private static ulong Room(Container to, InventoryView contents, IReadOnlyList<ItemCapacityCost> costs)
+    /// <summary>Whether a unique item goes into a container, whatever way it comes.</summary>
+    private bool HasRoom(Container to, ItemState item, ref ContainerStop stop)
+    {
+        InventoryView contents = Inventory.View(to.Owner);
+        ContainerStop why = !Takes(to, item.Definition) ? ContainerStop.NotTaken
+            : Room(to, contents, item.CapacityCosts) == 0 ? ContainerStop.Limit
+            : to.IsFull(contents.Stacks.Count, contents) ? ContainerStop.Slots : ContainerStop.None;
+        if (why != ContainerStop.None) Note(ref stop, why);
+        return why == ContainerStop.None;
+    }
+
+    /// <summary>
+    /// How many items with these costs fit under every limit on them, the game's and the Engine's. What held too much before this
+    /// edit and has given something in it may get as much again: whoever is overloaded can always swap for something lighter.
+    /// </summary>
+    private ulong Room(Container to, InventoryView contents, IReadOnlyList<ItemCapacityCost> costs)
     {
         ulong room = ulong.MaxValue;
         foreach (IGrouping<CapacityMetricId, ItemCapacityCost> cost in costs.GroupBy(cost => cost.Metric))
         {
             CapacityUsage usage = contents.Capacity.FirstOrDefault(used => used.Metric == cost.Key);
-            ulong limit = Math.Min(usage.Maximum ?? ulong.MaxValue, to.Limit(cost.Key) ?? ulong.MaxValue);
+            ulong most = Limit(to, cost.Key) ?? ulong.MaxValue;
+            if (most < ulong.MaxValue) most = Math.Max(most, Before(to, cost.Key));
+            ulong limit = Math.Min(usage.Maximum ?? ulong.MaxValue, most);
             ulong each = cost.Aggregate(0UL, (total, part) => checked(total + part.Units));
             room = Math.Min(room, limit > usage.Used ? (limit - usage.Used) / each : 0);
         }
         return room;
     }
 
-    private void UseUp(Container from, InventoryStackId stack, ulong quantity)
+    /// <summary>How much of a measure a container held before this edit.</summary>
+    private ulong Before(Container container, CapacityMetricId measure)
     {
-        if (Inventory.Consume(from.Owner, stack, quantity).AfterQuantity == 0) Gone(new StackPlace(from.Owner, stack));
+        if (!before.TryGetValue(container.Owner, out IReadOnlyList<CapacityUsage>? held)) before.Add(container.Owner, held = store.View(container.Owner).Capacity);
+        for (int i = 0; i < held.Count; i++) if (held[i].Metric == measure) return held[i].Used;
+        return 0;
+    }
+
+    private bool Takes(Container to, ItemDefinition item) => Answer(new(to) { Item = item, Asked = Question.Takes }, to.Takes(item) ? 1ul : 0) == 1;
+    private ulong StackLimit(Container to, ItemDefinition item) => Answer(new(to) { Item = item, Asked = Question.StackLimit }, to.StackLimit(item))!.Value;
+    private ulong? Limit(Container to, CapacityMetricId measure) => Answer(new(to) { Measure = measure, Asked = Question.Limit }, to.Limit(measure));
+    internal bool LetsGo(Container from, InventoryStack stack) => Answer(new(from) { Stack = stack, Asked = Question.LetsGoStack }, from.LetsGo(stack) ? 1ul : 0) == 1;
+    internal bool LetsGo(Container from, UniqueInventoryItem item) => Answer(new(from) { One = item, Asked = Question.LetsGoOne }, from.LetsGo(item) ? 1ul : 0) == 1;
+
+    private ulong? Answer(in Answered asked, ulong? answer)
+    {
+        Answers?.Add(asked with { Answer = answer });
+        return answer;
+    }
+
+    private void UseUp(Container from, in InventoryStack stack, ulong quantity)
+    {
+        if (Inventory.Consume(from.Owner, stack.Id, quantity).AfterQuantity == 0) Gone(new StackPlace(from.Owner, stack.Id));
+        Count(stack.Definition, -(long)quantity);
+    }
+
+    private void Count(ItemDefinitionId item, long many)
+    {
+        if (change is not null) change[item] = checked(change.GetValueOrDefault(item) + many);
     }
 
     private bool CanJoin(DetailsSource moving, DetailsSource onto) => details is null || details.CanJoin(moving, onto);
@@ -517,6 +640,7 @@ public sealed class ContainerEdit : IDisposable
 
     /// <summary>Whose a stack is as this edit has it now.</summary>
     private Mark MarkOf(StackPlace stack) => marked.TryGetValue(stack, out Mark mark) ? mark : marks?.Of(stack) ?? Mark.None;
+    private Mark MarkOf(EntityId item) => markedItems.TryGetValue(item, out Mark mark) ? mark : marks?.Of(item) ?? Mark.None;
 
     private void Gone(StackPlace stack)
     {

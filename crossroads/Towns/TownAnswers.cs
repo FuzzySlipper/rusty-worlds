@@ -27,10 +27,10 @@ internal sealed record Shot(long Number, double At, ActorId? By, ActorId? Hit, S
     internal string Matter => $"shot {Number}";
 
     /// <summary>When whoever was hit gets up again.</summary>
-    internal double Up { get; set; } = At + TownAnswers.LiesFor;
+    public double Up { get; set; } = At + TownAnswers.LiesFor;
 
     /// <summary>Whether whoever was hit has got up since. They may be down again, but that is another shot's doing.</summary>
-    internal bool IsOver { get; set; }
+    public bool IsOver { get; set; }
 }
 
 /// <summary>
@@ -52,6 +52,14 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     // How long somebody stays in after they have run home, looks, sees to it and is away for the guard at the most, in hours.
     private const double StaysIn = 1, LooksFor = .25, SeesTo = 1, AwayFor = 1;
+
+    // For so many hours after it happened somebody still runs for it, and the guard goes to see.
+    private const double Fresh = 1, StillThere = 6;
+
+    /// <summary>What somebody knows who only heard it.</summary>
+    internal const string ABang = "a bang";
+
+    private const string SeesToIt = "sees to what has happened";
 
     // How far the bang carries, and from how far off one sees by the rule what happens in the open, in metres. A way round the houses is so much longer than the straight one.
     private const float Carries = 160, Farthest = 40, Winds = 1.3f;
@@ -79,6 +87,9 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     private readonly Barriers barriers;
     private readonly List<Shot> shots = [];
     private readonly List<Errand> errands = [];
+    // Who has the guard's post, once that was looked up.
+    private ActorId? keeps;
+    private bool knowsGuard;
     // Whoever has just fired is to be seen in that moment.
     private ActorId? fires;
     // Whether they take things in with their own senses and go on their own legs, because the player is near.
@@ -118,17 +129,20 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         {
             foreach (SetOutOver one in over) errands.RemoveAll(errand => errand.Who == one.Entry.Who && errand.Matter == one.Entry.What);
             life.Settle(over.Select(one => one.Entry.Who));
+            foreach (SetOutOver one in over) if (one is { Why: Over.InTime, Entry.Stay.Does: SeesToIt }) HasSeenToIt(one.Entry.Who, one.Entry.What);
+            StandAnew();
         });
         Knows = new Knowledge(this);
         Notices = new Noticing(this, barriers, Knows);
         Responses = new Responses(this,
         [
-            new(Home, one => IsGuard(one) ? 0 : 3 * (1 - Bold(one.Who)), one => new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }),
-            new(Looks, one => IsGuard(one) ? 0 : Hurt(one) is null ? 2 * Bold(one.Who) : .5, one => new("looks about", Ends.On(one.At + LooksFor)) { InTown = new(life.Laid!.Name, [new(Good.Stand, Near: Where(one).Feet)]) }),
-            new(Helps, one => IsGuard(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(Beside(one)) }) { Takes = 2 },
-            new(Fetches, one => IsGuard(one) || Guard is null || one.Doing(Comes) > 0 ? 0 : Hurt(one) is null ? .3 : 3, one => new(Fetches, Ends.When("the guard knows", one.At + AwayFor)) { Where = Whereabouts.At(PlaceOf(Guard!.Value)) }) { Takes = 1 },
-            new(Comes, one => IsGuard(one) ? 1 : 0, one => new("sees to what has happened", Ends.On(one.At + SeesTo)) { Where = Whereabouts.At(Beside(one)) }),
-            new(LetsBe, one => IsGuard(one) ? 0 : Hurt(one) is null ? 1 : .2, _ => null),
+            new(Home, one => IsGuard(one) || IsPast(one) ? 0 : 3 * (1 - Bold(one.Who)), one => life.Folk.VisitorOf(one.Who) is null ? new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }
+                : new("runs from the village", Ends.On(one.At + StaysIn)) { Where = Whereabouts.At(life.WayOut) }),
+            new(Looks, one => IsGuard(one) || IsPast(one) ? 0 : Hurt(one) is null ? 2 * Bold(one.Who) : .5, one => new("looks about", Ends.On(one.At + LooksFor)) { InTown = new(life.Laid!.Name, [new(Good.Stand, Near: Where(one).Feet)]) }),
+            new(Helps, one => IsGuard(one) || IsPast(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(Beside(one)) }) { Takes = 2 },
+            new(Fetches, one => IsGuard(one) || IsPast(one) || Guard is null || one.Doing(Comes) > 0 ? 0 : Hurt(one) is null ? .3 : 3, one => new(Fetches, Ends.When("the guard knows", one.At + AwayFor)) { Where = Whereabouts.At(PlaceOf(Guard!.Value)) }) { Takes = 1 },
+            new(Comes, one => IsGuard(one) && !IsPast(one) ? 1 : 0, one => new(SeesToIt, Ends.On(one.At + SeesTo)) { Where = Whereabouts.At(Beside(one)) }),
+            new(LetsBe, one => IsPast(one) ? 1 : IsGuard(one) ? 0 : Hurt(one) is null ? 1 : .2, _ => null),
         ], SetOut, decided =>
         {
             // Nobody has moved yet, but what they have set out to do is already the new one.
@@ -139,6 +153,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
                     foreach (SetOutEntry other in SetOut.Read().Where(other => other.Who == one.Who && other.What != one.Matter).ToArray()) SetOut.End(one.Who, other.What);
             life.Settle(decided.Select(one => one.Who));
             for (int i = 0; i < from.Length; i++) Begins(decided[i], from[i]);
+            StandAnew();
         });
     }
 
@@ -152,15 +167,27 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal IReadOnlyList<Shot> Shots => shots;
 
     /// <summary>Whether what goes on reaches them by itself. A test that gives them what they know turns it off.</summary>
-    internal bool TakesIn { get; set; } = true;
+    internal bool TakesIn
+    {
+        get;
+        set
+        {
+            field = value;
+            // Nobody tells anybody anything either.
+            foreach (ActorId who in life.People) life.Talk.Talk.Leaves(life.NameOf(who));
+        }
+    } = true;
 
     /// <summary>Told of everything that somebody learns, as it happens.</summary>
     internal event Action<ActorId, Learned, double>? Learnt;
 
-    /// <summary>What follows the clock, in the order in which it happens at one moment: they arrive and tell, they decide, they leave, and somebody gets up.</summary>
+    /// <summary>What follows the clock, in the order in which it happens at one moment: they arrive, they tell one another, they feel, they decide, they leave, and somebody gets up.</summary>
     internal IEnumerable<Timed> Timed =>
     [
         new Due("who runs for somebody", () => NextThere, Arrive),
+        new Due("what they tell each other", () => life.Talk.Talk.NextAt, moment => life.Talk.Talk.SettleAt(moment)),
+        new Due("what is said on the farms", () => life.Folk.Rumours.NextAt, moment => life.Folk.Rumours.SettleAt(moment)),
+        new Due("what they feel", () => life.Feelings.Feelings.NextAt, moment => life.Feelings.Feelings.SettleAt(moment)),
         new Due("what they do about it", () => Responses.NextAt, Responses.SettleAt),
         new Due("what they set out to do", () => SetOut.NextAt, SetOut.SettleAt),
         new Due("who lies there", () => NextUp, GetUp),
@@ -192,9 +219,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     {
         get
         {
-            foreach (ActorId who in life.People)
-                if (day.PostOf(who) is int post && life.Town?.BuildingOf(post)?.Kind is "guardhouse" or "guard post") return IsUp(who) ? who : null;
-            return null;
+            // It is asked in every step while somebody runs there, and who has the post stays the same as long as they live here.
+            if (!knowsGuard && life.Town is Town town)
+            {
+                keeps = life.People.Where(who => day.PostOf(who) is int post && town.BuildingOf(post)?.Kind is "guardhouse" or "guard post").Select(who => (ActorId?)who).FirstOrDefault();
+                knowsGuard = true;
+            }
+            return keeps is ActorId guard && IsUp(guard) ? guard : null;
         }
     }
 
@@ -239,7 +270,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         });
         Shot shot = new(happened.Number, at, by, hit, where);
         shots.Add(shot);
-        Account heard = new(shot.Matter, "a bang") { At = now, Happening = shot.Number, Where = new(town, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
+        Account heard = new(shot.Matter, ABang) { At = now, Happening = shot.Number, Where = new(town, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
         Account seen = new(shot.Matter, name is null ? "somebody shot, and hit nobody" : $"{name} was shot") { At = now, Happening = shot.Number, Who = name, Where = where };
         if (hit is ActorId down)
         {
@@ -282,6 +313,14 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         foreach (Shot shot in shots.Where(one => Lies(one) && one.Up <= moment).ToArray()) Harm.Heal(shot.Hit!.Value, double.MaxValue, "rest");
     }
 
+    /// <summary>The player helps up whoever lies there, who then needs no more rest. Null when they don't lie there from a shot.</summary>
+    internal Shot? HelpUp(ActorId who)
+    {
+        if (shots.FindLast(one => one.Hit == who && Lies(one)) is not Shot shot) return null;
+        Harm.Heal(who, double.MaxValue, "help");
+        return shot;
+    }
+
     // What reaches them.
 
     /// <summary>Whether anybody could still take in something of a shot.</summary>
@@ -312,7 +351,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal void Reaches(ActorId who, Learned learned, double at)
     {
         Learnt?.Invoke(who, learned, at);
-        if (IsUp(who)) Responses.Learns(who, learned, at);
+        life.Feelings.Feelings.Learns(life.NameOf(who), learned.Account.Matter, at);
+        if (!IsUp(who)) return;
+        Responses.Learns(who, learned, at);
+        // What was told comes up again by itself.
+        if (learned.Own) life.Talk.Talk.Learns(life.NameOf(who), at);
+        // The notice says what the guard knows by now.
+        if (life.Talk.Hangs && who == Guard) life.Talk.Posts(who, learned.Account.Matter);
     }
 
     /// <summary>While the player is away, whoever is in the open sees who lies there. It is asked when they go somewhere else with a new part of the day.</summary>
@@ -323,7 +368,14 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             foreach (ActorId who in life.People) if (IsUp(who) && Sights(who, shot.Where.Feet)) Learns(who, Lying(shot), How.Saw, life.Clock.Now);
     }
 
-    private Account Lying(Shot shot) => new(shot.Matter, $"{life.NameOf(shot.Hit!.Value)} lies there, hurt") { At = Seconds(life.Clock.Now), Happening = shot.Number, Who = life.NameOf(shot.Hit.Value), Where = shot.Where };
+    /// <summary>While the player is away, whoever has another place is at it at once, unless they are on the way there for something. Near the player their legs say so.</summary>
+    internal void StandAnew()
+    {
+        if (bodily) return;
+        foreach (ActorId who in life.People) life.Talk.Stands(who, there: !errands.Exists(one => one.Who == who && !one.IsDone));
+    }
+
+    private Account Lying(Shot shot) => new(shot.Matter, $"{life.NameOf(shot.Hit!.Value)} lay there, hurt") { At = Seconds(life.Clock.Now), Happening = shot.Number, Who = life.NameOf(shot.Hit.Value), Where = shot.Where };
 
     // Who is on the way, and what comes of it that they are there.
 
@@ -338,6 +390,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     /// <summary>How long somebody runs from one point to another by the rule, in hours.</summary>
     private static double Takes(Vector3 from, Vector3 to) => Vector3.Distance(from, to) * Winds / Runs * TownLife.Pace;
+
+    /// <summary>The guard says at the well what he knows, and to whoever was hit.</summary>
+    private void HasSeenToIt(ActorId guard, string matter)
+    {
+        life.Talk.Posts(guard, matter);
+        if (TakesIn && shots.Find(one => one.Matter == matter)?.Hit is ActorId hit && hit != guard) life.Talk.Talk.Tell(life.NameOf(guard), life.NameOf(hit), life.Clock.Now, matter);
+    }
 
     /// <summary>Whether somebody on their own legs is where they wanted to be, or has met the guard on the way there.</summary>
     private bool IsThere(Errand errand)
@@ -362,9 +421,8 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         {
             case Fetches:
                 // Whoever finds nobody at the post goes on with their day.
-                if (TakesIn && Guard is ActorId guard && (bodily ? CanSpeak(errand.Who, guard) : SetOut.Of(guard, at)?.What != errand.Matter)
-                    && ((IResponseRules)this).Knows(errand.Who, errand.Matter, at) is Learned known
-                    && Knows.Hears(life.NameOf(guard), life.NameOf(errand.Who), known.Account, How.Told, Seconds(at)) is Learned told) Reaches(guard, told, at);
+                if (TakesIn && Guard is ActorId guard && (bodily ? CanSpeak(errand.Who, guard) : SetOut.Of(guard, at)?.What != errand.Matter))
+                    life.Talk.Talk.Tell(life.NameOf(errand.Who), life.NameOf(guard), at, errand.Matter);
                 SetOut.End(errand.Who, errand.Matter);
                 break;
             case Helps:
@@ -375,14 +433,44 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
                 if (!bodily && TakesIn && shot is not null && Lies(shot) && Sights(errand.Who, shot.Where.Feet)) Learns(errand.Who, Lying(shot), How.Saw, at);
                 break;
         }
+        StandAnew();
     }
 
     /// <summary>The player is near from now on. Whoever is on the way goes on from where they are by then.</summary>
-    internal void Come()
+    /// <param name="goesOn">Whether they were near already when the game was saved, and nobody has missed anything.</param>
+    internal void Come(bool goesOn = false)
     {
         if (bodily) return;
         bodily = true;
-        Notices.Passes(Seconds(life.Clock.Now));
+        if (!goesOn) Notices.Passes(Seconds(life.Clock.Now));
+    }
+
+    /// <summary>What a save needs. Nothing changes by it.</summary>
+    internal AnswersSave Save()
+    {
+        double now = life.Clock.Now;
+        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs, life.Feelings.Feelings.Read(now), life.Asking.Conversations.Read());
+
+        ErrandSave Saved(Errand one)
+        {
+            // On their own legs it depends on where those are.
+            Vector3 from = one.At is null && !one.IsDone ? FeetOf(one.Who) : one.From;
+            return new(one.Who, one.Matter, one.Does, one.To, from, one.At ?? (one.IsDone ? null : now + Takes(from, one.To)), one.IsDone);
+        }
+    }
+
+    /// <summary>What they know and do goes on from a save. Say it before anybody is asked where they would be.</summary>
+    internal void GoOn(AnswersSave saved)
+    {
+        shots.AddRange(saved.Shots);
+        errands.AddRange(saved.Errands.Select(one => new Errand(one.Who, one.Matter, one.Does, one.To) { From = one.From, At = one.At, IsDone = one.IsDone }));
+        SetOut.Restore(saved.SetOut);
+        Knows.Restore(saved.Knows);
+        Notices.Restore(saved.Notices);
+        Responses.Restore(saved.Responses);
+        life.Feelings.Feelings.Restore(saved.Feels ?? [], life.Clock.Now);
+        life.Asking.Conversations.Restore(saved.Said ?? []);
+        life.Talk.GoOn(saved);
     }
 
     /// <summary>The player has left, or hours pass. Whoever is on the way takes as long as is left of it.</summary>
@@ -393,7 +481,12 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Take();
         foreach (Errand one in errands) if (!one.IsDone) (one.From, one.At) = (FeetOf(one.Who), life.Clock.Now + Takes(FeetOf(one.Who), one.To));
         bodily = false;
+        life.Folk.GoAway();
+        StandAnew();
     }
+
+    /// <summary>Whether they go on their own legs, because the player is near and no hours pass.</summary>
+    internal bool IsBodily => bodily;
 
     /// <summary>Where somebody is seen first when the player comes, if that isn't their place: where they lie, or on their way.</summary>
     internal Spot? SeenFirst(ActorId who)
@@ -410,20 +503,28 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     {
         bodily = false;
         foreach (Shot shot in shots.Where(Lies).ToArray()) Harm.Heal(shot.Hit!.Value, double.MaxValue, "rest");
-        foreach (ActorId who in life.People)
-        {
-            SetOut.EndAll(who);
-            Responses.EndAll(who);
-            Notices.Forget(life.NameOf(who));
-        }
+        foreach (ActorId who in life.People) Forget(who);
         shots.Clear();
         errands.Clear();
+        life.Talk.MoveOut();
+        life.Feelings.MoveOut();
+        life.Asking.Conversations.Forget("player");
+        knowsGuard = false;
+    }
+
+    /// <summary>Somebody does nothing more about what has happened here, and has noticed nothing of it.</summary>
+    internal void Forget(ActorId who)
+    {
+        SetOut.EndAll(who);
+        Responses.EndAll(who);
+        Notices.Forget(life.NameOf(who));
     }
 
     // Where they are.
 
-    private Vector3 FeetOf(ActorId who) => bodily ? life.Roster.StandingOf(who).Feet
-        : shots.Find(one => one.Hit == who && Lies(one))?.Where.Feet ?? errands.Find(one => one.Who == who)?.PointAt(life.Clock.Now) ?? PlaceOf(who).Feet;
+    // Near the player it is asked in every step, so that way stands by itself and makes nothing new.
+    private Vector3 FeetOf(ActorId who) => bodily ? life.Roster.StandingOf(who).Feet : FeetByRule(who);
+    private Vector3 FeetByRule(ActorId who) => shots.Find(one => one.Hit == who && Lies(one))?.Where.Feet ?? errands.Find(one => one.Who == who)?.PointAt(life.Clock.Now) ?? PlaceOf(who).Feet;
 
     /// <summary>The same for somebody who has just set out for a matter, and stands where they were before.</summary>
     private Vector3 FeetOf(ActorId who, string matter) =>
@@ -433,7 +534,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     private Spot PlaceOf(ActorId who) => SetOut.Of(who, life.Clock.Now)?.Stay.Where?.Spot ?? SeatOf(who);
 
     /// <summary>The place that somebody has in the town. Whoever has set out for a point of their own keeps it.</summary>
-    private Spot SeatOf(ActorId who)
+    internal Spot SeatOf(ActorId who)
     {
         LaidTown laid = life.Laid!;
         if (life.Town!.Of(who) is not Seat seat) return new(laid.Name, laid.Middle);
@@ -459,13 +560,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         static bool Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X) > 0;
     }
 
-    private bool Sleeps(ActorId who) => TownDay.At(life.Clock.Now).Part == DayPart.Night && !HasSetOut(who);
+    internal bool Sleeps(ActorId who) => TownDay.At(life.Clock.Now).Part == DayPart.Night && !HasSetOut(who);
 
     /// <summary>A spot beside whoever lies there, or beside the well when they know of nobody. Each has a side of their own, so that no two want the same.</summary>
     private Spot Beside(Concern one)
     {
         Spot where = Where(one);
-        Vector3 side = Facing.Forward(LaidTown.Turned(0, 360f * IndexOf(one.Who) / life.People.Count));
+        Vector3 side = Facing.Forward(LaidTown.Turned(0, 360f * (IndexOf(one.Who) is var its && its < TownLife.Names.Count ? its : its - TownLife.Names.Count + .5f) / TownLife.Names.Count));
         return new(where.Place, where.Feet + side * (Hurt(one) is null ? 3 : 1.2f), Facing.Yaw(-side));
     }
 
@@ -475,16 +576,20 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     private static string? Hurt(Concern one) => one.Learned.Account.Who;
     private bool IsGuard(Concern one) => Guard == one.Who;
-    private double Bold(ActorId who) => bold[IndexOf(who) % bold.Length];
+    private bool IsPast(Concern one) => one.At - one.Learned.Account.At * TownLife.Pace > (IsGuard(one) ? StillThere : Fresh);
+    internal double BoldnessOf(ActorId who) => Bold(who);
+    private double Bold(ActorId who) => life.Folk.BoldnessOf(who) ?? bold[IndexOf(who)];
     private int IndexOf(ActorId who)
     {
         for (int i = 0; i < life.People.Count; i++) if (life.People[i] == who) return i;
         throw new ArgumentException($"{who} doesn't live here.", nameof(who));
     }
 
-    private ActorId? Find(string name)
+    internal ActorId? Find(string name)
     {
-        foreach (ActorId who in life.People) if (life.NameOf(who) == name) return who;
+        // By number, for the page of a shop asks this way at every frame.
+        IReadOnlyList<ActorId> all = life.People;
+        for (int i = 0; i < all.Count; i++) if (life.NameOf(all[i]) == name) return all[i];
         return null;
     }
 
@@ -516,11 +621,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     // What Worlds asks of what they remember. Its time is in seconds of play, as their senses go by those.
 
-    private static double Seconds(double at) => at / TownLife.Pace;
+    internal static double Seconds(double at) => at / TownLife.Pace;
     double IKnowingRules.Lasts(string holder, Learned learned) => Seconds(14 * TownDay.Hours);
     /// <summary>Nobody doubts somebody who comes running.</summary>
     Sure IKnowingRules.Trusts(string holder, string from, Account account, How how) => account.Sure;
-    string IKnowingRules.Time(double at) => TownLife.Says(at * TownLife.Pace);
+    string IKnowingRules.Say(Account account) => $"{account.Matter}: {account.What}{(account.By is null ? "" : $", by {account.By}")}";
+    internal static bool IsOfShot(Account account) => account.Matter.StartsWith("shot ", StringComparison.Ordinal);
+    string IKnowingRules.Time(double at) => TownLife.Says(at * TownLife.Pace + 1e-6);
 
     // What Worlds asks of what they see and hear.
 
@@ -612,17 +719,18 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             }
         }
         life.Settle([who]);
+        StandAnew();
     }
 
     // What the player and whoever works on it are told.
 
     /// <summary>What can be seen of somebody that isn't their day, or null.</summary>
     internal string? Shows(string name) =>
-        Find(name) is not ActorId who ? null : !IsUp(who) ? "lies on the ground" : SetOut.Of(who, life.Clock.Now) is not SetOutEntry set ? null : life.IsAtPlace(who) ? set.Stay.Does is var does && does == Home ? null : does : "runs";
+        Find(name) is not ActorId who ? null : !IsUp(who) ? "lies on the ground" : SetOut.Of(who, life.Clock.Now) is not SetOutEntry set ? null : life.IsAtPlace(who) ? set.Stay.Does is var does && does == Home ? null : does : life.IsHeldUp(who) ? "wants to get past you" : "runs";
 
     /// <summary>What everybody has done about the last shot, a line for each.</summary>
     internal IEnumerable<string> Tells() => shots.Count == 0 ? [] :
-        Responses.To(shots[^1].Matter, life.Clock.Now).Select(one => $"{TownLife.Says(one.At)} {life.NameOf(one.Who)}: {one.Response ?? "nothing"}, having {(one.By.How switch { How.Told => $"been told by {one.By.From}", How.Saw => "seen", _ => "heard" })}: {one.By.Account.What}");
+        Responses.To(shots[^1].Matter, life.Clock.Now).Select(one => $"{TownLife.Says(one.At)} {life.NameOf(one.Who)}: {one.Response ?? "nothing"}, having {(one.By.How switch { How.Told => $"been told by {one.By.From}", How.Read => "read", How.Saw => "seen", _ => "heard" })}: {one.By.Account.What}");
 
     /// <summary>What somebody knows, for a developer who asks about them. Its time is another than the roster's.</summary>
     internal IExplains WhatTheyKnow => field ??= new Explains(of =>
@@ -632,5 +740,5 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     });
 
     /// <summary>All of it, to the last digit.</summary>
-    internal string Everything() => shots.Count == 0 ? "" : $"{string.Join(' ', shots)} {string.Join(' ', Responses.Read(life.Clock.Now).Deciding)} {string.Join(' ', Tells())} {string.Join(' ', errands.Select(one => $"{one.Who} {one.Does} {one.At:R}"))}";
+    internal string Everything() => shots.Count == 0 ? "" : $"{string.Join(' ', shots)} {string.Join(' ', Responses.Read(life.Clock.Now).Deciding)} {string.Join(' ', Tells())} {string.Join(' ', errands.Select(one => $"{one.Who} {one.Does} {one.At:R}"))} {string.Join(' ', life.Talk.Talk.Read().Next)} {string.Join(' ', life.Talk.Went())}";
 }

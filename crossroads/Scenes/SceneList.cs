@@ -61,6 +61,7 @@ internal static class SceneList
         "street" => StreetScene.From(text),
         "night" => StreetScene.From(text, night: true),
         "parish" => ParishScene.From(text),
+        "island" => IslandScene.From(text),
         "wagon" => WagonScene.From(text),
         "causeway" => WagonScene.From(text, new CausewayStart()),
         "note" => WagonScene.From(text, CausewayStart.OfTheNote),
@@ -70,7 +71,7 @@ internal static class SceneList
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

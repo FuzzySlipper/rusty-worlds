@@ -283,7 +283,7 @@ public sealed class ShotTests(ITestOutputHelper output)
             output.WriteLine($"a shot: {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.00} ms, and after it {Steps(400)}");
         }
         Senses(200);
-        Assert.InRange(Senses(200), 0, 200);
+        Assert.Equal(0, Senses(200));
         game.Life.PassTo(11.99);
         output.WriteLine($"an ordinary noon: {Steps(400)}");
 
