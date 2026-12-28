@@ -285,6 +285,46 @@ public sealed class PursuitTests
     }
 
     /// <summary>
+    /// A wall's end may leave its strike clear at its slot and not a few centimetres short of it, where a crowd has brought it. It goes there and
+    /// stays there. Whoever is in the way of that isn't pushed.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_in_a_crowd_that_cant_strike_yet_goes_all_the_way_to_its_slot(bool taken) => Bed.Run([], bed =>
+    {
+        bed.Grid(1, new(-6, -2, -8), new(6, 4, 8), 1);
+        Vector3 place = new(.3f, 0, -1), beyond = place + new Vector3(0, 0, taken ? -2 * Bed.Person.Radius + .07f : -4);
+        Figures both = new(new Figure(1, new(.3f, 0, 4), Bed.Person), new Figure(2, beyond, Bed.Person));
+        using WalkCrowd crowd = new(bed.Engine.Crowd, bed.Session, both, new());
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Crowd = crowd });
+        Pursuit pursuit = new(ways, new HasTheSlot(place));
+        PursuitMemory memory = default;
+        Figure figure = both.All[0], other = both.All[1];
+        PursuitStep next = default;
+        float trod = 0;
+        for (ulong step = 1; step <= 600; step++)
+        {
+            Quarry quarry = Seen(figure.Feet, .3f, -2.5f) with { InSight = Figures.Planar(figure.Feet - place) < .01f, Distance = 1 };
+            next = pursuit.Step(figure.Walker, ref memory, quarry, Chase with { TakesTurn = true }, Gait(step));
+            if (step > 480) trod += Figures.Planar(next.Walk.Feet - figure.Feet);
+            figure.Place(next.Walk);
+            other.Place(ways.Rest(other.Walker, other.Feet, Seconds));
+            crowd.Step(Seconds);
+        }
+        Assert.Equal(!taken, next.StrikeDue);
+        Assert.True(trod < .01f, $"It trod about for {trod} m.");
+        Assert.True(Figures.Planar(other.Feet - beyond) < .01f, $"The other was pushed to {other.Feet}.");
+    });
+
+    /// <summary>Turns that give everyone the same slot.</summary>
+    private sealed class HasTheSlot(Vector3 place) : IMeleeTurns
+    {
+        public MeleeTurn Claim(in MeleeClaim claim) => new(MeleeTurnKind.Slot, place);
+        public void Release(ulong attacker) { }
+    }
+
+    /// <summary>
     /// Off every grid, or given none, it goes straight on and its body finds out what stands there. It is on its way as long
     /// as the body gets on, along a wall too, and blocked where that is held.
     /// </summary>
