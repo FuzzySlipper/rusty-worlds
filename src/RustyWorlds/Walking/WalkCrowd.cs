@@ -103,6 +103,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal float Waited, Looking;
         internal Vector3 Gap;
         internal int Tries;
+        /// <summary>Where its goal was when it left the crowd for it, to go by itself past where the crowd can take it; none, the crowd has it.</summary>
+        internal Vector3? Alone;
     }
 
     /// <summary>Where one goes that is on its way: there, or for a moment beside those it is stuck behind, on one side, on the other and then behind it.</summary>
@@ -148,7 +150,13 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         // Before anybody has walked no grid is known to stand on.
         if (grid == 0 && !ones.ContainsKey(walker.Id)) return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
         One one = Of(walker);
-        one.Asked = Asked.Rest;
+        // Where the crowd couldn't take it, it can't stand either, and would be drawn back to the nearest cell.
+        if (one.Alone is not null && Vector3.DistanceSquared(walker.Feet, one.Stood) <= There * There)
+        {
+            (one.Asked, one.Told) = (Asked.Itself, walker.Feet);
+            return new(walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), Held: true);
+        }
+        (one.Asked, one.Alone) = (Asked.Rest, null);
         return Told(walker, one, seconds, faces, ground);
     }
 
@@ -170,6 +178,21 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     {
         One one = Of(walker);
         (one.Asked, one.Told) = (Asked.Itself, to);
+    }
+
+    /// <summary>
+    /// Whether the crowd has brought a walker as near to its goal as the cells of the grid go, and nobody stands in its way over the rest. From then on
+    /// it is so until the goal moves or somebody gets in its way.
+    /// </summary>
+    internal bool FallsShort(in Walker walker, Vector3 goal)
+    {
+        if (!ones.TryGetValue(walker.Id, out One? one)) return false;
+        bool goesOn = one.Alone is Vector3 alone && Vector3.DistanceSquared(alone, goal) <= Moved * Moved;
+        bool stops = one.Goal.Aim == CrowdAim.Go && !one.Heading && one.State == CrowdState.Stands && one.Velocity == Vector3.Zero
+            && Vector3.DistanceSquared(one.Goal.Point, goal) <= Moved * Moved && Bodies.Planar(goal - walker.Feet) > Within;
+        // Where it left the crowd for stays as it was then: a goal that creeps on a little in each step is a new one once it has moved away from that.
+        one.Alone = (goesOn || stops) && Frees(walker, goal) ? goesOn ? one.Alone : goal : null;
+        return one.Alone is not null;
     }
 
     /// <summary>Whether nobody stands in a walker's way straight to a place.</summary>
@@ -286,7 +309,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     {
         foreach (One one in ones.Values)
         {
-            (one.At, one.Stood, one.Told, one.Wants, one.Gap) = (one.At + by, one.Stood + by, one.Told + by, one.Wants + by, one.Gap + by);
+            (one.At, one.Stood, one.Told, one.Wants, one.Gap, one.Alone) = (one.At + by, one.Stood + by, one.Told + by, one.Wants + by, one.Gap + by, one.Alone + by);
             one.Goal = one.Goal with { Point = one.Goal.Point + by };
         }
     }
