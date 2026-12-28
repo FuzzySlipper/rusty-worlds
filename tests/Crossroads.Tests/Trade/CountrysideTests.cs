@@ -106,6 +106,25 @@ public sealed class CountrysideTests(ITestOutputHelper output)
         }
     });
 
+    /// <summary>On the way to another island the twelve live nowhere, and a save from then still knows which deer was shot, and nothing of the people from the farms.</summary>
+    [Fact]
+    public void A_save_from_between_two_islands_still_knows_of_the_deer() => Play(game =>
+    {
+        ActorId deer = Shoot(game, out string name);
+        game.Life.Ledger.KnowHerd("folk of nowhere", 3);
+        TownSave between = game.Life.Save(stay: false);
+        Assert.Null(between.Life);
+        Assert.Equal(["deer.island 1"], between.Wild!.Herds.Select(herd => herd.Key));
+        Assert.Equal([deer], between.Wild.Entries.Where(one => one.Fate == Fate.Dead).Select(one => one.Id));
+        game.Reload(between);
+        game.Life.Trade.Country.Stand(Land);
+        game.Step(.1);
+        Assert.Equal(name, game.Life.NameOf(Assert.Single(game.Life.Trade.Country.Dead)));
+        Assert.Equal(Countryside.Herd - 1, game.Life.Trade.Country.Alive.Count());
+        Assert.NotEmpty(Pack(game, deer).Lots);
+        Whole(game, "after the way");
+    });
+
     /// <summary>Slept through, in small steps, with nobody near, with another land in between, or loaded in the middle: the same berries, deer and goods.</summary>
     [Fact]
     public void It_comes_out_the_same_however_the_time_passes()

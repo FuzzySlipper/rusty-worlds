@@ -112,6 +112,7 @@ internal sealed class IslandScene : IScene
         options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
+        play.Takes("your shot", () => IsShooting);
         life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods);
         life.Folk.Comes = true;
         if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
@@ -360,7 +361,8 @@ internal sealed class IslandScene : IScene
     /// <summary>Nobody shoots in the middle of a village, and the bow takes a moment to be ready again.</summary>
     private Refusal? WhyNoShot => Loads || swims ? new(RefusalKind.AgainstTheRules, swims ? "You can't shoot while you swim." : "You are still on your way to an island.")
         : life.PlaceAt(feet) != TownLife.Country ? new(RefusalKind.AgainstTheRules, "You don't shoot in the middle of a village.")
-        : life.Clock.Played < readyAt ? new(RefusalKind.NotReady, "You are still at your last shot.") : null;
+        : IsShooting ? new(RefusalKind.NotReady, "You are still at your last shot.") : null;
+    private bool IsShooting => life is not null && life.Clock.Played < readyAt;
     private double readyAt;
 
     /// <summary>
