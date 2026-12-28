@@ -37,7 +37,7 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
     }
 
     /// <summary>What has left one and is on its way.</summary>
-    private readonly record struct OnItsWay(Goes Part, Open From, Lot Lot, Lifted What);
+    private readonly record struct OnItsWay(int Part, Open From, Lot Lot, Lifted What);
 
     internal Refused? WhyNot(Deal deal)
     {
@@ -149,10 +149,11 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
     {
         why = null;
         List<OnItsWay> onTheirWay = [];
-        foreach (Goes part in deal.Parts)
-            if (!part.AsFarAsItFits && !part.From.IsNobody && Leaves(part, edit, open, onTheirWay) is Refused no) return No(no, out why);
-        foreach (Goes part in deal.Parts)
-            if (!part.AsFarAsItFits && Arrives(part, edit, open, onTheirWay, trial, hands, usedUp, laid) is Refused no) return No(no, out why);
+        // By their numbers, for one and the same part may be in it twice.
+        for (int i = 0; i < deal.Parts.Count; i++)
+            if (deal.Parts[i] is { AsFarAsItFits: false, From.IsNobody: false } && Leaves(deal.Parts[i], i, edit, open, onTheirWay) is Refused no) return No(no, out why);
+        for (int i = 0; i < deal.Parts.Count; i++)
+            if (!deal.Parts[i].AsFarAsItFits && Arrives(deal.Parts[i], i, edit, open, onTheirWay, trial, hands, usedUp, laid) is Refused no) return No(no, out why);
         foreach (Goes part in deal.Parts)
             if (part.AsFarAsItFits)
             {
@@ -176,11 +177,14 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
 
     private static Open Of(List<Open> open, Holder holder) => open.Find(one => one.Who == holder)!;
 
-    /// <summary>What of a part each of those has who give it, in the order in which they give.</summary>
-    private List<(Open From, Lot Lot, ulong Many)> Offered(Goes part, ContainerEdit edit, List<Open> open, out ulong missing)
+    /// <summary>
+    /// What of a part each of those has who give it, in the order in which they give, and how many are missing. Kept is how many of the
+    /// kind there are besides, as this edit has it, that have to stay.
+    /// </summary>
+    private List<(Open From, Lot Lot, ulong Many)> Offered(Goes part, ContainerEdit edit, List<Open> open, out ulong missing, out ulong kept)
     {
         List<(Open, Lot, ulong)> goes = [];
-        missing = part.Many;
+        (missing, kept) = (part.Many, 0);
         if (part.What is { Of: Lot chosen } what)
         {
             Open? from = part.From.Holders.Select(holder => Of(open, holder)).FirstOrDefault(one => one.Container.Owner == chosen.In);
@@ -204,14 +208,24 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
                 if (!all && (missing == 0 || stack.Definition != part.Item)) continue;
                 // Another part of the deal may have had some of it already.
                 ulong there = Math.Min(stack.Quantity, edit.Holds(from.Container, stack.Id, null)), many = all ? there : Math.Min(missing, there);
+                if (many == 0) continue;
                 // Of a kind those go that may, and what has to stay is passed over.
-                if (many == 0 || !all && !edit.LetsGo(from.Container, stack)) continue;
+                if (!all && !edit.LetsGo(from.Container, stack))
+                {
+                    kept += there;
+                    continue;
+                }
                 goes.Add((from, Lot.Of(from.Container.Owner, stack, from.Its), many));
                 missing -= all ? 0 : many;
             }
             foreach (UniqueInventoryItem item in view.UniqueItems)
             {
-                if (!all && (missing == 0 || item.Definition != part.Item) || edit.Holds(from.Container, null, item.Entity) == 0 || !all && !edit.LetsGo(from.Container, item)) continue;
+                if (!all && (missing == 0 || item.Definition != part.Item) || edit.Holds(from.Container, null, item.Entity) == 0) continue;
+                if (!all && !edit.LetsGo(from.Container, item))
+                {
+                    kept++;
+                    continue;
+                }
                 goes.Add((from, Lot.Of(from.Container.Owner, item, from.Its), 1));
                 missing -= all ? 0ul : 1;
             }
@@ -219,41 +233,27 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
         return goes;
     }
 
-    private Refused? Leaves(Goes part, ContainerEdit edit, List<Open> open, List<OnItsWay> onTheirWay)
+    private Refused? Leaves(Goes part, int number, ContainerEdit edit, List<Open> open, List<OnItsWay> onTheirWay)
     {
-        List<(Open From, Lot Lot, ulong Many)> goes = Offered(part, edit, open, out ulong missing);
-        if (missing > 0 || goes.Count == 0)
-            return new(IsKept(part, open) ? ContainerStop.Kept : ContainerStop.SourceShort, part, part.From.Holders[0], IsKept(part, open) ? null : part.WhenShort);
+        List<(Open From, Lot Lot, ulong Many)> goes = Offered(part, edit, open, out ulong missing, out ulong kept);
+        // There would be enough if none of it had to stay, or there wouldn't be anyway.
+        if (missing > 0 || goes.Count == 0) return missing > 0 && missing <= kept ? new(ContainerStop.Kept, part, part.From.Holders[0]) : new(ContainerStop.SourceShort, part, part.From.Holders[0], part.WhenShort);
         foreach ((Open from, Lot lot, ulong many) in goes)
         {
             if ((lot.Unique is EntityId item ? edit.Lift(from.Container, item) : edit.Lift(from.Container, lot.Stack!, many)) is not Lifted what)
                 return new(edit.Refusal, part, from.Who, edit.Refusal == ContainerStop.SourceShort ? part.WhenShort : null);
-            onTheirWay.Add(new(part, from, lot, what));
+            onTheirWay.Add(new(number, from, lot, what));
         }
         return null;
     }
 
-    /// <summary>Whether there would be enough of a kind if none of it had to stay.</summary>
-    private bool IsKept(Goes part, List<Open> open)
-    {
-        if (part.Item is null) return false;
-        ulong all = 0;
-        foreach (Holder holder in part.From.Holders)
-        {
-            InventoryView view = containers.Store.View(Of(open, holder).Container.Owner);
-            foreach (InventoryStack stack in view.Stacks) if (stack.Definition == part.Item) all += stack.Quantity;
-            foreach (UniqueInventoryItem item in view.UniqueItems) if (item.Definition == part.Item) all++;
-        }
-        return all >= part.Many;
-    }
-
-    private Refused? Arrives(Goes part, ContainerEdit edit, List<Open> open, List<OnItsWay> onTheirWay, Trial? trial, List<Handed> hands, List<EntityId> usedUp, List<(HoldsThings, Portion, List<Handed>)> laid)
+    private Refused? Arrives(Goes part, int number, ContainerEdit edit, List<Open> open, List<OnItsWay> onTheirWay, Trial? trial, List<Handed> hands, List<EntityId> usedUp, List<(HoldsThings, Portion, List<Handed>)> laid)
     {
         if (part.From.IsNobody) return Appears(part, edit, open, hands);
         List<Handed> those = [];
         foreach (OnItsWay one in onTheirWay)
         {
-            if (one.Part != part) continue;
+            if (one.Part != number) continue;
             Owner was = contents.Ownership?.Of(one.Lot) ?? Owner.Nobody;
             ulong left = one.What.Quantity;
             if (part.To.IsNobody)
@@ -313,8 +313,8 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
     private Refused? GoesAsFar(Goes part, ContainerEdit edit, List<Open> open, Trial? trial, List<Handed> hands, List<EntityId> usedUp, List<(HoldsThings, Portion, List<Handed>)> laid)
     {
         if (part.From.IsNobody) return Appears(part, edit, open, hands);
-        List<(Open From, Lot Lot, ulong Many)> goes = Offered(part, edit, open, out ulong missing);
-        Refused? why = missing > 0 || goes.Count == 0 ? new(ContainerStop.SourceShort, part, part.From.Holders[0], part.WhenShort) : null;
+        List<(Open From, Lot Lot, ulong Many)> goes = Offered(part, edit, open, out ulong missing, out ulong kept);
+        Refused? why = missing == 0 && goes.Count > 0 ? null : kept > 0 ? new(ContainerStop.Kept, part, part.From.Holders[0]) : new(ContainerStop.SourceShort, part, part.From.Holders[0], part.WhenShort);
         List<Handed> those = [];
         foreach ((Open from, Lot lot, ulong wanted) in goes)
         {
