@@ -1,6 +1,8 @@
 using System.Numerics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Towns;
 using Rusty.Engine;
@@ -17,6 +19,18 @@ using RustyWorlds.Towns;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Island;
+
+/// <summary>What a save has of an island. The land itself is made again from its number.</summary>
+/// <param name="Seed">Its number.</param>
+/// <param name="HasTrail">Whether islands have their trail.</param>
+/// <param name="Village">Which village stands beyond the shelter, and which one within the walls.</param>
+/// <param name="Walled">The number of the walled one.</param>
+/// <param name="Feet">Where the player is, or null when they are on their way to an island and begin there.</param>
+/// <param name="Yaw">Which way they face, in radians.</param>
+/// <param name="Crouched">Whether they crouch.</param>
+/// <param name="Dog">Where the dog is and which way it faces, or null when it comes with the player.</param>
+/// <param name="Town">The people of the villages.</param>
+internal sealed record IslandSave(ulong Seed, bool HasTrail, string Village, int Walled, Vector3? Feet, float Yaw, bool Crouched, Spot? Dog, TownSave Town);
 
 /// <summary>
 /// An island made from a number, to walk all over. Its land is made while the world waits, which takes a second or two, and the ground
@@ -58,6 +72,9 @@ internal sealed class IslandScene : IScene
     private int walled = 1;
     // Where they go on who stay while the island is made anew, and which way they look then.
     private (Vector3 Feet, float Yaw)? stays;
+    // What a save has of this island, until that is made, and where the dog was, until it is there.
+    private IslandSave? saved;
+    private Spot? dogWas;
     // Whether anything draws the island. In a game in words nothing does, and nobody waits there for ground that only is to be seen.
     private bool isDrawn;
     // Only what draws the island makes these.
@@ -81,7 +98,7 @@ internal sealed class IslandScene : IScene
     // The nearest water of each kind, or null where the island has none.
     private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
-    internal IslandScene(Making making, ulong seed = First)
+    internal IslandScene(Making making, ulong seed = First, IslandSave? saved = null)
     {
         (engine, play) = (making.Engine, making.Play);
         sky = new DaySky(engine);
@@ -89,8 +106,11 @@ internal sealed class IslandScene : IScene
         options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
-        life = new TownLife(world, Ground, play);
-        Make(seed);
+        life = new TownLife(world, Ground, play, saved?.Town);
+        if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
+        Make(saved?.Seed ?? seed);
+        this.saved = saved;
+        if (saved?.Feet is Vector3 stood) (stays, dogWas) = ((stood, saved.Yaw), saved.Dog);
     }
 
     /// <summary>The island one is on or on the way to, by its number, and how long it took to make.</summary>
@@ -123,7 +143,7 @@ internal sealed class IslandScene : IScene
     private void Make(ulong seed)
     {
         Seed = seed;
-        (Loads, arriving, stays) = (true, true, null);
+        (Loads, arriving, stays, saved, dogWas) = (true, true, null, null, null);
         making = MadeIsland.From(seed, HasTrail);
     }
 
@@ -155,8 +175,9 @@ internal sealed class IslandScene : IScene
             ground = new IslandGround(engine, Session, land, coast, rivers);
             routes = new IslandRoutes(engine, land);
             trunks = new IslandTrunks(engine, Session, land.Plants);
-            feet = stays is var (spot, _) ? spot with { Y = (float)land.Walks(spot.X, spot.Z).Height } : land.Start;
-            brought = null;
+            // From a save they stand as high as they did, which may be on a bridge or on an upper floor.
+            feet = stays is var (spot, _) ? saved is not null ? spot : spot with { Y = (float)land.Walks(spot.X, spot.Z).Height } : land.Start;
+            (brought, saved) = (null, null);
         }
         ground!.HaveWaves(options.Get(IslandSea.Waves));
         // Whoever comes to an island sees it from where they will stand, and is there as soon as that is loaded.
@@ -186,7 +207,34 @@ internal sealed class IslandScene : IScene
     /// <summary>There, or beside it where that is in a wall. The land knows nothing of what has been built on it, so whoever is sent somewhere can come to stand in one.</summary>
     private Vector3 WithRoom(Vector3 at) => OutOfWalls.For(Ground, body, at, at) ?? at;
 
-    public void Reshape(BodySize player) => body = player;
+    public void Reshape(BodySize player)
+    {
+        body = player;
+        PlayerCrouches = player.Height < new PlayerTuning().Height;
+    }
+
+    public bool PlayerCrouches { get; private set; }
+
+    /// <summary>What a save needs. While the next island is made, nothing of the last one is in it but the hour.</summary>
+    internal IslandSave Save()
+    {
+        if (saved is not null) return saved;
+        bool isMade = making is null;
+        (Vector3 Feet, float Yaw)? at = !arriving ? (feet, brought ?? yaw) : isMade ? (feet, stays?.Yaw ?? ground!.Land.StartYaw) : stays;
+        return new(Seed, HasTrail, village, walled, at?.Feet, at?.Yaw ?? 0, PlayerCrouches, !isMade || brought is not null ? null : dog is null ? dogWas : new Spot(Called, dog.Feet, dog.Yaw), life.Save(stay: isMade));
+    }
+
+    public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
+
+    public Func<Making, IScene> Kept() => From(Written());
+
+    internal static Func<Making, IScene> From(string text)
+    {
+        IslandSave saved = JsonSerializer.Deserialize<IslandSave>(text, AsJson.Whole)!;
+        return making => new IslandScene(making, saved: saved);
+    }
+
+    public string? Where => life.Laid is not null && life.PlaceAt(feet) is var place and not TownLife.Country ? $"{Called}, {place}" : Called;
 
     public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
     public float? GroundUnder(Vector3 eyes) => (float?)ground?.Land.Walks(eyes.X, eyes.Z).Height;
@@ -236,6 +284,8 @@ internal sealed class IslandScene : IScene
         grid.Derive(Reach, feet);
         dog = new IslandDog(Ground, grid);
         dog.Place(feet, yaw);
+        if (dogWas is Spot was) dog.StandAt(was.Feet, was.Yaw);
+        dogWas = null;
         LookRound(land);
         setDown?.Invoke(feet, yaw);
     }
@@ -282,7 +332,8 @@ internal sealed class IslandScene : IScene
     {
         LaidTown[] towns = [.. ((LaidTown?[])[land.Village?.Stands(village), land.Walls?.Stands(walled) ?? land.Walls?.Stands(walled = 1)]).OfType<LaidTown>()];
         life.Stand(towns);
-        if (towns.Length > 0) life.LiveIn(towns.MinBy(town => Off(town.Middle))!.Name);
+        if (saved?.Town.Life is TownLifeSave before) life.GoOn(before);
+        else if (towns.Length > 0) life.LiveIn(towns.MinBy(town => Off(town.Middle))!.Name);
     }
 
     public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);

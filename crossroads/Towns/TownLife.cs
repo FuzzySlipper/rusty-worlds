@@ -112,17 +112,23 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <param name="world">Where the town is built.</param>
     /// <param name="ground">What they walk on.</param>
     /// <param name="play">What time goes by in play, or none in a test.</param>
-    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null)
+    /// <param name="saved">What a save has of them, or null at the beginning. Their life goes on with <see cref="GoOn"/>, once the towns stand.</param>
+    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null)
     {
         (this.world, this.ground, this.play) = (world, ground, play);
         store.Register(EngineComponentTypes.Transform);
         country = atlas.Outermost(Country);
         Ledger = new Ledger<object, object>(this);
-        Roster = new Roster(store, Ledger, this, Begins);
+        if (saved?.Life is not null) Ledger.Restore(saved.Life.People);
+        Roster = new Roster(store, Ledger, this, saved?.Clock.Now ?? Begins);
+        if (saved is not null) happenings.Restore(saved.Happened, saved.Happenings);
         Player = Ledger.Know(ActorOrigin.Named("player"));
         people = [.. names.Select((name, i) => new Villager(Ledger.Know(ActorOrigin.Named(name)), name, i))];
         spots = new ClearSpots(atlas, Roster, ground) { Accepts = (_, at) => IsReached(at) };
         towns = new AllTowns(laid, this, new SpotCheck(Roster, spots, ground)) { OnFoot = Person };
+        foreach (TownState town in saved?.Life?.Towns ?? [])
+            foreach (BuildingChange house in town.Buildings) if (house.Kind == HouseKind.Ruin) laid.Burn(town.Name, house.Number, true);
+        towns.Restore(saved?.Life?.Towns ?? []);
         day = new TownDay(() => Town);
         Answers = new TownAnswers(this, day, ground.Barriers);
         things = new Things(store, this, static what => throw new InvalidOperationException(what));
@@ -132,7 +138,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);
-        })], Begins) { Pace = Pace };
+        })], saved?.Clock ?? new ClockState(Begins)) { Pace = Pace };
         Uses = new Uses(Ledger, Roster, ground.Barriers, this, things, new People(Roster, Lying, NameOf)) { Play = play };
         // The player looks about before the first step is taken.
         Roster.Send(Player, Whereabouts.At(new Spot(Country, default, 0)));
@@ -194,14 +200,53 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>They move into one of the towns that stand here, out of the one they lived in. They come when the player is near.</summary>
     internal void LiveIn(string name)
     {
+        Settle(name);
+        BeginPart();
+    }
+
+    private void Settle(string name)
+    {
         MoveOut();
         (Laid, built, _) = standing[name];
         TownPlan plan = Town!.Plan!;
         // Just inside of the first way in. Whatever can't be reached from there isn't part of the town's life.
         entrance = plan.WaysIn.Count == 0 ? Laid.Middle : plan.WaysIn[0].At.Feet + Facing.Forward(plan.WaysIn[0].At.Yaw) * 2;
         day.MoveIn(People, Laid.Buildings);
-        BeginPart();
     }
+
+    /// <summary>They live where they did when the game was saved, and are in the middle of whatever they were at. That town has to stand here (<see cref="Stand"/>).</summary>
+    internal void GoOn(TownLifeSave saved)
+    {
+        Settle(saved.In);
+        Answers.GoOn(saved.Answers);
+        double now = Clock.Now;
+        Reasons.Resume(Laid!.Name, People, TownDay.Began(now), (long)(now / TownDay.Hours));
+        next = TownDay.At(now).Until;
+        asks = true;
+        stood = (now, saved.Stand);
+        foreach (StandsThere one in saved.Stand) if (Named(one.Who) is Villager villager) villager.TalksUntil = one.TalksUntil;
+        if (saved.Heard is var (name, words) && Named(name) is Villager said) heard = (said, words);
+    }
+
+    /// <summary>What a save needs. Nothing changes by it.</summary>
+    /// <param name="stay">Whether they go on living where they do. Otherwise the save has the hour, and they begin anew there.</param>
+    internal TownSave Save(bool stay = true) => new(Clock.Read(), happenings.Count, [.. happenings.Last], !stay || Laid is null ? null : new(Laid.Name, OfThem(), towns.Read(),
+        // Between loading and the first step they stand where they did.
+        !isHere ? stood?.All ?? [] : [.. people.Where(one => Roster.PresenceOf(one.Who) != Presence.Away).Select(Stands)],
+        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save()));
+
+    // Where the player is, the scene knows.
+    private LedgerState<object, object> OfThem()
+    {
+        LedgerState<object, object> all = Ledger.Read();
+        return all with { Entries = [.. all.Entries.Where(one => one.Id != Player)] };
+    }
+
+    private StandsThere Stands(Villager one) => new(one.Name, new Spot(Laid!.Name, Roster.StandingOf(one.Who).Feet, Roster.StandingOf(one.Who).Yaw), one.TalksUntil);
+    private Villager? Named(string name) => Array.Find(people, one => one.Name == name);
+
+    // Where they stood when the game was saved. It holds until they are to be seen again, or until time has passed.
+    private (double At, IReadOnlyList<StandsThere> All)? stood;
 
     /// <summary>This town stands here and no other, and they live in it.</summary>
     internal void MoveInto(LaidTown town)
@@ -215,7 +260,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         GoAway();
         if (Laid is not null) Answers.MoveOut();
         if (Laid is LaidTown was) towns.LetGo(was.Name);
-        (Laid, built, next) = (null, null, null);
+        (Laid, built, next, stood) = (null, null, null, null);
     }
 
     /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
@@ -342,12 +387,16 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private void Come()
     {
         isHere = true;
+        // The first step after loading may have passed.
+        IReadOnlyList<StandsThere> before = stood is var (at, all) && Clock.Now - at < Pace ? all : [];
+        stood = null;
         foreach (Villager one in people)
         {
             Ask(one);
-            Roster.Send(one.Who, Whereabouts.At(Answers.SeenFirst(one.Who) ?? one.Goal ?? new Spot(Laid!.Name, entrance)));
+            Spot? first = Answers.SeenFirst(one.Who);
+            Roster.Send(one.Who, Whereabouts.At(before.FirstOrDefault(its => its.Who == one.Name)?.At ?? first ?? one.Goal ?? new Spot(Laid!.Name, entrance)));
         }
-        Answers.Come();
+        Answers.Come(goesOn: before.Count > 0);
     }
 
     /// <summary>Where somebody would be now. It is asked when something has changed, and not in every step.</summary>

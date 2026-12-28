@@ -27,10 +27,10 @@ internal sealed record Shot(long Number, double At, ActorId? By, ActorId? Hit, S
     internal string Matter => $"shot {Number}";
 
     /// <summary>When whoever was hit gets up again.</summary>
-    internal double Up { get; set; } = At + TownAnswers.LiesFor;
+    public double Up { get; set; } = At + TownAnswers.LiesFor;
 
     /// <summary>Whether whoever was hit has got up since. They may be down again, but that is another shot's doing.</summary>
-    internal bool IsOver { get; set; }
+    public bool IsOver { get; set; }
 }
 
 /// <summary>
@@ -415,11 +415,38 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     }
 
     /// <summary>The player is near from now on. Whoever is on the way goes on from where they are by then.</summary>
-    internal void Come()
+    /// <param name="goesOn">Whether they were near already when the game was saved, and nobody has missed anything.</param>
+    internal void Come(bool goesOn = false)
     {
         if (bodily) return;
         bodily = true;
-        Notices.Passes(Seconds(life.Clock.Now));
+        if (!goesOn) Notices.Passes(Seconds(life.Clock.Now));
+    }
+
+    /// <summary>What a save needs. Nothing changes by it.</summary>
+    internal AnswersSave Save()
+    {
+        double now = life.Clock.Now;
+        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs);
+
+        ErrandSave Saved(Errand one)
+        {
+            // On their own legs it depends on where those are.
+            Vector3 from = one.At is null && !one.IsDone ? FeetOf(one.Who) : one.From;
+            return new(one.Who, one.Matter, one.Does, one.To, from, one.At ?? (one.IsDone ? null : now + Takes(from, one.To)), one.IsDone);
+        }
+    }
+
+    /// <summary>What they know and do goes on from a save. Say it before anybody is asked where they would be.</summary>
+    internal void GoOn(AnswersSave saved)
+    {
+        shots.AddRange(saved.Shots);
+        errands.AddRange(saved.Errands.Select(one => new Errand(one.Who, one.Matter, one.Does, one.To) { From = one.From, At = one.At, IsDone = one.IsDone }));
+        SetOut.Restore(saved.SetOut);
+        Knows.Restore(saved.Knows);
+        Notices.Restore(saved.Notices);
+        Responses.Restore(saved.Responses);
+        life.Talk.GoOn(saved);
     }
 
     /// <summary>The player has left, or hours pass. Whoever is on the way takes as long as is left of it.</summary>
