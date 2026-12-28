@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
@@ -39,22 +40,55 @@ internal static class SpellLook
         return id;
     }
 
-    /// <summary>Your own left hand as you see it: it comes up, gathers the spell and pushes it off. One that you hold ready stays in it.</summary>
-    internal static ulong Hand(BoxWorld world, Doing yours, ulong id, double now)
+    // In how many seconds your hand is up with a fireball, and how long the throw takes at the end of it. The motions run into each other for that long.
+    private const float Rises = .35f, Throws = .3f, Lasts = 2.4f;
+
+    /// <summary>
+    /// Where Motion Studio's motions have your left hand while you cast or hold a spell ready, as somebody sees his own (<see cref="WeaponArm"/>), or null if you do neither.
+    /// The motions are a right hand's, and yours has the weapon, so it is their mirror image. The bolt is just its motion. The one for the fireball takes both hands over
+    /// the head, where you wouldn't see them, so with yours you come up to the one that holds a spell, and throw it as you do the bolt.
+    /// </summary>
+    internal static WeaponArm? HandOf(Bodies bodies, Casting spells, double now)
     {
-        if ((yours.Ready ?? yours.Attack) is not Attack spell) return id;
+        Doing yours = spells.Yours;
+        WeaponArm held = At(Move.HoldsSpell, (float)(now / Lasts % 1));
+        if (yours.Ready is not null) return held;
+        if (yours.Attack is not Attack spell) return null;
+        if (!yours.IsUnderWay) return At(Move.Bolt, Fighting.Part(2, yours.Over));
+        float whole = MathF.Max(.01f, spell.WindUp), share = Math.Clamp(yours.Into / whole, 0, 1);
+        if (spell.Cast?.Bursts is null && !yours.IsRelease && !spells.Readies) return At(Move.Bolt, Fighting.Part(0, share));
+        WeaponArm up = yours.IsRelease ? held : Between(At(Move.Ready, (float)(now / Lasts % 1)), held, yours.Into / MathF.Min(Rises, whole));
+        if (spells.Readies && !yours.IsRelease) return up;
+        float thrown = 1 - (whole - yours.Into) / MathF.Min(Throws, whole);
+        return thrown <= 0 ? up : Between(up, At(Move.Bolt, Fighting.Part(0, .7f + .3f * thrown)), thrown);
+
+        WeaponArm At(Move move, float into)
+        {
+            WeaponArm right = bodies.Loosely("enemy-mage", move, into, default, 1, 1);
+            return new(right.Hand * new Vector3(-1, 1, 1), right.Blade * new Vector3(-1, 1, 1));
+        }
+
+        static WeaponArm Between(WeaponArm from, WeaponArm to, float far)
+        {
+            far = Swing.Eased(Math.Clamp(far, 0, 1));
+            return new(Vector3.Lerp(from.Hand, to.Hand, far), Vector3.Normalize(Vector3.Lerp(from.Blade, to.Blade, far)));
+        }
+    }
+
+    /// <summary>Your own left hand as you see it, with the light in it that grows until it leaves.</summary>
+    internal static ulong Hand(BoxWorld world, Bodies bodies, Casting spells, ulong id, double now, float eyes)
+    {
+        Doing yours = spells.Yours;
+        if (HandOf(bodies, spells, now) is not { } arm || (yours.Ready ?? yours.Attack) is not Attack spell) return id;
         bool burns = spell.Cast?.Bursts is not null, ready = yours.Ready is not null;
-        float into = yours.IsUnderWay ? Math.Clamp(yours.Into / MathF.Max(.01f, spell.WindUp), 0, 1) : ready ? 1 : 0, over = ready || yours.IsUnderWay ? 0 : yours.Over;
-        // One that was held ready is up already when it leaves.
-        float up = ready || yours.IsRelease ? 1 : yours.IsUnderWay ? Swing.Eased(MathF.Min(1, yours.Into / MathF.Min(.25f, spell.WindUp))) : 1;
-        up *= 1 - Swing.Eased((over - .25f) / .75f);
-        Vector3 hand = Vector3.Lerp(new(-.34f, -.72f, -.45f), new(-.27f, -.25f, -.62f), up) + new Vector3(.05f, .06f, -.2f) * (over > 0 ? 1 - Swing.Eased(over) : 0);
-        Vector3 elbow = new(-.38f, -.62f, .05f), arm = hand - elbow;
-        Draw(new Box((hand + elbow) / 2, new(.09f, .09f, arm.Length()), Sleeve), RingLook.Along(arm with { Z = -arm.Z }));
-        Draw(new Box(hand, new(.11f, .035f, .16f), Skin), Quaternion.CreateFromAxisAngle(Vector3.UnitX, .5f));
+        // Before your eyes it is a little lower and further out, as your weapon is.
+        Vector3 hand = new Vector3(arm.Hand.X, arm.Hand.Y - eyes, -arm.Hand.Z) + new Vector3(-.02f, -.12f, -.12f), elbow = new(-.38f, -.62f, .05f), along = hand - elbow;
+        Draw(new Box((hand + elbow) / 2, new(.09f, .09f, along.Length()), Sleeve), RingLook.Along(along with { Z = -along.Z }));
+        Draw(new Box(hand, new(.1f, .1f, .11f), Skin), RingLook.Along(arm.Blade));
+        float into = ready || yours.IsRelease && yours.IsUnderWay ? 1 : yours.IsUnderWay ? Math.Clamp(yours.Into / MathF.Max(.01f, spell.WindUp), 0, 1) : 0;
         if (into <= 0) return id;
         float size = (burns ? .085f : .05f) * (.3f + .7f * into) * (ready ? 1 + .08f * MathF.Sin((float)(now % 100) * 5) : 1);
-        for (int i = 0; i < 2; i++) Draw(Light(hand + new Vector3(0, .05f + size / 2, -.03f), size, burns, i), Turned(ready ? (float)(now % 100) * 2 : into * 7, i));
+        for (int i = 0; i < 2; i++) Draw(Light(hand + new Vector3(0, .07f + size / 2, -.03f), size, burns, i), Turned(ready ? (float)(now % 100) * 2 : into * 7, i));
         return id;
 
         void Draw(Box box, Quaternion turned) => world.Draw(id++, box, turned, RenderLayer.Viewmodel);

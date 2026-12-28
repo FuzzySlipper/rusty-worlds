@@ -364,8 +364,6 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         Threat.LetsGo();
         if (wait > 0 || !sees || wants > .3f || MathF.Abs(off) > Faces) return;
         bool unseen = fight.Unseen(this);
-        FoeValues his = Mine;
-        if (unseen) his = his with { Warning = his.Warning * fight.Values.Pressure.FromBehind };
         if ((Kind.Shoots || Kind.Casts) && fight.InLine(this) is not null)
         {
             // Another of them stands in the way, so he goes to the side.
@@ -377,6 +375,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             Begins();
             return;
         }
+        FoeValues his = Mine;
+        if (unseen) his = his with { Warning = his.Warning * fight.Values.Pressure.FromBehind };
         if (!Kind.Shoots && !fight.Pressure.HasTurn(Threat, his.HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
         longer = his.Warning - Mine.Warning;
         Blow blow = fight.Only is { } only && Kind.Blows.Contains(only) ? only : Kind.Blows[Math.Min(Kind.Blows.Length - 1, (int)(Dice() * Kind.Blows.Length))];

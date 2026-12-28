@@ -37,7 +37,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     internal RingValues Values => values;
     internal Barriers? Barriers => barriers;
-    internal IReadOnlyList<Fighter> Foes => foes;
+    internal List<Fighter> Foes => foes;
 
     /// <summary>What the game has to say about guards.</summary>
     internal GuardRules Rules { get; init; } = GuardRules.Usual;
@@ -64,10 +64,12 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>You drop a spell that hasn't left your hand.</summary>
     internal void PutsYourSpellAway() => casting?.PutsAway();
 
-    private Fighter FoeOf(int number)
+    private Fighter FoeOf(int number) => Among(number) ?? throw new InvalidOperationException($"There is no enemy {number}.");
+
+    private Fighter? Among(int number)
     {
         foreach (Fighter foe in foes) if (foe.Number == number) return foe;
-        throw new InvalidOperationException($"There is no enemy {number}.");
+        return null;
     }
 
     /// <summary>A hit at one of them. A heavy one has twice the force.</summary>
@@ -164,7 +166,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             string place = values.PlaceOf(number);
             if (place == joined[number - 2]) continue;
             joined[number - 2] = place;
-            if (foes.Find(foe => foe.Number == number) is { } gone)
+            if (Among(number) is { } gone)
             {
                 Pressure.Drops(gone.Threat);
                 foes.Remove(gone);

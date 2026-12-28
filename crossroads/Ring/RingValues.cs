@@ -292,7 +292,10 @@ internal sealed class RingValues
         new(Spells, $"{spell}.holds", group, "You can hold it ready for, s", 10, 0, 60, 1),
     ];
 
-    internal SpellValues SpellOf(string spell) => new(this[Spells, $"{spell}.warning"], this[Spells, $"{spell}.recovery"], this[Spells, $"{spell}.flies"], this[Spells, $"{spell}.bursts"], this[Spells, $"{spell}.takes"] / 100, this[Spells, $"{spell}.holds"]);
+    /// <summary>The values of a spell. Whoever waits for his turn asks for them again and again, so they are kept until a slider changes.</summary>
+    internal SpellValues SpellOf(string spell) => spell == Casting.Fireball ? fireballNow ??= ReadSpell(spell) : boltNow ??= ReadSpell(spell);
+    private SpellValues? boltNow, fireballNow;
+    private SpellValues ReadSpell(string spell) => new(this[Spells, $"{spell}.warning"], this[Spells, $"{spell}.recovery"], this[Spells, $"{spell}.flies"], this[Spells, $"{spell}.bursts"], this[Spells, $"{spell}.takes"] / 100, this[Spells, $"{spell}.holds"]);
 
     private static Dial[] OfYou =>
     [
@@ -575,6 +578,7 @@ internal sealed class RingValues
         Revision++;
         (Foe, Another, Another3) = (null!, null!, null!);
         (yoursNow, guardNow, breathNow, daggerNow, swingNow, pressureNow) = (null, null, null, null, null, null);
+        (boltNow, fireballNow) = (null, null);
     }
 
     private FoeValues Read(string who)

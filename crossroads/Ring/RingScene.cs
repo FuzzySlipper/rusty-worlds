@@ -105,6 +105,7 @@ internal sealed class RingScene : IScene
     private BodySize? size;
     public void Reshape(BodySize player) => size = player;
     public SpatialSession Session => world.Session;
+    internal Bodies Bodies => bodies;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => new(0, 0, 3);
@@ -418,7 +419,7 @@ internal sealed class RingScene : IScene
         {
             bool casts = Fight.CastsNow;
             id = RingLook.Hand(world, Fight.Yours, id, EyeHeight, leftToo: !casts);
-            if (casts) id = SpellLook.Hand(world, Fight.Spells!.Yours, id, played);
+            if (casts) id = SpellLook.Hand(world, bodies, Fight.Spells!, id, played, EyeHeight);
         }
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();

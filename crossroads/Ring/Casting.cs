@@ -172,6 +172,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     internal string? Cast(string spell, Vector3 looks, bool holds = false)
     {
         if (WhyNot(null) is string why) return why;
+        Readies = holds;
         strikes.Begin(you, spell, looks, holds: holds);
         return null;
     }
@@ -179,6 +180,9 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>Why you can't cast just now, or null.</summary>
     /// <param name="spell">One that you may let go if you hold it ready, or null.</param>
     internal string? WhyNot(string? spell) => spell is not null && Yours.Ready?.Name == spell ? null : fight.Yours.Strikes ? "You are still at your blow." : fight.Yours.Height > 0 ? "Your guard is up." : Yours.Is is DoingIs.Stagger ? "You stagger." : Busy ? "You are still at your last spell." : null;
+
+    /// <summary>Whether the spell that you began last is one to hold ready, and not to throw.</summary>
+    internal bool Readies { get; private set; }
 
     /// <summary>You let go of what you hold ready, or put it away.</summary>
     internal bool LetsGo() => strikes.LetsGo(you);
