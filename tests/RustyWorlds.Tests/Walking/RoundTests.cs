@@ -157,6 +157,36 @@ public sealed class RoundTests
         Assert.True(longest < 30, $"One was held up for {longest} steps.");
     });
 
+    /// <summary>The next place may be less than a metre from the one it found no way to. It is looked for a way to that one all the same, and at once.</summary>
+    [Fact]
+    public void One_given_another_place_close_by_goes_there() => Bed.Run([], bed =>
+    {
+        Vector3 cutOff = new(1.4f, 0, 0), open = new(.45f, 0, 0);
+        const float near = .7f, far = 2.6f, wide = 1.4f, trench = .5f;
+        bed.Lay([new(new(-18, -1, -14), new(near, 0, 14)), new(new(far, -1, -14), new(18, 0, 14)), new(new(near, -1, -14), new(far, 0, -wide)), new(new(near, -1, wide), new(far, 0, 14)),
+            new(new(near + trench, -1, -wide + trench), new(far - trench, 0, wide - trench)), new(new(-18, -5, -14), new(18, -4, 14))]);
+        bed.Grid(1, new(-18, -2, -14), new(18, 4, 14), .5);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Backoff = new(8, 64) });
+        PlacesInTurn turns = new(cutOff, open);
+        Pursuit pursuit = new(ways, turns);
+        Figure wolf = new(100, new(5, 0, 0), Wolf);
+        PursuitMemory memory = default;
+        for (ulong step = 1; step <= 240 && Figures.Planar(wolf.Feet - open) > .3f; step++)
+            wolf.Place(pursuit.Step(wolf.Walker, ref memory, new Quarry(Target, new(-.6f, 0, 0), TargetRadius, Noticed: true, InSight: true, 3), new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true, BlockedAfter = 2 }, new Gait(Stride, Seconds, [1], 8192, step)).Walk);
+        Assert.True(Figures.Planar(wolf.Feet - open) <= .3f, $"It stands at {wolf.Feet}.");
+        Assert.Equal(1, turns.GivenUp);
+    });
+
+    /// <summary>Turns that give one place after another, the next each time there is no way to the last.</summary>
+    private sealed class PlacesInTurn(params Vector3[] places) : IMeleeTurns
+    {
+        internal int GivenUp { get; private set; }
+
+        public MeleeTurn Claim(in MeleeClaim claim) => new(MeleeTurnKind.Slot, places[Math.Min(GivenUp, places.Length - 1)]);
+        public void Release(ulong attacker) { }
+        public void NoWay(ulong attacker) => GivenUp++;
+    }
+
     /// <summary>A few hunters after one target that stands still, each put where walking says.</summary>
     private sealed class Hunt
     {

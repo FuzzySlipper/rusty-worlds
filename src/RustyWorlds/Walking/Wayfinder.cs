@@ -410,6 +410,9 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         }
     }
 
+    /// <summary>One without a way has been given another place, however near the last: the way to that one is looked for at once.</summary>
+    internal void AskAgain(ulong walker) => waits.Remove(walker);
+
     /// <summary>
     /// Whether the way to a mere spot goes on through a shut door that the grid doesn't know. The walker would stand before it for good, with
     /// a route. Someone behind it is still gone up to.
