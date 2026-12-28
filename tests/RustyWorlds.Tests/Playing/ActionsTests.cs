@@ -138,6 +138,23 @@ public sealed class ActionsTests
         Assert.Equal(meant is null ? [] : [$"pet {meant}", $"feed {meant}"], done);
     });
 
+    /// <summary>What can be done to all of them, such as going there, is meant for the one that they stand beside. Beside two or none, nobody guesses.</summary>
+    [Theory]
+    [InlineData(2, 9, "counter-1")]
+    [InlineData(2, 2, null)]
+    [InlineData(8, 9, null)]
+    public void Of_several_in_view_the_one_they_stand_beside_is_meant(float one, float other, string? meant) => Play((actions, sight) =>
+    {
+        Yard yard = (Yard)sight.Rules;
+        Vector3 from = yard.Gaze.Eyes with { Y = 0 };
+        yard.Put("counter-1", from + new Vector3(-.5f, 0, one));
+        yard.Put("counter-2", from + new Vector3(.5f, 0, other));
+        sight.Look(yard.Gaze, 2);
+        actions.Add(new("go", "", asked => done.Add($"go {asked.To}")) { On = ActsOn.WhatIsKnown });
+        Assert.Equal(meant is null ? RefusalKind.WhichOne : null, actions.Ask(new("go", "counter"))?.Kind);
+        Assert.Equal(meant is null ? [] : [$"go {meant}"], done);
+    });
+
     /// <summary>The first word of a line is the action, so none of these could ever be typed.</summary>
     [Theory]
     [InlineData("help up")]

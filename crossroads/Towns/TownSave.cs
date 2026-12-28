@@ -17,7 +17,8 @@ namespace Crossroads.Towns;
 /// <param name="Happened">How many things have happened, and the last of them.</param>
 /// <param name="Happenings">The last of them.</param>
 /// <param name="Life">Their life in the town, or null while they live in none.</param>
-internal sealed record TownSave(ClockState Clock, long Happened, IReadOnlyList<Happening> Happenings, TownLifeSave? Life);
+/// <param name="Wild">What has become of the animals of the land while they live in none. Otherwise that is among <see cref="TownLifeSave.People"/>.</param>
+internal sealed record TownSave(ClockState Clock, long Happened, IReadOnlyList<Happening> Happenings, TownLifeSave? Life, LedgerState<object, object>? Wild = null);
 
 /// <summary>The life of a town in the middle of it.</summary>
 /// <param name="In">The town they live in.</param>

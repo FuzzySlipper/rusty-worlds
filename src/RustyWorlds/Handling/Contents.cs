@@ -33,6 +33,9 @@ public interface IContentRules
     /// <summary>What a lot is called, in one word, for whoever types: "apple".</summary>
     string Call(in Lot lot) => lot.Item.Value;
 
+    /// <summary>What else there is to know of a lot, for whoever types and has only words: ", in your hand, lit". Left out, there is nothing.</summary>
+    string More(in Lot lot) => "";
+
     /// <summary>Which of two comes first when a pack is sorted. Left out, it goes by what they are called.</summary>
     int Compare(in Lot one, in Lot other) => string.CompareOrdinal(Call(one), Call(other));
 
@@ -110,6 +113,9 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public string IsNoPlace { get; init; } = "It has no place there.";
     public string IsFull { get; init; } = "There is no free place left.";
 
+    /// <summary>What is said when something should lie elsewhere in the pack that somebody wears.</summary>
+    public string IsWorn { get; init; } = "You are wearing it.";
+
     /// <summary>What is said of a place that would take some of what is only handed over all together, as a sale is.</summary>
     public string IsTooSmall { get; init; } = "Not all of it fits there.";
 
@@ -130,8 +136,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
 
-    /// <summary>Changes with everything that any container holds, and with whose that is. Whatever is worked out from that, such as a price, holds until then.</summary>
-    public (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
+    /// <summary>
+    /// Changes with everything that any container holds, with whose that is, with what else is known of it
+    /// (<see cref="IFollowsItems.Revision"/>), and with the day where something can go off by then (<see cref="IItemDetails.Turns"/>). Whatever is worked out from that, such as a price, holds until then.
+    /// </summary>
+    public (ulong Store, ulong Marks) Revision => (containers.Store.Revision, unchecked((containers.Marks?.Revision ?? 0) + (ulong)containers.Turns + containers.Known));
 
     /// <summary>Everything a container holds, as a list to show: stacks first, and then what is like no other.</summary>
     internal void Fill(Container container, List<Lot> into, HoldsThings its)
@@ -154,7 +163,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         List<List<Lot>> lines = [];
         foreach (Lot lot in lots)
         {
-            if (lot.Stack is not null && lines.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.AreAlike(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
+            if (lot.Stack is not null && lines.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.IsOneLine(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
             else lines.Add([lot]);
         }
         foreach (List<Lot> line in lines)
@@ -588,6 +597,23 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         return true;
     }
 
+    /// <summary>A single thing has come to its end where it is, and may leave something behind if there is room for that. False when it has to stay.</summary>
+    internal bool IsUsedUp(Container of, EntityId item, ItemDefinitionId? leaves)
+    {
+        using (ContainerEdit edit = containers.Edit())
+        {
+            // It comes out of their hand by that, also where what is worn takes up a place like everything else.
+            if (edit.IsWorn(of, item)) edit.TakeOff(of, item);
+            edit.UseUnique(of, item);
+            if (leaves is not null) edit.Add(of, leaves, 1, WhenFull.MoveWhatFits);
+            if (!edit.Publish()) return false;
+        }
+        rules.Gone([item]);
+        of.ShownBy?.Touch();
+        if (of.ShownBy is HoldsThings its) GoIfEmpty(its);
+        return true;
+    }
+
     /// <summary>Moves what fits, and says why the rest stays. When nothing goes, that is the answer.</summary>
     internal string? Move(in Asking asking, Verb verb, HoldsThings? from, HoldsThings? to, in Portion what)
     {
@@ -721,6 +747,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         HoldsThings its = lot.Its!;
         if (IsNone(its, place)) return IsNoPlace;
+        if (its.IsApart(lot)) return IsWorn;
         if (its.Places[place] is not Lot there || there.Is(lot) || Joins(lot, there, Its(lot))) return null;
         // What lies there goes where this comes from, if that is a place at all.
         return many == lot.Count && !(there.Stack is not null && IsNone(its, Of(its, lot))) ? null : IsTaken;
@@ -825,7 +852,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             for (int first = layout.SortsFrom; first < place && its.Places[place] is Lot lot; first++)
                 if (its.Places[first] is Lot there && Joins(lot, there, Its(lot))) Rearrange(its, lot, there.Stack!, lot.Count);
 
-        List<Lot> order = [.. its.Places.Skip(layout.SortsFrom).OfType<Lot>().Order(Comparer<Lot>.Create((one, other) =>
+        List<Lot> order = [.. its.Places.Skip(layout.SortsFrom).OfType<Lot>().Where(lot => !its.IsApart(lot)).Order(Comparer<Lot>.Create((one, other) =>
             rules.Compare(one, other) is not 0 and int by ? by : string.CompareOrdinal(one.Item.Value, other.Item.Value) is not 0 and int kind ? kind : other.Count.CompareTo(one.Count)))];
         IReadOnlyList<InventoryStackId>? slots = its.Container.Slots;
         // What is too much for the slots is a single thing, and waits behind them.

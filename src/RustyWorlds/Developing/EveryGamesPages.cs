@@ -2,6 +2,7 @@ using System.Globalization;
 using RustyWorlds.Actors;
 using RustyWorlds.Flying;
 using RustyWorlds.Time;
+using RustyWorlds.Walking;
 
 namespace RustyWorlds.Developing;
 
@@ -178,6 +179,19 @@ public static class EveryGamesPages
         if (!one.IsOn) return;
         page.Under(one.Last.Count == 0 ? "Nobody has struck yet" : "The last ones");
         foreach (LoggedStrike blow in one.Last.Reverse()) page.Row($"{blow.Number}. {blow.Who}", $"{blow.Says} ({BlowsDebugModule.Ago(one, blow)})", false);
+    });
+
+    /// <summary>Who got stuck in a crowd and went on by themselves (<see cref="StuckDebugModule"/>).</summary>
+    /// <param name="crowd">The crowd where the player is now, or null where nobody walks in one.</param>
+    public static DeveloperPage Stuck(Func<WalkCrowd?> crowd) => new("stuck", "Stuck", page =>
+    {
+        if (crowd() is not WalkCrowd one)
+        {
+            page.Says("Nobody walks in a crowd here.");
+            return;
+        }
+        page.Says(StuckDebugModule.Says(one));
+        foreach (CrowdStuck time in one.LastStuck()) page.Row($"{time.Walker}", StuckDebugModule.About(time), false);
     });
 
     private static string Speed(double speed) => speed switch

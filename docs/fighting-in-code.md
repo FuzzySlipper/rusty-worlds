@@ -364,6 +364,72 @@ Blow? IStrikeRules.BlowOf(ActorId who, Attack attack, ActorId met, out string? w
 - **Only the flight asks,** so a game can cut the hole there. Whoever asks what a shot would meet never does.
 - **A shot that isn't meant to hit goes through nothing.** Where it goes, only the way to the first solid thing has been looked at.
 
+### How something goes off
+
+`Blasts` stands beside `Strikes` and is made with them. The game says what goes off, where and whose it is. Worlds finds whom it meets and how much reaches each, and from there it goes the same road as a blow, with the same steps. What a blast is for the player stands on [the page about casting](casting.md#1-a-blast).
+
+```csharp
+Charge powder = new(new Attack("barrel", 4.5f, 0, 0) { Push = 3, Heavy = true });       // how far it goes, and how hard it pushes
+Blasts blasts = new(strikes, rules);                                                   // Strikes has it go on in its own step
+
+blasts.GoesOff(new Burst(powder, place, at, by));                                      // a barrel, a trap. By is null when it is nobody's
+
+void IStrikeRules.Ended(in ShotEnd end)                                                // a fireball bursts where it ends
+{
+    if (end.Shot.Attack.Name == "fireball") blasts.GoesOff(Burst.Where(end, fire));
+}
+
+Blow? IBlastRules.BlowOf(in Burst blast, ActorId met, float share, out string? why) => /* ... */ new Blow(70 * share, blast.Of.Name, blast.By);
+void IBlastRules.WentOff(in Burst blast, ReadOnlySpan<BurstMet> met) => Crater(blast); // people have had their share, by the walls as they stood
+```
+
+- **Something thrown** is an attack with `Throws`. It leaves the hand at the end of its wind-up, and only then does `IStrikeRules.LetsGo` take it from the pack. Whoever is staggered before that still has it. `Blasts.Lights` lights it in the hand first.
+- **It bounces off whatever stops a blow.** `IBlastRules.Bumps` is for what else it bounces off, such as a crate that moves.
+- **Where it burns, which way it is turned, and its number** are in `Blasts.Lit`, for the game to draw it. The number stays the same until it goes off.
+- **One blast sets off another** when `IBlastRules.Reached` answers with a charge. The game takes away whatever has gone off, in `WentOff`. If it doesn't, the next blast sets it off again.
+- **A push is a push like that of a blow.** The game moves people by it as it does then.
+- **Harm that is nobody's** has `ActorId.Nobody` as its owner in the steps of a hit. A step that looks up who struck finds nobody there.
+- **Minds are told once** when something burns that would reach them (`NewsKind.AboutToGoOff`, with `News.Where`). Whether they run is the game's.
+- **A save** has what burns, from `Blasts.Save`. A blow and a shot under way are still forgotten.
+- **When the game moves the beginning of its world,** nothing has to be done for what burns: it is kept in the coordinates of its place.
+
+### A place that does something to whoever is in it
+
+`Zones` stands beside [`Bodies`](effects.md) and gives and ends their effects: burning oil, ice, a cloud, a blessed circle. What a zone is for the player stands on [the page about casting](casting.md#3-a-zone), and `crossroads/Market` is a whole example.
+
+```csharp
+EffectKind burns = new("burns") { Every = .5, AtOnce = true, Takes = (_, _) => 1.5 };  // Every is the beat of the zone
+ZoneKind oil = new("burning oil", burns, ZoneShape.Round(1.9f, 1.4f)) { Lingers = 1 };
+Zones zones = new(ledger, roster, bodies, rules);
+
+zones.Lay(oil, place, at, lasts: 45, by: thrower);                                     // LayWith has it go with somebody
+new Due("zones", () => zones.Next, zones.Happen)                                       // a line of the clock, so that hours at once end it
+zones.Step();                                                                          // each step, once everybody has moved
+zones.FateChanged(change);                                                             // for one that ends with its owner (WithOwner)
+```
+
+- **The game answers four things** (`IZoneRules`): whom a zone spares, who keeps out of it, whether it is at a certain spot, for a game whose own fire says where it burns, and what to do when it is over.
+- **Who keeps out is asked again and again,** so the answer can change. Somebody who hasn't seen it doesn't. Somebody who has waited long enough (`HeldSince`) no longer does, and goes through.
+- **A fire of the game's own** that burns at a few spots of a zone's shape is gone round just there: the grid asks `IsAt` for each cell. Say `zones.Changed(fire)` when a patch has spread or gone out, or the grid goes on with the old one.
+- **How long somebody has been in one** is `Since`, for an effect that hurts more the longer they stay.
+- **Whose it is** goes with the harm (`Blow.By`). Where two of a kind lie on one spot, that is whoever laid the first of those that still burn.
+- **A campfire is `OfPlace`.** The game lays it each time it makes the place, and a save doesn't have it.
+- **A save** has the others, from `Zones.Save`, with who is in which since when. Restore them after the ledger and before the first step.
+- **Whether somebody may lie down to sleep there** is the game's to ask: `Shunned` says whether they keep out of a spot.
+
+**To go round one, a walker needs three things:**
+
+```csharp
+WalkGrid knowing = new(spatial, session, config, doors, new ZoneCells(zones, roster)); // for those who know of it, and a second one without for the others
+Wayfinder ways = new(ground, new WalkRules { Crowd = crowd, MayStep = zones.MayStep }); // nobody who keeps out is walked or pressed into it
+Vector3? spot = knowing.StandIn(feet, search, at => zones.Shunned(who, at, .5f) is null); // the way out, for whoever is in it as it begins
+```
+
+- **The grid makes it dear and doesn't close it,** or nobody could go through. Those who know of it ask for a way on that grid first and then on the plain one (`WalkRequest.Grids`), and the others only on the plain one. If everybody always knows, one grid will do.
+- **Give each walker a `WalkRoute`.** When fire lies across the only way there is, a search looks through the whole neighbourhood before it accepts that. Twelve people who asked at every step made fifty seconds of the market take 11 seconds to work out, and with a route each it took one.
+- **One that goes with somebody isn't in the grid,** which would have to be published at every step. Walkers stop before it, and whoever it comes upon gets out of it.
+- **What it costs,** measured on den-agents in a debug build: a step with a hundred people and five zones .1 ms, and no new memory. A zone that comes, goes or changes has its cells published anew: for burning oil that takes about .1 ms, and for a box of 20 by 20 m on cells of a quarter of a metre 3.5 ms, or 8 when the game's own fire burns nowhere in it. The second grid is the dear part: in a town of 26 m radius it takes about .15 s to derive and in one of 60 m about .9 s, each time the first one is derived too. rusty-engine #13088 would do without it.
+
 ## What Dagger has today
 
 Read in its code on 2026-12-25 (`worlds` at `09de98029`). Nothing was run for it, so what follows from numbers alone says so. Its lead added to it, and then checked the whole table against `main` at `ee3893036`. Not looked at closely: a monster's several hits, the drift of spectres, the curses of quest foes, spells that an item casts on a strike, and fights of whole bands out of sight. **Keep** means that it is Dagger's own. **Move** means that Worlds does it for everybody. **Delete** means that it is old, unused, or a second way to do the same thing.
@@ -505,4 +571,5 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
 | Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. `Actors/Pressure.cs`: who may hurt you next, and which shots may |
+| Places that hurt or help | Campfires; see [effects](effects.md) | Spores in the ruins | `Living/Zones.cs`, `Living/Zone.cs`; the way round them: `Living/ZoneCells.cs`; `crossroads/Market/` |
 | Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |

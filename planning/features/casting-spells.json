@@ -35,7 +35,21 @@
   },
   "compare": "Dagger's spells act on people. Wandering's formulas act on places. Dagger pays in magicka; Wandering doesn't pay yet.",
   "worlds": {
-    "plan": "stays",
-    "reason": "Dagger's magic is Daggerfall's, down to the costs. Wandering's isn't a spell system at all: it changes the ground, and the world does the rest. The part they could share, an effect that lasts and wears off, already moves as timed effects."
+    "plan": "planned",
+    "design": "docs/casting.md",
+    "core": "The act: getting ready, holding it, letting go, keeping it up, and what breaks it. How far it reaches: oneself, somebody within reach, a spot, a line, or a blast about oneself. And the blast itself, which powder uses as well.",
+    "reason": "Patch decided on 2026-12-28 that the act of casting, how far it reaches and the blast come to Worlds. Until it leaves the hand a spell is an attack like any other, and from then on it no longer matters that it was a spell. Which spells there are, their schools, what they cost and how they look stay with each game.",
+    "startFrom": "neither",
+    "needs": [
+      "timed-effects"
+    ],
+    "tasks": [
+      13076,
+      13077,
+      13078,
+      13079,
+      13080
+    ],
+    "notes": "No game takes any of it without a further yes from Patch. Dagger's enemies would get a warning before their spells, and its area spells would stop at walls."
   }
 }

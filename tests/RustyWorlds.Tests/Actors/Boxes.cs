@@ -31,9 +31,24 @@ public class Boxes : DispatchProxy
             {
                 Vector3 point = ray.Origin + ray.Direction * far;
                 if (Vector3.Clamp(point, min, max) != point) continue;
-                if (!nearest.Present || far < nearest.Distance) nearest = new SpatialHit { Present = true, Kind = SpatialHitKind.StaticMesh, Distance = far, Point = point, Normal = -ray.Direction };
+                if (!nearest.Present || far < nearest.Distance) nearest = new SpatialHit { Present = true, Kind = SpatialHitKind.StaticMesh, Distance = far, Point = point, Normal = Out(point, min, max) };
                 break;
             }
         return nearest;
+    }
+
+    /// <summary>Which way is out of a box from a point on its skin.</summary>
+    private static Vector3 Out(Vector3 point, Vector3 min, Vector3 max)
+    {
+        (Vector3 best, float least) = (Vector3.UnitY, float.MaxValue);
+        for (int axis = 0; axis < 3; axis++)
+            foreach (bool upper in (ReadOnlySpan<bool>)[false, true])
+            {
+                float off = upper ? max[axis] - point[axis] : point[axis] - min[axis];
+                if (off >= least) continue;
+                (best, least) = (default, off);
+                best[axis] = upper ? 1 : -1;
+            }
+        return best;
     }
 }

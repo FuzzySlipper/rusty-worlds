@@ -243,6 +243,8 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         {
             // Of several in view, the one that it can be done to from here is meant.
             string[] near = [.. found.Where(name => IsNear(action, name))];
+            // And where that is so of more than one, as with a walk, the one that they stand beside.
+            if (near.Length > 1) near = [.. near.Where(name => sight.Knows(name, out Sighting its) && Off(its.Thing) <= Beside)];
             if (near.Length != 1) return new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found };
             found = near;
         }
@@ -255,6 +257,9 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         if (action.On == ActsOn.WhatIsSeen) at = one.Thing.Middle;
         return null;
     }
+
+    /// <summary>As far off as what somebody stands beside is at most, in metres.</summary>
+    private const float Beside = 2.5f;
 
     /// <summary>Whether an action is meant for something and that isn't too far away for it.</summary>
     private bool IsNear(PlayerAction action, string name) =>

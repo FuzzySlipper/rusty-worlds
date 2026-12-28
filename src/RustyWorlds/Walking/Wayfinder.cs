@@ -656,14 +656,19 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
 
     /// <summary>
     /// A step in a crowd. The crowd keeps to the cells of the grid, and a goal may lie past them, as one in a doorway does: over what is left the walker
-    /// goes by itself, just as it would without a crowd.
+    /// goes by itself, just as it would without a crowd. So does one that the crowd gets no further, until it is past the spot.
     /// </summary>
     private ApartStep Together(WalkCrowd crowd, in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 goal, ulong grid)
     {
-        if (!crowd.FallsShort(walker, goal))
+        bool alone = crowd.FallsShort(walker, goal), stuck = !alone && crowd.MayBeStuck(walker, goal);
+        Vector3 next = floor;
+        if (alone || stuck)
+        {
+            next = Bodies.Within(floor, waypoint, request.Stride);
+            next = ground.Walled(walker.Body, floor, next) ? floor : ground.HeldOff(walker.Body, floor, next, request.Stride);
+        }
+        if (!alone && !(stuck && crowd.GoesPast(walker, goal, next, request.Seconds)))
             return crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
-        Vector3 next = Bodies.Within(floor, waypoint, request.Stride);
-        next = ground.Walled(walker.Body, floor, next) ? floor : ground.HeldOff(walker.Body, floor, next, request.Stride);
         crowd.Walks(walker, next);
         return new(next, Facing.Yaw(goal - floor, walker.Yaw), Held: next == floor);
     }

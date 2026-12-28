@@ -47,6 +47,9 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Sides Sides { get; }
     internal Strikes Strikes { get; }
     internal StrikeLog Log { get; }
+
+    /// <summary>What goes off, in a test in which something does.</summary>
+    internal Blasts? Blasts { get; set; }
     internal Dictionary<ActorId, string> Names { get; } = [];
     internal Barriers Barriers { get; }
 
@@ -236,6 +239,10 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Func<ActorId, string?> Misses { get; set; } = _ => null;
     public bool Spares(ActorId who, ActorId met) => Sides.Of(who, met) == Attitude.Friendly;
     public void Struck(ActorId who, Attack attack, Breakable met) => Told.Add($"{who} struck thing {met.Key}: {attack.Name}");
+
+    /// <summary>Whether they still have what they are about to let go.</summary>
+    internal Func<ActorId, bool> LetsGo { get; set; } = _ => true;
+    bool IStrikeRules.LetsGo(ActorId who, Actor actor, Attack attack) => LetsGo(who);
 
     /// <summary>How each shot ended.</summary>
     internal List<ShotEnd> Ended { get; } = [];

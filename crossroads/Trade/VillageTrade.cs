@@ -21,7 +21,8 @@ namespace Crossroads.Trade;
 /// <param name="Tally">What has come into the world and what has left it.</param>
 /// <param name="In">The towns they are in, by name, and how those were laid out.</param>
 /// <param name="Bread">What each day brings and takes.</param>
-internal sealed record GoodsSave(ThingsState Things, IReadOnlyList<PackSave> Packs, TallyState Tally, SortedDictionary<string, string> In, BreadSave? Bread = null);
+/// <param name="Country">What the land gives.</param>
+internal sealed record GoodsSave(ThingsState Things, IReadOnlyList<PackSave> Packs, TallyState Tally, SortedDictionary<string, string> In, BreadSave? Bread = null, CountrySave? Country = null);
 
 /// <summary>What somebody has with them, and in which places.</summary>
 internal sealed record PackSave(string Who, string Pack, string? Laid);
@@ -67,7 +68,7 @@ internal sealed class VillageTrade
     private readonly Dictionary<string, string> stood = [];
     private readonly Dictionary<string, PackSave> packs = [];
     private readonly ItemMarks marks = new();
-    private readonly Eating food = new();
+    private readonly VillageUses uses;
     private readonly List<Portion> offers = [];
     private Shop? offeredAt;
     // What the containers' revision was when the offers were last looked through.
@@ -81,12 +82,14 @@ internal sealed class VillageTrade
     /// <param name="saved">What a save has of it, or null at the beginning.</param>
     internal VillageTrade(TownLife life, TownDay day, EntityStore entities, Things things, Func<string, int, bool> isRuin, GoodsSave? saved)
     {
-        (this.life, this.day, this.things, this.isRuin) = (life, day, things, isRuin);
-        Tally = new Tally(() => (long)Math.Floor(life.Clock.Now / TownDay.Hours));
-        Whose = new Ownership(things, life.Ledger, marks, new ShopOwners(ShopOf, key => $"{Has(key)}'s", life.NameOf, () => life.Player, (who, key) => byKey.TryGetValue(key, out Shop? shop) && WorksAt(who, shop)));
-        Goods = new TradeGoods(entities, Whose, marks, static what => throw new InvalidOperationException(what), Tally);
+        (this.life, this.day, this.things, this.isRuin, Gear) = (life, day, things, isRuin, new VillageGear(this, life, entities, things));
+        uses = new VillageUses(new VillageFood(this), Gear);
+        Tally = new Tally(() => Today);
+        Whose = new Ownership(things, life.Ledger, marks, new ShopOwners(ShopOf, key => $"{Has(key)}'s", life.NameOf, () => life.Player, (who, key) => byKey.TryGetValue(key, out Shop? shop) && WorksAt(who, shop), who => Country!.IsDeer(who)));
+        Goods = new TradeGoods(entities, Whose, marks, static what => throw new InvalidOperationException(what), Tally, new GoesOff(() => Today, TradeGoods.Keeps), Gear.Wear, Gear.Lights) { Pockets = Gear.Pockets, Says = More };
         Contents = new Contents(things, life.Ledger, life.Roster, Goods.Containers, Goods) { Ownership = Whose, Drop = null };
         Bread = new DailyBread(this, life, saved?.Bread);
+        Country = new Countryside(this, life, things, saved?.Country);
         if (saved is null) return;
         things.Restore(saved.Things);
         foreach (PackSave one in saved.Packs) packs[one.Who] = one;
@@ -99,26 +102,37 @@ internal sealed class VillageTrade
     internal TradeGoods Goods { get; }
     internal Contents Contents { get; }
     internal ActorId Player => life.Player;
+
+    /// <summary>What everybody wears and holds, and the lights.</summary>
+    internal VillageGear Gear { get; }
     internal IReadOnlyList<Shop> Shops => shops;
 
     /// <summary>The flour, the bakers and whoever eats.</summary>
     internal DailyBread Bread { get; }
 
+    /// <summary>The bushes, the deer and the chest in the shelter.</summary>
+    internal Countryside Country { get; }
+
+    /// <summary>Which day it is.</summary>
+    internal long Today => (long)Math.Floor(life.Clock.Now / TownDay.Hours);
+
     /// <summary>What a save needs. Nothing changes by it.</summary>
     internal GoodsSave Save()
     {
         Dictionary<string, PackSave> all = new(packs);
-        foreach (ActorId who in life.People.Append(Player))
+        foreach (ActorId who in life.People.Append(Player).Concat(Country.Dead))
             if (life.Roster.TryGet(who, out Actor? actor) && Contents.PackOf(actor) is HoldsThings pack) all[life.NameOf(who)] = Written(who, pack);
+        // A deer has nothing with it as long as it lives.
+        foreach (string name in all.Keys.Where(name => name.StartsWith(Countryside.Deer, StringComparison.Ordinal) && all[name].Pack.Length == 0).ToArray()) all.Remove(name);
         ThingsState its = things.Read();
-        return new(its with { Changed = [.. its.Changed.Where(state => ShopOf(state.Id) is not null)] }, [.. all.Values.OrderBy(one => one.Who, StringComparer.Ordinal)], Tally.State, new(stood, StringComparer.Ordinal), Bread.Save());
+        return new(its with { Changed = [.. its.Changed.Where(state => ShopOf(state.Id) is not null || Countryside.Has(state.Id) || VillageGear.IsStanding(state.Id))] }, [.. all.Values.OrderBy(one => one.Who, StringComparer.Ordinal)], Tally.State, new(stood, StringComparer.Ordinal), Bread.Save(), Country.Save());
     }
 
     /// <summary>All of it, to tell whether anything has changed.</summary>
     internal string Everything()
     {
         GoodsSave all = Save();
-        return $"{string.Join(' ', all.Packs)} {string.Join(' ', all.Things.Changed.Select(one => $"{one.Id} {string.Join(' ', one.Parts)}"))} {Offering}";
+        return $"{string.Join(' ', all.Packs)} {string.Join(' ', all.Things.Changed.Select(one => $"{one.Id} {string.Join(' ', one.Parts)}"))} {Offering} {Country.Everything()}";
     }
 
     // The shops.
@@ -180,6 +194,8 @@ internal sealed class VillageTrade
             else Open(shop);
         }
         Bread.Step();
+        // Whatever somebody has set down comes with its island, and goes with it.
+        things.Step(0);
         Contents.Step();
     }
 
@@ -195,8 +211,11 @@ internal sealed class VillageTrade
             // What somebody has sold there stays, and there is as much again of what the shop has every morning.
             Fills = filling =>
             {
+                // What somebody has sold there and has gone off since is thrown away.
+                foreach (InventoryStack stack in Goods.Containers.Read(filling.Container).Stacks)
+                    if (Goods.HasGoneOff(filling.Container, stack)) filling.Edit.UseStack(filling.Container, stack.Id, stack.Quantity);
                 foreach ((ItemDefinition item, ulong count) in TradeGoods.StockOf(shop.House.Kind))
-                    if (Goods.Has(filling.Container, item) is ulong there && there < count) Goods.Put(filling.Edit, filling.Container, item, count - there);
+                    if (Goods.HasNew(filling.Container, item) is ulong there && there < count) Goods.Put(filling.Edit, filling.Container, item, count - there);
             },
         }, new Counter(this, shop));
         Put(shop.Till, shop.Box, Till, new HoldsThings(Contents)
@@ -282,7 +301,7 @@ internal sealed class VillageTrade
         return offeredAt == shop ? offers : [];
     }
 
-    /// <summary>What has left the pack since, or isn't that many any more, is no longer offered: it may have been sold, eaten or put down.</summary>
+    /// <summary>What has left the pack since, isn't that many any more, or has gone off, is no longer offered: it may have been sold, eaten or put down.</summary>
     private void StillOffered()
     {
         if (offers.Count == 0 || offeredThen == Contents.Revision) return;
@@ -292,7 +311,7 @@ internal sealed class VillageTrade
         {
             Portion one = offers[i];
             Lot? now = null;
-            foreach (Lot lot in lots) if (now is null && lot.Is(one.Of!.Value)) now = lot;
+            foreach (Lot lot in lots) if (now is null && lot.Is(one.Of!.Value) && !Goods.IsOff(lot)) now = lot;
             if (now is { } its && its.Count >= one.Many)
             {
                 offers[i] = one with { Of = its };
@@ -346,14 +365,14 @@ internal sealed class VillageTrade
         life.Happened.Add(new Happening(0, life.Clock.Now, what) { Who = of is null ? "player" : null, Why = words });
     }
 
-    private static string Say(in Portion what) => what.Of is not { } lot ? "everything" : lot.Unique is null ? $"{what.Many} {lot.Item.Value}" : $"a {lot.Item.Value}";
+    private static string Say(in Portion what) => what.Of is not { } lot ? "everything" : lot.Unique is null ? $"{what.Many} {lot.Item.Value}" : $"a {VillageGear.Name(lot.Item)}";
 
     /// <summary>Whoever serves says what there is, what it costs, and how much is in the till.</summary>
     private string? Asked(Shop shop)
     {
         if (KeeperOf(shop) is not ActorId who || !Contents.TryGet(shop.Counter, out HoldsThings? counter) || !Contents.TryGet(shop.Till, out HoldsThings? till)) return "Nobody is here to ask.";
         double liking = Likes(who);
-        string all = string.Join(", ", counter.Lots.Where(lot => IsOf(shop, lot)).GroupBy(lot => lot.Item).Select(kind => $"{kind.Key.Value} at {TradeGoods.Say(TradeGoods.Buying(kind.Key, 1, liking, Dearth(shop, kind.Key)).Total)}"));
+        string all = string.Join(", ", counter.Lots.Where(lot => IsOf(shop, lot)).Where(lot => Gear.Good(lot).Good == 1).GroupBy(lot => lot.Item).Select(kind => $"{kind.Key.Value} at {TradeGoods.Say(TradeGoods.Buying(kind.Key, 1, liking, Dearth(shop, kind.Key)).Total)}"));
         if (counter.Lots.Any(lot => lot.Item == TradeGoods.Bread.Id) && Bread.Dearth(shop.In) > 1) all += ". Bread is dear, for there is hardly any flour";
         life.Says(who, $"{NameOf(who)} says: \"{(all.Length == 0 ? "I have nothing left today" : $"I have {all}")}. There is {TradeGoods.Say(TradeGoods.Money.In(till.Lots))} in the till.\"");
         return null;
@@ -366,17 +385,22 @@ internal sealed class VillageTrade
     {
         string name = life.NameOf(who);
         // Whoever comes from a farm for a day brings nothing, and would be in every save for good.
-        if (who != life.Player && !TownLife.Names.Contains(name)) return;
+        bool isDeer = Country.IsDeer(who);
+        if (who != life.Player && !isDeer && !TownLife.Names.Contains(name)) return;
         bool isPlayer = who == life.Player, isNew = !packs.TryGetValue(name, out PackSave? had);
         HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, had?.Pack ?? "", isPlayer ? TradeGoods.Places : 0), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), TakesIn = isPlayer, Layout = isPlayer ? new PackLayout(TradeGoods.InARow) : null };
-        if (isNew)
+        if (isNew && !isDeer)
         {
             // It comes into the world with them, and is counted.
             using ContainerEdit edit = Goods.Containers.Edit();
             foreach ((ItemDefinition item, ulong count) in isPlayer ? TradeGoods.Player : TradeGoods.Villager) Goods.Put(edit, pack.Container, item, count);
             edit.Publish();
         }
-        actor.Give(pack).Give(new PackUses(Contents, food));
+        actor.Give(pack);
+        // It is searched when it is dead, and does nothing with what it has.
+        if (isDeer) return;
+        actor.Give(new PackUses(Contents, uses));
+        if (isNew) foreach (Lot lot in pack.Lots) if (lot.Item == TradeGoods.Coat.Id) Gear.Wearing.PutOn(lot);
         pack.Layout?.Restore(pack, had?.Laid);
         packs[name] = Written(who, pack);
     }
@@ -385,9 +409,13 @@ internal sealed class VillageTrade
     internal void PutAway(ActorId who, Actor actor)
     {
         if (Contents.PackOf(actor) is not HoldsThings pack) return;
-        packs[life.NameOf(who)] = Written(who, pack);
+        if (Country.IsDeer(who) && pack.IsEmpty == true) packs.Remove(life.NameOf(who));
+        else packs[life.NameOf(who)] = Written(who, pack);
         Goods.Close(pack.Container);
     }
+
+    /// <summary>Somebody is gone for good, and nothing is kept of what they had.</summary>
+    internal void Forget(ActorId who) => packs.Remove(life.NameOf(who));
 
     private PackSave Written(ActorId who, HoldsThings pack) => new(life.NameOf(who), Goods.Write(pack.Container), pack.Layout?.Write(pack));
 
@@ -407,33 +435,40 @@ internal sealed class VillageTrade
 
     internal string? Titled(string thing) => ShopOf(thing) is not string key ? null : !byKey.TryGetValue(key, out Shop? shop) ? "On the wagon" : $"{(thing == shop.Till ? "In the till" : thing == shop.Counter ? "On the counter" : "In the flour bin")} of {shop.House.Name}";
 
-    internal string Line(in Lot lot) => Whose.Says(Player, lot.Unique is null ? $"{lot.Item.Value} {lot.Count}" : lot.Item.Value, lot);
+    /// <summary>What sets something apart from others of its kind.</summary>
+    private string More(Lot lot) => Goods.IsOff(lot) ? ", gone off" : Gear.Says(lot);
+
+    internal string Line(in Lot lot) => Whose.Says(Player, $"{VillageGear.Name(lot.Item)}{(lot.Unique is null ? $" {lot.Count}" : "")}{More(lot)}", lot);
 
     /// <summary>What there is to say of a line besides its name: whose it is, what it weighs, and what a price is made of.</summary>
     internal string About(Lot lot)
     {
         ulong weighs = Goods.Weighs(lot.Item) * lot.Count;
         Shop? at = shops.Find(shop => Contents.TryGet(shop.Counter, out HoldsThings? counter) && counter.IsEmpty is not null && counter.Container.Owner == lot.In);
-        string? costs = at is not null && IsOf(at, lot) ? Costs(at, lot.Item) : null;
-        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", costs is null ? TradeGoods.Worth(lot.Item) is > 0 and ulong worth ? $"worth {worth} each" : "" : costs }.Where(said => said.Length > 0));
+        string? costs = at is not null && IsOf(at, lot) ? Costs(at, lot) : null;
+        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), Gear.About(lot) ?? "", weighs == 0 ? "" : $"weighs {weighs}", Goods.GoodUntil(lot) is not long until ? "" : until < Today ? "has gone off" : until == Today ? "good until tonight" : $"good for {until - Today} more day{(until - Today == 1 ? "" : "s")}", costs is null ? TradeGoods.Worth(lot.Item) is > 0 and ulong worth ? $"worth {worth} each" : "" : costs }.Where(said => said.Length > 0));
     }
 
-    private readonly Dictionary<ItemDefinitionId, (double Liking, decimal Dearth, string Says)> costs = [];
+    private readonly Dictionary<(ItemDefinitionId Item, decimal Good), (double Liking, decimal Dearth, string Says)> costs = [];
 
     /// <summary>What one of a kind costs at a shop now, and what that is made of. The page asks at every frame, so it is worked out again only when something about it has changed.</summary>
-    internal string Costs(Shop shop, ItemDefinitionId item)
+    internal string Costs(Shop shop, in Lot lot)
     {
+        ItemDefinitionId item = lot.Item;
+        (decimal Good, string Why) good = Gear.Good(lot);
         double liking = KeeperOf(shop) is ActorId who ? Likes(who) : 0;
         decimal dearth = Dearth(shop, item);
-        if (costs.TryGetValue(item, out var had) && had.Liking == liking && had.Dearth == dearth) return had.Says;
-        string says = $"one costs {TradeGoods.Buying(item, 1, liking, dearth)}";
-        costs[item] = (liking, dearth, says);
+        if (costs.TryGetValue((item, good.Good), out var had) && had.Liking == liking && had.Dearth == dearth) return had.Says;
+        string says = $"one costs {TradeGoods.Buying(item, 1, liking, dearth, good)}";
+        costs[(item, good.Good)] = (liking, dearth, says);
         return says;
     }
 
+    internal ulong Weighs(HoldsThings pack) => pack.Lots.Aggregate(0ul, (sum, lot) => sum + Goods.Weighs(lot.Item) * lot.Count);
+
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
-        ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + Goods.Weighs(lot.Item) * lot.Count)} of {TradeGoods.Carries}, with {TradeGoods.Say(TradeGoods.Money.In(pack.Lots))}" : "";
+        ? $"weighs {Weighs(pack)} of {Gear.Carries(pack)}, with {TradeGoods.Say(TradeGoods.Money.In(pack.Lots))}" : "";
 
     /// <summary>What the player has, and in which places, as a save has it. And what they offer, or null for nothing.</summary>
     internal string? Carried => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack && Written(Player, pack) is var its ? $"{its.Pack} {its.Laid}".TrimEnd() : null;
@@ -476,6 +511,8 @@ internal sealed class VillageTrade
             page.Says($"{one.Item.Value}: {there} now, {one.Came} came, {one.Went} went.{(there + one.Went == one.Came ? "" : $" WRONG: {(there + one.Went > one.Came ? $"{there + one.Went - one.Came} too many" : $"{one.Came - one.Went - there} have vanished")}")}");
         }
         Bread.Page(page);
+        Country.Page(page);
+        Gear.Page(page);
         foreach (IGrouping<long, Counted> on in Tally.Days.GroupBy(one => one.Day).Reverse().Take(7))
             page.Says($"{(on.Key == today ? "Today" : $"Day {on.Key + 1}")}: {string.Join(", ", on.Select(one => $"{one.Item.Value}{(one.Came > 0 ? $" +{one.Came}" : "")}{(one.Went > 0 ? $" -{one.Went}" : "")}"))}");
     }
@@ -485,7 +522,7 @@ internal sealed class VillageTrade
     /// <summary>Draws the tills, and something on each counter for every kind of goods there is on it.</summary>
     internal void Draw(BoxWorld world, ulong id)
     {
-        id = Bread.Draw(world, id);
+        id = Gear.Draw(world, Country.Draw(world, Bread.Draw(world, id)));
         foreach (Shop shop in shops)
         {
             if (!things.TryGet(shop.Counter, out Actor? _)) continue;
@@ -507,6 +544,9 @@ internal sealed class VillageTrade
     {
         "bread" => (new(.22f, .1f, .14f), Color.FromSrgb(.72f, .49f, .25f)), "apple" => (new(.18f, .12f, .18f), Color.FromSrgb(.67f, .20f, .16f)), "torch" => (new(.06f, .06f, .42f), Color.FromSrgb(.46f, .33f, .20f)),
         "lantern" => (new(.14f, .24f, .14f), Color.FromSrgb(.80f, .66f, .28f)), "knife" => (new(.04f, .03f, .28f), Color.FromSrgb(.62f, .64f, .68f)), "cup" => (new(.1f, .14f, .1f), Color.FromSrgb(.82f, .83f, .86f)),
+        "coat" => (new(.34f, .1f, .3f), Color.FromSrgb(.24f, .34f, .46f)), "sword" => (new(.05f, .04f, .7f), Color.FromSrgb(.70f, .73f, .78f)), "used-torch" => (new(.06f, .06f, .3f), Color.FromSrgb(.22f, .17f, .13f)),
+        "oil" => (new(.1f, .16f, .1f), Color.FromSrgb(.62f, .50f, .18f)),
+        "meat" => (new(.22f, .09f, .16f), Color.FromSrgb(.60f, .16f, .15f)), "hide" => (new(.34f, .06f, .3f), Color.FromSrgb(.56f, .37f, .21f)), "antlers" => (new(.3f, .22f, .06f), Color.FromSrgb(.78f, .72f, .60f)),
         _ => (new(.12f, .08f, .12f), Color.FromSrgb(.5f, .5f, .5f)),
     };
 }

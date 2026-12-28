@@ -34,12 +34,18 @@ public sealed class ContainerEdit : IDisposable
     private readonly Dictionary<EntityId, Mark> markedItems = [];
     // What each container held before the edit, of those with a limit.
     private readonly Dictionary<EntityId, IReadOnlyList<CapacityUsage>> before = [];
+    // The unique items that have left a container, and where each is now, for whatever follows them.
+    private readonly IReadOnlyList<IFollowsItems> follows;
+    private readonly Dictionary<EntityId, (Container From, Container? To)> went = [];
+    // What is worn after it and wasn't before, or the other way round.
+    private readonly Dictionary<EntityId, bool> worn = [];
 
     /// <summary>What the containers were asked and what they answered, for whoever wants to know later whether they still would.</summary>
     internal List<Answered>? Answers { get; init; }
 
-    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks, Tally? tally)
+    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks, Tally? tally, IReadOnlyList<IFollowsItems> follows)
     {
+        this.follows = follows;
         this.tally = tally;
         if (tally is not null) change = [];
         this.store = store;
@@ -157,6 +163,7 @@ public sealed class ContainerEdit : IDisposable
         ContainerStop stop = ContainerStop.None;
         if (!HasRoom(to, item, ref stop)) return Refuse(stop);
         Inventory.MaterializeUnique(item, to.Owner);
+        Came(item.Entity, to);
         Count(item.Definition.Id, 1);
         if (mark is Mark its) markedItems[item.Entity] = its;
         return true;
@@ -212,7 +219,9 @@ public sealed class ContainerEdit : IDisposable
         if (!LetsGo(from, its)) return Refuse(ContainerStop.Kept);
         try
         {
+            ComesOff(from, its);
             Inventory.DestroyUnique(item);
+            Went(item, from, null);
             Count(its.Definition, -1);
         }
         catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Equipped)
@@ -241,7 +250,9 @@ public sealed class ContainerEdit : IDisposable
             foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack, stack.Quantity);
             foreach (UniqueInventoryItem item in contents.UniqueItems)
             {
+                ComesOff(container, item);
                 Inventory.DestroyUnique(item.Entity);
+                Went(item.Entity, container, null);
                 Count(item.Definition, -1);
                 if (marks is not null) markedItems[item.Entity] = Mark.None;
             }
@@ -397,6 +408,7 @@ public sealed class ContainerEdit : IDisposable
         {
             if (!HasRoom(to, one, ref stop)) return 0;
             Inventory.MaterializeUnique(one, to.Owner);
+            Came(one.Entity, to);
             Count(one.Definition.Id, 1);
             if (marks is not null) markedItems[one.Entity] = mark;
             return 1;
@@ -457,6 +469,9 @@ public sealed class ContainerEdit : IDisposable
         }
         Inventory.Publish();
         if (change is not null) tally!.Count(change);
+        if (follows.Count > 0)
+            foreach ((EntityId item, (Container from, Container? to)) in went)
+                if (from.Owner != to?.Owner) foreach (IFollowsItems one in follows) one.Left(item, from, to);
         return true;
     }
 
@@ -550,7 +565,7 @@ public sealed class ContainerEdit : IDisposable
             StackPlace target = new(to.Owner, id);
             if (to.Slots is not null && !to.Slots.Contains(id)) continue;
             bool joins = held.TryGetValue(id, out InventoryStack there);
-            if (!joins && (to.IsFull(held.Count, contents) || to.IsLainOn(contents, id))) continue;
+            if (!joins && (to.IsFull(held.Count, InPlaces(to, contents)) || to.IsLainOn(contents, id))) continue;
             if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || mark != MarkOf(target) || !CanJoin(source, Origin(target)))) continue;
 
             ulong amount = Math.Min(left, stackLimit - there.Quantity);
@@ -568,17 +583,72 @@ public sealed class ContainerEdit : IDisposable
         // The edit knows what the item weighs now, also when it was added or given another weight in this same edit.
         _ = Inventory.TryGetItem(item.Entity, out ItemState? state);
         if (!HasRoom(to, state!, ref stop)) return false;
+        ComesOff(from, item);
         Inventory.TransferUnique(item.Entity, from.Owner, to.Owner);
+        Went(item.Entity, from, to);
         return true;
     }
 
+    /// <summary>What is worn comes off as it leaves, where the container says so. The Engine refuses it otherwise.</summary>
+    private void ComesOff(Container from, in UniqueInventoryItem item)
+    {
+        if (from.WearsApart && IsWorn(from, item.Entity)) TakeOff(from, item.Entity);
+    }
+
+    /// <summary>Whether somebody wears it, as it is after what this edit has done so far.</summary>
+    internal bool IsWorn(Container of, EntityId item) => worn.TryGetValue(item, out bool now) ? now : store.TryGetEquipment(of.Owner, out EquipmentState? had) && had!.ContainsItem(item);
+
+    /// <summary>
+    /// Somebody wears it from now on in these places. They are free, it is in the container already, and whoever's that is wears
+    /// things (<see cref="ItemContainers.Wears"/>). <see cref="Handling.Wearing"/> sees to all that.
+    /// </summary>
+    internal void PutOn(Container of, EntityId item, IEnumerable<EquipmentSlotDefinition> places)
+    {
+        Inventory.Equip(of.Owner, item, places);
+        worn[item] = true;
+    }
+
+    /// <summary>Somebody doesn't wear it any more. It is still in the container.</summary>
+    internal void TakeOff(Container of, EntityId item)
+    {
+        Inventory.Unequip(of.Owner, item);
+        worn[item] = false;
+    }
+
+    /// <summary>The same as <see cref="AddUnique"/> for what is worn at once, and so needs no place.</summary>
+    internal bool AddWorn(Container to, ItemState item, IEnumerable<EquipmentSlotDefinition> places, Mark mark)
+    {
+        ContainerStop stop = ContainerStop.None;
+        if (Refusal != ContainerStop.None) return false;
+        if (!HasRoom(to, item, ref stop, apart: to.WearsApart)) return Refuse(stop);
+        Inventory.MaterializeUnique(item, to.Owner);
+        Came(item.Entity, to);
+        Count(item.Definition.Id, 1);
+        if (marks is not null) markedItems[item.Entity] = mark;
+        PutOn(to, item.Entity, places);
+        return true;
+    }
+
+    /// <summary>How many of the unique items need a place, where things lie in places.</summary>
+    private int InPlaces(Container container, InventoryView contents)
+    {
+        if (!container.WearsApart) return contents.UniqueItems.Count;
+        int many = 0;
+        foreach (UniqueInventoryItem item in contents.UniqueItems) if (!IsWorn(container, item.Entity)) many++;
+        return many;
+    }
+
+    /// <summary>However often it changes hands in this edit, it left the first and is with the last.</summary>
+    private void Went(EntityId item, Container from, Container? to) => went[item] = (went.TryGetValue(item, out (Container From, Container?) had) ? had.From : from, to);
+    private void Came(EntityId item, Container to) { if (went.TryGetValue(item, out (Container From, Container?) had)) went[item] = (had.From, to); }
+
     /// <summary>Whether a unique item goes into a container, whatever way it comes.</summary>
-    private bool HasRoom(Container to, ItemState item, ref ContainerStop stop)
+    private bool HasRoom(Container to, ItemState item, ref ContainerStop stop, bool apart = false)
     {
         InventoryView contents = Inventory.View(to.Owner);
         ContainerStop why = !Takes(to, item.Definition) ? ContainerStop.NotTaken
             : Room(to, contents, item.CapacityCosts) == 0 ? ContainerStop.Limit
-            : to.IsFull(contents.Stacks.Count, contents) ? ContainerStop.Slots : ContainerStop.None;
+            : !apart && to.IsFull(contents.Stacks.Count, InPlaces(to, contents)) ? ContainerStop.Slots : ContainerStop.None;
         if (why != ContainerStop.None) Note(ref stop, why);
         return why == ContainerStop.None;
     }

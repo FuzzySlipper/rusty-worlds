@@ -86,6 +86,9 @@ public sealed class JumpsTests : IJumpRules
         Assert.InRange(Player.Feet.X, 3, 4.6f);
         Assert.InRange(Vector3.Distance(Player.Feet, new(4, 0, 0)), .7f, 2.4f);
         Assert.True(Vector3.Dot(Facing.Forward(Player.Yaw), Vector3.Normalize(new Vector3(4, 0, 0) - Player.Feet)) > .99f);
+        // What has "the" before it is meant without that too, as a player types it.
+        things.Add(new("the old mill", ThingKind.Something, new(-4, 0, 0), new(.2f, 1)));
+        Assert.StartsWith("You stand by the old mill", commands.To("old mill").Message);
     }
 
     [Fact]

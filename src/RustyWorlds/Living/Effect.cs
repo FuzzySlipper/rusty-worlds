@@ -56,7 +56,7 @@ public sealed class Effect
     public double First { get; internal init; }
 
     /// <summary>Who did it, if anyone.</summary>
-    public ActorId? By { get; internal init; }
+    public ActorId? By { get; internal set; }
 
     /// <summary>What it comes from, by the game's word for it, such as one certain ring.</summary>
     public string? From { get; internal init; }

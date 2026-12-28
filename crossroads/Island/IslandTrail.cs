@@ -144,6 +144,9 @@ internal sealed class IslandTrail
 
     private static double Flat(RoadCrossing over) => Math.Sqrt(Math.Pow(over.To.X - over.From.X, 2) + Math.Pow(over.To.Z - over.From.Z, 2));
 
+    /// <summary>The chest in the shelter, on the planks beside the bench.</summary>
+    internal Box Chest => new(new((float)Shelter.X + 1.6f, (float)Shelter.Height + .34f, (float)Shelter.Z - 5.2f), new(.5f, .48f, .8f), Color.FromSrgb(.43f, .28f, .15f));
+
     /// <summary>The bridge and the shelter.</summary>
     internal Box[] Built()
     {
@@ -171,6 +174,7 @@ internal sealed class IslandTrail
             foreach (float z in (float[])[-1.8f, 1.8f]) built.Add(new(foot + new Vector3(x, 1.2f, z), new(.2f, 2.4f, .2f), Beams));
         built.Add(new(foot + new Vector3(0, 1.1f, -1.85f), new(4.6f, 2, .08f), Planks));
         built.Add(new(foot + new Vector3(0, .5f, -1.4f), new(4, .1f, .5f), Beams));
+        built.Add(Chest);
         for (int step = 0; step < 4; step++) built.Add(new(foot + new Vector3(0, 2.5f + step * .22f, 0), new(5.8f, .22f, 4.8f - step * 1.2f), Thatch));
         return [.. built];
     }

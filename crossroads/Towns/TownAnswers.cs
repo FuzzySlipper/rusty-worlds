@@ -1,4 +1,6 @@
 using System.Numerics;
+using Crossroads.Scenes;
+using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
@@ -92,6 +94,8 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     private bool knowsGuard;
     // Whoever has just fired is to be seen in that moment.
     private ActorId? fires;
+    private readonly List<Vector3> flames = [];
+    private LightDescriptor[] shine = [];
     // Whether they take things in with their own senses and go on their own legs, because the player is near.
     private bool bodily;
 
@@ -661,6 +665,22 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         if (fires is ActorId who && life.Roster.StandingOf(who) is var one) subjects.Add(new(new(life.NameOf(who), ThingKind.Someone, one.Feet, one.Body)) { Light = light });
     }
 
+    /// <summary>The torches and lanterns that shine here. While there are none, everybody is as light as the hour makes them.</summary>
+    ReadOnlyMemory<LightDescriptor> INoticingRules.Lights
+    {
+        get
+        {
+            flames.Clear();
+            life.Trade.Gear.Flames(flames);
+            if (shine.Length < flames.Count) shine = new LightDescriptor[flames.Count * 2];
+            for (int i = 0; i < flames.Count; i++) shine[i] = Flames.ToSeeBy(flames[i]);
+            return shine.AsMemory(0, flames.Count);
+        }
+    }
+
+    /// <summary>A flame makes somebody lighter than the night does, and never darker than the day.</summary>
+    float INoticingRules.Lit(in Subject subject, float luminance) => MathF.Max(subject.Light, Influencing.Lit(luminance));
+
     bool INoticingRules.Minds(in Watcher watcher, in Subject subject) => true;
 
     Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at)
@@ -695,13 +715,19 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     TrackId IHarmRules.Health => health;
 
-    /// <summary>Nobody who lives in a town dies by chance.</summary>
-    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => true;
-    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Down;
+    /// <summary>Nobody who lives in a town dies by chance. A deer does.</summary>
+    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => !Countryside.IsDeer(origin);
+    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => life.Trade.Country.IsDeer(who) ? Fate.Dead : Fate.Down;
 
     void IHarmRules.FateChanged(in FateChange change, Actor actor)
     {
         ActorId who = change.Who;
+        if (life.Trade.Country.IsDeer(who))
+        {
+            // Nobody in the town has anything to do with that.
+            if (change.Is == Fate.Dead) life.Trade.Country.Died(who);
+            return;
+        }
         if (change.Is == Fate.Down)
         {
             SetOut.EndAll(who);

@@ -85,6 +85,17 @@ internal sealed class TownPlay : IDisposable
         Life.BeNear(near, deferred: false);
     }
 
+    /// <summary>Goes on from a save in which they live nowhere. They begin anew in this town.</summary>
+    internal void Reload(TownSave between)
+    {
+        string text = JsonSerializer.Serialize(between, AsJson.Whole), goods = JsonSerializer.Serialize(Life.Trade.Save(), AsJson.Whole);
+        Dispose();
+        (world, Ground) = OnFlatGround();
+        Life = new TownLife(world, Ground, saved: JsonSerializer.Deserialize<TownSave>(text, AsJson.Whole), goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole));
+        Life.MoveInto(town);
+        Life.BeNear(true, deferred: false);
+    }
+
     internal Standing Of(ActorId who) => Life.Roster.StandingOf(who);
 
     /// <summary>Everybody whose place isn't where they stand, with how far off they are.</summary>

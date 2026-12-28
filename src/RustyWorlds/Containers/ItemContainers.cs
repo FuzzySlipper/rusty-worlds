@@ -4,7 +4,11 @@ using Rusty.Engine.Mechanics;
 namespace RustyWorlds.Containers;
 
 /// <summary>Everything in one container, as values a game can save its own way.</summary>
-public sealed record ContainerContents(IReadOnlyList<InventoryStack> Stacks, IReadOnlyList<ItemState> UniqueItems);
+public sealed record ContainerContents(IReadOnlyList<InventoryStack> Stacks, IReadOnlyList<ItemState> UniqueItems)
+{
+    /// <summary>Which of the unique items are worn, and in which places. One that takes two places is here twice.</summary>
+    public IReadOnlyList<EquipmentAssignment> Worn { get; init; } = [];
+}
 
 /// <summary>
 /// Moves items between containers in one Engine <see cref="InventoryStore"/>. The store stays the game's: it registers
@@ -15,8 +19,11 @@ public sealed record ContainerContents(IReadOnlyList<InventoryStack> Stacks, IRe
 /// <param name="details">What travels with a stack beyond its kind and quantity, if the game keeps anything.</param>
 /// <param name="marks">Whose things are, in a game where they belong to anyone.</param>
 /// <param name="tally">Counts what comes into the world and what leaves it, if the game wants to know.</param>
-public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null, ItemMarks? marks = null, Tally? tally = null)
+/// <param name="follows">What else is known of single items, such as how worn they are, and hears where each one goes.</param>
+public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null, ItemMarks? marks = null, Tally? tally = null, IReadOnlyList<IFollowsItems>? follows = null)
 {
+    private readonly IFollowsItems[] follows = [.. follows ?? []];
+
     /// <summary>Whether everything that comes into the world is counted. Then nothing that has come may be forgotten and come again.</summary>
     internal bool Counts => tally is not null;
 
@@ -24,23 +31,49 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     /// Starts a change to any number of containers. Nothing happens until it is published, and the store must not be
     /// changed directly in between.
     /// </summary>
-    public ContainerEdit Edit() => new(store, definitions, details, marks, tally);
+    public ContainerEdit Edit() => new(store, definitions, details, marks, tally, follows);
 
     /// <summary>The same for trying something, which keeps what the containers were asked and what they said.</summary>
-    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks, null) { Answers = answers };
+    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks, null, []) { Answers = answers };
 
     public ContainerContents Read(Container container)
     {
         InventoryView view = store.View(container.Owner);
         return new ContainerContents(view.Stacks, [.. view.UniqueItems.Select(item =>
-            store.TryGetItem(item.Entity, out ItemState? state) ? state! : throw new InvalidOperationException($"Item {item.Entity.Value} is contained but not registered."))]);
+            store.TryGetItem(item.Entity, out ItemState? state) ? state! : throw new InvalidOperationException($"Item {item.Entity.Value} is contained but not registered."))]) { Worn = store.TryGetEquipment(container.Owner, out EquipmentState? worn) ? worn!.Assignments : [] };
+    }
+
+    /// <summary>Goes up with anything that is known of a single item.</summary>
+    internal ulong Known
+    {
+        get
+        {
+            ulong all = 0;
+            foreach (IFollowsItems one in follows) all = unchecked(all + one.Revision);
+            return all;
+        }
     }
 
     internal InventoryStore Store => store;
+
+    /// <summary>Whoever's container this is can wear things from now on. It goes with the container.</summary>
+    internal void Wears(EntityId owner)
+    {
+        if (!store.TryGetEquipment(owner, out _)) store.RegisterEquipment(new EquipmentState(owner));
+    }
+
+    /// <summary>Whether somebody wears one of the unique items they have.</summary>
+    public bool IsWorn(EntityId owner, EntityId item) => store.TryGetEquipment(owner, out EquipmentState? worn) && worn!.ContainsItem(item);
     internal ItemMarks? Marks => marks;
 
     /// <summary>Whether two stacks of one kind differ in nothing but whose they are.</summary>
     internal bool AreAlike(StackPlace one, StackPlace other) => details is null || details.CanJoin(one, other);
+
+    /// <summary>Whether they are shown on one line, whoever's they are.</summary>
+    internal bool IsOneLine(StackPlace one, StackPlace other) => details is null || details.IsOneLine(one, other);
+
+    /// <summary>Goes up when that has changed though nothing has moved.</summary>
+    internal long Turns => details?.Turns ?? 0;
 
     internal ItemDefinition Define(ItemDefinitionId item) => definitions(item);
 
@@ -53,12 +86,20 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
         InventoryView contents = store.View(container.Owner);
         using InventoryEdit edit = store.Prepare();
         foreach (InventoryStack stack in contents.Stacks) edit.Consume(container.Owner, stack.Id, stack.Quantity);
-        foreach (UniqueInventoryItem item in contents.UniqueItems) edit.DestroyUnique(item.Entity);
+        foreach (UniqueInventoryItem item in contents.UniqueItems)
+        {
+            if (IsWorn(container.Owner, item.Entity)) edit.Unequip(container.Owner, item.Entity);
+            edit.DestroyUnique(item.Entity);
+        }
         edit.RetireOwner(container.Owner);
         edit.Publish();
         details?.Carry([], [.. contents.Stacks.Select(stack => new StackPlace(container.Owner, stack.Id))]);
         foreach (InventoryStack stack in contents.Stacks) marks?.Set(new StackPlace(container.Owner, stack.Id), Mark.None);
-        foreach (UniqueInventoryItem item in contents.UniqueItems) marks?.Set(item.Entity, Mark.None);
+        foreach (UniqueInventoryItem item in contents.UniqueItems)
+        {
+            marks?.Set(item.Entity, Mark.None);
+            foreach (IFollowsItems one in follows) one.Left(item.Entity, container, null);
+        }
         return [.. contents.UniqueItems.Select(item => item.Entity)];
     }
 
@@ -81,11 +122,17 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
             using InventoryEdit edit = store.Prepare();
             foreach (ItemState item in contents.UniqueItems) edit.RestoreUnique(item, owner);
             edit.Publish();
+            if (contents.Worn.Count == 0) return;
+            Wears(owner);
+            using InventoryEdit wears = store.Prepare();
+            foreach (IGrouping<EntityId, EquipmentAssignment> one in contents.Worn.GroupBy(one => one.Item)) wears.Equip(owner, one.Key, [.. one.Select(place => new EquipmentSlotDefinition(place.Slot))]);
+            wears.Publish();
         }
         catch
         {
             using InventoryEdit undo = store.Prepare();
             foreach (InventoryStack stack in contents.Stacks) undo.Consume(owner, stack.Id, stack.Quantity);
+            foreach (UniqueInventoryItem item in store.View(owner).UniqueItems) undo.DestroyUnique(item.Entity);
             undo.RetireOwner(owner);
             undo.Publish();
             throw;

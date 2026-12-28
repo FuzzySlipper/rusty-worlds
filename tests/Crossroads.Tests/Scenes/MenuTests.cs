@@ -102,6 +102,71 @@ public sealed class MenuTests
         JsonNode Line(string text) => JsonNode.Parse(menu.Data("downpour").Message)!["lines"]!.AsArray().Single(line => (string)line!["text"]! == text)!;
     }, () => new(1, 1, 0, 0));
 
+    /// <summary>Every button, tick and choice of the page with the barrels does what it says, asked for in the very words that the page sends.</summary>
+    [Fact]
+    public void The_barrels_can_be_tried_from_their_page() => Loaded.InTheWindow("barrels", (product, window) =>
+    {
+        Commands commands = new();
+        product.RegisterDebugCommands(commands);
+        MenuDebugModule menu = commands.All.OfType<MenuDebugModule>().Single();
+        for (int i = 0, all = Lines().Count; i < all; i++)
+            foreach (string command in GivenIn(new JsonArray(Lines()[i]!.DeepClone())).Distinct())
+            {
+                Assert.StartsWith("words.do ", command);
+                string line = command["words.do ".Length..].Trim('"');
+                bool stood = (bool?)Lines()[i]!["isOn"] ?? false;
+                Send(line);
+                JsonNode after = Lines()[i]!;
+                if ((string)after["kind"]! == "choice") Assert.Equal(line, $"wide {(string?)after["now"]}");
+                if (line.StartsWith("set-off")) Assert.NotNull((string?)after["whyNot"]);
+                if (after["isOn"] is JsonNode on) Assert.NotEqual(stood, (bool)on);
+                Send("restart");
+            }
+
+        JsonArray Lines() => JsonNode.Parse(menu.Data("barrels").Message)!["lines"]!.AsArray();
+        void Send(string line)
+        {
+            Assert.True(product.Console.Do(line).Done, line);
+            for (int i = 0; i < 2000 && product.Stage.Loading!.IsOpen; i++) window.Update(1);
+            window.Update(5);
+        }
+    }, () => new(1, 1, 0, 0));
+
+    /// <summary>The same for the page of the market.</summary>
+    [Fact]
+    public void The_market_can_be_tried_from_its_page() => Loaded.InTheWindow("market", (product, window) =>
+    {
+        Commands commands = new();
+        product.RegisterDebugCommands(commands);
+        MenuDebugModule menu = commands.All.OfType<MenuDebugModule>().Single();
+        List<string> given = [];
+        for (int i = 0, all = Lines().Count; i < all; i++)
+            foreach (string command in GivenIn(new JsonArray(Lines()[i]!.DeepClone())).Distinct())
+            {
+                Assert.StartsWith("words.do ", command);
+                string line = command["words.do ".Length..].Trim('"');
+                bool stood = (bool?)Lines()[i]!["isOn"] ?? false;
+                double now = Now();
+                Send(line);
+                given.Add(line);
+                JsonNode after = Lines()[i]!;
+                if (line == "ring-of-fire") Assert.NotNull((string?)after["whyNot"]);
+                if (line == "minute") Assert.InRange(Now() - now, 60, 61);
+                if (after["isOn"] is JsonNode on) Assert.NotEqual(stood, (bool)on);
+                Send("restart");
+            }
+        Assert.Equal(["ring-of-fire", "minute", "restart", "carts", "patient", "fireproof"], given);
+
+        double Now() => ((Crossroads.Market.MarketScene)product.Stage.Scene).Game.Now;
+        JsonArray Lines() => JsonNode.Parse(menu.Data("market").Message)!["lines"]!.AsArray();
+        void Send(string line)
+        {
+            Assert.True(product.Console.Do(line).Done, line);
+            for (int i = 0; i < 2000 && product.Stage.Loading!.IsOpen; i++) window.Update(1);
+            window.Update(5);
+        }
+    }, () => new(1, 1, 0, 0));
+
     /// <summary>Everything in a page that can be given as a command.</summary>
     private static IEnumerable<string> GivenIn(JsonNode lines) => lines.AsArray().SelectMany(line => (string?[])
         [(string?)line!["command"], (string?)line["on"], (string?)line["off"], .. line["choices"]?.AsArray().Select(one => (string?)one!["command"]) ?? []]).OfType<string>();
