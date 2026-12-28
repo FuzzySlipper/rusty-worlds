@@ -67,6 +67,7 @@ Some scenes have a page of their own, for what there is to try out in them:
 | The island | Another island, any island by its number, the island without its trail, and without plants |
 | The village | Go to the island's village, burn the nearest house, shut the gates, open the wall, have another village there, and see it from above with its people |
 | The walking hall | The flood in the corridor |
+| The barrels | Have one of the four go off, how far a blast goes, whether it is as strong at its edge, whether half of it gets through a thin wall, and whether people run |
 
 So these things have no keys any more, and neither have the scenes. The ring keeps its sliders beside the fight, because you look at what counted while you turn them.
 
@@ -120,6 +121,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `people` | Everyone here, over their heads: who they are, what they are doing and to whom, and which way they face. Grey is asleep, down or out of sight |
 | `bodies` | The room everybody takes. A blow is orange while it is coming, red while it lands and grey afterwards, as far and as wide as it reaches. A shot shows how far it has flown |
 | `blows` | The last blows and shots that missed, and [why](#why-a-blow-missed) |
+| `blasts` | The last [blast](fighting-in-code.md#how-something-goes-off): how far it goes, the three looks to each person, how much reached them and what that did. A look is green where nothing was in the way, orange where it came through something, red where it was stopped. Whatever burns has its seconds beside it, and round it how far it will go |
 | `things` | Everything you could use near by. Green is within your reach, with what you could do with it. Red is near enough, but something is in the way. Grey is too far off |
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |

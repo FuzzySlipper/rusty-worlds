@@ -80,9 +80,9 @@ public readonly record struct Wish(Way Way = Way.Stay, Vector3 Toward = default,
 
 /// <summary>
 /// What a mind is told. Of an attack that has begun it hears that it landed or missed. <see cref="Lost"/> is said of a shot that left the ground that is
-/// ready, where nobody knows what it would have met.
+/// ready, where nobody knows what it would have met. <see cref="AboutToGoOff"/> is said once to everybody whom something that burns would reach (<see cref="Blasts"/>).
 /// </summary>
-public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed, Used, BrokeOff, Lost }
+public enum NewsKind { Hurt, WentDown, GotUp, Died, Began, Refused, Landed, Missed, Used, BrokeOff, Lost, AboutToGoOff }
 
 /// <summary>Something a mind is told.</summary>
 /// <param name="Kind">What it is.</param>
@@ -93,6 +93,9 @@ public readonly record struct News(NewsKind Kind, ActorId? Who = null, double Am
 {
     /// <summary>Which thing they used or meant to, by its identity.</summary>
     public string? Thing { get; init; }
+
+    /// <summary>Where it is, of something that is about to go off, in the coordinates of the place that whoever is told is in.</summary>
+    public Vector3? Where { get; init; }
 }
 
 /// <summary>What the game does for its minds.</summary>

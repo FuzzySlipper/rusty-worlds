@@ -16,6 +16,7 @@ public sealed class OverlayTests
     [InlineData("parish", "people, bodies, blows, things, doors, grid, ways")]
     [InlineData("wagon", "people, bodies, blows, things, doors, grid, ways")]
     [InlineData("ring", "grid, blows")]
+    [InlineData("barrels", "people, bodies, blows, blasts, doors, grid")]
     [InlineData("walking", "doors, grid, ways")]
     public void The_world_goes_on_as_if_nothing_were_drawn(string scene, string overlays)
     {

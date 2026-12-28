@@ -338,7 +338,7 @@ public sealed partial class Strikes
     private void Presses(ActorId who, ActorId met, double lost, double most)
     {
         if (!pressed.TryGetValue(met, out Pressed? on)) return;
-        on.Of(who).Noticed();
+        if (who != ActorId.Nobody) on.Of(who).Noticed();
         if (lost > 0 && most > 0) on.Pressure.Hurt((float)(lost / most));
     }
 }
