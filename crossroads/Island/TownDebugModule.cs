@@ -33,13 +33,12 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         return null;
     }, $"shut={shut}");
 
-    [DebugCommand("town.bodies", Description = "Who of the village has a real body and isn't made of boxes: Nobody, Two or Everybody.")]
-    public DebugCommandResult Bodies(string who) => InTown(island =>
+    [DebugCommand("town.bodies", Description = "Give the people of the village real bodies, or make them of boxes.")]
+    public DebugCommandResult Bodies(bool real) => InTown(island =>
     {
-        if (!Enum.TryParse(who, true, out Bodied bodied) || !Enum.IsDefined(bodied)) return $"It is one of {string.Join(", ", Enum.GetNames<Bodied>())}.";
-        island.Life.Bodied = bodied;
+        island.Life.Bodied = real;
         return null;
-    }, $"who={who}");
+    }, $"real={real}");
 
     [DebugCommand("town.wagon", Description = "Have the wagon with flour come to the village every morning, or stay away.")]
     public DebugCommandResult Wagon(bool comes) => InTown(island =>

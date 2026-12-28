@@ -1,29 +1,22 @@
 {
   "bodies": {
-    "man": {
-      "model": "people/man.glb",
-      "motions": "people/man-motions.glb"
-    },
-    "woman": {
-      "model": "people/woman.glb",
-      "motions": "people/woman-motions.glb"
-    }
+    "man": { "model": "people/man.glb", "far": "people/man-far.glb", "motions": "people/tall-man-motions.glb" },
+    "guard": { "model": "people/guard.glb", "far": "people/guard-far.glb", "motions": "people/tall-man-motions.glb" },
+    "farmhand": { "model": "people/farmhand.glb", "far": "people/farmhand-far.glb", "motions": "people/tall-man-motions.glb" },
+    "keeper": { "model": "people/keeper.glb", "far": "people/keeper-far.glb", "motions": "people/short-man-motions.glb" },
+    "raider": { "model": "people/raider.glb", "far": "people/raider-far.glb", "motions": "people/short-man-motions.glb" },
+    "woman": { "model": "people/woman.glb", "far": "people/woman-far.glb", "motions": "people/short-woman-motions.glb" },
+    "grandmother": { "model": "people/grandmother.glb", "far": "people/grandmother-far.glb", "motions": "people/short-woman-motions.glb" },
+    "maid": { "model": "people/maid.glb", "far": "people/maid-far.glb", "motions": "people/tall-woman-motions.glb" },
+    "weaver": { "model": "people/weaver.glb", "far": "people/weaver-far.glb", "motions": "people/tall-woman-motions.glb" }
   },
   "moves": {
-    "stand": {
-      "clip": "Standing-Idle"
-    },
-    "walk": {
-      "clip": "Walk",
-      "goes": true
-    },
-    "sit": {
-      "clip": "Sit",
-      "seat": 0.48
-    },
-    "lie": {
-      "clip": "Lie",
-      "laid": 0.11
-    }
+    "stand": { "clip": "Standing-Idle" },
+    "walk": { "clip": "Walk", "goes": true },
+    "sit": { "clip": "Sit", "seat": 0.48 },
+    "lie": { "clip": "Lie", "laid": 0.11 }
+  },
+  "people": {
+    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "keeper", "neighbour": "woman", "cousin": "maid", "traveller": "man", "raider": "raider", "folk-1": "farmhand", "folk-2": "weaver", "folk-3": "man", "folk-4": "grandmother"
   }
 }

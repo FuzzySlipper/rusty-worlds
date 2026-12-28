@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Cubes;
 using Crossroads.Player;
 using Crossroads.Saving;
@@ -27,11 +28,14 @@ internal sealed class StreetScene : IScene
     private static readonly Color Skin = new(.80f, .62f, .48f, 1), Fur = new(.70f, .36f, .14f, 1), Keeper = new(.60f, .28f, .50f, 1), Neighbour = new(.50f, .52f, .34f, 1), Traveller = new(.30f, .34f, .46f, 1), Hound = new(.24f, .19f, .15f, 1), Coat = new(.20f, .26f, .42f, 1), Flame = new(1, .86f, .55f, 1);
 
     private readonly BoxWorld world;
+    private readonly Bodies bodies;
     private readonly RosterThings everyone;
     private readonly Swing legs = new();
+    private const ulong FirstBody = 100_000;
     private CharacterObstacle[] shut = [];
     private ulong? shutAt;
     private Vector3 looking = -Vector3.UnitZ;
+    private Vector3? seenFrom;
 
     // What there is to the night, when the player has to get past it.
     private readonly NightLights? lights;
@@ -45,6 +49,7 @@ internal sealed class StreetScene : IScene
         // The night has things of its own, and no models for them yet.
         CubeScene? cubes = night ? null : new(making.Engine, making.Drawn, StreetMap.InCubes, StreetMap.AlsoInCubes);
         world = making.World(night ? StreetMap.AtNight : StreetMap.Boxes, dark: night, cubes: cubes);
+        bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
         if (night) lights = making.Own(new NightLights(making.Engine));
         Street = new Street(making.Engine, Session, making.Play, saved, night);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));
@@ -128,7 +133,7 @@ internal sealed class StreetScene : IScene
     public string Panel => Night is null || flown ? "" : panel.Write(Night, Eyes, looking);
     private Vector3 Eyes => feet + Vector3.UnitY * ((size?.Height ?? AtNight.Height) - AtNight.EyeBelowTop);
     private bool flown;
-    public void SeenFrom(Vector3? eyes) => flown = eyes is not null;
+    public void SeenFrom(Vector3? eyes) => (flown, seenFrom) = (eyes is not null, eyes);
     public string? CameOf(string action) => action == answer.To ? answer.Says : null;
 
     public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to)
@@ -246,6 +251,7 @@ internal sealed class StreetScene : IScene
     public void Publish()
     {
         ulong id = 1;
+        bodies.SeenFrom = seenFrom ?? feet;
         Draw("gate", StreetMap.Gate, StreetMap.Raised * Street.Gate.Far);
         Door("postern", "postern", StreetMap.Postern);
         Door("inn-door", "door", StreetMap.InnDoor);
@@ -282,12 +288,13 @@ internal sealed class StreetScene : IScene
             Standing one = Street.Roster.StandingOf(who);
             if (one.Fate != Fate.Alive)
             {
-                if (!world.Show("traveller", one.Feet, one.Yaw)) world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(Street.Lying.Radius * 2, .3f, 1.6f), Traveller), one.Yaw);
+                if (!world.Show("traveller", one.Feet, one.Yaw) && !bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Lie, one.Feet, one.Yaw + MathF.PI, Street.Played)) world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(Street.Lying.Radius * 2, .3f, 1.6f), Traveller), one.Yaw);
                 continue;
             }
             // Which way they look, with a face, so that it can be seen.
             float looks = Night?.HeadOf(Street.NameOf(who), one) ?? one.Yaw, swing = legs.Of(who);
             if (world.Show(Street.NameOf(who), one.Feet, one.Yaw, new("head", one.Yaw - looks), new("left_leg", swing), new("right_leg", -swing), new("left_arm", -swing), new("right_arm", swing))) continue;
+            if (bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Stand, one.Feet, one.Yaw, Street.Played, looks)) continue;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
             world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), Street.NameOf(who) switch { "fox" => Fur, Night.Dog => Hound, "keeper" => Keeper, Night.Guard => Coat, _ => Neighbour }), one.Yaw);
             world.Draw(id++, new Box(one.Feet + Facing.Forward(looks) * wide * .5f + Vector3.UnitY * (tall - .15f), new(wide * .6f, .18f, .12f), Skin), looks);

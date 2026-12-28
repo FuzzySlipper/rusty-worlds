@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -28,11 +29,14 @@ namespace Crossroads.Village;
 internal sealed class VillageScene : IScene
 {
     private const float LabelHeight = .06f;
+    private const ulong FirstBody = 100_000;
     private static readonly Color Dead = new(.22f, .20f, .20f, 1), Striking = new(.95f, .85f, .55f, 1), Skin = new(.80f, .62f, .48f, 1), Arrow = new(.85f, .80f, .65f, 1), Health = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .18f, 1);
 
     private readonly BoxWorld world;
+    private readonly Bodies bodies;
     private readonly RosterThings everyone;
     private Vector3 looking = -Vector3.UnitZ;
+    private Vector3? seenFrom;
 
     // The attack asked for in this step, and whom it was meant for when they were named.
     private (string Deed, Attack With)? asks;
@@ -42,6 +46,7 @@ internal sealed class VillageScene : IScene
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(VillageMap.Boxes);
+        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         Village = new Village(engine, Session, ruleset, play, saved);
         Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);
         OwnCommands = saved?.OwnCommands;
@@ -89,6 +94,8 @@ internal sealed class VillageScene : IScene
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
         return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}. {Village.Outcome}\n{key(Scenes.Keys.Strike, " strikes, and hard when you hold it and let go. ")}{key(Scenes.Keys.Shoot, " shoots. ")}{(hours.LockedUp ? "" : key(Scenes.Keys.Rest, $": {rest}."))}";
     }
+
+    public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
 
     public void Look(Vector3 forward)
     {
@@ -176,22 +183,33 @@ internal sealed class VillageScene : IScene
     public void Publish()
     {
         ulong id = 1;
+        bodies.SeenFrom = seenFrom ?? Village.Roster.StandingOf(Village.Player).Feet;
         foreach (ActorId who in Village.Roster.Here)
         {
             if (who == Village.Player || !Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) || actor.Has<OutOfSight>()) continue;
             Standing standing = Village.Roster.StandingOf(who);
             Color color = ColorOf(actor.Get<Side>().Name, actor.Get<Trade>().Kind);
             (float wide, float tall) = (standing.Body.Radius * 1.5f, standing.Body.Height);
-            if (standing.Fate != Fate.Alive)
+            bool lies = standing.Fate != Fate.Alive, strikes = actor.Get<Doing>() is { Now: Stance.Striking, Attack: Attack attack } doing && doing.Into >= attack.WindUp;
+            // Everyone keeps a number of their own, by which their body goes on moving from one picture to the next.
+            if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), lies ? Move.Lie : Move.Stand, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, Village.Hours.Clock.Played))
+            {
+                // A blow has no motion yet, so the blade alone says when it falls, and a light that whoever lies there can be helped up.
+                if (strikes) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * 1.2f + Facing.Forward(standing.Yaw) * .8f, new(.05f, .08f, .9f), Striking), standing.Yaw);
+                if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
+            }
+            else if (lies)
             {
                 // Down or dead they lie along the way they faced, and the dead have lost their colour.
                 world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .15f, new(wide, .3f, tall), standing.Fate == Fate.Dead ? Dead : color), standing.Yaw);
-                continue;
             }
-            bool striking = actor.Get<Doing>() is { Now: Stance.Striking, Attack: Attack attack } doing && doing.Into >= attack.WindUp;
-            world.Draw(id++, new Box(standing.Middle, new(wide, tall, wide), striking ? Striking : color), standing.Yaw);
-            // A face, so that it can be seen which way they look.
-            world.Draw(id++, new Box(standing.Feet + Facing.Forward(standing.Yaw) * wide * .5f + Vector3.UnitY * (tall - .2f), new(wide * .6f, .22f, .12f), Skin), standing.Yaw);
+            else
+            {
+                world.Draw(id++, new Box(standing.Middle, new(wide, tall, wide), strikes ? Striking : color), standing.Yaw);
+                // A face, so that it can be seen which way they look.
+                world.Draw(id++, new Box(standing.Feet + Facing.Forward(standing.Yaw) * wide * .5f + Vector3.UnitY * (tall - .2f), new(wide * .6f, .22f, .12f), Skin), standing.Yaw);
+            }
+            if (lies) continue;
             float health = (float)Village.HealthOf(who);
             if (health < 1) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * (tall + .2f), new(.7f * health, LabelHeight, LabelHeight), health < .35f ? Low : Health), Facing.Yaw(looking));
         }

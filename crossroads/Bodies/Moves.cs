@@ -13,11 +13,11 @@ internal enum Move { Stand, Walk, Sit, Lie }
 /// <param name="Seat">For sitting: how high the seat is for which it was made, in metres. Feet are on the floor at a seat of that height.</param>
 internal sealed record Motion(string Clip, bool Goes = false, float? Laid = null, float Seat = 0);
 
-/// <summary>A body, and the file with its motions, which are made for its own bones.</summary>
-internal sealed record BodyFiles(string Model, string Motions);
+/// <summary>A body, a plainer one for when it is far away, and the file with its motions, which bodies with the same bones share.</summary>
+internal sealed record BodyFiles(string Model, string Far, string Motions);
 
-/// <summary>The table: the bodies by their names, and which motion plays each move.</summary>
-internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves)
+/// <summary>The table: the bodies by their names, which motion plays each move, and who has which body.</summary>
+internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves, Dictionary<string, string> People)
 {
     /// <summary>What stands in the program's own moves.json. A move without a motion is an error at once, and not when somebody first makes it.</summary>
     internal static MoveTable Read()
@@ -27,10 +27,15 @@ internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionar
         MoveTable table = read with { Moves = new(read.Moves, StringComparer.OrdinalIgnoreCase) };
         foreach (Move move in Enum.GetValues<Move>())
             if (!table.Moves.ContainsKey($"{move}")) throw new InvalidDataException($"moves.json has no motion for \"{move}\".");
+        foreach ((string who, string body) in table.People)
+            if (!table.Bodies.ContainsKey(body)) throw new InvalidDataException($"moves.json gives {who} the body \"{body}\", which it doesn't have.");
         return table;
     }
 
     internal Motion this[Move move] => Moves[$"{move}"];
+
+    /// <summary>Which body somebody has: what stands there for their whole name, or for its first part, such as "Tam" of "Tam Birch" and "raider" of "raider-3". Whoever isn't there has none.</summary>
+    internal string? BodyOf(string who) => People.TryGetValue(who, out string? body) || who.IndexOfAny([' ', '-']) is > 0 and int end && People.TryGetValue(who[..end], out body) ? body : null;
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]

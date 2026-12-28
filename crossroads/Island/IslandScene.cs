@@ -472,7 +472,7 @@ internal sealed class IslandScene : IScene
         foreach (LaidHouse house in laid.Houses)
             if (house == nearest || life.IsBurnt(house.Number))
                 page.Switch($"{house.Name} has burnt down", life.IsBurnt(house.Number), $"town.burn {house.Number} true", $"town.burn {house.Number} false", house == nearest ? "The house nearest to you. Whoever lives there looks for a bed at night." : "");
-        page.Choice("People with a real body", $"{life.Bodied}", Enum.GetNames<Bodied>().Select(who => (who, PageLines.Command("town.bodies", who))));
+        page.Switch("People with real bodies", life.Bodied, "town.bodies true", "town.bodies false", "Without, everybody is made of boxes.");
         page.Button("A shot at the well", "town.shot", "It hits whoever is nearest to the well in the open. They go down and get up again some hours later. Watch what the others do, and ask them.");
         page.Button("You fire at the well", "town.fire", "The same, and it was you. Whoever sees it can say so, and word of it gets about. Hold up whoever runs for the guard by talking to them, and the guard comes without a name.",
             life.IsHere ? null : "You aren't in the village.");
@@ -602,6 +602,7 @@ internal sealed class IslandScene : IScene
             if (isSeen) looks.HaveWind(true);
             life.Bodies = bodies = new Bodies(engine, world, MoveTable.Read());
         }
+        bodies!.SeenFrom = seenFrom ?? feet;
         if (ground is not null)
         {
             Vector3 eyes = (arriving ? null : seenFrom) ?? feet;

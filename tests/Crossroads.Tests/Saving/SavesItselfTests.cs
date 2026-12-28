@@ -262,7 +262,7 @@ public sealed class SavesItselfTests : IDisposable
 
         void InAWindow(Action<CrossroadsProduct, Window> play)
         {
-            using EngineTestHost host = EngineTestHost.Create(new EngineTestHostOptions { PersistenceRoot = folder });
+            using EngineTestHost host = Loaded.Host(folder);
             host.Call(engine =>
             {
                 using CrossroadsProduct product = new(engine);

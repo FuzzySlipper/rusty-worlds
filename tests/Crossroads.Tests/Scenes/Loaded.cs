@@ -13,7 +13,8 @@ namespace Crossroads.Tests.Scenes;
 internal static class Loaded
 {
     /// <summary>The Engine with the game's own files, for a test in which a scene is drawn.</summary>
-    internal static EngineTestHost Host() => EngineTestHost.Create(new() { Content = Files.Value });
+    /// <param name="saves">The folder in which it saves, if it does.</param>
+    internal static EngineTestHost Host(string? saves = null) => EngineTestHost.Create(new() { Content = Files.Value, PersistenceRoot = saves });
 
     private static readonly Lazy<Dictionary<string, ReadOnlyMemory<byte>>> Files = new(() =>
     {

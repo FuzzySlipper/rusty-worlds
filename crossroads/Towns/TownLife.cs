@@ -18,9 +18,6 @@ using AllTowns = RustyWorlds.Towns.Towns;
 
 namespace Crossroads.Towns;
 
-/// <summary>Who has a real body, while there are two of them to try. Chosen on the developer menu.</summary>
-internal enum Bodied { Nobody, Two, Everybody }
-
 /// <summary>
 /// Twelve people who live in whichever town they are given, and the town as they see it. Other towns may stand beside it with nobody in them. Where each of them would be says <see cref="TownDay"/>, which place that is says the town, and here they walk there.
 /// They look at the player only while they are being talked to.
@@ -52,11 +49,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>Who draws a real body. Without them everybody is made of boxes, and where nothing is drawn they need not be there.</summary>
     internal Bodies? Bodies { get; set; }
 
-    /// <summary>Who of them has a real body. The others are made of boxes.</summary>
-    internal Bodied Bodied { get; set; } = Bodied.Two;
-
-    // The first two are Ada and Bram.
-    private string? BodyOf(Villager one) => Bodies is null || Bodied == Bodied.Nobody || Bodied == Bodied.Two && one.Number > 1 ? null : one.Number % 2 == 0 ? "woman" : "man";
+    /// <summary>Whether they have real bodies. Without, everybody is made of boxes. Chosen on the developer menu.</summary>
+    internal bool Bodied { get; set; } = true;
 
     /// <summary>How far somebody who sits reaches over the seat, in metres.</summary>
     private const float SitsHigh = 1;
@@ -700,13 +694,13 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             float share = one.Number < names.Length ? one.Number / (float)names.Length : (one.Name.Length * 7 + one.Name[0] + one.Name[^1]) % 50 / 50f;
             Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
             Rest? rests = RestsOn(one.Who);
-            if (BodyOf(one) is string body)
+            if (Bodied && Bodies is Bodies all)
             {
-                if (rests is Rest on) Bodies!.Show(id, body, on.How == Posture.Lies ? Move.Lie : Move.Sit, on.At, on.Yaw, Clock.Played);
-                // Whoever was hit lies with the head where they looked, and the move is told where the feet are.
-                else if (!Answers.IsUp(one.Who)) Bodies!.Show(id, body, Move.Lie, at.Feet, at.Yaw + MathF.PI, Clock.Played);
-                else Bodies!.Show(id, body, Move.Stand, at.Feet, at.Yaw, Clock.Played);
-                continue;
+                double now = Clock.Played;
+                if (rests is Rest on ? all.Show(id, one.Name, on.How == Posture.Lies ? Move.Lie : Move.Sit, on.At, on.Yaw, now)
+                    // Whoever was hit lies with the head where they looked, and the move is told where the feet are.
+                    : !Answers.IsUp(one.Who) ? all.Show(id, one.Name, Move.Lie, at.Feet, at.Yaw + MathF.PI, now)
+                    : all.Show(id, one.Name, Move.Stand, at.Feet, at.Yaw, now)) continue;
             }
             if (rests is { How: Posture.Lies } bed)
             {

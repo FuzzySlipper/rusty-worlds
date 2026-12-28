@@ -2,6 +2,7 @@ using System.Numerics;
 using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using Crossroads.Towns;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using Xunit;
@@ -19,13 +20,17 @@ public sealed class BodiesTests
         {
             using BoxWorld world = new(engine, []);
             using Bodies bodies = new(engine, world, MoveTable.Read());
-            Assert.Equal(["man", "woman"], bodies.Names.Order());
+            // One of each body near by, and one far away.
+            string[] people = [.. MoveTable.Read().People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First())];
+            Assert.Equal(MoveTable.Read().Bodies.Count, people.Length);
             double now = 0;
             foreach (Move move in Enum.GetValues<Move>())
                 for (int step = 0; step < 30; step++, now += 1 / 60d)
                 {
                     ulong id = 0;
-                    foreach (string body in bodies.Names) bodies.Show(id++, body, move, new Vector3(id, 0, move == Move.Walk ? step / 45f : 0), 0, now);
+                    foreach (string who in people)
+                        foreach (float off in (float[])[0, 100])
+                            Assert.True(bodies.Show(id++, who, move, new Vector3(off, 0, move == Move.Walk ? step / 45f : 0), 0, now));
                     world.Publish();
                 }
         });
@@ -75,7 +80,7 @@ public sealed class BodiesTests
             {
                 for (int step = 0; step < 60; step++)
                 {
-                    bodies.Show(1, "man", move, default, 0, from + step / 60d);
+                    bodies.Show(1, "Finn", move, default, 0, from + step / 60d);
                     world.Publish();
                 }
                 ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span;
@@ -86,6 +91,70 @@ public sealed class BodiesTests
             Assert.InRange(After(Move.Sit, 1).Hips, .5f, .65f);
             Assert.InRange(After(Move.Stand, 2).Hips, .95f, 1.05f);
         });
+    }
+
+    [Fact]
+    public void TheHeadTurnsToWhateverTheyLookAtAsFarAsANeckGoes()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("watchman")!].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            int head = Array.FindIndex(engine.Animation.ReadJoints(mesh).ToArray(), joint => joint.Id == "head");
+            Quaternion Looking(float? way)
+            {
+                // The world stands still, so nothing but the look can turn it.
+                bodies.Show(1, "watchman", Move.Stand, default, 0, 0, way);
+                world.Publish();
+                return engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span[head].Model.Rotation;
+            }
+            Quaternion ahead = Looking(null);
+            float Far(float? way)
+            {
+                Vector3 now = Vector3.Transform(Vector3.UnitZ, Looking(way) * Quaternion.Inverse(ahead));
+                // A model looks to +Z, where its right is at -X.
+                return MathF.Atan2(-now.X, now.Z);
+            }
+            Assert.Equal(.5f, Far(.5f), .01f);
+            Assert.Equal(-.5f, Far(-.5f), .01f);
+            Assert.Equal(1.2f, Far(2.5f), .01f);
+            Assert.Equal(0, Far(null), .01f);
+        });
+    }
+
+    [Fact]
+    public void WhoeverIsFarAwayHasThePlainerBodyUntilTheyAreClearlyNearer()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            AnimationInstance At(float off)
+            {
+                bodies.Show(1, "Ada", Move.Stand, new(off, 0, 0), 0, off);
+                world.Publish();
+                return bodies.MoverOf(1)!;
+            }
+            AnimationInstance near = At(17), far = At(19);
+            Assert.NotSame(near, far);
+            Assert.Same(far, At(17));
+            Assert.NotSame(far, At(15));
+        });
+    }
+
+    [Fact]
+    public void EverybodyWithANameHasABodyAndABeastHasNone()
+    {
+        MoveTable table = MoveTable.Read();
+        Assert.All(TownLife.Names, name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All(Enumerable.Range(0, TownFolk.Many), number => Assert.NotNull(table.BodyOf(TownFolk.NameOf(number))));
+        Assert.All((string[])["guard", "watchman", "keeper", "neighbour", "cousin", "traveller", "folk-1", "folk-4", "raider-12"], name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All((string[])["wolf-2", "deer-1", "fox", "dog"], name => Assert.Null(table.BodyOf(name)));
     }
 
     [Fact]
@@ -100,7 +169,7 @@ public sealed class BodiesTests
             for (int step = 0; step < 60; step++)
             {
                 if (step == 30) before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 12; i++) bodies.Show((ulong)i, i % 2 == 0 ? "man" : "woman", Move.Stand, new(i, 0, step / 45f), 0, step / 60d);
+                for (int i = 0; i < 12; i++) bodies.Show((ulong)i, i % 2 == 0 ? "Finn" : "Cora", Move.Stand, new(i, 0, step / 45f), 0, step / 60d);
                 world.Publish();
             }
             Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
@@ -117,7 +186,7 @@ public sealed class BodiesTests
             using Bodies bodies = new(engine, world, MoveTable.Read());
             for (int step = 0; step < 9; step++)
             {
-                if (step % 3 != 1) bodies.Show(1, "man", Move.Stand, default, 0, step);
+                if (step % 3 != 1) bodies.Show(1, "Finn", Move.Stand, default, 0, step);
                 else world.Draw(1, new Box(default, Vector3.One, new(1, 1, 1, 1)), 0);
                 world.Publish();
             }

@@ -1,0 +1,39 @@
+{
+  "schema": "parahuman/1",
+  "preset": "mpfb-wayfarer",
+  "gender": "male",
+  "quality": "medium",
+  "clothQuality": "high",
+  "surface": "styled",
+  "pose": {
+    "name": "bind",
+    "rotations": {}
+  },
+  "params": {
+    "frame.basis": "gnm",
+    "frame.height": 1.72,
+    "body.archetype": "neutral",
+    "body.gender": 1,
+    "body.age": 0.5,
+    "body.fat": 0.5,
+    "body.muscle": 0.5,
+    "outfit.top": "jerkin",
+    "outfit.topColor": "#5e2a22",
+    "outfit.sleeveLength": 1,
+    "outfit.cloak": "short",
+    "outfit.cloakColor": "#2e2b28",
+    "outfit.bottom": "trousers",
+    "outfit.bottomColor": "#3b332b",
+    "outfit.belt": "cinched",
+    "outfit.shoes": "riding-boots",
+    "outfit.shoeColor": "#2a211b",
+    "style.skinTone": "#a8744f",
+    "style.eyeColor": "#3a2c22",
+    "style.hairStyle": "buzz",
+    "style.hairColor": "#1f1a18",
+    "outfit.bracers": "smooth",
+    "outfit.guardFinish": "leather",
+    "outfit.guardColor": "#3b2a1e",
+    "style.facialHair": "stubble"
+  }
+}

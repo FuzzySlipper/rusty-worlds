@@ -1,0 +1,35 @@
+{
+  "schema": "parahuman/1",
+  "preset": "mpfb-wayfarer",
+  "gender": "male",
+  "quality": "medium",
+  "clothQuality": "high",
+  "surface": "styled",
+  "pose": {
+    "name": "bind",
+    "rotations": {}
+  },
+  "params": {
+    "frame.basis": "gnm",
+    "frame.height": 1.86,
+    "body.archetype": "neutral",
+    "body.gender": 1,
+    "body.age": 0.5,
+    "body.fat": 0.36,
+    "body.muscle": 0.45,
+    "outfit.top": "tunic",
+    "outfit.topColor": "#8a6f3f",
+    "outfit.sleeveLength": 1,
+    "outfit.cloak": "none",
+    "outfit.cloakColor": "#5a6138",
+    "outfit.bottom": "breeches",
+    "outfit.bottomColor": "#5b5348",
+    "outfit.belt": "sash",
+    "outfit.shoes": "boots",
+    "outfit.shoeColor": "#4c3626",
+    "style.skinTone": "#dcae8f",
+    "style.eyeColor": "#4f6a80",
+    "style.hairStyle": "side-parted",
+    "style.hairColor": "#b08d57"
+  }
+}

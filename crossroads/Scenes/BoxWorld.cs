@@ -51,7 +51,8 @@ internal sealed class BoxWorld : IDisposable
     private ulong lastId;
     private bool inCubes, shadows;
 
-    private static long lights;
+    private static long lights, worlds;
+    private readonly ulong firstLook = (ulong)Interlocked.Increment(ref worlds) << 32;
 
     /// <summary>A number that no light has had yet, for while a scene is made the one before it still has its own.</summary>
     internal static ulong NextLight() => (ulong)Interlocked.Increment(ref lights);
@@ -186,8 +187,11 @@ internal sealed class BoxWorld : IDisposable
     /// <summary>Draws something else than a box this time only, such as a body.</summary>
     internal void Draw(ulong id, Appearance look, in Transform at) => drawn.Add(new AppearanceFact(IdOf(id), false, 0, at, look, true, RenderLayer.Scene));
 
-    /// <summary>The number by which the Engine knows what a scene draws under a number of its own.</summary>
-    internal ulong IdOf(ulong id) => FirstDrawnId + id;
+    /// <summary>
+    /// The number by which the Engine knows a look that a scene draws under a number of its own. No other scene has the same, for while one is
+    /// made the one before it still has its bodies, and only one thing can move each number.
+    /// </summary>
+    internal ulong IdOf(ulong id) => firstLook + id;
 
     /// <summary>Everything that is drawn is on the picture now. Only what is there can be animated.</summary>
     internal event Action? Published;

@@ -8,26 +8,37 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-const studio = process.env.STUDIO, here = path.dirname(fileURLToPath(import.meta.url)), into = path.join(here, '../content/people');
+const studio = process.env.STUDIO, here = path.dirname(fileURLToPath(import.meta.url));
 if (!studio) throw new Error('Set STUDIO to the folder of an Asset Studio checkout.');
-// Flesh is how much of it is between the hip joint and the seat, as a share of how high the hips are.
-const Triangles = 36000, Picture = 1024, Flesh = .087, read = file => JSON.parse(fs.readFileSync(path.join(here, file), 'utf8'));
+const read = file => JSON.parse(fs.readFileSync(path.join(here, file), 'utf8'));
+
+// For the copies that are seen near by and far away: about how many triangles, how wide the picture of the clothes at most, and from how many millimetres lost it is worth a word.
+const Near = [36000, 1024, 10], Far = [6000, 256, 40];
+// How much flesh is between the hip joint and the seat, as a share of how high the hips are.
+const Flesh = .087;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'people-'));
-const worker = spawn(process.execPath, [path.join(studio, 'apps/node-worker/dist/main.js')], { cwd: studio, stdio: ['pipe', 'pipe', 'inherit'] });
-const waiting = new Map();
-let last = 0;
-createInterface({ input: worker.stdout }).on('line', line => {
-  let answer;
-  try { answer = JSON.parse(line); } catch { return; }
-  const [done, failed] = waiting.get(answer.id) ?? [];
-  if (answer.ok) done?.(answer.result); else failed?.(new Error(answer.error));
-});
-worker.on('exit', code => { for (const [, failed] of waiting.values()) failed(new Error(`Studio's worker ended with ${code}`)); });
-const ask = (method, params) => new Promise((done, failed) => {
-  waiting.set(++last, [done, failed]);
-  worker.stdin.write(JSON.stringify({ id: last, method, params }) + '\n');
-});
+
+// One of Studio's workers. It does one thing after another.
+function start() {
+  const worker = spawn(process.execPath, [path.join(studio, 'apps/node-worker/dist/main.js')], { cwd: studio, stdio: ['pipe', 'pipe', 'inherit'] });
+  const waiting = new Map();
+  let last = 0;
+  createInterface({ input: worker.stdout }).on('line', line => {
+    let answer;
+    try { answer = JSON.parse(line); } catch { return; }
+    const [done, failed] = waiting.get(answer.id) ?? [];
+    if (answer.ok) done?.(answer.result); else failed?.(new Error(answer.error));
+  });
+  worker.on('exit', code => { for (const [, failed] of waiting.values()) failed(new Error(`Studio's worker ended with ${code}`)); });
+  return {
+    ask: (method, params) => new Promise((done, failed) => {
+      waiting.set(++last, [done, failed]);
+      worker.stdin.write(JSON.stringify({ id: last, method, params }) + '\n');
+    }),
+    end() { worker.stdin.end(); worker.kill(); },
+  };
+}
 
 // Where the joints of a model rest, in metres over the floor.
 function joints(file) {
@@ -55,24 +66,113 @@ function sitOn(spec, seat, at) {
   return { ...spec, stance: { ...spec.stance, values: { ...spec.stance.values, ...fits } } };
 }
 
-try {
-  const names = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(path.join(here, 'recipes')).map(file => path.basename(file, '.json')).sort();
-  const seats = new Map(Object.values(read('moves.json').moves).filter(move => move.seat).map(move => [move.clip, move.seat]));
-  for (const name of names) {
-    const recipe = read(`recipes/${name}.json`), whole = path.join(work, `${name}.glb`), body = path.join(into, `${name}.glb`), motions = path.join(into, `${name}-motions.glb`);
-    await ask('parahuman.export_glb', { ...recipe, out: whole, onlyVisible: true });
-    // Studio's light copy: all clothes one mesh with one picture, and far fewer triangles.
-    const light = await ask('parahuman.light_copy', { in: whole, out: body, triangles: Triangles, picture: Picture, cleanFace: true, pictures: [] });
-    console.log(name, light.triangles, light.parts, `${fs.statSync(body).size} bytes`, light.pieces.filter(piece => piece.lossMm > 10).map(piece => `${piece.name} ${piece.lossMm} mm`).join(', '), ...light.notes);
-
-    // The motions are solved on this very body, for with those of another one the feet sink in or float. A clip's name is its spec's.
-    const clips = fs.readdirSync(path.join(here, 'motions')).sort().map(file => read(`motions/${file}`))
-      .map(spec => ({ spec: seats.has(spec.name) ? sitOn(spec, seats.get(spec.name), joints(body)) : spec }));
-    const made = await ask('motion.bake', { ...recipe, clips, out: motions, rig: 'mpfb-123', skeletonOnly: true });
-    console.log(name, made.clips.map(clip => JSON.stringify(clip).slice(0, 200)).join('\n  '), `${fs.statSync(motions).size} bytes`);
+// Takes out of a far copy what nobody can see from there: the face's moving shapes, and the clips Studio adds for the hands. Whatever nothing asks
+// for any more leaves the file with them. The shade of the scalp becomes a cap in the colour of the hair, because thinned hair has gaps, and the
+// hair is lit as if it lay on a ball round the head, because what is left of the strands points every way.
+function plain(file) {
+  const bytes = fs.readFileSync(file), end = 20 + bytes.readUInt32LE(12), doc = JSON.parse(bytes.toString('utf8', 20, end)), blob = bytes.subarray(end + 8);
+  const partOf = name => doc.meshes.find(mesh => mesh.name === name)?.primitives[0], cap = partOf('hair.scalp'), hair = partOf('hair.main');
+  if (cap && hair) {
+    cap.material = hair.material;
+    delete cap.attributes.COLOR_0;
+    delete hair.attributes.TANGENT;
+    const { min, max } = doc.accessors[cap.attributes.POSITION], middle = min.map((value, axis) => (value + max[axis]) / 2);
+    const at = ({ bufferView, byteOffset = 0 }) => (doc.bufferViews[bufferView].byteOffset ?? 0) + byteOffset;
+    const points = doc.accessors[hair.attributes.POSITION], from = at(points), to = at(doc.accessors[hair.attributes.NORMAL]);
+    const vector = (start, i) => [0, 4, 8].map(axis => blob.readFloatLE(start + 12 * i + axis));
+    for (let i = 0; i < points.count; i++) {
+      const point = vector(from, i), out = [point[0] - middle[0], Math.max(0, point[1] - middle[1]), point[2] - middle[2]], long = Math.hypot(...out) || 1;
+      out.forEach((value, axis) => blob.writeFloatLE(value / long, to + 12 * i + 4 * axis));
+    }
+    // Each piece of it shows its face outwards.
+    const corners = doc.accessors[hair.indices], wide = corners.componentType === 5125 ? 4 : 2, first = at(corners);
+    for (let i = 0; i < corners.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => blob.readUIntLE(first + (i + k) * wide, wide)), [p, q, r] = [a, b, c].map(k => vector(from, k)), way = vector(to, a);
+      const [u, v] = [q.map((value, axis) => value - p[axis]), r.map((value, axis) => value - p[axis])];
+      if ((u[1] * v[2] - u[2] * v[1]) * way[0] + (u[2] * v[0] - u[0] * v[2]) * way[1] + (u[0] * v[1] - u[1] * v[0]) * way[2] >= 0) continue;
+      blob.writeUIntLE(c, first + (i + 1) * wide, wide);
+      blob.writeUIntLE(b, first + (i + 2) * wide, wide);
+    }
   }
+  for (const mesh of doc.meshes) { delete mesh.weights; for (const part of mesh.primitives) delete part.targets; }
+  delete doc.animations;
+  // Numbers what is still asked for anew, in the order it is met.
+  const keep = list => { const now = new Map(); return [index => now.get(index) ?? (now.set(index, now.size), now.size - 1), () => [...now.keys()].map(index => list[index])]; };
+  const [accessor, accessors] = keep(doc.accessors), [view, views] = keep(doc.bufferViews), [mesh, meshes] = keep(doc.meshes);
+  for (const node of doc.nodes) if (node.mesh !== undefined) node.mesh = mesh(node.mesh);
+  doc.meshes = meshes();
+  for (const { primitives } of doc.meshes) for (const part of primitives) {
+    part.indices = accessor(part.indices);
+    for (const name in part.attributes) part.attributes[name] = accessor(part.attributes[name]);
+  }
+  for (const skin of doc.skins) skin.inverseBindMatrices = accessor(skin.inverseBindMatrices);
+  doc.accessors = accessors();
+  for (const one of [...doc.accessors, ...doc.images ?? []]) if (one.bufferView !== undefined) one.bufferView = view(one.bufferView);
+  let at = 0;
+  const parts = [];
+  doc.bufferViews = views().map(({ byteOffset = 0, ...one }) => {
+    const part = Buffer.alloc(Math.ceil(one.byteLength / 4) * 4);
+    blob.copy(part, 0, byteOffset, byteOffset + one.byteLength);
+    parts.push(part);
+    at += part.length;
+    return { ...one, byteOffset: at - part.length };
+  });
+  doc.buffers = [{ byteLength: at }];
+  let text = Buffer.from(JSON.stringify(doc));
+  text = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, ' ')]);
+  const chunk = (kind, data) => { const head = Buffer.alloc(8); head.writeUInt32LE(data.length, 0); head.write(kind, 4, 'latin1'); return Buffer.concat([head, data]); };
+  const body = Buffer.concat([chunk('JSON', text), chunk('BIN\0', Buffer.concat(parts))]), head = Buffer.alloc(12);
+  head.write('glTF', 0, 'latin1'); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + body.length, 8);
+  fs.writeFileSync(file, Buffer.concat([head, body]));
+}
+
+// People on one frame differ in clothes, hair and colours alone. Then their joints are in the same places, and one file of motions does for all.
+function sameFrame(one, other) {
+  const rest = file => {
+    const bytes = fs.readFileSync(file), { nodes, skins } = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+    return JSON.stringify(skins[0].joints.map(i => [nodes[i].name, ...[...nodes[i].translation ?? [], ...nodes[i].rotation ?? []].map(value => Math.round(value * 1e4) + 0)]));
+  };
+  return rest(one) === rest(other);
+}
+
+const { bodies, moves } = read('moves.json'), seats = new Map(Object.values(moves).filter(move => move.seat).map(move => [move.clip, move.seat]));
+const into = file => path.join(here, '../content', file);
+const recipeOf = name => read(`recipes/${name}.json`), first = name => Object.keys(bodies).find(other => bodies[other].motions === bodies[name].motions);
+
+async function makeBody({ ask }, name) {
+  const whole = path.join(work, `${name}.glb`);
+  await ask('parahuman.export_glb', { ...recipeOf(name), out: whole, onlyVisible: true });
+  // Studio's light copies: all clothes one mesh with one picture, and far fewer triangles. The far one is for whoever is no bigger than a thumb.
+  for (const [file, triangles, picture, most] of [[bodies[name].model, ...Near], [bodies[name].far, ...Far]]) {
+    const light = await ask('parahuman.light_copy', { in: whole, out: into(file), triangles, picture, cleanFace: true, pictures: [] });
+    if (file === bodies[name].far) plain(into(file));
+    console.log(file, light.triangles.after, `triangles ${light.parts.after} parts ${fs.statSync(into(file)).size} bytes`,
+      light.pieces.filter(piece => piece.lossMm > most).map(piece => `${piece.name} ${piece.lossMm} mm`).join(', '), ...light.notes);
+  }
+}
+
+// The motions are solved on this very frame, for with those of another one the feet sink in or float. A clip's name is its spec's.
+async function makeMotions({ ask }, name) {
+  const file = into(bodies[name].motions), at = joints(into(bodies[name].model));
+  const clips = fs.readdirSync(path.join(here, 'motions')).sort().map(spec => read(`motions/${spec}`)).map(spec => seats.has(spec.name) ? sitOn(spec, seats.get(spec.name), at) : spec);
+  const made = await ask('motion.bake', { ...recipeOf(name), clips, out: file, rig: 'mpfb-123', skeletonOnly: true });
+  console.log(bodies[name].motions, made.clips.map(clip => clip.name).join(', '), `${fs.statSync(file).size} bytes`);
+}
+
+// Three at a time.
+async function all(work, names) {
+  const left = [...names];
+  await Promise.all(Array.from({ length: Math.min(3, left.length) }, async () => {
+    const worker = start();
+    try { while (left.length > 0) await work(worker, left.shift()); } finally { worker.end(); }
+  }));
+}
+
+try {
+  const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(bodies);
+  await all(makeBody, names);
+  for (const name of names) if (!sameFrame(into(bodies[name].model), into(bodies[first(name)].model))) throw new Error(`${name} has another frame than ${first(name)}, and needs a file of motions of its own.`);
+  await all(makeMotions, new Set(names.map(first)));
 } finally {
-  worker.stdin.end();
-  worker.kill();
   fs.rmSync(work, { recursive: true });
 }
