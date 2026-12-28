@@ -37,6 +37,8 @@ internal sealed class DailyBread
     /// <summary>What a village of twelve needs in a day, in sacks. With less than that bread gets dearer.</summary>
     private const ulong ADay = 3;
 
+    private const string Left = "the wagon leaves";
+
     private readonly VillageTrade trade;
     private readonly TownLife life;
     private readonly Dictionary<string, FlowState> saved = [];
@@ -92,7 +94,7 @@ internal sealed class DailyBread
             all.Add(new($"{shop.Key}: bread is baked", Each(Bakes), _ => UpTo(Loaves, counter, TradeGoods.Bread) / OfASack,
                 sacks => new Deal(new Goes(bin, Party.Nobody, TradeGoods.Flour.Id, sacks), new Goes(Party.Nobody, counter, TradeGoods.Bread.Id, sacks * OfASack))) { WhyNot = _ => NoneLives(town) ?? HasBurnt(shop) ?? NoneBakes(shop), Waits = true });
         }
-        all.Add(new($"{town.Name}: the wagon leaves", Each(Leaves), _ => 1, _ => new Deal(new Goes(wagon, Party.Nobody, Portion.Everything))));
+        all.Add(new($"{town.Name}: {Left}", Each(Leaves), _ => 1, _ => new Deal(new Goes(wagon, Party.Nobody, Portion.Everything))));
         all.Add(new($"{town.Name}: everybody eats", Each(Eats), _ => (ulong)TownLife.Names.Count,
             loaves => new Deal(new Goes(Party.Of([.. bakeries.Where(shop => HasBurnt(shop) is null).Select(shop => new Holder(shop.Counter, null))]), Party.Nobody, TradeGoods.Bread.Id, loaves)))
         {
@@ -260,8 +262,11 @@ internal sealed class DailyBread
             foreach (Shop shop in trade.Shops)
                 if (shop.In == town && IsBakery(shop)) page.Says(HasBurnt(shop) is string burnt ? $"{shop.House.Name}: {burnt}." : $"{shop.House.Name}: {trade.Has(shop.Bin, TradeGoods.Flour)} flour, {trade.Has(shop.Counter, TradeGoods.Bread)} bread.");
             foreach (string name in towns[town].Flows)
-                if (Flows.Last(name) is Flowed last) page.Says($"{life.SaysDay(last.At)} {name}: {(last.Why ?? $"{last.Went}{(last.Missing > 0 ? $", and {last.Missing} missing" : "")}")}{(last.Waits ? ", and it waits" : "")}.");
+                if (Flows.Last(name) is Flowed last) page.Says($"{life.SaysDay(last.At)} {name}: {Says(name, last)}{(last.Waits ? ", and it waits" : "")}.");
             if (hungry.GetValueOrDefault(town.Name) is > 0 and ulong many) page.Says($"{many} had no bread last evening.");
         }
+
+        // Everything that is on the wagon leaves at once, so there is no number of it.
+        static string Says(string name, in Flowed its) => its.Why ?? (name.EndsWith(Left, StringComparison.Ordinal) ? its.Went > 0 ? "with what was left on it" : "empty" : $"{its.Went}{(its.Missing > 0 ? $", and {its.Missing} missing" : "")}");
     }
 }
