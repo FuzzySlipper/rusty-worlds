@@ -219,7 +219,7 @@ public sealed class TownFeelingsTests(ITestOutputHelper output)
     private static void Days(TownLife life, int days)
     {
         life.Answers.GoAway();
-        life.Clock.Begin("waits", days * 24);
+        life.Clock.Begin("waits", (Math.Floor(life.Clock.Now / 24) + days) * 24 + 10 - life.Clock.Now);
         life.Clock.Pass();
         life.PassTo(10);
     }

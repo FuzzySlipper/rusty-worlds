@@ -64,6 +64,13 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         return InTown(island => (all = string.Join('\n', island.Life.Feelings.Tells())).Length > 0 ? null : "Nobody feels anything about you.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(all);
     }
 
+    [DebugCommand("town.heard", Description = "What the player has been told and has read in the village, and from whom, the latest first.")]
+    public DebugCommandResult Heard()
+    {
+        string all = "";
+        return InTown(island => (all = string.Join('\n', island.Life.Asking.Heard())).Length > 0 ? null : "Nobody has told you anything.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(all);
+    }
+
     [DebugCommand("town.tear", Description = "Tear down the notice that the guard has put up at the well. Whoever has read it knows it all the same.")]
     public DebugCommandResult Tear() => InTown(island =>
     {

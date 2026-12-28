@@ -469,6 +469,7 @@ internal sealed class IslandScene : IScene
             page.Says($"The last shot was at {TownLife.Says(shot.At)}{(shot.Hit is ActorId hit ? $" and hit {life.NameOf(hit)}, who {(life.Answers.IsUp(hit) ? "is up again" : $"lies there until {TownLife.Says(shot.Up)}")}" : "")}.\n{string.Join('\n', life.Answers.Tells())}");
             if (life.Talk.Went() is { Count: > 0 } went) page.Says($"How word of it went, each below whoever they have it from:\n{string.Join('\n', went)}");
         }
+        if (life.Asking.Heard() is { Count: > 0 } heard) page.Says($"What you have been told, and from whom, the latest first:\n{string.Join('\n', heard)}");
         if (life.Feelings.Tells().ToArray() is { Length: > 0 } feels) page.Says($"What they feel about you, and why:\n{string.Join('\n', feels)}");
         if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
         if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");

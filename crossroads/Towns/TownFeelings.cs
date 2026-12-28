@@ -1,5 +1,4 @@
 using RustyWorlds.Actors;
-using RustyWorlds.Handling;
 using RustyWorlds.Minding;
 using RustyWorlds.Noticing;
 
@@ -27,7 +26,6 @@ internal sealed class TownFeelings : IFeelingRules
     // From this weight on a word isn't enough at once.
     private const double Much = -5;
 
-    private static readonly Verb talk = new("talk", "Talks to somebody."), raise = new("raise", "Helps up whoever lies there."), sorry = new("sorry", "Says that you are sorry.");
 
     private readonly TownLife life;
     private readonly TownDay day;
@@ -81,32 +79,14 @@ internal sealed class TownFeelings : IFeelingRules
     {
         if (life.Ledger.Holds(who, life.Player) != Attitude.Hostile) return null;
         string name = life.NameOf(who);
-        return $"{name} turns away. \"{Said(Against(name)[0])}. I have nothing to say to you.\"";
+        return $"{name} turns away. \"{Sentence(Against(name)[0])}. I have nothing to say to you.\"";
     }
 
     /// <summary>Whether somebody shows that they are afraid of the player.</summary>
-    internal string Shrinks(ActorId who) => Feelings.Of(life.NameOf(who), "player", life.Clock.Now).Fear >= Shows ? $" {life.NameOf(who)} keeps away from you." : "";
+    internal string Shrinks(ActorId who) => FearOf(who) >= Shows ? $" {life.NameOf(who)} keeps away from you." : "";
 
-    /// <summary>What one can do with somebody beside talking to them.</summary>
-    internal IOffersUses With(ActorId who, Func<ActorId, string?> talks) => new Dealings(this, who, talks);
-
-    private sealed class Dealings(TownFeelings feelings, ActorId who, Func<ActorId, string?> talks) : IOffersUses
-    {
-        public IReadOnlyList<Verb> Verbs { get; } = [talk, raise, sorry];
-
-        public void Offer(in Asking asking, List<Use> uses)
-        {
-            bool isUp = feelings.answers.IsUp(who);
-            if (!isUp) uses.Add(new(raise, "Help up"));
-            uses.Add(new(talk, "Talk"));
-            // Once the player has fired, they can say so to anybody. Who knows of it one finds out by that.
-            if (isUp && feelings.HasFired) uses.Add(new(sorry, "Say that you are sorry"));
-        }
-
-        public string? Do(in Asking asking, Verb verb) => verb == talk ? talks(who) : verb == raise ? feelings.Helps(who) : feelings.SaysSorry(who);
-    }
-
-    private bool HasFired
+    /// <summary>Whether the player has fired at all.</summary>
+    internal bool HasFired
     {
         get
         {
@@ -115,7 +95,9 @@ internal sealed class TownFeelings : IFeelingRules
         }
     }
 
-    private string? Helps(ActorId who)
+    /// <summary>The player helps up whoever lies there.</summary>
+    /// <returns>Null when it is done, or why it came to nothing.</returns>
+    internal string? Helps(ActorId who)
     {
         if (answers.HelpUp(who) is not Shot shot) return "They can't be helped up.";
         string name = life.NameOf(who);
@@ -124,24 +106,29 @@ internal sealed class TownFeelings : IFeelingRules
         return null;
     }
 
-    private string? SaysSorry(ActorId who)
+    /// <summary>The player says that they are sorry.</summary>
+    /// <returns>What comes of it.</returns>
+    internal string SaysSorry(ActorId who)
     {
         (string name, double at) = (life.NameOf(who), life.Clock.Now);
         Cause[] against = Against(name);
-        if (against.Length == 0) life.Says(who, $"{name} looks at you. \"What for?\"");
-        else if (at - against.Max(one => one.Since) < TooSoon && against[0].Liking <= Much && !Feelings.Why(name, "player", at).Any(one => one.IsFor))
-            life.Says(who, $"{name} shakes their head. \"{Said(against[0])}. Not today.\"");
-        else
-        {
-            Feelings.Settle(name, "player", "you said that you were sorry", at);
-            life.Says(who, $"{name} nods. \"{Said(against[0])}. Let it be, then.\"");
-        }
-        return null;
+        if (against.Length == 0) return $"{name} looks at you. \"What for?\"";
+        if (at - against.Max(one => one.Since) < TooSoon && against[0].Liking <= Much && !Feelings.Why(name, "player", at).Any(one => one.IsFor))
+            return $"{name} shakes their head. \"{Sentence(against[0])}. Not today.\"";
+        Feelings.Settle(name, "player", "you said that you were sorry", at);
+        return $"{name} nods. \"{Sentence(against[0])}. Let it be, then.\"";
     }
 
-    // What somebody has against the player that isn't settled, the weightiest first.
-    private Cause[] Against(string name) => [.. Feelings.Why(name, "player", life.Clock.Now).Where(one => one is { Settled: null, IsFor: false })];
-    private static string Said(Cause one) => char.ToUpperInvariant(one.What[0]) + one.What[1..];
+    /// <summary>What somebody has against the player that isn't settled, the weightiest first.</summary>
+    internal Cause[] Against(string name) => [.. Feelings.Why(name, "player", life.Clock.Now).Where(one => one is { Settled: null, IsFor: false })];
+
+    /// <summary>Something that speaks for the player, or that is settled, whatever weighs more. Null when there is nothing.</summary>
+    internal Cause? For(string name) => Feelings.Why(name, "player", life.Clock.Now).FirstOrDefault(one => one.IsFor || one.Settled is not null);
+
+    internal double FearOf(ActorId who) => Feelings.Of(life.NameOf(who), "player", life.Clock.Now).Fear;
+
+    /// <summary>What it was, as the beginning of a sentence.</summary>
+    internal static string Sentence(Cause one) => char.ToUpperInvariant(one.What[0]) + one.What[1..];
     private ActorId? Find(string name) => name == "player" ? life.Player : answers.Find(name);
 
     /// <summary>What everybody feels about the player, a line for each who feels anything.</summary>

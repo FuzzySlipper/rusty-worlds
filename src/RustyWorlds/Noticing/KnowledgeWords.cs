@@ -23,8 +23,8 @@ public static class KnowledgeWords
         };
         string began = one.From is not null && of.Began != one.From ? $", who has it from {rules.Name(of.Began)}" : "";
         if (one.How == How.Read && began.Length > 0) began = $", written by {rules.Name(of.Began)}";
-        // While they go on seeing it, its time moves on, and when they learned it stays.
-        string since = learned == when ? "" : one.Own && one.Since < of.At ? $" from {learned} on" : $", {learned}";
+        // While they go on seeing it, its time moves on, and when they learned it stays. Of a happening they can have heard a bang first, and seen only later what came of it.
+        string since = learned == when ? "" : !one.Own || one.Since >= of.At ? $", {learned}" : of.Happening is null ? $" from {learned} on" : $", and knew that there was something from {learned} on";
         return $"{(of.GiveOrTake >= 60 ? "about " : "")}{when}  {rules.Say(of)}. {how}{since}{began}. {of.Sure switch { Sure.Certain => "Certain", Sure.Fairly => "Fairly sure", _ => "Hardly sure" }}.";
     }
 

@@ -56,6 +56,9 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     // For so many hours after it happened somebody still runs for it, and the guard goes to see.
     private const double Fresh = 1, StillThere = 6;
 
+    /// <summary>What somebody knows who only heard it.</summary>
+    internal const string ABang = "a bang";
+
     private const string SeesToIt = "sees to what has happened";
 
     // How far the bang carries, and from how far off one sees by the rule what happens in the open, in metres. A way round the houses is so much longer than the straight one.
@@ -265,7 +268,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         });
         Shot shot = new(happened.Number, at, by, hit, where);
         shots.Add(shot);
-        Account heard = new(shot.Matter, "a bang") { At = now, Happening = shot.Number, Where = new(town, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
+        Account heard = new(shot.Matter, ABang) { At = now, Happening = shot.Number, Where = new(town, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
         Account seen = new(shot.Matter, name is null ? "somebody shot, and hit nobody" : $"{name} was shot") { At = now, Happening = shot.Number, Who = name, Where = where };
         if (hit is ActorId down)
         {
@@ -444,7 +447,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal AnswersSave Save()
     {
         double now = life.Clock.Now;
-        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs, life.Feelings.Feelings.Read(now));
+        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs, life.Feelings.Feelings.Read(now), life.Asking.Conversations.Read());
 
         ErrandSave Saved(Errand one)
         {
@@ -464,6 +467,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Notices.Restore(saved.Notices);
         Responses.Restore(saved.Responses);
         life.Feelings.Feelings.Restore(saved.Feels ?? [], life.Clock.Now);
+        life.Asking.Conversations.Restore(saved.Said ?? []);
         life.Talk.GoOn(saved);
     }
 
@@ -503,6 +507,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         errands.Clear();
         life.Talk.MoveOut();
         life.Feelings.MoveOut();
+        life.Asking.Conversations.Forget("player");
         knowsGuard = false;
     }
 
