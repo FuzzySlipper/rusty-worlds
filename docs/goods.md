@@ -321,7 +321,7 @@ This is built (#13089), in `RustyWorlds.Trading` and `RustyWorlds.Containers`.
 
 - **`Promises` is the list of who owes what to whom.** `Give` writes one down, and `NextAt` and `SettleAt` go on the clock's list, as with flows. The goods are never in it. It is given after the deal has gone through, so nothing can refuse by then.
 - **What comes of it the game says once it is due,** in `IPromiseRules.Due`. `Falls.Kept`: it has been done, and waits for whoever comes. `Falls.Later`: it isn't done yet, and is due again then. `Falls.Over`: there is nothing left to do. It is asked once for each time that it is due, so a debt has its consequences once.
-- **The game ends it** with `End` when it has been fetched or is broken off, and says what that costs.
+- **The game ends it** with `End` when it has been fetched or is broken off, and says what that costs. It also has to when somebody steals what was ready, because a promise that is kept never comes due again.
 - **`WearsOut.Mend` makes a thing good again,** and it stays the same thing. Call it when the promise is due, inside `Contents.Change`, which reaches the bench wherever the player is.
 - **`HoldsThings.WhyShut` is for what only its keeper opens.** It gives the reason, and also stops whoever has it open already when the keeper leaves.
 
@@ -474,7 +474,7 @@ This is built (#13089), in `crossroads/Trade/VillagePromises.cs`, in both villag
 
 - **Have your sword mended:** look at the bench along the back wall of the smithy, choose the sword in your pack, and have it mended, or type `mend sword`. Notches cost 6 copper, and a broken sword costs 1 silver. If the smith likes you it is a little less.
 - **Fetch it the next day at noon,** or a week later. Until then it lies on the bench. If you fetch it before, it is as it was, and the smith keeps the coins. The smith does one thing at a time.
-- **Have it stolen:** the page "The goods" in the developer menu has a button for a thief, and `town.steal` does the same. You read at noon that it no longer lies there. It is still yours, and the thief has it in their pack.
+- **Have it stolen:** the page "The goods" in the developer menu has a button for a thief, and `town.steal` does the same. Before it is mended, you read at noon that it no longer lies there. It is still yours, and the thief has it in their pack.
 - **Burn the smithy down** before noon, and nothing is mended until the first noon after it stands again.
 - **Leave money at the inn:** a strongbox stands on the bar. Only the innkeeper opens it. It has two places, for 50 coins of a kind each.
 - **Buy the empty cottage:** in the old village that is the last cottage. Its door is locked and says who sells it. At the bar of The Kettle it costs 3 silver. You have 1 silver and 6 copper at first, and the shop gives 1 silver 5 copper for the cup.

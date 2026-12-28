@@ -343,6 +343,8 @@ internal sealed class VillagePromises : IPromiseRules
             foreach (ActorId who in life.People)
             {
                 if (trade.WorksAt(who, smithy) || !TownLife.Names.Contains(life.NameOf(who)) || trade.Contents.Do(new Deal(new Goes(smithy.Bench, who, Portion.Everything) { StaysTheirs = true }), out _) is null) continue;
+                // What was mended is no longer owed. What wasn't yet stays promised until the smith comes to do it and finds nothing.
+                if (Promises.About(smithy.Bench) is { IsKept: true } done) Promises.End(done.Number);
                 trade.Tells("steal", $"{life.NameOf(who)} has carried off what lay at {smithy.House.Name}.");
                 return null;
             }
@@ -397,11 +399,14 @@ internal sealed class VillagePromises : IPromiseRules
 
     internal void Page(PageLines page)
     {
-        foreach (Promise one in Promises.Open) page.Says($"Your {one.What} {(one.IsKept ? $"lies mended at the smithy since {life.SaysDay(one.KeptAt!.Value)}" : $"will be mended {life.SaysDay(one.Due)}")}.");
+        foreach (Promise one in Promises.Open) page.Says(Says(one));
         foreach (Home home in homes) page.Says($"{home.House.Name}: {(IsYours(home.Key) ? "yours" : $"for sale at {home.Inn.House.Name} for {TradeGoods.Say(House)}")}.");
         page.Button("A thief goes to the smithy", "town.steal", "Somebody of the village carries off what you have left there. It isn't there to be mended then.",
             smithies.Exists(one => trade.Contents.TryGet(one.Bench, out HoldsThings? bench) && bench.IsEmpty == false) ? null : "Nothing of yours lies there.");
     }
+
+    /// <summary>What the page says of something that was left at a smithy.</summary>
+    internal string Says(Promise one) => $"Your {one.What} {(one.IsKept ? $"lies mended at the smithy since {life.SaysDay(one.KeptAt!.Value)}" : $"is to be mended {life.SaysDay(one.Due)}{(trade.Contents.TryGet(one.About!, out HoldsThings? bench) && bench.IsEmpty == true ? ", but it no longer lies there" : null)}")}.";
 
     internal ulong Draw(BoxWorld world, ulong id)
     {

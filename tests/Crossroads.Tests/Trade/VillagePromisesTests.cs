@@ -146,7 +146,10 @@ public sealed class VillagePromisesTests(ITestOutputHelper output)
         string bench = AtTheSmith(game).Bench;
         Assert.Equal("Nothing lies at a smithy here.", game.Life.Trade.Promised.Steal());
         Assert.Null(Begin(game, bench, "mend", new(Notched(game, 5))));
-        Assert.Null(game.Life.Trade.Promised.Steal());
+        VillagePromises promised = game.Life.Trade.Promised;
+        Assert.DoesNotContain("no longer lies there", promised.Says(Assert.Single(promised.Promises.Open)));
+        Assert.Null(promised.Steal());
+        Assert.Contains("no longer lies there", promised.Says(Assert.Single(promised.Promises.Open)));
         ActorId thief = game.Life.People.Single(who => Pack(game, who).Lots.Any(lot => lot.Item == TradeGoods.Sword.Id));
         Assert.Equal(Owner.Of(game.Life.Player), game.Life.Trade.Whose.Of(Pack(game, thief).Lots.First(lot => lot.Item == TradeGoods.Sword.Id)));
         To(game, Tomorrow + .5);
@@ -154,6 +157,24 @@ public sealed class VillagePromisesTests(ITestOutputHelper output)
         Assert.Equal(5ul, Used(game, Pack(game, thief).Lots.First(lot => lot.Item == TradeGoods.Sword.Id)));
         Assert.Empty(game.Life.Trade.Promised.Promises.Open);
         Whole(game, "stolen");
+    });
+
+    /// <summary>What lay there mended is stolen. Nothing is owed any more then, in a save neither, and the bench is free for the next.</summary>
+    [Fact]
+    public void Nothing_is_owed_once_what_was_mended_is_stolen() => Play("old", game =>
+    {
+        string bench = AtTheSmith(game).Bench;
+        VillagePromises promised = game.Life.Trade.Promised;
+        Assert.Null(Begin(game, bench, "mend", new(Notched(game, 5))));
+        To(game, Tomorrow + .5);
+        Assert.Contains("lies mended", promised.Says(Assert.Single(promised.Promises.Open)));
+        Assert.Null(promised.Steal());
+        Assert.Empty(Lots(game, bench));
+        Assert.Empty(promised.Promises.Open);
+        Assert.Empty(promised.Save().Promises.Open);
+        ActorId thief = game.Life.People.Single(who => Pack(game, who).Lots.Any(lot => lot.Item == TradeGoods.Sword.Id));
+        Assert.Equal(0ul, Used(game, Pack(game, thief).Lots.First(lot => lot.Item == TradeGoods.Sword.Id)));
+        Whole(game, "stolen when mended");
     });
 
     /// <summary>In a smithy that has burnt down nothing is mended until it stands again. What was left there is still there then.</summary>
