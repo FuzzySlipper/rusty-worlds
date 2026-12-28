@@ -47,6 +47,8 @@ public sealed class KeysAndWordsTests
         // Not every scene has a hotbar.
         if (stage.Hotbar is null) left = [.. left.Except(["hotbar", "commands", "arrange"])];
         else listed = [.. listed, "hotbar", "commands"];
+        // The keys for the places of a pack are those of the hotbar.
+        if (stage.Hotbar is null && stage.Scene.PackHasPlaces) left = [.. left, PackPlaces.Name];
         // These are for a pack with places, which not everyone has.
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
@@ -342,7 +344,9 @@ public sealed class KeysAndWordsTests
                 "go" => new("go", "south", 1),
                 // Whether the world waits is what the rest is measured by, another scene begins in the air, and saving does nothing to this one.
                 "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "loading" or "island" => default,
-                "drop" or "eat" or "put" when scene == "street" => new(action.Name, "bread"),
+                "drop" or "eat" or "put" when scene is "street" or "island" => new(action.Name, "bread"),
+                "buy" or "take" when scene == "island" => new(action.Name, "torch", 1),
+                "sell" or "offer" when scene == "island" => new(action.Name, "bread", 1),
                 "drop" or "put" when (scene == "wagon" || OnTheCauseway(scene)) => new(action.Name, "beans"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
@@ -364,6 +368,7 @@ public sealed class KeysAndWordsTests
             // By the table there is no storm that anybody could push.
             if (asked == default || scene == "village-mortal" && action.Name == "aid" || scene == "downpour-by-day" && action.Name == "push") continue;
             if (stage.Scene is IslandScene && action.Name is ("talk" or "use" or "mind")) BeforeTheGuard();
+            if (stage.Scene is IslandScene) InTheShop(action.Name);
             string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
@@ -384,7 +389,7 @@ public sealed class KeysAndWordsTests
                 case "smear": Village().Take(Village().Of("wolf-1"), "venom", 1); break;
                 case "sort" when inVillage: Assert.Null(stage.Ask(new("move", "bandage", 3))); break;
                 case "apply": Village().Harm.Hurt(Village().Player, new Blow(5, "a fall")); break;
-                case "eat" when scene != "street": Village().Take(Village().Ledger.Know(Village().Ledger.KnowHerd(Crossroads.Village.Village.Deer, 0).Members.First()), "venison", 1); break;
+                case "eat" when scene is not ("street" or "island"): Village().Take(Village().Ledger.Know(Village().Ledger.KnowHerd(Crossroads.Village.Village.Deer, 0).Members.First()), "venison", 1); break;
                 case "peace" or "surrender": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
                 case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
             }
@@ -397,8 +402,9 @@ public sealed class KeysAndWordsTests
             Assert.True(stage.Ask(asked) is null, $"{asked}: {stage.Refused?.Why}");
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
+            // The guard of the island says the same again to whoever has just used them, for that is to talk to them.
             // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard, and what comes of a shot in the village is seen once time passes.
-            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
@@ -415,7 +421,28 @@ public sealed class KeysAndWordsTests
             stage.Sight.Look(stage.Player.Gaze, stage.Played);
         }
 
-        string InThePack() => scene == "street" ? "bread" : (scene == "wagon" || OnTheCauseway(scene)) ? "beans" : "bandage";
+        // Before the counter of the village's shop, with bread in the first place of the pack and someone there who sells.
+        void InTheShop(string verb)
+        {
+            if (verb is not (PackPlaces.Name or "eat" or "move" or "split" or "sort" or "search" or "buy" or "sell" or "offer" or "take")) return;
+            Crossroads.Trade.VillageTrade trade = ((IslandScene)stage.Scene).Life.Trade;
+            Assert.True(trade.Contents.Change(trade.Player, (edit, pack) => { edit.Empty(pack); trade.Goods.Put(edit, pack, StreetGoods.Bread, 3); trade.Goods.Put(edit, pack, Crossroads.Trade.TradeGoods.Copper, 9); }));
+            if (verb == "sort") Assert.Null(stage.Ask(new("move", "bread", 7)));
+            if (verb is not ("search" or "buy" or "sell" or "offer" or "take")) return;
+            Crossroads.Trade.Shop shop = trade.Shops.First(one => one.House.Kind == "shop");
+            for (int i = 0; i < 40 && trade.KeeperOf(shop) is null; i++) { Assert.Null(stage.Ask(new("wait", Much: 5))); Settle(); }
+            Assert.NotNull(trade.KeeperOf(shop));
+            stage.Player.Place(shop.Stands.Centre - Vector3.UnitY * (shop.Stands.Size.Y / 2) + Facing.Forward(shop.House.Yaw) * (shop.Stands.Size.Z / 2 + .5f), 0);
+            stage.Player.LookAt(shop.Stands.Centre);
+            Assert.Null(stage.Ask(new("wait", Much: .5)));
+            Settle();
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
+            if (verb == "search") return;
+            Assert.Null(stage.Ask(new("search", "counter")));
+            Settle();
+        }
+
+        string InThePack() => scene is "street" or "island" ? "bread" : (scene == "wagon" || OnTheCauseway(scene)) ? "beans" : "bandage";
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)

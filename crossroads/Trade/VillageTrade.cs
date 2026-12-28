@@ -104,6 +104,13 @@ internal sealed class VillageTrade
         return new(its with { Changed = [.. its.Changed.Where(state => ShopOf(state.Id) is not null)] }, [.. all.Values.OrderBy(one => one.Who, StringComparer.Ordinal)], Tally.State, new(stood, StringComparer.Ordinal));
     }
 
+    /// <summary>All of it, to tell whether anything has changed.</summary>
+    internal string Everything()
+    {
+        GoodsSave all = Save();
+        return $"{string.Join(' ', all.Packs)} {string.Join(' ', all.Things.Changed.Select(one => $"{one.Id} {string.Join(' ', one.Parts)}"))} {string.Join(' ', offers)}";
+    }
+
     // The shops.
 
     /// <summary>These towns stand here now, and no others.</summary>
@@ -294,7 +301,7 @@ internal sealed class VillageTrade
         // Whoever comes from a farm for a day brings nothing, and would be in every save for good.
         if (who != life.Player && !TownLife.Names.Contains(name)) return;
         bool isPlayer = who == life.Player, isNew = !packs.TryGetValue(name, out PackSave? had);
-        HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, had?.Pack ?? "", isPlayer ? TradeGoods.Places : 0), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = isPlayer ? new PackLayout(TradeGoods.InARow) : null };
+        HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, had?.Pack ?? "", isPlayer ? TradeGoods.Places : 0), who) { Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), TakesIn = isPlayer, Layout = isPlayer ? new PackLayout(TradeGoods.InARow) : null };
         if (isNew)
         {
             // It comes into the world with them, and is counted.
@@ -350,6 +357,10 @@ internal sealed class VillageTrade
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
         ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + Goods.Weighs(lot.Item) * lot.Count)} of {TradeGoods.Carries}, with {TradeGoods.Say(TradeGoods.Money.In(pack.Lots))}" : "";
+
+    /// <summary>What the player has, and in which places, as a save has it. And what they offer, or null for nothing.</summary>
+    internal string? Carried => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack && Written(Player, pack) is var its ? $"{its.Pack} {its.Laid}".TrimEnd() : null;
+    internal string? Offering => offers.Count == 0 ? null : string.Join(", ", offers.Select(one => Say(one)));
 
     /// <summary>
     /// How many there are of everything, wherever that is: on counters, in tills and with everybody, here or not. It opens all there is, so it is for a page and for tests. By <see cref="Tally"/> it is
