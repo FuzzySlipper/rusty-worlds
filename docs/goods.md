@@ -139,8 +139,8 @@ Each is a short branch of its own under #13042, reviewed, released, and playable
 
 1. **The deal underneath** ([built](#the-deal-in-code)). Goods from here to there in one edit or not at all, between any two holders, loaded or not. Two full packs can swap. One limit that everything asks. The street's shop goes by it.
 2. **Price, money and a shop in the village** ([built](#the-shops-in-the-villages)). A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
-3. **What the days bring and take.** The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
-4. **What the land gives.** A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
+3. **What the days bring and take** ([built](#the-daily-bread-in-the-villages)). The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
+4. **What the land gives** ([built](#what-the-land-gives-on-the-islands)). A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
 5. **What you wear and use.** A coat, a sword that gets notches, a torch, a lantern.
 6. **What is promised.** The smith's repair, a chest for your money, a cottage for sale.
 
@@ -264,6 +264,29 @@ new LooksAgain("what still waits to be done", now => flows.Look(now)),
 - **Stores that nothing else depends on** can stay off the clock's list. `Settle(now)` works them out when somebody looks.
 - **What it costs,** measured in Release: about 50 µs for a deal between stores that aren't here. A month for 50 stores with two flows each took between 0.15 and 0.65 seconds, the longer time right after the start. So a jump of a month can be felt a little there, and a night can't. Between stores that are here a deal costs more the more of them there are: 16 µs with 5, and 145 µs with 200.
 
+### What the land gives in code
+
+This is built (#13056): three small pieces, each usable without the others.
+
+```csharp
+// A bush: what a whole one has, and how long one berry takes to come back.
+Growing growing = new(contents, what => what.StartsWith("bush") ? new Crop(berries, Many: 6, Each: 28) : null);
+growing.Pick("bush 3", player, out Refused? why);
+
+// A chest or a body: what may be in it, drawn by its name.
+Chances chest = new(new Chance(torch, Often: .7, Least: 1, Most: 3), new Chance(knife, .1));
+foreach ((ItemDefinitionId item, ulong many) in chest.Of("chest in the shelter")) { … }
+
+// Meat that is good for one more day after the one on which it was new.
+GoesOff food = new(() => today, item => item == meat ? 1 : null);
+ItemContainers containers = new(store, definitions, food);
+```
+
+- **`Growing` remembers only what has been picked,** and forgets it once it has grown back, so ten thousand bushes nobody has touched cost nothing. Nothing has to happen when the hour comes: what is on a bush is worked out when somebody asks. `Pick` is a deal from nobody, so it takes as much as fits. `Read()` goes into the save.
+- **`Chances` draws each line by the name and the item.** The same name gives the same each time, on every machine, whoever looks first. Another line in the list doesn't change what the others give. For something that is filled again and again, give the day as well.
+- **`GoesOff` keeps the last good day with each stack.** Two pieces of different days are two stacks and still one line in the pack, until one of them has gone off. `Fresh(item)` goes with new goods (`Goes.Given`), `IsOff` says whether it has gone off, and `OldestFirst` is for a pack that uses up the oldest first. What that means for the name, the price and whoever eats it is the game's to say.
+- **An animal's meat comes into the world when it dies,** in a deal from nobody into its pack. So nothing is counted for a living herd, and the body is saved as anybody's pack is. How many the herd has lost is in the ledger, in the same entry as the death. `Countryside` in Crossroads is the model.
+
 ## Fixes that must not be lost
 
 Each becomes a test in Worlds before any game switches.
@@ -356,6 +379,20 @@ This is built (#13053), in `crossroads/Trade/DailyBread.cs`, for both villages a
 - **The page "The goods"** also says for each of these when it last happened, how much went, and why nothing did.
 
 The wagon doesn't come along the trail yet: it is there at six and gone at ten. Nobody goes hungry in any other way than in what you read, and nobody minds that you rob the wagon.
+
+### What the land gives on the islands
+
+This is built (#13056), in `crossroads/Trade/Countryside.cs`, on every island with a trail. `words/scripts/wilds.txt` plays it by typing. The page "The goods" in the developer menu has a button for each place, so you needn't walk.
+
+- **Pick berries:** three bushes stand beside the trail. Each has six berries, and a week later it has them again.
+- **Shoot a deer:** four of them graze in a meadow about halfway along the trail. Your arrow goes 38 metres. Come closer than 22 metres and they run, all at once. Crouched you get to within ten. Right mouse button, K, or `shoot deer-1` by typing.
+- **Take its meat and its hide** from where it lies, and now and then antlers. With nothing left on it, it is gone, and otherwise after three days. Five days after a shot a new deer is born.
+- **Look into the chest** in the shelter at the end of the trail. What is in it is different on each island, and always the same on the same one.
+- **Keep the meat too long:** it is good until the evening of the next day. The pack says so. After that no shop takes it, and eating it is at your own risk.
+- **Sell the hide and the antlers** in a village.
+- **In the village nobody shoots.** The words `fire` and `shot` for the well are still there.
+
+The deer walk by the lie of the land, and don't yet mind the dog or the villagers. Raw meat is the only thing that goes off. There is nothing to cook it on yet.
 
 ## Left out
 
