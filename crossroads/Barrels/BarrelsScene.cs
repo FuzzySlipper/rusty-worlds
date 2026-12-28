@@ -148,7 +148,7 @@ internal sealed class BarrelsScene : IScene
     {
         List<string> lines = [];
         foreach (ref readonly BurstMet one in Game.Blasts.LastMet)
-            lines.Add(one.Who is ActorId who ? string.Create(CultureInfo.InvariantCulture, $"{NameOf(who)}, {one.Away:0.0} m off: {one.Share * 100:0}%, {(one.Share <= 0 ? "nothing" : $"{one.Lost:0} of {BarrelsGame.Whole} health")}")
+            lines.Add(one.Who is ActorId who ? string.Create(CultureInfo.InvariantCulture, $"{NameOf(who)}, {one.Away:0.0} m off: {one.Share * 100:0}%, {(one.Share <= 0 ? "nothing" : $"{Points(one.Lost)} of {BarrelsGame.Whole} health")}")
                 : string.Create(CultureInfo.InvariantCulture, $"{BarrelsGame.Called(one.Thing!.Value.Key)}, {one.Away:0.0} m off: {one.Share * 100:0}%"));
         return lines;
     }
@@ -243,10 +243,13 @@ internal sealed class BarrelsScene : IScene
     public string Say(Happening known) => known.What switch
     {
         "burst" => $"The {known.With} goes off.",
-        "hurt" => $"{Named(known.Who)} {(known.Who == "player" ? "lose" : "loses")} {known.Much:0} health.",
+        "hurt" => $"{Named(known.Who)} {(known.Who == "player" ? "lose" : "loses")} {Points(known.Much ?? 0)} health.",
         "dies" => $"{Named(known.Who)} dies.",
         _ => $"{Named(known.Who)} {(known.Who == "player" ? "go" : "goes")} down.",
     };
+
+    /// <summary>So much health in words. At the very edge of a blast it is a part of a point, which isn't nothing.</summary>
+    internal static string Points(double health) => health is > 0 and < 1 ? "less than 1" : health.ToString("0", CultureInfo.InvariantCulture);
 
     private static string Named(string? who) => who == "player" ? "You" : who is null ? "Somebody" : char.IsUpper(who[0]) ? who : $"The {who}";
 }

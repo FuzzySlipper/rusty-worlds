@@ -149,9 +149,11 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
 
     /// <summary>Whom a zone does nothing to, where it isn't after all, and which are over.</summary>
     internal Func<Zone, string, bool> Spared { get; set; } = (_, _) => false;
+    internal Func<Zone, string, bool> AvoidsIt { get; set; } = (_, _) => true;
     internal Func<Vector3, bool> Burns { get; set; } = _ => true;
     internal Action<Zone> Over { get; set; } = _ => { };
     bool IZoneRules.Spares(Zone zone, ActorId who) => Spared(zone, NameOf(who));
+    bool IZoneRules.Avoids(Zone zone, ActorId who) => AvoidsIt(zone, NameOf(who));
     bool IZoneRules.IsAt(Zone zone, Vector3 feet) => Burns(feet);
     void IZoneRules.Ended(Zone zone) => Over(zone);
 

@@ -17,9 +17,16 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
 {
     private static readonly Part timedAs = new("zones");
 
+    /// <summary>How many steps somebody may do something else and still be held up by the same zone: they are shoved, or try another way.</summary>
+    private const int Shuffles = 60;
+
+    /// <summary>How far a zone moves before the grids hear of it, in metres. Each time everybody looks for their way anew.</summary>
+    private const float Moves = .25f;
+
     private readonly List<Zone> zones = [];
     private readonly List<Stood> stood = [];
     private readonly Dictionary<(ActorId Who, string Kind), Stood> known = [];
+    private readonly Dictionary<ActorId, (double Since, long Last)> held = [];
     private readonly Nearby near = new();
     private uint numbers;
     private long look;
@@ -86,7 +93,11 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     {
         ArgumentNullException.ThrowIfNull(zone);
         if (zone.With is not null) throw new InvalidOperationException($"{zone} goes with {zone.With}.");
+        bool turned = yaw != zone.Yaw;
         (zone.At, zone.Yaw) = (at, yaw);
+        if (!turned && Vector3.Distance(at, zone.Laid) < Moves) return;
+        zone.Laid = at;
+        Laid++;
     }
 
     /// <summary>It is over now. Whoever was in it is free of it at once.</summary>
@@ -105,12 +116,56 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         return double.IsNaN(one.Begins) ? null : one.Begins;
     }
 
+    /// <summary>Changes whenever a zone comes, goes or has moved some way.</summary>
+    internal ulong Laid { get; private set; } = 1;
+
+    /// <summary>The zone at a point that somebody here keeps out of, or null: one that does something to them, and that they know of.</summary>
+    /// <param name="who">Who.</param>
+    /// <param name="at">Where their feet would be, in the coordinates of the scene.</param>
+    /// <param name="beside">
+    /// How far outside its edge still counts, in metres. A walker slows down as it gets to its goal, so whoever looks for a way out of one takes a spot half a metre off:
+    /// <code>grid.StandIn(feet, search, at => zones.Shunned(who, at, .5f) is null)</code>
+    /// </param>
+    public Zone? Shunned(ActorId who, Vector3 at, float beside = 0)
+    {
+        if (zones.Count == 0 || roster.PresenceOf(who) == Presence.Away) return null;
+        string place = roster.StandingOf(who).Place;
+        foreach (Zone zone in zones)
+        {
+            if (!zone.Kind.Shunned || !roster.SameGround(place, zone.Place)) continue;
+            Vector3 feet = roster.InPlace(zone.Place, at);
+            if (zone.Holds(feet, beside) && rules.IsAt(zone, feet) && !rules.Spares(zone, who) && rules.Avoids(zone, who)) return zone;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Whether somebody may take a step: not into a zone that they keep out of. Whoever is in one already may go wherever they like, or they would never get out. It is
+    /// made to be a game's <see cref="Walking.WalkRules.MayStep"/>, or a part of it, for walkers who are actors.
+    /// </summary>
+    /// <param name="walker">Who, as <see cref="Actors.Standing.Walker"/> has them.</param>
+    /// <param name="to">Where to, in the coordinates of the scene.</param>
+    public bool MayStep(Walking.Walker walker, Vector3 to)
+    {
+        ActorId who = new(walker.Id);
+        if (Shunned(who, to) is null || Shunned(who, walker.Feet) is not null) return true;
+        held[who] = (HeldSince(who) ?? roster.Now, look);
+        return false;
+    }
+
+    /// <summary>
+    /// Since when somebody has stood before a zone that they keep out of, and hasn't got on, or null. The game decides by this when they have waited long enough and go through
+    /// (<see cref="IZoneRules.Avoids"/>), or turn back.
+    /// </summary>
+    public double? HeldSince(ActorId who) => held.TryGetValue(who, out (double Since, long Last) one) && look - one.Last <= Shuffles ? one.Since : null;
+
     /// <summary>Everybody has moved: whoever is in one now has its effect, and whoever has left loses it.</summary>
     public void Step()
     {
         using Timing timing = timedAs.Time();
         EndDue(roster.Now);
         Look();
+        foreach ((ActorId who, (_, long last)) in held) if (look - last > Shuffles) held.Remove(who);
     }
 
     /// <summary>Has whatever is due by now be over, also while hours pass at once.</summary>
@@ -156,7 +211,9 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     {
         ArgumentNullException.ThrowIfNull(kind);
         Zone zone = new(kind, ++numbers) { Place = place, At = at, Yaw = yaw, Until = until, By = by, With = with };
+        zone.Laid = at;
         zones.Add(zone);
+        if (with is null) Laid++;
         return zone;
     }
 
@@ -170,6 +227,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     {
         if (!zones.Remove(zone)) return false;
         zone.Over = true;
+        if (zone.With is null) Laid++;
         rules.Ended(zone);
         return true;
     }

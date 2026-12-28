@@ -91,6 +91,12 @@ public sealed class GridCells
     public void Closed(Vector3 min, Vector3 max) => solids.Add(NavigationArea.Closed(0, min, max));
 
     /// <summary>
+    /// A metre through this box costs as much as so many elsewhere, and routes go round it where that is shorter. The Engine finds its cells, wherever feet would stand
+    /// between its bottom and its top. It is turned like <see cref="Solid"/>. For the search it is as with <see cref="Cost"/>.
+    /// </summary>
+    public void Dear(Vector3 min, Vector3 max, uint cost, float turn = 0f) => solids.Add(NavigationArea.Dear(0, min, max, cost) with { Turn = -turn });
+
+    /// <summary>
     /// Entering this cell costs so many plain cells, and routes go round it where that is cheaper. While a grid has costly
     /// cells a search that must cross them visits many more, so allow for it in <see cref="WalkRequest.MostVisited"/>.
     /// </summary>
@@ -101,7 +107,7 @@ public sealed class GridCells
 /// A navigation grid the Engine derives from live collision for one size of body, and the only writer of its blocked
 /// and costly cells. The Engine replaces all of those at once, so every part that has some hands them in here
 /// (<see cref="IGridCells"/>): a cell any part blocks is blocked, and otherwise the highest cost counts. What a part closes as
-/// a wall would, or as a whole, goes to the Engine as boxes (<see cref="GridCells.Solid"/>, <see cref="GridCells.Closed"/>), and it
+/// a wall would, or as a whole, goes to the Engine as boxes (<see cref="GridCells.Solid"/>, <see cref="GridCells.Closed"/>, <see cref="GridCells.Dear"/>), and it
 /// finds their cells itself. A game lays no areas of its own on this grid: their numbers are the parts' too.
 /// <para>
 /// Nothing is derived unless the game says so. It asks whether the grid is out of date (<see cref="Usable"/>,
@@ -486,7 +492,7 @@ public sealed class WalkGrid
     {
         float reach = (float)(Config.Character.Shape.Radius + Config.CellSize);
         foreach (NavigationArea box in solids)
-            if (Bodies.Planar(middle - (box.Min + box.Max) / 2f) <= Bodies.Planar(box.Max - box.Min) / 2f + reach) return true;
+            if (box.Kind != NavigationAreaKind.Dear && Bodies.Planar(middle - (box.Min + box.Max) / 2f) <= Bodies.Planar(box.Max - box.Min) / 2f + reach) return true;
         return false;
     }
 

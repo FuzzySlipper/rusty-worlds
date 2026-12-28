@@ -110,15 +110,19 @@ public sealed class Zone
     public double? Until { get; internal init; }
     public bool Over { get; internal set; }
 
+    /// <summary>Where it was when the grids last heard of it.</summary>
+    internal Vector3 Laid { get; set; }
+
     /// <summary>How much time it has left.</summary>
     public double? Left(double now) => Over ? 0 : Until is double until ? Math.Max(0, until - now) : null;
 
     /// <summary>Whether somebody whose feet are at a point is in it. The floor above and the cellar aren't.</summary>
     /// <param name="feet">In the coordinates of its place.</param>
-    public bool Holds(Vector3 feet)
+    /// <param name="beside">How far outside its edge still counts, in metres.</param>
+    public bool Holds(Vector3 feet, float beside = 0)
     {
         Vector3 from = feet - At;
-        return from.Y >= -ZoneKind.Under && from.Y < Kind.Shape.Height && Kind.Shape.Covers(from, Yaw);
+        return from.Y >= -ZoneKind.Under && from.Y < Kind.Shape.Height && Kind.Shape.Covers(from, Yaw, beside);
     }
 
     public override string ToString() => $"{Kind} {Number}";
@@ -138,6 +142,12 @@ public interface IZoneRules
 {
     /// <summary>Whether it does nothing to somebody: its owner, whoever is on their side, somebody whom fire doesn't hurt. It is asked every step for each who is in it.</summary>
     bool Spares(Zone zone, ActorId who) => false;
+
+    /// <summary>
+    /// Whether somebody whom it does something to knows of it and keeps out of it. Answer no for whoever hasn't seen it, and for one who has waited long enough
+    /// (<see cref="Zones.HeldSince"/>) and goes through. It is asked only of zones that are shunned, and may be asked several times a step.
+    /// </summary>
+    bool Avoids(Zone zone, ActorId who) => true;
 
     /// <summary>
     /// Whether it really is at a point within its shape. A game whose fire spreads by itself lays a zone over all it could reach and answers here by how hot it is there.
