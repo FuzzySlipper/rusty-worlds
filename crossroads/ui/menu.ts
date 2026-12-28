@@ -7,7 +7,7 @@ import { mountPack, type PackFacts, type PackOptions } from './worlds/worlds-pac
 const STYLE = `
   .tabbed[hidden], .tabbed [hidden] { display: none !important; }
   .tabbed { position: fixed; inset: 0; pointer-events: auto; background: rgb(8 12 16 / .55); color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; cursor: default; }
-  .tabbed .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(54em, 94vw); height: min(46em, 92vh); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; padding: 14px 18px; background: rgb(24 20 16 / .97); border: 2px solid #8a6a3a; border-radius: 10px; }
+  .tabbed .panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(54em, 94vw); height: min(56em, 92vh); display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; padding: 14px 18px; background: rgb(24 20 16 / .97); border: 2px solid #8a6a3a; border-radius: 10px; }
   .tabbed .tabs { display: flex; gap: 6px; border-bottom: 2px solid #8a6a3a; }
   .tabbed .tab { padding: 6px 16px; border-radius: 6px 6px 0 0; background: #3a3026; cursor: pointer; }
   .tabbed .tab.now { background: #8a6a3a; }

@@ -28,7 +28,7 @@ public interface IPackWords
     /// <summary>How full a side is: "7 of 12". Nothing is "".</summary>
     string Holds(Search search, bool own) => "";
 
-    /// <summary>How much of what a side can hold is in it, for a bar beside those words: (7, 12). Null is no bar. More than it can hold is said by <c>over</c> on the page.</summary>
+    /// <summary>How much of what a side can hold is in it, for a bar beside those words: (7, 12). Null is no bar. With more than it can hold the bar is full, and has the class <c>over</c>.</summary>
     (double Has, double Most)? Load(Search search, bool own) => null;
 
     /// <summary>
