@@ -42,7 +42,7 @@ internal sealed class DailyBread
     private readonly VillageTrade trade;
     private readonly TownLife life;
     private readonly Dictionary<string, FlowState> saved = [];
-    private readonly Dictionary<LaidTown, (string[] Flows, string Wagon, Spot? At)> towns = [];
+    private readonly Dictionary<LaidTown, (string[] Flows, string Wagon, Spot? At, Shop[] Bakeries)> towns = [];
     private readonly SortedDictionary<string, ulong> hungry = new(StringComparer.Ordinal);
 
     internal DailyBread(VillageTrade trade, TownLife life, BreadSave? had)
@@ -104,7 +104,7 @@ internal sealed class DailyBread
         foreach (Flow flow in all)
             // What a town has missed while it didn't stand here is over.
             Flows.Add(flow, now, !isAnother && saved.Remove(flow.Name, out FlowState? had) && had.Reached <= now && now - had.Reached <= TownDay.Hours ? had : null);
-        towns.Add(town, ([.. all.Select(flow => flow.Name)], wagon, PlaceOfTheWagon(town)));
+        towns.Add(town, ([.. all.Select(flow => flow.Name)], wagon, PlaceOfTheWagon(town), bakeries));
 
         static Func<double, double?> Each(double hour) => Flow.EachDay(hour, TownDay.Hours);
 
@@ -130,7 +130,7 @@ internal sealed class DailyBread
     /// <summary>One step of the world: the wagon is there in the morning.</summary>
     internal void Step()
     {
-        foreach ((LaidTown town, (_, string wagon, Spot? spot)) in towns)
+        foreach ((LaidTown town, (_, string wagon, Spot? spot, _)) in towns)
         {
             if (spot is not Spot at) continue;
             bool comes = !NoWagon && life.Laid == town && life.Hour is >= Comes and < Leaves;
@@ -160,17 +160,24 @@ internal sealed class DailyBread
     /// <summary>How many times its worth bread has in a town, by the flour that is left in it.</summary>
     internal decimal Dearth(LaidTown town)
     {
-        if (life.Laid != town || !towns.ContainsKey(town)) return 1;
+        if (life.Laid != town || !towns.TryGetValue(town, out var its)) return 1;
+        int stand = 0;
+        foreach (Shop shop in its.Bakeries) if (!trade.IsRuin(shop) && trade.IsHere(shop.Bin)) stand++;
+        // It is asked at every frame while somebody looks at bread, and the flour is counted again only when something has gone anywhere.
+        if (dear.Town == town && dear.Then == trade.Contents.Revision && dear.Stand == stand) return dear.Times;
         ulong flour = 0;
-        foreach (Shop shop in trade.Shops) if (shop.In == town && IsBakery(shop) && !trade.IsRuin(shop)) flour += trade.Has(shop.Bin, TradeGoods.Flour);
-        return flour == 0 ? 2 : flour < ADay ? 1.5m : 1;
+        foreach (Shop shop in its.Bakeries) if (!trade.IsRuin(shop)) flour += trade.Has(shop.Bin, TradeGoods.Flour);
+        dear = (town, trade.Contents.Revision, stand, flour == 0 ? 2 : flour < ADay ? 1.5m : 1);
+        return dear.Times;
     }
+
+    private (LaidTown? Town, (ulong, ulong) Then, int Stand, decimal Times) dear;
 
     // What one sees.
 
     internal ulong Draw(BoxWorld world, ulong id)
     {
-        foreach ((_, string wagon, Spot? spot) in towns.Values)
+        foreach ((_, string wagon, Spot? spot, _) in towns.Values)
         {
             if (spot is not Spot at || !trade.IsHere(wagon)) continue;
             Color wood = Color.FromSrgb(.46f, .34f, .22f), dark = Color.FromSrgb(.24f, .18f, .13f), sack = Color.FromSrgb(.80f, .74f, .60f);

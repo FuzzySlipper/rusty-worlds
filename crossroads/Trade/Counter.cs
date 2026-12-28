@@ -25,7 +25,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
     }
 
     private readonly Dictionary<(string Verb, Portion What), Bargain> bargains = [];
-    private ((ulong, ulong) Held, ActorId? Keeper, double Liking, int Offers) from;
+    private ((ulong, ulong) Held, ActorId? Keeper, double Liking, int Offers, decimal Dearth) from;
 
     /// <summary>How many bargains it has worked out so far. What is shown and what is then done is the same one.</summary>
     internal int WorkedOut { get; private set; }
@@ -77,7 +77,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
         ActorId? keeper = trade.KeeperOf(shop);
         // Whatever is no longer there to offer goes before anything is worked out with it.
         trade.OffersAt(shop);
-        var now = (trade.Contents.Revision, keeper, keeper is ActorId who ? trade.Likes(who) : 0, trade.OfferedTimes);
+        var now = (trade.Contents.Revision, keeper, keeper is ActorId who ? trade.Likes(who) : 0, trade.OfferedTimes, trade.Dearth(shop, TradeGoods.Bread.Id));
         if (now != from)
         {
             bargains.Clear();

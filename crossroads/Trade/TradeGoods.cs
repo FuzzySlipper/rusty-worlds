@@ -49,10 +49,13 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
 
     private static Pricing Dear(Pricing price, decimal dearth) => dearth == 1 ? price : price.Times("flour is short", dearth);
 
+    /// <summary>A price goes by whole steps of liking, five at the most either way.</summary>
+    internal static double Step(double liking) => Math.Clamp(Math.Round(liking), -5, 5);
+
     private static Pricing Liked(Pricing price, double liking, int way)
     {
         // A tenth at the most, so that nobody ever gets more for a thing than it costs.
-        decimal by = Math.Clamp((decimal)Math.Round(liking), -5, 5) * .02m;
+        decimal by = (decimal)Step(liking) * .02m;
         return by == 0 ? price : price.Times(by > 0 ? "they like you" : "they don't like you", 1 + way * by);
     }
 

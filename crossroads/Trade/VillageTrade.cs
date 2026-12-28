@@ -269,7 +269,8 @@ internal sealed class VillageTrade
 
     internal bool IsOf(Shop shop, in Lot lot) => Whose.Now(Whose.Of(lot)).Group == shop.Key;
     internal string NameOf(ActorId who) => life.NameOf(who);
-    internal double Likes(ActorId who) => life.Feelings.Feelings.Of(life.NameOf(who), "player", life.Clock.Now).Liking;
+    /// <summary>How well somebody likes the player, in the steps that a price goes by. What they feel fades all the time, and the price stays as long as the step does.</summary>
+    internal double Likes(ActorId who) => TradeGoods.Step(life.Feelings.Feelings.Of(life.NameOf(who), "player", life.Clock.Now).Liking);
     internal bool TurnsAway(ActorId who) => life.Ledger.Holds(who, Player) == Attitude.Hostile;
 
     // What the player offers.
@@ -413,8 +414,21 @@ internal sealed class VillageTrade
     {
         ulong weighs = Goods.Weighs(lot.Item) * lot.Count;
         Shop? at = shops.Find(shop => Contents.TryGet(shop.Counter, out HoldsThings? counter) && counter.IsEmpty is not null && counter.Container.Owner == lot.In);
-        Price? price = at is not null && IsOf(at, lot) ? TradeGoods.Buying(lot.Item, 1, KeeperOf(at) is ActorId who ? Likes(who) : 0, Dearth(at, lot.Item)) : null;
-        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", price is null ? TradeGoods.Worth(lot.Item) is > 0 and ulong worth ? $"worth {worth} each" : "" : $"one costs {price}" }.Where(said => said.Length > 0));
+        string? costs = at is not null && IsOf(at, lot) ? Costs(at, lot.Item) : null;
+        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", costs is null ? TradeGoods.Worth(lot.Item) is > 0 and ulong worth ? $"worth {worth} each" : "" : costs }.Where(said => said.Length > 0));
+    }
+
+    private readonly Dictionary<ItemDefinitionId, (double Liking, decimal Dearth, string Says)> costs = [];
+
+    /// <summary>What one of a kind costs at a shop now, and what that is made of. The page asks at every frame, so it is worked out again only when something about it has changed.</summary>
+    internal string Costs(Shop shop, ItemDefinitionId item)
+    {
+        double liking = KeeperOf(shop) is ActorId who ? Likes(who) : 0;
+        decimal dearth = Dearth(shop, item);
+        if (costs.TryGetValue(item, out var had) && had.Liking == liking && had.Dearth == dearth) return had.Says;
+        string says = $"one costs {TradeGoods.Buying(item, 1, liking, dearth)}";
+        costs[item] = (liking, dearth, says);
+        return says;
     }
 
     /// <summary>How full the player's pack is.</summary>

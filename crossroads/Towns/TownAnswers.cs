@@ -587,7 +587,9 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     internal ActorId? Find(string name)
     {
-        foreach (ActorId who in life.People) if (life.NameOf(who) == name) return who;
+        // By number, for the page of a shop asks this way at every frame.
+        IReadOnlyList<ActorId> all = life.People;
+        for (int i = 0; i < all.Count; i++) if (life.NameOf(all[i]) == name) return all[i];
         return null;
     }
 
