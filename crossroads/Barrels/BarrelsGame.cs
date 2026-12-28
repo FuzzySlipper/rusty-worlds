@@ -13,9 +13,6 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Barrels;
 
-/// <summary>What has gone off, for as long as there is something of it to be seen.</summary>
-internal readonly record struct Flash(Vector3 At, float Reach, double Since);
-
 /// <summary>
 /// Four barrels of powder in the street and seven people who stand about: in the open, behind a wall that comes up to their belts, behind one that comes up to their chins,
 /// and round the corner of a house. How strong a blast is, what it does to a wall and to a barrel, and whom it kills, stands here. Whom it reaches, Worlds says.

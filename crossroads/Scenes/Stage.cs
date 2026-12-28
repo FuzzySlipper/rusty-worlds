@@ -830,6 +830,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (StandsStill) CallOff();
         FpsInputFrame frame = StandsStill ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
         Scene.Look(Player.Forward);
+        float pace = Scene.Pace;
+        if (pace < 1) frame = frame with { Movement = frame.Movement * pace };
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
         using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
@@ -847,7 +849,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             holding = on.Left - seconds < seconds * .001 ? null : on with { Left = on.Left - seconds };
             // At the end of it they should be going at their pace.
-            if (holding is null && on.Way != Vector2.Zero && went < Body.Speed * seconds / 2) outcome = "Something is in the way there.";
+            if (holding is null && on.Way != Vector2.Zero && went < Body.Speed * pace * seconds / 2) outcome = "Something is in the way there.";
         }
         if (Typist is not null || listens || going is { UnderWay: true }) Sight.Look(Player.Gaze, Played);
         // What they pressed a moment too early begins with the next step, so they aren't ready in between.
@@ -1205,7 +1207,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             Plain = true,
             Takes = "a jump or a fall",
-            Refuses = _ => CantMove ?? (Player.Swims ? new(RefusalKind.AgainstTheRules, "You can't jump while you swim.") : !Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
+            Refuses = _ => CantMove ?? (Scene.CantJump is string why ? new(RefusalKind.NotReady, why) : Player.Swims ? new(RefusalKind.AgainstTheRules, "You can't jump while you swim.") : !Player.InTheAir ? null : new(RefusalKind.NotReady, "You are in the air.")),
         },
         new("crouch", "Crouches, or stands up again. It can also be only the one or the other.", asked =>
         {

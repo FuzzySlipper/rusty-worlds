@@ -27,6 +27,11 @@
     "hookRight": { "clip": "Hook-Right", "fights": true },
     "hookLeft": { "clip": "Hook-Left", "fights": true },
     "aim": { "clip": "Aim", "fights": true },
+    "bolt": { "clip": "Bolt", "fights": true },
+    "fireball": { "clip": "Fireball", "fights": true },
+    "holdsSpell": { "clip": "Holds-Spell", "fights": true, "steps": true },
+    "beam": { "clip": "Beam", "fights": true, "steps": true },
+    "ward": { "clip": "Ward", "fights": true, "steps": true },
     "flinch": { "clip": "Flinch", "fights": true },
     "stagger": { "clip": "Stagger", "fights": true },
     "staggerLeft": { "clip": "Stagger-Left", "fights": true },
@@ -34,6 +39,6 @@
     "fall": { "clip": "Fall", "fights": true }
   },
   "people": {
-    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "driver": "farmhand", "gunner": "raider", "clerk": "man", "storekeeper": "keeper", "factor": "raider", "baker": "maid", "mason": "weaver", "scout": "woman", "cook": "grandmother", "porter": "keeper", "raider": "raider", "enemy-sword": "guard", "enemy-axe": "farmhand", "enemy-fists": "man", "enemy-archer": "man", "enemy-gunner": "guard", "enemy-giant": "farmhand", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother"
+    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "driver": "farmhand", "gunner": "raider", "clerk": "man", "storekeeper": "keeper", "factor": "raider", "baker": "maid", "mason": "weaver", "scout": "woman", "cook": "grandmother", "porter": "keeper", "raider": "raider", "enemy-sword": "guard", "enemy-axe": "farmhand", "enemy-fists": "man", "enemy-archer": "man", "enemy-gunner": "guard", "enemy-giant": "farmhand", "enemy-mage": "man", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother"
   }
 }

@@ -57,7 +57,7 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
             return;
         }
         Vector3 from = Strikes.StartOf(attack, one), way = doing.Aim;
-        Color ink = doing.Into < attack.WindUp ? Ink.Coming : doing.Into < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
+        Color ink = doing.Into < attack.WindUp ? Ink.Coming : doing.Is == DoingIs.Keeping || doing.Into < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
         if (attack.Speed > 0)
         {
             on.Line(from, from + way * attack.Reach, ink);
@@ -70,6 +70,7 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
     /// <summary>How far a cast reaches, and the spot that it goes to once that is settled.</summary>
     private void Draw(Drawing on, in Standing one, Doing doing, Attack attack, Cast cast, Color ink)
     {
+        if (cast.To == CastTo.Line) on.Line(Strikes.StartOf(attack, one), Strikes.StartOf(attack, one) + doing.Aim * attack.Reach, ink);
         if (cast.To is CastTo.Somebody or CastTo.Spot) on.Circle(one.Feet, attack.Reach, ink, one.Yaw, MathF.PI);
         if (cast.To == CastTo.Around) on.Circle(one.Feet, cast.Bursts!.With.Reach, ink, one.Yaw, MathF.PI);
         if (doing.Spot is Spot spot && cast.To == CastTo.Spot) on.Circle(roster.InScene(spot.Place, spot.Feet), cast.Bursts?.With.Reach ?? .5f, ink, 0, MathF.PI);

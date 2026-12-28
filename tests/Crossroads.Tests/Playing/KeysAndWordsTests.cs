@@ -364,6 +364,8 @@ public sealed class KeysAndWordsTests
                 "knows" or "why-not" => new(action.Name, "watchman"),
                 "set-off" => new(action.Name, "barrel-1"),
                 "wide" => new(action.Name, Much: 6),
+                "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
+                "keep" when scene == "ring" => new(action.Name, "beam", .5),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.
@@ -397,6 +399,8 @@ public sealed class KeysAndWordsTests
                 case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
                 // Nobody waits a minute while somebody burns.
                 case "minute" when stage.Scene is Crossroads.Market.MarketScene { Game: var market }: while (market.NoTime is not null) market.Step(Step, stage.Player.Feet, default); break;
+                // They have one ready from the action before.
+                case "keep" when stage.Scene is Crossroads.Ring.RingScene ring: Assert.True(ring.Fight.Spells!.PutsAway()); break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;

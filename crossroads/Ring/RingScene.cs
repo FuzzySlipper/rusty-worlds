@@ -73,6 +73,9 @@ internal sealed class RingScene : IScene
         play.Takes("your blow", () => Fight.Yours.Strikes);
         // Holding it takes time, in a world that waits as well, and one can walk and strike out of it.
         play.Takes("your guard", () => Fight.Yours.WantsGuard || Fight.Yours.Height > 0, canAct: true);
+        play.Takes("your spell", () => Fight.CastsNow && Fight.Casting!.Yours.Ready is null);
+        // What has left your hand flies on by itself. One that you hold ready takes no time, or a world that waits would run until it is lost.
+        play.Takes("your spell in the air", () => Fight.YourSpellFlies, canAct: true);
         play.Holds(Looks, () => Looking);
         play.Holds("the sliders", () => AtSliders && Values.WaitsForSliders);
     }
@@ -102,6 +105,7 @@ internal sealed class RingScene : IScene
     private BodySize? size;
     public void Reshape(BodySize player) => size = player;
     public SpatialSession Session => world.Session;
+    internal Bodies Bodies => bodies;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet => new(0, 0, 3);
@@ -128,6 +132,11 @@ internal sealed class RingScene : IScene
             return solid.AsMemory(0, many);
         }
     }
+
+    // While you cast you walk and don't run, but for a short spell, and slowly while you keep one up. You jump with none of them.
+    public string? CantJump => Fight.Spells is { AtASpell: true } ? "You can't jump while you cast." : null;
+    public float Pace => Fight.Spells?.Yours is { MayRun: false } yours ? MathF.Min(1, (Casting.KeepsUp(yours) is null ? Walks : Creeps) / Mine.Speed) : 1;
+    private const float Walks = 3.5f, Creeps = 1.8f;
 
     public void Look(Vector3 forward)
     {
@@ -156,9 +165,9 @@ internal sealed class RingScene : IScene
             bool fresh = what is "stopped" or "he stops it" && Fight.Stops.Exists(one => one.Tired <= 0 && who == (what == "stopped" ? one.By : one.At));
             events.Add(what == "hit" && Fight.Last?.Guard is Guarded.Aside or Guarded.Dice or Guarded.Through ? Through() : fresh ? $"{what} fresh" : what);
             if (what is "commits") continue;
-            bool yours = what.StartsWith("you ", StringComparison.Ordinal);
-            if (what == "he stops it") happenings.Add(new Happening(0, played, what) { Who = "player", By = NameOf(who) });
-            else happenings.Add(new Happening(0, played, what) { Who = yours ? NameOf(who) : "player", By = yours ? "player" : NameOf(who), Hurts = what is "hit" or "you hit" });
+            bool yours = what.StartsWith("you", StringComparison.Ordinal);
+            if (what is "he stops it" or "his shield stops it") happenings.Add(new Happening(0, played, what) { Who = "player", By = NameOf(who) });
+            else happenings.Add(new Happening(0, played, what) { Who = yours ? NameOf(who) : "player", By = yours ? "player" : NameOf(who), Hurts = what is "hit" or "you hit" or "his spell hits" or "his beam ends" or "your spell hits" });
             if (what is not ("hit" or "missed" or "stopped" or "broke")) continue;
             looks |= Values.Holds;
             if (Doing is not { Over: false }) continue;
@@ -195,7 +204,9 @@ internal sealed class RingScene : IScene
     }
 
     private static readonly PlayerKey Strikes = PlayerKey.LetGo(new Asked("strike"), new Asked("strike-hard"), after: .25);
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Strikes), Key.Of(Scenes.Keys.Guard, PlayerKey.While(new Asked("guard", "up"), new Asked("guard", "down"))), Key.Of(Scenes.Keys.WhatCounted, new Asked("what-counted")), Key.Of(Scenes.Keys.ThatWasWrong, new Asked("wrong"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Strike, Strikes), Key.Of(Scenes.Keys.Guard, PlayerKey.While(new Asked("guard", "up"), new Asked("guard", "down"))), Key.Of(Scenes.Keys.CastBolt, new Asked("cast", Casting.Bolt)), Key.Of(Scenes.Keys.CastFireball, new Asked("cast", Casting.Fireball)), Key.Of(Scenes.Keys.ReadyFireball, new Asked("ready", Casting.Fireball)),
+        Key.Of(Scenes.Keys.KeepBeam, PlayerKey.While(new Asked("keep", Casting.Beam), new Asked("keep", "stop"))), Key.Of(Scenes.Keys.KeepShield, PlayerKey.While(new Asked("keep", Casting.Shield), new Asked("keep", "stop"))),
+        Key.Of(Scenes.Keys.WhatCounted, new Asked("what-counted")), Key.Of(Scenes.Keys.ThatWasWrong, new Asked("wrong"))];
 
     /// <summary>Your guard has to know whether you are drawing back for a blow, and may drop that.</summary>
     public void Hears(Presses presses)
@@ -216,13 +227,36 @@ internal sealed class RingScene : IScene
         actions.Add(new("what-counted", "Holds the world and shows from above what counted in his last blow. Another 'what-counted' ends that.", _ => Looking = !Looking) { WhileHeld = true });
         actions.Add(new("wrong", "Says that his last blow was wrong: a hit that you had got away from, or a miss that should have hit. It is written down with all the values.", _ => Note()) { WhileHeld = true });
 
+        actions.Add(Spell("cast", "Casts one of your two spells, the quick bolt or the fireball, which takes longer and bursts. It goes where you look when it leaves your hand. One that you hold ready leaves at once.", holds: false));
+        actions.Add(Spell("ready", "Makes a spell ready and holds it until you cast it. Your guard puts it away, and that costs nothing.", holds: true));
+
+        actions.Add(new("keep", "Keeps up a beam or a shield, which costs breath at every beat. 'keep beam' goes on until 'keep stop', and 'keep beam 2' for two seconds. The beam turns after your eyes, slowly, and whoever stands in it to the last staggers. The shield stops spells from the front, and no blow.", asked =>
+        {
+            if (asked.To == "stop") Fight.Spells?.EndsIt();
+            else Fight.Casting?.Keeps(asked.To!, looking, (float)(asked.Much ?? 0));
+        })
+        {
+            On = ActsOn.AChoice, Choices = static () => [.. Casting.KeptOnes, "stop"], NeedsOne = true, Much = new("seconds", .1, 30), Takes = "your spell",
+            Refuses = asked => asked.To != "stop" && Fight.Casting?.WhyNotKeep(asked.To!) is string why ? new(RefusalKind.NotReady, why) : null,
+        });
+
+        PlayerAction Spell(string name, string says, bool holds) => new(name, says, asked =>
+        {
+            if (Fight.Casting is not Casting casting) return;
+            string spell = asked.To!;
+            if (holds || casting.Yours.Ready?.Name != spell || !casting.LetsGo()) casting.Cast(spell, looking, holds);
+        })
+        {
+            On = ActsOn.AChoice, Choices = static () => Casting.Spells, NeedsOne = true, Takes = "your spell",
+            Refuses = asked => Fight.Casting?.WhyNot(holds ? null : asked.To) is string why ? new(RefusalKind.NotReady, why) : null,
+        };
         PlayerAction Blow(string name, string says, bool hard) => new(name, says, _ => Fight.Strike(hard))
         {
             // To name him only turns your eyes to him. Whom it meets, the crosshair says.
             On = ActsOn.WhatIsSeen,
             Fits = thing => Called(thing.Id) is not null,
             Takes = "your blow",
-            Refuses = _ => !Fight.Yours.Strikes ? null : new(RefusalKind.NotReady, "You are still at your last blow."),
+            Refuses = _ => Fight.Yours.Strikes ? new(RefusalKind.NotReady, "You are still at your last blow.") : Fight.CastsNow ? new(RefusalKind.NotReady, "You are at a spell.") : null,
         };
     }
 
@@ -242,7 +276,7 @@ internal sealed class RingScene : IScene
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
         !Looking && Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
-        $"\n{(Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
+        $"\n{(Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.CastBolt, " casts a bolt, ")}{key(Scenes.Keys.CastFireball, " a fireball, and ")}{key(Scenes.Keys.ReadyFireball, " holds one ready. ")}{key(Scenes.Keys.KeepBeam, " keeps up a beam while you hold it, and ")}{key(Scenes.Keys.KeepShield, " a shield against spells. ")}")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
 
     private string Beside(int number)
     {
@@ -280,6 +314,7 @@ internal sealed class RingScene : IScene
             YourSide yours = Fight.Yours;
             (string state, float over) = yours.State;
             float breath = yours.Breath / Values.Breath.Most;
+            if (Fight.CastsNow) state = Fight.Spells!.Yours is { Ready: not null } ? "ready" : Fight.Spells.Yours.IsUnderWay ? "casting" : Casting.KeepsUp(Fight.Spells.Yours) is string kept ? $"keeps-{kept}" : state;
             return state == "free" && breath >= 1 && yours.Tired is null or 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {(yours.Tired ?? 0) * 100:0} {yours.HeldBack}");
         }
     }
@@ -317,7 +352,7 @@ internal sealed class RingScene : IScene
             if (!Values.Marks) return all;
             foreach (Fighter foe in Fight.Foes)
             {
-                if (foe.UnderWay is not { Came: Came.UnderWay } || !Fight.Unseen(foe)) continue;
+                if (foe.UnderWay is not { Came: Came.UnderWay } && foe.Spell is null || !Fight.Unseen(foe)) continue;
                 float off = MathF.IEEERemainder(Facing.Yaw(foe.Feet - Fight.You) - Facing.Yaw(Fight.Looks), MathF.Tau) * 180 / MathF.PI;
                 all += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(all.Length > 0 ? " " : "")}{MathF.Round(off / 5) * 5:0}");
             }
@@ -357,6 +392,18 @@ internal sealed class RingScene : IScene
         "you hit" => $"You hit {known.Who}.",
         "he stops it" => $"{known.By} stops your blow with his guard.",
         "you break his guard" => $"You break {known.Who}'s guard.",
+        "casts" => $"{known.By} begins a spell.",
+        "casts behind" => $"{known.By} begins a spell behind you.",
+        "loses his spell" => $"{known.By} loses his spell.",
+        "his spell hits" => $"{known.By}'s spell hits you.",
+        "his spell misses" => $"{known.By}'s spell misses you.",
+        "your spell hits" => $"Your spell hits {known.Who}.",
+        "your spell misses" => "Your spell hits nobody.",
+        "you lose your spell" => "You lose your spell.",
+        "raises his shield" => $"{known.By} raises a shield against your spell.",
+        "his shield stops it" => $"{known.By}'s shield stops your spell.",
+        "your shield stops it" => $"Your shield stops {known.By}'s spell.",
+        "his beam ends" => $"{known.By} holds his beam to the last, and you stagger.",
         _ => "You hit nobody.",
     };
 
@@ -378,7 +425,18 @@ internal sealed class RingScene : IScene
         bodies.SeenFrom = seenFrom ?? eyes;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played);
         foreach (Shot shot in Fight.Shots) id = RingLook.Flying(world, shot, id);
-        if (!flown) id = RingLook.Hand(world, Fight.Yours, id, EyeHeight);
+        if (Fight.Spells is { } spells)
+        {
+            foreach (ref readonly RustyWorlds.Actors.Shot spell in spells.Flying) id = SpellLook.Flying(world, spell, id, played);
+            id = SpellLook.Yours(world, bodies, spells, id, played, eyes, looking, EyeHeight);
+            foreach (Flash flash in spells.Flashes) id = flash.Draw(world, id, spells.Over(flash));
+        }
+        if (!flown)
+        {
+            bool casts = Fight.CastsNow;
+            id = RingLook.Hand(world, Fight.Yours, id, EyeHeight, leftToo: !casts);
+            if (casts) id = SpellLook.Hand(world, bodies, Fight.Spells!, id, played, EyeHeight);
+        }
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();
     }

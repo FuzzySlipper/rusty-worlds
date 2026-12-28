@@ -36,7 +36,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal double Clock { get; private set; }
 
     internal RingValues Values => values;
-    internal IReadOnlyList<Fighter> Foes => foes;
+    internal Barriers? Barriers => barriers;
+    internal List<Fighter> Foes => foes;
 
     /// <summary>What the game has to say about guards.</summary>
     internal GuardRules Rules { get; init; } = GuardRules.Usual;
@@ -48,10 +49,30 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal HitSteps<Exchange> Steps => steps ??= new() { Harm = (ref Impact<Exchange> hit) => FoeOf(hit.Of.At).Bears(ref hit) };
     private HitSteps<Exchange>? steps;
 
-    private Fighter FoeOf(int number)
+    /// <summary>The spells, from when somebody first casts here. They need walls to end at, so on open ground without any there are none.</summary>
+    internal Casting? Casting => casting ??= barriers is null ? null : new(this, barriers);
+    private Casting? casting;
+
+    /// <summary>Whether you are at a spell or hold one ready.</summary>
+    internal bool CastsNow => casting is { Busy: true };
+
+    /// <summary>The spells, once anybody has cast one here.</summary>
+    internal Casting? Spells => casting;
+
+    internal bool YourSpellFlies => casting is { YoursFlies: true };
+
+    /// <summary>You drop a spell that hasn't left your hand, or let go of what you keep up.</summary>
+    internal void PutsYourSpellAway()
+    {
+        if (casting?.PutsAway() is false) casting.EndsIt();
+    }
+
+    private Fighter FoeOf(int number) => Among(number) ?? throw new InvalidOperationException($"There is no enemy {number}.");
+
+    private Fighter? Among(int number)
     {
         foreach (Fighter foe in foes) if (foe.Number == number) return foe;
-        throw new InvalidOperationException($"There is no enemy {number}.");
+        return null;
     }
 
     /// <summary>A hit at one of them. A heavy one has twice the force.</summary>
@@ -123,6 +144,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal void Begin(Vector3 his, Vector3 yours)
     {
         You = yours;
+        // Nothing that flew or was held ready is there any more.
+        casting = null;
         foreach (Fighter foe in foes) Pressure.Drops(foe.Threat);
         foes.Clear();
         foes.Add(new Fighter(this, 1, behind: false, dice));
@@ -134,12 +157,19 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Has a second one and a third come or go, as the values say.</summary>
     private void Joins()
     {
+        // Whoever becomes a mage, or stops being one, begins anew where he stands, since what he is at goes by another clock then.
+        for (int i = 0; i < foes.Count; i++)
+        {
+            if (foes[i].Kind.Casts == foes[i].IsMage) continue;
+            Pressure.Drops(foes[i].Threat);
+            foes[i] = foes[i].Anew();
+        }
         for (int number = 2; number <= 3; number++)
         {
             string place = values.PlaceOf(number);
             if (place == joined[number - 2]) continue;
             joined[number - 2] = place;
-            if (foes.Find(foe => foe.Number == number) is { } gone)
+            if (Among(number) is { } gone)
             {
                 Pressure.Drops(gone.Threat);
                 foes.Remove(gone);
@@ -150,7 +180,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             Vector3 right = new(-Looks.Z, 0, Looks.X), at = behind ? You - Looks * his.Threatens : foes[0].Feet + right * (number == 2 ? 2 : -2);
             // The two behind you don't stand in one spot, and whoever shoots stands as far off as he likes to.
             if (behind && number == 3) at += right * 1.5f;
-            if (!behind && his.Kind.Shoots) at = You + Vector3.Normalize(at - You) * his.Threatens;
+            if (!behind && (his.Kind.Shoots || his.Kind.Casts)) at = You + Vector3.Normalize(at - You) * his.Threatens;
             Vector3 way = at - You;
             float far = way.Length();
             // Not in a wall.
@@ -201,6 +231,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             Log.Step(piece);
             Pressure.Step(piece);
             Yours.Step(piece, eyes + You - feet, way);
+            if (casting is not null || foes.Exists(static foe => foe.Kind.Casts)) Casting?.Step(piece, way);
             foreach (Fighter foe in foes) foe.Step(piece);
             foreach (Shot shot in shots) shot.Step(piece);
         }
@@ -256,6 +287,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     {
         coming.Clear();
         foreach (Shot shot in shots) if (shot.HurtsIn is float comes) coming.Add(new(shot.By.Threat, comes, IsShot: true));
+        casting?.Adds(coming);
         foreach (Fighter foe in foes) if (foe.HurtsIn is float his) coming.Add(new(foe.Threat, his, foe.Kind.Shoots));
         return CollectionsMarshal.AsSpan(coming);
     }
@@ -352,6 +384,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     {
         Last = foe.Last;
         Hurts(foe, Striker.Turned(Swing.WayOf(blow), foe.Yaw));
+        casting?.YouAreStruck(heavy: blow == Blow.Above);
     }
 
     private void Hurts(Fighter foe, Vector3 thrown)
@@ -362,6 +395,48 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Vector3 right = new(-Looks.Z, 0, Looks.X);
         YouThrown = new(Vector3.Dot(thrown, right), thrown.Y, Vector3.Dot(thrown, Looks));
         Tell("hit", foe);
+    }
+
+    // Spells. No guard stops one, and there is no blow to look at from above.
+
+    /// <summary>A mage's spell has met you.</summary>
+    /// <param name="mage">Whose it was.</param>
+    /// <param name="takes">What share of your health it takes.</param>
+    /// <param name="thrown">Which way it throws you.</param>
+    internal void SpellHits(Fighter mage, float takes, Vector3 thrown)
+    {
+        Struck++;
+        mage.Threat.Noticed();
+        Pressure.Hurt(takes);
+        Vector3 right = new(-Looks.Z, 0, Looks.X);
+        YouThrown = new(Vector3.Dot(thrown, right), thrown.Y, Vector3.Dot(thrown, Looks));
+        Tell("his spell hits", mage);
+    }
+
+    internal void SpellMisses(Fighter mage)
+    {
+        Missed++;
+        Tell("his spell misses", mage);
+    }
+
+    /// <summary>A spell has met one of them, yours or a mage's who had it in for you.</summary>
+    internal void SpellMeets(Fighter? mage, Fighter met, Vector3 thrown, bool heavy)
+    {
+        if (!met.Stands) return;
+        Impact<Exchange> hit = HitOf(new() { By = mage?.Number ?? 0, With = Held.Magic, Blow = Blow.Shot, Hard = heavy, At = met.Number, Holds = met.Kind.Holds }, thrown, heavy);
+        if (!Steps.May(ref hit)) return;
+        string does = met.Struck(ref hit);
+        if (mage is not null) return;
+        YouStruck++;
+        YourCame = $"Your spell hits {(foes.Count == 1 ? "him" : met.Number switch { 1 => "the first", 2 => "the second", _ => "the third" })}. He {does}.";
+        Tell("your spell hits", met);
+    }
+
+    /// <summary>His shield has stopped your spell, or another's that was meant for you.</summary>
+    internal void ShieldStops(Fighter met)
+    {
+        YourCame = "His shield stops the spell.";
+        Tell("his shield stops it", met);
     }
 
     /// <summary>Your guard has stopped his blow.</summary>
@@ -498,5 +573,5 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     }
 
     /// <summary>Everything there is to the fight, to the last digit.</summary>
-    internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {string.Join(' ', shots.Select(shot => shot.Everything))} {Pressure.Left:R} {blows} {Yours.Everything} {Struck} {Missed} {Stopped} {YouStruck} {YouWereStopped}";
+    internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {string.Join(' ', shots.Select(shot => shot.Everything))} {Pressure.Left:R} {blows} {Yours.Everything} {Struck} {Missed} {Stopped} {YouStruck} {YouWereStopped}{(casting is null ? "" : $" {casting.Everything}")}";
 }

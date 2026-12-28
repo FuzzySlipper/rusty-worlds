@@ -121,7 +121,7 @@ public sealed partial class Strikes
         if (doing.At is ActorId at && Here(at, own.Place) is Standing met)
         {
             (nearly.First, nearly.Body) = (roster.InPlace(own.Place, met.Feet), met.Body);
-            nearly.WouldHaveMet = attack.Lunge is null && met.From(from) <= attack.Reach && (attack.Speed > 0 ? Past(from, doing.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0 : Toward(attack, doing.Aim, met.Middle - from, met.Body.Radius, out _, out _));
+            nearly.WouldHaveMet = attack.Lunge is null && met.From(from) <= attack.Reach && (attack.Speed > 0 || attack.Cast is { To: CastTo.Line } ? Past(from, doing.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0 : Toward(attack, doing.Aim, met.Middle - from, met.Body.Radius, out _, out _));
         }
         underWay.Add((own.Who, doing, attack, nearly));
         return doing.Nearly = nearly;

@@ -68,6 +68,9 @@ public record struct Impact<TOf>
     /// <summary>From how far away it came, in metres.</summary>
     public float Distance { get; init; }
 
+    /// <summary>Whether it is one more beat of something that is kept up and has met them before (<see cref="Keeping"/>). Then they neither flinch nor stagger from it again.</summary>
+    public bool Again { get; init; }
+
     /// <summary>
     /// What share of it their guard stops, from 0 to 1, as <see cref="GuardedBlow.Stops"/> has it. A guard is asked once it is settled that the blow may hurt
     /// them at all, so setting this before <see cref="HitSteps{TOf}.May(ref Impact{TOf})"/> was asked is an error.
@@ -193,6 +196,7 @@ public sealed class HitSteps<TOf>
         hit.Moves = (hit.Way with { Y = 0 }) * (hit.Push / MathF.Max(reels.Lightest, reels.Weight)) * (1 - hit.Turned);
         hit.Does = hit.Fells ? HitDoes.Fall
             : hit.Turned >= 1 || struck.Is == DoingIs.Down ? HitDoes.Nothing
+            : hit.Again ? HitDoes.Nothing
             : hit.Heavy && reels.Weight < reels.StandsFrom ? HitDoes.Stagger
             // One that armour took whole is only felt.
             : hit.Harm > 0 && struck.Flinches(reels) ? HitDoes.Flinch

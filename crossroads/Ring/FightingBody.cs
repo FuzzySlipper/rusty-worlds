@@ -36,8 +36,11 @@ internal static class FightingBody
         float down = fight.Is == DoingIs.Down ? Swing.Eased(fight.Into / GoesDown) * (1 - Swing.Eased((fight.Into - (Fighter.Lies - GetsUp)) / GetsUp)) : 0;
         float lasts = fight.Is switch { DoingIs.Down => Fighter.Lies, DoingIs.Stagger => Fighter.Staggered, _ => 0 };
         float loose = lasts > 0 ? MathF.Min(Swing.Eased(fight.Into / Loosens), Swing.Eased((lasts - fight.Into) / Catches)) : 0;
-        bool bow = fight.Kind.Holds == Held.Bow;
-        RingLook.Holds holds = RingLook.Holds.Of(fight, bodies.Loosely(who, move, into ?? 0, fight.ArmDrawn(), loose, large, right: !bow), large);
+        bool bow = fight.Kind.Holds == Held.Bow, casts = fight.Kind.Casts;
+        // Whoever casts has nothing in his hands that could meet you, so they are where the motion has them, and so is the light in them.
+        RingLook.Holds holds = casts
+            ? into is float at ? new(bodies.Loosely(who, move, at, fight.ArmDrawn(), 1, large), bodies.Loosely(who, move, at, fight.ArmDrawn(), 1, large, right: false).Hand, default, 0) : default
+            : RingLook.Holds.Of(fight, bodies.Loosely(who, move, into ?? 0, fight.ArmDrawn(), loose, large, right: !bow), large);
 
         // He falls the way he was thrown, and turns as he does, so that he comes to lie on his back.
         float yaw = fight.Yaw;
@@ -50,7 +53,7 @@ internal static class FightingBody
             tips = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, way)), down * MathF.PI / 2);
         }
         Vector3 feet = fight.Feet + Vector3.UnitY * (Thick * large * down);
-        (Grip right, Grip left) = Grips(fight, holds, 1 - loose);
+        (Grip right, Grip left) = casts ? default : Grips(fight, holds, 1 - loose);
         Fighting does = new(move, into) { Right = right, Left = left, Tips = tips, Large = large, Jolt = Jolt(fight) };
         if (!bodies.Show(FirstBody + (ulong)fight.Number, who, does, feet, yaw, now)) return null;
         return (new(feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), tips, 0), holds);
@@ -70,6 +73,13 @@ internal static class FightingBody
                 return (Move.FromRight, Fighting.Part(0, 1 - open));
             case DoingIs.Recovery when fight.Last is { Came: not Came.BrokenOff } done && done.Foe.Kind == fight.Kind:
                 return (Of(fight, done.Blow), Fighting.Part(2, fight.Into / MathF.Max(.01f, done.Foe.Recovery)));
+            case DoingIs.Warning or DoingIs.Committed or DoingIs.Keeping or DoingIs.Recovery when SpellLook.KeptMove(fight.Doing) is { } kept:
+                return kept;
+            case DoingIs.Warning or DoingIs.Committed or DoingIs.Strike when fight.Spell is { } spell:
+                return (Of(spell.Name), Fighting.Part(0, spell.Share));
+            // It has left his hand, and there is nothing between that and the recovery.
+            case DoingIs.Recovery when fight is { IsMage: true, Doing.Attack: { } cast }:
+                return (Of(cast.Name), Fighting.Part(2, fight.Doing.Over));
             case DoingIs.Flinch:
                 return (Move.Flinch, fight.Into / Fighter.Flinches);
             case DoingIs.Stagger:
@@ -83,6 +93,8 @@ internal static class FightingBody
                 return (fight.GuardUp > 0 ? Move.Guards : Move.Ready, null);
         }
     }
+
+    private static Move Of(string spell) => spell == Casting.Fireball ? Move.Fireball : Move.Bolt;
 
     private static Move Of(Fighter fight, Blow blow) => (blow, fight.Kind.Holds) switch
     {

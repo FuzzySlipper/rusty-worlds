@@ -90,6 +90,9 @@ internal sealed class YourSide(RingFight fight, uint dice)
     internal Blow Blow { get; private set; }
     internal bool Hard { get; private set; }
 
+    /// <summary>Something besides your blow and your guard costs breath, as a beam or a shield does at every beat.</summary>
+    internal void Spends(float much) => breath.Spend(much, Values.Breath);
+
     /// <summary>How much breath you have, and whether you ran out of it and have yet to get enough back for a guard.</summary>
     internal float Breath => breath.Left(Values.Breath);
     internal bool Winded => OwnGuard.Out && Breath < As.Values.Again;
@@ -175,7 +178,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>Begins your own blow, also out of your guard. A hard one comes from above, and the light ones from either side in turn.</summary>
     internal bool Strike(bool hard)
     {
-        if (Strikes) return false;
+        // Whoever casts, or holds a spell ready, has no hand for it.
+        if (Strikes || fight.CastsNow) return false;
         if (Height > 0) Blends(ArmDrawn());
         Blow = hard ? Blow.Above : Blow == Blow.FromRight ? Blow.FromLeft : Blow.FromRight;
         // A guard that is still held comes up again after the blow, and doesn't break it off.
@@ -197,6 +201,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
             lasts = 0;
             return;
         }
+        // It comes before a spell that hasn't left yet, which costs nothing.
+        fight.PutsYourSpellAway();
         OwnGuard.Press();
         lasts = seconds;
         AskedAt = fight.Clock;
