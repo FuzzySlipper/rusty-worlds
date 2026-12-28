@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -15,6 +16,9 @@ using RustyWorlds.Walking;
 using AllTowns = RustyWorlds.Towns.Towns;
 
 namespace Crossroads.Towns;
+
+/// <summary>Who has a real body, while there are two of them to try. Chosen on the developer menu.</summary>
+internal enum Bodied { Nobody, Two, Everybody }
 
 /// <summary>
 /// Twelve people who live in whichever town they are given, and the town as they see it. Other towns may stand beside it with nobody in them. Where each of them would be says <see cref="TownDay"/>, which place that is says the town, and here they walk there.
@@ -40,6 +44,17 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     /// <summary>This near to their place they step onto it, in metres, and one cell of the grid.</summary>
     private const float Last = .45f, Cell = .25f;
+
+    /// <summary>Who draws a real body. Without them everybody is made of boxes, and where nothing is drawn they need not be there.</summary>
+    internal Bodies? Bodies { get; set; }
+
+    /// <summary>Who of them has a real body. The others are made of boxes.</summary>
+    internal Bodied Bodied { get; set; } = Bodied.Two;
+
+    // The first two are Ada and Bram.
+    private string? BodyOf(Villager one) => Bodies is null || Bodied == Bodied.Nobody || Bodied == Bodied.Two && one.Number > 1 ? null : one.Number % 2 == 0 ? "woman" : "man";
+
+    private Seat? SeatOf(Villager one) => one.IsThere && one.TalksUntil <= Clock.Played && Town!.Of(one.Who) is Seat seat && (seat.For == Good.Seat || seat.For == Good.HomeSeat) ? seat : null;
 
     /// <summary>A way through the whole town, in cells looked at.</summary>
     private const uint MostVisited = 1 << 18;
@@ -500,7 +515,21 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             ulong id = 100 + (ulong)one.Number * 4;
             float share = one.Number / (float)names.Length;
             Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
-            if (one.Bed is var (bed, yaw) && one.IsThere && one.TalksUntil <= Clock.Played)
+            bool lies = one.Bed is not null && one.IsThere && one.TalksUntil <= Clock.Played;
+            if (BodyOf(one) is string body)
+            {
+                if (lies) Bodies!.Show(id, body, Move.Lie, one.Bed!.Value.At, one.Bed.Value.Yaw, Clock.Played);
+                else if (SeatOf(one) is not Seat seat) Bodies!.Show(id, body, Move.Stand, at.Feet, at.Yaw, Clock.Played);
+                else
+                {
+                    // One stands before a bench, and sits on it. Where nothing stands to sit on, they have a stool.
+                    float back = seat.Building == Building.OpenAir ? Laid!.Benches ?? 0 : 0;
+                    Bodies!.Show(id, body, Move.Sit, at.Feet - Facing.Forward(at.Yaw) * back, at.Yaw, Clock.Played);
+                    if (back == 0) world.Draw(id + 1, new Box(at.Feet + Vector3.UnitY * .22f, new(.36f, .44f, .36f), Color.FromSrgb(.42f, .30f, .19f)), at.Yaw);
+                }
+                continue;
+            }
+            if (lies && one.Bed is var (bed, yaw))
             {
                 // Under a blanket, with the head at the wall.
                 Vector3 toWall = -Facing.Forward(yaw);

@@ -36,6 +36,7 @@
     <EmbeddedResource Include="Causeway/*.ogg" LogicalName="%(Filename)%(Extension)" />
     <!-- What the small cubes are made of. The Voxel Lab edits it, as it does the models. -->
     <EmbeddedResource Include="models/surfaces.json" LogicalName="surfaces.json" />
+    <EmbeddedResource Include="Bodies/moves.json" LogicalName="moves.json" />
     <CubeModels Include="models/*.json" Exclude="models/surfaces.json" />
     <RustyEngineProductInputIntent Include="worlds.pack" Value="payload:worlds.pack.v1" />
     <RustyEngineProductInputIntent Include="worlds.hotbar" Value="payload:worlds.hotbar.v1" />

@@ -183,6 +183,15 @@ internal sealed class BoxWorld : IDisposable
         drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, layer));
     }
 
+    /// <summary>Draws something else than a box this time only, such as a body.</summary>
+    internal void Draw(ulong id, Appearance look, in Transform at) => drawn.Add(new AppearanceFact(IdOf(id), false, 0, at, look, true, RenderLayer.Scene));
+
+    /// <summary>The number by which the Engine knows what a scene draws under a number of its own.</summary>
+    internal ulong IdOf(ulong id) => FirstDrawnId + id;
+
+    /// <summary>Everything that is drawn is on the picture now. Only what is there can be animated.</summary>
+    internal event Action? Published;
+
     /// <summary>Shows a model of small cubes this time only (<see cref="CubeScene.Show"/>). False while boxes are drawn, and then it is for the scene to draw one.</summary>
     internal bool Show(string model, Vector3 foot, float yaw = 0, params ReadOnlySpan<Turn> turned) => cubes?.Show(model, foot, yaw, turned) == true;
 
@@ -200,6 +209,7 @@ internal sealed class BoxWorld : IDisposable
         }
         engine.Graphics.PublishSnapshot(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn));
         drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
+        Published?.Invoke();
     }
 
     public void Dispose()

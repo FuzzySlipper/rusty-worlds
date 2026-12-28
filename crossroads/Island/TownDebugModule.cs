@@ -1,4 +1,5 @@
 using Crossroads.Scenes;
+using Crossroads.Towns;
 using Rusty.Engine.Debugging;
 
 namespace Crossroads.Island;
@@ -31,6 +32,14 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         island.Life.Shut(shut);
         return null;
     }, $"shut={shut}");
+
+    [DebugCommand("town.bodies", Description = "Who of the village has a real body and isn't made of boxes: Nobody, Two or Everybody.")]
+    public DebugCommandResult Bodies(string who) => InTown(island =>
+    {
+        if (!Enum.TryParse(who, true, out Bodied bodied) || !Enum.IsDefined(bodied)) return $"It is one of {string.Join(", ", Enum.GetNames<Bodied>())}.";
+        island.Life.Bodied = bodied;
+        return null;
+    }, $"who={who}");
 
     [DebugCommand("town.gap", Description = "Open the wall of the village where it is nearest to the player, or mend it.")]
     public DebugCommandResult Gap(bool open) => InTown(island => island.Life.Open(open ? island.PlayerFeet : null) ? null : "It has no wall.", $"open={open}");

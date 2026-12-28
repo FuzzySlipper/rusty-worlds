@@ -82,7 +82,7 @@ internal static class OldVillage
         {
             Streets = [.. streets.Select(street => new Street(street.Name, [.. street.Line.Select(point => At(point.X, point.Y))], street.Wide))],
             WaysIn = [new("the south gate", new(Name, At(2, 41), Yaw(0)), GateWide, 3.6f), new("the back gate", new(Name, At(25, -31), Yaw(-129.3f)), GateWide, 3.6f)],
-            Walls = [wall], InTheOpen = open, Outside = outside,
+            Walls = [wall], InTheOpen = open, Outside = outside, Benches = .6f,
         };
 
         Vector3 At(float e, float s, float up = 0) => middle + east * e + south * s + Vector3.UnitY * up;

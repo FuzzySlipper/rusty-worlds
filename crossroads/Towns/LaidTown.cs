@@ -56,6 +56,9 @@ internal sealed class LaidTown(string name, Vector3 middle, float radius, IReadO
     internal IReadOnlyList<TownSpot> InTheOpen { get; init; } = [];
     internal IReadOnlyList<Box> Outside { get; init; } = [];
 
+    /// <summary>How far behind its spot the middle of a bench in the open is, in metres, or null where none stand there.</summary>
+    internal float? Benches { get; init; }
+
     /// <summary>What a hole in the wall is called, and how wide it is, in metres.</summary>
     internal const string Gap = "a gap in the wall";
     private const float GapWide = 3;

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Towns;
@@ -52,6 +53,7 @@ internal sealed class IslandScene : IScene
     private IslandTrunks? trunks;
     // The bridge, the shelter, and what the village stands on.
     private IDisposable? built;
+    private Bodies? bodies;
     private readonly TownLife life;
     // Which village stands beyond the shelter, and which one within the walls.
     private string village = IslandVillage.Kinds[0];
@@ -396,6 +398,7 @@ internal sealed class IslandScene : IScene
         foreach (LaidHouse house in laid.Houses)
             if (house == nearest || life.IsBurnt(house.Number))
                 page.Switch($"{house.Name} has burnt down", life.IsBurnt(house.Number), $"town.burn {house.Number} true", $"town.burn {house.Number} false", house == nearest ? "The house nearest to you. Whoever lives there looks for a bed at night." : "");
+        page.Choice("People with a real body", $"{life.Bodied}", Enum.GetNames<Bodied>().Select(who => (who, PageLines.Command("town.bodies", who))));
         if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
         if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");
         page.Picture("The village from above", new TownDrawing { ColorOf = building => HouseKind.Paint(building.Kind) }.Of(town, [.. life.Marks(), .. Off(laid.Middle) < laid.Radius + 15 ? [new TownMark("you", feet)] : Array.Empty<TownMark>()]));
@@ -500,6 +503,7 @@ internal sealed class IslandScene : IScene
         {
             looks = new PlantLooks(engine);
             if (isSeen) looks.HaveWind(true);
+            life.Bodies = bodies = new Bodies(engine, world, MoveTable.Read());
         }
         if (ground is not null)
         {
@@ -538,6 +542,7 @@ internal sealed class IslandScene : IScene
         routes?.Dispose();
         options.Dispose();
         life.Dispose();
+        bodies?.Dispose();
         world.Dispose();
     }
 }

@@ -1,0 +1,78 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "sit",
+  "name": "Sit",
+  "description": "Sitting upright on a seat .45 m high, hands on the thighs, breathing. The origin is under the hips.",
+  "fps": 10,
+  "duration": 4.0,
+  "loop": true,
+  "stance": {
+    "from": "relaxed",
+    "values": {
+      "pelvis.height": -0.42,
+      "spine.bend": 6,
+      "head.nod": 2,
+      "L.leg.raise": 86,
+      "L.leg.out": 7,
+      "L.leg.twist": 6,
+      "L.knee.bend": 86,
+      "L.ankle.bend": 0,
+      "L.arm.raise": 26,
+      "L.arm.direction": 66,
+      "L.elbow.bend": 58,
+      "L.forearm.turn": -45,
+      "L.hand.curl": 0.25,
+      "R.leg.raise": 86,
+      "R.leg.out": 7,
+      "R.leg.twist": 6,
+      "R.knee.bend": 86,
+      "R.ankle.bend": 0,
+      "R.arm.raise": 26,
+      "R.arm.direction": 66,
+      "R.elbow.bend": 58,
+      "R.forearm.turn": -45,
+      "R.hand.curl": 0.25
+    }
+  },
+  "layers": [
+    {
+      "track": "spine.bend",
+      "mode": "add",
+      "ease": "inOut",
+      "keys": [
+        [
+          0,
+          0
+        ],
+        [
+          2.0,
+          1.2
+        ],
+        [
+          4.0,
+          0
+        ]
+      ]
+    },
+    {
+      "track": "head.nod",
+      "mode": "add",
+      "ease": "inOut",
+      "keys": [
+        [
+          0,
+          0
+        ],
+        [
+          2.0,
+          -1
+        ],
+        [
+          4.0,
+          0
+        ]
+      ]
+    }
+  ]
+}

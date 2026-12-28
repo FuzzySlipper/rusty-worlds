@@ -1,0 +1,23 @@
+{
+  "motions": "people/motions.glb",
+  "bodies": {
+    "man": "people/man.glb",
+    "woman": "people/woman.glb"
+  },
+  "moves": {
+    "stand": {
+      "clip": "Standing-Idle"
+    },
+    "walk": {
+      "clip": "Walk",
+      "pace": 1.3
+    },
+    "sit": {
+      "clip": "Sit"
+    },
+    "lie": {
+      "clip": "Lie",
+      "laid": 0.11
+    }
+  }
+}

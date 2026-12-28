@@ -1,0 +1,35 @@
+{
+  "schema": "parahuman/1",
+  "preset": "mpfb-wayfarer",
+  "gender": "female",
+  "quality": "medium",
+  "clothQuality": "high",
+  "surface": "styled",
+  "pose": {
+    "name": "bind",
+    "rotations": {}
+  },
+  "params": {
+    "frame.basis": "gnm",
+    "frame.height": 1.66,
+    "body.archetype": "neutral",
+    "body.gender": 0,
+    "body.age": 0.5,
+    "body.fat": 0.42,
+    "body.muscle": 0.38,
+    "outfit.top": "shirt",
+    "outfit.topColor": "#b9a27f",
+    "outfit.sleeveLength": 1,
+    "outfit.cloak": "waistcoat",
+    "outfit.cloakColor": "#6d3b33",
+    "outfit.bottom": "trousers",
+    "outfit.bottomColor": "#3f4652",
+    "outfit.belt": "cinched",
+    "outfit.shoes": "low-shoes",
+    "outfit.shoeColor": "#3b2a20",
+    "style.skinTone": "#c99474",
+    "style.eyeColor": "#3f5a4a",
+    "style.hairStyle": "low-bun",
+    "style.hairColor": "#6b3f22"
+  }
+}

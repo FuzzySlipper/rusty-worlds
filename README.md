@@ -27,6 +27,7 @@ seen, played and tested without loading any of them.
 - [docs/fighting.md](docs/fighting.md): a blow from its warning to the wound, the same for everyone, near you and far away. A proposal.
 - [docs/fighting-in-code.md](docs/fighting-in-code.md): where a game hooks into fighting, and what becomes of Dagger's own code for it. Part of the same proposal.
 - [docs/people.md](docs/people.md): where people are at an hour, what they do about what they know, how word travels, and what they feel and why. Being tried in Crossroads.
+- [docs/bodies.md](docs/bodies.md): how a person's body, clothes and motions get from Asset Studio into a game, with Crossroads as the example.
 - [docs/towns.md](docs/towns.md): what a town says about itself, whoever made it, and making up new towns from blocks. Agreed, and to be tried in Crossroads.
 - [docs/noticing.md](docs/noticing.md): how anybody comes to notice something, and what they then know of it, near you and far away. What its trial needs is built.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
