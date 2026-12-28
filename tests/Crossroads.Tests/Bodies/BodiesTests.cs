@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Bodily;
+using Crossroads.Causeway;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Towns;
@@ -59,6 +60,29 @@ public sealed class BodiesTests
                 }
                 float ankles = Lower("", 0), lowest = Enumerable.Range(0, 32).Min(i => Lower(table.Moves[move].Clip, i / 32f));
                 Assert.True(MathF.Abs(lowest - ankles) < .015f, $"The {name}'s lower ankle comes down to {lowest:0.000} m, and belongs at {ankles:0.000} m.");
+            }
+        });
+    }
+
+    /// <summary>The rammer is drawn by itself, so whoever holds it up has to reach it.</summary>
+    [Fact]
+    public void TheGunnerHoldsHisRammerInHisFists()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            MoveTable table = MoveTable.Read();
+            BodyFiles files = table.Bodies[table.BodyOf(SmallFight.Gunner.Name)!];
+            using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Motions));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
+            engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            JointPose[] pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, table[Move.Raise].Clip, 0, new(default, Quaternion.Identity, Vector3.One))).ToArray();
+            foreach (string knuckle in (string[])["middle_01_l", "middle_01_r"])
+            {
+                Vector3 at = pose[Array.FindIndex(joints, joint => joint.Id == knuckle)].Model.Translation;
+                Assert.Equal(CausewayLook.RammerHigh, at.Y, .08f);
+                Assert.Equal(0, at.Z, .08f);
             }
         });
     }
@@ -181,7 +205,8 @@ public sealed class BodiesTests
         MoveTable table = MoveTable.Read();
         Assert.All(TownLife.Names, name => Assert.NotNull(table.BodyOf(name)));
         Assert.All(Enumerable.Range(0, TownFolk.Many), number => Assert.NotNull(table.BodyOf(TownFolk.NameOf(number))));
-        Assert.All((string[])["guard", "watchman", "keeper", "neighbour", "cousin", "traveller", "folk-1", "folk-4", "raider-12"], name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All((string[])["guard", "watchman", "keeper", "neighbour", "cousin", "traveller", "folk-1", "folk-4", "raider-12",
+            "driver", "guard-2", "gunner", "clerk", "storekeeper", "factor", "baker", "mason", "scout", "cook", "porter"], name => Assert.NotNull(table.BodyOf(name)));
         Assert.All((string[])["wolf-2", "deer-1", "fox", "dog"], name => Assert.Null(table.BodyOf(name)));
     }
 

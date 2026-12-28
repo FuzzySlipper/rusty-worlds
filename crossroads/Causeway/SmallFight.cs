@@ -204,6 +204,9 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
         game.ComesWithItsGround(CausewayMap.Board, CausewayMap.BoardBox, board => board.Give(new Scenes.OneUse(new(Reads, "Read what is on it"), _ => null)));
     }
 
+    /// <summary>Whether somebody holds something up that is about to come down. Only the gunner does, with his rammer.</summary>
+    internal bool IsLifting(string who) => Now.BlowFalls is not null && who == Gunner.Name;
+
     /// <summary>The player has used something. Whoever lays hands on the gun has its gunner after them, if they don't get away.</summary>
     internal void Told(in Used used)
     {

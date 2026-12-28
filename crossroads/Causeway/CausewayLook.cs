@@ -13,6 +13,9 @@ internal static class CausewayLook
     private const float High = 45;
     private const double Flashes = .5;
 
+    /// <summary>How high the gunner holds his rammer, in metres: where the fists of his raised arms are.</summary>
+    internal const float RammerHigh = 2.1f;
+
     private static readonly Color Bright = new(1, .85f, .45f, 1), Flame = new(.95f, .45f, .12f, 1), Char = new(.08f, .07f, .07f, 1), Paper = new(.92f, .90f, .82f, 1);
 
     /// <summary>Where a shot is at a moment: over the straight line from the gun to where it comes down.</summary>
@@ -52,6 +55,9 @@ internal static class CausewayLook
             }
         // He holds his rammer up for as long as it takes to fall.
         if (fight.BlowFalls is not null && game.Roster.PresenceOf(game.Of(SmallFight.Gunner)) != Presence.Away)
-            draw(new Box(game.Roster.StandingOf(game.Of(SmallFight.Gunner)).Feet + Vector3.UnitY * 2.1f, new(1.8f, .12f, .12f), WagonMap.Pale), 0);
+        {
+            Standing he = game.Roster.StandingOf(game.Of(SmallFight.Gunner));
+            draw(new Box(he.Feet + Vector3.UnitY * RammerHigh, new(1.8f, .12f, .12f), WagonMap.Pale), he.Yaw);
+        }
     }
 }
