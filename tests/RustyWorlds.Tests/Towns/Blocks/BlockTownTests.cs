@@ -50,6 +50,30 @@ public sealed class BlockTownTests
             (Vector3 at, float yaw) = town.Stands(new(0, 0), new(5, 0, 5), 2);
             Assert.Equal((Round(well.At.Feet), Round(Facing.Forward(well.At.Yaw))), (Round(at), Round(Facing.Forward(yaw))));
             Assert.Equal(at.Y + 1.5f, town.Stands(new(0, 0), new(5, 1.5f, 5)).At.Y);
+            // So does the bench at it, and whoever sits there.
+            (Vector3 bench, float looks) = town.Stands(new(0, 0), new(4.4f, .5f, 5), 1);
+            Rest rest = well.Rest!.Value;
+            Assert.Equal((Posture.Sits, Round(bench), Round(Facing.Forward(looks))), (rest.How, Round(rest.At), Round(Facing.Forward(rest.Yaw))));
+        }
+    }
+
+    [Fact]
+    public void Where_one_rests_in_a_house_or_at_a_gate_lies_as_that_does()
+    {
+        BlockTown town = Made(Wish("beds", 3, 3, new HowMany("inn", 1, 1)) with { Yaw = .7f, Middle = new(40, 10, -7), Wall = Wall });
+        StandingHouse inn = town.Houses.Single(house => house.House.Kind == "inn");
+        TownSpot bed = town.Spots(inn.Number).Single(spot => spot.For == Bed);
+        Rest lies = bed.Rest!.Value;
+        Assert.Equal((Posture.Lies, Round(inn.At(new(-3, .5f, -1))), Round(Facing.Forward(inn.Yaw + .5f))), (lies.How, Round(lies.At), Round(Facing.Forward(lies.Yaw))));
+        Assert.Null(town.Spots(inn.Number).Single(spot => spot.For == Counter).Rest);
+        TownSpot[] watches = [.. town.Spots(Building.OpenAir).Where(spot => spot.For == Watch)];
+        Assert.NotEmpty(watches);
+        foreach (TownSpot watch in watches)
+        {
+            // A metre further in than who stands there, half a metre up, and turned as far from them as at any other gate.
+            Rest sits = watch.Rest!.Value;
+            Vector3 off = sits.At - watch.At.Feet;
+            Assert.Equal((Round(new Vector3(0, .5f, 0) - Facing.Forward(watch.At.Yaw)), Round(Facing.Forward(watch.At.Yaw + .3f))), (Round(off), Round(Facing.Forward(sits.Yaw))));
         }
     }
 

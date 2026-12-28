@@ -108,7 +108,7 @@ public sealed class BlockTown
     /// <summary>The spots in a building or in the open air (<see cref="ITownSource.Spots"/>).</summary>
     public IReadOnlyList<TownSpot> Spots(int building) => building == Building.OpenAir ? OpenAir
         : House(building) is not StandingHouse house ? []
-        : [.. house.House.Spots.Select(spot => new TownSpot(spot.Name, spot.For, new Spot(Name, house.At(spot.At), house.Yaw + spot.Yaw), spot.Cover))];
+        : [.. house.House.Spots.Select(spot => Laid(spot, spot.Name, house.At, house.Yaw))];
 
     /// <summary>The middle of a cell, at the height at which its block lies. With <see cref="Yaw"/> and the length of a block's side that is the square that the land has to lay level.</summary>
     public Vector3 MiddleOf(Cell cell) => At(cell, new(wish.Blocks.Side / 2));
@@ -360,16 +360,22 @@ public sealed class BlockTown
     {
         foreach (CellGround one in wish.Cells)
             foreach (LocalSpot spot in blocks[one.Cell].Spots)
-                yield return new($"{spot.Name} {one.Cell}", spot.For, new Spot(Name, At(one.Cell, new(spot.At.X, spot.At.Z), spot.At.Y), wish.Yaw + spot.Yaw), spot.Cover);
+                yield return Laid(spot, $"{spot.Name} {one.Cell}", at => At(one.Cell, new(at.X, at.Z), at.Y), wish.Yaw);
         if (wish.Wall is not WallPlan wall) yield break;
         foreach (WayIn way in Plan.WaysIn)
         {
             // Those of the houses past the wall have no gate.
             if (!Plan.Streets.Any(street => street.Name == $"through {way.Name}")) continue;
             foreach (LocalSpot spot in wall.Spots)
-                yield return new($"{spot.Name} {way.Name}", spot.For, new Spot(Name, Local.At(way.At.Feet, way.At.Yaw + MathF.PI, spot.At), way.At.Yaw + MathF.PI + spot.Yaw), spot.Cover);
+                yield return Laid(spot, $"{spot.Name} {way.Name}", at => Local.At(way.At.Feet, way.At.Yaw + MathF.PI, at), way.At.Yaw + MathF.PI);
         }
     }
+
+    /// <summary>A spot where it is now that what it belongs to has been laid.</summary>
+    private TownSpot Laid(LocalSpot spot, string name, Func<Vector3, Vector3> at, float yaw) => new(name, spot.For, new Spot(Name, at(spot.At), yaw + spot.Yaw), spot.Cover)
+    {
+        Rest = spot.Rest is Rest rest ? rest with { At = at(rest.At), Yaw = yaw + rest.Yaw } : null,
+    };
 }
 
 /// <summary>From something's own coordinates to those round it.</summary>

@@ -27,6 +27,7 @@
   "compare": "Both guess in different ways. A shared answer needs places with a kind, checked against the ground, and room that is counted for guests apart from those who live there.",
   "worlds": {
     "plan": "planned",
+    "release": "0.1.74-dev",
     "core": "Buildings with a number that lasts, places for one person each, streets with their width and ways in with their size. One place where the game says what has changed. Whoever asks can't tell who made the town.",
     "design": "docs/towns.md",
     "reason": "Patch agreed on 2026-12-27 that this comes first, because people's days wait for it and all three games can use it. What a building is for, and who may go in when, stays with each game.",
@@ -36,7 +37,8 @@
     ],
     "tasks": [
       12969,
-      12970
+      12970,
+      13025
     ]
   }
 }

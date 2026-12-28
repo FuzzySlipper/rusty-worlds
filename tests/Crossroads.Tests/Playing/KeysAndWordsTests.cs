@@ -53,7 +53,7 @@ public sealed class KeysAndWordsTests
         if (scene != "night") left = [.. left.Except(AtNight)];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
-        if (scene != "island") left = [.. left.Except(["island"])];
+        if (scene != "island") left = [.. left.Except(["island", "shot"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -395,8 +395,8 @@ public sealed class KeysAndWordsTests
             Assert.True(stage.Ask(asked) is null, $"{asked}: {stage.Refused?.Why}");
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
-            // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard.
-            if (action.Name is not ("lightning" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
+            // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard, and what comes of a shot in the village is seen once time passes.
+            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
         }
@@ -816,6 +816,21 @@ public sealed class KeysAndWordsTests
     /// <summary>
     /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.
     /// </summary>
+    /// <summary>The same as the button on the developer menu does.</summary>
+    [Fact]
+    public void A_shot_in_the_village_can_be_typed_and_its_people_do_something_about_it() => Play("island", goes: stage => Assert.True(((IslandScene)stage.Scene).GoToVillage()), play: stage =>
+    {
+        stage.Play.Waits = true;
+        Crossroads.Towns.TownAnswers answers = ((IslandScene)stage.Scene).Life.Answers;
+        Assert.Null(stage.Ask(new("shot")));
+        Assert.StartsWith("There is a shot in the old village", stage.Scene.CameOf("shot"));
+        Assert.Empty(answers.Tells());
+        Assert.Null(stage.Ask(new("wait", Much: 40)));
+        for (int i = 0; i < 5000 && stage.Step(default, Step); i++) { }
+        // Everybody but the one who was hit, whom nobody helped or somebody did.
+        Assert.Equal(answers.Shots[^1].Hit is null ? 12 : 11, answers.Tells().Count());
+    });
+
     internal static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:R} {stage.Player.PitchDegrees:R} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play) => Loaded.InTheWindow(scene, play);

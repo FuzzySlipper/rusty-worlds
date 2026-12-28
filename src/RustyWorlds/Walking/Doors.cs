@@ -134,6 +134,9 @@ public sealed class ShutDoors(IDoors doors) : IGridCells
             if (door.Shut) cells.Solid(door.Min, door.Max, door.Turn);
     }
 
+    /// <summary>Whether they are a part of a grid.</summary>
+    internal bool Close(ulong grid) => closed.ContainsKey(grid);
+
     /// <summary>
     /// Open ground straight out from the nearest shut door to a point whose cell only these doors close, on the point's side
     /// of it. None when anything else closes the cell or one on the way.

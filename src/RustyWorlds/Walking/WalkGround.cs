@@ -193,6 +193,9 @@ public sealed class WalkGround(Barriers barriers)
         }
     }
 
+    /// <summary>Whether shut doors close a grid's cells, or there are none to know of. Over any other grid a route may lead through one.</summary>
+    internal bool KnowsDoors(ulong grid) => doors is null || doors.Close(grid);
+
     /// <summary>
     /// Open ground for a walker to make for when only a shut door closes its goal's cell: straight out from the leaf, on
     /// the goal's side of it. None when anything else closes that ground, or a wall stands before it.

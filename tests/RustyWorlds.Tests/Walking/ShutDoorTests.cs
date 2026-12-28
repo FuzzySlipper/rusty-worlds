@@ -266,6 +266,50 @@ public sealed class ShutDoorTests
             Assert.Equal(step == 3 ? PursuitState.Flee : PursuitState.Blocked, pursuit.Step(walker, ref memory, null, flees, new Gait(Stride, Seconds, [1], 4096, step) { Route = someone.Route }).State);
     });
 
+    /// <summary>
+    /// A second grid that knows nothing of the door has a way through it, where the first ends. One that flees there is told at the door that
+    /// there is none, and goes on being told. Someone behind it is still gone up to.
+    /// </summary>
+    [Theory]
+    [InlineData(.3f, false)]
+    [InlineData(.3f, true)]
+    [InlineData(.99f, false)]
+    [InlineData(.99f, true)]
+    public void One_that_flees_through_a_shut_door_its_grid_does_not_know_is_told_so_before_it(float radius, bool keeps) => Bed.Run(Wall, bed =>
+    {
+        BodySize body = new(radius, 1.8f) { WalksIn = radius > Bed.Person.Radius ? Bed.Person.Radius : null };
+        Vector3 behind = new(.1f, 0, -5);
+        foreach (double cell in new[] { .5, .8, 1 })
+            foreach (float at in new[] { -.1f, 0, .1f })
+            {
+                ShutDoors shut = new(new TestDoors(Leaf(at)));
+                WalkGrid first = bed.Grid(1, Min with { Z = -.8f }, Max, .8, shut);
+                bed.Grid(2, Min, Max, cell);
+                Assert.True(Flees(before: 150), $"With cells of {cell} and the leaf at {at} it stands before the door and isn't told.");
+                Assert.Equal(PursuitState.Chase, Goes(new PursuitOrder(PursuitMove.Chase, 1), new Quarry(2, behind, .3f, Noticed: true, InSight: false, 9), 150).Last());
+
+                bool Flees(int before) => Goes(new(PursuitMove.Flee, null) { Refuge = behind, BlockedAfter = 4 }, null, before + 60).Skip(before).Count(state => state == PursuitState.Blocked) > 30;
+
+                IEnumerable<PursuitState> Goes(PursuitOrder order, Quarry? quarry, int steps)
+                {
+                    WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session, shut));
+                    Pursuit pursuit = new(new Wayfinder(ground, new WalkRules { Backoff = new(8, 64) }));
+                    Figure figure = new(1, new(.3f, 0, 4), body);
+                    PursuitMemory memory = default;
+                    WalkRoute? route = keeps ? new(first, drift: .5f) : null;
+                    List<PursuitState> states = [];
+                    for (ulong step = 1; step <= (ulong)steps; step++)
+                    {
+                        PursuitStep next = pursuit.Step(figure.Walker, ref memory, quarry, order, new Gait(Stride, Seconds, [1, 2], 4096, step) { Route = route });
+                        figure.Place(next.Walk);
+                        states.Add(next.State);
+                    }
+                    Assert.True(figure.Feet.Z is > 0 and < 2.2f, $"It stands at {figure.Feet}.");
+                    return states;
+                }
+            }
+    });
+
     [Theory]
     [InlineData(PursuitMove.Chase, false, false)]
     [InlineData(PursuitMove.Chase, true, false)]

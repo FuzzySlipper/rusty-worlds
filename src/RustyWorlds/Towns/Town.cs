@@ -276,7 +276,16 @@ public sealed class Town
     /// looked at, so that this happens before anybody has sat down. Only where there are very many, such as in the open air, each is looked at by itself.
     /// <para>Null when they have no place here, or as long as it isn't known up close.</para>
     /// </summary>
-    public Spot? SpotOf(ActorId who)
+    public Spot? SpotOf(ActorId who) => Found(who) is var (seen, spot) ? seen.At[spot] : null;
+
+    /// <summary>
+    /// Where they sit or lie once they have come to their spot (<see cref="SpotOf"/>). It is just as the game named it, also where the spot itself was moved a little to find room. Null where one
+    /// stands, and whenever there is no spot.
+    /// </summary>
+    public Rest? RestOf(ActorId who) => Found(who) is var (seen, spot) ? seen.Spots[spot].Rest : null;
+
+    /// <summary>The spot somebody has among those of its house, once it has been looked at.</summary>
+    private (UpClose Seen, int Spot)? Found(ActorId who)
     {
         seating.Guard();
         while (Of(who) is Seat seat)
@@ -295,7 +304,7 @@ public sealed class Town
             Settle();
             // Whoever was told may have said something of this very house.
             if (seen.Gone || Of(who) != seat) continue;
-            return seen.Bad(spot, less) ? null : seen.At[spot];
+            return seen.Bad(spot, less) ? null : (seen, spot);
         }
         return null;
     }

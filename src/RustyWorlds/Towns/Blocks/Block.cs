@@ -94,7 +94,11 @@ public sealed record BlockStreet(string Name, IReadOnlyList<Vector2> Line, float
 /// </param>
 /// <param name="Yaw">Which way one looks there, in radians: 0 is north in a block, and out of the front in a house.</param>
 /// <param name="Cover">What there is overhead.</param>
-public sealed record LocalSpot(string Name, GoodFor For, Vector3 At, float Yaw = 0, Cover Cover = Cover.None);
+public sealed record LocalSpot(string Name, GoodFor For, Vector3 At, float Yaw = 0, Cover Cover = Cover.None)
+{
+    /// <summary>Where one sits or lies who has come here, in the same coordinates, or null where one stands.</summary>
+    public Rest? Rest { get; init; }
+}
 
 /// <summary>
 /// A square piece of town that somebody drew by hand: a stretch of street, a yard, a few plots for houses. A town is made of them (<see cref="TownMaker"/>).
