@@ -51,13 +51,20 @@ const STYLE = `
   .worlds-pack .places[data-nothing]:not([data-nothing=""])::after { content: attr(data-nothing); color: #a9a69d; }
   .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 6.2em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
   .worlds-pack .list .place { min-height: 0; }
-  .worlds-pack .place.pictured { grid-template-columns: 3.2em 1fr; column-gap: 8px; }
-  .worlds-pack .place .picture { grid-column: 1; grid-row: 2 / span 2; width: 3.2em; height: 3.2em; }
-  .worlds-pack .place.pictured .mark { grid-row: 1; }
-  .worlds-pack .place.pictured .text { grid-column: 2; grid-row: 2; align-self: end; }
-  .worlds-pack .place.pictured .about { grid-column: 2; grid-row: 3; }
-  .worlds-pack .place.pictured .count { grid-column: 1; grid-row: 2 / span 2; place-self: end; padding: 0 4px; background: rgb(16 22 28 / .85); border-radius: 3px; font-weight: 600; line-height: 1.25; }
-  .worlds-pack .amount .picture { width: 2.4em; height: 2.4em; }
+  .worlds-pack .place.pictured { grid-template-columns: 3em 1fr; }
+  .worlds-pack .place .picture { grid-area: 1 / 1; width: 3em; height: 3em; }
+  .worlds-pack .place.pictured .mark { grid-area: 1 / 2; }
+  .worlds-pack .place.pictured .text { grid-row: 2; grid-column: 1 / -1; }
+  .worlds-pack .place.pictured .count { grid-area: 1 / 1; place-self: end; padding: 0 4px; background: rgb(16 22 28 / .85); border-radius: 3px; font-weight: 600; line-height: 1.25; }
+  .worlds-pack .list .place.pictured { grid-template-columns: 3em 1fr; column-gap: 8px; }
+  .worlds-pack .list .place .picture, .worlds-pack .list .place.pictured .count { grid-row: 1 / span 2; }
+  .worlds-pack .list .place.pictured .text { grid-area: 1 / 2; }
+  .worlds-pack .list .place.pictured .about { grid-area: 2 / 2; }
+  @media (max-height: 800px) {
+    .worlds-pack .places:not(.list) .place .picture { width: 2.3em; height: 2.3em; }
+    .worlds-pack .places:not(.list) .place.pictured .about { font-size: .75em; line-height: 1.3; }
+  }
+  .worlds-pack .amount .picture { width: 1.9em; height: 1.9em; }
   .worlds-pack .place .about { grid-column: 1 / -1; }
   .worlds-pack .place .mark { grid-column: 1 / -1; min-height: 1.25em; color: #d8a657; font-size: .8em; line-height: 1.25; }
   .worlds-pack .place .mark:empty { display: none; }
@@ -96,16 +103,16 @@ const STYLE = `
   .worlds-hotbar .place.pictured { display: grid; grid-template-columns: auto 1fr; gap: 0 5px; align-content: start; }
   .worlds-hotbar .place .picture { grid-row: 1 / span 2; width: 2.8em; height: 2.8em; }
   .worlds-hotbar .held:not([hidden]) { display: flex; align-items: center; gap: 6px; }
-  .worlds-hotbar .held .picture { width: 2.4em; height: 2.4em; }
+  .worlds-hotbar .held .picture { width: 1.9em; height: 1.9em; }
   .worlds-hotbar .label { display: block; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar .place.empty { background: #1a2026; }
   .worlds-hotbar .place.takes { border-color: #5d7f5a; }
   .worlds-hotbar .place.cannot { opacity: .45; }
   .worlds-hotbar .place.carried { opacity: .5; border-style: dashed; border-color: #a9a69d; }
   .worlds-hotbar .place.chosen, .worlds-hotbar .place.under { border-color: #d8a657; opacity: 1; }
-  .worlds-hotbar .about:not([hidden]) { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; }
-  .worlds-hotbar .said { min-height: 1.4em; margin: 0; color: #e8b9a0; }
-  .worlds-hotbar .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
+  .worlds-hotbar .about:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .worlds-hotbar .said { flex: 1; min-height: 1.4em; margin: 0; color: #e8b9a0; }
+  .worlds-hotbar .keys { flex: 0 0 100%; margin: 0; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar:not(.open) [role=button], .worlds-hotbar:not(.open) .keys { display: none; }
   .worlds-hotbar [role=button] { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
   /* Where the band would lie on the lines at the top, they begin below it. */

@@ -102,8 +102,8 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 
 ## Picking up and putting down
 
-- **With the mouse you drag.** A press becomes a drag only once the pointer has moved, so a click stays a click. A picture of the thing follows the pointer.
-- **With keys or a controller you pick it up, move and put it down.** Every place lights up or is marked as one that won't take it, and says why.
+- **With the mouse you drag.** A press becomes a drag only once the pointer has moved, so a click stays a click. Its picture follows the pointer, or its name if it has none.
+- **With keys or a controller you pick it up, move and put it down.** Every place lights up or is marked as one that won't take it, and says why. What you carry stands beside its number, with its picture.
 - **You can take half,** or say how many.
 - **Going back, leaving the window or losing the thing ends it,** and everything lies where it was.
 - **It works between any two sides:** pack, what you wear, [hotbar](#the-hotbar), chest, sled, shop. The game says what each place takes, and dropping something at a shop asks the price first.
@@ -120,6 +120,18 @@ Words can't tell whether a screen looks right or whether a button is in the righ
 - **Each side says how full it is.** With a pile you choose how many, and a price is the game's for that many. What can't go across stays where it is and says why, at the place itself or beside what you drag. Who minds is said beforehand, as in [things](things.md#whose-it-is).
 - **The figure in its clothes, the tabs and what a click does first** stay each game's.
 - **You can try it in Crossroads,** in the street, which you choose in the [developer menu](developer-tools.md#the-menu). Point at the barrel and press E, and it opens beside your pack. With the mouse you drag. With the keys the arrows move, Space picks up and puts down, H picks up half, X goes to the other side, Z sorts, and Backspace lets go and then closes. On a controller those are the cross, A, the left shoulder button, the right one, pushing in the left stick, and B.
+
+### Pictures of things
+
+Worlds knows no things and brings no pictures. A game says which file each thing has, and a thing without one stands there with its name, as before.
+
+- **Where they go:** in a folder of the game's content, which its project opens to the page with `<RustyEngineProductUiContent Include="pictures" />`. The page can read nothing else of the content.
+- **Which kind:** SVG, or PNG or WebP with a transparent ground. Square, the thing filling most of it, and 128 × 128. If a place on the screen is larger than half of that, twice as large. The same file serves the pack, the hotbar and the pointer. Names have only letters, digits and `. - _ @ + ~`.
+- **What to write:** `Picture(in SearchLine line) => $"pictures/{line.Lot.Item.Value}.png"` beside `Call` in the game's `IPackWords`, and `Picture = (asked, lot) => …` beside `Call` where it makes its `Arranging`. Null is no picture. It gets the whole pile, so a worn or lit one can have another. A picture from a bundle is named by the `Url()` of a `UiImage` that the game keeps open. An address from outside is an error.
+- **What a game's styles do:** the picture has the class `picture`, and whatever shows one has `pictured` from the start and `drawn` once it is there. Give `picture` a fixed size, and nothing moves when it comes. The name and the number stay on the page, and the number can lie on top of the picture. A game may hide the names of all places but the chosen one from the eye. It mustn't do that with `display: none`, or a screen reader loses them too.
+- **What Worlds does:** it fetches each file once. One that is missing or broken leaves the name, and the browser's console says which it was.
+
+In Crossroads `crossroads/Scenes/Pictures.cs` names them, and `item-pictures.py` beside it draws them from a few boxes each.
 
 ## The hotbar
 
