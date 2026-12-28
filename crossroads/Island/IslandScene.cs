@@ -320,13 +320,19 @@ internal sealed class IslandScene : IScene
 
     private float Off(Vector3 at) => Vector2.Distance(new(at.X, at.Z), new(feet.X, feet.Z));
 
-    public void Offer(Actions actions) =>
+    public void Offer(Actions actions)
+    {
+        actions.Add(new("shot", "Has a shot fall at the well of the village, fired by nobody. It hits whoever is nearest to the well in the open.", _ => life.Answers.Shoot())
+        {
+            Plain = true, Refuses = _ => life.Laid is null ? new(RefusalKind.AgainstTheRules, "There is no village here.") : null,
+        });
         actions.Add(new("island", $"Takes you to another island, by its number up to {Last}. Each number is another one, and always the same. Without a number it is the next.", asked => Make(Meant(asked)))
         {
             Plain = true, Much = new("number", 1, Last),
             Refuses = asked => Loads ? new(RefusalKind.NotReady, "You are still on your way to one.")
                 : asked.Much is double much && much != Math.Floor(much) ? new(RefusalKind.AgainstTheRules, "The islands have whole numbers.") : null,
         });
+    }
 
     private ulong Meant(Asked asked) => asked.Much is double much ? (ulong)much : Seed % Last + 1;
 
@@ -399,6 +405,9 @@ internal sealed class IslandScene : IScene
             if (house == nearest || life.IsBurnt(house.Number))
                 page.Switch($"{house.Name} has burnt down", life.IsBurnt(house.Number), $"town.burn {house.Number} true", $"town.burn {house.Number} false", house == nearest ? "The house nearest to you. Whoever lives there looks for a bed at night." : "");
         page.Choice("People with a real body", $"{life.Bodied}", Enum.GetNames<Bodied>().Select(who => (who, PageLines.Command("town.bodies", who))));
+        page.Button("A shot at the well", "town.shot", "It hits whoever is nearest to the well in the open. They go down and get up again some hours later. Watch what the others do, and ask them.");
+        if (life.Answers.Shots is [.., var shot])
+            page.Says($"The last shot was at {TownLife.Says(shot.At)}{(shot.Hit is ActorId hit ? $" and hit {life.NameOf(hit)}, who {(life.Answers.IsUp(hit) ? "is up again" : $"lies there until {TownLife.Says(shot.Up)}")}" : "")}.\n{string.Join('\n', life.Answers.Tells())}");
         if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
         if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");
         page.Picture("The village from above", new TownDrawing { ColorOf = building => HouseKind.Paint(building.Kind) }.Of(town, [.. life.Marks(), .. Off(laid.Middle) < laid.Radius + 15 ? [new TownMark("you", feet)] : Array.Empty<TownMark>()]));
@@ -415,7 +424,12 @@ internal sealed class IslandScene : IScene
         Vector3 middle = walls ? land.Walls!.Ground.Middle : land.Village!.Middle, off = Facing.Forward(yaw) * ((walls ? WalledGround.Front : OldVillage.Radius) + 8);
         return Brings(land.On(middle.X + off.X, middle.Z + off.Z), Facing.Yaw(-off));
     }
-    public string? CameOf(string action) => action == "island" ? $"You are on island {Seed} now." : null;
+    public string? CameOf(string action) => action switch
+    {
+        "island" => $"You are on island {Seed} now.",
+        "shot" when life.Answers.Shots is [.., var shot] => $"There is a shot in {life.Laid?.Name}{(shot.Hit is ActorId hit ? $", and {life.NameOf(hit)} goes down" : ", and nobody is hit")}.",
+        _ => null,
+    };
 
     /// <summary>The player has a map in their head: they know where the nearest water of each kind is, and what they have seen on another island they don't see here.</summary>
     public void About(List<Thing> things)
@@ -437,6 +451,11 @@ internal sealed class IslandScene : IScene
 
     private string Called => $"island {Seed}";
     public Vector3? BeginningOf(string place) => Land is not null && place == Called ? Vector3.Zero : null;
+
+    public void Describe(string id, List<Fact> facts)
+    {
+        if (life.Answers.Shows(id) is string does) facts.Add(new("does", does, does));
+    }
 
     public void Here(List<Fact> facts)
     {
