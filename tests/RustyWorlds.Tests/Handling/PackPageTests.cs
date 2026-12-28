@@ -237,6 +237,25 @@ public sealed class PackPageTests : IPackWords
         Assert.Equal("apple 4, coin 7", Pack);
     }
 
+    /// <summary>There is enough for a second time, so only the press can tell.</summary>
+    [Fact]
+    public void One_press_that_arrives_twice_is_done_once()
+    {
+        Open();
+        Do(new { act = "choose", own = false, place = 0, key = Key(false, 0) });
+        Do(new { act = "more", many = -4 });
+        Assert.Null(Do(Take(7)));
+        Assert.Equal("apple 2, coin 7", Pack);
+        Do(new { act = "choose", own = false, place = 0, key = Key(false, 0) });
+        Do(new { act = "more", many = -2 });
+        Assert.Null(Do(Take(7)));
+        Assert.Equal("apple 2, coin 7", Pack);
+        Assert.Null(Do(Take(8)));
+        Assert.Equal("apple 4, coin 7", Pack);
+
+        object Take(long press) => new { act = "use", own = false, place = 0, key = Key(false, 0), verb = Search.Offered[0].Verb.Name, words = Search.Says(0), press };
+    }
+
     [Fact]
     public void Other_input_is_left_to_the_game_and_a_request_nobody_knows_is_an_error()
     {
