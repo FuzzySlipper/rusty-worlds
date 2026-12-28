@@ -142,7 +142,7 @@ Each is a short branch of its own under #13042, reviewed, released, and playable
 3. **What the days bring and take** ([built](#the-daily-bread-in-the-villages)). The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
 4. **What the land gives** ([built](#what-the-land-gives-on-the-islands)). A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
 5. **What you wear and use** ([built](#what-you-wear-and-hold-on-the-islands)). A coat, a sword that gets notches, a torch, a lantern.
-6. **What is promised.** The smith's repair, a chest for your money, a cottage for sale.
+6. **What is promised** ([built](#what-is-promised-on-the-islands)). The smith's repair, a chest for your money, a cottage for sale.
 
 The third and the fifth don't touch each other. The [fixes that must not be lost](#fixes-that-must-not-be-lost) are spread over the steps, and each is a test by the time its step is done.
 
@@ -315,6 +315,39 @@ wearing.Sum(pack, its => its.Item == coat ? 8 : 0);   // The total, and which th
 - **In a save** each single thing has the places in which it is worn (`ContainerContents.Worn`), what it has been used (`WearsOut.Used`) and how it burns (`Lights.Read`). `Belongings` in Crossroads is the model.
 - **To see a light and to be seen by it** is the game's: `Lights.Add` gives all that shine, with whoever holds each. Draw them, and give the same ones to `INoticingRules.Lights`.
 
+### What is promised in code
+
+This is built (#13089), in `RustyWorlds.Trading` and `RustyWorlds.Containers`.
+
+- **`Promises` is the list of who owes what to whom.** `Give` writes one down, and `NextAt` and `SettleAt` go on the clock's list, as with flows. The goods are never in it. It is given after the deal has gone through, so nothing can refuse by then.
+- **What comes of it the game says once it is due,** in `IPromiseRules.Due`. `Falls.Kept`: it has been done, and waits for whoever comes. `Falls.Later`: it isn't done yet, and is due again then. `Falls.Over`: there is nothing left to do. It is asked once for each time that it is due, so a debt has its consequences once.
+- **The game ends it** with `End` when it has been fetched or is broken off, and says what that costs.
+- **`WearsOut.Mend` makes a thing good again,** and it stays the same thing. Call it when the promise is due, inside `Contents.Change`, which reaches the bench wherever the player is.
+- **`HoldsThings.WhyShut` is for what only its keeper opens.** It gives the reason, and also stops whoever has it open already when the keeper leaves.
+
+```csharp
+// The sword only lies on the bench, and stays yours. The coins are the smith's.
+Deal left = new([new Goes(you, bench, sword) { StaysTheirs = true }, .. coins]);
+if (contents.Do(left, out Refused? why) is null) return contents.Say(asking, why!.Value);
+promises.Give("sword", Owner.Of("the smithy"), Owner.Of(you), now, due: tomorrowAtNoon, about: bench);
+
+// When it is due, whether you watch, sleep or are far away.
+Falls IPromiseRules.Due(Promise its, double at)
+{
+    if (smithyHasBurntDown) return Falls.Later(at + 24);
+    bool any = false;
+    contents.Change(its.About!, (_, bench) => { foreach (ItemState one in containers.Read(bench).UniqueItems) { wear.Mend(one.Entity); any = true; } });
+    return any ? Falls.Kept : Falls.Over;
+}
+```
+
+The rest needs nothing of its own:
+
+- **Something that is made while time passes,** such as a coat being sewn, begins with a deal in which the cloth goes to nobody. When the promise is due, the coat comes from nobody and lies where it can be fetched. A recipe is the same with a list of what it takes.
+- **A loan** is a deal in which the bank's coins go to you, and a promise of yours to pay. When it is due, the game takes the money or lets something happen, and with `Falls.Later` it reminds you first.
+- **An account** is a container that is yours and stands with the bank, with `WhyShut`. Paying in and out are the usual putting and taking. How much goes in is the container's own limit.
+- **A house, or an outpost you have built,** isn't goods. Whatever could refuse goes into `Deal.Asks`, only the coins go over, and the new owner is written afterwards. `IOwnerRules.Around` and `Away` then name you for what stands in it.
+
 ## Fixes that must not be lost
 
 Each becomes a test in Worlds before any game switches.
@@ -427,13 +460,27 @@ The deer walk by the lie of the land, and don't yet mind the dog or the villager
 This is built (#13083), in `crossroads/Trade/VillageGear.cs`, in both villages and on the land around them. `words/scripts/wear.txt` plays it by typing. All of it is for sale in the shop of the old village.
 
 - **Put on a coat:** you can carry 24 in place of 16, and your pack says where the rest comes from. With its pockets full it doesn't come off. The twelve wear coats as well.
-- **Take the sword in your hand and strike:** left mouse button, or `strike`. A deer within reach goes down. A tree notches the blade, and after six of those the sword breaks. It is put away then, and you can still sell it for a fifth of its price. Nobody mends it yet.
+- **Take the sword in your hand and strike:** left mouse button, or `strike`. A deer within reach goes down. A tree notches the blade, and after six of those the sword breaks. It is put away then. You can still sell it for a fifth of its price, or have [the smith](#what-is-promised-on-the-islands) forge it anew.
 - **Light a torch:** it burns for three hours and is gone. Put out, it keeps what it has left.
 - **Light the lantern:** it burns for twelve hours and then goes dark. Each oil is good for another four.
 - **Set a light down** with `set-down`: it burns on there. Put away or given away it goes out, and so it does when you swim.
 - **Have something darken your lights** with `darken`, or on the page "The goods" in the developer menu: they go dark for half an hour and lose no oil.
 
 It is always day on the islands, so you see a light best indoors. From six in the evening by the clock the deer see whoever carries one from as far off as if they walked upright. The villagers see by it too: fire a shot at night, from half past nine on, and in the dark nobody more than about eight metres away can say who it was. With a lit lantern in your hand or on the ground beside you they can tell from thirty. A torch that you leave on one island and that burns down while you are on another is gone when you come back.
+
+### What is promised on the islands
+
+This is built (#13089), in `crossroads/Trade/VillagePromises.cs`, in both villages. `words/scripts/promises.txt` plays it by typing. Smith and innkeeper are at work from 8 to 12 and from 13 to 17.
+
+- **Have your sword mended:** look at the bench along the back wall of the smithy, choose the sword in your pack, and have it mended, or type `mend sword`. Notches cost 6 copper, and a broken sword costs 1 silver. If the smith likes you it is a little less.
+- **Fetch it the next day at noon,** or a week later. Until then it lies on the bench. If you fetch it before, it is as it was, and the smith keeps the coins. The smith does one thing at a time.
+- **Have it stolen:** the page "The goods" in the developer menu has a button for a thief, and `town.steal` does the same. You read at noon that it no longer lies there. It is still yours, and the thief has it in their pack.
+- **Burn the smithy down** before noon, and nothing is mended until the first noon after it stands again.
+- **Leave money at the inn:** a strongbox stands on the bar. Only the innkeeper opens it. It has two places, for 50 coins of a kind each.
+- **Buy the empty cottage:** in the old village that is the last cottage. Its door is locked and says who sells it. At the bar of The Kettle it costs 3 silver. You have 1 silver and 6 copper at first, and the shop gives 1 silver 5 copper for the cup.
+- **Live there:** the door opens for you now. The trunk in the corner is yours with what is in it, and what you put into it stays.
+
+A walled village has a house for sale only if its twelve people leave one empty. A house is yours as long as you stay on that island. Everything in a village is gone once you have come to another island with one, and so is what you left there, as with the shops. There are no loans and no recipes in Crossroads yet, and nobody steals by themselves.
 
 ## Left out
 

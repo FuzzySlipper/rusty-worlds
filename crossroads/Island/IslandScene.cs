@@ -105,6 +105,7 @@ internal sealed class IslandScene : IScene
     private Plant? tree;
     private Flames? flames;
     private readonly List<Vector3> burning = [];
+    private readonly ShutDoors shut;
     // The nearest water of each kind, or null where the island has none.
     private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
@@ -114,11 +115,13 @@ internal sealed class IslandScene : IScene
         sky = new DaySky(engine);
         world = making.World([], sky: sky);
         options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
-        Ground = new WalkGround(new Barriers(engine.Spatial, Session));
+        ClosedWays closed = new();
+        shut = new ShutDoors(closed);
+        Ground = new WalkGround(new Barriers(engine.Spatial, Session, shut));
         play.Holds("the ground that is loading", () => Loads);
         play.Takes("your shot", () => IsShooting);
         play.Takes("your blow", () => IsStriking);
-        life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods);
+        life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods, closed);
         life.Folk.Comes = true;
         if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
         Make(saved?.Seed ?? seed);
@@ -294,7 +297,7 @@ internal sealed class IslandScene : IScene
         stays = null;
         deep.Land = land;
         // Another island is other ground, and a grid of its own tells the player's map so.
-        grid = world.WaysOf(1, WideAs, deep);
+        grid = world.WaysOf(1, WideAs, deep, shut);
         trunks!.Follow(feet, deferred: false);
         grid.Derive(Reach, feet);
         dog = new IslandDog(Ground, grid);

@@ -60,6 +60,9 @@ public sealed class SeatsTests
     [Theory, MemberData(nameof(Towns))]
     public void No_spot_has_to_be_moved_for_what_stands_beside_it(string which) => TownPlay.Play(Laid(which), game =>
     {
+        // A house that is for sale is locked, and nobody gets to anything in it until it is open.
+        foreach (Home home in game.Life.Trade.Promised.Homes) if (game.Life.Uses.TryGet(home.Door, out Usable door)) door.Actor.Get<Openable>().Open();
+        game.Step(1);
         string[] moved = [.. game.Town.Buildings.SelectMany(building => { Seen(building.Number); return game.Town.LookUpClose(building.Number)!.Where(spot => spot.Named.For != Good.Stand).Where(spot => spot.At is not Spot at || Vector2.Distance(Flat(at.Feet), Flat(spot.Named.At.Feet)) > .02f)
             .Select(spot => $"{building.Name}, {building.Kind}: {spot.Named.Name} from {spot.Named.At.Feet} to {spot.At?.Feet.ToString() ?? "nowhere"}"); })];
         Assert.True(moved.Length == 0, string.Join('\n', moved));

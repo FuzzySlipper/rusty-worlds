@@ -92,6 +92,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     private readonly BoxWorld world;
     private readonly WalkGround ground;
+    private readonly ShutDoors shut;
     internal WalkGround Ground => ground;
     private readonly PlayTime? play;
     private readonly EntityStore store = new();
@@ -125,10 +126,12 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <param name="world">Where the town is built.</param>
     /// <param name="ground">What they walk on.</param>
     /// <param name="play">What time goes by in play, or none in a test.</param>
+    /// <param name="closed">The ways that doors close there, as the ground knows them.</param>
     /// <param name="saved">What a save has of them, or null at the beginning. Their life goes on with <see cref="GoOn"/>, once the towns stand.</param>
-    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null, GoodsSave? goods = null)
+    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null, GoodsSave? goods = null, ClosedWays? closed = null)
     {
         (this.world, this.ground, this.play) = (world, ground, play);
+        shut = new ShutDoors(closed ??= new ClosedWays());
         store.Register(EngineComponentTypes.Transform);
         country = atlas.Outermost(Country);
         Ledger = new Ledger<object, object>(this);
@@ -151,12 +154,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays));
-        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
+        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new Due("what is promised", () => Trade.Promised.Promises.NextAt, at => Trade.Promised.Promises.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);
         })], saved?.Clock ?? new ClockState(Begins)) { Pace = Pace };
-        Uses = new Uses(Ledger, Roster, ground.Barriers, this, things, new People(Roster, Lying, NameOf)) { Ownership = Trade.Whose, Play = play };
+        People bodies = new(Roster, Lying, NameOf);
+        Doorways = new Doorways(closed, things, bodies, ground.Barriers, Country);
+        Uses = new Uses(Ledger, Roster, ground.Barriers, this, things, bodies) { Ownership = Trade.Whose, Play = play };
         // The player looks about before the first step is taken.
         Roster.Send(Player, Whereabouts.At(new Spot(Country, default, 0)));
         Roster.Step(Roster.Now);
@@ -184,6 +189,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal VillageTrade Trade { get; }
     internal Clock Clock { get; }
     internal Uses Uses { get; }
+
+    /// <summary>What opens and shuts in the towns.</summary>
+    internal Doorways Doorways { get; }
     internal Happenings Happened => happenings;
 
     /// <summary>The town they live in, as it is laid out and as it is now, or null while there is none.</summary>
@@ -388,7 +396,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         else if (Laid is LaidTown town && grid is null)
         {
             // A roof alone is five boxes, and under it lie a floor or two and the ground.
-            grid = world.WaysOf(2, Cell, above: 10, [built!]);
+            grid = world.WaysOf(2, Cell, above: 10, [built!, shut]);
             grids = [grid.Id];
             ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new(), KeepsClear), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
             Derive(town, deferred);
@@ -427,6 +435,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     {
         step++;
         if (!Clock.Step(seconds)) return;
+        Doorways.Step(seconds);
         Roster.Enter(Player, PlaceAt(playerFeet));
         Roster.Walk(Player, playerFeet, playerYaw);
         if (grid is not null && Laid is not null)

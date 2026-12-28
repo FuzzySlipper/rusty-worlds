@@ -232,7 +232,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         if (!uses.TryGet(thing, out Usable usable) || usable.Actor.Entity != made || !usable.Actor.TryGet(out HoldsThings? its)) return "It isn't there any more.";
         if (uses.Off(who, usable) > Far) return "You are too far away from it now.";
-        return uses.AskingOf(who, usable) is Asking asking && its.IsOpen(asking) ? null : usable.Person is null ? contents.IsShut : contents.IsAlive;
+        return uses.AskingOf(who, usable) is Asking asking ? its.Shut(asking) : usable.Person is null ? contents.IsShut : contents.IsAlive;
     }
 
     /// <summary>Chooses another line of the same side, and goes round at its ends.</summary>

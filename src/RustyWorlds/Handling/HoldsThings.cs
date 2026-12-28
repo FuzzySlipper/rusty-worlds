@@ -108,6 +108,12 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// </summary>
     public Func<Asking, bool>? OpenTo { get; init; }
 
+    /// <summary>
+    /// Why it isn't open to whoever asks, in a sentence, or null when it is: an account at a bank that only the bank opens, and nobody is
+    /// there. Whoever has it open meanwhile gets the same answer. It is asked as often as <see cref="IOffersUses.Offer"/>.
+    /// </summary>
+    public Func<Asking, string?>? WhyShut { get; init; }
+
     /// <summary>The thing it belongs to, by <see cref="Thing.Id"/>, once that stands somewhere. Null for a person.</summary>
     public string? Thing { get; private set; }
 
@@ -251,17 +257,18 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         Seen = touched = true;
     }
 
-    /// <summary>Whether somebody gets at what is in it now.</summary>
-    internal bool IsOpen(in Asking asking) => OpenTo is not null ? OpenTo(asking)
+    /// <summary>Why somebody doesn't get at what is in it now, or null when they do.</summary>
+    internal string? Shut(in Asking asking) => WhyShut?.Invoke(asking) ?? (IsOpen(asking) ? null : asking.Of.Person is null ? contents.IsShut : contents.IsAlive);
+
+    private bool IsOpen(in Asking asking) => OpenTo is not null ? OpenTo(asking)
         : asking.Of.Person is ActorId whose ? contents.IsDead(whose) : !(asking.Of.Actor.TryGet(out Openable? lid) && lid.Shut);
 
     public void Offer(in Asking asking, List<Use> uses)
     {
         ArgumentNullException.ThrowIfNull(uses);
-        bool open = IsOpen(asking);
+        string? shut = Shut(asking);
         if (asking.What is Portion some)
         {
-            string? shut = open ? null : asking.Of.Person is null ? contents.IsShut : contents.IsAlive;
             HoldsThings? own = Contents.PackOf(asking.By);
             if (some.Of is not Lot lot)
             {
@@ -276,7 +283,12 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
                 uses.Add(contents.Put with { WhyNot = shut ?? Contents.TooMany(some, now) ?? contents.WhyNot(asking, contents.Put.Verb, own, this, some) });
             return;
         }
-        if (!open) return;
+        // One can see that it is there, and is told why it stays shut.
+        if (shut is not null)
+        {
+            if (WhyShut?.Invoke(asking) is string why && Look is Use at) uses.Add(at with { WhyNot = why });
+            return;
+        }
         if (Look is Use look) uses.Add(LookEmpty is Use nothing && (Seen || touched) && IsEmpty == true ? nothing : look);
         // What is taken whole is known before: the words say whether it can be carried.
         if (Whole is Use whole && IsEmpty != true) uses.Add(whole with { WhyNot = whole.WhyNot ?? contents.WhyNot(asking, whole.Verb, this, Contents.PackOf(asking.By), Portion.Everything) });
