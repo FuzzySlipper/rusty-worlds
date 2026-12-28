@@ -64,12 +64,13 @@ internal sealed class TownDay(Func<Town?> town)
     }
 
     /// <summary>The list of reasons to be somewhere.</summary>
-    internal Reason[] Lines(Ledger ledger, SetOut setOut) =>
+    internal Reason[] Lines(Ledger ledger, SetOut setOut, Func<ActorId, double, Stay?> visits) =>
     [
         Reason.WhatBecame(ledger),
         Reason.WithSomebody(ledger),
         setOut.AsReason(),
         new("no home any more", Homeless),
+        new("from the farms", visits) { IsUsual = true },
         new("their day", Usual) { IsUsual = true },
     ];
 

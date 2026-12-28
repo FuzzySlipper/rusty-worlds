@@ -826,8 +826,9 @@ public sealed class KeysAndWordsTests
         Assert.Empty(answers.Tells());
         Assert.Null(stage.Ask(new("wait", Much: 40)));
         for (int i = 0; i < 5000 && stage.Step(default, Step); i++) { }
-        // Everybody but the one who was hit, whom nobody helped or somebody did.
-        Assert.Equal(answers.Shots[^1].Hit is null ? 12 : 11, answers.Tells().Count());
+        // Everybody but the one who was hit, whom nobody helped or somebody did, and also whoever has come from the farms.
+        int people = ((IslandScene)stage.Scene).Life.People.Count;
+        Assert.Equal(answers.Shots[^1].Hit is null ? people : people - 1, answers.Tells().Count());
     });
 
     /// <summary>
