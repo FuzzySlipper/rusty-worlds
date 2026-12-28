@@ -1,5 +1,4 @@
 using Crossroads.Scenes;
-using Crossroads.Towns;
 using Rusty.Engine.Debugging;
 
 namespace Crossroads.Island;
