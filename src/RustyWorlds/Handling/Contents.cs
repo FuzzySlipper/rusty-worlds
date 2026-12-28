@@ -130,8 +130,8 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
 
-    /// <summary>Changes with everything that any container holds, and with whose that is.</summary>
-    internal (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
+    /// <summary>Changes with everything that any container holds, and with whose that is. Whatever is worked out from that, such as a price, holds until then.</summary>
+    public (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
 
     /// <summary>Everything a container holds, as a list to show: stacks first, and then what is like no other.</summary>
     internal void Fill(Container container, List<Lot> into, HoldsThings its)
@@ -377,6 +377,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     internal string? KindOf(in Lot lot) => rules.KindOf(lot);
+    internal bool Counts => containers.Counts;
 
     /// <summary>
     /// Why there isn't as much of a lot as somebody means, or null when there is. For a part of the game's own that uses what a

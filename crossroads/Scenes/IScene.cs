@@ -172,6 +172,9 @@ internal interface IScene : ISightRules, IDisposable
     Contents? Contents => null;
     void Opens(Search search) { }
 
+    /// <summary>What stands above it while it is open, such as "On the counter", or null when its name will do.</summary>
+    string? Titled(string thing) => null;
+
     /// <summary>A line of a list as it is shown, such as "apple 5".</summary>
     string Say(in Lot lot) => $"{lot.Item.Value} {lot.Count}";
 

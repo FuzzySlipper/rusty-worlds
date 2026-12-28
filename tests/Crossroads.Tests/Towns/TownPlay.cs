@@ -3,6 +3,7 @@ using System.Text.Json;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Towns;
+using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
@@ -70,15 +71,17 @@ internal sealed class TownPlay : IDisposable
     internal void Reload(Func<string, string>? older = null)
     {
         string text = Written(), read = older?.Invoke(text) ?? text;
+        string goods = JsonSerializer.Serialize(Life.Trade.Save(), AsJson.Whole);
         bool near = Life.IsNear;
         Dispose();
         TownSave saved = JsonSerializer.Deserialize<TownSave>(read, AsJson.Whole)!;
         (world, Ground) = OnFlatGround();
-        Life = new TownLife(world, Ground, saved: saved);
+        Life = new TownLife(world, Ground, saved: saved, goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole));
         Life.Stand(town);
         Life.GoOn(saved.Life!);
         // Whoever saves again at once has the same save.
         if (older is null) Assert.Equal(text, Written());
+        Assert.Equal(goods, JsonSerializer.Serialize(Life.Trade.Save(), AsJson.Whole));
         Life.BeNear(near, deferred: false);
     }
 

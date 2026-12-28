@@ -5,6 +5,7 @@ using Crossroads.Player;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Towns;
+using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Options;
@@ -33,7 +34,8 @@ namespace Crossroads.Island;
 /// <param name="Crouched">Whether they crouch.</param>
 /// <param name="Dog">Where the dog is and which way it faces, or null when it comes with the player.</param>
 /// <param name="Town">The people of the villages.</param>
-internal sealed record IslandSave(ulong Seed, bool HasTrail, string Village, int Walled, Vector3? Feet, float Yaw, bool Crouched, Spot? Dog, TownSave Town);
+/// <param name="Goods">What they have and what there is in the shops, or null in a save from before there were any: then it is as on the first day.</param>
+internal sealed record IslandSave(ulong Seed, bool HasTrail, string Village, int Walled, Vector3? Feet, float Yaw, bool Crouched, Spot? Dog, TownSave Town, GoodsSave? Goods = null);
 
 /// <summary>
 /// An island made from a number, to walk all over. Its land is made while the world waits, which takes a second or two, and the ground
@@ -109,7 +111,7 @@ internal sealed class IslandScene : IScene
         options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
-        life = new TownLife(world, Ground, play, saved?.Town);
+        life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods);
         life.Folk.Comes = true;
         if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
         Make(saved?.Seed ?? seed);
@@ -225,7 +227,7 @@ internal sealed class IslandScene : IScene
         if (saved is not null) return saved;
         bool isMade = making is null;
         (Vector3 Feet, float Yaw)? at = !arriving ? (feet, brought ?? yaw) : isMade ? (feet, stays?.Yaw ?? ground!.Land.StartYaw) : stays;
-        return new(Seed, HasTrail, village, walled, at?.Feet, at?.Yaw ?? 0, PlayerCrouches, !isMade || brought is not null ? null : dog is null ? dogWas : new Spot(Called, dog.Feet, dog.Yaw), life.Save(stay: isMade));
+        return new(Seed, HasTrail, village, walled, at?.Feet, at?.Yaw ?? 0, PlayerCrouches, !isMade || brought is not null ? null : dog is null ? dogWas : new Spot(Called, dog.Feet, dog.Yaw), life.Save(stay: isMade), life.Trade.Save());
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
@@ -404,12 +406,19 @@ internal sealed class IslandScene : IScene
         if (HasTrail && Land is { Trail: null }) page.Says("This island has none, for no river is near enough.");
         page.Button("Leave out the plants", "plants.show false", "Trees, shrubs and grass aren't drawn. The trunks stay solid.");
         page.Button("Draw the plants", "plants.show true");
-    }), new("village", "The village", OfTheVillage)];
+    }), new("village", "The village", OfTheVillage), new("goods", "The goods", life.Trade.Page)];
     private DeveloperPage[]? pages;
 
     // The people of the village.
     internal TownLife Life => life;
     public (Uses, ActorId)? Usable => (life.Uses, life.Player);
+    public Contents? Contents => life.Trade.Contents;
+    public void Opens(Search search) => life.Trade.Search = search;
+    public string? Titled(string thing) => life.Trade.Titled(thing);
+    public bool PackHasPlaces => true;
+    public string Say(in Lot lot) => life.Trade.Line(lot);
+    public string About(in Lot lot) => life.Trade.About(lot);
+    public string Holds(bool own) => own ? life.Trade.HowFull : "";
     public Inspector? Inspector => life.Inspector;
     public long Happened => life.Happened.Count;
     public void HappenedSince(long number, List<Happening> into) => life.Happened.Since(number, into);
@@ -565,6 +574,7 @@ internal sealed class IslandScene : IScene
     {
         JsonObject seen = new() { ["island"] = Seed, ["loads"] = Loads };
         if (life.Laid is LaidTown town) seen["village"] = new JsonObject { ["name"] = town.Name, ["hour"] = TownLife.Says(life.Hour), ["peopleHere"] = life.IsHere, ["heard"] = life.Heard };
+        (seen["pack"], seen["offers"]) = (life.Trade.Carried, life.Trade.Offering);
         if (Land is not IslandLand land) return seen;
         seen["country"] = OnBridge(land) ? "on a bridge" : land.Country(feet.X, feet.Z);
         seen["trail"] = land.Trail is IslandTrail trail ? $"{trail.Road.Length:0} m to {trail.Door}" : null;
@@ -577,7 +587,7 @@ internal sealed class IslandScene : IScene
         return seen;
     }
 
-    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {tree?.Spot} {string.Join(' ', nearest)} {life.Everything()}";
+    public string Everything() => $"{Seed} {step} {feet} {swims} {dog?.Feet} {dog?.Yaw:R} {grid?.Min} {tree?.Spot} {string.Join(' ', nearest)} {life.Everything()} {life.Trade.Everything()}";
 
     public void Publish()
     {

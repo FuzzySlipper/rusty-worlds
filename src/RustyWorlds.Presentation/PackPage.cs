@@ -55,6 +55,8 @@ public sealed class PackPage(IPackWords words)
     private (int Nodes, int Edges, int Utf8) length;
     private int revision;
     private int? has;
+    // The last press on one of its buttons for a use, and what came of it.
+    private (long Number, Refusal? Refused)? heard;
 
     /// <summary>Writes the page's facts into the game's own projection and returns their index there. With nothing open that is null, and nothing is worked out.</summary>
     /// <param name="values">What is written into.</param>
@@ -155,7 +157,14 @@ public sealed class PackPage(IPackWords words)
             return false;
         }
         // Something may have closed it since they clicked.
-        if (search is { IsOpen: true }) refused = Do(search, asked);
+        if (search is not { IsOpen: true }) return true;
+        // One press is done once, however often it arrives: there may be enough left to do the same again.
+        if (asked.Press is long again && heard is { } last && last.Number == again) refused = last.Refused;
+        else
+        {
+            refused = Do(search, asked);
+            if (asked.Press is long number) heard = (number, refused);
+        }
         return true;
     }
 
@@ -215,8 +224,9 @@ public sealed class PackPage(IPackWords words)
 /// <param name="Carries">What they carried then, by its key, for "put" and "use", or null for nothing.</param>
 /// <param name="Dragged">Whether "put" is the end of a drag. What can't lie there goes back then.</param>
 /// <param name="Revision">For "have", the number of the two sides that the page has now.</param>
+/// <param name="Press">For "use", which press on a button it is. No two have the same number.</param>
 internal sealed record PackRequest(string Act, bool Own = false, int Place = -1, string? Key = null, int Many = 0, bool Half = false, string? Verb = null, string? Words = null, bool Held = false,
-    string? Carries = null, bool Dragged = false, int Revision = 0);
+    string? Carries = null, bool Dragged = false, int Revision = 0, long? Press = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PackRequest))]
