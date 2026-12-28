@@ -56,7 +56,7 @@ internal static class Keys
         // A controller has it on the ring, since no button is free in both scenes.
         Journal = new("journal", "Your journal", KeyboardControl.KeyJ) { Group = "Things", Sets = [Street, Parish, Night] },
 
-        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Wagon, Downpour, Ring] },
+        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Island, Wagon, Downpour, Ring] },
         Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Island, Wagon, Downpour] },
         Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring] },
         Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon, Note, Downpour] },
@@ -231,7 +231,7 @@ internal static class Keys
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
-        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "flood", "island", "shot", "fire"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
+        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "flood", "island", "shot", "fire", "darken"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
         .. ((string[])["knows", "why-not"]).Select(one => (one, "The developer menu shows it for everybody at once.")),
     ];
 }

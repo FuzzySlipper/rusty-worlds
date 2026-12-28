@@ -20,7 +20,7 @@ public interface IWearRules
     /// <summary>Why they can't take it off, or null when they can: "The ring doesn't come off." What breaks comes off all the same.</summary>
     string? WhyNotOff(ActorId who, in Lot lot) => null;
 
-    /// <summary>Makes a new single thing, for one of a pile that becomes one when it is lit (<see cref="LightKind.Becomes"/>).</summary>
+    /// <summary>Makes a new single thing, for one of a pile that becomes one when it is lit (<see cref="KindOfLight.Becomes"/>).</summary>
     ItemState Make(ItemDefinitionId item) => throw new NotSupportedException($"This game doesn't say how to make '{item.Value}'.");
 }
 
@@ -230,7 +230,7 @@ public sealed class Wearing(Contents contents, IWearRules rules)
     /// <summary>Why somebody couldn't light something of their own, or null when they could.</summary>
     public Refused? WhyNotLight(in Lot lot)
     {
-        if (Lights?.KindOf(lot.Item) is not LightKind kind) return No(IsNotWorn);
+        if (Lights?.KindOf(lot.Item) is not KindOfLight kind) return No(IsNotWorn);
         if (lot.Unique is EntityId item)
         {
             if (Lights.IsLit(item)) return No(IsLitAlready);

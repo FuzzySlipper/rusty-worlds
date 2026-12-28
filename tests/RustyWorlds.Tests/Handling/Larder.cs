@@ -78,6 +78,9 @@ internal sealed class Larder : IContentRules
         return pack;
     }
 
+    /// <summary>Something that lights are set down in, and that is known as soon as it is here.</summary>
+    internal HoldsThings Post() => new(game.Contents) { Look = Look, IsList = true, GoesWhenEmpty = true, KnownAtOnce = true };
+
     /// <summary>A chest that is shown as a list, and one with places, as they are when a game says nothing.</summary>
     internal HoldsThings Chest(params (ItemDefinition Item, ulong Count)[] first) => new(game.Contents) { Look = Look, LookEmpty = Empty, IsList = true, Fills = filling => Put(filling, first) };
     internal HoldsThings Placed(params (ItemDefinition Item, ulong Count)[] first) => new(game.Contents) { Look = Look, LookEmpty = Empty, Fills = filling => Put(filling, first) };

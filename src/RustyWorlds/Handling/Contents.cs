@@ -33,6 +33,9 @@ public interface IContentRules
     /// <summary>What a lot is called, in one word, for whoever types: "apple".</summary>
     string Call(in Lot lot) => lot.Item.Value;
 
+    /// <summary>What else there is to know of a lot, for whoever types and has only words: ", in your hand, lit". Left out, there is nothing.</summary>
+    string More(in Lot lot) => "";
+
     /// <summary>Which of two comes first when a pack is sorted. Left out, it goes by what they are called.</summary>
     int Compare(in Lot one, in Lot other) => string.CompareOrdinal(Call(one), Call(other));
 

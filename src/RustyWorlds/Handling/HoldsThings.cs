@@ -90,6 +90,12 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>Whether it goes when the last thing has left it, whichever way that went. A bag does, and a chest stays.</summary>
     public bool GoesWhenEmpty { get; init; }
 
+    /// <summary>
+    /// Whether what it holds is known as soon as it is here, and not only once somebody asks for it. A lamp that stands about has to
+    /// be, for it burns on whether anybody looks into it or not (<see cref="Lights"/>).
+    /// </summary>
+    public bool KnownAtOnce { get; init; }
+
     /// <summary>Puts in what there is to begin with, when somebody opens it first. Left out, there is nothing.</summary>
     public Action<Filling>? Fills { get; init; }
 
@@ -319,6 +325,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         (Filled, written, laid, container, touched) = (filled, its, places, null, filled is not null);
         // Nothing lies where it did before.
         Layout?.Restore([], null, []);
+        if (KnownAtOnce && Thing is not null) Wake();
         contents.LookAgain();
     }
 
@@ -346,6 +353,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         if (Thing is not null) return;
         Thing = thing.Id;
         contents.Here(this);
+        if (KnownAtOnce) Wake();
     }
 
     void IStands.Gone()

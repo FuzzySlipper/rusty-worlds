@@ -135,7 +135,7 @@ public sealed class LightsTests
     public void It_comes_out_the_same(string how)
     {
         game.Larder.Stands.Add(Ground);
-        game.Add(Ground, default, game.Larder.Bag());
+        game.Add(Ground, default, game.Larder.Post());
         Assert.True(game.Contents.TryGet(Ground, out HoldsThings? its));
         foreach (ItemDefinition item in new[] { Larder.Brand, Larder.Lantern, Larder.Lantern }) game.Larder.PutNew(its.Container, item);
         foreach (Lot lot in its.Lots) Lights.Light(lot);
@@ -148,7 +148,7 @@ public sealed class LightsTests
                 PassTo(at);
                 string written = game.Larder.Write(its.Container);
                 game.Things.Leave(Ground);
-                game.Add(Ground, default, game.Larder.Bag());
+                game.Add(Ground, default, game.Larder.Post());
                 Assert.True(game.Contents.TryGet(Ground, out its));
                 Assert.Equal(written, game.Larder.Write(its.Container));
             }
@@ -157,9 +157,9 @@ public sealed class LightsTests
             game.Things.Leave(Ground);
             Assert.Null(Lights.NextAt);
             PassTo(12);
-            game.Add(Ground, default, game.Larder.Bag());
-            Assert.True(game.Contents.TryGet(Ground, out its));
-            _ = its.Lots;
+            game.Add(Ground, default, game.Larder.Post());
+            // Nobody has looked into it, and it is known all the same that it burns.
+            Assert.NotNull(Lights.NextAt);
         }
         PassTo(12);
         Assert.True(game.Contents.TryGet(Ground, out its));

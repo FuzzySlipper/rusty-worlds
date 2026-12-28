@@ -7,7 +7,7 @@ namespace RustyWorlds.Handling;
 
 /// <summary>What a game says of one kind of light, such as a torch or a lantern. All times are on the clock that <see cref="Lights"/> was given.</summary>
 /// <param name="Lasts">How long a new one burns, or one that is full.</param>
-public sealed record LightKind(double Lasts)
+public sealed record KindOfLight(double Lasts)
 {
     /// <summary>
     /// What one of a pile becomes when it is lit, or null for what is a single thing already. New torches are all alike and lie in
@@ -61,13 +61,14 @@ public readonly record struct BurntDown(Shining Of, double At, bool IsGone);
 /// where it goes on burning (<see cref="Container.KeepsLit"/>).
 /// <para>When one will have burnt down is known as soon as it is lit. So nothing has to be done in a step, and it comes out the same watched,
 /// slept through and loaded in the middle. On the clock's list it is a <see cref="Time.Due"/> of <see cref="NextAt"/> and
-/// <see cref="SettleAt"/>. What stands in a place that isn't here is settled as soon as it is again.</para>
+/// <see cref="SettleAt"/>. What stands in a place that isn't here is settled as soon as it is again,
+/// if what it stands in is <see cref="HoldsThings.KnownAtOnce"/>.</para>
 /// <para>How a light is seen is up to the game, which draws it. To have others notice whoever carries one, give the same lights to
 /// <see cref="Noticing.INoticingRules.Lights"/>.</para>
 /// </summary>
 /// <param name="now">The time, on whichever clock lights burn by. A game whose torches last only as long as somebody plays gives that one.</param>
 /// <param name="of">What kind of light something is, or null for what isn't any.</param>
-public sealed class Lights(Func<double> now, Func<ItemDefinitionId, LightKind?> of) : IFollowsItems
+public sealed class Lights(Func<double> now, Func<ItemDefinitionId, KindOfLight?> of) : IFollowsItems
 {
     private struct One
     {
@@ -86,7 +87,7 @@ public sealed class Lights(Func<double> now, Func<ItemDefinitionId, LightKind?> 
     public Action<BurntDown>? Told { get; init; }
 
     /// <summary>What kind of light something is, or null for what isn't any.</summary>
-    public LightKind? KindOf(ItemDefinitionId item) => of(item);
+    public KindOfLight? KindOf(ItemDefinitionId item) => of(item);
 
     /// <summary>How long a light still burns, by the game's clock. For anything else it is nothing.</summary>
     public double Left(in Lot lot) => lot.Unique is EntityId one && all.TryGetValue(one, out One its) ? its.Is.LeftAt(now()) : of(lot.Item)?.Lasts ?? 0;
@@ -176,7 +177,7 @@ public sealed class Lights(Func<double> now, Func<ItemDefinitionId, LightKind?> 
     public bool Pour(in Lot lot, ItemDefinitionId oil, ulong many = 1)
     {
         if (many == 0 || Fits(lot, oil) < many) return false;
-        LightKind kind = of(lot.Item)!;
+        KindOfLight kind = of(lot.Item)!;
         ref One its = ref Known(lot, lot.Unique!.Value);
         double at = now();
         its.Is = its.Is with { Left = Math.Min(kind.Lasts, its.Is.LeftAt(at) + many * kind.Each), Since = at };
@@ -211,7 +212,7 @@ public sealed class Lights(Func<double> now, Func<ItemDefinitionId, LightKind?> 
             if (!all.TryGetValue(item, out One its) || its.Is.Ends is not double ended || ended > at) continue;
             all[item] = its with { Is = its.Is with { Left = 0, Since = ended } };
             Revision++;
-            LightKind? kind = of(its.Kind);
+            KindOfLight? kind = of(its.Kind);
             Shining was = new(item, its.Kind, its.In.ShownBy);
             Told?.Invoke(new(was, ended, kind?.IsUsedUp == true && contents.IsUsedUp(its.In, item, kind.Leaves)));
         }

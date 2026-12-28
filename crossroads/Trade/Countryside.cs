@@ -277,6 +277,29 @@ internal sealed class Countryside
         trade.Tells("shoot", hit is null ? "You shoot, and hit nothing." : "You shoot a deer. It lies there, with its meat and its hide.");
     }
 
+    /// <summary>The player strikes one of them that is within reach, and before them if no one is meant. False when there is none.</summary>
+    internal bool Strike(Vector3 eyes, Vector3 forward, string? meant, Barriers barriers)
+    {
+        ActorId? hit = null;
+        float nearest = Arm;
+        foreach (Animal one in deer)
+        {
+            if (life.Roster.PresenceOf(one.Who) == Presence.Away) continue;
+            Vector3 middle = MiddleOf(one), to = middle - eyes;
+            float far = to.Length();
+            if (far > nearest || (meant is null ? Vector3.Dot(to, forward) < far * .7f : NameOf(one.Who) != meant) || Hidden(barriers, eyes, middle)) continue;
+            (hit, nearest) = (one.Who, far);
+        }
+        if (hit is not ActorId down) return false;
+        life.Answers.Harm.Hurt(down, Blow.Everything("a blow", life.Player));
+        foreach (Animal one in deer)
+            if (life.Roster.PresenceOf(one.Who) != Presence.Away) Frighten(one, eyes);
+        return true;
+    }
+
+    /// <summary>How far one reaches with a sword, from the eyes to the middle of an animal, in metres.</summary>
+    internal const float Arm = 2.6f;
+
     private Vector3 MiddleOf(Animal one) => life.Roster.StandingOf(one.Who).Feet + Vector3.UnitY * (Body.Height * .65f);
     private static bool Hidden(Barriers barriers, Vector3 eyes, Vector3 middle) => barriers.Stops(Reaching.Look, eyes, middle) || barriers.Stops(Reaching.Blow, eyes, middle);
 

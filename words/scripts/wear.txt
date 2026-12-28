@@ -1,0 +1,56 @@
+# What one wears and holds on the first island: a cup and a deer's hide pay for a lantern, which is lit, set down and taken along again. A coat and a sword are stolen, and the sword breaks on a tree.
+# It takes half a minute, so no check runs it. VillageGearTests has the same without the walk.
+start island
+within 60 go meadow
+expect deer-1
+shoot deer-1
+go deer-1
+search deer-1
+take hide
+within 200 go village
+within 200 go village
+within 200 go village
+within 200 go village
+expect village
+go barn
+go north 12
+go shop
+go counter
+search counter
+expect came coat
+expect came sword
+sell hide
+offer cup
+buy lantern
+buy oil 1
+pack
+light lantern
+expect told You light your lantern
+pack
+expect came lantern, in hand, lit
+set-down lantern
+expect told and it burns on
+reload
+wait 0.5
+expect lantern-1
+search lantern-1
+expect came lantern, lit
+take lantern
+search counter
+take coat
+wear coat
+expect told You put on your coat
+take sword
+wear sword
+expect told You take your sword in your hand
+within 60 go tree
+strike
+expect told Your sword is notched now
+strike
+strike
+strike
+strike
+strike
+expect told Your sword breaks, and you put it away
+pack
+expect came sword (not yours), broken
