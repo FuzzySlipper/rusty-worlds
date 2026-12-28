@@ -42,6 +42,12 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     /// <summary>Whether two stacks of one kind differ in nothing but whose they are.</summary>
     internal bool AreAlike(StackPlace one, StackPlace other) => details is null || details.CanJoin(one, other);
 
+    /// <summary>Whether they are shown on one line, whoever's they are.</summary>
+    internal bool IsOneLine(StackPlace one, StackPlace other) => details is null || details.IsOneLine(one, other);
+
+    /// <summary>Goes up when that has changed though nothing has moved.</summary>
+    internal long Turns => details?.Turns ?? 0;
+
     internal ItemDefinition Define(ItemDefinitionId item) => definitions(item);
 
     /// <summary>

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
@@ -695,13 +696,19 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     TrackId IHarmRules.Health => health;
 
-    /// <summary>Nobody who lives in a town dies by chance.</summary>
-    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => true;
-    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Down;
+    /// <summary>Nobody who lives in a town dies by chance. A deer does.</summary>
+    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => !Countryside.IsDeer(origin);
+    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => life.Trade.Country.IsDeer(who) ? Fate.Dead : Fate.Down;
 
     void IHarmRules.FateChanged(in FateChange change, Actor actor)
     {
         ActorId who = change.Who;
+        if (life.Trade.Country.IsDeer(who))
+        {
+            // Nobody in the town has anything to do with that.
+            if (change.Is == Fate.Dead) life.Trade.Country.Died(who);
+            return;
+        }
         if (change.Is == Fate.Down)
         {
             SetOut.EndAll(who);

@@ -57,7 +57,7 @@ internal static class Keys
         Journal = new("journal", "Your journal", KeyboardControl.KeyJ) { Group = "Things", Sets = [Street, Parish, Night] },
 
         Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Wagon, Downpour, Ring] },
-        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Wagon, Downpour, Barrels] },
+        Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Island, Wagon, Downpour, Barrels] },
         Throw = new("throw", "Light one, and let go to throw it", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Barrels] },
         Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring] },
         Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon, Note, Downpour] },

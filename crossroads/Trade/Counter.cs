@@ -47,14 +47,14 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
             uses.Add(new Use(Sell, its.Words) { WhyNot = WhyNot(asking, its) });
             uses.Add(new Use(Offers, trade.OffersAt(shop).Contains(what) ? "Take the offer back" : its.Price.Total == 0 ? "Offer it" : $"Offer it for something ({TradeGoods.Say(its.Price.Total)})")
             {
-                WhyNot = trade.Contents.Short(asking) ?? (trade.KeeperOf(shop) is null ? Alone : trade.IsOf(shop, lot) ? IsTheirs : null),
+                WhyNot = trade.Contents.Short(asking) ?? (trade.KeeperOf(shop) is null ? Alone : trade.IsOf(shop, lot) ? IsTheirs : trade.Goods.IsOff(lot) ? HasGoneOff : null),
             });
         }
     }
 
     private string? WhyNot(in Asking asking, Bargain its) => trade.Contents.Short(asking) ?? its.WhyNot ?? (its.No is Refused no ? trade.Contents.Say(asking, no) : null);
 
-    private const string IsTheirs = "That is the shop's own.";
+    private const string IsTheirs = "That is the shop's own.", HasGoneOff = "It has gone off, and nobody deals in that.";
 
     public string? Do(in Asking asking, Verb verb)
     {
@@ -102,6 +102,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
         if (keeper is null) return new(null, price, 0, Words(price, 0, 0), Alone);
         if (trade.TurnsAway(keeper.Value)) return new(null, price, 0, Words(price, 0, 0), $"{trade.NameOf(keeper.Value)} doesn't deal with you.");
         if (!buys && trade.IsOf(shop, what.Of!.Value)) return new(null, price, 0, Words(price, 0, 0), IsTheirs);
+        if (trade.Goods.IsOff(what.Of!.Value)) return new(null, price, 0, Words(price, 0, 0), HasGoneOff);
         if (!trade.Contents.TryGet(shop.Till, out HoldsThings? till)) return new(null, price, 0, Words(price, 0, 0), Alone);
 
         List<Goes> parts = [buys ? new(shop.Counter, trade.Player, what) : new(trade.Player, shop.Counter, what)];

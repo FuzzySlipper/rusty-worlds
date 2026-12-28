@@ -1,0 +1,38 @@
+# What the land gives on the first island: a deer in the meadow, berries by the trail, the chest in the shelter, and what the shop pays for the hide.
+# It takes twenty seconds, so no check runs it. IslandWildsTests has the same in parts.
+start island
+within 60 go meadow
+expect deer-1
+# They graze until somebody is within 22 m of them, or within 10 m on tiptoe. An arrow goes 38 m.
+shoot deer-1
+expect told You shoot a deer
+go deer-1
+search deer-1
+take meat
+take hide
+eat meat 1
+expect told You eat the meat raw
+go bush-2
+expect bush-2 berries 6
+pick bush-2
+expect told You pick 6 berries
+expect bush-2 berries 0
+within 200 go shelter
+go chest-1
+search chest-1
+expect came torch 3
+take torch
+reload
+wait 0.5
+pack
+expect came hide 1
+expect came berries 6
+expect came torch 3
+within 60 go village
+go barn
+go north 12
+go shop
+go counter
+search counter
+sell hide
+expect told You sell 1 hide for

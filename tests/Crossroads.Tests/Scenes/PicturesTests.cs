@@ -13,8 +13,8 @@ public sealed class PicturesTests
         Assert.Equal(Pictures.Things.Order(), Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "content", "pictures")).Select(Path.GetFileNameWithoutExtension).Order());
 
     [Fact]
-    public void Whatever_the_villages_sell_and_pay_with_has_a_picture() =>
-        Assert.All([.. TradeGoods.ForSale, TradeGoods.Copper.Id, TradeGoods.Silver.Id, StreetGoods.Bread.Id, StreetGoods.HouseKey.Id, StreetGoods.Ring.Id], item => Assert.Contains(item.Value, Pictures.Things));
+    public void Whatever_the_villages_sell_and_pay_with_and_the_land_gives_has_a_picture() =>
+        Assert.All([.. TradeGoods.ForSale, TradeGoods.Copper.Id, TradeGoods.Silver.Id, StreetGoods.Bread.Id, StreetGoods.HouseKey.Id, StreetGoods.Ring.Id, TradeGoods.Berries.Id, TradeGoods.Meat.Id, TradeGoods.Hide.Id, TradeGoods.Antlers.Id], item => Assert.Contains(item.Value, Pictures.Things));
 
     [Fact]
     public void A_request_has_the_picture_of_the_thing_it_is_about()

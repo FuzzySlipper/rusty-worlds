@@ -9,6 +9,7 @@ using Crossroads.Towns;
 using Crossroads.Trade;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using Rusty.Engine.Interaction;
 using Rusty.Engine.Options;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
@@ -113,6 +114,7 @@ internal sealed class IslandScene : IScene
         options = making.Own(new PlayerOptions(engine, IslandSea.Waves));
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
+        play.Takes("your shot", () => IsShooting);
         life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods);
         life.Folk.Comes = true;
         if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
@@ -180,6 +182,7 @@ internal sealed class IslandScene : IScene
             Leave();
             if (land.Trail is IslandTrail trail) built = world.Add([.. trail.Built(), .. land.Village?.Floor() ?? []]);
             Settle(land);
+            life.Trade.Country.Stand(IslandWilds.Of(land));
             ground = new IslandGround(engine, Session, land, coast, rivers);
             routes = new IslandRoutes(engine, land);
             trunks = new IslandTrunks(engine, Session, land.Plants);
@@ -301,6 +304,7 @@ internal sealed class IslandScene : IScene
     private void Leave()
     {
         grid?.Clear();
+        life.Trade.Country.Stand(null);
         life.Stand();
         woods?.Dispose();
         trunks?.Dispose();
@@ -322,6 +326,7 @@ internal sealed class IslandScene : IScene
         dog!.Step(seconds, feet, yaw, swims, step);
         BeNearVillage();
         life.Step(seconds, feet, yaw);
+        life.Trade.Country.Step(seconds, feet, PlayerCrouches);
         LookRound(ground.Land);
     }
 
@@ -344,7 +349,23 @@ internal sealed class IslandScene : IScene
         else if (towns.Length > 0) life.LiveIn(towns.MinBy(town => Off(town.Middle))!.Name);
     }
 
-    public void Look(Vector3 forward) => yaw = Facing.Yaw(forward, yaw);
+    public void Look(Vector3 forward) => (looking, yaw) = (forward, Facing.Yaw(forward, yaw));
+    private Vector3 looking = -Vector3.UnitZ;
+    private Vector3 Eyes => feet + Vector3.UnitY * (body.Height - EyesBelow);
+    private static readonly float EyesBelow = new PlayerTuning().EyeBelowTop;
+
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Shoot, new Asked("shoot"))];
+    public void Foes(Gaze from, float beside, List<InteractionCandidate> into)
+    {
+        if (WhyNoShot is null) life.Trade.Country.InSight(from, beside, Ground.Barriers, into);
+    }
+
+    /// <summary>Nobody shoots in the middle of a village, and the bow takes a moment to be ready again.</summary>
+    private Refusal? WhyNoShot => Loads || swims ? new(RefusalKind.AgainstTheRules, swims ? "You can't shoot while you swim." : "You are still on your way to an island.")
+        : life.PlaceAt(feet) != TownLife.Country ? new(RefusalKind.AgainstTheRules, "You don't shoot in the middle of a village.")
+        : IsShooting ? new(RefusalKind.NotReady, "You are still at your last shot.") : null;
+    private bool IsShooting => life is not null && life.Clock.Played < readyAt;
+    private double readyAt;
 
     /// <summary>
     /// One wades as deep as to the chest and swims from there on, with the head above the water. The Engine floats the body in a box
@@ -379,6 +400,19 @@ internal sealed class IslandScene : IScene
 
     public void Offer(Actions actions)
     {
+        actions.Add(new("shoot", "Shoots an arrow at an animal, or straight ahead. It kills a deer that you can see and that is near enough, and all the others run.", asked =>
+        {
+            readyAt = life.Clock.Played + 1;
+            life.Trade.Country.Shoot(Eyes, looking, asked.Id, Ground.Barriers);
+        })
+        {
+            On = ActsOn.WhatIsSeen,
+            Fits = thing => life.Trade.Country.IsAlive(thing.Id),
+            Unfit = thing => thing.Name.StartsWith(Countryside.Deer, StringComparison.Ordinal) ? $"{thing.Name} is dead already." : "You only shoot at animals here, and not at the dog.",
+            Reach = Countryside.Range,
+            Takes = "your shot",
+            Refuses = _ => WhyNoShot,
+        });
         actions.Add(new("fire", "You fire at the well of the village yourself. It hits whoever is nearest to the well in the open, and whoever sees you do it can say so.", _ => life.Answers.Shoot(life.Player))
         {
             Plain = true, Refuses = _ => !life.IsHere ? new(RefusalKind.AgainstTheRules, "You are in no village.") : null,
@@ -501,6 +535,25 @@ internal sealed class IslandScene : IScene
         Vector3 middle = walls ? land.Walls!.Ground.Middle : land.Village!.Middle, off = Facing.Forward(yaw) * ((walls ? WalledGround.Front : OldVillage.Radius) + 8);
         return Brings(land.On(middle.X + off.X, middle.Z + off.Z), Facing.Yaw(-off));
     }
+
+    /// <summary>Sets the player down where the land gives something, looking at it. False where it gives nothing.</summary>
+    /// <param name="what">The bushes, the deer or the chest, by what the game calls them.</param>
+    internal bool GoToLand(string what)
+    {
+        if (Land is not IslandLand land || life.Trade.Country.Places is not CountryPlaces its) return false;
+        (Vector3 at, float off) = what switch
+        {
+            Countryside.Bush when its.Bushes.Count > 0 => (its.Bushes.MinBy(bush => Off(bush)), 2.5f),
+            Countryside.Deer => (its.Pasture, 32),
+            Countryside.Chest => (its.Chest.Centre, 2.6f),
+            _ => (default, 0),
+        };
+        if (off == 0) return false;
+        // From the side of the trail's end for the shelter, whose back is a wall, and from wherever there is room for the rest.
+        Vector3 from = what == Countryside.Chest ? new(0, 0, 1) : Enumerable.Range(0, 16).Select(i => Facing.Forward(i * MathF.Tau / 16)).FirstOrDefault(way => its.Stands(at + way * off) is not null, Vector3.UnitZ);
+        Vector3 spot = at + from * off;
+        return Brings(land.On(spot.X, spot.Z), Facing.Yaw(-from));
+    }
     public string? CameOf(string action) => action switch
     {
         "island" => $"You are on island {Seed} now.",
@@ -522,6 +575,7 @@ internal sealed class IslandScene : IScene
             foreach (LaidHouse house in town.Houses) things.Add(new Thing(house.Name, ThingKind.Place, town.Plan.SiteOf(house.Number)!.Doors[0].Step.Feet, new(.5f, .5f)) { Place = Called });
             life.About(things, Called);
         }
+        else life.About(things, Called);
         // One of them stands for all, or else there would be no end of them.
         if (tree is Plant near) things.Add(new Thing("tree", ThingKind.Something, near.Foot, new(near.Trunk, 3)) { Place = Called, OnMap = true });
     }
@@ -531,6 +585,7 @@ internal sealed class IslandScene : IScene
 
     public void Describe(string id, List<Fact> facts)
     {
+        life.Trade.Country.Describe(id, facts);
         if (life.Answers.Shows(id) is string does) facts.Add(new("does", does, does));
     }
 

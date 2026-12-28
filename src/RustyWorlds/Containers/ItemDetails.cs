@@ -27,6 +27,15 @@ public interface IItemDetails
     bool CanJoin(DetailsSource moving, DetailsSource onto);
 
     /// <summary>
+    /// Whether two stacks of one kind are shown on one line of somebody's pack, though they may not be able to join. Left out, only
+    /// those are that could be one stack.
+    /// </summary>
+    bool IsOneLine(StackPlace one, StackPlace other) => CanJoin(one, other);
+
+    /// <summary>Goes up when what lies on one line may have changed though nothing has moved, as when a day has passed.</summary>
+    long Turns => 0;
+
+    /// <summary>
     /// Follows an edit whose items are about to change place. Everything has been checked, and the items change right
     /// after this returns. If it throws they don't, so it throws before changing anything. It doesn't touch the store.
     /// </summary>
@@ -65,6 +74,10 @@ public class ItemDetails<T> : IItemDetails where T : notnull
         TryGetFrom(moving, out T? left)
             ? TryGetFrom(onto, out T? right) && EqualityComparer<T>.Default.Equals(left, right)
             : !TryGetFrom(onto, out _);
+
+    public virtual bool IsOneLine(StackPlace one, StackPlace other) => CanJoin(one, other);
+
+    public virtual long Turns => 0;
 
     public void Carry(IReadOnlyList<(DetailsSource From, StackPlace To)> made, IReadOnlyCollection<StackPlace> gone)
     {

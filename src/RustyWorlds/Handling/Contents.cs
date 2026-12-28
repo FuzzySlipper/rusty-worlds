@@ -130,8 +130,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
 
-    /// <summary>Changes with everything that any container holds, and with whose that is. Whatever is worked out from that, such as a price, holds until then.</summary>
-    public (ulong Store, ulong Marks) Revision => (containers.Store.Revision, containers.Marks?.Revision ?? 0);
+    /// <summary>
+    /// Changes with everything that any container holds, with whose that is, and with the day where something can go off by then
+    /// (<see cref="IItemDetails.Turns"/>). Whatever is worked out from that, such as a price, holds until then.
+    /// </summary>
+    public (ulong Store, ulong Marks) Revision => (containers.Store.Revision, unchecked((containers.Marks?.Revision ?? 0) + (ulong)containers.Turns));
 
     /// <summary>Everything a container holds, as a list to show: stacks first, and then what is like no other.</summary>
     internal void Fill(Container container, List<Lot> into, HoldsThings its)
@@ -154,7 +157,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         List<List<Lot>> lines = [];
         foreach (Lot lot in lots)
         {
-            if (lot.Stack is not null && lines.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.AreAlike(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
+            if (lot.Stack is not null && lines.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.IsOneLine(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
             else lines.Add([lot]);
         }
         foreach (List<Lot> line in lines)

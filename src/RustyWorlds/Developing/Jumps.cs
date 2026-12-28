@@ -256,8 +256,10 @@ public sealed class Jumps(IJumpRules rules)
 
     private Target? Called(string name)
     {
-        Target[] found = [.. Named().Where(one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase))];
-        return found.Length > 0 ? found[0] : null;
+        Target[] all = [.. Named()];
+        foreach (Target one in all) if (string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase)) return one;
+        // "bakery" for the bakery, as a player types it.
+        return Sight.Meant(name, all.Select(one => one.Name).Distinct(StringComparer.OrdinalIgnoreCase)) is [string only] ? Array.Find(all, one => one.Name == only) : null;
     }
 
     private Jumped Unknown(string name)
