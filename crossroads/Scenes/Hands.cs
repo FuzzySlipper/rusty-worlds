@@ -34,7 +34,7 @@ internal sealed class Hands
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
         (this.uses, this.who, this.sight, this.scene, this.play, this.controls) = (uses, who, sight, scene, play, controls);
-        if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask));
+        if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask) { Gear = scene.Gear });
         Pointing = new Pointing(uses, who);
         view = new ViewHelp(Pointing) { Foes = scene.Foes };
         way = new HeldWay(Go);
@@ -189,7 +189,12 @@ internal sealed class Hands
     {
         StringBuilder all = new();
         if (search.Showing is string thing) Side($"{(IsPerson(thing) ? "On" : "In")} the {thing}:", search.Open, chosen: !search.OnOwn);
-        Side("You carry:", search.Mine, chosen: search.OnOwn);
+        Side("You carry:", search.Mine, chosen: search.OnOwn && search.ChosenWorn < 0);
+        for (int i = 0; i < search.Mine.Worn.Count; i++)
+        {
+            WornPlace place = search.Mine.Worn[i];
+            all.Append(i == search.ChosenWorn ? "> " : "   ").Append(place.Place.Name).Append(": ").Append(place.Line is SearchLine worn ? scene.Say(worn.Lot) : "nothing").Append('\n');
+        }
         if (search.Carried is Lot lot) all.Append($"In your hand: {search.Many} {scene.Call(lot)}\n");
         if (search.Offered.Count > 0)
         {
@@ -235,6 +240,7 @@ internal sealed class Hands
         if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ");
         if (search.Showing is not null) all.Append($"{Name(Keys.OtherSide)}: {(!search.OnOwn ? "your pack" : scene.Titled(search.Showing) is null ? $"the {search.Showing}" : "the other side")}. ");
+        else if (search.Mine.Worn.Count > 0) all.Append($"{Name(Keys.OtherSide)}: {(search.ChosenWorn < 0 ? "what you wear" : "your pack")}. ");
         if (search.Carried is not null)
         {
             // What somebody would mind isn't put down like that, and the key for it stands before this.

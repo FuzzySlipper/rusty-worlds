@@ -20,7 +20,7 @@ namespace Crossroads.Trade;
 /// What is worn and held in the villages and on the land about them: a coat with pockets, a sword that gets notches, torches, and a lantern
 /// with oil. Everybody wears them in the same way.
 /// </summary>
-internal sealed class VillageGear : IWearRules, IPackUseRules
+internal sealed class VillageGear : IWearRules, IPackUseRules, IGearRules
 {
     internal static readonly EquipmentSlotId Body = EquipmentSlotId.Parse("body"), Right = EquipmentSlotId.Parse("right-hand"), Left = EquipmentSlotId.Parse("left-hand");
     private static readonly EquipmentSlotDefinition[] places = [new(Body, [Goods.Clothes]), new(Right, [Goods.Weapon]), new(Left, [Goods.Light])];
@@ -42,7 +42,7 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
     private readonly EntityStore entities;
     private readonly Things things;
     // Why something can't be put on, taken off or lit, until anything changes.
-    private readonly Dictionary<(string Verb, InventoryStackId? Stack, EntityId? One, ulong Many), string?> whyNot = [];
+    private readonly Dictionary<(string Verb, InventoryStackId? Stack, EntityId? One, ulong Many, EquipmentSlotId? Place), string?> whyNot = [];
     private ((ulong, ulong) Held, bool Swims) from;
     private readonly List<Shining> shining = [];
     private static readonly Func<Lot, decimal> pockets = static lot => lot.Item == TradeGoods.Coat.Id ? TradeGoods.InPockets : 0;
@@ -56,6 +56,14 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
     internal WearsOut Wear { get; } = new(TradeGoods.Lasts);
     internal Lights Lights { get; }
     internal Wearing Wearing => field ??= new Wearing(trade.Contents, this) { Wear = Wear, Lights = Lights };
+
+    /// <summary>The places for all this beside the player's pack.</summary>
+    internal Gear Places => field ??= new Gear(Wearing, this);
+    IReadOnlyList<GearPlace> IGearRules.Places { get; } = [new(Body, "Body", 0, 0), new(Right, "Right hand", 0, 1), new(Left, "Left hand", 0, 2)];
+
+    /// <summary>A light is taken in the hand to burn there.</summary>
+    Verb? IGearRules.PutsOn(in Lot lot) => Lights.KindOf(lot.Item) is not null ? LightIt.Verb : Goods.IsWorn(TradeGoods.Of(lot.Item)) ? PutOn.Verb : null;
+    Verb IGearRules.TakesOff => Shed.Verb;
 
     /// <summary>Whether the player swims. Nothing burns in the water.</summary>
     internal bool Swims
@@ -112,11 +120,12 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
             from = (trade.Contents.Revision, Swims);
         }
         ulong many = asking.What?.Many ?? 1;
-        if (whyNot.TryGetValue((verb.Name, lot.Stack, lot.Unique, many), out string? why)) return why;
-        if (verb == LightIt.Verb) why = Swims ? "Nothing burns in the water." : many > 1 ? "One is enough." : Say(asking, Wearing.WhyNotLight(lot));
-        else if (verb == PutOn.Verb) why = Say(asking, Wearing.WhyNot(lot));
+        EquipmentSlotId? place = asking.What?.Worn;
+        if (whyNot.TryGetValue((verb.Name, lot.Stack, lot.Unique, many, place), out string? why)) return why;
+        if (verb == LightIt.Verb) why = Swims ? "Nothing burns in the water." : many > 1 ? "One is enough." : Say(asking, Wearing.WhyNotLight(lot, place));
+        else if (verb == PutOn.Verb) why = Say(asking, Wearing.WhyNot(lot, place));
         else why = Say(asking, Wearing.WhyNotOff(lot));
-        return whyNot[(verb.Name, lot.Stack, lot.Unique, many)] = why;
+        return whyNot[(verb.Name, lot.Stack, lot.Unique, many, place)] = why;
     }
 
     private string? Say(in Asking asking, Refused? why) => why is Refused no ? trade.Contents.Say(asking, no) : null;
@@ -140,7 +149,7 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
         }
         if (verb == Stand.Verb) return SetDown(asking, lot);
         if (verb == LightIt.Verb && many > 1) return "One is enough.";
-        if (Say(asking, verb == LightIt.Verb ? Wearing.Light(lot) : verb == PutOn.Verb ? Wearing.PutOn(lot) : Wearing.TakeOff(lot)) is string why) return why;
+        if (Say(asking, verb == LightIt.Verb ? Wearing.Light(lot, asking.What?.Worn) : verb == PutOn.Verb ? Wearing.PutOn(lot, asking.What?.Worn) : Wearing.TakeOff(lot)) is string why) return why;
         Tells(asking, verb.Name, verb == LightIt.Verb ? $"You light {(lot.Unique is null ? "a" : "your")} {its}. It is good for {Hours(Lights.Left(lot))}." : lot.Item == TradeGoods.Coat.Id ? $"You {(verb == PutOn.Verb ? "put on" : "take off")} your {its}."
             : verb == PutOn.Verb ? $"You take your {its} in your hand." : $"You put your {its} away.");
         return null;
@@ -268,6 +277,19 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
     /// <summary>What more there is to say of it for whoever looks closer.</summary>
     internal string? About(in Lot lot) => Lights.KindOf(lot.Item) is not null ? $"burns for {Hours(Lights.Left(lot))}" : lot.Item == TradeGoods.Coat.Id ? $"you can carry {TradeGoods.InPockets} more in it"
         : lot.Item == TradeGoods.Oil.Id ? $"good for {Hours(TradeGoods.LightOf(Goods.Lantern.Id)!.Each)} in a lantern" : lot.Item == TradeGoods.Sword.Id && lot.Unique is EntityId one ? Notches(Wear.Good(one, lot.Item)) : null;
+
+    /// <summary>What it does for the player to wear all this, line by line, beside its places.</summary>
+    internal IReadOnlyList<string> Beside
+    {
+        get
+        {
+            if (Pack is not HoldsThings pack) return [];
+            decimal more = Wearing.Total(pack, pockets);
+            return [more > 0 ? $"Pockets for {more:0} more" : "No pockets",
+                Sword is { Unique: EntityId sword } its ? $"Blade {Notches(Wear.Good(sword, its.Item))}" : "Nothing to strike with",
+                Wearing.In(pack, Left) is { Unique: EntityId light } holds && Lights.Shines(light) ? $"Light for {Hours(Lights.Left(holds))}" : "No light"];
+        }
+    }
 
     private static string Hours(double hours) => hours <= 0 ? "no time at all" : hours < 1 ? $"{Math.Ceiling(hours * 60).ToString("0", CultureInfo.InvariantCulture)} minutes" : Math.Round(hours, 1) is var whole && whole == 1 ? "1 hour" : $"{whole.ToString("0.#", CultureInfo.InvariantCulture)} hours";
 

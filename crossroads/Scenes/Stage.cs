@@ -691,11 +691,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which line they are on in what is open, on each of the screens.</summary>
-    private (string?, int?, int, int, int?, bool?, int?, string?, int) Line =>
-        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
+    private (string?, int?, int, int, int?, int?, bool?, int?, string?, int) Line =>
+        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.ChosenWorn, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
 
     /// <summary>Whoever goes on to another line, with a stick or a key that is held, isn't told any more why the last one didn't work.</summary>
-    private void Moved((string?, int?, int, int, int?, bool?, int?, string?, int) from)
+    private void Moved((string?, int?, int, int, int?, int?, bool?, int?, string?, int) from)
     {
         if (opened is not null && Line != from) Refused = null;
     }
