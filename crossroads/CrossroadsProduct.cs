@@ -298,6 +298,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             // The page draws what is open, and the words under the mark are for the rest.
             ("use", values.String(stage.View.IsUp || open is not null || rings || fills || map is not null || journal is not null ? "" : stage.Hands?.Shown ?? "")),
             ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
+            ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
             ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
             // Its places are there to be filled over the pack and the ring as well.
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null || rings, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),

@@ -28,6 +28,9 @@ public interface IPackWords
     /// <summary>How full a side is: "7 of 12". Nothing is "".</summary>
     string Holds(Search search, bool own) => "";
 
+    /// <summary>How much of what a side can hold is in it, for a bar beside those words: (7, 12). Null is no bar. More than it can hold is said by <c>over</c> on the page.</summary>
+    (double Has, double Most)? Load(Search search, bool own) => null;
+
     /// <summary>
     /// What stands in the corner of a place whatever lies there, counted from 0, such as its number on the hotbar. Nothing is "".
     /// </summary>
@@ -59,7 +62,7 @@ public sealed class PackPage(IPackWords words)
     public string HoldForIt { get; init; } = "Somebody would mind that. Hold the button if you mean it.";
 
     private readonly KnownPictures pictures = new();
-    private uint[] cells = [], corners = [], marks = [], uses = [], worn = [], wornMarks = [];
+    private uint[] cells = [], corners = [], marks = [], uses = [], filters = [], worn = [], wornMarks = [];
     // What lies on the two sides.
     private readonly KeptPart sides = new();
     // The last press on one of its buttons for a use, and what came of it.
@@ -87,6 +90,8 @@ public sealed class PackPage(IPackWords words)
             Use use = search.Offered[i];
             uses[i] = values.Object(("verb", values.String(use.Verb.Name)), ("words", values.String(search.Says(i))), ("whyNot", values.String(use.WhyNot ?? "")), ("minded", values.Boolean(use.Minded)));
         }
+        if (filters.Length != search.Filters.Count) filters = new uint[search.Filters.Count];
+        for (int i = 0; i < filters.Length; i++) filters[i] = values.String(search.Filters[i].Name);
         return values.Object(
             ("revision", values.Number(sides.Revision)),
             ("sides", sends ? Sides(values, search) : values.Null()),
@@ -97,6 +102,8 @@ public sealed class PackPage(IPackWords words)
             ("carried", search.Carried is Lot lot ? values.Object(("own", values.Boolean(search.CarriesOwn)), ("key", values.String(lot.Key)), ("words", values.String(Call(search, lot)))) : values.Null()),
             ("uses", values.Array(uses)),
             ("doing", values.Number(search.Doing)),
+            ("filters", values.Array(filters)),
+            ("filter", values.Number(search.Filter)),
             ("said", values.String(said)),
             ("keys", values.String(keys)));
     }
@@ -113,7 +120,7 @@ public sealed class PackPage(IPackWords words)
         for (int i = 0; i < worn.Length; i++)
         {
             GearPlace at = places[i].Place;
-            worn[i] = values.Object(("id", values.String(at.Id.Value)), ("name", values.String(at.Name)), ("column", values.Number(at.Column)), ("row", values.Number(at.Row)), ("holds", places[i].Line is SearchLine line ? Cell(values, line) : values.Null()));
+            worn[i] = values.Object(("id", values.String(at.Id.Value)), ("name", values.String(at.Name)), ("column", values.Number(at.Column)), ("row", values.Number(at.Row)), ("holds", places[i].Line is SearchLine line ? Cell(values, search, line) : values.Null()));
             if (search.Carried is not null) wornMarks[i] = values.String(search.WhyNotThere(i) ?? "");
         }
         IReadOnlyList<string> lines = words.Wears(search);
@@ -122,8 +129,8 @@ public sealed class PackPage(IPackWords words)
         return values.Object(("places", values.Array(worn)), ("lines", values.Array(says)), ("whyNot", values.Array(search.Carried is null ? [] : wornMarks)));
     }
 
-    private uint Cell(UiValueBuilder values, SearchLine line) =>
-        values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("picture", values.String(pictures.AddressOf(words.Picture(line)))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))));
+    private uint Cell(UiValueBuilder values, Search search, SearchLine line) =>
+        values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("picture", values.String(pictures.AddressOf(words.Picture(line)))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))), ("faded", values.Boolean(search.Fades(line.Lot))));
 
     private string Call(Search search, in Lot lot)
     {
@@ -139,13 +146,14 @@ public sealed class PackPage(IPackWords words)
         if (cells.Length != count) (cells, corners, marks) = (new uint[count], new uint[count], new uint[count]);
         for (int i = 0; i < count; i++)
         {
-            cells[i] = side.Places[i] is SearchLine line ? Cell(values, line) : values.Null();
+            cells[i] = side.Places[i] is SearchLine line ? Cell(values, search, line) : values.Null();
             corners[i] = values.String(side.HasPlaces ? words.Mark(search, own, i) : "");
             if (search.Carried is not null) marks[i] = values.String(search.WhyNotThere(own, i) ?? "");
         }
         return values.Object(
             ("title", values.String(words.Title(search, own))),
             ("holds", values.String(words.Holds(search, own))),
+            ("load", words.Load(search, own) is (double has, double most) ? values.Object(("has", values.Number(has)), ("most", values.Number(most))) : values.Null()),
             ("columns", values.Number(side.Columns)),
             ("hasPlaces", values.Boolean(side.HasPlaces)),
             ("sort", values.String(side.HasPlaces ? words.Sort(search, own) : "")),
@@ -170,6 +178,12 @@ public sealed class PackPage(IPackWords words)
             sides.Has(asked.Act == "have" ? asked.Revision : null);
             return false;
         }
+        // A game's own menu opens it with its tab.
+        if (asked.Act == "open")
+        {
+            if (search is { IsOpen: false }) refused = search.ShowPack();
+            return true;
+        }
         // Something may have closed it since they clicked.
         if (search is not { IsOpen: true }) return true;
         // One press is done once, however often it arrives: there may be enough left to do the same again.
@@ -189,6 +203,9 @@ public sealed class PackPage(IPackWords words)
             case "close": search.Close(); return null;
             case "let-go": search.LetGo(); return null;
             case "more": search.More(asked.Many); return null;
+            case "filter":
+                if (asked.Filter < search.Filters.Count) search.Filter = Math.Max(-1, asked.Filter);
+                return null;
         }
         if (asked.Act == "sort")
         {
@@ -226,7 +243,7 @@ public sealed class PackPage(IPackWords words)
 }
 
 /// <summary>What the page asks for.</summary>
-/// <param name="Act">"choose", "pick", "put" or "use" for the place it names, or "more", "let-go", "sort" and "close". By itself the page says "have" and "want".</param>
+/// <param name="Act">"choose", "pick", "put" or "use" for the place it names, or "more", "filter", "let-go", "sort", "close" and "open". By itself the page says "have" and "want".</param>
 /// <param name="Own">Whether that place is in their own pack.</param>
 /// <param name="Place">Which one, counted from 0, or -1 for a list with nothing in it.</param>
 /// <param name="Key">What the page showed there, or null for nothing.</param>
@@ -239,9 +256,10 @@ public sealed class PackPage(IPackWords words)
 /// <param name="Dragged">Whether "put" is the end of a drag. What can't lie there goes back then.</param>
 /// <param name="Revision">For "have", the number of the two sides that the page has now.</param>
 /// <param name="Worn">Which of the places for what is worn it is, by its id, and then <paramref name="Place"/> is none. Null for all others.</param>
+/// <param name="Filter">For "filter", which one is on from now on, or -1 for none.</param>
 /// <param name="Press">For "use", which press on a button it is. No two have the same number.</param>
 internal sealed record PackRequest(string Act, bool Own = false, int Place = -1, string? Key = null, int Many = 0, bool Half = false, string? Verb = null, string? Words = null, bool Held = false,
-    string? Carries = null, bool Dragged = false, int Revision = 0, string? Worn = null, long? Press = null);
+    string? Carries = null, bool Dragged = false, int Revision = 0, string? Worn = null, int Filter = -1, long? Press = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(PackRequest))]

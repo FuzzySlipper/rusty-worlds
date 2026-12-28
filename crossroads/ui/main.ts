@@ -1,6 +1,7 @@
 import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel, mountTunablesPanel, type DeveloperShellPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountTabbed } from './menu.js';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
@@ -50,6 +51,16 @@ const STYLE = `
   .worlds-pack .gear .place.pictured .name { grid-column: 2; }
   .worlds-pack .gear .beside { margin-top: 10px; color: #a9a69d; font-size: .85em; }
   .worlds-pack .gear .line { margin: 0; }
+  .worlds-pack.inside { padding: 0; background: none; justify-content: flex-start; gap: 8px; }
+  .worlds-pack.inside .side { width: auto; flex: 1; }
+  .worlds-pack.inside .gear { flex: none; width: 13em; }
+  .worlds-pack.inside .foot { width: 100%; }
+  .worlds-pack .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .worlds-pack .filter.on { border-color: #d8a657; }
+  .worlds-pack .place.faded { opacity: .3; }
+  .worlds-pack .load { height: 5px; margin: -2px 0 8px; background: #1a2026; border-radius: 3px; overflow: hidden; }
+  .worlds-pack .full { height: 100%; background: #7d9b6a; }
+  .worlds-pack .load.over .full { background: #c0573c; }
   .worlds-pack .side.chosen { border-color: #d8a657; }
   .worlds-pack .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
   .worlds-pack .title { flex: 1; margin: 0; font-size: 1.1em; }
@@ -248,6 +259,8 @@ interface CrossroadsFacts {
   readonly use: string;
   /** The pack and what is open beside it, or null when neither is. */
   readonly pack: PackFacts | null;
+  /** Whether that is a tab of a menu, to try it out. */
+  readonly packInMenu: boolean;
   /** The ring of commands, or null while it is closed. */
   readonly commands: CommandsFacts | null;
   /** The places of the hotbar and of their own ring, while something can be put there. */
@@ -364,6 +377,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     opened: opened('pack'),
     onto: filling,
   });
+  const tabbed = mountTabbed(root, {
+    ask: (data) => context.intents?.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data: { ...data } }),
+    opened: opened('menu'),
+  });
   const commands = mountCommands(root, {
     ask: (data) => context.intents?.claim(COMMANDS_INTENT, { kind: 'product-payload', contract: COMMANDS_CONTRACT, data: { ...data } }),
     opened: opened('commands'),
@@ -439,6 +456,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     // Another game runs from now on, or this one from the start.
     if (envelope === null) {
       pack.show(null);
+      tabbed.show(null, '');
       commands.show(null);
       filling.show(null);
       map.show(null);
@@ -458,7 +476,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
-    pack.show(facts.pack);
+    pack.show(facts.packInMenu ? null : facts.pack);
+    tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
     commands.show(facts.commands);
     filling.show(facts.filling);
     compass.show(facts.compass);
@@ -507,6 +526,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       typing.dispose();
       developer.dispose();
       pack.dispose();
+      tabbed.dispose();
       commands.dispose();
       filling.dispose();
       map.dispose();
