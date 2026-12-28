@@ -53,7 +53,7 @@ public sealed class KeysAndWordsTests
         if (scene != "night") left = [.. left.Except(AtNight)];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
-        if (scene != "island") left = [.. left.Except(["island", "shot"])];
+        if (scene != "island") left = [.. left.Except(["island", "shot", "fire"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
