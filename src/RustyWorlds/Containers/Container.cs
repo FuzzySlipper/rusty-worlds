@@ -31,8 +31,22 @@ public class Container(EntityId owner)
         return false;
     }
 
-    /// <summary>Whether every slot is taken, by so many stacks and the unique items in here.</summary>
-    internal bool IsFull(int stacks, InventoryView contents) => Slots is not null && stacks + contents.UniqueItems.Count >= Slots.Count && ShownBy?.Layout is not null;
+    /// <summary>Whether every slot is taken, by so many stacks and so many unique items that need one.</summary>
+    internal bool IsFull(int stacks, int items) => Slots is not null && ShownBy?.Layout is not null && stacks + items >= Slots.Count;
+
+    /// <summary>
+    /// Whether what somebody wears of what is in here (<see cref="Handling.Wearing"/>) lies apart from the rest. It weighs as much as
+    /// before, but takes none of the places and is shown after them. And it comes off by itself when it leaves, whichever way it goes, so a
+    /// coat can be sold off one's back or taken off a body. Left out, it lies among the rest and has to be taken off before it goes
+    /// anywhere (<see cref="ContainerStop.Equipped"/>).
+    /// </summary>
+    public bool WearsApart { get; init; }
+
+    /// <summary>
+    /// Whether a light that comes in here goes on burning (<see cref="Handling.Lights"/>), as where somebody has set it down. In a
+    /// pack or a chest it goes out.
+    /// </summary>
+    public bool KeepsLit { get; init; }
 
     /// <summary>Whether this kind of item may go in at all.</summary>
     public virtual bool Takes(ItemDefinition item) => true;

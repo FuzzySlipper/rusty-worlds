@@ -6,7 +6,7 @@ namespace Crossroads.Scenes;
 /// <summary>The pictures of the things in Crossroads, which the project opens to the page. item-pictures.py draws them. What isn't here is only named.</summary>
 internal static class Pictures
 {
-    internal static readonly string[] Things = ["antlers", "apple", "berries", "bread", "coin", "copper", "cup", "flour", "hide", "house-key", "knife", "lantern", "meat", "ring", "silver", "torch"];
+    internal static readonly string[] Things = ["antlers", "apple", "berries", "bread", "coat", "coin", "copper", "cup", "flour", "hide", "house-key", "knife", "lantern", "meat", "oil", "ring", "silver", "sword", "torch", "used-torch"];
 
     private static readonly Dictionary<string, string> files = Things.ToDictionary(thing => thing, thing => $"pictures/{thing}.svg");
 

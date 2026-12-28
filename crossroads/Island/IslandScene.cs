@@ -103,6 +103,8 @@ internal sealed class IslandScene : IScene
     private ulong step;
     // The tree that is nearest, if any is near.
     private Plant? tree;
+    private Flames? flames;
+    private readonly List<Vector3> burning = [];
     // The nearest water of each kind, or null where the island has none.
     private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
@@ -115,6 +117,7 @@ internal sealed class IslandScene : IScene
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         play.Holds("the ground that is loading", () => Loads);
         play.Takes("your shot", () => IsShooting);
+        play.Takes("your blow", () => IsStriking);
         life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods);
         life.Folk.Comes = true;
         if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
@@ -265,7 +268,7 @@ internal sealed class IslandScene : IScene
     /// <summary>The world waits until the ground there carries.</summary>
     public bool Brings(Vector3 feet, float yaw)
     {
-        (this.feet, brought, Loads) = (feet, yaw, true);
+        (this.feet, brought, Loads, LooksAt) = (feet, yaw, true, null);
         return true;
     }
 
@@ -278,6 +281,7 @@ internal sealed class IslandScene : IScene
         dog!.Place(feet, yaw);
         LookRound(ground!.Land);
         setDown?.Invoke(feet, yaw);
+        LooksAt = null;
     }
 
     /// <summary>The ground carries now, so whoever comes here can be set down on it.</summary>
@@ -326,7 +330,8 @@ internal sealed class IslandScene : IScene
         dog!.Step(seconds, feet, yaw, swims, step);
         BeNearVillage();
         life.Step(seconds, feet, yaw);
-        life.Trade.Country.Step(seconds, feet, PlayerCrouches);
+        life.Trade.Gear.Swims = swims;
+        life.Trade.Country.Step(seconds, feet, PlayerCrouches && !life.Trade.Gear.IsSeenByLight);
         LookRound(ground.Land);
     }
 
@@ -354,7 +359,7 @@ internal sealed class IslandScene : IScene
     private Vector3 Eyes => feet + Vector3.UnitY * (body.Height - EyesBelow);
     private static readonly float EyesBelow = new PlayerTuning().EyeBelowTop;
 
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Shoot, new Asked("shoot"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), Key.Of(Scenes.Keys.Strike, new Asked("strike"))];
     public void Foes(Gaze from, float beside, List<InteractionCandidate> into)
     {
         if (WhyNoShot is null) life.Trade.Country.InSight(from, beside, Ground.Barriers, into);
@@ -365,7 +370,26 @@ internal sealed class IslandScene : IScene
         : life.PlaceAt(feet) != TownLife.Country ? new(RefusalKind.AgainstTheRules, "You don't shoot in the middle of a village.")
         : IsShooting ? new(RefusalKind.NotReady, "You are still at your last shot.") : null;
     private bool IsShooting => life is not null && life.Clock.Played < readyAt;
-    private double readyAt;
+    private double readyAt, struckUntil;
+
+    /// <summary>One strikes with a sword in one's hand, at animals and trees. Nobody draws one in the middle of a village.</summary>
+    private Refusal? WhyNoBlow => Loads || swims ? new(RefusalKind.AgainstTheRules, swims ? "You can't strike while you swim." : "You are still on your way to an island.")
+        : life.Trade.Gear.Sword is null ? new(RefusalKind.AgainstTheRules, "You have nothing in your hand to strike with.")
+        : life.PlaceAt(feet) != TownLife.Country ? new(RefusalKind.AgainstTheRules, "You don't draw a sword in the middle of a village.")
+        : IsStriking ? new(RefusalKind.NotReady, "You are still at your last blow.") : null;
+    private bool IsStriking => life is not null && life.Clock.Played < struckUntil;
+
+    /// <summary>How near a trunk has to be for a blow to land in it, in metres.</summary>
+    private const float AtATree = 2;
+
+    private void Strike(string? meant)
+    {
+        struckUntil = life.Clock.Played + .7;
+        VillageGear gear = life.Trade.Gear;
+        if (life.Trade.Country.Strike(Eyes, looking, meant, Ground.Barriers)) gear.Struck(VillageGear.AtFlesh, "You strike a deer down. It lies there, with its meat and its hide.");
+        else if (trunks!.Nearest(feet, AtATree) is not null) gear.Struck(VillageGear.AtWood, "You strike a tree, and the blade notches.");
+        else gear.Struck(0, "You strike, and hit nothing.");
+    }
 
     /// <summary>
     /// One wades as deep as to the chest and swims from there on, with the head above the water. The Engine floats the body in a box
@@ -412,6 +436,19 @@ internal sealed class IslandScene : IScene
             Reach = Countryside.Range,
             Takes = "your shot",
             Refuses = _ => WhyNoShot,
+        });
+        actions.Add(new("strike", "Strikes with the sword in your hand: at an animal within reach, or else at a tree. Wood is hard on the blade.", asked => Strike(asked.Id))
+        {
+            On = ActsOn.WhatIsSeen,
+            Fits = thing => life.Trade.Country.IsAlive(thing.Id),
+            Unfit = thing => thing.Name.StartsWith(Countryside.Deer, StringComparison.Ordinal) ? $"{thing.Name} is dead already." : "You only strike at animals here, and at a tree that you stand beside when you say nothing else.",
+            Reach = Countryside.Arm,
+            Takes = "your blow",
+            Refuses = _ => WhyNoBlow,
+        });
+        actions.Add(new("darken", "Has the lights that you carry go dark for half an hour. It takes nothing of their oil.", _ => life.Trade.Gear.Darken(.5))
+        {
+            Plain = true, Refuses = _ => life.Trade.Gear.HasLight ? null : new(RefusalKind.AgainstTheRules, "You have no light that shines."),
         });
         actions.Add(new("fire", "You fire at the well of the village yourself. It hits whoever is nearest to the well in the open, and whoever sees you do it can say so.", _ => life.Answers.Shoot(life.Player))
         {
@@ -545,15 +582,21 @@ internal sealed class IslandScene : IScene
         {
             Countryside.Bush when its.Bushes.Count > 0 => (its.Bushes.MinBy(bush => Off(bush)), 2.5f),
             Countryside.Deer => (its.Pasture, 32),
-            Countryside.Chest => (its.Chest.Centre, 2.6f),
+            Countryside.Chest => (its.Chest.Centre, 1.8f),
             _ => (default, 0),
         };
         if (off == 0) return false;
         // From the side of the trail's end for the shelter, whose back is a wall, and from wherever there is room for the rest.
         Vector3 from = what == Countryside.Chest ? new(0, 0, 1) : Enumerable.Range(0, 16).Select(i => Facing.Forward(i * MathF.Tau / 16)).FirstOrDefault(way => its.Stands(at + way * off) is not null, Vector3.UnitZ);
         Vector3 spot = at + from * off;
-        return Brings(land.On(spot.X, spot.Z), Facing.Yaw(-from));
+        Brings(land.On(spot.X, spot.Z), Facing.Yaw(-from));
+        // The deer are too far off to look at, and what is near lies low.
+        if (what != Countryside.Deer) LooksAt = at with { Y = at.Y + (what == Countryside.Bush ? .5f : 0) };
+        return true;
     }
+
+    public Vector3? LooksAt { get; private set; }
+
     public string? CameOf(string action) => action switch
     {
         "island" => $"You are on island {Seed} now.",
@@ -675,6 +718,10 @@ internal sealed class IslandScene : IScene
             world.Draw(6, new Box(at + new Vector3(0, .14f, 0) - forward * .27f, new(.24f, .28f, .09f), Muzzle), dog.Yaw);
         }
         life.Publish();
+        burning.Clear();
+        life.Trade.Gear.Flames(burning);
+        flames ??= new Flames(engine);
+        flames.Show(burning, seenFrom ?? feet);
         world.Publish();
     }
 
@@ -696,6 +743,7 @@ internal sealed class IslandScene : IScene
         options.Dispose();
         life.Dispose();
         bodies?.Dispose();
+        flames?.Dispose();
         world.Dispose();
     }
 }

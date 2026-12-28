@@ -92,6 +92,10 @@ public sealed class IslandWildsTests(ITestOutputHelper output)
             // Only for somebody who types is it worked out what they see.
             stage.Typist = new Typist(stage);
             Pass(stage, 1);
+            // The key for using things means it at once, without another look down.
+            Assert.Null(stage.Actions.WouldRefuse(new("use")));
+            stage.Hands!.Pointing.Look(stage.Player.Gaze);
+            Assert.StartsWith($"{what}.", stage.Hands.Pointing.At?.Id);
             string name = stage.Sight.Known.Where(one => one.Thing.Sort == what).MinBy(one => Vector3.Distance(one.Thing.Feet, stage.Player.Feet)).Thing.Name;
             Do(stage, new("go", name));
             Do(stage, new(verb, name));
