@@ -703,8 +703,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     void IHarmRules.FateChanged(in FateChange change, Actor actor)
     {
         ActorId who = change.Who;
-        if (change.Is == Fate.Dead) life.Trade.Country.Died(who);
-        else if (change.Is == Fate.Down)
+        if (life.Trade.Country.IsDeer(who))
+        {
+            // Nobody in the town has anything to do with that.
+            if (change.Is == Fate.Dead) life.Trade.Country.Died(who);
+            return;
+        }
+        if (change.Is == Fate.Down)
         {
             SetOut.EndAll(who);
             Responses.EndAll(who);

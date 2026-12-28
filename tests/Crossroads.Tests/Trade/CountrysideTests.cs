@@ -216,6 +216,22 @@ public sealed class CountrysideTests(ITestOutputHelper output)
         Vector3[] Where() => [.. game.Life.Trade.Country.Alive.Select(who => game.Of(who).Feet)];
     });
 
+    /// <summary>A shot in the country is none in the village: nobody there leaves what they are at, or hears of it.</summary>
+    [Fact]
+    public void The_village_goes_on_as_before() => Play(game =>
+    {
+        game.Life.PassTo(10);
+        game.Step(20);
+        string[] before = Doing();
+        Shoot(game, out string name);
+        Assert.Equal(before, Doing());
+        Assert.Empty(game.Life.Answers.Shots);
+        Assert.Empty(game.Life.Answers.Tells());
+        Assert.DoesNotContain(game.Life.Happened.Last, one => one.Who == name);
+
+        string[] Doing() => [.. game.Life.People.Select(who => $"{game.Life.NameOf(who)} {game.Life.Answer(who)}")];
+    });
+
     [Fact]
     public void Nothing_is_hit_that_is_too_far_off_or_behind_something() => Play(game =>
     {
