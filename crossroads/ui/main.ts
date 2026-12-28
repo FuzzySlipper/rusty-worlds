@@ -50,19 +50,21 @@ const STYLE = `
   .worlds-pack .places { display: grid; grid-auto-rows: 1fr; gap: 6px; max-height: 50vh; overflow: auto; }
   .worlds-pack .places[data-nothing]:not([data-nothing=""])::after { content: attr(data-nothing); color: #a9a69d; }
   .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 6.2em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .worlds-pack .list .places { grid-auto-rows: max-content; }
   .worlds-pack .list .place { min-height: 0; }
   .worlds-pack .place.pictured { grid-template-columns: 3em 1fr; }
   .worlds-pack .place .picture { grid-area: 1 / 1; width: 3em; height: 3em; }
   .worlds-pack .place.pictured .mark { grid-area: 1 / 2; }
   .worlds-pack .place.pictured .text { grid-row: 2; grid-column: 1 / -1; }
   .worlds-pack .place.pictured .count { grid-area: 1 / 1; place-self: end; padding: 0 4px; background: rgb(16 22 28 / .85); border-radius: 3px; font-weight: 600; line-height: 1.25; }
-  .worlds-pack .list .place.pictured { grid-template-columns: 3em 1fr; column-gap: 8px; }
+  .worlds-pack .list .place.pictured { grid-template-columns: 2.6em 1fr; column-gap: 8px; }
   .worlds-pack .list .place .picture, .worlds-pack .list .place.pictured .count { grid-row: 1 / span 2; }
+  .worlds-pack .list .place .picture { width: 2.6em; height: 2.6em; }
   .worlds-pack .list .place.pictured .text { grid-area: 1 / 2; }
   .worlds-pack .list .place.pictured .about { grid-area: 2 / 2; }
   @media (max-height: 800px) {
-    .worlds-pack .places:not(.list) .place .picture { width: 2.3em; height: 2.3em; }
-    .worlds-pack .places:not(.list) .place.pictured .about { font-size: .75em; line-height: 1.3; }
+    .worlds-pack .side:not(.list) .place .picture { width: 2.3em; height: 2.3em; }
+    .worlds-pack .side:not(.list) .place.pictured .about { font-size: .75em; line-height: 1.3; }
   }
   .worlds-pack .amount .picture { width: 1.9em; height: 1.9em; }
   .worlds-pack .place .about { grid-column: 1 / -1; }
