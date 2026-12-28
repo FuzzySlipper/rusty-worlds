@@ -10,7 +10,7 @@ handed out so that those who stand near each other differ. The animals are still
 | --- | --- |
 | `crossroads/Bodies/recipes/*.json` | One recipe for each body: its shape, clothes, hair and colours, as Studio's Parahuman editor saves them |
 | `crossroads/Bodies/motions/*.motion.json` | One spec for each motion, made with the handles of Studio's Motion Studio |
-| `crossroads/Bodies/motions/fights/*.motion.json` | The same for the ring: guard, blows, flinching, staggering and falling |
+| `crossroads/Bodies/motions/fights/*.motion.json` | The same for the ring: guard, blows, spells, flinching, staggering and falling |
 | `crossroads/Bodies/make-people.mjs` | The one command that makes all models again |
 | `crossroads/content/people/` | What it made, and [where it all comes from](../crossroads/content/people/LICENSES.md) |
 | `crossroads/Bodies/moves.json` | The table: which bodies there are with their files, which motion plays which move, and who has which body |
@@ -81,6 +81,9 @@ bodies.Show(id, "enemy-sword", new Fighting(Move.Above, into) { Right = sword, L
   comes after the hand, the hand lets go, or the arm is only stretched out that way. Make the motion lean and turn far enough and none of them is
   seen much.
 - An elbow hangs, unless `ElbowUp` says that it is out to the side, as when a bow is drawn.
+- A spell is `Bolt`, short and with one hand, or `Fireball`, long and with both hands over the head. It has the same three parts, and leaves the hand at
+  the end of the first. The hands come from the motion, so leave `Right` and `Left` empty. A clock with nothing between letting go and recovering
+  leaves the second part out. `HoldsSpell` is for one that is ready and waits. A broken one is a stagger or a fall like any other.
 - Only while he staggers or lies on the floor is it the other way round, and his weapon goes along with his arm. Nothing counts then.
 - `FightingBodyTests` fight against all six kinds. A fist may be a centimetre from where the fight has it, and the fight has to go the same to the
   last digit with and without a body.
