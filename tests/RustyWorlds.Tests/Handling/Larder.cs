@@ -14,7 +14,14 @@ internal sealed class Larder : IContentRules
     internal static readonly ItemDefinition Apple = Stacked("apple", 10), Coin = Stacked("coin", 100, 0), Anvil = Stacked("anvil", 1, 50),
         Hammer = new(ItemDefinitionId.Parse("hammer"), ItemKind.Unique, 1, capacityCosts: [new(Weight, 4)], equipment: new ItemEquipmentPolicy(1)), Torch = Stacked("torch", 5),
         Drug = new(ItemDefinitionId.Parse("drug"), ItemKind.Unique, 1), Book = new(ItemDefinitionId.Parse("book"), ItemKind.Unique, 1);
-    private static readonly Dictionary<ItemDefinitionId, ItemDefinition> Kinds = new[] { Apple, Coin, Anvil, Hammer, Torch, Drug, Book }.ToDictionary(item => item.Id);
+
+    /// <summary>What is worn and held: a ring of which nobody wears two, a pike that takes both hands, and lights.</summary>
+    internal static readonly ItemDefinition Coat = Worn("coat", "clothes"), Cloak = Worn("cloak", "clothes"), Sword = Worn("sword", "weapon"), Pike = Worn("pike", "weapon light", 2), Ring = Worn("ring", "ring", group: "ring"),
+        Brand = Worn("brand", "light"), Lantern = Worn("lantern", "light"), Oil = Stacked("oil", 10), Stub = Stacked("stub", 10, 0);
+    private static readonly Dictionary<ItemDefinitionId, ItemDefinition> Kinds = new[] { Apple, Coin, Anvil, Hammer, Torch, Drug, Book, Coat, Cloak, Sword, Pike, Ring, Brand, Lantern, Oil, Stub }.ToDictionary(item => item.Id);
+
+    private static ItemDefinition Worn(string id, string sort, ushort takes = 1, string? group = null) => new(ItemDefinitionId.Parse(id), ItemKind.Unique, 1, sort.Split(' ').Select(ItemClassificationId.Parse),
+        [new(Weight, 2)], new ItemEquipmentPolicy(takes, group is null ? null : EquipmentExclusivityId.Parse(group)));
 
     internal static readonly Use Look = new(new("search", "Looks what is in it."), "Look inside"), Empty = Look with { Words = "Look inside (empty)" }, Search = new(new("search", "Looks what they have."), "Search"),
         Whole = new(new("take", "Takes it along."), "Take it");
@@ -25,7 +32,10 @@ internal sealed class Larder : IContentRules
     internal Larder(Cottage game, bool counts)
     {
         (this.game, Tally) = (game, new(() => Day));
-        Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null);
+        // A torch burns for five hours and a lantern for ten, and each oil is good for four.
+        Lights = new Lights(() => game.Village.Roster.Now, item => item == Torch.Id ? new(5) { Becomes = Brand.Id } : item == Brand.Id ? new(5) { IsUsedUp = true, Leaves = Stub.Id }
+            : item == Lantern.Id ? new(10) { Burns = Oil.Id, Each = 4 } : null) { Told = BurntDown.Add };
+        Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null, [Wear, Lights]);
     }
 
     /// <summary>What has come and gone, in a game that counts it.</summary>
@@ -35,6 +45,14 @@ internal sealed class Larder : IContentRules
     internal InventoryStore Store { get; } = new();
     internal ItemDetails<string> Makers { get; } = new();
     internal ItemMarks Marks { get; } = new();
+
+    /// <summary>A sword takes ten blows, and a lantern three.</summary>
+    internal WearsOut Wear { get; } = new(item => item == Sword.Id ? 10 : item == Lantern.Id ? 3 : null);
+    internal Lights Lights { get; }
+    internal List<BurntDown> BurntDown { get; } = [];
+
+    /// <summary>Things in which a light goes on burning.</summary>
+    internal HashSet<string> Stands { get; } = [];
     internal ItemContainers Containers { get; }
 
     /// <summary>What nobody may part with, as a quest has it.</summary>
@@ -45,15 +63,15 @@ internal sealed class Larder : IContentRules
     internal Dictionary<string, ulong> Most { get; } = [];
     /// <summary>Whether what was written of a thing has been spoilt.</summary>
     internal bool Unreadable { get; set; }
-    public Container Make(EntityId owner, string thing) => Most.TryGetValue(thing, out ulong most) ? new Pack(owner, this) { Carries = most } : new Container(owner);
+    public Container Make(EntityId owner, string thing) => Most.TryGetValue(thing, out ulong most) ? new Pack(owner, this) { Carries = most } : new Container(owner) { KeepsLit = Stands.Contains(thing) };
 
     /// <summary>A new thing like no other, for a deal.</summary>
     internal ItemState New(ItemDefinition item) => new(new EntityId(++made), item);
 
     /// <summary>Gives somebody a pack that carries so much, with so many places if it has any.</summary>
-    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0, PackLayout? layout = null, string written = "")
+    internal Pack PackFor(ActorId who, ulong carries = 20, int places = 0, PackLayout? layout = null, string written = "", bool apart = false)
     {
-        Pack pack = new(game.Of(who).Entity, this) { Carries = carries, Whose = who, Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"place.{place}"))] };
+        Pack pack = new(game.Of(who).Entity, this) { WearsApart = apart, Carries = carries, Whose = who, Slots = places == 0 ? null : [.. Enumerable.Range(1, places).Select(place => InventoryStackId.Parse($"place.{place}"))] };
         if (written.Length == 0) Containers.Restore(pack, new([], []));
         else Read(pack, written);
         game.Of(who).Give(pack.Its = new HoldsThings(game.Contents, pack, who) { Look = Search, Layout = layout, IsList = layout is null });
@@ -87,6 +105,15 @@ internal sealed class Larder : IContentRules
         Assert.True(edit.Publish());
     }
 
+    /// <summary>Puts one in that is counted, whatever it is.</summary>
+    internal void PutNew(Container into, ItemDefinition item)
+    {
+        using ContainerEdit edit = Containers.Edit();
+        if (item.Kind == ItemKind.Unique) edit.AddUnique(into, New(item));
+        else edit.Add(into, item.Id, 1, WhenFull.RefuseAll);
+        Assert.True(edit.Publish());
+    }
+
     /// <summary>What is in it, such as "apple 3, apple 2 by Mara, hammer".</summary>
     internal string In(Container container)
     {
@@ -110,7 +137,15 @@ internal sealed class Larder : IContentRules
     {
         ContainerContents contents = Containers.Read(container);
         return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? by : "")}{Written(Marks.Of(new StackPlace(container.Owner, stack.Id)))}")
-            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}{Written(Marks.Of(item.Entity))}")));
+            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}{Written(Marks.Of(item.Entity))}{Known(item.Entity)}")));
+
+        // What else is known of a single thing, for the few that have anything of the kind.
+        string Known(EntityId item)
+        {
+            string places = string.Join(' ', contents.Worn.Where(one => one.Item == item).Select(one => one.Slot.Value));
+            string light = Lights.Read(item) is LightState its ? string.Create(CultureInfo.InvariantCulture, $"{its.IsLit} {its.Left:R} {its.Since:R} {its.DarkUntil:R}") : "";
+            return places.Length == 0 && light.Length == 0 && Wear.Used(item) == 0 ? "" : $"~{places}~{Wear.Used(item)}~{light}";
+        }
 
         string Written(Mark mark) => mark == Mark.None ? "" : $",{game.Ownership!.Write(mark)}";
     }
@@ -118,10 +153,19 @@ internal sealed class Larder : IContentRules
     public void Read(Container container, string written)
     {
         if (Unreadable) throw new FormatException("ink on it");
-        string[][] rows = [.. written.Split(';').Select(row => row.Split(','))];
+        string[][] rows = [.. written.Split(';').Select(row => row.Split('~')[0].Split(','))];
+        string[][] known = [.. written.Split(';').Where(row => row[0] == '*').Select(row => row.Split('~'))];
+        ItemState[] ones = [.. rows.Where(row => row[0] == "*").Select(One)];
         Containers.Restore(container, new(
             [.. rows.Where(row => row[0] != "*").Select(row => new InventoryStack(InventoryStackId.Parse(row[0]), ItemDefinitionId.Parse(row[1]), ulong.Parse(row[2], CultureInfo.InvariantCulture)))],
-            [.. rows.Where(row => row[0] == "*").Select(One)]));
+            ones) { Worn = [.. ones.SelectMany((one, i) => known[i].Length < 2 ? [] : known[i][1].Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(place => new EquipmentAssignment(EquipmentSlotId.Parse(place), one.Entity)))] });
+        for (int i = 0; i < ones.Length; i++)
+        {
+            if (known[i].Length < 2) continue;
+            Wear.Set(ones[i].Entity, ulong.Parse(known[i][2], CultureInfo.InvariantCulture));
+            if (known[i][3].Split(' ') is [var lit, var left, var since, var dark])
+                Lights.Set(container, ones[i].Entity, ones[i].Definition.Id, new(bool.Parse(lit), double.Parse(left, CultureInfo.InvariantCulture), double.Parse(since, CultureInfo.InvariantCulture), double.Parse(dark, CultureInfo.InvariantCulture)));
+        }
         foreach (string[] row in rows)
         {
             if (row[0] == "*") continue;
