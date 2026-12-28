@@ -74,8 +74,16 @@ public sealed class BeamAndShieldTests
         Assert.Equal((1, 0), (fight.Struck, fight.Missed));
         Assert.True(fight.Pressure.Left > first * 4, $"{fight.Pressure.Left} after {first}");
         Until(fight, foe => foe.Is == DoingIs.Recovery);
-        Goes(fight, 1.5f);
-        Assert.Equal((1, 0), (fight.Struck, fight.Casting!.Broken));
+        // You stagger from the end of it, although you did nothing, and can't cast for that long. You have lost no spell by it.
+        Assert.Contains(fight.Happened, static one => one.What == "his beam ends");
+        Assert.DoesNotContain(fight.Happened, static one => one.What == "you lose your spell");
+        Assert.Equal(DoingIs.Stagger, fight.Casting!.Yours.Is);
+        foreach (string spell in Casting.Spells) Assert.Equal("You stagger.", fight.Casting.Cast(spell, North));
+        Assert.Equal("You stagger.", fight.Casting.Keeps(Casting.Shield, North, 0));
+        Assert.Null(fight.Casting.Yours.Attack);
+        Goes(fight, 1);
+        Assert.Equal((1, 0), (fight.Struck, fight.Casting.Broken));
+        Assert.Null(fight.Casting.Cast(Casting.Bolt, North));
     });
 
     /// <summary>It comes after you slowly, so whoever steps out of it in time and goes on isn't hurt.</summary>

@@ -262,8 +262,17 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>A blow or a shot has met you. A heavy one makes you lose your spell, and a light one doesn't.</summary>
     internal void YouAreStruck(bool heavy)
     {
-        if (!heavy || !AtASpell && Yours.Ready is null) return;
+        if (heavy && HasSpell) YouStagger();
+    }
+
+    private bool HasSpell => AtASpell || Yours.Ready is not null;
+
+    /// <summary>You can't cast for a moment, and lose the spell that you are at or hold ready, if there is one.</summary>
+    private void YouStagger()
+    {
+        bool loses = HasSpell;
         Yours.Takes(HitDoes.Stagger, default, new ReelValues { Staggers = Fighter.Staggered });
+        if (!loses) return;
         YoursBroken++;
         fight.Happened.Add(new("you lose your spell", 0));
     }
@@ -320,7 +329,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         if (last == you)
         {
             fight.Happened.Add(new("his beam ends", Of(by)?.Number ?? 0));
-            YouAreStruck(heavy: true);
+            YouStagger();
         }
         else if (last is ActorId one && Of(one) is Fighter foe) fight.SpellMeets(Of(by), foe, cast.Way, heavy: true);
     }

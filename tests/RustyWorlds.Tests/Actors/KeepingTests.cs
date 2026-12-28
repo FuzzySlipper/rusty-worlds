@@ -98,6 +98,59 @@ public sealed class KeepingTests
         Assert.Equal(2, mage.Game.Cast.Count);
     }
 
+    /// <summary>Whoever loses their target on the very last step hasn't held it to the last.</summary>
+    [Theory]
+    [InlineData("gone", WhyMissed.Gone)]
+    [InlineData("too far", WhyMissed.TooFar)]
+    [InlineData("behind a wall", WhyMissed.Between)]
+    public void Lost_on_the_last_step(string how, string says)
+    {
+        Mage mage = One();
+        ActorId foe = BlastTests.Put(mage.Game, 0, -4);
+        Assert.True(mage.Begins("drain", at: foe));
+        mage.Game.Strikes.Step(2.49f);
+        Assert.Equal(DoingIs.Keeping, mage.Doing.Is);
+        if (how == "gone") mage.Game.Harm.Hurt(foe, Blow.Everything("cold"));
+        else if (how == "too far") mage.Walks(foe, 0, -9);
+        else mage.Game.Walls.Add((new(-2, 0, -2.2f), new(2, 3, -2)));
+        mage.Game.Strikes.Step(.02f);
+        Assert.Equal(says, Assert.Single(mage.Game.Kept).Why);
+        Assert.Equal([says], mage.Whys(NewsKind.Ended));
+        Assert.Equal(DoingIs.Recovery, mage.Doing.Is);
+        mage.Goes(.45f);
+        Assert.Equal(DoingIs.Free, mage.Doing.Is);
+    }
+
+    /// <summary>At its end the game hears where a beam is then: whom it meets, how far it goes and which way. That is so for whoever has just stepped out of it, and when all of it was in one step.</summary>
+    [Fact]
+    public void The_end_of_a_beam_is_told_as_it_is_then()
+    {
+        Mage mage = One();
+        ActorId foe = BlastTests.Put(mage.Game, 0, -4);
+        Assert.True(mage.Begins("beam", North));
+        mage.Game.Strikes.Step(2.49f);
+        Assert.Equal((ActorId?)foe, mage.Game.Strikes.KeptUp[0].Who);
+        mage.Walks(foe, 4, 0);
+        mage.Game.Strikes.Step(.02f);
+        (KeptUp cast, string? why) = Assert.Single(mage.Game.Kept);
+        Assert.Equal((null, (ActorId?)null, 10f), (why, cast.Who, cast.Far));
+
+        mage = One();
+        foe = BlastTests.Put(mage.Game, 0, -4);
+        Assert.True(mage.Begins("beam", North));
+        mage.Game.Strikes.Step(4);
+        (cast, why) = Assert.Single(mage.Game.Kept);
+        Assert.Equal((null, (ActorId?)foe, 8, 12), (why, cast.Who, cast.Beats, mage.Game.LifeOf(foe)));
+        Assert.InRange(cast.Far, 3, 4);
+
+        mage = One();
+        Assert.True(mage.Begins("beam", North));
+        mage.Goes(.55f);
+        mage.Game.Strikes.Aim(mage.Who, Vector3.UnitX);
+        mage.Game.Strikes.Step(3);
+        Assert.InRange(Vector3.Distance(Vector3.UnitX, Assert.Single(mage.Game.Kept).Cast.Way), 0, .001f);
+    }
+
     /// <summary>A stagger or a fall takes it from them, and the game hears of it. A light hit doesn't.</summary>
     [Theory]
     [InlineData(false, false)]

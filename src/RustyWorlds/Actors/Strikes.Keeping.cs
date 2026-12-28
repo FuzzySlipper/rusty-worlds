@@ -59,12 +59,9 @@ public sealed partial class Strikes
                 TurnsBeam(who, doing, attack, cast, up, keeps.Turns * MathF.Max(0, goes - up.For));
                 up.For = MathF.Max(up.For, goes);
                 if (next > whole + Least) break;
-                if (next >= keeps.Longest)
-                {
-                    Over(who, doing, attack, up, null);
-                    break;
-                }
-                if (WhyLeft(who, attack, cast, up) is string gone)
+                // Whoever has lost them by the last moment hasn't held it to the last.
+                string? gone = WhyLeft(who, attack, cast, up);
+                if (gone is not null || next >= keeps.Longest)
                 {
                     Over(who, doing, attack, up, gone);
                     break;
@@ -147,13 +144,14 @@ public sealed partial class Strikes
     /// <summary>A beam as the shot that it would be, for whom it meets.</summary>
     private Shot LineOf(ActorId who, Doing doing, Attack attack, in Standing own, Vector3 from) => new(who, attack, own.Place, roster.InPlace(own.Place, from), doing.Aim, 0);
 
-    /// <summary>Where it is at the end of a step.</summary>
+    /// <summary>Where it is at the end of a step, or at its own end.</summary>
     private void Shows(ActorId who, Doing doing, Attack attack, Cast cast, Upheld up)
     {
         int i = IndexOf(up);
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own), way = doing.Aim;
-        float far = 0;
+        // One who has gone leaves it as far as it went.
+        float far = keptUp[i].Far;
         ActorId? whom = up.At;
         if (cast.To == CastTo.Line)
         {
@@ -171,6 +169,8 @@ public sealed partial class Strikes
     /// <summary>It is over, and the recovery begins.</summary>
     private void Over(ActorId who, Doing doing, Attack attack, Upheld up, string? why, bool breaks = false)
     {
+        // The game hears where it is now, and not where it was a step ago.
+        if (roster.TryGet(who, out _)) Shows(who, doing, attack, attack.Cast!, up);
         KeptUp last = Leaves(IndexOf(up), up);
         Nearly? nearly = doing.Nearly;
         (doing.Nearly, doing.IsOver) = (null, true);
