@@ -11,6 +11,7 @@ internal sealed class PackWords(Stage stage) : IPackWords
     public string Call(in SearchLine line) => line.Name == line.Lot.Item.Value ? stage.Scene.Call(line.Lot) : line.Name;
     public string? Picture(in SearchLine line) => Pictures.Of(line.Lot);
     public string About(in SearchLine line) => stage.Scene.About(line.Lot);
+    public (double Has, double Most)? Load(Search search, bool own) => stage.Scene.Load(own);
     public string Holds(Search search, bool own) => stage.Scene.Holds(own);
     public IReadOnlyList<string> Wears(Search search) => stage.Scene.Wears;
     public string Sort(Search search, bool own) => search.OnlySortsFrom(own) is int from ? $"Sort from {from} on" : "";

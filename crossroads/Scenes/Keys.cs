@@ -50,7 +50,7 @@ internal static class Keys
 
     internal static readonly InputAction
         Use = new("use", "Use (hold for more)", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Things", Sets = [.. things, .. chosen, Stands] },
-        Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = [.. things, Open] },
+        Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = things },
 
         Map = new("map", "Your map", KeyboardControl.KeyM, ControllerButton.Button7) { Group = "Things", Sets = [Parish] },
         // A controller has it on the ring, since no button is free in both scenes.
@@ -89,6 +89,8 @@ internal static class Keys
         AnotherUse = new("another-use", "Something else with it", KeyboardControl.KeyF, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "With something open", Sets = [Open] },
         OtherSide = new("other-side", "The other side, or another map", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "With something open", Sets = [Open, Filling, OnMap] },
         SortPack = new("sort-pack", "Sort it", KeyboardControl.KeyZ, ControllerButton.Button10) { Group = "With something open", Sets = [Open] },
+        NextFilter = new("next-filter", "Show only one kind of things, or put the pack away", KeyboardControl.KeyV, ControllerButton.Button8) { Group = "With something open", Sets = [Open] },
+        PackAway = new("pack-away", "Put the pack away", KeyboardControl.KeyI) { Group = "With something open", Sets = [Open] },
         Close = new("close", "Let go of it, or close", KeyboardControl.Backspace, ControllerButton.Button1) { Group = "With something open", Sets = [.. shown, Filling, OnMap, OnJournal, Lettering] },
         ToHotbar = new("to-hotbar", "Put it on the hotbar", KeyboardControl.KeyB, ControllerButton.Button11) { Group = "With something open", Sets = [Open, Ringed] },
         TakeOff = new("take-off", "Take it off the hotbar or the map, or out of the journal", KeyboardControl.Delete, ControllerButton.Button3) { Group = "With something open", Sets = [Filling, OnMap, OnJournal] },
@@ -139,7 +141,7 @@ internal static class Keys
         Use, Pack, Map, Journal, Strike, Shoot, Throw, Guard, Rest,
         .. Numbers, PreviousPlace, NextPlace, UseChosen, Commands, RingBack,
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
-        Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close, ToHotbar, TakeOff, MapAway,
+        Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, NextFilter, Close, ToHotbar, TakeOff, MapAway, PackAway,
         NewNote, ChangeNote, KeepNote, LetterBack, LetterSpace, JournalAway,
         Take, Stow, Door,
         Recall, Anchor, Journey, Unstick, PutDown,
@@ -202,7 +204,8 @@ internal static class Keys
         (Commands.Name, "It shows the ring. In words you type what stands on it."),
         (RingBack.Name, "It is for the ring. In words you type what stands on it."),
         .. ((InputAction[])[ToHotbar, TakeOff]).Select(one => (one.Name, "In words you say what goes where: 'hotbar 3 eat bread', 'hotbar 3 empty'.")),
-        .. ((InputAction[])[Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),
+        .. ((InputAction[])[Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, NextFilter, Close]).Select(one => (one.Name, "It is for what is open. In words you say what you want of it.")),
+        (PackAway.Name, "It is for the pack that is open. In words there is none to put away."),
         (MapAway.Name, "It is for the map that is open. In words there is none to put away."),
         .. ((InputAction[])[NewNote, ChangeNote, KeepNote, LetterBack, LetterSpace, JournalAway]).Select(one => (one.Name, "It is for the journal that is open. In words you type 'journal' and what you want of it.")),
         (Type.Name, "It opens the line in which everything is typed."),
