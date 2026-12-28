@@ -73,6 +73,10 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     /// <summary>Everything that happened to people, with its moment, and what each cause has taken from each of them.</summary>
     internal List<string> Told { get; }
     internal Dictionary<string, double> Lost { get; }
+
+    /// <summary>How much of it was whose, and who can't hurt anybody.</summary>
+    internal Dictionary<string, double> By { get; } = [];
+    internal Func<string, bool> Harmless { get; set; } = _ => false;
     internal Func<ActorId, double, double> MendsBy { get; set; } = (_, usual) => usual;
     internal Func<Blow, bool> Holds { get; set; } = _ => false;
     internal Func<ActorId, double?> Enough { get; set; } = _ => null;
@@ -209,12 +213,13 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     public bool Protects(ActorId who, ActorOrigin origin) => false;
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => NameOf(who).StartsWith("deer", StringComparison.Ordinal) ? Fate.Dead : Fate.Down;
     public bool GetsUp(ActorId who, Actor actor, Track health) => !actor.Get<Condition>().Has(OutCold.Name) && health.Current >= (Enough(who) ?? 5) - 1e-9;
-    public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Holds(blow);
+    public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Holds(blow) && !(blow.By is ActorId by && Harmless(NameOf(by)));
     public void Hurt(ActorId who, Actor actor, in Blow blow, double lost)
     {
         // Each name is made once, so that whoever measures what a step takes doesn't count these.
         if (!lostBy.TryGetValue((who, blow.Cause), out string? key)) lostBy[(who, blow.Cause)] = key = $"{NameOf(who)} by {blow.Cause}";
         Lost[key] = Lost.GetValueOrDefault(key) + lost;
+        if (blow.By is ActorId by) By[NameOf(by)] = By.GetValueOrDefault(NameOf(by)) + lost;
     }
 
     public void Renewed(ActorId who, Actor actor, StatsComponent before, in Renewal how) => Bodies.Renewed(who, actor, before, how);

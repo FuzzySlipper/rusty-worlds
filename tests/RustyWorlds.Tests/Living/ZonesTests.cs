@@ -107,6 +107,37 @@ public sealed class ZonesTests
         Assert.Equal(0, ward.Zones.All.Length);
     }
 
+    /// <summary>Two people's oil on one spot burns as one, and each blow belongs to whoever's still burns.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void When_the_first_is_over_the_harm_is_of_whoever_laid_the_other(bool atOnce)
+    {
+        Ward ward = Yard("ann", "bob", "cid");
+        ward.Stand("bob", 20);
+        ward.Stand("cid", 30);
+        Lay(ward, Oil, 3, by: ward.Of("bob"));
+        Lay(ward, Oil, 9, east: 1, by: ward.Of("cid"));
+        ward.Play(1, .5);
+        if (atOnce) ward.Sleep(30);
+        else ward.Play(30, .5);
+        // One beat for both, as if it were one fire: twice while bob's burnt, and three times after that.
+        Assert.Equal((8, 12), (ward.By["bob"], ward.By["cid"]));
+        Assert.Equal(80, ward.LifeOf("ann"));
+
+        // And whether it may hurt them is asked again: cid's doesn't.
+        ward = Yard("ann", "bob", "cid");
+        ward.Harmless = static name => name == "cid";
+        ward.Stand("bob", 20);
+        ward.Stand("cid", 30);
+        Lay(ward, Oil, 3, by: ward.Of("bob"));
+        Lay(ward, Oil, 9, east: 1, by: ward.Of("cid"));
+        ward.Play(1, .5);
+        if (atOnce) ward.Sleep(30);
+        else ward.Play(30, .5);
+        Assert.Equal(92, ward.LifeOf("ann"));
+    }
+
     [Theory]
     [InlineData(0, 0, true)]
     [InlineData(1.9f, 0, true)]
@@ -293,8 +324,25 @@ public sealed class ZonesTests
         ward.Play(4.5, .5);
         Assert.Null(ward.On("ann", "burns")!.From);
         Assert.Equal(88, ward.LifeOf("ann"));
+        // They have been in the oil since the first step all the same, also after a save.
+        Assert.Equal(.5, ward.Zones.Since(ward.Of("ann"), Oil));
+        ward = ward.SaveAndLoad("ann");
+        Assert.Equal(.5, ward.Zones.Since(ward.Of("ann"), Oil));
         ward.Play(1, .5);
         Assert.Equal(Oil.From, ward.On("ann", "burns")!.From);
+        Assert.Equal(.5, ward.Zones.Since(ward.Of("ann"), Oil));
+        // Out for less than a beat is as if they had stayed, and longer isn't.
+        ward.Stand("ann", 5);
+        ward.Play(1, .5);
+        Assert.Null(ward.Zones.Since(ward.Of("ann"), Oil));
+        ward.Stand("ann", 0);
+        ward.Play(.5, .5);
+        Assert.Equal(.5, ward.Zones.Since(ward.Of("ann"), Oil));
+        ward.Stand("ann", 5);
+        ward.Play(4, .5);
+        ward.Stand("ann", 0);
+        ward.Play(.5, .5);
+        Assert.Equal(ward.Clock.Now, ward.Zones.Since(ward.Of("ann"), Oil));
         // And it isn't taken with the oil when they leave.
         ward = Yard("ann");
         ward.Give("ann", Burns, lasts: 50);

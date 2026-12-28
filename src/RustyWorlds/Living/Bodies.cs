@@ -170,11 +170,12 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         return Put(who, visit.Actor, condition, new Effect(kind, condition.Count++) { Strength = strength, First = strength, By = by, From = from, Begins = begins, Lasts = lasts, Times = times }, now);
     }
 
-    /// <summary>An effect lasts so long in all from now on, or until something ends it.</summary>
-    internal static void Lasts(Condition condition, Effect effect, double? lasts)
+    /// <summary>An effect lasts so long in all from now on, or until something ends it, and whatever it does from now on is somebody's. Its beat stays as it is.</summary>
+    internal static void GoesOn(Condition condition, Effect effect, double? lasts, ActorId? by)
     {
-        effect.Lasts = lasts;
-        condition.Reckoned = null;
+        (effect.Lasts, effect.By) = (lasts, by);
+        // What was worked out ahead went by whose it was: whether they may be hurt as well.
+        (effect.May, condition.Reckoned) = (null, null);
     }
 
     /// <summary>Ends an effect. Returns whether they carried it.</summary>

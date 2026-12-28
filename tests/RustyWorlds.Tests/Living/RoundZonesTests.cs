@@ -13,7 +13,8 @@ public sealed class RoundZonesTests
 {
     private const float Seconds = 1f / 60, Speed = 2;
     private static readonly EffectKind Burns = new("burns") { Every = 60, AtOnce = true, Takes = static (_, _) => 1 };
-    private static readonly ZoneKind Oil = new("oil", Burns, ZoneShape.Round(2.2f, 1.5f)), Trench = new("trench", Burns, ZoneShape.Box(new(3, .8f), 1.5f));
+    private static readonly ZoneKind Oil = new("oil", Burns, ZoneShape.Round(2.2f, 1.5f)), Trench = new("trench", Burns, ZoneShape.Box(new(3, .8f), 1.5f)),
+        Fire = new("fire", Burns, ZoneShape.Box(new(1.9f, 3), 1.5f));
 
     // A lane four metres wide and twelve long, north to south. Beside it one can go round, unless that is shut.
     private static readonly Solid[] Lane = [new(new(-5, 0, -6), new(-2, 3, 6)), new(new(2, 0, -6), new(5, 3, 6))];
@@ -50,6 +51,36 @@ public sealed class RoundZonesTests
             Assert.True(street.Closest > -.03f, $"{-street.Closest:0.00} m into each other, on {(both ? "one grid" : "two grids")}.");
             Assert.True(street.FeetOf("ann").Z < -4.5f && street.FeetOf("bob").Z > 4.5f, $"{street.FeetOf("ann")} {street.FeetOf("bob")}, on {(both ? "one grid" : "two grids")}.");
         }
+    });
+
+    /// <summary>A game's own fire lies over the whole lane and burns on one side of it. They go by on the other, and when it has moved across, on the first.</summary>
+    [Fact]
+    public void They_go_round_where_a_games_own_fire_burns_and_not_round_all_it_could_reach() => Bed.Run(Only, bed =>
+    {
+        float side = -1;
+        Street street = new(bed, "ann");
+        // Hot from one wall to a little past the middle, where the shortest way is.
+        street.Ward.Burns = feet => feet.X * side > -.4f && MathF.Abs(feet.Z) < 1;
+        Zone fire = street.Ward.Zones.Lay(Fire, Place, default);
+        street.Put("ann", South);
+        float at = 0;
+        void Go(Vector3 to)
+        {
+            for (int i = 0; i < 20 * 60; i++)
+            {
+                street.Step(_ => to);
+                Vector3 feet = street.FeetOf("ann");
+                Assert.False(MathF.Abs(feet.Z) < 1 && street.Ward.Burns(feet), $"In the fire at {feet}.");
+                if (MathF.Abs(feet.Z) < .1f) at = feet.X;
+            }
+            Assert.True(Vector3.Distance(street.FeetOf("ann"), to) < 1, $"{street}");
+        }
+        Go(North);
+        Assert.True(at > .4f, $"By at {at:0.0}.");
+        side = 1;
+        street.Ward.Zones.Changed(fire);
+        Go(South);
+        Assert.True(at < -.4f, $"By at {at:0.0}.");
     });
 
     [Fact]
@@ -147,7 +178,7 @@ public sealed class RoundZonesTests
         internal Street(Bed bed, params string[] names)
         {
             Names = names;
-            Ward = new Ward([Burns], zones: [Oil, Trench]) { MendsBy = static (_, _) => 0 };
+            Ward = new Ward([Burns], zones: [Oil, Trench, Fire]) { MendsBy = static (_, _) => 0 };
             Ward.Admit(names);
             Ward.AvoidsIt = (zone, name) => Knows(name) && zone.By != Ward.Of(name) && !(Ward.Zones.HeldSince(Ward.Of(name)) is double since && Ward.Clock.Now - since > Patience(name));
             Known = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, Bed.Person, true, new ZoneCells(Ward.Zones, Ward.Roster));

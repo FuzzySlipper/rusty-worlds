@@ -38,6 +38,9 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         internal ActorId Who { get; } = who;
         internal ZoneKind Kind { get; } = kind;
 
+        /// <summary>Since when they have been in one, whatever has become of the effect meanwhile. They may have the same from somewhere else.</summary>
+        internal double Since { get; set; }
+
         /// <summary>When they were last found in one, by the count of looks, whose that is, and until when they can be in it if they stay.</summary>
         internal long Seen { get; set; }
         internal ActorId? By { get; set; }
@@ -56,6 +59,9 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         {
             if (Effect is not null) (Begins, Times) = (Effect.Begins, Effect.Times);
         }
+
+        /// <summary>They step into one, and what was before is too long ago to count.</summary>
+        internal void Anew(double now) => (Since, Out, Effect, Begins, Times) = (now, null, null, double.NaN, 0);
     }
 
     /// <summary>Every zone there is, in the order in which they were laid.</summary>
@@ -100,6 +106,16 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         Laid++;
     }
 
+    /// <summary>
+    /// It is at other spots of its shape than before (<see cref="IZoneRules.IsAt"/>), because the game's own fire has spread or gone out somewhere. The grids ask again, and
+    /// everybody looks for their way anew. So a game says it when a patch has changed, and not at every step.
+    /// </summary>
+    public void Changed(Zone zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (!zone.Over && zone.With is null) Laid++;
+    }
+
     /// <summary>It is over now. Whoever was in it is free of it at once.</summary>
     public void End(Zone zone)
     {
@@ -107,17 +123,21 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         if (Remove(zone)) Look();
     }
 
-    /// <summary>Since when somebody has been in zones of a kind, or null when they aren't. A step out and in again within a beat doesn't count.</summary>
+    /// <summary>
+    /// Since when somebody has been in zones of a kind, or null when they aren't. A step out and in again within a beat doesn't count, and neither does it matter whether what
+    /// ails them comes from the zone or from somewhere else.
+    /// </summary>
     public double? Since(ActorId who, ZoneKind kind)
     {
         ArgumentNullException.ThrowIfNull(kind);
-        if (!known.TryGetValue((who, kind.Name), out Stood? one) || one.Out is not null) return null;
-        one.Note();
-        return double.IsNaN(one.Begins) ? null : one.Begins;
+        return known.TryGetValue((who, kind.Name), out Stood? one) && one.Out is null ? one.Since : null;
     }
 
-    /// <summary>Changes whenever a zone comes, goes or has moved some way.</summary>
+    /// <summary>Changes whenever a zone comes, goes, has moved some way or is at other spots of its shape.</summary>
     internal ulong Laid { get; private set; } = 1;
+
+    /// <summary>Whether a zone really is where somebody's feet would be, in the coordinates of its place.</summary>
+    internal bool IsAt(Zone zone, Vector3 feet) => rules.IsAt(zone, feet);
 
     /// <summary>The zone at a point that somebody here keeps out of, or null: one that does something to them, and that they know of.</summary>
     /// <param name="who">Who.</param>
@@ -190,7 +210,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     {
         foreach (Stood one in stood) one.Note();
         return new([.. zones.Where(static zone => !zone.Kind.OfPlace).Select(static zone => new ZoneState(zone.Kind.Name, zone.Place, zone.At, zone.Yaw, zone.Until, zone.By, zone.With))],
-            [.. stood.Where(static one => !double.IsNaN(one.Begins)).Select(static one => new StoodState(one.Who, one.Kind.Name, one.Begins, one.Times, one.Out))]);
+            [.. stood.Select(static one => new StoodState(one.Who, one.Kind.Name, one.Since, double.IsNaN(one.Begins) ? null : one.Begins, one.Times, one.Out))]);
     }
 
     /// <summary>Has the zones of a save, into one of these that has none yet. Those that are part of a place the game lays itself, before the next step.</summary>
@@ -202,7 +222,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         ArgumentNullException.ThrowIfNull(named);
         if (stood.Count > 0) throw new InvalidOperationException("Somebody is in a zone here already.");
         foreach (ZoneState one in saved.Zones) Add(named(one.Kind), one.Place, one.At, one.Yaw, one.Until, one.By, one.With);
-        foreach (StoodState one in saved.Stood) Known(one.Who, new Stood(one.Who, named(one.Kind)) { Begins = one.Begins, Times = one.Times, Out = one.Out });
+        foreach (StoodState one in saved.Stood) Known(one.Who, new Stood(one.Who, named(one.Kind)) { Since = one.Since, Begins = one.Begins ?? double.NaN, Times = one.Times, Out = one.Out });
     }
 
     private double? UntilWhen(double? lasts) => lasts is not double length ? null : length > 0 ? roster.Now + length : throw new ArgumentOutOfRangeException(nameof(lasts));
@@ -295,7 +315,8 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
             if (one.Fate is Fate.Dead or Fate.Removed || one.Fate == Fate.Down && zone.Kind.Does.WhenDown == Then.Ends) continue;
             Vector3 feet = roster.InPlace(zone.Place, one.Feet);
             if (!zone.Holds(feet) || !rules.IsAt(zone, feet) || rules.Spares(zone, one.Who)) continue;
-            if (!known.TryGetValue((one.Who, zone.Kind.Name), out Stood? there)) there = Known(one.Who, new Stood(one.Who, zone.Kind));
+            if (!known.TryGetValue((one.Who, zone.Kind.Name), out Stood? there)) (there = Known(one.Who, new Stood(one.Who, zone.Kind))).Anew(roster.Now);
+            else if (Forgotten(there)) there.Anew(roster.Now);
             if (there.Seen != look) (there.Seen, there.Until, there.By) = (look, zone.Until, zone.By);
             // Two on one spot count as one, for as long as the longer of them lasts.
             else there.Until = there.Until is double until && zone.Until is double other ? Math.Max(until, other) : null;
@@ -309,13 +330,18 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         Effect? own = Own(condition, one.Kind);
         if (own is null)
         {
-            // They have the same from somewhere else. When that is over, this is next.
-            if (one.Kind.Does.Second.AsAWhole != SecondDose.Whole.Beside && condition.Find(one.Kind.Does.Same) is not null) return;
             one.Note();
+            // They have the same from somewhere else. When that is over, this is next. They are in it all the same.
+            if (one.Kind.Does.Second.AsAWhole != SecondDose.Whole.Beside && condition.Find(one.Kind.Does.Same) is not null)
+            {
+                one.Out = null;
+                return;
+            }
             (one.Begins, one.Times) = GoesOn(one, now);
             own = bodies.PutBack(one.Who, one.Kind.Does, one.Kind.Strength, one.Begins, one.Times, Lasts(one, one.Begins), one.By, one.Kind.From);
         }
-        else if (own.Lasts != Lasts(one, own.Begins)) Bodies.Lasts(condition, own, Lasts(one, own.Begins));
+        // The one that burnt here first may be over, and another goes on that is somebody else's.
+        else if (own.Lasts != Lasts(one, own.Begins) || own.By != one.By) Bodies.GoesOn(condition, own, Lasts(one, own.Begins), one.By);
         (one.Out, one.Effect) = (null, own ?? one.Effect);
     }
 
@@ -325,13 +351,12 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     /// </summary>
     private static (double Begins, long Times) GoesOn(Stood one, double now)
     {
-        if (double.IsNaN(one.Begins) || one.Kind.Does.Every is not double every || Forgotten(one, now)) return (now, 0);
+        if (double.IsNaN(one.Begins) || one.Kind.Does.Every is not double every) return (now, 0);
         double next = one.Begins + (one.Kind.Does.AtOnce ? one.Times : one.Times + 1) * every;
         return (one.Begins + Math.Max(0, now - next), one.Times);
     }
 
-    private bool Forgotten(Stood one) => Forgotten(one, roster.Now);
-    private static bool Forgotten(Stood one, double now) => one.Out is double left && now - left > one.Kind.Lingers + (one.Kind.Does.Every ?? 0);
+    private bool Forgotten(Stood one) => one.Out is double left && roster.Now - left > one.Kind.Lingers + (one.Kind.Does.Every ?? 0);
 
     private static double? Lasts(Stood one, double begins) => one.Until is double until ? until - begins + one.Kind.Lingers : null;
 
@@ -343,7 +368,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         using Visit visit = roster.Visit(one.Who);
         if (!visit.Actor.TryGet(out Condition? condition) || Own(condition, one.Kind) is not Effect own) return;
         one.Effect = own;
-        if (one.Kind.Lingers > 0) Bodies.Lasts(condition, own, Math.Min(own.Lasts ?? double.PositiveInfinity, one.Out.Value - own.Begins + one.Kind.Lingers));
+        if (one.Kind.Lingers > 0) Bodies.GoesOn(condition, own, Math.Min(own.Lasts ?? double.PositiveInfinity, one.Out.Value - own.Begins + one.Kind.Lingers), own.By);
         else bodies.End(one.Who, own, Ending.CauseGone);
         one.Note();
     }

@@ -131,8 +131,11 @@ public sealed class Zone
 /// <summary>What a save keeps of a zone, as plain values. The end is a moment on the game's clock, which is saved as well.</summary>
 public sealed record ZoneState(string Kind, string Place, Vector3 At, float Yaw = 0, double? Until = null, ActorId? By = null, ActorId? With = null);
 
-/// <summary>What a save keeps of somebody who is in a zone, or was a moment ago: since when, how often it has acted on them, and when they stepped out.</summary>
-public sealed record StoodState(ActorId Who, string Kind, double Begins, long Times, double? Out = null);
+/// <summary>
+/// What a save keeps of somebody who is in a zone, or was a moment ago: since when, when its effect on them began if it has, how often that has acted, and when they
+/// stepped out.
+/// </summary>
+public sealed record StoodState(ActorId Who, string Kind, double Since, double? Begins = null, long Times = 0, double? Out = null);
 
 /// <summary>Everything a save keeps of zones.</summary>
 public sealed record ZonesState(IReadOnlyList<ZoneState> Zones, IReadOnlyList<StoodState> Stood);
@@ -150,7 +153,8 @@ public interface IZoneRules
     bool Avoids(Zone zone, ActorId who) => true;
 
     /// <summary>
-    /// Whether it really is at a point within its shape. A game whose fire spreads by itself lays a zone over all it could reach and answers here by how hot it is there.
+    /// Whether it really is at a point within its shape. A game whose fire spreads by itself lays a zone over all it could reach and answers here by how hot it is there. Where
+    /// the answer changes it says so (<see cref="Zones.Changed"/>), so that people look for their way anew.
     /// </summary>
     /// <param name="zone">The zone.</param>
     /// <param name="feet">Where somebody's feet are, in the coordinates of the zone's place.</param>
