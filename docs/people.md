@@ -294,6 +294,7 @@ If you had held up the brother at the well, the guard would have come all the sa
 - **Hold up whoever runs for the guard** by talking to them. They stop for a minute, or until you talk to them again or go. The guard comes all the same, for the bang, and has no name.
 - **Tear down the notice,** and whoever hasn't read it knows only what they are told.
 - **The developer menu shows how word went,** each below whoever they have it from. `town.word` prints the same.
+- **Save in the middle of it,** and they go on from there: whoever runs runs on, whoever you hold up still wants to get past you, and at noon they tell the same at table.
 - **Not in it yet:** what they feel about it, asking them for more than this one thing, and the next village.
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.

@@ -99,7 +99,7 @@ The step pays for taking the state and turning it into bytes. The Engine can wri
 
 ## In Crossroads
 
-The scenes that can be saved are the villages, the street, the parish, the wagon and the causeway. In the parish it saves when you arrive somewhere, when you go in or out, before a rest and before a journey. In all of them it saves every two minutes of play and on quitting. It keeps three.
+The scenes that can be saved are the villages, the street, the parish, the island with its villages, the wagon and the causeway. In the parish it saves when you arrive somewhere, when you go in or out, before a rest and before a journey. In all of them it saves every two minutes of play and on quitting. It keeps three.
 
 In words, or in the line that the key beside the 1 opens:
 
