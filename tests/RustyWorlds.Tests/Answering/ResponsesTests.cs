@@ -108,6 +108,24 @@ public sealed class ResponsesTests
     }
 
     [Fact]
+    public void Who_is_told_while_they_wonder_decides_sooner_and_nobody_later()
+    {
+        Square game = new() { Fright = learned => learned.Account.What == "a bang" ? (20, 30) : (1, 3) };
+        game.Learns(1, what: "a bang");
+        double wonders = game.Responses.NextAt!.Value;
+        Assert.InRange(wonders, 20, 30);
+        game.Pass(5);
+        game.Learns(1, what: "somebody is hurt");
+        double goes = game.Responses.NextAt!.Value;
+        Assert.InRange(goes, 6, 8);
+        game.Learns(1, what: "a bang");
+        Assert.Equal(goes, game.Responses.NextAt);
+        game.Pass(30);
+        // Once, and not a second time when the first fright would have been over.
+        Assert.Single(game.Told, line => line.Contains("decides"));
+    }
+
+    [Fact]
     public void It_can_be_told_why_they_did_it_until_it_no_longer_counts()
     {
         Square game = new() { Weighs = (_, response) => response switch { Fetches => 2, Runs => 1, Helps => 1, _ => 0 } };
@@ -156,6 +174,7 @@ public sealed class ResponsesTests
         internal Dictionary<(ActorId, string), Learned> Known { get; private init; } = [];
         internal Func<Concern, string, double> Weighs { get; init; } = (_, response) => response switch { Runs => 4, Helps => 3, Fetches => 3, _ => 2 };
         internal Func<ActorId, Responded, bool> Sees { get; init; } = (_, _) => true;
+        internal Func<Learned, (double Least, double Most)> Fright { get; init; } = _ => (1, 3);
         internal Func<Learned, Responded, bool> Again { get; init; } = (_, _) => false;
 
         internal void Learns(ulong who, string matter = Shot, string what = "somebody is hurt")
@@ -173,7 +192,7 @@ public sealed class ResponsesTests
         internal Square Loaded()
         {
             JsonSerializerOptions fields = new() { IncludeFields = true };
-            Square loaded = new(Clock.Now) { Told = Told, Known = Known, Weighs = Weighs, Sees = Sees, Again = Again };
+            Square loaded = new(Clock.Now) { Told = Told, Known = Known, Weighs = Weighs, Sees = Sees, Again = Again, Fright = Fright };
             loaded.SetOut.Restore(Copy(SetOut.Read()));
             loaded.Responses.Restore(Copy(Responses.Read(Clock.Now)));
             return loaded;
@@ -182,7 +201,7 @@ public sealed class ResponsesTests
         }
 
         Learned? IResponseRules.Knows(ActorId who, string matter, double at) => Known.GetValueOrDefault((who, matter));
-        (double Least, double Most) IResponseRules.Fright(ActorId who, Learned learned) => (1, 3);
+        (double Least, double Most) IResponseRules.Fright(ActorId who, Learned learned) => Fright(learned);
         bool IResponseRules.Sees(ActorId who, Responded other, double at) => Sees(who, other);
         bool IResponseRules.Again(ActorId who, Learned learned, Responded was) => Again(learned, was);
         double IResponseRules.Lasts(string matter) => 1000;

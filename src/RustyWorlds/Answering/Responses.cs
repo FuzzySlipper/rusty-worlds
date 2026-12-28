@@ -47,8 +47,8 @@ public sealed class Responses : IExplains
     public double? NextAt => deciding.Count == 0 ? null : deciding[0].At;
 
     /// <summary>
-    /// Somebody has learned something of a matter that people do something about. They decide once the fright is over. If they are in it already they go by this as well, and if they have decided, the
-    /// game says whether they think again (<see cref="IResponseRules.Again"/>).
+    /// Somebody has learned something of a matter that people do something about. They decide once the fright is over. If they are in it already they go by this as well, and decide sooner if the fright at
+    /// this would be over sooner: a guard who wonders about a bang goes at once when he is told. If they have decided, the game says whether they think again (<see cref="IResponseRules.Again"/>).
     /// </summary>
     /// <param name="who">Who it is.</param>
     /// <param name="learned">What they have learned. A happening that people do something about has a matter of its own, such as "shot 12", or the second shot would be the first one still.</param>
@@ -59,13 +59,15 @@ public sealed class Responses : IExplains
         ArgumentNullException.ThrowIfNull(learned);
         string matter = learned.Account.Matter;
         made.RemoveAll(one => IsOld(one, at));
-        if (deciding.Exists(one => one.Who == who && one.Matter == matter)) return true;
+        Deciding? waits = deciding.Find(one => one.Who == who && one.Matter == matter);
         Responded? was = Of(who, matter, at);
-        if (was is not null && !rules.Again(who, learned, was)) return false;
-        int before = was is null ? 0 : was.Before + 1;
+        if (waits is null && was is not null && !rules.Again(who, learned, was)) return false;
+        int before = waits?.Before ?? (was is null ? 0 : was.Before + 1);
         (double least, double most) = rules.Fright(who, learned);
         if (!(least >= 0 && most >= least && double.IsFinite(most))) throw new InvalidOperationException($"{who} can't be frightened for between {least} and {most}.");
         Deciding next = new(who, matter, at + least + (most - least) * Dice(who, matter, before, Fright), before);
+        if (waits?.At <= next.At) return true;
+        if (waits is not null) deciding.Remove(waits);
         int place = deciding.FindIndex(one => InTurn(one, next) > 0);
         deciding.Insert(place < 0 ? deciding.Count : place, next);
         return true;

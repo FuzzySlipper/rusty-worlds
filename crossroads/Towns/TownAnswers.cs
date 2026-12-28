@@ -1,0 +1,607 @@
+using System.Numerics;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
+using RustyWorlds.Actors;
+using RustyWorlds.Answering;
+using RustyWorlds.Between;
+using RustyWorlds.Days;
+using RustyWorlds.Developing;
+using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
+using RustyWorlds.Time;
+using RustyWorlds.Towns;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Towns;
+
+/// <summary>A shot that has been fired in the town.</summary>
+/// <param name="Number">The number of the happening.</param>
+/// <param name="At">When, by the clock in hours.</param>
+/// <param name="By">Who fired it, or null when it was nobody that anyone could name.</param>
+/// <param name="Hit">Whom it hit, or null.</param>
+/// <param name="Where">Where that one lies, or where the bang was if it hit nobody.</param>
+internal sealed record Shot(long Number, double At, ActorId? By, ActorId? Hit, Spot Where)
+{
+    /// <summary>What it is called in what people know of it and in what they do about it.</summary>
+    internal string Matter => $"shot {Number}";
+
+    /// <summary>When whoever was hit gets up again.</summary>
+    internal double Up { get; set; } = At + TownAnswers.LiesFor;
+}
+
+/// <summary>
+/// What the people of a town do about a shot at the well: who sees or hears it, what each of them can do about it, and what comes of it. How they choose is Worlds' (<see cref="Responses"/>), and so is what
+/// they know (<see cref="Knowledge"/>). They decide by what they know and by nothing else, so it makes no difference to that whether the player is near.
+/// <para>While the player is near, they take it in with their eyes and ears through the walls and doors that stand there, and whoever runs for somebody is there when their legs are. Otherwise both go by a rule:
+/// who is out of doors with no house in between has seen it, and a way takes as long as it is long.</para>
+/// </summary>
+internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRules, IHarmRules
+{
+    /// <summary>What there is to do about it.</summary>
+    internal const string Home = "runs home", Looks = "goes to look", Helps = "helps", Fetches = "goes for the guard", Comes = "comes to see to it", LetsBe = "lets it be";
+
+    /// <summary>For how many hours whoever was hit lies there, with nobody to help and once somebody does.</summary>
+    internal const double LiesFor = 6, HelpedFor = 1;
+
+    /// <summary>How fast somebody runs who has set out for something, in metres a second.</summary>
+    internal const float Runs = 3.5f;
+
+    // How long somebody stays in after they have run home, looks, sees to it and is away for the guard at the most, in hours.
+    private const double StaysIn = 1, LooksFor = .25, SeesTo = 1, AwayFor = 1;
+
+    // How far the bang carries, and from how far off one sees by the rule what happens in the open, in metres. A way round the houses is so much longer than the straight one.
+    private const float Carries = 160, Farthest = 40, Winds = 1.3f;
+
+    // How much a shot catches the eye beside somebody who walks. It is seen from about forty metres off.
+    private const float Startles = 20;
+
+    // How fast somebody looks about them, in radians a second.
+    private const double LooksRound = 1.5;
+
+    // How near one has to come to be there, and to say something to somebody, in metres.
+    private const float There = 1.2f, Speaks = 2.5f;
+
+    // For so many seconds after a shot somebody may still find out what it was, and for so many hours it counts who did what about it.
+    private const double Dawns = 5, Counts = 24;
+
+    private static readonly TrackId health = TrackId.Parse("health");
+    private static readonly StatId full = StatId.Parse("health.full");
+
+    // How bold each of them is, in the order of their names.
+    private static readonly double[] bold = [.2, .9, .5, .1, .7, .3, .8, .4, .6, .15, .85, .35];
+
+    private readonly TownLife life;
+    private readonly TownDay day;
+    private readonly Barriers barriers;
+    private readonly List<Shot> shots = [];
+    private readonly List<Errand> errands = [];
+    // Whoever has just fired is to be seen in that moment.
+    private ActorId? fires;
+    // Whether they take things in with their own senses and go on their own legs, because the player is near.
+    private bool bodily;
+
+    /// <summary>Somebody on the way to where something comes of it that they are there.</summary>
+    private sealed class Errand(ActorId who, string matter, string does, Vector3 to)
+    {
+        internal ActorId Who => who;
+        internal string Matter => matter;
+        internal string Does => does;
+        internal Vector3 To => to;
+
+        /// <summary>When they are there by the rule, or null while they go on their own legs.</summary>
+        internal double? At { get; set; }
+        internal Vector3 From { get; set; }
+    }
+
+    /// <param name="life">The people, and the town they live in.</param>
+    /// <param name="day">Who has which post.</param>
+    /// <param name="barriers">What stands between two of them.</param>
+    internal TownAnswers(TownLife life, TownDay day, Barriers barriers)
+    {
+        (this.life, this.day, this.barriers) = (life, day, barriers);
+        Harm = new Harm(life.Ledger, life.Roster, this);
+        SetOut = new SetOut(over =>
+        {
+            foreach (SetOutOver one in over) errands.RemoveAll(errand => errand.Who == one.Entry.Who && errand.Matter == one.Entry.What);
+            life.Settle(over.Select(one => one.Entry.Who));
+        });
+        Knows = new Knowledge(this);
+        Notices = new Noticing(this, barriers, Knows);
+        Responses = new Responses(this,
+        [
+            new(Home, one => IsGuard(one) ? 0 : 3 * (1 - Bold(one.Who)), one => new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }),
+            new(Looks, one => IsGuard(one) ? 0 : Hurt(one) is null ? 2 * Bold(one.Who) : .5, one => new("looks about", Ends.On(one.At + LooksFor)) { InTown = new(life.Laid!.Name, [new(Good.Stand, Near: Where(one).Feet)]) }),
+            new(Helps, one => IsGuard(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(Beside(one)) }) { Takes = 2 },
+            new(Fetches, one => IsGuard(one) || Guard is null || one.Doing(Comes) > 0 ? 0 : Hurt(one) is null ? .3 : 3, one => new(Fetches, Ends.When("the guard knows", one.At + AwayFor)) { Where = Whereabouts.At(PlaceOf(Guard!.Value)) }) { Takes = 1 },
+            new(Comes, one => IsGuard(one) ? 1 : 0, one => new("sees to what has happened", Ends.On(one.At + SeesTo)) { Where = Whereabouts.At(Beside(one)) }),
+            new(LetsBe, one => IsGuard(one) ? 0 : Hurt(one) is null ? 1 : .2, _ => null),
+        ], SetOut, decided =>
+        {
+            life.Settle(decided.Select(one => one.Who));
+            foreach (Responded one in decided) Begins(one);
+        });
+    }
+
+    internal Harm Harm { get; }
+    internal SetOut SetOut { get; }
+    internal Knowledge Knows { get; }
+    internal Noticing Notices { get; }
+    internal Responses Responses { get; }
+
+    /// <summary>The shots that anybody still does something about, the last one last.</summary>
+    internal IReadOnlyList<Shot> Shots => shots;
+
+    /// <summary>Whether what goes on reaches them by itself. A test that gives them what they know turns it off.</summary>
+    internal bool TakesIn { get; set; } = true;
+
+    /// <summary>Told of everything that somebody learns, as it happens.</summary>
+    internal event Action<ActorId, Learned, double>? Learnt;
+
+    /// <summary>What follows the clock, in the order in which it happens at one moment: they arrive and tell, they decide, they leave, and somebody gets up.</summary>
+    internal IEnumerable<Timed> Timed =>
+    [
+        new Due("who runs for somebody", () => NextThere, Arrive),
+        new Due("what they do about it", () => Responses.NextAt, Responses.SettleAt),
+        new Due("what they set out to do", () => SetOut.NextAt, SetOut.SettleAt),
+        new Due("who lies there", () => NextUp, GetUp),
+    ];
+
+    // Both are asked in every step.
+    private double? NextThere
+    {
+        get
+        {
+            double? next = null;
+            foreach (Errand one in errands) if (one.At is double at && !(at >= next)) next = at;
+            return next;
+        }
+    }
+
+    private double? NextUp
+    {
+        get
+        {
+            double? next = null;
+            foreach (Shot one in shots) if (Lies(one) && !(one.Up >= next)) next = one.Up;
+            return next;
+        }
+    }
+
+    /// <summary>Whoever sees to the peace of the town, or null when it has nobody for it or they lie there themselves.</summary>
+    internal ActorId? Guard
+    {
+        get
+        {
+            foreach (ActorId who in life.People)
+                if (day.PostOf(who) is int post && life.Town?.BuildingOf(post)?.Kind is "guardhouse" or "guard post") return IsUp(who) ? who : null;
+            return null;
+        }
+    }
+
+    internal bool IsUp(ActorId who) => life.Ledger.FateOf(who) == Fate.Alive;
+
+    /// <summary>Whether somebody has set out for something, and so runs.</summary>
+    internal bool HasSetOut(ActorId who) => SetOut.Of(who, life.Clock.Now) is not null;
+
+    // The shot.
+
+    /// <summary>There is a shot at the middle of the town. It hits whoever is nearest to it in the open, if anybody is.</summary>
+    /// <param name="by">Who fires it, or null for nobody that anyone could name.</param>
+    internal Shot Shoot(ActorId? by = null)
+    {
+        Vector3 well = life.Laid!.Middle;
+        return Shoot(by, life.People.Where(who => IsUp(who) && IsHit(who)).OrderBy(who => Vector3.Distance(FeetOf(who), well)).Select(who => (ActorId?)who).FirstOrDefault());
+
+        bool IsHit(ActorId who)
+        {
+            Vector3 feet = FeetOf(who);
+            if (Vector3.Distance(feet, well) > Farthest) return false;
+            // From beside the well, for it has a roof on two posts.
+            return (IsOutside(who) || bodily && !life.IsAtPlace(who)) && (bodily ? !barriers.Stops(Reaching.Blow, Bang(feet), feet + Vector3.UnitY * 1.4f) : IsOpen(well, feet));
+        }
+    }
+
+    /// <summary>The same, and it hits this one.</summary>
+    internal Shot Shoot(ActorId? by, ActorId? hit)
+    {
+        double at = life.Clock.Now, now = Seconds(at);
+        shots.RemoveAll(one => at - one.At > Counts && !Lies(one));
+        // Nobody has looked at anything since the last time.
+        if (bodily && !IsAfoot) Notices.Passes(now);
+        string town = life.Laid!.Name;
+        Vector3 bang = Bang(hit is ActorId near ? FeetOf(near) : life.Laid.Middle + Vector3.UnitZ);
+        Spot where = hit is ActorId one ? new(town, FeetOf(one)) : new(town, life.Laid.Middle);
+        string? name = hit is ActorId its ? life.NameOf(its) : null;
+        Happening happened = life.Happened.Add(new Happening(0, at, "shot")
+        {
+            Who = name, By = by is ActorId fired ? life.NameOf(fired) : null, Hurts = hit is not null, Sound = "a shot", Where = bang, Carries = Carries,
+            Why = name is null ? "There is a shot, and nobody is hit." : $"There is a shot, and {name} goes down.",
+        });
+        Shot shot = new(happened.Number, at, by, hit, where);
+        shots.Add(shot);
+        Account heard = new(shot.Matter, "a bang") { At = now, Happening = shot.Number, Where = new(town, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
+        Account seen = new(shot.Matter, name is null ? "somebody shot, and hit nobody" : $"{name} was shot") { At = now, Happening = shot.Number, Who = name, Where = where };
+        if (hit is ActorId down)
+        {
+            Harm.Hurt(down, Blow.Everything("a shot", by));
+            // They know what has happened to them, and do nothing about it.
+            Knows.Learns(name!, seen, How.Felt, now);
+        }
+        if (!TakesIn) return shot;
+        if (bodily)
+        {
+            string from = by is ActorId known ? life.NameOf(known) : "a shot";
+            if (name is not null) Notices.Shows(name, seen, Startles, now);
+            fires = by;
+            if (by is not null) Notices.Shows(from, seen with { By = from }, Startles, now);
+            fires = null;
+            Notices.Sounds(new(from, bang, Carries, heard), now);
+            Take();
+        }
+        else
+            foreach (ActorId who in life.People)
+            {
+                if (!IsUp(who)) continue;
+                if (hit is not null && Sights(who, where.Feet)) Learns(who, seen, How.Saw, at);
+                else if (Vector3.Distance(FeetOf(who), bang) <= (IsOutside(who) ? Carries : Carries / 2)) Learns(who, heard, How.Heard, at);
+            }
+        return shot;
+    }
+
+    // It sounds a little beside the well, towards whoever is hit.
+    private Vector3 Bang(Vector3 towards)
+    {
+        Vector3 well = life.Laid!.Middle, way = (towards - well) with { Y = 0 };
+        return well + (way.LengthSquared() > .01f ? Vector3.Normalize(way) * MathF.Min(1.7f, way.Length()) : default) + Vector3.UnitY * 1.5f;
+    }
+
+    private bool Lies(Shot shot) => shot.Hit is ActorId who && !IsUp(who);
+
+    private void GetUp(double moment)
+    {
+        foreach (Shot shot in shots.Where(one => Lies(one) && one.Up <= moment).ToArray()) Harm.Heal(shot.Hit!.Value, double.MaxValue, "rest");
+    }
+
+    // What reaches them.
+
+    /// <summary>Whether anybody could still take in something of a shot.</summary>
+    private bool IsAfoot => NextUp is not null || shots.Count > 0 && Seconds(life.Clock.Now - shots[^1].At) < Dawns;
+
+    /// <summary>One step of play with the player near. While nothing is going on it costs nothing.</summary>
+    internal void Step()
+    {
+        if (!bodily) return;
+        if (TakesIn && IsAfoot)
+        {
+            Notices.Step(Seconds(life.Clock.Now));
+            Take();
+        }
+        for (int i = errands.Count - 1; i >= 0; i--)
+            if (i < errands.Count && IsThere(errands[i])) Arrives(errands[i], life.Clock.Now);
+    }
+
+    private void Take()
+    {
+        foreach (Change change in Notices.Changes)
+            if (change.Learned is Learned learned && Find(change.Watcher) is ActorId who) Reaches(who, learned, change.At * TownLife.Pace);
+    }
+
+    private void Learns(ActorId who, Account account, How how, double at) => Reaches(who, Knows.Learns(life.NameOf(who), account, how, Seconds(at)), at);
+
+    /// <summary>Somebody has learned something, and does something about it.</summary>
+    internal void Reaches(ActorId who, Learned learned, double at)
+    {
+        Learnt?.Invoke(who, learned, at);
+        if (IsUp(who)) Responses.Learns(who, learned, at);
+    }
+
+    /// <summary>While the player is away, whoever is in the open sees who lies there. It is asked when they go somewhere else with a new part of the day.</summary>
+    internal void LookAround()
+    {
+        if (bodily || !TakesIn) return;
+        foreach (Shot shot in shots.Where(Lies).ToArray())
+            foreach (ActorId who in life.People) if (IsUp(who) && Sights(who, shot.Where.Feet)) Learns(who, Lying(shot), How.Saw, life.Clock.Now);
+    }
+
+    private Account Lying(Shot shot) => new(shot.Matter, $"{life.NameOf(shot.Hit!.Value)} lies there, hurt") { At = Seconds(life.Clock.Now), Happening = shot.Number, Who = life.NameOf(shot.Hit.Value), Where = shot.Where };
+
+    // Who is on the way, and what comes of it that they are there.
+
+    private void Begins(Responded responded)
+    {
+        errands.RemoveAll(one => one.Who == responded.Who && one.Matter == responded.Matter);
+        if (responded.Response is not (Looks or Helps or Fetches or Comes)) return;
+        Errand errand = new(responded.Who, responded.Matter, responded.Response, PlaceOf(responded.Who).Feet) { From = FeetOf(responded.Who) };
+        if (!bodily) errand.At = responded.At + Takes(errand.From, errand.To);
+        errands.Add(errand);
+    }
+
+    /// <summary>How long somebody runs from one point to another by the rule, in hours.</summary>
+    private static double Takes(Vector3 from, Vector3 to) => Vector3.Distance(from, to) * Winds / Runs * TownLife.Pace;
+
+    /// <summary>Whether somebody on their own legs is where they wanted to be, or has met the guard on the way there.</summary>
+    private bool IsThere(Errand errand)
+    {
+        Vector3 feet = FeetOf(errand.Who);
+        return Vector3.Distance(feet, errand.To) <= There || errand.Does == Fetches && Guard is ActorId guard && CanSpeak(errand.Who, guard);
+    }
+
+    private bool CanSpeak(ActorId who, ActorId to) =>
+        Vector3.Distance(FeetOf(who), FeetOf(to)) <= Speaks && !barriers.Stops(Reaching.Look, Eyes(FeetOf(who)), Eyes(FeetOf(to)));
+
+    private void Arrive(double moment)
+    {
+        while (errands.Where(one => one.At <= moment).OrderBy(one => one.At).ThenBy(one => one.Who).FirstOrDefault() is Errand next) Arrives(next, moment);
+    }
+
+    private void Arrives(Errand errand, double at)
+    {
+        errands.Remove(errand);
+        Shot? shot = shots.Find(one => one.Matter == errand.Matter);
+        switch (errand.Does)
+        {
+            case Fetches:
+                // Whoever finds nobody at the post goes on with their day.
+                if (TakesIn && Guard is ActorId guard && (bodily ? CanSpeak(errand.Who, guard) : SetOut.Of(guard, at)?.What != errand.Matter)
+                    && ((IResponseRules)this).Knows(errand.Who, errand.Matter, at) is Learned known
+                    && Knows.Hears(life.NameOf(guard), life.NameOf(errand.Who), known.Account, How.Told, Seconds(at)) is Learned told) Reaches(guard, told, at);
+                SetOut.End(errand.Who, errand.Matter);
+                break;
+            case Helps:
+                if (shot is not null) shot.Up = Math.Min(shot.Up, at + HelpedFor);
+                break;
+            default:
+                // Near the player their eyes tell them.
+                if (!bodily && TakesIn && shot is not null && Lies(shot) && Sights(errand.Who, shot.Where.Feet)) Learns(errand.Who, Lying(shot), How.Saw, at);
+                break;
+        }
+    }
+
+    /// <summary>The player is near from now on. Whoever is on the way goes on from where they are by then.</summary>
+    internal void Come()
+    {
+        if (bodily) return;
+        bodily = true;
+        Notices.Passes(Seconds(life.Clock.Now));
+    }
+
+    /// <summary>The player has left, or hours pass. Whoever is on the way takes as long as is left of it.</summary>
+    internal void GoAway()
+    {
+        if (!bodily) return;
+        Notices.Passes(Seconds(life.Clock.Now));
+        Take();
+        foreach (Errand one in errands) (one.From, one.At) = (FeetOf(one.Who), life.Clock.Now + Takes(FeetOf(one.Who), one.To));
+        bodily = false;
+    }
+
+    /// <summary>Where somebody is seen first when the player comes, if that isn't their place: where they lie, or on their way.</summary>
+    internal Spot? SeenFirst(ActorId who)
+    {
+        if (shots.Find(one => one.Hit == who && Lies(one)) is Shot shot) return shot.Where;
+        if (errands.Find(one => one.Who == who && one.At is not null) is not Errand errand) return null;
+        float all = Vector3.Distance(errand.From, errand.To), left = MathF.Min(all, (float)((errand.At!.Value - life.Clock.Now) / TownLife.Pace) * Runs / Winds);
+        errand.At = null;
+        return all < There ? null : new Spot(life.Laid!.Name, Vector3.Lerp(errand.To, errand.From, left / all), Facing.Yaw(errand.To - errand.From));
+    }
+
+    /// <summary>They live somewhere else from now on, and nothing has happened there.</summary>
+    internal void MoveOut()
+    {
+        bodily = false;
+        foreach (Shot shot in shots.Where(Lies).ToArray()) Harm.Heal(shot.Hit!.Value, double.MaxValue, "rest");
+        foreach (ActorId who in life.People)
+        {
+            SetOut.EndAll(who);
+            Responses.EndAll(who);
+            Notices.Forget(life.NameOf(who));
+        }
+        shots.Clear();
+        errands.Clear();
+    }
+
+    // Where they are.
+
+    private Vector3 FeetOf(ActorId who) => bodily ? life.Roster.StandingOf(who).Feet : shots.Find(one => one.Hit == who && Lies(one))?.Where.Feet ?? PlaceOf(who).Feet;
+
+    /// <summary>The place that somebody is at or on the way to, whether or not anybody has looked at the town up close.</summary>
+    private Spot PlaceOf(ActorId who)
+    {
+        LaidTown laid = life.Laid!;
+        if (SetOut.Of(who, life.Clock.Now)?.Stay.Where?.Spot is Spot set) return set;
+        if (life.Town!.Of(who) is not Seat seat) return new(laid.Name, laid.Middle);
+        if (bodily && life.Town.SpotOf(who) is Spot spot) return spot;
+        TownSpot[] all = [.. laid.SpotsIn(seat.Building).Where(one => one.For == seat.For)];
+        return seat.Index < all.Length ? all[seat.Index].At : new(laid.Name, laid.Middle);
+    }
+
+    private bool IsOutside(ActorId who) => SetOut.Of(who, life.Clock.Now)?.Stay.Where is not null || life.Town!.Of(who) is not Seat seat || life.Laid!.SpotsIn(seat.Building).First(one => one.For == seat.For).Cover != Cover.Indoors;
+
+    /// <summary>Whether somebody sees by the rule what is at a point: they are up and about in the open, and no house stands in between.</summary>
+    private bool Sights(ActorId who, Vector3 at) => !Sleeps(who) && IsOutside(who) && Vector3.Distance(FeetOf(who), at) <= Farthest && IsOpen(FeetOf(who), at);
+
+    private bool IsOpen(Vector3 from, Vector3 to)
+    {
+        Vector2 a = new(from.X, from.Z), b = new(to.X, to.Z);
+        foreach (Site site in life.Town!.Plan!.Sites)
+            for (int i = 0; i < site.Outline.Count; i++)
+                if (Cross(a, b, site.Outline[i], site.Outline[(i + 1) % site.Outline.Count])) return false;
+        return true;
+
+        static bool Cross(Vector2 a, Vector2 b, Vector2 c, Vector2 d) => Side(a, b, c) != Side(a, b, d) && Side(c, d, a) != Side(c, d, b);
+        static bool Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X) > 0;
+    }
+
+    private bool Sleeps(ActorId who) => TownDay.At(life.Clock.Now).Part == DayPart.Night && !HasSetOut(who);
+
+    /// <summary>A spot beside whoever lies there, or beside the well when they know of nobody. Each has a side of their own, so that no two want the same.</summary>
+    private Spot Beside(Concern one)
+    {
+        Spot where = Where(one);
+        Vector3 side = Facing.Forward(LaidTown.Turned(0, 360f * IndexOf(one.Who) / life.People.Count));
+        return new(where.Place, where.Feet + side * (Hurt(one) is null ? 3 : 1.2f), Facing.Yaw(-side));
+    }
+
+    private static Spot Where(Concern one) => one.Learned.Account.Where!.Value;
+
+    // Who they are.
+
+    private static string? Hurt(Concern one) => one.Learned.Account.Who;
+    private bool IsGuard(Concern one) => Guard == one.Who;
+    private double Bold(ActorId who) => bold[IndexOf(who) % bold.Length];
+    private int IndexOf(ActorId who)
+    {
+        for (int i = 0; i < life.People.Count; i++) if (life.People[i] == who) return i;
+        throw new ArgumentException($"{who} doesn't live here.", nameof(who));
+    }
+
+    private ActorId? Find(string name)
+    {
+        foreach (ActorId who in life.People) if (life.NameOf(who) == name) return who;
+        return null;
+    }
+
+    private IReadOnlyList<Choice> AtHome(ActorId who) => day.HomeOf(who) is int home ? [new(Good.HomeSeat, home), new(Good.Bed, home), new(Good.Stand)] : [new(Good.Seat), new(Good.Stand)];
+
+    // What Worlds asks of how they take things.
+
+    // A guard waits for somebody to say what it was, and goes by himself if nobody comes.
+    (double Least, double Most) IResponseRules.Fright(ActorId who, Learned learned)
+    {
+        (double least, double most) = learned.How switch
+        {
+            How.Told => (.5, 1.5),
+            How.Saw => (1, 3),
+            _ when Guard == who => (20, 30),
+            _ => Sleeps(who) ? (6, 12) : (2, 5),
+        };
+        return (least * TownLife.Pace, most * TownLife.Pace);
+    }
+
+    Learned? IResponseRules.Knows(ActorId who, string matter, double at) => Knows.GoesBy(life.NameOf(who), matter, Seconds(at)).Goes;
+
+    /// <summary>Those who have seen it stand about the same spot, and see one another. It goes by what they know, so that it is the same near and far.</summary>
+    bool IResponseRules.Sees(ActorId who, Responded other, double at) => other.By.How == How.Saw && ((IResponseRules)this).Knows(who, other.Matter, at)?.How == How.Saw;
+
+    /// <summary>A bang was all that they knew of, and now somebody lies there. A guard goes on to them, and whoever runs for him runs on.</summary>
+    bool IResponseRules.Again(ActorId who, Learned learned, Responded was) => learned.Account.Who is not null && was.By.Account.Who is null && was.Response is not Fetches;
+    double IResponseRules.Lasts(string matter) => Counts;
+
+    // What Worlds asks of what they remember. Its time is in seconds of play, as their senses go by those.
+
+    private static double Seconds(double at) => at / TownLife.Pace;
+    double IKnowingRules.Lasts(string holder, Learned learned) => Seconds(14 * TownDay.Hours);
+    /// <summary>Nobody doubts somebody who comes running.</summary>
+    Sure IKnowingRules.Trusts(string holder, string from, Account account, How how) => account.Sure;
+    string IKnowingRules.Time(double at) => TownLife.Says(at * TownLife.Pace);
+
+    // What Worlds asks of what they see and hear.
+
+    void INoticingRules.Watchers(List<Watcher> watchers)
+    {
+        for (int i = 0; i < life.People.Count; i++)
+        {
+            ActorId who = life.People[i];
+            if (!IsUp(who) || life.Roster.PresenceOf(who) == Presence.Away) continue;
+            Standing one = life.Roster.StandingOf(who);
+            watchers.Add(new(life.NameOf(who), new(Eyes(one.Feet), Head(who, one))) { Looks = !(Sleeps(who) && life.IsAtPlace(who)), Keen = LooksAbout(who) });
+        }
+    }
+
+    private bool LooksAbout(ActorId who) => HasSetOut(who) && life.IsAtPlace(who);
+
+    /// <summary>Which way somebody looks: just after a bang to where it came from, all about them once they have come to see what it was, and otherwise ahead.</summary>
+    private Vector3 Head(ActorId who, in Standing one)
+    {
+        double now = Seconds(life.Clock.Now);
+        Vector3 way = shots.Count == 0 ? default : (shots[^1].Where.Feet - one.Feet) with { Y = 0 };
+        if (way.LengthSquared() > .01f && now - Seconds(shots[^1].At) < Dawns) return Vector3.Normalize(way);
+        return LooksAbout(who) ? Facing.Forward((float)(now * LooksRound % MathF.Tau)) : Facing.Forward(one.Yaw);
+    }
+
+    void INoticingRules.Subjects(List<Subject> subjects)
+    {
+        float light = TownDay.At(life.Clock.Now).Part == DayPart.Night ? .1f : 1;
+        foreach (Shot shot in shots)
+            if (Lies(shot)) subjects.Add(new(new(life.NameOf(shot.Hit!.Value), ThingKind.Someone, life.Roster.StandingOf(shot.Hit.Value).Feet, TownLife.Lying)) { Light = light });
+        if (fires is ActorId who && life.Roster.StandingOf(who) is var one) subjects.Add(new(new(life.NameOf(who), ThingKind.Someone, one.Feet, one.Body)) { Light = light });
+    }
+
+    bool INoticingRules.Minds(in Watcher watcher, in Subject subject) => true;
+
+    Account INoticingRules.Knows(in Watcher watcher, in Subject subject, double at)
+    {
+        string id = subject.Thing.Id;
+        return shots.FindLast(one => Lies(one) && life.NameOf(one.Hit!.Value) == id) is Shot shot ? Lying(shot) with { At = at } : new(id, "stands there") { At = at, Where = SpotOf(subject.Thing) };
+    }
+
+    /// <summary>Whoever fired is known by those who stand near enough to tell.</summary>
+    Account INoticingRules.Saw(in Watcher watcher, in Subject subject, Account act, bool known) =>
+        act.By is null || Vector3.Distance(watcher.From.Eyes, subject.Thing.Middle) * (subject.Light < .5f ? 4 : 1) <= 30 ? act : act with { By = null };
+
+    public Spot? SpotOf(in Thing thing) => new Spot(life.Laid!.Name, thing.Feet);
+
+    // They know at once what a bang is.
+    Taking INoticingRules.By(string watcher) => new() { Warns = 0 };
+
+    private static Vector3 Eyes(Vector3 feet) => feet + Vector3.UnitY * 1.6f;
+
+    // What Worlds asks of how they are hurt.
+
+    /// <summary>What somebody has who is made: all their health, or none while they lie there.</summary>
+    internal void Give(ActorId who, Actor actor)
+    {
+        StatsComponent numbers = new();
+        Stat most = new(10);
+        numbers.AddStat(full, most);
+        numbers.AddTrack(health, new Track(most));
+        if (life.Ledger.FateIfKnown(who) == Fate.Down) numbers.GetTrack(health).SetCurrent(0);
+        actor.Add(numbers);
+    }
+
+    TrackId IHarmRules.Health => health;
+
+    /// <summary>Nobody who lives in a town dies by chance.</summary>
+    bool IHarmRules.Protects(ActorId who, ActorOrigin origin) => true;
+    Fate IHarmRules.WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => Fate.Down;
+
+    void IHarmRules.FateChanged(in FateChange change, Actor actor)
+    {
+        ActorId who = change.Who;
+        if (change.Is == Fate.Down)
+        {
+            SetOut.EndAll(who);
+            Responses.EndAll(who);
+        }
+        else
+        {
+            life.Happened.Add(new Happening(0, life.Clock.Now, "up") { Who = life.NameOf(who), Why = $"{life.NameOf(who)} gets up again." });
+            // Nobody has to see to them any more.
+            foreach (Shot shot in shots)
+                if (shot.Hit == who)
+                    foreach (Responded one in Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps).ToArray()) SetOut.End(one.Who, shot.Matter);
+        }
+        life.Settle([who]);
+    }
+
+    // What the player and whoever works on it are told.
+
+    /// <summary>What can be seen of somebody that isn't their day, or null.</summary>
+    internal string? Shows(string name) =>
+        Find(name) is not ActorId who ? null : !IsUp(who) ? "lies on the ground" : SetOut.Of(who, life.Clock.Now) is not SetOutEntry set ? null : life.IsAtPlace(who) ? set.Stay.Does is var does && does == Home ? null : does : "runs";
+
+    /// <summary>What everybody has done about the last shot, a line for each.</summary>
+    internal IEnumerable<string> Tells() => shots.Count == 0 ? [] :
+        Responses.To(shots[^1].Matter, life.Clock.Now).Select(one => $"{TownLife.Says(one.At)} {life.NameOf(one.Who)}: {one.Response ?? "nothing"}, having {(one.By.How switch { How.Told => $"been told by {one.By.From}", How.Saw => "seen", _ => "heard" })}: {one.By.Account.What}");
+
+    /// <summary>What somebody knows, for a developer who asks about them. Its time is another than the roster's.</summary>
+    internal IExplains WhatTheyKnow => field ??= new Explains(of =>
+    {
+        if (of.Who == life.Player) return;
+        foreach (string line in Knows.Tell(life.NameOf(of.Who), Seconds(of.Now))) of.Add(About.Knows, line);
+    });
+
+    /// <summary>All of it, to the last digit.</summary>
+    internal string Everything() => shots.Count == 0 ? "" : $"{string.Join(' ', shots)} {string.Join(' ', Responses.Read(life.Clock.Now).Deciding)} {string.Join(' ', Tells())} {string.Join(' ', errands.Select(one => $"{one.Who} {one.Does} {one.At:R}"))}";
+}

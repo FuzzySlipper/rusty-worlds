@@ -73,7 +73,7 @@ There is a list of reasons to be somewhere. The first that applies wins:
 
 ### The list, in code
 
-The list and its answer are `RustyWorlds.Days`. Fear, answering a shot, talk and feelings aren't in it yet.
+The list and its answer are `RustyWorlds.Days`. What puts somebody on an errand after a shot is [below](#the-answers-in-code).
 
 ```csharp
 Reasons reasons = null!;            // The two need each other.
@@ -140,6 +140,36 @@ A shot in the street, a theft, a fire, a friend on the ground. Somebody who lear
 - **What the protected are spared stays so.** Wandering's townspeople, and whoever else a game marks, can be knocked down, whatever they answer, and never die by chance.
 
 **Agreed signs** are the game's: two strokes of the bell mean that a delivery has come. That somebody heard two strokes belongs to noticing. What it means to them, and to a stranger, is a line in a list. So a bell says that something came, and never how much.
+
+### The answers, in code
+
+`RustyWorlds.Answering` has it. An answer is called a `Response` there. The game has a list of them, says what each is worth to whom, and what they do for it is a `Stay` like any other.
+
+```csharp
+Response[] list =
+[
+    new("runs home", one => 3 * (1 - Courage(one.Who)), one => new("runs home", Ends.On(one.At + anHour)) { InTown = AtHome(one.Who) }),
+    // Only whoever knows that somebody is hurt. Two are enough.
+    new("helps", one => one.Learned.Account.Who is null ? 0 : 4 * Courage(one.Who), GoesToThem) { Takes = 2 },
+    new("lets it be", _ => 1, _ => null),
+];
+Responses responses = new(rules, list, setOut, decided => reasons.Settle(decided[0].At, decided.Select(one => one.Who)));
+
+// Somebody has seen it, heard it or been told:
+responses.Learns(mara, learned, clock.Now);
+// On the clock's list, after whoever arrives and before whoever leaves:
+new Due("what they do about it", () => responses.NextAt, responses.SettleAt),
+```
+
+- **What they know stays in the [record](noticing.md).** A `Concern` has what they take to be so at that moment, and what others do whom they can see. Whatever else a game asks for in there, such as where the player is, makes near and far differ.
+- **Every happening is a matter of its own,** such as "shot 12". Its name is also the errand's name in `SetOut`.
+- **They decide when the fright is over** (`IResponseRules.Fright`), by what they have learned until then. If they learn something at which one is frightened for less long, they decide sooner. So a guard can wait half a minute for somebody to come after a bang, and go at once when somebody does.
+- **They think again** when the game says that they have learned enough more (`Again`). What they were at then ends.
+- **Down or dead:** say `EndAll` to both `SetOut` and `Responses`.
+- **Asking about anybody** shows what each answer was worth to them, what their dice said and what they went by. Give the `Responses` to the `Inspector`.
+- **Two things are the game's own:** how somebody comes to know of it, and what comes of it when they arrive. Near the player their senses and their legs say so. Far away a rule does: who was in the open with nothing in between, and how long the way is. Whoever is on the way when the player leaves takes as long as is left of it.
+
+**To see it:** go to a village on the island and type `shot`, or take "A shot at the well" on the developer menu. `crossroads/Towns/TownAnswers.cs` has all that the game says.
 
 ## How word travels
 
@@ -221,6 +251,8 @@ A summer evening in a street with a shop, an inn and a house. Just after nine a 
 | A week later | The shopkeeper is back, and remembers who helped. The next village talks of a killing. A traveller had heard of a shot and of a man on the ground, and drew his own conclusion |
 
 If you had held up the brother at the well, the guard would have come all the same, for the bang. He would have looked for the gun and had no name. If you had been miles away, the same people would have done the same with what they knew. Only two things are found out differently near you and far away, as in a [fight](far-fights.md): who saw or heard it, and to the second how long somebody took to get there.
+
+In Crossroads this plays in the village on the [island](#the-answers-in-code) and not in the street, because twelve people there have a home and a day. What they do in the first quarter of an hour is there: the shot, who runs in, who helps, and the guard who leaves his post.
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
 
