@@ -4,13 +4,17 @@
 // Studio has to be built, with its GNM body installed (its docs/pipelines/parahuman-proxy.md says how).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const studio = process.env.STUDIO, here = path.dirname(fileURLToPath(import.meta.url));
 if (!studio) throw new Error('Set STUDIO to the folder of an Asset Studio checkout.');
+// Studio's packages are built to be bundled, and name their own files without the ending that Node asks for.
+registerHooks({ resolve(name, from, next) { try { return next(name, from); } catch (none) { if (!name.startsWith('.')) throw none; return next(`${name}.js`, from); } } });
+const { makeLightCopy } = await import(pathToFileURL(path.join(studio, 'packages/parahuman/dist/light/index.js')).href);
 const read = file => JSON.parse(fs.readFileSync(path.join(here, file), 'utf8'));
 
 // For the copies that are seen near by and far away: about how many triangles, how wide the picture of the clothes at most, and from how many millimetres lost it is worth a word.
@@ -144,8 +148,12 @@ async function makeBody({ ask }, name) {
   const whole = path.join(work, `${name}.glb`);
   await ask('parahuman.export_glb', { ...recipeOf(name), out: whole, onlyVisible: true });
   // Studio's light copies: all clothes one mesh with one picture, and far fewer triangles. The far one is for whoever is no bigger than a thumb.
+  // They leave out what is covered while a figure stands with its arms held out, and a shirt with a hole under the sleeve shows it as soon as the arm goes
+  // up. So near by, what is worn on top and on the legs stays whole.
+  const { 'outfit.top': top, 'outfit.bottom': bottom } = recipeOf(name).params, keepCovered = [`garment.${top}`, `garment.${bottom}`];
   for (const [file, triangles, picture, most] of [[bodies[name].model, ...Near], [bodies[name].far, ...Far]]) {
-    const light = await ask('parahuman.light_copy', { in: whole, out: into(file), triangles, picture, cleanFace: true, pictures: [] });
+    const { glb, report: light } = await makeLightCopy(new Uint8Array(fs.readFileSync(whole)), { triangles, picture, ...file === bodies[name].model && { keepCovered } });
+    fs.writeFileSync(into(file), glb);
     if (file === bodies[name].far) plain(into(file));
     console.log(file, light.triangles.after, `triangles ${light.parts.after} parts ${fs.statSync(into(file)).size} bytes`,
       light.pieces.filter(piece => piece.lossMm > most).map(piece => `${piece.name} ${piece.lossMm} mm`).join(', '), ...light.notes);

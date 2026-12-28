@@ -32,6 +32,8 @@ handed out so that those who stand near each other differ. The animals are still
    It says how much shape each piece lost when it was thinned out. Look at anything that lost more than a centimetre.
    Bodies are thinned out to 36,000 triangles. With 18,000 the waistcoat got a hole, and skin came through the shirt. The far one has 6,000.
    With 2,500 pieces of clothing lost up to 20 cm.
+   Near by, the top and the trousers or skirt are kept whole under what covers them, because an arm that goes up shows what was hidden under it. Look at
+   a new body in its widest moves, with an arm up and in a deep step. If the legs come through a tunic there, give its hem some `outfit.hemFlare`.
 4. Say in `people` who has it: by their whole name, or by its first part for "Tam Birch" and "raider-3". Whoever isn't there has no body, and
    the scene draws them in its own way.
 5. Add its licences to `LICENSES.md`. This repository is public: what has no clear licence stays out. Clothes, shoes and hair that Studio

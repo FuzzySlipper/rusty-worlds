@@ -20,6 +20,7 @@
     "outfit.top": "tunic",
     "outfit.topColor": "#8a6f3f",
     "outfit.sleeveLength": 1,
+    "outfit.hemFlare": 0.3,
     "outfit.cloak": "none",
     "outfit.cloakColor": "#5a6138",
     "outfit.bottom": "breeches",
