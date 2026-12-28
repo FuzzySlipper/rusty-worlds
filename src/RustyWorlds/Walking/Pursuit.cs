@@ -157,6 +157,9 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
     /// <summary>From how far off one goes straight to its end of an opening, and from how far off it looks at its target there, in metres.</summary>
     private const float Straightly = 1.2f, Looks = .6f;
 
+    /// <summary>From how near its slot one that can't strike yet goes straight there, and how near counts as there, in metres. A crowd counts it as there a little short of the slot.</summary>
+    private const float Lastly = .3f, Exactly = .002f;
+
     /// <summary>For those in a crowd, who can get past one another in a doorway.</summary>
     private readonly OpeningEnds? ends = ways.Rules.Crowd is null ? null : new(ways);
 
@@ -265,8 +268,10 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 PursuitState.Strafe => OnFloor(Around(walker.Feet, quarry!.Value.Feet, gait.Stride * order.Side), level),
                 _ => null,
             };
-            float left = end is null ? float.MaxValue : Bodies.Planar(goal - walker.Feet);
-            step = left <= Straightly && ways.LastBit(walker, goal, gait) is WalkStep last ? last : ways.Step(walker, gait.To(OnFloor(goal, level)) with
+            float far = Bodies.Planar(goal - walker.Feet), left = end is null ? float.MaxValue : far;
+            // Just short of its slot a wall's end may still be in the way of its strike.
+            bool lastly = state == PursuitState.Chase && turn is { Kind: MeleeTurnKind.Slot } && far is > Exactly and <= Lastly;
+            step = (left <= Straightly || lastly) && ways.LastBit(walker, goal, gait) is WalkStep last ? last : ways.Step(walker, gait.To(OnFloor(goal, level)) with
             {
                 // One whose place lies behind its target has to go round them. One that looks for them goes to where it saw them, and
                 // would slow down before whoever still stands there.
