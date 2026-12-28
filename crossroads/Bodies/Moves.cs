@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Crossroads.Bodily;
 
 /// <summary>What somebody does, as the game says it. Which motion plays it stands in moves.json, and nowhere in the code.</summary>
-internal enum Move { Stand, Walk, Sit, Lie }
+internal enum Move { Stand, Walk, Sit, Lie, Raise }
 
 /// <summary>The motion that plays a move.</summary>
 /// <param name="Clip">Its name in the file of motions.</param>

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Causeway;
 using Crossroads.Saving;
 using Crossroads.Scenes;
@@ -43,7 +44,10 @@ internal sealed class WagonScene : IScene
     };
     private static readonly Color Skin = new(.80f, .62f, .48f, 1), Drives = new(.62f, .45f, .20f, 1), Guards = new(.25f, .32f, .62f, 1), Gunner = new(.62f, .20f, .18f, 1), Clerk = new(.35f, .28f, .42f, 1), Storekeeper = new(.30f, .46f, .30f, 1), Factor = new(.16f, .17f, .22f, 1), Dead = new(.22f, .20f, .20f, 1), Arrow = new(.85f, .80f, .65f, 1);
 
+    private const ulong FirstBody = 100_000;
+
     private readonly BoxWorld world;
+    private readonly Bodies bodies;
     private readonly RosterThings everyone;
     private readonly double pace;
     private readonly int guards;
@@ -54,6 +58,7 @@ internal sealed class WagonScene : IScene
     // The two carts are nobody's thing, only something to walk into.
     private const ulong CartKey = 1ul << 50;
     private Vector3 looking = -Vector3.UnitZ;
+    private Vector3? seenFrom;
     private Hotbar? hotbar, own;
 
     // Only the downpour has a sky, and time in it that can be hurried.
@@ -70,6 +75,7 @@ internal sealed class WagonScene : IScene
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         if (causeway?.Storm is not null) (sky, thunder) = (making.Own(new DownpourSky(engine)), making.Own(new DownpourThunder(engine)));
         world = making.World(causeway?.Boxes ?? WagonMap.Boxes, dark: sky is not null);
+        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
         if (saved is null && causeway?.From is double from) Game.PassTo(from);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
@@ -170,6 +176,8 @@ internal sealed class WagonScene : IScene
         if (!seen) thunder?.Hush();
     }
 
+    public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
+
     public string Place => Game.Rain is not null ? Scenes.Keys.Downpour : Game.Note is null ? Scenes.Keys.Wagon : Scenes.Keys.Note;
     public IReadOnlyList<Key> Keys => Game.Note is null ? Armed : Unarmed;
     public IReadOnlyList<DeveloperPage> Pages => pages ??= Game.Rain is null ? [] : [DownpourWords.Page(Game, () => hurries)];
@@ -255,6 +263,7 @@ internal sealed class WagonScene : IScene
     public void Publish()
     {
         ulong id = 1;
+        bodies.SeenFrom = seenFrom ?? Game.Roster.StandingOf(Game.Player).Feet;
         (Box leaf, float swung) = WagonMap.LeafAt(Game.GateFar);
         world.Draw(id++, leaf, swung);
         world.Draw(id++, WagonMap.Bracket);
@@ -274,8 +283,10 @@ internal sealed class WagonScene : IScene
                     DrawCart(cart.Feet with { Y = 0 }, cart.Yaw);
                     Load((cart.Feet with { Y = 0 }) + Vector3.UnitY * .9f, cart.Yaw, WagonMap.CartSize, 9, load);
                     // Far from the player nobody has a body, but a cart that is seen has somebody before it.
-                    if (Game.Roster.PresenceOf(Game.Of(ActorOrigin.Named(carter))) == Presence.Away && Game.Journeys.TryGet(carter, out _))
-                        world.Draw(id++, new Box((cart.Feet with { Y = .87f }) + Facing.Forward(cart.Yaw) * WagonGame.Trace, new(.45f, 1.75f, .45f), Drives), cart.Yaw);
+                    ActorId drives = Game.Of(ActorOrigin.Named(carter));
+                    if (Game.Roster.PresenceOf(drives) != Presence.Away || !Game.Journeys.TryGet(carter, out _)) continue;
+                    Vector3 before = (cart.Feet with { Y = 0 }) + Facing.Forward(cart.Yaw) * WagonGame.Trace;
+                    if (!bodies.Show(FirstBody + drives.Value, carter, Move.Stand, before, cart.Yaw, Game.Clock.Played)) world.Draw(id++, new Box(before + Vector3.UnitY * .87f, new(.45f, 1.75f, .45f), Drives), cart.Yaw);
                 }
             DownpourMap.DrawTree(rain.TreeIsSplit, (box, turn) => world.Draw(id++, box, turn));
             // While the world stands still no flash stands with it.
@@ -314,9 +325,11 @@ internal sealed class WagonScene : IScene
             if (who == Game.Player) continue;
             Standing one = Game.Roster.StandingOf(who);
             string name = Game.NameOf(who);
+            bool lies = one.Fate != Fate.Alive;
+            if (bodies.Show(FirstBody + who.Value, name, lies ? Move.Lie : Game.Fight?.IsLifting(name) == true ? Move.Raise : Move.Stand, one.Feet, lies ? one.Yaw + MathF.PI : one.Yaw, Game.Clock.Played)) continue;
             Color color = Coats.TryGetValue(name, out Color coat) ? coat : name == SmallFight.Gunner.Name ? Gunner : name == CausewayMap.Clerk ? Clerk : name == ClerksNote.Storekeeper.Name ? Storekeeper : name == ClerksNote.Factor.Name ? Factor : Guards;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
-            if (one.Fate != Fate.Alive)
+            if (lies)
             {
                 world.Draw(id++, new Box(one.Feet + Vector3.UnitY * .15f, new(wide, .3f, tall), Dead), one.Yaw);
                 continue;

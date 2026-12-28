@@ -1,9 +1,10 @@
 # From Asset Studio into a game: a person
 
-Everybody in Crossroads' villages and streets has a real body: on the island, in the village with the raiders, and in the street at night. The
-street by day is drawn in small cubes, with figures of small cubes in it. When it is drawn in boxes, its people have their bodies too. They show how a game gets its people: a body, its clothes and its motions are made in Asset Studio, from files that stay in the game's
-repository, and the game's code only says who somebody is and what they do. There are nine bodies for all of them. The animals are still boxes,
-and so are the people of the causeway, the ring, the parish and the wagon.
+Everybody in Crossroads has a real body, but for the fighters in the ring: on the island, in the village with the raiders, in the street at night,
+along the wagon's road and the causeway, and in the parish. The street by day is drawn in small cubes, with figures of small cubes in it. When it is
+drawn in boxes, its people have their bodies too. They show how a game gets its people: a body, its clothes and its motions are made in Asset Studio,
+from files that stay in the game's repository, and the game's code only says who somebody is and what they do. There are nine bodies for all of them,
+handed out so that those who stand near each other differ. The animals are still boxes, and so are the fighters in the ring.
 
 | File | What it is |
 | --- | --- |
@@ -67,6 +68,7 @@ that move, so `Bodies` changes the model itself.
 
 ## What is missing
 
-- Helping somebody up, striking and running have no motion. A run is a fast walk, and a raider's blow shows only the blade.
+- Helping somebody up, striking and running have no motion. A run is a fast walk, and a raider's blow shows only the blade. The gunner on the
+  causeway lifts his rammer, but it doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
 - Lying down and getting up happen at once.

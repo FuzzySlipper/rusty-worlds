@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Crossroads.Scenes;
@@ -51,12 +52,15 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     /// <summary>How far the player gets from the scene's origin before it comes after them. A real land's would be hundreds of metres.</summary>
     private const float OriginWithin = 12;
     private static readonly BodySize Person = new(.3f, 1.8f), Crouched = new(.3f, new PlayerTuning().CrouchedHeight);
-    private static readonly Color Brown = new(.45f, .31f, .18f, 1), Grey = new(.40f, .41f, .44f, 1), Blue = new(.24f, .30f, .48f, 1), Skin = new(.80f, .62f, .48f, 1), Oak = new(.36f, .24f, .14f, 1), Iron = new(.22f, .23f, .26f, 1), Shaft = new(.74f, .64f, .42f, 1);
+    private static readonly Color Brown = new(.45f, .31f, .18f, 1), Grey = new(.40f, .41f, .44f, 1), Oak = new(.36f, .24f, .14f, 1), Iron = new(.22f, .23f, .26f, 1), Shaft = new(.74f, .64f, .42f, 1);
+    private const ulong FirstBody = 100_000;
+
     private readonly BoxWorld world;
     private readonly EntityStore store = new();
     private readonly Ledger<object, object> ledger;
     private readonly Edges edges;
     private readonly Grounds grounds;
+    private readonly Bodies bodies;
     private readonly SceneOrigin origin;
     private readonly ParishGround ground;
     private readonly ClearSpots spots;
@@ -73,6 +77,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private ulong step;
     private double now;
     private Vector3 looking = -Vector3.UnitZ;
+    private Vector3? seenFrom;
     private float yaw;
     private bool crossing;
     private Action<Vector3>? withOrigin;
@@ -84,6 +89,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World([]);
+        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         doorsShut = new ShutDoors(closed);
         Ground = new WalkGround(new Barriers(engine.Spatial, Session, doorsShut));
         now = saved?.Played ?? 0;
@@ -375,6 +381,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         autosave.NotWhile("being on the way", () => Trips.Crossings.UnderWay is not null);
     }
 
+    public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
+
     public void Publish()
     {
         ulong id = 1;
@@ -383,8 +391,9 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         if (Roster.PresenceOf(Guard) != Presence.Away)
         {
             Standing guard = Roster.StandingOf(Guard);
-            world.Draw(id++, new Box(guard.Middle, new(.5f, guard.Body.Height, .4f), Blue), guard.Yaw);
-            world.Draw(id++, new Box(guard.Feet + new Vector3(0, guard.Body.Height - .2f, 0) + Facing.Forward(guard.Yaw) * .2f, new(.3f, .26f, .1f), Skin), guard.Yaw);
+            bodies.SeenFrom = seenFrom ?? Roster.StandingOf(Player).Feet;
+            bool lies = guard.Fate != Fate.Alive;
+            bodies.Show(FirstBody, "guard", lies ? Move.Lie : Move.Stand, guard.Feet, lies ? guard.Yaw + MathF.PI : guard.Yaw, now);
         }
         drawn.Clear();
         if (Roster.Where(Player) is Spot from) doors.Things.About(drawn, from.Place);

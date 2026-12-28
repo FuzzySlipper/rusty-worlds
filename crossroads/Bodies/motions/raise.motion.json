@@ -1,0 +1,33 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "raise",
+  "name": "Raise",
+  "description": "Both hands hold something long over the head, ready to bring it down.",
+  "fps": 10,
+  "duration": 1.6,
+  "loop": true,
+  "stance": {
+    "from": "relaxed",
+    "values": {
+      "spine.bend": -6,
+      "L.arm.raise": 158,
+      "L.arm.direction": 60,
+      "L.elbow.bend": 28,
+      "R.arm.raise": 158,
+      "R.arm.direction": 60,
+      "R.elbow.bend": 28,
+      "L.hand.curl": 0.9,
+      "R.hand.curl": 0.9,
+      "L.leg.raise": 12,
+      "L.knee.bend": 10,
+      "R.leg.raise": -8,
+      "R.knee.bend": 4
+    }
+  },
+  "layers": [
+    { "track": "spine.bend", "mode": "add", "ease": "inOut", "keys": [[0, 0], [0.8, -2], [1.6, 0]] },
+    { "track": "L.elbow.bend", "mode": "add", "ease": "inOut", "keys": [[0, 0], [0.8, 3], [1.6, 0]] },
+    { "track": "R.elbow.bend", "mode": "add", "ease": "inOut", "keys": [[0, 0], [0.8, 3], [1.6, 0]] }
+  ]
+}
