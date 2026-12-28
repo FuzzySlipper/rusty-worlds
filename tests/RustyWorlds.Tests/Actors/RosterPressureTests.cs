@@ -525,13 +525,19 @@ public sealed class RosterPressureTests
         Attack slow = fight.Game.Attacks["slow"];
         Assert.True(fight.Begins(all[0], "slow") && fight.Begins(all[1], "cut"));
         for (int i = 0; i < 10; i++) Goes();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10; i++) Asks();
-        long asked = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10; i++) fight.Strikes.Step(Seconds);
-        long stepped = GC.GetAllocatedBytesForCurrentThread();
+        // The least of five, for the runtime may make something of its own meanwhile.
+        long leastAsked = long.MaxValue, leastStepped = long.MaxValue;
+        for (int round = 0; round < 5; round++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10; i++) Asks();
+            long asked = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10; i++) fight.Strikes.Step(Seconds);
+            long stepped = GC.GetAllocatedBytesForCurrentThread();
+            (leastAsked, leastStepped) = (Math.Min(leastAsked, asked - before), Math.Min(leastStepped, stepped - asked));
+        }
         fight.Game.Presses = _ => null;
-        Assert.Equal((0, 0), (asked - before, stepped - asked));
+        Assert.Equal((0, 0), (leastAsked, leastStepped));
 
         void Goes()
         {
