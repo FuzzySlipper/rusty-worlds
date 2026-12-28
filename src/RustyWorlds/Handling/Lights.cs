@@ -214,7 +214,9 @@ public sealed class Lights(Func<double> now, Func<ItemDefinitionId, KindOfLight?
             Revision++;
             KindOfLight? kind = of(its.Kind);
             Shining was = new(item, its.Kind, its.In.ShownBy);
-            Told?.Invoke(new(was, ended, kind?.IsUsedUp == true && contents.IsUsedUp(its.In, item, kind.Leaves)));
+            // It is used up whether or not anybody wants to be told.
+            bool isGone = kind?.IsUsedUp == true && contents.IsUsedUp(its.In, item, kind.Leaves);
+            Told?.Invoke(new(was, ended, isGone));
         }
     }
 

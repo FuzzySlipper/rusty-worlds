@@ -239,6 +239,32 @@ public sealed class WearingTests
         bool Lit(Lot lot) => game.Larder.Lights.IsLit(lot.Unique!.Value);
     }
 
+    /// <summary>A torch in the hand is gone once it has burnt down, whether what is worn has places of its own or lies in the pack's, and whether or not anybody is told.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_torch_that_has_burnt_down_is_gone_from_the_hand(bool apart, bool told)
+    {
+        Cottage game = new(counts: true, told: told);
+        Lights lights = game.Larder.Lights;
+        Wearing wearing = new(game.Contents, new Body { Larder = game.Larder }) { Lights = lights };
+        Larder.Pack hers = game.Larder.PackFor(game.Player, carries: 40, places: 4, new PackLayout(4), apart: apart);
+        game.Larder.PutNew(hers, Larder.Torch);
+        Assert.Null(wearing.Light(game.Larder.Lot(hers, "torch")));
+        Assert.Single(wearing.Of(hers.Its!));
+        double ends = lights.NextAt!.Value;
+        game.Village.Roster.Step(ends);
+        lights.SettleAt(ends, game.Contents);
+        Assert.Equal("stub 1", game.Larder.In(hers));
+        Assert.Empty(wearing.Of(hers.Its!));
+        Assert.Null(lights.NextAt);
+        Assert.Single(game.Larder.Destroyed);
+        Assert.Equal((1ul, 1ul), game.Larder.Tally.All.Where(one => one.Item == Larder.Brand.Id).Select(one => (one.Came, one.Went)).Single());
+        Assert.Equal(told ? 1 : 0, game.Larder.BurntDown.Count(one => one.IsGone));
+    }
+
     private void Has(params ItemDefinition[] items) { foreach (ItemDefinition item in items) game.Larder.PutNew(pack, item); }
     private Lot Lot(string item) => game.Larder.Lot(pack, item);
     private Refused? On(string item) => wearing.PutOn(Lot(item));

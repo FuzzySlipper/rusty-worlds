@@ -29,12 +29,12 @@ internal sealed class Larder : IContentRules
     private readonly Cottage game;
     private ulong made = 1000;
 
-    internal Larder(Cottage game, bool counts)
+    internal Larder(Cottage game, bool counts, bool told)
     {
         (this.game, Tally) = (game, new(() => Day));
         // A torch burns for five hours and a lantern for ten, and each oil is good for four.
         Lights = new Lights(() => game.Village.Roster.Now, item => item == Torch.Id ? new(5) { Becomes = Brand.Id } : item == Brand.Id ? new(5) { IsUsedUp = true, Leaves = Stub.Id }
-            : item == Lantern.Id ? new(10) { Burns = Oil.Id, Each = 4 } : null) { Told = BurntDown.Add };
+            : item == Lantern.Id ? new(10) { Burns = Oil.Id, Each = 4 } : null) { Told = told ? BurntDown.Add : null };
         Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null, [Wear, Lights]);
     }
 

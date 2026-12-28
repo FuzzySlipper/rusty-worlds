@@ -602,6 +602,8 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         using (ContainerEdit edit = containers.Edit())
         {
+            // It comes out of their hand by that, also where what is worn takes up a place like everything else.
+            if (edit.IsWorn(of, item)) edit.TakeOff(of, item);
             edit.UseUnique(of, item);
             if (leaves is not null) edit.Add(of, leaves, 1, WhenFull.MoveWhatFits);
             if (!edit.Publish()) return false;

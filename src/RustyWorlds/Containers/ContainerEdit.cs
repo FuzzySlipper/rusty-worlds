@@ -596,7 +596,7 @@ public sealed class ContainerEdit : IDisposable
     }
 
     /// <summary>Whether somebody wears it, as it is after what this edit has done so far.</summary>
-    private bool IsWorn(Container of, EntityId item) => worn.TryGetValue(item, out bool now) ? now : store.TryGetEquipment(of.Owner, out EquipmentState? had) && had!.ContainsItem(item);
+    internal bool IsWorn(Container of, EntityId item) => worn.TryGetValue(item, out bool now) ? now : store.TryGetEquipment(of.Owner, out EquipmentState? had) && had!.ContainsItem(item);
 
     /// <summary>
     /// Somebody wears it from now on in these places. They are free, it is in the container already, and whoever's that is wears

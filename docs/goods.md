@@ -433,7 +433,7 @@ This is built (#13083), in `crossroads/Trade/VillageGear.cs`, in both villages a
 - **Set a light down** with `set-down`: it burns on there. Put away or given away it goes out, and so it does when you swim.
 - **Have something darken your lights** with `darken`, or on the page "The goods" in the developer menu: they go dark for half an hour and lose no oil.
 
-It is always day on the islands, so you see a light best indoors. From six in the evening by the clock the deer see whoever carries one from as far off as if they walked upright. A torch that you leave on one island and that burns down while you are on another is gone when you come back.
+It is always day on the islands, so you see a light best indoors. From six in the evening by the clock the deer see whoever carries one from as far off as if they walked upright. The villagers see by it too: fire a shot at night, from half past nine on, and in the dark nobody more than about eight metres away can say who it was. With a lit lantern in your hand or on the ground beside you they can tell from thirty. A torch that you leave on one island and that burns down while you are on another is gone when you come back.
 
 ## Left out
 

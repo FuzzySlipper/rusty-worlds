@@ -105,7 +105,9 @@ internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks
         string worn = string.Join(' ', contents.Worn.Where(one => one.Item == item).Select(one => one.Slot.Value));
         ulong used = wear?.Used(item) ?? 0;
         LightState? light = lights?.Read(item);
-        return worn.Length == 0 && used == 0 && light is null ? "" : string.Create(CultureInfo.InvariantCulture, $",{worn},{used}{(light is LightState its ? $",{(its.IsLit ? 1 : 0)} {its.Left:R} {its.Since:R} {its.DarkUntil:R}" : "")}");
+        // Each part by itself, for one text inside another goes by the language of the machine, and there a comma may stand in a number.
+        string burns = light is LightState its ? string.Create(CultureInfo.InvariantCulture, $",{(its.IsLit ? 1 : 0)} {its.Left:R} {its.Since:R} {its.DarkUntil:R}") : "";
+        return worn.Length == 0 && used == 0 && light is null ? "" : string.Create(CultureInfo.InvariantCulture, $",{worn},{used}{burns}");
     }
 
     public void Read(Container container, string written)

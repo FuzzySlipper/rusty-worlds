@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Crossroads.Containers;
 using Crossroads.Scenes;
@@ -6,9 +7,12 @@ using Crossroads.Towns;
 using Crossroads.Trade;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
+using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Trading;
 using RustyWorlds.Walking;
@@ -149,6 +153,92 @@ public sealed class VillageGearTests(ITestOutputHelper output)
         Whole(game, "filled up");
     });
 
+    /// <summary>Whoever is told that the lantern is full can pour as soon as enough of its oil has burnt, though nothing else has changed since.</summary>
+    [Fact]
+    public void Oil_goes_in_as_soon_as_there_is_room_for_it() => Play(game =>
+    {
+        game.Life.PassTo(.5);
+        Give(game, Goods.Lantern);
+        Give(game, TradeGoods.Oil, 4);
+        Assert.Null(Use(game, "light", Goods.Lantern));
+        var then = game.Life.Trade.Contents.Revision;
+        Assert.Equal("You have no lantern with room for it.", Use(game, "pour", TradeGoods.Oil, 1));
+        game.Life.PassTo(4.6);
+        Assert.Equal(then, game.Life.Trade.Contents.Revision);
+        Assert.Null(Use(game, "pour", TradeGoods.Oil, 1));
+        Assert.Equal(3ul, Has(game, TradeGoods.Oil));
+    });
+
+    /// <summary>A machine that writes a comma in its numbers saves the same as any other.</summary>
+    [Fact]
+    public void How_a_light_burns_is_saved_the_same_in_every_language()
+    {
+        CultureInfo was = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            Play(game =>
+            {
+                Assert.Equal("1,5", $"{1.5}");
+                Give(game, Goods.Lantern);
+                Assert.Null(Use(game, "light", Goods.Lantern));
+                game.Step(1);
+                Assert.True(game.Life.Trade.Gear.Darken(.3));
+                LightState before = game.Life.Trade.Gear.Lights.Read(Mine(game, Goods.Lantern).Unique!.Value)!.Value;
+                Assert.NotEqual(Math.Floor(before.Left), before.Left);
+                Assert.NotEqual(Math.Floor(before.DarkUntil), before.DarkUntil);
+                Reload(game);
+                Assert.Equal(before, game.Life.Trade.Gear.Lights.Read(Mine(game, Goods.Lantern).Unique!.Value));
+            });
+        }
+        finally { CultureInfo.CurrentCulture = was; }
+    }
+
+    /// <summary>
+    /// Night falls, and somebody on their way home sees the player fire twelve metres in front of them. By the light of a lantern they can tell who it was, in the
+    /// hand or on the ground, and in the dark they can't.
+    /// </summary>
+    [Theory]
+    [InlineData("has none", false)]
+    [InlineData("holds it", true)]
+    [InlineData("holds it dark", false)]
+    [InlineData("has set it down", true)]
+    [InlineData("has set it down and gone on", false)]
+    public void By_a_light_the_people_can_tell_who_fired(string lantern, bool known) => Play(game =>
+    {
+        const float off = 12;
+        TownLife life = game.Life;
+        life.PassTo(21.49);
+        ActorId? sees = null;
+        for (int i = 0; i < 2000 && sees is null; i++)
+        {
+            game.Step();
+            if (TownDay.At(life.Clock.Now).Part != DayPart.Night) continue;
+            foreach (ActorId who in life.People) if (!life.IsAtPlace(who) && IsClear(game.Of(who))) sees = who;
+        }
+        Assert.NotNull(sees);
+        Standing one = game.Of(sees.Value);
+        game.Player = one.Feet + Facing.Forward(one.Yaw) * off;
+        game.Step(.05);
+        Give(game, Goods.Lantern);
+        if (lantern != "has none") Assert.Null(Use(game, "light", Goods.Lantern));
+        if (lantern == "holds it dark") Assert.True(life.Trade.Gear.Darken(.5));
+        if (lantern.StartsWith("has set it down", StringComparison.Ordinal)) Assert.Null(Use(game, "set-down", Goods.Lantern));
+        if (lantern.EndsWith("gone on", StringComparison.Ordinal))
+        {
+            // It stands where it stood, and the light of it reaches nine metres.
+            string thing = Assert.Single(life.Things.Lying, VillageGear.IsStanding);
+            life.Things.Move(thing, life.Things.WhereIs(thing)!.Value with { Feet = game.Player + Facing.Forward(one.Yaw) * 15 });
+        }
+        Crossroads.Towns.Shot shot = life.Answers.Shoot(life.Player, null);
+        game.Step(1);
+        Learned? learned = life.Answers.Knows.GoesBy(life.NameOf(sees.Value), shot.Matter, TownAnswers.Seconds(life.Clock.Now)).Goes;
+        output.WriteLine($"{life.NameOf(sees.Value)}: {learned?.How} {learned?.Account.What}, by {learned?.Account.By}");
+        Assert.Equal(known ? life.NameOf(life.Player) : null, learned?.Account.By);
+
+        bool IsClear(Standing at) => !game.Ground.Barriers.Stops(Reaching.Hand, at.Middle, at.Middle + Facing.Forward(at.Yaw) * (off + 1));
+    });
+
     /// <summary>A lit lantern is set down and burns on there, also through a save, and one takes it along again. In a shop it goes out.</summary>
     [Fact]
     public void A_light_is_set_down_and_burns_on() => Play(game =>
@@ -262,6 +352,7 @@ public sealed class VillageGearTests(ITestOutputHelper output)
         game.Life.PassTo(21);
         VillageGear gear = game.Life.Trade.Gear;
         Container pack = Pack(game).Container;
+        INoticingRules rules = game.Life.Answers;
         List<Vector3> flames = new(4);
         Assert.True(gear.IsSeenByLight);
         long least = long.MaxValue;
@@ -273,12 +364,37 @@ public sealed class VillageGearTests(ITestOutputHelper output)
             _ = gear.IsSeenByLight;
             gear.Flames(flames);
             _ = gear.Lights.NextAt;
+            _ = rules.Lights;
             _ = pack.Limit(Goods.Weight);
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         Assert.Single(flames);
         Assert.Equal(0, least);
     });
+
+    /// <summary>Neither does drawing more of them than there are lights for, where the nearest are picked out in every frame.</summary>
+    [Fact]
+    public void Picking_out_the_nearest_flames_makes_no_new_memory()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            using Flames flames = new(engine);
+            Vector3[] burn = [.. Enumerable.Range(0, 7).Select(i => new Vector3(7 - i, 0, 0))];
+            List<Vector3> at = new(burn.Length);
+            long least = long.MaxValue;
+            for (int i = 0; i < 50; i++)
+            {
+                at.Clear();
+                at.AddRange(burn);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                flames.Show(at, Vector3.Zero);
+                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+            Assert.Equal([1, 2, 3, 4], at.Take(4).Select(one => (int)one.X));
+            Assert.Equal(0, least);
+        });
+    }
 
     private static void Play(Action<TownPlay> play) => TownPlay.Play(OldVillage.Lay(default), game =>
     {

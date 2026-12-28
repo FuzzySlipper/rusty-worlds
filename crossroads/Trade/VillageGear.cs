@@ -41,7 +41,7 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
     private readonly TownLife life;
     private readonly EntityStore entities;
     private readonly Things things;
-    // Why something can't be done with something of theirs, until anything changes.
+    // Why something can't be put on, taken off or lit, until anything changes.
     private readonly Dictionary<(string Verb, InventoryStackId? Stack, EntityId? One, ulong Many), string?> whyNot = [];
     private ((ulong, ulong) Held, bool Swims) from;
     private readonly List<Shining> shining = [];
@@ -102,6 +102,10 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
 
     private string? WhyNot(in Asking asking, Verb verb, in Lot lot)
     {
+        // These two are worked out each time: a lantern gets room for oil while it burns, and one comes to another island, without anything changing hands.
+        if (verb == Pour.Verb)
+            return Lights.ToFill(Contents.PackOf(asking.By)!, lot.Item) is not Lot into ? "You have no lantern with room for it." : Lights.Fits(into, lot.Item) < (asking.What?.Many ?? 1) ? "Not all of it would go in." : null;
+        if (verb == Stand.Verb) return Swims ? "It would sink." : trade.Country.Place is null ? "There is no good place for it on this island." : null;
         if (from != (trade.Contents.Revision, Swims))
         {
             whyNot.Clear();
@@ -111,9 +115,7 @@ internal sealed class VillageGear : IWearRules, IPackUseRules
         if (whyNot.TryGetValue((verb.Name, lot.Stack, lot.Unique, many), out string? why)) return why;
         if (verb == LightIt.Verb) why = Swims ? "Nothing burns in the water." : many > 1 ? "One is enough." : Say(asking, Wearing.WhyNotLight(lot));
         else if (verb == PutOn.Verb) why = Say(asking, Wearing.WhyNot(lot));
-        else if (verb == Shed.Verb) why = Say(asking, Wearing.WhyNotOff(lot));
-        else if (verb == Stand.Verb) why = Swims ? "It would sink." : trade.Country.Place is null ? "There is no good place for it on this island." : null;
-        else why = Lights.ToFill(Contents.PackOf(asking.By)!, lot.Item) is not Lot into ? "You have no lantern with room for it." : Lights.Fits(into, lot.Item) < many ? "Not all of it would go in." : null;
+        else why = Say(asking, Wearing.WhyNotOff(lot));
         return whyNot[(verb.Name, lot.Stack, lot.Unique, many)] = why;
     }
 
