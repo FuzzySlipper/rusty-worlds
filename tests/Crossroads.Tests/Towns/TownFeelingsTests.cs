@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using Crossroads.Saving;
 using Crossroads.Towns;
 using RustyWorlds.Actors;
 using RustyWorlds.Minding;
@@ -141,6 +143,25 @@ public sealed class TownFeelingsTests(ITestOutputHelper output)
             Assert.Null(all[0].Zip(other).Where(pair => pair.First != pair.Second).Select(pair => $"'{pair.First}' and then '{pair.Second}'").FirstOrDefault());
         Assert.All(all, days => Assert.Equal(all[0].Count, days.Count));
     }
+
+    /// <summary>A save from before they felt anything still loads. They know what they knew, and mind what they learn from then on.</summary>
+    [Fact]
+    public void An_older_save_has_no_feelings_and_loads_all_the_same() => Play(game =>
+    {
+        game.Life.PassTo(10);
+        game.Step(1);
+        (Shot shot, _, string kin, string neighbour) = Fired(game.Life);
+        Told(game.Life, kin, shot, "player", game.Life.Clock.Now);
+        game.Reload(text =>
+        {
+            JsonNode saved = JsonNode.Parse(text)!;
+            Assert.True(saved["Life"]!["Answers"]!.AsObject().Remove("Feels"));
+            return saved.ToJsonString(AsJson.Whole);
+        });
+        Assert.Empty(game.Life.Feelings.Tells());
+        Told(game.Life, neighbour, shot, "player", game.Life.Clock.Now);
+        Assert.StartsWith(neighbour, Assert.Single(game.Life.Feelings.Tells()));
+    });
 
     /// <summary>You fire at the well among them. Whoever knows who it was minds it, more of them by the evening than at first, and after a month only Kaya does.</summary>
     [Fact]

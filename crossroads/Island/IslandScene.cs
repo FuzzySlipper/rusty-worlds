@@ -20,7 +20,10 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Island;
 
-/// <summary>What a save has of an island. The land itself is made again from its number.</summary>
+/// <summary>
+/// What a save has of an island. The land itself is made again from its number. Another part of the island gets a member of its own here, after the last, with a record of its own as <see cref="TownSave"/> is.
+/// It may be null, for a save from before that part has none of it.
+/// </summary>
 /// <param name="Seed">Its number.</param>
 /// <param name="HasTrail">Whether islands have their trail.</param>
 /// <param name="Village">Which village stands beyond the shelter, and which one within the walls.</param>

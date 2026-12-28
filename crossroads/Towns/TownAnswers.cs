@@ -463,7 +463,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Knows.Restore(saved.Knows);
         Notices.Restore(saved.Notices);
         Responses.Restore(saved.Responses);
-        life.Feelings.Feelings.Restore(saved.Feels, life.Clock.Now);
+        life.Feelings.Feelings.Restore(saved.Feels ?? [], life.Clock.Now);
         life.Talk.GoOn(saved);
     }
 
