@@ -66,8 +66,10 @@ public sealed class EveryKeyInTurnTests
             Key key = Array.Find(stage.Keys, key => key.Name == name)!;
             // One that can also be held does nothing until it is let go.
             ProductInputEvent[] tap = [Edge(control, InputEdge.Pressed), Edge(control, InputEdge.Released)];
+            // A tap of the key that lights a flask and throws it is both, one after the other.
+            Asked? then = key.Name == Keys.Throw.Name ? new Asked("throw") : null;
             // A guard is up for as long as its key is held, and a tap of it is the plain word.
-            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null);
+            Both(key.Name, tap, key.Actions is ["guard"] ? new Asked("guard") : words.Call(_ => key.Asks()), late: key.Actions.Count > 1 && key.Stands is not null && then is null, then);
             // On the morning of the note nothing happens for so long that they would still be waiting while the next keys are tried.
             if (key.Name == Keys.UntilNews.Name && scene == "note")
             {
@@ -103,7 +105,7 @@ public sealed class EveryKeyInTurnTests
         // What they have given it, and then its other keys as they were.
         IEnumerable<ActionControl> Of(InputAction action) => given.TryGetValue(action.Name, out ActionControl other) ? [other] : Window.Of(action);
 
-        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false)
+        void Both(string what, ProductInputEvent[] taps, Asked? asked, bool late = false, Asked? then = null)
         {
             int sent = 0;
             bool begins = false;
@@ -129,12 +131,13 @@ public sealed class EveryKeyInTurnTests
             {
                 Live(late ? 1 : 0);
                 Update(asked);
+                if (then is not null) Update(then);
             });
             // In words the next scene is there at once, and its ground comes after it.
             if (begins) Loaded.Wait(words, () => stage);
             string inWords = words.Call(_ =>
             {
-                Live(late ? 88 : 89);
+                Live(late || then is not null ? 88 : 89);
                 return All(stage);
             });
             Assert.True(byKey == inWords, $"{what}: by key\n{byKey}\nand by '{asked}'\n{inWords}");

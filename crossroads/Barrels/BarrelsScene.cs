@@ -102,12 +102,12 @@ internal sealed class BarrelsScene : IScene
 
     public void Offer(Actions actions)
     {
-        actions.Add(new(BarrelsGame.Shoots, "Shoots an arrow straight ahead. A barrel that it meets goes off.", _ => Game.Begin(BarrelsGame.Shoots)) { Plain = true, Takes = Attack, Refuses = _ => Busy });
+        actions.Add(new(BarrelsGame.Shoots, "Shoots an arrow, at something or straight ahead. A barrel that it meets goes off.", _ => Game.Begin(BarrelsGame.Shoots)) { On = ActsOn.WhatIsSeen, Takes = Attack, Refuses = _ => Busy });
         actions.Add(new(BarrelsGame.Lights, "Lights a flask of powder in your hand. It goes off two and a half seconds later, wherever it is then.", _ => Game.LightsOne())
         {
             Plain = true, Takes = Burning, Refuses = _ => Busy ?? (Game.Holds ? new(RefusalKind.NotReady, "You have one in your hand that burns.") : null),
         });
-        actions.Add(new(BarrelsGame.Throws, "Throws the flask that burns in your hand, or lights one as you throw it.", _ => Game.Begin(BarrelsGame.Throws)) { Plain = true, Takes = Attack, Refuses = _ => Busy });
+        actions.Add(new(BarrelsGame.Throws, "Throws the flask that burns in your hand, or lights one as you throw it, at something or straight ahead.", _ => Game.Begin(BarrelsGame.Throws)) { On = ActsOn.WhatIsSeen, Takes = Attack, Refuses = _ => Busy });
         actions.Add(new("set-off", "A barrel goes off by itself.", asked => Game.SetsOff(asked.To!))
         {
             On = ActsOn.AChoice, NeedsOne = true, Choices = () => BarrelsGame.BarrelsAt.Select((_, i) => BarrelsGame.Called((ulong)i + 1)), Takes = Burning,
@@ -222,7 +222,8 @@ internal sealed class BarrelsScene : IScene
 
     public void About(List<Thing> things)
     {
-        foreach (Door barrel in Game.All) things.Add(new Thing(BarrelsGame.Called(barrel.Key), ThingKind.Something, ((barrel.Min + barrel.Max) / 2) with { Y = barrel.Min.Y }, new(.35f, .9f)));
+        // Out to its corners, for a look ends at its side.
+        foreach (Door barrel in Game.All) things.Add(new Thing(BarrelsGame.Called(barrel.Key), ThingKind.Something, ((barrel.Min + barrel.Max) / 2) with { Y = barrel.Min.Y }, new(.5f, .92f)));
         people.About(things);
     }
 
