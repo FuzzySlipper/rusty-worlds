@@ -153,15 +153,19 @@ public sealed class BeamAndShieldTests
         Assert.Equal(DoingIs.Free, mage.Is);
     });
 
-    /// <summary>A blow from above takes it from you, as it does every spell.</summary>
-    [Fact]
-    public void A_heavy_blow_breaks_yours() => Fight(RingValues.Sword, (made, values) =>
+    /// <summary>A blow from above takes it from you, as it does every spell. That isn't a miss as well.</summary>
+    [Theory]
+    [InlineData(Casting.Beam)]
+    [InlineData(Casting.Shield)]
+    public void A_heavy_blow_breaks_yours(string what) => Fight(RingValues.Sword, (made, values) =>
     {
         RingFight fight = new(values, made.Barriers) { Only = Crossroads.Ring.Blow.Above };
-        Slide(values, RingValues.Spells, "shield.costs", 0);
+        Slide(values, RingValues.Spells, $"{what}.costs", 0);
+        Slide(values, RingValues.Spells, $"{what}.longest", 30);
         fight.Begin(new(0, 0, -1.8f), default);
-        Assert.Null(fight.Casting!.Keeps(Casting.Shield, North, 0));
+        Assert.Null(fight.Casting!.Keeps(what, Vector3.UnitZ, 0));
         for (int i = 0; i < 600 && fight.Struck == 0; i++) Goes(fight, Step);
+        Assert.DoesNotContain(fight.Happened, static one => one.What == "your spell misses");
         Assert.Equal((1, 1, DoingIs.Stagger), (fight.Struck, fight.Casting.YoursBroken, fight.Casting.Yours.Is));
         Assert.Equal(0, fight.Casting.KeptUp.Length);
     });

@@ -315,7 +315,8 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         bool met = beamed.Exists(one => one.By == by && (by == you ? one.Beats > 0 || one.Stopped : one.Met == you));
         ActorId? last = why is null && cast.Who is ActorId whom && beamed.Exists(one => one.By == by && one.Met == whom && one.Beats > 0) && !Stops(whom, by) ? whom : null;
         beamed.RemoveAll(one => one.By == by);
-        if (!met) Missed(by);
+        // One that was taken from him isn't a miss as well.
+        if (!met && why != WhyMissed.BrokenOff) Missed(by);
         if (last == you)
         {
             fight.Happened.Add(new("his beam ends", Of(by)?.Number ?? 0));
