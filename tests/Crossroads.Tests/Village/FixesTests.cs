@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Crossroads.Village;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
@@ -83,7 +84,7 @@ public sealed class FixesTests
 
         static string Fight(bool drawn)
         {
-            using EngineTestHost host = EngineTestHost.Create();
+            using EngineTestHost host = Loaded.Host();
             string seen = "";
             host.Call(engine =>
             {

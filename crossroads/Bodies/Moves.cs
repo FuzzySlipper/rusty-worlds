@@ -1,0 +1,43 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Crossroads.Bodily;
+
+/// <summary>What somebody does, as the game says it. Which motion plays it stands in moves.json, and nowhere in the code.</summary>
+internal enum Move { Stand, Walk, Sit, Lie, Raise }
+
+/// <summary>The motion that plays a move.</summary>
+/// <param name="Clip">Its name in the file of motions.</param>
+/// <param name="Goes">Whether it goes somewhere. Then it plays as fast as somebody really gets on, so that the feet don't slide, and otherwise by the clock.</param>
+/// <param name="Laid">For one that is made upright and played on one's back: how far the middle of the body is above what it lies on, in metres.</param>
+/// <param name="Seat">For sitting: how high the seat is for which it was made, in metres. Feet are on the floor at a seat of that height.</param>
+internal sealed record Motion(string Clip, bool Goes = false, float? Laid = null, float Seat = 0);
+
+/// <summary>A body, a plainer one for when it is far away, and the file with its motions, which bodies with the same bones share.</summary>
+internal sealed record BodyFiles(string Model, string Far, string Motions);
+
+/// <summary>The table: the bodies by their names, which motion plays each move, and who has which body.</summary>
+internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves, Dictionary<string, string> People)
+{
+    /// <summary>What stands in the program's own moves.json. A move without a motion is an error at once, and not when somebody first makes it.</summary>
+    internal static MoveTable Read()
+    {
+        using Stream file = typeof(MoveTable).Assembly.GetManifestResourceStream("moves.json")!;
+        MoveTable read = JsonSerializer.Deserialize(file, WrittenMoves.Default.MoveTable)!;
+        MoveTable table = read with { Moves = new(read.Moves, StringComparer.OrdinalIgnoreCase) };
+        foreach (Move move in Enum.GetValues<Move>())
+            if (!table.Moves.ContainsKey($"{move}")) throw new InvalidDataException($"moves.json has no motion for \"{move}\".");
+        foreach ((string who, string body) in table.People)
+            if (!table.Bodies.ContainsKey(body)) throw new InvalidDataException($"moves.json gives {who} the body \"{body}\", which it doesn't have.");
+        return table;
+    }
+
+    internal Motion this[Move move] => Moves[$"{move}"];
+
+    /// <summary>Which body somebody has: what stands there for their whole name, or for its first part, such as "Tam" of "Tam Birch" and "raider" of "raider-3". Whoever isn't there has none.</summary>
+    internal string? BodyOf(string who) => People.TryGetValue(who, out string? body) || who.IndexOfAny([' ', '-']) is > 0 and int end && People.TryGetValue(who[..end], out body) ? body : null;
+}
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(MoveTable))]
+internal sealed partial class WrittenMoves : JsonSerializerContext;

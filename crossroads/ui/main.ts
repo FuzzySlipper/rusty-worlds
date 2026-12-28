@@ -8,6 +8,8 @@ import { linkHere } from './worlds/words-line.js';
 import { mountDeveloperMenu } from './worlds/worlds-developer.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
+import { keepPart } from './worlds/worlds-kept.js';
+import { makePicture } from './worlds/worlds-pictures.js';
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
 import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
@@ -35,6 +37,8 @@ const STYLE = `
   .crossroads .hotbar .chosen { border-right-color: #d8a657; background: rgb(216 166 87 / .35); color: #fff; }
   .crossroads .hotbar .chosen.cannot { color: #e4dccb; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
+  .crossroads .hotbar .pictured { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .crossroads .hotbar .picture { width: 1.5em; height: 1.5em; order: 1; }
   .worlds-pack { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; box-sizing: border-box; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
   .worlds-pack[hidden], .worlds-pack [hidden] { display: none !important; }
   .worlds-pack .sides { display: flex; gap: 16px; align-items: flex-start; max-width: 100%; }
@@ -47,7 +51,23 @@ const STYLE = `
   .worlds-pack .places { display: grid; grid-auto-rows: 1fr; gap: 6px; max-height: 50vh; overflow: auto; }
   .worlds-pack .places[data-nothing]:not([data-nothing=""])::after { content: attr(data-nothing); color: #a9a69d; }
   .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 6.2em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .worlds-pack .list .places { grid-auto-rows: max-content; }
   .worlds-pack .list .place { min-height: 0; }
+  .worlds-pack .place.pictured { grid-template-columns: 3em 1fr; }
+  .worlds-pack .place .picture { grid-area: 1 / 1; width: 3em; height: 3em; }
+  .worlds-pack .place.pictured .mark { grid-area: 1 / 2; }
+  .worlds-pack .place.pictured .text { grid-row: 2; grid-column: 1 / -1; }
+  .worlds-pack .place.pictured .count { grid-area: 1 / 1; place-self: end; padding: 0 4px; background: rgb(16 22 28 / .85); border-radius: 3px; font-weight: 600; line-height: 1.25; }
+  .worlds-pack .list .place.pictured { grid-template-columns: 2.6em 1fr; column-gap: 8px; }
+  .worlds-pack .list .place .picture, .worlds-pack .list .place.pictured .count { grid-row: 1 / span 2; }
+  .worlds-pack .list .place .picture { width: 2.6em; height: 2.6em; }
+  .worlds-pack .list .place.pictured .text { grid-area: 1 / 2; }
+  .worlds-pack .list .place.pictured .about { grid-area: 2 / 2; }
+  @media (max-height: 800px) {
+    .worlds-pack .side:not(.list) .place .picture { width: 2.3em; height: 2.3em; }
+    .worlds-pack .side:not(.list) .place.pictured .about { font-size: .75em; line-height: 1.3; }
+  }
+  .worlds-pack .amount .picture { width: 1.9em; height: 1.9em; }
   .worlds-pack .place .about { grid-column: 1 / -1; }
   .worlds-pack .place .mark { grid-column: 1 / -1; min-height: 1.25em; color: #d8a657; font-size: .8em; line-height: 1.25; }
   .worlds-pack .place .mark:empty { display: none; }
@@ -70,6 +90,8 @@ const STYLE = `
   .worlds-pack .use.cannot { color: #a9a69d; }
   .worlds-pack .close { grid-column: 3; }
   .worlds-pack .in-hand, .worlds-hotbar .in-hand, .worlds-commands .in-hand { transform: translate(12px, 12px); padding: 3px 8px; background: #d8a657; color: #14191d; border-radius: 4px; }
+  .worlds-pack .in-hand.pictured, .worlds-hotbar .in-hand.pictured { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .worlds-pack .in-hand .picture, .worlds-hotbar .in-hand .picture { width: 3.2em; height: 3.2em; }
   .worlds-pack { padding-bottom: 11.5em; }
   .worlds-hotbar, .worlds-commands { color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; cursor: default; }
   .worlds-hotbar[hidden], .worlds-hotbar [hidden], .worlds-commands[hidden], .worlds-commands [hidden] { display: none !important; }
@@ -81,15 +103,19 @@ const STYLE = `
   .worlds-hotbar .row.chosen .name { color: #f2eee4; }
   .worlds-hotbar .places { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
   .worlds-hotbar .place { min-height: 3.6em; padding: 2px 5px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; font-size: .85em; line-height: 1.25; }
+  .worlds-hotbar .place.pictured { display: grid; grid-template-columns: auto 1fr; gap: 0 5px; align-content: start; }
+  .worlds-hotbar .place .picture { grid-row: 1 / span 2; width: 2.8em; height: 2.8em; }
+  .worlds-hotbar .held:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+  .worlds-hotbar .held .picture { width: 1.9em; height: 1.9em; }
   .worlds-hotbar .label { display: block; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar .place.empty { background: #1a2026; }
   .worlds-hotbar .place.takes { border-color: #5d7f5a; }
   .worlds-hotbar .place.cannot { opacity: .45; }
   .worlds-hotbar .place.carried { opacity: .5; border-style: dashed; border-color: #a9a69d; }
   .worlds-hotbar .place.chosen, .worlds-hotbar .place.under { border-color: #d8a657; opacity: 1; }
-  .worlds-hotbar .about:not([hidden]) { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; align-items: center; }
-  .worlds-hotbar .said { min-height: 1.4em; margin: 0; color: #e8b9a0; }
-  .worlds-hotbar .keys { grid-column: 1 / -1; margin: 0; color: #a9a69d; font-size: .85em; }
+  .worlds-hotbar .about:not([hidden]) { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .worlds-hotbar .said { flex: 1; min-height: 1.4em; margin: 0; color: #e8b9a0; }
+  .worlds-hotbar .keys { flex: 0 0 100%; margin: 0; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar:not(.open) [role=button], .worlds-hotbar:not(.open) .keys { display: none; }
   .worlds-hotbar [role=button] { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; }
   /* Where the band would lie on the lines at the top, they begin below it. */
@@ -230,8 +256,16 @@ interface CrossroadsFacts {
   readonly loading: LoadingFacts | null;
   /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
-  /** What lies on the number keys, and why it can't be used now, or ''. */
-  readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean }[];
+  /** What lies on the number keys, or null while that isn't shown. */
+  readonly hotbar: {
+    readonly revision: number;
+    /** Null once this page has said that it has that revision. */
+    readonly lies: readonly OnHotbar[] | null;
+    /** Counted from 0, and -1 for none. */
+    readonly chosen: number;
+    /** Why each can't be used now, or ''. */
+    readonly whyNot: readonly string[];
+  } | null;
   /** What the keys do, by the names they have now, for what the player has in their hands. */
   readonly help: string;
   readonly scenesHelp: string;
@@ -240,6 +274,12 @@ interface CrossroadsFacts {
   /** The keys that open the developer menu. */
   readonly menuKeys: readonly string[];
   readonly typing: boolean;
+}
+
+interface OnHotbar {
+  readonly text: string;
+  readonly empty: boolean;
+  readonly picture: string;
 }
 
 export const mountProductUi: RustyApplicationUiMount = (root, context) => {
@@ -264,6 +304,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const hotbar = document.createElement('ul');
   hotbar.className = 'hotbar';
   let onHotbar = '';
+  const kept = keepPart<readonly OnHotbar[]>((data) => context.intents?.claim('crossroads.hotbar', { kind: 'product-payload', contract: 'crossroads.hotbar.v1', data: { ...data } }));
   // One above the other, however many lines each takes.
   const foot = document.createElement('div');
   foot.className = 'foot';
@@ -421,14 +462,21 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;
-    hotbar.hidden = facts.filling !== null;
-    const lies = JSON.stringify(facts.hotbar);
-    if (lies !== onHotbar) {
+    const row = facts.hotbar;
+    hotbar.hidden = row === null;
+    const all = row && kept.take(row.revision, row.lies);
+    // An empty place is there only while it is chosen.
+    const places = all?.map((place, i) => ({ ...place, whyNot: row!.whyNot[i] ?? '', chosen: i === row!.chosen })).filter((place) => !place.empty || place.chosen);
+    const lies = JSON.stringify(places);
+    if (places && lies !== onHotbar) {
       onHotbar = lies;
       hotbar.replaceChildren(
-        ...facts.hotbar.map((place) => {
+        ...places.map((place) => {
           const line = document.createElement('li');
-          line.textContent = place.whyNot === '' ? place.text : `${place.text} (${place.whyNot})`;
+          makePicture(line).show(place.picture);
+          const says = document.createElement('span');
+          says.textContent = place.whyNot === '' ? place.text : `${place.text} (${place.whyNot})`;
+          line.append(says);
           line.classList.toggle('cannot', place.whyNot !== '');
           line.classList.toggle('chosen', place.chosen);
           return line;

@@ -216,6 +216,9 @@ internal sealed class Night : INoticingRules, IKnowingRules
 
     internal bool HasSeen(string who, string whom) => Notices.HowMuch(who, whom) == Awareness.Knows;
 
+    /// <summary>Whether somebody lies asleep in the keeper's bed. Her place at night is beside it, and only the picture lays her down.</summary>
+    internal bool IsInBed(string who, in Standing one) => who == Keeper && !KeeperIsUp && !Stirred.Up && Vector3.Distance(one.Feet, StreetMap.InLoft) < .35f;
+
     /// <summary>Whether the keeper has her candle lit.</summary>
     internal bool Candle => KeeperIsUp && !street.Hours.ShopHours;
 

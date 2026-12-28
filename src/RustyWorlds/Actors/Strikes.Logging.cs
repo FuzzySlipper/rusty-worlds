@@ -50,6 +50,9 @@ internal sealed class Nearly(ActorId? whom)
     internal List<ActorId> Met { get; } = [];
     internal List<Hit> Struck { get; } = [];
 
+    /// <summary>What a shot has gone through.</summary>
+    internal List<string> Through { get; } = [];
+
     /// <summary>The place whose coordinates all of it is in: the striker's.</summary>
     internal string Place { get; private set; } = "";
 
@@ -304,7 +307,7 @@ public sealed partial class Strikes
         bool swings = attack.Speed <= 0 && attack.Lunge is null, beside = over is null && best is { Is: Kept.Beside }, tooFar = over is null && best is { Is: Kept.TooFar };
         Log.Add(new LoggedStrike
         {
-            By = Name(who), With = attack.Name, IsShot = attack.Speed > 0, Whom = whom is ActorId named ? Name(named) : null, WasMeant = meant, Struck = nearly.Struck, Why = why, Also = also,
+            By = Name(who), With = attack.Name, IsShot = attack.Speed > 0, Whom = whom is ActorId named ? Name(named) : null, WasMeant = meant, Struck = nearly.Struck, Through = nearly.Through, Why = why, Also = also,
             Metres = tooFar || beside && !swings ? best!.Value.By : null, Degrees = beside && swings ? Degrees(best!.Value.By) : null, Off = beside && swings ? Degrees(best!.Value.Off) : null, Side = beside ? best!.Value.Side : null,
             Between = why == WhyMissed.Between ? nearly.Wall?.What : null, StoppedAt = why == WhyMissed.Between && nearly.Wall is var (_, at) ? roster.InPlace(nearly.Place, at) : null,
             Place = nearly.Place, From = nearly.From, To = nearly.To, HalfArc = swings ? attack.HalfArc : 0, Outline = over is null ? OutlineOf(who, attack, whom, nearly.Place) : null, Stood = best?.Stood ?? nearly.First, StoodFirst = nearly.First, Body = best?.Body ?? nearly.Body,

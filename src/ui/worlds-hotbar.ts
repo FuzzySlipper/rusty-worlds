@@ -1,21 +1,36 @@
+import { keepPart } from './worlds-kept.js';
+import { makePicture, type ShownPicture } from './worlds-pictures.js';
+
 /** What `RustyWorlds.Presentation.HotbarPage` publishes, or null while it isn't shown. */
 export interface HotbarFacts {
   /** Whether the player is filling them, so that this has the keys. Otherwise the rows only stand over a pack or a ring. */
   readonly open: boolean;
-  readonly rows: readonly { readonly name: string; readonly places: readonly HotbarPlaceFacts[] }[];
+  /** Which edition of `lies` this belongs to. */
+  readonly revision: number;
+  /** What lies on the rows and in their hand, until this page has said that it has that revision. Then it is null. */
+  readonly lies: HotbarLiesFacts | null;
   readonly row: number;
   /** Counted from 1. */
   readonly place: number;
-  readonly carried: { readonly key: string; readonly words: string } | null;
   readonly said: string;
   readonly keys: string;
 }
+
+export interface HotbarLiesFacts {
+  readonly rows: readonly { readonly name: string; readonly places: readonly HotbarPlaceFacts[] }[];
+  readonly carried: { readonly key: string; readonly words: string; readonly picture: string } | null;
+}
+
+/** Everything that is shown, whether it has just come or was there before. */
+type Shown = HotbarFacts & HotbarLiesFacts;
 
 export interface HotbarPlaceFacts {
   readonly label: string;
   /** What lies there, or null for nothing. */
   readonly key: string | null;
   readonly text: string;
+  /** Where the picture of that is, or '' for none. */
+  readonly picture: string;
   /** Whether this is what is carried. */
   readonly carried: boolean;
   /** While something is carried: why it can't lie there, or ''. */
@@ -26,11 +41,12 @@ export interface HotbarPlaceFacts {
 
 /** What is asked of the game. It says what the player saw on the place they mean, and what they carried. */
 export interface HotbarRequest {
-  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'close';
+  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'close' | 'have' | 'want';
   readonly row?: number;
   readonly place?: number;
   readonly key?: string | null;
   readonly carries?: string;
+  readonly revision?: number;
 }
 
 export interface HotbarOptions {
@@ -65,6 +81,7 @@ const DRAGS_AFTER = 6;
 interface Cell {
   readonly element: HTMLElement;
   readonly label: HTMLElement;
+  readonly picture: ShownPicture;
   readonly text: HTMLElement;
 }
 
@@ -86,8 +103,8 @@ interface Spot {
  * the pointer. It lies above the pack and the ring, so that something can be dragged from those: their pages ask `over` and `drop`.
  *
  * It has no look of its own beyond where things stand. The game styles these classes: `worlds-hotbar` with `open`, `panel`, `row` with
- * `chosen`, `name`, `places`, `place` with `chosen`, `carried`, `takes`, `cannot`, `empty` and `under`, `label`, `text`, `about`, `said`, `keys`,
- * `in-hand`.
+ * `chosen`, `name`, `places`, `place` with `chosen`, `carried`, `takes`, `cannot`, `empty`, `under`, `pictured` and `drawn`, `label`, `picture`, `text`,
+ * `about`, `said`, `keys`, and `held` and `in-hand`, which have `pictured` and `drawn` too and show what is carried.
  *
  * No element takes the focus, as with the pack.
  */
@@ -121,6 +138,11 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
   // pointer when a drag begins.
   const about = make('div', 'about', panel);
   const all = make('div', 'rows', panel);
+  // What they carry by key isn't at the pointer, so its picture stands here. Without one there is nothing to see here.
+  const held = make('div', 'held', about);
+  held.hidden = true;
+  const carriedHere = makePicture(held);
+  const heldWords = make('span', 'words', held);
   const said = make('p', 'said', about);
   said.setAttribute('role', 'status');
   const here = (): Spot | null => {
@@ -136,10 +158,13 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
   const inHand = make('div', 'in-hand', element);
   inHand.hidden = true;
   Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  const carriedThere = makePicture(inHand);
+  const inHandWords = make('span', 'words', inHand);
   root.append(element);
 
   const rows: Row[] = [];
-  let facts: HotbarFacts | null = null;
+  let facts: Shown | null = null;
+  const kept = keepPart<HotbarLiesFacts>(options.ask);
   let pressed: { readonly pointer: number; readonly on: HTMLElement; readonly at: Spot; readonly x: number; readonly y: number; drags: boolean } | null = null;
   let under: HTMLElement | null = null;
 
@@ -232,8 +257,12 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
 
   return {
     element,
-    show(now) {
+    show(sent) {
       const was = facts?.open === true;
+      if (!sent) kept.forget();
+      const lies = sent && kept.take(sent.revision, sent.lies);
+      if (sent && !lies) return;
+      const now: Shown | null = sent && { ...sent, ...lies! };
       facts = now;
       element.hidden = now === null;
       if (!now) {
@@ -259,11 +288,12 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
             if (!cell) {
               const whole = make('div', 'place', row.places);
               whole.setAttribute('role', 'option');
-              cell = { element: whole, label: make('span', 'label', whole), text: make('span', 'text', whole) };
+              cell = { element: whole, label: make('span', 'label', whole), picture: makePicture(whole), text: make('span', 'text', whole) };
               row.cells.push(cell);
             }
             set(cell.label, place.label);
             set(cell.text, place.text);
+            cell.picture.show(place.picture);
             const chosen = now.open && now.row === index && now.place === i + 1;
             cell.element.classList.toggle('chosen', chosen);
             cell.element.classList.toggle('empty', place.key === null);
@@ -273,7 +303,11 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
             cell.element.setAttribute('aria-selected', String(chosen));
           });
         });
-        set(inHand, now.carried?.words ?? '');
+        set(inHandWords, now.carried?.words ?? '');
+        set(heldWords, now.carried?.words ?? '');
+        carriedHere.show(now.carried?.picture ?? '');
+        carriedThere.show(now.carried?.picture ?? '');
+        held.hidden = !now.open || !now.carried?.picture;
         set(keys, now.keys);
         say();
       }

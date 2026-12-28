@@ -26,7 +26,9 @@ seen, played and tested without loading any of them.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
 - [docs/fighting.md](docs/fighting.md): a blow from its warning to the wound, the same for everyone, near you and far away. A proposal.
 - [docs/fighting-in-code.md](docs/fighting-in-code.md): where a game hooks into fighting, and what becomes of Dagger's own code for it. Part of the same proposal.
+- [docs/casting.md](docs/casting.md): casting, blasts, places that burn for a while, and keeping a spell up. A proposal, with six questions for Patch.
 - [docs/people.md](docs/people.md): where people are at an hour, what they do about what they know, how word travels, and what they feel and why. Being tried in Crossroads.
+- [docs/bodies.md](docs/bodies.md): how a person's body, clothes and motions get from Asset Studio into a game, with Crossroads as the example.
 - [docs/towns.md](docs/towns.md): what a town says about itself, whoever made it, and making up new towns from blocks. Agreed, and to be tried in Crossroads.
 - [docs/noticing.md](docs/noticing.md): how anybody comes to notice something, and what they then know of it, near you and far away. What its trial needs is built.
 - [docs/goods.md](docs/goods.md): trading, prices and money, stores that fill and empty, wearing things and wearing them out, and what is promised. Patch agreed to it on 2026-12-27, and it is being built in Crossroads.

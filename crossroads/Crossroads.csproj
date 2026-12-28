@@ -36,14 +36,18 @@
     <EmbeddedResource Include="Causeway/*.ogg" LogicalName="%(Filename)%(Extension)" />
     <!-- What the small cubes are made of. The Voxel Lab edits it, as it does the models. -->
     <EmbeddedResource Include="models/surfaces.json" LogicalName="surfaces.json" />
+    <EmbeddedResource Include="Bodies/moves.json" LogicalName="moves.json" />
     <CubeModels Include="models/*.json" Exclude="models/surfaces.json" />
     <RustyEngineProductInputIntent Include="worlds.pack" Value="payload:worlds.pack.v1" />
     <RustyEngineProductInputIntent Include="worlds.hotbar" Value="payload:worlds.hotbar.v1" />
+    <RustyEngineProductInputIntent Include="crossroads.hotbar" Value="payload:crossroads.hotbar.v1" />
     <RustyEngineProductInputIntent Include="worlds.commands" Value="payload:worlds.commands.v1" />
     <RustyEngineProductInputIntent Include="worlds.map" Value="payload:worlds.map.v1" />
     <RustyEngineProductInputIntent Include="worlds.journal" Value="payload:worlds.journal.v1" />
     <RustyEngineProductInputIntent Include="worlds.loading" Value="payload:worlds.loading.v1" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
+    <!-- The pictures of things, which the page loads by itself. -->
+    <RustyEngineProductUiContent Include="pictures" />
   </ItemGroup>
 
   <!-- The models of small cubes, from the Voxel Lab's files into those that the Engine opens. They are packed again when one of the Lab's files

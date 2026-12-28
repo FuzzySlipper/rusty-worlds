@@ -74,6 +74,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     private readonly Nearby about = new();
     private readonly Happenings happenings = new(kept: 60);
     private double played;
+
+    /// <summary>The world's own time in seconds.</summary>
+    internal double Played => played;
     private readonly List<Lot> claimed = [];
     // Whether the use that is being done has told the player something itself.
     private bool said;

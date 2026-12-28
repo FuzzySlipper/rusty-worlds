@@ -57,7 +57,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             Log(says);
             console.Warn(stands ? $"{says} \"go on\" goes on all the same." : says);
         };
-        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new CompassPage(), new MapPage(), new JournalPage());
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage());
         overlays = new Overlays(engine.Graphics);
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
         stage.Following = following = new Following(stage.View, () => stage.Scene.Followed, overlays);
@@ -73,6 +73,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal PlayConsole Console => console;
     internal Overlays Overlays => overlays;
     internal Timings Timings => timings;
+
+    /// <summary>All the words that the page was sent the last time, one after the other, for a test.</summary>
+    internal string Sent => System.Text.Encoding.UTF8.GetString(values.Utf8);
 
     public void Start()
     {
@@ -203,7 +206,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             // more has the update's time.
             while (to < input.Length && !IsPress(input[to].Kind)) to++;
             bool isLast = to == input.Length;
-            if (!isLast) to++;
+            if (!isLast) pages.Row.Hear(input[to++]);
             if (!isLast && stage.Point(pages, input[to - 1]))
             {
                 console.Touched();
@@ -303,7 +306,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("open", values.Boolean(covered)),
-            ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen))))])),
+            // While its places are there to be filled, this row isn't shown.
+            ("hotbar", console.IsOpen || stage.View.IsUp || quick?.Fills is not null && (open is not null || rings || fills) ? values.Null() : pages.Row.Write(values, stage)),
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
@@ -327,7 +331,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>
-    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, CompassPage Compass, MapPage Map, JournalPage Journal);
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal);
 
     private DebugCommandResult Observe()
     {

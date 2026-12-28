@@ -241,6 +241,28 @@ public sealed class NightTests
         Assert.Contains("ou took a loaf from the shelf", night.TellKnown(Night.Player));
     });
 
+    /// <summary>Her place at night is beside the bed, so the picture has to lay her down, and only while she sleeps.</summary>
+    [Fact]
+    public void The_keeper_lies_in_her_bed_until_something_wakes_her_and_again_when_it_is_quiet() => OnANight(scene =>
+    {
+        Night night = scene.Street.Night!;
+        bool InBed() => night.IsInBed(Night.Keeper, scene.Street.Roster.StandingOf(scene.Street.Of(Night.Keeper)));
+        void Pass(float seconds)
+        {
+            for (float gone = 0; gone < seconds; gone += Step) scene.Step(Step, scene.PlayerFeet);
+        }
+        Pass(1);
+        Assert.True(InBed());
+        Assert.False(night.IsInBed(Night.Guard, scene.Street.Roster.StandingOf(scene.Street.Of(Night.Keeper))));
+        night.GetsUp(night.Now + 10);
+        Assert.False(InBed());
+        Pass(8);
+        Assert.True(Vector3.Distance(scene.Street.Roster.StandingOf(scene.Street.Of(Night.Keeper)).Feet, StreetMap.AtWindow) < .5f);
+        Pass(12);
+        Assert.False(night.KeeperIsUp);
+        Assert.True(InBed());
+    });
+
     /// <summary>The keeper sees somebody go from one place to another, and whoever hears her cry knows the place where they are, and not where they were.</summary>
     [Fact]
     public void A_cry_tells_where_somebody_is_now() => OnANight(scene =>

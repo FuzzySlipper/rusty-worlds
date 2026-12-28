@@ -36,6 +36,13 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         return null;
     }, $"shut={shut}");
 
+    [DebugCommand("town.bodies", Description = "Give the people of the village real bodies, or make them of boxes.")]
+    public DebugCommandResult Bodies(bool real) => InTown(island =>
+    {
+        island.Life.Bodied = real;
+        return null;
+    }, $"real={real}");
+
     [DebugCommand("town.wagon", Description = "Have the wagon with flour come to the village every morning, or stay away.")]
     public DebugCommandResult Wagon(bool comes) => InTown(island =>
     {

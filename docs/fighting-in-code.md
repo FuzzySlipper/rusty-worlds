@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), and [how a shot ended](#how-a-shot-ended). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), [how a shot ended](#how-a-shot-ended), and [how it goes through cover](#how-a-shot-goes-through-cover). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -343,6 +343,26 @@ void IStrikeRules.Ended(in ShotEnd end)
 - **Where the ground isn't ready, nobody knows what it would have met.** So that is never called a miss, neither to the game, nor to the mind of whoever shot (`NewsKind.Lost`), nor in the [log of blows](developer-tools.md).
 - **Speed changes nothing about the end.** A ball that goes thirty metres in one step stops at the same edge as an arrow that takes a second for them. It is asked at each whole metre of the flight, so a gap between two of those stops neither.
 - **A game that wants to shoot further than its ground is ready** has to make more of it ready. Worlds doesn't guess what lies beyond.
+
+### How a shot goes through cover
+
+By itself a shot ends at the first thing it meets. A game that wants it to go on through a timber wall or a door says so in `IStrikeRules.Through`: how much further along its way the shot comes out, and how much of its force is left.
+
+```csharp
+GoesOn? IStrikeRules.Through(in ShotEnd met)
+{
+    float thick = ThicknessOf(met), left = met.Shot.Attack.Force - thick * Loses(met);       // stone takes all of it
+    return left > 0 ? new(thick, left) : null;                                               // null, and it ends here
+}
+
+Blow? IStrikeRules.BlowOf(ActorId who, Attack attack, ActorId met, out string? why) => /* ... */ new Blow(HarmOf(attack) * attack.Force, attack.Name, who);
+```
+
+- **`met` is what `Ended` would be told** if the shot ended there. It is a wall, a door or something that can be struck, and never a person. Something that can be struck has been struck already (`Struck`), so the answer can go by whether that broke it.
+- **It stays one shot.** What it goes through uses up its reach and its time, so it comes to the same however long a step is. It has one `Ended`, at its real end, and the log of blows says what it went through.
+- **How thick something is, the game knows.** Until the shot is out it meets nobody, so an answer that is too long goes past whoever stands close behind. If it comes out in something solid, the game is asked again. After 32 things the next one stops it.
+- **Only the flight asks,** so a game can cut the hole there. Whoever asks what a shot would meet never does.
+- **A shot that isn't meant to hit goes through nothing.** Where it goes, only the way to the first solid thing has been looked at.
 
 ## What Dagger has today
 

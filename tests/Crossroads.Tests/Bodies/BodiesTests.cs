@@ -1,0 +1,248 @@
+using System.Numerics;
+using Crossroads.Bodily;
+using Crossroads.Causeway;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Crossroads.Towns;
+using Rusty.Engine;
+using Rusty.Engine.Testing;
+using Xunit;
+
+namespace Crossroads.Tests.Bodily;
+
+/// <summary>People with a real body, over the real Engine and with the files that are shipped.</summary>
+public sealed class BodiesTests
+{
+    [Fact]
+    public void EveryBodyPlaysEveryMoveOnItsOwnBones()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            // One of each body near by, and one far away.
+            string[] people = [.. MoveTable.Read().People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First())];
+            Assert.Equal(MoveTable.Read().Bodies.Count, people.Length);
+            double now = 0;
+            foreach (Move move in Enum.GetValues<Move>())
+                for (int step = 0; step < 30; step++, now += 1 / 60d)
+                {
+                    ulong id = 0;
+                    foreach (string who in people)
+                        foreach (float off in (float[])[0, 100])
+                            Assert.True(bodies.Show(id++, who, move, new Vector3(off, 0, move == Move.Walk ? step / 45f : 0), 0, now));
+                    world.Publish();
+                }
+        });
+    }
+
+    /// <summary>A body whose motions were made for other bones sinks into the ground or floats, by its ankles.</summary>
+    [Theory]
+    [InlineData("stand"), InlineData("walk"), InlineData("sit")]
+    public void TheFeetOfEveryBodyAreOnTheGround(string move)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            MoveTable table = MoveTable.Read();
+            foreach ((string name, BodyFiles files) in table.Bodies)
+            {
+                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Motions));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
+                engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
+                AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+                int left = Array.FindIndex(joints, joint => joint.Id == "foot_l"), right = Array.FindIndex(joints, joint => joint.Id == "foot_r");
+                float Lower(string clip, float at)
+                {
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clip, at, new(default, Quaternion.Identity, Vector3.One))).Span;
+                    return MathF.Min(pose[left].Model.Translation.Y, pose[right].Model.Translation.Y);
+                }
+                float ankles = Lower("", 0), lowest = Enumerable.Range(0, 32).Min(i => Lower(table.Moves[move].Clip, i / 32f));
+                Assert.True(MathF.Abs(lowest - ankles) < .015f, $"The {name}'s lower ankle comes down to {lowest:0.000} m, and belongs at {ankles:0.000} m.");
+            }
+        });
+    }
+
+    /// <summary>The rammer is drawn by itself, so whoever holds it up has to reach it.</summary>
+    [Fact]
+    public void TheGunnerHoldsHisRammerInHisFists()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            MoveTable table = MoveTable.Read();
+            BodyFiles files = table.Bodies[table.BodyOf(SmallFight.Gunner.Name)!];
+            using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Motions));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
+            engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            JointPose[] pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, table[Move.Raise].Clip, 0, new(default, Quaternion.Identity, Vector3.One))).ToArray();
+            foreach (string knuckle in (string[])["middle_01_l", "middle_01_r"])
+            {
+                Vector3 at = pose[Array.FindIndex(joints, joint => joint.Id == knuckle)].Model.Translation;
+                Assert.Equal(CausewayLook.RammerHigh, at.Y, .08f);
+                Assert.Equal(0, at.Z, .08f);
+            }
+        });
+    }
+
+    [Fact]
+    public void WhatIsShownIsTheMoveAndNotTheBonesAtRest()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies["man"].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            int hand = Array.FindIndex(joints, joint => joint.Id == "hand_l"), hips = Array.FindIndex(joints, joint => joint.Id == "pelvis");
+            (float Hand, float Hips) After(Move move, double from)
+            {
+                for (int step = 0; step < 60; step++)
+                {
+                    bodies.Show(1, "Finn", move, default, 0, from + step / 60d);
+                    world.Publish();
+                }
+                ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span;
+                return (pose[hand].Model.Translation.Y, pose[hips].Model.Translation.Y);
+            }
+            // At rest the arms are spread, with the hands at 1.16 m.
+            Assert.InRange(After(Move.Stand, 0).Hand, .8f, 1);
+            Assert.InRange(After(Move.Sit, 1).Hips, .5f, .65f);
+            Assert.InRange(After(Move.Stand, 2).Hips, .95f, 1.05f);
+        });
+    }
+
+    /// <summary>Somebody may be hit while the world is held. Then the model is laid down at once, and the pose has to go with it.</summary>
+    [Fact]
+    public void WhoeverChangesWhatTheyDoWhileTheWorldStandsStillIsShownDoingIt()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("Finn")!].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            int hips = Array.FindIndex(engine.Animation.ReadJoints(mesh).ToArray(), joint => joint.Id == "pelvis");
+            // How high the hips are over the feet in what is shown, before the model itself is laid down.
+            float Hips(Move move)
+            {
+                bodies.Show(1, "Finn", move, default, 0, 5);
+                world.Publish();
+                return engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span[hips].Model.Translation.Y;
+            }
+            float sits = Hips(Move.Sit), lies = Hips(Move.Lie), stands = Hips(Move.Stand);
+            Assert.InRange(sits, .5f, .65f);
+            Assert.True(lies > .9f, $"The hips are at {lies:0.00} m, as if somebody lay down in a chair.");
+            Assert.InRange(stands, .95f, 1.05f);
+            Assert.Equal(sits, Hips(Move.Sit), .001f);
+        });
+    }
+
+    [Fact]
+    public void TheHeadTurnsToWhateverTheyLookAtAsFarAsANeckGoes()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("watchman")!].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            int head = Array.FindIndex(engine.Animation.ReadJoints(mesh).ToArray(), joint => joint.Id == "head");
+            Quaternion Looking(float? way)
+            {
+                // The world stands still, so nothing but the look can turn it.
+                bodies.Show(1, "watchman", Move.Stand, default, 0, 0, way);
+                world.Publish();
+                return engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span[head].Model.Rotation;
+            }
+            Quaternion ahead = Looking(null);
+            float Far(float? way)
+            {
+                Vector3 now = Vector3.Transform(Vector3.UnitZ, Looking(way) * Quaternion.Inverse(ahead));
+                // A model looks to +Z, where its right is at -X.
+                return MathF.Atan2(-now.X, now.Z);
+            }
+            Assert.Equal(.5f, Far(.5f), .01f);
+            Assert.Equal(-.5f, Far(-.5f), .01f);
+            Assert.Equal(1.2f, Far(2.5f), .01f);
+            Assert.Equal(0, Far(null), .01f);
+        });
+    }
+
+    [Fact]
+    public void WhoeverIsFarAwayHasThePlainerBodyUntilTheyAreClearlyNearer()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            AnimationInstance At(float off)
+            {
+                bodies.Show(1, "Ada", Move.Stand, new(off, 0, 0), 0, off);
+                world.Publish();
+                return bodies.MoverOf(1)!;
+            }
+            AnimationInstance near = At(17), far = At(19);
+            Assert.NotSame(near, far);
+            Assert.Same(far, At(17));
+            Assert.NotSame(far, At(15));
+        });
+    }
+
+    [Fact]
+    public void EverybodyWithANameHasABodyAndABeastHasNone()
+    {
+        MoveTable table = MoveTable.Read();
+        Assert.All(TownLife.Names, name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All(Enumerable.Range(0, TownFolk.Many), number => Assert.NotNull(table.BodyOf(TownFolk.NameOf(number))));
+        Assert.All((string[])["guard", "watchman", "keeper", "neighbour", "cousin", "traveller", "folk-1", "folk-4", "raider-12",
+            "driver", "guard-2", "gunner", "clerk", "storekeeper", "factor", "baker", "mason", "scout", "cook", "porter"], name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All((string[])["wolf-2", "deer-1", "fox", "dog"], name => Assert.Null(table.BodyOf(name)));
+    }
+
+    [Fact]
+    public void ShowingThemMakesNoGarbage()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            long before = 0;
+            for (int step = 0; step < 60; step++)
+            {
+                if (step == 30) before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 12; i++) bodies.Show((ulong)i, i % 2 == 0 ? "Finn" : "Cora", Move.Stand, new(i, 0, step / 45f), 0, step / 60d);
+                world.Publish();
+            }
+            Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        });
+    }
+
+    [Fact]
+    public void WhoeverIsNoLongerShownIsLetGoAndMayComeAgain()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            for (int step = 0; step < 9; step++)
+            {
+                if (step % 3 != 1) bodies.Show(1, "Finn", Move.Stand, default, 0, step);
+                else world.Draw(1, new Box(default, Vector3.One, new(1, 1, 1, 1)), 0);
+                world.Publish();
+            }
+        });
+    }
+}

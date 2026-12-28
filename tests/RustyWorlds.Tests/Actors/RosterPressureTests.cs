@@ -349,6 +349,36 @@ public sealed class RosterPressureTests
         if (!left && !right) Assert.Equal(2, sides.Count);
     }
 
+    /// <summary>
+    /// Nobody has looked who stands behind the first solid thing on its way. So a shot that isn't meant to hit ends there, also where every other shot goes on through.
+    /// </summary>
+    [Fact]
+    public void A_spared_shot_goes_through_nothing()
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            Fight fight = new(Loose);
+            for (int more = 0; more < i; more++) fight.Put(new(30 + more, 0, -30));
+            ActorId archer = fight.Put(new(0, 0, -15));
+            fight.Game.Walls.Add((new(-20, -9, 1), new(20, 9, 1.4f)));
+            // Close together, and none of the archer's own.
+            ActorId[] behind = [.. Enumerable.Range(-10, 21).Select(at => fight.Put(new(at * .4f, 0, 2.5f), "child"))];
+            int asked = 0;
+            fight.Game.GoesThrough = _ =>
+            {
+                asked++;
+                return new(.4f, 1);
+            };
+            fight.Shoots(archer);
+            Assert.Equal((Spared.First, EndedOn.Wall, 0), (fight.Game.Ended[^1].Shot.Spared, fight.Game.Ended[^1].On, asked));
+            Assert.All(behind, one => Assert.Equal(5, fight.Game.LifeOf(one)));
+            // One that is meant for nobody goes through it, and hits them.
+            Assert.True(fight.Strikes.Begin(archer, "shoot", Vector3.UnitZ + Vector3.UnitX * .1f));
+            fight.Goes(4);
+            Assert.Equal((EndedOn.Somebody, 1), (fight.Game.Ended[^1].On, asked));
+        }
+    }
+
     /// <summary>With somebody in the very way of it, it goes into the ground before them.</summary>
     [Theory]
     [InlineData(-10)]

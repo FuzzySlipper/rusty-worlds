@@ -26,7 +26,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal static readonly BodySize Person = new(.3f, 1.8f);
     internal static readonly Spot Post = new(Gate, new Vector3(2, 0, 3));
 
-    internal Hamlet(LedgerState<Kept, string>? saved = null, double now = 0)
+    internal Hamlet(LedgerState<Kept, string>? saved = null, double now = 0, Barriers? barriers = null)
     {
         Store.Register(EngineComponentTypes.Transform);
         Ledger = new Ledger<Kept, string>(this);
@@ -35,7 +35,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Harm = new Harm(Ledger, Roster, this);
         Minds = new Minds(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, (side, other) => Between(side, other));
-        Barriers = Boxes.Between(Walls);
+        Barriers = barriers ?? Boxes.Between(Walls);
         Strikes = new Strikes(Ledger, Roster, Harm, Barriers, this) { Log = Log = new(who => Names.GetValueOrDefault(who) ?? $"{who}") };
     }
 
@@ -240,6 +240,10 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     /// <summary>How each shot ended.</summary>
     internal List<ShotEnd> Ended { get; } = [];
     void IStrikeRules.Ended(in ShotEnd end) => Ended.Add(end);
+
+    /// <summary>How a shot goes on through what it has met, for a test in which one does.</summary>
+    internal Func<ShotEnd, GoesOn?>? GoesThrough { get; set; }
+    GoesOn? IStrikeRules.Through(in ShotEnd met) => GoesThrough?.Invoke(met);
 
     /// <summary>The road from a hit to a wound, for a test that wants it.</summary>
     public HitSteps<BlowAt>? Steps { get; set; }

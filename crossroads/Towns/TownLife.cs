@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Trade;
@@ -44,6 +45,12 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     /// <summary>This near to their place they step onto it, in metres, and one cell of the grid.</summary>
     private const float Last = .45f, Cell = .25f;
+
+    /// <summary>Who draws a real body. Without them everybody is made of boxes, and where nothing is drawn they need not be there.</summary>
+    internal Bodies? Bodies { get; set; }
+
+    /// <summary>Whether they have real bodies. Without, everybody is made of boxes. Chosen on the developer menu.</summary>
+    internal bool Bodied { get; set; } = true;
 
     /// <summary>How far somebody who sits reaches over the seat, in metres.</summary>
     private const float SitsHigh = 1;
@@ -702,6 +709,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             float share = one.Number < names.Length ? one.Number / (float)names.Length : (one.Name.Length * 7 + one.Name[0] + one.Name[^1]) % 50 / 50f;
             Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
             Rest? rests = RestsOn(one.Who);
+            if (Bodied && Bodies is Bodies all)
+            {
+                double now = Clock.Played;
+                if (rests is Rest on ? all.Show(id, one.Name, on.How == Posture.Lies ? Move.Lie : Move.Sit, on.At, on.Yaw, now)
+                    // Whoever was hit lies with the head where they looked, and the move is told where the feet are.
+                    : !Answers.IsUp(one.Who) ? all.Show(id, one.Name, Move.Lie, at.Feet, at.Yaw + MathF.PI, now)
+                    : all.Show(id, one.Name, Move.Stand, at.Feet, at.Yaw, now)) continue;
+            }
             if (rests is { How: Posture.Lies } bed)
             {
                 // Under a blanket, with the head at the wall.

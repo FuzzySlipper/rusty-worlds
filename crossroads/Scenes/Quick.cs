@@ -44,7 +44,7 @@ internal sealed class Quick
         if (bar is not null)
         {
             Own = new(OwnPlaces, press, wouldRefuse, own) { Pack = bar.Pack };
-            Fills = new(new("the hotbar", bar), new("your own commands", Own)) { Search = search, Call = call };
+            Fills = new(new("the hotbar", bar), new("your own commands", Own)) { Search = search, Call = call, Picture = Pictures.Of };
         }
         Ring more = new("More",
             new RingLine("Wait until something happens", new("wait", "news")),
