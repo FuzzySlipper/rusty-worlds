@@ -81,6 +81,9 @@ public sealed record LoggedStrike
     public IReadOnlyList<Hit> Struck { get; init; } = [];
     public bool Landed => Struck.Count > 0;
 
+    /// <summary>What a shot went through before it ended, in that order (<see cref="IStrikeRules.Through"/>). What it broke there isn't among <see cref="Struck"/>.</summary>
+    public IReadOnlyList<string> Through { get; init; } = [];
+
     /// <summary>Why it didn't land on <see cref="Whom"/>, by one of the names in <see cref="WhyMissed"/> or one of the game's. Empty when it did.</summary>
     public string Why { get; init; } = "";
 
@@ -126,7 +129,9 @@ public sealed record LoggedStrike
     public string Who => string.Create(CultureInfo.InvariantCulture, $"{By}, {With}{(WasMeant && Whom is not null ? $" at {Whom}" : "")}");
 
     /// <summary>What became of it, in a few words.</summary>
-    public string Says
+    public string Says => Through.Count == 0 ? Came : $"{Came}, after it went through {string.Join(" and ", Through.Distinct())}";
+
+    private string Came
     {
         get
         {
@@ -169,6 +174,7 @@ public sealed record LoggedStrike
     {
         ["number"] = Number, ["when"] = Math.Round(When, 3), ["by"] = By, ["with"] = With, ["isShot"] = IsShot, ["whom"] = Whom, ["wasMeant"] = WasMeant, ["landed"] = Landed,
         ["struck"] = new JsonArray([.. Struck.Select(one => new JsonObject { ["name"] = one.Name, ["harm"] = Math.Round(one.Harm, 3) })]),
+        ["through"] = Through.Count > 0 ? new JsonArray([.. Through.Select(static one => JsonValue.Create(one))]) : null,
         ["why"] = Why.Length > 0 ? Why : null, ["also"] = Also, ["metres"] = Round(Metres), ["degrees"] = Round(Degrees), ["off"] = Round(Off), ["side"] = Side, ["between"] = Between, ["stoppedAt"] = Point(StoppedAt),
         ["place"] = Place, ["from"] = Point(From), ["to"] = Point(To), ["halfArc"] = Round(HalfArc * 180 / MathF.PI), ["stood"] = Point(Stood), ["stoodFirst"] = Point(StoodFirst), ["says"] = Says,
     };

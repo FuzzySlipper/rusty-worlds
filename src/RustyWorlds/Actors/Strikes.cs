@@ -73,6 +73,12 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// <summary>Whether it is a heavy blow, from which people stagger.</summary>
     public bool Heavy { get; init; }
 
+    /// <summary>
+    /// How much of its force a shot has left, as a share of the whole. It is 1 until it has gone through something and the game has said how much that took
+    /// (<see cref="IStrikeRules.Through"/>). What that does to the harm is for the game to say in <see cref="IStrikeRules.BlowOf"/>. The push is less by as much.
+    /// </summary>
+    public float Force { get; init; } = 1;
+
     public float Whole => WindUp + Lasts + Recovery;
 
     private static float Before(Lunge lunge) => lunge.TimesFor(StruckAt.SeenFromOutside) is var times ? times.Back + times.Holds : 0;
@@ -117,8 +123,18 @@ public interface IStrikeRules
     /// <summary>Adds whatever that is nobody could be struck about here.</summary>
     void Breakables(string place, Vector3 at, float reach, List<Breakable> into) { }
 
-    /// <summary>One of those was struck.</summary>
+    /// <summary>One of those was struck. A shot may still go on through it, which is asked after this (<see cref="Through"/>).</summary>
     void Struck(ActorId who, Attack attack, Breakable met) { }
+
+    /// <summary>
+    /// A shot has met something solid, or something that can be struck. Null, and it ends there. Otherwise it goes on through that, and says how far it is until it comes
+    /// out and what force it has left. It stays the same shot: what it goes through uses up its reach and its time, and it ends once.
+    /// <para>The flight itself asks, once for each thing that it meets, so a game may cut a hole here. <see cref="Strikes.Meets(in Shot, float)"/> and everything else that
+    /// only wants to know what a shot would meet never asks. Neither does a shot that isn't meant to hit (<see cref="Shot.Spared"/>), because nobody has looked who stands
+    /// behind the first solid thing on its way. Nobody asks about a person, or about what <see cref="IBarrierRules.Lets"/> lets it past.</para>
+    /// </summary>
+    /// <param name="met">What <see cref="Ended"/> is told if it ends here.</param>
+    GoesOn? Through(in ShotEnd met) => null;
 
     /// <summary>
     /// A shot is over: where it ended, on what and why. Every shot is told of once, after whatever it did there. It is for the hole, the dust and
@@ -185,6 +201,13 @@ public readonly record struct Shot(ActorId By, Attack Attack, string Place, Vect
     internal Nearly? Nearly { get; init; }
     internal ActorId? Whom { get; init; }
 
+    /// <summary>How much further it is inside what it is going through, in metres. Until then it meets nobody and nothing.</summary>
+    internal float Inside { get; init; }
+
+    /// <summary>How many things it has gone through, and which of those could be struck. It never meets one of them again.</summary>
+    internal int Passed { get; init; }
+    internal ulong[]? Broken { get; init; }
+
     /// <summary>Why it isn't meant to hit whoever it is shot at, or <see cref="Spared.No"/>. It hits whoever is in its way all the same.</summary>
     public Spared Spared { get; init; }
 }
@@ -225,6 +248,14 @@ public readonly record struct ShotEnd(Shot Shot, EndedOn On)
     /// <summary>The solid thing it met, as the Engine found it and in the coordinates of the scene, or null. Its normal is the side that was hit.</summary>
     public SpatialHit? Wall { get; init; }
 }
+
+/// <summary>How a shot goes on through what it has met.</summary>
+/// <param name="Out">
+/// How many metres further along its way it comes out, from where it met that (<see cref="Shot.At"/>). What lies nearer than this is never met, so an answer that is too
+/// long goes past whoever stands close behind. If there is still something solid where it comes out, that is the next thing it meets.
+/// </param>
+/// <param name="Force">What is left of its force, as a share of the whole and not of what it had when it came here (<see cref="Attack.Force"/>).</param>
+public readonly record struct GoesOn(float Out, float Force);
 
 /// <summary>What a shot meets on its way: somebody, something that can be struck, or with neither of them a wall.</summary>
 /// <param name="Who">Whom it meets.</param>
@@ -574,51 +605,80 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (doing.Nearly is Nearly nearly) NoteLoosed(nearly, own, doing);
     }
 
+    /// <summary>How many things one shot goes through at most. The next one stops it, whatever the game would say.</summary>
+    private const int MostThrough = 32;
+
+    /// <summary>
+    /// How much further than the game says a shot flies before it meets anything again, in metres. So a game can answer with just how thick something is, and the shot
+    /// doesn't come out on the very face that it is leaving.
+    /// </summary>
+    private const float PastFace = .005f;
+
     /// <summary>One shot's step: where it is after it, or null when it is over.</summary>
-    private Shot? Fly(in Shot shot, float seconds)
+    private Shot? Fly(Shot shot, float seconds)
     {
         Nearly? nearly = Log is { IsOn: true } ? shot.Nearly ?? Note(shot) : null;
-        float most = MathF.Min(shot.Attack.Speed * seconds, shot.Attack.Reach - shot.Gone), far = OverGround(shot, most);
-        SpatialHit wall = default;
-        Meeting? meets = far > 0 ? Meets(shot, far, nearly, out wall) : null;
-        float goes = meets?.After ?? far;
-        Shot now = shot with { At = shot.At + shot.Way * goes, Gone = shot.Gone + goes, Nearly = nearly };
-        nearly?.Ends(now.At);
-        if (meets is null && far >= most && now.Gone < shot.Attack.Reach) return now;
-        Settles(shot, now, meets, wall, leaves: meets is null && far < most);
-        return null;
+        // What it has gone through in this step has taken its share, and it flies on with the rest.
+        for (float left = shot.Attack.Speed * seconds; ;)
+        {
+            float most = MathF.Min(left, shot.Attack.Reach - shot.Gone), far = OverGround(shot, most);
+            bool leaves = far < most;
+            if (shot.Inside > 0 && far >= shot.Inside && !ReadyAt(shot, shot.Inside)) (far, leaves) = (shot.Inside, true);
+            SpatialHit wall = default;
+            Meeting? meets = far > 0 ? Meets(shot, far, nearly, out wall) : null;
+            float goes = meets?.After ?? far;
+            Shot now = shot with { At = shot.At + shot.Way * goes, Gone = shot.Gone + goes, Inside = MathF.Max(0, shot.Inside - goes), Nearly = nearly };
+            nearly?.Ends(now.At);
+            if (meets is null && !leaves && now.Gone < shot.Attack.Reach) return now;
+            ShotEnd end = meets switch
+            {
+                { Thing: Breakable thing } => new(now, EndedOn.Breakable) { Thing = thing },
+                { Who: ActorId who } => new(now, EndedOn.Somebody) { Who = who },
+                not null => new(now, EndedOn.Wall) { Wall = wall },
+                _ => new(now, leaves ? EndedOn.NoGround : EndedOn.Reach),
+            };
+            if (end.Thing is Breakable struck) rules.Struck(shot.By, shot.Attack, struck);
+            if (Through(end) is not Shot on)
+            {
+                Settles(shot, end, meets);
+                return null;
+            }
+            (shot, left) = (on, left - goes);
+        }
+    }
+
+    /// <summary>The shot as it goes on through what it has met, or null when it ends there.</summary>
+    private Shot? Through(in ShotEnd met)
+    {
+        Shot shot = met.Shot;
+        if (met.On is not (EndedOn.Wall or EndedOn.Breakable) || shot.Spared != Spared.No || shot.Passed >= MostThrough || rules.Through(met) is not GoesOn on) return null;
+        if (!(on.Out > 0 && float.IsFinite(on.Out) && on.Force > 0 && float.IsFinite(on.Force)))
+            throw new InvalidOperationException($"IStrikeRules.Through had \"{shot.Attack.Name}\" come out after {on.Out} metres with {on.Force} of its force. Both have to be more than nothing, and finite. Answer null where a shot ends.");
+        shot.Nearly?.Through.Add(met.Wall is SpatialHit wall ? Log!.NameOf(wall) : Thing);
+        return shot with { Attack = shot.Attack with { Force = on.Force }, Inside = on.Out + PastFace, Passed = shot.Passed + 1, Broken = met.Thing is Breakable thing ? [.. shot.Broken ?? [], thing.Key] : shot.Broken };
     }
 
     /// <summary>The one place where a shot comes to its end, and everybody hears of it.</summary>
-    /// <param name="shot">The shot before its last step.</param>
-    /// <param name="end">And at its end.</param>
+    /// <param name="shot">The shot before the last of its way.</param>
+    /// <param name="how">And at its end.</param>
     /// <param name="meets">What it met, if anything.</param>
-    /// <param name="wall">What was solid there, if anything.</param>
-    /// <param name="leaves">Whether it was about to leave the ground that is ready.</param>
-    private void Settles(in Shot shot, in Shot end, in Meeting? meets, in SpatialHit wall, bool leaves)
+    private void Settles(in Shot shot, in ShotEnd how, in Meeting? meets)
     {
-        Nearly? nearly = end.Nearly;
-        ShotEnd how = meets switch
-        {
-            { Thing: Breakable thing } => new(end, EndedOn.Breakable) { Thing = thing },
-            { Who: ActorId who } => new(end, EndedOn.Somebody) { Who = who },
-            not null => new(end, EndedOn.Wall) { Wall = wall },
-            _ => new(end, leaves ? EndedOn.NoGround : EndedOn.Reach),
-        };
+        Nearly? nearly = how.Shot.Nearly;
+        bool leaves = how.On == EndedOn.NoGround;
         switch (how.On)
         {
             case EndedOn.Breakable:
                 nearly?.Struck.Add(new(Thing, 0));
-                rules.Struck(shot.By, shot.Attack, how.Thing!.Value);
                 break;
             case EndedOn.Somebody:
-                Land(shot.By, shot.Attack, how.Who!.Value, shot.Place, nearly, shot.Way, end.Gone);
+                Land(shot.By, shot.Attack, how.Who!.Value, shot.Place, nearly, shot.Way, how.Shot.Gone);
                 break;
             default:
                 Tell(shot.By, new News(leaves ? NewsKind.Lost : NewsKind.Missed));
                 break;
         }
-        if (nearly is not null && !leaves) NoteAhead(nearly, shot, meets, wall);
+        if (nearly is not null && !leaves) NoteAhead(nearly, shot, meets, how.Wall ?? default);
         Keep(shot.By, shot.Attack, nearly, leaves ? WhyMissed.NoGround : null, Says(shot.Spared));
         rules.Ended(how);
     }
@@ -678,8 +738,13 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private Meeting? Meets(in Shot shot, float far, Nearly? nearly, out SpatialHit wall)
     {
         ArgumentNullException.ThrowIfNull(shot.Attack);
+        wall = default;
+        // What it is going through hides everything until it is out.
+        float inside = shot.Inside;
+        if (inside > 0 && far <= inside) return null;
+        far -= inside;
         float girth = shot.Attack.Girth;
-        Vector3 from = roster.InScene(shot.Place, shot.At), to = from + shot.Way * far;
+        Vector3 from = roster.InScene(shot.Place, shot.At) + shot.Way * inside, to = from + shot.Way * far;
         float free = barriers.Clear(shot.Attack.As, from, to, out wall), first = wall.Present ? free / far : 1;
         ActorId? met = null;
         Breakable? thing = null;
@@ -699,10 +764,10 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         rules.Breakables(shot.Place, (from + to) / 2, far / 2 + girth, breakables);
         foreach (Breakable breakable in breakables)
             // A sealed doorway may stand in the very wall that stops the shot.
-            if (Enters(from, to, breakable.Min - new Vector3(girth), breakable.Max + new Vector3(girth)) is float at && at <= first)
+            if (shot.Broken?.Contains(breakable.Key) is not true && Enters(from, to, breakable.Min - new Vector3(girth), breakable.Max + new Vector3(girth)) is float at && at <= first)
                 (first, met, thing) = (at, null, breakable);
         if (nearly is not null) NotePassed(nearly, shot, from, first * far, met);
-        return thing is null && met is null && !wall.Present ? null : new Meeting(met, thing, first * far);
+        return thing is null && met is null && !wall.Present ? null : new Meeting(met, thing, inside + first * far);
     }
 
     /// <summary>A way as the striker sees it, in the directions of the scene.</summary>
@@ -743,7 +808,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         why = null;
         if (steps.Harm is not null) throw new InvalidOperationException("Harm is done by Harm alone here. A step before or after it can change how much, or answer to it.");
         if (!harm.May(of.Met, struck, blow)) return 0;
-        Impact<BlowAt> hit = new() { Of = of, Harm = blow.Amount, Way = way, Push = of.With.Push, Heavy = of.With.Heavy, Distance = far };
+        Impact<BlowAt> hit = new() { Of = of, Harm = blow.Amount, Way = way, Push = of.With.Push * of.With.Force, Heavy = of.With.Heavy, Distance = far };
         bool may = steps.May(ref hit);
         why = hit.Why;
         if (!may) return -1;
