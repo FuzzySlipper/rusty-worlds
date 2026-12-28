@@ -117,6 +117,66 @@ public sealed class ShotTests(ITestOutputHelper output)
             Assert.True(i < one.Count && i < other.Count && one[i] == other[i], $"Line {i} differs:\n{(i < one.Count ? one[i] : "nothing")}\n{(i < other.Count ? other[i] : "nothing")}");
     }
 
+    /// <summary>A way takes as long as it is long: nothing comes of it that somebody has set out before they are there.</summary>
+    [Theory]
+    [InlineData(24), InlineData(.013)]
+    public void Far_away_whoever_runs_arrives_after_the_length_of_the_way(double piece) => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownAnswers answers = game.Life.Answers;
+        game.Life.BeNear(false, deferred: false);
+        game.Life.PassTo(10);
+        List<(ActorId Who, Learned Learned, double At)> learnt = [];
+        answers.Learnt += (who, learned, at) => learnt.Add((who, learned, at));
+        Shot shot = answers.Shoot();
+        string guard = game.Life.NameOf(answers.Guard!.Value);
+        double alone = shot.Up;
+        for (double left = 3; left > 1e-9; left -= piece)
+        {
+            game.Life.Clock.Begin("waits", Math.Min(left, piece));
+            game.Life.Clock.Pass();
+        }
+        Responded[] all = [.. answers.Responses.To(shot.Matter, game.Life.Clock.Now)];
+        foreach (string line in answers.Tells()) output.WriteLine(line);
+        // Nobody works nearer than eight metres to the guard's post, or to the one who lies there but for one.
+        Responded fetches = all.First(one => one.Response == TownAnswers.Fetches);
+        (_, Learned told, double at) = learnt.First(one => one.Learned.How == How.Told);
+        Assert.Equal(game.Life.NameOf(fetches.Who), told.From);
+        output.WriteLine($"{told.From} is with {guard} after {(at - fetches.At) / TownLife.Pace:0.0} s");
+        Assert.InRange((at - fetches.At) / TownLife.Pace, 3, 30);
+        // They are up an hour after the first who helps is there, and not after that one has decided.
+        double helped = shot.Up - TownAnswers.HelpedFor - all.Where(one => one.Response == TownAnswers.Helps).Min(one => one.At);
+        output.WriteLine($"help is there after {helped / TownLife.Pace:0.0} s");
+        Assert.InRange(helped / TownLife.Pace, .3, 30);
+        Assert.True(shot.Up < alone);
+    });
+
+    /// <summary>What is over with the first shot stays over: the second has its own place and its own time.</summary>
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public void Whoever_is_hit_again_on_the_same_day_lies_there_as_long_as_the_first_time(bool near) => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownAnswers answers = game.Life.Answers;
+        game.Life.BeNear(near, deferred: false);
+        game.Life.PassTo(10);
+        game.Step(1);
+        // Nobody knows of either, so nobody helps.
+        answers.TakesIn = false;
+        Shot first = answers.Shoot();
+        ActorId hit = first.Hit!.Value;
+        game.Life.PassTo(17.5);
+        Assert.Equal(Fate.Alive, game.Life.Ledger.FateOf(hit));
+        game.Step(1);
+        Shot second = answers.Shoot(null, hit);
+        game.Step(5);
+        Assert.Equal(Fate.Down, game.Life.Ledger.FateOf(hit));
+        Assert.NotEqual(first.Where, second.Where);
+        game.Life.PassTo(23.4);
+        Assert.Equal(Fate.Down, game.Life.Ledger.FateOf(hit));
+        if (near) Assert.True(Vector3.Distance(game.Of(hit).Feet, second.Where.Feet) < 1);
+        game.Life.PassTo(23.7);
+        Assert.Equal(Fate.Alive, game.Life.Ledger.FateOf(hit));
+    });
+
     [Fact]
     public void Whoever_is_hit_on_a_chair_no_longer_sits_there_and_whoever_has_set_out_does_not_either() => TownPlay.Play(OldVillage.Lay(default), game =>
     {

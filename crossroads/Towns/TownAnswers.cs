@@ -28,6 +28,9 @@ internal sealed record Shot(long Number, double At, ActorId? By, ActorId? Hit, S
 
     /// <summary>When whoever was hit gets up again.</summary>
     internal double Up { get; set; } = At + TownAnswers.LiesFor;
+
+    /// <summary>Whether whoever was hit has got up since. They may be down again, but that is another shot's doing.</summary>
+    internal bool IsOver { get; set; }
 }
 
 /// <summary>
@@ -81,7 +84,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     // Whether they take things in with their own senses and go on their own legs, because the player is near.
     private bool bodily;
 
-    /// <summary>Somebody on the way to where something comes of it that they are there.</summary>
+    /// <summary>The way that somebody has set out on. It is kept until that is over, for they are at its end meanwhile.</summary>
     private sealed class Errand(ActorId who, string matter, string does, Vector3 to)
     {
         internal ActorId Who => who;
@@ -92,6 +95,16 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         /// <summary>When they are there by the rule, or null while they go on their own legs.</summary>
         internal double? At { get; set; }
         internal Vector3 From { get; set; }
+
+        /// <summary>Whether they have arrived.</summary>
+        internal bool IsDone { get; set; }
+
+        /// <summary>Where they are by the rule at a moment.</summary>
+        internal Vector3 PointAt(double now)
+        {
+            float all = Vector3.Distance(From, to), left = IsDone || At is null ? 0 : Math.Clamp((float)((At.Value - now) / TownLife.Pace) * Runs / Winds, 0, all);
+            return left == 0 ? to : Vector3.Lerp(to, From, left / all);
+        }
     }
 
     /// <param name="life">The people, and the town they live in.</param>
@@ -118,8 +131,14 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             new(LetsBe, one => IsGuard(one) ? 0 : Hurt(one) is null ? 1 : .2, _ => null),
         ], SetOut, decided =>
         {
+            // Nobody has moved yet, but what they have set out to do is already the new one.
+            Vector3[] from = [.. decided.Select(one => FeetOf(one.Who, one.Matter))];
+            // Whoever does something about a new matter leaves what they were at for another.
+            foreach (Responded one in decided)
+                if (SetOut.Of(one.Who, one.At)?.What == one.Matter)
+                    foreach (SetOutEntry other in SetOut.Read().Where(other => other.Who == one.Who && other.What != one.Matter).ToArray()) SetOut.End(one.Who, other.What);
             life.Settle(decided.Select(one => one.Who));
-            foreach (Responded one in decided) Begins(one);
+            for (int i = 0; i < from.Length; i++) Begins(decided[i], from[i]);
         });
     }
 
@@ -153,7 +172,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         get
         {
             double? next = null;
-            foreach (Errand one in errands) if (one.At is double at && !(at >= next)) next = at;
+            foreach (Errand one in errands) if (!one.IsDone && one.At is double at && !(at >= next)) next = at;
             return next;
         }
     }
@@ -256,7 +275,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         return well + (way.LengthSquared() > .01f ? Vector3.Normalize(way) * MathF.Min(1.7f, way.Length()) : default) + Vector3.UnitY * 1.5f;
     }
 
-    private bool Lies(Shot shot) => shot.Hit is ActorId who && !IsUp(who);
+    private bool Lies(Shot shot) => !shot.IsOver && shot.Hit is ActorId who && !IsUp(who);
 
     private void GetUp(double moment)
     {
@@ -278,7 +297,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             Take();
         }
         for (int i = errands.Count - 1; i >= 0; i--)
-            if (i < errands.Count && IsThere(errands[i])) Arrives(errands[i], life.Clock.Now);
+            if (i < errands.Count && !errands[i].IsDone && IsThere(errands[i])) Arrives(errands[i], life.Clock.Now);
     }
 
     private void Take()
@@ -308,11 +327,11 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     // Who is on the way, and what comes of it that they are there.
 
-    private void Begins(Responded responded)
+    private void Begins(Responded responded, Vector3 from)
     {
         errands.RemoveAll(one => one.Who == responded.Who && one.Matter == responded.Matter);
-        if (responded.Response is not (Looks or Helps or Fetches or Comes)) return;
-        Errand errand = new(responded.Who, responded.Matter, responded.Response, PlaceOf(responded.Who).Feet) { From = FeetOf(responded.Who) };
+        if (SetOut.Of(responded.Who, responded.At)?.What != responded.Matter) return;
+        Errand errand = new(responded.Who, responded.Matter, responded.Response!, PlaceOf(responded.Who).Feet) { From = from };
         if (!bodily) errand.At = responded.At + Takes(errand.From, errand.To);
         errands.Add(errand);
     }
@@ -332,12 +351,12 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     private void Arrive(double moment)
     {
-        while (errands.Where(one => one.At <= moment).OrderBy(one => one.At).ThenBy(one => one.Who).FirstOrDefault() is Errand next) Arrives(next, moment);
+        while (errands.Where(one => !one.IsDone && one.At <= moment).OrderBy(one => one.At).ThenBy(one => one.Who).FirstOrDefault() is Errand next) Arrives(next, moment);
     }
 
     private void Arrives(Errand errand, double at)
     {
-        errands.Remove(errand);
+        errand.IsDone = true;
         Shot? shot = shots.Find(one => one.Matter == errand.Matter);
         switch (errand.Does)
         {
@@ -351,7 +370,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             case Helps:
                 if (shot is not null) shot.Up = Math.Min(shot.Up, at + HelpedFor);
                 break;
-            default:
+            case Looks or Comes:
                 // Near the player their eyes tell them.
                 if (!bodily && TakesIn && shot is not null && Lies(shot) && Sights(errand.Who, shot.Where.Feet)) Learns(errand.Who, Lying(shot), How.Saw, at);
                 break;
@@ -372,7 +391,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         if (!bodily) return;
         Notices.Passes(Seconds(life.Clock.Now));
         Take();
-        foreach (Errand one in errands) (one.From, one.At) = (FeetOf(one.Who), life.Clock.Now + Takes(FeetOf(one.Who), one.To));
+        foreach (Errand one in errands) if (!one.IsDone) (one.From, one.At) = (FeetOf(one.Who), life.Clock.Now + Takes(FeetOf(one.Who), one.To));
         bodily = false;
     }
 
@@ -380,10 +399,10 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal Spot? SeenFirst(ActorId who)
     {
         if (shots.Find(one => one.Hit == who && Lies(one)) is Shot shot) return shot.Where;
-        if (errands.Find(one => one.Who == who && one.At is not null) is not Errand errand) return null;
-        float all = Vector3.Distance(errand.From, errand.To), left = MathF.Min(all, (float)((errand.At!.Value - life.Clock.Now) / TownLife.Pace) * Runs / Winds);
+        if (errands.Find(one => one.Who == who && !one.IsDone && one.At is not null) is not Errand errand) return null;
+        Vector3 point = errand.PointAt(life.Clock.Now);
         errand.At = null;
-        return all < There ? null : new Spot(life.Laid!.Name, Vector3.Lerp(errand.To, errand.From, left / all), Facing.Yaw(errand.To - errand.From));
+        return Vector3.Distance(point, errand.To) < There ? null : new Spot(life.Laid!.Name, point, Facing.Yaw(errand.To - errand.From));
     }
 
     /// <summary>They live somewhere else from now on, and nothing has happened there.</summary>
@@ -403,20 +422,27 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     // Where they are.
 
-    private Vector3 FeetOf(ActorId who) => bodily ? life.Roster.StandingOf(who).Feet : shots.Find(one => one.Hit == who && Lies(one))?.Where.Feet ?? PlaceOf(who).Feet;
+    private Vector3 FeetOf(ActorId who) => bodily ? life.Roster.StandingOf(who).Feet
+        : shots.Find(one => one.Hit == who && Lies(one))?.Where.Feet ?? errands.Find(one => one.Who == who)?.PointAt(life.Clock.Now) ?? PlaceOf(who).Feet;
+
+    /// <summary>The same for somebody who has just set out for a matter, and stands where they were before.</summary>
+    private Vector3 FeetOf(ActorId who, string matter) =>
+        bodily || errands.Exists(one => one.Who == who) || SetOut.Of(who, life.Clock.Now)?.What != matter ? FeetOf(who) : SeatOf(who).Feet;
 
     /// <summary>The place that somebody is at or on the way to, whether or not anybody has looked at the town up close.</summary>
-    private Spot PlaceOf(ActorId who)
+    private Spot PlaceOf(ActorId who) => SetOut.Of(who, life.Clock.Now)?.Stay.Where?.Spot ?? SeatOf(who);
+
+    /// <summary>The place that somebody has in the town. Whoever has set out for a point of their own keeps it.</summary>
+    private Spot SeatOf(ActorId who)
     {
         LaidTown laid = life.Laid!;
-        if (SetOut.Of(who, life.Clock.Now)?.Stay.Where?.Spot is Spot set) return set;
         if (life.Town!.Of(who) is not Seat seat) return new(laid.Name, laid.Middle);
         if (bodily && life.Town.SpotOf(who) is Spot spot) return spot;
         TownSpot[] all = [.. laid.SpotsIn(seat.Building).Where(one => one.For == seat.For)];
         return seat.Index < all.Length ? all[seat.Index].At : new(laid.Name, laid.Middle);
     }
 
-    private bool IsOutside(ActorId who) => SetOut.Of(who, life.Clock.Now)?.Stay.Where is not null || life.Town!.Of(who) is not Seat seat || life.Laid!.SpotsIn(seat.Building).First(one => one.For == seat.For).Cover != Cover.Indoors;
+    private bool IsOutside(ActorId who) => errands.Exists(one => one.Who == who && !one.IsDone) || SetOut.Of(who, life.Clock.Now)?.Stay.Where is not null || life.Town!.Of(who) is not Seat seat || life.Laid!.SpotsIn(seat.Building).First(one => one.For == seat.For).Cover != Cover.Indoors;
 
     /// <summary>Whether somebody sees by the rule what is at a point: they are up and about in the open, and no house stands in between.</summary>
     private bool Sights(ActorId who, Vector3 at) => !Sleeps(who) && IsOutside(who) && Vector3.Distance(FeetOf(who), at) <= Farthest && IsOpen(FeetOf(who), at);
@@ -579,8 +605,11 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             life.Happened.Add(new Happening(0, life.Clock.Now, "up") { Who = life.NameOf(who), Why = $"{life.NameOf(who)} gets up again." });
             // Nobody has to see to them any more.
             foreach (Shot shot in shots)
-                if (shot.Hit == who)
-                    foreach (Responded one in Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps).ToArray()) SetOut.End(one.Who, shot.Matter);
+            {
+                if (shot.Hit != who || shot.IsOver) continue;
+                shot.IsOver = true;
+                foreach (Responded one in Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps).ToArray()) SetOut.End(one.Who, shot.Matter);
+            }
         }
         life.Settle([who]);
     }
