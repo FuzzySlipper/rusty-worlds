@@ -32,6 +32,25 @@ public sealed class BodiesTests
     }
 
     [Fact]
+    public void ShowingThemMakesNoGarbage()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            long before = 0;
+            for (int step = 0; step < 60; step++)
+            {
+                if (step == 30) before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 12; i++) bodies.Show((ulong)i, i % 2 == 0 ? "man" : "woman", Move.Stand, new(i, 0, step / 45f), 0, step / 60d);
+                world.Publish();
+            }
+            Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        });
+    }
+
+    [Fact]
     public void WhoeverIsNoLongerShownIsLetGoAndMayComeAgain()
     {
         using EngineTestHost host = Loaded.Host();

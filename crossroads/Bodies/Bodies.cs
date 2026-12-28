@@ -23,6 +23,8 @@ internal sealed class Bodies : IDisposable
     {
         internal readonly double[] Along = new double[moves];
         internal readonly float[] Share = new float[moves];
+        // Their own, because the Engine's AnimationLayerSet makes a new list at every picture.
+        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves];
         internal Kind Kind => kind;
         internal ulong Thing => thing;
         internal AnimationInstance? Plays { get; set; }
@@ -38,7 +40,6 @@ internal sealed class Bodies : IDisposable
     private readonly float[] lasts;
     private readonly Dictionary<string, Kind> kinds = [];
     private readonly Dictionary<ulong, One> all = [];
-    private readonly AnimationLayerSet layers = new();
 
     internal Bodies(IEngineContext engine, BoxWorld world, MoveTable table)
     {
@@ -127,16 +128,14 @@ internal sealed class Bodies : IDisposable
             }
             one.IsShown = false;
             one.Plays ??= engine.Animation.CreateInstance(new(one.Kind.Look, one.Thing));
-            // The largest share lies at the bottom, and each of the others covers as much of it as is due to it.
-            layers.Clear();
+            // The first of them lies at the bottom, and each of the others covers as much of it as is due to it.
             float under = 0;
             for (int i = 0; i < motions.Length; i++)
             {
-                if (one.Share[i] <= 0) continue;
                 under += one.Share[i];
-                layers.Override(one.Kind.Clips[i], (float)one.Along[i], one.Share[i] / under);
+                one.Layers[i] = new(one.Kind.Clips[i], one.Share[i] > 0 ? one.Share[i] / under : 0, false, (float)one.Along[i], true, 0, 0, 0);
             }
-            engine.Animation.SetLayers(layers.ToRequest(one.Plays));
+            engine.Animation.SetLayers(new(one.Plays, one.Layers, ReadOnlyMemory<AnimationJointWeight>.Empty));
         }
     }
 
