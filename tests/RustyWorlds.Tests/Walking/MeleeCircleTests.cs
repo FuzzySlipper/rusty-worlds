@@ -262,6 +262,19 @@ public sealed class MeleeCircleTests
     }
 
     [Fact]
+    public void Nobody_is_sent_past_a_place_they_found_no_way_to()
+    {
+        // Somebody stands before it and there is no ground to the one side, so its place is on the other. Without a way
+        // there, all that is left lies behind that place.
+        MeleeCircle circle = new(Tuning, (_, at, _) => at.Z > -.1f);
+        Claim(circle, At(10, 0, 2), 1);
+        MeleeBody one = At(11, 5, 2.2f);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, one, 1).Kind);
+        circle.NoWay(one.Id);
+        Assert.NotEqual(MeleeTurnKind.Slot, Claim(circle, one, 2).Kind);
+    }
+
+    [Fact]
     public void A_holder_that_dies_or_flees_releases_its_slot_and_one_that_stops_claiming_is_let_go()
     {
         MeleeCircle circle = new(Tuning, (_, _, _) => true);

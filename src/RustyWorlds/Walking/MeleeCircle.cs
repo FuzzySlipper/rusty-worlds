@@ -103,7 +103,7 @@ public interface IMeleeTurns
 /// <see cref="MeleeCircleTuning.PatienceSeconds"/> without reaching its target while another waits; then it takes no
 /// slot again while another waits that can reach one.</item>
 /// <item>A holder that finds no way to its slot, as over a ledge or behind a rail, gives it up at once, and has another place for the next
-/// 120 steps.</item>
+/// 120 steps: none behind that one on the same side, which it could reach only by a long way round.</item>
 /// <item>A freed slot goes to the waiter nearest the target.</item>
 /// </list>
 /// A claim is made every update by every melee attacker near its target; one that stops claiming is let go a few steps
@@ -531,9 +531,15 @@ public sealed class MeleeCircle : IMeleeTurns
         internal bool Allows(float turn)
         {
             ref float next = ref (turn < 0f ? ref left : ref right);
+            if (slotFor is ulong attacker && circle.IsBarred(attacker, Bearing + turn))
+            {
+                // It would walk through that place to one beyond it, unless it stands there itself.
+                if (!circle.IsBarred(attacker, Bearing)) next = float.PositiveInfinity;
+                return false;
+            }
             for (; next < MathF.Abs(turn); next += AroundStep)
                 if (!circle.Reaches(target, Bearing + next * MathF.Sign(turn), radius, body)) next = float.PositiveInfinity;
-            if (float.IsPositiveInfinity(next) || slotFor is ulong attacker && circle.IsBarred(attacker, Bearing + turn) || !circle.Reaches(target, Bearing + turn, radius, body)) return false;
+            if (float.IsPositiveInfinity(next) || !circle.Reaches(target, Bearing + turn, radius, body)) return false;
             Ground = true;
             return true;
         }
