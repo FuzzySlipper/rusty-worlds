@@ -1,6 +1,6 @@
 # Casting, blasts, zones and channelling
 
-This is a proposal, and nothing of it is built. Patch asked for it on 2026-12-28, with no code before he agrees. [What he has to decide](#what-patch-has-to-decide) is six questions, each with a suggestion. No game changes until he agrees to that too.
+Patch agreed to this on 2026-12-28 and asked for all four pieces to be tried in Crossroads, blasts first (#13076). [What he decided](#what-patch-has-decided) stands further down. No game changes until he agrees to that too.
 
 **The idea:** a spell is an attack like any other until it leaves the hand, and from then on it no longer matters that it was a spell. A fireball, a grenade and a barrel of powder burst by the same rules. A burning floor and a cloud of poison are the same kind of place. So Worlds needs no magic. It needs four things that magic happens to use a lot, and powder uses too.
 
@@ -49,7 +49,7 @@ The blast comes first because it needs nothing new beneath it and the most thing
 
 - **Less further out.** In the middle all of it, at the edge nothing. A game that wants it equally strong everywhere, as Dagger does, says so.
 - **A wall takes it off.** Worlds looks from the middle to the head, the chest and the feet. It starts a little in front of whatever the thing burst on, or that wall would shut everybody out. Whoever crouches behind a low wall gets the third that reaches his head, and behind a house nobody gets anything. A game can say that a thin wall lets some of it through. It asks the same question as a look, a hand and a blow do, so a fix for one is a fix for all.
-- **It meets everybody,** also your friends and you, unless the game spares them ([question 3](#what-patch-has-to-decide)). The game is asked about each person, for that depends on what the thing does: in Dagger harm spares your companions, and healing reaches everybody. A fireball flies on past whoever it spares, and doesn't burst on them.
+- **It meets everybody,** also your friends and you, unless the game spares them ([as decided](#what-patch-has-decided)). The game is asked about each person, for that depends on what the thing does: in Dagger harm spares your companions, and healing reaches everybody. A fireball flies on past whoever it spares, and doesn't burst on them.
 - **It may belong to nobody,** as with a trap or a barrel that somebody left too near the stove.
 - **It is told of loose things and of what can break as well,** a crate, a cart, a jug, each with how much reached it.
 - **What breaks is the game's:** the ground, a wall, a door, a crate. It does that in its own way. People are judged by the walls as they stood when it went off, so nobody is hit through a hole that the same blast has just made.
@@ -72,7 +72,7 @@ The blast comes first because it needs nothing new beneath it and the most thing
 
 - **What the caster can do about it:** stand somewhere else, take the short spell and not the long one, or guard first. The longer a spell takes, the more it should be worth, and that is up to each game's list.
 - **What you can do about his:** hit him hard, get behind something, step aside, or be out of reach by the time it is ready.
-- **It costs what it costs when it is let go** ([question 1](#what-patch-has-to-decide)). Before that nothing has been spent but time. If you can't pay, it never begins, and it says why.
+- **It costs what it costs when it is let go** ([as decided](#what-patch-has-decided)). Before that nothing has been spent but time. If you can't pay, it never begins, and it says why.
 
 ## 3. A zone
 
@@ -123,14 +123,16 @@ The street in Crossroads, at night. A man with a torch, a mage and four barrels 
 | 7 | You throw the torch at the barrels. One goes up, and then the others, one after another. You lie on the ground four metres away, and it was you who killed him | 1 |
 | 60 | The oil has burnt out. If you had saved at 30, it would still be burning when you load | 3 |
 
-## What Patch has to decide
+## What Patch has decided
 
-1. **What does a broken spell cost?** I'd say only the time. You pay when it leaves your hand. If you lost the magic as well, a mage would be hit twice for one mistake.
-2. **What breaks your own?** I'd say the same as everybody else's: a blow heavy enough to stagger you, a fall, being held, silence. Small hits don't, or you'd never get a long spell done with a rat at your feet. In Dagger this would be new on both sides: today no blow breaks your spell, and an enemy's can't be broken because it has no warning. His would get one, as his blows have. The lead there would like both.
-3. **Does a blast hurt your friends, and you?** I'd say yes, both, and people who only stand about too. That is what makes you think before you throw one. Dagger goes on sparing the caster's own side, as it does with every spell. And in Wandering nobody from a town dies of one that wasn't meant for them, as he has [decided already](actors.md#what-patch-has-decided).
-4. **Does a wall stop Dagger's area spells?** Today they go through walls, as in the old game. I'd say a wall stops them there too, because otherwise nobody can see why they were hurt. They stay as strong at the edge as in the middle, because Dagger names the harm of a spell as a number.
-5. **Can you walk while you cast?** I'd say yes, but not run or jump, and with a beam only slowly. A short spell doesn't slow you.
-6. **Does the features list change?** It says that casting stays with each game. I'd say its first half comes here, which is the act, how far it reaches and the blast. Spells that open and find, and making your own, stay where they are.
+On 2026-12-28, all as it was suggested here:
+
+1. **A broken spell costs only the time.** You pay when it leaves your hand. If you lost the magic as well, a mage would be hit twice for one mistake.
+2. **What breaks everybody's spell breaks your own:** a blow heavy enough to stagger you, a fall, being held, silence. Small hits don't, or you'd never get a long spell done with a rat at your feet. In Dagger this will be new on both sides, and an enemy's spell gets a warning there, as his blows have.
+3. **A blast hurts your friends, you, and people who only stand about.** That is what makes you think before you throw one. Dagger goes on sparing the caster's own side, as it does with every spell. In Wandering nobody from a town dies of one that wasn't meant for them, as he [decided before](actors.md#what-patch-has-decided).
+4. **A wall stops Dagger's area spells too.** Otherwise nobody can see why they were hurt. They stay as strong at the edge as in the middle, because Dagger names the harm of a spell as a number.
+5. **You can walk while you cast,** but not run or jump, and with a beam only slowly. A short spell doesn't slow you.
+6. **The features list changes.** The act of casting, how far it reaches and the blast come here. Spells that open and find, and making your own, stay with the games.
 
 ## A small trial for each
 
@@ -145,8 +147,8 @@ Each is a short branch, reviewed, and playable in Crossroads before any game tak
 
 | | |
 | --- | --- |
-| **The Engine** | What is in the way, the way round a zone, how something thrown bounces, fire that spreads, blasts that break walls made of cubes, smoke, light and noise |
-| **Worlds** | Whom a blast meets, how much, and which way they go. The clock of a cast, holding it, keeping it up and what breaks it. Who is in a zone, and when it acts and ends. What a save needs of all that, as plain values |
+| **The Engine** | What is in the way, the way round a zone, bodies that tumble and push each other, fire that spreads, blasts that break walls made of cubes, smoke, light and noise |
+| **Worlds** | Whom a blast meets, how much, and which way they go. How something thrown bounces off whatever stops a blow, and its fuse. The clock of a cast, holding it, keeping it up and what breaks it. Who is in a zone, and when it acts and ends. What a save needs of all that, as plain values |
 | **Each game** | Its save, and what else is in it. Its spells and their schools. What they cost and in what. Learning, buying and making them. Resisting, and throwing a spell back. How hard, how far and how long everything is. What a blast breaks. Whom it spares. Every look and sound |
 
 ## What is left out
