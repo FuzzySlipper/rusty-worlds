@@ -297,11 +297,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 if (memory.Failures >= order.BlockedAfter)
                 {
                     // It would only keep the others from having a turn there.
-                    if (state == PursuitState.Chase && turn is { Kind: MeleeTurnKind.Slot } && end is null)
-                    {
-                        turns!.NoWay(walker.Id);
-                        ways.AskAgain(walker.Id);
-                    }
+                    if (state == PursuitState.Chase && turn is { Kind: MeleeTurnKind.Slot } && end is null && turns!.NoWay(walker.Id)) ways.AskAgain(walker.Id);
                     state = PursuitState.Blocked;
                 }
             }

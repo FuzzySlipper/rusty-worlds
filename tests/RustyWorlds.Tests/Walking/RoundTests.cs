@@ -157,22 +157,38 @@ public sealed class RoundTests
         Assert.True(longest < 30, $"One was held up for {longest} steps.");
     });
 
-    /// <summary>The next place may be less than a metre from the one it found no way to. It is looked for a way to that one all the same, and at once.</summary>
-    [Fact]
-    public void One_given_another_place_close_by_goes_there() => Bed.Run([], bed =>
+    /// <summary>
+    /// The next place may be less than a metre from the one it found no way to. A way to that one is looked for all the same, and at once.
+    /// Where a game's own turns keep to the first place, it asks for the way there no more often than for any other it can't go.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void One_given_another_place_close_by_goes_there(bool another) => Bed.Run([], bed =>
     {
         Vector3 cutOff = new(1.4f, 0, 0), open = new(.45f, 0, 0);
         const float near = .7f, far = 2.6f, wide = 1.4f, trench = .5f;
         bed.Lay([new(new(-18, -1, -14), new(near, 0, 14)), new(new(far, -1, -14), new(18, 0, 14)), new(new(near, -1, -14), new(far, 0, -wide)), new(new(near, -1, wide), new(far, 0, 14)),
             new(new(near + trench, -1, -wide + trench), new(far - trench, 0, wide - trench)), new(new(-18, -5, -14), new(18, -4, 14))]);
         bed.Grid(1, new(-18, -2, -14), new(18, 4, 14), .5);
-        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Backoff = new(8, 64) });
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        Wayfinder ways = new(new WalkGround(new Barriers(asked.Service, bed.Session)), new WalkRules { Backoff = new(8, 64) });
         PlacesInTurn turns = new(cutOff, open);
-        Pursuit pursuit = new(ways, turns);
+        Pursuit pursuit = new(ways, another ? turns : new OnePlace(cutOff));
         Figure wolf = new(100, new(5, 0, 0), Wolf);
         PursuitMemory memory = default;
+        int searches = 0;
         for (ulong step = 1; step <= 240 && Figures.Planar(wolf.Feet - open) > .3f; step++)
+        {
+            asked.Clear();
             wolf.Place(pursuit.Step(wolf.Walker, ref memory, new Quarry(Target, new(-.6f, 0, 0), TargetRadius, Noticed: true, InSight: true, 3), new PursuitOrder(PursuitMove.Chase, Reach) { TakesTurn = true, BlockedAfter = 2 }, new Gait(Stride, Seconds, [1], 8192, step)).Walk);
+            if (asked.Steps.Any(ask => Figures.Planar(ask.Target - cutOff) < .01f)) searches++;
+        }
+        if (!another)
+        {
+            Assert.InRange(searches, 1, 8);
+            return;
+        }
         Assert.True(Figures.Planar(wolf.Feet - open) <= .3f, $"It stands at {wolf.Feet}.");
         Assert.Equal(1, turns.GivenUp);
     });
@@ -184,7 +200,14 @@ public sealed class RoundTests
 
         public MeleeTurn Claim(in MeleeClaim claim) => new(MeleeTurnKind.Slot, places[Math.Min(GivenUp, places.Length - 1)]);
         public void Release(ulong attacker) { }
-        public void NoWay(ulong attacker) => GivenUp++;
+        public bool NoWay(ulong attacker) => ++GivenUp < places.Length;
+    }
+
+    /// <summary>Turns that know nothing of ways, and always give the same place.</summary>
+    private sealed class OnePlace(Vector3 place) : IMeleeTurns
+    {
+        public MeleeTurn Claim(in MeleeClaim claim) => new(MeleeTurnKind.Slot, place);
+        public void Release(ulong attacker) { }
     }
 
     /// <summary>A few hunters after one target that stands still, each put where walking says.</summary>

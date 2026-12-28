@@ -410,7 +410,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         }
     }
 
-    /// <summary>One without a way has been given another place, however near the last: the way to that one is looked for at once.</summary>
+    /// <summary>One without a way is given another place next. However near the last that is, a way to it is looked for at once.</summary>
     internal void AskAgain(ulong walker) => waits.Remove(walker);
 
     /// <summary>

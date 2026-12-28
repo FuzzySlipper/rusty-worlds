@@ -77,8 +77,11 @@ public interface IMeleeTurns
     /// <summary>Lets an attacker go: it changed target, died, fled or lost it.</summary>
     void Release(ulong attacker);
 
-    /// <summary>No way leads an attacker to the place of its turn, so that its next claim is better answered with another.</summary>
-    void NoWay(ulong attacker) { }
+    /// <summary>
+    /// No way leads an attacker to the place of its turn. True when its next claim won't be answered with that place, so that a way to the
+    /// next is looked for at once. Otherwise it waits before it asks again, as with any goal it has no way to.
+    /// </summary>
+    bool NoWay(ulong attacker) => false;
 }
 
 /// <summary>
@@ -306,11 +309,12 @@ public sealed class MeleeCircle : IMeleeTurns
         if (ring.Holders.Count == 0 && ring.Waiters.Count == 0) rings.Remove(claimant.Target);
     }
 
-    public void NoWay(ulong attacker)
+    public bool NoWay(ulong attacker)
     {
         if (!claimants.TryGetValue(attacker, out Claimant claimant) || !rings.TryGetValue(claimant.Target, out Ring? ring)
-            || !ring.Holders.Remove(attacker, out Hold held)) return;
+            || !ring.Holders.Remove(attacker, out Hold held)) return false;
         barred.Add(new(attacker, held.Arc, ring.Target, held.Step + BarredFor));
+        return true;
     }
 
     /// <summary>Whether an attacker holds a slot in a target's circle.</summary>
