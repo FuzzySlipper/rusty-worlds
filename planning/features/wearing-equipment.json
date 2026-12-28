@@ -48,7 +48,9 @@
     "notes": "The Engine wears single items, and Wandering's gear is stacks of one, so switching means making gear single items first.",
     "design": "docs/goods.md",
     "tasks": [
-      13023
-    ]
+      13023,
+      13083
+    ],
+    "release": "0.1.93-dev"
   }
 }

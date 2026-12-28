@@ -1,0 +1,70 @@
+# What takes its time in the old village: a deer's hide and a cup make 3 silver 6 copper. The inn keeps some of it for a moment and sells the last cottage for the rest, and the smith mends a notched sword by the next day at noon.
+# A day of play takes half a minute, so no check runs it. VillagePromisesTests has the same without the walk.
+start island
+within 60 go meadow
+expect deer-1
+shoot deer-1
+go deer-1
+search deer-1
+take hide
+within 200 go village
+within 200 go village
+within 200 go village
+within 200 go village
+expect village
+go barn
+go north 12
+go shop
+go counter
+search counter
+expect came sword
+sell hide
+sell cup
+take sword
+wear sword
+within 60 go tree
+strike
+expect told Your sword is notched now
+within 60 go smithy
+go bench
+search bench
+mend sword
+expect told You leave your sword at the smithy. It will be mended tomorrow at 12:00
+search bench
+expect came notched
+within 60 go kettle
+go till-3
+go strongbox
+search strongbox
+put copper 4
+search strongbox
+expect came copper 4
+reload
+wait 0.5
+search strongbox
+take copper 4
+go bar
+buy-house bar
+expect told You buy the last cottage for 3 silver
+within 60 go last
+go door
+open door
+wait 1
+go west 3
+go trunk
+search trunk
+expect came oil 2
+take oil 1
+expect told You take 1 oil.
+# A night in one's own house, until past noon. Whoever comes by cuts a wait short.
+wait 600
+wait 600
+wait 600
+wait 600
+wait 600
+wait 300
+within 60 go smithy
+go bench
+search bench
+take sword
+expect told It is as good as new

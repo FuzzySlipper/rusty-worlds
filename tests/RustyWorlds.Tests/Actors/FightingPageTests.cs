@@ -367,6 +367,50 @@ public sealed class FightingPageTests
         private Vector3 StopsAtWalls(ActorId who, Vector3 way) => roster.StandingOf(who).Feet + way;
     }
 
+    [Fact]
+    public void Something_is_cast()
+    {
+        Charge fire = new(new Attack("fire", 2.5f, 0, 0));
+        // page
+        Attack heals = new("heals", Reach: 0, WindUp: .8f, Recovery: .4f) { Cast = new(CastTo.Oneself) { Holds = float.PositiveInfinity, HandsFree = true } };
+        Attack shock = new("shock", 2.5f, .4f, .3f) { Cast = new(CastTo.Somebody) { Harms = true, Slows = false } };      // BlowOf says what it does
+        Attack ball = new("fireball", 30, 1.2f, .5f) { Speed = 15, Cast = new(CastTo.Line) { Harms = true, Bursts = fire } }; // Bursts needs Blasts
+        // end
+        (Hamlet game, BlastTests.Powder powder) = BlastTests.Field();
+        Strikes strikes = game.Strikes;
+        foreach (Attack one in (Attack[])[heals, shock, ball]) game.Attacks[one.Name] = one;
+        ActorId who = BlastTests.Put(game, 0, 0), met = BlastTests.Put(game, 0, -2);
+        for (int i = 0; i < 2; i++)
+        {
+            // page
+            strikes.Begin(who, "heals", holds: true);                     // warning, and then it stays in the hand
+            // end
+            Goes(1);
+            if (i == 0)
+            {
+                // page
+                strikes.PutsAway(who);                                        // or not, and nothing is paid
+                // end
+            }
+            // page
+            strikes.LetsGo(who);                                          // it leaves a moment later (Cast.Release), or as soon as it is ready
+            // end
+            Goes(1);
+            Assert.Equal(i, game.Cast.Count);
+        }
+        strikes.Begin(who, "shock", at: met);
+        Goes(1);
+        Assert.Equal((17, met), (game.LifeOf(met), game.Cast[^1].Who));
+        strikes.Begin(who, "fireball", at: met);
+        Goes(2);
+        Assert.Equal(1, powder.Over);
+
+        void Goes(int seconds)
+        {
+            for (int i = 0; i < seconds * 60; i++) strikes.Step(1 / 60f);
+        }
+    }
+
     /// <summary>The page has each of these examples line for line.</summary>
     [Fact]
     public void The_page_says_the_same()

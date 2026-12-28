@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), [how a shot ended](#how-a-shot-ended), and [how it goes through cover](#how-a-shot-goes-through-cover). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), [how a shot ended](#how-a-shot-ended), [how it goes through cover](#how-a-shot-goes-through-cover), and [how something is cast](#how-something-is-cast). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. The rest of the page is still a proposal.
 
 ## One place, and where a game hooks in
 
@@ -364,6 +364,36 @@ Blow? IStrikeRules.BlowOf(ActorId who, Attack attack, ActorId met, out string? w
 - **Only the flight asks,** so a game can cut the hole there. Whoever asks what a shot would meet never does.
 - **A shot that isn't meant to hit goes through nothing.** Where it goes, only the way to the first solid thing has been looked at.
 
+### How something is cast
+
+A cast is an attack with a `Cast`. It goes through the same `Strikes.Begin`, and what it is for the player stands on [the page about casting](casting.md#2-a-cast). The fights in `tests/RustyWorlds.Tests/Actors/CastFightTests.cs` are a whole example without pictures.
+
+```csharp
+Attack heals = new("heals", Reach: 0, WindUp: .8f, Recovery: .4f) { Cast = new(CastTo.Oneself) { Holds = float.PositiveInfinity, HandsFree = true } };
+Attack shock = new("shock", 2.5f, .4f, .3f) { Cast = new(CastTo.Somebody) { Harms = true, Slows = false } };      // BlowOf says what it does
+Attack ball = new("fireball", 30, 1.2f, .5f) { Speed = 15, Cast = new(CastTo.Line) { Harms = true, Bursts = fire } }; // Bursts needs Blasts
+
+strikes.Begin(who, "heals", holds: true);                     // warning, and then it stays in the hand
+strikes.LetsGo(who);                                          // it leaves a moment later (Cast.Release), or as soon as it is ready
+strikes.PutsAway(who);                                        // or not, and nothing is paid
+
+bool IStrikeRules.LetsGo(ActorId who, Actor actor, Attack attack) => Pays(who, attack);            // now, and not before
+string? IStrikeRules.Breaks(ActorId who, Actor actor, Attack attack) => IsSilenced(who) ? "silenced" : null;
+void IStrikeRules.Casts(in CastAt cast) { if (cast.With.Name == "heals") harm.Heal(cast.By, 10, "a spell"); }
+```
+
+- **Refuse whoever can't pay in `AttackOf`,** with the reason. Whoever can't pay any more when it leaves the hand goes through the motion, and nothing comes of it.
+- **`Casts` is "now",** for healing, opening, or laying a [zone](#a-place-that-does-something-to-whoever-is-in-it) at `cast.At`. What `Harms` somebody within reach goes the road of a blow after that, and what has `Bursts` goes off. One along a line is a shot, and `Ended` tells of it.
+- **One that can go nowhere isn't paid for:** nobody within reach, a wall in between, or no ground there. The caster is told why (`NewsKind.Missed`).
+- **It follows whoever it is meant for** until a little before it leaves the hand (`Attack.Settles`). Then it goes to where they were, so one can step aside. `Doing.Spot` is that spot, to draw a warning there, and `Strikes.SpotOf` is for showing a player where theirs would go.
+- **What breaks it** is a stagger, a fall, death, sleep, and whatever `Breaks` says, which is asked at every step, also while it is held ready. A flinch does if `FlinchBreaks` says so. A mage whom a hammer doesn't stop is one who doesn't stagger, and that is for the step about force.
+- **Held ready it lies beside everything else.** Whoever holds a spell is free to walk, run and use things. With `HandsFree` they can strike too, and with a drawn bow they can't. One is held at a time, and another takes its place.
+- **`Doing.MayRun` is false** until it has left the hand, unless `Slows` is off. Whoever moves the body asks. Whether one can begin in the middle of a jump is for `AttackOf`.
+- **Whose turn it is** counts those with `Harms`, as blows. One that is made ready to be held needs no turn until it is let go. Then it waits in the hand until there is one.
+- **A game that waits or lets hours pass** gives `PlayTime` a line for a cast under way, as for a blow. What is only held ready takes no time, and the game decides whether it is still there afterwards.
+- **A save doesn't have it,** neither under way nor held ready, like a blow.
+- **What it costs,** measured on den-agents in a debug build: a step with a hundred people who all hold something ready 20 millionths of a second, with a hundred who are all casting 24, and with a hundred who all strike 20. None takes new memory.
+
 ### How something goes off
 
 `Blasts` stands beside `Strikes` and is made with them. The game says what goes off, where and whose it is. Worlds finds whom it meets and how much reaches each, and from there it goes the same road as a blow, with the same steps. What a blast is for the player stands on [the page about casting](casting.md#1-a-blast).
@@ -564,6 +594,7 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
 | Times of a blow | `DaggerfallPlayerAttackClock.cs`, `DaggerfallAttackTuning.cs`; `src/WorldRpg.Kit/Combat/AttackExecution.cs` | `Combat/CombatModule.cs`, `Creatures/HunterRules.cs` | `Actors/Strikes.cs`, `Actors/Doing.cs` |
+| Casting | `src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallCasting.cs` | `Chemistry/ChemistryCasting.cs` | `Actors/Cast.cs`, `Actors/Strikes.Casts.cs`, `Actors/Doing.cs` |
 | What it meets | `src/WorldRpg.Kit/Combat/ActorContact.cs` | `Combat/StrikeRules.cs`, `Combat/PlayerStrike.cs` | `Actors/Lunge.cs`: an enemy's blow at you. `Actors/Strikes.cs`: an arc across the floor, which becomes a path |
 | Hit to wound | `DaggerfallContactDelivery.cs` | `Rpg/CombatRules.cs` | `Actors/HitSteps.cs`, `Actors/Harm.cs` |
 | Guard | `DaggerfallContactGuard.cs` | None | `Actors/Guard.cs`; what is around it in `crossroads/Ring/` |

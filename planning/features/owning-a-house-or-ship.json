@@ -42,7 +42,10 @@
     ],
     "design": "docs/goods.md",
     "tasks": [
-      13023
-    ]
+      13023,
+      13089
+    ],
+    "release": "0.1.96-dev",
+    "notes": "There is no piece for houses alone: a deal pays for it, and whose a thing is and what keeps a door shut do the rest. Crossroads sells a cottage that way since 0.1.96-dev."
   }
 }

@@ -47,6 +47,9 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
     internal float High { get; init; } = Storey;
     internal Color Roof { get; init; } = Thatch;
 
+    /// <summary>What a smith works at, along the back wall. A house that has one mends things.</summary>
+    internal static readonly Part Workbench = new(new(.1f, .45f, -2.95f), new(2.2f, .9f, .6f), Oak);
+
     private static readonly HouseKind[] old =
     [
         new("inn", 12, 9, Ochre,
@@ -56,7 +59,7 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
                 new("counter 1", Good.Work, -4.4f, -.5f), new("counter 2", Good.Work, -3.1f, -.5f),
                 .. Chairs(Good.Seat, 1, 1.6f, 1.4f), .. Chairs(Good.Seat, 3, 4.2f, 1.4f), .. Chairs(Good.Seat, 5, -3.6f, 2.9f),
             ]),
-        new("smithy", 8, 7, Stone, [Bed(-3.2f, -2.2f), new(new(1.7f, .4f, -.1f), new(.5f, .8f, .4f), Iron), new(new(2.8f, .55f, -2.5f), new(1.7f, 1.1f, 1.3f), Brick)],
+        new("smithy", 8, 7, Stone, [Bed(-3.2f, -2.2f), Workbench, new(new(1.7f, .4f, -.1f), new(.5f, .8f, .4f), Iron), new(new(2.8f, .55f, -2.5f), new(1.7f, 1.1f, 1.3f), Brick)],
             [Sleeps("bed", Good.Bed, -3.2f, -2.2f, 1), new("anvil", Good.Work, .9f, -.1f, 90), Stool("stool", -2.4f, 1.2f, 90)]),
         new("bakery", 8, 7, Lime, [Bed(-3.2f, -2.2f), Bed(-1.1f, -2.2f), new(new(2.7f, .8f, -2.4f), new(1.9f, 1.6f, 1.5f), Brick), new(new(2.1f, .5f, 1.3f), new(2.2f, 1, .6f), Oak)],
             [Sleeps("bed 1", Good.Bed, -3.2f, -2.2f, 1), Sleeps("bed 2", Good.Bed, -1.1f, -2.2f, 1), new("counter", Good.Work, 2.1f, .5f), Stool("stool 1", -2.6f, 2.1f, 90), Stool("stool 2", -2.6f, .9f, 90)]),

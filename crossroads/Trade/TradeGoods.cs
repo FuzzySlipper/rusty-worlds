@@ -36,7 +36,18 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
     internal static KindOfLight? LightOf(ItemDefinitionId item) => item == Goods.Torch.Id ? torch : item == UsedTorch.Id ? used : item == Goods.Lantern.Id ? lantern : null;
 
     /// <summary>What was set down burns on there.</summary>
-    public override Container Make(EntityId owner, string thing) => new(owner) { KeepsLit = VillageGear.IsStanding(thing) };
+    public override Container Make(EntityId owner, string thing) => thing.StartsWith(VillagePromises.Account, StringComparison.Ordinal) ? new Strongbox(owner) : new Container(owner) { KeepsLit = VillageGear.IsStanding(thing) };
+
+    /// <summary>It is for coins, and only so many go into it.</summary>
+    private sealed class Strongbox : Container
+    {
+        internal Strongbox(EntityId owner) : base(owner) => Slots = [InventoryStackId.Parse("1"), InventoryStackId.Parse("2")];
+        public override bool Takes(ItemDefinition item) => Money.Is(item.Id);
+        public override ulong StackLimit(ItemDefinition item) => InAStrongbox;
+    }
+
+    /// <summary>How many coins of a kind a strongbox has room for. It has two places.</summary>
+    internal const ulong InAStrongbox = 50;
 
     /// <summary>For how many days after the one on which it was had something is good, or null for what keeps. Bread and berries keep here.</summary>
     internal static int? Keeps(ItemDefinitionId item) => item == Meat.Id ? 1 : null;
@@ -70,6 +81,9 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
 
     /// <summary>What a shop gives for so many.</summary>
     internal static Price Selling(ItemDefinitionId item, ulong many, double liking, decimal dearth = 1, (decimal Good, string Why)? good = null) => Liked(Worn(Dear(new Pricing("worth", Worth(item) * many), dearth), good).Times("the shop's share", .5m), liking, 1).Round();
+
+    /// <summary>What a smith asks for mending something, whichever thing it is. It is more when it is broken.</summary>
+    internal static Price Mending(bool isBroken, double liking) => Liked(new Pricing(isBroken ? "forging it anew" : "taking out the notches", isBroken ? 10 : 6), liking, -1).Round(atLeast: 1);
 
     private static Pricing Dear(Pricing price, decimal dearth) => dearth == 1 ? price : price.Times("flour is short", dearth);
 

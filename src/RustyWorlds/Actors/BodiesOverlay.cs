@@ -31,7 +31,9 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
         {
             // Their own blows they do see.
             if (!on.IsOwn(one.Feet, one.Body)) on.Body(one.Feet, one.Body, one.Fate == Fate.Alive ? Ink.Room : Ink.Quiet);
-            if (roster.TryGet(one.Who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is Attack attack) Draw(on, one, doing, attack);
+            if (!roster.TryGet(one.Who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
+            if (doing.Attack is Attack attack) Draw(on, one, doing, attack);
+            if (doing.Ready is Attack ready) on.Words(one.Feet + Vector3.UnitY * (one.Body.Height + .3f), $"holds {ready.Name} ready", Ink.Coming);
         }
         if (strikes is null) return;
         foreach (ref readonly Shot shot in strikes.Shots)
@@ -47,7 +49,7 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
         foreach (Breakable thing in breakables) on.Box(thing.Min, thing.Max, Ink.Room);
     }
 
-    private static void Draw(Drawing on, in Standing one, Doing doing, Attack attack)
+    private void Draw(Drawing on, in Standing one, Doing doing, Attack attack)
     {
         if (attack.Lunge is Lunge lunge)
         {
@@ -61,7 +63,16 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
             on.Line(from, from + way * attack.Reach, ink);
             return;
         }
-        Swing(on, from, Facing.Yaw(way, one.Yaw), attack.Reach, attack.HalfArc, ink);
+        if (attack.Cast is Cast cast) Draw(on, one, doing, attack, cast, ink);
+        else Swing(on, from, Facing.Yaw(way, one.Yaw), attack.Reach, attack.HalfArc, ink);
+    }
+
+    /// <summary>How far a cast reaches, and the spot that it goes to once that is settled.</summary>
+    private void Draw(Drawing on, in Standing one, Doing doing, Attack attack, Cast cast, Color ink)
+    {
+        if (cast.To is CastTo.Somebody or CastTo.Spot) on.Circle(one.Feet, attack.Reach, ink, one.Yaw, MathF.PI);
+        if (cast.To == CastTo.Around) on.Circle(one.Feet, cast.Bursts!.With.Reach, ink, one.Yaw, MathF.PI);
+        if (doing.Spot is Spot spot && cast.To == CastTo.Spot) on.Circle(roster.InScene(spot.Place, spot.Feet), cast.Bursts?.With.Reach ?? .5f, ink, 0, MathF.PI);
     }
 
     /// <summary>Where a blow with a lunge counts for whoever sees it from inside, from where they stand now, and the weapon as it is drawn.</summary>

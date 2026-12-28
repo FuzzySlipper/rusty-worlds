@@ -8,6 +8,7 @@ using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Handling;
 using RustyWorlds.Towns;
 using RustyWorlds.Walking;
 
@@ -20,12 +21,13 @@ internal sealed class TownPlay : IDisposable
     private readonly IEngineContext engine;
     private readonly LaidTown town;
     private BoxWorld world;
+    private ClosedWays closed = new();
 
     private TownPlay(IEngineContext engine, LaidTown town)
     {
         (this.engine, this.town) = (engine, town);
         (world, Ground) = OnFlatGround();
-        Life = new TownLife(world, Ground);
+        Life = new TownLife(world, Ground, closed: closed);
         Life.MoveInto(town);
         Life.BeNear(true, deferred: false);
         Step();
@@ -34,7 +36,8 @@ internal sealed class TownPlay : IDisposable
     private (BoxWorld, WalkGround) OnFlatGround()
     {
         BoxWorld made = new(engine, [new(new(0, -1, 0), new(140, 2, 140), new(.3f, .5f, .3f, 1))]);
-        return (made, new WalkGround(new Barriers(engine.Spatial, made.Session)));
+        closed = new();
+        return (made, new WalkGround(new Barriers(engine.Spatial, made.Session, new ShutDoors(closed))));
     }
 
     internal TownLife Life { get; private set; }
@@ -76,7 +79,7 @@ internal sealed class TownPlay : IDisposable
         Dispose();
         TownSave saved = JsonSerializer.Deserialize<TownSave>(read, AsJson.Whole)!;
         (world, Ground) = OnFlatGround();
-        Life = new TownLife(world, Ground, saved: saved, goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole));
+        Life = new TownLife(world, Ground, saved: saved, goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole), closed: closed);
         Life.Stand(town);
         Life.GoOn(saved.Life!);
         // Whoever saves again at once has the same save.
@@ -91,7 +94,7 @@ internal sealed class TownPlay : IDisposable
         string text = JsonSerializer.Serialize(between, AsJson.Whole), goods = JsonSerializer.Serialize(Life.Trade.Save(), AsJson.Whole);
         Dispose();
         (world, Ground) = OnFlatGround();
-        Life = new TownLife(world, Ground, saved: JsonSerializer.Deserialize<TownSave>(text, AsJson.Whole), goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole));
+        Life = new TownLife(world, Ground, saved: JsonSerializer.Deserialize<TownSave>(text, AsJson.Whole), goods: JsonSerializer.Deserialize<GoodsSave>(goods, AsJson.Whole), closed: closed);
         Life.MoveInto(town);
         Life.BeNear(true, deferred: false);
     }

@@ -50,6 +50,9 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         return null;
     }, $"comes={comes}");
 
+    [DebugCommand("town.steal", Description = "Have somebody of the village carry off what the player has left with the smith.")]
+    public DebugCommandResult Steal() => InTown(island => island.Life.Trade.Promised.Steal(), "It is gone.");
+
     [DebugCommand("town.gap", Description = "Open the wall of the village where it is nearest to the player, or mend it.")]
     public DebugCommandResult Gap(bool open) => InTown(island => island.Life.Open(open ? island.PlayerFeet : null) ? null : "It has no wall.", $"open={open}");
 

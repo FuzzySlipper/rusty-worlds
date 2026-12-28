@@ -46,7 +46,12 @@
     ],
     "design": "docs/goods.md",
     "tasks": [
-      13023
-    ]
+      13023,
+      13043,
+      13044,
+      13053
+    ],
+    "release": "0.1.85-dev",
+    "notes": "Since 0.1.86-dev goods also go from store to store by the clock, so a price can follow what really arrives."
   }
 }

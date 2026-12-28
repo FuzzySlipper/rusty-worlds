@@ -63,6 +63,18 @@ internal sealed class TownDay(Func<Town?> town)
         }
     }
 
+    /// <summary>The first house that is nothing but a home and that so many people leave empty, or null when they need them all.</summary>
+    internal static int? Empty(IReadOnlyList<Building> buildings, int people)
+    {
+        foreach (Building house in buildings)
+        {
+            int beds = house.RoomFor(Good.Bed);
+            if (people <= 0 && beds > 0 && house.RoomFor(Good.Work) == 0) return house.Number;
+            people -= beds;
+        }
+        return null;
+    }
+
     /// <summary>The list of reasons to be somewhere.</summary>
     internal Reason[] Lines(Ledger ledger, SetOut setOut, Func<ActorId, double, Stay?> visits) =>
     [

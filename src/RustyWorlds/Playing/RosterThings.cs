@@ -44,6 +44,6 @@ public sealed class RosterThings(Ledger ledger, Roster roster, ActorId player, B
     public static float? DrawsBack(Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return actor.TryGet(out Doing? doing) && doing.Attack is Attack attack && doing.Into < attack.WindUp ? doing.Into : null;
+        return actor.TryGet(out Doing? doing) && doing.Attack is Attack { IsHarmful: true } attack && doing.Into < attack.WindUp ? doing.Into : null;
     }
 }
