@@ -22,6 +22,10 @@ public sealed class ShutDoorTests
     // A wall across the floor at z 0 with a doorway 1.4 m wide.
     private static readonly Solid[] Wall = [new(new(-20, 0, -.2f), new(-HalfWidth, 3, .2f)), new(new(HalfWidth, 0, -.2f), new(20, 3, .2f))];
 
+    // The Engine leads along x first, so this door stands across that. It is as thick as its wall, and people stand close before it.
+    private static readonly Solid[] ThinWall = [new(new(-HalfThick, 0, -20), new(HalfThick, 3, -HalfWidth)), new(new(-HalfThick, 0, HalfWidth), new(HalfThick, 3, 20))];
+    private static readonly Door ThinLeaf = new(7, new(-HalfThick, 0, -HalfWidth), new(HalfThick, 2.5f, HalfWidth), Shut: true);
+
     // A body that reaches further than the capsule its grid was derived for, as an authored one does.
     private static readonly BodySize Wide = new(.4f, 1.8f);
 
@@ -322,11 +326,10 @@ public sealed class ShutDoorTests
     [InlineData(.99f, false)]
     [InlineData(.99f, true)]
     public void One_that_goes_to_a_spot_before_a_shut_door_its_grid_does_not_know_arrives(float radius, bool keeps) =>
-        // The Engine leads along x first, so the door stands across that. It is as thick as its wall, and people stand close before it.
-        Bed.Run([new(new(-HalfThick, 0, -20), new(HalfThick, 3, -HalfWidth)), new(new(-HalfThick, 0, HalfWidth), new(HalfThick, 3, 20))], bed =>
+        Bed.Run(ThinWall, bed =>
     {
         BodySize body = new(radius, 1.8f) { WalksIn = radius > Bed.Person.Radius ? Bed.Person.Radius : null };
-        ShutDoors shut = new(new TestDoors(new Door(7, new(-HalfThick, 0, -HalfWidth), new(HalfThick, 2.5f, HalfWidth), Shut: true)));
+        ShutDoors shut = new(new TestDoors(ThinLeaf));
         List<string> not = [];
         foreach (double cell in new[] { .5, .8, 1 })
         {
@@ -344,6 +347,33 @@ public sealed class ShutDoorTests
                     }
         }
         Assert.True(not.Count == 0, $"{not.Count} don't arrive:\n{string.Join("\n", not.Take(12))}");
+    });
+
+    /// <summary>One of .45 m that walks in .25 m, on cells of .8 m: it arrives .75 m before the door, and is told that a spot across it has no way.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_that_walks_in_less_than_its_body_is_told_of_a_spot_behind_the_door_and_not_before_it(bool keeps) => Bed.Run(ThinWall, bed =>
+    {
+        BodySize body = new(.45f, 1.8f) { WalksIn = .25f };
+        ShutDoors shut = new(new TestDoors(ThinLeaf));
+        WalkGrid grid = bed.Grid(1, Min, Max, .8, new BodySize(.25f, 1.8f));
+        (Vector3 before, NavigationPathOutcome arrives) = Goes(new(.75f, 0, -.3f));
+        Assert.True(Figures.Planar(before - new Vector3(.75f, 0, -.3f)) < .1f, $"It stands at {before}.");
+        Assert.Equal(NavigationPathOutcome.Reached, arrives);
+        (Vector3 held, NavigationPathOutcome told) = Goes(new(-2, 0, -.3f));
+        Assert.True(held.X is > HalfThick and < 2, $"It stands at {held}.");
+        Assert.Equal(NavigationPathOutcome.GoalBlocked, told);
+
+        (Vector3 Feet, NavigationPathOutcome Route) Goes(Vector3 spot)
+        {
+            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session, shut)), new WalkRules { Backoff = new(8, 64) });
+            Figure figure = new(1, new(4, 0, .3f), body);
+            WalkRoute? route = keeps ? new(grid, drift: .5f) : null;
+            WalkStep last = default;
+            for (ulong step = 1; step <= 300; step++) figure.Place(last = ways.Step(figure.Walker, To(spot, step) with { ToSpot = true, Route = route }));
+            return (figure.Feet, last.Route);
+        }
     });
 
     [Theory]
