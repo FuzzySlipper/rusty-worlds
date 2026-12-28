@@ -159,25 +159,10 @@ public sealed class RumoursTests(ITestOutputHelper output)
         output.WriteLine($"20 come out of the number among {200 * 20} lines: {Stopwatch.GetElapsedTime(began).TotalMicroseconds / 20:0} µs each");
         Rumour[] here = [.. game.Rumours.Of("place 3", 1)];
         double all = 0;
-        Assert.Equal(0, Minding.MemoryOf(() => all += game.Rumours.NextAt ?? 0));
+        Assert.Equal(0, Memory.Least(20, () => all += game.Rumours.NextAt ?? 0));
         began = Stopwatch.GetTimestamp();
         for (int i = 0; i < 300; i++) foreach (Rumour one in here) all += Rumours.HearsAt(one, "farmer 1") ?? 0;
         output.WriteLine($"whether one has heard of one thing: {Stopwatch.GetElapsedTime(began).TotalMicroseconds / 300 / here.Length:0.00} µs. A save of all: {JsonSerializer.Serialize(game.Rumours.Read(1)).Length / 1024} KB. {all:0}");
-    }
-
-    private static class Minding
-    {
-        internal static long MemoryOf(Action what)
-        {
-            long least = long.MaxValue;
-            for (int i = 0; i < 20; i++)
-            {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                what();
-                least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
-            }
-            return least;
-        }
     }
 
     /// <summary>Places where something gets about to eight tenths of the people, half of them within four hours, and is talked about for three days.</summary>

@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using Crossroads.Towns;
 using RustyWorlds.Actors;
 using RustyWorlds.Telling;
@@ -134,9 +134,35 @@ public sealed class TownFolkTests(ITestOutputHelper output)
         Visitor there = life.Folk.Visitors.Last(its => !its.Leaves);
         for (int i = 0; i < 400 && !life.Folk.Visitors.Any(its => its.Number == there.Number && its.Leaves); i++) game.Step(1);
         Assert.Contains(life.Folk.Visitors, its => its.Number == there.Number && its.Leaves);
+        // They walk home. A step costs no more memory for that than it did before they came, which is none.
+        long least = long.MaxValue;
+        for (int i = 0; i < 20; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            life.Folk.Step();
+            _ = life.Folk.Rumours.NextAt;
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, least);
         for (int i = 0; i < 600 && life.Folk.Visitors.Any(its => its.Number == there.Number); i++) game.Step(.25);
         Assert.DoesNotContain(life.Folk.Visitors, its => its.Number == there.Number);
         Assert.Equal(Presence.Away, life.Roster.PresenceOf(life.Folk.Find(TownFolk.NameOf(there.Number))!.Value));
+    });
+
+    [Fact]
+    public void A_save_from_before_anybody_came_goes_on() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        Begins(game);
+        Pass(game, 3);
+        game.Reload(text =>
+        {
+            JsonObject all = JsonNode.Parse(text)!.AsObject();
+            Assert.True(all["Life"]!.AsObject().Remove("Folk"));
+            return all.ToJsonString();
+        });
+        Assert.Empty(game.Life.Folk.Visitors);
+        Pass(game, 24);
+        Assert.Single(game.Life.Folk.Visitors);
     });
 
     private static void Begins(TownPlay game)

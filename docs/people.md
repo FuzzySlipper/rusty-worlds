@@ -320,6 +320,36 @@ Said? said = talk.Ask(new Spoken("mara", "player", clock.Now), "ask");
 - **Whoever becomes a person comes out of the number,** and is always the same one in the same house. If you leave and nothing has changed about them, they go back into it. If something has, they stay a person. A herd is counted like that today.
 - **When many die far away,** those whom somebody knows are asked for one by one, with the same chance as everyone. The rest are taken off the number. That is settled when it happens, so it doesn't matter whom you look for first. If the game protects them, they are down and not dead.
 
+### Many, in code
+
+Who they are is a [herd](actors.md) in the ledger: so many, each with a number that is theirs for good. What is said among them is `Rumours`, in `RustyWorlds.Telling`. The place they live in is a holder in the record of what people know, as a notice is.
+
+```csharp
+Rumours rumours = new(rules, knowledge, (who, learned, at) => feelings.Learns(who, learned.Account.Matter, at));
+
+// Somebody comes home and tells it. The one whom Talk tells what somebody has learned passes it on, and the place begins to talk about it:
+talk.Tell("tam birch", "the farms", clock.Now);
+if (who == "the farms") rumours.Learns(who, learned, at);
+// You meet one of the three hundred. They have heard by now what they would have:
+rumours.ComesOut("nan ford", "the farms", clock.Now);
+// They are gone again. If nothing of their own has happened, nothing is kept of them:
+rumours.GoesBack("nan ford", clock.Now);
+// On the clock's list, after what people tell each other:
+new Due("what is said on the farms", () => rumours.NextAt, rumours.SettleAt),
+```
+
+- **How something gets about** is the game's `Spread`: after how long half of them have heard, how many ever will, and for how long they talk about it. `HowFar` says how many have by now, as a share.
+- **Whether and when one of them hears of it** (`HearsAt`) follows from the line and from their name. It changes nothing, and is the same whether you ask early, late or never.
+- **What they do about it** goes the same way: `IsAmong("nan ford", "stays in", 0.5)` is always the same answer for the same one, and true for half of them.
+- **Whom it concerns** (`Concerns`): they are told by name. They hear of it for certain, before half of the others have, and are somebody from then on.
+- **Whoever has come out of the number** hears the rest when it comes to them, on the clock, and `learnt` says so. For whoever has just come out, that is told with the moment at which it was, so call `Feelings.SettleAt` afterwards.
+- **Back into the number** goes only who knows nothing but what is said at home. Look first at whatever else the game has of them: whether they are hurt, whom they mind, what you have between you.
+- **When nobody talks about it any more,** whoever is only a number knows nothing of it. Whoever is somebody keeps it for as long as they remember things.
+- **What it costs,** measured: 0.5 thousandths of a second for somebody to come out of the number where 200 places have twenty things each to talk about, 0.1 millionths for asking whether one of them has heard of one thing, and nothing in a step.
+- **Not there yet:** many who die far away.
+
+**To see it:** in a village on the island. Three hundred people live on the farms round about, and by day one after another comes in, stands about the well and goes home with what they have heard. `fire`, and wait until the next day: kin of whoever was hit come to see how they are, and want nothing to do with you. Half of the others who have heard stay away for a day. `town.folk` prints what is said on the farms and how many have heard of it. `crossroads/Towns/TownFolk.cs` has the numbers.
+
 ## How it plays out
 
 A summer evening in a street with a shop, an inn and a house. Just after nine a guest of the inn quarrels with the shopkeeper and shoots.
