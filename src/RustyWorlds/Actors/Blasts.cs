@@ -104,7 +104,7 @@ public sealed class Blasts
     public bool Lights(ActorId who, Charge of)
     {
         ArgumentNullException.ThrowIfNull(of);
-        if (HeldBy(who) >= 0 || Roster.PresenceOf(who) == Presence.Away || strikes.Ledger.FateOf(who) != Fate.Alive) return false;
+        if (InHandOf(who) >= 0 || Roster.PresenceOf(who) == Presence.Away || strikes.Ledger.FateOf(who) != Fate.Alive) return false;
         Standing own = Roster.StandingOf(who);
         return Lights(new Lit(of, own.Place, Roster.InPlace(own.Place, Hand(own, of, Walking.Facing.Forward(own.Yaw), HeldAt)), who) { Holder = who });
     }
@@ -129,7 +129,7 @@ public sealed class Blasts
     internal void Thrown(ActorId who, in Standing own, Attack attack, Vector3 aim)
     {
         Charge of = attack.Throws!;
-        int held = HeldBy(who);
+        int held = InHandOf(who);
         Vector3 across = Vector3.Cross(aim, Vector3.UnitY), up = across.LengthSquared() < .0001f ? default : Vector3.Cross(Vector3.Normalize(across), aim);
         Lit one = (held >= 0 ? lit[held] : new Lit(of, own.Place, default, who) { Number = ++numbers }) with
         {
@@ -139,7 +139,7 @@ public sealed class Blasts
         else lit.Add(one);
     }
 
-    private int HeldBy(ActorId who) => lit.FindIndex(one => one.Holder == who);
+    private int InHandOf(ActorId who) => lit.FindIndex(one => one.Holder == who);
 
     /// <summary>Where something is that they hold out. It is never behind a wall that they stand close to.</summary>
     private Vector3 Hand(in Standing own, Charge of, Vector3 way, float high)
