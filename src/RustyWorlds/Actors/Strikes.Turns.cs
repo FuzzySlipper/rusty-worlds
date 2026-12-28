@@ -98,16 +98,16 @@ public sealed partial class Strikes
     {
         ArgumentNullException.ThrowIfNull(attack);
         LeavesOthers(who, at);
-        return On(at) is not Pressed on || HasTurn(on, who, attack, at, Longer(on, who, at));
+        return !attack.IsHarmful || On(at) is not Pressed on || HasTurn(on, who, attack, at, Longer(on, who, at));
     }
 
     private bool HasTurn(Pressed on, ActorId who, Attack attack, ActorId at, float longer)
     {
         Threat threat = After(on, at, who);
-        if (attack.Speed > 0) return true;
+        if (attack.Speed > 0 && !WaitsAsABlow(attack)) return true;
         bool waited = threat.WantsTurn;
         threat.SinceAsked = 0;
-        float hits = attack.Lunge is Lunge lunge ? lunge.TimesFor(HowStruck(at), longer).HitsAt : attack.WindUp * longer;
+        float hits = attack.Lunge is Lunge lunge ? lunge.TimesFor(HowStruck(at), longer).HitsAt : attack.WindUp * longer + FliesFor(who, attack, at);
         bool has = on.Pressure.HasTurn(threat, hits, threat.Waited, on.Pressure.Values.Patience, ComingAt(at, on));
         // However often they ask, the log says it once.
         if (!has && !waited && Log is { IsOn: true })
@@ -119,6 +119,14 @@ public sealed partial class Strikes
         }
         return has;
     }
+
+    /// <summary>
+    /// Whether a shot waits for its turn as a blow does. One that isn't meant to hit goes past them or into the ground, and there a burst would hurt them all the same. So one
+    /// that bursts isn't let go before it may.
+    /// </summary>
+    private static bool WaitsAsABlow(Attack attack) => attack.Cast?.Bursts is not null;
+
+    private float FliesFor(ActorId who, Attack attack, ActorId at) => attack.Speed > 0 && Here(at, StandingOf(who).Place) is Standing met ? Away(StandingOf(who), met) / attack.Speed : 0;
 
     /// <summary>The pressure on somebody who is here, if the game has any for them, with the values as they are now.</summary>
     private Pressed? On(ActorId whom)
@@ -196,8 +204,8 @@ public sealed partial class Strikes
     /// <summary>Whoever strikes or aims at somebody under pressure who is gone has lost it, as with a <see cref="Lunge"/>. So nobody goes on with a turn that isn't theirs any more when that one is back.</summary>
     private bool LosesThem(ActorId who, Doing doing, Attack attack)
     {
-        if (pressed.Count == 0 || doing.At is not ActorId at || !pressed.ContainsKey(at)) return false;
-        if (attack.Speed > 0 ? doing.Loosed : doing.IsOver || doing.Struck.Contains(at)) return false;
+        if (pressed.Count == 0 || doing.At is not ActorId at || !pressed.ContainsKey(at) || !attack.IsHarmful || doing.InMaking is not null) return false;
+        if (attack.Speed > 0 || attack.Cast is not null ? doing.Loosed : doing.IsOver || doing.Struck.Contains(at)) return false;
         if (WhyLost(at, StandingOf(who).Place) is not string why) return false;
         BreaksOff(who, doing, attack, at, why);
         return true;
@@ -230,7 +238,7 @@ public sealed partial class Strikes
         Standing met = StandingOf(whom);
         foreach (ref readonly Shot shot in CollectionsMarshal.AsSpan(shots))
         {
-            if (shot.Attack is null || shot.Whom != whom || shot.Spared != Spared.No || !roster.SameGround(shot.Place, met.Place)) continue;
+            if (shot.Attack is null || shot.Whom != whom || shot.Spared != Spared.No || !shot.Attack.IsHarmful || !roster.SameGround(shot.Place, met.Place)) continue;
             float far = Vector3.Dot(roster.InPlace(shot.Place, met.Middle) - shot.At, shot.Way);
             // One that has gone past them hits nobody here any more.
             if (far > -met.Body.Radius) under.Add(new(on.By.GetValueOrDefault(shot.By), MathF.Max(0, far) / shot.Attack.Speed, IsShot: true));
@@ -242,10 +250,14 @@ public sealed partial class Strikes
                 threat.LetsGo();
                 continue;
             }
-            if (!actor.TryGet(out Doing? doing) || doing.At != whom || doing.Attack is not Attack attack) continue;
+            if (!actor.TryGet(out Doing? doing) || doing.At != whom || doing.Attack is not Attack attack || !attack.IsHarmful || doing.InMaking is not null) continue;
             if (attack.Lunge is not null)
             {
                 if (doing.IsUnderWay) under.Add(new(threat, doing.Times.HitsAt - doing.Into, IsShot: false));
+            }
+            else if (attack.Cast is not null && (attack.Speed <= 0 || WaitsAsABlow(attack)))
+            {
+                if (!doing.Loosed && !doing.IsOver) under.Add(new(threat, MathF.Max(0, attack.WindUp - doing.Into) + FliesFor(who, attack, whom), IsShot: false));
             }
             else if (attack.Speed <= 0)
             {

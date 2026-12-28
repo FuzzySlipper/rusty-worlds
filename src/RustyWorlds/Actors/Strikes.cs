@@ -88,6 +88,12 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// <summary>How fast something thrown goes up besides, in metres a second, so that one needn't aim over what one means to hit.</summary>
     public float Lift { get; init; }
 
+    /// <summary>What makes it a cast, or null for a blow, a shot or a throw.</summary>
+    public Cast? Cast { get; init; }
+
+    /// <summary>Whether it is meant to hurt whoever it is meant for. Everything is but a cast that isn't.</summary>
+    internal bool IsHarmful => Cast?.Harms ?? true;
+
     public float Whole => WindUp + Lasts + Recovery;
 
     private static float Before(Lunge lunge) => lunge.TimesFor(StruckAt.SeenFromOutside) is var times ? times.Back + times.Holds : 0;
@@ -110,14 +116,29 @@ public interface IStrikeRules
     /// </summary>
     Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal);
 
-    /// <summary>They have begun, so it has cost what it costs. It is asked for once, whoever drives them.</summary>
+    /// <summary>
+    /// They have begun, so it has cost what it costs. It is asked for once, whoever drives them. A cast costs nothing yet. That comes in <see cref="LetsGo"/>, and whoever
+    /// couldn't pay then is refused in <see cref="AttackOf"/>.
+    /// </summary>
     void Began(ActorId who, Actor actor, Attack attack) { }
 
     /// <summary>
-    /// Their shot leaves the string now, or what they throw their hand. This is the moment to take it from them, so that whoever loses it before has lost nothing but the
+    /// Their shot leaves the string now, or what they throw or cast their hand. This is the moment to take it from them, so that whoever loses it before has lost nothing but the
     /// time. False when they have none any more, and then nothing flies.
     /// </summary>
     bool LetsGo(ActorId who, Actor actor, Attack attack) => true;
+
+    /// <summary>
+    /// Why somebody can't cast this now, or go on with it, in a word or two that end "they were …", such as "silenced" or "held fast", or null as long as they can. It is
+    /// asked as they begin, and at every step until it has left the hand, also while they hold it ready. A stagger and a fall break it without that.
+    /// </summary>
+    string? Breaks(ActorId who, Actor actor, Attack attack) => null;
+
+    /// <summary>
+    /// A cast has left the hand and is where it goes: now. The game does the rest, heals or opens or lays a <see cref="Living.Zone"/>. What strikes somebody or bursts does
+    /// that right after this. One that goes along a line is a shot, and is told of when that ends (<see cref="Ended"/>).
+    /// </summary>
+    void Casts(in CastAt cast) { }
 
     /// <summary>
     /// What it does to one it has met: harm, or null when they were missed after all. The striker may have left, or died,
@@ -321,7 +342,10 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// Whom it is meant for. A shot goes to the middle of their body unless an aim is given. Whose turn it is (<see cref="IStrikeRules.PressureOn"/>) is asked for whoever
     /// is named here, and never for a blow at nobody. So a game names whom its enemies go for.
     /// </param>
-    public bool Begin(ActorId who, string deed, Vector3? aim = null, ActorId? at = null)
+    /// <param name="holds">
+    /// Whether they hold it ready until <see cref="LetsGo"/>, if it is a cast that can be held (<see cref="Cast.Holds"/>). Whose turn it is is then asked as they let go.
+    /// </param>
+    public bool Begin(ActorId who, string deed, Vector3? aim = null, ActorId? at = null, bool holds = false)
     {
         if (!roster.TryGet(who, out Actor? actor)) return false;
         Attack? attack = rules.AttackOf(who, actor, deed, out string? refusal);
@@ -329,28 +353,50 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (!actor.TryGet(out Doing? doing)) actor.Add(doing = new Doing());
         if (!doing.IsDriven) doing.Drives(ledger.Line(who));
         if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
-        else if (doing.IsBusy && !(doing.Seen + 1 < step)) refusal = "busy";
+        else if ((doing.IsBusy || doing.InHand is { Attack.Cast.HandsFree: false }) && !(doing.Seen + 1 < step)) refusal = "busy";
         else if (attack?.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
+        else if (attack?.Cast is not null)
+        {
+            Checks(attack);
+            refusal ??= rules.Breaks(who, actor, attack);
+        }
+        holds &= attack?.Cast is { Holds: > 0 };
         float longer = 1;
         Pressed? on = null;
         if (refusal is null)
         {
             LeavesOthers(who, at);
-            if (at is ActorId meant && meant != who && (on = On(meant)) is not null && !HasTurn(on, who, attack!, meant, longer = Longer(on, who, meant))) refusal = WhyMissed.NotTheirTurn;
+            if (!holds) (on, longer) = PressedBy(who, attack!, at);
+            if (on is not null && !HasTurn(on, who, attack!, at!.Value, longer)) refusal = WhyMissed.NotTheirTurn;
         }
         if (refusal is not null)
         {
             Tell(who, new News(NewsKind.Refused, at, Why: refusal));
             return true;
         }
+        attack = Starts(who, doing, attack!, aim, at, on, longer);
+        if (holds) doing.InMaking = new(attack) { At = at, Aim = Pointed(aim) };
+        rules.Began(who, actor, attack);
+        Tell(who, new News(NewsKind.Began, at));
+        return true;
+    }
+
+    /// <summary>The pressure on whoever it is meant to hurt, or null when there is none, and how many times as long their arm stays back.</summary>
+    private (Pressed? On, float Longer) PressedBy(ActorId who, Attack attack, ActorId? at) =>
+        at is ActorId meant && meant != who && attack.IsHarmful && On(meant) is Pressed on ? (on, Longer(on, who, meant)) : (null, 1);
+
+    /// <summary>It is settled that they begin, and here they do. Returns the attack as they have it.</summary>
+    private Attack Starts(ActorId who, Doing doing, Attack attack, Vector3? aim, ActorId? at, Pressed? on, float longer)
+    {
         Standing own = StandingOf(who);
-        float usual = TimesOf(attack!, at).HitsAt;
+        float usual = TimesOf(attack, at).HitsAt;
         // The arm stays back longer where they can't see it.
-        if (longer > 1 && attack!.Lunge is null) attack = attack with { WindUp = attack.WindUp * longer };
+        if (longer > 1 && attack.Lunge is null) attack = attack with { WindUp = attack.WindUp * longer };
         bool isAimed = aim is not null;
-        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack!, own);
-        doing.Begin(attack!, TimesOf(attack!, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
-        if (attack!.Lunge is not null) doing.Lunging.Place = own.Place;
+        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack, own);
+        doing.Begin(attack, TimesOf(attack, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
+        if (attack.Lunge is not null) doing.Lunging.Place = own.Place;
+        if (attack.Cast is not null) doing.IsAimed = isAimed;
         comes |= attack.Lunge is not null || pressed.Count > 0;
         if (on is not null)
         {
@@ -359,12 +405,10 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             // They hear what they can't see.
             if (longer > 1) threat.Noticed();
             doing.Longer = doing.Times.HitsAt - usual;
-            if (attack.Speed > 0) (doing.Settled, doing.IsAimed) = (null, isAimed);
+            if (attack.Speed > 0 && !WaitsAsABlow(attack)) (doing.Settled, doing.IsAimed) = (null, isAimed);
         }
         Note(own, doing);
-        rules.Began(who, actor, attack!);
-        Tell(who, new News(NewsKind.Began, at));
-        return true;
+        return attack;
     }
 
     /// <summary>One step of every attack begun and every shot in the air.</summary>
@@ -399,6 +443,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
                 if (doing is { Attack: Attack slept, Nearly: Nearly lost }) KeepLost(who, slept, lost);
                 doing.Drops();
             }
+            if (doing.InHand is Held held) Holds(who, actor, doing, held, seconds);
             if (doing.Attack is { Lunge: Lunge lunge } attack) Comes(who, actor, doing, attack, lunge, seconds);
             else Goes(who, doing, seconds);
         }
@@ -408,6 +453,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     {
         doing.Go(seconds, step);
         if (doing.Attack is not Attack attack || LosesThem(who, doing, attack)) return;
+        if (attack.Cast is Cast cast && !doing.IsOver && !doing.Loosed && !GoesOnCasting(who, doing, attack, cast)) return;
         if (doing.Settled is null && doing.Into >= SettlesAt(attack) - Least)
         {
             if (!Settles(who, doing, attack)) return;
@@ -417,7 +463,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         float ends = attack.WindUp + attack.Lasts;
         if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
         {
-            if (attack.Speed <= 0) Swing(who, doing);
+            if (attack.Cast is Cast { To: not CastTo.Line } leaves) LeavesHand(who, doing, attack, leaves);
+            else if (attack.Speed <= 0) Swing(who, doing);
             else if (!doing.Loosed) Loose(who, doing);
             // What they struck may have struck back, or thrown them down.
             if (doing.Attack != attack || doing.Count != count) return;
@@ -431,7 +478,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     {
         if (doing.IsOver) return;
         doing.IsOver = true;
-        if (attack.Speed <= 0 && doing.Struck.Count + doing.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, doing.At));
+        if (attack is { Speed: <= 0, Cast: null } && doing.Struck.Count + doing.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, doing.At));
         if (attack.Speed <= 0) Keep(who, attack, doing.Nearly);
         doing.Nearly = null;
     }
@@ -509,7 +556,9 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     public void Aim(ActorId who, Vector3 aim)
     {
         if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return;
-        if (doing.Attack is { } attack && (attack.Lunge is not null ? doing.At is not null || !doing.IsUnderWay || doing.HasCommitted : attack.Speed > 0 && doing.HasCommitted)) return;
+        // Whatever they hold ready goes where they look when they let go.
+        if ((doing.InMaking ?? doing.InHand) is Held held) held.Aim = Vector3.Normalize(aim);
+        if (doing.Attack is { } attack && (attack.Lunge is not null ? doing.At is not null || !doing.IsUnderWay || doing.HasCommitted : (attack.Speed > 0 || attack.Cast is not null) && doing.HasCommitted)) return;
         doing.IsAimed = true;
         doing.Aim = Vector3.Normalize(aim);
     }
@@ -625,7 +674,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         Attack attack = doing.Attack!;
         if (!roster.TryGet(who, out Actor? actor) || !rules.LetsGo(who, actor, attack))
         {
-            Tell(who, new News(NewsKind.Missed, doing.At));
+            Tell(who, new News(NewsKind.Missed, doing.At, Why: attack.Cast is null ? null : WhyMissed.NotPaid));
             return;
         }
         if (attack.Throws is not null)
@@ -702,8 +751,17 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         bool leaves = how.On == EndedOn.NoGround;
         switch (how.On)
         {
+            // The walls are as they stood until everybody has had their share, so the game hears of the end after that.
+            case not EndedOn.NoGround when shot.Attack.Cast?.Bursts is Charge of:
+                blasts!.GoesOff(Burst.Where(how, of));
+                if (nearly is not null) NoteBurst(nearly);
+                break;
             case EndedOn.Breakable:
                 nearly?.Struck.Add(new(Thing, 0));
+                break;
+            case EndedOn.Somebody when !shot.Attack.IsHarmful:
+                if (nearly is not null) nearly.Reaches(how.Who, Name(how.Who!.Value));
+                Tell(shot.By, new News(NewsKind.Landed, how.Who));
                 break;
             case EndedOn.Somebody:
                 Land(shot.By, shot.Attack, how.Who!.Value, shot.Place, nearly, shot.Way, how.Shot.Gone);
@@ -787,7 +845,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         {
             if (standing.Who == shot.By || standing.Fate is Fate.Dead or Fate.Removed) continue;
             if (Enters(from, to, standing.Feet, standing.Body, girth) is not float at || at >= first) continue;
-            if (rules.Spares(shot.By, standing.Who))
+            if (shot.Attack.IsHarmful && rules.Spares(shot.By, standing.Who))
             {
                 nearly?.Notes(Of(standing, shot.Place, Kept.Spared));
                 continue;

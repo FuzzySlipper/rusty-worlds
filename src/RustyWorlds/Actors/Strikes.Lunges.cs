@@ -68,7 +68,7 @@ public sealed partial class Strikes
     {
         Keep(who, attack, doing.Nearly, WhyMissed.BrokenOff, why);
         doing.Nearly = null;
-        doing.Drops();
+        doing.Drops(keepsReady: true);
         Tell(who, new News(NewsKind.BrokeOff, at));
     }
 
