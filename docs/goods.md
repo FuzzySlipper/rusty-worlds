@@ -1,6 +1,6 @@
 # Goods
 
-A draft for Patch (#13023), written on 2026-12-27. Nothing of it is built. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it. It covers what you have on you, and finding, making and trading things. [Five questions for him](#questions-for-patch) come after everything he needs to read, and what follows them is for whoever builds it. Crossroads comes first, and no game changes until he agrees to that too.
+Patch agreed to this page on 2026-12-27 ("As suggested. All five answers as written"). It covers what you have on you, and finding, making and trading things. [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. Crossroads comes first, in [six steps](#six-steps) (#13042), with shops and trading at the front. No game changes until he agrees to that too. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it.
 
 **The idea:** goods never appear, vanish or change hands by halves. Buying a loaf, baking it, eating it, finding it in a chest and unloading a wagon full of flour are all the same thing: some goods go from here to there, at one moment, all together or not at all. "There" may be nowhere, as with the loaf you eat. Whatever takes longer, such as a repair or a loan, is two of those moments and a promise in between.
 
@@ -123,13 +123,28 @@ The village on the island, with its twelve people.
 
 If you had slept through both days, or saved in the middle, the village would have had the same two days, but for what you did yourself: the tree would still lie there.
 
-## Questions for Patch
+## What Patch has decided
 
-1. **Can a shop run out of money?** In Dagger it never does. *Suggestion:* it can in Crossroads and Chaos, where a till is a container like any other. Dagger's shops go on paying for everything, or you would stand there with your loot and nobody to buy it.
-2. **Do goods come from somewhere, and does the price notice?** *Suggestion:* only where a story hangs on it, such as grain in Chaos and flour in Crossroads. There a shortage makes it dearer. Everything else is simply there again in the morning, and Dagger's prices move as they do today. It shouldn't become a game about trade routes by accident.
-3. **What if something is too heavy?** *Suggestion:* you can't buy or steal it, in Dagger either. There the shops never ask today, which is an oversight: Daggerfall Unity does ask. And when your limit drops, through an illness for example, you walk slowly. Today you can't walk at all in Dagger until you put something down.
-4. **Should food spoil?** Neither game has it. *Suggestion:* Worlds can do it, and Crossroads tries it with raw meat. Bread, rations and anything dried keep. Wandering takes it if you like it there, and Dagger doesn't need it, because nobody carries food there.
-5. **Does light run out in Wandering?** The lantern at your hip burns for ever, and a torch you set down does too. In Dagger both burn down since 25 December. *Suggestion:* a torch burns down after a good long time and leaves a stub you can see, because people mark their way through caves with torches. The lantern stays as it is. A dungeon you have to leave because of oil is a different game.
+On 2026-12-27 he took all five answers as this page suggested them.
+
+1. **A shop can run out of money** in Crossroads and Chaos, where a till is a container like any other. Dagger's shops go on paying for everything, or you would stand there with your loot and nobody to buy it.
+2. **Goods come from somewhere, and the price notices, only where a story hangs on it,** such as grain in Chaos and flour in Crossroads. There a shortage makes it dearer. Everything else is simply there again in the morning, and Dagger's prices move as they do today. It shouldn't become a game about trade routes by accident.
+3. **What is too heavy can't be bought or stolen,** in Dagger either. There the shops never ask today, which is an oversight: Daggerfall Unity does ask. And when your limit drops, through an illness for example, you walk slowly. Today you can't walk at all in Dagger until you put something down.
+4. **Food can spoil in Worlds,** and Crossroads tries it with raw meat. Bread, rations and anything dried keep. Wandering takes it if he likes it there, and Dagger doesn't need it, because nobody carries food there.
+5. **In Wandering a torch burns down** after a good long time and leaves a stub you can see, because people mark their way through caves with torches. The lantern at your hip stays as it is and burns for ever. A dungeon you have to leave because of oil is a different game.
+
+## Six steps
+
+Each is a short branch of its own under #13042, reviewed, released, and playable by typing.
+
+1. **The deal underneath.** Goods from here to there in one edit or not at all, between any two holders, loaded or not. Two full packs can swap. One limit that everything asks. The street's shop goes by it.
+2. **Price, money and a shop in the village.** A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
+3. **What the days bring and take.** The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
+4. **What the land gives.** A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
+5. **What you wear and use.** A coat, a sword that gets notches, a torch, a lantern.
+6. **What is promised.** The smith's repair, a chest for your money, a cottage for sale.
+
+The third and the fifth don't touch each other. The [fixes that must not be lost](#fixes-that-must-not-be-lost) are spread over the steps, and each is a test by the time its step is done.
 
 ## Who owns what
 
