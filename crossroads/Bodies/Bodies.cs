@@ -90,6 +90,9 @@ internal sealed class Bodies : IDisposable
     /// <summary>The names of the bodies there are.</summary>
     internal IReadOnlyCollection<string> Names => kinds.Keys;
 
+    /// <summary>For a test: what moves somebody, once they were on a picture.</summary>
+    internal AnimationInstance? MoverOf(ulong id) => all.TryGetValue(id, out One? one) ? one.Plays : null;
+
     /// <summary>Somebody is here now, for this picture only.</summary>
     /// <param name="id">Their own number among what the scene draws.</param>
     /// <param name="body">Which body they have.</param>
@@ -157,7 +160,7 @@ internal sealed class Bodies : IDisposable
             for (int i = 0; i < motions.Length; i++)
             {
                 under += one.Share[i];
-                one.Layers[i] = new(one.Kind.Moves[i].Clip, one.Share[i] > 0 ? one.Share[i] / under : 0, false, (float)one.Along[i], true, 0, 0, 0);
+                one.Layers[i] = new(one.Kind.Moves[i].Clip, Time: (float)one.Along[i], Normalized: true, Weight: one.Share[i] > 0 ? one.Share[i] / under : 0, Additive: false, ReferenceTime: 0, JointWeightsStart: 0, JointWeightsLen: 0);
             }
             engine.Animation.SetLayers(new(one.Plays, one.Layers, ReadOnlyMemory<AnimationJointWeight>.Empty));
         }

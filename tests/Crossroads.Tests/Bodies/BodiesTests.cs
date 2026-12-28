@@ -59,6 +59,36 @@ public sealed class BodiesTests
     }
 
     [Fact]
+    public void WhatIsShownIsTheMoveAndNotTheBonesAtRest()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies["man"].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            int hand = Array.FindIndex(joints, joint => joint.Id == "hand_l"), hips = Array.FindIndex(joints, joint => joint.Id == "pelvis");
+            (float Hand, float Hips) After(Move move, double from)
+            {
+                for (int step = 0; step < 60; step++)
+                {
+                    bodies.Show(1, "man", move, default, 0, from + step / 60d);
+                    world.Publish();
+                }
+                ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span;
+                return (pose[hand].Model.Translation.Y, pose[hips].Model.Translation.Y);
+            }
+            // At rest the arms are spread, with the hands at 1.16 m.
+            Assert.InRange(After(Move.Stand, 0).Hand, .8f, 1);
+            Assert.InRange(After(Move.Sit, 1).Hips, .5f, .65f);
+            Assert.InRange(After(Move.Stand, 2).Hips, .95f, 1.05f);
+        });
+    }
+
+    [Fact]
     public void ShowingThemMakesNoGarbage()
     {
         using EngineTestHost host = Loaded.Host();
