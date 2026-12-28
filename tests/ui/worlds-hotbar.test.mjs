@@ -4,12 +4,14 @@ import { mountHotbar } from '../../local/ui/worlds-hotbar.js';
 import { page } from './part.mjs';
 
 const place = (key, more = {}) => ({ label: '1', key, text: key ?? '', picture: '', carried: false, whyNot: '', becomes: '', ...more });
-const facts = ({ places = [place('eat apple'), place(null), place('bread')], ...more } = {}) => ({ open: true, rows: [{ name: 'the hotbar', places }, { name: 'your own', places: [place(null)] }], row: 0, place: 1, carried: null, said: '', keys: '', ...more });
+let revision = 0;
+/** Everything as it is sent when something on the rows has changed. */
+const facts = ({ places = [place('eat apple'), place(null), place('bread')], carried = null, ...more } = {}) => ({ open: true, revision: ++revision, lies: { rows: [{ name: 'the hotbar', places }, { name: 'your own', places: [place(null)] }], carried }, row: 0, place: 1, said: '', keys: '', ...more });
 
 function rows() {
-  const around = page(), asked = [], opened = [];
-  const hotbar = mountHotbar(around.root, { ask: (request) => asked.push(request), opened: (open) => opened.push(open) });
-  return { ...around, hotbar, opened, take: () => asked.splice(0), places: () => hotbar.element.find('place') };
+  const around = page(), asked = [], had = [], opened = [];
+  const hotbar = mountHotbar(around.root, { ask: (request) => (request.act === 'have' ? had : asked).push(request), opened: (open) => opened.push(open) });
+  return { ...around, hotbar, opened, had, take: () => asked.splice(0), places: () => hotbar.element.find('place') };
 }
 
 test('a click chooses a place, and puts there what they carry by key', () => {
@@ -99,4 +101,20 @@ test('everything can be done with the mouse alone', () => {
   assert.deepEqual(take(), [{ act: 'empty', row: 0, place: 3, key: 'bread' }, { act: 'close' }, { act: 'close' }, { act: 'let-go' }]);
   hotbar.show(null);
   assert.deepEqual(opened, [true, false]);
+});
+
+test('what lies there is sent once, and a page that lacks it asks', () => {
+  const { hotbar, places, had, take } = rows();
+  const first = facts();
+  hotbar.show(first);
+  assert.deepEqual(had, [{ act: 'have', revision: first.revision }]);
+  hotbar.show({ ...first, lies: null, place: 3 });
+  assert.deepEqual(places().map((one) => [one.find('text')[0].textContent, one.classList.contains('chosen')]), [['eat apple', false], ['', false], ['bread', true], ['', false]]);
+  // Another edition that was told to another page. What is seen stays until it has come.
+  hotbar.show({ ...first, revision: first.revision + 1, lies: null, place: 1 });
+  assert.deepEqual([take(), places()[2].classList.contains('chosen')], [[{ act: 'want' }], true]);
+  // Closed, it has nothing any more.
+  hotbar.show(null);
+  hotbar.show({ ...first, lies: null });
+  assert.deepEqual([take(), had.length], [[{ act: 'want' }], 1]);
 });

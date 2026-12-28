@@ -4,14 +4,24 @@ import { makePicture, type ShownPicture } from './worlds-pictures.js';
 export interface HotbarFacts {
   /** Whether the player is filling them, so that this has the keys. Otherwise the rows only stand over a pack or a ring. */
   readonly open: boolean;
-  readonly rows: readonly { readonly name: string; readonly places: readonly HotbarPlaceFacts[] }[];
+  /** Which edition of `lies` this belongs to. */
+  readonly revision: number;
+  /** What lies on the rows and in their hand, until this page has said that it has that revision. Then it is null. */
+  readonly lies: HotbarLiesFacts | null;
   readonly row: number;
   /** Counted from 1. */
   readonly place: number;
-  readonly carried: { readonly key: string; readonly words: string; readonly picture: string } | null;
   readonly said: string;
   readonly keys: string;
 }
+
+export interface HotbarLiesFacts {
+  readonly rows: readonly { readonly name: string; readonly places: readonly HotbarPlaceFacts[] }[];
+  readonly carried: { readonly key: string; readonly words: string; readonly picture: string } | null;
+}
+
+/** Everything that is shown, whether it has just come or was there before. */
+type Shown = HotbarFacts & HotbarLiesFacts;
 
 export interface HotbarPlaceFacts {
   readonly label: string;
@@ -30,11 +40,12 @@ export interface HotbarPlaceFacts {
 
 /** What is asked of the game. It says what the player saw on the place they mean, and what they carried. */
 export interface HotbarRequest {
-  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'close';
+  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'close' | 'have' | 'want';
   readonly row?: number;
   readonly place?: number;
   readonly key?: string | null;
   readonly carries?: string;
+  readonly revision?: number;
 }
 
 export interface HotbarOptions {
@@ -151,7 +162,8 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
   root.append(element);
 
   const rows: Row[] = [];
-  let facts: HotbarFacts | null = null;
+  let facts: Shown | null = null;
+  let has: { readonly revision: number; readonly lies: HotbarLiesFacts } | null = null;
   let pressed: { readonly pointer: number; readonly on: HTMLElement; readonly at: Spot; readonly x: number; readonly y: number; drags: boolean } | null = null;
   let under: HTMLElement | null = null;
 
@@ -244,8 +256,18 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
 
   return {
     element,
-    show(now) {
+    show(sent) {
       const was = facts?.open === true;
+      if (!sent) has = null;
+      else if (sent.lies) {
+        has = { revision: sent.revision, lies: sent.lies };
+        options.ask({ act: 'have', revision: sent.revision });
+      } else if (has?.revision !== sent.revision) {
+        // It was told to another page, or to this one before it was loaded again.
+        options.ask({ act: 'want' });
+        return;
+      }
+      const now: Shown | null = sent && { ...sent, ...has!.lies };
       facts = now;
       element.hidden = now === null;
       if (!now) {

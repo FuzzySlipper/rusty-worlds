@@ -122,6 +122,56 @@ public sealed class PagesTests
         }
     }
 
+    /// <summary>Whoever goes along the rows, or through a pack over which they stand, has the page told of the place and not of what lies there, until that changes.</summary>
+    [Fact]
+    public void A_step_along_the_rows_sends_none_of_what_lies_there()
+    {
+        Arranging pictured = new(new("the hotbar", bar), new("your own commands", own)) { Picture = static (asked, _) => asked == Rest ? "pictures/bed.svg" : null };
+        bar.Put(1, Rest);
+        pictured.Open();
+        // Until the page has said that it has it, it is sent again.
+        Assert.Contains("bed.svg", Write());
+        Assert.Contains("bed.svg", Write());
+        Has(1);
+        for (int step = 0; step < 5; step++)
+        {
+            pictured.Go(1, 0);
+            string line = Write();
+            Assert.DoesNotContain("bed.svg", line);
+            Assert.DoesNotContain("your own commands", line);
+        }
+        pictured.Go(-1, 0);
+        // Picked up it is in their hand too, and that is sent once.
+        Assert.Null(pictured.PickUp());
+        Assert.Contains("bed.svg", Write());
+        Has(2);
+        pictured.Go(1, 0);
+        Assert.DoesNotContain("bed.svg", Write());
+        Assert.Null(pictured.PutDown());
+        Assert.Contains("bed.svg", Write());
+        // What it had before doesn't count for that.
+        Has(2);
+        Assert.Contains("bed.svg", Write());
+        Has(3);
+        Assert.DoesNotContain("bed.svg", Write());
+        // Another page has come, or this one was loaded again, or it was closed in between.
+        Assert.False(hotbars.Do(pictured, Asks("hotbar", new { act = "want" }), out _));
+        Assert.Contains("bed.svg", Write());
+        Has(3);
+        Assert.DoesNotContain("bed.svg", Write());
+        pictured.Close();
+        Assert.DoesNotContain("bed.svg", Write(shows: false));
+        Assert.Contains("bed.svg", Write());
+
+        void Has(int revision) => Assert.False(hotbars.Do(pictured, Asks("hotbar", new { act = "have", revision }), out _));
+        string Write(bool shows = true)
+        {
+            UiValueBuilder values = new();
+            hotbars.Write(values, pictured, shows, (_, _) => "");
+            return Encoding.UTF8.GetString(values.Utf8);
+        }
+    }
+
     /// <summary>The page says what it showed. When something else lies there by now nothing is done, and it says so.</summary>
     [Fact]
     public void A_click_on_what_has_changed_since_does_nothing()

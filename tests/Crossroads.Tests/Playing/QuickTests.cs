@@ -396,6 +396,49 @@ public sealed class QuickTests
         Assert.Equal((false, true, down), (stage.Quick.IsOpen, stage.Hands.IsLooking, stage.Hands.Search.Chosen));
     });
 
+    /// <summary>
+    /// Everything that the page is sent is looked at, for the hotbar stands under the pack and there is a row of it on the screen besides. Whoever goes
+    /// through their pack, or along the hotbar, has no picture sent again, until something else lies there.
+    /// </summary>
+    [Fact]
+    public void A_step_in_the_pack_or_along_the_hotbar_sends_no_picture_again() => InTheWindow("street", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        window.Update(60);
+        Street(stage).Contents.Change(Street(stage).Player, (edit, pack) => Street(stage).Goods.Put(edit, pack, Crossroads.Containers.Goods.Apple, 2));
+        Assert.Null(stage.Ask(new("pack")));
+        window.Update(2);
+        Assert.Contains("pictures/apple.svg", product.Sent);
+        window.Send(Page("pack", new { act = "have", revision = 1 }), Page("hotbar", new { act = "have", revision = 1 }));
+        foreach (KeyboardControl arrow in (KeyboardControl[])[KeyboardControl.ArrowRight, KeyboardControl.ArrowDown, KeyboardControl.ArrowLeft, KeyboardControl.ArrowUp])
+        {
+            int before = stage.Hands!.Search!.Chosen;
+            window.Tap(arrow);
+            Assert.NotEqual(before, stage.Hands.Search.Chosen);
+            Assert.DoesNotContain("pictures/", product.Sent);
+        }
+        // Something else on the hotbar brings its rows again, and only those.
+        Assert.Null(stage.Hotbar!.Put(7, new("eat", "bread")));
+        window.Update(1);
+        Assert.Contains("pictures/bread.svg", product.Sent);
+        window.Send(Page("hotbar", new { act = "have", revision = 2 }));
+        Assert.DoesNotContain("pictures/", product.Sent);
+        // The same with something in the hand, while the hotbar is filled.
+        Assert.Null(stage.Ask(new("arrange")));
+        RustyWorlds.Hotbars.Arranging fills = stage.Quick!.Fills!;
+        Assert.Null(fills.Point(0, 7, fills.KeyOf(0, 7)));
+        Assert.Null(fills.PickUp());
+        window.Update(1);
+        Assert.Contains("pictures/bread.svg", product.Sent);
+        window.Send(Page("hotbar", new { act = "have", revision = 3 }));
+        for (int step = 0; step < 3; step++)
+        {
+            window.Tap(KeyboardControl.ArrowRight);
+            Assert.DoesNotContain("pictures/", product.Sent);
+        }
+        Assert.NotEqual(7, fills.Place);
+    });
+
     private static Crossroads.Street.Street Street(Stage stage) => ((StreetScene)stage.Scene).Street;
 
     private static bool NoStep() => throw new InvalidOperationException("It takes no time.");

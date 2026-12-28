@@ -27,7 +27,7 @@ const thing = (key, picture = '', count = 1) => ({ key, text: key, picture, coun
 const side = (...places) => ({ title: '', holds: '', columns: 3, hasPlaces: true, sort: '', places, marks: [], whyNot: [] });
 let revision = 0;
 const pack = (own, more = {}) => ({ revision: ++revision, sides: { open: side(thing('coin', 'coin.png', 8)), own: side(...own) }, onOwn: true, chosen: 0, many: 1, carried: null, uses: [], doing: 0, said: '', keys: '', ...more });
-const row = (places, more = {}) => ({ open: true, rows: [{ name: 'the hotbar', places: places.map(([key, picture]) => ({ label: '1', key, text: key ?? '', picture, carried: false, whyNot: '', becomes: '' })) }], row: 0, place: 1, carried: null, said: '', keys: '', ...more });
+const row = (places, { carried = null, ...more } = {}) => ({ open: true, revision: ++revision, lies: { rows: [{ name: 'the hotbar', places: places.map(([key, picture]) => ({ label: '1', key, text: key ?? '', picture, carried: false, whyNot: '', becomes: '' })) }], carried }, row: 0, place: 1, said: '', keys: '', ...more });
 
 function both() {
   const around = page();

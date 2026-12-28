@@ -74,6 +74,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal Overlays Overlays => overlays;
     internal Timings Timings => timings;
 
+    /// <summary>All the words that the page was sent the last time, one after the other, for a test.</summary>
+    internal string Sent => System.Text.Encoding.UTF8.GetString(values.Utf8);
+
     public void Start()
     {
         running = true;
@@ -303,7 +306,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("open", values.Boolean(covered)),
-            ("hotbar", values.Array(console.IsOpen || stage.View.IsUp ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen)), ("picture", values.String(RustyWorlds.Presentation.Pictures.AddressOf(place.Picture)))))])),
+            // While its places are there to be filled, this row isn't shown.
+            ("hotbar", values.Array(console.IsOpen || stage.View.IsUp || quick?.Fills is not null && (open is not null || rings || fills) ? [] : [.. stage.OnHotbar().Select(place => values.Object(("text", values.String(place.Text)), ("whyNot", values.String(place.WhyNot)), ("chosen", values.Boolean(place.Chosen)), ("picture", values.String(RustyWorlds.Presentation.Pictures.AddressOf(place.Picture)))))])),
             ("help", values.String(stage.KeysHelp.Keys)),
             ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),

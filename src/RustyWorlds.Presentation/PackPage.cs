@@ -54,14 +54,8 @@ public sealed class PackPage(IPackWords words)
 
     private readonly KnownPictures pictures = new();
     private uint[] cells = [], corners = [], marks = [], uses = [];
-    // What lies on the two sides, as it was written the last time, its number, and which number the page has.
-    private readonly UiValueBuilder sides = new();
-    private StructuredValueNode[] nodes = [];
-    private uint[] edges = [];
-    private byte[] utf8 = [];
-    private (int Nodes, int Edges, int Utf8) length;
-    private int revision;
-    private int? has;
+    // What lies on the two sides.
+    private readonly KeptPart sides = new();
     // The last press on one of its buttons for a use, and what came of it.
     private (long Number, Refusal? Refused)? heard;
 
@@ -75,16 +69,12 @@ public sealed class PackPage(IPackWords words)
         ArgumentNullException.ThrowIfNull(values);
         if (search is not { IsOpen: true })
         {
-            has = null;
+            sides.Has(null);
             return values.Null();
         }
-        sides.Clear();
-        Sides(sides, search);
-        if (!IsKept())
-        {
-            length = (Keep(sides.Nodes, ref nodes), Keep(sides.Edges, ref edges), Keep(sides.Utf8, ref utf8));
-            revision++;
-        }
+        sides.Now.Clear();
+        Sides(sides.Now, search);
+        bool sends = sides.IsToBeSent();
         if (uses.Length != search.Offered.Count) uses = new uint[search.Offered.Count];
         for (int i = 0; i < uses.Length; i++)
         {
@@ -92,8 +82,8 @@ public sealed class PackPage(IPackWords words)
             uses[i] = values.Object(("verb", values.String(use.Verb.Name)), ("words", values.String(search.Says(i))), ("whyNot", values.String(use.WhyNot ?? "")), ("minded", values.Boolean(use.Minded)));
         }
         return values.Object(
-            ("revision", values.Number(revision)),
-            ("sides", has == revision ? values.Null() : Sides(values, search)),
+            ("revision", values.Number(sides.Revision)),
+            ("sides", sends ? Sides(values, search) : values.Null()),
             ("onOwn", values.Boolean(search.OnOwn)),
             ("chosen", values.Number(search.Chosen)),
             ("many", values.Number(search.Many)),
@@ -102,15 +92,6 @@ public sealed class PackPage(IPackWords words)
             ("doing", values.Number(search.Doing)),
             ("said", values.String(said)),
             ("keys", values.String(keys)));
-    }
-
-    private bool IsKept() => revision > 0 && sides.Nodes.SequenceEqual(nodes.AsSpan(0, length.Nodes)) && sides.Edges.SequenceEqual(edges.AsSpan(0, length.Edges)) && sides.Utf8.SequenceEqual(utf8.AsSpan(0, length.Utf8));
-
-    private static int Keep<T>(ReadOnlySpan<T> from, ref T[] to)
-    {
-        if (from.Length > to.Length) to = new T[Math.Max(from.Length, to.Length * 2)];
-        from.CopyTo(to);
-        return from.Length;
     }
 
     private uint Sides(UiValueBuilder values, Search search) => values.Object(
@@ -160,7 +141,7 @@ public sealed class PackPage(IPackWords words)
         if (!Intent.TryRead(input, PackJson.Default.PackRequest, out PackRequest? asked)) return false;
         if (asked.Act is "have" or "want")
         {
-            has = asked.Act == "have" ? asked.Revision : null;
+            sides.Has(asked.Act == "have" ? asked.Revision : null);
             return false;
         }
         // Something may have closed it since they clicked.
