@@ -1,3 +1,4 @@
+import { keepPart } from './worlds-kept.js';
 import { makePicture, type ShownPicture } from './worlds-pictures.js';
 
 /** What `RustyWorlds.Presentation.PackPage` publishes of one side. */
@@ -172,7 +173,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
   const sides = make('div', 'sides', element);
   let facts: Shown | null = null;
-  let has: { readonly revision: number; readonly sides: PackSidesFacts } | null = null;
+  const kept = keepPart<PackSidesFacts>(options.ask);
   let holding: Holding | null = null;
   let pressed: Pressed | null = null;
   let heldTimer = 0;
@@ -406,7 +407,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     show(sent) {
       const was = facts !== null;
       if (!sent) {
-        facts = has = holding = null;
+        facts = holding = null;
+        kept.forget();
         if (was) {
           // The game has let go of it already.
           release();
@@ -415,15 +417,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
         }
         return;
       }
-      if (sent.sides) {
-        has = { revision: sent.revision, sides: sent.sides };
-        options.ask({ act: 'have', revision: sent.revision });
-      } else if (has?.revision !== sent.revision) {
-        // It was told to another page, or to this one before it was loaded again.
-        options.ask({ act: 'want' });
-        return;
-      }
-      const now: Shown = { ...sent, ...has!.sides };
+      const sides = kept.take(sent.revision, sent.sides);
+      if (!sides) return;
+      const now: Shown = { ...sent, ...sides };
       facts = now;
       if (holding && JSON.stringify(useOf(holding.index)) !== holding.meant) {
         holding.spoiled = true;

@@ -8,6 +8,7 @@ import { linkHere } from './worlds/words-line.js';
 import { mountDeveloperMenu } from './worlds/worlds-developer.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
+import { keepPart } from './worlds/worlds-kept.js';
 import { makePicture } from './worlds/worlds-pictures.js';
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
 import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
@@ -255,8 +256,16 @@ interface CrossroadsFacts {
   readonly loading: LoadingFacts | null;
   /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
-  /** What lies on the number keys, and why it can't be used now, or ''. */
-  readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean; readonly picture: string }[];
+  /** What lies on the number keys, or null while that isn't shown. */
+  readonly hotbar: {
+    readonly revision: number;
+    /** Null once this page has said that it has that revision. */
+    readonly lies: readonly OnHotbar[] | null;
+    /** Counted from 0, and -1 for none. */
+    readonly chosen: number;
+    /** Why each can't be used now, or ''. */
+    readonly whyNot: readonly string[];
+  } | null;
   /** What the keys do, by the names they have now, for what the player has in their hands. */
   readonly help: string;
   readonly scenesHelp: string;
@@ -265,6 +274,12 @@ interface CrossroadsFacts {
   /** The keys that open the developer menu. */
   readonly menuKeys: readonly string[];
   readonly typing: boolean;
+}
+
+interface OnHotbar {
+  readonly text: string;
+  readonly empty: boolean;
+  readonly picture: string;
 }
 
 export const mountProductUi: RustyApplicationUiMount = (root, context) => {
@@ -289,6 +304,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const hotbar = document.createElement('ul');
   hotbar.className = 'hotbar';
   let onHotbar = '';
+  const kept = keepPart<readonly OnHotbar[]>((data) => context.intents?.claim('crossroads.hotbar', { kind: 'product-payload', contract: 'crossroads.hotbar.v1', data: { ...data } }));
   // One above the other, however many lines each takes.
   const foot = document.createElement('div');
   foot.className = 'foot';
@@ -446,12 +462,16 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;
-    hotbar.hidden = facts.filling !== null;
-    const lies = JSON.stringify(facts.hotbar);
-    if (lies !== onHotbar) {
+    const row = facts.hotbar;
+    hotbar.hidden = row === null;
+    const all = row && kept.take(row.revision, row.lies);
+    // An empty place is there only while it is chosen.
+    const places = all?.map((place, i) => ({ ...place, whyNot: row!.whyNot[i] ?? '', chosen: i === row!.chosen })).filter((place) => !place.empty || place.chosen);
+    const lies = JSON.stringify(places);
+    if (places && lies !== onHotbar) {
       onHotbar = lies;
       hotbar.replaceChildren(
-        ...facts.hotbar.map((place) => {
+        ...places.map((place) => {
           const line = document.createElement('li');
           makePicture(line).show(place.picture);
           const says = document.createElement('span');

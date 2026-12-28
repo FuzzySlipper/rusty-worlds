@@ -130,6 +130,7 @@ Worlds knows no things and brings no pictures. A game says which file each thing
 - **What to write:** `Picture(in SearchLine line) => $"pictures/{line.Lot.Item.Value}.png"` beside `Call` in the game's `IPackWords`, and `Picture = (asked, lot) => …` beside `Call` where it makes its `Arranging`. Null is no picture. It gets the whole pile, so a worn or lit one can have another. A picture from a bundle is named by the `Url()` of a `UiImage` that the game keeps open. An address from outside is an error.
 - **What a game's styles do:** the picture has the class `picture`, and whatever shows one has `pictured` from the start and `drawn` once it is there. Give `picture` a fixed size, and nothing moves when it comes. The name and the number stay on the page, and the number can lie on top of the picture. A game may hide the names of all places but the chosen one from the eye. It mustn't do that with `display: none`, or a screen reader loses them too.
 - **What Worlds does:** it fetches each file once. One that is missing or broken leaves the name, and the browser's console says which it was.
+- **On a page that a game makes itself,** such as its row of the hotbar during play, `Pictures.AddressOf` and `makePicture` do the same. `KeptPart`, with `keepPart` on the page, sends the names and pictures there only when they change, so that a turn of the wheel sends only the chosen place. `crossroads/HotbarRow.cs` shows how.
 
 In Crossroads `crossroads/Scenes/Pictures.cs` names them, and `item-pictures.py` beside it draws them from a few boxes each.
 
@@ -336,7 +337,7 @@ Its look stays plain on purpose. It has a pack, a chest, a shop, a hotbar, a rin
 
 ## What it should cost
 
-A screen that is closed does no work. One that is open is drawn again only when something on it has changed. Where the game knows your line, each step goes to the game and back. So a step sends only the new line and not the whole pack, and you see it in the next picture, also while the world is held. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. Whoever stands still and looks at the same thing soon looks no more, until they turn, walk or a door moves. What lies in a pack is sent until the page has said that it has it, and then only when it changes. Nothing here has been measured yet.
+A screen that is closed does no work. One that is open is drawn again only when something on it has changed. Where the game knows your line, each step goes to the game and back. So a step sends only the new line and not the whole pack, and you see it in the next picture, also while the world is held. The compass moves with every turn of the head, so it uses no new memory while nothing but the direction changes. Looking for what a map should remember is limited by a count of looks, as [playing in words](playing-in-words.md) does it, and never by time. Whoever stands still and looks at the same thing soon looks no more, until they turn, walk or a door moves. What lies in a pack or on the hotbar is sent until the page has said that it has it, and then only when it changes. Nothing here has been measured yet.
 
 ## Left out
 

@@ -40,6 +40,7 @@
     <CubeModels Include="models/*.json" Exclude="models/surfaces.json" />
     <RustyEngineProductInputIntent Include="worlds.pack" Value="payload:worlds.pack.v1" />
     <RustyEngineProductInputIntent Include="worlds.hotbar" Value="payload:worlds.hotbar.v1" />
+    <RustyEngineProductInputIntent Include="crossroads.hotbar" Value="payload:crossroads.hotbar.v1" />
     <RustyEngineProductInputIntent Include="worlds.commands" Value="payload:worlds.commands.v1" />
     <RustyEngineProductInputIntent Include="worlds.map" Value="payload:worlds.map.v1" />
     <RustyEngineProductInputIntent Include="worlds.journal" Value="payload:worlds.journal.v1" />

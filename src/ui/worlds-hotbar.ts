@@ -1,3 +1,4 @@
+import { keepPart } from './worlds-kept.js';
 import { makePicture, type ShownPicture } from './worlds-pictures.js';
 
 /** What `RustyWorlds.Presentation.HotbarPage` publishes, or null while it isn't shown. */
@@ -163,7 +164,7 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
 
   const rows: Row[] = [];
   let facts: Shown | null = null;
-  let has: { readonly revision: number; readonly lies: HotbarLiesFacts } | null = null;
+  const kept = keepPart<HotbarLiesFacts>(options.ask);
   let pressed: { readonly pointer: number; readonly on: HTMLElement; readonly at: Spot; readonly x: number; readonly y: number; drags: boolean } | null = null;
   let under: HTMLElement | null = null;
 
@@ -258,16 +259,10 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
     element,
     show(sent) {
       const was = facts?.open === true;
-      if (!sent) has = null;
-      else if (sent.lies) {
-        has = { revision: sent.revision, lies: sent.lies };
-        options.ask({ act: 'have', revision: sent.revision });
-      } else if (has?.revision !== sent.revision) {
-        // It was told to another page, or to this one before it was loaded again.
-        options.ask({ act: 'want' });
-        return;
-      }
-      const now: Shown | null = sent && { ...sent, ...has!.lies };
+      if (!sent) kept.forget();
+      const lies = sent && kept.take(sent.revision, sent.lies);
+      if (sent && !lies) return;
+      const now: Shown | null = sent && { ...sent, ...lies! };
       facts = now;
       element.hidden = now === null;
       if (!now) {
