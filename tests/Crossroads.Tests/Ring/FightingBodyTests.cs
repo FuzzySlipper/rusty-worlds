@@ -118,8 +118,9 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
 
     /// <summary>Whatever he does, his body leaves nothing behind for the garbage collector.</summary>
     [Fact]
-    public void ShowingAFighterMakesNoGarbage()
+    public void ShowingAFighterMakesNoGarbage() => Memory.None(static () =>
     {
+        long left = 0;
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
@@ -129,7 +130,6 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
             RingFight fight = new(values, null, 7) { Rules = EmptyHands.Rules };
             fight.Begin(new(0, 0, -values.Foe.Threatens), default);
             Fighter he = fight.Foes[0];
-            long left = 0;
             for (int step = 0; step < 60 * 40; step++)
             {
                 fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
@@ -140,7 +140,7 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
                 if (step >= 1200) left += GC.GetAllocatedBytesForCurrentThread() - before;
                 world.Publish();
             }
-            Assert.Equal(0, left);
         });
-    }
+        return left;
+    });
 }

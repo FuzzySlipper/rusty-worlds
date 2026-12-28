@@ -360,20 +360,23 @@ public sealed class MageTests
 
     /// <summary>Drawing him, what flies and your own hand leaves nothing behind for the garbage collector.</summary>
     [Fact]
-    public void Drawing_spells_makes_no_garbage() => Loaded.Play("ring", stage =>
+    public void Drawing_spells_makes_no_garbage() => Memory.None(() =>
     {
-        RingScene scene = Alone(stage);
         long left = 0;
-        for (int i = 0; i < 60 * 40; i++)
+        Loaded.Play("ring", stage =>
         {
-            if (i % 150 == 0) stage.Ask(new("cast", Casting.Spells[i / 150 % 2]));
-            scene.Step(Step, Vector3.Zero);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scene.Publish();
-            // The first twenty seconds have all of it in them once.
-            if (i >= 1200) left += GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-        Assert.Equal(0, left);
+            RingScene scene = Alone(stage);
+            for (int i = 0; i < 60 * 40; i++)
+            {
+                if (i % 150 == 0) stage.Ask(new("cast", Casting.Spells[i / 150 % 2]));
+                scene.Step(Step, Vector3.Zero);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                scene.Publish();
+                // The first twenty seconds have all of it in them once.
+                if (i >= 1200) left += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        });
+        return left;
     });
 
     /// <summary>Your hand is where Motion Studio's motions have it: the bolt's from its beginning to its end, and that of a spell held ready for as long as you hold it.</summary>
@@ -424,32 +427,35 @@ public sealed class MageTests
     [Theory]
     [InlineData(RingValues.InFront)]
     [InlineData(RingValues.Behind)]
-    public void Waiting_for_a_turn_makes_no_garbage(string place) => Loaded.Play("ring", stage =>
+    public void Waiting_for_a_turn_makes_no_garbage(string place) => Memory.None(() =>
     {
-        RingScene scene = (RingScene)stage.Scene;
-        scene.Values.Reset();
-        Assert.True(scene.Values.Choose(RingValues.Mage) && scene.Values.JoinedBy(RingValues.Mage) && scene.Values.Joined(place));
-        Slide(scene.Values, RingValues.Ring, "atOnce", 1);
-        Slide(scene.Values, RingValues.Mage, "beamOften", 0);
-        scene.Look(North);
-        scene.Step(Step, Vector3.Zero);
         long left = 0;
-        int waited = 0;
-        for (int i = 0; i < 60 * 60; i++)
+        Loaded.Play("ring", stage =>
         {
-            (Fighter one, Fighter two) = (scene.Fight.Foes[0], scene.Fight.Foes[1]);
-            bool waits = one.Spell is not null && two.Threat.WantsTurn || two.Spell is not null && one.Threat.WantsTurn;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            scene.Fight.Step(Step, Vector3.Zero, Vector3.UnitY * 1.6f, North);
-            long took = GC.GetAllocatedBytesForCurrentThread() - before;
-            bool still = one.Spell is not null && two.Threat.WantsTurn || two.Spell is not null && one.Threat.WantsTurn;
-            // The first twenty seconds have all of it in them once.
-            if (i < 1200 || !waits || !still) continue;
-            waited++;
-            left += took;
-        }
-        Assert.True(waited > 100, $"Only {waited} steps of waiting.");
-        Assert.Equal(0, left);
+            RingScene scene = (RingScene)stage.Scene;
+            scene.Values.Reset();
+            Assert.True(scene.Values.Choose(RingValues.Mage) && scene.Values.JoinedBy(RingValues.Mage) && scene.Values.Joined(place));
+            Slide(scene.Values, RingValues.Ring, "atOnce", 1);
+            Slide(scene.Values, RingValues.Mage, "beamOften", 0);
+            scene.Look(North);
+            scene.Step(Step, Vector3.Zero);
+            int waited = 0;
+            for (int i = 0; i < 60 * 60; i++)
+            {
+                (Fighter one, Fighter two) = (scene.Fight.Foes[0], scene.Fight.Foes[1]);
+                bool waits = one.Spell is not null && two.Threat.WantsTurn || two.Spell is not null && one.Threat.WantsTurn;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                scene.Fight.Step(Step, Vector3.Zero, Vector3.UnitY * 1.6f, North);
+                long took = GC.GetAllocatedBytesForCurrentThread() - before;
+                bool still = one.Spell is not null && two.Threat.WantsTurn || two.Spell is not null && one.Threat.WantsTurn;
+                // The first twenty seconds have all of it in them once.
+                if (i < 1200 || !waits || !still) continue;
+                waited++;
+                left += took;
+            }
+            Assert.True(waited > 100, $"Only {waited} steps of waiting.");
+        });
+        return left;
     });
 
     private static RingScene Alone(Stage stage)
