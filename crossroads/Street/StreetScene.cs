@@ -294,7 +294,8 @@ internal sealed class StreetScene : IScene
             // Which way they look, with a face, so that it can be seen.
             float looks = Night?.HeadOf(Street.NameOf(who), one) ?? one.Yaw, swing = legs.Of(who);
             if (world.Show(Street.NameOf(who), one.Feet, one.Yaw, new("head", one.Yaw - looks), new("left_leg", swing), new("right_leg", -swing), new("left_arm", -swing), new("right_arm", swing))) continue;
-            if (bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Stand, one.Feet, one.Yaw, Street.Played, looks)) continue;
+            if (Night?.IsInBed(Street.NameOf(who), one) == true ? bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Lie, StreetMap.OnTheBed, MathF.PI / 2, Street.Played)
+                : bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Stand, one.Feet, one.Yaw, Street.Played, looks)) continue;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
             world.Draw(id++, new Box(one.Middle, new(wide, tall, wide), Street.NameOf(who) switch { "fox" => Fur, Night.Dog => Hound, "keeper" => Keeper, Night.Guard => Coat, _ => Neighbour }), one.Yaw);
             world.Draw(id++, new Box(one.Feet + Facing.Forward(looks) * wide * .5f + Vector3.UnitY * (tall - .15f), new(wide * .6f, .18f, .12f), Skin), looks);

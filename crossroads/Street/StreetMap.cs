@@ -146,7 +146,7 @@ internal static class StreetMap
 
     // The night has more to it: a floor above the shop with a window to the street, where its keeper sleeps, a lamp at the inn, and something to hide behind.
     internal const float LoftFloor = High + .15f;
-    internal static readonly Vector3 AtHome = new(8.4f, 0, 8.9f), DogLies = new(-4.7f, 0, 5.1f), InLoft = new(-7.6f, LoftFloor, -.6f), AtWindow = new(-6.1f, LoftFloor, -1.5f), Window = new(-5.5f, LoftFloor + 1.4f, -1.5f), InnLamp = new(-5.2f, 2.2f, 5.7f);
+    internal static readonly Vector3 AtHome = new(8.4f, 0, 8.9f), DogLies = new(-4.7f, 0, 5.1f), InLoft = new(-7.6f, LoftFloor, -.6f), OnTheBed = new(-7.7f, LoftFloor + .45f, .65f), AtWindow = new(-6.1f, LoftFloor, -1.5f), Window = new(-5.5f, LoftFloor + 1.4f, -1.5f), InnLamp = new(-5.2f, 2.2f, 5.7f);
     internal static readonly Box Straw = Solid(new(10.4f, 0, 8), new(11.8f, .3f, 10.2f), Sack), Gap = Solid(new(-6.2f, 1.02f, -2.9f), new(-5.85f, 1.24f, -2.6f), Dark);
 
     /// <summary>What hides somebody who crouches. In words one goes to it by its name.</summary>

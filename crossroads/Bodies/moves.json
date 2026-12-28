@@ -17,6 +17,6 @@
     "lie": { "clip": "Lie", "laid": 0.11 }
   },
   "people": {
-    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "keeper", "neighbour": "woman", "cousin": "maid", "traveller": "man", "raider": "raider", "folk-1": "farmhand", "folk-2": "weaver", "folk-3": "man", "folk-4": "grandmother"
+    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "raider": "raider", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother"
   }
 }

@@ -43,6 +43,8 @@ internal sealed class Bodies : IDisposable
         internal Level? Level { get; set; }
         internal AnimationInstance? Plays { get; set; }
         internal Vector3 Feet { get; set; }
+        /// <summary>What the game said they do. Whoever walks was said to stand.</summary>
+        internal Move Does { get; set; }
         internal double At { get; set; }
         /// <summary>How far they turn their head, in radians, and the turn as the Engine was last told it.</summary>
         internal float Turned { get; set; }
@@ -140,17 +142,18 @@ internal sealed class Bodies : IDisposable
         if (!all.TryGetValue(id, out One? one) || one.Who != who)
         {
             one?.Plays?.Dispose();
-            all[id] = one = new(who, world.IdOf(id), motions.Length) { Feet = at, At = now };
+            all[id] = one = new(who, world.IdOf(id), motions.Length) { Feet = at, At = now, Does = move };
             // Nobody breathes in step with the others.
             for (int i = 0; i < motions.Length; i++) one.Along[i] = id * .37 % 1;
             one.Share[(int)move] = 1;
         }
-        float seconds = (float)(now - one.At), went = Vector2.Distance(new(at.X, at.Z), new(one.Feet.X, one.Feet.Z));
-        if (seconds > 0)
+        float seconds = MathF.Max(0, (float)(now - one.At)), went = Vector2.Distance(new(at.X, at.Z), new(one.Feet.X, one.Feet.Z));
+        if (seconds > 0 || move != one.Does)
         {
-            if (move == Move.Stand && went / seconds is > Slowest and < Fastest) move = Move.Walk;
-            // Lying down and getting up have no motion yet, so they happen at once.
-            bool atOnce = motions[(int)move].Laid is not null || one.Share[(int)Move.Lie] > 0;
+            one.Does = move;
+            if (seconds > 0 && move == Move.Stand && went / seconds is > Slowest and < Fastest) move = Move.Walk;
+            // Lying down and getting up have no motion yet, so they happen at once, and so does everything while the world stands still.
+            bool atOnce = seconds <= 0 || motions[(int)move].Laid is not null || one.Share[(int)Move.Lie] > 0;
             for (int i = 0; i < motions.Length; i++)
             {
                 Played plays = kind.Near.Moves[i];

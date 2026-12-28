@@ -93,6 +93,34 @@ public sealed class BodiesTests
         });
     }
 
+    /// <summary>Somebody may be hit while the world is held. Then the model is laid down at once, and the pose has to go with it.</summary>
+    [Fact]
+    public void WhoeverChangesWhatTheyDoWhileTheWorldStandsStillIsShownDoingIt()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("Finn")!].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            int hips = Array.FindIndex(engine.Animation.ReadJoints(mesh).ToArray(), joint => joint.Id == "pelvis");
+            // How high the hips are over the feet in what is shown, before the model itself is laid down.
+            float Hips(Move move)
+            {
+                bodies.Show(1, "Finn", move, default, 0, 5);
+                world.Publish();
+                return engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, new(default, Quaternion.Identity, Vector3.One), true)).Span[hips].Model.Translation.Y;
+            }
+            float sits = Hips(Move.Sit), lies = Hips(Move.Lie), stands = Hips(Move.Stand);
+            Assert.InRange(sits, .5f, .65f);
+            Assert.True(lies > .9f, $"The hips are at {lies:0.00} m, as if somebody lay down in a chair.");
+            Assert.InRange(stands, .95f, 1.05f);
+            Assert.Equal(sits, Hips(Move.Sit), .001f);
+        });
+    }
+
     [Fact]
     public void TheHeadTurnsToWhateverTheyLookAtAsFarAsANeckGoes()
     {
