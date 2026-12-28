@@ -253,7 +253,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         if (tuning.StuckAfter is null || !ones.TryGetValue(walker.Id, out One? one)) return false;
         if (one.Helped > 0f) return true;
         if (one.Lost < Patience(one) - Sure) return false;
-        if (!Waits(walker, goal)) return true;
+        // One that is there, though it still treads about, has nowhere to go on to.
+        if (Bodies.Planar(goal - walker.Feet) > Within && !Waits(walker, goal)) return true;
         one.Lost = 0f;
         return false;
     }
@@ -290,8 +291,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     }
 
     /// <summary>
-    /// Whether a walker may be waiting for somebody: others near it are on their way too, as in a queue or at a door, or somebody has the place it is going
-    /// to. Whoever only stands by keeps nobody.
+    /// Whether a walker may be waiting for somebody: others near it are on their way too, as in a queue or at a door, or somebody stands where it is going, so
+    /// that it has no room there. Whoever only stands by, also beside the goal, keeps nobody.
     /// </summary>
     private bool Waits(in Walker walker, Vector3 goal)
     {
@@ -300,7 +301,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
             Walker other = about[i];
             if (other.Id == walker.Id || other.Down || !walker.MeetsHeight(other)) continue;
             float both = walker.Body.Radius + other.Body.Radius;
-            if (Bodies.Planar(other.Feet - goal) < both + Company / 2f && Bodies.Planar(walker.Feet - goal) < both + Company) return true;
+            if (Bodies.Planar(other.Feet - goal) < both && Bodies.Planar(walker.Feet - goal) < both + Company) return true;
             if (Bodies.Planar(other.Feet - walker.Feet) < both + Company && ones.TryGetValue(other.Id, out One? one) && one.Goal.Aim == CrowdAim.Go) return true;
         }
         return false;

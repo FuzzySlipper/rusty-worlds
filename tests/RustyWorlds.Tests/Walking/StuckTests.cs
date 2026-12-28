@@ -63,10 +63,36 @@ public sealed class StuckTests
         Street before = new(bed, new(), new(0, 0, 3), new(0, 0, 2));
         before.Walk(10, figure => figure.Id == 100 ? Goal : null);
         Assert.True(before.Crowd.TimesStuck == 0 && before.All[0].Feet.Z > 2.5f, $"It stands at {before.All[0].Feet}.");
-        // Somebody has the place it is going to.
-        Street taken = new(bed, new(), new(0, 0, -3.5f), Goal);
-        taken.Walk(10, figure => figure.Id == 100 ? Goal : null);
-        Assert.Equal(0, taken.Crowd.TimesStuck);
+    });
+
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(.5f, false)]
+    [InlineData(.7f, true)]
+    [InlineData(1.5f, true)]
+    public void One_near_its_goal_waits_for_whoever_stands_on_it_and_not_for_one_beside_it(float beside, bool arrives) => Bed.Run([], bed =>
+    {
+        Street street = new(bed, new(), new(0, 0, -3), Goal + new Vector3(beside, 0, 0));
+        street.Walk(20, figure => figure.Id == 100 ? Goal : null);
+        Assert.Equal((arrives, arrives), (street.Crowd.TimesStuck > 0, Figures.Planar(street.All[0].Feet - Goal) < .1f));
+    });
+
+    [Fact]
+    public void One_that_has_arrived_is_not_stuck() => Bed.Run([], bed =>
+    {
+        // It gets no further for a while, and the game puts it on its goal just before it would have gone on by itself.
+        int put = 0;
+        for (int steps = 60; steps < 180; steps += 1)
+        {
+            Street street = new(bed, new(), new Vector3(0, 0, 3));
+            street.Walk((steps + .5f) * Seconds, _ => Goal);
+            if (street.Crowd.TimesStuck > 0) break;
+            street.All[0].Feet = Goal + new Vector3(.04f, 0, 0);
+            street.Walk(1.5f * Seconds, _ => Goal);
+            Assert.True(street.Crowd.TimesStuck == 0, $"It counts as stuck on its goal after {steps} steps.");
+            put++;
+        }
+        Assert.InRange(put, 30, 119);
     });
 
     [Fact]
