@@ -1,0 +1,216 @@
+# Goods
+
+A draft for Patch (#13023), written on 2026-12-27. Nothing of it is built. It covers what you have on you, and finding, making and trading things. [Five questions for him](#questions-for-patch) come after everything he needs to read, and what follows them is for whoever builds it. Crossroads comes first, and no game changes until he agrees to that too.
+
+**The idea:** goods never appear, vanish or change hands by halves. Buying a loaf, baking it, eating it, finding it in a chest and unloading a wagon full of flour are all the same thing: some goods go from here to there, at one moment, all together or not at all. "There" may be nowhere, as with the loaf you eat. Whatever takes longer, such as a repair or a loan, is two of those moments and a promise in between.
+
+It stands on what is there already: containers, [whose a thing is](things.md#whose-it-is), [what a house is good for](towns.md), [who stands at the counter and when](people.md), and [the clock](time.md).
+
+## Four pieces, in this order
+
+| | What it covers | Dagger | Wandering | Chaos |
+| --- | --- | --- | --- | --- |
+| **1. The deal** | Goods for money, goods or nothing. Prices, money, and how much you can carry | Yes | Yes, though it has no money yet | Yes |
+| **2. What the days bring and take** | A shop's stock, a store that fills and empties, food that spoils, what is in a chest or on a body, berries that grow back | Yes | Yes | Yes |
+| **3. What you wear and use** | Clothes and weapons in their places, wear, light | Yes | Yes, without wear | Later |
+| **4. What is promised** | Repairs, work that takes time, accounts, loans, a house of your own | Yes | Orders and outposts | Later |
+
+The deal comes first because everything else ends in one. The second and third don't touch each other and can be built side by side. The fourth needs all three. Eating, drinking and using things from the pack is built already, and so is the hotbar.
+
+## What you would notice first
+
+- **In Dagger** shops look as they do today. But you can no longer buy more than you can carry, and a sword you leave with the smith is still yours if he dies.
+- **In Wandering** a deer you kill lies there with its meat and hide, and what you can't carry is still there tomorrow. Today a kill's yield goes straight to your pack, and whatever doesn't fit is lost.
+- **In Chaos** the grain in Northbank's store can be seen, stolen and burnt like the grain on the wagon. Today it is only a number.
+
+## Why
+
+- **Every way of getting something has its own rules.** In Dagger what you pick up counts against what you can carry, and what you buy or steal from a shop doesn't.
+- **Halves still happen.** When Chaos' wagon is unloaded, the grain is first added to the granary and then taken off the wagon. Nothing goes wrong as long as nothing comes between the two. In Dagger paying and getting were two steps as well, until its shops moved to Worlds' containers.
+- **Grain is kept in two ways in one game.** On the wagon and in the granary it is goods. In the town it comes from, it is a number in the code. Nobody can take a sack there.
+- **Wandering has no money, no shops and no wear,** and will have at least the first two. If it builds its own, there will be a third way.
+
+## An amount, or a thing of its own
+
+Fourteen sacks of grain are an **amount**: nobody can tell one from another. A sword called Mourning, notched and with an owner, is **a thing of its own**. Both lie in the same containers, count against the same limit and go into the same deal. The containers do that today.
+
+- **The game says for each kind which it is.** Whatever can wear out, have a name or be enchanted is a thing of its own.
+- **An amount is a whole number of the smallest piece that matters.** Chaos counts sacks. A game that sells half a sack counts pounds. There are no fractions, so nothing gets lost in rounding.
+- **Two amounts of one kind stay apart if something about them differs:** whose they are, or when they go off. In the pack they are one line all the same, and the oldest is used first.
+- **Whatever can be taken, stolen or burnt lies in a container somewhere,** also in a town that isn't loaded. Any other number for it is a copy, and sooner or later it is wrong.
+- **What nobody can ever touch may stay a number.** How much grain the whole kingdom has is the game's to know.
+
+## 1. The deal
+
+A deal has two sides, and each gives something: goods, money, or nothing. One side may be nobody. So this is the same for a purchase, a gift, a theft, a recipe, a meal and a wagon being unloaded.
+
+### It can't half happen
+
+1. **First everything that can say no is asked.** Is it still there? Is it theirs to sell? Is somebody at the counter? Is there enough money, and enough change? Can you carry it? Each no has a reason you can read, and then nothing has changed.
+2. **Then everything changes hands in one go,** on both sides, with whose it is now.
+3. **Then those are told who can't say no any more:** your skill at trading, how the shopkeeper likes you, whoever saw it.
+
+- **What counts is what you have afterwards.** You can swap one heavy armour for another with a full pack, and gold you pay no longer weighs.
+- **You pay the price you were shown.** If it has changed, or the last loaf has gone, nothing happens and you are told. Pressing twice doesn't buy twice.
+- **All or nothing, or as much as fits:** the deal says which. A shop sells you the three loaves you asked for, or none. A wagon unloads what fits, and the rest stays on it. Either way what has moved is what has been paid for.
+- **A deal happens at a moment, and never while hours pass by.** If ten things happen during a night's sleep, each happens at its own hour, one after the other.
+- **A save has both sides of it or neither.** A save is made between two steps. And a game that saves its parts a few seconds apart, as Wandering does, keeps all goods, accounts and promises in one part.
+
+### What a price is made of
+
+A price is a list of parts, and you can look at it: what it is worth, this shop, this region, how worn it is, how well she likes you. Each game brings its parts and its numbers. Worlds adds them up, rounds once, shows them, and holds the price until the deal is done.
+
+- **A price can be nothing,** as in Wandering's towns today, and it can be goods: two hides for a coat.
+- **Buying something and selling it straight back never earns anything.** Worlds can try that for all the goods of a shop and names those where it does.
+
+### Money
+
+Money is goods: coins in a purse, which weigh something if the game wants that. The game says what each coin or note is worth, and Worlds pays with them and gives change. So a letter of credit is a thing with a value, and a robber can take it.
+
+### How much you can carry
+
+There is one limit, and every way of getting something asks it: picking up, buying, stealing, being given, making. The game says whether it goes by weight or by load, and whether what you wear counts. If something is given to you that you can't carry, it lies on the ground at your feet.
+
+## 2. What the days bring and take
+
+- **A shop's shelf is made new each morning.** What is on it follows from the shop and the day, so loading the game doesn't change it. After a month away you find today's goods, and what you sold there is still there unless somebody has bought it.
+- **A store fills and empties.** A mill brings fourteen sacks every morning, and a town eats twelve every evening. The game says from where, to where, how many and when, and whose work it is. If there is less, less moves, and the game is told how much was missing. What hunger does to a town is the game's affair.
+- **It is the same whether you watch, sleep or are far away.** Every delivery and every meal has its hour. A store that nothing else depends on is only worked out when somebody looks.
+- **Food can spoil,** if the game wants it. It has a day by which it goes off, wherever it lies. What becomes of it is the game's to say: nothing, or something you eat at your own risk.
+- **What is in a chest is decided once,** by a list of chances, and is the same after loading. What a body has on it is what it carried and wore in life, and whatever the list adds. You find the sword he fought with.
+- **What the land gives grows back.** A bush has berries, you pick them, and in a week there are new ones. Only what has been picked is remembered, and once it has grown back that is forgotten too.
+
+## 3. What you wear and use
+
+- **Each thing goes in its place,** and what was there goes into the pack, in one go. If the pack is full, nothing changes. The game says which places there are, and who may wear what.
+- **There is one sum of what everything you wear does for you,** and you can look at its parts, as with a price.
+- **Everybody wears things in the same way.** A guard's breastplate protects him, and you can take it off his body.
+- **Things wear out if the game says so.** It says how much each blow costs. What is worn out is broken: it comes off and is no use until it is mended, but it isn't gone.
+- **A light is something you hold that burns down.** A torch is gone in the end, and a lantern goes dark until you pour in oil. If it leaves your hands it goes out. Others see it too, as [noticing](noticing.md) says.
+
+## 4. What is promised
+
+You give the smith your notched sword and six coins, and tomorrow at noon he gives it back whole. That is two deals and a **promise** in between: who owes what to whom, from when, and what happens if it isn't kept.
+
+- **What you left there lies in the smithy, and is yours.** You can see it there. Somebody can steal it. If the smith dies, you can still fetch it, mended or not.
+- **It is due at an hour, and waits for you.** You can come a week late. Whether that costs something is the game's to say.
+- **Work that takes time goes the same way:** a coat being sewn, a potion on the fire. The materials are gone from your pack when it begins, and the coat is there when it ends. If it is broken off, the game says what you get back.
+- **A recipe says what it takes, what comes of it, where and for how long.** What is missing you can see beforehand.
+- **An account is a chest at the bank that only the bank opens.** So paying in is a deal like any other, and gold is never in two places.
+- **A loan is money now and a promise to pay.** You are reminded, and then something happens. What that is each game says for itself.
+- **A house is bought like a loaf.** From then on you are its owner, and [whose a thing is](things.md#whose-it-is) does the rest: the door opens, nobody calls the guard, and what you leave there stays. An outpost you have built is yours in the same way.
+
+## How it plays out
+
+The village on the island, with its twelve people.
+
+| Time | What happens | Piece |
+| --- | --- | --- |
+| Day 1, 05:00 | The baker makes 24 loaves from eight measures of flour. Four measures are left | 2 |
+| 08:10 | You buy three loaves and a lantern. The lantern costs less because you brought her a letter yesterday, and the price says so | 1 |
+| 08:15 | You offer a silver cup. It is worth 20, and she has 14 coins in the till. You take 14 and a coat | 1 |
+| 09:00 | You leave your sword with the smith and pay six coins | 4 |
+| 14:00 | The flour wagon stands on the trail in front of a fallen tree | 2 |
+| Night | You sleep. At five there is flour for twelve loaves only | 2 |
+| Day 2, 08:00 | A loaf costs two coins instead of one. By nine there are none | 1, 2 |
+| 12:00 | Your sword is ready | 4 |
+| 13:00 | You clear the tree away. At three the wagon comes in and unloads what fits in the barn | 2 |
+
+If you had slept through both days, or saved in the middle, the village would have had the same two days, but for what you did yourself: the tree would still lie there.
+
+## Questions for Patch
+
+1. **Can a shop run out of money?** In Dagger it never does. *Suggestion:* it can in Crossroads and Chaos, where a till is a container like any other. Dagger's shops go on paying for everything, or you would stand there with your loot and nobody to buy it.
+2. **Do goods come from somewhere, and does the price notice?** *Suggestion:* only where a story hangs on it, such as grain in Chaos and flour in Crossroads. There a shortage makes it dearer. Everything else is simply there again in the morning, and Dagger's prices move as they do today. It shouldn't become a game about trade routes by accident.
+3. **What if something is too heavy?** *Suggestion:* you can't buy it, in Dagger either. That is new there. And when your limit drops, through an illness for example, you walk slowly. Today you can't walk at all in Dagger until you put something down.
+4. **Should food spoil?** Neither game has it. *Suggestion:* Worlds can do it, and Crossroads tries it with raw meat. Bread, rations and anything dried keep. Wandering takes it if you like it there, and Dagger doesn't need it, because nobody carries food there.
+5. **Does light run out in Wandering?** The lantern at your hip burns for ever, and a torch you set down does too. In Dagger both burn down since 25 December. *Suggestion:* a torch burns down, and the lantern stays as it is. A dungeon you have to leave because of oil is a different game.
+
+## Who owns what
+
+| | |
+| --- | --- |
+| **Engine** | How much of what lies where, limits, worn places, and the one edit that publishes all of it or nothing |
+| **Worlds** | The deal with its questions and its order. Adding up a price and what is worn. Paying and giving change. Stock by the day, flows, chances drawn once, growing back, going off. Wear, breaking, burning down. Promises and when they are due |
+| **Each game** | Which goods there are, what they are called, look like, weigh and cost. Every part of a price. What a shop has, who may buy, who takes stolen goods. Recipes, lists of chances, how fast things wear. What follows from hunger, a debt or a broken promise |
+| **Dagger alone** | Its formulas, regions, letters of credit, guild prices, enchanting, which houses are for sale |
+| **Wandering alone** | What its towns give away, what grows where, its outposts |
+| **Chaos alone** | Who sends a wagon and when, what a siege does to a store, rations and starving |
+
+## What each game would change
+
+Nothing now. When its turn comes:
+
+- **Dagger** keeps its formulas as parts of a price, and its lists of chances. Its shop, bank, repair and property code each have a way of their own to pay and to refuse. Those go. Purchases and thefts from a shop ask the same limit as everything else.
+- **Wandering** gives its animals bodies that hold what they yield. Its six places become the Engine's worn places, and its recipes become deals. What its towns give away is a deal for nothing, with a limit for each visit.
+- **Chaos** makes Northbank's depot a store like Redgate's granary, and unloads its wagon in one deal. Its four daily moments become flows. Who drives, the late wagon and the replacement stay its own.
+
+## For whoever builds it
+
+**The first piece**
+
+- **A deal between any two holders, wherever they are.** `Contents.Give` moves goods between two that are here, with more in the same edit. `Contents.Change` reaches one that is far away, but only one. Unloading a wagon in a place that isn't loaded needs both ends in one edit. That is the one thing missing underneath.
+- **Everything goes in one `ContainerEdit`:** both sides' goods, the money, the marks of whose it is, and also what is worn, because the Engine's edit can equip and unequip too. What isn't in a container, such as the owner of a house or a promise, is asked before and written after the edit is published, and can't refuse by then.
+- **Two full packs can swap.** One after the other, either move would be refused for want of room. The goods have to leave both sides before they arrive. Try that first. If the Engine's edit has no way to do it, file it there.
+- **The street's shop is the small model** (`crossroads/Street/StreetOwners.cs`): `Counter` and `ForSale` do the same thing in two ways, and both go when the deal is there.
+
+**The others**
+
+- `HoldsThings.Fills` and `FillsAgain` are how a shelf is stocked. What is drawn goes by the thing's own name and the day. It never goes by when somebody looked.
+- A flow is one `Due` on the clock's list. When a stretch of days is worked out later, it goes day by day, because a full store takes in less and an empty one gives less.
+- The day on which food goes off is kept with the stack (`ItemDetails`), as a whole day. By the hour every venison would lie by itself.
+- A promise is plain values: who, to whom, what for, due when. The goods aren't in it. They lie in a container of their own in the smithy, with the mark that they are yours.
+- Written order for one moment: what spoils, what is made, what is eaten, what leaves, what arrives, then who is reminded. The game can change it.
+
+## Fixes that must not be lost
+
+Each becomes a test in Worlds before any game switches.
+
+| What was fixed | Where |
+| --- | --- |
+| Paying and getting what was paid for are one edit | Dagger #12504 |
+| Whatever is refused leaves the money and the goods where they are | Dagger, `DaggerfallServiceTransactionsTests` |
+| A purchase asks again for money, standing and goods, and the same press twice buys once | Dagger, the same |
+| The price for an amount is worked out once for the whole amount, and the screen shows that one | Dagger #10113 |
+| The parts of a price add up to the price exactly | Dagger #11158 |
+| A price never gives away a secret through one of its parts | Dagger #11158 |
+| What a quest needs can't be sold or handed in for repair, and the row says why | Dagger #10830 |
+| What you sold is still in the shop after it restocks and after loading | Dagger, `DaggerfallMerchantSessionTests` |
+| A repair is still there after loading, and is fetched where it was left | Dagger #8175 |
+| Stolen goods don't join honest ones, in a chest at home either | Dagger, `DaggerfallPropertyHoldingsTests` |
+| A deposit that purse and wagon can't cover moves nothing | Dagger, `DaggerfallRegionalBankTests` |
+| A debt has its consequences once | Dagger, `DaggerfallLoanTests` |
+| A thing that breaks comes off once and is still the same thing after loading and mending | Dagger, `DaggerfallItemConditionServiceTests` |
+| A light that leaves the pack goes out, and oil goes to the lit lantern first | Dagger #12811 |
+| Pack and sled are saved together, so nothing is doubled or lost between them | Wandering #12503 |
+| Pack and worn things are saved together | Wandering #11804 |
+| A slot that has changed since you chose it refuses | Wandering #12779 |
+| A week comes out the same slept through, watched, far away, or saved in the middle | Chaos, `GrainEconomyTests` |
+
+## What Crossroads has to show
+
+**The first village on the island** (scene `island`), with the twelve who live there. It has a shop, a bakery, a smithy, an inn and a barn. The walled village runs with the same code. If the shop has to know which village it is in, it has failed.
+
+1. **The deal:** buy, sell and swap at the shop, with a till that can be empty. The keeper is at the counter only when her day says so.
+2. **The days:** flour comes by wagon along the trail, the baker bakes, twelve people eat, and there is a bush by the road and a deer in the wood.
+3. **Wearing:** a coat, a sword that gets notches, a torch and a lantern.
+4. **Promises:** the smith's repair, a chest at the inn for your money, and an empty cottage for sale.
+
+On a page of the developer menu: what came into the world today and what left it, by kind. That way goods that have doubled or vanished show up at once.
+
+**Tested without playing:**
+
+- A deal is broken off at every point where something can refuse. Afterwards everything is as before, counted over the whole world.
+- Ten thousand deals at random between shop, pack, wagon and barn, with saves in between: for each kind, what there is equals what came in less what went out.
+- A month slept through, watched, spent far away, and saved in the middle: the same goods in the same places.
+- The same with an amount and with things of their own, in one deal.
+
+**To be measured:** a city of 200 shops, none of which has been opened, costs nothing in a step and nothing in a save. A month passing for 50 stores with flows isn't felt. Looking at a price every frame makes no new memory.
+
+## Left out
+
+- **What a trade route or a whole country's economy does.** Worlds moves goods between stores. Why somebody sends them is the game's.
+- **Haggling.** It is talk, and belongs with people.
+- **The screens** for pack, shop and trade. They come from [screens](screens.md).
+- **Bringing furniture into your house and building your own.** That needs carrying and placing things.
+- **How a cellar, salt or ice keeps food longer.**
