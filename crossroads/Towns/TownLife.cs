@@ -142,7 +142,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays));
-        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Steady("whoever is here", stretch =>
+        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);

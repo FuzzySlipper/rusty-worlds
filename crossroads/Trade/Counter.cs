@@ -90,7 +90,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
     private Bargain Make(bool buys, Portion what, HoldsThings pack, HoldsThings counter, ActorId? keeper)
     {
         double liking = keeper is ActorId who ? trade.Likes(who) : 0;
-        Price price = buys ? TradeGoods.Buying(what.Of!.Value.Item, what.Many, liking) : TradeGoods.Selling(what.Of!.Value.Item, what.Many, liking);
+        Price price = buys ? TradeGoods.Buying(what.Of!.Value.Item, what.Many, liking, trade.Dearth(shop, what.Of!.Value.Item)) : TradeGoods.Selling(what.Of!.Value.Item, what.Many, liking, trade.Dearth(shop, what.Of!.Value.Item));
         if (keeper is null) return new(null, price, 0, Words(price, 0, 0), Alone);
         if (trade.TurnsAway(keeper.Value)) return new(null, price, 0, Words(price, 0, 0), $"{trade.NameOf(keeper.Value)} doesn't deal with you.");
         if (!buys && trade.IsOf(shop, what.Of!.Value)) return new(null, price, 0, Words(price, 0, 0), IsTheirs);
@@ -101,7 +101,7 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
         if (buys)
             foreach (Portion one in trade.OffersAt(shop))
             {
-                offered += TradeGoods.Selling(one.Of!.Value.Item, one.Many, liking).Total;
+                offered += TradeGoods.Selling(one.Of!.Value.Item, one.Many, liking, trade.Dearth(shop, one.Of!.Value.Item)).Total;
                 parts.Add(new(trade.Player, shop.Counter, one));
             }
         // What the player still owes, or gets back when it is less than nothing.

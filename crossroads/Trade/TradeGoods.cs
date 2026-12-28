@@ -16,17 +16,17 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
 
     internal static readonly ItemDefinition Copper = new(ItemDefinitionId.Parse("copper"), ItemKind.Fungible, 100), Silver = new(ItemDefinitionId.Parse("silver"), ItemKind.Fungible, 100),
         Bread = new(ItemDefinitionId.Parse("bread"), ItemKind.Fungible, 10, capacityCosts: [new(Goods.Weight, 1)]), Knife = new(ItemDefinitionId.Parse("knife"), ItemKind.Unique, 1, capacityCosts: [new(Goods.Weight, 1)]),
-        Cup = new(ItemDefinitionId.Parse("cup"), ItemKind.Unique, 1, capacityCosts: [new(Goods.Weight, 1)]);
+        Flour = new(ItemDefinitionId.Parse("flour"), ItemKind.Fungible, 6, capacityCosts: [new(Goods.Weight, 4)]), Cup = new(ItemDefinitionId.Parse("cup"), ItemKind.Unique, 1, capacityCosts: [new(Goods.Weight, 1)]);
 
     internal static readonly Money Money = new(new(Silver.Id, 10), new(Copper.Id, 1));
 
-    private static readonly (ItemDefinition Item, ulong Worth)[] worth = [(Goods.Apple, 1), (Bread, 2), (Goods.Torch, 3), (Knife, 12), (Goods.Lantern, 20), (Cup, 30)];
+    private static readonly (ItemDefinition Item, ulong Worth)[] worth = [(Goods.Apple, 1), (Bread, 2), (Goods.Torch, 3), (Flour, 4), (Knife, 12), (Goods.Lantern, 20), (Cup, 30)];
 
     /// <summary>What a shop has on its counter in the morning, by the kind of house it is in. Any house with a counter that isn't here has nothing.</summary>
     private static readonly Dictionary<string, (ItemDefinition Item, ulong Count)[]> stock = new()
     {
         ["shop"] = [(Goods.Apple, 10), (Goods.Torch, 6), (Knife, 1), (Goods.Lantern, 1)], ["corner shop"] = [(Goods.Apple, 8), (Goods.Torch, 4), (Knife, 1)],
-        ["bakery"] = [(Bread, 12)], ["oven house"] = [(Bread, 10)],
+        ["bakery"] = [(Bread, 20)], ["oven house"] = [(Bread, 20)],
     };
 
     /// <summary>What is in a till on the first day. It isn't filled again: what a shop earns stays in it, and what it pays out is gone.</summary>
@@ -41,10 +41,13 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
 
     /// <summary>What so many of a kind cost in a shop.</summary>
     /// <param name="liking">How well whoever sells likes them, from nothing to about ten either way.</param>
-    internal static Price Buying(ItemDefinitionId item, ulong many, double liking) => Liked(new Pricing("worth", Worth(item) * many).Times("the shop's share", 1.25m), liking, -1).Round(atLeast: 1);
+    /// <param name="dearth">How many times its worth it has because flour is short.</param>
+    internal static Price Buying(ItemDefinitionId item, ulong many, double liking, decimal dearth = 1) => Liked(Dear(new Pricing("worth", Worth(item) * many), dearth).Times("the shop's share", 1.25m), liking, -1).Round(atLeast: 1);
 
     /// <summary>What a shop gives for so many.</summary>
-    internal static Price Selling(ItemDefinitionId item, ulong many, double liking) => Liked(new Pricing("worth", Worth(item) * many).Times("the shop's share", .5m), liking, 1).Round();
+    internal static Price Selling(ItemDefinitionId item, ulong many, double liking, decimal dearth = 1) => Liked(Dear(new Pricing("worth", Worth(item) * many), dearth).Times("the shop's share", .5m), liking, 1).Round();
+
+    private static Pricing Dear(Pricing price, decimal dearth) => dearth == 1 ? price : price.Times("flour is short", dearth);
 
     private static Pricing Liked(Pricing price, double liking, int way)
     {
@@ -61,5 +64,5 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
         return silver == 0 ? $"{copper} copper" : copper == 0 ? $"{silver} silver" : $"{silver} silver {copper} copper";
     }
 
-    private static ItemDefinition Of(ItemDefinitionId id) => Array.Find([Copper, Silver, Bread, Knife, Cup], item => item.Id == id) ?? Goods.Of(id);
+    private static ItemDefinition Of(ItemDefinitionId id) => Array.Find([Copper, Silver, Bread, Flour, Knife, Cup], item => item.Id == id) ?? Goods.Of(id);
 }
