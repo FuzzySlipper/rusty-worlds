@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Causeway;
+using Crossroads.Island;
 using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Scenes;
@@ -320,7 +321,11 @@ public sealed class KeysAndWordsTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Names))]
-    public void The_list_says_truly_what_an_action_takes_time_for(string scene) => Play(scene, stage =>
+    public void The_list_says_truly_what_an_action_takes_time_for(string scene) => Play(scene, goes: stage =>
+    {
+        // Whoever can be talked to on the island is in its village.
+        if (stage.Scene is IslandScene island) Assert.True(island.GoToVillage());
+    }, play: stage =>
     {
         stage.Play.Waits = true;
         Settle();
@@ -356,7 +361,8 @@ public sealed class KeysAndWordsTests
             // Under the rules in which anyone can die nobody lies there beaten.
             // By the table there is no storm that anybody could push.
             if (asked == default || scene == "village-mortal" && action.Name == "aid" || scene == "downpour-by-day" && action.Name == "push") continue;
-            string? by = scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            if (stage.Scene is IslandScene && action.Name is ("talk" or "use")) BeforeTheGuard();
+            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -393,6 +399,18 @@ public sealed class KeysAndWordsTests
             if (action.Name is not ("lightning" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !(inVillage && action.Name == "search") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
+        }
+
+        // The guard of the island's village, who works outdoors.
+        void BeforeTheGuard()
+        {
+            Crossroads.Towns.TownLife life = ((IslandScene)stage.Scene).Life;
+            Standing at = life.Roster.StandingOf(life.People[7]);
+            stage.Player.Place(at.Feet + Facing.Forward(at.Yaw) * 1.2f, 0);
+            stage.Player.LookAt(at.Feet + Vector3.UnitY * 1.5f);
+            Assert.Null(stage.Ask(new("wait", Much: .5)));
+            Settle();
+            stage.Sight.Look(stage.Player.Gaze, stage.Played);
         }
 
         string InThePack() => scene == "street" ? "bread" : (scene == "wagon" || OnTheCauseway(scene)) ? "beans" : "bandage";
@@ -801,5 +819,5 @@ public sealed class KeysAndWordsTests
     internal static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:R} {stage.Player.PitchDegrees:R} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play) => Loaded.InTheWindow(scene, play);
-    private static void Play(string scene, Action<Stage> play) => Loaded.Play(scene, play);
+    private static void Play(string scene, Action<Stage> play, Action<Stage>? goes = null) => Loaded.Play(scene, play, goes);
 }

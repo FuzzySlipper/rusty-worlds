@@ -13,6 +13,7 @@
     <!-- Only for its noise, which bends the wind in a test. RustyWorlds itself never uses it. -->
     <ProjectReference Include="../../src/RustyWorlds.Land/RustyWorlds.Land.csproj" />
     <None Include="Weather/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Towns/Blocks/Laid/*" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

@@ -29,7 +29,9 @@ public readonly record struct SetOutOver(SetOutEntry Entry, Over Why);
 /// </summary>
 /// <example><code>
 /// // They have somewhere else to be then, so they settle.
+/// Reasons reasons = null!;
 /// SetOut setOut = new(over => reasons.Settle(clock.Now, over.Select(one => one.Entry.Who)));
+/// reasons = new(towns, setOut.AsReason(), new Reason("their day", DayOf) { IsUsual = true });
 /// // On the clock's list:
 /// new Due("what they set out to do", () => setOut.NextAt, setOut.SettleAt),
 /// </code></example>

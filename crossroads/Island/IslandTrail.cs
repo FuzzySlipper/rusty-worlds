@@ -106,7 +106,7 @@ internal sealed class IslandTrail
     private static LevelPlace Level(WalkedGround ground, LevelPlace place) => place with { Height = ground.NaturalHeight(place) };
 
     /// <summary>The land's own points as trails are laid on them: closed in the sea, in a lake and close to either, and dear in a river.</summary>
-    private static TrailGround Country(IslandLand land)
+    internal static TrailGround Country(IslandLand land)
     {
         const float dry = 1.5f;
         LandGrid grid = land.Grid;

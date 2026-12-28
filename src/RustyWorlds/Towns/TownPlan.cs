@@ -82,6 +82,13 @@ public sealed record WayIn(string Name, Spot At, float Width, float Height = flo
     public bool Lets(float width, float height = 0) => Open && Width >= width && Height >= height;
 }
 
+/// <summary>A wall that nobody climbs over: a town's own, or a palisade. Where a way in stands in it, it is open that far.</summary>
+/// <param name="Name">The game's word for it.</param>
+/// <param name="Line">The points along the middle of its foot, in the town's own coordinates. One that goes all the way round ends where it begins.</param>
+/// <param name="Thick">How thick it is, in metres.</param>
+/// <param name="Height">How high it is, in metres.</param>
+public sealed record TownWall(string Name, IReadOnlyList<Vector3> Line, float Thick, float Height);
+
 /// <summary>Where everything stands in a town. Any part of it may be empty: a farm has no streets, and a camp no buildings.</summary>
 public sealed record TownPlan(IReadOnlyList<Site> Sites, IReadOnlyList<Street> Streets, IReadOnlyList<WayIn> WaysIn)
 {
@@ -92,6 +99,9 @@ public sealed record TownPlan(IReadOnlyList<Site> Sites, IReadOnlyList<Street> S
     public IReadOnlyList<Site> Sites { get; init => (field, byNumber) = (value, null); } = Sites;
     public IReadOnlyList<Street> Streets { get; init => (field, found) = (value, null); } = Streets;
     public IReadOnlyList<WayIn> WaysIn { get; init => (field, found) = (value, null); } = WaysIn;
+
+    /// <summary>The walls about it or in it. A hole in one is a way in (<see cref="WayInChange"/>), and the wall stays on the list as it was made.</summary>
+    public IReadOnlyList<TownWall> Walls { get; init; } = [];
 
     public static TownPlan Empty { get; } = new([], [], []);
 
@@ -121,7 +131,10 @@ internal static class Meet
     /// <summary>What lies further above or below than this is a bridge and no meeting, in metres.</summary>
     private const float Level = 2;
 
-    internal static IReadOnlyList<StreetMeeting> Find(IReadOnlyList<Street> streets, IReadOnlyList<WayIn> ways)
+    /// <param name="streets">The streets.</param>
+    /// <param name="ways">The ways in.</param>
+    /// <param name="level">What lies further above or below than this doesn't meet, in metres.</param>
+    internal static IReadOnlyList<StreetMeeting> Find(IReadOnlyList<Street> streets, IReadOnlyList<WayIn> ways, float level = Level)
     {
         List<StreetMeeting> all = [];
         (Vector2 Min, Vector2 Max)[] around = [.. streets.Select(Around)];
@@ -130,7 +143,7 @@ internal static class Meet
             for (int j = i + 1; j < streets.Count; j++)
             {
                 if (around[i].Min.X > around[j].Max.X || around[j].Min.X > around[i].Max.X || around[i].Min.Y > around[j].Max.Y || around[j].Min.Y > around[i].Max.Y) continue;
-                if (Between(streets[i], streets[j]) is not var (one, other, at)) continue;
+                if (Between(streets[i], streets[j], level) is not var (one, other, at)) continue;
                 all.Add(new StreetMeeting(streets[i].Name, one, streets[j].Name, at));
                 all.Add(new StreetMeeting(streets[j].Name, other, streets[i].Name, at));
             }
@@ -154,7 +167,7 @@ internal static class Meet
         return (min - new Vector2(street.Width / 2 + Beside), max + new Vector2(street.Width / 2 + Beside));
     }
 
-    private static (double One, double Other, Vector3 At)? Between(Street one, Street other)
+    private static (double One, double Other, Vector3 At)? Between(Street one, Street other, float level)
     {
         double along = 0;
         for (int i = 1; i < one.Line.Count; i++)
@@ -164,7 +177,7 @@ internal static class Meet
             for (int j = 1; j < other.Line.Count; j++)
             {
                 (Vector3 start, Vector3 end) = (other.Line[j - 1], other.Line[j]);
-                if (Cross(from, to, start, end) is var (first, second) && MathF.Abs(float.Lerp(from.Y, to.Y, first) - float.Lerp(start.Y, end.Y, second)) < Level)
+                if (Cross(from, to, start, end) is var (first, second) && MathF.Abs(float.Lerp(from.Y, to.Y, first) - float.Lerp(start.Y, end.Y, second)) < level)
                     return (along + first * Length(from, to), beyond + second * Length(start, end), Vector3.Lerp(from, to, first));
                 beyond += Length(start, end);
             }
@@ -172,9 +185,9 @@ internal static class Meet
         }
         // Neither line crosses the other, so one of them may end at the edge of the other.
         foreach (Vector3 end in (Vector3[])[one.Line[0], one.Line[^1]])
-            if (Nearest(other.Line, end) is var (there, at, far) && far <= other.Width / 2 + Beside && MathF.Abs(at.Y - end.Y) < Level) return (end == one.Line[0] ? 0 : along, there, end);
+            if (Nearest(other.Line, end) is var (there, at, far) && far <= other.Width / 2 + Beside && MathF.Abs(at.Y - end.Y) < level) return (end == one.Line[0] ? 0 : along, there, end);
         foreach (Vector3 end in (Vector3[])[other.Line[0], other.Line[^1]])
-            if (Nearest(one.Line, end) is var (there, at, far) && far <= one.Width / 2 + Beside && MathF.Abs(at.Y - end.Y) < Level) return (there, end == other.Line[0] ? 0 : LengthOf(other.Line), end);
+            if (Nearest(one.Line, end) is var (there, at, far) && far <= one.Width / 2 + Beside && MathF.Abs(at.Y - end.Y) < level) return (there, end == other.Line[0] ? 0 : LengthOf(other.Line), end);
         return null;
     }
 

@@ -65,6 +65,7 @@ Some scenes have a page of their own, for what there is to try out in them:
 | The night | The rain, the marks, what each has taken in, why somebody noticed you, and who knows what by now |
 | The parish | Fainting, and every place to visit |
 | The island | Another island, any island by its number, the island without its trail, and without plants |
+| The village | Go to the island's village, burn the nearest house, shut the gates, open the wall, have another village there, and see it from above with its people |
 | The walking hall | The flood in the corridor |
 
 So these things have no keys any more, and neither have the scenes. The ring keeps its sliders beside the fight, because you look at what counted while you turn them.
@@ -92,7 +93,7 @@ new DeveloperPage("wells", "The wells", page =>
 
 A scene gives its pages by `IScene.Pages` in Crossroads. They are listed after the scenes, and go with it.
 
-A page is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places.
+A page is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places. `Picture` shows a drawing that is written as SVG, such as [a town from above](towns.md#what-a-town-says-in-code). It can't load or run anything.
 
 ### What a game does for it
 

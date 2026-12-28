@@ -396,6 +396,19 @@ public class WalkedGroundTests(ITestOutputHelper output)
         Assert.All(both.Line.Where(p => p.X > 72).Zip(both.Line.Where(p => p.X > 72).Skip(1)), leg => Assert.InRange(Math.Abs(leg.Second.Height - leg.First.Height) / (leg.Second.Along - leg.First.Along), 0, 0.1 + 1e-9));
     }
 
+    /// <summary>Then the highest and the lowest it may lie are the same, and worked out from either end they differ in the last digits.</summary>
+    [Fact]
+    public void Between_two_places_a_road_can_be_exactly_as_steep_as_it_has_to_be()
+    {
+        for (int i = 0; i < 300; i++)
+        {
+            double height = 5 + i * .0371, x = 40 + i * .13;
+            WalkedGround ground = new(new Drawn((_, _) => 2), Seed, new(), [LevelPlace.Round("low", -40, .3, 12, 4.1, 8), LevelPlace.Round("high", x, 0, 12, height, 8)]);
+            LevelRoad road = ground.Plan("up", [(-40, .3), (x, 0)], new() { Steepest = .001 });
+            Assert.Equal((4.1, height), (road.Line[0].Height, road.Line[^1].Height));
+        }
+    }
+
     [Fact]
     public void A_road_meets_one_that_is_there_already_at_its_height()
     {

@@ -45,6 +45,16 @@ public sealed class PageLines
     /// <summary>How things stand.</summary>
     public void Says(string text) => Add("says", text);
 
+    /// <summary>A picture, such as a town from above, with what it shows. It is drawn as wide as the page.</summary>
+    /// <param name="shows">What it shows, for whoever can't see it.</param>
+    /// <param name="svg">The picture. It is only looked at, so nothing in it does anything.</param>
+    public void Picture(string shows, string svg)
+    {
+        ArgumentNullException.ThrowIfNull(svg);
+        if (!svg.StartsWith("<svg", StringComparison.Ordinal)) throw new ArgumentException("A picture is an <svg>.", nameof(svg));
+        Add("picture", shows)["svg"] = svg;
+    }
+
     /// <summary>What the lines after it have in common.</summary>
     public void Under(string heading) => Add("under", heading);
 

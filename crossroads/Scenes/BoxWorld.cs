@@ -16,6 +16,9 @@ internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
     /// <summary>Whether models take its place while small cubes are drawn (<see cref="CubeScene"/>). It is as solid as ever then.</summary>
     internal bool HasModel { get; init; }
 
+    /// <summary>Whether it is only there to be stood on or run into, and is never drawn. This is for still boxes.</summary>
+    internal bool IsHidden { get; init; }
+
     /// <summary>How far a still box is turned about the up axis, in radians against the clock as seen from above.</summary>
     internal float Turned { get; init; }
 
@@ -30,6 +33,9 @@ internal readonly record struct Box(Vector3 Centre, Vector3 Size, Color Color)
 internal sealed class BoxWorld : IDisposable
 {
     private const ulong CubeAsset = 1, FirstDrawnId = 1_000_000;
+
+    /// <summary>The most columns a grid may have: a village in cells of a quarter of a metre.</summary>
+    private const uint MostCells = 1 << 18;
 
     private readonly IEngineContext engine;
     // Everything the scene made, let go in the opposite order.
@@ -89,7 +95,7 @@ internal sealed class BoxWorld : IDisposable
         {
             if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (shape, appearance) = Cube(box.Color, box.Shines);
             Transform pose = new(box.Centre + at, box.Turned == 0 ? Quaternion.Identity : Quaternion.CreateFromAxisAngle(Vector3.UnitY, box.Turned), box.Size);
-            drawn.Insert(solid.Count, new AppearanceFact(++lastId, false, 0, pose, appearance, true, RenderLayer.Scene));
+            drawn.Insert(solid.Count, new AppearanceFact(++lastId, false, 0, pose, appearance, !box.IsHidden, RenderLayer.Scene));
             solid.Add(new StaticMeshInstance(lastId, CubeAsset, pose));
             if (box.HasModel) hasModel.Add(lastId);
         }
@@ -125,7 +131,10 @@ internal sealed class BoxWorld : IDisposable
     internal WalkGrid WaysOf(ulong id, ShutDoors? doors) => WaysOf(id, .25f, doors is null ? [] : [doors]);
 
     /// <summary>The same with cells of another size, in metres, and with whatever else closes the way. Large cells are for open ground.</summary>
-    internal WalkGrid WaysOf(ulong id, float cell, params IGridCells[] parts)
+    internal WalkGrid WaysOf(ulong id, float cell, params IGridCells[] parts) => WaysOf(id, cell, engine.Spatial.DefaultCollisionNavigationConfig().SupportsPerColumn, parts);
+
+    /// <summary>The same where up to so many boxes lie above each other. It counts from the top, and knows no floor that lies further down.</summary>
+    internal WalkGrid WaysOf(ulong id, float cell, uint above, IGridCells[] parts)
     {
         PlayerTuning body = new();
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
@@ -135,6 +144,8 @@ internal sealed class BoxWorld : IDisposable
         {
             GridId = id,
             CellSize = cell,
+            MaximumCells = MostCells,
+            SupportsPerColumn = above,
             SnapAbove = snap,
             SnapBelow = snap,
             Character = standard with { Shape = standard.Shape with { StandingHeight = body.Height, Radius = body.Radius } },

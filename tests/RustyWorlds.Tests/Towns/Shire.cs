@@ -50,11 +50,13 @@ internal sealed class Shire : ITownSource, ITownRules, ISpotCheck
         new(Aunt, "Mill house", "house", [new(Bed, 2), new(GuestBed, 1)]),
     ];
 
+    internal AllTowns? LastMade { get; private set; }
+
     internal AllTowns Make(IEnumerable<TownState>? saved = null, int askedAtOnce = 1000)
     {
         AllTowns towns = new(this, this, this) { AskedAtOnce = askedAtOnce };
         if (saved is not null) towns.Restore(saved);
-        return towns;
+        return LastMade = towns;
     }
 
     /// <summary>The same game loaded: what was saved goes through text, as in a real save.</summary>

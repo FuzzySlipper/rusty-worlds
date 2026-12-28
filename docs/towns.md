@@ -200,7 +200,81 @@ towns.Step();
 - **There is no way through the streets here yet.** Near you the Engine's grid finds one. A wagon far away would need it, and what it needs to know is here: where streets meet, and how wide each stretch is.
 - **`LetGo` a town that nobody is near to.** What has changed there stays, and so does who relies on it.
 
+**The drawing from above** is made of what a town says, so it works for any town of any game. It is one piece of SVG text, for a file or a page.
+
+```csharp
+string one = new TownDrawing { ColorOf = building => paint[building.Kind] }.Of(town, [new TownMark("you", feet)]);
+string many = new TownDrawing().Sheet(towns, across: 4);
+foreach (TownFault fault in TownFaults.Of(town)) log(fault.Says);
+```
+
+- It shows the buildings by their kind, with their doors, the streets, walls and ways in, and each spot with the way one faces there. Many towns stand side by side to the same scale.
+- It needs no ground, and nobody has to be near. But it asks for the plan and for the spots of every house, which a game otherwise gives only up close. So it is nothing for every step.
+- Under the town stands what is wrong with it (`TownFaults`), and a ring is drawn where that is: a door onto a wall, a spot or a door nobody gets to, a house in the middle of a street, fewer beds than the town says from afar. It looks from above and only knows houses and walls, so it sees no barrel before a door and no cliff in a lane.
+- Without `ColorOf` each kind gets the next colour of a list. So a kind that comes to be, such as a ruin, can change the colours of the others. A game that draws a town again and again says which colour is which.
+- Walls are only for the drawing (`TownPlan.Walls`). What is solid is the game's to build.
+- [A page of the developer menu](developer-tools.md#adding-a-page) shows it with `page.Picture`.
+
 **What it costs,** on a machine with four times as much to do as it has processors, for 4,000 people in 1,200 buildings: to begin a part of the day takes 2 to 4 thousandths of a second, and then five steps of less than one each. A house lost in the middle of a part takes a tenth of a thousandth, and thirty at once one or two thousandths. It is more when hardly anything is free, because then whoever has lost a bed looks through every house: some five thousandths for thirty houses, and about forty for three hundred. A save takes 4 or 5. The nearest free bed takes less than a millionth of a second. Looking at a spot takes up to 30 millionths, with some forty rays when it has to be turned.
+
+## Making up a town, in code
+
+This is the second piece, in `RustyWorlds.Towns.Blocks`. A game brings blocks, houses and rules, and gets a `BlockTown`. That one answers the three questions of the first piece, so nobody who asks about a town notices how it came about.
+
+```csharp
+// The blocks, once for all towns. North of a block is its first side, and points go east and south from its north-west corner.
+Block lane = new("lane", North: "street", East: "open", South: "street", West: "open")
+{
+    Streets = [new("street", [new(8, 0), new(8, 16)], Width: 4)],
+    Plots = [new("west", At: new(3, 8), Yaw: MathF.PI / 2, Size: new(9, 5)) { Words = ["home"] }],
+};
+BlockSet blocks = new(side: 16, streets: ["street"], [lane, corner, square, green]);
+
+// What this town should be.
+TownWish wish = new("Redgate", blocks, cells) // Which cells get a block, and how high each lies.
+{
+    Arrivals = [BlockSide.South, BlockSide.East],
+    Rules = [new HowMany("inn", 1, 1), new Where("the market where one arrives", "market", (town, cell, _) => town.Behind(cell) == 0),
+        new OnlyIf("a market only in larger towns", "market", town => town.Cells.Count >= 3), new WaysOut(2, 2)],
+    Rather = [new(new HowMany("mill", 1, 1), new HowMany("mill", 0, 0))], // If need be, no mill.
+    Fixed = new Dictionary<Cell, TurnedBlock> { [new(1, 1)] = blocks["square"] },
+    Houses = at => housesFor[at.Plot.Words[0]],
+    Wall = new("wall", Strip: 6, Thick: 2, Height: 4, GateWidth: 3),
+    Middle = there, Yaw = turned,
+};
+if (!TownMaker.TryMake(wish, out BlockTown? town, out WhyNoTown? why)) log(why.Says);
+```
+
+**What comes out,** besides the answers of the first piece:
+
+| | For |
+| --- | --- |
+| `Houses` | Building them: which house, where its foot is, which way its front looks |
+| `MiddleOf`, `Yaw` and the length of a side | The land, which has to lay each of these squares level |
+| `GroundAt` | What the ground is laid with at a point, in the letter that the block has there |
+| `Stands` | Whatever the game draws with a block besides its houses, such as a well: where that stands and which way it looks |
+| `Steps` | Where a street climbs to a higher block. The game builds steps or a ramp |
+| `Plan.Walls` | The town wall, and a ledge wherever one block lies higher than the next |
+| `GivenUp` | What of `Rather` couldn't be kept |
+
+`BlockTowns` is an `ITownSource` that makes each town when somebody first asks about it.
+
+**What to know when using it**
+
+- **The words are the game's.** What a side is, what a block or a plot is for, what a rule counts. The game only says which kinds of side are streets, and if two different ones may meet.
+- **A block is looked at when the set is made.** A street that doesn't end in the middle of its side, two plots on each other, a plot that leaves the block: that throws, with the name of the block.
+- **The ground and the town talk both ways.** The land says how high each cell lies. A rule can ask it anything else, such as how deep the water is. Afterwards the town says what has to be level. A street climbs from one block to the next by `Climbs` at most, and the steps lie in the lower block. Where it would be steeper, no street goes. Nor does one go up where another street of the block meets it, for that one would end beside the stairs.
+- **Whatever one can visit is reached.** Every street is reached from where one arrives. A block without a street, such as a green, lies level beside others until one has a street. If it has neither a spot nor a plot, it can lie anywhere.
+- **The wall** stands in the middle of its strip and follows the blocks round every corner, also round a yard within that no block fills. Each street that leads out has a gate. What there is to do at a gate, such as to keep watch on top, is said once for all gates (`WallPlan.Spots`). Cells that are `Outside` lie past the strip, along the road.
+- **A house isn't mirrored with its block.** So a house whose door would open onto another plot isn't built there. If none is left that could be, it throws and names the plot.
+- **By hand** any number of blocks can be laid. Rules on where something may lie don't count for these. How many there are of something does, and streets have to meet.
+- **`MayLie` is the quick kind of rule.** It is asked once for each block and cell, before the search. Write a rule of your own that way if it can be.
+- **Everything follows from the town's name** and from what the game says. With another block in the set, or other heights, it can be another town. A save only keeps the swaps (`BlockTown.Swaps`). A game that adds blocks later and wants its old towns to stay lays them by hand from then on, or gives each town the set it was made with.
+- **Swapping** is `BlockTowns.Swap`, and what comes back is said to the town: `town.Say(towns.Swap("Redgate", new BlockSwap(cell, "lane with a workshop")))`. Houses keep their numbers. Only where a plot is for something else now is there another house, and only its people have to look for a new place. `Refuses` says why a block can't be swapped in.
+- **When there is no town,** `WhyNoTown` says whether everything was tried or the tries ran out, how far it got, what kept the blocks out of the next cell, and which rules would each be enough to leave out. The last is only found out when it is asked, because it is searched for again.
+- **A game that has made up towns before** brings its own order and dice (`TownDraws`), and turns `LooksAhead` off. Then the same blocks and rules come to the same towns.
+
+**What it costs,** in a debug build on a busy machine: a town of 1 to 30 blocks takes 9 thousandths of a second on average, half of them about 2 or less, and the slowest of a thousand took 0.2 s. One of a hundred blocks took 11 thousandths. Rules that are hard to keep make it longer, and `Tries` is where it ends. It may run on any thread.
 
 ## Fixes that must not be lost
 
@@ -221,6 +295,34 @@ Most of these were a fault once, in Wandering unless it says otherwise.
 **Two villages on the island,** on the ground that #12964 makes. One is laid by the rules, on a slope, with a wall and two gates. The other comes from a finished list with odd angles and no blocks, as if from an old game. The same twelve people's day runs in both, with the same code. That is the test of the first piece: if the people need to know which village they are in, it has failed.
 
 On a page of the developer menu: another village, burn this house, open the wall here, shut the gates, the drawing from above.
+
+Somebody can stand just where a gate shuts, a wall is mended or a house is built again. The town can't move them, and the Engine takes no step with a body that is in a wall. So a game has to get people out of whatever it builds. Crossroads does it in one place, before the player moves, whatever it was that came up (`TownLife.MakeRoom`).
+
+**The village from a finished list is there** (#12972). In the scene `island` the trail goes on from the shelter to a palisade with ten houses. Twelve people work, rest, meet and sleep in it, and turn to you only while you talk to them. The page of the menu is called "The village", and its first button takes you there. The other choice on it is a lonely farm with three houses, no wall and beds for four, where the same twelve make do. Some islands have no room for a village, and island 4 has no trail.
+
+**The village by the rules is there too** (#12974), on a slope beside the trail. It has 18 blocks of 16 m on ground that rises by three metres to ten, with stairs in its streets, a wall with towers and two gates. "Another walled village" makes the next number on the same ground. Whatever number it is, one gate stands where the road comes: that is a rule of Crossroads' own. The twelve live in whichever village you are nearer to, and `TownDay` wasn't changed for it. The switches for fire, gates and wall go for the village you are near.
+
+What it took on the way, for a game that does the same:
+
+- **The land lies a little under the town's own floor.** The land is drawn in cells of a metre and can't make a sharp edge. So each square has a floor of its own, and the land only comes near it from below. Where two squares overlap, the lower one counts.
+- **The site is chosen before the town.** The land is asked for a slope that is dry all over and not too steep between two squares. Then a town is made on those heights, and only if there is one does the land get its level places and the road.
+- **A house with an upper floor has more things above each other than a hut.** The grid for walking has to be told so (`SupportsPerColumn`), or it counts from the top and misses the ground floor.
+- **Whatever is built can come to stand where the player is.** The Engine then refuses the next step. So whoever has no room any more is set down on the nearest free spot.
+
+| In Crossroads | Has |
+| --- | --- |
+| `Towns/TownDay.cs` | Where the twelve would be at each hour. It asks only what the town says, and knows no village and no kind of house |
+| `Towns/TownLife.cs` | How they get there, and talk |
+| `Towns/OldVillage.cs`, `Towns/Farm.cs` | The two lists |
+| `Towns/LaidTown.cs` | How a list becomes what a town says (`ITownSource`) |
+| `Island/IslandVillage.cs` | The level ground and the road to it |
+| `Towns/TownBlocks.cs` | The blocks of the walled village, and what stands in them |
+| `Towns/WalledVillage.cs` | What Crossroads wants of it, and how what comes out becomes boxes |
+| `Island/IslandWalls.cs` | The slope it stands on, and the road to it |
+
+A step of the twelve took 0.04 ms at rest and 0.09 ms while all of them walked, in a debug build on a busy machine, and nothing is allocated. The drawing took 5 ms, once a second while the page is open. Finding out where one can walk in the whole village takes about 0.4 s, and happens when you come near and when something is burnt, opened or shut. On a desktop that goes on in the background. A page in the browser has no background, and stood still for about two seconds each time.
+
+In the walled village, with some fifty houses, an update took 1.7 ms as a rule, all of the game included. Once, when you come within 220 m, one took 79 ms, where the first village took 38 ms. Another number took 74 ms. That was also a debug build on a busy machine.
 
 **Tested without playing:**
 

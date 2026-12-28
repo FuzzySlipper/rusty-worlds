@@ -1,0 +1,560 @@
+using System.Numerics;
+using Crossroads.Player;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Entities;
+using RustyWorlds.Actors;
+using RustyWorlds.Days;
+using RustyWorlds.Developing;
+using RustyWorlds.Handling;
+using RustyWorlds.Places;
+using RustyWorlds.Playing;
+using RustyWorlds.Time;
+using RustyWorlds.Towns;
+using RustyWorlds.Walking;
+using AllTowns = RustyWorlds.Towns.Towns;
+
+namespace Crossroads.Towns;
+
+/// <summary>
+/// Twelve people who live in whichever town they are given, and the town as they see it. Other towns may stand beside it with nobody in them. Where each of them would be says <see cref="TownDay"/>, which place that is says the town, and here they walk there.
+/// They look at the player only while they are being talked to.
+/// </summary>
+internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITownRules, IUseRules, ITimeRules, IDisposable
+{
+    /// <summary>Everything about the town that is no part of it.</summary>
+    internal const string Country = "country";
+
+    /// <summary>How many hours pass in a second of play, and at which hour it begins.</summary>
+    internal const double Pace = 30 / 3600.0, Begins = 9;
+
+    /// <summary>How fast they walk, in metres a second, and how fast they turn: to whoever speaks to them, and back to what they were doing, in radians a second.</summary>
+    private const float Walks = 1.4f, TurnsTo = 9, TurnsBack = 1.8f;
+
+    /// <summary>How near the player stays who is talking to somebody, in metres, and for how long that lasts at the most, in seconds.</summary>
+    private const float Hears = 3.5f;
+    private const double TalksFor = 9;
+
+    /// <summary>Whoever is held on their way for so long squeezes past those who stand at their places, and for how long they do, in seconds. A guard at the wall of a house would hold them until noon.</summary>
+    private const double Patience = 2, Squeezes = 3;
+
+    /// <summary>This near to their place they step onto it, in metres, and one cell of the grid.</summary>
+    private const float Last = .45f, Cell = .25f;
+
+    /// <summary>A way through the whole town, in cells looked at.</summary>
+    private const uint MostVisited = 1 << 18;
+
+    private static readonly BodySize Person = new(.3f, 1.75f), Lying = new(.9f, .3f);
+    private static readonly string[] names = ["Ada", "Bram", "Cora", "Dell", "Edda", "Finn", "Greta", "Holm", "Ines", "Joss", "Kaya", "Lorn"];
+    private static readonly Use talk = new(new("talk", "Talks to somebody."), "Talk");
+
+    /// <summary>One of them, with what they are at now.</summary>
+    private sealed class Villager(ActorId who, string name, int number)
+    {
+        internal ActorId Who => who;
+        internal string Name => name;
+        internal int Number => number;
+        internal Being? Being { get; set; }
+
+        /// <summary>The place they are on their way to, or on.</summary>
+        internal Spot? Goal { get; set; }
+        internal bool IsThere { get; set; }
+
+        /// <summary>The bed they lie in while they sleep.</summary>
+        internal (Vector3 At, float Yaw)? Bed { get; set; }
+        internal double TalksUntil { get; set; }
+        internal WalkRoute? Route { get; set; }
+
+        /// <summary>How long they have been held on their way, and until when they squeeze past others.</summary>
+        internal double Held { get; set; }
+        internal double SqueezesUntil { get; set; }
+    }
+
+    private readonly BoxWorld world;
+    private readonly WalkGround ground;
+    private readonly PlayTime? play;
+    private readonly EntityStore store = new();
+    private readonly Atlas atlas = new();
+    private readonly RustyWorlds.Places.Place country;
+    private readonly LaidTowns laid = new();
+    private readonly AllTowns towns;
+    private readonly TownDay day;
+    private readonly Villager[] people;
+    private readonly List<Walker> about = [];
+    private readonly ClearSpots spots;
+    private readonly Happenings happenings = new(kept: 20);
+    private readonly Dictionary<string, (LaidTown Town, BuiltTown Boxes, RustyWorlds.Places.Place Place)> standing = [];
+    // The boxes of the town they live in.
+    private BuiltTown? built;
+    private WalkGrid? grid;
+    private ulong[] grids = [];
+    private Wayfinder? ways;
+    private Vector3 entrance;
+    // When the next part of the day begins, or null while nobody lives anywhere.
+    private double? next;
+    private ulong step;
+    // Whether the people are to be asked anew where they would be, and whether the ground carries them.
+    private bool asks, isHere;
+    // Whether something solid has come up since everybody was last seen to have room.
+    private bool cameUp;
+
+    /// <param name="world">Where the town is built.</param>
+    /// <param name="ground">What they walk on.</param>
+    /// <param name="play">What time goes by in play, or none in a test.</param>
+    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null)
+    {
+        (this.world, this.ground, this.play) = (world, ground, play);
+        store.Register(EngineComponentTypes.Transform);
+        country = atlas.Outermost(Country);
+        Ledger = new Ledger<object, object>(this);
+        Roster = new Roster(store, Ledger, this, Begins);
+        Player = Ledger.Know(ActorOrigin.Named("player"));
+        people = [.. names.Select((name, i) => new Villager(Ledger.Know(ActorOrigin.Named(name)), name, i))];
+        spots = new ClearSpots(atlas, Roster, ground) { Accepts = (_, at) => IsReached(at) };
+        towns = new AllTowns(laid, this, new SpotCheck(Roster, spots, ground)) { OnFoot = Person };
+        day = new TownDay(() => Town);
+        Reasons = new Reasons(towns, day.Lines(Ledger));
+        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), new Steady("whoever is here", stretch =>
+        {
+            if (stretch.Doing is null) Roster.Lived(stretch.To);
+            else Roster.Pass(stretch.To);
+        })], Begins) { Pace = Pace };
+        Uses = new Uses(Ledger, Roster, ground.Barriers, this, new People(Roster, Lying, NameOf)) { Play = play };
+        // The player looks about before the first step is taken.
+        Roster.Send(Player, Whereabouts.At(new Spot(Country, default, 0)));
+        Roster.Step(Roster.Now);
+    }
+
+    internal Ledger<object, object> Ledger { get; }
+    internal Roster Roster { get; }
+    internal ActorId Player { get; }
+    internal Reasons Reasons { get; }
+    internal Clock Clock { get; }
+    internal Uses Uses { get; }
+    internal Happenings Happened => happenings;
+
+    /// <summary>The town they live in, as it is laid out and as it is now, or null while there is none.</summary>
+    internal LaidTown? Laid { get; private set; }
+    internal Town? Town => Laid is null ? null : towns[Laid.Name];
+
+    /// <summary>The grid they walk by, or null while nobody is near enough to see them.</summary>
+    internal WalkGrid? Grid => grid;
+
+    /// <summary>Whether they are to be seen: the player is near, and their ground is there.</summary>
+    internal bool IsHere => isHere;
+    internal IReadOnlyList<ActorId> People => field ??= [.. people.Select(one => one.Who)];
+    internal string NameOf(ActorId who) => who == Player ? "player" : Array.Find(people, one => one.Who == who)?.Name ?? $"{who}";
+    internal double Hour => Clock.Now % TownDay.Hours;
+    internal static string Says(double at) => $"{(int)(at % 24):00}:{(int)(at % 1 * 60):00}";
+    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, Says, () => Player, Reasons, towns);
+
+    /// <summary>These towns stand here, and no others. Each is built at once, and those that stood here already are left as they are. They live in none of them until they are told to (<see cref="LiveIn"/>).</summary>
+    internal void Stand(params IReadOnlyList<LaidTown> towns)
+    {
+        MoveOut();
+        foreach ((string name, (LaidTown town, BuiltTown boxes, RustyWorlds.Places.Place where)) in standing.ToArray())
+        {
+            if (towns.Contains(town)) continue;
+            boxes.Dispose();
+            atlas.Remove(where);
+            standing.Remove(name);
+        }
+        foreach (LaidTown town in towns)
+        {
+            if (standing.ContainsKey(town.Name)) continue;
+            if (laid.Add(town)) AsLaidOut(town);
+            Vector3 reach = new(town.Radius + 1, 40, town.Radius + 1);
+            BuiltTown boxes = new(world, town, () => cameUp = true);
+            boxes.Build(this.towns[town.Name].Plan!, number => laid.IsRuin(town.Name, number));
+            standing.Add(town.Name, (town, boxes, atlas.Joined(town.Name, country, new Bounds(town.Middle - reach, town.Middle + reach))));
+        }
+    }
+
+    /// <summary>The towns that stand here.</summary>
+    internal IEnumerable<LaidTown> Standing => standing.Values.Select(one => one.Town);
+
+    /// <summary>They move into one of the towns that stand here, out of the one they lived in. They come when the player is near.</summary>
+    internal void LiveIn(string name)
+    {
+        MoveOut();
+        (Laid, built, _) = standing[name];
+        TownPlan plan = Town!.Plan!;
+        // Just inside of the first way in. Whatever can't be reached from there isn't part of the town's life.
+        entrance = plan.WaysIn.Count == 0 ? Laid.Middle : plan.WaysIn[0].At.Feet + Facing.Forward(plan.WaysIn[0].At.Yaw) * 2;
+        day.MoveIn(People, Laid.Buildings);
+        BeginPart();
+    }
+
+    /// <summary>This town stands here and no other, and they live in it.</summary>
+    internal void MoveInto(LaidTown town)
+    {
+        Stand(town);
+        LiveIn(town.Name);
+    }
+
+    private void MoveOut()
+    {
+        GoAway();
+        if (Laid is LaidTown was) towns.LetGo(was.Name);
+        (Laid, built, next) = (null, null, null);
+    }
+
+    /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
+    private void AsLaidOut(LaidTown of)
+    {
+        Town town = towns[of.Name];
+        foreach (LaidHouse house in of.Houses)
+            if (laid.IsRuin(of.Name, house.Number)) town.Say(laid.Burn(of.Name, house.Number, false));
+        foreach (WayIn way in of.WaysIn) town.Say(new WayInChange(way.Name));
+        town.Say(new WayInChange(LaidTown.Gap));
+        town.Say(new MadeAnew());
+    }
+
+    private void BeginPart()
+    {
+        double now = Clock.Now;
+        Reasons.Begin(Laid!.Name, People, TownDay.Began(now), (long)(now / TownDay.Hours));
+        next = TownDay.At(now).Until;
+        asks = true;
+    }
+
+    /// <summary>The player is near enough to see them, or no longer. Until the grid is derived nobody comes.</summary>
+    /// <param name="near">Whether they are.</param>
+    /// <param name="deferred">Whether it may be derived over some updates.</param>
+    internal void BeNear(bool near, bool deferred)
+    {
+        if (!near) GoAway();
+        else if (Laid is LaidTown town && grid is null)
+        {
+            // A roof alone is five boxes, and under it lie a floor or two and the ground.
+            grid = world.WaysOf(2, Cell, above: 10, [built!]);
+            grids = [grid.Id];
+            ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new(), KeepsClear), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
+            Derive(town, deferred);
+        }
+    }
+
+    /// <summary>Whether they can come, or nobody is near enough to see them.</summary>
+    internal bool IsReady()
+    {
+        if (grid is null || grid.Usable) return true;
+        if (grid.Update()) TakeUp();
+        return grid.Usable;
+    }
+
+    private void Derive(LaidTown town, bool deferred)
+    {
+        Vector3 reach = new(town.Radius + 2, 8, town.Radius + 2);
+        grid!.Derive(town.Middle - reach, town.Middle + reach, deferred);
+    }
+
+    private void GoAway()
+    {
+        isHere = false;
+        if (grid is null) return;
+        grid.Clear();
+        (grid, ways) = (null, null);
+        // The player doesn't live here, and stays where they are.
+        Roster.Enter(Player, Country);
+        if (Laid is not null) Roster.LeaveAll(Laid.Name);
+        foreach (Villager one in people) (one.Route, one.Goal) = (null, null);
+    }
+
+    /// <summary>One step of the world.</summary>
+    internal void Step(float seconds, Vector3 playerFeet, float playerYaw)
+    {
+        step++;
+        if (!Clock.Step(seconds)) return;
+        Roster.Enter(Player, PlaceAt(playerFeet));
+        Roster.Walk(Player, playerFeet, playerYaw);
+        if (grid is not null && Laid is not null)
+        {
+            if (grid.Update()) TakeUp();
+            towns.Step();
+            if (grid.Usable && !isHere) Come();
+        }
+        Roster.Step(Clock.Now);
+        Uses.Step(seconds);
+        if (isHere) Go(seconds, playerFeet);
+    }
+
+    /// <summary>The ways about the town aren't what they were, so each spot is looked at again.</summary>
+    private void TakeUp()
+    {
+        Town!.LookAgain(static _ => true);
+        foreach (Villager one in people) one.Route = null;
+        asks = true;
+    }
+
+    /// <summary>
+    /// Whoever stands where something solid of the town has come up gets out of it: a house that stands again, a gate that shuts, a wall that is mended or a whole town.
+    /// Ask before the player moves, for the Engine moves nobody who is in a wall. As long as nothing comes up this costs nothing.
+    /// </summary>
+    /// <returns>Whether something has come up. The player's own body is moved by whoever asks (<see cref="OutOfWalls"/>).</returns>
+    internal bool MakeRoom()
+    {
+        if (!cameUp) return false;
+        cameUp = false;
+        if (!isHere) return true;
+        foreach (Villager one in people)
+        {
+            if (Roster.PresenceOf(one.Who) == Presence.Away || OutOfWalls.For(ground, Person, Roster.StandingOf(one.Who).Feet, Laid!.Middle) is not Vector3 free) continue;
+            Roster.Walk(one.Who, free, Roster.StandingOf(one.Who).Yaw);
+            (one.Route, one.IsThere, one.Bed) = (null, false, null);
+        }
+        return true;
+    }
+
+    /// <summary>They are to be seen from here on, each where they would be by now.</summary>
+    private void Come()
+    {
+        isHere = true;
+        foreach (Villager one in people)
+        {
+            Ask(one);
+            Roster.Send(one.Who, Whereabouts.At(one.Goal ?? new Spot(Laid!.Name, entrance)));
+        }
+    }
+
+    /// <summary>Where somebody would be now. It is asked when something has changed, and not in every step.</summary>
+    private void Ask(Villager one)
+    {
+        one.Being = Reasons.Now(one.Who, Clock.Now);
+        Spot? goal = one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
+        if (goal == one.Goal) return;
+        (one.Goal, one.IsThere, one.Bed) = (goal, false, null);
+    }
+
+    private void Go(float seconds, Vector3 playerFeet)
+    {
+        if (asks || Town!.Waits)
+        {
+            asks = false;
+            foreach (Villager one in people) Ask(one);
+        }
+        about.Clear();
+        foreach (ActorId who in Roster.Awake) about.Add(Roster.WalkerOf(who));
+        foreach (Villager one in people)
+        {
+            if (Roster.PresenceOf(one.Who) != Presence.Awake) continue;
+            Walker walker = Roster.WalkerOf(one.Who);
+            if (one.TalksUntil > Clock.Played)
+            {
+                if (Vector3.Distance(playerFeet, walker.Feet) <= Hears)
+                {
+                    Turn(one, walker, Facing.Yaw(playerFeet - walker.Feet, walker.Yaw), TurnsTo * seconds);
+                    continue;
+                }
+                one.TalksUntil = 0;
+            }
+            if (one.Goal is not Spot goal) continue;
+            Vector3 left = goal.Feet - walker.Feet;
+            float far = new Vector2(left.X, left.Z).Length();
+            if (far < .02f)
+            {
+                if (!one.IsThere) Arrive(one);
+                Turn(one, walker, goal.Yaw, TurnsBack * seconds);
+                continue;
+            }
+            one.IsThere = false;
+            one.Bed = null;
+            if (far <= Last && !ground.Walled(Person, walker.Feet, goal.Feet))
+            {
+                // The last bit is no longer a matter of cells.
+                Roster.Walk(one.Who, Vector3.Lerp(walker.Feet, goal.Feet, MathF.Min(1, Walks * seconds / far)), walker.Yaw);
+                continue;
+            }
+            WalkStep next = ways!.Step(walker, new WalkRequest(goal.Feet, Walks * seconds, seconds, grids, MostVisited, step) { Route = one.Route ??= new WalkRoute(grid!, Cell), ToSpot = true });
+            if (next.Kind != WalkKind.Straight) Roster.Walk(one.Who, next.Feet, next.Yaw);
+            one.Held = next.Kind == WalkKind.Stay ? one.Held + seconds : 0;
+            if (one.Held > Patience) one.SqueezesUntil = Clock.Played + Squeezes;
+        }
+    }
+
+    /// <summary>Whether somebody keeps clear of another on their way.</summary>
+    private bool KeepsClear(Walker walker, Walker of) => !(Of(of) is { IsThere: true } && Of(walker) is { } one && one.SqueezesUntil > Clock.Played);
+
+    private Villager? Of(in Walker walker)
+    {
+        foreach (Villager one in people)
+            if (one.Who.Value == walker.Id) return one;
+        return null;
+    }
+
+    private void Arrive(Villager one)
+    {
+        one.IsThere = true;
+        if (Town!.Of(one.Who) is not Seat seat || seat.For != Good.Bed && seat.For != Good.GuestBed) return;
+        IReadOnlyList<TownSpot> all = laid.Spots(Laid!.Name, seat.Building)!;
+        int index = seat.Index;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].For == seat.For && index-- == 0) one.Bed = Laid.Bed(seat.Building, i);
+    }
+
+    private void Turn(Villager one, in Walker walker, float to, float most)
+    {
+        float by = MathF.IEEERemainder(to - walker.Yaw, MathF.Tau);
+        if (by != 0) Roster.Walk(one.Who, walker.Feet, MathF.Abs(by) <= most ? to : LaidTown.Turned(walker.Yaw + MathF.Sign(by) * most, 0));
+    }
+
+    /// <summary>Whether one can walk to a spot from where one comes into the town.</summary>
+    private bool IsReached(in Spot at) => grid is { Usable: true } && grid.StandIn(at.Feet, new(2, 1)) is Vector3 cell && grid.Joined(cell, entrance, MostVisited);
+
+    // What can be done to the town.
+
+    /// <summary>A house burns down, or is built again.</summary>
+    internal void Burn(int house, bool burnt)
+    {
+        Town!.Say(laid.Burn(Laid!.Name, house, burnt));
+        built!.House(house, burnt);
+        Changed();
+    }
+
+    internal bool IsBurnt(int house) => Laid is not null && laid.IsRuin(Laid.Name, house);
+
+    /// <summary>All gates are shut, or opened.</summary>
+    internal void Shut(bool shut)
+    {
+        foreach (WayIn way in Laid!.WaysIn) Town!.Say(new WayInChange(way.Name) { Open = shut ? false : null });
+        built!.Gates(Town!.Plan!);
+        Changed();
+    }
+
+    internal bool IsShut => Town?.Plan!.WaysIn.Any(way => !way.Open) == true;
+
+    /// <summary>A hole is made in the wall, or mended.</summary>
+    /// <param name="near">Where it is made, or null to mend it.</param>
+    /// <returns>False where there is no wall.</returns>
+    internal bool Open(Vector3? near)
+    {
+        if (Laid?.GapNear(near ?? default) is not WayIn gap) return false;
+        // Another one mends the first, and one that is there stays where it is.
+        Town!.Say(new WayInChange(LaidTown.Gap));
+        if (near is not null) Town.Say(new WayInChange(LaidTown.Gap) { At = gap.At, Width = gap.Width });
+        built!.Walls(Town!.Plan!);
+        Changed();
+        return true;
+    }
+
+    internal bool IsOpened => Town?.Plan!.WaysIn.Any(way => way.Name == LaidTown.Gap) == true;
+
+    private void Changed()
+    {
+        Reasons.SettleAll(Clock.Now);
+        asks = true;
+        if (grid is not null) Derive(Laid!, deferred: play?.Waits == false);
+    }
+
+    /// <summary>It is a later hour at once, and everybody is where they would be by then.</summary>
+    internal HourCame PassTo(double hour)
+    {
+        if (Laid is null) return HourCame.Refused("Nobody lives here.");
+        double hours = ((hour - Hour) % TownDay.Hours + TownDay.Hours) % TownDay.Hours;
+        if (hours > 1e-6)
+        {
+            Clock.Begin("waits", hours);
+            Clock.Pass();
+        }
+        Roster.Place();
+        if (isHere) Come();
+        Roster.Step(Clock.Now);
+        return HourCame.Done;
+    }
+
+    /// <summary>What somebody says who is asked what they are doing.</summary>
+    internal string Answer(ActorId who)
+    {
+        if (Reasons.Now(who, Clock.Now) is not Being being) return "They have nothing to do.";
+        string where = being.Seat is Seat seat && Town!.BuildingOf(seat.Building) is Building house ? house.Number == Building.OpenAir ? "out of doors" : $"at {house.Name}" : "nowhere in particular";
+        string until = being.Stay.Until.At is double at ? $" until {Says(at)}" : "";
+        string home = day.HomeOf(who) is int number && Town!.BuildingOf(number)?.RoomFor(Good.Bed) > 0 ? "" : " They have no home any more.";
+        return $"{NameOf(who)} {being.Stay.Does}, {where}{until}.{home}";
+    }
+
+    /// <summary>Everybody who is here, for whoever can't see them.</summary>
+    internal void About(List<Thing> things, string place)
+    {
+        if (!isHere) return;
+        foreach (Villager one in people)
+            if (Roster.PresenceOf(one.Who) != Presence.Away) things.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
+    }
+
+    /// <summary>The hour, where everybody is and until when they talk, to the last digit.</summary>
+    internal string Everything() => $"{Clock.Now:R} {Laid?.Name} {string.Join(' ', people.Select(one => Roster.PresenceOf(one.Who) == Presence.Away ? "away" : $"{Roster.StandingOf(one.Who).Feet} {Roster.StandingOf(one.Who).Yaw:R} {one.TalksUntil:R}"))}";
+
+    /// <summary>Everybody with where they are, for the drawing from above.</summary>
+    internal IEnumerable<TownMark> Marks()
+    {
+        if (isHere)
+            foreach (Villager one in people)
+                if (Roster.PresenceOf(one.Who) != Presence.Away) yield return new(one.Name, Roster.StandingOf(one.Who).Feet, "#5a2d82");
+    }
+
+    internal void Publish()
+    {
+        if (!isHere) return;
+        foreach (Villager one in people)
+        {
+            if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
+            Standing at = Roster.StandingOf(one.Who);
+            ulong id = 100 + (ulong)one.Number * 4;
+            float share = one.Number / (float)names.Length;
+            Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
+            if (one.Bed is var (bed, yaw) && one.IsThere && one.TalksUntil <= Clock.Played)
+            {
+                // Under a blanket, with the head at the wall.
+                Vector3 toWall = -Facing.Forward(yaw);
+                world.Draw(id, new Box(bed + Vector3.UnitY * .12f - toWall * .25f, new(.7f, .28f, 1.35f), coat), yaw);
+                world.Draw(id + 1, new Box(bed + Vector3.UnitY * .12f + toWall * .65f, new(.24f, .24f, .26f), skin), yaw);
+                continue;
+            }
+            Vector3 feet = at.Feet, before = Facing.Forward(at.Yaw);
+            world.Draw(id, new Box(feet + Vector3.UnitY * .4f, new(.34f, .8f, .24f), legs), at.Yaw);
+            world.Draw(id + 1, new Box(feet + Vector3.UnitY * 1.1f, new(.46f, .62f, .28f), coat), at.Yaw);
+            world.Draw(id + 2, new Box(feet + Vector3.UnitY * 1.58f, new(.24f, .28f, .26f), skin), at.Yaw);
+            world.Draw(id + 3, new Box(feet + Vector3.UnitY * 1.56f + before * .14f, new(.06f, .07f, .06f), skin), at.Yaw);
+        }
+    }
+
+    internal string PlaceAt(Vector3 feet) => Laid is LaidTown town && Vector2.Distance(new(feet.X, feet.Z), new(town.Middle.X, town.Middle.Z)) <= town.Radius ? town.Name : Country;
+
+    // What a roster asks.
+    public Ground GroundAt(in Spot spot) => spot.Place == Country || isHere && spot.Place == Laid?.Name ? RustyWorlds.Actors.Ground.Ready : RustyWorlds.Actors.Ground.Elsewhere;
+    public Spot? Room(ActorId who, in Spot near, BodySize body) => who == Player ? near : spots.Near(who, near, body);
+    public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
+    public bool Together(string place, string other) => atlas.Together(place, other);
+    public bool Within(string place, string around) => atlas.Within(place, around);
+    public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes)
+    {
+        actor.Add(new Body(who == Player ? new BodySize(new PlayerTuning().Radius, new PlayerTuning().Height) : Person));
+        if (who != Player) actor.Give(new OneUse(talk, asking => Talks(who)));
+    }
+
+    public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
+
+    /// <summary>What somebody has just answered the player, for as long as they talk.</summary>
+    internal string? Heard => heard is var (one, words) && one.TalksUntil > Clock.Played ? words : null;
+    private (Villager Who, string Words)? heard;
+
+    private string? Talks(ActorId who)
+    {
+        Villager one = Array.Find(people, one => one.Who == who)!;
+        one.TalksUntil = Clock.Played + TalksFor;
+        heard = (one, Answer(who));
+        happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = heard.Value.Words });
+        return null;
+    }
+
+    // What a town tells.
+    void ITownRules.Moved(ActorId who, Town town, Seat? was, Seat? now) => asks = true;
+    void ITownRules.Shared(Town town) => asks = true;
+    void IUseRules.Told(in Used used) { }
+    void IUseRules.Warn(string what) => throw new InvalidOperationException(what);
+    string? ITimeRules.HeldBy => play?.HeldBy;
+
+    public void Dispose()
+    {
+        grid?.Clear();
+        foreach ((_, BuiltTown boxes, _) in standing.Values) boxes.Dispose();
+    }
+}
