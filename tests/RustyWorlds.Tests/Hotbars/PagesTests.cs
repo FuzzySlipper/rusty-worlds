@@ -95,6 +95,33 @@ public sealed class PagesTests
         }
     }
 
+    /// <summary>A request has the picture that the game names for it, and it goes along in their hand, whichever row it came from.</summary>
+    [Fact]
+    public void What_lies_on_a_place_has_its_picture_and_so_has_what_they_carry()
+    {
+        Arranging pictured = new(new("the hotbar", bar), new("your own commands", own)) { Picture = static (asked, _) => asked == Rest ? "pictures/bed.svg" : null };
+        bar.Put(1, Pack);
+        Assert.Equal(0, Pictures());
+        own.Put(2, Rest);
+        Assert.Equal(1, Pictures());
+        pictured.Open();
+        pictured.Go(0, 1);
+        pictured.Go(1, 0);
+        Assert.Null(pictured.PickUp());
+        // On its place and in their hand.
+        Assert.Equal(2, Pictures());
+        pictured.LetGo();
+        pictured.Take(Pack);
+        Assert.Equal(1, Pictures());
+
+        int Pictures()
+        {
+            UiValueBuilder values = new();
+            hotbars.Write(values, pictured, true, (_, _) => "");
+            return Encoding.UTF8.GetString(values.Utf8).Split("product-content/pictures/bed.svg").Length - 1;
+        }
+    }
+
     /// <summary>The page says what it showed. When something else lies there by now nothing is done, and it says so.</summary>
     [Fact]
     public void A_click_on_what_has_changed_since_does_nothing()

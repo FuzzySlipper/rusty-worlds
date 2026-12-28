@@ -19,6 +19,8 @@ public sealed class HotbarPage
     /// <summary>The request as the project declares it.</summary>
     public static UiIntent Intent { get; } = new("worlds.hotbar", "worlds.hotbar.v1");
 
+    private readonly KnownPictures pictures = new();
+
     /// <summary>Writes the page's facts into the game's own projection and returns their index there, which is null while it isn't shown.</summary>
     /// <param name="values">What is written into.</param>
     /// <param name="arranging">The rows, or null in a scene without a hotbar.</param>
@@ -41,6 +43,7 @@ public sealed class HotbarPage
                     ("label", values.String(label(row, i + 1))),
                     ("key", arranging.KeyOf(row, i + 1) is string key ? values.String(key) : values.Null()),
                     ("text", values.String(arranging.Says(row, i + 1))),
+                    ("picture", values.String(pictures.AddressOf(arranging.PictureOn(row, i + 1)))),
                     // The same request can lie on two places, and only one of them is in their hand.
                     ("carried", values.Boolean(inHand is not null && (inHand.From is (int, int) from ? from == (row, i + 1) : inHand.Lot is Lot lot && arranging.Rows[row].Row.Pile(i + 1)?.Key == lot.Key))),
                     ("whyNot", values.String(inHand is null ? "" : arranging.WhyNot(inHand, row, i + 1) ?? "")),
@@ -53,7 +56,7 @@ public sealed class HotbarPage
             ("rows", values.Array(rows)),
             ("row", values.Number(arranging.Row)),
             ("place", values.Number(arranging.Place)),
-            ("carried", inHand is null ? values.Null() : values.Object(("key", values.String(inHand.Key)), ("words", values.String(arranging.Call(inHand.Asks, inHand.Lot))))),
+            ("carried", inHand is null ? values.Null() : values.Object(("key", values.String(inHand.Key)), ("words", values.String(arranging.Call(inHand.Asks, inHand.Lot))), ("picture", values.String(pictures.AddressOf(arranging.PictureOf(inHand)))))),
             ("said", values.String(said.Length > 0 ? said : arranging.Said)),
             ("keys", values.String(keys)));
     }

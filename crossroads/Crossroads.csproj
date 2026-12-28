@@ -45,6 +45,8 @@
     <RustyEngineProductInputIntent Include="worlds.journal" Value="payload:worlds.journal.v1" />
     <RustyEngineProductInputIntent Include="worlds.loading" Value="payload:worlds.loading.v1" />
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
+    <!-- The pictures of things, which the page loads by itself. -->
+    <RustyEngineProductUiContent Include="pictures" />
   </ItemGroup>
 
   <!-- The models of small cubes, from the Voxel Lab's files into those that the Engine opens. They are packed again when one of the Lab's files

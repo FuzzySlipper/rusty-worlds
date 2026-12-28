@@ -54,6 +54,11 @@ public sealed class Arranging
     /// <summary>What a request or a pile is called in a sentence. Left out, a request is what would be typed.</summary>
     public Func<Asked?, Lot?, string> Call { get; init; } = static (asked, lot) => lot?.Item.Value ?? asked?.ToString() ?? "";
 
+    /// <summary>
+    /// The picture of a request or a pile, as a file of the game's content: "pictures/apple.png". Null is none, and then it is only named. Left out, nothing has one.
+    /// </summary>
+    public Func<Asked?, Lot?, string?> Picture { get; init; } = static (_, _) => null;
+
     public bool IsOpen { get; private set; }
 
     /// <summary>Which row they are on, counted from 0, and which place of it, counted from 1.</summary>
@@ -189,11 +194,24 @@ public sealed class Arranging
     private bool Nothing(int row, int place) => rows[row].Row.IsEmpty(place);
 
     /// <summary>What a place holds, in a sentence. Nothing is "".</summary>
-    public string Says(int row, int place)
+    public string Says(int row, int place) => Held(row, place, Call) ?? "";
+
+    /// <summary>The picture of what a place holds, or null.</summary>
+    public string? PictureOn(int row, int place) => Held(row, place, Picture);
+
+    /// <summary>The picture of what they have in their hand, or null. It is the one that its place had, if it was picked up here.</summary>
+    public string? PictureOf(Laying laying)
+    {
+        ArgumentNullException.ThrowIfNull(laying);
+        return laying.From is (int row, int place) && KeyOf(row, place) == laying.Key ? PictureOn(row, place) : Picture(laying.Asks, laying.Lot);
+    }
+
+    /// <summary>What the game has to say of what a place holds, or null for an empty one.</summary>
+    private string? Held(int row, int place, Func<Asked?, Lot?, string?> says)
     {
         Hotbar bar = rows[row].Row;
-        if (bar.Pile(place) is Lot pile) return Call(null, pile);
-        return bar.Request(place) is not Asked asked ? "" : Call(asked, asked is { Do: PackPlaces.Name, Much: double lies } ? bar.Pack?.At((int)lies) : null);
+        if (bar.Pile(place) is Lot pile) return says(null, pile);
+        return bar.Request(place) is not Asked asked ? null : says(asked, asked is { Do: PackPlaces.Name, Much: double lies } ? bar.Pack?.At((int)lies) : null);
     }
 
     /// <summary>Picks up what lies on the place they are on. With something in hand already it puts that down.</summary>

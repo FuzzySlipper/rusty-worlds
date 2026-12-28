@@ -634,10 +634,10 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private (string, string, string[], string[]) help;
 
     /// <summary>
-    /// The places of the hotbar as the page shows them: what each holds, and why that can't be done now. An empty one is there
+    /// The places of the hotbar as the page shows them: what each holds, why that can't be done now, and its picture. An empty one is there
     /// only while it is chosen.
     /// </summary>
-    internal IEnumerable<(string Text, string WhyNot, bool Chosen)> OnHotbar()
+    internal IEnumerable<(string Text, string WhyNot, bool Chosen, string? Picture)> OnHotbar()
     {
         if (Hotbar is null) yield break;
         HotbarPlace[] places = Actions.AtOneLook(() => Enumerable.Range(1, Hotbar.Count).Select(Hotbar.Look).ToArray());
@@ -647,7 +647,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             if (Hotbar.IsEmpty(i) && !place.Chosen) continue;
             string text = Call(Hotbar.IsEmpty(i) ? null : place.Asks, place.Lot);
             // The number is what the place is called, also for whoever has a controller in hand.
-            yield return ($"{Controls.Label(Scenes.Keys.Numbers[i - 1])} {text}".Trim(), Hotbar.IsEmpty(i) ? "" : place.WhyNot?.Why ?? "", place.Chosen);
+            yield return ($"{Controls.Label(Scenes.Keys.Numbers[i - 1])} {text}".Trim(), Hotbar.IsEmpty(i) ? "" : place.WhyNot?.Why ?? "", place.Chosen, Hotbar.IsEmpty(i) ? null : Pictures.Of(place.Asks, place.Lot));
         }
     }
 

@@ -112,10 +112,10 @@ public sealed class HotbarTests
     {
         Stage stage = product.Stage;
         window.Update(60);
-        (string, string, bool)[] none = [("5 eat apple", "There is no 'apple' here to eat.", false), ("6 pack", "", false)];
+        (string, string, bool, string?)[] none = [("5 eat apple", "There is no 'apple' here to eat.", false, "pictures/apple.svg"), ("6 pack", "", false, null)];
         Assert.Equal(none, stage.OnHotbar());
         GiveApples(stage, 2);
-        Assert.Equal([("1 apple 2", "", false), ("5 eat apple", "", false), ("6 pack", "", false)], stage.OnHotbar());
+        Assert.Equal([("1 apple 2", "", false, "pictures/apple.svg"), ("5 eat apple", "", false, "pictures/apple.svg"), ("6 pack", "", false, null)], stage.OnHotbar());
         Tap(window, KeyboardControl.Digit1);
         window.Update(300);
         Assert.Equal("1 apple 1", stage.OnHotbar().First().Text);

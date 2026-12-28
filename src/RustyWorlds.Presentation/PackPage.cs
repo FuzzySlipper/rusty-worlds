@@ -15,6 +15,12 @@ public interface IPackWords
     /// <summary>What stands in a place, without how many: "Apples".</summary>
     string Call(in SearchLine line) => line.Name;
 
+    /// <summary>
+    /// Its picture, as a file of the game's content: "pictures/apple.png" (<see cref="Pictures"/>). Null is none, and then the name alone stands there. The name stays on the page
+    /// with a picture too, for whoever can't see it. The same picture follows the pointer in a drag.
+    /// </summary>
+    string? Picture(in SearchLine line) => null;
+
     /// <summary>What there is to say of it besides, such as whose it is, and what all of a pile weigh. Nothing is "".</summary>
     string About(in SearchLine line) => "";
 
@@ -46,6 +52,7 @@ public sealed class PackPage(IPackWords words)
     /// <summary>What is said to a mere click on what somebody would mind (<see cref="UseKey.HoldForIt"/>).</summary>
     public string HoldForIt { get; init; } = "Somebody would mind that. Hold the button if you mean it.";
 
+    private readonly KnownPictures pictures = new();
     private uint[] cells = [], corners = [], marks = [], uses = [];
     // What lies on the two sides, as it was written the last time, its number, and which number the page has.
     private readonly UiValueBuilder sides = new();
@@ -124,7 +131,7 @@ public sealed class PackPage(IPackWords words)
         for (int i = 0; i < count; i++)
         {
             cells[i] = side.Places[i] is SearchLine line
-                ? values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))))
+                ? values.Object(("key", values.String(line.Lot.Key)), ("text", values.String(words.Call(line))), ("picture", values.String(pictures.AddressOf(words.Picture(line)))), ("count", values.Number(line.Lot.Unique is null ? line.Lot.Count : 0)), ("about", values.String(words.About(line))))
                 : values.Null();
             corners[i] = values.String(side.HasPlaces ? words.Mark(search, own, i) : "");
             if (search.Carried is not null) marks[i] = values.String(search.WhyNotThere(own, i) ?? "");

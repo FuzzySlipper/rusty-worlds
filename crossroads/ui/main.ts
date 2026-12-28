@@ -8,6 +8,7 @@ import { linkHere } from './worlds/words-line.js';
 import { mountDeveloperMenu } from './worlds/worlds-developer.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
 import { COMMANDS_CONTRACT, COMMANDS_INTENT, mountCommands, type CommandsFacts } from './worlds/worlds-commands.js';
+import { makePicture } from './worlds/worlds-pictures.js';
 import { HOTBAR_CONTRACT, HOTBAR_INTENT, mountHotbar, type HotbarFacts } from './worlds/worlds-hotbar.js';
 import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
@@ -35,6 +36,8 @@ const STYLE = `
   .crossroads .hotbar .chosen { border-right-color: #d8a657; background: rgb(216 166 87 / .35); color: #fff; }
   .crossroads .hotbar .chosen.cannot { color: #e4dccb; }
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
+  .crossroads .hotbar .pictured { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .crossroads .hotbar .picture { width: 1.5em; height: 1.5em; order: 1; }
   .worlds-pack { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; box-sizing: border-box; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
   .worlds-pack[hidden], .worlds-pack [hidden] { display: none !important; }
   .worlds-pack .sides { display: flex; gap: 16px; align-items: flex-start; max-width: 100%; }
@@ -48,6 +51,13 @@ const STYLE = `
   .worlds-pack .places[data-nothing]:not([data-nothing=""])::after { content: attr(data-nothing); color: #a9a69d; }
   .worlds-pack .place { display: grid; grid-template-columns: 1fr auto; gap: 0 6px; align-content: start; min-height: 6.2em; padding: 5px 7px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
   .worlds-pack .list .place { min-height: 0; }
+  .worlds-pack .place.pictured { grid-template-columns: 3.2em 1fr; column-gap: 8px; }
+  .worlds-pack .place .picture { grid-column: 1; grid-row: 2 / span 2; width: 3.2em; height: 3.2em; }
+  .worlds-pack .place.pictured .mark { grid-row: 1; }
+  .worlds-pack .place.pictured .text { grid-column: 2; grid-row: 2; align-self: end; }
+  .worlds-pack .place.pictured .about { grid-column: 2; grid-row: 3; }
+  .worlds-pack .place.pictured .count { grid-column: 1; grid-row: 2 / span 2; place-self: end; padding: 0 4px; background: rgb(16 22 28 / .85); border-radius: 3px; font-weight: 600; line-height: 1.25; }
+  .worlds-pack .amount .picture { width: 2.4em; height: 2.4em; }
   .worlds-pack .place .about { grid-column: 1 / -1; }
   .worlds-pack .place .mark { grid-column: 1 / -1; min-height: 1.25em; color: #d8a657; font-size: .8em; line-height: 1.25; }
   .worlds-pack .place .mark:empty { display: none; }
@@ -70,6 +80,8 @@ const STYLE = `
   .worlds-pack .use.cannot { color: #a9a69d; }
   .worlds-pack .close { grid-column: 3; }
   .worlds-pack .in-hand, .worlds-hotbar .in-hand, .worlds-commands .in-hand { transform: translate(12px, 12px); padding: 3px 8px; background: #d8a657; color: #14191d; border-radius: 4px; }
+  .worlds-pack .in-hand.pictured, .worlds-hotbar .in-hand.pictured { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .worlds-pack .in-hand .picture, .worlds-hotbar .in-hand .picture { width: 3.2em; height: 3.2em; }
   .worlds-pack { padding-bottom: 11.5em; }
   .worlds-hotbar, .worlds-commands { color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; cursor: default; }
   .worlds-hotbar[hidden], .worlds-hotbar [hidden], .worlds-commands[hidden], .worlds-commands [hidden] { display: none !important; }
@@ -81,6 +93,10 @@ const STYLE = `
   .worlds-hotbar .row.chosen .name { color: #f2eee4; }
   .worlds-hotbar .places { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; }
   .worlds-hotbar .place { min-height: 3.6em; padding: 2px 5px; box-sizing: border-box; overflow: hidden; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; font-size: .85em; line-height: 1.25; }
+  .worlds-hotbar .place.pictured { display: grid; grid-template-columns: auto 1fr; gap: 0 5px; align-content: start; }
+  .worlds-hotbar .place .picture { grid-row: 1 / span 2; width: 2.8em; height: 2.8em; }
+  .worlds-hotbar .held:not([hidden]) { display: flex; align-items: center; gap: 6px; }
+  .worlds-hotbar .held .picture { width: 2.4em; height: 2.4em; }
   .worlds-hotbar .label { display: block; color: #a9a69d; font-size: .85em; }
   .worlds-hotbar .place.empty { background: #1a2026; }
   .worlds-hotbar .place.takes { border-color: #5d7f5a; }
@@ -231,7 +247,7 @@ interface CrossroadsFacts {
   /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
   /** What lies on the number keys, and why it can't be used now, or ''. */
-  readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean }[];
+  readonly hotbar: readonly { readonly text: string; readonly whyNot: string; readonly chosen: boolean; readonly picture: string }[];
   /** What the keys do, by the names they have now, for what the player has in their hands. */
   readonly help: string;
   readonly scenesHelp: string;
@@ -428,7 +444,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       hotbar.replaceChildren(
         ...facts.hotbar.map((place) => {
           const line = document.createElement('li');
-          line.textContent = place.whyNot === '' ? place.text : `${place.text} (${place.whyNot})`;
+          makePicture(line).show(place.picture);
+          const says = document.createElement('span');
+          says.textContent = place.whyNot === '' ? place.text : `${place.text} (${place.whyNot})`;
+          line.append(says);
           line.classList.toggle('cannot', place.whyNot !== '');
           line.classList.toggle('chosen', place.chosen);
           return line;
