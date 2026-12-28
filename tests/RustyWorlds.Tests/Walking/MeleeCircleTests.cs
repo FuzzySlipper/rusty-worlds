@@ -261,8 +261,10 @@ public sealed class MeleeCircleTests
         Assert.Equal(first + Vector3.UnitZ, Claim(circle, one with { Feet = one.Feet + Vector3.UnitZ }, 122, target: Target with { Feet = Vector3.UnitZ }).Point);
     }
 
-    [Fact]
-    public void Nobody_is_sent_past_a_place_they_found_no_way_to()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nobody_is_sent_past_a_place_they_found_no_way_to(bool another)
     {
         // Somebody stands before it and there is no ground to the one side, so its place is on the other. Without a way
         // there, all that is left lies behind that place.
@@ -271,7 +273,23 @@ public sealed class MeleeCircleTests
         MeleeBody one = At(11, 5, 2.2f);
         Assert.Equal(MeleeTurnKind.Slot, Claim(circle, one, 1).Kind);
         circle.NoWay(one.Id);
+        // Also when somebody else has that place by now.
+        if (another) Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(12, 40, 2), 2).Kind);
         Assert.NotEqual(MeleeTurnKind.Slot, Claim(circle, one, 2).Kind);
+    }
+
+    [Fact]
+    public void One_that_stands_before_a_place_without_a_way_is_sent_beside_it_but_not_past_the_next_without_one()
+    {
+        MeleeCircle circle = new(Tuning, (_, at, _) => at.Z > -.1f);
+        MeleeBody one = At(10, 0, 2);
+        Assert.Equal(0f, Claim(circle, one, 1).Point.Z, .001f);
+        circle.NoWay(one.Id);
+        MeleeTurn beside = Claim(circle, one, 2);
+        Assert.Equal(MeleeTurnKind.Slot, beside.Kind);
+        Assert.True(beside.Point.Z > .1f);
+        circle.NoWay(one.Id);
+        Assert.NotEqual(MeleeTurnKind.Slot, Claim(circle, one, 3).Kind);
     }
 
     [Fact]
