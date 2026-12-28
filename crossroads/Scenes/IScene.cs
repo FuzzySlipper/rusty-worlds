@@ -122,6 +122,9 @@ internal interface IScene : ISightRules, IDisposable
     /// </summary>
     void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) { }
 
+    /// <summary>What the player looks at when the scene has just set them down before something, or null to look straight ahead.</summary>
+    Vector3? LooksAt => null;
+
     /// <summary>
     /// Where the view is that flies about without the player (<see cref="FlyingView"/>), or null while they look with their own eyes.
     /// Ground that is only drawn loads about it. What is solid, and everyone here, stays with the player.

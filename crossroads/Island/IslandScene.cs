@@ -268,7 +268,7 @@ internal sealed class IslandScene : IScene
     /// <summary>The world waits until the ground there carries.</summary>
     public bool Brings(Vector3 feet, float yaw)
     {
-        (this.feet, brought, Loads) = (feet, yaw, true);
+        (this.feet, brought, Loads, LooksAt) = (feet, yaw, true, null);
         return true;
     }
 
@@ -281,6 +281,7 @@ internal sealed class IslandScene : IScene
         dog!.Place(feet, yaw);
         LookRound(ground!.Land);
         setDown?.Invoke(feet, yaw);
+        LooksAt = null;
     }
 
     /// <summary>The ground carries now, so whoever comes here can be set down on it.</summary>
@@ -581,15 +582,21 @@ internal sealed class IslandScene : IScene
         {
             Countryside.Bush when its.Bushes.Count > 0 => (its.Bushes.MinBy(bush => Off(bush)), 2.5f),
             Countryside.Deer => (its.Pasture, 32),
-            Countryside.Chest => (its.Chest.Centre, 2.6f),
+            Countryside.Chest => (its.Chest.Centre, 1.8f),
             _ => (default, 0),
         };
         if (off == 0) return false;
         // From the side of the trail's end for the shelter, whose back is a wall, and from wherever there is room for the rest.
         Vector3 from = what == Countryside.Chest ? new(0, 0, 1) : Enumerable.Range(0, 16).Select(i => Facing.Forward(i * MathF.Tau / 16)).FirstOrDefault(way => its.Stands(at + way * off) is not null, Vector3.UnitZ);
         Vector3 spot = at + from * off;
-        return Brings(land.On(spot.X, spot.Z), Facing.Yaw(-from));
+        Brings(land.On(spot.X, spot.Z), Facing.Yaw(-from));
+        // The deer are too far off to look at, and what is near lies low.
+        if (what != Countryside.Deer) LooksAt = at with { Y = at.Y + (what == Countryside.Bush ? .5f : 0) };
+        return true;
     }
+
+    public Vector3? LooksAt { get; private set; }
+
     public string? CameOf(string action) => action switch
     {
         "island" => $"You are on island {Seed} now.",
