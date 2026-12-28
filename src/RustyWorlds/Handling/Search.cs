@@ -478,7 +478,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         if (carried is not { } up) return null;
         SearchSide side = ofOwn ? own : inside;
-        if (ofOwn && CarriesWorn) return place < 0 || place >= own.Places.Count ? contents.IsNoPlace : Undresses(up.Lot, place, out _, out string? stays) is Use use ? use.WhyNot : stays;
+        if (ofOwn && CarriesWorn) return !IsPlaceOfOwn(place) ? contents.IsNoPlace : Undresses(up.Lot, place, out _, out string? stays) is Use use ? use.WhyNot : stays;
         if (up.OfOwn == ofOwn) return side.HasPlaces ? contents.WhyNotThere(up.Lot, up.Many, place) : null;
         if (across is not { } over) return contents.IsNoPlace;
         if (over.WhyNot is not null || !side.HasPlaces || side.Its is not HoldsThings to) return over.WhyNot;
@@ -520,6 +520,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         for (int i = worn + 1; i < own.Worn.Count && Gear!.PutsOn(instead, worn) is null; i++) if (own.Worn[i].Line is SearchLine line && line.Lot.Is(lot)) worn = i;
         return PutsOn(instead, worn, out what);
     }
+
+    /// <summary>Whether something that they wear can be put there. A list takes it wherever that is, also with nothing in it.</summary>
+    private bool IsPlaceOfOwn(int place) => !own.HasPlaces || place >= 0 && place < own.Places.Count;
 
     private Use? OfOwn(Verb verb, in Portion what)
     {
@@ -849,7 +852,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         Portion what = default;
         Use? use = null;
-        if (!OnWorn) use = Chosen >= 0 ? Undresses(lot, Chosen, out what, out _) : null;
+        if (!OnWorn) use = IsPlaceOfOwn(Chosen) ? Undresses(lot, Chosen, out what, out _) : null;
         else if (!CarriesWorn) use = PutsOn(lot, ChosenWorn, out what);
         if (use is not Use does || Self is not string self || !uses.TryGet(self, out Usable usable)) return;
         Lot moves = what.Of!.Value;

@@ -206,6 +206,12 @@ test('what is worn has places of its own, which are dragged to and from', () => 
   move(at()[0], 200);
   up(at()[0], pack.element.find('own')[0].find('place')[2]);
   assert.deepEqual(take(), [{ act: 'pick', own: true, place: -1, worn: 'body', key: 'coat' }, { act: 'put', own: true, place: 2, key: null, carries: 'coat', dragged: true }]);
+  // And into one that is a list with nothing in it.
+  pack.show({ ...facts({ onOwn: true, chosen: -1, chosenWorn: 0 }), sides: { open: null, own: { ...list(), title: 'Your pack' }, worn: worn(thing('coat', 0)) } });
+  down(at()[0]);
+  move(at()[0], 200);
+  up(at()[0], pack.element.find('own')[0].find('places')[0]);
+  assert.deepEqual(take()[1], { act: 'put', own: true, place: -1, key: null, carries: 'coat', dragged: true });
 });
 
 test('what somebody would mind has to be held', () => {

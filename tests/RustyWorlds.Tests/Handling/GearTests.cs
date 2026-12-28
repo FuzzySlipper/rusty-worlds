@@ -52,7 +52,9 @@ public sealed class GearTests
         private string? Say(in Asking asking, Refused? why) => why is Refused no ? Contents.Say(asking, no) : null;
     }
 
-    private void Has(int places, params ItemDefinition[] items)
+    private void Has(int places, params ItemDefinition[] items) => Has(places, new PackLayout(places == 0 ? 3 : 2), items);
+
+    private void Has(int places, PackLayout? layout, params ItemDefinition[] items)
     {
         game = new Cottage(counts: true, gear: game =>
         {
@@ -61,7 +63,7 @@ public sealed class GearTests
             return new Gear(clothes.Wearing, clothes);
         });
         game.Village.Walls.Add((new(-30, -1, -30), new(30, 0, 30)));
-        pack = game.Larder.PackFor(game.Player, carries: 40, places, new PackLayout(places == 0 ? 3 : 2), apart: apart);
+        pack = game.Larder.PackFor(game.Player, carries: 40, places, layout, apart: apart);
         game.Of(game.Player).Give(new PackUses(game.Contents, clothes));
         foreach (ItemDefinition item in items) game.Larder.PutNew(pack, item);
         Assert.Null(Search.ShowPack());
@@ -283,6 +285,58 @@ public sealed class GearTests
         Assert.Equal(("-, sword, coat", "-, -, -, -"), (Lies, Worn));
     }
 
+    /// <summary>A list has an order of its own, and with nothing in it there is no line to put anything on.</summary>
+    [Fact]
+    public void Back_into_a_pack_that_is_a_list_it_comes_off_also_with_nothing_else_in_there()
+    {
+        Has(0, layout: null, Larder.Coat);
+        Assert.False(Search.Mine.HasPlaces);
+        PickUp(0);
+        Assert.Null(PutOn(0));
+        Assert.Equal(("", "coat, -, -, -"), (Lies, Worn));
+        PickUpWorn(0);
+        Search.Turn();
+        Assert.Equal((-1, -1), (Search.Chosen, Search.ChosenWorn));
+        Assert.Null(Search.WhyNotThere(true, -1));
+        // The game's word on it holds there too.
+        body.Stuck = "coat";
+        Assert.Equal("It doesn't come off.", Search.WhyNotThere(true, -1));
+        Assert.Equal("It doesn't come off.", Search.PutDown()?.Why);
+        Assert.Equal(("", "coat, -, -, -"), (Lies, Worn));
+        body.Stuck = null;
+        Assert.Null(Search.PutDown());
+        Assert.Null(Search.Carried);
+        Assert.Equal(("coat", "-, -, -, -"), (Lies, Worn));
+
+        // The same as the page asks for it when it is dragged there.
+        PackPage page = new(new Words());
+        PickUp(0);
+        Assert.Null(PutOn(0));
+        string coat = Search.Mine.Worn[0].Line!.Value.Lot.Key;
+        Assert.Null(Ask(page, new { act = "pick", own = true, place = -1, worn = "body", key = coat }));
+        Assert.Null(Ask(page, new { act = "put", own = true, place = -1, key = (string?)null, carries = coat, dragged = true }));
+        Assert.Equal(("coat", "-, -, -, -"), (Lies, Worn));
+
+        // Onto a line of the list it comes off as well, and nothing changes places with it.
+        PickUp(0);
+        Assert.Null(PutOn(0));
+        game.Larder.PutNew(pack, Larder.Cloak);
+        Search.Update();
+        PickUpWorn(0);
+        Assert.Null(PutIn(0));
+        Assert.Equal(("cloak, coat", "-, -, -, -"), (string.Join(", ", Search.Mine.Places.Select(line => line!.Value.Lot.Item.Value).Order()), Worn));
+    }
+
+    private string? Ask(PackPage page, object data)
+    {
+        Assert.True(page.Do(Search, new ProductInputEvent
+        {
+            Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes("worlds.pack"),
+            PayloadContract = Encoding.UTF8.GetBytes("worlds.pack.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
+        }, out Refusal? refused));
+        return refused?.Why;
+    }
+
     private sealed class Words : IPackWords
     {
         public string Title(Search search, bool own) => own ? "You carry" : "There";
@@ -327,15 +381,7 @@ public sealed class GearTests
             }
         });
 
-        string? Do(object data)
-        {
-            Assert.True(page.Do(Search, new ProductInputEvent
-            {
-                Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes("worlds.pack"),
-                PayloadContract = Encoding.UTF8.GetBytes("worlds.pack.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data),
-            }, out Refusal? refused));
-            return refused?.Why;
-        }
+        string? Do(object data) => Ask(page, data);
     }
 
     /// <summary>What is plainest is what the key does, and a second click.</summary>
