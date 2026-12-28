@@ -19,7 +19,7 @@ internal static class SmallBlocks
         Lane("corner", "street", "street", "open", "open", [North, new(8, 8), new(16, 8)]) with { Plots = [West, new("south", new(9, 13.1f), 0, new(5, 5)) { Words = ["home"] }] },
         Lane("tee", "street", "street", "street", "open", [North, South], [new(8, 8), new(16, 8)]) with { Plots = [West] },
         Lane("inn", "street", "street", "street", "open", [North, South], [new(8, 8), new(16, 8)]) with { Plots = [West with { Words = ["inn"] }] },
-        Lane("square", "street", "street", "street", "street", [North, South], [new(0, 8), new(16, 8)]) with { Words = ["market"], Spots = [new("well", Sits, new(5, 0, 5), 2)] },
+        Lane("square", "street", "street", "street", "street", [North, South], [new(0, 8), new(16, 8)]) with { Words = ["market"], Spots = [new("well", Sits, new(5, 0, 5), 2) { Rest = new(Posture.Sits, new(4.4f, .5f, 5), 1) }] },
         Lane("end", "street", "open", "open", "open", [North, new(8, 9)]) with { Plots = [new("south", new(8, 13.2f), 0, new(9, 5)) { Words = ["home"] }] },
         new("green", "open", "open", "open", "open") { Words = ["green"], Spots = [new("bench", Sits, new(8, 0, 8))], Ground = ["ab", "cd"] },
     ];
@@ -28,11 +28,11 @@ internal static class SmallBlocks
 
     // The door of the second is beside the middle, and the third is smaller.
     private static readonly HousePlan[] Homes = [Home("gable", 8, 5), Home("long", 9, 4.5f) with { Doors = [new("door", new(2.5f, 0, 2.95f))] }, Home("hut", 5, 4)];
-    private static readonly HousePlan Inn = Home("inn", 9, 5) with { Kind = "inn", Spots = [new("bed", Bed, new(-2, 0, -1)), new("bar", Counter, new(1, 0, 0))] }, Shop = Home("shop", 7, 5) with { Kind = "shop", Spots = [new("counter", Counter, new(0, 0, 1))] };
+    private static readonly HousePlan Inn = Home("inn", 9, 5) with { Kind = "inn", Spots = [new("bed", Bed, new(-2, 0, -1)) { Rest = new(Posture.Lies, new(-3, .5f, -1), .5f) }, new("bar", Counter, new(1, 0, 0))] }, Shop = Home("shop", 7, 5) with { Kind = "shop", Spots = [new("counter", Counter, new(0, 0, 1))] };
 
     internal static IReadOnlyList<HousePlan> Houses(PlotAt at) => at.Plot.Words.Contains("inn") ? [Inn] : at.Plot.Words.Contains("shop") ? [Shop] : [.. Homes.Where(house => house.Size.X <= at.Plot.Size.X)];
 
-    internal static readonly WallPlan Wall = new("wall", 6, 2, 4, 3, 3.5f) { Spots = [new("watch", Watch, new(3, 4, 0))] };
+    internal static readonly WallPlan Wall = new("wall", 6, 2, 4, 3, 3.5f) { Spots = [new("watch", Watch, new(3, 4, 0)) { Rest = new(Posture.Sits, new(3, 4.5f, -1), .3f) }] };
 
     /// <summary>A town of so many blocks.</summary>
     internal static TownWish Wish(string name, int columns, int rows, params TownRule[] rules) => new(name, Set, [.. Cells(columns, rows)]) { Houses = Houses, Rules = rules };

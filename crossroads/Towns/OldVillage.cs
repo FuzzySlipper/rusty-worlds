@@ -56,9 +56,10 @@ internal static class OldVillage
         {
             float way = 45 + i * 90;
             (float e, float s) = Off(way, 4.4f);
-            (float be, float bs) = Off(way, 5);
-            Put(be, bs, way, new(1.8f, .45f, .45f), .22f, oak);
+            (float be, float bs) = Off(way, 4.4f + HouseKind.ToSeat);
+            Put(be, bs, way, new(1.8f, HouseKind.Seat, .45f), HouseKind.Seat / 2, oak);
             Spot($"bench {i + 1}", Good.Seat, e, s, way + 180);
+            open[^1] = open[^1] with { Rest = LaidTown.Behind(open[^1].At.Feet, open[^1].At.Yaw) };
         }
         // Four who work out of doors, at two beds of beans and at the wood.
         foreach ((float e, float s) in ((float, float)[])[(29, -3), (-20, 24)])
@@ -82,7 +83,7 @@ internal static class OldVillage
         {
             Streets = [.. streets.Select(street => new Street(street.Name, [.. street.Line.Select(point => At(point.X, point.Y))], street.Wide))],
             WaysIn = [new("the south gate", new(Name, At(2, 41), Yaw(0)), GateWide, 3.6f), new("the back gate", new(Name, At(25, -31), Yaw(-129.3f)), GateWide, 3.6f)],
-            Walls = [wall], InTheOpen = open, Outside = outside, Benches = .6f,
+            Walls = [wall], InTheOpen = open, Outside = outside,
         };
 
         Vector3 At(float e, float s, float up = 0) => middle + east * e + south * s + Vector3.UnitY * up;

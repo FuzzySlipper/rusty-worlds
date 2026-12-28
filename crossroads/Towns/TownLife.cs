@@ -54,7 +54,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     // The first two are Ada and Bram.
     private string? BodyOf(Villager one) => Bodies is null || Bodied == Bodied.Nobody || Bodied == Bodied.Two && one.Number > 1 ? null : one.Number % 2 == 0 ? "woman" : "man";
 
-    private Seat? SeatOf(Villager one) => one.IsThere && one.TalksUntil <= Clock.Played && Town!.Of(one.Who) is Seat seat && (seat.For == Good.Seat || seat.For == Good.HomeSeat) ? seat : null;
+    /// <summary>How far somebody who sits reaches over the seat, in metres.</summary>
+    private const float SitsHigh = 1;
 
     /// <summary>A way through the whole town, in cells looked at.</summary>
     private const uint MostVisited = 1 << 18;
@@ -75,9 +76,13 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         internal Spot? Goal { get; set; }
         internal bool IsThere { get; set; }
 
-        /// <summary>The bed they lie in while they sleep.</summary>
-        internal (Vector3 At, float Yaw)? Bed { get; set; }
+        /// <summary>The chair, bench or bed at their place, once they have come there, and what one points at who means them on it.</summary>
+        internal Rest? Rest { get; set; }
+        internal Shape? Resting { get; set; }
         internal double TalksUntil { get; set; }
+
+        /// <summary>Where they sit or lie now. Whoever is talked to gets up for that.</summary>
+        internal Rest? RestsAt(double played) => IsThere && TalksUntil <= played ? Rest : null;
         internal WalkRoute? Route { get; set; }
 
         /// <summary>How long they have been held on their way, and until when they squeeze past others.</summary>
@@ -315,7 +320,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away || OutOfWalls.For(ground, Person, Roster.StandingOf(one.Who).Feet, Laid!.Middle) is not Vector3 free) continue;
             Roster.Walk(one.Who, free, Roster.StandingOf(one.Who).Yaw);
-            (one.Route, one.IsThere, one.Bed) = (null, false, null);
+            (one.Route, one.IsThere, one.Rest) = (null, false, null);
         }
         return true;
     }
@@ -337,7 +342,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         one.Being = Reasons.Now(one.Who, Clock.Now);
         Spot? goal = one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
         if (goal == one.Goal) return;
-        (one.Goal, one.IsThere, one.Bed) = (goal, false, null);
+        (one.Goal, one.IsThere, one.Rest) = (goal, false, null);
     }
 
     private void Go(float seconds, Vector3 playerFeet)
@@ -352,6 +357,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         foreach (Villager one in people)
         {
             if (Roster.PresenceOf(one.Who) != Presence.Awake) continue;
+            Point(one);
             Walker walker = Roster.WalkerOf(one.Who);
             if (one.TalksUntil > Clock.Played)
             {
@@ -372,7 +378,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
                 continue;
             }
             one.IsThere = false;
-            one.Bed = null;
+            one.Rest = null;
             if (far <= Last && !ground.Walled(Person, walker.Feet, goal.Feet))
             {
                 // The last bit is no longer a matter of cells.
@@ -399,11 +405,26 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private void Arrive(Villager one)
     {
         one.IsThere = true;
-        if (Town!.Of(one.Who) is not Seat seat || seat.For != Good.Bed && seat.For != Good.GuestBed) return;
-        IReadOnlyList<TownSpot> all = laid.Spots(Laid!.Name, seat.Building)!;
-        int index = seat.Index;
-        for (int i = 0; i < all.Count; i++)
-            if (all[i].For == seat.For && index-- == 0) one.Bed = Laid.Bed(seat.Building, i);
+        one.Rest = Town!.RestOf(one.Who);
+        if (one.Rest is not Rest rest || one.Goal is not Spot spot) return;
+        // By the directions of whoever stands at the spot, since a shape turns with them.
+        (Vector3 off, Vector3 ahead) = (rest.At - spot.Feet, Facing.Forward(spot.Yaw));
+        Vector3 middle = new(-Vector3.Dot(off, new(ahead.Z, 0, -ahead.X)), off.Y, -Vector3.Dot(off, ahead));
+        (float across, float along, float high) = rest.How == Posture.Lies ? (.5f, 1f, .35f) : (.3f, .3f, SitsHigh);
+        (float sin, float cos) = MathF.SinCos(rest.Yaw - spot.Yaw);
+        Vector3 half = new(MathF.Abs(cos) * across + MathF.Abs(sin) * along, 0, MathF.Abs(sin) * across + MathF.Abs(cos) * along);
+        one.Resting = new Shape(new Extent(middle - half, middle + half + Vector3.UnitY * high));
+    }
+
+    /// <summary>Whoever sits or lies is pointed at there, and not where their feet are.</summary>
+    private void Point(Villager one)
+    {
+        if (!Roster.TryGet(one.Who, out Actor? actor)) return;
+        Shape? now = one.RestsAt(Clock.Played) is null ? null : one.Resting;
+        actor.TryGet(out Shape? was);
+        if (was == now) return;
+        if (was is not null) actor.Remove<Shape>();
+        if (now is not null) actor.Add(now);
     }
 
     private void Turn(Villager one, in Walker walker, float to, float most)
@@ -412,8 +433,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (by != 0) Roster.Walk(one.Who, walker.Feet, MathF.Abs(by) <= most ? to : LaidTown.Turned(walker.Yaw + MathF.Sign(by) * most, 0));
     }
 
-    /// <summary>Whether one can walk to a spot from where one comes into the town.</summary>
-    private bool IsReached(in Spot at) => grid is { Usable: true } && grid.StandIn(at.Feet, new(2, 1)) is Vector3 cell && grid.Joined(cell, entrance, MostVisited);
+    /// <summary>Whether one can walk to a spot from where one comes into the town. That it is so beside the spot isn't enough, for nobody would ever get to the spot itself.</summary>
+    private bool IsReached(in Spot at) => grid is { Usable: true } && grid.Joined(at.Feet, entrance, MostVisited);
 
     // What can be done to the town.
 
@@ -512,29 +533,33 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
             Standing at = Roster.StandingOf(one.Who);
-            ulong id = 100 + (ulong)one.Number * 4;
+            ulong id = 100 + (ulong)one.Number * 5;
             float share = one.Number / (float)names.Length;
             Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
-            bool lies = one.Bed is not null && one.IsThere && one.TalksUntil <= Clock.Played;
+            Rest? rests = one.RestsAt(Clock.Played);
             if (BodyOf(one) is string body)
             {
-                if (lies) Bodies!.Show(id, body, Move.Lie, one.Bed!.Value.At, one.Bed.Value.Yaw, Clock.Played);
-                else if (SeatOf(one) is not Seat seat) Bodies!.Show(id, body, Move.Stand, at.Feet, at.Yaw, Clock.Played);
-                else
-                {
-                    // One stands before a bench, and sits on it. Where nothing stands to sit on, they have a stool.
-                    float back = seat.Building == Building.OpenAir ? Laid!.Benches ?? 0 : 0;
-                    Bodies!.Show(id, body, Move.Sit, at.Feet - Facing.Forward(at.Yaw) * back, at.Yaw, Clock.Played);
-                    if (back == 0) world.Draw(id + 1, new Box(at.Feet + Vector3.UnitY * .22f, new(.36f, .44f, .36f), Color.FromSrgb(.42f, .30f, .19f)), at.Yaw);
-                }
+                if (rests is Rest on) Bodies!.Show(id, body, on.How == Posture.Lies ? Move.Lie : Move.Sit, on.At, on.Yaw, Clock.Played);
+                else Bodies!.Show(id, body, Move.Stand, at.Feet, at.Yaw, Clock.Played);
                 continue;
             }
-            if (lies && one.Bed is var (bed, yaw))
+            if (rests is { How: Posture.Lies } bed)
             {
                 // Under a blanket, with the head at the wall.
-                Vector3 toWall = -Facing.Forward(yaw);
-                world.Draw(id, new Box(bed + Vector3.UnitY * .12f - toWall * .25f, new(.7f, .28f, 1.35f), coat), yaw);
-                world.Draw(id + 1, new Box(bed + Vector3.UnitY * .12f + toWall * .65f, new(.24f, .24f, .26f), skin), yaw);
+                Vector3 toHead = -Facing.Forward(bed.Yaw);
+                world.Draw(id, new Box(bed.At + Vector3.UnitY * .14f - toHead * .25f, new(.7f, .28f, 1.35f), coat), bed.Yaw);
+                world.Draw(id + 1, new Box(bed.At + Vector3.UnitY * .14f + toHead * .65f, new(.24f, .24f, .26f), skin), bed.Yaw);
+                continue;
+            }
+            if (rests is Rest seat)
+            {
+                Vector3 ahead = Facing.Forward(seat.Yaw);
+                float shins = seat.At.Y - at.Feet.Y;
+                world.Draw(id, new Box(seat.At + Vector3.UnitY * .08f + ahead * .2f, new(.34f, .16f, .56f), legs), seat.Yaw);
+                world.Draw(id + 1, new Box(seat.At + Vector3.UnitY * .4f, new(.46f, .62f, .28f), coat), seat.Yaw);
+                world.Draw(id + 2, new Box(seat.At + Vector3.UnitY * .88f, new(.24f, .28f, .26f), skin), seat.Yaw);
+                world.Draw(id + 3, new Box(seat.At + Vector3.UnitY * .86f + ahead * .14f, new(.06f, .07f, .06f), skin), seat.Yaw);
+                world.Draw(id + 4, new Box(seat.At - Vector3.UnitY * (shins / 2) + ahead * .4f, new(.32f, shins, .16f), legs), seat.Yaw);
                 continue;
             }
             Vector3 feet = at.Feet, before = Facing.Forward(at.Yaw);

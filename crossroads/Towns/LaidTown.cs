@@ -56,9 +56,6 @@ internal sealed class LaidTown(string name, Vector3 middle, float radius, IReadO
     internal IReadOnlyList<TownSpot> InTheOpen { get; init; } = [];
     internal IReadOnlyList<Box> Outside { get; init; } = [];
 
-    /// <summary>How far behind its spot the middle of a bench in the open is, in metres, or null where none stand there.</summary>
-    internal float? Benches { get; init; }
-
     /// <summary>What a hole in the wall is called, and how wide it is, in metres.</summary>
     internal const string Gap = "a gap in the wall";
     private const float GapWide = 3;
@@ -111,11 +108,11 @@ internal sealed class LaidTown(string name, Vector3 middle, float radius, IReadO
         if (building == Building.OpenAir) return InTheOpen;
         LaidHouse house = House(building);
         return [.. HouseKind.Of(house.Kind).Places.Select(place => new TownSpot(place.Name, place.For,
-            new Spot(name, house.At(new(place.Right, place.Cover == Cover.Indoors ? HouseKind.Floor : 0, place.Out)), Turned(house.Yaw, place.Looks)), place.Cover))];
+            new Spot(name, house.At(new(place.Right, place.Cover == Cover.Indoors ? HouseKind.Floor : 0, place.Out)), Turned(house.Yaw, place.Looks)), place.Cover) { Rest = place.Rest is Rest rest ? rest with { At = house.At(rest.At), Yaw = Turned(house.Yaw + rest.Yaw, 0) } : null })];
     }
 
-    /// <summary>Where whoever sleeps there lies, and which way their head is, or null for a spot that is no bed.</summary>
-    internal (Vector3 At, float Yaw)? Bed(int building, int spot) => building != Building.OpenAir && House(building) is var house && HouseKind.Of(house.Kind).Places[spot].Lies is Vector3 lies ? (house.At(lies), house.Yaw) : null;
+    /// <summary>Where one sits on a bench or a log out of doors, whose middle is so far behind the spot.</summary>
+    internal static Rest Behind(Vector3 feet, float yaw, float far = HouseKind.ToSeat) => new(Posture.Sits, feet - Facing.Forward(yaw) * far + Vector3.UnitY * HouseKind.Seat, yaw);
 
     internal IEnumerable<Box> Boxes(LaidHouse house, bool ruin) => HouseKind.Of(house.Kind).Built(ruin, house.Coat, house.Roof).Select(part => house.Box(part));
 

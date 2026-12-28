@@ -15,4 +15,8 @@ public enum Cover { None, Roof, Indoors }
 /// <param name="At">Where one stands, in the coordinates of the place it names, and which way one looks.</param>
 /// <param name="Cover">What there is overhead.</param>
 /// <param name="Size">How much room it needs, for one that isn't for a person on foot, such as a wagon's.</param>
-public sealed record TownSpot(string Name, GoodFor For, Spot At, Cover Cover = Cover.None, BodySize? Size = null);
+public sealed record TownSpot(string Name, GoodFor For, Spot At, Cover Cover = Cover.None, BodySize? Size = null)
+{
+    /// <summary>Where one sits or lies who has come here, or null where one stands.</summary>
+    public Rest? Rest { get; init; }
+}
