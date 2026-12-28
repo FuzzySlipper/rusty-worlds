@@ -55,6 +55,12 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
     /// </summary>
     public bool ToSpot { get; init; }
 
+    /// <summary>
+    /// Who it goes for, to strike them up close; none, nobody. In a crowd (<see cref="WalkRules.Crowd"/>) it neither goes round them nor slows down
+    /// before them. They have to be among everyone in it.
+    /// </summary>
+    public ulong? Whom { get; init; }
+
     /// <summary>Whether its goal is someone it closes in on until something else stops it, and no place to stop at itself.</summary>
     internal bool ClosesIn { get; init; }
 
@@ -120,6 +126,12 @@ public sealed record WalkRules
 {
     /// <summary>How bodies keep out of each other's way; none, they may overlap.</summary>
     public IKeepApart? KeepApart { get; init; }
+
+    /// <summary>
+    /// The Engine's crowd that everyone on foot walks in, instead of <see cref="KeepApart"/>, which then is for flyers alone; none, each
+    /// goes along its own route.
+    /// </summary>
+    public WalkCrowd? Crowd { get; init; }
 
     /// <summary>
     /// Where a walker off the grid, or whose goal is off it, is stood in for; not for a goal that is a mere spot
@@ -237,6 +249,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// </summary>
     private bool TakesBack(in Walker walker, in WalkRequest request, in WalkStep step)
     {
+        // In a crowd others shove it, and to refuse that would leave it stuck between them.
+        if (rules.Crowd is not null && request.Height is null) return false;
         if (request.Straight is not Vector3 straight || step.Kind != WalkKind.Walk || step.Waypoint is null) return false;
         Vector3 back = (step.Feet - walker.Feet) with { Y = 0f }, on = Bodies.Within(walker.Feet, straight with { Y = walker.Feet.Y }, request.Stride) - walker.Feet;
         if (Vector3.Dot(back, on) >= 0f || (back + on).Length() >= request.Stride * LeastGained) return false;
@@ -267,6 +281,35 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         return rules.MayStep is null || rules.MayStep(walker, step.Feet) ? step : step with { Kind = WalkKind.Stay, Feet = walker.Feet };
     }
 
+    /// <summary>
+    /// A step of a walker that isn't going anywhere, in a crowd (<see cref="WalkRules.Crowd"/>): it makes way for one who cannot get by, and
+    /// comes back. One that asks for none holds its ground, as does everyone without a crowd.
+    /// </summary>
+    /// <param name="walker">Who rests.</param>
+    /// <param name="faces">What it looks at while it stands.</param>
+    /// <param name="seconds">How long the step is.</param>
+    public WalkStep Rest(in Walker walker, Vector3 faces, float seconds)
+    {
+        if (walker.Down || rules.Crowd is not WalkCrowd crowd) return new(WalkKind.Stay, walker.Feet, Facing.Yaw(faces - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
+        ApartStep rests = crowd.Resting(walker, seconds, faces);
+        bool stays = rests.Held || rules.MayStep is not null && !rules.MayStep(walker, rests.Floor);
+        return new(stays ? WalkKind.Stay : WalkKind.Walk, stays ? walker.Feet : rests.Floor, rests.Yaw, NavigationPathOutcome.Reached, null);
+    }
+
+    /// <summary>
+    /// The last bit to a place, straight there past those in a crowd who queue for the same opening; none, somebody or a wall is in
+    /// the way.
+    /// </summary>
+    internal WalkStep? LastBit(in Walker walker, Vector3 place, in Gait gait)
+    {
+        if (rules.Crowd is not WalkCrowd crowd || gait.Height is not null || ground.Walled(walker.Body, walker.Feet, place) || !crowd.Frees(walker, place)) return null;
+        Vector3 next = Bodies.Within(walker.Feet, place with { Y = walker.Feet.Y }, gait.Stride);
+        next.Y = ground.FloorUnder(next, FloorAbove, FloorAbove) ?? next.Y;
+        if (rules.MayStep is not null && !rules.MayStep(walker, next)) return null;
+        crowd.Walks(walker, next);
+        return new(WalkKind.Walk, next, Facing.Yaw(place - walker.Feet, walker.Yaw), NavigationPathOutcome.Reached, null);
+    }
+
     private WalkStep Chosen(in Walker walker, in WalkRequest request)
     {
         request.Validate();
@@ -291,7 +334,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         {
             straight = Bodies.Within(floor, straight, request.Stride);
             if (Free(walker.Body, request, floor, straight) is ulong free)
-                return Onward(walker, request, floor, straight, straight, request.Goal, free, NavigationPathOutcome.Reached) with { Waypoint = null };
+                return rules.Crowd is not null && request.Height is null ? Heading(walker, request, floor, straight, free)
+                    : Onward(walker, request, floor, straight, straight, request.Goal, free, NavigationPathOutcome.Reached) with { Waypoint = null };
         }
 
         Way route = default, first = default, closed = default;
@@ -523,6 +567,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         legs.Remove(walker);
         crossings.Forget(walker);
         rules.KeepApart?.Forget(walker);
+        rules.Crowd?.Forget(walker);
         rules.Footing?.Forget(walker);
     }
 
@@ -534,6 +579,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         ForgetPlaces();
         rules.KeepApart?.MoveOrigin(by);
+        rules.Crowd?.MoveOrigin(by);
     }
 
     /// <summary>Forgets every way and every wait kept for a walker, as when the ground they were found on has gone.</summary>
@@ -545,6 +591,25 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     }
 
     /// <summary>
+    /// A step just the way it is asked for, in a crowd. The goal may lie the length of a chord away and the step round a circle, so the crowd isn't told
+    /// that goal but a place straight ahead, as far as nothing is in the way.
+    /// </summary>
+    private WalkStep Heading(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 straight, ulong grid)
+    {
+        Vector3 on = straight - floor, ahead = straight;
+        float stride = on.Length();
+        for (float far = WalkCrowd.Ahead; far > stride && stride > 0f; far /= 2f)
+        {
+            Vector3 to = floor + on * (far / stride);
+            if (!ground.Admits(grid, to) || ground.Walled(walker.Body, floor, to) || !ground.ClearWay(walker.Body, floor, to)) continue;
+            ahead = to;
+            break;
+        }
+        ApartStep going = rules.Crowd!.Going(walker, new(grid, floor, straight, ahead, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground, heading: true);
+        return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, NavigationPathOutcome.Reached, grid);
+    }
+
+    /// <summary>
     /// A step along a grid to a point of a route, with shut doors and the other bodies thought of: beside a door a
     /// cell's middle, and any goal, may be nearer it than the body fits. The step straight at the route's next place, whatever
     /// wall is in its way, is for a crowd.
@@ -552,6 +617,11 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     private WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 direct, Vector3 goal, ulong grid, NavigationPathOutcome route)
     {
         Vector3 next = waypoint;
+        if (rules.Crowd is WalkCrowd crowd && request.Height is null)
+        {
+            ApartStep going = crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+            return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, route, grid) with { Waypoint = next };
+        }
         bool aside = direct != waypoint;
         if (walker.Body.WalksIn is not null) waypoint = PastDoors(walker.Body, request, floor, waypoint, goal, grid);
         else
@@ -587,12 +657,20 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         return Waiting(walker, request, floor, grid, why);
     }
 
-    /// <summary>It waits, facing what it waits for; a flyer still rises or sinks to its height.</summary>
-    private WalkStep Waiting(in Walker walker, in WalkRequest request, Vector3 floor, ulong grid, NavigationPathOutcome why) =>
-        Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
+    /// <summary>It waits, facing what it waits for, and in a crowd makes way; a flyer still rises or sinks to its height.</summary>
+    private WalkStep Waiting(in Walker walker, in WalkRequest request, Vector3 floor, ulong grid, NavigationPathOutcome why) => rules.Crowd is not null && request.Height is null
+        ? Rest(walker, request.Goal, request.Seconds) with { Route = why, Grid = grid }
+        : Placed(request.Height is null ? WalkKind.Stay : WalkKind.Walk, walker, request, floor, Facing.Yaw(request.Goal - floor, walker.Yaw), why, grid);
 
     private WalkStep OffEveryGrid(in Walker walker, in WalkRequest request, Vector3 floor, NavigationPathOutcome why)
     {
+        // In a press one is shoved close to a wall, where no cell has its feet. The crowd still knows where it is, and to put it back on a cell
+        // would hold it against that wall.
+        if (request.Height is null && rules.Crowd?.Carries(walker, request.Grids) is ulong carried)
+        {
+            ApartStep goes = rules.Crowd.Going(walker, new(carried, floor, request.Goal, request.Goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+            return new(goes.Held ? WalkKind.Stay : WalkKind.Walk, goes.Floor, goes.Yaw, NavigationPathOutcome.Reached, carried);
+        }
         if (rules.Footing is null) return Straight(walker, request, why);
         for (int i = 0; i < request.Grids.Count; i++)
         {
