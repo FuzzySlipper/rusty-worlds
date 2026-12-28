@@ -30,14 +30,16 @@ It stands on [the fight](fighting.md): the clock of a blow, shots that fly and g
 - **The ground can't be shared.** Dagger's can't be broken at all, and the other two each keep their own list of what has gone. The Engine has blasts for rooms made of cubes, with pressure, breaking walls and noise. A game that wants those calls the Engine.
 - **What can be shared is what it does to people,** and there even Dagger has no wall, no edge and no push.
 
+**The other pieces exist too, once each and each for one case.** In Wandering's ruins a creature bursts, and a cloud of spores hangs there for a while and marks you if you stand in it. Another one drinks your lantern dark, and has to go on doing it until it is done: hurt it, or get out of its reach or sight, and the lantern steadies. Dagger's campfires burn you the longer you stay. All three only take notice of you.
+
 ## Four pieces, in this order
 
 | | What it is | Who needs it first |
 | --- | --- | --- |
 | **1. A blast** | Whom a burst meets, how much of it, and which way they fly. Something thrown, with a fuse | Chaos' grenades, then Dagger's area spells |
 | **2. A cast** | Getting ready, holding, letting go, and what breaks it | Dagger's enemies |
-| **3. A zone** | A place that does something to whoever is in it, for a while | Chaos and Dagger, if they want it |
-| **4. Keeping it up** | A cast that goes on for as long as you hold it | Chaos |
+| **3. A zone** | A place that does something to whoever is in it, for a while | Dagger's campfires and Wandering's spores, for everybody |
+| **4. Keeping it up** | A cast that goes on for as long as you hold it | Chaos, and Wandering's lantern drinker |
 
 The blast comes first because it needs nothing new beneath it and the most things use it. The second and the third don't touch each other. The fourth needs the second.
 
@@ -62,7 +64,7 @@ The blast comes first because it needs nothing new beneath it and the most thing
 - **It can be held ready.** The warning is over, and the spell stays in the hand until you let go, or for as long as the game allows. In Dagger that is for ever: you walk about with it, fight, and can put it away again for nothing. A drawn bow is the same.
 - **It can be kept up,** which is the fourth piece.
 
-**Where it goes** is one of four, and a game takes those it wants: oneself, somebody within reach, along a line until it meets something, or a blast about oneself. Something that flies and then bursts is the third and then the first piece.
+**Where it goes** is one of five, and a game takes those it wants: oneself, somebody within reach, a spot on the ground, along a line until it meets something, or a blast about oneself. Something that flies and then bursts is a line and then a blast. Something that goes on working at a spot is a zone.
 
 **Not everything that casts goes through this.** A potion, a trap and a ring that works when you put it on have no motion and nothing to break. They begin where the spell leaves the hand.
 
@@ -74,9 +76,9 @@ The blast comes first because it needs nothing new beneath it and the most thing
 
 ## 3. A zone
 
-**A zone is a place that does something to whoever stands in it:** burning oil, ice, a cloud of gas, a blessed circle, a mage's ward. It has a shape on the floor and a height, an owner or none, and an end. What it does is an [effect](effects.md), one that holds for as long as you are in it, and the game may let it go on a little after you step out.
+**A zone is a place that does something to whoever stands in it:** burning oil, ice, a cloud of gas, a blessed circle, a mage's ward. It has a shape on the floor and a height, an owner or none, and an end. What it does is an [effect](effects.md), and that needn't hurt: a mark, numb fingers, a lantern that goes out. It holds for as long as you are in it, and the game may let it go on a little after you step out.
 
-- **You are in it when your feet are.** It counts once a beat for each person, so stepping in and out neither saves you nor hurts twice. Two of the same kind on one spot count as one.
+- **You are in it when your feet are,** and not on the floor above. It counts once a beat for each person, so stepping in and out neither saves you nor hurts twice. Two of the same kind on one spot count as one.
 - **It knows how long you have been in it.** In Dagger a campfire hardly hurts if you brush past it, and more the longer you stay.
 - **It can be part of the place,** like that campfire. Then it has no owner and no end, and there is nothing to save.
 - **Everybody walks round it who knows of it.** If there is no way round, they wait or go through, as the game says. Whoever is in it when it begins gets out first. A zone that helps has nobody going round it.
@@ -87,7 +89,8 @@ The blast comes first because it needs nothing new beneath it and the most thing
 
 A beam, a stream of healing, a shield you hold in front of you, or a front of weather that you push away in Chaos. It needn't hurt anybody. It begins like any cast. Then it acts, and costs, at every beat for as long as you hold it. A spell that you pay for once and that then lasts by itself, as all of Dagger's do, is none of these. It is an effect, and stays when its caster has gone.
 
-- **It ends** when you let go, when you can't pay for the next beat, when it is broken, or when whoever it was at has gone or is behind a wall. After it comes the recovery, so nobody goes straight from a beam into a blow.
+- **It ends** when you let go, when you can't pay for the next beat, when it is broken, or when whoever it was at has gone, is too far away or is behind a wall. After it comes the recovery, so nobody goes straight from a beam into a blow.
+- **Something can come at the end,** if you hold it to the last: the lantern goes out, the door opens. Broken off before, that doesn't happen.
 - **It is one thing and not many small ones.** So a beam doesn't make you flinch at every beat, and the pause that you get after a hit counts from what it has taken from you altogether.
 - **You can turn with it, but slowly.** Otherwise there is no way of getting out of it.
 
@@ -122,7 +125,7 @@ The street in Crossroads, at night. A man with a torch, a mage and four barrels 
 
 1. **What does a broken spell cost?** I'd say only the time. You pay when it leaves your hand. If you lost the magic as well, a mage would be hit twice for one mistake.
 2. **What breaks your own?** I'd say the same as everybody else's: a blow heavy enough to stagger you, a fall, being held, silence. Small hits don't, or you'd never get a long spell done with a rat at your feet. In Dagger this would be new on both sides: today no blow breaks your spell, and an enemy's can't be broken because it has no warning. His would get one, as his blows have. The lead there would like both.
-3. **Does a blast hurt your friends, and you?** I'd say yes, both, and people who only stand about too. That is what makes you think before you throw one. Dagger goes on sparing the caster's own side, as it does with every spell.
+3. **Does a blast hurt your friends, and you?** I'd say yes, both, and people who only stand about too. That is what makes you think before you throw one. Dagger goes on sparing the caster's own side, as it does with every spell. And in Wandering nobody from a town dies of one that wasn't meant for them, as he has [decided already](actors.md#what-patch-has-decided).
 4. **Does a wall stop Dagger's area spells?** Today they go through walls, as in the old game. I'd say a wall stops them there too, because otherwise nobody can see why they were hurt. They stay as strong at the edge as in the middle, because Dagger names the harm of a spell as a number.
 5. **Can you walk while you cast?** I'd say yes, but not run or jump, and with a beam only slowly. A short spell doesn't slow you.
 6. **Does the features list change?** It says that casting stays with each game. I'd say its first half comes here, which is the act, how far it reaches and the blast. Spells that open and find, and making your own, stay where they are.
