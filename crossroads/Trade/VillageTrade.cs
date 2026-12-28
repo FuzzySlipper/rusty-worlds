@@ -50,8 +50,8 @@ internal sealed class VillageTrade
     /// <summary>When the counters are filled up again, by the clock.</summary>
     private const double Morning = 5;
 
-    private static readonly Verb Look = new("search", "Looks what is there, or who has what."), Asks = new("ask", "Asks what there is to buy.");
-    private static readonly Use Prices = new(Asks, "Ask what there is to buy"), LookAt = new(Look, "Look at what is for sale"), LookEmpty = new(Look, "Look (nothing there)"), LookInto = new(Look, "Look into the till"), TillEmpty = new(Look, "Look into the till (empty)");
+    private static readonly Verb Look = new("search", "Looks what is there, or who has what.");
+    private static readonly Use LookAt = new(Look, "Look at what is for sale"), LookEmpty = new(Look, "Look (nothing there)"), LookInto = new(Look, "Look into the till"), TillEmpty = new(Look, "Look into the till (empty)");
 
     private readonly TownLife life;
     private readonly TownDay day;
@@ -225,12 +225,6 @@ internal sealed class VillageTrade
         return null;
     }
 
-    private Shop? KeptBy(ActorId who)
-    {
-        for (int i = 0; i < shops.Count; i++) if (WorksAt(who, shops[i]) && KeeperOf(shops[i]) == who) return shops[i];
-        return null;
-    }
-
     internal bool IsOf(Shop shop, in Lot lot) => Whose.Now(Whose.Of(lot)).Group == shop.Key;
     internal string NameOf(ActorId who) => life.NameOf(who);
     internal double Likes(ActorId who) => life.Feelings.Feelings.Of(life.NameOf(who), "player", life.Clock.Now).Liking;
@@ -252,7 +246,7 @@ internal sealed class VillageTrade
         offers.RemoveAll(one => one.Of!.Value.Is(what.Of!.Value));
         if (!had) offers.Add(what);
         OfferedTimes++;
-        life.Shows(had ? $"You take back your offer of {Say(what)}." : $"You offer {Say(what)} for what you buy next.");
+        Tells("offer", had ? $"You take back your offer of {Say(what)}." : $"You offer {Say(what)} for what you buy next.");
     }
 
     private void Offered(Shop? shop)
@@ -283,18 +277,18 @@ internal sealed class VillageTrade
 
     private static string Say(in Portion what) => what.Of is not { } lot ? "everything" : lot.Unique is null ? $"{what.Many} {lot.Item.Value}" : $"a {lot.Item.Value}";
 
-    /// <summary>What a shop has, for whoever asks.</summary>
-    private string Wares(Shop shop, ActorId who)
+    /// <summary>Whoever serves says what there is, what it costs, and how much is in the till.</summary>
+    internal void Asked(Shop shop, ActorId who)
     {
-        if (!Contents.TryGet(shop.Counter, out HoldsThings? counter) || !Contents.TryGet(shop.Till, out HoldsThings? till)) return "";
+        if (!Contents.TryGet(shop.Counter, out HoldsThings? counter) || !Contents.TryGet(shop.Till, out HoldsThings? till)) return;
         double liking = Likes(who);
         string all = string.Join(", ", counter.Lots.Where(lot => IsOf(shop, lot)).GroupBy(lot => lot.Item).Select(kind => $"{kind.Key.Value} at {TradeGoods.Say(TradeGoods.Buying(kind.Key, 1, liking).Total)}"));
-        return $"{NameOf(who)} says: \"{(all.Length == 0 ? "I have nothing left today" : $"I have {all}")}. There is {TradeGoods.Say(TradeGoods.Money.In(till.Lots))} in the till.\"";
+        life.Says(who, $"{NameOf(who)} says: \"{(all.Length == 0 ? "I have nothing left today" : $"I have {all}")}. There is {TradeGoods.Say(TradeGoods.Money.In(till.Lots))} in the till.\"");
     }
 
     // What everybody carries.
 
-    /// <summary>Gives somebody their pack, and whoever serves at a counter what one can ask them.</summary>
+    /// <summary>Gives somebody their pack, if they live here.</summary>
     internal void Give(ActorId who, Actor actor)
     {
         string name = life.NameOf(who);
@@ -312,11 +306,6 @@ internal sealed class VillageTrade
         actor.Give(pack).Give(new PackUses(Contents, food));
         pack.Layout?.Restore(pack, had?.Laid);
         packs[name] = Written(who, pack);
-        if (!isPlayer) actor.Give(new OneUse(Prices, _ =>
-        {
-            life.Says(who, Wares(KeptBy(who)!, who));
-            return null;
-        }) { When = () => KeptBy(who) is not null && !TurnsAway(who) });
     }
 
     /// <summary>Somebody isn't here any more, and what they have is written down until they are.</summary>

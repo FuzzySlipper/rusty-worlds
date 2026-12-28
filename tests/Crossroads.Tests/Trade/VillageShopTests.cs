@@ -51,7 +51,7 @@ public sealed class VillageShopTests(ITestOutputHelper output)
         Assert.Equal(had + till, Coins() + Till());
         Whole(game, "after selling");
 
-        // The cup is worth more than the till has, so it goes for something and not for coins.
+        // The cup goes for the knife, and coins only make up what is left between them.
         Lot cup = Mine("cup");
         Assert.Null(Begin("offer", shop.Counter, new(cup)));
         Assert.Equal(1UL, Has("cup"));

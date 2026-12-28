@@ -138,7 +138,7 @@ On 2026-12-27 he took all five answers as this page suggested them.
 Each is a short branch of its own under #13042, reviewed, released, and playable by typing.
 
 1. **The deal underneath** ([built](#the-deal-in-code)). Goods from here to there in one edit or not at all, between any two holders, loaded or not. Two full packs can swap. One limit that everything asks. The street's shop goes by it.
-2. **Price, money and a shop in the village.** A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
+2. **Price, money and a shop in the village** ([built](#the-shops-in-the-villages)). A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
 3. **What the days bring and take.** The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
 4. **What the land gives.** A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
 5. **What you wear and use.** A coat, a sword that gets notches, a torch, a lantern.
@@ -294,6 +294,21 @@ On a page of the developer menu: what came into the world today and what left it
 - The same with an amount and with things of their own, in one deal.
 
 **To be measured:** a city of 200 shops, none of which has been opened, costs nothing in a step and nothing in a save. A month passing for 50 stores with flows isn't felt. Looking at a price every frame makes no new memory.
+
+### The shops in the villages
+
+This is built (#13044), in `crossroads/Trade`. Start the scene `island`. The walled village is the nearer of the two and lies north of where you begin. By typing, `scripts/play.sh open island` begins it, and `words/scripts/shop.txt` is a whole visit to the other village's shop.
+
+- **Go to a counter while somebody works there:** from eight to twelve and from one to five. Hold the use key on it to ask what there is and what it costs, or to look at it with your pack beside it.
+- **Buy** by the piece or the pile. The line says the price, and that is what you pay.
+- **Sell** something back, and it brings less. Once the till is empty the keeper can't pay you, and you can only swap.
+- **Swap:** offer the cup, then buy the knife. What you offer counts towards the price, and coins make up the rest either way.
+- **Steal:** take something instead of buying it. It says "not yours" from then on, and the shop doesn't buy it back. Nobody minds yet.
+- **Come at night,** and there is nobody to deal with.
+- **See what is left the next morning.** What you sold is still there, and the shop has as much of its own again. The till only has what it earned.
+- **The page "The goods"** in the developer menu counts everything there is, and what came and went by day. If something has doubled or vanished, it says so in capitals.
+
+A shop is any house with a counter whose kind has goods to sell, so the code never asks which village it is in. How much the keeper likes you moves the price by up to a tenth.
 
 ## Left out
 

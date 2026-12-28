@@ -424,11 +424,11 @@ public sealed class KeysAndWordsTests
         // Before the counter of the village's shop, with bread in the first place of the pack and someone there who sells.
         void InTheShop(string verb)
         {
-            if (verb is not (PackPlaces.Name or "eat" or "move" or "split" or "sort" or "search" or "buy" or "sell" or "offer" or "take")) return;
+            if (verb is not (PackPlaces.Name or "eat" or "move" or "split" or "sort" or "search" or "prices" or "buy" or "sell" or "offer" or "take")) return;
             Crossroads.Trade.VillageTrade trade = ((IslandScene)stage.Scene).Life.Trade;
             Assert.True(trade.Contents.Change(trade.Player, (edit, pack) => { edit.Empty(pack); trade.Goods.Put(edit, pack, StreetGoods.Bread, 3); trade.Goods.Put(edit, pack, Crossroads.Trade.TradeGoods.Copper, 9); }));
             if (verb == "sort") Assert.Null(stage.Ask(new("move", "bread", 7)));
-            if (verb is not ("search" or "buy" or "sell" or "offer" or "take")) return;
+            if (verb is not ("search" or "prices" or "buy" or "sell" or "offer" or "take")) return;
             Crossroads.Trade.Shop shop = trade.Shops.First(one => one.House.Kind == "shop");
             for (int i = 0; i < 40 && trade.KeeperOf(shop) is null; i++) { Assert.Null(stage.Ask(new("wait", Much: 5))); Settle(); }
             Assert.NotNull(trade.KeeperOf(shop));
@@ -437,7 +437,7 @@ public sealed class KeysAndWordsTests
             Assert.Null(stage.Ask(new("wait", Much: .5)));
             Settle();
             stage.Sight.Look(stage.Player.Gaze, stage.Played);
-            if (verb == "search") return;
+            if (verb is "search" or "prices") return;
             Assert.Null(stage.Ask(new("search", "counter")));
             Settle();
         }
