@@ -219,6 +219,18 @@ public sealed class WalkGround(Barriers barriers)
         return false;
     }
 
+    /// <summary>
+    /// A step that would take a body into a shut door, held off it: the walker slides along the leaf, and one the door
+    /// shut on comes out of it, a stride at a time.
+    /// </summary>
+    internal Vector3 HeldOff(BodySize body, Vector3 floor, Vector3 to, float stride)
+    {
+        // A leaf may cut an open cell in two, and the route go on from the other half of it. The walker keeps to its own side.
+        Vector3 clear = ClearOfDoors(body, DoorBetween(body, floor, to) ? floor : to);
+        if (clear == to) return to;
+        return Vector3.DistanceSquared(clear, floor) <= Touching * Touching ? floor : Bodies.Within(floor, clear, stride);
+    }
+
     /// <summary>Whether a way across the floor meets a leaf's box.</summary>
     private static bool Meets(in SpatialEntityCollider leaf, Vector3 from, Vector3 way)
     {
