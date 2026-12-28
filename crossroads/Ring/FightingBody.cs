@@ -75,6 +75,9 @@ internal static class FightingBody
                 return (Of(fight, done.Blow), Fighting.Part(2, fight.Into / MathF.Max(.01f, done.Foe.Recovery)));
             case DoingIs.Warning or DoingIs.Committed or DoingIs.Strike when fight.Spell is { } spell:
                 return (Of(spell.Name), Fighting.Part(0, spell.Share));
+            // The arm stays where it was when it left his hand, and trembles a little under a beam. A shield he holds before him.
+            case DoingIs.Keeping when Casting.KeepsUp(fight.Doing) is { } kept:
+                return kept == Casting.Shield ? (Move.HoldsSpell, null) : (Move.Bolt, Fighting.Part(0, .97f + .03f * MathF.Sin(fight.Doing.Into * 21)));
             // It has left his hand, and there is nothing between that and the recovery.
             case DoingIs.Recovery when fight is { IsMage: true, Doing.Attack: { } cast }:
                 return (Of(cast.Name), Fighting.Part(2, fight.Doing.Over));

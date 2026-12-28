@@ -28,6 +28,7 @@ internal static class Words
         DoingIs.Strike => "strike",
         DoingIs.Recovery => doing.IsOpen ? "open" : "recovery",
         DoingIs.Guard => doing.Guard!.Does switch { GuardIs.Rising => "guard-rises", GuardIs.Falling => "guard-falls", _ => "guard" },
+        DoingIs.Keeping => "keeping",
         DoingIs.Flinch => "flinch",
         DoingIs.Stagger => "stagger",
         _ => "down",

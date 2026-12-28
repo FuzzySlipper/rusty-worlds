@@ -90,6 +90,9 @@ internal sealed class YourSide(RingFight fight, uint dice)
     internal Blow Blow { get; private set; }
     internal bool Hard { get; private set; }
 
+    /// <summary>Something besides your blow and your guard costs breath, as a beam or a shield does at every beat.</summary>
+    internal void Spends(float much) => breath.Spend(much, Values.Breath);
+
     /// <summary>How much breath you have, and whether you ran out of it and have yet to get enough back for a guard.</summary>
     internal float Breath => breath.Left(Values.Breath);
     internal bool Winded => OwnGuard.Out && Breath < As.Values.Again;

@@ -40,6 +40,45 @@ internal static class SpellLook
         return id;
     }
 
+    /// <summary>How many pieces a shield is drawn from. They stand in a ring, so that one sees through the middle of it.</summary>
+    private const int Pieces = 9;
+
+    /// <summary>
+    /// What somebody keeps up. A beam runs from the hand to whatever it meets, and beats. A shield is a ring of light before the chest. Yours begins at your left hand, and not
+    /// at your eyes, or it would hide where it goes.
+    /// </summary>
+    /// <param name="flown">Whether the view is away from your eyes.</param>
+    internal static ulong Kept(BoxWorld world, in KeptUp kept, ulong id, double now, bool yours, bool flown)
+    {
+        float beat = kept.With.Cast!.Keeps!.Every, into = kept.For / beat % 1, time = (float)(now % 100);
+        Vector3 flat = Vector3.Normalize(kept.Way with { Y = 0 } is var level && level.LengthSquared() > 1e-6f ? level : -Vector3.UnitZ), right = new(-flat.Z, 0, flat.X);
+        if (kept.With.Name == Casting.Beam)
+        {
+            Vector3 end = kept.From + kept.Way * kept.Far, from = yours && !flown ? kept.From - kept.Way * .35f - right * .28f - Vector3.UnitY * .24f : kept.From, way = end - from;
+            float far = way.Length(), wide = .05f + .035f * (1 - into);
+            if (far < .05f) return id;
+            Quaternion along = RingLook.Along((way / far) with { Z = -way.Z / far });
+            world.Draw(id++, new Box((from + end) / 2, new(wide, wide, far), Pale) { Shines = true }, along);
+            // Bits of it go round it and outward.
+            for (int i = 0; i < 6; i++)
+            {
+                float share = (i / 6f + time * 1.4f) % 1, turn = i * 2.1f + time * 9;
+                world.Draw(id++, new Box(from + way * share + (right * MathF.Cos(turn) + Vector3.UnitY * MathF.Sin(turn)) * (.03f + .07f * share), new(.03f, .03f, .28f), Blue) { Shines = true }, along);
+            }
+            if (kept.Far < kept.With.Reach - .01f) for (int i = 0; i < 2; i++) world.Draw(id++, Light(end, .16f + .1f * (1 - into), false, i), Turned(time * 11, i));
+            return id;
+        }
+        // It is held toward where he faces. It comes up at once and flares a little at every beat.
+        float up = MathF.Min(1, kept.For / .15f), wideness = (yours && !flown ? .62f : .55f) * up, big = .07f + .03f * (1 - into);
+        Vector3 middle = kept.From + flat * (yours && !flown ? .35f : .1f) - Vector3.UnitY * (yours && !flown ? .1f : 0);
+        for (int i = 0; i < Pieces; i++)
+        {
+            float turn = i * MathF.Tau / Pieces + time * .8f;
+            world.Draw(id++, new Box(middle + (right * MathF.Cos(turn) + Vector3.UnitY * MathF.Sin(turn)) * wideness, new Vector3(big), i % 3 == 0 ? Pale : Blue) { Shines = true }, Turned(turn, i));
+        }
+        return id;
+    }
+
     // In how many seconds your hand is up with a fireball, and how long the throw takes at the end of it. The motions run into each other for that long.
     private const float Rises = .35f, Throws = .3f, Lasts = 2.4f;
 
@@ -54,8 +93,10 @@ internal static class SpellLook
         WeaponArm held = At(Move.HoldsSpell, (float)(now / Lasts % 1));
         if (yours.Ready is not null) return held;
         if (yours.Attack is not Attack spell) return null;
+        if (Casting.KeepsUp(yours) is string kept) return kept == Casting.Shield ? held : At(Move.Bolt, Fighting.Part(0, .97f + .03f * MathF.Sin((float)(now % 100) * 21)));
         if (!yours.IsUnderWay) return At(Move.Bolt, Fighting.Part(2, yours.Over));
         float whole = MathF.Max(.01f, spell.WindUp), share = Math.Clamp(yours.Into / whole, 0, 1);
+        if (spell.Name == Casting.Shield) return Between(At(Move.Ready, (float)(now / Lasts % 1)), held, share);
         if (spell.Cast?.Bursts is null && !yours.IsRelease && !spells.Readies) return At(Move.Bolt, Fighting.Part(0, share));
         WeaponArm up = yours.IsRelease ? held : Between(At(Move.Ready, (float)(now / Lasts % 1)), held, yours.Into / MathF.Min(Rises, whole));
         if (spells.Readies && !yours.IsRelease) return up;

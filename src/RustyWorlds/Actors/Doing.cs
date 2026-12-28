@@ -688,6 +688,8 @@ internal sealed class Upheld(ActorId? at)
     /// <summary>Everybody it has met, how much it has taken from each in all, and where in the log that stands.</summary>
     private readonly List<(ActorId Who, double Lost, int Noted)> met = [];
 
+    private readonly List<ActorId> spared = [];
+
     internal bool Has(ActorId who) => Find(who) >= 0;
 
     /// <summary>It has taken more from somebody. Returns how much that makes altogether.</summary>
@@ -701,6 +703,14 @@ internal sealed class Upheld(ActorId? at)
         }
         met[i] = met[i] with { Lost = met[i].Lost + Math.Max(0, lost) };
         return met[i].Lost;
+    }
+
+    /// <summary>It would have met somebody whom the game spares. Returns whether that is so for the first time.</summary>
+    internal bool Misses(ActorId who)
+    {
+        if (spared.Contains(who)) return false;
+        spared.Add(who);
+        return true;
     }
 
     /// <summary>It is one line in the log for each of them, with all that they have lost.</summary>

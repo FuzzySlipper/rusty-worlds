@@ -231,6 +231,39 @@ public sealed class KeepingTests
         Assert.Equal(8, Assert.Single(line.Struck).Harm);
     }
 
+    /// <summary>Whoever the game spares, behind a shield for example, isn't met by it. Their caster hears of that once, and once it is down it is as if it had only begun.</summary>
+    [Fact]
+    public void A_shield_stops_it_for_as_long_as_it_is_up()
+    {
+        Mage mage = One();
+        List<HitDoes?> does = [];
+        mage.Game.Steps = new();
+        mage.Game.Steps.Push = (ref Impact<BlowAt> hit) => does.Add(hit.Does);
+        ActorId foe = BlastTests.Put(mage.Game, 0, -4);
+        mage.Game.Misses = static _ => "a shield";
+        Assert.True(mage.Begins("beam", at: foe));
+        mage.Goes(1.1f);
+        Assert.Equal((20, 3, 0), (mage.Game.LifeOf(foe), mage.Game.Cast.Count, does.Count));
+        Assert.Single(mage.Mind.Heard, static news => news.Kind == NewsKind.Missed);
+        mage.Game.Misses = static _ => null;
+        mage.Goes(.5f);
+        Assert.Equal((18, HitDoes.Flinch, HitDoes.Nothing), (mage.Game.LifeOf(foe), does[0], does[1]));
+        Assert.Single(mage.Mind.Heard, static news => news.Kind == NewsKind.Landed);
+    }
+
+    /// <summary>It goes where they are when their caster commits himself, a little before it leaves the hand, and not where they were when it began.</summary>
+    [Fact]
+    public void A_beam_goes_with_whoever_it_is_meant_for()
+    {
+        Mage mage = One();
+        ActorId foe = BlastTests.Put(mage.Game, 0, -4);
+        Assert.True(mage.Begins("beam", at: foe));
+        mage.Goes(.05f);
+        mage.Walks(foe, 4, 0);
+        mage.Goes(.5f);
+        Assert.Equal(19, mage.Game.LifeOf(foe));
+    }
+
     /// <summary>However long a step is, it comes to the same beats and the same end.</summary>
     [Fact]
     public void Long_steps_and_short_ones_come_to_the_same()

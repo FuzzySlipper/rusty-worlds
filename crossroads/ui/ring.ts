@@ -478,6 +478,11 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     'your spell misses': () => noise(0.3, 420, 90, 0.6),
     'loses his spell': () => noise(0.25, 900, 200, 0.7),
     'you lose your spell': () => noise(0.3, 800, 150, 1.1),
+    // A shield rises, and rings when something meets it. A beam that is held to the last ends with a blow.
+    'raises his shield': () => noise(0.3, 500, 1500, 0.6),
+    'your shield stops it': () => noise(0.3, 1800, 900, 1.5),
+    'his shield stops it': () => noise(0.3, 1500, 700, 1.1),
+    'his beam ends': () => noise(0.35, 700, 60, 2.6),
     hit: () => noise(0.18, 300, 60, 2.5),
     missed: () => noise(0.22, 700, 2200, 0.5),
     'you hit': () => noise(0.12, 500, 120, 1.6),
@@ -555,7 +560,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     you.classList.toggle('winded', winded === '1');
     breath.style.setProperty('--breath', `${left}%`);
     breath.style.setProperty('--tired', `${tired}%`);
-    doing.textContent = state === 'open' ? 'your weapon was turned aside' : why.join(' ') !== '' ? `no guard yet: ${why.join(' ')}` : state.startsWith('guard') ? state.replace('-', ' ') : state === 'casting' ? 'you cast' : state === 'ready' ? 'your spell is ready' : winded === '1' ? 'out of breath' : '';
+    doing.textContent = state === 'open' ? 'your weapon was turned aside' : why.join(' ') !== '' ? `no guard yet: ${why.join(' ')}` : state.startsWith('guard') ? state.replace('-', ' ') : state === 'casting' ? 'you cast' : state === 'ready' ? 'your spell is ready' : state === 'keeps-beam' ? 'you keep up a beam' : state === 'keeps-shield' ? 'you keep up a shield' : winded === '1' ? 'out of breath' : '';
   };
 
   return {
@@ -591,7 +596,7 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
       heard = facts.happened;
       for (const what of fresh === 0 ? [] : facts.events.slice(-fresh)) {
         if (facts.sounds) SOUNDS[what]?.();
-        if (what === 'hit' || what === 'hit through' || what === 'his spell hits') hurt(facts.thrown);
+        if (what === 'hit' || what === 'hit through' || what === 'his spell hits' || what === 'his beam ends') hurt(facts.thrown);
         else if (what === 'stopped' || what === 'stopped fresh' || what === 'broke') stops(what === 'broke');
         else if (what === 'hit caught') {
           // As in Dagger: it looks like a blow that was stopped, with the view knocked to 0.4 of the usual.

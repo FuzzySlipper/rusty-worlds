@@ -1,0 +1,288 @@
+using System.Numerics;
+using Crossroads.Ring;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using RustyWorlds.Actors;
+using Fighter = Crossroads.Ring.Fighter;
+
+namespace Crossroads.Tests.Ring;
+
+/// <summary>The two spells in the ring that are kept up, the beam and the shield, yours and the mage's.</summary>
+public sealed class BeamAndShieldTests
+{
+    private const float Step = 1f / 60;
+    private static readonly Vector3 North = -Vector3.UnitZ;
+
+    /// <summary>It is one hit however long he stands in it, and costs you breath at every beat. Held to the last it has him stagger.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Your_beam(bool toTheLast) => Fight(RingValues.Mage, (fight, values) =>
+    {
+        // A mage who stands there and does nothing.
+        Slide(values, RingValues.Mage, "waits", 10);
+        Slide(values, RingValues.Mage, "shieldOften", 0);
+        Slide(values, RingValues.You, "breath.most", 100);
+        Slide(values, RingValues.You, "breath.back", 0);
+        fight.Begin(new(0, 0, -6), default);
+        Fighter he = fight.Foes[0];
+        Assert.Null(fight.Casting!.Keeps(Casting.Beam, North, 0));
+        Goes(fight, .7f);
+        Assert.Equal((Casting.Beam, 1, 1), (Casting.KeepsUp(fight.Casting.Yours), fight.YouStruck, he.Bore));
+        Assert.False(fight.Strike(false));
+        Goes(fight, 1);
+        Assert.Equal((1, 1), (fight.YouStruck, he.Bore));
+        Assert.Equal(100 - 5 * 4, fight.Yours.Breath, .01f);
+        if (toTheLast) Goes(fight, 2);
+        else
+        {
+            Assert.True(fight.Casting.EndsIt());
+            Goes(fight, Step);
+        }
+        Assert.Equal((toTheLast ? 2 : 1, toTheLast ? 3 : 1, DoingIs.Recovery), (fight.YouStruck, he.Bore, fight.Casting.Yours.Is));
+        Assert.Equal(toTheLast, he.Is == DoingIs.Stagger);
+        Goes(fight, .7f);
+        Assert.False(fight.CastsNow);
+    });
+
+    [Fact]
+    public void Out_of_breath_it_is_over() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        fight.Begin(new(0, 0, -9), default);
+        Slide(values, RingValues.You, "breath.back", 0);
+        Slide(values, RingValues.Spells, "shield.costs", 20);
+        Assert.Null(fight.Casting!.Keeps(Casting.Shield, North, 0));
+        Goes(fight, 1);
+        Assert.Equal(Casting.Shield, Casting.KeepsUp(fight.Casting.Yours));
+        Goes(fight, 1);
+        Assert.False(fight.CastsNow);
+        Assert.Equal(20, fight.Yours.Breath, .01f);
+        Assert.Equal("You are out of breath.", fight.Casting.Keeps(Casting.Shield, North, 0));
+        Assert.Null(fight.Casting.Cast(Casting.Bolt, North));
+    }, waits: 5);
+
+    /// <summary>His beam hits you once, and the pause that you get after it is that of all of it.</summary>
+    [Fact]
+    public void His_beam() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Only(values, Casting.Beam);
+        Until(fight, foe => Casting.KeepsUp(foe.Doing) == Casting.Beam);
+        Goes(fight, .1f);
+        Assert.Equal(1, fight.Struck);
+        float first = fight.Pressure.Left;
+        Goes(fight, 2);
+        Assert.Equal((1, 0), (fight.Struck, fight.Missed));
+        Assert.True(fight.Pressure.Left > first * 4, $"{fight.Pressure.Left} after {first}");
+        Until(fight, foe => foe.Is == DoingIs.Recovery);
+        Goes(fight, 1.5f);
+        Assert.Equal((1, 0), (fight.Struck, fight.Casting!.Broken));
+    });
+
+    /// <summary>It comes after you slowly, so whoever steps out of it in time and goes on isn't hurt.</summary>
+    [Fact]
+    public void One_can_get_away_from_his_beam() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Only(values, Casting.Beam);
+        Slide(values, RingValues.Spells, "beam.turns", 15);
+        Until(fight, foe => foe.Is == DoingIs.Committed);
+        for (int i = 0; i < 90; i++) Goes(fight, Step, fight.You with { X = MathF.Min(5, fight.You.X + 3.5f * Step) });
+        Assert.Equal(Casting.Beam, Casting.KeepsUp(fight.Foes[0].Doing));
+        Assert.Equal(0, fight.Struck);
+    });
+
+    /// <summary>Your shield stops every spell of his from the front, and none from behind.</summary>
+    [Theory]
+    [InlineData(Casting.Bolt, true)]
+    [InlineData(Casting.Fireball, true)]
+    [InlineData(Casting.Beam, true)]
+    [InlineData(Casting.Bolt, false)]
+    [InlineData(Casting.Fireball, false)]
+    [InlineData(Casting.Beam, false)]
+    public void Your_shield_stops_spells(string spell, bool front) => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Only(values, spell);
+        Slide(values, RingValues.Spells, "shield.costs", 0);
+        Slide(values, RingValues.Spells, "shield.longest", 30);
+        Vector3 looks = front ? North : -North;
+        Assert.Null(fight.Casting!.Keeps(Casting.Shield, looks, 0));
+        List<string> told = [];
+        for (int i = 0; i < 60 * 9; i++)
+        {
+            Goes(fight, Step, looks: looks);
+            told.AddRange(fight.Happened.Select(static one => one.What));
+        }
+        Assert.Equal(front, fight.Struck == 0);
+        Assert.Equal(front, told.Contains("your shield stops it"));
+        // Of a beam it is told once.
+        if (front) Assert.InRange(told.Count(static what => what == "your shield stops it"), 1, 5);
+        // A light bolt in the back doesn't take it from you, and the other two do.
+        Assert.Equal(front || spell == Casting.Bolt, Casting.KeepsUp(fight.Casting.Yours) == Casting.Shield);
+    });
+
+    [Fact]
+    public void Your_shield_stops_no_blow() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        Slide(values, RingValues.Spells, "shield.costs", 0);
+        Assert.Null(fight.Casting!.Keeps(Casting.Shield, North, 0));
+        Goes(fight, 6);
+        Assert.True(fight.Struck > 0);
+    });
+
+    /// <summary>He raises his against yours if the dice say so, and lets it down a moment after that is over.</summary>
+    [Theory]
+    [InlineData(Casting.Bolt, 1)]
+    [InlineData(Casting.Fireball, 1)]
+    [InlineData(Casting.Beam, 1)]
+    [InlineData(Casting.Bolt, 0)]
+    public void His_shield(string spell, float often) => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Slide(values, RingValues.Mage, "shieldOften", often);
+        Slide(values, RingValues.Mage, "waits", 10);
+        fight.Begin(new(0, 0, -7), default);
+        Fighter mage = fight.Foes[0];
+        Goes(fight, .2f);
+        Assert.Null(spell == Casting.Beam ? fight.Casting!.Keeps(spell, North, 1) : fight.Casting!.Cast(spell, North));
+        bool raised = false;
+        for (int i = 0; i < 150; i++)
+        {
+            Goes(fight, Step);
+            raised |= Casting.KeepsUp(mage.Doing) == Casting.Shield;
+        }
+        Assert.Equal((often > 0, often > 0 ? 0 : 1), (raised, fight.YouStruck));
+        Goes(fight, 1);
+        Assert.Equal(DoingIs.Free, mage.Is);
+    });
+
+    /// <summary>A blow from above takes it from you, as it does every spell.</summary>
+    [Fact]
+    public void A_heavy_blow_breaks_yours() => Fight(RingValues.Sword, (made, values) =>
+    {
+        RingFight fight = new(values, made.Barriers) { Only = Crossroads.Ring.Blow.Above };
+        Slide(values, RingValues.Spells, "shield.costs", 0);
+        fight.Begin(new(0, 0, -1.8f), default);
+        Assert.Null(fight.Casting!.Keeps(Casting.Shield, North, 0));
+        for (int i = 0; i < 600 && fight.Struck == 0; i++) Goes(fight, Step);
+        Assert.Equal((1, 1, DoingIs.Stagger), (fight.Struck, fight.Casting.YoursBroken, fight.Casting.Yours.Is));
+        Assert.Equal(0, fight.Casting.KeptUp.Length);
+    });
+
+    /// <summary>Your guard comes before it, as before every spell.</summary>
+    [Fact]
+    public void Your_guard_ends_it() => Fight(RingValues.Sword, (fight, values) =>
+    {
+        fight.Begin(new(0, 0, -9), default);
+        Assert.Null(fight.Casting!.Keeps(Casting.Shield, North, 0));
+        Goes(fight, 1);
+        fight.Yours.Asks(down: true);
+        Goes(fight, .5f);
+        Assert.True(fight.Yours.Counts);
+        Assert.Null(Casting.KeepsUp(fight.Casting.Yours));
+    }, waits: 5);
+
+    /// <summary>They lie on two keys that are held. While you keep one up you walk and don't jump, and the panel says what you are at.</summary>
+    [Theory]
+    [InlineData(Casting.Beam)]
+    [InlineData(Casting.Shield)]
+    public void Yours_are_kept_up_for_as_long_as_the_key_is_held(string what) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = Alone(stage);
+        Assert.True(scene.Values.Look("wandering"));
+        Slide(scene.Values, RingValues.Mage, "waits", 10);
+        Assert.Null(stage.Ask(new("keep", what)));
+        for (int i = 0; i < 60; i++) scene.Step(Step, Vector3.Zero);
+        Assert.Equal(what, Casting.KeepsUp(scene.Fight.Spells!.Yours));
+        Assert.Equal("You can't jump while you cast.", scene.CantJump);
+        // Slower than with a spell that leaves your hand, where it is half.
+        Assert.InRange(scene.Pace, .2f, .3f);
+        Assert.Contains($"keeps-{what}", scene.Panel);
+        Assert.Equal("You are still at your last spell.", stage.Ask(new("keep", Casting.Shield))?.Why);
+        Assert.Null(stage.Ask(new("keep", "stop")));
+        for (int i = 0; i < 60; i++) scene.Step(Step, Vector3.Zero);
+        Assert.False(scene.Fight.CastsNow);
+        Assert.Equal((null, 1f), (scene.CantJump, scene.Pace));
+        // With a time it ends by itself.
+        Assert.Null(stage.Ask(new("keep", what, .5)));
+        for (int i = 0; i < 120; i++) scene.Step(Step, Vector3.Zero);
+        Assert.False(scene.Fight.CastsNow);
+    });
+
+    /// <summary>Neither keeping one up nor drawing it leaves anything behind for the garbage collector.</summary>
+    [Theory]
+    [InlineData(Casting.Beam)]
+    [InlineData(Casting.Shield)]
+    public void It_makes_no_garbage(string what) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = Alone(stage);
+        foreach (string name in (string[])["costs", "recovery"]) Slide(scene.Values, RingValues.Spells, $"{what}.{name}", 0);
+        Slide(scene.Values, RingValues.Spells, $"{what}.longest", 30);
+        Slide(scene.Values, RingValues.Mage, "waits", 10);
+        Slide(scene.Values, RingValues.Mage, "shieldOften", 0);
+        long left = 0;
+        int kept = 0;
+        for (int round = 0; round < 3; round++)
+        {
+            Assert.Null(stage.Ask(new("keep", what)));
+            for (int i = 0; i < 60 * 5; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                scene.Fight.Step(Step, Vector3.Zero, Vector3.UnitY * 1.6f, North);
+                scene.Publish();
+                long took = GC.GetAllocatedBytesForCurrentThread() - before;
+                // The first round has all of it in it once, and he is free to cast at any time.
+                if (round == 0 || i < 60 || scene.Fight.Foes[0].Is != DoingIs.Free) continue;
+                kept++;
+                left += took;
+            }
+            Assert.Null(stage.Ask(new("keep", "stop")));
+            for (int i = 0; i < 60; i++) scene.Step(Step, Vector3.Zero);
+        }
+        Assert.True(kept > 150, $"Only {kept} steps.");
+        Assert.Equal(0, left);
+    });
+
+    private static RingScene Alone(Stage stage)
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(RingValues.Mage));
+        scene.Look(North);
+        scene.Step(Step, Vector3.Zero);
+        return scene;
+    }
+
+    /// <summary>He takes only that spell.</summary>
+    private static void Only(RingValues values, string spell)
+    {
+        Slide(values, RingValues.Mage, "longOften", spell == Casting.Fireball ? 1 : 0);
+        Slide(values, RingValues.Mage, "beamOften", spell == Casting.Beam ? 1 : 0);
+    }
+
+    private static void Until(RingFight fight, Func<Fighter, bool> so)
+    {
+        for (int i = 0; i < 1200 && !so(fight.Foes[0]); i++) Goes(fight, Step);
+        Assert.True(so(fight.Foes[0]));
+    }
+
+    private static void Goes(RingFight fight, float seconds, Vector3? to = null, Vector3? looks = null)
+    {
+        for (int i = 0; i < Math.Max(1, MathF.Round(seconds / Step)); i++)
+        {
+            Vector3 feet = to ?? fight.You;
+            fight.Step(Step, feet, feet + Vector3.UnitY * 1.6f, looks ?? North);
+        }
+    }
+
+    private static void Slide(RingValues values, string owner, string name, float to) => values.Set(RingValues.All.First(dial => dial.Owner == owner && dial.Name == name), to);
+
+    private static void Fight(string who, Action<RingFight, RingValues> play, float? waits = null) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        scene.Values.Choose(who);
+        foreach (string name in (string[])["guard.often", "guard.against"]) Slide(scene.Values, RingValues.Sword, name, 0);
+        if (waits is float wait) Slide(scene.Values, RingValues.Sword, "waits", wait);
+        RingFight fight = new(scene.Values, scene.Ground.Barriers);
+        fight.Begin(new(0, 0, -scene.Values.Foe.Threatens), default);
+        play(fight, scene.Values);
+    });
+}

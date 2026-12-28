@@ -19,6 +19,17 @@ namespace Crossroads.Ring;
 /// <param name="Holds">For how long it can be held ready, in seconds.</param>
 internal readonly record struct SpellValues(float Warning, float Recovery, float Flies, float Bursts, float Takes, float Holds);
 
+/// <summary>What the beam or the shield is now, which are kept up for as long as the key is held. Yours and the mage's are the same.</summary>
+/// <param name="Warning">How long it takes until it is there, in seconds.</param>
+/// <param name="Recovery">And after it is over.</param>
+/// <param name="Every">How long it is from one beat to the next, in seconds.</param>
+/// <param name="Longest">For how long it can be kept up, in seconds.</param>
+/// <param name="Costs">What each beat costs you, in breath.</param>
+/// <param name="Takes">What share of your health each beat of his beam takes, which is only there for the pause that you get after it.</param>
+/// <param name="Reach">How far a beam goes, in metres.</param>
+/// <param name="Turns">How fast a beam turns, in radians a second.</param>
+internal readonly record struct KeptValues(float Warning, float Recovery, float Every, float Longest, float Costs, float Takes, float Reach, float Turns);
+
 /// <summary>
 /// The spells in the ring. They are Worlds' casts, and Worlds' <see cref="Strikes"/> has them, which needs people in a roster. So everybody in the ring has a place in a
 /// small one, and stands there where he stands in the ring. Nobody's blows go through it. They stay the ring's own.
@@ -30,6 +41,13 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>The bolt is quick and strikes whom it meets. The fireball takes long and bursts.</summary>
     internal const string Bolt = "bolt", Fireball = "fireball";
     internal static readonly string[] Spells = [Bolt, Fireball];
+
+    /// <summary>The two that are kept up. The beam meets whoever is first in it, and has him stagger if it is held to the last. The shield stops spells from the front, and no blow.</summary>
+    internal const string Beam = "beam", Shield = "shield";
+    internal static readonly string[] KeptOnes = [Beam, Shield];
+
+    /// <summary>From how far to either side a shield still stops a spell: the cosine of 70 degrees.</summary>
+    private const float ShieldCovers = .34f;
 
     /// <summary>From how much of a fireball on somebody staggers.</summary>
     private const float StaggersFrom = .35f;
@@ -49,6 +67,12 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     private readonly List<Flash> flashes = [];
     private double now;
     private float reached;
+
+    // Whom each beam has met since it began, with how many of its beats, and whether a shield has stopped it.
+    private readonly List<(ActorId By, ActorId Met, int Beats, bool Stopped)> beamed = [];
+
+    // For how long you go on keeping something up that you asked for with a time.
+    private float lets;
 
     // Which way the last thing went that met somebody.
     private Vector3 way;
@@ -74,7 +98,15 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     internal Doing Yours => DoingOf(you);
 
     /// <summary>Whether you are at a spell, or hold one ready, so that your hands are taken.</summary>
-    internal bool Busy => Yours.IsUnderWay || Yours.Is == DoingIs.Recovery || Yours.Ready is not null;
+    internal bool Busy => AtASpell || Yours.Is == DoingIs.Recovery || Yours.Ready is not null;
+
+    /// <summary>Whether you gather a spell or keep one up, so that it could be taken from you.</summary>
+    internal bool AtASpell => Yours.IsUnderWay || Yours.Is == DoingIs.Keeping;
+
+    /// <summary>What everybody keeps up, and what one of them does, by name, or null.</summary>
+    internal ReadOnlySpan<KeptUp> KeptUp => strikes.KeptUp;
+    internal bool IsYours(in KeptUp kept) => kept.By == you;
+    internal static string? KeepsUp(Doing doing) => doing is { Is: DoingIs.Keeping, Attack: Attack kept } ? kept.Name : null;
 
     /// <summary>For how long there is something to be seen where a spell ended, in seconds.</summary>
     internal const double Seen = .9;
@@ -126,6 +158,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         roster.Walk(you, fight.You, Facing.Yaw(fight.Looks));
         strikes.Aim(you, looks);
         strikes.Step(seconds);
+        if (lets > 0 && (lets -= seconds) <= 1e-5f) EndsIt();
     }
 
     // The mage.
@@ -136,10 +169,26 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     internal bool Begins(Fighter mage, string spell) => strikes.Begin(all[mage], spell, at: you) && mage.Doing.IsUnderWay;
 
     /// <summary>In how long the spell that he is at would reach you, in seconds, or null.</summary>
-    internal float? HurtsIn(Fighter mage) => mage.Doing is { IsUnderWay: true, Attack: Attack attack } doing ? MathF.Max(0, attack.WindUp - doing.Into) + Vector3.Distance(mage.Middle, fight.YourMiddle) / attack.Speed : null;
+    internal float? HurtsIn(Fighter mage) => mage.Doing is { IsUnderWay: true, Attack: { Name: not Shield } attack } doing ? MathF.Max(0, attack.WindUp - doing.Into) + (attack.Speed > 0 ? Vector3.Distance(mage.Middle, fight.YourMiddle) / attack.Speed : 0)
+        : KeepsUp(mage.Doing) == Beam ? 0 : null;
 
     /// <summary>In how long one of his that he would begin now would reach you.</summary>
-    internal float WouldHurtIn(Fighter mage, string spell) => fight.Values.SpellOf(spell).Warning * Longer(mage) + Vector3.Distance(mage.Middle, fight.YourMiddle) / fight.Values.SpellOf(spell).Flies;
+    internal float WouldHurtIn(Fighter mage, string spell) => spell == Beam ? fight.Values.KeptOf(Beam).Warning * Longer(mage) : fight.Values.SpellOf(spell).Warning * Longer(mage) + Vector3.Distance(mage.Middle, fight.YourMiddle) / fight.Values.SpellOf(spell).Flies;
+
+    /// <summary>Which way he keeps his beam up, or null when he doesn't.</summary>
+    internal Vector3? BeamOf(Fighter mage)
+    {
+        foreach (ref readonly KeptUp one in strikes.KeptUp) if (one.With.Name == Beam && one.By == all[mage]) return one.Way;
+        return null;
+    }
+
+    /// <summary>He lets go of what he keeps up.</summary>
+    internal void Ends(Fighter mage) => strikes.LetsGo(all[mage]);
+
+    /// <summary>Whether you gather a spell that would come at him, one of yours flies, or you keep your beam up.</summary>
+    internal bool YoursThreatens(Fighter mage) =>
+        YoursFlies && Toward(mage) || Yours is { IsUnderWay: true, Attack.Name: not Shield } && Toward(mage) || KeepsUp(Yours) == Beam;
+    private bool Toward(Fighter mage) => (mage.Feet - fight.You) with { Y = 0 } is var to && Vector3.Dot(to, fight.Looks) > .85f * to.Length();
 
     /// <summary>Those of his that fly at you.</summary>
     internal void Adds(List<Coming> coming)
@@ -172,9 +221,31 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     internal string? Cast(string spell, Vector3 looks, bool holds = false)
     {
         if (WhyNot(null) is string why) return why;
-        Readies = holds;
+        (Readies, lets) = (holds, 0);
         strikes.Begin(you, spell, looks, holds: holds);
         return null;
+    }
+
+    /// <summary>You begin to keep something up, until <see cref="EndsIt"/>. Returns why you can't, or null.</summary>
+    /// <param name="what">The beam or the shield.</param>
+    /// <param name="looks">Which way you look. The beam goes after your eyes, slowly.</param>
+    /// <param name="seconds">For how long you keep it up if that is settled already, or 0.</param>
+    internal string? Keeps(string what, Vector3 looks, float seconds)
+    {
+        if (WhyNotKeep(what) is string why) return why;
+        Cast(what, looks);
+        lets = seconds > 0 ? seconds + fight.Values.KeptOf(what).Warning : 0;
+        return null;
+    }
+
+    internal string? WhyNotKeep(string what) => WhyNot(null) ?? (MayPay(what) ? null : "You are out of breath.");
+    private bool MayPay(string what) => fight.Yours is { Winded: false } yours && yours.Breath > fight.Values.KeptOf(what).Costs;
+
+    /// <summary>You let go of what you keep up. If it isn't there yet it comes for one beat.</summary>
+    internal bool EndsIt()
+    {
+        lets = 0;
+        return Yours.Attack is { Cast.Keeps: not null } && strikes.LetsGo(you);
     }
 
     /// <summary>Why you can't cast just now, or null.</summary>
@@ -191,7 +262,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>A blow or a shot has met you. A heavy one makes you lose your spell, and a light one doesn't.</summary>
     internal void YouAreStruck(bool heavy)
     {
-        if (!heavy || !Yours.IsUnderWay && Yours.Ready is null) return;
+        if (!heavy || !AtASpell && Yours.Ready is null) return;
         Yours.Takes(HitDoes.Stagger, default, new ReelValues { Staggers = Fighter.Staggered });
         YoursBroken++;
         fight.Happened.Add(new("you lose your spell", 0));
@@ -205,8 +276,85 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         return null;
     }
 
+    /// <summary>A beam has met somebody at another beat. All of it is one hit, and only the pause after it goes on growing.</summary>
+    private void Beams(ActorId by, ActorId who)
+    {
+        int i = Beamed(by, who), beats = i < 0 ? 1 : beamed[i].Beats + 1;
+        if (i < 0) beamed.Add((by, who, beats, false));
+        else beamed[i] = beamed[i] with { Beats = beats };
+        float takes = fight.Values.KeptOf(Beam).Takes * beats;
+        Fighter? caster = Of(by);
+        if (beats > 1)
+        {
+            if (who == you) fight.Pressure.Hurt(takes);
+        }
+        else if (who != you) fight.SpellMeets(caster, Of(who)!, way, heavy: false);
+        else if (caster is not null) fight.SpellHits(caster, takes, way);
+    }
+
+    private int Beamed(ActorId by, ActorId met)
+    {
+        for (int i = 0; i < beamed.Count; i++) if (beamed[i].By == by && beamed[i].Met == met) return i;
+        return -1;
+    }
+
+    public bool Pays(ActorId who, Actor actor, Attack attack, int beat) => who != you || Pays(attack.Name);
+    public bool LetsGo(ActorId who, Actor actor, Attack attack) => who != you || attack.Cast?.Keeps is null || Pays(attack.Name);
+    private bool Pays(string what)
+    {
+        if (!MayPay(what)) return false;
+        fight.Yours.Spends(fight.Values.KeptOf(what).Costs);
+        return true;
+    }
+
+    /// <summary>Whoever stands in a beam that is held to the last staggers. If it has met nobody at all it has missed.</summary>
+    public void Kept(in KeptUp cast, string? why)
+    {
+        if (cast.With.Name != Beam) return;
+        ActorId by = cast.By;
+        bool met = beamed.Exists(one => one.By == by && (by == you ? one.Beats > 0 || one.Stopped : one.Met == you));
+        ActorId? last = why is null && cast.Who is ActorId whom && beamed.Exists(one => one.By == by && one.Met == whom && one.Beats > 0) && !Stops(whom, by) ? whom : null;
+        beamed.RemoveAll(one => one.By == by);
+        if (!met) Missed(by);
+        if (last == you)
+        {
+            fight.Happened.Add(new("his beam ends", Of(by)?.Number ?? 0));
+            YouAreStruck(heavy: true);
+        }
+        else if (last is ActorId one && Of(one) is Fighter foe) fight.SpellMeets(Of(by), foe, cast.Way, heavy: true);
+    }
+
+    /// <summary>Whether somebody has a shield up toward somebody else.</summary>
+    private bool Stops(ActorId met, ActorId from)
+    {
+        if (KeepsUp(met == you ? Yours : Of(met)?.Doing ?? Yours) != Shield) return false;
+        Standing own = roster.StandingOf(met);
+        Vector3 to = (roster.StandingOf(from).Feet - own.Feet) with { Y = 0 };
+        return Vector3.Dot(to, Facing.Forward(own.Yaw)) >= ShieldCovers * to.Length();
+    }
+
+    /// <summary>Whether a shield stops a spell, which is then seen and heard. Of a beam that is once.</summary>
+    private bool IsStopped(ActorId by, string spell, ActorId met)
+    {
+        if (!Stops(met, by)) return false;
+        if (spell == Beam)
+        {
+            int i = Beamed(by, met);
+            if (i >= 0 && beamed[i].Stopped) return true;
+            if (i < 0) beamed.Add((by, met, 0, true));
+            else beamed[i] = beamed[i] with { Stopped = true };
+        }
+        fight.Happened.Add(met == you ? new("your shield stops it", Of(by)?.Number ?? 0) : new("his shield stops it", Of(met)!.Number));
+        return true;
+    }
+
     public void Hurt(ActorId who, Actor actor, in Wound blow, double lost)
     {
+        if (blow is { By: ActorId with, Cause: Beam })
+        {
+            Beams(with, who);
+            return;
+        }
         if (blow.By is not ActorId by || blow.Cause is not (Bolt or Fireball)) return;
         bool heavy = blow.Cause == Fireball && reached >= StaggersFrom;
         Fighter? caster = Of(by);
@@ -224,6 +372,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
     {
         refusal = null;
+        if (deed is Beam or Shield) return Keeps(deed, Of(who));
         SpellValues spell = fight.Values.SpellOf(deed);
         Fighter? mage = Of(who);
         return new(deed, Furthest, spell.Warning * (mage is null ? 1 : Longer(mage)), spell.Recovery)
@@ -238,9 +387,25 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         };
     }
 
+    private Attack Keeps(string deed, Fighter? mage)
+    {
+        KeptValues kept = fight.Values.KeptOf(deed);
+        bool beam = deed == Beam;
+        return new(deed, beam ? kept.Reach : 0, kept.Warning * (mage is null || !beam ? 1 : Longer(mage)), kept.Recovery)
+        {
+            Starts = mage is null ? .85f : .65f, Girth = .08f, As = Reaching.Spell,
+            Cast = new(beam ? CastTo.Line : CastTo.Oneself) { Harms = beam, FlinchBreaks = mage?.Values.FlinchStops ?? false, Keeps = new(kept.Every) { Longest = kept.Longest, Turns = kept.Turns } },
+        };
+    }
+
     public Wound? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
         why = null;
+        if (IsStopped(who, attack.Name, met))
+        {
+            why = "a shield stopped it";
+            return null;
+        }
         if ((who == you ? fight.You : Of(who)?.Feet) is not Vector3 from)
         {
             why = "whoever cast it has left";
@@ -256,6 +421,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     public void Ended(in ShotEnd end)
     {
         if (end.Shot.Attack.Cast?.Bursts is null && end.On is EndedOn.Somebody or EndedOn.Wall or EndedOn.Breakable) flashes.Add(new(end.Shot.At, .8f, now, Cold: true));
+        // Whatever a shield has stopped has met it.
         if (end is { On: EndedOn.Somebody } || end.Shot.Attack.Cast?.Bursts is not null) return;
         Missed(end.Shot.By);
     }
@@ -270,6 +436,12 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     Wound? IBlastRules.BlowOf(in Burst blast, ActorId met, float share, out string? why)
     {
         why = null;
+        // From where it bursts he may be to one side, but it is whoever threw it that a shield is held toward.
+        if (blast.By is ActorId by && IsStopped(by, blast.Of.Name, met))
+        {
+            why = "a shield stopped it";
+            return null;
+        }
         Vector3 to = (roster.StandingOf(met).Middle - blast.At) with { Y = 0 };
         (reached, way) = (share, to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) : Vector3.UnitY);
         return new Wound(1, blast.Of.Name, blast.By);
@@ -282,7 +454,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     {
         flashes.Add(new(blast.At, blast.Of.With.Reach, now));
         if (blast.By is not ActorId by) return;
-        foreach (ref readonly BurstMet one in met) if (one is { Share: > 0, Spared: false, Who: ActorId who } && (by == you || who == you)) return;
+        foreach (ref readonly BurstMet one in met) if (one is { Share: > 0, Who: ActorId who } && who != by && (by == you || who == you)) return;
         Missed(by);
     }
 
@@ -305,5 +477,5 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     Spot? IRosterRules.Room(ActorId who, in Spot near, BodySize body) => near;
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
 
-    internal string Everything => $"{Broken} {YoursBroken} {Yours.Is} {Yours.Into:R} {Yours.Ready?.Name} {string.Join(' ', strikes.Shots.ToArray().Select(shot => $"{shot.At} {shot.Way}"))}";
+    internal string Everything => $"{Broken} {YoursBroken} {Yours.Is} {Yours.Into:R} {Yours.Ready?.Name} {string.Join(' ', strikes.KeptUp.ToArray().Select(one => $"{one.With.Name} {one.Way} {one.Beats}"))} {string.Join(' ', strikes.Shots.ToArray().Select(shot => $"{shot.At} {shot.Way}"))}";
 }

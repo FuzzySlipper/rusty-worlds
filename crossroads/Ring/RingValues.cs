@@ -106,6 +106,10 @@ internal sealed record FoeValues
 
     /// <summary>For one who casts, how often he takes the long spell, from 0 to 1, and how firmly he stands, if not as his kind does.</summary>
     internal float LongOften { get; init; }
+
+    /// <summary>How often he takes the beam, and how often he raises his shield when a spell of yours comes at him, from 0 to 1.</summary>
+    internal float BeamOften { get; init; }
+    internal float ShieldOften { get; init; }
     internal float? Weight { get; init; }
 
     /// <summary>
@@ -272,6 +276,8 @@ internal sealed class RingValues
     [
         new(Mage, "threatens", "The mage", "He casts from, m", 7, 3, 14, .5f),
         new(Mage, "longOften", "The mage", "Takes the fireball, share of the times", .5f, 0, 1, .05f),
+        new(Mage, "beamOften", "The mage", "Takes the beam, share of the times", .2f, 0, 1, .05f),
+        new(Mage, "shieldOften", "The mage", "Raises his shield against a spell of yours, share of the times", .5f, 0, 1, .05f),
         new(Mage, "waits", "The mage", "Waits between spells, s", 1.2f, 0, 10, .1f),
         new(Mage, "waitsLonger", "The mage", "and by chance up to this much longer, s", .8f, 0, 5, .1f),
         new(Mage, "weight", "The mage", "How firmly he stands: from 3 on no single blow has him stagger", 1, .2f, 4, .1f),
@@ -280,8 +286,20 @@ internal sealed class RingValues
         new(Mage, "turnsBetween", "The mage", "Between spells, degrees a second", Turning.Calm.Between, 10, 900, 10),
     ];
 
-    /// <summary>The two spells, which are the same for you and for a mage.</summary>
-    private static Dial[] OfTheSpells => [.. OfASpell(Casting.Bolt, "The bolt", .5f, .4f, 18, 0, 8), .. OfASpell(Casting.Fireball, "The fireball", 1.5f, .7f, 12, 2, 25)];
+    /// <summary>The spells, which are the same for you and for a mage.</summary>
+    private static Dial[] OfTheSpells => [.. OfASpell(Casting.Bolt, "The bolt", .5f, .4f, 18, 0, 8), .. OfASpell(Casting.Fireball, "The fireball", 1.5f, .7f, 12, 2, 25),
+        .. OfAKept(Casting.Beam, "The beam", .6f, .6f, .25f, 3, 4), new(Spells, "beam.takes", "The beam", "Each beat takes of your health, percent", 2, 0, 20, .5f), new(Spells, "beam.reach", "The beam", "It goes as far as, m", 12, 3, 30, .5f),
+        new(Spells, "beam.turns", "The beam", "It turns, degrees a second", 40, 0, 360, 5), .. OfAKept(Casting.Shield, "The shield", .3f, .3f, .5f, 10, 4)];
+
+    private static Dial[] OfAKept(string spell, string group, float warning, float recovery, float every, float longest, float costs) =>
+    [
+        new(Spells, $"{spell}.warning", group, "Until it is there, s", warning, .1f, 4, .05f),
+        new(Spells, $"{spell}.recovery", group, "And after it is over, s", recovery, .1f, 3, .05f),
+        new(Spells, $"{spell}.every", group, "From one beat to the next, s", every, .05f, 2, .05f),
+        new(Spells, $"{spell}.longest", group, "Can be kept up for, s", longest, .5f, 30, .5f),
+        new(Spells, $"{spell}.costs", group, "Each beat costs you, breath", costs, 0, 40, .5f),
+    ];
+
     private static Dial[] OfASpell(string spell, string group, float warning, float recovery, float flies, float bursts, float takes) =>
     [
         new(Spells, $"{spell}.warning", group, "Until it leaves the hand, s", warning, .1f, 4, .05f),
@@ -296,6 +314,11 @@ internal sealed class RingValues
     internal SpellValues SpellOf(string spell) => spell == Casting.Fireball ? fireballNow ??= ReadSpell(spell) : boltNow ??= ReadSpell(spell);
     private SpellValues? boltNow, fireballNow;
     private SpellValues ReadSpell(string spell) => new(this[Spells, $"{spell}.warning"], this[Spells, $"{spell}.recovery"], this[Spells, $"{spell}.flies"], this[Spells, $"{spell}.bursts"], this[Spells, $"{spell}.takes"] / 100, this[Spells, $"{spell}.holds"]);
+
+    /// <summary>The values of the beam or of the shield, kept in the same way.</summary>
+    internal KeptValues KeptOf(string spell) => spell == Casting.Beam ? beamNow ??= ReadKept(spell) : shieldNow ??= ReadKept(spell);
+    private KeptValues? beamNow, shieldNow;
+    private KeptValues ReadKept(string spell) => new(this[Spells, $"{spell}.warning"], this[Spells, $"{spell}.recovery"], this[Spells, $"{spell}.every"], this[Spells, $"{spell}.longest"], this[Spells, $"{spell}.costs"], this[Spells, "beam.takes"] / 100, this[Spells, "beam.reach"], this[Spells, "beam.turns"] * MathF.PI / 180);
 
     private static Dial[] OfYou =>
     [
@@ -578,7 +601,7 @@ internal sealed class RingValues
         Revision++;
         (Foe, Another, Another3) = (null!, null!, null!);
         (yoursNow, guardNow, breathNow, daggerNow, swingNow, pressureNow) = (null, null, null, null, null, null);
-        (boltNow, fireballNow) = (null, null);
+        (boltNow, fireballNow, beamNow, shieldNow) = (null, null, null, null);
     }
 
     private FoeValues Read(string who)
@@ -601,7 +624,7 @@ internal sealed class RingValues
     private FoeValues Caster(string who) => new()
     {
         Name = who, Curves = new Dictionary<Blow, BlowCurve>(), Costs = new Dictionary<Blow, float>(), Threatens = this[who, "threatens"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
-        FlinchStops = Is("flinchStops", who), LongOften = this[who, "longOften"], Weight = this[who, "weight"], Turning = new(this[who, "turnsInWarning"], 1, this[who, "turnsBetween"], .15f),
+        FlinchStops = Is("flinchStops", who), LongOften = this[who, "longOften"], BeamOften = this[who, "beamOften"], ShieldOften = this[who, "shieldOften"], Weight = this[who, "weight"], Turning = new(this[who, "turnsInWarning"], 1, this[who, "turnsBetween"], .15f),
     };
 
     // What the curve of a blow says there isn't in a shot, but how long the weapon is drawn.

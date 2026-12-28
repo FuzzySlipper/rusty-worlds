@@ -930,7 +930,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             nearly.Met.Add(met);
             nearly.Struck.Add(new(named!, lost));
         }
-        if (!again) Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
+        // Of what is kept up it is told once, and not at every beat.
+        if (up is null || (lost < 0 ? up.Misses(met) : !again)) Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
     }
 
     /// <summary>What a blow or a blast does to somebody it has met, and what that begins for those who are after them.</summary>
@@ -939,8 +940,9 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         double most = who != met && On(met) is not null && roster.TryGet(met, out Actor? pressedOn) ? harm.HealthOf(pressedOn)?.MaximumValue ?? 0 : 0;
         double lost = blow is not Blow does ? -1
             : rules.Steps is HitSteps<BlowAt> steps && roster.TryGet(met, out Actor? struck) ? Goes(steps, new(who, attack, met), struck, does, way, far, up?.Has(met) ?? false, out why) : harm.Hurt(met, does).Amount;
-        double all = up?.Takes(met, lost) ?? lost;
-        if (pressed.Count > 0 && who != met) Presses(who, met, all, most);
+        // What they have been spared of isn't something that has met them.
+        double all = lost < 0 || up is null ? lost : up.Takes(met, lost);
+        if (pressed.Count > 0 && who != met) Presses(who, met, lost > 0 ? all : lost, most);
         return lost;
     }
 

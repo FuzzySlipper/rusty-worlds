@@ -90,6 +90,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>How long he has been at it, in seconds.</summary>
     internal float Into => IsMage && Is == DoingIs.Down ? lay : doing.Lasted;
 
+    /// <summary>Whether he gathers a spell or keeps one up, so that it could be taken from him.</summary>
+    private bool AtASpell => Kind.Casts && (doing.IsUnderWay || Is == DoingIs.Keeping);
+
     /// <summary>The spell he is at, and how much of its warning is over, from 0 to 1. After it has left his hand it is null.</summary>
     internal (string Name, float Share)? Spell => IsMage && doing is { IsUnderWay: true, Attack: Attack spell } ? (spell.Name, Math.Clamp(doing.Into / MathF.Max(.01f, spell.WindUp), 0, 1)) : null;
     internal Seen? UnderWay => now;
@@ -218,15 +221,45 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         }
         if (free && !wasFree) Waits();
         wasFree = free;
+        if (Shields(seconds)) return;
         if (free) Prowl(seconds);
+        // He turns with his beam, which goes after you slowly.
+        else if (fight.Casting?.BeamOf(this) is Vector3 beam) Yaw = Facing.Yaw(beam, Yaw);
         else if (Is == DoingIs.Warning) (Yaw, _) = doing.Lunging.InWarning(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
     }
 
-    /// <summary>The long spell or the short one, once he has the turn. Both wait for that as a blow does, because a burst that is meant to miss would burn you all the same.</summary>
+    /// <summary>
+    /// When a spell of yours comes at him he may raise his shield, if he isn't at something else, and keeps it up until a moment after that is over. The dice are thrown once
+    /// for each of yours. Returns whether he has begun it now.
+    /// </summary>
+    private bool Shields(float seconds)
+    {
+        if (fight.Casting is not Casting casting) return false;
+        bool threatens = casting.YoursThreatens(this);
+        safe = threatens ? 0 : safe + seconds;
+        if (Is == DoingIs.Keeping && doing.Attack?.Name == Casting.Shield)
+        {
+            Turns(seconds);
+            if (safe > ShieldStays) casting.Ends(this);
+        }
+        if (!threatens) threw = false;
+        if (!threatens || threw || Is != DoingIs.Free || fight.Unseen(this)) return false;
+        threw = true;
+        if (Dice() >= Mine.ShieldOften || !casting.Begins(this, Casting.Shield)) return false;
+        fight.Tell("raises his shield", this);
+        return true;
+    }
+
+    // For how long nothing of yours has come at him, whether he has thrown the dice for what does, and for how long he keeps his shield up after it.
+    private float safe;
+    private bool threw;
+    private const float ShieldStays = .4f;
+
+    /// <summary>The fireball, the beam or the bolt, once he has the turn. All of them wait for that as a blow does, because a burst that is meant to miss would burn you all the same.</summary>
     private void Begins()
     {
         // The dice are thrown once for each spell, however long he waits for his turn.
-        spell ??= Dice() < Mine.LongOften ? Casting.Fireball : Casting.Bolt;
+        spell ??= Dice() is var dice && dice < Mine.LongOften ? Casting.Fireball : dice < Mine.LongOften + Mine.BeamOften ? Casting.Beam : Casting.Bolt;
         if (fight.Casting is not Casting casting || !fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, spell), -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
         bool unseen = fight.Unseen(this);
         if (!casting.Begins(this, spell)) return;
@@ -640,9 +673,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (hit.Does is HitDoes.Nothing or HitDoes.Jolt)
         {
             doing.Takes(hit, reels);
-            return Kind.Casts && doing.IsUnderWay ? "goes on with his spell" : now is null ? "hardly feels it" : "goes on with his blow";
+            return AtASpell ? "goes on with his spell" : now is null ? "hardly feels it" : "goes on with his blow";
         }
-        bool broken = now is { Came: Came.UnderWay }, spelt = Kind.Casts && doing.IsUnderWay;
+        bool broken = now is { Came: Came.UnderWay }, spelt = AtASpell;
         (was, blending) = (ArmDrawn(), fight.Values.Blends);
         if (broken)
         {

@@ -382,7 +382,7 @@ public sealed class MageTests
     {
         RingScene scene = Alone(stage);
         // His bolts are light and take no spell from you.
-        Slide(scene.Values, RingValues.Mage, "longOften", 0);
+        foreach (string name in (string[])["longOften", "beamOften"]) Slide(scene.Values, RingValues.Mage, name, 0);
         Vector3 Of(Move move, float into) => scene.Bodies.Loosely("enemy-mage", move, into, default, 1, 1).Hand * new Vector3(-1, 1, 1);
         Vector3? Yours(double now = 0) => SpellLook.HandOf(scene.Bodies, scene.Fight.Spells!, now)?.Hand;
         void Same(Vector3 motion, Vector3? hand) => Assert.InRange(Vector3.Distance(motion, hand!.Value), 0, .0005f);
@@ -430,6 +430,7 @@ public sealed class MageTests
         scene.Values.Reset();
         Assert.True(scene.Values.Choose(RingValues.Mage) && scene.Values.JoinedBy(RingValues.Mage) && scene.Values.Joined(place));
         Slide(scene.Values, RingValues.Ring, "atOnce", 1);
+        Slide(scene.Values, RingValues.Mage, "beamOften", 0);
         scene.Look(North);
         scene.Step(Step, Vector3.Zero);
         long left = 0;

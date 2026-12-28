@@ -61,8 +61,11 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     internal bool YourSpellFlies => casting is { YoursFlies: true };
 
-    /// <summary>You drop a spell that hasn't left your hand.</summary>
-    internal void PutsYourSpellAway() => casting?.PutsAway();
+    /// <summary>You drop a spell that hasn't left your hand, or let go of what you keep up.</summary>
+    internal void PutsYourSpellAway()
+    {
+        if (casting?.PutsAway() is false) casting.EndsIt();
+    }
 
     private Fighter FoeOf(int number) => Among(number) ?? throw new InvalidOperationException($"There is no enemy {number}.");
 
