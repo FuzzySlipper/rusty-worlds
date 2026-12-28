@@ -74,6 +74,13 @@ internal sealed class TownTalk : ITalkRules
         if (Hangs && (company == Well || comes && PassesIt(who))) Talk.Reads(name, Notice, life.Clock.Now);
     }
 
+    /// <summary>Somebody is no longer in the village, and nothing is kept of where they were.</summary>
+    internal void Leaves(ActorId who)
+    {
+        Talk.Leaves(life.NameOf(who));
+        cameTo.Remove(who);
+    }
+
     /// <summary>Whether somebody's way from their home to their work leads past the well. It goes by the plan of the town and not by their legs, so that it is the same whether or not the player is near.</summary>
     private bool PassesIt(ActorId who)
     {

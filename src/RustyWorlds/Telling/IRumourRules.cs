@@ -17,7 +17,7 @@ public interface IRumourRules
     Spread Spreads(string place, Learned learned);
 
     /// <summary>
-    /// Whom of that place it concerns: kin and friends of those in it, and whoever holds a post that has to do with it. They are told by name, so they hear of it for certain and before half of the others have. Each is somebody
+    /// Whom of that place it concerns: kin and friends of those in it, and whoever holds a post that has to do with it. They are told by name, so they hear of it for certain, before half of the others have and while it is still talked about. Each is somebody
     /// from then on. That should be a few, and it has to be the same whenever it is asked.
     /// </summary>
     IEnumerable<string> Concerns(string place, Learned learned) => [];

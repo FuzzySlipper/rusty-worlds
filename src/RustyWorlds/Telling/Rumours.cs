@@ -59,7 +59,8 @@ public sealed class Rumours(IRumourRules rules, Knowledge knowledge, Action<stri
         ArgumentException.ThrowIfNullOrEmpty(who);
         double own = Draws.Unit(Draws.Word(who), rumour.Learned.Account.Number, unchecked((long)Draws.Word(rumour.Place)));
         double after = rumour.Spread.Half;
-        if (rumour.Concerns.Contains(who)) after *= own;
+        // They are told by name, and so before nobody talks about it any more. It is never at the very moment at which the place itself hears of it.
+        if (rumour.Concerns.Contains(who)) after = Math.Min(after, rumour.Spread.Lasts) * Math.Max(own, .001);
         else if (own >= rumour.Spread.Most) return null;
         // The moment at which so many have heard of it.
         else after *= Math.Sqrt(1 / (1 - own / rumour.Spread.Most) - 1);
@@ -118,11 +119,12 @@ public sealed class Rumours(IRumourRules rules, Knowledge knowledge, Action<stri
     /// Somebody goes back into the number, if they know nothing but what is said where they belong. Then nothing is kept of them, and they come out of it again as they went in. Whether anything else has happened to them, ask first: what
     /// has become of them, whom they mind, what they own.
     /// </summary>
-    /// <returns>False when they know something of their own, and so stay somebody.</returns>
+    /// <returns>False when they know something of their own, or have still to hear of something that concerns them, and so stay somebody.</returns>
     public bool GoesBack(string who, double at)
     {
         if (Find(who) is not Person its) return true;
         foreach (Learned one in knowledge.Of(who, rules.Moment(at))) if (one.From != its.Place) return false;
+        foreach ((Rumour one, _) in Hears(its)) if (one.Concerns.Contains(who)) return false;
         knowledge.Forget(who);
         people.Remove(its);
         Soonest();

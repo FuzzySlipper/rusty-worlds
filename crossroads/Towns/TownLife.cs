@@ -336,6 +336,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>Just inside of the first way in, where whoever comes from the farms is first and last to be seen.</summary>
     internal Spot WayOut => new(Laid!.Name, entrance);
 
+    /// <summary>Whether somebody has come to the way out, and to nothing else that they have set out for.</summary>
+    internal bool IsAtWayOut(ActorId who) => Of(who) is { IsThere: true, Goal: Spot goal } && Vector3.Distance(goal.Feet, WayOut.Feet) < .5f;
+
     /// <summary>These have another reason to be somewhere than a moment ago, and no longer stand and talk.</summary>
     internal void Settle(IEnumerable<ActorId> who)
     {
