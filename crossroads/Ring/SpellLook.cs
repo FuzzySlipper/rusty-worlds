@@ -99,10 +99,26 @@ internal static class SpellLook
     private static Vector3 Seen(WeaponArm arm, float eyes) => new Vector3(arm.Hand.X, arm.Hand.Y - eyes, -arm.Hand.Z) + new Vector3(-.02f, -.12f, -.12f);
 
     // In how many seconds your hand is up with a fireball, and how long the throw takes at the end of it. The motions run into each other for that long.
-    private const float Rises = .35f, Throws = .3f;
+    private const float Rises = .35f, Throws = .3f, Lasts = 2.4f;
 
-    /// <summary>How long the motion of holding a spell takes until it begins again, in seconds.</summary>
-    internal const float Lasts = 2.4f;
+    // The motions of the beam and of the ward: when they are there, when what goes round is over, and when all of it is, in seconds.
+    private const float Up = .5f, Round = 2.5f, Down = 2.9f;
+
+    /// <summary>
+    /// The motion of somebody who begins a beam or a shield, keeps it up or lets it down, and how far along it is. Null for any other spell. It comes up and goes down in
+    /// the time that the spell takes for that, and goes round for as long as it is kept up.
+    /// </summary>
+    internal static (Move Move, float Into)? KeptMove(Doing doing)
+    {
+        if (doing.Attack is not { Cast.Keeps: not null } kept) return null;
+        float into = doing.Is switch
+        {
+            DoingIs.Keeping => Up + MathF.Max(0, doing.Into - kept.WindUp) % (Round - Up),
+            DoingIs.Recovery => Round + (Down - Round) * Math.Clamp(doing.Over, 0, 1),
+            _ => Up * Math.Clamp(doing.Into / MathF.Max(.01f, kept.WindUp), 0, 1),
+        };
+        return (kept.Name == Casting.Beam ? Move.Beam : Move.Ward, into / Down);
+    }
 
     /// <summary>
     /// Where Motion Studio's motions have your left hand while you cast or hold a spell ready, as somebody sees his own (<see cref="WeaponArm"/>), or null if you do neither.
@@ -115,10 +131,15 @@ internal static class SpellLook
         WeaponArm held = At(Move.HoldsSpell, (float)(now / Lasts % 1));
         if (yours.Ready is not null) return held;
         if (yours.Attack is not Attack spell) return null;
-        if (Casting.KeepsUp(yours) is string kept) return kept == Casting.Shield ? held : At(Move.Bolt, Fighting.Part(0, .97f + .03f * MathF.Sin((float)(now % 100) * 21)));
+        if (KeptMove(yours) is { } kept)
+        {
+            // A ward is held before the chest, where you would only see your fingertips. So yours comes up further, and goes down again at the end.
+            WeaponArm there = At(kept.Move, kept.Into);
+            float raised = kept.Move != Move.Ward ? 0 : Swing.Eased(MathF.Min(1, MathF.Min(kept.Into * Down / Up, (1 - kept.Into) * Down / (Down - Round))));
+            return there with { Hand = there.Hand + new Vector3(-.04f, .14f, .14f) * raised };
+        }
         if (!yours.IsUnderWay) return At(Move.Bolt, Fighting.Part(2, yours.Over));
         float whole = MathF.Max(.01f, spell.WindUp), share = Math.Clamp(yours.Into / whole, 0, 1);
-        if (spell.Name == Casting.Shield) return Between(At(Move.Ready, (float)(now / Lasts % 1)), held, share);
         if (spell.Cast?.Bursts is null && !yours.IsRelease && !spells.Readies) return At(Move.Bolt, Fighting.Part(0, share));
         WeaponArm up = yours.IsRelease ? held : Between(At(Move.Ready, (float)(now / Lasts % 1)), held, yours.Into / MathF.Min(Rises, whole));
         if (spells.Readies && !yours.IsRelease) return up;

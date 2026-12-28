@@ -210,6 +210,36 @@ public sealed class BeamAndShieldTests
         Assert.False(scene.Fight.CastsNow);
     });
 
+    /// <summary>Your own hand is where you can see it for as long as you keep one up, and it never jumps: not as it comes up, not from one round of its motion to the next, and not when you let go in the middle of one.</summary>
+    [Theory]
+    [InlineData(Casting.Beam)]
+    [InlineData(Casting.Shield)]
+    public void You_see_your_hand(string what) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = Alone(stage);
+        Slide(scene.Values, RingValues.Spells, $"{what}.costs", 0);
+        Slide(scene.Values, RingValues.Spells, $"{what}.longest", 30);
+        foreach (float held in (float[])[1.3f, 2.9f, 5])
+        {
+            Assert.Null(stage.Ask(new("keep", what)));
+            Vector3? last = null;
+            int seen = 0;
+            for (int i = 0; i < 60 * 8; i++)
+            {
+                if (i == (int)(held * 60)) Assert.Null(stage.Ask(new("keep", "stop")));
+                scene.Step(Step, Vector3.Zero);
+                Vector3? hand = SpellLook.HandOf(scene.Bodies, scene.Fight.Spells!, i * Step)?.Hand;
+                if (last is { } was && hand is { } now) Assert.InRange(Vector3.Distance(was, now), 0, .09f);
+                last = hand;
+                if (Casting.KeepsUp(scene.Fight.Spells!.Yours) != what) continue;
+                seen++;
+                // Your eyes are 1.6 m up, and see about 35 degrees down.
+                Assert.InRange((1.6f - hand!.Value.Y) / hand.Value.Z, -.2f, .7f);
+            }
+            Assert.InRange(seen, held * 60 - 60, held * 60 + 1);
+        }
+    });
+
     /// <summary>What he keeps up goes out from his hands, which are where the motion has them: before him and as high as his chest, or higher.</summary>
     [Theory]
     [InlineData(Casting.Beam)]
@@ -240,34 +270,37 @@ public sealed class BeamAndShieldTests
     [Theory]
     [InlineData(Casting.Beam)]
     [InlineData(Casting.Shield)]
-    public void It_makes_no_garbage(string what) => Loaded.Play("ring", stage =>
+    public void It_makes_no_garbage(string what) => Memory.None(() =>
     {
-        RingScene scene = Alone(stage);
-        foreach (string name in (string[])["costs", "recovery"]) Slide(scene.Values, RingValues.Spells, $"{what}.{name}", 0);
-        Slide(scene.Values, RingValues.Spells, $"{what}.longest", 30);
-        Slide(scene.Values, RingValues.Mage, "waits", 10);
-        Slide(scene.Values, RingValues.Mage, "shieldOften", 0);
         long left = 0;
-        int kept = 0;
-        for (int round = 0; round < 3; round++)
+        Loaded.Play("ring", stage =>
         {
-            Assert.Null(stage.Ask(new("keep", what)));
-            for (int i = 0; i < 60 * 5; i++)
+            RingScene scene = Alone(stage);
+            foreach (string name in (string[])["costs", "recovery"]) Slide(scene.Values, RingValues.Spells, $"{what}.{name}", 0);
+            Slide(scene.Values, RingValues.Spells, $"{what}.longest", 30);
+            Slide(scene.Values, RingValues.Mage, "waits", 10);
+            Slide(scene.Values, RingValues.Mage, "shieldOften", 0);
+            int kept = 0;
+            for (int round = 0; round < 3; round++)
             {
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                scene.Fight.Step(Step, Vector3.Zero, Vector3.UnitY * 1.6f, North);
-                scene.Publish();
-                long took = GC.GetAllocatedBytesForCurrentThread() - before;
-                // The first round has all of it in it once, and he is free to cast at any time.
-                if (round == 0 || i < 60 || scene.Fight.Foes[0].Is != DoingIs.Free) continue;
-                kept++;
-                left += took;
+                Assert.Null(stage.Ask(new("keep", what)));
+                for (int i = 0; i < 60 * 5; i++)
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    scene.Fight.Step(Step, Vector3.Zero, Vector3.UnitY * 1.6f, North);
+                    scene.Publish();
+                    long took = GC.GetAllocatedBytesForCurrentThread() - before;
+                    // The first round has all of it in it once, and he is free to cast at any time.
+                    if (round == 0 || i < 60 || scene.Fight.Foes[0].Is != DoingIs.Free) continue;
+                    kept++;
+                    left += took;
+                }
+                Assert.Null(stage.Ask(new("keep", "stop")));
+                for (int i = 0; i < 60; i++) scene.Step(Step, Vector3.Zero);
             }
-            Assert.Null(stage.Ask(new("keep", "stop")));
-            for (int i = 0; i < 60; i++) scene.Step(Step, Vector3.Zero);
-        }
-        Assert.True(kept > 150, $"Only {kept} steps.");
-        Assert.Equal(0, left);
+            Assert.True(kept > 150, $"Only {kept} steps.");
+        });
+        return left;
     });
 
     private static RingScene Alone(Stage stage)
