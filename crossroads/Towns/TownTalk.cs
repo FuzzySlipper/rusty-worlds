@@ -94,8 +94,20 @@ internal sealed class TownTalk : ITalkRules
     {
         if (!answers.TakesIn || life.Laid is not LaidTown town) return;
         Talk.Tell(life.NameOf(guard), Notice, life.Clock.Now, matter);
-        if (Hangs || answers.Knows.Of(Notice, Moment(life.Clock.Now)).Count == 0) return;
-        things.Add(Notice, new Spot(town.Name, Paper.Centre), Paper.Shape(reach: 3), sheet => sheet.Give(new Sheet(this)));
+        if (!Hangs && answers.Knows.Of(Notice, Moment(life.Clock.Now)).Count > 0) Hang(town);
+    }
+
+    private void Hang(LaidTown town) => things.Add(Notice, new Spot(town.Name, Paper.Centre), Paper.Shape(reach: 3), sheet => sheet.Give(new Sheet(this)));
+
+    /// <summary>The place that each has come to last, for a save.</summary>
+    internal IReadOnlyList<CameTo> CameTo => [.. cameTo.OrderBy(one => one.Key).Select(one => new CameTo(one.Key, one.Value))];
+
+    /// <summary>Goes on from a save.</summary>
+    internal void GoOn(AnswersSave saved)
+    {
+        Talk.Restore(saved.Talk);
+        foreach (CameTo one in saved.CameTo) cameTo[one.Who] = one.Seat;
+        if (saved.Hangs) Hang(life.Laid!);
     }
 
     /// <summary>Whoever has read it knows it. Nobody else learns it from there.</summary>

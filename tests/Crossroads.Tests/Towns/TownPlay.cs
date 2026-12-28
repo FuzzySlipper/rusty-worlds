@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Towns;
 using Rusty.Engine;
@@ -14,20 +16,28 @@ namespace Crossroads.Tests.Towns;
 internal sealed class TownPlay : IDisposable
 {
     internal const float Seconds = .05f;
-    private readonly BoxWorld world;
+    private readonly IEngineContext engine;
+    private readonly LaidTown town;
+    private BoxWorld world;
 
     private TownPlay(IEngineContext engine, LaidTown town)
     {
-        world = new BoxWorld(engine, [new(new(0, -1, 0), new(140, 2, 140), new(.3f, .5f, .3f, 1))]);
-        Ground = new WalkGround(new Barriers(engine.Spatial, world.Session));
+        (this.engine, this.town) = (engine, town);
+        (world, Ground) = OnFlatGround();
         Life = new TownLife(world, Ground);
         Life.MoveInto(town);
         Life.BeNear(true, deferred: false);
         Step();
     }
 
-    internal TownLife Life { get; }
-    internal WalkGround Ground { get; }
+    private (BoxWorld, WalkGround) OnFlatGround()
+    {
+        BoxWorld made = new(engine, [new(new(0, -1, 0), new(140, 2, 140), new(.3f, .5f, .3f, 1))]);
+        return (made, new WalkGround(new Barriers(engine.Spatial, made.Session)));
+    }
+
+    internal TownLife Life { get; private set; }
+    internal WalkGround Ground { get; private set; }
     internal Town Town => Life.Town!;
 
     /// <summary>Where the player stands: out of everybody's way, unless a test has them somewhere else.</summary>
@@ -50,6 +60,25 @@ internal sealed class TownPlay : IDisposable
             Life.MakeRoom();
             Life.Step(Seconds, Player, 0);
         }
+    }
+
+    /// <summary>What a save has of them now, as text.</summary>
+    internal string Written() => JsonSerializer.Serialize(Life.Save(), AsJson.Whole);
+
+    /// <summary>Saves the town and goes on from that save alone, with everything else made anew. The player is as near as before.</summary>
+    internal void Reload()
+    {
+        string text = Written();
+        bool near = Life.IsNear;
+        Dispose();
+        TownSave saved = JsonSerializer.Deserialize<TownSave>(text, AsJson.Whole)!;
+        (world, Ground) = OnFlatGround();
+        Life = new TownLife(world, Ground, saved: saved);
+        Life.Stand(town);
+        Life.GoOn(saved.Life!);
+        // Whoever saves again at once has the same save.
+        Assert.Equal(text, Written());
+        Life.BeNear(near, deferred: false);
     }
 
     internal Standing Of(ActorId who) => Life.Roster.StandingOf(who);
