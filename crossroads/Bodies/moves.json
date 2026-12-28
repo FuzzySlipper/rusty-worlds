@@ -30,6 +30,8 @@
     "bolt": { "clip": "Bolt", "fights": true },
     "fireball": { "clip": "Fireball", "fights": true },
     "holdsSpell": { "clip": "Holds-Spell", "fights": true, "steps": true },
+    "beam": { "clip": "Beam", "fights": true, "steps": true },
+    "ward": { "clip": "Ward", "fights": true, "steps": true },
     "flinch": { "clip": "Flinch", "fights": true },
     "stagger": { "clip": "Stagger", "fights": true },
     "staggerLeft": { "clip": "Stagger-Left", "fights": true },

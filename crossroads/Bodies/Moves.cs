@@ -9,7 +9,7 @@ internal enum Move
     Stand, Walk, Sit, Lie, Raise,
 
     // What only somebody who fights does. In a blow the motion has three parts of the same length, for the arm that goes back, the strike and the recovery. So it has in a spell.
-    Ready, Guards, Sidestep, Above, Slam, FromRight, Thrust, Punch, HookRight, HookLeft, Aim, Bolt, Fireball, HoldsSpell, Flinch, Stagger, StaggerLeft, StaggerRight, Fall,
+    Ready, Guards, Sidestep, Above, Slam, FromRight, Thrust, Punch, HookRight, HookLeft, Aim, Bolt, Fireball, HoldsSpell, Beam, Ward, Flinch, Stagger, StaggerLeft, StaggerRight, Fall,
 }
 
 /// <summary>The motion that plays a move.</summary>
