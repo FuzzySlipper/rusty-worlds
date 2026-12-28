@@ -123,9 +123,9 @@ internal static class FightingBody
         return fight.Kind.Holds switch
         {
             // Past the hit point a fist would be further out than any arm, and there is no weapon that would be left in the air.
-            Held.Nothing => (new(Vector3.Lerp(hand, WaitsRight, left) + blade * .04f, up, firm, TooFar.Stretches), new(Vector3.Lerp(holds.Left, hand, left) + blade * .04f, up, firm, TooFar.Stretches)),
+            Held.Nothing => (new(Vector3.Lerp(hand, WaitsRight, left), up, firm, TooFar.Stretches), new(Vector3.Lerp(holds.Left, hand, left), up, firm, TooFar.Stretches)),
             Held.Bow => (new(holds.String, up, firm, TooFar.LetsGo, ElbowUp: true), new(hand, up)),
-            Held.Gun => (new(hand - blade * .1f, Vector3.Normalize(blade * .7f + up)), new(holds.Left, blade, firm, TooFar.LetsGo)),
+            Held.Gun => (new(hand, Vector3.Normalize(blade * .7f + up)), new(holds.Left, blade, firm, TooFar.LetsGo)),
             Held.Axe => (new(hand, blade), new(holds.Left, blade, firm, TooFar.LetsGo)),
             _ => (new(hand, blade), default),
         };

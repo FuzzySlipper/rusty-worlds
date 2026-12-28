@@ -15,8 +15,7 @@ namespace Crossroads.Tests.Ring;
 public sealed class FightingBodyTests(ITestOutputHelper output)
 {
     /// <summary>
-    /// The weapon itself can meet you, so it is drawn just where the fight has it, and his fist has to be there too: within a centimetre, at every moment of a fight.
-    /// Only a bare fist may fall short once the hit point is over, because nothing counts then and no weapon would be left in the air.
+    /// The weapon itself can meet you, and a shot begins at his hand. So whichever hand the fight has him strike or shoot with is drawn there, within a centimetre.
     /// </summary>
     [Theory]
     [InlineData(RingValues.Sword), InlineData(RingValues.Axe), InlineData(RingValues.Fists), InlineData(RingValues.Giant), InlineData(RingValues.Archer), InlineData(RingValues.Gunner)]
@@ -46,30 +45,27 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
                 fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
                 // He is struck now and then, so that he flinches, staggers and falls as well.
                 if (step > 900 && step % 45 == 0) fight.Strike(hard: step > 1800);
-                (RingLook.Frame stands, RingLook.Holds holds) = FightingBody.Show(bodies, he, large, step / 60d)!.Value;
+                Assert.NotNull(FightingBody.Show(bodies, he, large, step / 60d));
                 world.Publish();
                 JointPose[] pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(100_000ul + (ulong)he.Number)!, bodies.PlaceOf(100_000ul + (ulong)he.Number), true)).ToArray();
-                (Grip r, Grip l) = FightingBody.Grips(he, holds, he.Is is DoingIs.Down or DoingIs.Stagger ? 0 : 1);
                 seen.Add(he.Is);
-                Near(pose[right].World, true, r);
-                Near(pose[left].World, false, l);
-
-                void Near(Transform hand, bool ofRight, Grip grip)
-                {
-                    // While he falls or staggers it is the other way round: his weapon goes along with his arm.
-                    if (grip.TooFar == TooFar.LetsGo || grip.Weight < 1 || grip.TooFar == TooFar.Stretches && he.Is == DoingIs.Recovery || Off(hand, ofRight, grip, stands) is not (float off and > .001f) || off <= most) return;
-                    (most, where) = (off, $"{(ofRight ? "right" : "left")} hand, {he.Is} {(he.UnderWay ?? he.Last)?.Blow}, {he.State.Over:0.00} of it over");
-                }
+                // While he staggers or lies his weapon goes along with his arm. Nothing of a bare fist counts once the hit point is over, and no weapon would be left in the air.
+                bool empty = he.Kind.Holds == Held.Nothing;
+                if (he.Is is DoingIs.Stagger or DoingIs.Down || empty && he.Is == DoingIs.Recovery) continue;
+                // A bow is in his left hand, and a bare-handed blow from the left is his left fist's as soon as his arm is back.
+                bool fromLeft = empty && he.UnderWay is { Blow: Crossroads.Ring.Blow.FromLeft };
+                if (fromLeft && !he.Holds && he.Is != DoingIs.Strike) continue;
+                bool ofLeft = he.Kind.Holds == Held.Bow || fromLeft;
+                Transform wrist = pose[ofLeft ? left : right].World;
+                Vector3 fist = wrist.Translation + (Fist.Held(!ofLeft, Vector3.Zero, wrist.Rotation).At * large);
+                // Asked of the fight itself, and not of what the body was told.
+                Vector3 hand = he.ArmDrawn().Hand;
+                float off = Vector3.Distance(fist, he.Feet + Vector3.Transform(hand with { Z = -hand.Z }, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -he.Yaw)));
+                if (off > most) (most, where) = (off, $"{(ofLeft ? "left" : "right")} hand, {he.Is} {(he.UnderWay ?? he.Last)?.Blow}, {he.State.Over:0.00} of it over");
             }
             Assert.True(most < .01f, $"His {where}: {most * 100:0.0} cm from where the fight has it.");
             Assert.Superset(new HashSet<DoingIs> { DoingIs.Free, DoingIs.Warning, DoingIs.Strike, DoingIs.Recovery }, seen);
             output.WriteLine($"{who}: at most {most * 100:0.00} cm, {string.Join(", ", seen)}");
-
-            float Off(Transform hand, bool ofRight, Grip grip, RingLook.Frame stands)
-            {
-                Vector3 fist = (Fist.Held(ofRight, Vector3.Zero, hand.Rotation).At * large) + hand.Translation, held = grip.At with { Z = -grip.At.Z };
-                return Vector3.Distance(fist, stands.Feet + Vector3.Transform(Vector3.Transform(held, stands.Faces), stands.Lean));
-            }
         });
     }
 
