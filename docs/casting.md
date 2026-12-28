@@ -99,10 +99,12 @@ A beam, a stream of healing, a shield you hold in front of you, or a front of we
 | | A cast or a beam | A shot, or a lit fuse | A zone |
 | --- | --- | --- | --- |
 | **The world waits** | Waits | Waits. If the world only moves while you act, your spell in the air can count as acting, as in Dagger | Waits |
-| **Hours pass at once** | They don't begin before it has ended | They don't begin before it is over | Has its hour, and is usually gone when you wake. Nobody lies down to sleep in one that hurts |
-| **A save** | Waits for the end, as it does for a blow. What is only held ready is in it | Waits for a shot. A lit grenade is in it, with where it is and the rest of its fuse | Is in it, with its owner and the time it has left |
+| **Hours pass at once** | It comes to its end first, and nobody begins another | It lands or goes off first | Has its hour, and is usually gone when you wake. Nobody lies down to sleep in one that hurts |
+| **You save in the middle of it** | Is in the save and goes on after loading, with what has been paid so far. Your own beam ends there, unless you hold the key again | Is in the save: where it is, how fast, whose, and the rest of its fuse | Is in it, with its owner and the time it has left |
 | **The caster dies or leaves** | Ends at once | Goes on, and is still his | Goes on, unless the game says that it goes with him |
 | **You go away and come back** | | | Is there if its hour hasn't come yet |
+
+**So a save changes nothing about a spell.** That is the rule the fighting page has for [a blow and an arrow](fighting.md#what-a-save-holds-and-hours-that-pass-at-once), and it isn't built for those either: today a save in Worlds forgets them and says so when you load. Casting would come with it and not have a rule of its own. A save that the game makes by itself is another matter. That one [waits for a better moment](saving.md#when-it-waits), as it does for a blow.
 
 A fight that nobody watches has none of this. There a spell is one of the [blows that are counted](far-fights.md).
 
@@ -144,8 +146,8 @@ Each is a short branch, reviewed, and playable in Crossroads before any game tak
 | | |
 | --- | --- |
 | **The Engine** | What is in the way, the way round a zone, how something thrown bounces, fire that spreads, blasts that break walls made of cubes, smoke, light and noise |
-| **Worlds** | Whom a blast meets, how much, and which way they go. The clock of a cast, holding it, keeping it up and what breaks it. Who is in a zone, and when it acts and ends. The save |
-| **Each game** | Its spells and their schools. What they cost and in what. Learning, buying and making them. Resisting, and throwing a spell back. How hard, how far and how long everything is. What a blast breaks. Whom it spares. Every look and sound |
+| **Worlds** | Whom a blast meets, how much, and which way they go. The clock of a cast, holding it, keeping it up and what breaks it. Who is in a zone, and when it acts and ends. What a save needs of all that, as plain values |
+| **Each game** | Its save, and what else is in it. Its spells and their schools. What they cost and in what. Learning, buying and making them. Resisting, and throwing a spell back. How hard, how far and how long everything is. What a blast breaks. Whom it spares. Every look and sound |
 
 ## What is left out
 
