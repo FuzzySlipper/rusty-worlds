@@ -359,7 +359,7 @@ public sealed class KeysAndWordsTests
                 "eat" => new(action.Name, "venison"),
                 "knows" or "why-not" => new(action.Name, "watchman"),
                 "set-off" => new(action.Name, "barrel-1"),
-                "wide" => new(action.Name, "6"),
+                "wide" => new(action.Name, Much: 6),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.

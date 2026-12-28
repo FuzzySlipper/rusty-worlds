@@ -113,7 +113,7 @@ internal sealed class BarrelsScene : IScene
             On = ActsOn.AChoice, NeedsOne = true, Choices = () => BarrelsGame.BarrelsAt.Select((_, i) => BarrelsGame.Called((ulong)i + 1)), Takes = Burning,
             Refuses = asked => Game.Stands(asked.To!) ? null : new(RefusalKind.AgainstTheRules, "That one is gone."),
         });
-        actions.Add(new("wide", "How far a barrel goes, in metres.", asked => Game.Reach = float.Parse(asked.To!, CultureInfo.InvariantCulture)) { On = ActsOn.AChoice, NeedsOne = true, Choices = () => Reaches });
+        actions.Add(new("wide", "How far a barrel goes, in metres.", asked => Game.Reach = (float)asked.Much!) { Much = new("metres", 1, 10), NeedsMuch = true });
         actions.Add(new("even", "A blast is as strong at its edge as in the middle, or no longer.", _ => Game.Even = !Game.Even));
         actions.Add(new("thin-walls", "Half of a blast gets through a thin wall, or nothing does.", _ => Game.ThroughThin = !Game.ThroughThin));
         actions.Add(new("they-run", "People run from what is about to go off, or stand there.", _ => Game.TheyRun = !Game.TheyRun));

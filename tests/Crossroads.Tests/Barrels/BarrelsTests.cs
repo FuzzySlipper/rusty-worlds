@@ -57,7 +57,8 @@ public sealed class BarrelsTests
         Assert.Null(stage.Ask(new("restart")));
         game = ((BarrelsScene)stage.Scene).Game;
         Assert.Null(stage.Ask(new("thin-walls")));
-        Assert.Null(stage.Ask(new("wide", "6")));
+        Assert.Null(stage.Ask(new("wide", Much: 6)));
+        Assert.Equal(6, game.Reach);
         Assert.Null(stage.Ask(new("set-off", "barrel-1")));
         Assert.Equal(0, Met(game, "cousin").Chest.Gets);
     });
