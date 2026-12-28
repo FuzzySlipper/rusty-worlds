@@ -271,6 +271,40 @@ public sealed class IslandVillageTests
         }
     }
 
+    /// <summary>You fire at the well, help up whoever you have hit, and say that you are sorry, all of it by typing.</summary>
+    [Fact]
+    public void Whoever_was_hit_is_helped_up_and_told_that_you_are_sorry_by_typing()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "island");
+        IslandScene scene = (IslandScene)stage.Scene;
+        host.Call(_ => scene.GoToVillage());
+        Arrive(host, stage, scene);
+        ActorId hit = default;
+        Vector3 beside = host.Call(_ =>
+        {
+            Assert.Null(stage.Ask(new("fire")));
+            hit = scene.Life.Answers.Shots[^1].Hit!.Value;
+            return scene.Life.Roster.StandingOf(hit).Feet + Vector3.UnitX;
+        });
+        host.Call(_ => scene.Brings(beside, 0));
+        Arrive(host, stage, scene);
+        host.Call(_ =>
+        {
+            string name = scene.Life.NameOf(hit);
+            Assert.NotNull(stage.Ask(new("sorry", name)));
+            Assert.Null(stage.Ask(new("raise", name)));
+            stage.Step(1f / 60);
+            Assert.Equal($"You help {name} up.", scene.Life.Heard);
+            Assert.True(scene.Life.Answers.IsUp(hit));
+            Assert.Null(stage.Ask(new("sorry", name)));
+            stage.Step(1f / 60);
+            Assert.StartsWith($"{name} ", scene.Life.Heard);
+            Assert.Contains($"{name}: liking 4, fear 0, for you helped me up", scene.Life.Feelings.Tells());
+            stage.Dispose();
+        });
+    }
+
     private static void Arrive(EngineTestHost host, Stage stage, IslandScene scene)
     {
         Loaded.Wait(host, () => stage);

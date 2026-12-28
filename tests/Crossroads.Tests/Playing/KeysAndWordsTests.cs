@@ -356,8 +356,8 @@ public sealed class KeysAndWordsTests
                 "knows" or "why-not" => new(action.Name, "watchman"),
                 _ => new(action.Name),
             };
-            // One fires in the village itself, which has a test of its own.
-            if (action.Name == "fire") continue;
+            // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.
+            if (action.Name is "fire" or "raise" or "sorry") continue;
             // What one does with the things of the street is tried by day.
             if (scene == "night" && !AtNight.Contains(action.Name)) continue;
             // Under the rules in which anyone can die nobody lies there beaten.

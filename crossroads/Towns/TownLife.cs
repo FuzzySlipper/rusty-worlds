@@ -52,7 +52,6 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     internal static readonly BodySize Person = new(.3f, 1.75f), Lying = new(.9f, .3f);
     private static readonly string[] names = ["Ada", "Bram", "Cora", "Dell", "Edda", "Finn", "Greta", "Holm", "Ines", "Joss", "Kaya", "Lorn"];
-    private static readonly Use talk = new(new("talk", "Talks to somebody."), "Talk");
 
     /// <summary>One of them, with what they are at now.</summary>
     private sealed class Villager(ActorId who, string name, int number)
@@ -133,6 +132,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Answers = new TownAnswers(this, day, ground.Barriers);
         things = new Things(store, this, static what => throw new InvalidOperationException(what));
         Talk = new TownTalk(this, day, Answers, things);
+        Feelings = new TownFeelings(this, day, Answers);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut));
         Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Steady("whoever is here", stretch =>
         {
@@ -153,6 +153,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>What they do about something that happens.</summary>
     internal TownAnswers Answers { get; }
     internal TownTalk Talk { get; }
+
+    /// <summary>What they feel about whoever fired, and why.</summary>
+    internal TownFeelings Feelings { get; }
     internal Clock Clock { get; }
     internal Uses Uses { get; }
     internal Happenings Happened => happenings;
@@ -174,7 +177,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal string NameOf(ActorId who) => who == Player ? "player" : Of(who)?.Name ?? $"{who}";
     internal double Hour => Clock.Now % TownDay.Hours;
     internal static string Says(double at) => $"{(int)(at % 24):00}:{(int)(at % 1 * 60):00}";
-    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, Says, () => Player, Reasons, Answers.Responses, Answers.WhatTheyKnow, Talk.Talk, towns);
+    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, SaysDay, () => Player, Reasons, Answers.Responses, Answers.WhatTheyKnow, Talk.Talk, Feelings.Feelings, towns);
+    private string SaysDay(double at) => (int)(at / TownDay.Hours) is var its && its == (int)(Clock.Now / TownDay.Hours) ? Says(at) : $"day {its + 1}, {Says(at)}";
 
     /// <summary>These towns stand here, and no others. Each is built at once, and those that stood here already are left as they are. They live in none of them until they are told to (<see cref="LiveIn"/>).</summary>
     internal void Stand(params IReadOnlyList<LaidTown> towns)
@@ -670,7 +674,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     {
         actor.Add(new Body(who == Player ? new BodySize(new PlayerTuning().Radius, new PlayerTuning().Height) : Person));
         if (who == Player) return;
-        actor.Give(new OneUse(talk, asking => Talks(who)));
+        actor.Give(Feelings.With(who, Talks));
         Answers.Give(who, actor);
     }
 
@@ -701,9 +705,22 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
         bool stops = IsOnTheWay(one);
         one.TalksUntil = Clock.Played + (stops ? HeldUpFor : TalksFor);
-        heard = (one, stops ? $"{one.Name} stops, and wants to get past you. \"Let me by!\"" : $"{Answer(who)} {Talk.Says(who)}".TrimEnd());
-        happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = heard.Value.Words });
+        Says(one, stops ? $"{one.Name} stops, and wants to get past you. \"Let me by!\"" : Feelings.TurnsAway(who) ?? $"{Answer(who)} {Talk.Says(who)}".TrimEnd() + Feelings.Shrinks(who));
         return null;
+    }
+
+    /// <summary>Somebody turns to the player, and this comes of it.</summary>
+    internal void Says(ActorId who, string words)
+    {
+        Villager one = Of(who)!;
+        one.TalksUntil = Clock.Played + TalksFor;
+        Says(one, words);
+    }
+
+    private void Says(Villager one, string words)
+    {
+        heard = (one, words);
+        happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = words });
     }
 
     // What a town tells.
