@@ -175,7 +175,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>Begins your own blow, also out of your guard. A hard one comes from above, and the light ones from either side in turn.</summary>
     internal bool Strike(bool hard)
     {
-        if (Strikes) return false;
+        // Whoever casts, or holds a spell ready, has no hand for it.
+        if (Strikes || fight.CastsNow) return false;
         if (Height > 0) Blends(ArmDrawn());
         Blow = hard ? Blow.Above : Blow == Blow.FromRight ? Blow.FromLeft : Blow.FromRight;
         // A guard that is still held comes up again after the blow, and doesn't break it off.
@@ -197,6 +198,8 @@ internal sealed class YourSide(RingFight fight, uint dice)
             lasts = 0;
             return;
         }
+        // It comes before a spell that hasn't left yet, which costs nothing.
+        fight.PutsYourSpellAway();
         OwnGuard.Press();
         lasts = seconds;
         AskedAt = fight.Clock;

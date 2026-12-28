@@ -38,6 +38,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private float raisesAt = -1, keepsUp, answersIn = -1;
     private readonly Breath breath = new();
     private readonly Doing doing = new() { Guard = new() };
+    internal Doing Doing => doing;
+    private bool wasFree = true;
+    private float lay;
     private Guard OwnGuard => doing.Guard!;
     private RaisedGuard raised;
     private int revision = -1;
@@ -80,7 +83,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Seen? Last { get; private set; }
 
     /// <summary>How far his weapon is drawn, from the middle of him.</summary>
-    internal float Drawn => now?.Curve.Drawn ?? Mine.Curves[Kind.Blows[0]].Drawn;
+    internal float Drawn => now?.Curve.Drawn ?? (Kind.Casts ? 0 : Mine.Curves[Kind.Blows[0]].Drawn);
     internal int Bore { get; private set; }
 
     /// <summary>Which way he was last struck, and how long ago, which is what the flinch and the fall are drawn by.</summary>
@@ -92,7 +95,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Threat Threat { get; } = fight.Pressure.Adds();
 
     /// <summary>In how long his blow would hurt you, or his shot if it is meant to, or null. For a shot it is known from when he has settled where it goes.</summary>
-    internal float? HurtsIn => now is null ? null : !Kind.Shoots ? HitsIn : now.Shot is { Spared: null } aimed ? HitsIn + Vector3.Distance(aimed.Aim, Muzzle) / Values.Flies : null;
+    internal float? HurtsIn => Kind.Casts ? fight.Casting?.HurtsIn(this) : now is null ? null : !Kind.Shoots ? HitsIn : now.Shot is { Spared: null } aimed ? HitsIn + Vector3.Distance(aimed.Aim, Muzzle) / Values.Flies : null;
 
     /// <summary>What he is at in a word, and how much of it is over, from 0 to 1.</summary>
     internal (string Is, float Over) State => (Words.Of(doing), Is == DoingIs.Guard && GuardIs == GuardIs.Up ? Math.Clamp(Into / MathF.Max(.001f, keepsUp), 0, 1) : doing.Over);
@@ -123,6 +126,11 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (Is != DoingIs.Free) Threat.LetsGo();
         SinceStruck += seconds;
         blending = MathF.Max(0, blending - seconds);
+        if (Kind.Casts)
+        {
+            Casts(seconds);
+            return;
+        }
         // His guard may be down or broken by the end of this.
         DoingIs at = Is;
         // The fight cuts its time at his moments, so there is never any left over.
@@ -178,6 +186,40 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
                 break;
         }
     }
+
+    /// <summary>
+    /// One who casts. What he is at goes by the clock of Worlds' strikes (<see cref="Casting"/>), which has moved on already. Here he only chooses, turns and walks.
+    /// </summary>
+    private void Casts(float seconds)
+    {
+        Move(doing.Goes());
+        bool free = Is == DoingIs.Free;
+        if (Is == DoingIs.Down)
+        {
+            if ((lay += seconds) < Lies) return;
+            (lay, Bore) = (0, 0);
+            fight.Casting?.GetsUp(this);
+            return;
+        }
+        if (free && !wasFree) Waits();
+        wasFree = free;
+        if (free) Prowl(seconds);
+        else if (Is == DoingIs.Warning) (Yaw, _) = doing.Lunging.InWarning(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
+    }
+
+    /// <summary>The long spell or the short one, once he has the turn. Both wait for that as a blow does, because a burst that is meant to miss would burn you all the same.</summary>
+    private void Begins()
+    {
+        // The dice are thrown once for each spell, however long he waits for his turn.
+        spell ??= Dice() < Mine.LongOften ? Casting.Fireball : Casting.Bolt;
+        if (fight.Casting is not Casting casting || !fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, spell), -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
+        bool unseen = fight.Unseen(this);
+        if (!casting.Begins(this, spell)) return;
+        spell = null;
+        fight.Tell(unseen ? "casts behind" : "casts", this);
+    }
+
+    private string? spell;
 
     /// <summary>He lets go of his guard, if he has it up, because he is at something else from now on.</summary>
     private void Staggers()
@@ -309,10 +351,15 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         bool unseen = fight.Unseen(this);
         FoeValues his = Mine;
         if (unseen) his = his with { Warning = his.Warning * fight.Values.Pressure.FromBehind };
-        if (Kind.Shoots && fight.InLine(this) is not null)
+        if ((Kind.Shoots || Kind.Casts) && fight.InLine(this) is not null)
         {
             // Another of them stands in the way, so he goes to the side.
             Move(beside * pace);
+            return;
+        }
+        if (Kind.Casts)
+        {
+            Begins();
             return;
         }
         if (!Kind.Shoots && !fight.Pressure.HasTurn(Threat, his.HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
@@ -558,7 +605,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>What a hit does to him, by his weight and by the switch for light ones.</summary>
     private ReelValues Reels => new()
     {
-        Weight = Kind.Weight, StandsFrom = StandsFrom, FlinchStops = Values.FlinchStops, FlinchesAgain = FlinchesAgain, Flinches = Flinches, Staggers = Staggered, Lies = Lies, Pushed = Pushed,
+        Weight = Mine.Weight ?? Kind.Weight, StandsFrom = StandsFrom, FlinchStops = Values.FlinchStops, FlinchesAgain = FlinchesAgain, Flinches = Flinches, Staggers = Staggered, Lies = Lies, Pushed = Pushed,
     };
 
     /// <summary>He has borne another hit, and falls from as many as his kind bears. This stands where a game with health takes some of it.</summary>
@@ -578,20 +625,22 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (hit.Does is HitDoes.Nothing or HitDoes.Jolt)
         {
             doing.Takes(hit, reels);
-            return now is null ? "hardly feels it" : "goes on with his blow";
+            return Kind.Casts && doing.IsUnderWay ? "goes on with his spell" : now is null ? "hardly feels it" : "goes on with his blow";
         }
-        bool broken = now is { Came: Came.UnderWay };
+        bool broken = now is { Came: Came.UnderWay }, spelt = Kind.Casts && doing.IsUnderWay;
         (was, blending) = (ArmDrawn(), fight.Values.Blends);
         if (broken)
         {
             (float ahead, float aside) = Stance.Where(fight.You);
             Over(Came.BrokenOff, ahead, aside);
         }
+        if (spelt) fight.Casting!.Breaks(this);
         if (now is not null || Is == DoingIs.Recovery) Waits();
         now = null;
         OwnGuard.Release();
-        doing.Takes(hit, reels);
-        return $"{hit.Does switch { HitDoes.Fall => "falls", HitDoes.Stagger => "staggers", _ => "flinches" }}{(broken ? " and loses his blow" : "")}";
+        if (Kind.Casts && hit.Does == HitDoes.Fall) fight.Casting!.Falls(this);
+        else doing.Takes(hit, reels);
+        return $"{hit.Does switch { HitDoes.Fall => "falls", HitDoes.Stagger => "staggers", _ => "flinches" }}{(broken ? " and loses his blow" : spelt ? " and loses his spell" : "")}";
     }
 
     /// <summary>Moves him, but not through a wall and not into you or another of them.</summary>
@@ -622,5 +671,5 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         return (dice >> 8) / (float)(1 << 24);
     }
 
-    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}";
+    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}{(Kind.Casts ? $" {spell} {lay:R}" : "")}";
 }

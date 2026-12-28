@@ -38,8 +38,11 @@ internal sealed record Kind(string Name, string Says, BodySize Body, float Weigh
     /// <summary>Whether it hurts from afar, with something that flies.</summary>
     internal bool Shoots => Holds is Held.Bow or Held.Gun;
 
+    /// <summary>Whether it casts, and has no blows.</summary>
+    internal bool Casts => Holds == Held.Magic;
+
     /// <summary>Whether it can show a guard, and so may have one.</summary>
-    internal bool Guards => Form == Form.Man || Form == Form.Fists;
+    internal bool Guards => !Casts && (Form == Form.Man || Form == Form.Fists);
 
     internal static readonly IReadOnlyDictionary<string, Kind> All = new Kind[]
     {
@@ -50,6 +53,7 @@ internal sealed record Kind(string Name, string Says, BodySize Body, float Weigh
         new(RingValues.Giant, "A giant", new(.6f, 4.2f), 6, 20, 2, 0, Form.Giant, Held.Club, [Blow.Above, Blow.FromRight]),
         new(RingValues.Archer, "An archer", new(.3f, 1.8f), 1, 4, 2, 0, Form.Archer, Held.Bow, [Blow.Shot]),
         new(RingValues.Gunner, "A man with a gun", new(.3f, 1.8f), 1, 4, 1.8f, 0, Form.Gunner, Held.Gun, [Blow.Shot]),
+        new(RingValues.Mage, "A mage", new(.3f, 1.8f), 1, 4, 1.8f, 0, Form.Fists, Held.Magic, []),
     }.ToDictionary(kind => kind.Name);
 }
 
@@ -99,6 +103,10 @@ internal sealed record FoeValues
 
     /// <summary>How fast his arrow or his ball goes, in metres a second, for one who shoots.</summary>
     internal float Flies { get; init; }
+
+    /// <summary>For one who casts, how often he takes the long spell, from 0 to 1, and how firmly he stands, if not as his kind does.</summary>
+    internal float LongOften { get; init; }
+    internal float? Weight { get; init; }
 
     /// <summary>
     /// The times of his blow. His arm stays back for longer than he would like where you would have too little time. What is aimed at you counts at the hit point
@@ -160,11 +168,11 @@ internal sealed record Dial(string Owner, string Name, string Group, string Says
 /// </summary>
 internal sealed class RingValues
 {
-    internal const string Sword = "sword", Axe = "axe", Fists = "fists", Rat = "rat", Giant = "giant", Archer = "archer", Gunner = "gunner", You = "you", Ring = "ring";
+    internal const string Sword = "sword", Axe = "axe", Fists = "fists", Rat = "rat", Giant = "giant", Archer = "archer", Gunner = "gunner", Mage = "mage", Spells = "spells", You = "you", Ring = "ring";
     internal static readonly string[] Enemies = [Sword, Axe, Fists, Rat, Giant];
 
     /// <summary>With those who shoot.</summary>
-    internal static readonly string[] Everybody = [.. Enemies, Archer, Gunner];
+    internal static readonly string[] Everybody = [.. Enemies, Archer, Gunner, Mage];
 
     /// <summary>Where a second one of the same kind stands, or that there is none.</summary>
     internal const string Alone = "none", InFront = "in-front", Behind = "behind";
@@ -179,7 +187,7 @@ internal sealed class RingValues
     internal static readonly string[] InHand = [WithSword, Empty];
     internal static readonly IReadOnlyDictionary<string, Counts> Ways = new Dictionary<string, Counts> { ["as-the-page"] = Counts.Curve, ["only-comes-in"] = Counts.ComesIn, ["only-reaches"] = Counts.ReachesFurther, ["dark-messiah"] = Counts.AimedAtYou };
 
-    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
+    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
 
     /// <summary>Whose guard you have: as the page has it, the same with the flat cost it had before, or as Dagger's is today in everything.</summary>
     internal const string AsThePage = "as-the-page", AsBefore = "as-before", AsDagger = "as-dagger-today";
@@ -259,6 +267,32 @@ internal sealed class RingValues
         yield return new(who, "turnsBetween", Turns, "Between shots, degrees a second", Turning.Calm.Between, 10, 900, 10);
         yield return new(who, "turnsSmoothly", Turns, "Until he turns that fast, s", .15f, 0, .6f, .01f);
     }
+
+    private static Dial[] OfAMage =>
+    [
+        new(Mage, "threatens", "The mage", "He casts from, m", 7, 3, 14, .5f),
+        new(Mage, "longOften", "The mage", "Takes the fireball, share of the times", .5f, 0, 1, .05f),
+        new(Mage, "waits", "The mage", "Waits between spells, s", 1.2f, 0, 10, .1f),
+        new(Mage, "waitsLonger", "The mage", "and by chance up to this much longer, s", .8f, 0, 5, .1f),
+        new(Mage, "weight", "The mage", "How firmly he stands: from 3 on no single blow has him stagger", 1, .2f, 4, .1f),
+        new(Mage, "flinchStops", "The mage", "A light hit has him flinch and lose his spell", 0, 0, 1, 1),
+        new(Mage, "turnsInWarning", "The mage", "While he casts, degrees a second", 120, 0, 720, 10),
+        new(Mage, "turnsBetween", "The mage", "Between spells, degrees a second", Turning.Calm.Between, 10, 900, 10),
+    ];
+
+    /// <summary>The two spells, which are the same for you and for a mage.</summary>
+    private static Dial[] OfTheSpells => [.. OfASpell(Casting.Bolt, "The bolt", .5f, .4f, 18, 0, 8), .. OfASpell(Casting.Fireball, "The fireball", 1.5f, .7f, 12, 2, 25)];
+    private static Dial[] OfASpell(string spell, string group, float warning, float recovery, float flies, float bursts, float takes) =>
+    [
+        new(Spells, $"{spell}.warning", group, "Until it leaves the hand, s", warning, .1f, 4, .05f),
+        new(Spells, $"{spell}.recovery", group, "And after that, s", recovery, .1f, 3, .05f),
+        new(Spells, $"{spell}.flies", group, "It flies, m a second", flies, 4, 60, 1),
+        new(Spells, $"{spell}.bursts", group, "It bursts where it ends, as far as, m", bursts, 0, 5, .1f),
+        new(Spells, $"{spell}.takes", group, "A hit takes of your health, percent", takes, 1, 100, 1),
+        new(Spells, $"{spell}.holds", group, "You can hold it ready for, s", 10, 0, 60, 1),
+    ];
+
+    internal SpellValues SpellOf(string spell) => new(this[Spells, $"{spell}.warning"], this[Spells, $"{spell}.recovery"], this[Spells, $"{spell}.flies"], this[Spells, $"{spell}.bursts"], this[Spells, $"{spell}.takes"] / 100, this[Spells, $"{spell}.holds"]);
 
     private static Dial[] OfYou =>
     [
@@ -546,6 +580,7 @@ internal sealed class RingValues
     private FoeValues Read(string who)
     {
         if (Kind.All[who].Shoots) return Shooter(who);
+        if (Kind.All[who].Casts) return Caster(who);
         FoeValues his = Plain(who);
         float drawn = his.Curves.Values.Min(curve => curve.Drawn);
         return Ways[Way] switch
@@ -558,6 +593,12 @@ internal sealed class RingValues
             _ => his,
         };
     }
+
+    private FoeValues Caster(string who) => new()
+    {
+        Name = who, Curves = new Dictionary<Blow, BlowCurve>(), Costs = new Dictionary<Blow, float>(), Threatens = this[who, "threatens"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
+        FlinchStops = Is("flinchStops", who), LongOften = this[who, "longOften"], Weight = this[who, "weight"], Turning = new(this[who, "turnsInWarning"], 1, this[who, "turnsBetween"], .15f),
+    };
 
     // What the curve of a blow says there isn't in a shot, but how long the weapon is drawn.
     private FoeValues Shooter(string who) => new()
