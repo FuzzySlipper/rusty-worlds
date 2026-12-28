@@ -503,18 +503,21 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     {
         bodily = false;
         foreach (Shot shot in shots.Where(Lies).ToArray()) Harm.Heal(shot.Hit!.Value, double.MaxValue, "rest");
-        foreach (ActorId who in life.People)
-        {
-            SetOut.EndAll(who);
-            Responses.EndAll(who);
-            Notices.Forget(life.NameOf(who));
-        }
+        foreach (ActorId who in life.People) Forget(who);
         shots.Clear();
         errands.Clear();
         life.Talk.MoveOut();
         life.Feelings.MoveOut();
         life.Asking.Conversations.Forget("player");
         knowsGuard = false;
+    }
+
+    /// <summary>Somebody does nothing more about what has happened here, and has noticed nothing of it.</summary>
+    internal void Forget(ActorId who)
+    {
+        SetOut.EndAll(who);
+        Responses.EndAll(who);
+        Notices.Forget(life.NameOf(who));
     }
 
     // Where they are.

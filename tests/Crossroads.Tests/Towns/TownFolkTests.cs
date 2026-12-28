@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Saving;
 using Crossroads.Towns;
 using RustyWorlds.Actors;
+using RustyWorlds.Days;
 using RustyWorlds.Telling;
 using Xunit.Abstractions;
 
@@ -148,6 +151,121 @@ public sealed class TownFolkTests(ITestOutputHelper output)
         Assert.DoesNotContain(life.Folk.Visitors, its => its.Number == there.Number);
         Assert.Equal(Presence.Away, life.Roster.PresenceOf(life.Folk.Find(TownFolk.NameOf(there.Number))!.Value));
     });
+
+    /// <summary>Ten quiet days with somebody from the farms in every part of them leave the same save as ten days in which nobody came.</summary>
+    [Fact]
+    public void Whoever_has_come_and_gone_leaves_nothing_in_a_save()
+    {
+        string[] saves = [.. new[] { true, false }.Select(Saved)];
+        int at = 0;
+        while (at < Math.Min(saves[0].Length, saves[1].Length) && saves[0][at] == saves[1][at]) at++;
+        Assert.True(saves[0] == saves[1], $"With them: {Near(saves[0])}, and without them: {Near(saves[1])}");
+
+        string Near(string text) => text[Math.Max(0, at - 80)..Math.Min(text.Length, at + 120)];
+
+        static string Saved(bool comes)
+        {
+            string saved = "";
+            TownPlay.Play(OldVillage.Lay(default), game =>
+            {
+                Begins(game);
+                for (int hours = 0; hours < 10 * 24 + 16; hours++)
+                {
+                    game.Life.Folk.Comes = comes;
+                    game.Life.Clock.Begin("waits", 1);
+                    game.Life.Clock.Pass();
+                }
+                Assert.Empty(game.Life.Folk.Visitors);
+                saved = game.Written();
+            });
+            return saved;
+        }
+    }
+
+    /// <summary>Somebody is shot on the way home. They lie there, whether the player stays, waits or leaves, and tell nobody at home before they are up again.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_is_shot_on_the_way_home_lies_there(bool stays) => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownLife life = game.Life;
+        (Visitor one, ActorId who) = GoingHome(game);
+        life.Answers.Shoot(null, who);
+        if (stays)
+        {
+            for (int i = 0; i < 40; i++) game.Step(.25);
+        }
+        else life.BeNear(false, deferred: false);
+        Assert.False(life.Answers.IsUp(who));
+        Assert.Contains(life.Folk.Visitors, its => its.Number == one.Number);
+        Assert.Contains(life.People, its => its == who);
+        Assert.Empty(life.Folk.Rumours.Of(TownFolk.Farms, life.Clock.Now));
+        if (stays) life.BeNear(false, deferred: false);
+        for (int hours = 0; hours < 48 && life.People.Contains(who); hours++)
+        {
+            bool lay = !life.Answers.IsUp(who);
+            Pass(game, .25);
+            if (lay && !life.Answers.IsUp(who)) Assert.Contains(life.People, its => its == who);
+        }
+        Assert.DoesNotContain(life.People, its => its == who);
+        Assert.Contains(life.Folk.Rumours.People, its => its.Who == TownFolk.NameOf(one.Number));
+    });
+
+    /// <summary>Somebody on the way home sets out for the well. They are gone only once they are free again and have come to the way out.</summary>
+    [Fact]
+    public void Whoever_sets_out_for_something_on_the_way_home_is_not_gone_when_they_get_there() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownLife life = game.Life;
+        (Visitor one, ActorId who) = GoingHome(game);
+        System.Numerics.Vector3 to = game.Of(who).Feet;
+        for (int i = 0; i < 12; i++) game.Step(.25);
+        double now = life.Clock.Now;
+        life.Answers.SetOut.Begin(who, "their hat", new Stay("fetches their hat", Ends.On(now + .5)) { Where = Whereabouts.At(new Spot(life.Laid!.Name, to)) }, now);
+        life.Settle([who]);
+        for (int i = 0; i < 100 && !life.IsAtPlace(who); i++) game.Step(.25);
+        Assert.Contains(life.Folk.Visitors, its => its.Number == one.Number);
+        Assert.InRange(System.Numerics.Vector3.Distance(game.Of(who).Feet, to), 0, .5f);
+        System.Numerics.Vector3 last = to;
+        for (int i = 0; i < 1200 && life.People.Contains(who); i++)
+        {
+            last = game.Of(who).Feet;
+            game.Step(.25);
+        }
+        Assert.DoesNotContain(life.People, its => its == who);
+        Assert.False(life.Answers.HasSetOut(who));
+        Assert.InRange(System.Numerics.Vector3.Distance(last, life.WayOut.Feet), 0, 2);
+    });
+
+    /// <summary>The twelve move after a shot at the well, and nothing of whoever was in the village then goes with them.</summary>
+    [Fact]
+    public void Nothing_of_them_is_left_when_the_village_moves() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownLife life = game.Life;
+        // One lies there on the way home, another has come, and both have heard the shot.
+        life.Answers.Shoot(null, GoingHome(game).Who);
+        game.Step(3);
+        ActorId[] there = [.. life.Folk.Visitors.Select(one => life.Folk.Find(TownFolk.NameOf(one.Number))!.Value)];
+        Assert.Equal(2, there.Length);
+        life.Folk.Comes = false;
+        life.MoveInto(OldVillage.Lay(default));
+        string saved = JsonSerializer.Serialize(life.Save().Life, AsJson.Whole);
+        Assert.All(there, who => Assert.DoesNotContain($"{who.Value}", saved));
+        Assert.All(there, who => Assert.DoesNotContain(life.Answers.Save().Notices, one => one.Who == life.NameOf(who)));
+        Assert.All(there, who => Assert.DoesNotContain(life.Answers.Save().Knows.Holders, one => one.Holder == life.NameOf(who)));
+    });
+
+    // With the player at the well, up to the moment at which one of them goes home.
+    private static (Visitor One, ActorId Who) GoingHome(TownPlay game)
+    {
+        TownLife life = game.Life;
+        life.Folk.Comes = true;
+        life.PassTo(11.9);
+        game.Player = new(3, 0, 9);
+        game.Step(20);
+        for (int i = 0; i < 1200 && !life.Folk.Visitors.Any(its => its.Leaves); i++) game.Step(1);
+        Visitor one = life.Folk.Visitors.First(its => its.Leaves);
+        return (one, life.Folk.Find(TownFolk.NameOf(one.Number))!.Value);
+    }
 
     [Fact]
     public void A_save_from_before_anybody_came_goes_on() => TownPlay.Play(OldVillage.Lay(default), game =>

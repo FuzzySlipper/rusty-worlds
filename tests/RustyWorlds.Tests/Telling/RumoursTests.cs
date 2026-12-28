@@ -89,6 +89,30 @@ public sealed class RumoursTests(ITestOutputHelper output)
         Assert.Null(game.Rumours.NextAt);
     }
 
+    /// <summary>They talk about it for one hour only, and half of the others would have heard of it after four. Whom it concerns hears of it all the same.</summary>
+    [Fact]
+    public void Whom_it_concerns_hears_of_it_however_short_they_talk_about_it()
+    {
+        string[] kin = [.. Enumerable.Range(0, 200).Select(i => $"kin {i}")];
+        Country game = new() { Kin = kin, Pace = new(4, .8, 1) };
+        Rumour shot = game.Tells(Shot, 0);
+        Assert.All(kin, who => Assert.InRange(Rumours.HearsAt(shot, who) ?? -1, double.Epsilon, 1));
+        game.PassTo(1);
+        Assert.Equal(200, game.Learnt.Count);
+        Assert.All(kin, who => Assert.Single(game.Knows.Of(who, 1)));
+    }
+
+    [Fact]
+    public void Whoever_has_still_to_hear_what_concerns_them_does_not_go_back_into_the_number()
+    {
+        Country game = new() { Kin = ["kin 1"] };
+        double at = Rumours.HearsAt(game.Tells(Shot, 0), "kin 1")!.Value;
+        Assert.False(game.Rumours.GoesBack("kin 1", at / 2));
+        game.PassTo(4);
+        Assert.Single(game.Learnt);
+        Assert.True(game.Rumours.GoesBack("kin 1", 4));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

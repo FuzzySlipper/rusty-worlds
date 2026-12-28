@@ -97,8 +97,7 @@ internal sealed class TownFolk : IRumourRules
         double now = life.Clock.Now;
         foreach (Visitor one in visitors.ToArray())
         {
-            // Whoever lies there, or has set out for something, stays for now.
-            if (!life.Answers.IsUp(Know(one.Number)) || life.Answers.HasSetOut(Know(one.Number))) continue;
+            if (!IsFree(one)) continue;
             // Near the player they walk, and when they haven't got out by the next part nobody waits for them any longer.
             if (one.Leaves || !life.Answers.IsBodily) GoesHome(one);
             else visitors[visitors.IndexOf(one)] = one with { Leaves = true };
@@ -137,24 +136,27 @@ internal sealed class TownFolk : IRumourRules
     /// <summary>Whether somebody stays away from the village for what they have heard of it. It is worked out from their name, and so it is the same whether or not anybody asks.</summary>
     internal bool Avoids(string name, double now) => Rumours.Of(Farms, now).Any(one => now - one.At < StaysAway && Rumours.HearsAt(one, name) <= now && Rumours.IsAmong(name, one.Learned.Account.Matter, .5));
 
+    /// <summary>Whether they can go. Whoever lies there, or has set out for something, stays for now.</summary>
+    private bool IsFree(Visitor one) => life.Answers.IsUp(Know(one.Number)) && !life.Answers.HasSetOut(Know(one.Number));
+
     /// <summary>One step with the player near: whoever has come to the way out is gone.</summary>
     internal void Step()
     {
         for (int i = visitors.Count - 1; i >= 0; i--)
-            if (visitors[i].Leaves && life.IsAtPlace(Know(visitors[i].Number))) GoesHome(visitors[i]);
+            if (visitors[i].Leaves && IsFree(visitors[i]) && life.IsAtWayOut(Know(visitors[i].Number))) GoesHome(visitors[i]);
     }
 
-    /// <summary>The player is no longer near, and whoever was on the way home is there.</summary>
+    /// <summary>The player is no longer near, and whoever was on the way home is there. Whoever can't go yet does so at the next part of the day at which they can.</summary>
     internal void GoAway()
     {
-        foreach (Visitor one in visitors.Where(one => one.Leaves).ToArray()) GoesHome(one);
+        foreach (Visitor one in visitors.Where(one => one.Leaves && IsFree(one)).ToArray()) GoesHome(one);
     }
 
     /// <summary>They tell at home what they have heard in the village, and are one of the many again if nothing else has happened to them.</summary>
     private void GoesHome(Visitor one)
     {
         (string name, ActorId who, double now) = (NameOf(one.Number), Know(one.Number), life.Clock.Now);
-        life.Talk.Talk.Leaves(name);
+        life.Talk.Leaves(who);
         if (life.Answers.TakesIn) life.Talk.Talk.Tell(name, Farms, now);
         visitors.Remove(one);
         life.Goes(who);
@@ -200,11 +202,13 @@ internal sealed class TownFolk : IRumourRules
     {
         foreach (Visitor one in visitors.ToArray())
         {
-            life.Talk.Talk.Leaves(NameOf(one.Number));
+            life.Talk.Leaves(Know(one.Number));
+            life.Answers.Forget(Know(one.Number));
             life.Goes(Know(one.Number));
         }
         visitors.Clear();
         came.Clear();
+        foreach (OutOfMany one in Rumours.People) life.Answers.Forget(Find(one.Who)!.Value);
         foreach (string name in Rumours.People.Select(one => one.Who).Append(Farms))
         {
             life.Answers.Knows.Forget(name);
