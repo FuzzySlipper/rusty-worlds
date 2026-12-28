@@ -126,7 +126,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         {
             foreach (SetOutOver one in over) errands.RemoveAll(errand => errand.Who == one.Entry.Who && errand.Matter == one.Entry.What);
             life.Settle(over.Select(one => one.Entry.Who));
-            foreach (SetOutOver one in over) if (one is { Why: Over.InTime, Entry.Stay.Does: SeesToIt }) life.Talk.Posts(one.Entry.Who, one.Entry.What);
+            foreach (SetOutOver one in over) if (one is { Why: Over.InTime, Entry.Stay.Does: SeesToIt }) HasSeenToIt(one.Entry.Who, one.Entry.What);
             StandAnew();
         });
         Knows = new Knowledge(this);
@@ -177,11 +177,12 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     /// <summary>Told of everything that somebody learns, as it happens.</summary>
     internal event Action<ActorId, Learned, double>? Learnt;
 
-    /// <summary>What follows the clock, in the order in which it happens at one moment: they arrive, they tell one another, they decide, they leave, and somebody gets up.</summary>
+    /// <summary>What follows the clock, in the order in which it happens at one moment: they arrive, they tell one another, they feel, they decide, they leave, and somebody gets up.</summary>
     internal IEnumerable<Timed> Timed =>
     [
         new Due("who runs for somebody", () => NextThere, Arrive),
         new Due("what they tell each other", () => life.Talk.Talk.NextAt, moment => life.Talk.Talk.SettleAt(moment)),
+        new Due("what they feel", () => life.Feelings.Feelings.NextAt, moment => life.Feelings.Feelings.SettleAt(moment)),
         new Due("what they do about it", () => Responses.NextAt, Responses.SettleAt),
         new Due("what they set out to do", () => SetOut.NextAt, SetOut.SettleAt),
         new Due("who lies there", () => NextUp, GetUp),
@@ -307,6 +308,14 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         foreach (Shot shot in shots.Where(one => Lies(one) && one.Up <= moment).ToArray()) Harm.Heal(shot.Hit!.Value, double.MaxValue, "rest");
     }
 
+    /// <summary>The player helps up whoever lies there, who then needs no more rest. Null when they don't lie there from a shot.</summary>
+    internal Shot? HelpUp(ActorId who)
+    {
+        if (shots.FindLast(one => one.Hit == who && Lies(one)) is not Shot shot) return null;
+        Harm.Heal(who, double.MaxValue, "help");
+        return shot;
+    }
+
     // What reaches them.
 
     /// <summary>Whether anybody could still take in something of a shot.</summary>
@@ -337,6 +346,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal void Reaches(ActorId who, Learned learned, double at)
     {
         Learnt?.Invoke(who, learned, at);
+        life.Feelings.Feelings.Learns(life.NameOf(who), learned.Account.Matter, at);
         if (!IsUp(who)) return;
         Responses.Learns(who, learned, at);
         // What was told comes up again by itself.
@@ -375,6 +385,13 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     /// <summary>How long somebody runs from one point to another by the rule, in hours.</summary>
     private static double Takes(Vector3 from, Vector3 to) => Vector3.Distance(from, to) * Winds / Runs * TownLife.Pace;
+
+    /// <summary>The guard says at the well what he knows, and to whoever was hit.</summary>
+    private void HasSeenToIt(ActorId guard, string matter)
+    {
+        life.Talk.Posts(guard, matter);
+        if (TakesIn && shots.Find(one => one.Matter == matter)?.Hit is ActorId hit && hit != guard) life.Talk.Talk.Tell(life.NameOf(guard), life.NameOf(hit), life.Clock.Now, matter);
+    }
 
     /// <summary>Whether somebody on their own legs is where they wanted to be, or has met the guard on the way there.</summary>
     private bool IsThere(Errand errand)
@@ -427,7 +444,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal AnswersSave Save()
     {
         double now = life.Clock.Now;
-        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs);
+        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs, life.Feelings.Feelings.Read(now));
 
         ErrandSave Saved(Errand one)
         {
@@ -446,6 +463,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Knows.Restore(saved.Knows);
         Notices.Restore(saved.Notices);
         Responses.Restore(saved.Responses);
+        life.Feelings.Feelings.Restore(saved.Feels ?? [], life.Clock.Now);
         life.Talk.GoOn(saved);
     }
 
@@ -484,6 +502,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         shots.Clear();
         errands.Clear();
         life.Talk.MoveOut();
+        life.Feelings.MoveOut();
         knowsGuard = false;
     }
 

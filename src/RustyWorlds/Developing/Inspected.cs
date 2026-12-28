@@ -5,7 +5,7 @@ using RustyWorlds.Actors;
 namespace RustyWorlds.Developing;
 
 /// <summary>What a line about somebody answers. They are told in this order.</summary>
-public enum About { Who, Where, Does, Why, After, Is, Senses, Knows, Next }
+public enum About { Who, Where, Does, Why, After, Is, Senses, Knows, Feels, Next }
 
 /// <summary>
 /// Something that can say more about somebody, for whoever works on the game: a part of Worlds, a part of the game, or a mind. It is asked

@@ -20,7 +20,10 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Island;
 
-/// <summary>What a save has of an island. The land itself is made again from its number.</summary>
+/// <summary>
+/// What a save has of an island. The land itself is made again from its number. Another part of the island gets a member of its own here, after the last, with a record of its own as <see cref="TownSave"/> is.
+/// It may be null, for a save from before that part has none of it.
+/// </summary>
 /// <param name="Seed">Its number.</param>
 /// <param name="HasTrail">Whether islands have their trail.</param>
 /// <param name="Village">Which village stands beyond the shelter, and which one within the walls.</param>
@@ -466,6 +469,7 @@ internal sealed class IslandScene : IScene
             page.Says($"The last shot was at {TownLife.Says(shot.At)}{(shot.Hit is ActorId hit ? $" and hit {life.NameOf(hit)}, who {(life.Answers.IsUp(hit) ? "is up again" : $"lies there until {TownLife.Says(shot.Up)}")}" : "")}.\n{string.Join('\n', life.Answers.Tells())}");
             if (life.Talk.Went() is { Count: > 0 } went) page.Says($"How word of it went, each below whoever they have it from:\n{string.Join('\n', went)}");
         }
+        if (life.Feelings.Tells().ToArray() is { Length: > 0 } feels) page.Says($"What they feel about you, and why:\n{string.Join('\n', feels)}");
         if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
         if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");
         page.Picture("The village from above", new TownDrawing { ColorOf = building => HouseKind.Paint(building.Kind) }.Of(town, [.. life.Marks(), .. Off(laid.Middle) < laid.Radius + 15 ? [new TownMark("you", feet)] : Array.Empty<TownMark>()]));

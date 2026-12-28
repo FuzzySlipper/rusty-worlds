@@ -66,18 +66,19 @@ internal sealed class TownPlay : IDisposable
     internal string Written() => JsonSerializer.Serialize(Life.Save(), AsJson.Whole);
 
     /// <summary>Saves the town and goes on from that save alone, with everything else made anew. The player is as near as before.</summary>
-    internal void Reload()
+    /// <param name="older">Makes of it what an older version would have saved, or null for one of today.</param>
+    internal void Reload(Func<string, string>? older = null)
     {
-        string text = Written();
+        string text = Written(), read = older?.Invoke(text) ?? text;
         bool near = Life.IsNear;
         Dispose();
-        TownSave saved = JsonSerializer.Deserialize<TownSave>(text, AsJson.Whole)!;
+        TownSave saved = JsonSerializer.Deserialize<TownSave>(read, AsJson.Whole)!;
         (world, Ground) = OnFlatGround();
         Life = new TownLife(world, Ground, saved: saved);
         Life.Stand(town);
         Life.GoOn(saved.Life!);
         // Whoever saves again at once has the same save.
-        Assert.Equal(text, Written());
+        if (older is null) Assert.Equal(text, Written());
         Life.BeNear(near, deferred: false);
     }
 
