@@ -232,7 +232,11 @@ internal sealed class Countryside
     // The deer.
 
     /// <summary>Whether somebody is one of the deer, on whichever island.</summary>
-    internal bool IsDeer(ActorId who) => life.Ledger.Knows(who) && life.Ledger.OriginOf(who).Kind == OriginKind.Born;
+    internal bool IsDeer(ActorId who) => life.Ledger.Knows(who) && IsDeer(life.Ledger.OriginOf(who));
+
+    /// <summary>The people from the farms are born into a herd as well, but into another.</summary>
+    internal static bool IsDeer(in ActorOrigin origin) => origin.Kind == OriginKind.Born && IsOfDeer(origin.Name);
+    internal static bool IsOfDeer(string herd) => herd.StartsWith($"{Deer}.", StringComparison.Ordinal);
 
     internal string? NameOf(ActorId who)
     {
@@ -386,22 +390,23 @@ internal sealed class Countryside
         foreach ((ActorId who, _) in bodies) if (NameOf(who) == id) facts.Add(new("does", "dead", "dead"));
     }
 
+    /// <summary>Where the berries hang on a bush, on every side of it.</summary>
+    private static readonly Vector3[] Hangs = [new(.2f, .6f, .57f), new(-.67f, .5f, -.2f), new(.67f, .7f, .1f), new(-.15f, .55f, -.57f), new(-.25f, 1.05f, .42f), new(.2f, 1.1f, -.42f)];
+
     internal ulong Draw(BoxWorld world, ulong id)
     {
         if (Places is null) return id;
-        Color leaves = Color.FromSrgb(.24f, .38f, .17f), red = Color.FromSrgb(.70f, .10f, .16f), coat = Color.FromSrgb(.56f, .37f, .21f), pale = Color.FromSrgb(.80f, .71f, .57f), dark = Color.FromSrgb(.25f, .18f, .12f);
+        Color leaves = Color.FromSrgb(.31f, .45f, .20f), red = Color.FromSrgb(.70f, .10f, .16f), coat = Color.FromSrgb(.56f, .37f, .21f), pale = Color.FromSrgb(.80f, .71f, .57f), dark = Color.FromSrgb(.25f, .18f, .12f);
         for (int i = 0; i < Places.Bushes.Count; i++)
         {
             Vector3 foot = Places.Bushes[i];
-            world.Draw(id++, new Box(foot + new Vector3(0, .45f, 0), new(1.3f, .9f, 1.1f), leaves), .4f + i);
-            world.Draw(id++, new Box(foot + new Vector3(.1f, .85f, .05f), new(.9f, .7f, .95f), leaves), 1.1f + i);
+            float turned = .4f + i;
+            world.Draw(id++, new Box(foot + new Vector3(0, .45f, 0), new(1.3f, .9f, 1.1f), leaves), turned);
+            world.Draw(id++, new Box(foot + new Vector3(0, .95f, 0), new(.9f, .6f, .8f), leaves), turned);
             ulong many = growing.On(BushOf(Places, i + 1));
-            for (int j = 0; j < (int)Berries.Many; j++, id++)
-            {
-                if (j >= (int)many) continue;
-                (float sin, float cos) = MathF.SinCos(j * MathF.Tau / Berries.Many + i);
-                world.Draw(id, new Box(foot + new Vector3(sin * .68f, .55f + j % 3 * .2f, cos * .62f), new(.1f, .1f, .1f), red), 0);
-            }
+            Vector3 ahead = Facing.Forward(turned), aside = new(-ahead.Z, 0, ahead.X);
+            for (int j = 0; j < Hangs.Length; j++, id++)
+                if (j < (int)many) world.Draw(id, new Box(foot + aside * Hangs[j].X + ahead * Hangs[j].Z + Vector3.UnitY * Hangs[j].Y, new(.1f, .1f, .1f), red), turned);
         }
         foreach (Animal one in deer)
         {

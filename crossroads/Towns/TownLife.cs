@@ -276,7 +276,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private LedgerState<object, object>? OfTheWild()
     {
         LedgerState<object, object> all = Ledger.Read();
-        return all.Herds.Count == 0 ? null : all with { Entries = [.. all.Entries.Where(one => one.Origin.Kind == OriginKind.Born)] };
+        HerdEntry[] deer = [.. all.Herds.Where(one => Countryside.IsOfDeer(one.Key))];
+        return deer.Length == 0 ? null : all with { Entries = [.. all.Entries.Where(one => Countryside.IsDeer(one.Origin))], Herds = deer };
     }
 
     /// <summary>A piece of the country has a name of its own, so that what belongs there comes and goes with it.</summary>
@@ -745,7 +746,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     public bool Within(string place, string around) => atlas.Within(place, around);
     public void Make(ActorId who, Actor actor, ActorOrigin origin, object? kept, object? notes)
     {
-        if (origin.Kind == OriginKind.Born)
+        if (Countryside.IsDeer(origin))
         {
             actor.Add(new Body(Countryside.Body));
             Answers.Give(who, actor);
