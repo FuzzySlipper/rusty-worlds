@@ -125,22 +125,28 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
         {
             using BoxWorld world = new(engine, []);
             using Bodies bodies = new(engine, world, MoveTable.Read());
-            RingValues values = new();
-            RingFight fight = new(values, null, 7) { Rules = EmptyHands.Rules };
-            fight.Begin(new(0, 0, -values.Foe.Threatens), default);
-            Fighter he = fight.Foes[0];
-            long left = 0;
-            for (int step = 0; step < 60 * 40; step++)
+            // The same fight three times, and of each step the least. .NET counts a thread's bytes by the block, and other tests share its collector, so one
+            // time may show some that nobody used. What a step does use shows every time.
+            const int steps = 60 * 40;
+            long[] least = new long[steps];
+            Array.Fill(least, long.MaxValue);
+            for (int time = 0; time < 3; time++)
             {
-                fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
-                if (step % 45 == 0) fight.Strike(hard: step / 600 % 2 == 1);
-                long before = GC.GetAllocatedBytesForCurrentThread();
-                FightingBody.Show(bodies, he, 1, step / 60d);
-                // The first twenty seconds have all of it in them once.
-                if (step >= 1200) left += GC.GetAllocatedBytesForCurrentThread() - before;
-                world.Publish();
+                RingValues values = new();
+                RingFight fight = new(values, null, 7) { Rules = EmptyHands.Rules };
+                fight.Begin(new(0, 0, -values.Foe.Threatens), default);
+                Fighter he = fight.Foes[0];
+                for (int step = 0; step < steps; step++)
+                {
+                    fight.Step(1 / 60f, default, Vector3.UnitY * 1.6f, Vector3.Normalize(he.Feet with { Y = 0 }));
+                    if (step % 45 == 0) fight.Strike(hard: step / 600 % 2 == 1);
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    FightingBody.Show(bodies, he, 1, (time * steps + step) / 60d);
+                    least[step] = Math.Min(least[step], GC.GetAllocatedBytesForCurrentThread() - before);
+                    world.Publish();
+                }
             }
-            Assert.Equal(0, left);
+            Assert.All(least, bytes => Assert.Equal(0, bytes));
         });
     }
 }
