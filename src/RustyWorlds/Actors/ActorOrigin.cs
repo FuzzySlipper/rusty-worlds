@@ -6,6 +6,9 @@ namespace RustyWorlds.Actors;
 /// </summary>
 public readonly record struct ActorId(ulong Value) : IComparable<ActorId>
 {
+    /// <summary>Nobody has this number. It is for harm that is nobody's, where a number has to stand.</summary>
+    public static ActorId Nobody => default;
+
     public int CompareTo(ActorId other) => Value.CompareTo(other.Value);
     public override string ToString() => $"actor {Value}";
 }
