@@ -141,7 +141,7 @@ Each is a short branch of its own under #13042, reviewed, released, and playable
 2. **Price, money and a shop in the village** ([built](#the-shops-in-the-villages)). A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
 3. **What the days bring and take** ([built](#the-daily-bread-in-the-villages)). The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
 4. **What the land gives** ([built](#what-the-land-gives-on-the-islands)). A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
-5. **What you wear and use.** A coat, a sword that gets notches, a torch, a lantern.
+5. **What you wear and use** ([built](#what-you-wear-and-hold-on-the-islands)). A coat, a sword that gets notches, a torch, a lantern.
 6. **What is promised.** The smith's repair, a chest for your money, a cottage for sale.
 
 The third and the fifth don't touch each other. The [fixes that must not be lost](#fixes-that-must-not-be-lost) are spread over the steps, and each is a test by the time its step is done.
@@ -287,6 +287,34 @@ ItemContainers containers = new(store, definitions, food);
 - **`GoesOff` keeps the last good day with each stack.** Two pieces of different days are two stacks and still one line in the pack, until one of them has gone off. `Fresh(item)` goes with new goods (`Goes.Given`), `IsOff` says whether it has gone off, and `OldestFirst` is for a pack that uses up the oldest first. What that means for the name, the price and whoever eats it is the game's to say.
 - **An animal's meat comes into the world when it dies,** in a deal from nobody into its pack. So nothing is counted for a living herd, and the body is saved as anybody's pack is. How many the herd has lost is in the ledger, in the same entry as the death. `Countryside` in Crossroads is the model.
 
+### What is worn and what burns in code
+
+This is built (#13083), in `RustyWorlds.Handling` and `RustyWorlds.Containers`: three pieces, each usable without the others.
+
+```csharp
+// How many uses a thing is good for, and how long a light burns and on what.
+WearsOut wear = new(item => item == sword ? 12 : null);
+Lights lights = new(() => clock.Now, item => item == lantern ? new KindOfLight(12) { Burns = oil, Each = 4 } : null);
+
+// Both hear of everything that moves from one container to another.
+ItemContainers containers = new(store, definitions, follows: [wear, lights]);
+Wearing wearing = new(contents, rules) { Wear = wear, Lights = lights };
+
+wearing.PutOn(coat);                            // Null when it is done, or why not. What was there goes into the pack.
+wearing.Use(sword, 2);                          // Wore.Broke when that was too much for it. It has come off.
+wearing.Light(torch);                           // Takes one out of the pile, into the hand.
+wearing.Sum(pack, its => its.Item == coat ? 8 : 0);   // The total, and which thing gives how much.
+```
+
+- **Where something can be worn is the Engine's:** `ItemDefinition.Equipment` says how many places it takes, and `IWearRules.PlacesOf` which places somebody has. Only a single thing can be worn, and no stack. What is worn is still in the pack of whoever wears it, so taking the pack off a body takes it as well.
+- **`Container.WearsApart`** is for a pack in which what is worn takes up no place.
+- **`Total` is `Sum` without its parts.** It makes no new memory, so a limit or a blow can ask it each time.
+- **Nothing has to be done for a light in each step.** When it will have burnt down is known as soon as it is lit. `NextAt` and `SettleAt` go on the clock's list, and so it comes out the same slept through.
+- **`Container.KeepsLit`** is for where a light stands and burns on. Anywhere else it goes out when it leaves whoever holds it. Give the thing it stands as `KnownAtOnce`, or nobody knows that it burns until somebody looks into it.
+- **`Darken` puts a light out for a while** without taking anything of what it burns.
+- **In a save** each single thing has the places in which it is worn (`ContainerContents.Worn`), what it has been used (`WearsOut.Used`) and how it burns (`Lights.Read`). `Belongings` in Crossroads is the model.
+- **To see a light and to be seen by it** is the game's: `Lights.Add` gives all that shine, with whoever holds each. Draw them, and give the same ones to `INoticingRules.Lights`.
+
 ## Fixes that must not be lost
 
 Each becomes a test in Worlds before any game switches.
@@ -393,6 +421,19 @@ This is built (#13056), in `crossroads/Trade/Countryside.cs`, on every island wi
 - **In the village nobody shoots.** The words `fire` and `shot` for the well are still there.
 
 The deer walk by the lie of the land, and don't yet mind the dog or the villagers. Raw meat is the only thing that goes off. There is nothing to cook it on yet.
+
+### What you wear and hold on the islands
+
+This is built (#13083), in `crossroads/Trade/VillageGear.cs`, in both villages and on the land around them. `words/scripts/wear.txt` plays it by typing. All of it is for sale in the shop of the old village.
+
+- **Put on a coat:** you can carry 24 in place of 16, and your pack says where the rest comes from. With its pockets full it doesn't come off. The twelve wear coats as well.
+- **Take the sword in your hand and strike:** left mouse button, or `strike`. A deer within reach goes down. A tree notches the blade, and after six of those the sword breaks. It is put away then, and you can still sell it for a fifth of its price. Nobody mends it yet.
+- **Light a torch:** it burns for three hours and is gone. Put out, it keeps what it has left.
+- **Light the lantern:** it burns for twelve hours and then goes dark. Each oil is good for another four.
+- **Set a light down** with `set-down`: it burns on there. Put away or given away it goes out, and so it does when you swim.
+- **Have something darken your lights** with `darken`, or on the page "The goods" in the developer menu: they go dark for half an hour and lose no oil.
+
+It is always day on the islands, so you see a light best indoors. From six in the evening by the clock the deer see whoever carries one from as far off as if they walked upright. The villagers see by it too: fire a shot at night, from half past nine on, and in the dark nobody more than about eight metres away can say who it was. With a lit lantern in your hand or on the ground beside you they can tell from thirty. A torch that you leave on one island and that burns down while you are on another is gone when you come back.
 
 ## Left out
 

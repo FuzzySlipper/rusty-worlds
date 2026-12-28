@@ -92,6 +92,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     private readonly BoxWorld world;
     private readonly WalkGround ground;
+    internal WalkGround Ground => ground;
     private readonly PlayTime? play;
     private readonly EntityStore store = new();
     private readonly Atlas atlas = new();
@@ -104,6 +105,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private readonly List<Walker> about = [];
     private readonly ClearSpots spots;
     private readonly Things things;
+    internal Things Things => things;
     private readonly Happenings happenings = new(kept: 20);
     private readonly Dictionary<string, (LaidTown Town, BuiltTown Boxes, RustyWorlds.Places.Place Place)> standing = [];
     // The boxes of the town they live in.
@@ -142,14 +144,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         towns.Restore(saved?.Life?.Towns ?? []);
         day = new TownDay(() => Town);
         Answers = new TownAnswers(this, day, ground.Barriers);
-        things = new Things(store, this, static what => throw new InvalidOperationException(what));
+        things = new Things(store, this, static what => throw new InvalidOperationException(what)) { Makes = (kind, thing) => Trade!.Gear.Makes(kind, thing) };
         Talk = new TownTalk(this, day, Answers, things);
         Feelings = new TownFeelings(this, day, Answers);
         Trade = new VillageTrade(this, day, store, things, laid.IsRuin, goods);
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays));
-        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
+        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);

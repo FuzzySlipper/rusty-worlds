@@ -206,24 +206,26 @@ public sealed class DailyBreadTests(ITestOutputHelper output)
         game.Life.PassTo(10);
         game.Step(60);
         Assert.NotNull(trade.KeeperOf(bakery));
-        string usual = trade.Costs(bakery, TradeGoods.Bread.Id);
+        Assert.True(trade.Contents.TryGet(bakery.Counter, out HoldsThings? counter));
+        Lot loaf = counter.Lots.First(lot => lot.Item == TradeGoods.Bread.Id);
+        string usual = trade.Costs(bakery, loaf);
         Assert.DoesNotContain("flour is short", usual);
         long least = long.MaxValue;
         for (int i = 0; i < 200; i++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
-            trade.Costs(bakery, TradeGoods.Bread.Id);
+            trade.Costs(bakery, loaf);
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
         }
         Assert.Equal(0, least);
-        Assert.Same(usual, trade.Costs(bakery, TradeGoods.Bread.Id));
+        Assert.Same(usual, trade.Costs(bakery, loaf));
 
         Assert.NotNull(trade.Contents.Do(new Deal(new Goes(bakery.Bin, Party.Nobody, Portion.Everything)), out _));
-        string dear = trade.Costs(bakery, TradeGoods.Bread.Id);
+        string dear = trade.Costs(bakery, loaf);
         Assert.Contains("flour is short", dear);
         Assert.Equal($"one costs {TradeGoods.Buying(TradeGoods.Bread.Id, 1, trade.Likes(trade.KeeperOf(bakery)!.Value), 2)}", dear);
         Assert.NotNull(trade.Contents.Do(new Deal(new Goes(Party.Nobody, bakery.Bin, TradeGoods.Flour.Id, 6)), out _));
-        Assert.Equal(usual, trade.Costs(bakery, TradeGoods.Bread.Id));
+        Assert.Equal(usual, trade.Costs(bakery, loaf));
     });
 
     private static string After(int days, Action<TownPlay, int> passes, bool near = true)

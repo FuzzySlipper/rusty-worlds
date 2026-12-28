@@ -13,6 +13,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
@@ -56,7 +57,7 @@ public sealed class KeysAndWordsTests
         if (scene != "night") left = [.. left.Except(AtNight)];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
-        if (scene != "island") left = [.. left.Except(["island", "shot", "fire"])];
+        if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
         if (scene != "barrels") left = [.. left.Except(AmongTheBarrels)];
         if (scene != "market") left = [.. left.Except(OnMarketDay)];
         Assert.Empty(asked.Except(listed));
@@ -373,7 +374,11 @@ public sealed class KeysAndWordsTests
             // By the table there is no storm that anybody could push.
             if (asked == default || scene == "village-mortal" && action.Name == "aid" || scene == "downpour-by-day" && action.Name == "push") continue;
             if (stage.Scene is IslandScene && action.Name is ("talk" or "use" or "mind")) BeforeTheGuard();
-            if (stage.Scene is IslandScene) InTheShop(action.Name);
+            if (stage.Scene is IslandScene)
+            {
+                InTheShop(action.Name);
+                asked = WithGear(action.Name) ?? asked;
+            }
             string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
@@ -430,6 +435,35 @@ public sealed class KeysAndWordsTests
             Assert.Null(stage.Ask(new("wait", Much: .5)));
             Settle();
             stage.Sight.Look(stage.Player.Gaze, stage.Played);
+        }
+
+        // With a coat, a sword, a lantern and oil, and as much of that worn and lit as it takes. In the village nobody draws a sword.
+        Asked? WithGear(string verb)
+        {
+            if (verb is not ("wear" or "take-off" or "strike" or "light" or "put-out" or "set-down" or "pour" or "darken")) return null;
+            Crossroads.Trade.VillageTrade trade = ((IslandScene)stage.Scene).Life.Trade;
+            Assert.True(trade.Contents.Change(trade.Player, (edit, pack) => edit.Empty(pack)));
+            foreach (ItemDefinitionId one in (ItemDefinitionId[])[Crossroads.Trade.TradeGoods.Coat.Id, Crossroads.Trade.TradeGoods.Sword.Id, Crossroads.Containers.Goods.Lantern.Id])
+                Assert.NotNull(trade.Contents.Do(new Deal(new Goes(trade.Player, ((IWearRules)trade.Gear).Make(one))), out _));
+            Assert.NotNull(trade.Contents.Do(new Deal(new Goes(Party.Nobody, trade.Player, Crossroads.Trade.TradeGoods.Oil.Id, 1)), out _));
+            if (verb == "strike")
+            {
+                IslandScene island = (IslandScene)stage.Scene;
+                Vector3 outside = island.Life.Laid!.Middle + Vector3.UnitX * (island.Life.Laid.Radius + 2);
+                stage.Player.Place(outside with { Y = (float)island.Land!.Stands(outside.X, outside.Z).Height }, 0);
+                Assert.Null(stage.Ask(new("wait", Much: .5)));
+                Settle();
+            }
+            (string? first, string of) = verb switch { "wear" => (null, "coat"), "take-off" => ("wear", "coat"), "strike" => ("wear", "sword"), "light" => (null, "lantern"), "pour" => (null, "oil"), _ => ("light", "lantern") };
+            if (first is not null) { Assert.Null(stage.Ask(new(first, of))); Settle(); }
+            if (verb == "pour")
+            {
+                Lot lantern = Contents.PackOf(PlayerOf(trade))!.Lots.First(lot => lot.Item == Crossroads.Containers.Goods.Lantern.Id);
+                trade.Gear.Lights.Set(Contents.PackOf(PlayerOf(trade))!.Container, lantern.Unique!.Value, lantern.Item, new(false, 1));
+            }
+            return verb is "strike" or "darken" ? new Asked(verb) : new Asked(verb, of);
+
+            Actor PlayerOf(Crossroads.Trade.VillageTrade its) => ((IslandScene)stage.Scene).Life.Roster.TryGet(its.Player, out Actor? player) ? player : throw new InvalidOperationException("The player isn't here.");
         }
 
         // Before the counter of the village's shop, with bread in the first place of the pack and someone there who sells.

@@ -1048,6 +1048,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             if (Scene == scene) SetDown(feet, yaw);
             // They are still on their way, and stand there when they arrive.
             else player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
+            if (scene.LooksAt is Vector3 point) player.LookAt(point);
         });
         // Whoever types has looked already, after the last step.
         Actions actions = new(sight, player.LookAt, () => { if (Typist is null) sight.Look(player.Gaze, Played); })
