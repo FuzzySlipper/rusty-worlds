@@ -245,6 +245,21 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     }
 
     /// <summary>
+    /// Whether a walker has come to the end of its way and that isn't the place it wants: its route ended in the last cell of the grid before that. From
+    /// then on it is so until the place moves, or a wall or somebody gets in its way there.
+    /// </summary>
+    internal bool EndsBefore(in Walker walker, Vector3 place, WalkGround ground)
+    {
+        if (!ones.TryGetValue(walker.Id, out One? one)) return false;
+        bool goesOn = one.Alone is Vector3 alone && Vector3.DistanceSquared(alone, place) <= Moved * Moved;
+        bool ends = one.Goal.Aim == CrowdAim.Go && !one.Heading && one.State == CrowdState.Stands && one.Velocity == Vector3.Zero
+            && Bodies.Planar(one.Goal.Point - walker.Feet) <= Within + There;
+        if (!goesOn && !ends || !Frees(walker, place) || ground.Walled(walker.Body, walker.Feet, place)) return false;
+        if (!goesOn) one.Alone = place;
+        return true;
+    }
+
+    /// <summary>
     /// Whether the crowd may have got a walker stuck, or it is on its way past such a spot. Then <see cref="GoesPast"/> says, for which its own next step
     /// has to be known. That one costs something, and a whole queue would ask for it at once.
     /// </summary>
