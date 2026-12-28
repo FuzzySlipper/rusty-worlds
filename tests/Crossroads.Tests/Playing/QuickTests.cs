@@ -406,6 +406,31 @@ public sealed class QuickTests
         Stage stage = product.Stage;
         window.Update(60);
         Street(stage).Contents.Change(Street(stage).Player, (edit, pack) => Street(stage).Goods.Put(edit, pack, Crossroads.Containers.Goods.Apple, 2));
+        // Nothing is open, and the row on the screen follows the wheel, an empty place included.
+        window.Update(1);
+        Assert.Contains("pictures/apple.svg", product.Sent);
+        window.Send(Page("hotbar", new { act = "have", revision = 1 }, "crossroads"));
+        // Two apples went into the pack, so what lies there has changed since that was sent first.
+        Assert.Contains("pictures/apple.svg", product.Sent);
+        window.Send(Page("hotbar", new { act = "have", revision = 2 }, "crossroads"));
+        foreach (ActionControl along in (ActionControl[])[WheelDirection.Down, WheelDirection.Down, ControllerButton.Button15, WheelDirection.Up])
+        {
+            int? before = stage.Hotbar!.Chosen;
+            window.Send(Window.Edge(along, InputEdge.Pressed));
+            window.Send(Window.Edge(along, InputEdge.Released));
+            Assert.NotEqual(before, stage.Hotbar.Chosen);
+            Assert.DoesNotContain("pictures/", product.Sent);
+        }
+        Assert.Null(stage.Hotbar!.Put(8, new("eat", "bread")));
+        window.Update(1);
+        Assert.Contains("pictures/bread.svg", product.Sent);
+        window.Send(Page("hotbar", new { act = "have", revision = 3 }, "crossroads"));
+        Assert.DoesNotContain("pictures/", product.Sent);
+        // A page that is loaded again asks for it.
+        window.Send(Page("hotbar", new { act = "want" }, "crossroads"));
+        Assert.Contains("pictures/bread.svg", product.Sent);
+        window.Send(Page("hotbar", new { act = "have", revision = 3 }, "crossroads"));
+        Assert.Null(stage.Hotbar.Put(8, null));
         Assert.Null(stage.Ask(new("pack")));
         window.Update(2);
         Assert.Contains("pictures/apple.svg", product.Sent);
@@ -446,10 +471,10 @@ public sealed class QuickTests
     /// <summary>The left stick, pushed down the page by so much.</summary>
     private static ProductInputEvent Stick(float down) => new() { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis1, X = down };
 
-    private static ProductInputEvent Page(string page, object data) => new()
+    private static ProductInputEvent Page(string page, object data, string of = "worlds") => new()
     {
-        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes($"worlds.{page}"),
-        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data, AsJson.Plain),
+        Kind = InputEventKind.DirectProductPayload, ValueKind = InputValueKind.ProductPayload, Intent = Encoding.UTF8.GetBytes($"{of}.{page}"),
+        PayloadContract = Encoding.UTF8.GetBytes($"{of}.{page}.v1"), PayloadData = JsonSerializer.SerializeToUtf8Bytes(data, AsJson.Plain),
     };
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play)
