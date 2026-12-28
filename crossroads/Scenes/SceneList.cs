@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Crossroads.Barrels;
 using Crossroads.Causeway;
 using Crossroads.Containers;
 using Crossroads.Island;
@@ -40,6 +41,7 @@ internal static class SceneList
         ("downpour-early", $"{Rain} This time it comes sooner, while the store burns.", making => new WagonScene(making, causeway: Rains(Storm.Early))),
         ("downpour-by-day", "The morning of the downpour without a storm. The weather is drawn from a table instead, one kind for the whole day, and on this one it rains from midnight to midnight. Everybody goes by it in the same way.", making => new WagonScene(making, causeway: Rains(Storm.ByTheDay))),
         ("downpour-near", $"{Rain} You come at 09:34, and the first drops fall a minute later.", making => new WagonScene(making, causeway: Rains(Storm.Comes) with { From = 9 + 34 / 60d })),
+        ("barrels", "The street with four barrels of powder in it, and people who stand about: in the open, behind a wall, and round a corner. Shoot at a barrel, or throw a flask with a fuse. The page says how much of the blast reached whom.", making => new BarrelsScene(making)),
     ];
 
     private static CausewayStart Rains(Storm storm) => new(Storm: storm);

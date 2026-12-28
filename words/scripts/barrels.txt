@@ -1,0 +1,20 @@
+# Four barrels in the street. A flask that burns has people run, one arrow sets off the whole row, and the wall covers whoever stands behind it.
+start barrels
+expect barrel-1
+expect barrel-4
+expect neighbour
+throw barrel-2
+wait 4
+expect told The flask goes off
+expect health 40
+restart
+they-run
+thin-walls
+shoot barrel-1
+wait 2
+expect told The barrel-1 goes off
+expect told The barrel-4 goes off
+expect told The neighbour goes down
+expect told Ned dies
+expect not barrel-1
+expect health 40

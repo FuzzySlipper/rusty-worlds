@@ -27,7 +27,8 @@ public sealed class KeysAndWordsTests
     private const float Step = 1f / 60;
 
     /// <summary>What there is to ask and to switch in the street at night.</summary>
-    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"];
+    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"],
+        AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
@@ -56,6 +57,7 @@ public sealed class KeysAndWordsTests
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire"])];
+        if (scene != "barrels") left = [.. left.Except(AmongTheBarrels)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -358,6 +360,8 @@ public sealed class KeysAndWordsTests
                 "smear" => new(action.Name, "venom"),
                 "eat" => new(action.Name, "venison"),
                 "knows" or "why-not" => new(action.Name, "watchman"),
+                "set-off" => new(action.Name, "barrel-1"),
+                "wide" => new(action.Name, Much: 6),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.
@@ -383,6 +387,8 @@ public sealed class KeysAndWordsTests
                     Assert.Null(stage.Ask(new("search", by)));
                     Settle();
                     break;
+                // What they threw has had all of them go off.
+                case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
@@ -393,6 +399,8 @@ public sealed class KeysAndWordsTests
                 case "peace" or "surrender": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
                 case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
             }
+            // A flask that they have lit and kept goes off in their hand.
+            if (stage.Scene is Crossroads.Barrels.BarrelsScene { Game: var barrels }) barrels.Harm.Heal(barrels.Player, 1000, "a rest");
             string before = All(stage);
             if (scene == "raid" && action.Name is ("rest" or "travel") && stage.Actions.WouldRefuse(asked) is Refusal near)
             {

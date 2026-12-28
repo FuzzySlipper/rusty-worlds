@@ -79,6 +79,15 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// </summary>
     public float Force { get; init; } = 1;
 
+    /// <summary>
+    /// What it throws, or null for a blow or a shot. <see cref="Speed"/> is then how fast that leaves the hand, at the end of <see cref="WindUp"/>, and it burns from then on
+    /// unless it was lit before (<see cref="Blasts.Lights(ActorId, Charge)"/>). It needs <see cref="Blasts"/>.
+    /// </summary>
+    public Charge? Throws { get; init; }
+
+    /// <summary>How fast something thrown goes up besides, in metres a second, so that one needn't aim over what one means to hit.</summary>
+    public float Lift { get; init; }
+
     public float Whole => WindUp + Lasts + Recovery;
 
     private static float Before(Lunge lunge) => lunge.TimesFor(StruckAt.SeenFromOutside) is var times ? times.Back + times.Holds : 0;
@@ -89,7 +98,7 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
 /// <summary>Something that can be struck but is nobody, such as a sealed doorway, as a box in the scene.</summary>
 public readonly record struct Breakable(ulong Key, Vector3 Min, Vector3 Max);
 
-/// <summary>Who strikes whom, and with what.</summary>
+/// <summary>Who strikes whom, and with what. A blast that is nobody's is by <see cref="ActorId.Nobody"/>.</summary>
 public readonly record struct BlowAt(ActorId By, Attack With, ActorId Met);
 
 /// <summary>What the game decides about attacks.</summary>
@@ -103,6 +112,12 @@ public interface IStrikeRules
 
     /// <summary>They have begun, so it has cost what it costs. It is asked for once, whoever drives them.</summary>
     void Began(ActorId who, Actor actor, Attack attack) { }
+
+    /// <summary>
+    /// Their shot leaves the string now, or what they throw their hand. This is the moment to take it from them, so that whoever loses it before has lost nothing but the
+    /// time. False when they have none any more, and then nothing flies.
+    /// </summary>
+    bool LetsGo(ActorId who, Actor actor, Attack attack) => true;
 
     /// <summary>
     /// What it does to one it has met: harm, or null when they were missed after all. The striker may have left, or died,
@@ -282,6 +297,12 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private readonly List<Breakable> breakables = [];
     private readonly List<Shot> shots = [];
     private ulong step;
+    private Blasts? blasts;
+
+    internal Ledger Ledger => ledger;
+    internal Roster Roster => roster;
+    internal Barriers Barriers => barriers;
+    internal void Has(Blasts its) => blasts = blasts is null ? its : throw new InvalidOperationException("These Strikes have their Blasts already.");
 
     /// <summary>Adds whatever could be struck about a point that is nobody.</summary>
     internal void Breakables(string place, Vector3 at, float reach, List<Breakable> into) => rules.Breakables(place, at, reach, into);
@@ -367,6 +388,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             if (Fly(shots[i], seconds) is Shot on) shots[i] = on;
             else shots[i] = default;
         shots.RemoveAll(static shot => shot.Attack is null);
+        blasts?.Step(seconds);
         foreach (ActorId who in roster.Awake)
         {
             if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
@@ -600,7 +622,19 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private void Loose(ActorId who, Doing doing)
     {
         Standing own = StandingOf(who);
-        shots.Add(new Shot(who, doing.Attack!, own.Place, roster.InPlace(own.Place, StartOf(doing.Attack!, own)), doing.Aim, 0) { Nearly = Note(own, doing), Whom = doing.At, Spared = doing.Settled ?? Spared.No });
+        Attack attack = doing.Attack!;
+        if (!roster.TryGet(who, out Actor? actor) || !rules.LetsGo(who, actor, attack))
+        {
+            Tell(who, new News(NewsKind.Missed, doing.At));
+            return;
+        }
+        if (attack.Throws is not null)
+        {
+            (blasts ?? throw new InvalidOperationException($"\"{attack.Name}\" throws something, and these Strikes have no Blasts to have it go off.")).Thrown(who, own, attack, doing.Aim);
+            if (doing.At is ActorId meant && pressed.TryGetValue(meant, out Pressed? after)) after.Of(who).Shoots();
+            return;
+        }
+        shots.Add(new Shot(who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), doing.Aim, 0) { Nearly = Note(own, doing), Whom = doing.At, Spared = doing.Settled ?? Spared.No });
         if (doing.At is ActorId at && pressed.TryGetValue(at, out Pressed? on)) on.Of(who).Shoots();
         if (doing.Nearly is Nearly nearly) NoteLoosed(nearly, own, doing);
     }
@@ -789,10 +823,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         // The blow may take them out of here.
         Standing stood = nearly is null ? default : StandingOf(met);
         string? named = nearly is null ? null : Name(met);
-        double most = who != met && On(met) is not null && roster.TryGet(met, out Actor? pressedOn) ? harm.HealthOf(pressedOn)?.MaximumValue ?? 0 : 0;
-        double lost = rules.BlowOf(who, attack, met, out string? why) is not Blow blow ? -1
-            : rules.Steps is HitSteps<BlowAt> steps && roster.TryGet(met, out Actor? struck) ? Goes(steps, new(who, attack, met), struck, blow, way, far, out why) : harm.Hurt(met, blow).Amount;
-        if (pressed.Count > 0 && who != met) Presses(who, met, lost, most);
+        Blow? blow = rules.BlowOf(who, attack, met, out string? why);
+        double lost = Does(who, attack, met, blow, way, far, ref why);
         if (lost < 0) nearly?.Refused(Of(stood, place, Kept.ByTheRules), why);
         else if (nearly is not null)
         {
@@ -800,6 +832,24 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             nearly.Struck.Add(new(named!, lost));
         }
         Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
+    }
+
+    /// <summary>What a blow or a blast does to somebody it has met, and what that begins for those who are after them.</summary>
+    private double Does(ActorId who, Attack attack, ActorId met, in Blow? blow, Vector3 way, float far, ref string? why)
+    {
+        double most = who != met && On(met) is not null && roster.TryGet(met, out Actor? pressedOn) ? harm.HealthOf(pressedOn)?.MaximumValue ?? 0 : 0;
+        double lost = blow is not Blow does ? -1
+            : rules.Steps is HitSteps<BlowAt> steps && roster.TryGet(met, out Actor? struck) ? Goes(steps, new(who, attack, met), struck, does, way, far, out why) : harm.Hurt(met, does).Amount;
+        if (pressed.Count > 0 && who != met) Presses(who, met, lost, most);
+        return lost;
+    }
+
+    /// <summary>A blast has reached somebody. It goes the same road as a blow, and whoever it belongs to hears of it, if it belongs to anybody.</summary>
+    internal double Lands(ActorId? by, Attack attack, ActorId met, in Blow? blow, Vector3 way, float far, ref string? why)
+    {
+        double lost = Does(by ?? ActorId.Nobody, attack, met, blow is Blow does ? does with { By = does.By ?? by } : null, way, far, ref why);
+        if (by is ActorId who && who != met) Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
+        return lost;
     }
 
     /// <summary>The road from a hit to a wound. Returns how much health it took, or -1 when they were missed after all.</summary>
@@ -827,7 +877,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         steps.AfterHarm(ref hit, doing, reels);
         // The ledger alone says who is down, and by now it has. A fall that the game wants without that is refused.
         bool loses = doing.Takes(hit is { Does: HitDoes.Fall, Fells: true } ? HitDoes.Nothing : hit.Does, hit.Moves, reels);
-        if (loses) Tell(of.Met, new News(NewsKind.BrokeOff, of.By));
+        if (loses) Tell(of.Met, new News(NewsKind.BrokeOff, of.By == ActorId.Nobody ? null : of.By));
         why = hit.Why;
         return hit.Turned < 1 ? hit.Lost : -1;
     }
