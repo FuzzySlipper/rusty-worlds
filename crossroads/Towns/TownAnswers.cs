@@ -136,7 +136,8 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Notices = new Noticing(this, barriers, Knows);
         Responses = new Responses(this,
         [
-            new(Home, one => IsGuard(one) || IsPast(one) ? 0 : 3 * (1 - Bold(one.Who)), one => new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }),
+            new(Home, one => IsGuard(one) || IsPast(one) ? 0 : 3 * (1 - Bold(one.Who)), one => life.Folk.VisitorOf(one.Who) is null ? new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }
+                : new("runs from the village", Ends.On(one.At + StaysIn)) { Where = Whereabouts.At(life.WayOut) }),
             new(Looks, one => IsGuard(one) || IsPast(one) ? 0 : Hurt(one) is null ? 2 * Bold(one.Who) : .5, one => new("looks about", Ends.On(one.At + LooksFor)) { InTown = new(life.Laid!.Name, [new(Good.Stand, Near: Where(one).Feet)]) }),
             new(Helps, one => IsGuard(one) || IsPast(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(Beside(one)) }) { Takes = 2 },
             new(Fetches, one => IsGuard(one) || IsPast(one) || Guard is null || one.Doing(Comes) > 0 ? 0 : Hurt(one) is null ? .3 : 3, one => new(Fetches, Ends.When("the guard knows", one.At + AwayFor)) { Where = Whereabouts.At(PlaceOf(Guard!.Value)) }) { Takes = 1 },
@@ -185,6 +186,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     [
         new Due("who runs for somebody", () => NextThere, Arrive),
         new Due("what they tell each other", () => life.Talk.Talk.NextAt, moment => life.Talk.Talk.SettleAt(moment)),
+        new Due("what is said on the farms", () => life.Folk.Rumours.NextAt, moment => life.Folk.Rumours.SettleAt(moment)),
         new Due("what they feel", () => life.Feelings.Feelings.NextAt, moment => life.Feelings.Feelings.SettleAt(moment)),
         new Due("what they do about it", () => Responses.NextAt, Responses.SettleAt),
         new Due("what they set out to do", () => SetOut.NextAt, SetOut.SettleAt),
@@ -479,8 +481,12 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Take();
         foreach (Errand one in errands) if (!one.IsDone) (one.From, one.At) = (FeetOf(one.Who), life.Clock.Now + Takes(FeetOf(one.Who), one.To));
         bodily = false;
+        life.Folk.GoAway();
         StandAnew();
     }
+
+    /// <summary>Whether they go on their own legs, because the player is near and no hours pass.</summary>
+    internal bool IsBodily => bodily;
 
     /// <summary>Where somebody is seen first when the player comes, if that isn't their place: where they lie, or on their way.</summary>
     internal Spot? SeenFirst(ActorId who)
@@ -557,7 +563,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     private Spot Beside(Concern one)
     {
         Spot where = Where(one);
-        Vector3 side = Facing.Forward(LaidTown.Turned(0, 360f * IndexOf(one.Who) / life.People.Count));
+        Vector3 side = Facing.Forward(LaidTown.Turned(0, 360f * (IndexOf(one.Who) is var its && its < TownLife.Names.Count ? its : its - TownLife.Names.Count + .5f) / TownLife.Names.Count));
         return new(where.Place, where.Feet + side * (Hurt(one) is null ? 3 : 1.2f), Facing.Yaw(-side));
     }
 
@@ -569,7 +575,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     private bool IsGuard(Concern one) => Guard == one.Who;
     private bool IsPast(Concern one) => one.At - one.Learned.Account.At * TownLife.Pace > (IsGuard(one) ? StillThere : Fresh);
     internal double BoldnessOf(ActorId who) => Bold(who);
-    private double Bold(ActorId who) => bold[IndexOf(who) % bold.Length];
+    private double Bold(ActorId who) => life.Folk.BoldnessOf(who) ?? bold[IndexOf(who)];
     private int IndexOf(ActorId who)
     {
         for (int i = 0; i < life.People.Count; i++) if (life.People[i] == who) return i;

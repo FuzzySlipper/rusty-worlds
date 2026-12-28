@@ -51,8 +51,8 @@ public sealed class IslandSaveTests(ITestOutputHelper output)
             Assert.True(On(stage).Life.IsHere);
             output.WriteLine(string.Join('\n', stood.Zip(Stood(stage)).Select(pair => $"{pair.First}, and after loading {pair.Second}")));
             Pass(stage, "wait", 60);
-            // Everybody but Kaya, or whoever else it was, has decided something in the end.
-            Assert.Equal(11, On(stage).Life.Answers.Tells().Count());
+            // Everybody but Kaya, or whoever else it was, has decided something in the end, and so has whoever has come from the farms.
+            Assert.Equal(On(stage).Life.People.Count - 1, On(stage).Life.Answers.Tells().Count());
             for (int i = 0; i < 20; i++) stage.Scene.Written();
             long began = Stopwatch.GetTimestamp();
             string now = stage.Scene.Written()!;

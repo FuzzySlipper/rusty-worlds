@@ -46,7 +46,8 @@ internal sealed class TownTalk : ITalkRules
         (this.life, this.day, this.answers, this.things) = (life, day, answers, things);
         Talk = new Talk(this, answers.Knows, (name, learned, at) =>
         {
-            if (answers.Find(name) is ActorId who) answers.Reaches(who, learned, at);
+            if (name == TownFolk.Farms) life.Folk.Learns(learned, at);
+            else if (answers.Find(name) is ActorId who) answers.Reaches(who, learned, at);
         });
     }
 
@@ -167,7 +168,7 @@ internal sealed class TownTalk : ITalkRules
         // Of one shot they say one thing: nobody talks of a bang who knows what it was.
         if (Best(teller, all.Matter, at)?.Account.Number != all.Number) return Saying.Nothing;
         if (to == all.Who && all.By is null) return Saying.Nothing;
-        if (to == Notice || who == answers.Guard || Find(to) is ActorId other && (other == answers.Guard || day.HomeOf(who) is int home && day.HomeOf(other) == home)) return all;
+        if (to is Notice or TownFolk.Farms || who == answers.Guard || Find(to) is ActorId other && (other == answers.Guard || day.HomeOf(who) is int home && day.HomeOf(other) == home)) return all;
         if (known.Own && all.Who is not null && all.Who != teller && answers.BoldnessOf(who) < Timid && (Lied(teller, known) || answers.Responses.Of(who, all.Matter, at)?.Response == TownAnswers.Home))
             return all with { What = TownAnswers.ABang, Who = null, By = null, Where = new Spot(life.Laid!.Name, life.Laid.Middle), Within = 10, Sure = Sure.Fairly };
         if (all.By is null) return all;

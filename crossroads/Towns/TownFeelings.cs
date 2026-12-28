@@ -67,7 +67,7 @@ internal sealed class TownFeelings : IFeelingRules
     }
 
     Feeling IFeelingRules.Usual(string who, string toward) =>
-        Find(who) is ActorId one && Find(toward) is ActorId other && day.HomeOf(one) is int home && day.HomeOf(other) == home ? new(SameHouse, 0) : default;
+        life.Folk.IsKin(who, toward) || Find(who) is ActorId one && Find(toward) is ActorId other && day.HomeOf(one) is int home && day.HomeOf(other) == home ? new(SameHouse, 0) : default;
 
     Limits IFeelingRules.Limits(string who, string toward) => new(Foe, Friend);
     double IFeelingRules.Moment(double at) => TownAnswers.Seconds(at);
@@ -129,7 +129,7 @@ internal sealed class TownFeelings : IFeelingRules
 
     /// <summary>What it was, as the beginning of a sentence.</summary>
     internal static string Sentence(Cause one) => char.ToUpperInvariant(one.What[0]) + one.What[1..];
-    private ActorId? Find(string name) => name == "player" ? life.Player : answers.Find(name);
+    private ActorId? Find(string name) => name == "player" ? life.Player : answers.Find(name) ?? life.Folk.Find(name);
 
     /// <summary>What everybody feels about the player, a line for each who feels anything.</summary>
     internal IEnumerable<string> Tells()
