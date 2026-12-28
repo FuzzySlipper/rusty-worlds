@@ -68,6 +68,7 @@ Some scenes have a page of their own, for what there is to try out in them:
 | The village | Go to the island's village, burn the nearest house, shut the gates, open the wall, have another village there, and see it from above with its people |
 | The walking hall | The flood in the corridor |
 | The barrels | Have one of the four go off, how far a blast goes, whether it is as strong at its edge, whether half of it gets through a thin wall, and whether people run |
+| Market day | A ring of fire that goes with you, handcarts that shut the way round the burning oil, whether people wait until it has burnt out, whether fire does anything to you, and a minute at once |
 
 So these things have no keys any more, and neither have the scenes. The ring keeps its sliders beside the fight, because you look at what counted while you turn them.
 
@@ -122,6 +123,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `bodies` | The room everybody takes. A blow is orange while it is coming, red while it lands and grey afterwards, as far and as wide as it reaches. A shot shows how far it has flown |
 | `blows` | The last blows and shots that missed, and [why](#why-a-blow-missed) |
 | `blasts` | The last [blast](fighting-in-code.md#how-something-goes-off): how far it goes, the three looks to each person, how much reached them and what that did. A look is green where nothing was in the way, orange where it came through something, red where it was stopped. Whatever burns has its seconds beside it, and round it how far it will go |
+| `zones` | Places that [do something to whoever is in them](fighting-in-code.md#a-place-that-does-something-to-whoever-is-in-it), with the time they have left. Orange is one that people keep out of, green one that they don't. Whoever is in one is red, with how long they have been, and whoever waits before one is orange |
 | `things` | Everything you could use near by. Green is within your reach, with what you could do with it. Red is near enough, but something is in the way. Grey is too far off |
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |

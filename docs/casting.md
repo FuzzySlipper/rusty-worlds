@@ -141,7 +141,7 @@ Each is a short branch, reviewed, and playable in Crossroads before any game tak
 
 1. **Barrels.** Four of them in the street, a low wall, a house corner, and people who stand about. You can shoot at one, or have one go off from the menu. The picture draws how much reached whom.
 2. **A mage in [the ring](fighting.md#the-ring).** He has a short spell and a long one, and so have you, on two number keys. Sliders for the times, and for what staggers him.
-3. **Burning oil** in the lane on market day. Twelve people have to get past it, and you save in the middle.
+3. **Burning oil** in the lane on market day. Twelve people have to get past it, and you save in the middle. Handcarts can shut the way round, and then people wait, have enough of it after a while and run through.
 4. **A beam and a shield** in the ring, for him and for you.
 
 ## Who owns what
