@@ -6,16 +6,20 @@
   "about": "In dark places the player sees by what they bring. The light moves with them, throws shadows and warms what it touches, and losing it matters.",
   "games": {
     "dagger": {
-      "state": "partly",
-      "how": "The Light spell sets a floating candle 1.4 metres ahead of the player that lights 15 metres around. It casts no shadows and ends with the spell. Hands and weapons brighten and darken as a whole with the light where the player stands.",
-      "gaps": "Lanterns, torches and candles in the pack give no light: using one only says it cannot be used. Oil refills a lantern, but a full lantern does nothing. Hands and weapons are not lit from one side, and no shadow falls on them. No task for these was found.",
+      "state": "yes",
+      "how": "A torch, lantern or candle in the pack is lit and put out by using it, one at a time. It shines around the player, brighter in the open air, burns down only while playing, gutters near the end and is saved. A torch or candle is then gone, and a lantern stays dark until oil refills it. The Light spell sets a floating candle 1.4 metres ahead of the player that lights 15 metres around. It casts no shadows and ends with the spell. Hands and weapons brighten and darken as a whole with the light where the player stands.",
+      "gaps": "Hands and weapons are not lit from one side, and no shadow falls on them.",
       "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCarriedLight.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallSiteLighting.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Scene/DaggerfallViewLight.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallInventoryUseService.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Update.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "1b4bd78f5",
+      "tasks": [
+        12811
+      ]
     },
     "wandering": {
       "state": "partly",
@@ -32,11 +36,15 @@
   "worlds": {
     "plan": "planned",
     "piece": "things",
-    "core": "What is held, what it burns and what puts it out, for a lantern, a torch or a spell. In both games the lantern in the pack gives no light today.",
-    "reason": "Neither game has settled this, and in both the lantern in the pack gives no light. Each needs the same rules: what is held, what it burns and what puts it out.",
-    "startFrom": "neither",
+    "core": "What is held, what it burns and what puts it out, for a lantern, a torch or a spell.",
+    "reason": "Dagger's torches and lanterns burn down and are put out since December 2026, and its way is the base. In Wandering the lantern in the pack still gives no light. What is held, what it burns and what puts it out are the same rules in both.",
+    "startFrom": "dagger",
     "needs": [
       "wearing-equipment"
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
     ]
   }
 }

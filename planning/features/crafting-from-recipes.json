@@ -39,6 +39,10 @@
     "startFrom": "wandering",
     "needs": [
       "moving-items-between-containers"
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
     ]
   }
 }

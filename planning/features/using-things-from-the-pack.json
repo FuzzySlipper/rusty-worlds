@@ -34,6 +34,12 @@
     "startFrom": "both",
     "needs": [
       "use-key-and-prompts"
-    ]
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
+    ],
+    "release": "0.1.11-dev",
+    "notes": "The part that asks and uses up is `PackUses`. Wandering uses it, Dagger doesn't yet. Spoiling and lights that burn down are on the page and not built."
   }
 }

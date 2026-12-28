@@ -45,6 +45,10 @@
     "needs": [
       "moving-items-between-containers"
     ],
-    "notes": "The Engine wears single items, and Wandering's gear is stacks of one, so switching means making gear single items first."
+    "notes": "The Engine wears single items, and Wandering's gear is stacks of one, so switching means making gear single items first.",
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
+    ]
   }
 }

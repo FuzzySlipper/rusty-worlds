@@ -43,6 +43,10 @@
     "needs": [
       "moving-items-between-containers",
       "money-banks-and-loans"
+    ],
+    "design": "docs/goods.md",
+    "tasks": [
+      13023
     ]
   }
 }
