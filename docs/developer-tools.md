@@ -122,7 +122,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | Overlay | What it draws |
 | --- | --- |
 | `people` | Everyone here, over their heads: who they are, what they are doing and to whom, and which way they face. Grey is asleep, down or out of sight |
-| `bodies` | The room everybody takes. A blow is orange while it is coming, red while it lands and grey afterwards, as far and as wide as it reaches. A shot shows how far it has flown |
+| `bodies` | The room everybody takes. A blow is orange while it is coming, red while it lands and grey afterwards, as far and as wide as it reaches. A shot shows how far it has flown, a cast how far it reaches and the spot it goes to. Whoever holds something ready has it written over them |
 | `blows` | The last blows and shots that missed, and [why](#why-a-blow-missed) |
 | `blasts` | The last [blast](fighting-in-code.md#how-something-goes-off): how far it goes, the three looks to each person, how much reached them and what that did. A look is green where nothing was in the way, orange where it came through something, red where it was stopped. Whatever burns has its seconds beside it, and round it how far it will go |
 | `zones` | Places that [do something to whoever is in them](fighting-in-code.md#a-place-that-does-something-to-whoever-is-in-it), with the time they have left. Orange is one that people keep out of, green one that they don't. Whoever is in one is red, with how long they have been, and whoever waits before one is orange |

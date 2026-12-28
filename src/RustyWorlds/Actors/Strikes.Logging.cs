@@ -79,6 +79,13 @@ internal sealed class Nearly(ActorId? whom)
     /// <summary>Something solid stopped it, and nobody whom it came near matters.</summary>
     internal void IsStopped((string What, Vector3 At) by) => (Best, Wall, From, To) = (null, by, from, to);
 
+    /// <summary>It has come to somebody without hurting them, or to nobody, as something cast may.</summary>
+    internal void Reaches(ActorId? who, string named)
+    {
+        if ((who ?? whom) is ActorId one) Met.Add(one);
+        Struck.Add(new(named, 0));
+    }
+
     internal void Refused(in KeptFrom one, string? why)
     {
         if (Notes(one)) Why = why;
@@ -304,7 +311,7 @@ public sealed partial class Strikes
             _ => nearly.Wall is not null ? WhyMissed.Between : meant ? WhyMissed.Gone : WhyMissed.Nobody,
         });
         // A swing across the floor misses by an angle, and everything else by so many metres.
-        bool swings = attack.Speed <= 0 && attack.Lunge is null, beside = over is null && best is { Is: Kept.Beside }, tooFar = over is null && best is { Is: Kept.TooFar };
+        bool swings = attack is { Speed: <= 0, Lunge: null, Cast: null }, beside = over is null && best is { Is: Kept.Beside }, tooFar = over is null && best is { Is: Kept.TooFar };
         Log.Add(new LoggedStrike
         {
             By = Name(who), With = attack.Name, IsShot = attack.Speed > 0, Whom = whom is ActorId named ? Name(named) : null, WasMeant = meant, Struck = nearly.Struck, Through = nearly.Through, Why = why, Also = also,

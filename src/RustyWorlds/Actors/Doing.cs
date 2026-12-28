@@ -188,6 +188,9 @@ public sealed class Doing
     /// <summary>Whether they have committed themselves in the blow that is under way.</summary>
     internal bool HasCommitted => IsUnderWay && commits;
 
+    /// <summary>Whether they had committed themselves in what they are at, also in the very step in which it leaves the hand and is under way no longer.</summary>
+    internal bool HadCommitted => commits;
+
     /// <summary>The times of the blow they are at.</summary>
     internal BlowTimes Times => times;
 
@@ -221,6 +224,24 @@ public sealed class Doing
     /// <summary>The attack they are making, or null. A game that passes the time itself knows its own blows, and has none here.</summary>
     public Attack? Attack => IsFallen ? null : Making;
 
+    /// <summary>
+    /// What they hold ready, or null. It lies beside whatever else they are at: one can walk about with it, and with free hands (<see cref="Cast.HandsFree"/>) strike. A
+    /// stagger and a fall take it from them.
+    /// </summary>
+    public Attack? Ready => IsFallen ? null : InHand?.Attack;
+
+    /// <summary>For how long they have held it ready, in seconds.</summary>
+    public float ReadyFor => InHand?.For ?? 0;
+
+    /// <summary>Whether what they are at is the short rest of a cast that they held ready, and not one from its beginning.</summary>
+    public bool IsRelease { get; internal set; }
+
+    /// <summary>Where on the ground what they cast goes, once that is settled, or null. It is for whoever draws the warning.</summary>
+    public Spot? Spot { get; internal set; }
+
+    /// <summary>Whether they can run and jump. While they cast something that slows them they can only walk (<see cref="Cast.Slows"/>), and whoever moves them asks this.</summary>
+    public bool MayRun => !IsUnderWay || Making?.Cast is not { Slows: true };
+
     /// <summary>How long they have been at it, in seconds: at their blow since it began, and at anything else as <see cref="Lasted"/> says.</summary>
     public float Into => before + into;
 
@@ -250,12 +271,17 @@ public sealed class Doing
             Enter(value.Is switch { DoingIs.Recovery => Phase.Recovery, DoingIs.Flinch => Phase.Flinch, DoingIs.Stagger => Phase.Stagger, DoingIs.Down when line is null => Phase.Down, _ => Phase.None });
             if (phase != Phase.None) (into, lasts, times, opens) = (value.Into, value.Lasts, new(0, 0, value.Lasts), value.IsOpen ? value.Lasts : 0);
             (pushing, pushLeft, pushTakes, sinceFlinch, goes, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, default, null);
+            InHand = null;
             lunging?.Stops();
         }
     }
 
     /// <summary>The attack as it was begun, also of somebody who has fallen since and is yet to lose it.</summary>
     internal Attack? Making { get; private set; }
+
+    /// <summary>What they hold ready, and what they are casting only to hold it.</summary>
+    internal Held? InHand { get; private set; }
+    internal Held? InMaking { get; set; }
 
     /// <summary>Which way it goes: where they looked when they began or have looked since.</summary>
     internal Vector3 Aim { get; set; }
@@ -418,8 +444,11 @@ public sealed class Doing
     {
         if (push != default) (pushing, pushLeft, pushTakes) = (push, MathF.Max(.001f, reels.Pushed), MathF.Max(.001f, reels.Pushed));
         if (IsFallen || does is HitDoes.Nothing or HitDoes.Jolt) return false;
+        // It is only a jolt to whoever casts, whoever says so.
+        if (does == HitDoes.Flinch && IsUnderWay && Making?.Cast is { FlinchBreaks: false }) return false;
         if (does == HitDoes.Fall && line is not null) throw new InvalidOperationException("Somebody in a ledger goes down by losing their health. Use Harm.");
-        bool loses = IsUnderWay;
+        bool isLost = (does != HitDoes.Flinch || InHand is { Attack.Cast.FlinchBreaks: true }) && LosesReady();
+        bool loses = IsUnderWay || isLost;
         // Whoever flinches while they recover isn't free any sooner for it.
         float flinches = MathF.Max(reels.Flinches, phase is Phase.Recovery or Phase.Flinch ? Ends - Lasted : 0);
         Enter(does switch { HitDoes.Flinch => Phase.Flinch, HitDoes.Stagger => Phase.Stagger, _ => Phase.Down });
@@ -440,7 +469,22 @@ public sealed class Doing
     }
 
     /// <summary>Whether a light hit has them flinch now.</summary>
-    internal bool Flinches(in ReelValues reels) => !IsFallen && phase is not (Phase.Stagger or Phase.Down) && sinceFlinch >= reels.FlinchesAgain && (!IsUnderWay || reels.FlinchStops);
+    internal bool Flinches(in ReelValues reels) => !IsFallen && phase is not (Phase.Stagger or Phase.Down) && sinceFlinch >= reels.FlinchesAgain && (!IsUnderWay || (Making?.Cast is Cast cast ? cast.FlinchBreaks : reels.FlinchStops));
+
+    /// <summary>What they were casting is ready, and stays so.</summary>
+    internal void GetsReady(Held held)
+    {
+        Stop();
+        InHand = held;
+    }
+
+    /// <summary>They don't hold it ready any more. Returns whether they did.</summary>
+    internal bool LosesReady()
+    {
+        bool had = InHand is not null;
+        InHand = null;
+        return had;
+    }
 
     // For Strikes, Harm and the roster.
 
@@ -456,6 +500,7 @@ public sealed class Doing
     internal void FateChanged(Fate was)
     {
         lunging?.Stops();
+        LosesReady();
         if (was == Fate.Alive || !IsFallen) Enter(Phase.None);
     }
 
@@ -515,11 +560,15 @@ public sealed class Doing
 
     internal void Stop() => Enter(Phase.None, keepsArms: true);
 
-    /// <summary>Whatever they were at is lost, because they have slept or because the one it was meant for is gone. Not even a push or a leap is left of it.</summary>
-    internal void Drops()
+    /// <summary>
+    /// Whatever they were at is lost, because they have slept or because the one it was meant for is gone. Not even a push or a leap is left of it. What they hold ready
+    /// besides is lost only to sleep.
+    /// </summary>
+    internal void Drops(bool keepsReady = false)
     {
         (pushLeft, goes) = (0, default);
         lunging?.Stops();
+        if (!keepsReady) LosesReady();
         if (phase != Phase.None) Stop();
     }
 
@@ -545,6 +594,7 @@ public sealed class Doing
     private void Enter(Phase to, bool keepsArms = false)
     {
         (phase, before, into, start, opens, commits, ended, hits, Making, At) = (to, 0, 0, 0, 0, false, false, false, null, null);
+        (InMaking, Spot, IsRelease) = (null, null, false);
         Changes++;
         if (IsDriven && to != Phase.Back) lunging?.Ends();
         if (!keepsArms) Guard?.Swings();
@@ -580,4 +630,22 @@ public sealed class Doing
         if (IsDriven) throw new InvalidOperationException("Strikes passes the time of whoever is here, and begins their blows. Doing.Step and Doing.Begin are for a game without a roster.");
         byHand = true;
     }
+}
+
+/// <summary>A cast that somebody holds ready, or makes ready to hold.</summary>
+internal sealed class Held(Attack attack)
+{
+    internal Attack Attack { get; } = attack;
+
+    /// <summary>The short rest of it, for when they let go. They may have to wait for their turn with it, so it is made once.</summary>
+    internal Attack Release => field ??= Attack with { WindUp = Attack.Cast!.Release };
+
+    /// <summary>Whom it is meant for, and which way it goes, or null for the way to them or the way they face.</summary>
+    internal ActorId? At { get; set; }
+    internal Vector3? Aim { get; set; }
+
+    /// <summary>For how long it has been ready, in seconds, whether they want to let go, and whether they have been told that it isn't their turn.</summary>
+    internal float For { get; set; }
+    internal bool LetsGo { get; set; }
+    internal bool Refused { get; set; }
 }

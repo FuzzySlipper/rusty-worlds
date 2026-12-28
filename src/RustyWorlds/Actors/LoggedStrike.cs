@@ -41,6 +41,12 @@ public static class WhyMissed
     /// <summary>It came to where the ground isn't ready, or no longer. It is no miss: nobody knows what it would have met there.</summary>
     public const string NoGround = "no ground";
 
+    /// <summary>It was cast at a spot, and there is no ground there within reach.</summary>
+    public const string NoSpot = "no ground there";
+
+    /// <summary>It was ready to leave the hand, and they couldn't pay for it any more.</summary>
+    public const string NotPaid = "not paid for";
+
     /// <summary>There was nobody near.</summary>
     public const string Nobody = "nobody near";
 
