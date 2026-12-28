@@ -82,6 +82,64 @@ public sealed class VillageShopTests(ITestOutputHelper output)
         Lot Mine(string item) => Pack(game).Lots.First(lot => lot.Item.Value == item);
     });
 
+    /// <summary>The first price that is asked opens the till. That is no change, and what was shown is what is then paid, worked out once.</summary>
+    [Fact]
+    public void The_first_price_asked_is_the_one_that_is_paid() => AtTheShop((game, shop, counter) =>
+    {
+        Lot apples = On(game, shop.Counter, "apple");
+        Use shown = Offered(game, shop.Counter, "buy", new(apples, 3));
+        Assert.Equal(1, counter.WorkedOut);
+        Assert.Equal(shown.Words, Offered(game, shop.Counter, "buy", new(apples, 3)).Words);
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "buy", new(apples, 3)));
+        Assert.Equal(1, counter.WorkedOut);
+        Offered(game, shop.Counter, "buy", new(On(game, shop.Counter, "apple"), 3));
+        Assert.Equal(2, counter.WorkedOut);
+    });
+
+    /// <summary>What was offered and has gone another way is no longer offered, and what one buys next is paid in coins.</summary>
+    [Fact]
+    public void What_has_left_the_pack_is_no_longer_offered() => AtTheShop((game, shop, _) =>
+    {
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "search"));
+        Lot cup = Pack(game).Lots.First(lot => lot.Item.Value == "cup");
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "offer", new(cup)));
+        Assert.Single(game.Life.Trade.OffersAt(shop));
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "sell", new(cup)));
+        Assert.Null(game.Life.Trade.Offering);
+        ulong had = TradeGoods.Money.In(Pack(game).Lots);
+        Lot apple = On(game, shop.Counter, "apple");
+        ulong price = TradeGoods.Buying(apple.Item, 1, 0).Total;
+        Assert.Equal($"Buy ({TradeGoods.Say(price)})", Offered(game, shop.Counter, "buy", new(apple, 1)).Words);
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "buy", new(apple, 1)));
+        Assert.Equal(had - price, TradeGoods.Money.In(Pack(game).Lots));
+        Whole(game, "after all that");
+    });
+
+    /// <summary>The key stays down for many updates, with money and apples enough for more. That is one press, and the next one buys again.</summary>
+    [Fact]
+    public void One_press_buys_once_and_the_next_one_again() => AtTheShop((game, shop, _) =>
+    {
+        TownLife life = game.Life;
+        Search search = null!;
+        search = new(life.Uses, life.Trade.Contents, life.Player, asked => life.Uses.Begin(life.Player, shop.Counter, asked.Do, new Portion(search.Open.Places[search.Chosen]!.Value.Lot, search.Many)));
+        life.Trade.Search = search;
+        UseKey key = new(life.Uses, new Pointing(life.Uses, life.Player), life.Player, _ => throw new InvalidOperationException("Only the counter is meant.")) { Search = search };
+        Assert.Null(life.Uses.Begin(life.Player, shop.Counter, "search"));
+        search.Choose(ofOwn: false, search.Open.Places.ToList().FindIndex(line => line?.Lot.Item.Value == "apple"));
+        ulong had = TradeGoods.Money.In(Pack(game).Lots), price = TradeGoods.Buying(search.Open.Places[search.Chosen]!.Value.Lot.Item, 1, 0).Total;
+        Assert.True(had >= 2 * price && search.Open.Places[search.Chosen]!.Value.Lot.Count >= 2);
+        for (ulong presses = 1; presses <= 2; presses++)
+        {
+            search.More(1 - (int)search.Many);
+            for (int updates = 0; updates < 60; updates++) Assert.Null(key.Update(isDown: true, 1 / 60f));
+            Assert.Null(key.Update(isDown: false, 1 / 60f));
+            Assert.Equal((presses, had - presses * price), (Mine(game).Count, TradeGoods.Money.In(Pack(game).Lots)));
+        }
+        Whole(game, "after two presses");
+
+        static Lot Mine(TownPlay game) => Pack(game).Lots.Single(lot => lot.Item.Value == "apple");
+    });
+
     /// <summary>At night nobody is there to deal with. What one takes then is stolen, and is still counted.</summary>
     [Fact]
     public void Without_a_keeper_one_can_only_steal() => TownPlay.Play(OldVillage.Lay(default), game =>
@@ -149,6 +207,20 @@ public sealed class VillageShopTests(ITestOutputHelper output)
         Assert.Contains(trade.Tally.All, one => one.Went > 0);
         Whole(game, "in another village");
     });
+
+    /// <summary>By day in the old village, before a counter with somebody behind it.</summary>
+    private void AtTheShop(Action<TownPlay, Shop, Counter> then) => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        game.Life.PassTo(10);
+        game.Step(60);
+        Shop shop = game.Life.Trade.Shops.First(one => game.Life.Trade.KeeperOf(one) is not null && one.House.Kind is "shop" or "corner shop");
+        StandBefore(game, shop);
+        Assert.True(game.Life.Uses.TryGet(shop.Counter, out Usable at));
+        Assert.True(at.Actor.TryGet(out IOffersUses? counter));
+        then(game, shop, Assert.IsType<Counter>(counter));
+    });
+
+    private static Lot On(TownPlay game, string thing, string item) => game.Life.Trade.Contents.TryGet(thing, out HoldsThings? its) ? its.Lots.First(lot => lot.Item.Value == item) : throw new InvalidOperationException($"There is no {thing}.");
 
     private static HoldsThings Pack(TownPlay game) => game.Life.Roster.TryGet(game.Life.Player, out Actor? player) ? Contents.PackOf(player)! : throw new InvalidOperationException("The player isn't here.");
 

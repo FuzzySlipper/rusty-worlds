@@ -66,6 +66,8 @@ internal sealed class VillageTrade
     private readonly Eating food = new();
     private readonly List<Portion> offers = [];
     private Shop? offeredAt;
+    // What the containers' revision was when the offers were last looked through.
+    private (ulong, ulong) offeredThen;
 
     /// <param name="life">Everybody who lives there, and the player.</param>
     /// <param name="day">Who has their work where.</param>
@@ -108,7 +110,7 @@ internal sealed class VillageTrade
     internal string Everything()
     {
         GoodsSave all = Save();
-        return $"{string.Join(' ', all.Packs)} {string.Join(' ', all.Things.Changed.Select(one => $"{one.Id} {string.Join(' ', one.Parts)}"))} {string.Join(' ', offers)}";
+        return $"{string.Join(' ', all.Packs)} {string.Join(' ', all.Things.Changed.Select(one => $"{one.Id} {string.Join(' ', one.Parts)}"))} {Offering}";
     }
 
     // The shops.
@@ -236,7 +238,32 @@ internal sealed class VillageTrade
     // What the player offers.
 
     /// <summary>What the player offers at a shop for whatever they buy there next. It is still in their pack.</summary>
-    internal IReadOnlyList<Portion> OffersAt(Shop shop) => offeredAt == shop ? offers : [];
+    internal IReadOnlyList<Portion> OffersAt(Shop shop)
+    {
+        StillOffered();
+        return offeredAt == shop ? offers : [];
+    }
+
+    /// <summary>What has left the pack since, or isn't that many any more, is no longer offered: it may have been sold, eaten or put down.</summary>
+    private void StillOffered()
+    {
+        if (offers.Count == 0 || offeredThen == Contents.Revision) return;
+        IReadOnlyList<Lot> lots = life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? [.. pack.Lines, .. pack.Lots] : [];
+        offeredThen = Contents.Revision;
+        for (int i = offers.Count - 1; i >= 0; i--)
+        {
+            Portion one = offers[i];
+            Lot? now = null;
+            foreach (Lot lot in lots) if (now is null && lot.Is(one.Of!.Value)) now = lot;
+            if (now is { } its && its.Count >= one.Many)
+            {
+                offers[i] = one with { Of = its };
+                continue;
+            }
+            offers.RemoveAt(i);
+            OfferedTimes++;
+        }
+    }
 
     /// <summary>Goes up whenever that changes.</summary>
     internal int OfferedTimes { get; private set; }
@@ -245,6 +272,7 @@ internal sealed class VillageTrade
     internal void Toggle(Shop shop, Portion what)
     {
         Offered(shop);
+        StillOffered();
         bool had = offers.Contains(what);
         offers.RemoveAll(one => one.Of!.Value.Is(what.Of!.Value));
         if (!had) offers.Add(what);
@@ -264,7 +292,8 @@ internal sealed class VillageTrade
     /// <param name="coins">The coins that the player has paid, or got when it is less than nothing.</param>
     internal void Done(Shop shop, bool bought, in Portion what, Price price, long coins)
     {
-        string gave = bought && OffersAt(shop) is { Count: > 0 } some ? string.Join(" and ", some.Select(one => Say(one))) : "";
+        // The offers as they went over: they have left the pack by now.
+        string gave = bought && offeredAt == shop && offers.Count > 0 ? string.Join(" and ", offers.Select(one => Say(one))) : "";
         if (bought) Offered(null);
         string words = !bought ? $"You sell {Say(what)} for {TradeGoods.Say(price.Total)}."
             : $"You buy {Say(what)} for {(gave.Length == 0 ? TradeGoods.Say(price.Total) : coins > 0 ? $"{gave} and {TradeGoods.Say((ulong)coins)}" : $"{gave}{(coins < 0 ? $", and get {TradeGoods.Say((ulong)-coins)} back" : "")}")}.";
@@ -355,7 +384,14 @@ internal sealed class VillageTrade
 
     /// <summary>What the player has, and in which places, as a save has it. And what they offer, or null for nothing.</summary>
     internal string? Carried => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack && Written(Player, pack) is var its ? $"{its.Pack} {its.Laid}".TrimEnd() : null;
-    internal string? Offering => offers.Count == 0 ? null : string.Join(", ", offers.Select(one => Say(one)));
+    internal string? Offering
+    {
+        get
+        {
+            StillOffered();
+            return offers.Count == 0 ? null : string.Join(", ", offers.Select(one => Say(one)));
+        }
+    }
 
     /// <summary>
     /// How many there are of everything, wherever that is: on counters, in tills and with everybody, here or not. It opens all there is, so it is for a page and for tests. By <see cref="Tally"/> it is

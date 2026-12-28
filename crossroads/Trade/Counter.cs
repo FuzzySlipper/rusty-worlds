@@ -27,6 +27,9 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
     private readonly Dictionary<(string Verb, Portion What), Bargain> bargains = [];
     private ((ulong, ulong) Held, ActorId? Keeper, double Liking, int Offers) from;
 
+    /// <summary>How many bargains it has worked out so far. What is shown and what is then done is the same one.</summary>
+    internal int WorkedOut { get; private set; }
+
     public IReadOnlyList<Verb> Verbs { get; } = [Buy, Sell, Offers];
 
     public void Offer(in Asking asking, List<Use> uses)
@@ -72,6 +75,8 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
     private Bargain Of(Verb verb, in Portion what, HoldsThings pack, HoldsThings counter)
     {
         ActorId? keeper = trade.KeeperOf(shop);
+        // Whatever is no longer there to offer goes before anything is worked out with it.
+        trade.OffersAt(shop);
         var now = (trade.Contents.Revision, keeper, keeper is ActorId who ? trade.Likes(who) : 0, trade.OfferedTimes);
         if (now != from)
         {
@@ -83,6 +88,9 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
             // Whoever only turns the wheel through a stack doesn't leave a bargain behind for each number.
             if (bargains.Count >= 64) bargains.Clear();
             bargains.Add((verb.Name, what), its = Make(verb == Buy, what, pack, counter, keeper));
+            WorkedOut++;
+            // The first one opens the till, which decides what is in it. This bargain already counts with that.
+            from.Held = trade.Contents.Revision;
         }
         return its;
     }

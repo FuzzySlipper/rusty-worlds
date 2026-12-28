@@ -54,7 +54,7 @@ A deal has two sides, and each gives something: goods, money, or nothing. One si
 
 - **What counts is what you have afterwards.** You can swap one heavy armour for another with a full pack, and gold you pay no longer weighs. Whatever makes you lighter is always possible.
 - **Getting nothing for it can be right too.** A potion mixed wrongly uses up its ingredients.
-- **You pay the price you were shown.** If it has changed, or the last loaf has gone, nothing happens and you are told. Pressing twice doesn't buy twice.
+- **You pay the price you were shown.** If it has changed, or the last loaf has gone, nothing happens and you are told. One press buys once, even if it arrives twice.
 - **All or nothing, or as much as fits:** the deal says which. A shop sells you the three loaves you asked for, or none. A wagon unloads what fits, and the rest stays on it. Either way what has moved is what has been paid for.
 - **A deal happens at a moment, and never while hours pass by.** If ten things happen during a night's sleep, each happens at its own hour, one after the other.
 - **A save has both sides of it or neither.** A save is made between two steps. And a game that saves its parts a few seconds apart, as Wandering does, keeps in one part everything a deal can change: goods, accounts, promises, and the hunger that a meal stills.

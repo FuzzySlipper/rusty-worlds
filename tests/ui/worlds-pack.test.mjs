@@ -30,12 +30,13 @@ function page() {
   const window = { listeners: {}, now: 1000, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; }, setTimeout: () => 1, clearTimeout: () => {}, performance: { now: () => window.now } };
   let under = null;
   const document = { defaultView: window, createElement: () => new Part(document), elementFromPoint: () => under };
-  const root = new Part(document), asked = [], had = [], opened = [];
+  const root = new Part(document), asked = [], had = [], opened = [], presses = [];
   const pack = mountPack(root, { ask: (request) => (request.act === 'have' ? had : asked).push(request), opened: (open) => opened.push(open) });
   const places = (side) => pack.element.find('side')[side].find('place');
   return {
     window, pack, asked, had, opened, places,
-    take: () => asked.splice(0),
+    // Which press it was is told apart by a test of its own.
+    take: () => asked.splice(0).map(({ press, ...one }) => { if (press !== undefined) presses.push(press); return one; }), presses,
     down: (part, more) => part.send('pointerdown', { pointerId: 1, button: 0, buttons: 1, clientX: 100, clientY: 100, ...more }),
     move: (part, x, more = {}, over = null) => { under = over; return part.send('pointermove', { pointerId: 1, buttons: 1, clientX: x, clientY: 100, ...more }); },
     up: (part, over = null) => { under = over; return part.send('pointerup', { pointerId: 1, button: 0, buttons: 0, clientX: 0, clientY: 0, timeStamp: window.now }); },
@@ -136,7 +137,7 @@ test('what was picked up with the keys is put down with a click, also into a lis
 });
 
 test('the other button takes half, and a second click does what is offered', () => {
-  const { window, pack, places, down, up, take } = page();
+  const { window, pack, places, down, up, take, presses } = page();
   pack.show(facts());
   down(places(0)[0], { button: 2, buttons: 2 });
   assert.deepEqual(take(), [{ act: 'pick', own: false, place: 0, key: 'apple', half: true }]);
@@ -153,6 +154,14 @@ test('the other button takes half, and a second click does what is offered', () 
   assert.deepEqual(take().map((one) => one.act), ['choose', 'choose', 'choose']);
   click(0);
   assert.deepEqual(take(), [{ act: 'use', own: false, place: 0, key: 'apple', verb: 'take', words: 'Take 6', carries: null, held: false }]);
+  // Clicked twice, those are two presses, and only one that arrives twice is the same.
+  click(0);
+  window.now += 1000;
+  click(0);
+  click(0);
+  take();
+  assert.equal(new Set(presses).size, presses.length);
+  assert.ok(presses.length >= 2);
 });
 
 test('what somebody would mind has to be held', () => {
