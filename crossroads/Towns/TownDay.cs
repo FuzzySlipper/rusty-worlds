@@ -22,12 +22,15 @@ internal sealed class TownDay(Func<Town?> town)
     private readonly Dictionary<ActorId, (int? Home, int? Post)> lives = [];
 
     internal int? HomeOf(ActorId who) => lives.GetValueOrDefault(who).Home;
+    internal int? PostOf(ActorId who) => lives.GetValueOrDefault(who).Post;
 
     /// <summary>The part of the day it is, and when the next begins.</summary>
     internal static (DayPart Part, double Until) At(double now)
     {
         double day = Math.Floor(now / Hours) * Hours, hour = now - day;
-        int next = Array.FindIndex(parts, part => part.From > hour);
+        // It is asked in every step while something is going on.
+        int next = -1;
+        for (int i = parts.Length - 1; i >= 0 && parts[i].From > hour; i--) next = i;
         return next < 0 ? (parts[^1].Part, day + Hours + parts[0].From) : (next == 0 ? parts[^1].Part : parts[next - 1].Part, day + parts[next].From);
     }
 
@@ -61,10 +64,11 @@ internal sealed class TownDay(Func<Town?> town)
     }
 
     /// <summary>The list of reasons to be somewhere.</summary>
-    internal Reason[] Lines(Ledger ledger) =>
+    internal Reason[] Lines(Ledger ledger, SetOut setOut) =>
     [
         Reason.WhatBecame(ledger),
         Reason.WithSomebody(ledger),
+        setOut.AsReason(),
         new("no home any more", Homeless),
         new("their day", Usual) { IsUsual = true },
     ];
