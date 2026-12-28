@@ -273,9 +273,38 @@ new Due("what they feel", () => feelings.NextAt, feelings.SettleAt),
 - **Whether they say it** goes by how they feel about you, and by what they keep back.
 - Tone, skill, faces and every word are the game's. Dagger keeps its manners, and Wandering its few warm lines.
 
+[In code](#talking-in-code) it is `RustyWorlds.Conversing`.
+
 **Somebody who comes along** is the same person with a new master and a mind that follows you. Following, waiting, keeping out of the way, coming through doors and catching up are in Worlds. New is why they stay: a wage, a promise, a liking, or fear. The reasons are looked at on the day a wage is due and whenever something happens between you. When none is left, they say so and go home, or turn on you if you gave them cause. Meanwhile their post at home has somebody standing in.
 
 **Taking over.** A post names a usual holder and sometimes somebody standing in. New is that it can pass on for good, on a day the game sets, to somebody it names: first kin, then somebody of the town, then somebody who has to travel there first. That is the same for a shop, a captain and, in the new game, a crown. Who has a claim, and what a throne means, are each game's.
+
+### Talking, in code
+
+`RustyWorlds.Conversing` has the list and no window. A game shows it among the uses of somebody, or in a window of its own.
+
+```csharp
+Conversations talk = new(rules,
+[
+    new(new Verb("ask", "Asks what they know of the shot."), _ => anyShot ? "What do you know of the shot?" : null, spoken => WhatTheySay(spoken.Who)),
+    new(new Verb("who-told", "Asks from whom they have it."), _ => anyShot ? "From whom do you have it?" : null, spoken => FromWhom(spoken.Who)) { After = "ask" },
+    new(new Verb("sorry", "Says that you are sorry."), _ => "Say that you are sorry", spoken => Settles(spoken.Who)) { WhyNot = _ => isFighting ? "Not now." : null },
+]);
+
+// Among the uses of a person, or as a list for a window:
+talk.Offer(new Spoken("mara", "player", clock.Now), uses);
+// One of them is chosen. Show the words, and do what else has to come of it in the answer:
+Said? said = talk.Ask(new Spoken("mara", "player", clock.Now), "ask");
+```
+
+- **Not offered, or not now.** Without words there is nothing of the kind to ask. With `WhyNot` it stands in the list and says why it can't be asked.
+- **One question after another.** `After` names what has to have been answered in the same conversation. That is over after `Lasts` without a word, when an answer `Ends` it, or when the game says so (`Part`).
+- **They needn't let themselves be asked.** `Refuses` is what somebody says instead, because they are in a hurry or want nothing to do with whoever asks. Then nothing else comes of it.
+- **The same question gets the same answer** as long as they know and feel the same. So work the answer out from the [record](noticing.md) and from what they [feel](#feelings-in-code), and throw no dice for it. When they tell something, pass it on with `Talk.Tell`: whoever asked knows it from then on, and from whom.
+- **What was said** is kept, some ten lines for every two (`With`), for a game that wants to refer to it. It needs `Read` and `Restore`. Give the `Conversations` to the `Inspector`, and it shows what each was asked and what they said (`About.Says`).
+- Tone and skill have no place of their own yet: a game with several tones works them into its words, its `Refuses` and its answers.
+
+**To see it:** `fire` in a village on the island, and ask the people there: Use at somebody, or `ask kaya`, `who-told kaya` and `mind kaya` by typing. Ask again the next day, and a week later. `town.heard` prints what you have been told and from whom. `crossroads/Towns/TownAsking.cs` has the list.
 
 ## Few or many
 

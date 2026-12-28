@@ -80,11 +80,28 @@ public sealed class ConversationsTests : IConversationRules
         Assert.Empty(loaded.Read());
     }
 
+    /// <summary>However often one asks the rest, what they told first isn't forgotten as long as they talk.</summary>
+    [Fact]
+    public void What_a_question_hangs_on_is_kept_however_much_is_said_after_it()
+    {
+        Ask("ask", 0);
+        for (int i = 1; i < 30; i++)
+        {
+            hurries = i % 3 == 0;
+            Assert.NotNull(Ask("who-told", i));
+        }
+        Assert.Equal(4, talk.With("mara", "you").Count());
+        Assert.Equal(1, Assert.Single(talk.With("mara", "you").Select(one => one.Conversation).Distinct()));
+        talk.Part("mara", "you");
+        Assert.Equal(2, Ask("ask", 30)!.Conversation);
+    }
+
     [Fact]
     public void A_list_that_cannot_work_is_refused()
     {
         Assert.Throws<ArgumentException>(() => new Conversations(this, [.. Topics(), .. Topics()]));
         Assert.Throws<ArgumentException>(() => new Conversations(this, [Topics()[1]]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Conversations(this, Topics(), kept: 3));
     }
 
     private Said? Ask(string topic, double at, string by = "you") => talk.Ask(new("mara", by, at), topic);

@@ -62,4 +62,5 @@ public interface IConversationRules
 /// <param name="KeepsBack">Whether they left something out on purpose.</param>
 /// <param name="Refused">Whether they wouldn't be asked.</param>
 /// <param name="IsLast">Whether the conversation was over with it.</param>
-public sealed record Said(string Who, string By, string Topic, double At, string Words, bool KeepsBack, bool Refused, bool IsLast);
+/// <param name="Conversation">Which of their conversations it was, counted from 1.</param>
+public sealed record Said(string Who, string By, string Topic, double At, string Words, bool KeepsBack, bool Refused, bool IsLast, int Conversation);

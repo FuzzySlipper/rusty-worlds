@@ -17,12 +17,12 @@ public sealed class Conversations : IExplains
 
     /// <param name="rules">What the game decides.</param>
     /// <param name="topics">What one can ask or say, in the order in which it is offered.</param>
-    /// <param name="kept">How much of what was said is kept with each of them, the latest of it.</param>
+    /// <param name="kept">How much of what two have said to each other is kept, mostly the latest of it. More than there are topics.</param>
     public Conversations(IConversationRules rules, IReadOnlyList<Topic> topics, int kept = 10)
     {
         ArgumentNullException.ThrowIfNull(rules);
         ArgumentNullException.ThrowIfNull(topics);
-        ArgumentOutOfRangeException.ThrowIfLessThan(kept, topics.Count);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(kept, topics.Count);
         if (topics.GroupBy(one => one.Verb.Name).FirstOrDefault(some => some.Count() > 1) is { } twice)
             throw new ArgumentException($"There are two topics called '{twice.Key}'.", nameof(topics));
         if (topics.FirstOrDefault(one => one.After is string first && !topics.Any(other => other.Verb.Name == first)) is Topic lost)
@@ -55,12 +55,11 @@ public sealed class Conversations : IExplains
         if (topics.FirstOrDefault(one => one.Verb.Name == topic) is not Topic its || its.Words(spoken) is null || WhyNot(spoken, its) is not null) return null;
         Reply? no = rules.Refuses(spoken, its);
         Reply reply = no ?? its.Answer(spoken);
-        Said now = new(spoken.Who, spoken.By, topic, spoken.At, reply.Words, reply.KeepsBack, no is not null, reply.Ends);
+        int talk = GoingOn(spoken) ?? 1 + (said.FindLast(one => IsBetween(one, spoken))?.Conversation ?? 0);
+        Said now = new(spoken.Who, spoken.By, topic, spoken.At, reply.Words, reply.KeepsBack, no is not null, reply.Ends, talk);
         said.Add(now);
-        if (said.Count(IsTheirs) > kept) said.RemoveAt(said.FindIndex(IsTheirs));
+        MakeRoom(now, spoken);
         return now;
-
-        bool IsTheirs(Said one) => one.Who == spoken.Who && one.By == spoken.By;
     }
 
     /// <summary>What was said with somebody, the first of it first. It is what has been said and not what is so.</summary>
@@ -98,17 +97,21 @@ public sealed class Conversations : IExplains
     private string? WhyNot(Spoken spoken, Topic one) => one.After is string first && !WasAnswered(spoken, first) ? one.First : one.WhyNot?.Invoke(spoken);
 
     // Whether this was answered in the conversation that is going on.
-    private bool WasAnswered(Spoken spoken, string topic)
+    private bool WasAnswered(Spoken spoken, string topic) =>
+        GoingOn(spoken) is int talk && said.Exists(one => one.Conversation == talk && one.Topic == topic && !one.Refused && IsBetween(one, spoken));
+
+    /// <summary>The number of the conversation that the two are in, or null when they aren't in one.</summary>
+    private int? GoingOn(Spoken spoken) =>
+        said.FindLast(one => IsBetween(one, spoken)) is { IsLast: false } last && spoken.At - last.At <= rules.Lasts ? last.Conversation : null;
+
+    private static bool IsBetween(Said one, Spoken spoken) => one.Who == spoken.Who && one.By == spoken.By;
+
+    // What was said in earlier conversations goes first, and then what doesn't matter for what one can ask next. There is always something of the kind, for more is kept than there are topics.
+    private void MakeRoom(Said now, Spoken spoken)
     {
-        double until = spoken.At;
-        for (int i = said.Count - 1; i >= 0; i--)
-        {
-            Said one = said[i];
-            if (one.Who != spoken.Who || one.By != spoken.By) continue;
-            if (one.IsLast || until - one.At > rules.Lasts) return false;
-            if (one.Topic == topic && !one.Refused) return true;
-            until = one.At;
-        }
-        return false;
+        if (said.Count(one => IsBetween(one, spoken)) <= kept) return;
+        int least = said.FindIndex(one => IsBetween(one, spoken) && one.Conversation != now.Conversation);
+        if (least < 0) least = said.FindIndex(one => IsBetween(one, spoken) && one != now && (one.Refused || said.FindLast(other => IsBetween(other, spoken) && other.Topic == one.Topic && !other.Refused) != one));
+        said.RemoveAt(least < 0 ? said.FindIndex(one => IsBetween(one, spoken)) : least);
     }
 }
