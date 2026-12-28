@@ -5,6 +5,8 @@ import { makePicture, type ShownPicture } from './worlds-pictures.js';
 export interface PackSideFacts {
   readonly title: string;
   readonly holds: string;
+  /** How much of what it can hold is in it, for a bar, or null for none. */
+  readonly load?: { readonly has: number; readonly most: number } | null;
   readonly columns: number;
   readonly hasPlaces: boolean;
   /** What the button for sorting says, or '' for the page's own word. */
@@ -24,6 +26,8 @@ export interface PackPlaceFacts {
   /** How many there are of it, or 0 for a single thing. */
   readonly count: number;
   readonly about: string;
+  /** Whether it isn't of the kind they are looking for. */
+  readonly faded?: boolean;
 }
 
 /** One place for something that is worn, and where it stands beside the others. */
@@ -63,19 +67,24 @@ export interface PackFacts {
   readonly carried: { readonly own: boolean; readonly key: string; readonly words: string } | null;
   readonly uses: readonly { readonly verb: string; readonly words: string; readonly whyNot: string; readonly minded: boolean }[];
   readonly doing: number;
+  /** The kinds of things they can look for, and which of them is on, or -1 for none. */
+  readonly filters?: readonly string[];
+  readonly filter?: number;
   readonly said: string;
   readonly keys: string;
 }
 
 /** What is asked of the game. It says which thing the player saw in the place they mean, and what they carried. */
 export interface PackRequest {
-  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'sort' | 'close' | 'have' | 'want';
+  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'filter' | 'sort' | 'close' | 'open' | 'have' | 'want';
   readonly own?: boolean;
   readonly place?: number;
   /** Which of the places for what is worn, by its id. Then `place` is -1. */
   readonly worn?: string;
   readonly key?: string | null;
   readonly many?: number;
+  /** For 'filter', which one is on from now on, or -1 for none. */
+  readonly filter?: number;
   /** The end of a drag, after which nothing stays in the hand that can't be put down there. */
   readonly dragged?: boolean;
   readonly half?: boolean;
@@ -89,6 +98,12 @@ export interface PackRequest {
 }
 
 export interface PackOptions {
+  /**
+   * Whether it lives in `root` as a part of the game's own menu, and isn't a window of its own. It covers nothing then, has no button to close it and leaves out `role="dialog"`
+   * and `data-rusty-ui-interactive`, which belong to the menu. The menu opens and closes it with its tab (`open` and `close`) and has the pointer and all keys as before.
+   * What is dragged is drawn over everything all the same, also over a `<dialog>`.
+   */
+  readonly inside?: boolean;
   /** Asks the game: `(data) => context.intents.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data })`. */
   readonly ask: (request: PackRequest) => void;
   /**
@@ -105,6 +120,8 @@ export interface PackLabels {
   readonly sort: string;
   readonly close: string;
   readonly nothing: string;
+  /** What the button says that has everything shown again. */
+  readonly all: string;
 }
 
 export const PACK_INTENT = 'worlds.pack';
@@ -139,6 +156,8 @@ interface Side {
   readonly element: HTMLElement;
   readonly title: HTMLElement;
   readonly holds: HTMLElement;
+  readonly load: HTMLElement;
+  readonly full: HTMLElement;
   readonly places: HTMLElement;
   readonly sort: HTMLElement;
   readonly cells: Cell[];
@@ -186,16 +205,18 @@ interface PlaceLook {
  * element stays the same one while its place is there, which keeps a press that has begun.
  *
  * It has no look of its own beyond where things stand. The game styles these classes: `worlds-pack`, `side`, `list`, `places`,
- * `place` with `chosen`, `carried`, `takes` and `cannot`, `pictured` and `drawn`, and in it `mark`, `picture`, `text`, `count` and `about` with `why`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`,
+ * `place` with `chosen`, `carried`, `takes`, `cannot` and `faded`, `pictured` and `drawn`, and in it `mark`, `picture`, `text`, `count` and `about` with `why`, `uses`, `use` with `doing`, `cannot` and `minded`, `said`, `keys`,
+ * `load` with `over`, and in it `full`, which is as wide as the side is full, `filters` with each `filter` and the one that is `on`,
+ * `inside` beside `worlds-pack` in a game's own menu,
  * `gear` for what is worn, in which `places` has the columns and rows of the game and each `place` a `name`, with `beside` and in it `line`,
  * and with `pictured` and `drawn` too `amount` and `in-hand`, which show what is carried.
  *
  * No element takes the focus. The Engine gives a page's focused button the controller, and the game's own keys work this page.
  */
-export function mountPack(root: HTMLElement, options: PackOptions): { readonly element: HTMLElement; show(facts: PackFacts | null): void; dispose(): void } {
+export function mountPack(root: HTMLElement, options: PackOptions): { readonly element: HTMLElement; show(facts: PackFacts | null): void; open(): void; close(): void; dispose(): void } {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  const labels: PackLabels = { sort: 'Sort', close: 'Close', nothing: 'Nothing', ...options.labels };
+  const labels: PackLabels = { sort: 'Sort', close: 'Close', nothing: 'Nothing', all: 'Everything', ...options.labels };
   const make = (kind: string, className: string, parent?: HTMLElement): HTMLElement => {
     const element = document.createElement(kind);
     element.className = className;
@@ -204,11 +225,18 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   };
 
   // It covers the window, so that a click beside the pack isn't one in the game.
-  const element = make('div', 'worlds-pack');
-  element.setAttribute('data-rusty-ui-interactive', '');
-  element.setAttribute('role', 'dialog');
+  const inside = options.inside === true;
+  const element = make('div', inside ? 'worlds-pack inside' : 'worlds-pack');
+  element.setAttribute('role', inside ? 'group' : 'dialog');
   element.hidden = true;
-  Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
+  Object.assign(element.style, { pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
+  if (!inside) {
+    element.setAttribute('data-rusty-ui-interactive', '');
+    Object.assign(element.style, { position: 'fixed', inset: '0' });
+  }
+  const filters = make('div', 'filters', element);
+  filters.hidden = true;
+  const filterButtons: HTMLElement[] = [];
   const sides = make('div', 'sides', element);
   let facts: Shown | null = null;
   const kept = keepPart<PackSidesFacts>(options.ask);
@@ -234,9 +262,13 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const holds = make('span', 'holds', head);
     const sort = button('sort', head, () => options.ask({ act: 'sort', own }));
     sort.textContent = labels.sort;
+    const load = make('div', 'load', whole);
+    load.setAttribute('role', 'progressbar');
+    load.hidden = true;
+    const full = make('div', 'full', load);
     const places = make('div', 'places', whole);
     places.setAttribute('role', 'listbox');
-    return { own, element: whole, title, holds, places, sort, cells: [], facts: null };
+    return { own, element: whole, title, holds, load, full, places, sort, cells: [], facts: null };
   };
   const open = side(false);
   const own = side(true);
@@ -262,8 +294,22 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   const useButtons: HTMLElement[] = [];
   const close = button('close', foot, () => options.ask({ act: 'close' }));
   close.textContent = labels.close;
+  close.hidden = inside;
   const keys = make('p', 'keys', foot);
-  const inHand = make('div', 'in-hand', element);
+  // In a menu it needs a layer above everything, or a menu that scrolls would cut it off and a dialog would hide it.
+  const layer = inside ? make('div', 'in-hand-layer', element) : null;
+  let layerIsUp = false;
+  if (layer) {
+    layer.setAttribute('popover', 'manual');
+    Object.assign(layer.style, { position: 'fixed', inset: '0 auto auto 0', width: '0', height: '0', margin: '0', padding: '0', border: '0', overflow: 'visible', background: 'none', color: 'inherit', pointerEvents: 'none' });
+  }
+  const raise = (up: boolean): void => {
+    if (!layer || layerIsUp === up) return;
+    layerIsUp = up;
+    if (up) layer.showPopover?.();
+    else layer.hidePopover?.();
+  };
+  const inHand = make('div', 'in-hand', layer ?? element);
   inHand.hidden = true;
   Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
   const carriedThere = makePicture(inHand);
@@ -327,6 +373,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const was = pressed;
     pressed = over = null;
     inHand.hidden = true;
+    raise(false);
     if (was?.on.hasPointerCapture?.(was.pointer)) was.on.releasePointerCapture(was.pointer);
     return was;
   };
@@ -366,6 +413,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       options.ask({ act: 'pick', ...pressed.at });
     }
     inHand.hidden = false;
+    raise(true);
     follow(event);
     // Only their own things go on the hotbar.
     if (pressed.at.own) options.onto?.over(event.clientX, event.clientY);
@@ -426,6 +474,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     cell.element.classList.toggle('chosen', chosen);
     cell.element.classList.toggle('empty', there === null);
     cell.element.classList.toggle('carried', carried);
+    cell.element.classList.toggle('faded', there?.faded === true);
     cell.element.classList.toggle('takes', whyNot === '' && !carried);
     cell.element.classList.toggle('cannot', whyNot !== undefined && whyNot !== '');
     cell.element.setAttribute('aria-selected', String(chosen));
@@ -461,6 +510,17 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (!now) return;
     set(its.title, now.title);
     set(its.holds, now.holds);
+    its.load.hidden = !now.load;
+    if (now.load) {
+      const { has, most } = now.load;
+      its.full.style.width = `${most > 0 ? Math.min(100, Math.max(0, (has / most) * 100)) : has > 0 ? 100 : 0}%`;
+      its.load.classList.toggle('over', has > most);
+      its.load.setAttribute('aria-valuemin', '0');
+      its.load.setAttribute('aria-valuemax', String(most));
+      its.load.setAttribute('aria-valuenow', String(Math.min(has, most)));
+      its.load.setAttribute('aria-valuetext', now.holds || `${has} / ${most}`);
+      its.load.setAttribute('aria-label', now.title);
+    }
     its.sort.hidden = !now.hasPlaces;
     set(its.sort, now.sort || labels.sort);
     its.element.classList.toggle('list', !now.hasPlaces);
@@ -477,6 +537,20 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     });
     its.element.classList.toggle('chosen', all.onOwn === its.own && (all.chosenWorn ?? -1) < 0);
     its.places.setAttribute('data-nothing', now.places.length === 0 ? labels.nothing : '');
+  };
+  const showFilters = (names: readonly string[], on: number): void => {
+    filters.hidden = names.length === 0;
+    // The first one is for everything.
+    while (filterButtons.length < names.length + 1) {
+      const index = filterButtons.length - 1;
+      filterButtons.push(button('filter', filters, () => options.ask({ act: 'filter', filter: index })));
+    }
+    filterButtons.forEach((one, place) => {
+      one.hidden = place > names.length;
+      set(one, place === 0 ? labels.all : (names[place - 1] ?? ''));
+      one.classList.toggle('on', place - 1 === on);
+      one.setAttribute('aria-pressed', String(place - 1 === on));
+    });
   };
   const useButton = (index: number): HTMLElement => {
     // A press on it has begun when it goes down, and what somebody would mind has to be held. The button may say something else by
@@ -521,6 +595,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       showSide(open, now.open, now);
       showSide(own, now.own, now);
       showGear(now.worn, now);
+      showFilters(now.filters ?? [], now.filter ?? -1);
       set(said, now.said);
       // Picked up with the keys it isn't at the pointer, so what it is stands here.
       set(many, now.carried ? `${now.many} ${now.carried.words}` : String(now.many));
@@ -546,6 +621,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
         options.opened?.(true);
       }
     },
+    open: () => options.ask({ act: 'open' }),
+    close: () => options.ask({ act: 'close' }),
     dispose() {
       release();
       view?.removeEventListener('blur', cancel);

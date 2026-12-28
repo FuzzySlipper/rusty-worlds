@@ -34,7 +34,7 @@ internal sealed class Hands
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
         (this.uses, this.who, this.sight, this.scene, this.play, this.controls) = (uses, who, sight, scene, play, controls);
-        if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask) { Gear = scene.Gear });
+        if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask) { Gear = scene.Gear, Filters = scene.Filters });
         Pointing = new Pointing(uses, who);
         view = new ViewHelp(Pointing) { Foes = scene.Foes };
         way = new HeldWay(Go);
@@ -165,7 +165,9 @@ internal sealed class Hands
         else if (action == Keys.AnotherUse) search.Another();
         else if (action == Keys.OtherSide) search.Turn();
         else if (action == Keys.Close) search.Back();
-        else if (action == Keys.Pack) search.Close();
+        // Where there is nothing to look for, the button of the controller that opened the pack puts it away.
+        else if (action == Keys.NextFilter && search.Filters.Count > 0) search.NextFilter();
+        else if (action == Keys.PackAway || action == Keys.NextFilter) search.Close();
         else return false;
         return true;
     }
@@ -188,6 +190,7 @@ internal sealed class Hands
     private string Lists(Search search)
     {
         StringBuilder all = new();
+        if (search.Filter >= 0) all.Append($"What you look for: {search.Filters[search.Filter].Name.ToLowerInvariant()}. The rest stands in brackets.\n");
         if (search.Showing is string thing) Side($"{(IsPerson(thing) ? "On" : "In")} the {thing}:", search.Open, chosen: !search.OnOwn);
         Side("You carry:", search.Mine, chosen: search.OnOwn && search.ChosenWorn < 0);
         for (int i = 0; i < search.Mine.Worn.Count; i++)
@@ -217,7 +220,7 @@ internal sealed class Hands
             {
                 bool here = chosen && i == search.Chosen;
                 if (side.Places[i] is not SearchLine line && !(here && (any || search.Carried is not null))) continue;
-                all.Append(here ? "> " : "   ").Append(side.Places[i] is SearchLine its ? scene.Say(its.Lot) : $"(place {i + 1} is free)").Append('\n');
+                all.Append(here ? "> " : "   ").Append(side.Places[i] is SearchLine its ? search.Fades(its.Lot) ? $"({scene.Say(its.Lot)})" : scene.Say(its.Lot) : $"(place {i + 1} is free)").Append('\n');
             }
         }
     }
@@ -241,6 +244,7 @@ internal sealed class Hands
         all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ");
         if (search.Showing is not null) all.Append($"{Name(Keys.OtherSide)}: {(!search.OnOwn ? "your pack" : scene.Titled(search.Showing) is null ? $"the {search.Showing}" : "the other side")}. ");
         else if (search.Mine.Worn.Count > 0) all.Append($"{Name(Keys.OtherSide)}: {(search.ChosenWorn < 0 ? "what you wear" : "your pack")}. ");
+        if (search.Filters.Count > 0) all.Append($"{Name(Keys.NextFilter)}: {(search.Filter + 1 < search.Filters.Count ? $"only {search.Filters[search.Filter + 1].Name.ToLowerInvariant()}" : "show everything")}. ");
         if (search.Carried is not null)
         {
             // What somebody would mind isn't put down like that, and the key for it stands before this.

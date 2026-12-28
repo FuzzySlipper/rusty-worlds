@@ -27,12 +27,12 @@ class Part {
   find(name) { return [...(this.classList.contains(name) ? [this] : []), ...this.children.flatMap((child) => child.find(name))]; }
 }
 
-function page() {
+function page(options = {}) {
   const window = { listeners: {}, now: 1000, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; }, setTimeout: () => 1, clearTimeout: () => {}, performance: { now: () => window.now } };
   let under = null;
   const document = { defaultView: window, createElement: () => new Part(document), elementFromPoint: () => under };
   const root = new Part(document), asked = [], had = [], opened = [], presses = [];
-  const pack = mountPack(root, { ask: (request) => (request.act === 'have' ? had : asked).push(request), opened: (open) => opened.push(open) });
+  const pack = mountPack(root, { ask: (request) => (request.act === 'have' ? had : asked).push(request), opened: (open) => opened.push(open), ...options });
   const places = (side) => pack.element.find('side')[side].find('place');
   return {
     window, pack, asked, had, opened, places,
@@ -212,6 +212,67 @@ test('what is worn has places of its own, which are dragged to and from', () => 
   move(at()[0], 200);
   up(at()[0], pack.element.find('own')[0].find('places')[0]);
   assert.deepEqual(take()[1], { act: 'put', own: true, place: -1, key: null, carries: 'coat', dragged: true });
+});
+
+test('one kind of things is looked for, and the rest fades where it lies', () => {
+  const { pack, places, take } = page();
+  pack.show(facts());
+  assert.equal(pack.element.find('filters')[0].hidden, true);
+  const mine = own({ ...thing('bread', 2), faded: true }, thing('torch', 3), null);
+  pack.show(facts({ filters: ['Food', 'Lights'], filter: 1, own: mine }));
+  const filters = pack.element.find('filter');
+  assert.deepEqual(filters.map((one) => [one.textContent, one.classList.contains('on')]), [['Everything', false], ['Food', false], ['Lights', true]]);
+  assert.deepEqual(places(1).map((one) => one.classList.contains('faded')), [true, false, false]);
+  filters[1].send('click');
+  filters[0].send('click');
+  assert.deepEqual(take(), [{ act: 'filter', filter: 0 }, { act: 'filter', filter: -1 }]);
+  pack.show(facts({ filters: [], filter: -1 }));
+  assert.deepEqual([pack.element.find('filters')[0].hidden, places(1)[0].classList.contains('faded')], [true, false]);
+});
+
+test('a bar says how full a side is, for a game that gives the numbers', () => {
+  const { pack } = page();
+  const bar = (load) => {
+    pack.show(facts({ own: { ...own(), holds: 'weighs 6', load } }));
+    const its = pack.element.find('own')[0].find('load')[0];
+    return [its.hidden, its.find('full')[0].style.width, its.classList.contains('over')];
+  };
+  assert.deepEqual(bar(undefined), [true, undefined, false]);
+  assert.deepEqual(bar({ has: 6, most: 24 }), [false, '25%', false]);
+  assert.deepEqual(bar({ has: 30, most: 24 }), [false, '100%', true]);
+  assert.deepEqual(bar({ has: 0, most: 0 }), [false, '0%', false]);
+  assert.equal(bar(null)[0], true);
+});
+
+test('in the menu of a game it covers nothing, and what is dragged lies above everything', () => {
+  const { pack, places, down, move, up, take } = page({ inside: true });
+  assert.deepEqual([pack.element.attributes['data-rusty-ui-interactive'], pack.element.attributes.role, pack.element.style.position], [undefined, 'group', undefined]);
+  assert.equal(pack.element.find('close')[0].hidden, true);
+  pack.open();
+  pack.close();
+  assert.deepEqual(take(), [{ act: 'open' }, { act: 'close' }]);
+  const layer = pack.element.find('in-hand-layer')[0], calls = [];
+  layer.showPopover = () => calls.push('up');
+  layer.hidePopover = () => calls.push('down');
+  assert.equal(layer.attributes.popover, 'manual');
+  pack.show(facts());
+  const apple = places(0)[0];
+  // A click raises nothing.
+  down(apple);
+  up(apple);
+  down(apple);
+  move(apple, 150);
+  move(apple, 200);
+  assert.deepEqual(calls, ['up']);
+  up(apple, places(1)[1]);
+  assert.deepEqual(calls, ['up', 'down']);
+  down(apple);
+  move(apple, 200);
+  pack.show(null);
+  assert.deepEqual(calls, ['up', 'down', 'up', 'down']);
+  // As a window of its own it is as it was.
+  const window = page().pack.element;
+  assert.deepEqual([window.attributes['data-rusty-ui-interactive'], window.attributes.role, window.style.position, window.find('in-hand-layer').length, window.find('close')[0].hidden], ['', 'dialog', 'fixed', 0, false]);
 });
 
 test('what somebody would mind has to be held', () => {

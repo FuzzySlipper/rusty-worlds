@@ -505,6 +505,18 @@ internal sealed class VillageTrade
 
     internal ulong Weighs(HoldsThings pack) => pack.Lots.Aggregate(0ul, (sum, lot) => sum + Goods.Weighs(lot.Item) * lot.Count);
 
+    /// <summary>What the player can look for in their pack.</summary>
+    internal static IReadOnlyList<PackFilter> Filters { get; } =
+    [
+        new("Food", static lot => lot.Item == Containers.Goods.Apple.Id || lot.Item == TradeGoods.Bread.Id || lot.Item == TradeGoods.Berries.Id || lot.Item == TradeGoods.Meat.Id || lot.Item == TradeGoods.Flour.Id),
+        new("To wear and hold", static lot => Containers.Goods.IsWorn(TradeGoods.Of(lot.Item)) || lot.Item == Containers.Goods.Torch.Id),
+        new("Lights", static lot => TradeGoods.LightOf(lot.Item) is not null || lot.Item == TradeGoods.Oil.Id),
+        new("Money", static lot => TradeGoods.Money.Is(lot.Item)),
+    ];
+
+    /// <summary>The same for a bar: what it weighs, and how much they can carry.</summary>
+    internal (double Has, double Most)? Load => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? (Weighs(pack), TradeGoods.Carries + Gear.Pockets(Player)) : null;
+
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => life.Roster.TryGet(Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack
         ? $"weighs {Weighs(pack)} of {Gear.Carries(pack)}, with {TradeGoods.Say(TradeGoods.Money.In(pack.Lots))}" : "";

@@ -152,6 +152,39 @@ In its `IPackUseRules` the game passes on which place was meant: `wearing.PutOn(
 
 **In Crossroads** the coat, the sword and the torch or lantern have such places on the island and in its villages, with `crossroads/Trade/VillageGear.cs`.
 
+### One kind of things, and how full it is
+
+- **A game can name kinds of things to look for,** such as food or lights, and says which a thing is. They stand above the pack, with "Everything" before them. One at a time is on. What isn't of that kind fades where it lies, on every side. Nothing moves, and everything can be done with it as before.
+- **One key goes to the next kind,** and after the last one everything is shown again. On a controller it is one button.
+- **It is off whenever the pack is opened.** A game can keep it on (`KeepsFilter`), or choose one itself (`Filter`).
+- **A bar beside the words that say how full a side is** comes with two numbers, for either side. With more than fits it is full, and looks as the game's styles say.
+
+```csharp
+new Search(uses, contents, player, ask) { Filters = [new("Food", static lot => IsFood(lot)), new("Lights", static lot => IsLight(lot))] };
+search.NextFilter();   // For the game's own key.
+
+(double Has, double Most)? Load(Search search, bool own) => own ? (weighs, most) : null;   // In its IPackWords.
+```
+
+**What its styles do:** `filters` has a `filter` for each kind and the one that is `on`, a thing of another kind is `faded`, and `load` holds `full`, which is as wide as the side is full, and has `over` with too much in it. `labels.all` is the word for "Everything".
+
+### Inside a game's own menu
+
+A game with a menu of its own can have the pack on one of its pages, and not as a window. Then it has no background, no button to close it and no hold on the pointer or the keys. These belong to the menu, with Escape and the shoulder buttons.
+
+```ts
+const pack = mountPack(page, { ask, inside: true });   // page is the element of that tab.
+pack.open();    // As its tab comes.
+pack.close();   // As it goes, or as the menu closes.
+```
+
+- **The game's `Search` still says whether the pack is open.** `open` and `close` ask it, and the page shows it when the answer comes. When the game closes it, because somebody was hurt or a chest was opened, `pack` in the facts is null, and the menu decides what it shows then.
+- **What is dragged is drawn over everything,** also outside of the menu's edge and over a `<dialog>`. Its element stays within `page`, so the menu's styles reach it.
+- **The game's keys work as before** where the game gets them while its menu is open. Where the menu keeps them for itself, the pointer does everything.
+- **What its styles do:** it has the class `inside` beside `worlds-pack`, for whatever has to look different there.
+
+**In Crossroads** the developer menu's page "The goods" on the island has a switch for it. The key for the pack then opens a small menu with two tabs (`crossroads/ui/menu.ts`). The kinds and the bar are on the island always.
+
 ### Pictures of things
 
 Worlds knows no things and brings no pictures. A game says which file each thing has, and a thing without one stands there with its name, as before.

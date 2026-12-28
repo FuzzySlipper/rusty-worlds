@@ -51,6 +51,35 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>The places for what the player wears, in a game that shows them beside the pack. Left out, there are none.</summary>
     public Gear? Gear { get; init; }
 
+    /// <summary>The kinds of things that they can look for, one at a time, in the order in which they are gone through. Left out, there are none.</summary>
+    public IReadOnlyList<PackFilter> Filters { get; init; } = [];
+
+    /// <summary>Whether the filter they chose is still on when they open it the next time. Else it is off then.</summary>
+    public bool KeepsFilter { get; init; }
+
+    /// <summary>Which of <see cref="Filters"/> is on, or -1 for none. A game can choose one too, for example after it has opened the pack.</summary>
+    public int Filter
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, -1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, Math.Max(1, Filters.Count));
+            field = Filters.Count == 0 ? -1 : value;
+        }
+    } = -1;
+
+    /// <summary>Goes on to the next filter, and after the last one to none.</summary>
+    /// <param name="by">1 for the next one, -1 for the one before.</param>
+    public void NextFilter(int by = 1)
+    {
+        int all = Filters.Count + 1;
+        Filter = ((Filter + 1 + by) % all + all) % all - 1;
+    }
+
+    /// <summary>Whether something isn't what they are looking for. It lies where it did, and everything can be done with it as before.</summary>
+    public bool Fades(in Lot lot) => Filter >= 0 && !Filters[Filter].Has(lot);
+
     /// <summary>How far off what they have open may be, in metres. A little more than they reach, so that half a step back doesn't close it.</summary>
     public float Far { get; init; } = 3.5f;
 
@@ -212,6 +241,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public void Close()
     {
         (Showing, IsOpen, wantsOwn, wantsWorn, chosen, way, many, meant, lost, carried, Stayed) = (null, false, false, false, 0, 0, null, null, false, null, null);
+        if (!KeepsFilter) Filter = -1;
         inside.Clear();
         own.Clear();
         offered.Clear();

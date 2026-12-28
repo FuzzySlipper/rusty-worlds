@@ -482,7 +482,11 @@ internal sealed class IslandScene : IScene
         if (HasTrail && Land is { Trail: null }) page.Says("This island has none, for no river is near enough.");
         page.Button("Leave out the plants", "plants.show false", "Trees, shrubs and grass aren't drawn. The trunks stay solid.");
         page.Button("Draw the plants", "plants.show true");
-    }), new("village", "The village", OfTheVillage), new("goods", "The goods", life.Trade.Page)];
+    }), new("village", "The village", OfTheVillage), new("goods", "The goods", page =>
+    {
+        page.Switch("The pack in a menu with tabs", PackInMenu, "goods.menu true", "goods.menu false", "The key for your pack opens a small menu then, as a game with a menu of its own would have it. The tabs are for the mouse.");
+        life.Trade.Page(page);
+    })];
     private DeveloperPage[]? pages;
 
     // The people of the village.
@@ -492,6 +496,9 @@ internal sealed class IslandScene : IScene
     public void Opens(Search search) => life.Trade.Search = search;
     public Gear? Gear => life.Trade.Gear.Places;
     public IReadOnlyList<string> Wears => life.Trade.Gear.Beside;
+    public IReadOnlyList<PackFilter> Filters => VillageTrade.Filters;
+    public (double Has, double Most)? Load(bool own) => own ? life.Trade.Load : null;
+    public bool PackInMenu { get; set; }
     public string? Titled(string thing) => life.Trade.Titled(thing);
     public bool PackHasPlaces => true;
     public string Say(in Lot lot) => life.Trade.Line(lot);

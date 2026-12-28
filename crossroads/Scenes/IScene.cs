@@ -183,6 +183,13 @@ internal interface IScene : ISightRules, IDisposable
     Gear? Gear => null;
     IReadOnlyList<string> Wears => [];
 
+    /// <summary>The kinds of things that the player can look for in their pack, and how much of what they or what is open can hold is in it, for a bar.</summary>
+    IReadOnlyList<PackFilter> Filters => [];
+    (double Has, double Most)? Load(bool own) => null;
+
+    /// <summary>Whether the pack is a tab of a small menu, to try that out.</summary>
+    bool PackInMenu => false;
+
     /// <summary>What stands above it while it is open, such as "On the counter", or null when its name will do.</summary>
     string? Titled(string thing) => null;
 

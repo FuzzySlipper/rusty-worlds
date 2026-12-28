@@ -1,6 +1,7 @@
 import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel, mountTunablesPanel, type DeveloperShellPanel } from '@rusty-engine/live-debug';
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
+import { mountTabbed } from './menu.js';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
 import { mountWordsConsole } from './worlds/words-console.js';
@@ -39,7 +40,7 @@ const STYLE = `
   .crossroads .aim { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f2eee4; }
   .crossroads .hotbar .pictured { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
   .crossroads .hotbar .picture { width: 1.5em; height: 1.5em; order: 1; }
-  .worlds-pack { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 24px; box-sizing: border-box; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
+  .worlds-pack { display: flex; flex-direction: column; justify-content: safe center; overflow: auto; align-items: center; gap: 12px; padding: 24px; box-sizing: border-box; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .45); cursor: default; }
   .worlds-pack[hidden], .worlds-pack [hidden] { display: none !important; }
   .worlds-pack .sides { display: flex; gap: 16px; align-items: flex-start; max-width: 100%; }
   .worlds-pack .side, .worlds-pack .foot { background: rgb(16 22 28 / .92); border: 1px solid #3b444c; border-radius: 6px; padding: 12px; box-sizing: border-box; }
@@ -50,6 +51,16 @@ const STYLE = `
   .worlds-pack .gear .place.pictured .name { grid-column: 2; }
   .worlds-pack .gear .beside { margin-top: 10px; color: #a9a69d; font-size: .85em; }
   .worlds-pack .gear .line { margin: 0; }
+  .worlds-pack.inside { padding: 0; background: none; justify-content: flex-start; gap: 8px; }
+  .worlds-pack.inside .side { width: auto; flex: 1; }
+  .worlds-pack.inside .gear { flex: none; width: 13em; }
+  .worlds-pack.inside .foot { width: 100%; }
+  .worlds-pack .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .worlds-pack .filter.on { border-color: #d8a657; }
+  .worlds-pack .place.faded { opacity: .3; }
+  .worlds-pack .load { height: 5px; margin: -2px 0 8px; background: #1a2026; border-radius: 3px; overflow: hidden; }
+  .worlds-pack .full { height: 100%; background: #7d9b6a; }
+  .worlds-pack .load.over .full { background: #c0573c; }
   .worlds-pack .side.chosen { border-color: #d8a657; }
   .worlds-pack .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
   .worlds-pack .title { flex: 1; margin: 0; font-size: 1.1em; }
@@ -69,6 +80,12 @@ const STYLE = `
   .worlds-pack .list .place .picture { width: 2.6em; height: 2.6em; }
   .worlds-pack .list .place.pictured .text { grid-area: 1 / 2; }
   .worlds-pack .list .place.pictured .about { grid-area: 2 / 2; }
+  @media (max-height: 900px) {
+    .worlds-pack .places { max-height: 40vh; }
+    .worlds-pack.inside .places { max-height: 42vh; }
+    .worlds-pack .side:not(.list) .places { grid-auto-rows: minmax(max-content, 1fr); }
+    .worlds-pack .gear .place { min-height: 6.4em; }
+  }
   @media (max-height: 800px) {
     .worlds-pack .side:not(.list) .place .picture { width: 2.3em; height: 2.3em; }
     .worlds-pack .side:not(.list) .place.pictured .about { font-size: .75em; line-height: 1.3; }
@@ -84,6 +101,7 @@ const STYLE = `
   .worlds-pack .place.cannot { opacity: .45; }
   .worlds-pack .place.carried { opacity: .5; border-style: dashed; border-color: #a9a69d; }
   .worlds-pack .place.chosen { border-color: #d8a657; opacity: 1; }
+  .worlds-pack .place.faded.chosen { opacity: .5; }
   .worlds-pack .foot { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; width: min(62em, 92vw); }
   .worlds-pack .said { grid-column: 1 / -1; min-height: 1.4em; margin: 0; color: #e8b9a0; }
   .worlds-pack .keys { grid-column: 1 / -1; min-height: 2.8em; margin: 0; }
@@ -248,6 +266,8 @@ interface CrossroadsFacts {
   readonly use: string;
   /** The pack and what is open beside it, or null when neither is. */
   readonly pack: PackFacts | null;
+  /** Whether that is a tab of a menu, to try it out. */
+  readonly packInMenu: boolean;
   /** The ring of commands, or null while it is closed. */
   readonly commands: CommandsFacts | null;
   /** The places of the hotbar and of their own ring, while something can be put there. */
@@ -364,6 +384,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     opened: opened('pack'),
     onto: filling,
   });
+  const tabbed = mountTabbed(root, {
+    ask: (data) => context.intents?.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data: { ...data } }),
+    opened: opened('menu'),
+  });
   const commands = mountCommands(root, {
     ask: (data) => context.intents?.claim(COMMANDS_INTENT, { kind: 'product-payload', contract: COMMANDS_CONTRACT, data: { ...data } }),
     opened: opened('commands'),
@@ -439,6 +463,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     // Another game runs from now on, or this one from the start.
     if (envelope === null) {
       pack.show(null);
+      tabbed.show(null, '');
       commands.show(null);
       filling.show(null);
       map.show(null);
@@ -458,7 +483,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
-    pack.show(facts.pack);
+    pack.show(facts.packInMenu ? null : facts.pack);
+    tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
     commands.show(facts.commands);
     filling.show(facts.filling);
     compass.show(facts.compass);
@@ -507,6 +533,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       typing.dispose();
       developer.dispose();
       pack.dispose();
+      tabbed.dispose();
       commands.dispose();
       filling.dispose();
       map.dispose();
