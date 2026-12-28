@@ -259,6 +259,32 @@ public sealed class WalkCrowdTests
     });
 
     [Fact]
+    public void One_gone_past_the_cells_is_back_with_the_crowd_when_its_goal_creeps_away() => Bed.Run([ByTheEnd], bed =>
+    {
+        Pack pack = new(bed, .8, Bed.Person, new Vector3(-1, 0, 4.5f));
+        Walks(pack, 600, _ => PastTheCells);
+        Figure figure = pack.Figures.All[0];
+        // A goal that only trembles leaves it where it is.
+        for (int step = 0; step < 120; step++)
+        {
+            Walks(pack, 1, _ => PastTheCells + Vector3.UnitX * (step % 2 == 0 ? .03f : -.03f));
+            Assert.True(Figures.Planar(figure.Feet - PastTheCells) < .06f, $"It was drawn off to {figure.Feet}.");
+        }
+        Vector3 goal = PastTheCells;
+        for (int step = 0; step < 200; step++)
+        {
+            // Four centimetres a step: never far from where it was the step before.
+            goal.Z -= .04f;
+            Walks(pack, 1, _ => goal);
+        }
+        // By itself it would stand on the goal in every step. The crowd has it gain speed and slow down behind it.
+        Assert.InRange(Figures.Planar(figure.Feet - goal), .2f, 2f);
+        Vector3 stood = figure.Feet;
+        Walks(pack, 300, _ => goal);
+        Assert.True(Figures.Planar(figure.Feet - goal) < Near && figure.Feet != stood, $"It stands at {figure.Feet}.");
+    });
+
+    [Fact]
     public void Two_who_change_places_where_one_place_lies_past_the_cells_get_there() => Bed.Run([ByTheEnd], bed =>
     {
         Vector3 other = new(-1, 0, 4.5f);

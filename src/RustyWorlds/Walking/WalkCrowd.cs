@@ -103,7 +103,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal float Waited, Looking;
         internal Vector3 Gap;
         internal int Tries;
-        /// <summary>Where it goes by itself, past where the crowd can take it; none, the crowd has it.</summary>
+        /// <summary>Where its goal was when it left the crowd for it, to go by itself past where the crowd can take it; none, the crowd has it.</summary>
         internal Vector3? Alone;
     }
 
@@ -190,7 +190,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         bool goesOn = one.Alone is Vector3 alone && Vector3.DistanceSquared(alone, goal) <= Moved * Moved;
         bool stops = one.Goal.Aim == CrowdAim.Go && !one.Heading && one.State == CrowdState.Stands && one.Velocity == Vector3.Zero
             && Vector3.DistanceSquared(one.Goal.Point, goal) <= Moved * Moved && Bodies.Planar(goal - walker.Feet) > Within;
-        one.Alone = (goesOn || stops) && Frees(walker, goal) ? goal : null;
+        // Where it left the crowd for stays as it was then: a goal that creeps on a little in each step is a new one once it has moved away from that.
+        one.Alone = (goesOn || stops) && Frees(walker, goal) ? goesOn ? one.Alone : goal : null;
         return one.Alone is not null;
     }
 
