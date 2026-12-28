@@ -61,6 +61,59 @@ public sealed class IslandSaveTests(ITestOutputHelper output)
         });
     }
 
+    /// <summary>
+    /// Whoever walks away sees the villagers until they are 280 m off, and whoever comes only from 220 m on. In between a save has to say
+    /// which of the two it is.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Between_near_and_far_it_stays_as_it_was(bool isLeaving)
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = Loaded.Begin(host, "island");
+        if (isLeaving) host.Call(_ => Assert.True(On(stage).GoToVillage()));
+        else host.Call(_ => On(stage).Brings(Off(stage, 400), 0));
+        Loaded.Wait(host, () => stage);
+        host.Call(_ =>
+        {
+            stage.Play.Waits = true;
+            Pass(stage, "wait", 1);
+            Assert.Equal(isLeaving, On(stage).Life.IsHere);
+            On(stage).Brings(Off(stage, 250), 0);
+        });
+        Loaded.Wait(host, () => stage);
+        string[] stood = host.Call(_ =>
+        {
+            Pass(stage, "wait", 2);
+            Assert.Equal(isLeaving, On(stage).Life.IsHere);
+            string[] before = isLeaving ? Stood(stage) : [];
+            stage.Reload();
+            return before;
+        });
+        Loaded.Wait(host, () => stage);
+        host.Call(_ =>
+        {
+            // One step alone, which has them there and moves nobody yet.
+            stage.Play.Waits = false;
+            stage.Step(default, 1 / 60f);
+            Assert.Equal(isLeaving, On(stage).Life.IsHere);
+            if (isLeaving) Assert.Equal(stood, Stood(stage));
+            stage.Dispose();
+        });
+    }
+
+    // On dry land so far from the middle of the village, and on the side where the other one isn't nearer.
+    private static Vector3 Off(Stage stage, float metres)
+    {
+        IslandLand land = On(stage).Land!;
+        Vector3 middle = On(stage).Life.Laid!.Middle;
+        return Enumerable.Range(0, 72).Select(i => middle + metres * new Vector3(MathF.Cos(i * MathF.Tau / 72), 0, MathF.Sin(i * MathF.Tau / 72)))
+            .Where(at => land.Walks(at.X, at.Z) is var (height, level) && height > level + 1 && land.At(at.X, at.Z).Slope < .4)
+            .Where(at => On(stage).Life.Standing.All(town => Vector3.Distance(at, town.Middle) > metres - 1))
+            .Select(at => at with { Y = (float)land.Walks(at.X, at.Z).Height }).First();
+    }
+
     /// <summary>On the bridge one is as high as one was, and an island that is still being made can be saved as well.</summary>
     [Fact]
     public void One_goes_on_on_the_bridge_and_on_the_way_to_another_island()

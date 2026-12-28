@@ -69,7 +69,7 @@ internal sealed class TownPlay : IDisposable
     internal void Reload()
     {
         string text = Written();
-        bool near = Life.IsHere;
+        bool near = Life.IsNear;
         Dispose();
         TownSave saved = JsonSerializer.Deserialize<TownSave>(text, AsJson.Whole)!;
         (world, Ground) = OnFlatGround();

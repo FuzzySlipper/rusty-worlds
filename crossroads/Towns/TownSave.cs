@@ -21,10 +21,11 @@ internal sealed record TownSave(ClockState Clock, long Happened, IReadOnlyList<H
 /// <param name="In">The town they live in.</param>
 /// <param name="People">What has become of them.</param>
 /// <param name="Towns">What has been burnt, shut or opened in each town, and who has which place.</param>
+/// <param name="IsNear">Whether the player was near enough to see them. Whoever walks away sees them for longer than whoever comes, so where the player stands doesn't say it.</param>
 /// <param name="Stand">Where each of them stands and until when they talk to the player, or nobody while the player is away.</param>
 /// <param name="Heard">Who has just answered the player, and what.</param>
 /// <param name="Answers">What they know of what has happened, and what they do about it.</param>
-internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers);
+internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers);
 
 /// <summary>Where somebody stands, and until when by the seconds played they talk to the player.</summary>
 /// <param name="Who">Their name.</param>

@@ -164,6 +164,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>The grid they walk by, or null while nobody is near enough to see them.</summary>
     internal WalkGrid? Grid => grid;
 
+    /// <summary>Whether the player is near enough to see them, or was when the game was saved and hasn't been asked for since (<see cref="BeNear"/>).</summary>
+    internal bool IsNear => grid is not null || wasNear;
+    private bool wasNear;
+
     /// <summary>Whether they are to be seen: the player is near, and their ground is there.</summary>
     internal bool IsHere => isHere;
     internal IReadOnlyList<ActorId> People => field ??= [.. people.Select(one => one.Who)];
@@ -223,14 +227,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Reasons.Resume(Laid!.Name, People, TownDay.Began(now), (long)(now / TownDay.Hours));
         next = TownDay.At(now).Until;
         asks = true;
-        stood = (now, saved.Stand);
+        (stood, wasNear) = ((now, saved.Stand), saved.IsNear);
         foreach (StandsThere one in saved.Stand) if (Named(one.Who) is Villager villager) villager.TalksUntil = one.TalksUntil;
         if (saved.Heard is var (name, words) && Named(name) is Villager said) heard = (said, words);
     }
 
     /// <summary>What a save needs. Nothing changes by it.</summary>
     /// <param name="stay">Whether they go on living where they do. Otherwise the save has the hour, and they begin anew there.</param>
-    internal TownSave Save(bool stay = true) => new(Clock.Read(), happenings.Count, [.. happenings.Last], !stay || Laid is null ? null : new(Laid.Name, OfThem(), towns.Read(),
+    internal TownSave Save(bool stay = true) => new(Clock.Read(), happenings.Count, [.. happenings.Last], !stay || Laid is null ? null : new(Laid.Name, OfThem(), towns.Read(), IsNear,
         // Between loading and the first step they stand where they did.
         !isHere ? stood?.All ?? [] : [.. people.Where(one => Roster.PresenceOf(one.Who) != Presence.Away).Select(Stands)],
         heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save()));
@@ -260,7 +264,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         GoAway();
         if (Laid is not null) Answers.MoveOut();
         if (Laid is LaidTown was) towns.LetGo(was.Name);
-        (Laid, built, next, stood) = (null, null, null, null);
+        (Laid, built, next, stood, wasNear) = (null, null, null, null, false);
     }
 
     /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
@@ -299,6 +303,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <param name="deferred">Whether it may be derived over some updates.</param>
     internal void BeNear(bool near, bool deferred)
     {
+        wasNear = false;
         if (!near) GoAway();
         else if (Laid is LaidTown town && grid is null)
         {

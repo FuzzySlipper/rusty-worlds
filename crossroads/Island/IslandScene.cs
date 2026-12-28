@@ -324,7 +324,7 @@ internal sealed class IslandScene : IScene
         if (life.Laid is null) return;
         LaidTown nearest = life.Standing.MinBy(town => Off(town.Middle))!;
         if (nearest != life.Laid && Off(nearest.Middle) + nearer < Off(life.Laid.Middle)) life.LiveIn(nearest.Name);
-        life.BeNear(Off(life.Laid.Middle) < (life.Grid is null ? VillageFrom : VillageTo), deferred: !play.Waits);
+        life.BeNear(Off(life.Laid.Middle) < (life.IsNear ? VillageTo : VillageFrom), deferred: !play.Waits);
     }
 
     /// <summary>The villages stand as they were chosen, and the people live in the nearer one.</summary>
