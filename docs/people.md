@@ -237,6 +237,34 @@ A feeling goes from one person to **anybody**: you, a neighbour, a family, a tow
 - **Few are kept.** Many small reasons about one person melt into one: "you have often been kind". The weighty ones stay by themselves.
 - **There is one owner.** Whether somebody attacks you, stands by you or lets you be is in the ledger today as one word. That word then follows from the feeling, by limits the game sets.
 
+### Feelings, in code
+
+`RustyWorlds.Minding` has it. It asks the [record](noticing.md) what somebody knows, and keeps only the reasons that come of it.
+
+```csharp
+Feelings feelings = new(rules, knowledge, (who, toward, attitude, at) => ledger.Hold(Of(who), Of(toward), attitude));
+
+// Somebody has seen it, heard it or been told. Say it wherever you say it to the Responses:
+feelings.Learns("mara", "shot 12", clock.Now);
+// Something was between the two, and nobody has to hear of it first:
+feelings.Feels("mara", "water in spring", new Felt("ostler", "he carried her water", Liking: 2, Fades: aMonth), clock.Now);
+// Paid for, made good, forgiven or fought out:
+feelings.Settle("mara", "ostler", "he has paid for it", clock.Now);
+// On the clock's list, after what they tell each other and before what they do about it:
+new Due("what they feel", () => feelings.NextAt, feelings.SettleAt),
+```
+
+- **The game says what a thing they know does to them** (`IFeelingRules.Feels`): about whom, in which words, how much it weighs for liking and for fear, and after how long it is gone. To have it spread, look at how they feel about whoever it was done to (`Feelings.Of`).
+- **What they feel before anything has happened** is `Usual`: about those of their house, about a stranger. It is worked out and not kept.
+- **`Limits` says from where on somebody is a foe or a friend.** Only what has happened makes them one, so a kindness never makes a foe of somebody whose side dislikes yours. Hold nothing in the ledger about the same two beside this.
+- **They go by what they know now.** If they were wrong about who it was, the reason goes over to the other one. What has melted into many small things stays where it is.
+- **Being told again changes nothing,** also after it has faded or was settled, until they have forgotten the matter itself.
+- **`Why`** has the reasons, the weightiest first, in words that they can say. Give the `Feelings` to the `Inspector`, and it shows them with when each is gone.
+- **Down for good or gone:** `Forget`. **A save** needs `Read` and `Restore`, after the record's.
+- **What it costs,** measured with 300 people who have three reasons each: about 6 millionths of a second for a new reason and 0.3 for asking about one of them, with no new memory for asking. Nothing is done in a step in which nobody learns anything. A save has 131 KB of it.
+
+**To see it:** `fire` in a village on the island, wait for the notice, and talk to them. The developer menu says what each feels about you and why, and `town.feels` prints it. `crossroads/Towns/TownFeelings.cs` has the numbers.
+
 ## Talking, coming along, taking over
 
 **Talking** is a list of things one can ask or say, like the [uses of a thing](things.md#what-can-be-done-with-it). Each has its words, when it is offered, why it isn't now, and what comes of it.
@@ -288,14 +316,18 @@ If you had held up the brother at the well, the guard would have come all the sa
 | 10:05 | Bram sees Kaya lie there, and helps |
 | 10:22 | Edda has told Dell at home, and Dell runs for the guard |
 | 11:01 | The guard has seen to it, and puts up a notice at the well with what he knows. Ines reads it on her way to work |
-| Noon | At table Holm tells it to those who sit with him. To neighbours the others don't say who it was |
-| Afterwards | Lorn is ashamed of having run away, and tells you it was only a bang. Joss saw you, and looks away. Cora says it to your face |
+| Before noon | Holm has told Kaya who it was, and she is against you from then on. Lorn is ashamed of having run away, and tells you it was only a bang. Joss saw you, and looks away. Cora says it to your face |
+| Noon | At table Holm tells it to those who sit with him. To neighbours the others don't say who it was. Kaya tells Lorn, who lives with her and is now against you as well |
+| The next day | Nine of the twelve know that it was you, and mind it. Kaya and Lorn turn away when you talk to them, and say why. Seven others still answer |
+| A week later | Only Kaya and Lorn still mind, and Lorn answers again |
+| A month later | Only Kaya does. She was shot, and that doesn't fade |
 
 - **Hold up whoever runs for the guard** by talking to them. They stop for a minute, or until you talk to them again or go. The guard comes all the same, for the bang, and has no name.
 - **Tear down the notice,** and whoever hasn't read it knows only what they are told.
 - **The developer menu shows how word went,** each below whoever they have it from. `town.word` prints the same.
 - **Save in the middle of it,** and they go on from there: whoever runs runs on, whoever you hold up still wants to get past you, and at noon they tell the same at table.
-- **Not in it yet:** what they feel about it, asking them for more than this one thing, and the next village.
+- **Help up whoever lies there,** and they hold it less against you, for as long as they remember the help. **Say that you are sorry** (`sorry kaya`), and it is settled. Whoever minds it much won't hear of it on the same day, unless you have helped them. Whoever doesn't know that it was you asks what for.
+- **Not in it yet:** asking them for more than this one thing, and the next village.
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
 

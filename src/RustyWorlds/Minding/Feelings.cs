@@ -12,7 +12,7 @@ namespace RustyWorlds.Minding;
 /// (<see cref="Ledger.Hold"/>), and change it nowhere else. Put this on the clock's list (<see cref="NextAt"/>, <see cref="SettleAt"/>), for it
 /// also changes as reasons fade.</para>
 /// </summary>
-public sealed class Feelings
+public sealed class Feelings : IExplains
 {
     private const double Hair = 1e-9;
 
@@ -74,6 +74,7 @@ public sealed class Feelings
                 && (goes is null || (one.Account.Sure, one.Own, one.Since, one.Account.Number).CompareTo((goes.Account.Sure, goes.Own, goes.Since, goes.Account.Number)) > 0)) goes = one;
         // Nobody they know of did it.
         if (goes is null) return;
+        foreach (string toward in About(who)) all[(who, toward)].Causes.RemoveAll(one => IsOver(who, one, at, matter));
         Felt? felt = rules.Feels(who, goes, this, at);
         foreach (string toward in About(who))
             if (toward != felt?.Toward && all[(who, toward)] is var pair && pair.Causes.RemoveAll(one => one.Matter == matter && one.How is not null) > 0) Look(who, toward, pair, at);
@@ -115,10 +116,11 @@ public sealed class Feelings
         return settled;
     }
 
-    /// <summary>Somebody feels nothing any more about anybody, for they are dead or gone.</summary>
-    public void Forget(string who)
+    /// <summary>Somebody feels nothing any more about anybody, for they are dead or gone. They are nobody's foe or friend by it either.</summary>
+    public void Forget(string who, double at)
     {
-        foreach ((string Who, string Toward) key in all.Keys.Where(key => key.Who == who).ToArray()) all.Remove(key);
+        foreach (string toward in About(who))
+            if (all.Remove((who, toward), out Pair? pair) && pair.Attitude is not null) changed(who, toward, null, at);
         Soonest();
     }
 
@@ -130,11 +132,11 @@ public sealed class Feelings
         Soonest();
     }
 
-    /// <summary>What a save needs. What has faded by then isn't in it.</summary>
+    /// <summary>What a save needs. What has faded by then is in it only as long as they still know of it.</summary>
     public IReadOnlyList<Relation> Read(double at) =>
     [
         .. from key in InOrder(all.Keys)
-           let causes = all[key].Causes.Where(cause => !cause.IsGone(at)).ToArray()
+           let causes = all[key].Causes.Where(cause => !IsOver(key.Who, cause, at)).ToArray()
            where causes.Length > 0
            select new Relation(key.Who, key.Toward, causes, all[key].Attitude),
     ];
@@ -181,13 +183,30 @@ public sealed class Feelings
     private static IEnumerable<(string Who, string Toward)> InOrder(IEnumerable<(string Who, string Toward)> keys) =>
         keys.OrderBy(key => key.Who, StringComparer.Ordinal).ThenBy(key => key.Toward, StringComparer.Ordinal);
 
+    /// <summary>
+    /// Whether a reason has faded and nothing is left of it. Until they have forgotten the matter itself, somebody may tell them of it once more,
+    /// and they don't begin to mind it anew.
+    /// </summary>
+    /// <param name="who">Who had it.</param>
+    /// <param name="one">The reason.</param>
+    /// <param name="at">Now.</param>
+    /// <param name="news">What they have learned just now. Whether they still knew of it goes by what they have known for longer.</param>
+    private bool IsOver(string who, Cause one, double at, string? news = null)
+    {
+        if (!one.IsGone(at)) return false;
+        double moment = rules.Moment(at), hair = Hair * (1 + Math.Abs(moment));
+        foreach (Learned known in knowledge.Of(who, moment))
+            if (one.IsAbout(known.Account.Matter) && (known.Account.Matter != news || known.Since < moment - hair)) return false;
+        return true;
+    }
+
     private void Put(string who, string toward, Cause cause, double at)
     {
         if (!double.IsFinite(cause.Liking) || !(cause.Fear >= 0 && double.IsFinite(cause.Fear)) || cause.Fades is double fades && !(fades > 0))
             throw new ArgumentException($"{who} can't feel {cause.Liking} and {cause.Fear} for {cause.Fades} about {toward}.", nameof(cause));
         if (cause is { Liking: 0, Fear: 0 }) return;
         if (!all.TryGetValue((who, toward), out Pair? pair)) all.Add((who, toward), pair = new());
-        pair.Causes.RemoveAll(one => one.IsGone(at));
+        pair.Causes.RemoveAll(one => IsOver(who, one, at));
         int had = pair.Causes.FindIndex(one => one.IsAbout(cause.Matter));
         if (had >= 0)
         {
@@ -212,15 +231,15 @@ public sealed class Feelings
     /// </summary>
     private void Melt(string who, string toward, List<Cause> causes, double at)
     {
-        while (causes.Count > rules.Most(who))
+        while (causes.Count(cause => !cause.IsGone(at)) > rules.Most(who))
         {
-            Cause[]? least = causes.Where(one => one.Settled is null).GroupBy(one => one.IsFor).Where(some => some.Count() > 1)
+            Cause[]? least = causes.Where(one => one.Settled is null && !one.IsGone(at)).GroupBy(one => one.IsFor).Where(some => some.Count() > 1)
                 .Select(some => some.OrderBy(one => one.Melted.Count == 0).ThenBy(one => Weighs(one, at)).ThenBy(one => one.Since).Take(2).ToArray())
                 .OrderBy(two => Weighs(two[1], at)).FirstOrDefault();
             if (least is not [Cause one, Cause other])
             {
                 // Then what was settled first is forgotten.
-                if (causes.FindIndex(cause => cause.Settled is not null) is not (>= 0 and int settled)) return;
+                if (causes.FindIndex(cause => cause.Settled is not null && !cause.IsGone(at)) is not (>= 0 and int settled)) return;
                 causes.RemoveAt(settled);
                 continue;
             }

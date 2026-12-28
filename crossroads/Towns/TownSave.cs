@@ -2,6 +2,7 @@ using System.Numerics;
 using RustyWorlds.Actors;
 using RustyWorlds.Answering;
 using RustyWorlds.Days;
+using RustyWorlds.Minding;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Telling;
@@ -45,8 +46,9 @@ internal sealed record HasSaid(string Who, string Words);
 /// <param name="Talk">Who is with whom, and when they next say something.</param>
 /// <param name="CameTo">The place that each has come to last.</param>
 /// <param name="Hangs">Whether the notice hangs.</param>
+/// <param name="Feels">What they feel about whom, and why.</param>
 internal sealed record AnswersSave(IReadOnlyList<Shot> Shots, IReadOnlyList<ErrandSave> Errands, IReadOnlyList<SetOutEntry> SetOut, KnowledgeState Knows, IReadOnlyList<Noticer> Notices, ResponsesState Responses,
-    TalkState Talk, IReadOnlyList<CameTo> CameTo, bool Hangs);
+    TalkState Talk, IReadOnlyList<CameTo> CameTo, bool Hangs, IReadOnlyList<Relation> Feels);
 
 /// <summary>Somebody on the way, or there already. While the player is near, it has them where their legs have brought them.</summary>
 /// <param name="Who">Who it is.</param>

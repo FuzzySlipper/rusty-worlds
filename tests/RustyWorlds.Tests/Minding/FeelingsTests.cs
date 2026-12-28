@@ -1,13 +1,15 @@
+using System.Diagnostics;
 using System.Text.Json;
 using RustyWorlds.Actors;
 using RustyWorlds.Minding;
 using RustyWorlds.Noticing;
 using RustyWorlds.Time;
+using Xunit.Abstractions;
 
 namespace RustyWorlds.Tests.Minding;
 
 /// <summary>What people feel about one another, and from what reasons. The clock counts days.</summary>
-public sealed class FeelingsTests
+public sealed class FeelingsTests(ITestOutputHelper output)
 {
     private const string Shot = "the shot";
 
@@ -60,6 +62,25 @@ public sealed class FeelingsTests
         Assert.Equal(-5.4, game.Feelings.Of("mara", "you", 2).Liking, 9);
         game.Knows.Forget("mara");
         Assert.Equal(-3, game.Feelings.Of("mara", "you", 6).Liking, 9);
+    }
+
+    /// <summary>They have got over it, and somebody tells them the same once more. Only when they had forgotten all of it is it news to them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_is_over_it_does_not_begin_to_mind_it_anew(bool saves)
+    {
+        Hamlet game = new();
+        game.Learns("mara", Shot, "you", 1);
+        game.PassTo(15);
+        if (saves) game = game.Loaded();
+        game.Learns("mara", Shot, "you", 15, from: "wife");
+        Assert.Equal(default, game.Feelings.Of("mara", "you", 15));
+        Assert.Empty(game.Feelings.Why("mara", "you", 15));
+        game.Knows.Forget("mara");
+        if (saves) game = game.Loaded();
+        game.Learns("mara", Shot, "you", 16, from: "wife");
+        Assert.Equal(-6, game.Feelings.Of("mara", "you", 16).Liking);
     }
 
     [Fact]
@@ -175,13 +196,35 @@ public sealed class FeelingsTests
     {
         Hamlet game = new();
         game.Learns("mara", Shot, "you", 0);
-        game.Feelings.Forget("mara");
+        game.Feelings.Forget("mara", 1);
+        Assert.Equal("1 mara you neither", game.Changed[^1]);
         Assert.Null(game.Feelings.NextAt);
         Assert.Empty(game.Feelings.Read(0));
         Assert.Throws<ArgumentException>(() => game.Feelings.Feels("mara", "x", new("you", "x", double.NaN), 0));
         Assert.Throws<ArgumentException>(() => game.Feelings.Feels("mara", "x", new("you", "x", 1, -1), 0));
         Assert.Throws<ArgumentException>(() => game.Feelings.Feels("mara", "x", new("you", "x", 1, 0, 0), 0));
         Assert.Empty(game.Feelings.Read(0));
+    }
+
+    /// <summary>Three hundred people with three reasons each about somebody: asking makes nothing new, and what is asked in every step is only looked up.</summary>
+    [Fact]
+    public void Asking_costs_no_new_memory_however_many_there_are()
+    {
+        Hamlet game = new();
+        string[] who = [.. Enumerable.Range(0, 300).Select(i => $"villager {i}")];
+        long began = Stopwatch.GetTimestamp();
+        foreach (string one in who)
+            for (int i = 0; i < 3; i++) game.Feelings.Feels(one, $"thing {i}", new("you", $"thing {i}", i - 3, 1, 5 + i), 0);
+        output.WriteLine($"{who.Length * 3} new reasons: {Stopwatch.GetElapsedTime(began).TotalMicroseconds / who.Length / 3:0.0} µs each");
+        double all = 0;
+        Assert.Equal(0, Memory.Least(20, () =>
+        {
+            all += game.Feelings.NextAt ?? 0;
+            foreach (string one in who) all += game.Feelings.Of(one, "you", 1).Liking + (game.Feelings.AttitudeOf(one, "you") is null ? 0 : 1);
+        }));
+        began = Stopwatch.GetTimestamp();
+        for (int i = 0; i < 100; i++) foreach (string one in who) all += game.Feelings.Of(one, "you", 1).Liking;
+        output.WriteLine($"asking one: {Stopwatch.GetElapsedTime(began).TotalMicroseconds / 100 / who.Length:0.00} µs. A save of all: {Copy(game.Feelings.Read(1)).Length / 1024} KB. {all:0}");
     }
 
     private static string Copy<T>(T what) => JsonSerializer.Serialize(what);
@@ -220,6 +263,7 @@ public sealed class FeelingsTests
         internal Hamlet Loaded()
         {
             Hamlet loaded = new(Clock.Now) { Changed = Changed, Usual = Usual };
+            loaded.Knows.Restore(JsonSerializer.Deserialize<KnowledgeState>(Copy(Knows.Read(Clock.Now)))!);
             loaded.Feelings.Restore(JsonSerializer.Deserialize<Relation[]>(Copy(Feelings.Read(Clock.Now)))!, Clock.Now);
             return loaded;
         }

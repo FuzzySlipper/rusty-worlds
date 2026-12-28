@@ -21,7 +21,13 @@ public sealed class TownTalkTests(ITestOutputHelper output)
         game.Player = new(0, 0, 9);
         game.Step(1);
         Shot shot = life.Answers.Shoot(life.Player);
-        Hours(game, 3);
+        Hours(game, 1.75);
+        // One who ran home from somebody who lay there is ashamed of it, and says to the player that it was only a bang. At noon whoever was hit says at home who it was, and then there is nothing left to hide.
+        ActorId ashamed = life.People.First(who => life.Talk.Says(who).Contains("heard a bang", StringComparison.Ordinal) && Knows(life, who, shot).Any(one => one.Own && one.Account.Who is not null));
+        Lie lie = life.Talk.Talk.Lies.First(one => one.Teller == life.NameOf(ashamed));
+        Assert.Equal((shot.Number, life.NameOf(ashamed), null), (lie.Account.Happening, lie.Account.Began, lie.Account.Who));
+        output.WriteLine($"{life.NameOf(ashamed)}: {life.Talk.Says(ashamed)}");
+        Hours(game, 1.25);
         foreach (string line in life.Talk.Went()) output.WriteLine(line);
         Assert.Contains(All(life, shot), one => one.How == How.Told && one.Account.By == "player");
         // The guard has put up a notice, and whoever has read it knows it as well as the guard does.
@@ -33,11 +39,6 @@ public sealed class TownTalkTests(ITestOutputHelper output)
         Assert.NotEmpty(read);
         Assert.All(read, one => Assert.Equal((TownTalk.Notice, "player"), (one.From, one.Account.By)));
 
-        // One who ran home from somebody who lay there is ashamed of it, and says to the player that it was only a bang.
-        ActorId ashamed = life.People.First(who => life.Talk.Says(who).Contains("heard a bang", StringComparison.Ordinal) && Knows(life, who, shot).Any(one => one.Own && one.Account.Who is not null));
-        Lie lie = life.Talk.Talk.Lies.First(one => one.Teller == life.NameOf(ashamed));
-        Assert.Equal((shot.Number, life.NameOf(ashamed), null), (lie.Account.Happening, lie.Account.Began, lie.Account.Who));
-        output.WriteLine($"{life.NameOf(ashamed)}: {life.Talk.Says(ashamed)}");
         // Another doesn't lie, and can be seen to keep something back.
         Assert.Contains(life.People, who => life.Talk.Says(who).Contains("looks away", StringComparison.Ordinal));
 
