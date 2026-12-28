@@ -234,7 +234,7 @@ A feeling goes from one person to **anybody**: you, a neighbour, a family, a tow
 - **It can be settled:** paid for, made good, forgiven, or fought out. The reason stays and no longer weighs, so somebody can still remind you of it.
 - **Liking and fear are two things,** and each reason weighs on one or on both. A town can hate its lord and still do as he says.
 - **Whoever knows nothing of you** goes by what their side thinks of yours, and by what is said about you in town.
-- **Few are kept.** Many small reasons about one person melt into one: "you have often been kind". The weighty ones stay by themselves.
+- **Few are told.** Many small reasons about one person are told as one: "you have often been kind". The weighty ones stay by themselves. Underneath each is kept, so that it can fade, be settled or be put right by itself.
 - **There is one owner.** Whether somebody attacks you, stands by you or lets you be is in the ledger today as one word. That word then follows from the feeling, by limits the game sets.
 
 ### Feelings, in code
@@ -257,11 +257,11 @@ new Due("what they feel", () => feelings.NextAt, feelings.SettleAt),
 - **The game says what a thing they know does to them** (`IFeelingRules.Feels`): about whom, in which words, how much it weighs for liking and for fear, and after how long it is gone. To have it spread, look at how they feel about whoever it was done to (`Feelings.Of`).
 - **What they feel before anything has happened** is `Usual`: about those of their house, about a stranger. It is worked out and not kept.
 - **`Limits` says from where on somebody is a foe or a friend.** Only what has happened makes them one, so a kindness never makes a foe of somebody whose side dislikes yours. Hold nothing in the ledger about the same two beside this.
-- **They go by what they know now.** If they were wrong about who it was, the reason goes over to the other one. What has melted into many small things stays where it is.
+- **They go by what they know now.** If they were wrong about who it was, the reason goes over to the other one.
 - **Being told again changes nothing,** also after it has faded or was settled, until they have forgotten the matter itself.
-- **`Why`** has the reasons, the weightiest first, in words that they can say. Give the `Feelings` to the `Inspector`, and it shows them with when each is gone.
+- **`Why`** has the reasons, the weightiest first, in words that they can say. Of more than `Most` the least are told as one. Each is kept until it has faded and they have forgotten the matter, so give small things a time after which they are gone. Give the `Feelings` to the `Inspector`, and it shows them with when each is gone.
 - **Down for good or gone:** `Forget`. **A save** needs `Read` and `Restore`, after the record's.
-- **What it costs,** measured with 300 people who have three reasons each: about 6 millionths of a second for a new reason and 0.3 for asking about one of them, with no new memory for asking. Nothing is done in a step in which nobody learns anything. A save has 131 KB of it.
+- **What it costs,** measured with 300 people who have three reasons each: about 4 millionths of a second for a new reason and 0.3 for asking about one of them, with no new memory for asking. Nothing is done in a step in which nobody learns anything. A save has 120 KB of it.
 
 **To see it:** `fire` in a village on the island, wait for the notice, and talk to them. The developer menu says what each feels about you and why, and `town.feels` prints it. `crossroads/Towns/TownFeelings.cs` has the numbers.
 

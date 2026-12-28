@@ -148,7 +148,7 @@ public sealed class FeelingsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Many_small_things_melt_into_one_and_the_weighty_ones_stay()
+    public void Many_small_things_are_told_as_one_and_the_weighty_ones_by_themselves()
     {
         Hamlet game = new();
         game.Learns("mara", Shot, "you", 0);
@@ -158,9 +158,128 @@ public sealed class FeelingsTests(ITestOutputHelper output)
         Assert.Equal("you did the shot", why[0].What);
         Assert.Equal(("many small kindnesses", 5, 2.5), (why[1].What, why[1].Melted.Count, why[1].Liking));
         Assert.Equal(-3, game.Feelings.Of("mara", "you", 0).Liking, 9);
-        // What has melted in doesn't count again.
+        // What is told as one doesn't count again either.
         game.Feelings.Feels("mara", "water 0", new("you", "you carried her water", 0.5), 0);
         Assert.Equal(-3, game.Feelings.Of("mara", "you", 0).Liking, 9);
+    }
+
+    [Fact]
+    public void Many_told_as_one_weigh_what_they_do_and_say_when_the_last_was_and_when_the_last_is_gone()
+    {
+        Hamlet game = new();
+        for (int day = 0; day < 5; day++) game.Feelings.Feels("mara", $"water {day}", new("you", "you carried her water", 1 + day, Fades: 20), day);
+        IReadOnlyList<Cause> why = game.Feelings.Why("mara", "you", 10);
+        Cause many = Assert.Single(why, one => one.Melted.Count > 0);
+        Assert.Equal((3, 2.0, 22.0), (many.Melted.Count, many.Since, many.Since + many.Fades!.Value));
+        Assert.Equal(game.Feelings.Of("mara", "you", 10).Liking, why.Sum(one => one.At(10).Liking), 9);
+    }
+
+    /// <summary>She was told that it was the pedlar. It is one of many small things to her by the time she learns better.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_said_of_somebody_by_mistake_is_put_right_among_many_small_things_too(bool saves)
+    {
+        Hamlet game = new() { Weight = 1 };
+        game.Learns("mara", Shot, "the pedlar", 0, from: "guest");
+        for (int i = 0; i < 3; i++) game.Feelings.Feels("mara", $"thing {i}", new("the pedlar", "he was rude", -1.1), 0);
+        Assert.Contains(game.Feelings.Why("mara", "the pedlar", 0), one => one.Melted.Contains(Shot));
+        Assert.Equal(Attitude.Hostile, game.Feelings.AttitudeOf("mara", "the pedlar"));
+        if (saves) game = game.Loaded();
+        game.Learns("mara", Shot, "you", 1, from: "the guard");
+        Assert.Equal(-3.3, game.Feelings.Of("mara", "the pedlar", 1).Liking, 9);
+        Assert.Equal(-1, game.Feelings.Of("mara", "you", 1).Liking);
+        Assert.Null(game.Feelings.AttitudeOf("mara", "the pedlar"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_is_settled_stays_settled_however_much_comes_after_it(bool saves)
+    {
+        Hamlet game = new();
+        for (int i = 0; i < 3; i++) game.Learns("mara", $"shot {i}", "you", 0);
+        Assert.Equal(3, game.Feelings.Settle("mara", "you", "paid for", 0).Count);
+        for (int i = 0; i < 3; i++) game.Feelings.Feels("mara", $"water {i}", new("you", "you carried her water", 1), 0);
+        Assert.Equal(3, game.Feelings.Why("mara", "you", 0).Count);
+        if (saves) game = game.Loaded();
+        for (int i = 0; i < 3; i++) game.Learns("mara", $"shot {i}", "you", 1, from: "wife");
+        Assert.Equal(3, game.Feelings.Of("mara", "you", 1).Liking);
+    }
+
+    /// <summary>Their sides are at odds, and only a kindness has kept her from minding it. It weighs less than the wrong after five days.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void They_turn_foe_when_a_fading_kindness_no_longer_outweighs_a_wrong(bool saves)
+    {
+        Hamlet game = new() { Usual = (_, _) => new(-8, 0) };
+        game.Feelings.Feels("mara", "water", new("you", "you carried her water", 4, Fades: 10), 0);
+        game.Feelings.Feels("mara", "theft", new("you", "you stole from her", -2), 0);
+        if (saves)
+        {
+            game.PassTo(6);
+            game = game.Loaded();
+        }
+        game.PassTo(20);
+        Assert.Equal(["5 mara you Hostile"], game.Changed);
+    }
+
+    /// <summary>A kindness and a wrong that are gone at the same moment leave nothing, and a kindness alone doesn't either, wherever the numbers are rounded.</summary>
+    [Fact]
+    public void What_fades_to_nothing_makes_nobody_a_foe_or_a_friend()
+    {
+        for (int i = 1; i < 200; i++)
+        {
+            double since = i * 0.37, fades = 1 + i * 0.73;
+            Hamlet game = new(since) { Usual = (_, toward) => new(toward == "you" ? -8 : 8, 0) };
+            game.Feelings.Feels("mara", "water", new("you", "you carried her water", 0.3 * i, Fades: fades), since);
+            game.Feelings.Feels("mara", "theft", new("the guard", "he stole from her", -0.3 * i, Fades: fades), since);
+            game.Changed.Clear();
+            game.PassTo(since + fades * 0.999999999);
+            game.PassTo(since + fades + 1);
+            Assert.All(game.Changed, line => Assert.EndsWith("neither", line));
+        }
+    }
+
+    /// <summary>Whatever comes together, somebody is at every moment what their reasons make them, and nobody has to look for it.</summary>
+    [Fact]
+    public void At_every_moment_they_are_what_their_reasons_make_them()
+    {
+        Random random = new(13041);
+        int foes = 0, friends = 0;
+        for (int round = 0; round < 300; round++)
+        {
+            double usual = random.Next(-9, 10);
+            Hamlet game = new() { Usual = (_, _) => new(usual, 0) };
+            int many = random.Next(1, 7);
+            for (int i = 0; i < many; i++)
+                game.Feelings.Feels("mara", $"thing {i}", new("you", $"thing {i}", random.Next(-6, 7), 0, random.Next(4) == 0 ? null : random.Next(1, 20)), 0);
+            for (double at = 0.113; at < 22; at += 0.25)
+            {
+                game.PassTo(at);
+                if (random.Next(20) == 0) game = game.Loaded();
+                double liking = game.Feelings.Of("mara", "you", at).Liking, reasons = liking - usual;
+                if (Math.Abs(reasons) < 1e-6 || Math.Abs(liking + 4) < 1e-6 || Math.Abs(liking - 4) < 1e-6) continue;
+                Attitude? should = reasons < 0 && liking < -4 ? Attitude.Hostile : reasons > 0 && liking > 4 ? Attitude.Friendly : null;
+                Assert.True(should == game.Feelings.AttitudeOf("mara", "you"), $"round {round}, at {at}: {liking}, of it {reasons} from reasons, should be {should}");
+                if (should is Attitude.Hostile) foes++;
+                else if (should is not null) friends++;
+            }
+        }
+        Assert.True(foes > 1000 && friends > 1000, $"{foes} foes, {friends} friends");
+    }
+
+    [Fact]
+    public void A_save_from_before_the_limits_were_others_is_put_right_when_time_passes()
+    {
+        Hamlet game = new();
+        game.Feelings.Feels("mara", "theft", new("you", "you stole from her", -3), 0);
+        Relation saved = Assert.Single(game.Feelings.Read(0));
+        game.Feelings.Restore([saved with { Attitude = Attitude.Hostile }], 0);
+        game.PassTo(1);
+        Assert.Equal(["0 mara you neither"], game.Changed);
+        Assert.Null(game.Feelings.NextAt);
     }
 
     [Theory]
@@ -244,6 +363,7 @@ public sealed class FeelingsTests(ITestOutputHelper output)
         internal Clock Clock { get; }
         internal List<string> Changed { get; private init; } = [];
         internal Func<string, string, Feeling> Usual { get; init; } = (_, _) => default;
+        internal double Weight { get; init; } = 6;
 
         internal void Learns(string who, string matter, string by, double at, string? from = null, string? whom = null, Sure sure = Sure.Certain)
         {
@@ -262,14 +382,14 @@ public sealed class FeelingsTests(ITestOutputHelper output)
 
         internal Hamlet Loaded()
         {
-            Hamlet loaded = new(Clock.Now) { Changed = Changed, Usual = Usual };
+            Hamlet loaded = new(Clock.Now) { Changed = Changed, Usual = Usual, Weight = Weight };
             loaded.Knows.Restore(JsonSerializer.Deserialize<KnowledgeState>(Copy(Knows.Read(Clock.Now)))!);
             loaded.Feelings.Restore(JsonSerializer.Deserialize<Relation[]>(Copy(Feelings.Read(Clock.Now)))!, Clock.Now);
             return loaded;
         }
 
         Felt? IFeelingRules.Feels(string who, Learned learned, Feelings feelings, double at) =>
-            new(learned.Account.By!, $"{learned.Account.By} did {learned.Account.Matter}", learned.Account.Who is string whom && feelings.Of(who, whom, at).Liking > 5 ? -9 : -6, Fades: 10);
+            new(learned.Account.By!, $"{learned.Account.By} did {learned.Account.Matter}", learned.Account.Who is string whom && feelings.Of(who, whom, at).Liking > 5 ? -Weight - 3 : -Weight, Fades: 10);
 
         Feeling IFeelingRules.Usual(string who, string toward) => Usual(who, toward);
         double IKnowingRules.Lasts(string holder, Learned learned) => 1000;

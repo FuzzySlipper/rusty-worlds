@@ -55,14 +55,14 @@ public sealed class Feelings : IExplains
     /// <summary>Whether one is a foe or a friend to another, or null when they are neither.</summary>
     public Attitude? AttitudeOf(string who, string toward) => all.TryGetValue((who, toward), out Pair? pair) ? pair.Attitude : null;
 
-    /// <summary>Why somebody feels as they do about another: whatever weighs the most first, and what is settled last.</summary>
+    /// <summary>Why somebody feels as they do about another: whatever weighs the most first, and what is settled last. Of more than <see cref="IFeelingRules.Most"/> the least are told as one.</summary>
     public IReadOnlyList<Cause> Why(string who, string toward, double at) => !all.TryGetValue((who, toward), out Pair? pair) ? [] :
-        [.. pair.Causes.Where(one => !one.IsGone(at)).OrderBy(one => one.Settled is not null).ThenByDescending(one => Weighs(one, at)).ThenBy(one => one.Since)];
+        [.. Together(who, toward, pair.Causes.Where(one => !one.IsGone(at)), at).OrderBy(one => one.Settled is not null).ThenByDescending(one => Weighs(one, at)).ThenBy(one => one.Since)];
 
     /// <summary>
     /// Somebody has learned something of a matter. They hold it against whoever did it by what they know now: by what they are surest of, by
     /// what they took in themselves before what they were told, and otherwise by what they heard last. If that is another than before, they no
-    /// longer hold it against that one, unless it has melted into many small things. Hearing the same again changes nothing.
+    /// longer hold it against that one. Hearing the same again changes nothing.
     /// </summary>
     public void Learns(string who, string matter, double at)
     {
@@ -141,7 +141,10 @@ public sealed class Feelings : IExplains
            select new Relation(key.Who, key.Toward, causes, all[key].Attitude),
     ];
 
-    /// <summary>Takes up a save, instead of all there is. Nobody is told of who is whose foe, for the ledger has that saved.</summary>
+    /// <summary>
+    /// Takes up a save, instead of all there is. Nobody is told of who is whose foe, for the ledger has that saved. Where the game's limits have
+    /// changed since then, it is put right when the clock next passes.
+    /// </summary>
     public void Restore(IEnumerable<Relation> saved, double at)
     {
         ArgumentNullException.ThrowIfNull(saved);
@@ -150,7 +153,7 @@ public sealed class Feelings : IExplains
         {
             Pair pair = new() { Attitude = one.Attitude };
             pair.Causes.AddRange(one.Causes);
-            pair.Next = Changes(one.Who, one.Toward, pair, at);
+            pair.Next = By(Needs(one.Who, one.Toward), pair, at) == pair.Attitude ? Changes(one.Who, one.Toward, pair, at) : at;
             all.Add((one.Who, one.Toward), pair);
         }
         Soonest();
@@ -196,7 +199,7 @@ public sealed class Feelings : IExplains
         if (!one.IsGone(at)) return false;
         double moment = rules.Moment(at), hair = Hair * (1 + Math.Abs(moment));
         foreach (Learned known in knowledge.Of(who, moment))
-            if (one.IsAbout(known.Account.Matter) && (known.Account.Matter != news || known.Since < moment - hair)) return false;
+            if (one.Matter == known.Account.Matter && (known.Account.Matter != news || known.Since < moment - hair)) return false;
         return true;
     }
 
@@ -207,12 +210,12 @@ public sealed class Feelings : IExplains
         if (cause is { Liking: 0, Fear: 0 }) return;
         if (!all.TryGetValue((who, toward), out Pair? pair)) all.Add((who, toward), pair = new());
         pair.Causes.RemoveAll(one => IsOver(who, one, at));
-        int had = pair.Causes.FindIndex(one => one.IsAbout(cause.Matter));
+        int had = pair.Causes.FindIndex(one => one.Matter == cause.Matter);
         if (had >= 0)
         {
             Cause was = pair.Causes[had];
-            // Whoever hears more of it minds it more, from when they first did. What is settled or has melted stays as it is.
-            if (was.Settled is not null || was.Melted.Count > 0) return;
+            // Whoever hears more of it minds it more, from when they first did. What is settled stays as it is.
+            if (was.Settled is not null) return;
             if (Math.Sign(cause.Liking) == Math.Sign(was.Liking))
             {
                 if (Math.Abs(cause.Liking) <= Math.Abs(was.Liking) && cause.Fear <= was.Fear) return;
@@ -221,37 +224,47 @@ public sealed class Feelings : IExplains
             pair.Causes[had] = cause with { Since = was.Since };
         }
         else pair.Causes.Add(cause);
-        Melt(who, toward, pair.Causes, at);
         Look(who, toward, pair, at);
     }
 
     /// <summary>
-    /// The least of too many go into one, those for somebody and those against them each by themselves. Together they weigh what they weighed,
-    /// and are gone when the last of them would be.
+    /// The least of too many are told as one, those for somebody and those against them each by themselves. It is only how they are told: each is
+    /// kept as it was, so that it can still be settled, set right or fade by itself.
     /// </summary>
-    private void Melt(string who, string toward, List<Cause> causes, double at)
+    private List<Cause> Together(string who, string toward, IEnumerable<Cause> causes, double at)
     {
-        while (causes.Count(cause => !cause.IsGone(at)) > rules.Most(who))
+        List<Cause[]> told = [.. causes.Select(one => new[] { one })];
+        while (told.Count > rules.Most(who))
         {
-            Cause[]? least = causes.Where(one => one.Settled is null && !one.IsGone(at)).GroupBy(one => one.IsFor).Where(some => some.Count() > 1)
-                .Select(some => some.OrderBy(one => one.Melted.Count == 0).ThenBy(one => Weighs(one, at)).ThenBy(one => one.Since).Take(2).ToArray())
-                .OrderBy(two => Weighs(two[1], at)).FirstOrDefault();
-            if (least is not [Cause one, Cause other])
+            Cause[][]? least = told.Where(some => some[0].Settled is null).GroupBy(some => some[0].IsFor).Where(side => side.Count() > 1)
+                .Select(side => side.OrderBy(some => some.Length == 1).ThenBy(Weight).ThenBy(some => some[0].Since).Take(2).ToArray())
+                .OrderBy(two => Weight(two[1])).FirstOrDefault();
+            if (least is not [Cause[] one, Cause[] other])
             {
-                // Then what was settled first is forgotten.
-                if (causes.FindIndex(cause => cause.Settled is not null && !cause.IsGone(at)) is not (>= 0 and int settled)) return;
-                causes.RemoveAt(settled);
+                // Then what was settled first isn't told.
+                if (told.FindIndex(some => some[0].Settled is not null) is not (>= 0 and int settled)) break;
+                told.RemoveAt(settled);
                 continue;
             }
-            Feeling both = one.At(at) + other.At(at);
-            string[] matters = [.. Matters(one), .. Matters(other)];
-            double? fades = one.Fades is double its && other.Fades is double others ? Math.Max(one.Since + its, other.Since + others) - at : null;
-            causes.RemoveAll(cause => ReferenceEquals(cause, one) || ReferenceEquals(cause, other));
-            causes.Add(new(one.IsFor ? "melted for" : "melted against", rules.Melted(who, toward, matters.Length, one.IsFor), at, both.Liking, both.Fear, fades) { Melted = matters });
+            told.RemoveAll(some => some == one || some == other);
+            told.Add([.. one, .. other]);
+        }
+        return [.. told.Select(some => some is [Cause alone] ? alone : One(some))];
+
+        double Weight(Cause[] some) => some.Sum(one => Weighs(one, at));
+
+        // It says when the last of them was and when the last of them is gone, and weighs at this moment what they do.
+        Cause One(Cause[] some)
+        {
+            double since = some.Max(one => one.Since);
+            double? fades = some.All(one => one.Fades is not null) ? some.Max(one => one.Since + one.Fades!.Value) - since : null;
+            // At its very end nothing is left to share out.
+            double left = fades is double all && 1 - (at - since) / all is > 0 and var rest ? rest : 1;
+            bool good = some[0].IsFor;
+            return new(good ? "melted for" : "melted against", rules.Melted(who, toward, some.Length, good), since,
+                some.Sum(one => one.At(at).Liking) / left, some.Sum(one => one.At(at).Fear) / left, fades) { Melted = [.. some.Select(one => one.Matter)] };
         }
     }
-
-    private static IReadOnlyList<string> Matters(Cause one) => one.Melted.Count > 0 ? one.Melted : [one.Matter];
 
     private static double Weighs(Cause one, double at) => one.At(at) is var (liking, fear) ? Math.Abs(liking) + fear : 0;
 
@@ -266,11 +279,11 @@ public sealed class Feelings : IExplains
 
     /// <summary>
     /// What their reasons weigh for or against somebody, as a line from a moment until the next one has faded: so much, less so much for each
-    /// unit of time. It goes by the clock's own zero, so that it is the same from whichever moment it is asked.
+    /// unit of time, and what is left of it by then. It goes by the clock's own zero, so that it is the same from whichever moment it is asked.
     /// </summary>
-    private static (double Liking, double Less) Line(Pair pair, double at)
+    private static (double Liking, double Less, double Then) Line(Pair pair, double at)
     {
-        double liking = 0, less = 0;
+        double liking = 0, less = 0, end = double.PositiveInfinity;
         foreach (Cause one in pair.Causes)
         {
             if (one.Settled is not null || one.IsGone(at)) continue;
@@ -278,8 +291,9 @@ public sealed class Feelings : IExplains
             if (one.Fades is not double fades) continue;
             liking += one.Liking * (one.Since / fades);
             less += one.Liking / fades;
+            end = Math.Min(end, one.Since + fades);
         }
-        return (liking, less);
+        return (liking, less, double.IsFinite(end) ? liking - less * end : liking);
     }
 
     // How far their reasons have to go to make a foe or a friend. They have to speak against somebody to make a foe: a kindness never does.
@@ -293,10 +307,12 @@ public sealed class Feelings : IExplains
     /// <summary>What they are from a moment on. Exactly at a limit it goes by which way it is going.</summary>
     private static Attitude? By(Limits needs, Pair pair, double at)
     {
-        (double liking, double less) = Line(pair, at);
+        (double liking, double less, double then) = Line(pair, at);
         double now = liking - less * at, hair = Hair * (1 + Math.Abs(liking));
-        if (now < -hair && (now < needs.Foe - hair || now <= needs.Foe + hair && less >= 0)) return Attitude.Hostile;
-        return now > hair && (now > needs.Friend + hair || now >= needs.Friend - hair && less <= 0) ? Attitude.Friendly : null;
+        // Where they weigh nothing for this one moment, it goes by what comes next. A kindness that is about to be gone leaves nothing behind it.
+        bool isAgainst = now < -hair || now <= hair && then < -hair, isFor = now > hair || now >= -hair && then > hair;
+        if (isAgainst && (now < needs.Foe - hair || now <= needs.Foe + hair && less >= 0)) return Attitude.Hostile;
+        return isFor && (now > needs.Friend + hair || now >= needs.Friend - hair && less <= 0) ? Attitude.Friendly : null;
     }
 
     /// <summary>When they next become something else by fading alone.</summary>
@@ -307,7 +323,7 @@ public sealed class Feelings : IExplains
         double from = at;
         foreach (double end in pair.Causes.Where(one => one.Settled is null && !one.IsGone(at)).Select(one => one.Since + one.Fades).OfType<double>().Distinct().Order())
         {
-            (double liking, double less) = Line(pair, from);
+            (double liking, double less, _) = Line(pair, from);
             if (less != 0)
                 foreach (double when in new[] { (liking - needs.Foe) / less, (liking - needs.Friend) / less, liking / less }.Order())
                     if (when > from && when < end && By(needs, pair, when) != now) return when;

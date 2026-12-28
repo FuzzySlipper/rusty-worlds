@@ -49,7 +49,7 @@ public interface IFeelingRules
     /// <summary>From where on somebody is a foe or a friend to them.</summary>
     Limits Limits(string who, string toward);
 
-    /// <summary>So many reasons about one other stay by themselves. When there are more, the least of them melt into one.</summary>
+    /// <summary>So many reasons about one other are told by themselves (<see cref="Feelings.Why"/>). When there are more, the least of them are told as one.</summary>
     int Most(string who) => 5;
 
     /// <summary>What many small things together are called.</summary>
@@ -81,7 +81,8 @@ public sealed record Cause(string Matter, string What, double Since, double Liki
     /// <summary>By what it was settled, such as "paid for", or null. A settled one weighs nothing, and they can still speak of it.</summary>
     public string? Settled { get; init; }
 
-    /// <summary>Of what matters it is, when it has melted into one out of many, and otherwise none.</summary>
+    /// <summary>Of what matters it is, when many are told as one, and otherwise none. No save has such a one, for each is kept by itself.</summary>
+    [JsonIgnore]
     public IReadOnlyList<string> Melted { get; init; } = [];
 
     /// <summary>What it weighs at a moment.</summary>
@@ -91,7 +92,6 @@ public sealed record Cause(string Matter, string What, double Since, double Liki
     [JsonIgnore]
     public bool IsFor => Liking > 0;
 
-    internal bool IsAbout(string matter) => Matter == matter || Melted.Contains(matter);
     internal bool IsGone(double at) => Fades is double all && at >= Since + all;
     private double Left(double at) => Fades is not double all ? 1 : Math.Clamp(1 - (at - Since) / all, 0, 1);
 }
