@@ -27,8 +27,8 @@ internal sealed record CountryPlaces(string Name, IReadOnlyList<Vector3> Bushes,
 /// <param name="Deer">Where the deer were that weren't where they usually graze.</param>
 internal sealed record CountrySave(IReadOnlyList<Picked> Picked, IReadOnlyList<Strayed> Deer);
 
-/// <summary>A deer somewhere else than usual, and until when it is afraid.</summary>
-internal sealed record Strayed(string Herd, ulong Number, Vector3 Feet, float Yaw, double CalmAt);
+/// <summary>A deer somewhere else than usual, or one that is afraid: until when, and of what was where.</summary>
+internal sealed record Strayed(string Herd, ulong Number, Vector3 Feet, float Yaw, double CalmAt, Vector3 From);
 
 /// <summary>
 /// What the land gives: berries that grow back, deer whose meat and hide lie there with them, and what somebody has left in the chest
@@ -121,7 +121,7 @@ internal sealed class Countryside
         List<Strayed> all = [.. strayed];
         foreach (Animal one in deer)
             if (life.Roster.PresenceOf(one.Who) != Presence.Away && life.Roster.StandingOf(one.Who) is var at && (at.Feet != one.Grazes || one.CalmAt > life.Clock.Now))
-                all.Add(new(herd!.Key, one.Number, at.Feet, at.Yaw, one.CalmAt));
+                all.Add(new(herd!.Key, one.Number, at.Feet, at.Yaw, one.CalmAt, one.From));
         return new(growing.Read(), all);
     }
 
@@ -179,7 +179,7 @@ internal sealed class Countryside
             if (was is not null) strayed.Remove(was);
             // Whoever is no longer afraid has gone back by now.
             bool isThere = was is not null && life.Clock.Now - was.CalmAt < 1;
-            if (isThere) animal.CalmAt = was!.CalmAt;
+            if (isThere) (animal.CalmAt, animal.From) = (was!.CalmAt, was.From);
             life.Roster.Belong(at.Name, [new Placing(one, isThere ? new Spot(at.Name, was!.Feet, was.Yaw) : new Spot(at.Name, animal.Grazes, one.Seed * 1.7f))]);
         }
         // And whatever lies here.

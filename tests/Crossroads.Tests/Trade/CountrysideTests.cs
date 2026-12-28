@@ -246,6 +246,37 @@ public sealed class CountrysideTests(ITestOutputHelper output)
         Assert.Equal(2, game.Life.Happened.Last.Count(known => known.Why == "You shoot, and hit nothing."));
     });
 
+    /// <summary>Saved right after a shot, the others run on from whoever shot, as they do when nobody saves.</summary>
+    [Fact]
+    public void They_run_on_after_loading()
+    {
+        Vector3[] played = After(false), loaded = After(true);
+        output.WriteLine($"{string.Join(' ', played)}\n{string.Join(' ', loaded)}");
+        Assert.Equal(Countryside.Herd - 1, loaded.Length);
+        Assert.All(played.Zip(loaded), pair => Assert.True(Vector3.Distance(pair.First, pair.Second) < .5f, $"{pair.Second} and not {pair.First}"));
+
+        static Vector3[] After(bool loads)
+        {
+            Vector3[] found = [];
+            Play(game =>
+            {
+                game.Player = Land.Pasture + new Vector3(33, 0, 0);
+                Step(game, .1);
+                ActorId one = game.Life.Trade.Country.Alive.First();
+                game.Life.Trade.Country.Shoot(game.Player + new Vector3(0, 1.6f, 0), -Vector3.UnitX, game.Life.NameOf(one), game.Ground.Barriers);
+                Assert.Single(game.Life.Trade.Country.Dead);
+                Vector3[] stood = Where();
+                if (loads) Reload(game);
+                Step(game, 1.5);
+                found = Where();
+                Assert.All(stood.Zip(found), pair => Assert.True(Vector3.Distance(pair.First, pair.Second) > 3, $"One stands still at {pair.First}."));
+
+                Vector3[] Where() => [.. game.Life.Trade.Country.Alive.Select(who => game.Of(who).Feet)];
+            });
+            return found;
+        }
+    }
+
     /// <summary>What is in the chest goes by its name, whoever looks into it first and when.</summary>
     [Fact]
     public void Somebody_has_left_something_in_the_chest()
@@ -312,6 +343,47 @@ public sealed class CountrysideTests(ITestOutputHelper output)
 
         void Give(ulong many) => Assert.NotNull(trade.Contents.Do(new Deal(new Goes(Party.Nobody, game.Life.Player, TradeGoods.Meat.Id, many) { Given = trade.Goods.Fresh(TradeGoods.Meat.Id) }), out _));
         Lot Meat() => Pack(game, game.Life.Player).Lines.Single(lot => lot.Item == TradeGoods.Meat.Id);
+    });
+
+    /// <summary>Meat that goes off while it is on offer is no longer offered, and what one buys then is paid in coins alone. Of a pile that is only partly off, what is good stays on offer.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Meat_that_goes_off_is_no_longer_offered(bool withFresh) => Play(game =>
+    {
+        VillageTrade trade = game.Life.Trade;
+        Shop shop = trade.Shops.First(one => !DailyBread.IsBakery(one));
+        game.Life.PassTo(10);
+        Give();
+        game.Life.PassTo(9);
+        if (withFresh) Give();
+        game.Life.PassTo(10);
+        Stand();
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "offer", new Portion(Pack(game, game.Life.Player).Lines.Single(lot => lot.Item == TradeGoods.Meat.Id), 1))?.Why);
+        Assert.Single(trade.OffersAt(shop));
+        game.Life.PassTo(9);
+        game.Life.PassTo(10);
+        Stand();
+        Portion[] left = [.. trade.OffersAt(shop)];
+        Assert.Equal(withFresh ? 1 : 0, left.Length);
+        Assert.All(left, one => Assert.False(trade.Goods.IsOff(one.Of!.Value)));
+        Assert.True(trade.Contents.TryGet(shop.Counter, out HoldsThings? counter));
+        ulong coins = TradeGoods.Money.In(Pack(game, game.Life.Player).Lots);
+        Lot apple = counter.Lots.First(lot => lot.Item.Value == "apple");
+        Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "buy", new Portion(apple, 3))?.Why);
+        Assert.Single(Pack(game, game.Life.Player).Lots, lot => trade.Goods.IsOff(lot));
+        Assert.Equal(withFresh ? 1ul : 0, trade.Has(shop.Counter, TradeGoods.Meat));
+        if (!withFresh) Assert.True(TradeGoods.Money.In(Pack(game, game.Life.Player).Lots) < coins);
+        Whole(game, "after buying");
+
+        void Give() => Assert.NotNull(trade.Contents.Do(new Deal(new Goes(Party.Nobody, game.Life.Player, TradeGoods.Meat.Id, 1) { Given = trade.Goods.Fresh(TradeGoods.Meat.Id) }), out _));
+        void Stand()
+        {
+            game.Player = shop.Stands.Centre - Vector3.UnitY * (shop.Stands.Size.Y / 2) + Facing.Forward(shop.House.Yaw) * (shop.Stands.Size.Z / 2 + .5f);
+            game.Step(20);
+            Assert.NotNull(trade.KeeperOf(shop));
+            Assert.Null(game.Life.Uses.Begin(game.Life.Player, shop.Counter, "search")?.Why);
+        }
     });
 
     [Fact]

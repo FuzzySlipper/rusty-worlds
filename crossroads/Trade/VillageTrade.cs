@@ -295,7 +295,7 @@ internal sealed class VillageTrade
         return offeredAt == shop ? offers : [];
     }
 
-    /// <summary>What has left the pack since, or isn't that many any more, is no longer offered: it may have been sold, eaten or put down.</summary>
+    /// <summary>What has left the pack since, isn't that many any more, or has gone off, is no longer offered: it may have been sold, eaten or put down.</summary>
     private void StillOffered()
     {
         if (offers.Count == 0 || offeredThen == Contents.Revision) return;
@@ -305,7 +305,7 @@ internal sealed class VillageTrade
         {
             Portion one = offers[i];
             Lot? now = null;
-            foreach (Lot lot in lots) if (now is null && lot.Is(one.Of!.Value)) now = lot;
+            foreach (Lot lot in lots) if (now is null && lot.Is(one.Of!.Value) && !Goods.IsOff(lot)) now = lot;
             if (now is { } its && its.Count >= one.Many)
             {
                 offers[i] = one with { Of = its };
