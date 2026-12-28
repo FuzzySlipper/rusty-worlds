@@ -541,6 +541,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
                 if (Roster.PresenceOf(one.Who) != Presence.Away) yield return new(one.Name, Roster.StandingOf(one.Who).Feet, "#5a2d82");
     }
 
+    /// <summary>The chair, bench or bed that somebody is drawn on, or null. Whoever is hit there lies on the ground from that moment, also while the world waits.</summary>
+    internal Rest? RestsOn(ActorId who) => Answers.IsUp(who) ? Of(who)?.RestsAt(Clock.Played) : null;
+
     internal void Publish()
     {
         if (!isHere) return;
@@ -551,7 +554,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             ulong id = 100 + (ulong)one.Number * 5;
             float share = one.Number / (float)names.Length;
             Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
-            Rest? rests = one.RestsAt(Clock.Played);
+            Rest? rests = RestsOn(one.Who);
             if (rests is { How: Posture.Lies } bed)
             {
                 // Under a blanket, with the head at the wall.

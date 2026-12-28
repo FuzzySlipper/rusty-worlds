@@ -117,6 +117,27 @@ public sealed class ShotTests(ITestOutputHelper output)
             Assert.True(i < one.Count && i < other.Count && one[i] == other[i], $"Line {i} differs:\n{(i < one.Count ? one[i] : "nothing")}\n{(i < other.Count ? other[i] : "nothing")}");
     }
 
+    [Fact]
+    public void Whoever_is_hit_on_a_chair_no_longer_sits_there_and_whoever_has_set_out_does_not_either() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownAnswers answers = game.Life.Answers;
+        game.Life.PassTo(12.5);
+        game.Step(1);
+        ActorId[] sit = [.. game.Life.People.Where(who => game.Life.RestsOn(who) is not null)];
+        Assert.NotEmpty(sit);
+        Shot shot = answers.Shoot(null, sit[0]);
+        // Before the next step already.
+        Assert.Null(game.Life.RestsOn(sit[0]));
+        for (int i = 0; i < 600; i++)
+        {
+            game.Step();
+            Assert.Null(game.Life.RestsOn(sit[0]));
+            foreach (ActorId who in game.Life.People)
+                if (answers.SetOut.Of(who, game.Life.Clock.Now)?.Stay.Where is not null) Assert.Null(game.Life.RestsOn(who));
+        }
+        Assert.Contains(answers.Responses.To(shot.Matter, game.Life.Clock.Now), one => one.Response is TownAnswers.Helps or TownAnswers.Comes);
+    });
+
     /// <summary>Whoever was on the way when the player left is there after as long as is left, and whoever comes back finds them on the way.</summary>
     [Fact]
     public void It_goes_on_when_the_player_leaves_and_comes_back() => TownPlay.Play(OldVillage.Lay(default), game =>
