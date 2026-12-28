@@ -1,5 +1,7 @@
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Living;
 using static RustyWorlds.Tests.Living.Ward;
 
@@ -313,6 +315,32 @@ public sealed class ZonesTests
         ward.Sleep(20);
         Assert.Equal((0, 10), (ward.Zones.All.Length, ward.StrengthOf("ann")));
         Assert.Contains(ward.Told, static line => line == "8 bob RanOut numb");
+    }
+
+    /// <summary>What a developer sees of them: each with the time it has left, and who is in one or waits before it.</summary>
+    [Fact]
+    public void They_are_drawn_with_who_is_in_one_and_who_waits()
+    {
+        Ward ward = Yard("ann", "bob", "cid");
+        Lay(ward, Oil, lasts: 30);
+        Lay(ward, Campfire, east: 9);
+        ward.Zones.Lay(new ZoneKind("balm", new("balm"), ZoneShape.Box(new(1, 2), 1)) { Shunned = false }, Place, new(0, 0, 9), yaw: MathF.PI / 2);
+        ward.Stand("bob", 2.5f);
+        ward.Stand("cid", 6);
+        ward.Play(4);
+        Assert.False(ward.Zones.MayStep(ward.Roster.WalkerOf(ward.Of("bob")), new(1.9f, 0, 0)));
+        Developing.Seen seen = new(new ZonesOverlay(ward.Zones, ward.Roster, static time => $"{time:0} min"));
+        seen.Overlays.Switch("zones", true);
+        seen.Draw(place: Place, at: new(0, 0, 14));
+        Assert.Equal(["balm", "campfire", "in oil, 3 min", "oil, 26 min", "waits, 0 min"], seen.Words("zones").Order(StringComparer.Ordinal));
+        // One that helps is green, and as it is turned it goes further from side to side than ahead.
+        OverlayItem[] edges = [.. seen.Of("zones", Ink.Fine).Where(static one => one.Shape == OverlayShape.Segment)];
+        Assert.Equal((2, 1), (MathF.Round(edges.Max(static one => MathF.Abs(one.A.X)), 3), MathF.Round(edges.Max(static one => MathF.Abs(one.A.Z - 9)), 3)));
+        // Whoever stands in one reads it at the edge of the view.
+        seen.Draw(place: Place, at: default, fromWithin: true);
+        Assert.Contains("You: in oil, 3 min", seen.Words("zones"));
+        seen.Draw(place: "elsewhere", at: default);
+        Assert.Empty(seen.Sets["zones"]);
     }
 
     [Fact]
