@@ -33,7 +33,7 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
     internal static ulong Weighs(ItemDefinitionId item) => Of(item).CapacityCosts.Where(cost => cost.Metric == Goods.Weight).Aggregate(0ul, (sum, cost) => sum + cost.Units);
 
     /// <summary>What one of it is worth in the shop, in coins.</summary>
-    internal static ulong Worth(ItemDefinitionId item) => item == Bread.Id || item == Goods.Apple.Id ? Counter.ForGoods : item == Ring.Id ? Counter.ForARing : 0;
+    internal static ulong Worth(ItemDefinitionId item) => item == Bread.Id || item == Goods.Apple.Id ? Trades.ForGoods : item == Ring.Id ? Trades.ForARing : 0;
 
     internal ItemContainers Containers { get; } = new(new InventoryStore(), Of, marks: marks);
 
@@ -53,7 +53,7 @@ internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMar
     internal void Put(ContainerEdit edit, Container into, ItemDefinition item, ulong count)
     {
         if (item.Kind == ItemKind.Fungible) edit.Add(into, item.Id, count, WhenFull.MoveWhatFits);
-        else for (ulong i = 0; i < count; i++) edit.Inventory.MaterializeUnique(new ItemState(entities.Create(), item), into.Owner);
+        else for (ulong i = 0; i < count; i++) edit.AddUnique(into, new ItemState(entities.Create(), item));
     }
 
     /// <summary>How many of a kind there are that are whoever's the container is.</summary>

@@ -175,7 +175,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         {
             Look = LookInside, LookEmpty = Empty, Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 20 + (ulong)filling.Now % 10),
         }).Give(Lid()).Give(new Hidden()).Give(new Belongs(Whose, Owner.Nobody)), Vector3.UnitX);
-        Put("shelf", StreetMap.Shelf, thing => thing.Give(new ForSale(this)).Give(Selling((StreetGoods.Bread, Loaves), (Wares.Apple, 8))));
+        Put("shelf", StreetMap.Shelf, thing => thing.Give(new Trades(this)).Give(Selling((StreetGoods.Bread, Loaves), (Wares.Apple, 8))));
         Put("bag", StreetMap.Bag, thing =>
         {
             ABag(thing, (StreetGoods.Bread, 1));
@@ -346,7 +346,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal string About(in Lot lot)
     {
         ulong weighs = StreetGoods.Weighs(lot.Item) * lot.Count, worth = StreetGoods.Worth(lot.Item) * lot.Count;
-        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", IsSold(lot) ? $"costs {Counter.ForGoods * lot.Count}" : worth == 0 ? "" : $"worth {worth}" }.Where(said => said.Length > 0));
+        return string.Join(", ", new[] { Whose.Says(Player, "", lot).Trim(' ', '(', ')'), weighs == 0 ? "" : $"weighs {weighs}", IsSold(lot) ? $"costs {Trades.ForGoods * lot.Count}" : worth == 0 ? "" : $"worth {worth}" }.Where(said => said.Length > 0));
     }
 
     /// <summary>Whether it is the shop's and lies on the shelf to be bought.</summary>
@@ -501,7 +501,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
                     new Duty([new(StreetMap.Counter, 1, "shutter", "shut") { Unless = () => Opening("shutter").Shut }, LeftOpen("shop-door", shop.Out), new(shop.Out, 0, "shop-door", "lock") { Unless = () => locks.Of(StreetLocks.Shop).Locked }, new(StreetMap.AtBed, 0, "bed", "lie")], []));
                 actor.Add<IMind>(Night is null ? rounds : new Sleeper(Night, rounds));
                 actor.Give(new OneUse(new(Talk, $"Talk to the {origin.Name}"), by => Said(by, IsGiven(by, who) || HasBread(by.Who) ? "\"That's my bread, but keep it. The fox gets it otherwise.\"" : "\"I left my bag in the street. Mind the fox, if you raise the gate.\"")))
-                    .Give(new Counter(this, who)).Give(new TakesBack(this, who));
+                    .Give(new Trades(this, who)).Give(new TakesBack(this, who));
                 break;
             case "neighbour":
                 // At night they are at home behind a barred door, whoever left it open.

@@ -152,10 +152,67 @@ public sealed partial class StreetTests
         Handed Deal(string verb)
         {
             Assert.True(street.Uses.TryGet("cousin", out Usable at));
-            Counter counter = at.Actor.Get<Counter>();
+            Trades counter = at.Actor.Get<Trades>();
             Handover hands = new();
             Assert.Null(counter.Do(new Asking(street.Player, Player(street), at) { Hands = hands }, counter.Verbs.Single(one => one.Name == verb)));
             return Assert.Single(hands.Went);
+        }
+    });
+
+    /// <summary>The counter and the shelf make the same deal, and both say before anybody presses anything why nothing would come of it.</summary>
+    [Fact]
+    public void The_counter_and_the_shelf_say_the_same() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        StandAt(stage, StreetMap.AtCounter, StreetMap.Counter + Vector3.UnitY);
+        Assert.NotEmpty(street.Shelf.Lots);
+        Portion loaf = new(LotIn(street, "shelf", "bread"), 1);
+        Assert.Equal(("You haven't enough coins.", "You haven't enough coins."), (Why("keeper", "buy", null), Why("shelf", "buy", loaf)));
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, Wares.Coin, 2)));
+        Assert.Equal((null, null), (Why("keeper", "buy", null), Why("shelf", "buy", loaf)));
+
+        Assert.True(street.Contents.Change(street.Player, (edit, pack) => street.Goods.Put(edit, pack, Wares.Apple, StreetGoods.Carries)));
+        Assert.Equal(("You can't carry any more.", "You can't carry any more."), (Why("keeper", "buy", null), Why("shelf", "buy", loaf)));
+        string before = $"{string.Join(", ", Pack(street))}; {InIt(street, "shelf")}; {street.Carries(street.Of("keeper"))}";
+        Assert.Equal("You can't carry any more.", street.Uses.Begin(street.Player, "keeper", "buy")?.Why);
+        Assert.Equal(before, $"{string.Join(", ", Pack(street))}; {InIt(street, "shelf")}; {street.Carries(street.Of("keeper"))}");
+
+        Assert.Empty(street.Warned);
+
+        string? Why(string thing, string verb, Portion? what)
+        {
+            List<Use> uses = [];
+            Assert.True(street.Uses.TryGet(thing, out Usable at));
+            street.Uses.Of(street.Player, at, uses, what);
+            return uses.Single(use => use.Verb.Name == verb).WhyNot;
+        }
+    });
+
+    /// <summary>The keeper is away and pays all the same, out of the purse they have with them, and has that much less when they are seen again.</summary>
+    [Fact]
+    public void Somebody_who_is_not_here_can_take_part_in_a_deal() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        ActorId keeper = street.Of("keeper");
+        ulong had = Coins();
+        street.Roster.Send(keeper, Whereabouts.Nowhere("arrested"));
+        Wait(stage, .2f);
+        Assert.False(street.Roster.TryGet(keeper, out _));
+        Goes fine = new(keeper, street.Player, Wares.Coin.Id, 2);
+        Assert.Equal(2UL, street.Contents.Do(new Deal(fine), out _)?.Count(fine));
+        Assert.Equal(had - 2, Coins());
+        Assert.Null(street.Contents.Do(new Deal(new Goes(keeper, street.Player, Wares.Coin.Id, had)), out Refused? why));
+        Assert.Equal((ContainerStop.SourceShort, had - 2), (why!.Value.Stop, Coins()));
+        stage.Reload();
+        street = ((StreetScene)stage.Scene).Street;
+        Assert.Equal(had - 2, Coins());
+        Assert.Empty(street.Warned);
+
+        ulong Coins()
+        {
+            ulong all = 0;
+            Assert.True(street.Contents.Change(street.Of("keeper"), (_, pack) => all = street.Goods.Containers.Read(pack).Stacks.Where(stack => stack.Definition == Wares.Coin.Id).Aggregate(0UL, (sum, stack) => sum + stack.Quantity)));
+            return all;
         }
     });
 

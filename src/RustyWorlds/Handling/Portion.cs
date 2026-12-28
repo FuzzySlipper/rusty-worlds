@@ -96,6 +96,9 @@ public readonly record struct Handed(ItemDefinitionId Item, ulong Count, EntityI
     /// <summary>Whose it was, and with what leave whoever has it now has it. Null when they needed none: it is their own, or it was nobody's.</summary>
     public Owner Of { get; init; }
     public Leave? With { get; init; }
+
+    /// <summary>For which part of a <see cref="Deal"/>, or null when it went some other way.</summary>
+    public Goes? For { get; init; }
 }
 
 /// <summary>What changed hands in one use, and what didn't.</summary>
@@ -104,6 +107,14 @@ public sealed class Handover
     private readonly List<Handed> went = [];
 
     public IReadOnlyList<Handed> Went => went;
+
+    /// <summary>How many went for one part of a <see cref="Deal"/>.</summary>
+    public ulong Count(Goes part)
+    {
+        ulong all = 0;
+        foreach (Handed one in went) if (one.For == part) all += one.Count;
+        return all;
+    }
 
     /// <summary>How many stayed where they were though they were meant to go, and why, in a sentence.</summary>
     public ulong Stayed { get; private set; }
