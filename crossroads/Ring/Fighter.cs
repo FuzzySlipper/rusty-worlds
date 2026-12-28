@@ -90,6 +90,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>How long he has been at it, in seconds.</summary>
     internal float Into => IsMage && Is == DoingIs.Down ? lay : doing.Lasted;
 
+    /// <summary>What he keeps up, or null.</summary>
+    internal KeptUp? KeptUp => IsMage ? fight.Spells?.KeptUpBy(this) : null;
+
     /// <summary>Whether he gathers a spell or keeps one up, so that it could be taken from him.</summary>
     private bool AtASpell => Kind.Casts && (doing.IsUnderWay || Is == DoingIs.Keeping);
 
@@ -224,7 +227,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (Shields(seconds)) return;
         if (free) Prowl(seconds);
         // He turns with his beam, which goes after you slowly.
-        else if (fight.Casting?.BeamOf(this) is Vector3 beam) Yaw = Facing.Yaw(beam, Yaw);
+        else if (KeptUp is { With.Name: Casting.Beam } beam) Yaw = Facing.Yaw(beam.Way, Yaw);
         else if (Is == DoingIs.Warning) (Yaw, _) = doing.Lunging.InWarning(Yaw, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw), Values.Turning, seconds);
     }
 

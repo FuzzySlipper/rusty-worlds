@@ -24,11 +24,11 @@ internal static class RingLook
         if (fight.Kind.Form == Form.Rat) return Rat(world, fight, id, walked);
         // A giant is a man, only larger. His arms and his club are where the fight has them.
         float large = fight.Kind.Body.Height / 1.8f;
-        if (bodies is not null && FightingBody.Show(bodies, fight, large, now) is { } shown) return Weapon(world, fight, id, shown.Stands, shown.Holds, onBody: true);
+        if (bodies is not null && FightingBody.Show(bodies, fight, large, now) is { } shown) return Weapon(world, fight, id, shown.Stands, shown.Holds, onBody: true, now);
         (Quaternion lean, float sinks) = Lean(fight);
         Frame stands = new(fight.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw), lean, sinks);
         Holds holds = Holds.Of(fight, fight.ArmDrawn(), large);
-        return Weapon(world, fight, Boxes(world, fight, id, walked, stands, holds, large), stands, holds, onBody: false);
+        return Weapon(world, fight, Boxes(world, fight, id, walked, stands, holds, large), stands, holds, onBody: false, now);
     }
 
     /// <summary>Where somebody stands, which way he faces, and how he is tipped over his feet.</summary>
@@ -92,13 +92,13 @@ internal static class RingLook
 
     /// <summary>What he strikes with, just where the fight has it.</summary>
     /// <param name="onBody">Whether he has hands of his own. Then a fist is only marked.</param>
-    private static ulong Weapon(BoxWorld world, Fighter fight, ulong id, Frame stands, in Holds holds, bool onBody)
+    private static ulong Weapon(BoxWorld world, Fighter fight, ulong id, Frame stands, in Holds holds, bool onBody, double now)
     {
         Kind kind = fight.Kind;
         (WeaponArm arm, Vector3 left, Vector3 string_, float draws) = holds;
         bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing, bow = kind.Holds == Held.Bow, gun = kind.Holds == Held.Gun;
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
-        if (kind.Casts) return SpellLook.InHand(world, fight, id, stands, holds);
+        if (kind.Casts) return SpellLook.InHand(world, fight, id, stands, holds, now);
         float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
         Vector3 tip = arm.Hand + arm.Blade * length;

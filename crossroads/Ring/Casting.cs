@@ -175,10 +175,10 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>In how long one of his that he would begin now would reach you.</summary>
     internal float WouldHurtIn(Fighter mage, string spell) => spell == Beam ? fight.Values.KeptOf(Beam).Warning * Longer(mage) : fight.Values.SpellOf(spell).Warning * Longer(mage) + Vector3.Distance(mage.Middle, fight.YourMiddle) / fight.Values.SpellOf(spell).Flies;
 
-    /// <summary>Which way he keeps his beam up, or null when he doesn't.</summary>
-    internal Vector3? BeamOf(Fighter mage)
+    /// <summary>What he keeps up, or null when he doesn't.</summary>
+    internal KeptUp? KeptUpBy(Fighter mage)
     {
-        foreach (ref readonly KeptUp one in strikes.KeptUp) if (one.With.Name == Beam && one.By == all[mage]) return one.Way;
+        if (KeepsUp(mage.Doing) is not null) foreach (ref readonly KeptUp one in strikes.KeptUp) if (one.By == all[mage]) return one;
         return null;
     }
 
@@ -344,7 +344,8 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
             if (i < 0) beamed.Add((by, met, 0, true));
             else beamed[i] = beamed[i] with { Stopped = true };
         }
-        fight.Happened.Add(met == you ? new("your shield stops it", Of(by)?.Number ?? 0) : new("his shield stops it", Of(met)!.Number));
+        if (met == you) fight.Happened.Add(new("your shield stops it", Of(by)?.Number ?? 0));
+        else fight.ShieldStops(Of(met)!);
         return true;
     }
 

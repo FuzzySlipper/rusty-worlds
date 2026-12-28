@@ -11,9 +11,11 @@ internal static class SpellLook
 {
     private static readonly Color Pale = new(.75f, .9f, 1, 1), Blue = new(.35f, .6f, 1, 1), Yellow = new(1, .8f, .3f, 1), Fire = new(1, .45f, .1f, 1), Ash = new(.25f, .24f, .23f, 1), Skin = new(.44f, .33f, .25f, 1), Sleeve = new(.26f, .32f, .38f, 1);
 
-    /// <summary>What a mage has in his hand: between both of them for the fireball, and in the right one for the bolt.</summary>
-    internal static ulong InHand(BoxWorld world, Fighter mage, ulong id, RingLook.Frame stands, in RingLook.Holds holds)
+    /// <summary>What a mage has in his hand: between both of them for the fireball, and in the right one for the bolt. A beam goes out from there, and a shield stands before both.</summary>
+    internal static ulong InHand(BoxWorld world, Fighter mage, ulong id, RingLook.Frame stands, in RingLook.Holds holds, double now)
     {
+        if (mage.KeptUp is { } kept)
+            return kept.With.Name == Casting.Beam ? Beam(world, kept, id, stands.At(holds.Arm.Hand), now) : Shield(world, kept, id, stands.At((holds.Arm.Hand + holds.Left) / 2) + mage.Ahead * .3f, mage.Ahead, .5f, now);
         if (mage.Spell is not { } spell || spell.Share <= 0) return id;
         bool burns = spell.Name == Casting.Fireball;
         Vector3 hand = burns ? (holds.Arm.Hand + holds.Left) / 2 : holds.Arm.Hand;
@@ -40,47 +42,67 @@ internal static class SpellLook
         return id;
     }
 
-    /// <summary>How many pieces a shield is drawn from. They stand in a ring, so that one sees through the middle of it.</summary>
-    private const int Pieces = 9;
-
-    /// <summary>
-    /// What somebody keeps up. A beam runs from the hand to whatever it meets, and beats. A shield is a ring of light before the chest. Yours begins at your left hand, and not
-    /// at your eyes, or it would hide where it goes.
-    /// </summary>
-    /// <param name="flown">Whether the view is away from your eyes.</param>
-    internal static ulong Kept(BoxWorld world, in KeptUp kept, ulong id, double now, bool yours, bool flown)
+    /// <summary>A beam, from the hand to whatever it meets. It is widest at each beat, and bits of light go round it and outward.</summary>
+    private static ulong Beam(BoxWorld world, in KeptUp kept, ulong id, Vector3 from, double now)
     {
-        float beat = kept.With.Cast!.Keeps!.Every, into = kept.For / beat % 1, time = (float)(now % 100);
-        Vector3 flat = Vector3.Normalize(kept.Way with { Y = 0 } is var level && level.LengthSquared() > 1e-6f ? level : -Vector3.UnitZ), right = new(-flat.Z, 0, flat.X);
-        if (kept.With.Name == Casting.Beam)
+        float into = Into(kept), time = (float)(now % 100), wide = .028f + .03f * (1 - into);
+        Vector3 end = kept.From + kept.Way * kept.Far, way = end - from;
+        float far = way.Length();
+        if (far < .05f) return id;
+        way /= far;
+        Vector3 right = Vector3.Normalize(new(-way.Z, 0, way.X + 1e-6f)), up = Vector3.Cross(right, way);
+        Quaternion along = RingLook.Along(way with { Z = -way.Z });
+        world.Draw(id++, new Box((from + end) / 2, new(wide, wide, far), Blue) { Shines = true }, along);
+        for (int i = 0; i < 6; i++)
         {
-            Vector3 end = kept.From + kept.Way * kept.Far, from = yours && !flown ? kept.From - kept.Way * .35f - right * .28f - Vector3.UnitY * .24f : kept.From, way = end - from;
-            float far = way.Length(), wide = .05f + .035f * (1 - into);
-            if (far < .05f) return id;
-            Quaternion along = RingLook.Along((way / far) with { Z = -way.Z / far });
-            world.Draw(id++, new Box((from + end) / 2, new(wide, wide, far), Pale) { Shines = true }, along);
-            // Bits of it go round it and outward.
-            for (int i = 0; i < 6; i++)
-            {
-                float share = (i / 6f + time * 1.4f) % 1, turn = i * 2.1f + time * 9;
-                world.Draw(id++, new Box(from + way * share + (right * MathF.Cos(turn) + Vector3.UnitY * MathF.Sin(turn)) * (.03f + .07f * share), new(.03f, .03f, .28f), Blue) { Shines = true }, along);
-            }
-            if (kept.Far < kept.With.Reach - .01f) for (int i = 0; i < 2; i++) world.Draw(id++, Light(end, .16f + .1f * (1 - into), false, i), Turned(time * 11, i));
-            return id;
+            float share = (i / 6f + time * 1.4f) % 1, turn = i * 2.1f + time * 9;
+            world.Draw(id++, new Box(from + way * (far * share) + (right * MathF.Cos(turn) + up * MathF.Sin(turn)) * (.02f + .07f * share), new(.02f, .02f, .24f), Pale) { Shines = true }, along);
         }
-        // It is held toward where he faces. It comes up at once and flares a little at every beat.
-        float up = MathF.Min(1, kept.For / .15f), wideness = (yours && !flown ? .62f : .55f) * up, big = .07f + .03f * (1 - into);
-        Vector3 middle = kept.From + flat * (yours && !flown ? .35f : .1f) - Vector3.UnitY * (yours && !flown ? .1f : 0);
+        if (kept.Far < kept.With.Reach - .01f) for (int i = 0; i < 2; i++) world.Draw(id++, Light(end, .16f + .1f * (1 - into), false, i), Turned(time * 11, i));
+        return id;
+    }
+
+    /// <summary>How many pieces a shield is drawn from.</summary>
+    private const int Pieces = 14;
+
+    /// <summary>A shield is a ring of light, so that one sees through the middle of it. It opens out as it comes up, turns, and flares a little at every beat.</summary>
+    private static ulong Shield(BoxWorld world, in KeptUp kept, ulong id, Vector3 middle, Vector3 ahead, float wide, double now)
+    {
+        float opens = MathF.Min(1, kept.For / .15f), big = .035f + .02f * (1 - Into(kept));
+        Vector3 right = Vector3.Normalize(new(-ahead.Z, 0, ahead.X + 1e-6f)), up = Vector3.Cross(right, ahead);
         for (int i = 0; i < Pieces; i++)
         {
-            float turn = i * MathF.Tau / Pieces + time * .8f;
-            world.Draw(id++, new Box(middle + (right * MathF.Cos(turn) + Vector3.UnitY * MathF.Sin(turn)) * wideness, new Vector3(big), i % 3 == 0 ? Pale : Blue) { Shines = true }, Turned(turn, i));
+            float turn = i * MathF.Tau / Pieces + (float)(now % 100) * .8f;
+            world.Draw(id++, new Box(middle + (right * MathF.Cos(turn) + up * MathF.Sin(turn)) * (wide * opens), new Vector3(big), i % 2 == 0 ? Pale : Blue) { Shines = true }, Turned(turn, i));
         }
         return id;
     }
 
+    private static float Into(in KeptUp kept) => kept.For / kept.With.Cast!.Keeps!.Every % 1;
+
+    /// <summary>What you keep up, from your own hand as you see it.</summary>
+    /// <param name="eyes">Where your eyes are.</param>
+    /// <param name="looks">And which way they look.</param>
+    /// <param name="high">How high they are above your feet.</param>
+    internal static ulong Yours(BoxWorld world, Bodies bodies, Casting spells, ulong id, double now, Vector3 eyes, Vector3 looks, float high)
+    {
+        foreach (ref readonly KeptUp kept in spells.KeptUp)
+        {
+            if (!spells.IsYours(kept) || HandOf(bodies, spells, now) is not { } arm) continue;
+            Vector3 right = Vector3.Normalize(new(-looks.Z, 0, looks.X + 1e-6f)), up = Vector3.Cross(right, looks), hand = Seen(arm, high);
+            return kept.With.Name == Casting.Beam ? Beam(world, kept, id, eyes + right * hand.X + up * (hand.Y + .04f) - looks * (hand.Z - .08f), now) : Shield(world, kept, id, eyes + looks, looks, .44f, now);
+        }
+        return id;
+    }
+
+    /// <summary>Before your eyes your hand is a little lower and further out, as your weapon is.</summary>
+    private static Vector3 Seen(WeaponArm arm, float eyes) => new Vector3(arm.Hand.X, arm.Hand.Y - eyes, -arm.Hand.Z) + new Vector3(-.02f, -.12f, -.12f);
+
     // In how many seconds your hand is up with a fireball, and how long the throw takes at the end of it. The motions run into each other for that long.
-    private const float Rises = .35f, Throws = .3f, Lasts = 2.4f;
+    private const float Rises = .35f, Throws = .3f;
+
+    /// <summary>How long the motion of holding a spell takes until it begins again, in seconds.</summary>
+    internal const float Lasts = 2.4f;
 
     /// <summary>
     /// Where Motion Studio's motions have your left hand while you cast or hold a spell ready, as somebody sees his own (<see cref="WeaponArm"/>), or null if you do neither.
@@ -122,8 +144,7 @@ internal static class SpellLook
         Doing yours = spells.Yours;
         if (HandOf(bodies, spells, now) is not { } arm || (yours.Ready ?? yours.Attack) is not Attack spell) return id;
         bool burns = spell.Cast?.Bursts is not null, ready = yours.Ready is not null;
-        // Before your eyes it is a little lower and further out, as your weapon is.
-        Vector3 hand = new Vector3(arm.Hand.X, arm.Hand.Y - eyes, -arm.Hand.Z) + new Vector3(-.02f, -.12f, -.12f), elbow = new(-.38f, -.62f, .05f), along = hand - elbow;
+        Vector3 hand = Seen(arm, eyes), elbow = new(-.38f, -.62f, .05f), along = hand - elbow;
         Draw(new Box((hand + elbow) / 2, new(.09f, .09f, along.Length()), Sleeve), RingLook.Along(along with { Z = -along.Z }));
         Draw(new Box(hand, new(.1f, .1f, .11f), Skin), RingLook.Along(arm.Blade));
         float into = ready || yours.IsRelease && yours.IsUnderWay ? 1 : yours.IsUnderWay ? Math.Clamp(yours.Into / MathF.Max(.01f, spell.WindUp), 0, 1) : 0;

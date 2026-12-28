@@ -428,7 +428,7 @@ internal sealed class RingScene : IScene
         if (Fight.Spells is { } spells)
         {
             foreach (ref readonly RustyWorlds.Actors.Shot spell in spells.Flying) id = SpellLook.Flying(world, spell, id, played);
-            foreach (ref readonly KeptUp kept in spells.KeptUp) id = SpellLook.Kept(world, kept, id, played, spells.IsYours(kept), flown);
+            id = SpellLook.Yours(world, bodies, spells, id, played, eyes, looking, EyeHeight);
             foreach (Flash flash in spells.Flashes) id = flash.Draw(world, id, spells.Over(flash));
         }
         if (!flown)

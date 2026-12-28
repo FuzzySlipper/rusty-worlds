@@ -206,6 +206,32 @@ public sealed class BeamAndShieldTests
         Assert.False(scene.Fight.CastsNow);
     });
 
+    /// <summary>What he keeps up goes out from his hands, which are where the motion has them: before him and as high as his chest, or higher.</summary>
+    [Theory]
+    [InlineData(Casting.Beam)]
+    [InlineData(Casting.Shield)]
+    public void His_comes_from_his_hands(string what) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = Alone(stage);
+        Only(scene.Values, what);
+        Slide(scene.Values, RingValues.Mage, "shieldOften", 1);
+        Fighter mage = scene.Fight.Foes[0];
+        int seen = 0;
+        for (int i = 0; i < 60 * 12; i++)
+        {
+            if (what == Casting.Shield && i % 120 == 0) stage.Ask(new("cast", Casting.Bolt));
+            scene.Step(Step, Vector3.Zero);
+            scene.Publish();
+            Assert.Equal(Casting.KeepsUp(mage.Doing), mage.KeptUp?.With.Name);
+            if (mage.KeptUp?.With.Name != what) continue;
+            seen++;
+            RingLook.Holds holds = FightingBody.Show(scene.Bodies, mage, 1, i * Step)!.Value.Holds;
+            foreach (Vector3 hand in (Vector3[])[holds.Arm.Hand, (holds.Arm.Hand + holds.Left) / 2]) Assert.InRange(hand.Y, .9f, 1.8f);
+            Assert.InRange(holds.Arm.Hand.Z, .1f, 1);
+        }
+        Assert.True(seen > 60, $"Only {seen} steps.");
+    });
+
     /// <summary>Neither keeping one up nor drawing it leaves anything behind for the garbage collector.</summary>
     [Theory]
     [InlineData(Casting.Beam)]

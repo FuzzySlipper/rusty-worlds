@@ -432,6 +432,13 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Tell("your spell hits", met);
     }
 
+    /// <summary>His shield has stopped your spell, or another's that was meant for you.</summary>
+    internal void ShieldStops(Fighter met)
+    {
+        YourCame = "His shield stops the spell.";
+        Tell("his shield stops it", met);
+    }
+
     /// <summary>Your guard has stopped his blow.</summary>
     internal void Stop(Fighter foe, bool broke)
     {
