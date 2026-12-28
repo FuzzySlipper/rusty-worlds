@@ -444,7 +444,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     internal AnswersSave Save()
     {
         double now = life.Clock.Now;
-        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs, life.Feelings.Feelings.Read(now));
+        return new([.. shots.Select(one => one with { })], [.. errands.Select(Saved)], SetOut.Read(), Knows.Read(Seconds(now)), Notices.Read(), Responses.Read(now), life.Talk.Talk.Read(), life.Talk.CameTo, life.Talk.Hangs, life.Feelings.Feelings.Read(now), life.Asking.Conversations.Read());
 
         ErrandSave Saved(Errand one)
         {
@@ -464,6 +464,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         Notices.Restore(saved.Notices);
         Responses.Restore(saved.Responses);
         life.Feelings.Feelings.Restore(saved.Feels ?? [], life.Clock.Now);
+        life.Asking.Conversations.Restore(saved.Said ?? []);
         life.Talk.GoOn(saved);
     }
 
@@ -503,6 +504,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         errands.Clear();
         life.Talk.MoveOut();
         life.Feelings.MoveOut();
+        life.Asking.Conversations.Forget("player");
         knowsGuard = false;
     }
 

@@ -187,6 +187,16 @@ internal sealed class TownTalk : ITalkRules
 
     public double Moment(double at) => TownAnswers.Seconds(at);
 
+    /// <summary>What somebody tells the player of the last shot who asks them, with what they took in themselves of it, or null when they know of none. The player knows it from then on.</summary>
+    internal (Learned Known, Account Said, bool KeepsBack, Learned? Own)? Tells(ActorId who)
+    {
+        if (answers.Shots is not [.., var shot]) return null;
+        (string name, double at) = (life.NameOf(who), life.Clock.Now);
+        if (Best(name, shot.Matter, at) is not Learned known || ((ITalkRules)this).Says(name, "player", known, at) is not { Account: Account said } saying) return null;
+        Talk.Tell(name, "player", at, shot.Matter);
+        return (known, said, saying.KeepsBack, answers.Knows.Of(name, Moment(at)).FirstOrDefault(one => one.Own && one.Account.Matter == shot.Matter));
+    }
+
     /// <summary>What somebody says of the last shot to the player who talks to them, or nothing if they know of none. The player knows it from then on.</summary>
     internal string Says(ActorId who)
     {
