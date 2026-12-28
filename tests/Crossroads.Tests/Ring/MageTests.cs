@@ -226,6 +226,35 @@ public sealed class MageTests
         Assert.Equal("You are still at your last spell.", stage.Ask(new("cast", Casting.Bolt))?.Why);
     });
 
+    /// <summary>He has no blows at all, and the scene, its panel, its notice and what is saved of it can do with that, whichever of them he is.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void The_scene_can_do_with_somebody_without_blows(int number) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(number == 1 ? RingValues.Mage : RingValues.Sword));
+        if (number > 1) Assert.True(scene.Values.JoinedBy(number == 2 ? RingValues.Mage : RingValues.Sword) && scene.Values.Joined(RingValues.InFront));
+        if (number == 3) Assert.True(scene.Values.ThirdBy(RingValues.Mage) && scene.Values.Thirds(RingValues.Behind));
+        scene.Look(North);
+        HashSet<string> says = [];
+        for (int i = 0; i < 40 * 60; i++)
+        {
+            if (i % 200 == 0) stage.Ask(new("cast", Casting.Spells[i / 200 % 2]));
+            scene.Step(Step, new(0, 0, 0));
+            says.UnionWith(scene.Fight.Happened.Select(static told => told.What));
+            if (i % 5 != 0) continue;
+            scene.Publish();
+            Assert.Contains("hit you", scene.Notice(static (_, after) => after));
+            Assert.NotEmpty(scene.Panel);
+        }
+        Assert.Contains("his spell hits", says);
+        Assert.True(scene.Fight.Foes[number - 1].IsMage);
+        Assert.Contains(RingValues.Mage, scene.Values.Write().ToJsonString());
+    });
+
     private static void Goes(RingFight fight, float seconds, Vector3? to = null)
     {
         for (int i = 0; i < Math.Max(1, MathF.Round(seconds / Step)); i++)
