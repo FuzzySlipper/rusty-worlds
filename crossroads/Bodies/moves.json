@@ -1,8 +1,8 @@
 {
   "bodies": {
-    "man": { "model": "people/man.glb", "far": "people/man-far.glb", "motions": "people/tall-man-motions.glb" },
-    "guard": { "model": "people/guard.glb", "far": "people/guard-far.glb", "motions": "people/tall-man-motions.glb" },
-    "farmhand": { "model": "people/farmhand.glb", "far": "people/farmhand-far.glb", "motions": "people/tall-man-motions.glb" },
+    "man": { "model": "people/man.glb", "far": "people/man-far.glb", "motions": "people/tall-man-motions.glb", "fights": "people/tall-man-fights.glb" },
+    "guard": { "model": "people/guard.glb", "far": "people/guard-far.glb", "motions": "people/tall-man-motions.glb", "fights": "people/tall-man-fights.glb" },
+    "farmhand": { "model": "people/farmhand.glb", "far": "people/farmhand-far.glb", "motions": "people/tall-man-motions.glb", "fights": "people/tall-man-fights.glb" },
     "keeper": { "model": "people/keeper.glb", "far": "people/keeper-far.glb", "motions": "people/short-man-motions.glb" },
     "raider": { "model": "people/raider.glb", "far": "people/raider-far.glb", "motions": "people/short-man-motions.glb" },
     "woman": { "model": "people/woman.glb", "far": "people/woman-far.glb", "motions": "people/short-woman-motions.glb" },
@@ -15,9 +15,25 @@
     "walk": { "clip": "Walk", "goes": true },
     "sit": { "clip": "Sit", "seat": 0.48 },
     "lie": { "clip": "Lie", "laid": 0.11 },
-    "raise": { "clip": "Raise" }
+    "raise": { "clip": "Raise" },
+    "ready": { "clip": "Ready", "fights": true, "steps": true },
+    "guards": { "clip": "Guard", "fights": true, "steps": true },
+    "sidestep": { "clip": "Sidestep", "goesLeft": true, "fights": true },
+    "above": { "clip": "Cut-Above", "fights": true },
+    "slam": { "clip": "Slam", "fights": true },
+    "fromRight": { "clip": "Cut-Right", "fights": true },
+    "thrust": { "clip": "Thrust", "fights": true },
+    "punch": { "clip": "Punch", "fights": true },
+    "hookRight": { "clip": "Hook-Right", "fights": true },
+    "hookLeft": { "clip": "Hook-Left", "fights": true },
+    "aim": { "clip": "Aim", "fights": true },
+    "flinch": { "clip": "Flinch", "fights": true },
+    "stagger": { "clip": "Stagger", "fights": true },
+    "staggerLeft": { "clip": "Stagger-Left", "fights": true },
+    "staggerRight": { "clip": "Stagger-Right", "fights": true },
+    "fall": { "clip": "Fall", "fights": true }
   },
   "people": {
-    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "driver": "farmhand", "gunner": "raider", "clerk": "man", "storekeeper": "keeper", "factor": "raider", "baker": "maid", "mason": "weaver", "scout": "woman", "cook": "grandmother", "porter": "keeper", "raider": "raider", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother"
+    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "driver": "farmhand", "gunner": "raider", "clerk": "man", "storekeeper": "keeper", "factor": "raider", "baker": "maid", "mason": "weaver", "scout": "woman", "cook": "grandmother", "porter": "keeper", "raider": "raider", "enemy-sword": "guard", "enemy-axe": "farmhand", "enemy-fists": "man", "enemy-archer": "man", "enemy-gunner": "guard", "enemy-giant": "farmhand", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother"
   }
 }

@@ -20,10 +20,11 @@ public sealed class BodiesTests
         host.Call(engine =>
         {
             using BoxWorld world = new(engine, []);
-            using Bodies bodies = new(engine, world, MoveTable.Read());
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
             // One of each body near by, and one far away.
-            string[] people = [.. MoveTable.Read().People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First())];
-            Assert.Equal(MoveTable.Read().Bodies.Count, people.Length);
+            string[] people = [.. table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First())];
+            Assert.Equal(table.Bodies.Count, people.Length);
             double now = 0;
             foreach (Move move in Enum.GetValues<Move>())
                 for (int step = 0; step < 30; step++, now += 1 / 60d)
@@ -31,7 +32,9 @@ public sealed class BodiesTests
                     ulong id = 0;
                     foreach (string who in people)
                         foreach (float off in (float[])[0, 100])
-                            Assert.True(bodies.Show(id++, who, move, new Vector3(off, 0, move == Move.Walk ? step / 45f : 0), 0, now));
+                            // Only some of them have the motions for a fight.
+                            if (table[move].Fights && table.Bodies[table.BodyOf(who)!].Fights is null) id++;
+                            else Assert.True(bodies.Show(id++, who, move, new Vector3(off, 0, move == Move.Walk ? step / 45f : 0), 0, now));
                     world.Publish();
                 }
         });

@@ -4,17 +4,29 @@ using System.Text.Json.Serialization;
 namespace Crossroads.Bodily;
 
 /// <summary>What somebody does, as the game says it. Which motion plays it stands in moves.json, and nowhere in the code.</summary>
-internal enum Move { Stand, Walk, Sit, Lie, Raise }
+internal enum Move
+{
+    Stand, Walk, Sit, Lie, Raise,
+
+    // What only somebody who fights does. In a blow the motion has three parts of the same length, for the arm that goes back, the strike and the recovery.
+    Ready, Guards, Sidestep, Above, Slam, FromRight, Thrust, Punch, HookRight, HookLeft, Aim, Flinch, Stagger, StaggerLeft, StaggerRight, Fall,
+}
 
 /// <summary>The motion that plays a move.</summary>
 /// <param name="Clip">Its name in the file of motions.</param>
 /// <param name="Goes">Whether it goes somewhere. Then it plays as fast as somebody really gets on, so that the feet don't slide, and otherwise by the clock.</param>
 /// <param name="Laid">For one that is made upright and played on one's back: how far the middle of the body is above what it lies on, in metres.</param>
 /// <param name="Seat">For sitting: how high the seat is for which it was made, in metres. Feet are on the floor at a seat of that height.</param>
-internal sealed record Motion(string Clip, bool Goes = false, float? Laid = null, float Seat = 0);
+/// <param name="GoesLeft">The same, for one that goes to their left. Backwards it goes to the right.</param>
+/// <param name="Steps">Whether their legs walk under it when they get on.</param>
+/// <param name="Fights">Whether it is in the file with the motions of a fight, which not every body has.</param>
+internal sealed record Motion(string Clip, bool Goes = false, bool GoesLeft = false, float? Laid = null, float Seat = 0, bool Steps = false, bool Fights = false);
 
-/// <summary>A body, a plainer one for when it is far away, and the file with its motions, which bodies with the same bones share.</summary>
-internal sealed record BodyFiles(string Model, string Far, string Motions);
+/// <summary>
+/// A body, a plainer one for when it is far away, and the files with its motions, which bodies with the same bones share. Those of a fight are in one of their
+/// own, for whoever can fight, so that nobody else has to load them.
+/// </summary>
+internal sealed record BodyFiles(string Model, string Far, string Motions, string? Fights = null);
 
 /// <summary>The table: the bodies by their names, which motion plays each move, and who has which body.</summary>
 internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves, Dictionary<string, string> People)

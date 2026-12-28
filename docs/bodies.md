@@ -1,19 +1,22 @@
 # From Asset Studio into a game: a person
 
-Everybody in Crossroads has a real body, but for the fighters in the ring: on the island, in the village with the raiders, in the street at night,
-along the wagon's road and the causeway, and in the parish. The street by day is drawn in small cubes, with figures of small cubes in it. When it is
+Everybody in Crossroads has a real body: on the island, in the village with the raiders, in the street at night, along the wagon's road and the
+causeway, in the parish, and in the ring. The street by day is drawn in small cubes, with figures of small cubes in it. When it is
 drawn in boxes, its people have their bodies too. They show how a game gets its people: a body, its clothes and its motions are made in Asset Studio,
 from files that stay in the game's repository, and the game's code only says who somebody is and what they do. There are nine bodies for all of them,
-handed out so that those who stand near each other differ. The animals are still boxes, and so are the fighters in the ring.
+handed out so that those who stand near each other differ. The animals are still boxes, and so is the rat in the ring.
 
 | File | What it is |
 | --- | --- |
 | `crossroads/Bodies/recipes/*.json` | One recipe for each body: its shape, clothes, hair and colours, as Studio's Parahuman editor saves them |
 | `crossroads/Bodies/motions/*.motion.json` | One spec for each motion, made with the handles of Studio's Motion Studio |
+| `crossroads/Bodies/motions/fights/*.motion.json` | The same for the ring: guard, blows, flinching, staggering and falling |
 | `crossroads/Bodies/make-people.mjs` | The one command that makes all models again |
 | `crossroads/content/people/` | What it made, and [where it all comes from](../crossroads/content/people/LICENSES.md) |
 | `crossroads/Bodies/moves.json` | The table: which bodies there are with their files, which motion plays which move, and who has which body |
 | `crossroads/Bodies/Bodies.cs` | Draws them |
+| `crossroads/Bodies/Fighting.cs` | What a fight says about a body: the move, and where the hands are |
+| `crossroads/Ring/FightingBody.cs` | Says that for an enemy in the ring |
 
 ## A new body
 
@@ -41,7 +44,7 @@ a body names the motions of another frame.
 ## A new motion
 
 1. Make it in Motion Studio and save its spec in `motions/`. The `name` in it is the clip's name.
-2. Run the command. It solves every motion on every frame's own bones, into one file for each. With the motions of another frame the
+2. Run the command. With `--motions` it leaves the bodies alone and takes two seconds for a frame. It solves every motion on every frame's own bones, into one file for each. With the motions of another frame the
    feet sink into the ground or float, and the fingers are bent wrong. We tried that with two bodies 30 cm apart in height.
 3. Give a move that clip in `moves.json`. Three things can stand beside it:
    - `goes`: it goes somewhere. The game measures how far the feet take each body, and plays it as fast as somebody really gets on.
@@ -63,12 +66,38 @@ really went, at any speed.
 
 It can say which way they look too. The head turns that far over whatever they do, and past what a neck can do all of them turns.
 
+## Somebody who fights
+
+In the ring the weapon itself meets you, so it is drawn exactly where the fight has it. The body follows the fight and is never asked anything:
+
+```csharp
+bodies.Show(id, "enemy-sword", new Fighting(Move.Above, into) { Right = sword, Left = nothing }, feet, yaw, now);
+```
+
+- The fight says how far along the move is. A blow's motion has one second for drawing back, one for the strike and one for the recovery, and each
+  is played as fast as that part of the fight goes. So the times stay the fight's, whatever a slider does.
+- Legs, hips, back and head come from the motion. The hands are put where the fight has them, and the elbows follow.
+- `Grip` says where a hand is and which way the weapon goes on from it. Where the arm is too short, `TooFar` says what gives way: the whole body
+  comes after the hand, the hand lets go, or the arm is only stretched out that way. Make the motion lean and turn far enough and none of them is
+  seen much.
+- An elbow hangs, unless `ElbowUp` says that it is out to the side, as when a bow is drawn.
+- Only while he staggers or lies on the floor is it the other way round, and his weapon goes along with his arm. Nothing counts then.
+- `FightingBodyTests` fight against all six kinds. A fist may be a centimetre from where the fight has it, and the fight has to go the same to the
+  last digit with and without a body.
+- On the ring's page "They are drawn as" changes between people and the boxes they once were.
+
+The motions for the ring are in a file of their own, `fights` in the table. A body that has one brings it along into every scene: the Engine has each
+model only once, and one that is on show already takes no more motions. So the ring couldn't be opened from a village that hadn't loaded them.
+
+## Near and far
+
 Whoever is more than 18 m from `SeenFrom` has the plainer body, and gets the other one back at 16 m. The Engine has no such levels for bodies
 that move, so `Bodies` changes the model itself.
 
 ## What is missing
 
-- Helping somebody up, striking and running have no motion. A run is a fast walk, and a raider's blow shows only the blade. The gunner on the
+- Helping somebody up, striking and running have no motion outside the ring. A run is a fast walk, and a raider's blow shows only the blade. The gunner on the
   causeway lifts his rammer, but it doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
-- Lying down and getting up happen at once.
+- Going to bed and getting up from it happen at once.
+- Only the bodies on the man's frame have the motions for a fight. Your own hands in the ring are still boxes, and so are all weapons.

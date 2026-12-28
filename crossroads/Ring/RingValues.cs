@@ -429,7 +429,7 @@ internal sealed class RingValues
     internal bool States => Is("states", Ring);
 
     /// <summary>How long what is drawn may take to come over when somebody's state changes all at once, in seconds.</summary>
-    internal float Blends => this[Ring, "blends"];
+    internal float Blends => now[$"{Ring}.blends"];
 
     internal float this[string owner, string name] => now[$"{owner}.{name}"];
     internal float this[Dial dial] => now[dial.Id];

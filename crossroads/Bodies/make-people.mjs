@@ -1,5 +1,6 @@
 // Makes the bodies in crossroads/content/people and their motions again, from the recipes and the motion specs beside this file:
-//   STUDIO=/path/to/asset-studio node crossroads/Bodies/make-people.mjs [name of a body ...]
+//   STUDIO=/path/to/asset-studio node crossroads/Bodies/make-people.mjs [--motions] [name of a body ...]
+// With --motions it leaves the bodies as they are, which takes seconds instead of minutes.
 // Studio has to be built, with its GNM body installed (its docs/pipelines/parahuman-proxy.md says how).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -153,10 +154,15 @@ async function makeBody({ ask }, name) {
 
 // The motions are solved on this very frame, for with those of another one the feet sink in or float. A clip's name is its spec's.
 async function makeMotions({ ask }, name) {
-  const file = into(bodies[name].motions), at = joints(into(bodies[name].model));
-  const clips = fs.readdirSync(path.join(here, 'motions')).sort().map(spec => read(`motions/${spec}`)).map(spec => seats.has(spec.name) ? sitOn(spec, seats.get(spec.name), at) : spec);
-  const made = await ask('motion.bake', { ...recipeOf(name), clips, out: file, rig: 'mpfb-123', skeletonOnly: true });
-  console.log(bodies[name].motions, made.clips.map(clip => clip.name).join(', '), `${fs.statSync(file).size} bytes`);
+  const at = joints(into(bodies[name].model));
+  await bake('motions', bodies[name].motions, spec => seats.has(spec.name) ? sitOn(spec, seats.get(spec.name), at) : spec);
+  if (bodies[name].fights) await bake('motions/fights', bodies[name].fights, spec => spec);
+
+  async function bake(folder, out, fit) {
+    const file = into(out), clips = fs.readdirSync(path.join(here, folder)).filter(spec => spec.endsWith('.json')).sort().map(spec => fit(read(`${folder}/${spec}`)));
+    const made = await ask('motion.bake', { ...recipeOf(name), clips, out: file, rig: 'mpfb-123', skeletonOnly: true });
+    console.log(out, made.clips.map(clip => clip.name).join(', '), `${fs.statSync(file).size} bytes`);
+  }
 }
 
 // Three at a time.
@@ -169,8 +175,8 @@ async function all(work, names) {
 }
 
 try {
-  const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(bodies);
-  await all(makeBody, names);
+  const asked = process.argv.slice(2).filter(word => word !== '--motions'), names = asked.length > 0 ? asked : Object.keys(bodies);
+  if (!process.argv.includes('--motions')) await all(makeBody, names);
   for (const name of names) if (!sameFrame(into(bodies[name].model), into(bodies[first(name)].model))) throw new Error(`${name} has another frame than ${first(name)}, and needs a file of motions of its own.`);
   await all(makeMotions, new Set(names.map(first)));
 } finally {

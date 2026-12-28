@@ -1,0 +1,375 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "fall",
+  "name": "Fall",
+  "description": "Going down on his back, a second each: he falls, he lies, and he gets up. The fight lays him down and says how far along he is.",
+  "fps": 12,
+  "duration": 3,
+  "loop": false,
+  "stance": {
+    "from": "relaxed",
+    "values": {
+      "pelvis.height": -0.05,
+      "pelvis.tilt": 0,
+      "pelvis.shift": 0,
+      "spine.bend": 5,
+      "spine.twist": 12,
+      "spine.lean": 0,
+      "head.nod": 0,
+      "head.turn": -12,
+      "head.tilt": 0,
+      "R.leg.raise": 29.3,
+      "R.knee.bend": 31.7,
+      "R.ankle.bend": 2.3,
+      "R.leg.out": 4.2,
+      "R.leg.twist": 8,
+      "L.leg.raise": 1.7,
+      "L.knee.bend": 31.7,
+      "L.ankle.bend": 29.9,
+      "L.leg.out": 4.2,
+      "L.leg.twist": 28,
+      "L.arm.raise": 28,
+      "L.arm.direction": 40,
+      "L.elbow.bend": 75,
+      "R.arm.raise": 30,
+      "R.arm.direction": 50,
+      "R.elbow.bend": 80,
+      "R.arm.twist": 0,
+      "R.forearm.turn": 0,
+      "R.wrist.bend": 0,
+      "L.arm.twist": 0,
+      "L.forearm.turn": 0,
+      "L.wrist.bend": 0,
+      "R.hand.curl": 0.9,
+      "L.hand.curl": 0.6
+    }
+  },
+  "layers": [
+    {
+      "track": "pelvis.height",
+      "ease": "inOut",
+      "keys": [
+        [0, -0.05],
+        [0.4, -0.14],
+        [0.8, -0.12],
+        [1, -0.02],
+        [2, -0.02],
+        [2.5, -0.28],
+        [3, -0.05]
+      ]
+    },
+    {
+      "track": "spine.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 5],
+        [0.4, 24],
+        [0.8, 12],
+        [1, 2],
+        [2, 2],
+        [2.5, 50],
+        [3, 5]
+      ]
+    },
+    {
+      "track": "spine.twist",
+      "ease": "inOut",
+      "keys": [
+        [0, 12],
+        [0.4, 0],
+        [0.8, 0],
+        [1, 0],
+        [2, 0],
+        [2.5, 6],
+        [3, 12]
+      ]
+    },
+    {
+      "track": "head.nod",
+      "ease": "inOut",
+      "keys": [
+        [0, 0],
+        [0.4, 26],
+        [0.8, 20],
+        [1, 0],
+        [2, 0],
+        [2.5, 16],
+        [3, 0]
+      ]
+    },
+    {
+      "track": "head.turn",
+      "ease": "inOut",
+      "keys": [
+        [0, -12],
+        [0.4, 0],
+        [0.8, 0],
+        [1, 0],
+        [2, 0],
+        [2.5, -6],
+        [3, -12]
+      ]
+    },
+    {
+      "track": "R.leg.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 29.3],
+        [0.4, 47.9],
+        [0.8, 43.9],
+        [1, 19.8],
+        [2, 19.8],
+        [2.5, 68.7],
+        [3, 29.3]
+      ]
+    },
+    {
+      "track": "R.knee.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 31.7],
+        [0.4, 51.8],
+        [0.8, 36.9],
+        [1, 23.8],
+        [2, 23.8],
+        [2.5, 77.2],
+        [3, 31.7]
+      ]
+    },
+    {
+      "track": "R.ankle.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 2.3],
+        [0.4, 3.9],
+        [0.8, -7.0],
+        [1, 4.0],
+        [2, 4.0],
+        [2.5, 8.5],
+        [3, 2.3]
+      ]
+    },
+    {
+      "track": "R.leg.out",
+      "ease": "inOut",
+      "keys": [
+        [0, 4.2],
+        [0.4, 4.7],
+        [0.8, 7.7],
+        [1, 8.1],
+        [2, 8.1],
+        [2.5, 9.7],
+        [3, 4.2]
+      ]
+    },
+    {
+      "track": "L.leg.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 1.7],
+        [0.4, 31.1],
+        [0.8, 37.6],
+        [1, 15.4],
+        [2, 15.4],
+        [2.5, 57.4],
+        [3, 1.7]
+      ]
+    },
+    {
+      "track": "L.knee.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 31.7],
+        [0.4, 71.8],
+        [0.8, 61.0],
+        [1, 28.6],
+        [2, 28.6],
+        [2.5, 97.1],
+        [3, 31.7]
+      ]
+    },
+    {
+      "track": "L.ankle.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 29.9],
+        [0.4, 34],
+        [0.8, 23.5],
+        [1, 13.2],
+        [2, 13.2],
+        [2.5, 34],
+        [3, 29.9]
+      ]
+    },
+    {
+      "track": "L.leg.out",
+      "ease": "inOut",
+      "keys": [
+        [0, 4.2],
+        [0.4, 4.9],
+        [0.8, 7.7],
+        [1, 9.4],
+        [2, 9.4],
+        [2.5, 10.0],
+        [3, 4.2]
+      ]
+    },
+    {
+      "track": "L.arm.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 28],
+        [0.4, 65],
+        [0.8, 50],
+        [1, 50],
+        [2, 50],
+        [2.5, 40],
+        [3, 28]
+      ]
+    },
+    {
+      "track": "L.arm.direction",
+      "ease": "inOut",
+      "keys": [
+        [0, 40],
+        [0.4, 20],
+        [0.8, 0],
+        [1, -5],
+        [2, -5],
+        [2.5, -20],
+        [3, 40]
+      ]
+    },
+    {
+      "track": "L.elbow.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 75],
+        [0.4, 40],
+        [0.8, 25],
+        [1, 20],
+        [2, 20],
+        [2.5, 30],
+        [3, 75]
+      ]
+    },
+    {
+      "track": "R.arm.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 30],
+        [0.4, 65],
+        [0.8, 55],
+        [1, 52],
+        [2, 52],
+        [2.5, 35],
+        [3, 30]
+      ]
+    },
+    {
+      "track": "R.arm.direction",
+      "ease": "inOut",
+      "keys": [
+        [0, 50],
+        [0.4, 20],
+        [0.8, 5],
+        [1, -5],
+        [2, -5],
+        [2.5, 30],
+        [3, 50]
+      ]
+    },
+    {
+      "track": "R.elbow.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 80],
+        [0.4, 40],
+        [0.8, 25],
+        [1, 18],
+        [2, 18],
+        [2.5, 70],
+        [3, 80]
+      ]
+    },
+    {
+      "track": "R.arm.twist",
+      "ease": "inOut",
+      "keys": [
+        [0, 0],
+        [0.4, 0],
+        [0.8, 0],
+        [1, 28],
+        [2, 28],
+        [2.5, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "track": "R.forearm.turn",
+      "ease": "inOut",
+      "keys": [
+        [0, 0],
+        [0.4, 0],
+        [0.8, 0],
+        [1, 64],
+        [2, 64],
+        [2.5, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "track": "L.arm.twist",
+      "ease": "inOut",
+      "keys": [
+        [0, 0],
+        [0.4, 0],
+        [0.8, 0],
+        [1, 28],
+        [2, 28],
+        [2.5, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "track": "L.forearm.turn",
+      "ease": "inOut",
+      "keys": [
+        [0, 0],
+        [0.4, 0],
+        [0.8, 0],
+        [1, 64],
+        [2, 64],
+        [2.5, 0],
+        [3, 0]
+      ]
+    },
+    {
+      "track": "R.hand.curl",
+      "ease": "inOut",
+      "keys": [
+        [0, 0.9],
+        [0.4, 0.9],
+        [0.8, 0.9],
+        [1, 0.6],
+        [2, 0.6],
+        [2.5, 0.9],
+        [3, 0.9]
+      ]
+    },
+    {
+      "track": "L.hand.curl",
+      "ease": "inOut",
+      "keys": [
+        [0, 0.6],
+        [0.4, 0.6],
+        [0.8, 0.6],
+        [1, 0.3],
+        [2, 0.3],
+        [2.5, 0.6],
+        [3, 0.6]
+      ]
+    }
+  ]
+}

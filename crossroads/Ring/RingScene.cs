@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -43,6 +44,7 @@ internal sealed class RingScene : IScene
     internal static string Solid(Vector3 at) => at.Y < .05f ? "the floor" : Vector3.Clamp(at, Pillar.Centre - Pillar.Size, Pillar.Centre + Pillar.Size) == at ? "the post" : "a wall";
 
     private readonly BoxWorld world;
+    private readonly Bodies bodies;
     private readonly RingStore store;
     private readonly Happenings happenings = new(kept: 40);
     private readonly CharacterObstacle[] solid = new CharacterObstacle[3];
@@ -58,6 +60,7 @@ internal sealed class RingScene : IScene
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(Boxes);
+        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         store = making.Own(new RingStore(engine));
         if (store.Last is JsonObject last) Values.Take(last);
         saved = Values.Revision;
@@ -132,7 +135,11 @@ internal sealed class RingScene : IScene
         // Looking round takes no time, so in a world that waits you know about whomever you have looked at.
         Fight.LooksAt(forward);
     }
-    public void SeenFrom(Vector3? eyes) => flown = eyes is not null;
+    public void SeenFrom(Vector3? eyes) => (seenFrom, flown) = (eyes, eyes is not null);
+    private Vector3? seenFrom;
+
+    /// <summary>Whether the enemies are drawn from boxes as they once were, to compare the two.</summary>
+    internal bool InBoxes { get; set; }
 
     public void Step(float seconds, Vector3 playerFeet)
     {
@@ -368,7 +375,8 @@ internal sealed class RingScene : IScene
     public void Publish()
     {
         ulong id = 1;
-        for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i]);
+        bodies.SeenFrom = seenFrom ?? eyes;
+        for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played);
         foreach (Shot shot in Fight.Shots) id = RingLook.Flying(world, shot, id);
         if (!flown) id = RingLook.Hand(world, Fight.Yours, id, EyeHeight);
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);

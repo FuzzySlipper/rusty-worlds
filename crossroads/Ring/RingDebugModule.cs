@@ -13,6 +13,9 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
     private RingScene? Ring => stage().Scene as RingScene;
     private static DebugCommandResult NotThere => DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "This is for the scene ring: scene.start ring.");
 
+    /// <summary>What the enemies can be drawn as. The fight is the same with either, so one can be held against the other.</summary>
+    private const string People = "people", Boxes = "boxes";
+
     /// <summary>The sliders as they are now.</summary>
     internal TunablesPage Sliders()
     {
@@ -30,6 +33,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 new("other", "That one is", values.Other, RingValues.Others),
                 new("third", "A third one", values.Third, RingValues.Seconds),
                 new("thirdIs", "He is", values.ThirdIs, RingValues.Others),
+                new("looks", "They are drawn as", ring.InBoxes ? Boxes : People, [People, Boxes]),
                 new("pressure", "How much comes at you", values.PressureLike, [.. RingValues.Pressures.Keys, Own]),
                 new("hands", "Your hands", values.Hands, RingValues.InHand),
                 new("exercise", "Ten blows", ring.Doing is { Over: false } now10 ? now10.Name : Exercise.None, [Exercise.None, .. Exercise.All.Keys]),
@@ -54,6 +58,10 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
             case "other": return values.JoinedBy(value) ? null : $"There is no enemy '{value}'.";
             case "third": return values.Thirds(value) ? null : $"There is no place '{value}'.";
             case "thirdIs": return values.ThirdBy(value) ? null : $"There is no enemy '{value}'.";
+            case "looks":
+                if (value is not (People or Boxes)) return $"Nobody is drawn as '{value}'.";
+                ring.InBoxes = value == Boxes;
+                return null;
             case "pressure":
                 if (RingValues.Pressures.TryGetValue(value, out PressureValues? much)) values.Press(much);
                 else if (value != Own) return $"There is no set '{value}'.";

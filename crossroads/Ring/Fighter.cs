@@ -66,6 +66,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal bool Holds => doing.IsHeld;
     internal bool DrawsBack => doing.IsUnderWay && Is != DoingIs.Strike;
 
+    /// <summary>How far his arm has come back since his weapon was turned aside, from 0 to 1, or null if it wasn't.</summary>
+    internal float? Opened => now is null && doing.IsOpen ? Swing.Eased((doing.Over - .5f) / .5f) : null;
+
     /// <summary>What his guard is at.</summary>
     internal GuardIs GuardIs => OwnGuard.Does;
 
@@ -544,7 +547,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     {
         Form form = Kind.Form;
         // Turned aside, his arm is thrown out to the side and comes back late.
-        if (now is null && doing.IsOpen) return Swing.Between(Swing.ThrownOut, form.AtRest, Swing.Eased((doing.Over - .5f) / .5f));
+        if (Opened is float open) return Swing.Between(Swing.ThrownOut, form.AtRest, open);
         if (now is null)
             return Is == DoingIs.Recovery && Last is { Came: not Came.BrokenOff } done && done.Foe.Kind == Kind ? form.Runs(done.Blow, Into / MathF.Max(.01f, done.Foe.Recovery)) : GuardUp > 0 ? Swing.Between(form.AtRest, As.Posed(OwnGuard.Up), GuardUp) : form.AtRest;
         return Is == DoingIs.Strike ? form.Struck(now.Blow, Into / Values.Strike) : Holds ? form.Back(now.Blow) : Swing.Between(form.AtRest, form.Back(now.Blow), Swing.Eased(Into / Values.Warning));

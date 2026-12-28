@@ -1,0 +1,122 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "guard",
+  "name": "Guard",
+  "description": "Behind a raised weapon: lower and closed, with the chin down.",
+  "fps": 10,
+  "duration": 2,
+  "loop": true,
+  "stance": {
+    "from": "relaxed",
+    "values": {
+      "pelvis.height": -0.09,
+      "pelvis.tilt": 0,
+      "pelvis.shift": 0,
+      "spine.bend": 12,
+      "spine.twist": 4,
+      "spine.lean": 0,
+      "head.nod": 10,
+      "head.turn": -4,
+      "head.tilt": 0,
+      "R.leg.raise": 37.5,
+      "R.knee.bend": 46.9,
+      "R.ankle.bend": 9.4,
+      "R.leg.out": 4.4,
+      "R.leg.twist": 8,
+      "L.leg.raise": 11.5,
+      "L.knee.bend": 54.0,
+      "L.ankle.bend": 34,
+      "L.leg.out": 4.6,
+      "L.leg.twist": 28,
+      "L.arm.raise": 38,
+      "L.arm.direction": 60,
+      "L.elbow.bend": 95,
+      "R.arm.raise": 30,
+      "R.arm.direction": 50,
+      "R.elbow.bend": 80,
+      "R.arm.twist": 0,
+      "R.forearm.turn": 0,
+      "R.wrist.bend": 0,
+      "L.arm.twist": 0,
+      "L.forearm.turn": 0,
+      "L.wrist.bend": 0,
+      "R.hand.curl": 0.9,
+      "L.hand.curl": 0.6
+    }
+  },
+  "layers": [
+    {
+      "track": "pelvis.height",
+      "ease": "inOut",
+      "keys": [
+        [0, -0.09],
+        [1, -0.095],
+        [2, -0.09]
+      ]
+    },
+    {
+      "track": "spine.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 12],
+        [1, 13],
+        [2, 12]
+      ]
+    },
+    {
+      "track": "R.leg.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 37.5],
+        [1, 38.3],
+        [2, 37.5]
+      ]
+    },
+    {
+      "track": "R.knee.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 46.9],
+        [1, 48.4],
+        [2, 46.9]
+      ]
+    },
+    {
+      "track": "R.ankle.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 9.4],
+        [1, 10.1],
+        [2, 9.4]
+      ]
+    },
+    {
+      "track": "R.leg.out",
+      "ease": "inOut",
+      "keys": [
+        [0, 4.4],
+        [1, 4.5],
+        [2, 4.4]
+      ]
+    },
+    {
+      "track": "L.leg.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 11.5],
+        [1, 12.6],
+        [2, 11.5]
+      ]
+    },
+    {
+      "track": "L.knee.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 54.0],
+        [1, 56.5],
+        [2, 54.0]
+      ]
+    }
+  ]
+}

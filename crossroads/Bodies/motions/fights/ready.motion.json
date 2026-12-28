@@ -1,0 +1,140 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "ready",
+  "name": "Ready",
+  "description": "Ready to fight: the right foot ahead, the knees a little bent, the chest half turned.",
+  "fps": 10,
+  "duration": 2.4,
+  "loop": true,
+  "stance": {
+    "from": "relaxed",
+    "values": {
+      "pelvis.height": -0.05,
+      "pelvis.tilt": 0,
+      "pelvis.shift": 0,
+      "spine.bend": 5,
+      "spine.twist": 12,
+      "spine.lean": 0,
+      "head.nod": 0,
+      "head.turn": -12,
+      "head.tilt": 0,
+      "R.leg.raise": 29.3,
+      "R.knee.bend": 31.7,
+      "R.ankle.bend": 2.3,
+      "R.leg.out": 4.2,
+      "R.leg.twist": 8,
+      "L.leg.raise": 1.7,
+      "L.knee.bend": 31.7,
+      "L.ankle.bend": 29.9,
+      "L.leg.out": 4.2,
+      "L.leg.twist": 28,
+      "L.arm.raise": 28,
+      "L.arm.direction": 40,
+      "L.elbow.bend": 75,
+      "R.arm.raise": 30,
+      "R.arm.direction": 50,
+      "R.elbow.bend": 80,
+      "R.arm.twist": 0,
+      "R.forearm.turn": 0,
+      "R.wrist.bend": 0,
+      "L.arm.twist": 0,
+      "L.forearm.turn": 0,
+      "L.wrist.bend": 0,
+      "R.hand.curl": 0.9,
+      "L.hand.curl": 0.6
+    }
+  },
+  "layers": [
+    {
+      "track": "pelvis.height",
+      "ease": "inOut",
+      "keys": [
+        [0, -0.05],
+        [1.2, -0.06],
+        [2.4, -0.05]
+      ]
+    },
+    {
+      "track": "spine.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 5],
+        [1.2, 6],
+        [2.4, 5]
+      ]
+    },
+    {
+      "track": "R.leg.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 29.3],
+        [1.2, 31.7],
+        [2.4, 29.3]
+      ]
+    },
+    {
+      "track": "R.knee.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 31.7],
+        [1.2, 36.1],
+        [2.4, 31.7]
+      ]
+    },
+    {
+      "track": "R.ankle.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 2.3],
+        [1.2, 4.4],
+        [2.4, 2.3]
+      ]
+    },
+    {
+      "track": "R.leg.out",
+      "ease": "inOut",
+      "keys": [
+        [0, 4.2],
+        [1.2, 4.3],
+        [2.4, 4.2]
+      ]
+    },
+    {
+      "track": "L.leg.raise",
+      "ease": "inOut",
+      "keys": [
+        [0, 1.7],
+        [1.2, 3.7],
+        [2.4, 1.7]
+      ]
+    },
+    {
+      "track": "L.knee.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 31.7],
+        [1.2, 36.1],
+        [2.4, 31.7]
+      ]
+    },
+    {
+      "track": "L.ankle.bend",
+      "ease": "inOut",
+      "keys": [
+        [0, 29.9],
+        [1.2, 32.3],
+        [2.4, 29.9]
+      ]
+    },
+    {
+      "track": "L.leg.out",
+      "ease": "inOut",
+      "keys": [
+        [0, 4.2],
+        [1.2, 4.3],
+        [2.4, 4.2]
+      ]
+    }
+  ]
+}

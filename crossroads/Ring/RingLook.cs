@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
@@ -7,8 +8,8 @@ using RustyWorlds.Walking;
 namespace Crossroads.Ring;
 
 /// <summary>
-/// Draws the enemy from boxes, and what is in your hands. His arm and weapon are drawn just where the fight has them, because there the weapon
-/// itself can meet you. His legs and the way he leans are only for the eye.
+/// Draws the enemy, and what is in your hands. He has a real body if the table has one for his kind, and is made of boxes if not. His arm and weapon
+/// are drawn just where the fight has them, because there the weapon itself can meet you. His legs and the way he leans are only for the eye.
 /// </summary>
 internal static class RingLook
 {
@@ -18,17 +19,57 @@ internal static class RingLook
     private static readonly Vector3 RightShoulder = new(.24f, 1.42f, 0), LeftShoulder = new(-.24f, 1.42f, 0);
 
     /// <summary>Draws him, and returns the next number that is free.</summary>
-    internal static ulong Draw(BoxWorld world, Fighter fight, ulong id, float walked)
+    internal static ulong Draw(BoxWorld world, Fighter fight, ulong id, float walked, Bodies? bodies = null, double now = 0)
     {
-        Kind kind = fight.Kind;
-        if (kind.Form == Form.Rat) return Rat(world, fight, id, walked);
-        bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing, bow = kind.Holds == Held.Bow, gun = kind.Holds == Held.Gun;
+        if (fight.Kind.Form == Form.Rat) return Rat(world, fight, id, walked);
         // A giant is a man, only larger. His arms and his club are where the fight has them.
-        float large = kind.Body.Height / 1.8f;
+        float large = fight.Kind.Body.Height / 1.8f;
+        if (bodies is not null && FightingBody.Show(bodies, fight, large, now) is { } shown) return Weapon(world, fight, id, shown.Stands, shown.Holds, onBody: true);
         (Quaternion lean, float sinks) = Lean(fight);
-        Quaternion faces = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw);
+        Frame stands = new(fight.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw), lean, sinks);
+        Holds holds = Holds.Of(fight, fight.ArmDrawn(), large);
+        return Weapon(world, fight, Boxes(world, fight, id, walked, stands, holds, large), stands, holds, onBody: false);
+    }
+
+    /// <summary>Where somebody stands, which way he faces, and how he is tipped over his feet.</summary>
+    internal readonly record struct Frame(Vector3 Feet, Quaternion Faces, Quaternion Lean, float Sinks)
+    {
+        // One box of him, given as he sees it: to his right, up and ahead.
+        internal ulong Part(BoxWorld world, ulong id, Vector3 at, Vector3 size, Color color, Quaternion turn)
+        {
+            Vector3 his = new(at.X, at.Y - Sinks * MathF.Min(1, at.Y), -at.Z);
+            world.Draw(id, new Box(Feet + Vector3.Transform(Vector3.Transform(his, Faces), Lean), size, color), Lean * Faces * turn);
+            return id + 1;
+        }
+    }
+
+    /// <summary>What his hands are at: his weapon's arm, his left hand, and for a bow the string and how far it is drawn.</summary>
+    internal readonly record struct Holds(WeaponArm Arm, Vector3 Left, Vector3 String, float Draws)
+    {
+        internal static Holds Of(Fighter fight, in WeaponArm arm, float large)
+        {
+            Held held = fight.Kind.Holds;
+            // With a bow the left hand is the one in front, and the right draws the string to just before his chin.
+            float draws = held != Held.Bow || !fight.DrawsBack ? 0 : fight.Holds ? 1 : Swing.Eased(fight.Into / (fight.Values.CommitsAt * .8f));
+            Vector3 left = held switch
+            {
+                // With empty hands the left one goes along with the right while he guards, and else it is held before him.
+                Held.Nothing => Vector3.Lerp(new(-.2f, 1.25f, .34f), arm.Hand * new Vector3(-1, 1, 1), fight.GuardUp),
+                Held.Bow => arm.Hand,
+                Held.Gun => arm.Hand + arm.Blade * .2f,
+                Held.Axe => arm.Hand - arm.Blade * .25f,
+                _ => new Vector3(-.32f, 1.02f, .22f) * large,
+            };
+            return new(arm, left, arm.Hand - arm.Blade * (.16f + .2f * draws), draws);
+        }
+    }
+
+    /// <summary>The man himself in boxes, for a kind that has no body.</summary>
+    private static ulong Boxes(BoxWorld world, Fighter fight, ulong id, float walked, Frame stands, in Holds holds, float large)
+    {
+        WeaponArm arm = holds.Arm;
+        bool bow = fight.Kind.Holds == Held.Bow;
         // He leans into a blow and away from it, and one can read a cut from the turn of his chest.
-        WeaponArm arm = fight.ArmDrawn();
         float twist = Math.Clamp(-arm.Hand.X / large * .5f + .1f, -.4f, .4f), forward = Math.Clamp(arm.Hand.Z / large - .2f, -.25f, .4f) * .35f;
         float step = MathF.Sin(walked * 5) * .16f;
 
@@ -39,13 +80,21 @@ internal static class RingLook
         Body(new(0, 1.62f, forward * .5f), new(.22f, .26f, .23f), Skin, Quaternion.Identity);
         Body(new(0, 1.63f, forward * .5f + .12f), new(.14f, .05f, .02f), Trousers, Quaternion.Identity);
 
-        // With a bow the left hand is the one in front, and the right draws the string to his chin.
-        float draws = !bow ? 0 : !fight.DrawsBack ? 0 : fight.Holds ? 1 : Swing.Eased(fight.Into / (fight.Values.CommitsAt * .8f));
-        Vector3 string_ = arm.Hand - arm.Blade * (.16f + .4f * draws);
-        Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, bow ? string_ : arm.Hand, .11f * large, Coat);
-        // With empty hands the left one goes along with the right while he guards, and else it is held before him.
-        Vector3 left = Vector3.Lerp(new(-.2f, 1.25f, .34f), arm.Hand * new Vector3(-1, 1, 1), fight.GuardUp);
-        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, empty ? left : bow ? arm.Hand : gun ? arm.Hand + arm.Blade * .35f : axe ? arm.Hand - arm.Blade * .25f : new Vector3(-.32f, 1.02f, .22f) * large, .11f * large, Coat);
+        Limb((RightShoulder + new Vector3(0, 0, forward * .4f)) * large, bow ? holds.String : arm.Hand, .11f * large, Coat);
+        Limb((LeftShoulder + new Vector3(0, 0, forward * .4f)) * large, holds.Left, .11f * large, Coat);
+        return id;
+
+        void Body(Vector3 at, Vector3 size, Color color, Quaternion turn) => id = stands.Part(world, id, at * large, size * large, color, turn);
+        void Limb(Vector3 from, Vector3 to, float thick, Color color) => id = stands.Part(world, id, (from + to) / 2, new(thick, thick, MathF.Max(.02f, Vector3.Distance(from, to))), color, Along(to - from));
+    }
+
+    /// <summary>What he strikes with, just where the fight has it.</summary>
+    /// <param name="onBody">Whether he has hands of his own. Then a fist is only marked.</param>
+    private static ulong Weapon(BoxWorld world, Fighter fight, ulong id, Frame stands, in Holds holds, bool onBody)
+    {
+        Kind kind = fight.Kind;
+        (WeaponArm arm, Vector3 left, Vector3 string_, float draws) = holds;
+        bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing, bow = kind.Holds == Held.Bow, gun = kind.Holds == Held.Gun;
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
         float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
@@ -54,6 +103,11 @@ internal static class RingLook
         {
             Limb(arm.Hand - arm.Blade * .4f, arm.Hand + arm.Blade * (length * .5f), .16f, Wood);
             Limb(arm.Hand + arm.Blade * (length * .4f), tip, .32f, fight.UnderWay is { Committed: not null } ? Bright : Wood);
+        }
+        else if (empty && onBody)
+        {
+            // His own hands show where they are, and a bright band says when he means it.
+            if (fight.UnderWay is { Committed: not null }) Turned(arm.Hand + arm.Blade * .04f, new(.12f, .12f, .05f), Bright, arm.Blade);
         }
         else if (empty)
         {
@@ -95,17 +149,8 @@ internal static class RingLook
         }
         return id;
 
-        void Body(Vector3 at, Vector3 size, Color color, Quaternion turn) => Part(at * large, size * large, color, turn);
-
-        // One box of him, given as he sees it: to his right, up and ahead.
-        void Part(Vector3 at, Vector3 size, Color color, Quaternion turn)
-        {
-            Vector3 his = new(at.X, at.Y - sinks * MathF.Min(1, at.Y), -at.Z);
-            world.Draw(id++, new Box(fight.Feet + Vector3.Transform(Vector3.Transform(his, faces), lean), size, color), lean * faces * turn);
-        }
-
         void Limb(Vector3 from, Vector3 to, float thick, Color color) => Turned((from + to) / 2, new(thick, thick, MathF.Max(.02f, Vector3.Distance(from, to))), color, to - from);
-        void Turned(Vector3 middle, Vector3 size, Color color, Vector3 along) => Part(middle, size, color, Along(along));
+        void Turned(Vector3 middle, Vector3 size, Color color, Vector3 along) => id = stands.Part(world, id, middle, size, color, Along(along));
     }
 
     /// <summary>A rat, with its legs and its tail. Its jaws are what the fight has as its weapon, and open while it draws back.</summary>
