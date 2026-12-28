@@ -15,14 +15,18 @@ public sealed partial class Strikes
 
     /// <summary>
     /// Lets go of what somebody holds ready, or will as soon as it is ready. It leaves the hand a moment later (<see cref="Cast.Release"/>), once whoever holds it isn't busy
-    /// and has their turn, and until then they go on wanting it. False when they neither hold nor make ready anything that they could let go.
+    /// and has their turn, and until then they go on wanting it.
+    /// <para>Of what they keep up (<see cref="Cast.Keeps"/>) it is the end. If that hasn't left the hand yet it still does, acts once and is over.</para>
+    /// False when they neither hold, make ready nor keep up anything that they could let go.
     /// </summary>
     /// <param name="who">Who.</param>
     /// <param name="aim">Which way it goes, or null for the way it would have gone.</param>
     /// <param name="at">Whom it is meant for, or null for the one it was meant for.</param>
     public bool LetsGo(ActorId who, Vector3? aim = null, ActorId? at = null)
     {
-        if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing) || (doing.InMaking ?? doing.InHand) is not Held held) return false;
+        if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
+        if (doing.InMaking is null && doing.Attack is { Cast.Keeps: not null } && doing.Is != DoingIs.Recovery) return doing.HasLetGo = true;
+        if ((doing.InMaking ?? doing.InHand) is not Held held) return false;
         (held.LetsGo, held.Aim, held.At) = (true, Pointed(aim) ?? held.Aim, at ?? held.At);
         return true;
     }
@@ -58,7 +62,8 @@ public sealed partial class Strikes
     {
         if (attack.Cast is not Cast cast) return;
         string? wrong = attack.Lunge is not null || attack.Throws is not null ? "is a cast, and can have neither a Lunge nor something to throw"
-            : cast.To == CastTo.Line != attack.Speed > 0 ? "has a Speed if it goes along a line, and only then"
+            : cast.Keeps is not null && (attack.Speed > 0 || cast.Bursts is not null || cast.To is CastTo.Spot or CastTo.Around) ? "is kept up, and that goes to oneself, to somebody or along a line, has no Speed and doesn't burst"
+            : cast.Keeps is null && cast.To == CastTo.Line != attack.Speed > 0 ? "has a Speed if it goes along a line, and only then"
             : attack.Lasts > 0 ? "leaves the hand in one moment, so it can't last"
             : cast.To == CastTo.Around && cast.Bursts is null ? "goes off about its caster, and has nothing in Cast.Bursts"
             : cast.Bursts is not null && (cast.To is CastTo.Oneself or CastTo.Somebody) ? "goes to somebody, and can't burst"
@@ -149,6 +154,11 @@ public sealed partial class Strikes
     /// <summary>It leaves the hand, along no line. Where it can go nowhere it stays there, and nothing is paid.</summary>
     private void LeavesHand(ActorId who, Doing doing, Attack attack, Cast cast)
     {
+        if (cast.Keeps is Keeping keeps)
+        {
+            Begins(who, doing, attack, cast, keeps);
+            return;
+        }
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own);
         Nearly? nearly = Note(own, doing);
@@ -156,7 +166,7 @@ public sealed partial class Strikes
         Standing met = own;
         string? why = cast.To switch
         {
-            CastTo.Somebody => WhyNobody(who, doing, attack, cast, own, from, nearly, out met),
+            CastTo.Somebody => WhyNobody(who, doing.At ?? Ahead(who, attack, doing.Aim), attack, cast, own, from, nearly, out met),
             CastTo.Spot => WhyNowhere(doing, attack, cast, own, from, out goes, goes),
             _ => null,
         };
@@ -193,10 +203,10 @@ public sealed partial class Strikes
     }
 
     /// <summary>Whom it goes to, and otherwise why it goes to nobody.</summary>
-    private string? WhyNobody(ActorId who, Doing doing, Attack attack, Cast cast, in Standing own, Vector3 from, Nearly? nearly, out Standing met)
+    private string? WhyNobody(ActorId who, ActorId? at, Attack attack, Cast cast, in Standing own, Vector3 from, Nearly? nearly, out Standing met)
     {
         met = own;
-        if ((doing.At ?? Ahead(who, attack, doing.Aim)) is not ActorId whom) return WhyMissed.Nobody;
+        if (at is not ActorId whom) return WhyMissed.Nobody;
         if (Here(whom, own.Place) is not Standing there || there.Fate is Fate.Dead or Fate.Removed) return WhyMissed.Gone;
         met = there;
         if (met.From(from) is float far && far > attack.Reach)

@@ -258,6 +258,8 @@ public sealed partial class Strikes
             else if (attack.Cast is not null && (attack.Speed <= 0 || WaitsAsABlow(attack)))
             {
                 if (!doing.Loosed && !doing.IsOver) under.Add(new(threat, MathF.Max(0, attack.WindUp - doing.Into) + FliesFor(who, attack, whom), IsShot: false));
+                // A beam is under way for as long as it is kept up, and comes at every beat.
+                else if (doing.Up is Upheld up) under.Add(new(threat, MathF.Max(0, up.Beats * attack.Cast.Keeps!.Every - up.For), IsShot: false));
             }
             else if (attack.Speed <= 0)
             {

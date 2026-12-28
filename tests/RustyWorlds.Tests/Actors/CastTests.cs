@@ -21,7 +21,7 @@ public sealed class CastTests
 
     private static Charge Ball => new(new Attack("fireball", 3, 0, 0)) { Even = true };
 
-    private sealed class Mage
+    internal sealed class Mage
     {
         internal Mage(Hamlet? hamlet = null)
         {

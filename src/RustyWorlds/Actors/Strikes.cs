@@ -141,6 +141,24 @@ public interface IStrikeRules
     void Casts(in CastAt cast) { }
 
     /// <summary>
+    /// What they keep up goes on for another beat, and this is the moment to take what that costs. False when they can't pay any more, and then it is over. The first beat
+    /// is the one as it leaves the hand, and that is asked in <see cref="LetsGo"/>.
+    /// </summary>
+    /// <param name="who">Who keeps it up.</param>
+    /// <param name="actor">And their parts.</param>
+    /// <param name="attack">What they keep up.</param>
+    /// <param name="beat">Which beat it is, from 1 on.</param>
+    bool Pays(ActorId who, Actor actor, Attack attack, int beat) => true;
+
+    /// <summary>
+    /// What they kept up is over. It is told once of each, also when its caster has gone. This is where something may come of it if they have held it to the last: the door
+    /// opens, the lantern goes out.
+    /// </summary>
+    /// <param name="cast">What it was, and how far it had come.</param>
+    /// <param name="why">Why it was over before that, in a word or two, such as <see cref="WhyMissed.NotPaid"/>, or null when they have held it to the last.</param>
+    void Kept(in KeptUp cast, string? why) { }
+
+    /// <summary>
     /// What it does to one it has met: harm, or null when they were missed after all. The striker may have left, or died,
     /// before a shot lands.
     /// </summary>
@@ -422,6 +440,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         PressureBegins();
         if (comes) PassesInPieces(seconds);
         else Passes(seconds);
+        if (ups.Count > 0) LosesUp();
         if (underWay.Count > 0) KeepLost();
         if (pressed.Count > 0) EverybodyLooks();
     }
@@ -456,6 +475,11 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         doing.Go(seconds, step);
         if (doing.Attack is not Attack attack || LosesThem(who, doing, attack)) return;
         if (attack.Cast is Cast cast && !doing.IsOver && !doing.Loosed && !GoesOnCasting(who, doing, attack, cast)) return;
+        if (doing.Up is Upheld up)
+        {
+            GoesOnKeeping(who, doing, attack, up);
+            return;
+        }
         if (doing.Settled is null && doing.Into >= SettlesAt(attack) - Least)
         {
             if (!Settles(who, doing, attack)) return;
@@ -465,12 +489,17 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         float ends = attack.WindUp + attack.Lasts;
         if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
         {
-            if (attack.Cast is Cast { To: not CastTo.Line } leaves) LeavesHand(who, doing, attack, leaves);
+            if (attack.Cast is Cast leaves && (leaves.To != CastTo.Line || leaves.Keeps is not null)) LeavesHand(who, doing, attack, leaves);
             else if (attack.Speed <= 0) Swing(who, doing);
             else if (!doing.Loosed) Loose(who, doing);
             // What they struck may have struck back, or thrown them down.
             if (doing.Attack != attack || doing.Count != count) return;
             doing.Loosed = true;
+            if (doing.Up is Upheld begun)
+            {
+                GoesOnKeeping(who, doing, attack, begun);
+                return;
+            }
         }
         if (doing.Into >= ends) IsOver(who, doing, attack);
         if (doing.Into >= doing.Whole) doing.Stop();
@@ -560,6 +589,13 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return;
         // Whatever they hold ready goes where they look when they let go.
         if ((doing.InMaking ?? doing.InHand) is Held held) held.Aim = Vector3.Normalize(aim);
+        // What they keep up turns after them slowly.
+        if (doing.Up is Upheld up)
+        {
+            up.Wants = Vector3.Normalize(aim);
+            doing.IsAimed = true;
+            return;
+        }
         if (doing.Attack is { } attack && (attack.Lunge is not null ? doing.At is not null || !doing.IsUnderWay || doing.HasCommitted : (attack.Speed > 0 || attack.Cast is not null) && doing.HasCommitted)) return;
         doing.IsAimed = true;
         doing.Aim = Vector3.Normalize(aim);
@@ -878,29 +914,33 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <param name="nearly">What is noted of it.</param>
     /// <param name="way">Which way the weapon went.</param>
     /// <param name="far">From how far away it came.</param>
-    private void Land(ActorId who, Attack attack, ActorId met, string place, Nearly? nearly, Vector3 way, float far)
+    /// <param name="up">What is kept up, if it is a beat of that.</param>
+    private void Land(ActorId who, Attack attack, ActorId met, string place, Nearly? nearly, Vector3 way, float far, Upheld? up = null)
     {
         // The blow may take them out of here.
         Standing stood = nearly is null ? default : StandingOf(met);
         string? named = nearly is null ? null : Name(met);
         Blow? blow = rules.BlowOf(who, attack, met, out string? why);
-        double lost = Does(who, attack, met, blow, way, far, ref why);
+        bool again = up?.Has(met) ?? false;
+        double lost = Does(who, attack, met, blow, way, far, ref why, up);
         if (lost < 0) nearly?.Refused(Of(stood, place, Kept.ByTheRules), why);
+        else if (nearly is not null && up is not null) up.Notes(nearly, met, named!);
         else if (nearly is not null)
         {
             nearly.Met.Add(met);
             nearly.Struck.Add(new(named!, lost));
         }
-        Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
+        if (!again) Tell(who, lost < 0 ? new News(NewsKind.Missed, met) : new News(NewsKind.Landed, met, lost));
     }
 
     /// <summary>What a blow or a blast does to somebody it has met, and what that begins for those who are after them.</summary>
-    private double Does(ActorId who, Attack attack, ActorId met, in Blow? blow, Vector3 way, float far, ref string? why)
+    private double Does(ActorId who, Attack attack, ActorId met, in Blow? blow, Vector3 way, float far, ref string? why, Upheld? up = null)
     {
         double most = who != met && On(met) is not null && roster.TryGet(met, out Actor? pressedOn) ? harm.HealthOf(pressedOn)?.MaximumValue ?? 0 : 0;
         double lost = blow is not Blow does ? -1
-            : rules.Steps is HitSteps<BlowAt> steps && roster.TryGet(met, out Actor? struck) ? Goes(steps, new(who, attack, met), struck, does, way, far, out why) : harm.Hurt(met, does).Amount;
-        if (pressed.Count > 0 && who != met) Presses(who, met, lost, most);
+            : rules.Steps is HitSteps<BlowAt> steps && roster.TryGet(met, out Actor? struck) ? Goes(steps, new(who, attack, met), struck, does, way, far, up?.Has(met) ?? false, out why) : harm.Hurt(met, does).Amount;
+        double all = up?.Takes(met, lost) ?? lost;
+        if (pressed.Count > 0 && who != met) Presses(who, met, all, most);
         return lost;
     }
 
@@ -913,12 +953,12 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     }
 
     /// <summary>The road from a hit to a wound. Returns how much health it took, or -1 when they were missed after all.</summary>
-    private double Goes(HitSteps<BlowAt> steps, in BlowAt of, Actor struck, in Blow blow, Vector3 way, float far, out string? why)
+    private double Goes(HitSteps<BlowAt> steps, in BlowAt of, Actor struck, in Blow blow, Vector3 way, float far, bool again, out string? why)
     {
         why = null;
         if (steps.Harm is not null) throw new InvalidOperationException("Harm is done by Harm alone here. A step before or after it can change how much, or answer to it.");
         if (!harm.May(of.Met, struck, blow)) return 0;
-        Impact<BlowAt> hit = new() { Of = of, Harm = blow.Amount, Way = way, Push = of.With.Push * of.With.Force, Heavy = of.With.Heavy, Distance = far };
+        Impact<BlowAt> hit = new() { Of = of, Harm = blow.Amount, Way = way, Push = of.With.Push * of.With.Force, Heavy = of.With.Heavy, Distance = far, Again = again };
         bool may = steps.May(ref hit);
         why = hit.Why;
         if (!may) return -1;

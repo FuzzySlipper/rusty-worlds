@@ -248,6 +248,12 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal List<CastAt> Cast { get; } = [];
     internal Func<ActorId, string?> Breaking { get; set; } = _ => null;
     void IStrikeRules.Casts(in CastAt cast) => Cast.Add(cast);
+
+    /// <summary>Whether somebody can pay for another beat of what they keep up, and what was kept up until when and why it was over.</summary>
+    internal Func<int, bool> Pays { get; set; } = static _ => true;
+    internal List<(KeptUp Cast, string? Why)> Kept { get; } = [];
+    bool IStrikeRules.Pays(ActorId who, Actor actor, Attack attack, int beat) => Pays(beat);
+    void IStrikeRules.Kept(in KeptUp cast, string? why) => Kept.Add((cast, why));
     string? IStrikeRules.Breaks(ActorId who, Actor actor, Attack attack) => Breaking(who);
 
     /// <summary>How each shot ended.</summary>

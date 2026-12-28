@@ -49,6 +49,6 @@ public sealed class PeopleOverlay(Roster roster, Func<ActorId, string> name, Fun
     /// <summary>Anything but an attack, in a word.</summary>
     internal static string Named(DoingIs doing) => doing switch
     {
-        DoingIs.Flinch => "flinches", DoingIs.Stagger => "staggers", DoingIs.Guard => "guards", DoingIs.Recovery => "stands open", DoingIs.Down => "down", DoingIs.Free => "free", _ => "strikes",
+        DoingIs.Flinch => "flinches", DoingIs.Stagger => "staggers", DoingIs.Guard => "guards", DoingIs.Keeping => "keeps a cast up", DoingIs.Recovery => "stands open", DoingIs.Down => "down", DoingIs.Free => "free", _ => "strikes",
     };
 }

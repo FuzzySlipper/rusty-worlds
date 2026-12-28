@@ -29,6 +29,9 @@ public enum DoingIs
 
     /// <summary>They are down or dead. For whoever is in a ledger that is their <see cref="Fate"/>, and nothing else says so.</summary>
     Down,
+
+    /// <summary>They keep up a cast that has left the hand (<see cref="Cast.Keeps"/>).</summary>
+    Keeping,
 }
 
 /// <summary>How long each part of a blow takes, in seconds. The numbers are the game's.</summary>
@@ -115,7 +118,7 @@ public readonly record struct DoingState()
 /// </remarks>
 public sealed class Doing
 {
-    private enum Phase { None, Back, Hold, Strike, Recovery, Flinch, Stagger, Down }
+    private enum Phase { None, Back, Hold, Strike, Keep, Recovery, Flinch, Stagger, Down }
 
     /// <summary>As near to a moment as counts for being there, in seconds.</summary>
     private const float Tiny = 1e-6f;
@@ -146,6 +149,7 @@ public sealed class Doing
     {
         Phase.Back or Phase.Hold => commits ? DoingIs.Committed : DoingIs.Warning,
         Phase.Strike => DoingIs.Strike,
+        Phase.Keep => DoingIs.Keeping,
         Phase.Recovery => DoingIs.Recovery,
         Phase.Flinch => DoingIs.Flinch,
         Phase.Stagger => DoingIs.Stagger,
@@ -178,6 +182,7 @@ public sealed class Doing
 
     /// <summary>Whether a blow is under way that hasn't come to its hit point.</summary>
     public bool IsUnderWay => !IsFallen && phase is Phase.Back or Phase.Hold or Phase.Strike;
+    private bool IsCasting => IsUnderWay || !IsFallen && phase == Phase.Keep;
 
     /// <summary>
     /// How far into the strike the weapon is, from 0 to 1. It is exactly 1 in the step that has the hit point, until <see cref="Next"/>. That is what
@@ -239,8 +244,8 @@ public sealed class Doing
     /// <summary>Where on the ground what they cast goes, once that is settled, or null. It is for whoever draws the warning.</summary>
     public Spot? Spot { get; internal set; }
 
-    /// <summary>Whether they can run and jump. While they cast something that slows them they can only walk (<see cref="Cast.Slows"/>), and whoever moves them asks this.</summary>
-    public bool MayRun => !IsUnderWay || Making?.Cast is not { Slows: true };
+    /// <summary>Whether they can run and jump. While they cast something that slows them, or keep it up, they can only walk (<see cref="Cast.Slows"/>), and whoever moves them asks this.</summary>
+    public bool MayRun => !IsCasting || Making?.Cast is not { Slows: true };
 
     /// <summary>How long they have been at it, in seconds: at their blow since it began, and at anything else as <see cref="Lasted"/> says.</summary>
     public float Into => before + into;
@@ -283,6 +288,11 @@ public sealed class Doing
     internal Held? InHand { get; private set; }
     internal Held? InMaking { get; set; }
 
+    /// <summary>What they keep up, whether they have let go of it already, and for how long it lasted once it is over.</summary>
+    internal Upheld? Up { get; private set; }
+    internal bool HasLetGo { get; set; }
+    private float kept;
+
     /// <summary>Which way it goes: where they looked when they began or have looked since.</summary>
     internal Vector3 Aim { get; set; }
     internal bool Loosed { get; set; }
@@ -308,7 +318,7 @@ public sealed class Doing
     public float Longer { get; internal set; }
 
     /// <summary>How long after the beginning of their attack they are free again. That is later than the attack says if their weapon was turned aside.</summary>
-    internal float Whole => Making is not Attack attack ? 0 : attack.Lunge is null ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) : times.HitsAt + MathF.Max(times.Recovery, opens);
+    internal float Whole => Making is not Attack attack ? 0 : attack.Lunge is null ? MathF.Max(attack.Whole, attack.WindUp + attack.Lasts + opens) + kept : times.HitsAt + MathF.Max(times.Recovery, opens);
     internal bool IsOver { get; set; }
 
     /// <summary>The step in which Strikes last had them, or null if it never has. Whoever was left out of one has slept.</summary>
@@ -328,6 +338,7 @@ public sealed class Doing
         Phase.Back => times.Back,
         Phase.Hold => times.Holds,
         Phase.Strike => times.Strike,
+        Phase.Keep => Making?.Cast?.Keeps?.Longest ?? 0,
         Phase.Recovery => MathF.Max(opens, times.Recovery),
         Phase.Flinch or Phase.Stagger or Phase.Down => lasts,
         _ => float.PositiveInfinity,
@@ -445,10 +456,10 @@ public sealed class Doing
         if (push != default) (pushing, pushLeft, pushTakes) = (push, MathF.Max(.001f, reels.Pushed), MathF.Max(.001f, reels.Pushed));
         if (IsFallen || does is HitDoes.Nothing or HitDoes.Jolt) return false;
         // It is only a jolt to whoever casts, whoever says so.
-        if (does == HitDoes.Flinch && IsUnderWay && Making?.Cast is { FlinchBreaks: false }) return false;
+        if (does == HitDoes.Flinch && IsCasting && Making?.Cast is { FlinchBreaks: false }) return false;
         if (does == HitDoes.Fall && line is not null) throw new InvalidOperationException("Somebody in a ledger goes down by losing their health. Use Harm.");
         bool isLost = (does != HitDoes.Flinch || InHand is { Attack.Cast.FlinchBreaks: true }) && LosesReady();
-        bool loses = IsUnderWay || isLost;
+        bool loses = IsCasting || isLost;
         // Whoever flinches while they recover isn't free any sooner for it.
         float flinches = MathF.Max(reels.Flinches, phase is Phase.Recovery or Phase.Flinch ? Ends - Lasted : 0);
         Enter(does switch { HitDoes.Flinch => Phase.Flinch, HitDoes.Stagger => Phase.Stagger, _ => Phase.Down });
@@ -469,7 +480,7 @@ public sealed class Doing
     }
 
     /// <summary>Whether a light hit has them flinch now.</summary>
-    internal bool Flinches(in ReelValues reels) => !IsFallen && phase is not (Phase.Stagger or Phase.Down) && sinceFlinch >= reels.FlinchesAgain && (!IsUnderWay || (Making?.Cast is Cast cast ? cast.FlinchBreaks : reels.FlinchStops));
+    internal bool Flinches(in ReelValues reels) => !IsFallen && phase is not (Phase.Stagger or Phase.Down) && sinceFlinch >= reels.FlinchesAgain && (!IsCasting || (Making?.Cast is Cast cast ? cast.FlinchBreaks : reels.FlinchStops));
 
     /// <summary>What they were casting is ready, and stays so.</summary>
     internal void GetsReady(Held held)
@@ -541,7 +552,7 @@ public sealed class Doing
             if (!IsFallen && Lasted >= Ends - Tiny) Enter(Phase.None, keepsArms: true);
             return;
         }
-        if (phase == Phase.Back && into >= attack.WindUp) Turns(Phase.Strike, attack.WindUp);
+        if (phase == Phase.Back && into >= attack.WindUp) Turns(attack.Cast?.Keeps is null ? Phase.Strike : Phase.Keep, attack.WindUp);
         if (phase == Phase.Strike && into >= attack.WindUp + attack.Lasts) Turns(Phase.Recovery, attack.WindUp + attack.Lasts);
     }
 
@@ -559,6 +570,17 @@ public sealed class Doing
     }
 
     internal void Stop() => Enter(Phase.None, keepsArms: true);
+
+    /// <summary>It has left the hand, and they keep it up from now on.</summary>
+    internal void Keeps(Upheld up) => Up = up;
+
+    /// <summary>They keep it up no longer, or never did. The recovery began at that moment, which may lie within this step.</summary>
+    internal void LeavesOff()
+    {
+        kept = Up?.For ?? 0;
+        Up = null;
+        if (phase == Phase.Keep) Turns(Phase.Recovery, Making!.WindUp + kept);
+    }
 
     /// <summary>
     /// Whatever they were at is lost, because they have slept or because the one it was meant for is gone. Not even a push or a leap is left of it. What they hold ready
@@ -594,7 +616,7 @@ public sealed class Doing
     private void Enter(Phase to, bool keepsArms = false)
     {
         (phase, before, into, start, opens, commits, ended, hits, Making, At) = (to, 0, 0, 0, 0, false, false, false, null, null);
-        (InMaking, Spot, IsRelease) = (null, null, false);
+        (InMaking, Spot, IsRelease, Up, HasLetGo, kept) = (null, null, false, null, false, 0);
         Changes++;
         if (IsDriven && to != Phase.Back) lunging?.Ends();
         if (!keepsArms) Guard?.Swings();
@@ -648,4 +670,55 @@ internal sealed class Held(Attack attack)
     internal float For { get; set; }
     internal bool LetsGo { get; set; }
     internal bool Refused { get; set; }
+}
+
+/// <summary>A cast that somebody keeps up.</summary>
+internal sealed class Upheld(ActorId? at)
+{
+    /// <summary>Whom it goes to, if it goes to somebody, or is meant for.</summary>
+    internal ActorId? At { get; } = at;
+
+    /// <summary>For how long already, in seconds, and how often it has acted.</summary>
+    internal float For { get; set; }
+    internal int Beats { get; set; }
+
+    /// <summary>Which way they want a beam to go.</summary>
+    internal Vector3 Wants { get; set; }
+
+    /// <summary>Everybody it has met, how much it has taken from each in all, and where in the log that stands.</summary>
+    private readonly List<(ActorId Who, double Lost, int Noted)> met = [];
+
+    internal bool Has(ActorId who) => Find(who) >= 0;
+
+    /// <summary>It has taken more from somebody. Returns how much that makes altogether.</summary>
+    internal double Takes(ActorId who, double lost)
+    {
+        int i = Find(who);
+        if (i < 0)
+        {
+            met.Add((who, Math.Max(0, lost), -1));
+            return Math.Max(0, lost);
+        }
+        met[i] = met[i] with { Lost = met[i].Lost + Math.Max(0, lost) };
+        return met[i].Lost;
+    }
+
+    /// <summary>It is one line in the log for each of them, with all that they have lost.</summary>
+    internal void Notes(Nearly nearly, ActorId who, string named)
+    {
+        int i = Find(who);
+        if (met[i].Noted < 0)
+        {
+            met[i] = met[i] with { Noted = nearly.Struck.Count };
+            nearly.Met.Add(who);
+            nearly.Struck.Add(new(named, met[i].Lost));
+        }
+        else nearly.Struck[met[i].Noted] = new(named, met[i].Lost);
+    }
+
+    private int Find(ActorId who)
+    {
+        for (int i = 0; i < met.Count; i++) if (met[i].Who == who) return i;
+        return -1;
+    }
 }
