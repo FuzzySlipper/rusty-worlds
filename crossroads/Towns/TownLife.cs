@@ -35,6 +35,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private const float Hears = 3.5f;
     private const double TalksFor = 9;
 
+    /// <summary>For so long somebody who has set out for something lets themselves be held up, in seconds. It is longer than the guard waits for word after a bang.</summary>
+    private const double HeldUpFor = 60;
+
     /// <summary>Whoever is held on their way for so long squeezes past those who stand at their places, and for how long they do, in seconds. A guard at the wall of a house would hold them until noon.</summary>
     private const double Patience = 2, Squeezes = 3;
 
@@ -89,6 +92,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private readonly Villager[] people;
     private readonly List<Walker> about = [];
     private readonly ClearSpots spots;
+    private readonly Things things;
     private readonly Happenings happenings = new(kept: 20);
     private readonly Dictionary<string, (LaidTown Town, BuiltTown Boxes, RustyWorlds.Places.Place Place)> standing = [];
     // The boxes of the town they live in.
@@ -121,13 +125,15 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         towns = new AllTowns(laid, this, new SpotCheck(Roster, spots, ground)) { OnFoot = Person };
         day = new TownDay(() => Town);
         Answers = new TownAnswers(this, day, ground.Barriers);
+        things = new Things(store, this, static what => throw new InvalidOperationException(what));
+        Talk = new TownTalk(this, day, Answers, things);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut));
         Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);
         })], Begins) { Pace = Pace };
-        Uses = new Uses(Ledger, Roster, ground.Barriers, this, new People(Roster, Lying, NameOf)) { Play = play };
+        Uses = new Uses(Ledger, Roster, ground.Barriers, this, things, new People(Roster, Lying, NameOf)) { Play = play };
         // The player looks about before the first step is taken.
         Roster.Send(Player, Whereabouts.At(new Spot(Country, default, 0)));
         Roster.Step(Roster.Now);
@@ -140,6 +146,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     /// <summary>What they do about something that happens.</summary>
     internal TownAnswers Answers { get; }
+    internal TownTalk Talk { get; }
     internal Clock Clock { get; }
     internal Uses Uses { get; }
     internal Happenings Happened => happenings;
@@ -157,7 +164,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal string NameOf(ActorId who) => who == Player ? "player" : Of(who)?.Name ?? $"{who}";
     internal double Hour => Clock.Now % TownDay.Hours;
     internal static string Says(double at) => $"{(int)(at % 24):00}:{(int)(at % 1 * 60):00}";
-    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, Says, () => Player, Reasons, Answers.Responses, Answers.WhatTheyKnow, towns);
+    internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, Says, () => Player, Reasons, Answers.Responses, Answers.WhatTheyKnow, Talk.Talk, towns);
 
     /// <summary>These towns stand here, and no others. Each is built at once, and those that stood here already are left as they are. They live in none of them until they are told to (<see cref="LiveIn"/>).</summary>
     internal void Stand(params IReadOnlyList<LaidTown> towns)
@@ -229,6 +236,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         next = TownDay.At(now).Until;
         asks = true;
         Answers.LookAround();
+        Answers.StandAnew();
     }
 
     /// <summary>These have another reason to be somewhere than a moment ago, and no longer stand and talk.</summary>
@@ -349,6 +357,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited)) is Vector3 free ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
         if (goal == one.Goal) return;
         (one.Goal, one.IsThere, one.Rest) = (goal, false, null);
+        Talk.Stands(one.Who, there: false);
     }
 
     private void Go(float seconds, Vector3 playerFeet)
@@ -413,6 +422,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private void Arrive(Villager one)
     {
         one.IsThere = true;
+        Talk.Stands(one.Who, there: true);
         // Whoever has set out for something keeps their place in town, and isn't in it.
         one.Rest = one.Being?.Seat is null ? null : Town!.RestOf(one.Who);
         if (one.Rest is not Rest rest || one.Goal is not Spot spot) return;
@@ -520,11 +530,12 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     }
 
     /// <summary>Everybody who is here, for whoever can't see them.</summary>
-    internal void About(List<Thing> things, string place)
+    internal void About(List<Thing> into, string place)
     {
         if (!isHere) return;
+        things.About(into, place);
         foreach (Villager one in people)
-            if (Roster.PresenceOf(one.Who) != Presence.Away) things.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
+            if (Roster.PresenceOf(one.Who) != Presence.Away) into.Add(new Thing(one.Name, ThingKind.Someone, Roster.StandingOf(one.Who).Feet, Person) { Place = place });
     }
 
     /// <summary>The hour, where everybody is and until when they talk, to the last digit.</summary>
@@ -547,6 +558,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal void Publish()
     {
         if (!isHere) return;
+        Talk.Draw(world, 90);
         foreach (Villager one in people)
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
@@ -608,14 +620,31 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     public object? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
 
     /// <summary>What somebody has just answered the player, for as long as they talk.</summary>
-    internal string? Heard => heard is var (one, words) && one.TalksUntil > Clock.Played ? words : null;
+    internal string? Heard => heard is var (one, words) && one.TalksUntil > Clock.Played ? words : shown.Until > Clock.Played ? shown.Words : null;
+    private (double Until, string Words) shown;
+
+    /// <summary>The player reads something, and has it before them for a while.</summary>
+    internal void Shows(string words) => shown = (Clock.Played + TalksFor, words);
+
+    /// <summary>Whether the player stands in the way of somebody who has set out for something.</summary>
+    internal bool IsHeldUp(ActorId who) => Of(who) is Villager one && one.TalksUntil > Clock.Played && IsOnTheWay(one);
+    private bool IsOnTheWay(Villager one) => !one.IsThere && Answers.IsUp(one.Who) && Answers.HasSetOut(one.Who);
     private (Villager Who, string Words)? heard;
 
     private string? Talks(ActorId who)
     {
         Villager one = Array.Find(people, one => one.Who == who)!;
-        one.TalksUntil = Clock.Played + TalksFor;
-        heard = (one, Answer(who));
+        if (IsHeldUp(who))
+        {
+            // Whoever is talked to a second time is let go.
+            one.TalksUntil = 0;
+            heard = null;
+            happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = $"You step aside, and {one.Name} runs on." });
+            return null;
+        }
+        bool stops = IsOnTheWay(one);
+        one.TalksUntil = Clock.Played + (stops ? HeldUpFor : TalksFor);
+        heard = (one, stops ? $"{one.Name} stops, and wants to get past you. \"Let me by!\"" : $"{Answer(who)} {Talk.Says(who)}".TrimEnd());
         happenings.Add(new Happening(0, Clock.Now, "talk") { Who = one.Name, Why = heard.Value.Words });
         return null;
     }
