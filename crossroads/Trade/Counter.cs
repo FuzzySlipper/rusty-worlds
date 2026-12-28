@@ -13,7 +13,7 @@ namespace Crossroads.Trade;
 internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
 {
     internal static readonly Verb Buy = new("buy", "Buys something at a counter, or as many of it as you say.") { Portions = true, HandsOver = true }, Sell = new("sell", "Sells something of yours to the shop.") { Portions = true, HandsOver = true },
-        Offers = new("offer", "Offers something of yours for what you buy next, or takes the offer back.") { Portions = true }, Prices = new("prices", "Asks whoever sells there what there is and what it costs.");
+        Offers = new("offer", "Offers something of yours for what you buy next, or takes the offer back.") { Portions = true };
 
     private const string Alone = "Nobody is here to deal with.";
 
@@ -27,14 +27,11 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
     private readonly Dictionary<(string Verb, Portion What), Bargain> bargains = [];
     private ((ulong, ulong) Held, ActorId? Keeper, double Liking, int Offers) from;
 
-    public IReadOnlyList<Verb> Verbs { get; } = [Buy, Sell, Offers, Prices];
+    public IReadOnlyList<Verb> Verbs { get; } = [Buy, Sell, Offers];
 
     public void Offer(in Asking asking, List<Use> uses)
     {
-        if (asking.Who != trade.Player) return;
-        // It is asked over the counter, for whoever serves is further off than one talks to people.
-        if (asking.What is null && trade.KeeperOf(shop) is ActorId who && !trade.TurnsAway(who)) uses.Add(new Use(Prices, $"Ask {trade.NameOf(who)} what there is"));
-        if (asking.What is not { Of: Lot lot } what || Contents.PackOf(asking.By) is not HoldsThings pack || !trade.Contents.TryGet(shop.Counter, out HoldsThings? counter) || counter.IsEmpty is null) return;
+        if (asking.Who != trade.Player || asking.What is not { Of: Lot lot } what || Contents.PackOf(asking.By) is not HoldsThings pack || !trade.Contents.TryGet(shop.Counter, out HoldsThings? counter) || counter.IsEmpty is null) return;
         if (lot.In == counter.Container.Owner)
         {
             if (!trade.IsOf(shop, lot)) return;
@@ -58,12 +55,6 @@ internal sealed class Counter(VillageTrade trade, Shop shop) : IOffersUses
 
     public string? Do(in Asking asking, Verb verb)
     {
-        if (verb == Prices)
-        {
-            if (trade.KeeperOf(shop) is not ActorId who) return Alone;
-            trade.Asked(shop, who);
-            return null;
-        }
         if (asking.What is not Portion what || Contents.PackOf(asking.By) is not HoldsThings pack || !trade.Contents.TryGet(shop.Counter, out HoldsThings? counter)) return "Say what.";
         if (verb == Offers)
         {

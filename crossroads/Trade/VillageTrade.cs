@@ -51,7 +51,7 @@ internal sealed class VillageTrade
     private const double Morning = 5;
 
     private static readonly Verb Look = new("search", "Looks what is there, or who has what.");
-    private static readonly Use LookAt = new(Look, "Look at what is for sale"), LookEmpty = new(Look, "Look (nothing there)"), LookInto = new(Look, "Look into the till"), TillEmpty = new(Look, "Look into the till (empty)");
+    private static readonly Use Prices = new(new("prices", "Asks whoever sells there what there is and what it costs."), "Ask what there is"), LookAt = new(Look, "Look at what is for sale"), LookEmpty = new(Look, "Look (nothing there)"), LookInto = new(Look, "Look into the till"), TillEmpty = new(Look, "Look into the till (empty)");
 
     private readonly TownLife life;
     private readonly TownDay day;
@@ -190,8 +190,11 @@ internal sealed class VillageTrade
 
         void Put(string id, Box box, string sort, HoldsThings holds, IOffersUses? deals = null) => things.Add(id, new Spot(shop.In.Name, box.Centre, 0), Around(box), thing =>
         {
-            thing.Give(holds).Give(new Called(Sort: sort));
+            // What it offers first is what the key does, so buying comes before taking.
             if (deals is not null) thing.Give(deals);
+            thing.Give(holds).Give(new Called(Sort: sort));
+            // It is asked over the counter, for whoever serves is further off than one talks to people.
+            if (deals is not null) thing.Give(new OneUse(Prices, _ => Asked(shop)) { When = () => KeeperOf(shop) is ActorId who && !TurnsAway(who) });
         });
 
         // Things aren't turned like houses, so it is the box around it.
@@ -278,12 +281,13 @@ internal sealed class VillageTrade
     private static string Say(in Portion what) => what.Of is not { } lot ? "everything" : lot.Unique is null ? $"{what.Many} {lot.Item.Value}" : $"a {lot.Item.Value}";
 
     /// <summary>Whoever serves says what there is, what it costs, and how much is in the till.</summary>
-    internal void Asked(Shop shop, ActorId who)
+    private string? Asked(Shop shop)
     {
-        if (!Contents.TryGet(shop.Counter, out HoldsThings? counter) || !Contents.TryGet(shop.Till, out HoldsThings? till)) return;
+        if (KeeperOf(shop) is not ActorId who || !Contents.TryGet(shop.Counter, out HoldsThings? counter) || !Contents.TryGet(shop.Till, out HoldsThings? till)) return "Nobody is here to ask.";
         double liking = Likes(who);
         string all = string.Join(", ", counter.Lots.Where(lot => IsOf(shop, lot)).GroupBy(lot => lot.Item).Select(kind => $"{kind.Key.Value} at {TradeGoods.Say(TradeGoods.Buying(kind.Key, 1, liking).Total)}"));
         life.Says(who, $"{NameOf(who)} says: \"{(all.Length == 0 ? "I have nothing left today" : $"I have {all}")}. There is {TradeGoods.Say(TradeGoods.Money.In(till.Lots))} in the till.\"");
+        return null;
     }
 
     // What everybody carries.
@@ -331,6 +335,8 @@ internal sealed class VillageTrade
     internal Search? Search { get; set; }
 
     // What the player reads.
+
+    internal string? Titled(string thing) => ShopOf(thing) is string key && byKey.TryGetValue(key, out Shop? shop) ? $"{(thing == shop.Till ? "In the till" : "On the counter")} of {shop.House.Name}" : null;
 
     internal string Line(in Lot lot) => Whose.Says(Player, lot.Unique is null ? $"{lot.Item.Value} {lot.Count}" : lot.Item.Value, lot);
 

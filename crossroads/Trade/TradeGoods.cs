@@ -25,7 +25,7 @@ internal sealed class TradeGoods(EntityStore entities, Ownership whose, ItemMark
     /// <summary>What a shop has on its counter in the morning, by the kind of house it is in. Any house with a counter that isn't here has nothing.</summary>
     private static readonly Dictionary<string, (ItemDefinition Item, ulong Count)[]> stock = new()
     {
-        ["shop"] = [(Goods.Apple, 12), (Goods.Torch, 6), (Knife, 1), (Goods.Lantern, 1)], ["corner shop"] = [(Goods.Apple, 8), (Goods.Torch, 4), (Knife, 1)],
+        ["shop"] = [(Goods.Apple, 10), (Goods.Torch, 6), (Knife, 1), (Goods.Lantern, 1)], ["corner shop"] = [(Goods.Apple, 8), (Goods.Torch, 4), (Knife, 1)],
         ["bakery"] = [(Bread, 12)], ["oven house"] = [(Bread, 10)],
     };
 

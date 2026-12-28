@@ -234,7 +234,7 @@ internal sealed class Hands
         StringBuilder all = new();
         if (search.Offered.Count > 1) all.Append(Name(Keys.AnotherUse)).Append(": ").Append(search.Offered[(search.Doing + 1) % search.Offered.Count].Words).Append(" instead. ");
         all.Append($"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Fewer)}, {Name(Keys.More)}: fewer, more. ");
-        if (search.Showing is not null) all.Append($"{Name(Keys.OtherSide)}: {(search.OnOwn ? $"the {search.Showing}" : "your pack")}. ");
+        if (search.Showing is not null) all.Append($"{Name(Keys.OtherSide)}: {(!search.OnOwn ? "your pack" : scene.Titled(search.Showing) is null ? $"the {search.Showing}" : "the other side")}. ");
         if (search.Carried is not null)
         {
             // What somebody would mind isn't put down like that, and the key for it stands before this.

@@ -414,6 +414,7 @@ internal sealed class IslandScene : IScene
     public (Uses, ActorId)? Usable => (life.Uses, life.Player);
     public Contents? Contents => life.Trade.Contents;
     public void Opens(Search search) => life.Trade.Search = search;
+    public string? Titled(string thing) => life.Trade.Titled(thing);
     public bool PackHasPlaces => true;
     public string Say(in Lot lot) => life.Trade.Line(lot);
     public string About(in Lot lot) => life.Trade.About(lot);
