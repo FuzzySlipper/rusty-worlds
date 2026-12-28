@@ -1,4 +1,5 @@
 using Rusty.Engine.Entities;
+using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
 
@@ -18,6 +19,7 @@ public readonly record struct SearchLine(string Name, Lot Lot);
 /// (<see cref="UseKey.Search"/>).</para>
 /// <para>They can pick up what is there, some of it or all, go to another place and put it down (<see cref="PickUp"/>). Until then
 /// it lies where it was. On the other side that is a use like any other, and on the same side it only tidies up.</para>
+/// <para>Beside their pack there may be places for what they wear (<see cref="Gear"/>). To put something there is to put it on.</para>
 /// </summary>
 /// <param name="uses">What there is to use.</param>
 /// <param name="contents">What it holds.</param>
@@ -30,7 +32,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     // For each of what is offered, what it would be asked for with, and what they were told it is.
     private readonly List<(Asked Asked, Named Told)> asks = [];
     private EntityId made;
-    private bool wantsOwn;
+    private bool wantsOwn, wantsWorn;
     private int chosen, way;
     private ulong? many;
     // Which lot the chosen line is, and whether somebody else has taken it from under their hand.
@@ -45,6 +47,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 
     /// <summary>What they are told when they put something down as somebody would mind (<see cref="PutDown"/>).</summary>
     public string HoldForIt { get; init; } = "Somebody would mind that. Hold the key for using things if you mean it.";
+
+    /// <summary>The places for what the player wears, in a game that shows them beside the pack. Left out, there are none.</summary>
+    public Gear? Gear { get; init; }
 
     /// <summary>How far off what they have open may be, in metres. A little more than they reach, so that half a step back doesn't close it.</summary>
     public float Far { get; init; } = 3.5f;
@@ -71,11 +76,17 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 
     /// <summary>
     /// Which line is chosen, or which place (<see cref="SearchSide.Places"/>), on the side it is on. None, -1, when there is no
-    /// line, or when somebody else took the one they had chosen.
+    /// line, when somebody else took the one they had chosen, or when they are on a place for what is worn (<see cref="ChosenWorn"/>).
     /// </summary>
-    public int Chosen => lost || !IsOpen ? -1 : Math.Min(chosen, Side.Places.Count - 1);
+    public int Chosen => lost || !IsOpen || OnWorn ? -1 : Math.Min(chosen, Side.Places.Count - 1);
+
+    /// <summary>Which of the places for what is worn is chosen (<see cref="SearchSide.Worn"/> of their own side), or -1 for none of them.</summary>
+    public int ChosenWorn => IsOpen && OnWorn ? Math.Min(chosen, own.Worn.Count - 1) : -1;
+    private bool OnWorn => wantsWorn && OnOwn && own.Worn.Count > 0;
     private SearchSide Side => OnOwn ? own : inside;
-    private SearchLine? Line => Chosen < 0 ? null : Side.Places[Chosen];
+
+    /// <summary>What is chosen, wherever it is, or null for a free place or none.</summary>
+    public SearchLine? Line => ChosenWorn is >= 0 and int worn ? own.Worn[worn].Line : Chosen < 0 ? null : Side.Places[Chosen];
 
     /// <summary>What didn't go along the last time and why, in a sentence, or null when all of it did. It is said until they go on to something else.</summary>
     public string? Stayed { get; private set; }
@@ -83,8 +94,12 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>What they have picked up and carry, or null. It still lies where it was.</summary>
     public Lot? Carried => carried?.Lot;
 
-    /// <summary>Whether that is from their own pack.</summary>
+    /// <summary>Whether that is from their own pack, or worn.</summary>
     public bool CarriesOwn => carried?.OfOwn == true;
+    private bool CarriesWorn => carried is { OfOwn: true } up && own.FindWorn(up.Lot) >= 0;
+
+    // Whether to put down what they carry where they are would be to put something on or take it off, and not to tidy up.
+    private bool Dresses => CarriesOwn && OnOwn && (OnWorn || CarriesWorn);
 
     /// <summary>How many of the chosen line they mean, or of what they carry: until they say so, all of it, or one if the key would use it up (<see cref="Verb.OneAtATime"/>).</summary>
     public ulong Many => carried is { } up ? up.Many : Line is SearchLine line ? many ?? (Doing < offered.Count && offered[Doing].Verb.OneAtATime ? 1 : line.Lot.Count) : 0;
@@ -107,7 +122,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     }
 
     /// <summary>What the key does now, or null when nothing is offered.</summary>
-    internal (Lot? Lot, int? Onto, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (carried?.Lot ?? Line?.Lot, asks[Doing].Told.What?.Onto, asks[Doing].Asked, offered[Doing]) : null;
+    internal (Lot? Lot, int? Onto, EquipmentSlotId? Worn, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (carried?.Lot ?? Line?.Lot, asks[Doing].Told.What?.Onto, asks[Doing].Told.What?.Worn, asks[Doing].Asked, offered[Doing]) : null;
 
     /// <summary>Whether the key does it with everything on that side, and not with so many (<see cref="Many"/>) of the chosen line.</summary>
     public bool MeansAll => Doing < asks.Count && asks[Doing].Asked is { To: All, Much: null };
@@ -128,7 +143,10 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
                 // They have what they meant. Of the rest they mean all again.
                 many = null;
                 Stayed = used.Hands is { Stayed: > 0 } hands ? $"{hands.Stayed} stayed where they were. {hands.WhyStayed}" : null;
-                if (carried is { } up && used.What is { Of: Lot lot } && lot.Is(up.Lot)) carried = null;
+                bool dressed = used.What is { Of: Lot, Worn: not null } && CarriesOwn;
+                if (carried is { } up && used.What is { Of: Lot lot } && (dressed || lot.Is(up.Lot))) carried = null;
+                // It comes off to where they put it, if that is still free.
+                if (Gear is not null && used.What is { Of: Lot off, Onto: int onto } && used.Verb.Name == Gear.TakesOff.Name && off.Its is HoldsThings { Layout: not null } pack && onto < pack.Places.Count && pack.Places[onto] is null) contents.Arrange(off, 1, onto);
                 Read(byThem: true);
                 // Over there it leaves its place free, and they go on with the next, as in a list that moves up.
                 if (used.Thing == Showing && Side.HasPlaces && carried is null && Line is null) GoOn();
@@ -193,7 +211,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
 
     public void Close()
     {
-        (Showing, IsOpen, wantsOwn, chosen, way, many, meant, lost, carried, Stayed) = (null, false, false, 0, 0, null, null, false, null, null);
+        (Showing, IsOpen, wantsOwn, wantsWorn, chosen, way, many, meant, lost, carried, Stayed) = (null, false, false, false, 0, 0, null, null, false, null, null);
         inside.Clear();
         own.Clear();
         offered.Clear();
@@ -238,6 +256,11 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>Chooses another line of the same side, and goes round at its ends.</summary>
     public void Move(int by)
     {
+        if (OnWorn)
+        {
+            ChooseWorn(((ChosenWorn + by) % own.Worn.Count + own.Worn.Count) % own.Worn.Count);
+            return;
+        }
         int count = Side.Places.Count;
         if (count == 0) return;
         // From where somebody took a line away it goes on with the next. In a place there is still the place.
@@ -248,7 +271,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>
     /// Goes one further to the right or left, or down or up, as an arrow key says it. Up and down goes through a list or a column and
     /// round at its ends. To the side it goes along the row, and from its end over to the other side: what is open lies to the left of
-    /// their own pack.
+    /// their own pack, and what they wear to the right of it.
     /// </summary>
     /// <param name="right">1 to the right, -1 to the left.</param>
     /// <param name="down">1 down, -1 up.</param>
@@ -256,12 +279,21 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     public void Go(int right, int down, bool goesOn = false)
     {
         if (!IsOpen) return;
+        if (OnWorn)
+        {
+            GoWorn(Math.Sign(right), right == 0 ? Math.Sign(down) : 0, goesOn);
+            return;
+        }
         SearchSide side = Side;
         int columns = side.Columns, count = side.Places.Count, at = Math.Clamp(chosen, 0, Math.Max(0, count - 1)), column = at % columns, row = at / columns;
         if (right != 0)
         {
             int next = column + Math.Sign(right);
             if (next >= 0 && next < columns && row * columns + next < count) Choose(OnOwn, row * columns + next);
+            else if (OnOwn && right > 0 && own.Worn.Count > 0)
+            {
+                if (!goesOn) ChooseWorn(NearestWorn(place => place.Column, place => Math.Abs(place.Row - row)));
+            }
             else if (Showing is not null && right > 0 != OnOwn && !goesOn) Choose(!OnOwn, Beside(right > 0 ? own : inside, row, right > 0));
         }
         else if (down != 0 && count > 0)
@@ -281,16 +313,57 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             : Math.Clamp(row * to.Columns + to.Columns - 1, 0, Math.Max(0, to.Places.Count - 1));
     }
 
-    /// <summary>Goes over to the other side: from what is open to their own pack, or back.</summary>
+    /// <summary>From one place for what is worn to the next one that way. To the left of all of them is their pack.</summary>
+    private void GoWorn(int right, int down, bool goesOn)
+    {
+        GearPlace at = own.Worn[ChosenWorn].Place;
+        int next = right != 0 ? NearestWorn(place => Ahead((place.Column - at.Column) * right), place => Math.Abs(place.Row - at.Row))
+            : NearestWorn(place => Ahead((place.Row - at.Row) * down), place => Math.Abs(place.Column - at.Column));
+        if (next >= 0) ChooseWorn(next);
+        else if (goesOn) return;
+        else if (right < 0) Choose(ofOwn: true, Math.Clamp((at.Row + 1) * own.Columns - 1, 0, Math.Max(0, own.Places.Count - 1)));
+        // Round to the other end.
+        else if (down != 0) ChooseWorn(NearestWorn(place => place.Row * down, place => Math.Abs(place.Column - at.Column)));
+
+        static int? Ahead(int far) => far > 0 ? far : null;
+    }
+
+    /// <summary>The nearest place one way, and of several the one least far to the side. -1 when there is none that way.</summary>
+    private int NearestWorn(Func<GearPlace, int?> far, Func<GearPlace, int> aside)
+    {
+        int best = -1;
+        for (int i = 0; i < own.Worn.Count; i++)
+            if (far(own.Worn[i].Place) is int its && (best < 0 || (its, aside(own.Worn[i].Place)).CompareTo((far(own.Worn[best].Place)!.Value, aside(own.Worn[best].Place))) < 0)) best = i;
+        return best;
+    }
+
+    /// <summary>Goes over to the other side: from what is open to their own pack, or back. With nothing open that is from their pack to what they wear.</summary>
     public void Turn()
     {
-        if (Showing is not null) Choose(!OnOwn, First(OnOwn ? inside : own));
+        if (Showing is null && own.Worn.Count > 0)
+        {
+            if (OnWorn) Choose(ofOwn: true, First(own));
+            else ChooseWorn(FirstWorn());
+        }
+        else if (Showing is not null) Choose(!OnOwn, First(OnOwn ? inside : own));
+    }
+
+    /// <summary>Where they begin among what they wear: where what they carry goes, or at the first thing there.</summary>
+    private int FirstWorn()
+    {
+        for (int i = 0; i < own.Worn.Count; i++) if (carried is null ? own.Worn[i].Line is not null : WhyNotThere(i) is null) return i;
+        return 0;
     }
 
     /// <summary>Chooses one line, or one place.</summary>
-    public void Choose(bool ofOwn, int line)
+    public void Choose(bool ofOwn, int line) => Choose(ofOwn, line, ofWorn: false);
+
+    /// <summary>Chooses one of the places for what is worn (<see cref="SearchSide.Worn"/>).</summary>
+    public void ChooseWorn(int place) => Choose(ofOwn: true, place, ofWorn: true);
+
+    private void Choose(bool ofOwn, int line, bool ofWorn)
     {
-        (wantsOwn, chosen, many, way, lost, Stayed) = (ofOwn, Math.Max(0, line), null, 0, false, null);
+        (wantsOwn, wantsWorn, chosen, many, way, lost, Stayed) = (ofOwn, ofWorn, Math.Max(0, line), null, 0, false, null);
         meant = Line?.Lot;
         Offer();
     }
@@ -308,7 +381,21 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         Read(byThem: false);
         SearchSide side = ofOwn ? own : inside;
         if (!ofOwn && Showing is null || place < -1 || place >= side.Places.Count || (place < 0 ? null : side.Places[place]?.Lot.Key) != key) return new(RefusalKind.Changed, "It isn't there any more.");
-        if (ofOwn != OnOwn || Math.Max(0, place) != chosen || lost) Choose(ofOwn, place);
+        if (ofOwn != OnOwn || OnWorn || Math.Max(0, place) != chosen || lost) Choose(ofOwn, place);
+        return null;
+    }
+
+    /// <summary>The same for a place for what is worn.</summary>
+    /// <param name="worn">Which one.</param>
+    /// <param name="key">What was shown there, or null for nothing.</param>
+    public Refusal? Point(EquipmentSlotId worn, string? key)
+    {
+        if (!IsOpen) return new(RefusalKind.Changed, "It is closed already.");
+        Read(byThem: false);
+        int place = 0;
+        while (place < own.Worn.Count && own.Worn[place].Place.Id != worn) place++;
+        if (place == own.Worn.Count || own.Worn[place].Line?.Lot.Key != key) return new(RefusalKind.Changed, "It isn't there any more.");
+        if (ChosenWorn != place) ChooseWorn(place);
         return null;
     }
 
@@ -350,13 +437,20 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// can't be done they go on carrying it.
     /// <para>What somebody would mind isn't done by putting it down, or a hasty drag would be a theft. They go on carrying it there,
     /// and the key for using things does it once it is held (<see cref="UseKey"/>), as everywhere.</para>
+    /// <para>In a place for what is worn it goes on, and from there it comes off, in exchange for what lies where it is put if that goes on there.</para>
     /// </summary>
     public Refusal? PutDown()
     {
         if (carried is not { } up) return new(RefusalKind.AgainstTheRules, "You have picked nothing up.");
-        if (up.OfOwn != OnOwn)
+        // Back where it was.
+        if (OnWorn && own.Worn[ChosenWorn].Line is SearchLine same && same.Lot.Is(up.Lot))
         {
-            if (offered.Count == 0) return new(RefusalKind.AgainstTheRules, contents.IsNoPlace);
+            LetGo();
+            return null;
+        }
+        if (up.OfOwn != OnOwn || Dresses)
+        {
+            if (offered.Count == 0) return new(RefusalKind.AgainstTheRules, (OnWorn ? WhyNotThere(ChosenWorn) : Dresses ? WhyNotThere(true, Chosen) : null) ?? contents.IsNoPlace);
             return offered[Doing] is { Minded: true, WhyNot: null } ? new(RefusalKind.AgainstTheRules, HoldForIt) : Do();
         }
         if (Side.HasPlaces && Side.Places.Count > 0)
@@ -384,10 +478,55 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         if (carried is not { } up) return null;
         SearchSide side = ofOwn ? own : inside;
+        if (ofOwn && CarriesWorn) return place < 0 || place >= own.Places.Count ? contents.IsNoPlace : Undresses(up.Lot, place, out _, out string? stays) is Use use ? use.WhyNot : stays;
         if (up.OfOwn == ofOwn) return side.HasPlaces ? contents.WhyNotThere(up.Lot, up.Many, place) : null;
         if (across is not { } over) return contents.IsNoPlace;
         if (over.WhyNot is not null || !side.HasPlaces || side.Its is not HoldsThings to) return over.WhyNot;
         return Showing is string about && uses.TryGet(about, out Usable usable) && uses.AskingOf(who, usable) is Asking asking ? contents.WhyNotThere(asking, over.Verb, up.Lot, up.Many, to, place) : contents.IsNoPlace;
+    }
+
+    /// <summary>Why one of the places for what is worn wouldn't take what they carry, or null when it would.</summary>
+    /// <param name="worn">Which of <see cref="SearchSide.Worn"/>.</param>
+    public string? WhyNotThere(int worn)
+    {
+        if (carried is not { } up || Gear is null || own.Worn[worn].Line is SearchLine line && line.Lot.Is(up.Lot)) return null;
+        if (!up.OfOwn) return Gear.TakeItFirst;
+        if (CarriesWorn) return Gear.IsWornAlready;
+        return PutsOn(up.Lot, worn, out _) is Use use ? use.WhyNot : Gear.DoesNotGo;
+    }
+
+    /// <summary>What puts one of their own things in a place for what is worn, as the game offers it, or null when it doesn't go there.</summary>
+    private Use? PutsOn(in Lot lot, int worn, out Portion what)
+    {
+        what = new Portion(lot, 1) { Worn = own.Worn[worn].Place.Id };
+        return Gear!.PutsOn(lot, worn) is Verb verb ? OfOwn(verb, what) : null;
+    }
+
+    /// <summary>
+    /// What puts something that they wear in a place of their pack: it comes off, or what lies there goes on instead of it. Null when that can't be, and then why.
+    /// </summary>
+    private Use? Undresses(in Lot lot, int place, out Portion what, out string? why)
+    {
+        why = contents.IsTaken;
+        // A list has an order of its own, and it goes in there wherever they put it.
+        if (!own.HasPlaces || own.Places[place] is null)
+        {
+            what = new Portion(lot, 1) { Onto = own.HasPlaces ? place : null };
+            return OfOwn(Gear!.TakesOff, what);
+        }
+        // What is worn in two places may give way in either.
+        Lot instead = own.Places[place]!.Value.Lot;
+        int worn = own.FindWorn(lot);
+        for (int i = worn + 1; i < own.Worn.Count && Gear!.PutsOn(instead, worn) is null; i++) if (own.Worn[i].Line is SearchLine line && line.Lot.Is(lot)) worn = i;
+        return PutsOn(instead, worn, out what);
+    }
+
+    private Use? OfOwn(Verb verb, in Portion what)
+    {
+        if (Self is not string self || !uses.TryGet(self, out Usable usable)) return null;
+        uses.Of(who, usable, single, what);
+        foreach (Use use in single) if (use.Verb.Name == verb.Name) return use;
+        return null;
     }
 
     /// <summary>From which place on sorting changes anything on a side, counted from 1, or null when it is all of them.</summary>
@@ -420,7 +559,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// </summary>
     public Refusal? Do(int? use = null)
     {
-        if (carried is { } up && up.OfOwn == OnOwn) return PutDown();
+        if (carried is { } up && up.OfOwn == OnOwn && !(Dresses && offered.Count > 0)) return PutDown();
         if (lost && carried is null)
         {
             Choose(OnOwn, chosen);
@@ -483,7 +622,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             return null;
         }
 
-        Lot? Now(in Lot was) => own.Find(was) is >= 0 and int mine ? own.Places[mine]?.Lot : inside.Find(was) is >= 0 and int there ? inside.Places[there]?.Lot : null;
+        Lot? Now(in Lot was) => own.FindWorn(was) is >= 0 and int worn ? own.Worn[worn].Line?.Lot : own.Find(was) is >= 0 and int mine ? own.Places[mine]?.Lot : inside.Find(was) is >= 0 and int there ? inside.Places[there]?.Lot : null;
         bool Same(in SearchLine line) => line.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
         Portion Some(in SearchLine line) => new(line.Lot, much is double number ? (ulong)number : verb.OneAtATime ? 1 : line.Lot.Count);
         Named? Offers(string? about, in Portion some)
@@ -536,7 +675,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         Refresh();
         foreach (SearchSide side in (SearchSide[])[own, inside])
-            if (side.HasPlaces) foreach (SearchLine? there in side.Places) if (there is SearchLine line && line.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return line.Lot;
+            if (side.HasPlaces) foreach (SearchLine? there in side.Places.Concat(side.Worn.Select(static worn => worn.Line))) if (there is SearchLine line && line.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return line.Lot;
         return null;
     }
 
@@ -544,7 +683,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     internal IEnumerable<string> Piles()
     {
         Refresh();
-        return own.Places.Concat(inside.Places).Where(there => there is SearchLine { Lot.Its.Layout: not null }).Select(there => there!.Value.Name).Distinct().ToArray();
+        return own.Places.Concat(own.Worn.Select(static worn => worn.Line)).Concat(inside.Places).Where(there => there is SearchLine { Lot.Its.Layout: not null }).Select(there => there!.Value.Name).Distinct().ToArray();
     }
 
     /// <summary>Whether they carry a pack in which things lie in places.</summary>
@@ -577,7 +716,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     {
         whyNot = "There is nothing to do with it but carry it.";
         Refresh();
-        if (own.Its is not HoldsThings pack || own.Find(lot) < 0 && !Holds(own.Lines, lot))
+        if (own.Its is not HoldsThings pack || own.Find(lot) < 0 && own.FindWorn(lot) < 0 && !Holds(own.Lines, lot))
         {
             whyNot = "You don't carry it yet.";
             return null;
@@ -611,7 +750,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     private void Refresh()
     {
         if (IsOpen) Read(byThem: false);
-        else own.Read(Pack, merged: true, contents.Rules);
+        else own.Read(Pack, merged: true, contents.Rules, Gear);
     }
 
     /// <summary>
@@ -622,15 +761,16 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     private void Read(bool byThem)
     {
         inside.Read(Showing is string thing && uses.TryGet(thing, out Usable usable) && usable.Actor.TryGet(out HoldsThings? its) ? its : null, merged: false, contents.Rules);
-        own.Read(Pack, merged: true, contents.Rules);
+        own.Read(Pack, merged: true, contents.Rules, Gear);
         if (carried is { } up)
         {
             // It is what they carry as long as it lies there.
             SearchSide from = up.OfOwn ? own : inside;
-            carried = from.Find(up.Lot) is >= 0 and int at && from.Places[at] is SearchLine there ? (there.Lot, Math.Min(up.Many, there.Lot.Count), up.OfOwn) : null;
+            carried = (from.FindWorn(up.Lot) is >= 0 and int on ? from.Worn[on].Line : from.Find(up.Lot) is >= 0 and int at ? from.Places[at] : null) is SearchLine there ? (there.Lot, Math.Min(up.Many, there.Lot.Count), up.OfOwn) : null;
             if (carried is null) way = 0;
         }
-        if (meant is Lot was && !lost && !(byThem && Side.HasPlaces))
+        // Among what they wear they stay on the place, whatever is in it.
+        if (meant is Lot was && !lost && !OnWorn && !(byThem && Side.HasPlaces))
         {
             int now = Side.Find(was);
             if (now >= 0) chosen = now;
@@ -654,6 +794,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         if (carried is { } up)
         {
             Across(up.Lot, up.Many, up.OfOwn);
+            if (Dresses) Dress(up.Lot);
             return;
         }
         // In a free place there is still everything else to take. What they carry they mean by itself.
@@ -661,11 +802,24 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         {
             Add(Showing, line);
             if (OnOwn) Add(Self, line);
+            // The plainest thing to do with what is worn is to take it off, and with what can be, with nothing else open, to put it on.
+            if (OnOwn && Gear is not null && (OnWorn || Showing is null) && (OnWorn ? Gear.TakesOff : Gear.PutsOn(line.Lot)) is Verb plainest) First(plainest);
         }
         else if (lost || OnOwn) return;
         if (Side.Lines.Count < (Line is null ? 1 : 2) || Showing is not string about || !uses.TryGet(about, out Usable open)) return;
         uses.Of(who, open, asked, Portion.Everything);
         foreach (Use use in asked) if (use.Verb.Name == (OnOwn ? contents.Put : contents.Take).Verb.Name) Add(about, open, use, Portion.Everything, All, null);
+    }
+
+    private void First(Verb verb)
+    {
+        int at = offered.FindIndex(use => use.Verb.Name == verb.Name);
+        if (at <= 0) return;
+        (Use use, var its) = (offered[at], asks[at]);
+        offered.RemoveAt(at);
+        asks.RemoveAt(at);
+        offered.Insert(0, use);
+        asks.Insert(0, its);
     }
 
     /// <summary>What can be done with what they carry once it is over on the other side: first what nobody minds.</summary>
@@ -677,7 +831,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         Portion what = new(lot, some);
         uses.Of(who, open, asked, what);
         across = First(asked);
-        if (!there) return;
+        // Out of a chest it goes into the pack first, and not straight on.
+        if (!there || OnWorn) return;
         if (Side.HasPlaces && Chosen >= 0)
         {
             what = what with { Onto = Chosen };
@@ -687,6 +842,18 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
         string name = (ofOwn ? own : inside).Lines.FirstOrDefault(line => line.Lot.Is(carries)).Name ?? "";
         for (int minded = 0; minded < 2; minded++)
             foreach (Use use in asked) if (GoesOver(use) && use.Minded == (minded == 1)) Add(about, open, use, what, name, some);
+    }
+
+    /// <summary>What puts what they carry on, or takes it off, where they are.</summary>
+    private void Dress(in Lot lot)
+    {
+        Portion what = default;
+        Use? use = null;
+        if (!OnWorn) use = Chosen >= 0 ? Undresses(lot, Chosen, out what, out _) : null;
+        else if (!CarriesWorn) use = PutsOn(lot, ChosenWorn, out what);
+        if (use is not Use does || Self is not string self || !uses.TryGet(self, out Usable usable)) return;
+        Lot moves = what.Of!.Value;
+        Add(self, usable, does, what, own.Lines.FirstOrDefault(line => line.Lot.Is(moves)).Name ?? "", null);
     }
 
     private Use? First(List<Use> all)

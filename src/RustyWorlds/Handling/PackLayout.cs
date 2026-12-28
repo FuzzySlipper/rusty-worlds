@@ -10,8 +10,8 @@ namespace RustyWorlds.Handling;
 /// free place. Every place takes everything alike, a pile or a single thing.
 /// <para>In a container with slots (<see cref="Container.Slots"/>) the places are those slots, and when they are full nothing more
 /// fits. In any other the places are only for keeping order, and there is another row when they are full. Nothing is ever left out:
-/// a single item that the game put into a full container lies after the slots, until one of them is free. What somebody wears lies there
-/// too, if it lies apart (<see cref="Container.WearsApart"/>), and gets a slot once it is taken off.</para>
+/// a single item that the game put into a full container lies after the slots, until one of them is free. What somebody wears lies after
+/// all the places, with slots or without, if it lies apart (<see cref="Container.WearsApart"/>), and gets a place once it is taken off.</para>
 /// </summary>
 /// <param name="columns">How many places stand in a row.</param>
 /// <param name="least">How many there are at least, where there are no slots. It is made up to whole rows.</param>
@@ -51,7 +51,7 @@ public sealed class PackLayout(int columns, int least = 0)
         foreach (Lot lot in lots) if (SlotOf(slots, lot) is >= 0 and int slot) places[slot] = lot;
         foreach (Lot lot in lots)
         {
-            if (slots is not null && its.IsApart(lot)) at.Remove(Key(lot));
+            if (its.IsApart(lot)) at.Remove(Key(lot));
             if (SlotOf(slots, lot) >= 0 || !at.TryGetValue(Key(lot), out int place)) continue;
             // What has found no slot gets the first that is free.
             if (slots is null) Upto(place + 1, false);
@@ -60,14 +60,14 @@ public sealed class PackLayout(int columns, int least = 0)
         }
         foreach (Lot lot in lots)
         {
-            if (SlotOf(slots, lot) >= 0 || at.ContainsKey(Key(lot)) || slots is not null && its.IsApart(lot)) continue;
+            if (SlotOf(slots, lot) >= 0 || at.ContainsKey(Key(lot)) || its.IsApart(lot)) continue;
             int free = Free(its, lot);
             Upto(free + 1, slots is not null);
             (places[free], at[Key(lot)]) = (lot, free);
         }
-        if (slots is not null) foreach (Lot lot in lots) if (its.IsApart(lot)) places.Add(lot);
         // Where only the weight counts there is always room to put something down.
         if (slots is null && its.TakesIn && Free() == places.Count) Upto(places.Count + 1, false);
+        foreach (Lot lot in lots) if (its.IsApart(lot)) places.Add(lot);
         return places;
     }
 
