@@ -14,6 +14,7 @@ There are several and a menu for them, and a game can take each by itself.
 | [Following somebody](#following-somebody) | The view stays behind somebody, and tells each time they decide otherwise |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 | [Slow moments](#slow-moments) | What made the game slow, and which part of it |
+| [Who got stuck](#who-got-stuck) | Where the crowd got somebody no further, so that they went on alone |
 
 All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
 
@@ -30,6 +31,7 @@ All of them are developer commands. You click them in the menu, type them there 
 | `time.data` | The speed asked for and the one reached, whether the world goes, and what holds it |
 | `slow.data` | The slowest moments of the last ten minutes, and what each part of an update takes |
 | `slow.moment 7` | One of those moments with every part of it |
+| `stuck.data` | How often somebody in the crowd got stuck, and for the last sixteen times who, where, where to, on which grid, how big and how fast |
 
 Every command that does something also says whether it was done.
 
@@ -68,6 +70,7 @@ Some scenes have a page of their own, for what there is to try out in them:
 | The village | Go to the island's village, burn the nearest house, shut the gates, open the wall, have another village there, and see it from above with its people |
 | The walking hall | The flood in the corridor |
 | The barrels | Have one of the four go off, how far a blast goes, whether it is as strong at its edge, whether half of it gets through a thin wall, and whether people run |
+| Market day | A ring of fire that goes with you, handcarts that shut the way round the burning oil, whether people wait until it has burnt out, whether fire does anything to you, and a minute at once |
 
 So these things have no keys any more, and neither have the scenes. The ring keeps its sliders beside the fight, because you look at what counted while you turn them.
 
@@ -122,6 +125,7 @@ What is on stays on when another scene begins, if that scene has it too. While t
 | `bodies` | The room everybody takes. A blow is orange while it is coming, red while it lands and grey afterwards, as far and as wide as it reaches. A shot shows how far it has flown |
 | `blows` | The last blows and shots that missed, and [why](#why-a-blow-missed) |
 | `blasts` | The last [blast](fighting-in-code.md#how-something-goes-off): how far it goes, the three looks to each person, how much reached them and what that did. A look is green where nothing was in the way, orange where it came through something, red where it was stopped. Whatever burns has its seconds beside it, and round it how far it will go |
+| `zones` | Places that [do something to whoever is in them](fighting-in-code.md#a-place-that-does-something-to-whoever-is-in-it), with the time they have left. Orange is one that people keep out of, green one that they don't. Whoever is in one is red, with how long they have been, and whoever waits before one is orange |
 | `things` | Everything you could use near by. Green is within your reach, with what you could do with it. Red is near enough, but something is in the way. Grey is too far off |
 | `doors` | Every door, open or shut, and whether walkers have a way through it. Red words are a door where the two don't agree: shut with a way through, or open without one |
 | `grid` | Where walkers can stand about you. A red cross is closed to them, for example by water. A red line is where the grid would lead somebody through a wall |
@@ -481,3 +485,25 @@ In Crossroads that is five lines, and one for each part of its own.
 **Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go once the Engine tells of its calls.
 
 **Dagger:** nothing yet, for it only times a few things by themselves. Those that a developer looks at can become parts, such as what hangs and what lies about loose.
+
+## Who got stuck
+
+Somebody who walks in a crowd (`WalkCrowd`) and gets no nearer to where they are going for a second and a half or so, with nobody to wait for, goes on alone, as they would without a crowd, until they are past the spot. So nobody is left standing for good. **Each time is a fault all the same,** of the crowd or of its grid, and is counted.
+
+| Command | What it does |
+| --- | --- |
+| `stuck.list` | How often it happened, and the last sixteen times: who, where, and where they were going |
+| `stuck.data` | The same as data, with the grid, the size of the body and its speed |
+
+Whoever waits in a queue, before a full doorway, at a shut door or for a place that somebody has isn't stuck, and doesn't count. The crowd can't always tell: while others who are on their way too are within three metres, it takes it for a queue.
+
+A game takes the commands and the page with the crowd it has:
+
+```csharp
+new StuckDebugModule(() => crowd);
+EveryGamesPages.Stuck(() => crowd);
+```
+
+`WalkCrowdTuning.StuckAfter` says how long it takes. With `null` nobody goes on alone: that is for finding out what the crowd does by itself. A test can ask `WalkCrowd.TimesStuck`, which should be 0.
+
+Crossroads has nobody who walks in a crowd yet, and so not this page either.

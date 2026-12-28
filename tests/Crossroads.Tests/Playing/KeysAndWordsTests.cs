@@ -29,7 +29,7 @@ public sealed class KeysAndWordsTests
 
     /// <summary>What there is to ask and to switch in the street at night.</summary>
     private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"],
-        AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"];
+        AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
@@ -59,6 +59,7 @@ public sealed class KeysAndWordsTests
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
         if (scene != "barrels") left = [.. left.Except(AmongTheBarrels)];
+        if (scene != "market") left = [.. left.Except(OnMarketDay)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -394,6 +395,8 @@ public sealed class KeysAndWordsTests
                     break;
                 // What they threw has had all of them go off.
                 case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
+                // Nobody waits a minute while somebody burns.
+                case "minute" when stage.Scene is Crossroads.Market.MarketScene { Game: var market }: while (market.NoTime is not null) market.Step(Step, stage.Player.Feet, default); break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;

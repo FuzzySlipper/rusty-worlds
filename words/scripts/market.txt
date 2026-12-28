@@ -1,0 +1,20 @@
+# Market day. A lamp falls over in the lane, people get round its fire, and a save in the middle of it goes on with the same one. Then the way round is shut, and somebody has enough of waiting.
+start market
+wait 5
+expect told The lamp falls over
+expect told Ned catches fire
+expect fire-1
+expect health 40
+save
+wait 5
+load mine
+expect fire-1
+expect health 40
+carts
+wait 12
+expect told has had enough of waiting and runs through
+fireproof
+throw Finn
+wait 2
+expect told A jar breaks
+expect health 40

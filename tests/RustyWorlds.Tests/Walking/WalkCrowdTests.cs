@@ -31,6 +31,7 @@ public sealed class WalkCrowdTests
             closest = MathF.Min(closest, pack.Figures.Closest());
         }
         Assert.All(pack.Figures.All, figure => Assert.True(Figures.Planar(figure.Feet - Place(figure)) < Near, pack.Figures.Where()));
+        Assert.Equal(0, pack.TimesStuck);
         Assert.True(closest > -.05f, $"Two stood {-closest:0.00} m in each other.");
     });
 
@@ -204,6 +205,8 @@ public sealed class WalkCrowdTests
         for (int step = 0; step < 240; step++) pack.Step(figure => pack.Goes(figure, Place(figure)));
         Assert.All(pack.Figures.All, figure => Assert.True(figure.Feet.Z > 0, pack.Figures.Where()));
         Assert.True(pack.Figures.Closest() > -.05f, pack.Figures.Where());
+        // They only wait, however long it takes.
+        Assert.Equal(0, pack.TimesStuck);
         door.Shut(false);
         for (int step = 0; step < 600; step++) pack.Step(figure => pack.Goes(figure, Place(figure)));
         Assert.All(pack.Figures.All, figure => Assert.True(Figures.Planar(figure.Feet - Place(figure)) < Near, pack.Figures.Where()));
@@ -313,6 +316,58 @@ public sealed class WalkCrowdTests
         Assert.True(pack.Figures.Closest() > -.05f, pack.Figures.Where());
     });
 
+    /// <summary>
+    /// Thin walls at an angle to the grid, and somebody who goes round the end of one. At each the Engine's crowd once had a walker step to and fro
+    /// for good (rusty-engine #13033), where one walking by itself gets by.
+    /// </summary>
+    public static TheoryData<double, float[]> Ends => new()
+    {
+        { .8, [-.610f, -1.845f, 2.384f, .601f, .257f, .206f, 2.243f, -3.435f] },
+        { .8, [-2.270f, -1.147f, 1.546f, .715f, -2.954f, .179f, 2.965f, -2.214f] },
+        { 1, [-2.0950f, -2.7242f, 1.2140f, 1.8795f, -1.9125f, 3.1600f, 2.2175f, -1.2555f] },
+        { 1, [1.887f, -1.947f, -.886f, .343f, -.994f, -.451f, .409f, 1.402f] },
+    };
+
+    [Theory]
+    [MemberData(nameof(Ends))]
+    public void Nobody_is_left_standing_at_the_end_of_a_wall(double cell, float[] at) => Bed.Run([], bed =>
+    {
+        (Figure figure, WalkCrowd crowd) = RoundTheEnd(bed, cell, at, new());
+        Vector3 goal = new(at[6], 0, at[7]);
+        Assert.True(Figures.Planar(figure.Feet - goal) < Near, $"It stands at {figure.Feet}, and was stuck {crowd.TimesStuck} times.");
+        // However often that was, whoever makes the game can see it, with the place.
+        Assert.Equal(crowd.TimesStuck, crowd.LastStuck().Count());
+        Assert.All(crowd.LastStuck(), time => Assert.True(time.Walker == figure.Id && Figures.Planar(time.Goal - goal) < .01f && Figures.Planar(time.Feet - goal) > Near, $"{time}"));
+    });
+
+    [Theory]
+    [MemberData(nameof(Ends))]
+    public void With_the_way_out_switched_off_the_crowd_is_seen_as_it_is(double cell, float[] at) => Bed.Run([], bed =>
+    {
+        (_, WalkCrowd crowd) = RoundTheEnd(bed, cell, at, new(StuckAfter: null));
+        Assert.Equal(0, crowd.TimesStuck);
+        Assert.Empty(crowd.LastStuck());
+    });
+
+    /// <summary>Half a minute's walk of one person at a stroll, on a grid with steps across the corners of its cells.</summary>
+    private static (Figure, WalkCrowd) RoundTheEnd(Bed bed, double cell, float[] at, WalkCrowdTuning tuning)
+    {
+        (Vector3 low, Vector3 high) = (new(0, -1, 0), new(0, 3, 0));
+        (Vector3 a, Vector3 b) = (new(at[0], 0, at[1]), new(at[2], 0, at[3]));
+        bed.Lay([new(-20, 0, 20), new(20, 0, 20), new(20, 0, -20), new(-20, 0, -20), a + low, b + low, b + high, a + high],
+            [new(0, 2, 1), new(0, 3, 2), new(0, 1, 2), new(0, 2, 3), new(4, 5, 6), new(4, 6, 7), new(6, 5, 4), new(7, 6, 4)]);
+        bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), cell, Bed.Person, corners: true);
+        Figure figure = new(100, new(at[4], 0, at[5]), Bed.Person);
+        WalkCrowd crowd = new(bed.Engine.Crowd, bed.Session, new Figures([figure]), tuning);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Crowd = crowd });
+        for (ulong step = 1; step <= 1800; step++)
+        {
+            figure.Place(ways.Step(figure.Walker, new(new(at[6], 0, at[7]), 1.3f * Seconds, Seconds, [1], 8192, step)));
+            crowd.Step(Seconds);
+        }
+        return (figure, crowd);
+    }
+
     private static void Walks(Pack pack, int steps, Func<Figure, Vector3> to)
     {
         for (int step = 0; step < steps; step++) pack.Step(figure => pack.Goes(figure, to(figure)));
@@ -389,6 +444,7 @@ public sealed class WalkCrowdTests
 
         internal Figures Figures { get; }
         internal Wayfinder Ways { get; }
+        internal int TimesStuck => crowd.TimesStuck;
 
         internal WalkStep Goes(Figure figure, Vector3 goal, bool put = true, float speed = Speed)
         {
