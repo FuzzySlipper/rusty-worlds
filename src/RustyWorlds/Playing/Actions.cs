@@ -77,13 +77,21 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
     /// <summary>
     /// What a typed line asks for, as <see cref="Asked.Read"/> has it, or null for an empty one. A name that is made of two words can
     /// be typed as two: "strike hard wolf" is "strike-hard wolf" in a game that has such an action, unless they know of something
-    /// called "hard".
+    /// called "hard". A number that belongs to a name isn't how much: "go shop 7" goes to "shop 7" once they know of it.
     /// </summary>
     public Asked? Read(string line)
     {
         ArgumentNullException.ThrowIfNull(line);
         string[] words = Typist.Words(line);
-        return Asked.Read(Joined(words) is string name ? string.Join(' ', [name, .. words[2..]]) : line);
+        Asked? read = Asked.Read(Joined(words) is string name ? string.Join(' ', [name, .. words[2..]]) : line);
+        return read is { To: string to, Much: >= 0 and double number } its && number == Math.Floor(number) && $"{to}-{number:0}" is string whole && IsNumbered(whole) ? its with { To = whole, Much = null } : read;
+    }
+
+    /// <summary>Whether something they know of has these words for its own name. The number that somebody without a name was given, as in wolf-1, isn't meant.</summary>
+    private bool IsNumbered(string whole)
+    {
+        string[] own = [.. sight.Known.Select(one => one.Thing.Name).Where(name => name.Contains(' '))];
+        return Sight.Meant(whole, own).Count > 0;
     }
 
     /// <summary>The action that the first two words of a line name together, or null when they don't.</summary>
@@ -231,7 +239,13 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         // Of several of a kind, the one in view is meant.
         IReadOnlyList<string> found = known.Count > 1 && known.Where(sight.Sees).ToArray() is { Length: > 0 } seen ? seen : known;
         if (found.Count == 0) return new(RefusalKind.NothingByThatName, action.Unknown?.Invoke(word) ?? $"You know of no '{word}' here.") { Meant = Names(action) };
-        if (found.Count > 1) return new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found };
+        if (found.Count > 1)
+        {
+            // Of several in view, the one that it can be done to from here is meant.
+            string[] near = [.. found.Where(name => IsNear(action, name))];
+            if (near.Length != 1) return new(RefusalKind.WhichOne, $"Which one do you mean by '{word}'?") { Meant = found };
+            found = near;
+        }
         sight.Knows(found[0], out Sighting one);
         if (action.On == ActsOn.WhatIsSeen && !one.InView) return new(RefusalKind.NothingByThatName, $"You don't see {found[0]} now.") { Meant = Names(action) };
         if (action.Fits?.Invoke(one.Thing) == false) return new(RefusalKind.AgainstTheRules, action.Unfit?.Invoke(one.Thing) ?? $"'{action.Name}' can't be done to {found[0]}.") { Meant = Instead(action, one.Thing) };
@@ -241,6 +255,11 @@ public sealed class Actions(Sight sight, Action<Vector3> turn, Action? look = nu
         if (action.On == ActsOn.WhatIsSeen) at = one.Thing.Middle;
         return null;
     }
+
+    /// <summary>Whether an action is meant for something and that isn't too far away for it.</summary>
+    private bool IsNear(PlayerAction action, string name) =>
+        sight.Knows(name, out Sighting one) && action.Fits?.Invoke(one.Thing) != false && !(action.Reach < Off(one.Thing))
+        && action.Refuses?.Invoke(new Asked(action.Name, name) { Id = one.Thing.Id })?.Kind != RefusalKind.TooFar;
 
     /// <summary>What else could be done to a thing from here, as it is typed.</summary>
     internal string[] Instead(PlayerAction action, Thing thing) =>

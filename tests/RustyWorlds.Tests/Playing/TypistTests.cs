@@ -154,7 +154,6 @@ public sealed class TypistTests
     [Theory]
     [InlineData("dance", RefusalKind.NoSuchCommand)]
     [InlineData("strike bear", RefusalKind.NothingByThatName)]
-    [InlineData("strike folk", RefusalKind.WhichOne)]
     [InlineData("strike folk-2", RefusalKind.TooFar)]
     [InlineData("look bear", RefusalKind.NothingByThatName)]
     [InlineData("look folk", RefusalKind.WhichOne)]

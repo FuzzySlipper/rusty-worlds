@@ -90,6 +90,54 @@ public sealed class ActionsTests
         Assert.Null(turned);
     });
 
+    /// <summary>The number of a house is no amount, as long as they know of that house. The number given to a wolf without a name stays one.</summary>
+    [Theory]
+    [InlineData("go shop 7", "shop-7", null)]
+    [InlineData("go the shop 7", "shop-7", null)]
+    [InlineData("go shop 8", "shop", 8.0)]
+    [InlineData("go shop", "shop", null)]
+    [InlineData("go wolf 1", "wolf", 1.0)]
+    [InlineData("go north 7", "north", 7.0)]
+    public void A_number_may_belong_to_a_name(string line, string to, double? much) => Play((actions, sight) =>
+    {
+        Yard yard = (Yard)sight.Rules;
+        yard.Put("shop 7", new(1, 0, 4));
+        yard.Put("shop 71", new(-1, 0, 4));
+        sight.Look(yard.Gaze, 2);
+        Assert.Equal(new Asked("go", to, much), actions.Read(line));
+        if (to != "shop-7") return;
+        actions.Add(new("go", "", asked => done.Add(asked.ToString())) { On = ActsOn.WhatIsKnown, Much = new("metres", 0) });
+        Assert.Null(actions.Ask(actions.Read(line)!.Value));
+        // What was asked for can be typed again.
+        Assert.Equal(["go shop 7"], done);
+        Assert.Equal("shop-7", actions.Read(done[0])!.Value.To);
+    });
+
+    /// <summary>With two in view the one that it can be done to from here is meant. With both or neither within reach nobody guesses.</summary>
+    [Theory]
+    [InlineData(4.5f, "wolf-1")]
+    [InlineData(1, null)]
+    [InlineData(20, null)]
+    public void Of_several_in_view_the_only_one_within_reach_is_meant(float far, string? meant) => Play((actions, sight) =>
+    {
+        // Wolf-1 is four metres off, and wolf-2 nearly that and two to the side.
+        Yard yard = (Yard)sight.Rules;
+        yard.Put("wolf-2", new(4, 0, 4));
+        sight.Look(yard.Gaze, 2);
+        actions.Add(new("pet", "", asked => done.Add($"pet {asked.To}")) { On = ActsOn.WhatIsSeen, Reach = far });
+        actions.Add(new("feed", "", asked => done.Add($"feed {asked.To}"))
+        {
+            On = ActsOn.WhatIsSeen,
+            Refuses = asked => sight.Knows(asked.To!, out Sighting one) && Vector3.Distance(one.Thing.Feet, yard.Gaze.Eyes with { Y = 0 }) > far + .3f ? new(RefusalKind.TooFar, "It is too far away.") : null,
+        });
+        foreach (string way in (string[])["pet", "feed"])
+        {
+            Refusal? no = actions.Ask(new(way, "wolf"));
+            Assert.Equal(meant is null ? RefusalKind.WhichOne : null, no?.Kind);
+        }
+        Assert.Equal(meant is null ? [] : [$"pet {meant}", $"feed {meant}"], done);
+    });
+
     /// <summary>The first word of a line is the action, so none of these could ever be typed.</summary>
     [Theory]
     [InlineData("help up")]

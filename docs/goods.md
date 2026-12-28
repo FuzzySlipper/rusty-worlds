@@ -238,6 +238,32 @@ Handover? done = contents.Do(new Deal([new Goes(shelf, buyer, what), .. coins]),
 
 A `Tally` counts what comes into the world and what leaves it, by kind and day. Give one to `ItemContainers`, and it sees every `ContainerEdit`. What only goes from one to another isn't in it, and neither is loading. So what there is now is what there was, and what came, less what went. If it isn't, something has doubled or vanished. What is in a chest comes into the world when it is filled, and not before. With a tally the save then has it, even if nobody has opened the chest yet. What a game grants or consumes directly in the Engine's edit goes past it.
 
+### What happens each day in code
+
+This is built (#13053), in `RustyWorlds.Trading`. A `Flow` is a deal that is done again and again at moments the game names. `Flows` does all of them, in the order in which they were added.
+
+```csharp
+Flows flows = new(contents);
+flows.Add(new Flow("the baker bakes", Flow.EachDay(8.5, day: 24), at => 6,
+    times => new Deal(new Goes(bin, Party.Nobody, flour, times), new Goes(Party.Nobody, counter, bread, 4 * times)))
+{
+    WhyNot = at => bakerIsUp ? null : "nobody is there to bake",
+    Waits = true,
+    Told = its => page.Says($"{its.Went} sacks baked, {its.Missing} missing"),
+}, now, saved);
+
+// On the clock's list:
+new Due("what the days bring", () => flows.NextAt, at => flows.SettleAt(at)),
+new LooksAgain("what still waits to be done", now => flows.Look(now)),
+```
+
+- **It is done as far as it goes.** With two sacks left instead of six the baker bakes twice, and `Told` hears that four were missing and what ran out.
+- **With `WhyNot`** nobody does it at that moment, and it is left out. With `Waits` it is made up for as soon as somebody can do it again, but only the last time: a week's illness isn't seven bakings at once.
+- **It comes out the same** watched, slept through, far away or saved in the middle, for the clock takes one moment after another. None of the stores has to be here.
+- **`flows.Read()` goes into the save,** and each flow gets its own part back when it is added.
+- **Stores that nothing else depends on** can stay off the clock's list. `Settle(now)` works them out when somebody looks.
+- **What it costs,** measured in Release: about 50 µs for a deal between stores that aren't here. A month for 50 stores with two flows each took between 0.15 and 0.65 seconds, the longer time right after the start. So a jump of a month can be felt a little there, and a night can't. Between stores that are here a deal costs more the more of them there are: 16 µs with 5, and 145 µs with 200.
+
 ## Fixes that must not be lost
 
 Each becomes a test in Worlds before any game switches.
@@ -280,7 +306,7 @@ Each becomes a test in Worlds before any game switches.
 **The first village on the island** (scene `island`), with the twelve who live there. It has a shop, a bakery, a smithy, an inn and a barn. The walled village runs with the same code. If the shop has to know which village it is in, it has failed.
 
 1. **The deal:** buy, sell and swap at the shop, with a till that can be empty. The keeper is at the counter only when her day says so.
-2. **The days:** flour comes by wagon along the trail, the baker bakes, twelve people eat, and there is a bush by the road and a deer in the wood.
+2. **The days:** flour comes by wagon, the baker bakes, twelve people eat, and there is a bush by the road and a deer in the wood.
 3. **Wearing:** a coat, a sword that gets notches, a torch and a lantern.
 4. **Promises:** the smith's repair, a chest at the inn for your money, and an empty cottage for sale.
 
@@ -309,6 +335,27 @@ This is built (#13044), in `crossroads/Trade`. Start the scene `island`. The wal
 - **The page "The goods"** in the developer menu counts everything there is, and what came and went by day. If something has doubled or vanished, it says so in capitals.
 
 A shop is any house with a counter whose kind has goods to sell, so the code never asks which village it is in. How much the keeper likes you moves the price by up to a tenth.
+
+### The daily bread in the villages
+
+This is built (#13053), in `crossroads/Trade/DailyBread.cs`, for both villages alike. It goes on in the village that is nearest to you, because that is where the twelve live. `words/scripts/bread.txt` plays it by typing, with the night before it.
+
+| | |
+|---|---|
+| 06:00 | A wagon with six sacks of flour for each bakery stands just inside the gate |
+| 07:30 | Each bakery fills its flour bin up from it, to six sacks |
+| 08:30 | The baker fills the counter up to 24 loaves, four from each sack. If nobody is up to bake, it waits until somebody is |
+| 10:00 | The wagon leaves, with whatever is still on it |
+| 18:00 | Twelve people eat a loaf each, from the counter |
+
+- **Get there** as to the shops above. The hour is on the page. With the developer menu you can jump to six in the morning.
+- **Look into the wagon,** and take flour from it. You can carry three sacks at a time. Then ask the baker's prices after half past eight. A loaf that cost 3 copper costs 4 with less than three sacks left in the bin, and 6 with none. The baker says why.
+- **Take bread off the counter,** more than half of it, before six in the evening. You read how many go to bed without any, and on the next evening with enough that there is some for everybody again.
+- **Keep the wagon away:** the page "The goods" in the developer menu has a switch for it, and `town.wagon false` does the same. From the second evening on some go to bed without bread.
+- **Burn the bakery down,** and no flour goes in and no bread comes out until it stands again.
+- **The page "The goods"** also says for each of these when it last happened, how much went, and why nothing did.
+
+The wagon doesn't come along the trail yet: it is there at six and gone at ten. Nobody goes hungry in any other way than in what you read, and nobody minds that you rob the wagon.
 
 ## Left out
 
