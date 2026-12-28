@@ -173,10 +173,5 @@ public sealed class Responses : IExplains
     private static int InTurn(Deciding one, Deciding other) => one.At != other.At ? one.At.CompareTo(other.At) : one.Who != other.Who ? one.Who.CompareTo(other.Who) : string.CompareOrdinal(one.Matter, other.Matter);
 
     /// <summary>Somebody's dice for a matter, from 0 to 1. They are the same on every machine and in every run.</summary>
-    private static double Dice(ActorId who, string matter, int before, int which)
-    {
-        ulong word = 14695981039346656037;
-        foreach (char letter in matter) word = unchecked((word ^ letter) * 1099511628211);
-        return Draws.Unit(word, (long)who.Value, before * 2 + which);
-    }
+    private static double Dice(ActorId who, string matter, int before, int which) => Draws.Unit(Draws.Word(matter), (long)who.Value, before * 2 + which);
 }

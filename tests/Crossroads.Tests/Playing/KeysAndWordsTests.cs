@@ -53,7 +53,7 @@ public sealed class KeysAndWordsTests
         if (scene != "night") left = [.. left.Except(AtNight)];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
-        if (scene != "island") left = [.. left.Except(["island", "shot"])];
+        if (scene != "island") left = [.. left.Except(["island", "shot", "fire"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -356,6 +356,8 @@ public sealed class KeysAndWordsTests
                 "knows" or "why-not" => new(action.Name, "watchman"),
                 _ => new(action.Name),
             };
+            // One fires in the village itself, which has a test of its own.
+            if (action.Name == "fire") continue;
             // What one does with the things of the street is tried by day.
             if (scene == "night" && !AtNight.Contains(action.Name)) continue;
             // Under the rules in which anyone can die nobody lies there beaten.
@@ -813,9 +815,6 @@ public sealed class KeysAndWordsTests
 
     private static ProductInputEvent Edge(ActionControl control, InputEdge edge) => Window.Edge(control, edge);
 
-    /// <summary>
-    /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.
-    /// </summary>
     /// <summary>The same as the button on the developer menu does.</summary>
     [Fact]
     public void A_shot_in_the_village_can_be_typed_and_its_people_do_something_about_it() => Play("island", goes: stage => Assert.True(((IslandScene)stage.Scene).GoToVillage()), play: stage =>
@@ -831,6 +830,9 @@ public sealed class KeysAndWordsTests
         Assert.Equal(answers.Shots[^1].Hit is null ? 12 : 11, answers.Tells().Count());
     });
 
+    /// <summary>
+    /// Everything a key could change: the scene and the player in it, which scene it is, how its time goes, and the view.
+    /// </summary>
     internal static string All(Stage stage) => $"{stage.Name}: {stage.TimeInWords} {stage.Play.Waits} {stage.Paused} {stage.Played:R} {stage.Player.YawDegrees:R} {stage.Player.PitchDegrees:R} {stage.Hands?.Key.Showing} {Window.All(stage)}";
 
     private static void InTheWindow(string scene, Action<CrossroadsProduct, Window> play) => Loaded.InTheWindow(scene, play);

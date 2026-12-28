@@ -320,6 +320,10 @@ internal sealed class IslandScene : IScene
 
     public void Offer(Actions actions)
     {
+        actions.Add(new("fire", "You fire at the well of the village yourself. It hits whoever is nearest to the well in the open, and whoever sees you do it can say so.", _ => life.Answers.Shoot(life.Player))
+        {
+            Plain = true, Refuses = _ => !life.IsHere ? new(RefusalKind.AgainstTheRules, "You are in no village.") : null,
+        });
         actions.Add(new("shot", "Has a shot fall at the well of the village, fired by nobody. It hits whoever is nearest to the well in the open.", _ => life.Answers.Shoot())
         {
             Plain = true, Refuses = _ => life.Laid is null ? new(RefusalKind.AgainstTheRules, "There is no village here.") : null,
@@ -403,8 +407,14 @@ internal sealed class IslandScene : IScene
             if (house == nearest || life.IsBurnt(house.Number))
                 page.Switch($"{house.Name} has burnt down", life.IsBurnt(house.Number), $"town.burn {house.Number} true", $"town.burn {house.Number} false", house == nearest ? "The house nearest to you. Whoever lives there looks for a bed at night." : "");
         page.Button("A shot at the well", "town.shot", "It hits whoever is nearest to the well in the open. They go down and get up again some hours later. Watch what the others do, and ask them.");
+        page.Button("You fire at the well", "town.fire", "The same, and it was you. Whoever sees it can say so, and word of it gets about. Hold up whoever runs for the guard by talking to them, and the guard comes without a name.",
+            life.IsHere ? null : "You aren't in the village.");
+        if (life.Talk.Hangs) page.Button("Tear down the notice", "town.tear", "The guard has put it up at the well. Whoever comes there reads it.");
         if (life.Answers.Shots is [.., var shot])
+        {
             page.Says($"The last shot was at {TownLife.Says(shot.At)}{(shot.Hit is ActorId hit ? $" and hit {life.NameOf(hit)}, who {(life.Answers.IsUp(hit) ? "is up again" : $"lies there until {TownLife.Says(shot.Up)}")}" : "")}.\n{string.Join('\n', life.Answers.Tells())}");
+            if (life.Talk.Went() is { Count: > 0 } went) page.Says($"How word of it went, each below whoever they have it from:\n{string.Join('\n', went)}");
+        }
         if (laid.WaysIn.Count > 0) page.Switch("The gates are shut", life.IsShut, "town.gates true", "town.gates false");
         if (laid.Walls.Count > 0) page.Switch("The wall is open", life.IsOpened, "town.gap true", "town.gap false", "A gap three metres wide where the wall is nearest to you.");
         page.Picture("The village from above", new TownDrawing { ColorOf = building => HouseKind.Paint(building.Kind) }.Of(town, [.. life.Marks(), .. Off(laid.Middle) < laid.Radius + 15 ? [new TownMark("you", feet)] : Array.Empty<TownMark>()]));
@@ -424,7 +434,7 @@ internal sealed class IslandScene : IScene
     public string? CameOf(string action) => action switch
     {
         "island" => $"You are on island {Seed} now.",
-        "shot" when life.Answers.Shots is [.., var shot] => $"There is a shot in {life.Laid?.Name}{(shot.Hit is ActorId hit ? $", and {life.NameOf(hit)} goes down" : ", and nobody is hit")}.",
+        "shot" or "fire" when life.Answers.Shots is [.., var shot] => $"{(shot.By == life.Player ? "You fire a shot" : "There is a shot")} in {life.Laid?.Name}{(shot.Hit is ActorId hit ? $", and {life.NameOf(hit)} goes down" : ", and nobody is hit")}.",
         _ => null,
     };
 

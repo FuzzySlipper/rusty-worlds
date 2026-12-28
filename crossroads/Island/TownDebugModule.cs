@@ -42,6 +42,29 @@ internal sealed class TownDebugModule(Func<Stage> stage) : IDebugCommandModule
         return null;
     }, "There is a shot. Look at 'people.inspect' for what each of them does, and why.");
 
+    [DebugCommand("town.fire", Description = "The same, fired by the player, who has to be in the village. Whoever sees it can say so.")]
+    public DebugCommandResult Fire() => InTown(island =>
+    {
+        if (!island.Life.IsHere) return "You aren't in the village.";
+        island.Life.Answers.Shoot(island.Life.Player);
+        return null;
+    }, "You fire. Look at 'town.word' for who knows of it, and from whom.");
+
+    [DebugCommand("town.word", Description = "Everybody in the village whom word of the last shot has reached, each below whoever they have it from.")]
+    public DebugCommandResult Word()
+    {
+        string went = "";
+        return InTown(island => (went = string.Join('\n', island.Life.Talk.Went())).Length > 0 ? null : "Nobody knows of any shot.", "") is { Succeeded: false } why ? why : DebugCommandResult.Success(went);
+    }
+
+    [DebugCommand("town.tear", Description = "Tear down the notice that the guard has put up at the well. Whoever has read it knows it all the same.")]
+    public DebugCommandResult Tear() => InTown(island =>
+    {
+        if (!island.Life.Talk.Hangs) return "There is no notice.";
+        island.Life.Talk.TearDown();
+        return null;
+    }, "It is torn down.");
+
     private DebugCommandResult InTown(Func<IslandScene, string?> does, string done) =>
         (stage().Scene is IslandScene { Life.Laid: not null } island ? does(island) : "There is no village here. They are on the islands, beside the trail and beyond the shelter.") is string why
             ? DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, why) : DebugCommandResult.Success(done);

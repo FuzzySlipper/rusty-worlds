@@ -82,6 +82,13 @@ internal static class Draws
     internal const ulong Spread = 0x9E37_79B9_7F4A_7C15UL;
     private const ulong Second = 0xBF58_476D_1CE4_E5B9UL, Third = 0x94D0_49BB_1331_11EBUL;
 
+    /// <summary>A word as a number to begin with. It is the same on every machine and in every run.</summary>
+    internal static ulong Word(string word, ulong after = 14695981039346656037)
+    {
+        foreach (char letter in word) after = unchecked((after ^ letter) * 1099511628211);
+        return after;
+    }
+
     /// <summary>From 0 to 1.</summary>
     internal static double Unit(ulong seed, long a, long b)
     {
