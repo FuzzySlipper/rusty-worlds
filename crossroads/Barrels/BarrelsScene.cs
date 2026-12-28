@@ -23,7 +23,7 @@ internal sealed class BarrelsScene : IScene
 {
     private const ulong FirstBody = 100_000;
     private const string Burning = "a burning fuse", Attack = "your throw or shot", Flies = "your arrow";
-    private static readonly Color Oak = new(.42f, .30f, .19f, 1), Clay = new(.55f, .30f, .20f, 1), Shaft = new(.85f, .80f, .65f, 1), Spark = new(1, .75f, .2f, 1), Fire = new(1, .5f, .1f, 1), Smoke = new(.25f, .24f, .23f, 1),
+    private static readonly Color Oak = new(.42f, .30f, .19f, 1), Clay = new(.55f, .30f, .20f, 1), Shaft = new(.85f, .80f, .65f, 1), Spark = new(1, .75f, .2f, 1),
         Whole = new(.35f, .72f, .30f, 1), Low = new(.80f, .25f, .15f, 1);
     private static readonly string[] Reaches = ["3", "4.5", "6"];
 
@@ -190,18 +190,7 @@ internal sealed class BarrelsScene : IScene
             world.Draw(id++, new Box(at, new(.11f, .14f, .11f), Clay), one.Turn);
             world.Draw(id++, new Box(at + Vector3.Transform(Vector3.UnitY * .09f, one.Turn), new(.035f, .05f, .035f), Spark) { Shines = true }, one.Turn);
         }
-        foreach (Flash flash in Game.Flashes)
-        {
-            float along = (float)((Game.Now - flash.Since) / BarrelsGame.Seen), burns = 1 - along * 4;
-            for (int i = 0; i < 9; i++)
-            {
-                // Bits that fly out and up, each its own way, and always the same for the same one.
-                float turn = i * 2.4f, up = .35f + i % 3 * .3f, out_ = flash.Reach * .45f * MathF.Sqrt(along) * (.6f + i % 4 * .15f);
-                Vector3 to = flash.At + new Vector3(MathF.Cos(turn) * out_, up * out_ + along * .8f, MathF.Sin(turn) * out_);
-                world.Draw(id++, new Box(to, new Vector3(.55f * (1 - along) + .05f), burns > 0 ? Fire : Smoke) { Shines = burns > 0 }, Quaternion.CreateFromYawPitchRoll(turn, up, along));
-            }
-            if (burns > 0) world.Draw(id++, new Box(flash.At, new Vector3(1.6f * burns + .2f), Spark) { Shines = true }, Quaternion.CreateFromYawPitchRoll(.6f, .6f, 0));
-        }
+        foreach (Flash flash in Game.Flashes) id = flash.Draw(world, id, (float)((Game.Now - flash.Since) / BarrelsGame.Seen));
         world.Publish();
     }
 

@@ -132,6 +132,11 @@ internal sealed class RingScene : IScene
         }
     }
 
+    // While you cast you walk and don't run, but for a short spell, and you jump with neither.
+    public string? CantJump => Fight.Spells?.Yours is { IsUnderWay: true } ? "You can't jump while you cast." : null;
+    public float Pace => Fight.Spells?.Yours is { MayRun: false } ? MathF.Min(1, Walks / Mine.Speed) : 1;
+    private const float Walks = 3.5f;
+
     public void Look(Vector3 forward)
     {
         looking = forward;
@@ -297,6 +302,7 @@ internal sealed class RingScene : IScene
             YourSide yours = Fight.Yours;
             (string state, float over) = yours.State;
             float breath = yours.Breath / Values.Breath.Most;
+            if (Fight.CastsNow) state = Fight.Spells!.Yours is { Ready: not null } ? "ready" : Fight.Spells.Yours.IsUnderWay ? "casting" : state;
             return state == "free" && breath >= 1 && yours.Tired is null or 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {(yours.Tired ?? 0) * 100:0} {yours.HeldBack}");
         }
     }
@@ -334,7 +340,7 @@ internal sealed class RingScene : IScene
             if (!Values.Marks) return all;
             foreach (Fighter foe in Fight.Foes)
             {
-                if (foe.UnderWay is not { Came: Came.UnderWay } || !Fight.Unseen(foe)) continue;
+                if (foe.UnderWay is not { Came: Came.UnderWay } && foe.Spell is null || !Fight.Unseen(foe)) continue;
                 float off = MathF.IEEERemainder(Facing.Yaw(foe.Feet - Fight.You) - Facing.Yaw(Fight.Looks), MathF.Tau) * 180 / MathF.PI;
                 all += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(all.Length > 0 ? " " : "")}{MathF.Round(off / 5) * 5:0}");
             }
@@ -403,7 +409,17 @@ internal sealed class RingScene : IScene
         bodies.SeenFrom = seenFrom ?? eyes;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played);
         foreach (Shot shot in Fight.Shots) id = RingLook.Flying(world, shot, id);
-        if (!flown) id = RingLook.Hand(world, Fight.Yours, id, EyeHeight);
+        if (Fight.Spells is { } spells)
+        {
+            foreach (ref readonly RustyWorlds.Actors.Shot spell in spells.Flying) id = SpellLook.Flying(world, spell, id, played);
+            foreach (Flash flash in spells.Flashes) id = flash.Draw(world, id, spells.Over(flash));
+        }
+        if (!flown)
+        {
+            bool casts = Fight.CastsNow;
+            id = RingLook.Hand(world, Fight.Yours, id, EyeHeight, leftToo: !casts);
+            if (casts) id = SpellLook.Hand(world, Fight.Spells!.Yours, id, played);
+        }
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();
     }

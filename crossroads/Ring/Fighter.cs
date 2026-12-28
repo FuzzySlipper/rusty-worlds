@@ -88,7 +88,10 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal GuardIs GuardIs => OwnGuard.Does;
 
     /// <summary>How long he has been at it, in seconds.</summary>
-    internal float Into => doing.Lasted;
+    internal float Into => IsMage && Is == DoingIs.Down ? lay : doing.Lasted;
+
+    /// <summary>The spell he is at, and how much of its warning is over, from 0 to 1. After it has left his hand it is null.</summary>
+    internal (string Name, float Share)? Spell => IsMage && doing is { IsUnderWay: true, Attack: Attack spell } ? (spell.Name, Math.Clamp(doing.Into / MathF.Max(.01f, spell.WindUp), 0, 1)) : null;
     internal Seen? UnderWay => now;
 
     /// <summary>His blow now, or the one before while he is at none.</summary>
@@ -110,7 +113,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal float? HurtsIn => Kind.Casts ? fight.Casting?.HurtsIn(this) : now is null ? null : !Kind.Shoots ? HitsIn : now.Shot is { Spared: null } aimed ? HitsIn + Vector3.Distance(aimed.Aim, Muzzle) / Values.Flies : null;
 
     /// <summary>What he is at in a word, and how much of it is over, from 0 to 1.</summary>
-    internal (string Is, float Over) State => (Words.Of(doing), Is == DoingIs.Guard && GuardIs == GuardIs.Up ? Math.Clamp(Into / MathF.Max(.001f, keepsUp), 0, 1) : doing.Over);
+    internal (string Is, float Over) State => (Words.Of(doing), Is == DoingIs.Guard && GuardIs == GuardIs.Up ? Math.Clamp(Into / MathF.Max(.001f, keepsUp), 0, 1) : IsMage && Is == DoingIs.Down ? Math.Min(1, lay / Lies) : doing.Over);
     internal Vector3 Ahead => Facing.Forward(Yaw);
 
     /// <summary>How long his blow has been going, from the start of the warning, and how long until its hit point.</summary>

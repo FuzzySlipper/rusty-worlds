@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
@@ -45,6 +46,8 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     private readonly ActorId you;
     private readonly Dictionary<Fighter, ActorId> all = [];
     private readonly List<Fighter> gone = [];
+    private readonly List<Flash> flashes = [];
+    private double now;
     private float reached;
 
     // Which way the last thing went that met somebody.
@@ -72,6 +75,13 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
 
     /// <summary>Whether you are at a spell, or hold one ready, so that your hands are taken.</summary>
     internal bool Busy => Yours.IsUnderWay || Yours.Is == DoingIs.Recovery || Yours.Ready is not null;
+
+    /// <summary>For how long there is something to be seen where a spell ended, in seconds.</summary>
+    internal const double Seen = .9;
+
+    /// <summary>Where spells have ended a moment ago, and how much of that is over.</summary>
+    internal IReadOnlyList<Flash> Flashes => flashes;
+    internal float Over(in Flash flash) => (float)((now - flash.Since) / Seen);
 
     /// <summary>What flies.</summary>
     internal ReadOnlySpan<RustyWorlds.Actors.Shot> Flying => strikes.Shots;
@@ -111,6 +121,8 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
             if (!all.TryGetValue(foe, out ActorId who)) all[foe] = who = Joins(foe.Kind.Name, foe.Feet, foe.Kind.Casts ? foe.Doing : null);
             roster.Walk(who, foe.Feet, foe.Yaw);
         }
+        now += seconds;
+        while (flashes.Count > 0 && now - flashes[0].Since > Seen) flashes.RemoveAt(0);
         roster.Walk(you, fight.You, Facing.Yaw(fight.Looks));
         strikes.Aim(you, looks);
         strikes.Step(seconds);
@@ -239,6 +251,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
 
     public void Ended(in ShotEnd end)
     {
+        if (end.Shot.Attack.Cast?.Bursts is null && end.On is EndedOn.Somebody or EndedOn.Wall or EndedOn.Breakable) flashes.Add(new(end.Shot.At, .8f, now, Cold: true));
         if (end is { On: EndedOn.Somebody } || end.Shot.Attack.Cast?.Bursts is not null) return;
         Missed(end.Shot.By);
     }
@@ -263,6 +276,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
 
     void IBlastRules.WentOff(in Burst blast, ReadOnlySpan<BurstMet> met)
     {
+        flashes.Add(new(blast.At, blast.Of.With.Reach, now));
         if (blast.By is not ActorId by) return;
         foreach (ref readonly BurstMet one in met) if (one is { Share: > 0, Spared: false, Who: ActorId who } && (by == you || who == you)) return;
         Missed(by);

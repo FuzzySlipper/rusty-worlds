@@ -56,6 +56,9 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Whether you are at a spell or hold one ready.</summary>
     internal bool CastsNow => casting is { Busy: true };
 
+    /// <summary>The spells, once anybody has cast one here.</summary>
+    internal Casting? Spells => casting;
+
     internal bool YourSpellFlies => casting is { YoursFlies: true };
 
     /// <summary>You drop a spell that hasn't left your hand.</summary>

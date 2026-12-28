@@ -64,6 +64,10 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Why the player can't move or do anything, in a sentence, or null when they can.</summary>
     string? Held => null;
 
+    /// <summary>Why the player can't jump just now, or null, and what share of their pace they walk at, such as while they cast.</summary>
+    string? CantJump => null;
+    float Pace => 1;
+
     /// <summary>What came of an action the player just did here, when it isn't what they asked for.</summary>
     string? CameOf(string action) => null;
 

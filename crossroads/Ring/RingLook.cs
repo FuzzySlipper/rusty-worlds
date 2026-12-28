@@ -34,11 +34,13 @@ internal static class RingLook
     /// <summary>Where somebody stands, which way he faces, and how he is tipped over his feet.</summary>
     internal readonly record struct Frame(Vector3 Feet, Quaternion Faces, Quaternion Lean, float Sinks)
     {
+        /// <summary>Where in the ring something is that is given as he sees it.</summary>
+        internal Vector3 At(Vector3 his) => Feet + Vector3.Transform(Vector3.Transform(new Vector3(his.X, his.Y - Sinks * MathF.Min(1, his.Y), -his.Z), Faces), Lean);
+
         // One box of him, given as he sees it: to his right, up and ahead.
         internal ulong Part(BoxWorld world, ulong id, Vector3 at, Vector3 size, Color color, Quaternion turn)
         {
-            Vector3 his = new(at.X, at.Y - Sinks * MathF.Min(1, at.Y), -at.Z);
-            world.Draw(id, new Box(Feet + Vector3.Transform(Vector3.Transform(his, Faces), Lean), size, color), Lean * Faces * turn);
+            world.Draw(id, new Box(At(at), size, color), Lean * Faces * turn);
             return id + 1;
         }
     }
@@ -96,7 +98,8 @@ internal static class RingLook
         (WeaponArm arm, Vector3 left, Vector3 string_, float draws) = holds;
         bool axe = kind.Holds == Held.Axe, empty = kind.Holds == Held.Nothing, bow = kind.Holds == Held.Bow, gun = kind.Holds == Held.Gun;
         // His weapon is as long as the blow has it drawn, which is much the same for all of them.
-        float length = kind.Casts ? 0 : kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
+        if (kind.Casts) return SpellLook.InHand(world, fight, id, stands, holds);
+        float length = kind.Form.LengthOf(fight.UnderWay?.Blow ?? kind.Blows[0], fight.Drawn);
         Color blade = fight.UnderWay is { Committed: not null } ? Bright : Steel;
         Vector3 tip = arm.Hand + arm.Blade * length;
         if (kind.Form == Form.Giant)
@@ -221,7 +224,7 @@ internal static class RingLook
     }
 
     /// <summary>The turn that has a box's length go along a way that is given as he sees it.</summary>
-    private static Quaternion Along(Vector3 way)
+    internal static Quaternion Along(Vector3 way)
     {
         Vector3 to = Vector3.Normalize(new Vector3(way.X, way.Y, -way.Z));
         float right = MathF.Atan2(-to.X, -to.Z), up = MathF.Asin(Math.Clamp(to.Y, -1, 1));
@@ -229,7 +232,7 @@ internal static class RingLook
     }
 
     /// <summary>Draws what is in your hand, as it is seen from your eyes. It is there for the look alone.</summary>
-    internal static ulong Hand(BoxWorld world, YourSide yours, ulong id, float eyes)
+    internal static ulong Hand(BoxWorld world, YourSide yours, ulong id, float eyes, bool leftToo = true)
     {
         WeaponArm arm = yours.ArmDrawn();
         // A blow that is caught drives your arms in, toward your eyes.
@@ -245,6 +248,7 @@ internal static class RingLook
             Vector3 left = Vector3.Lerp(new(-.22f, -.4f, -.58f), hand * new Vector3(-1, 1, 1), yours.Height);
             foreach (Vector3 one in (ReadOnlySpan<Vector3>)[hand, left])
             {
+                if (one == left && !leftToo) continue;
                 // Open hands reach for a weapon, and fists cover.
                 if (yours.AtFirst) Draw(one + blade * .07f, new(.1f, .03f, .19f), Palm, turn);
                 else Draw(one, new(.1f, .1f, .11f), Palm, turn);
