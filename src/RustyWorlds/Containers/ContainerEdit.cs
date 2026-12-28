@@ -23,6 +23,9 @@ public sealed class ContainerEdit : IDisposable
     private readonly IItemDetails? details;
     private readonly ItemMarks? marks;
     private readonly ulong startedAt;
+    // What is in the world more or less for it by kind, for whoever counts that.
+    private readonly Tally? tally;
+    private readonly Dictionary<ItemDefinitionId, long>? change;
     // Stacks this edit made, each with where its details come from, and stacks it used up.
     private readonly Dictionary<StackPlace, DetailsSource> made = [];
     private readonly HashSet<StackPlace> gone = [];
@@ -35,8 +38,10 @@ public sealed class ContainerEdit : IDisposable
     /// <summary>What the containers were asked and what they answered, for whoever wants to know later whether they still would.</summary>
     internal List<Answered>? Answers { get; init; }
 
-    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks)
+    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks, Tally? tally)
     {
+        this.tally = tally;
+        if (tally is not null) change = [];
         this.store = store;
         this.definitions = definitions;
         this.details = details;
@@ -127,6 +132,7 @@ public sealed class ContainerEdit : IDisposable
         ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), mark ?? Mark.None, null, (id, amount) =>
         {
             stacks.Add(new InventoryStack(id, item, amount));
+            Count(item, (long)amount);
             return Inventory.Grant(to.Owner, definition, id, amount).AfterQuantity;
         }, ref stop);
 
@@ -151,6 +157,7 @@ public sealed class ContainerEdit : IDisposable
         ContainerStop stop = ContainerStop.None;
         if (!HasRoom(to, item, ref stop)) return Refuse(stop);
         Inventory.MaterializeUnique(item, to.Owner);
+        Count(item.Definition.Id, 1);
         if (mark is Mark its) markedItems[item.Entity] = its;
         return true;
     }
@@ -172,7 +179,7 @@ public sealed class ContainerEdit : IDisposable
                 continue;
             }
             ulong used = Math.Min(quantity, stack.Quantity);
-            UseUp(from, stack.Id, used);
+            UseUp(from, stack, used);
             quantity -= used;
         }
         return quantity == 0 || Refuse(keeps ? ContainerStop.Kept : ContainerStop.SourceShort);
@@ -189,7 +196,7 @@ public sealed class ContainerEdit : IDisposable
         InventoryStack held = Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack);
         if (held.Quantity < quantity) return Refuse(ContainerStop.SourceShort);
         if (!LetsGo(from, held)) return Refuse(ContainerStop.Kept);
-        UseUp(from, stack, quantity);
+        UseUp(from, held, quantity);
         return true;
     }
 
@@ -206,6 +213,7 @@ public sealed class ContainerEdit : IDisposable
         try
         {
             Inventory.DestroyUnique(item);
+            Count(its.Definition, -1);
         }
         catch (MechanicsException refusal) when (refusal.Reason == MechanicsRefusal.Equipped)
         {
@@ -230,10 +238,11 @@ public sealed class ContainerEdit : IDisposable
         }
         try
         {
-            foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack.Id, stack.Quantity);
+            foreach (InventoryStack stack in contents.Stacks) UseUp(container, stack, stack.Quantity);
             foreach (UniqueInventoryItem item in contents.UniqueItems)
             {
                 Inventory.DestroyUnique(item.Entity);
+                Count(item.Definition, -1);
                 if (marks is not null) markedItems[item.Entity] = Mark.None;
             }
         }
@@ -388,6 +397,7 @@ public sealed class ContainerEdit : IDisposable
         {
             if (!HasRoom(to, one, ref stop)) return 0;
             Inventory.MaterializeUnique(one, to.Owner);
+            Count(one.Definition.Id, 1);
             if (marks is not null) markedItems[one.Entity] = mark;
             return 1;
         }
@@ -395,6 +405,7 @@ public sealed class ContainerEdit : IDisposable
         return Place(to, lifted.Stack, quantity, lifted.Details, mark, onto, (id, amount) =>
         {
             stacks.Add(new InventoryStack(id, item.Id, amount));
+            Count(item.Id, (long)amount);
             return Inventory.Grant(to.Owner, item, id, amount).AfterQuantity;
         }, ref stop);
     }
@@ -445,6 +456,7 @@ public sealed class ContainerEdit : IDisposable
             }
         }
         Inventory.Publish();
+        if (change is not null) tally!.Count(change);
         return true;
     }
 
@@ -610,9 +622,15 @@ public sealed class ContainerEdit : IDisposable
         return answer;
     }
 
-    private void UseUp(Container from, InventoryStackId stack, ulong quantity)
+    private void UseUp(Container from, in InventoryStack stack, ulong quantity)
     {
-        if (Inventory.Consume(from.Owner, stack, quantity).AfterQuantity == 0) Gone(new StackPlace(from.Owner, stack));
+        if (Inventory.Consume(from.Owner, stack.Id, quantity).AfterQuantity == 0) Gone(new StackPlace(from.Owner, stack.Id));
+        Count(stack.Definition, -(long)quantity);
+    }
+
+    private void Count(ItemDefinitionId item, long many)
+    {
+        if (change is not null) change[item] = checked(change.GetValueOrDefault(item) + many);
     }
 
     private bool CanJoin(DetailsSource moving, DetailsSource onto) => details is null || details.CanJoin(moving, onto);

@@ -14,16 +14,17 @@ public sealed record ContainerContents(IReadOnlyList<InventoryStack> Stacks, IRe
 /// <param name="definitions">The game's item for an id, the same one it grants with.</param>
 /// <param name="details">What travels with a stack beyond its kind and quantity, if the game keeps anything.</param>
 /// <param name="marks">Whose things are, in a game where they belong to anyone.</param>
-public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null, ItemMarks? marks = null)
+/// <param name="tally">Counts what comes into the world and what leaves it, if the game wants to know.</param>
+public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details = null, ItemMarks? marks = null, Tally? tally = null)
 {
     /// <summary>
     /// Starts a change to any number of containers. Nothing happens until it is published, and the store must not be
     /// changed directly in between.
     /// </summary>
-    public ContainerEdit Edit() => new(store, definitions, details, marks);
+    public ContainerEdit Edit() => new(store, definitions, details, marks, tally);
 
     /// <summary>The same for trying something, which keeps what the containers were asked and what they said.</summary>
-    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks) { Answers = answers };
+    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks, null) { Answers = answers };
 
     public ContainerContents Read(Container container)
     {

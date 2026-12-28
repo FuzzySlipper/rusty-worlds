@@ -56,6 +56,7 @@ public sealed class DealsAtRandomTests
                     if (part.To.IsNobody) expected[one.Item.Value] = expected.GetValueOrDefault(one.Item.Value) - (long)one.Count;
                 }
             Assert.Equal(Said(expected), Said(world.ByKind()));
+            Assert.Equal(Said(expected), Said(world.Tallied()));
             // Who made it goes with it.
             if (deal.Parts.All(part => !part.From.IsNobody && !part.To.IsNobody)) Assert.Equal(Said(made), Said(world.ByMaker()));
             Assert.All(world.Loads(), load => Assert.True(load.Weighs <= load.Most, $"{load.Of} holds {load.Weighs} of {load.Most} after deal {i}"));
@@ -74,7 +75,7 @@ public sealed class DealsAtRandomTests
         private readonly Larder.Pack[] packs;
         private readonly HashSet<string> here = [];
 
-        internal World(IReadOnlyList<ThingState> saved, string yours, string maras)
+        internal World(IReadOnlyList<ThingState> saved, string yours, string maras, TallyState? counted = null, long day = 0)
         {
             Game = new Cottage(owners: new Everyone());
             larder = Game.Larder;
@@ -82,11 +83,16 @@ public sealed class DealsAtRandomTests
             people = [Game.Player, Game.Put("keeper", new(4, 0, 0), "Mara")];
             packs = [larder.PackFor(people[0], 25, places: 6, written: yours), larder.PackFor(people[1], 40, written: maras)];
             Game.Things.Restore(new(0, saved));
+            larder.Tally.Restore(counted);
+            larder.Day = day;
         }
 
         internal Cottage Game { get; }
 
-        internal World Reloaded() => new(Game.Changed, larder.Write(packs[0]), larder.Write(packs[1]));
+        internal World Reloaded() => new(Game.Changed, larder.Write(packs[0]), larder.Write(packs[1]), larder.Tally.State, larder.Day + 1);
+
+        /// <summary>What there should be, by those who counted what came and what went.</summary>
+        internal Dictionary<string, long> Tallied() => larder.Tally.All.ToDictionary(one => one.Item.Value, one => (long)one.Came - (long)one.Went);
 
         /// <summary>The place of a store is loaded, or isn't any more.</summary>
         internal void ComeOrGo(string store)

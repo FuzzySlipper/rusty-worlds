@@ -22,7 +22,9 @@ internal sealed class Larder : IContentRules
     private readonly Cottage game;
     private ulong made = 1000;
 
-    internal Larder(Cottage game) => (this.game, Containers) = (game, new ItemContainers(Store, id => Kinds[id], Makers, Marks));
+    internal Larder(Cottage game) => (this.game, Containers) = (game, new ItemContainers(Store, id => Kinds[id], Makers, Marks, Tally = new(() => Day)));
+    internal Tally Tally { get; }
+    internal long Day { get; set; }
 
     internal InventoryStore Store { get; } = new();
     internal ItemDetails<string> Makers { get; } = new();
