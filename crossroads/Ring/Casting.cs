@@ -80,7 +80,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     internal const double Seen = .9;
 
     /// <summary>Where spells have ended a moment ago, and how much of that is over.</summary>
-    internal IReadOnlyList<Flash> Flashes => flashes;
+    internal List<Flash> Flashes => flashes;
     internal float Over(in Flash flash) => (float)((now - flash.Since) / Seen);
 
     /// <summary>What flies.</summary>

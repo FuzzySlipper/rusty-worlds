@@ -52,7 +52,7 @@ internal static class SpellLook
         Draw(new Box((hand + elbow) / 2, new(.09f, .09f, arm.Length()), Sleeve), RingLook.Along(arm with { Z = -arm.Z }));
         Draw(new Box(hand, new(.11f, .035f, .16f), Skin), Quaternion.CreateFromAxisAngle(Vector3.UnitX, .5f));
         if (into <= 0) return id;
-        float size = (burns ? .13f : .06f) * (.3f + .7f * into) * (ready ? 1 + .08f * MathF.Sin((float)(now % 100) * 5) : 1);
+        float size = (burns ? .085f : .05f) * (.3f + .7f * into) * (ready ? 1 + .08f * MathF.Sin((float)(now % 100) * 5) : 1);
         for (int i = 0; i < 2; i++) Draw(Light(hand + new Vector3(0, .05f + size / 2, -.03f), size, burns, i), Turned(ready ? (float)(now % 100) * 2 : into * 7, i));
         return id;
 

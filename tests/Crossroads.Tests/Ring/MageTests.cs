@@ -255,6 +255,136 @@ public sealed class MageTests
         Assert.Contains(RingValues.Mage, scene.Values.Write().ToJsonString());
     });
 
+    /// <summary>The same fight twice, and only one of them is drawn. Nothing in it is a bit sooner, nearer or elsewhere for that.</summary>
+    [Fact]
+    public void The_fight_is_the_same_whether_it_is_drawn_or_not()
+    {
+        List<string> drawn = Goes(true), alone = Goes(false);
+        Assert.Contains(drawn, static said => said.Contains("Warning fireball"));
+        Assert.Equal(alone, drawn);
+
+        static List<string> Goes(bool draws)
+        {
+            List<string> says = [];
+            Loaded.Play("ring", stage =>
+            {
+                RingScene scene = Alone(stage);
+                Fighter mage = scene.Fight.Foes[0];
+                for (int i = 0; i < 60 * 30; i++)
+                {
+                    if (i % 400 == 200) stage.Ask(new("cast", Casting.Spells[i / 400 % 2]));
+                    if (i > 1200 && i % 45 == 0) scene.Fight.Strike(hard: true);
+                    scene.Step(Step, Vector3.Zero);
+                    if (draws) scene.Publish();
+                    says.Add($"{mage.Is} {mage.Spell?.Name} {mage.Into:R} {mage.Feet} {mage.Yaw:R} {scene.Fight.Struck} {scene.Fight.Missed} {scene.Fight.Casting?.Flying.Length}");
+                }
+            });
+            return says;
+        }
+    }
+
+    /// <summary>His spell grows in his hand until it leaves, and is over with whatever breaks it.</summary>
+    [Fact]
+    public void His_spell_is_in_his_hand_for_as_long_as_he_is_at_it() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        Fighter mage = fight.Foes[0];
+        float before = 0;
+        int left = 0;
+        for (int i = 0; i < 60 * 20; i++)
+        {
+            Goes(fight, Step);
+            Assert.Equal(mage.Is is DoingIs.Warning or DoingIs.Committed, mage.Spell is not null);
+            if (mage.Spell is { } spell)
+            {
+                Assert.True(before == 0 || spell.Share >= before);
+                before = spell.Share;
+            }
+            else if (before > 0)
+            {
+                Assert.InRange(before, .9f, 1);
+                (before, left) = (0, left + 1);
+            }
+        }
+        Assert.InRange(left, 4, 14);
+    });
+
+    /// <summary>Where a spell ended there is something to be seen for a moment: a pale spark for the bolt, and as much fire as it reached for the fireball.</summary>
+    [Fact]
+    public void Something_is_seen_where_a_spell_ends() => Fight(RingValues.Mage, (fight, values) =>
+    {
+        HashSet<(float Reach, bool Cold)> seen = [];
+        int most = 0;
+        for (int i = 0; i < 60 * 30; i++)
+        {
+            Goes(fight, Step);
+            most = Math.Max(most, fight.Casting?.Flashes.Count ?? 0);
+            foreach (Flash flash in fight.Casting?.Flashes ?? [])
+            {
+                Assert.InRange(fight.Casting!.Over(flash), 0, 1.01f);
+                seen.Add((flash.Reach, flash.Cold));
+            }
+        }
+        Assert.Equal(new HashSet<(float, bool)> { (.8f, true), (2, false) }, seen);
+        Assert.InRange(most, 1, 3);
+    });
+
+    /// <summary>
+    /// You can't jump while a spell is under way, but with one that you hold ready you can. The long one has you walk until it has left, which only slows whoever runs:
+    /// with Dagger's eyes you walk anyway.
+    /// </summary>
+    [Theory]
+    [InlineData(Casting.Bolt, "wandering", 1)]
+    [InlineData(Casting.Fireball, "wandering", .5f)]
+    [InlineData(Casting.Fireball, "dagger", 1)]
+    public void You_walk_and_dont_jump_while_you_cast(string spell, string eyes, float pace) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = Alone(stage);
+        Assert.True(scene.Values.Look(eyes));
+        Assert.Equal((null, 1f), (scene.CantJump, scene.Pace));
+        Assert.Null(stage.Ask(new("ready", spell)));
+        for (int i = 0; i < 120 && scene.Fight.Spells!.Yours.Ready is null; i++)
+        {
+            Assert.Equal(("You can't jump while you cast.", pace), (scene.CantJump, scene.Pace));
+            scene.Step(Step, Vector3.Zero);
+        }
+        Assert.True(scene.Fight.CastsNow);
+        Assert.Equal((null, 1f), (scene.CantJump, scene.Pace));
+        Assert.True(scene.Fight.Spells!.PutsAway());
+        Assert.Null(stage.Ask(new("cast", spell)));
+        Assert.Equal("You can't jump while you cast.", stage.Ask(new("jump"))?.Why);
+        Assert.Equal(pace, scene.Pace);
+        for (int i = 0; i < 60 * 3; i++) scene.Step(Step, Vector3.Zero);
+        Assert.Equal((null, 1f), (scene.CantJump, scene.Pace));
+    });
+
+    /// <summary>Drawing him, what flies and your own hand leaves nothing behind for the garbage collector.</summary>
+    [Fact]
+    public void Drawing_spells_makes_no_garbage() => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = Alone(stage);
+        long left = 0;
+        for (int i = 0; i < 60 * 40; i++)
+        {
+            if (i % 150 == 0) stage.Ask(new("cast", Casting.Spells[i / 150 % 2]));
+            scene.Step(Step, Vector3.Zero);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            scene.Publish();
+            // The first twenty seconds have all of it in them once.
+            if (i >= 1200) left += GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        Assert.Equal(0, left);
+    });
+
+    private static RingScene Alone(Stage stage)
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(RingValues.Mage));
+        scene.Look(North);
+        scene.Step(Step, Vector3.Zero);
+        return scene;
+    }
+
     private static void Goes(RingFight fight, float seconds, Vector3? to = null)
     {
         for (int i = 0; i < Math.Max(1, MathF.Round(seconds / Step)); i++)

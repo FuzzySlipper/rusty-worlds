@@ -18,14 +18,14 @@ internal readonly record struct Flash(Vector3 At, float Reach, double Since, boo
     /// <param name="along">How much of it is over, from 0 to 1.</param>
     internal ulong Draw(BoxWorld world, ulong id, float along)
     {
-        float burns = 1 - along * (Cold ? 1.6f : 4), large = MathF.Min(1, Reach / 3);
+        float burns = 1 - along * (Cold ? 1.6f : 4), large = MathF.Min(1, Reach / 3), bits = Cold ? large : large * large;
         if (Cold && burns <= 0) return id;
         for (int i = 0; i < 9; i++)
         {
             // Bits that fly out and up, each its own way, and always the same for the same one.
             float turn = i * 2.4f, up = .35f + i % 3 * .3f, far = Reach * .45f * MathF.Sqrt(along) * (.6f + i % 4 * .15f);
             Vector3 to = At + new Vector3(MathF.Cos(turn) * far, up * far + along * .8f * large, MathF.Sin(turn) * far);
-            world.Draw(id++, new Box(to, new Vector3((.55f * (1 - along) + .05f) * large), Cold ? Blue : burns > 0 ? Fire : Smoke) { Shines = burns > 0 }, Quaternion.CreateFromYawPitchRoll(turn, up, along));
+            world.Draw(id++, new Box(to, new Vector3((.55f * (1 - along) + .05f) * bits), Cold ? Blue : burns > 0 ? Fire : Smoke) { Shines = burns > 0 }, Quaternion.CreateFromYawPitchRoll(turn, up, along));
         }
         if (burns > 0) world.Draw(id++, new Box(At, new Vector3((1.6f * burns + .2f) * large), Cold ? Pale : Spark) { Shines = true }, Quaternion.CreateFromYawPitchRoll(.6f, .6f, 0));
         return id;
