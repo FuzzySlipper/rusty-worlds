@@ -1,6 +1,7 @@
 using System.Numerics;
 using RustyWorlds.Actors;
 using RustyWorlds.Answering;
+using RustyWorlds.Conversing;
 using RustyWorlds.Days;
 using RustyWorlds.Minding;
 using RustyWorlds.Noticing;
@@ -26,7 +27,8 @@ internal sealed record TownSave(ClockState Clock, long Happened, IReadOnlyList<H
 /// <param name="Stand">Where each of them stands and until when they talk to the player, or nobody while the player is away.</param>
 /// <param name="Heard">Who has just answered the player, and what.</param>
 /// <param name="Answers">What they know of what has happened, and what they do about it.</param>
-internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers);
+/// <param name="Folk">Who has come from the farms, and what is said there. Null in a save from before anybody did.</param>
+internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers, FolkSave? Folk);
 
 /// <summary>Where somebody stands, and until when by the seconds played they talk to the player.</summary>
 /// <param name="Who">Their name.</param>
@@ -46,9 +48,10 @@ internal sealed record HasSaid(string Who, string Words);
 /// <param name="Talk">Who is with whom, and when they next say something.</param>
 /// <param name="CameTo">The place that each has come to last.</param>
 /// <param name="Hangs">Whether the notice hangs.</param>
+/// <param name="Said">What the player has asked them, and what they said. Null in a save from before one could ask.</param>
 /// <param name="Feels">What they feel about whom, and why. Null in a save from before they felt anything.</param>
 internal sealed record AnswersSave(IReadOnlyList<Shot> Shots, IReadOnlyList<ErrandSave> Errands, IReadOnlyList<SetOutEntry> SetOut, KnowledgeState Knows, IReadOnlyList<Noticer> Notices, ResponsesState Responses,
-    TalkState Talk, IReadOnlyList<CameTo> CameTo, bool Hangs, IReadOnlyList<Relation>? Feels);
+    TalkState Talk, IReadOnlyList<CameTo> CameTo, bool Hangs, IReadOnlyList<Relation>? Feels, IReadOnlyList<Said>? Said);
 
 /// <summary>Somebody on the way, or there already. While the player is near, it has them where their legs have brought them.</summary>
 /// <param name="Who">Who it is.</param>
