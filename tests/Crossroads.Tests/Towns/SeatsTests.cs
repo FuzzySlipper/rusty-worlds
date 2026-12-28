@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Numerics;
 using Crossroads.Scenes;
 using Crossroads.Towns;
+using Crossroads.Trade;
 using RustyWorlds.Actors;
 using RustyWorlds.Handling;
+using RustyWorlds.Playing;
 using RustyWorlds.Towns;
 using RustyWorlds.Walking;
 
