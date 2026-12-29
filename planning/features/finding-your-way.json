@@ -27,6 +27,11 @@
         "src/CraftSurvive.Game/Modules/Horizon/HorizonLandmarks.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Signposts and place names have no shared MapBook of destinations yet.",
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger relies on asking people. Wandering relies on looking.",
@@ -37,8 +42,10 @@
     "reason": "The compass, the map and a person giving directions should point to the same place. How much help to give stays with each game, and Wandering goes on giving little.",
     "startFrom": "both",
     "needs": [
-      "finding-places",
       "compass-strip"
-    ]
+    ],
+    "release": "0.1.41-dev",
+    "design": "docs/screens.md",
+    "notes": "MapBook supplies points to both Compass and MapView. The game chooses the destinations, priorities and range."
   }
 }

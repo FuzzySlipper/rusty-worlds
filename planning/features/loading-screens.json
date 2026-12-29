@@ -24,6 +24,16 @@
         "src/CraftSurvive.Game/Modules/World/WorldCatalog.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "A crossing waits for collision and tells the player about the trip.",
+      "gaps": "The shared LoadingScreen is not connected.",
+      "code": [
+        "src/Chaos/World/ChaosGround.cs",
+        "src/Chaos/ChaosProduct.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger runs its steps between updates; Wandering does most work in the background and only reports on it. A shared version has to allow both, which Dagger's already does by letting a step wait for background work. Each game would draw the screen its own way.",

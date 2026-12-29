@@ -16,20 +16,33 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Nothing is taken by hand. What a beaten creature drops goes straight into the pack, and a place's supplies are given the first time the player reaches it.",
-      "gaps": "Outpost stores and loot caches that can be opened are planned. Dropping something destroys it, so there is never anything on the ground to pick up.",
+      "state": "yes",
+      "how": "Use and Search open stores, bags and caches. A transfer that fills the pack leaves the rest with its source.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
-        "src/CraftSurvive.Game/Modules/Player/PlayerProgress.cs"
+        "src/CraftSurvive.Game/Modules/Things/WorldThingsModule.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/Holdings.cs"
       ],
       "tasks": [
-        11803
+        11803,
+        13108,
+        13110
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Search and Contents handle taking supplies from a chest or wagon.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosInventory.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger wants the player to look, choose and carry. Wandering hands over the reward so the trek goes on.",
+  "compare": "Dagger has its own loot screens. Wandering offers stores and caches through the use key and the shared pack.",
   "worlds": {
     "plan": "planned",
     "piece": "using",
@@ -39,7 +52,7 @@
       12476
     ],
     "release": "0.1.8-dev",
-    "reason": "Wandering plans stores and caches that can be opened, and Dagger does all of it today. Whether a find comes to you by itself is a choice each game makes.",
+    "reason": "The same search and transfer rules apply to chests, sleds and caches. The game chooses what goes straight into the pack.",
     "startFrom": "dagger",
     "needs": [
       "use-key-and-prompts",

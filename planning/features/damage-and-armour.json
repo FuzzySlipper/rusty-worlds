@@ -17,18 +17,32 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "A roll from 1 to 100 plus accuracy must reach the target's evasion, or the blow misses. A roll of 95 or more is a critical and doubles the damage. Every armour point takes 2% off, up to 75%. It counts fully against cuts, three quarters against points, half against blunt blows and not at all against fire. A blow that lands always does at least 1.",
-      "gaps": "There are no body parts, no bonus for surprise, and weapons and armour don't wear.",
+      "state": "yes",
+      "how": "HitSteps orders the checks and consequences for melee, bites and physical projectile impacts. Harm changes health. Defence, armour and critical formulas are the game’s.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Rpg/CombatRules.cs",
-        "src/CraftSurvive.Game/Modules/Rpg/EncounterResolution.cs",
-        "src/CraftSurvive.Game/Modules/Rpg/CharacterRules.cs"
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
+        "src/CraftSurvive.Game/Modules/Rpg/CombatRules.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13109
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Strikes calls HitSteps with the game’s damage and guard rules.",
+      "gaps": "Armour coverage and all the rules of a full fight are not present.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/PowderShots.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger decides a hit by contact and Wandering by a roll, so sharing the numbers would mean sharing that choice too. Daggerfall's materials and body parts mean nothing in Wandering.",
+  "compare": "Dagger calculates contact and harm in its own combat rules. Wandering uses HitSteps with its defence rolls. The game can omit a step that has no meaning for its combat.",
   "worlds": {
     "plan": "planned",
     "piece": "fighting",
@@ -37,6 +51,12 @@
     "startFrom": "dagger",
     "needs": [
       "how-blows-connect"
-    ]
+    ],
+    "release": "0.1.73-dev",
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      12979
+    ],
+    "notes": "HitSteps orders eligibility, defence, strength, criticals, armour, harm and consequences. Each game supplies its own damage and armour formulas."
   }
 }

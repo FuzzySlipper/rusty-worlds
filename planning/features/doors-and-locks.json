@@ -17,18 +17,30 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "planned",
-      "how": "A door can be placed from the build menu, but it is a stone block marked as a door: nothing in play opens it. Built doorways are open gaps. The ancient towers' gates open for good when the player digs at them from inside. A use key that opens doors and gates is planned.",
-      "gaps": "No locks, and nothing found that plans them.",
+      "state": "partly",
+      "how": "Openable and Doorways check occupants and track opening and closing dungeon doors. Their closed shapes feed barriers and navigation.",
+      "gaps": "Locks and keys have no general use in this game.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Manipulation/BuildModule.cs",
-        "src/CraftSurvive.Game/Modules/Dungeons/TowerGates.cs",
-        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs"
+        "src/CraftSurvive.Game/Modules/Things/WorldThingsModule.cs",
+        "src/CraftSurvive.Game/Modules/Things/WorldBarriers.cs"
       ],
       "tasks": [
-        11308
+        11308,
+        13108
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The West Gate uses Openable and Doorways. The cottage has its own latch.",
+      "gaps": "The house and lock interactions have not all switched.",
+      "code": [
+        "src/Chaos/World/ChaosConvoy.cs",
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Field/CottageLatch.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "worlds": {
@@ -40,11 +52,11 @@
       12476
     ],
     "release": "0.1.8-dev",
-    "reason": "Open, shut, locked and forced are the same few states in any game, and walkers already treat a shut door the same way. Wandering plans doors that open. Dagger's odds and magic locks stay in Dagger.",
+    "reason": "Openable and Doorways give a door its state and keep it from closing on somebody. Locks, keys and forcing a door take the game’s rules.",
     "startFrom": "dagger",
     "needs": [
       "use-key-and-prompts"
     ],
-    "notes": "Dagger's use key, theft witnesses and searches of a body ignore shut doors today. That is left for its switch to Worlds to fix, and docs/things.md has it as a test the switch must pass."
+    "notes": "Closed shapes used for walking are separate from operating a door. Dagger uses the first. The use, witness and search cases in docs/things.md still need checking when Dagger adopts the second."
   }
 }

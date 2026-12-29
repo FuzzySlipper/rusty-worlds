@@ -39,6 +39,8 @@
     "startFrom": "both",
     "needs": [
       "travelling-on-the-map"
-    ]
+    ],
+    "design": "docs/journeys.md",
+    "notes": "The clock can interrupt a passage. Recognising a meeting between moving parties and carrying both into play still needs a rule."
   }
 }

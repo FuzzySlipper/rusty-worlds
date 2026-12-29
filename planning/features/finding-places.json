@@ -40,6 +40,8 @@
     "piece": "maps",
     "core": "One saved list of the places the player knows of, and how: seen, told, read or been there.",
     "reason": "Both keep a list of the places you know. Dagger adds to it by talk, papers and arrival, and Wandering by sight, and each could use the other's ways. Which ones count, and from how far, stays with each game.",
-    "startFrom": "both"
+    "startFrom": "both",
+    "design": "docs/screens.md",
+    "notes": "Maps shows known points and Knowledge remembers accounts. A shared discovery list that connects visits, sightings and reports to the journal is still missing."
   }
 }

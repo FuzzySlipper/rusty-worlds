@@ -15,19 +15,25 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Three creatures of the mist hunt by sound. Running and hard landings carry furthest, a swing nearly as far, a splash or a jump less, and a walking step a fifth as far. Out of the mist they can't follow. One circles and darts, and one waits to be walked into. Each makes a sound of its own that warns the player. Draft-hounds sleep facing the cave's wind and wake at under a third of their range to someone coming from behind.",
-      "gaps": "The mist creatures are placed only in test rooms. Hunters above ground hear nothing. Herds that flee fire and smoke, and wind that carries scent, are planned.",
+      "state": "yes",
+      "how": "Noticing hears steps, landings, splashes and weapon sounds. Hunters use the resulting alerts to acquire a target. The creature chooses how to follow it.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Creatures/FogRules.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Fog.cs",
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingNoticingModule.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
         "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
       ],
       "tasks": [
         10174,
-        10571
+        10571,
+        13112
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Thunder and weapon sounds have no shared hunter listening for them.",
+      "checked": "9bc1a06"
     }
   },
   "compare": "A measure of how loud the player is would improve Dagger's stealth, but it would change what its stealth skill is for.",
@@ -35,10 +41,16 @@
     "plan": "planned",
     "piece": "creatures",
     "core": "How loud something is and how far that carries, for any creature that listens.",
-    "reason": "How loud something is and how far that carries is one of the influences on being noticed, and Wandering has the start of it. Which creatures listen stays with each game.",
+    "reason": "Hearing a noise and knowing who made it are different. Worlds handles what reaches a listener. The game chooses the response.",
     "startFrom": "wandering",
     "needs": [
       "noticing-a-target"
-    ]
+    ],
+    "release": "0.1.48-dev",
+    "design": "docs/noticing.md",
+    "tasks": [
+      12844
+    ],
+    "notes": "Noticing weighs a sound at each listener and records what reached them. Choosing whether to pursue or investigate is a separate decision."
   }
 }

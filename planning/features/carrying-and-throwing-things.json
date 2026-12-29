@@ -32,6 +32,7 @@
     "plan": "planned",
     "reason": "The hard part is making small objects lie still, wake near the player and follow the hand without shaking, and none of it is about Daggerfall. It would give Wandering something better than destroying what is dropped. Weights, strength and who owns the item stay with the game.",
     "startFrom": "dagger",
-    "notes": "Whether Wandering uses it is still open. Its moving world origin and its huge open ground are the parts Dagger never had to deal with."
+    "notes": "Things settles dropped goods and Blasts handles a lit charge. Holding, carrying and throwing an arbitrary loose object still lack shared handling.",
+    "design": "docs/things.md"
   }
 }

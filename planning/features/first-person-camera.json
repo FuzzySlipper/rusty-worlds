@@ -34,6 +34,8 @@
     "piece": "body",
     "core": "One set of view settings for both games: how wide, how fast the mouse and the stick turn it, up and down flipped, and how much the camera moves. Turning and smoothing the view stay in the Engine.",
     "reason": "Each game has view settings the other lacks, and any first-person game needs them all. Made once, they are tested once. The Engine still turns and smooths the view.",
-    "startFrom": "both"
+    "startFrom": "both",
+    "design": "docs/actions.md",
+    "notes": "The Engine exposes options and Worlds has view help. Each game still assembles the first-person view and its movement settings."
   }
 }

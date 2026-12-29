@@ -17,24 +17,28 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Buttons cover jumping, crouching, sprinting, climbing, using, digging, placing, building and the hotbar. The sticks have a dead centre of 15 percent, judged by how far the stick is pushed in any direction. Looking turns up to 108 degrees a second.",
-      "gaps": "No button attacks, draws or puts away a weapon, or raises a gun to the eye, so a pad player can't fight (though the Controls screen falsely lists Attack / Dig as RT / LT, when RT digs and LT places). Turning speed follows the stick in a straight line, there is no help with aiming, and neither the buttons nor the speed can be changed.",
+      "state": "yes",
+      "how": "The controller can move, climb, fight and aim. Different sets free buttons for building and weapons. Engine input and the game decide how the sticks turn and move.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs",
-        "src/CraftSurvive.Game/Modules/Player/PlayerConstants.cs"
+        "src/CraftSurvive.Game/Modules/Actions/WanderingControls.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        12646
+      ]
     }
   },
-  "compare": "Dagger judges each direction of a stick alone, which makes slanted pushes feel uneven; Wandering's way is better. Dagger lets players change buttons. Neither has a gentle start to the turn.",
+  "compare": "The games choose different defaults and input sets. The Engine handles the device readings. Walking, looking and choosing on a page have different needs.",
   "worlds": {
     "plan": "planned",
-    "reason": "How a stick should respond has nothing to do with either game's rules, and both have the same plain version. Doing it well once, with a gentle curve and the Engine's own aiming help switched on, improves both. Which button does what stays with the game.",
+    "reason": "The common work is how a push turns the view or slows it while aiming. Which button does what stays with the game.",
     "startFrom": "neither",
     "needs": [
       "remembering-key-presses"
     ],
-    "notes": "The Engine already offers controller aiming help, and neither game uses it. The missing buttons can be fixed in each game without waiting for this."
+    "notes": "ViewHelp helps aim and HeldWay repeats directions on screens. The Engine supplies input curves. No shared movement and look policy covers the two games’ controllers.",
+    "design": "docs/actions.md"
   }
 }

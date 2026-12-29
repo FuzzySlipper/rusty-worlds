@@ -3,6 +3,9 @@ const GAMES = [
   { id: 'dagger', title: 'Dagger', repo: 'https://github.com/FuzzySlipper/rusty-dagger' },
   { id: 'wandering', title: 'Wandering', repo: 'https://github.com/FuzzySlipper/rusty-wandering' },
 ];
+// The overview compares the two original games. A feature can also document a Chaos caller.
+const CHAOS = { id: 'chaos', title: 'Chaos', repo: 'https://github.com/FuzzySlipper/worlds-chaos' };
+const gamesOf = (feature) => feature.games.chaos ? [...GAMES, CHAOS] : GAMES;
 const STATE = {
   yes: { mark: 'yes', text: 'Works today' },
   partly: { mark: 'half', text: 'Partly there' },
@@ -70,7 +73,7 @@ function progress(feature, tasks) {
   if (plan !== 'planned') return { mark: 'no', text: 'Not in Worlds' };
   const known = ids.map((id) => tasks[id]).filter((task) => task?.status);
   if (!known.length) return { mark: 'no', text: 'Not in Worlds yet' };
-  if (known.every((task) => task.status === 'done')) return { mark: 'half', text: 'Built in Worlds, not released yet' };
+  if (known.every((task) => task.status === 'done')) return { mark: 'half', text: 'Linked tasks done, no release recorded' };
   if (known.some((task) => task.status === 'blocked')) return { mark: 'half', text: 'Blocked' };
   if (known.some((task) => ['in_progress', 'review', 'done'].includes(task.status))) return { mark: 'half', text: 'Being built in Worlds' };
   return { mark: 'no', text: 'Not started in Worlds' };
@@ -359,6 +362,7 @@ export async function mount(container, ctx) {
 
   function detail(feature) {
     const { worlds } = feature, plan = PLAN[worlds.plan], done = progress(feature, tasks);
+    const games = gamesOf(feature);
     const list = wanted(), at = list.findIndex((other) => other.id === feature.id);
     const step = (offset, text) => list[at + offset] && at >= 0 && h('button', { type: 'button', class: 'wf-pick', onclick: () => { ctx.navigate(`/${list[at + offset].id}`); draw(`/${list[at + offset].id}`); } }, text);
     show(
@@ -369,7 +373,7 @@ export async function mount(container, ctx) {
           h('button', { type: 'button', class: 'wf-pick', onclick: async () => { if (await toggle(feature)) detail(feature); } }, worlds.plan === 'planned' ? "Don't move it" : 'Move to Worlds'),
           h('button', { type: 'button', class: 'wf-pick', onclick: () => ctx.openDataRecord('features', feature.id) }, 'Edit'))),
       h('div', { class: 'wf-now' },
-        GAMES.map((game) => { const state = STATE[feature.games[game.id].state]; return h('div', {}, box(state.mark, state.text), `${game.title}: ${state.text.toLowerCase()}`); }),
+        games.map((game) => { const state = STATE[feature.games[game.id].state]; return h('div', {}, box(state.mark, state.text), `${game.title}: ${state.text.toLowerCase()}`); }),
         h('div', {}, box(plan.mark, plan.text), plan.text),
         h('div', {}, box(done.mark, done.text), done.text)),
       h('div', { class: 'wf-section' }, prose(feature.about)),
@@ -388,10 +392,10 @@ export async function mount(container, ctx) {
       feature.compare && h('div', { class: 'wf-section' }, h('h2', {}, 'How they differ'), prose(feature.compare)),
       (worlds.plan === 'planned' || worlds.release) && h('div', { class: 'wf-section' }, h('h2', {}, 'Where the move stands'),
         h('ul', { class: 'wf-list' },
-          [[done.mark, done.text], ...GAMES.map((game) => [feature.games[game.id].usesWorlds ? 'yes' : 'no', `${game.title} ${feature.games[game.id].usesWorlds ? 'uses' : "doesn't use"} the Worlds version${feature.games[game.id].usesWorlds ? '' : ' yet'}`])]
+          [[done.mark, done.text], ...games.map((game) => [feature.games[game.id].usesWorlds ? 'yes' : 'no', `${game.title} ${feature.games[game.id].usesWorlds ? 'uses the Worlds version' : 'has no complete switch recorded'}`])]
             .map(([mark, text]) => h('li', {}, box(mark, text), ` ${text}`))),
         worlds.tasks?.length > 0 && taskList(worlds.tasks), worlds.notes && prose(worlds.notes)),
-      h('div', { class: 'wf-games' }, GAMES.map((game) => gameSection(feature, game))));
+      h('div', { class: 'wf-games' }, games.map((game) => gameSection(feature, game))));
     root.scrollTop = 0;
   }
 
@@ -403,7 +407,7 @@ export async function mount(container, ctx) {
     if (id === 'pieces') return sorted();
     if (!feature) return overview();
     detail(feature);
-    const ids = [...(feature.worlds.tasks ?? []), ...GAMES.flatMap((game) => feature.games[game.id].tasks ?? [])];
+    const ids = [...(feature.worlds.tasks ?? []), ...gamesOf(feature).flatMap((game) => feature.games[game.id].tasks ?? [])];
     if (ids.some((task) => !tasks[task])) {
       try { await readTasks(ids); } catch (error) { for (const task of ids) tasks[task] ??= { error: error.message }; }
       const again = () => { if (turn === drawn && !gone) { const { scrollTop } = root; detail(feature); root.scrollTop = scrollTop; } };

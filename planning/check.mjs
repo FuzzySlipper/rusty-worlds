@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 const here = import.meta.dirname;
 const areas = new Set(JSON.parse(readFileSync(join(here, 'areas.json'), 'utf8')).map((area) => area.id));
 const pieces = new Set(JSON.parse(readFileSync(join(here, 'pieces.json'), 'utf8')).map((piece) => piece.id));
-const GAMES = ['dagger', 'wandering'];
+const GAMES = ['dagger', 'wandering', 'chaos'];
 const STATES = ['yes', 'partly', 'planned', 'no', 'unwanted'];
 export const PLANS = ['planned', 'candidate', 'stays', 'engine'];
 const STARTS = ['dagger', 'wandering', 'both', 'neither'];
@@ -44,6 +44,7 @@ export function problemsIn(feature, id, known = new Set(featureNames())) {
   only(feature.games, GAMES, 'games');
   for (const game of GAMES) {
     const entry = feature.games?.[game];
+    if (game === 'chaos' && entry === undefined) continue;
     if (!entry) { say(`games.${game} is missing`); continue; }
     only(entry, FIELDS.game, `games.${game}`);
     oneOf(entry.state, STATES, `games.${game}.state`);

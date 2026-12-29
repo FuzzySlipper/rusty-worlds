@@ -21,8 +21,23 @@
       "checked": "1cec4c878"
     },
     "wandering": {
+      "state": "partly",
+      "how": "The frontier purse, change and counter prices use Money and Pricing. The game supplies its denominations and shop rules.",
+      "gaps": "No loans or bank accounts use the wider promise system.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Trading/FrontierCurrency.cs",
+        "src/CraftSurvive.Game/Modules/Trading/WanderingTradeModule.cs",
+        "src/CraftSurvive.Game/Modules/Trading/TradeCatalog.cs"
+      ],
+      "tasks": [
+        13113
+      ],
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
       "state": "no",
-      "how": "There is no money, and the game's town data says so. The food and supplies design mentions turning salvage or money into provisions, but no page or task plans a currency."
+      "how": "The grain economy keeps stocks. It has no purse, bank accounts or loans through Trading.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {
@@ -30,7 +45,7 @@
     "piece": "trade",
     "core": "Money that can be carried, paid and given change for, an account that belongs to a place, and a debt that falls due and has consequences. A game can use only the first.",
     "said": "Wandering will have money eventually just hasn't been added yet.",
-    "reason": "Wandering will have money, it just hasn't been added yet. Paying, keeping an account and owing something are the same in both. Regions, fees, letters of credit and what happens to a bad debtor stay in Dagger.",
+    "reason": "Coin values, change, keeping an account and owing something are shared problems. Banking services, fees, credit and the names of coins stay with the games.",
     "startFrom": "dagger",
     "needs": [
       "clock-calendar-and-passing-time",

@@ -31,6 +31,7 @@
     "plan": "planned",
     "reason": "One small calculation is in both games, and it needs only a place, a slope and a seed. Each copy has an improvement the other lacks. The gain is modest: it is about a hundred lines, and neither game is known to have trouble with it. It would be worth more if Wandering wanted gullies on the ground people walk on.",
     "startFrom": "both",
-    "notes": "Dagger already keeps its copy in its reusable layer, so its side is mostly a move. Gullies on Wandering's walkable ground would change its land, and it refuses saves made with an older land generator."
+    "notes": "ReliefLayer accepts a shape that can read the slope. It does not implement either game’s branching gullies. Wandering uses these on the horizon and uses layered noise underfoot.",
+    "design": "docs/land.md"
   }
 }

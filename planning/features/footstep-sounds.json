@@ -32,6 +32,6 @@
     "plan": "planned",
     "reason": "Both games have the same half: a step by distance walked, and clips taken in turn. Both lack the same other half: asking what the foot landed on. Built once, the shared part would take the step, the landing, the pace and the surface under the foot, and return which sound to play and how loud. The clips, and the list of surfaces, stay with each game.",
     "startFrom": "both",
-    "notes": "The Engine has a trial queued for impact sounds made from material and force (rusty-engine #12377). If it succeeds it could replace the clips, but not the timing or the choice of surface."
+    "notes": "The stride, surface and clip selection remain game code. Hearing a walker through Noticing is separate. See Engine #12377 for impact sounds by material."
   }
 }

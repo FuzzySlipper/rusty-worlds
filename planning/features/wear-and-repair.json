@@ -18,6 +18,11 @@
     "wandering": {
       "state": "no",
       "how": "Nothing wears out. The design pages don't mention it."
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Reloads and charges are kept. A shared wear and repair cycle is missing.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

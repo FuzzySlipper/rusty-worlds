@@ -11,17 +11,31 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Nine places, chosen by number, mouse wheel or controller. They hold items from the pack, and also actions, combat techniques and formulas. Using the chosen place eats, bandages, sets down a torch or does the action, spending from that hotbar slot first; other spends (crafting, map travel rations, bound place-light) take from the pack before the hotbar.",
+      "how": "Nine pack places can hold stacks or named requests. Hotbar, Arranging and the shared screen handle the choices. Wandering saves them and resolves its own formulas.",
       "code": [
         "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
-        "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs",
-        "src/ui/hotbar.ts"
+        "src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/ui/screens.ts"
       ],
       "tasks": [
-        11785
+        11785,
+        12729,
+        13110
       ],
-      "checked": "c425a015",
-      "gaps": "Non-item hotbar bindings (actions, techniques and formulas) are not saved and reset on reload."
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Hotbar and Arranging store and execute the player’s chosen requests.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosInventory.cs",
+        "ui/main.ts"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

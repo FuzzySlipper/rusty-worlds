@@ -33,6 +33,7 @@
     "plan": "planned",
     "reason": "The size setting does the same job in both games in about 60 lines, and nothing in it belongs to either. Later options, such as text size or stronger contrast, would then reach every game at once instead of being done twice or not at all.",
     "startFrom": "both",
-    "notes": "Small enough to go with the six page controls, since they rely on the same sizes. Whether the world waits for the player is a rule of the game, not an interface option."
+    "notes": "Page scaling and options are Engine work. Worlds has no common policy for text size, contrast and reduced motion across all the game screens.",
+    "design": "docs/screens.md"
   }
 }

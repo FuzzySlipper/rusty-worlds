@@ -30,6 +30,11 @@
         "src/CraftSurvive.Game/Modules/Dungeons/LanternDrain.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Scene lighting and effects have no portable fuel supply through the shared Lights rules.",
+      "checked": "9bc1a06"
     }
   },
   "compare": "If both end up wanting fuel and a hand to hold it, those rules would come from items and equipment, not from light.",

@@ -40,6 +40,6 @@
     "needs": [
       "noticing-a-target"
     ],
-    "notes": "The herd itself is already in Worlds with actors: how many there are, how many are lost, and how it recovers. What is still undecided is the habits: grazing, warning, bolting and charging."
+    "notes": "Herd has recorded losses and replacement animals since 0.1.4-dev. Grazing, shared alarm, flight and defence remain game behaviour."
   }
 }

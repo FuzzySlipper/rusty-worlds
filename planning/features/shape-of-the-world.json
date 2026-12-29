@@ -29,6 +29,16 @@
       ],
       "checked": "4f7a2742",
       "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The game draws the bay and uplands. Shared erosion, water, climate and relief produce the country.",
+      "code": [
+        "src/Chaos/Land/ChaosLandRecipe.cs",
+        "src/Chaos/Land/ChaosLand.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

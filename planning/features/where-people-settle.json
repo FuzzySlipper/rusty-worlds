@@ -20,6 +20,16 @@
       ],
       "checked": "e35d1cf3",
       "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "PlaceFinder chooses valley settlements. The port has additional game rules for a usable shore.",
+      "code": [
+        "src/Chaos/Land/ChaosLand.cs",
+        "src/Chaos/Land/ChaosPorteSite.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

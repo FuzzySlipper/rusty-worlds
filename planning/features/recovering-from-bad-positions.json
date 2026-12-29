@@ -7,14 +7,15 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "A walker caught inside something solid is stood at the nearest clear spot. If there is none it is held still and the fault is noted. A pursuer whose steps fail twice counts as blocked and tries another way. Allies who fall behind in a dungeon are brought to the player.",
-      "gaps": "A creature standing off the walkable ground but not inside anything walks straight and hopes.",
+      "how": "The shared walker can find a way out of a closed cell. Dagger puts the actor on the floor there.",
+      "gaps": "A body off every grid can still be sent straight. Freeing the player from solid ground is a separate problem.",
       "code": [
-        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
-        "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs"
+        "src/WorldRpg.Kit/Actors/ActorSteps.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWildNavigation.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
@@ -25,6 +26,16 @@
         "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The game checks ground on arrival and asks Wayfinder to move walkers.",
+      "gaps": "Recovery from bad positions outside those paths stays in the game.",
+      "code": [
+        "src/Chaos/World/ChaosGround.cs",
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Wandering has the better answers for rough ground, and Dagger for bodies caught in walls. Worlds offers the point to go to, and each game chooses whether to walk there or be set down.",

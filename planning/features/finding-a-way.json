@@ -7,13 +7,16 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each walker asks for its next step toward the target over a map made from the ground around the player. There is one kind of map for indoors and one for open country, each reaching about 100 m, and walkers pass from one to the other where they overlap. With no way through, a walker goes to the nearest place it can reach and waits. Off every map it walks straight.",
+      "how": "WalkGrid and Wayfinder find a way on foot inside and outside. Dagger supplies the geometry, the order of the grids and the actor’s pose.",
       "code": [
-        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallDerivedGrid.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallIndoorNavigation.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWildNavigation.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWildNavigation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs",
+        "src/WorldRpg.Kit/Actors/ActorSteps.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
@@ -26,9 +29,19 @@
         "src/CraftSurvive.Game/Modules/People/TownPeopleNavigation.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "WalkGrid and Wayfinder serve the moving patch of ground and the port’s streets.",
+      "code": [
+        "src/Chaos/World/ChaosGround.cs",
+        "src/Chaos/Towns/ChaosPorteLife.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger gains whole routes and separate maps for large bodies. Wandering gains a hand-over between maps, and going as near as possible when there is no way through. The risk is the cost of remaking a map where the ground can be dug up.",
+  "compare": "Dagger uses shared walking indoors and in the wild. Wandering still routes creatures through its own navigation grids.",
   "worlds": {
     "plan": "planned",
     "reason": "Both games built this on the same Engine search, and each solved problems the other still has. Each game keeps deciding when the ground has changed and how fast its creatures move.",

@@ -19,16 +19,29 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "The 27 places in the pack and 9 on the hotbar are real: an item is in a place, and when the places are full nothing more fits. The player can move, swap, join and split piles. Throwing something away destroys it.",
-      "gaps": "There is no sorting. The sled has no places at all, only a list.",
+      "state": "yes",
+      "how": "The shared PackLayout and Search arrange the grid and the other side of the pack. Wandering maps its real slots and ownership marks back to holdings.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/Holdings.cs",
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
-        "src/ui/slots.ts",
-        "src/ui/drag.ts"
+        "src/ui/screens.ts"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13110
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "PackLayout keeps the places of the player’s things. Search and Arranging move them and bind shortcuts.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosInventory.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "In Dagger places are only for show and weight is the limit. In Wandering the number of places is a limit in itself. A shared version must allow both.",

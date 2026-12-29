@@ -26,6 +26,16 @@
         "src/CraftSurvive.Game/Modules/Horizon/HorizonWeather.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Skies can tell which fronts will reach a spot.",
+      "gaps": "A journey forecast on a player map is missing.",
+      "code": [
+        "src/Chaos/Voxels/ChaosWeather.cs",
+        "src/Chaos/ChaosProduct.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

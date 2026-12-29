@@ -7,31 +7,45 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Holding the guard adds 25% to the chance of turning a blow aside, and 15% more with a shield, up to 85%. It costs 5 stamina a second, stays up for at least 0.3 s, and can cut the recovery of a swing short. It works against blows and arrows from any side, even from behind, but not against spells. It doesn't work with a bow or when winded.",
-      "gaps": "Only the player can block. Enemies never do, and there is no timed parry.",
+      "how": "Guard raises and lowers the player’s defence, tests the direction and pays stamina. The player’s hands, shield and stamina come from Dagger. The session saves the guard.",
+      "gaps": "This covers the player. Enemies do not all raise guards.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactGuard.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallContactTuning.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallGuardTuning.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttackClock.cs"
       ],
-      "checked": "1cec4c878",
+      "checked": "472627d4d",
       "tasks": [
         12956
-      ]
+      ],
+      "usesWorlds": true
     },
     "wandering": {
-      "state": "no",
-      "how": "There is no guard to raise. Something carried in the off hand adds a few points to the player's evasion all the time.",
+      "state": "yes",
+      "how": "Holding the secondary control with a melee weapon or fists raises Guard. It tests facing and breath. The same control aims a firearm.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
-        "src/CraftSurvive.Game/Modules/Rpg/CharacterSheet.cs"
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
       ],
       "tasks": [
-        11310
+        11310,
+        13109
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The player and the duelling soldier raise the shared guard. Chaos supplies the values and reactions.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Range/ChaosRange.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "In Wandering most attackers are animals that bite once and draw off, so a guard would be worth raising at the moment of the bite. It would have to work with a roll to hit rather than a chance to turn a blow.",
+  "compare": "Dagger and Wandering both use Guard. The item held and the moment it can be raised come from each game.",
   "worlds": {
     "plan": "planned",
     "release": "0.1.72-dev",
@@ -41,6 +55,6 @@
     "tasks": [
       12957
     ],
-    "notes": "It was made new in Crossroads' ring, not taken from Dagger's guard, whose five faults are listed in docs/fighting-in-code.md. It doesn't wait for the other attack moves: a game keeps its own swing beside it."
+    "notes": "Crossroads proves facing, stamina and releasing the guard in the ring. Games may take that part while keeping their own attack clocks."
   }
 }

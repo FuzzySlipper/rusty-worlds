@@ -6,31 +6,36 @@
   "about": "A settings page lists every action with its key and controller button. The player picks one, presses what they want, and it is kept. If something else already uses it, the game says so and can swap the two. Mouse speed and upside-down looking are on the same page.",
   "games": {
     "dagger": {
-      "state": "partly",
-      "how": "There are 29 actions in eight groups. A key or button already in use is refused unless the player ticks swap. Escape always opens the menu and can't be taken. Mouse speed runs from 0.1 to 10 times, and one button puts everything back. Prompts and help always show the player's own choice.",
-      "gaps": "Running, crouching and jumping are on the keyboard only and can't be put on a controller button. Walking is always on the left stick. The speed and upside-down settings are for the mouse, not the stick.",
+      "state": "yes",
+      "how": "Dagger supplies named InputActions and the Engine’s options menu lets the player change them.",
       "code": [
-        "src/ui/controls.ts",
-        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallInput.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallInput.cs",
+        "src/ui/player-options.ts",
+        "src/ui/menu.ts"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d"
     },
     "wandering": {
-      "state": "no",
-      "how": "Keys are fixed. The options show a table of them, written by hand into the page (with a mismatch on controller Attack / Dig, which lists RT / LT though RT digs and LT places). Mouse speed can't be changed either. No open task or design page mentions rebinding.",
+      "state": "yes",
+      "how": "Input sets distinguish walking, climbing, swimming, boats, firearms and building. Players can change bindings in the Engine’s menu and prompts follow those choices.",
       "code": [
-        "src/ui/options.ts",
-        "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs"
+        "src/CraftSurvive.Game/Modules/Actions/WanderingControls.cs",
+        "src/CraftSurvive.Game/Modules/Actions/WanderingActions.cs",
+        "src/ui/bindings.ts",
+        "src/ui/main.ts"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        12646
+      ]
     }
   },
-  "compare": "Dagger has one list of actions that everything reads, so moving a key is easy. Wandering reads keys directly in several places, and would first have to collect them into one list. Its hand-written table would then be drawn from that list.",
+  "compare": "Both games feed the Engine their own named actions. The bindings and the list of actions that are offered together differ.",
   "worlds": {
     "plan": "planned",
-    "reason": "Players expect it, some can't play without it, and no part of it depends on which game it is. Wandering will need it and would otherwise start again. The rules are the hard part: clashes, swaps, reserved keys, a separate set for the controller, and old choices when an action is added.",
+    "reason": "The Engine’s options menu now keeps bindings. The games supply the actions, contexts and prompts.",
     "startFrom": "dagger",
-    "notes": "Each game would keep its own actions, groups and starting keys, and would store the choices itself. The page could be built from the shared controls. Close the controller gaps before or during the move. The keys would be bound to the list of actions that Worlds has since playing by typing (12453): Crossroads' keys already ask for them by name."
+    "notes": "The Engine owns key editing and persistence. Worlds supplies named requests and KeyWords. A game still connects its input sets and prompts.",
+    "design": "docs/actions.md"
   }
 }

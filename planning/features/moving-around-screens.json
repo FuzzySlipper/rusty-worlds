@@ -6,37 +6,47 @@
   "about": "The player can work every menu with arrows, a D-pad or a stick. Focus moves to the nearest thing in that direction, stays inside the open window, and goes back to where it was when the window closes. Hints at the bottom show the right keys or buttons for whatever they last touched.\n\nIt also includes the drawn yes-or-no question, which always starts on Cancel.",
   "games": {
     "dagger": {
-      "state": "yes",
-      "how": "Each window says when it opens and how it closes, and the top one holds focus. Accept, Back, stepping between tabs and turning pages have the same keys and buttons everywhere. Focus survives a screen being redrawn under it. Players with a controller type names on a drawn set of letters.",
-      "gaps": "The drawn letters have no numbers.",
+      "state": "partly",
+      "how": "The Engine supplies navigation for its menu and options pages.",
+      "gaps": "Dagger retains its own game screens. It does not use HeldWay.",
       "code": [
-        "src/ui/navigation.ts",
-        "src/ui/interaction.ts",
-        "src/ui/redraw.ts",
-        "src/ui/confirm.ts",
-        "src/ui/letter-picker.ts"
+        "src/ui/menu.ts",
+        "src/ui/player-options.ts"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d"
     },
     "wandering": {
-      "state": "yes",
-      "how": "Copied from Dagger and adjusted. It adds a way to hide the hints, to act when a button is let go, and to block one window while another is up.",
-      "gaps": "There is no drawn set of letters, so a controller can't type a seed for a new expedition.",
+      "state": "partly",
+      "how": "The pack and hotbar use Worlds pages. Other parts of the ledger use the Engine’s page navigation and the game’s controls.",
+      "gaps": "The shared pieces do not own navigation of every tab.",
       "code": [
-        "src/ui/navigation.ts",
-        "src/ui/interaction.ts",
-        "src/ui/layers.ts",
-        "src/ui/redraw.ts",
-        "src/ui/confirm.ts"
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
+        "src/ui/screens.ts"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13110
+      ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Shared pack and hotbar views handle their parts of the interface.",
+      "gaps": "Control of the rest has not moved to a common navigation scheme.",
+      "code": [
+        "src/Chaos/ChaosProduct.cs",
+        "ui/main.ts"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Over a third of the lines differ, but mostly in names and layout. Each side has fixes the other lacks. The shared version would need Dagger's letters and Wandering's three additions, and it must leave to each game whether an open window stops the world.",
   "worlds": {
     "plan": "planned",
-    "reason": "This is the biggest piece of screen code the two games have in common, about 600 lines each, and the hardest to get right: nearly every fault in it shows up only with a controller. It knows about windows and buttons, not about either game. Any new game would otherwise copy it a third time.",
+    "reason": "Selection in a pack has to work without drawing a page. A menu can leave keyboard and controller focus with the Engine. The same press must never reach both.",
     "startFrom": "both",
-    "notes": "Task 12369 limits itself to six controls and rules out a UI framework. This is a step past that line, so it needs a task of its own. The controls are easier to share first."
+    "notes": "HeldWay handles held directions on a game-controlled selection. Engine pages supply focus, fixed keys and scrolling. The shared part covers neither a game’s entire menu nor its text fields.",
+    "release": "0.1.38-dev",
+    "design": "docs/screens.md"
   }
 }

@@ -24,6 +24,17 @@
         "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
       ],
       "checked": "b2a51e82"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Atlas, Grounds and Crossings place people in the valley and the Watchhouse and answer location questions there.",
+      "code": [
+        "src/Chaos/World/ChaosMap.cs",
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosGround.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger has the better crossing. Wandering has the better ground: its towns and caves are part of the land and nothing loads.",
@@ -33,9 +44,9 @@
     "tasks": [
       12506
     ],
-    "reason": "It is one of the four pieces proposed to be designed afresh, because Dagger starts from one active site and Wandering adds separate spaces to an open world. The design is written and both leads have looked for holes in it. How land, towns and caves are made, and what each is like, would stay with each game.",
+    "reason": "The atlas lets a game ask which place contains a point and whose rules apply there. It works for joined land and rooms behind doors. How a game constructs a place remains its own choice.",
     "startFrom": "neither",
     "release": "0.1.8-dev",
-    "notes": "Patch has settled two questions in the design and approved a trial in Crossroads. The trial is built, and the page says what it taught."
+    "notes": "Atlas, Grounds and Crossings shipped together. The proposal’s existing selection on the Features page is independent of the release."
   }
 }

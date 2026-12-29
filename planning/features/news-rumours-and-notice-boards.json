@@ -24,16 +24,29 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "Innkeepers have a local-news choice, and all four kinds of service keepers vary their greetings with the weather, the hour and whether the town is a port.",
-      "gaps": "The news is not about anything that has happened in your game. There are no boards, and nothing spreads.",
+      "how": "Witnesses can keep and explain what they noticed.",
+      "gaps": "There is no general relay of those accounts through Talk and Rumours.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",
-        "content/game/towns/services.json"
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingNoticingModule.cs",
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingKnowingRules.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13112
+      ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Knowledge keeps the report, its source and both times. A scheduled receipt carries it to the factor.",
+      "gaps": "The clock line is local. Town gossip and spreading word through Rumours are missing.",
+      "code": [
+        "src/Chaos/World/ChaosReports.cs",
+        "src/Chaos/World/ChaosGrainEconomy.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "If Wandering later wants word of Foul weather or a flood to reach the towns inland, the spreading rule is small and could be looked at again.",
+  "compare": "A written notice can reach somebody long after an event. Personal observation, conversation and a rumour that spreads across a whole town need different delivery rules.",
   "worlds": {
     "plan": "planned",
     "piece": "people",
@@ -42,6 +55,13 @@
     "startFrom": "dagger",
     "needs": [
       "clock-calendar-and-passing-time"
-    ]
+    ],
+    "release": "0.1.82-dev",
+    "design": "docs/people.md",
+    "tasks": [
+      13036,
+      13046
+    ],
+    "notes": "Knowledge has kept accounts since 0.1.45-dev. Talk passes them on from 0.1.82-dev and Rumours spreads news through a population from 0.1.85-dev. The game chooses messengers, publications and delays."
   }
 }

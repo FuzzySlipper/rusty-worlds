@@ -36,6 +36,8 @@
     "startFrom": "dagger",
     "needs": [
       "attack-moves"
-    ]
+    ],
+    "design": "docs/fighting-in-code.md",
+    "notes": "Doing and Pressure expose timing and threats. The warnings, hit marks and their presentation remain specific to the game or the ring."
   }
 }

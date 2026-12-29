@@ -18,19 +18,26 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Weather is moving fronts: rain, snowstorm, sandstorm, fog bank and the rare glass storm. Each is a circle 6 to 35 kilometres in radius that is born over the right kind of land, drifts with the usual wind for half a day to five days, and fades. They follow from the world's seed and the clock, so nothing is saved. Overlapping fronts add up. The wind over the grass comes in lulls and gusts and veers a little.",
-      "gaps": "Fronts are plain circles, and hills do not change the weather. A task would let the Engine work out what hills do, once Patch has answered six questions.",
+      "how": "WeatherField chooses moving fronts and WeatherMapBridge feeds them and the height grid to the Engine. Hills influence precipitation. The game still generates its own tracks.",
       "code": [
         "src/CraftSurvive.Game/Modules/Weather/WeatherField.cs",
-        "src/CraftSurvive.Game/Modules/Weather/WeatherFront.cs",
-        "src/CraftSurvive.Game/Modules/Weather/WeatherKinds.cs",
-        "src/CraftSurvive.Game/Modules/Weather/WeatherHere.cs",
-        "src/CraftSurvive.Game/Modules/Sky/WindSway.cs"
+        "src/CraftSurvive.Game/Modules/Weather/WeatherMapBridge.cs",
+        "src/CraftSurvive.Game/Modules/Weather/WeatherModule.cs"
       ],
       "tasks": [
         12358
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "FrontsByLand makes the weather, PushedFronts keeps changes to it and Skies supplies the game and the view.",
+      "code": [
+        "src/Chaos/Voxels/ChaosWeather.cs",
+        "src/Chaos/Voxels/ChaosAtmosphere.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's weather changes at midnight everywhere in a climate at once. Wandering's changes hour by hour and place by place.",
@@ -45,6 +52,7 @@
     ],
     "said": "Yeah wanting Dagger to be able to pick up some weather sim elements",
     "reason": "Dagger is to pick up some of Wandering's weather: fronts that move, change during the day and differ from place to place. Wandering's fronts are the base. How much of it Dagger takes is a setting of its own, and its odds for each season and climate stay.",
-    "startFrom": "wandering"
+    "startFrom": "wandering",
+    "notes": "The Engine can shape precipitation over terrain for any front supplied to it. Chaos uses the Worlds generator. Wandering still chooses its own fronts and Dagger keeps the daily table."
   }
 }

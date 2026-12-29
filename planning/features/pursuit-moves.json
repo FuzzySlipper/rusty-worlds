@@ -7,13 +7,14 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "An enemy can chase, back away, sidestep, flee or stand. It decides afresh every second or two, and closes at once if the target is helpless, has its back turned, or holds a bow or no weapon. Backing off is at half speed and sidestepping at a quarter. Having lost its target, it goes to the last place it knew and up to 10 m on in the same direction. Fleeing, it tries straight away first and then wider angles.",
+      "how": "Pursuit takes the step and keeps the chase, retreat and search state. Dagger picks a target, tactic, weapon and timing.",
       "code": [
         "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyMotorPolicy.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallLegacyEnemyTactic.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallScoredEnemyTactic.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",
@@ -25,6 +26,15 @@
         "src/CraftSurvive.Game/Modules/Creatures/FogRules.cs"
       ],
       "checked": "5cb3a29a"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The duelling soldier moves towards the player.",
+      "gaps": "The duel uses its own decisions and has no general Pursuit.",
+      "code": [
+        "src/Chaos/Range/ChaosRange.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Wandering's hunters are simple on purpose, and each has its own habits. It would gain the moves without having to use them for every creature.",

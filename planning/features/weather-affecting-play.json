@@ -19,20 +19,32 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
-      "how": "Each front sets how much slower and hungrier a journey becomes and how likely trouble is. A glass storm wounds anyone in the open. Strong wind keeps boats ashore on large lakes. Townspeople take shelter from rain, the hardier ones only from a downpour, and rain and wind act on fires.",
-      "gaps": "Every front also states how far one can see in it, but only a developer readout uses that. Creatures notice the player as well in a snowstorm as in clear air.",
+      "state": "partly",
+      "how": "WeatherHides feeds rain, snow and fog into sight and hearing. The game also charges for weather along its journeys.",
+      "gaps": "Expedition costs and exposure are still game rules, using the game’s weather field.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Weather/WeatherKind.cs",
-        "src/CraftSurvive.Game/Modules/Weather/WeatherKinds.cs",
-        "src/CraftSurvive.Game/MapTravel.cs",
-        "src/CraftSurvive.Game/MapEvents.cs",
-        "src/CraftSurvive.Game/Modules/People/PeopleSchedulePolicy.cs"
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingNoticingModule.cs",
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingNoticingIds.cs",
+        "src/CraftSurvive.Game/MapTravel.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13112
+      ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Rain washes tracks away and helps decide when residents go inside. WeatherHides supplies the fog density.",
+      "gaps": "The same conditions do not yet price a journey or feed general sight and hearing checks.",
+      "code": [
+        "src/Chaos/Voxels/ChaosWeather.cs",
+        "src/Chaos/Voxels/ChaosAtmosphere.cs",
+        "src/Chaos/Towns/ChaosPorteLife.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger looks up a table by kind of weather. Wandering adds up effects from every front overhead, by strength. The rule for townspeople taking shelter is nearly the same in both, but it belongs with their daily routines.",
+  "compare": "A front can shorten sight in Wandering or wash away a wheel mark in Chaos. Each game decides what travel and survival cost in that weather.",
   "worlds": {
     "plan": "planned",
     "piece": "weather",
@@ -41,6 +53,12 @@
     "startFrom": "wandering",
     "needs": [
       "how-weather-is-chosen"
-    ]
+    ],
+    "release": "0.1.50-dev",
+    "design": "docs/weather.md",
+    "tasks": [
+      12850
+    ],
+    "notes": "WeatherHides feeds rain, snow and fog into sight and hearing. Travel costs, exposure, shelter and other responses need game rules."
   }
 }

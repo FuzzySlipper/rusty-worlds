@@ -30,6 +30,7 @@
   "worlds": {
     "plan": "planned",
     "reason": "The rules ask only for the ground's height, the hour, the season and the kind of land, and they already stand apart from the rest of the game. It would do a lot for Dagger's countryside at little cost.",
-    "startFrom": "wandering"
+    "startFrom": "wandering",
+    "notes": "Wandering still chooses and moves its flocks. Worlds has no shared rules for their flights or calls."
   }
 }

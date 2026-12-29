@@ -20,24 +20,42 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "There are 18 firearms, from a pocket derringer reaching 8 m to a long rifle reaching 40 m, each with aiming down the sights. A shot is a very long, narrow swing: it hits at once if a target's middle is inside a cone 14 to 48 degrees wide, depending on the gun, and no wall is between; scatterguns (blunderbuss, coach gun) can hit up to three targets.",
-      "gaps": "None of the 18 firearms can be obtained in play without a developer command, and no controller button aims or fires. Guns use no ammunition and never need reloading, though some have a reloading animation. Firearm attachments (bayonets, shoulder stock) are also developer-command-only. There are no bows, nothing can be thrown, and no creature shoots.",
+      "state": "yes",
+      "how": "The game simulates its own musket balls, penetration and staged reloads. Hits feed the shared wound steps.",
+      "gaps": "The flight and weapon cycle remain Wandering’s.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
-        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
-        "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs"
+        "src/CraftSurvive.Game/Modules/Combat/BallisticsModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/FirearmArmory.cs",
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs"
       ],
-      "checked": "c425a015",
+      "checked": "92e2cbb2",
       "tasks": [
-        12145
+        12145,
+        13109
       ]
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Strikes advances the shots. Chaos supplies ammunition, weapons, material effects and the reactions at impact.",
+      "code": [
+        "src/Chaos/World/PowderShots.cs",
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Range/ChaosRange.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Wandering's guns want a much faster shot than an arrow and no drop at short range, so speed, range and spread would be set per weapon. Dagger's rules for who a shot passes through come from its townspeople and allies, and would stay there.",
+  "compare": "Dagger uses its own arrows. Wandering simulates musket balls and passes their impact to the shared hit rules. Chaos also uses Worlds for flight.",
   "worlds": {
     "plan": "planned",
-    "reason": "A shot flying through a crowd, meeting the first thing in its way, and an archer leading a target are the same in any game. Wandering has the guns and no real shot to go with them. Ammunition, draw times and damage stay in the games.",
-    "startFrom": "dagger"
+    "reason": "The first obstruction along a shot matters in every game. A game can keep ammunition, ballistics and material effects of its own.",
+    "startFrom": "dagger",
+    "release": "0.1.4-dev",
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      12420
+    ],
+    "notes": "Strikes follows a shot to the first obstruction. ShotEnd reports why it stopped from 0.1.73-dev. Aiming ahead, ammunition, reloads and weapon-specific flight still need game rules."
   }
 }

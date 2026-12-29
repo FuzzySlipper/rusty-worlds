@@ -16,18 +16,28 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Shopkeepers at their doors can be pointed at within 3.5 metres, through the Engine's own picking. Blocks and building pieces are picked by a straight line up to 8 metres. A dungeon's way in needs only to be within 10 metres, with no pointing at all.",
-      "gaps": "Boats and dungeon ways in each have a rule of their own. The use key is meant to bring them together.",
+      "state": "yes",
+      "how": "Pointing and UseKey choose between the usable things in reach. Wandering adds the offers specific to its terrain and equipment.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Towns/TownModule.cs",
-        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
-        "src/CraftSurvive.Game/Modules/Dungeons/DungeonModule.cs"
+        "src/CraftSurvive.Game/Modules/Actions/WanderingUseKey.cs",
+        "src/CraftSurvive.Game/Modules/Things/WorldThingsModule.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs"
       ],
       "tasks": [
-        11308
+        11308,
+        13108
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Pointing finds the usable thing in front of the player and supplies the prompt.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Both use the Engine to choose and to check again at the moment of use. Dagger puts a layer of its own on top for things that lie flat against a wall and for telling an old target from a new one in the same place.",

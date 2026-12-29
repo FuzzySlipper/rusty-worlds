@@ -29,6 +29,15 @@
         9469
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Rest advances a passage of time on the shared clock.",
+      "gaps": "There is no player sleep and recovery system.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger steps the whole world through the night; Wandering does a sum and moves the clock. The first allows a night attack and the second is simple. Wandering's design wants campsites to matter, which leans towards Dagger's way.",

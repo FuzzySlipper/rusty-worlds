@@ -17,27 +17,40 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Worn gear in two columns with totals for armour, warmth and keeping dry, then 27 pack slots and the nine bar slots, with a load bar. Filters dim the rest. Actions cover eating, wearing, splitting in half, putting on the bar and throwing away. The sled opens the two-sided view, which was copied from Dagger.",
-      "gaps": "Only the sled uses the two-sided view. Storage at outposts and loot caches is planned, and so is a full figure of the character beside the gear.",
+      "state": "yes",
+      "how": "Search and PackPage give the pack, worn gear and the open store a common screen. The game keeps the rest of the Frontier Ledger and commits moves to holdings.",
       "code": [
-        "src/ui/screens.ts",
-        "src/ui/transfer.ts",
-        "src/CraftSurvive.Game/Modules/World/ProductUiPublisher.cs"
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/CraftSurvive.Game/Modules/Things/WorldThingsModule.cs",
+        "src/ui/screens.ts"
       ],
       "tasks": [
         11803,
-        11963
+        11963,
+        13108,
+        13110
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The pack and the other side of a transfer use Search and PackPage for chests, supplies and the wagon.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosInventory.cs",
+        "ui/main.ts"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "The two-sided view started as one piece of code and has since gone different ways: Dagger's handles shops, theft and prices, Wandering's handles load limits on the sled. The rules underneath are covered by moving items between containers.",
+  "compare": "Dagger has a separate inventory and shop interface. Wandering puts the shared pack inside its Frontier Ledger.",
   "worlds": {
     "plan": "planned",
     "piece": "things",
     "core": "The pack, what is worn and the two-sided view, made of the shared screen parts. Each game's look goes on top.",
-    "reason": "Wandering's two-sided view was copied from Dagger and has drifted since. Its rules already move with the containers, and the view follows once the shared screen parts exist. The dressed figure, the tabs and the look stay with each game.",
+    "reason": "The two-sided view builds on the shared container edits. Which sides to open, the dressed figure, the tabs and the look stay with the game.",
     "startFrom": "dagger",
     "needs": [
       "moving-around-screens",
@@ -48,6 +61,7 @@
       12824
     ],
     "design": "docs/screens.md",
-    "notes": "Worlds has the two-sided view since 0.1.38-dev, with Crossroads as the example, and since 0.1.42-dev both sides have places. What is worn isn't in it yet."
+    "notes": "PackPage, Search and PackLayout provide two sides and split amounts. Arranging follows in 0.1.39-dev, places on both sides in 0.1.42-dev and worn places in 0.1.99-dev. The games choose which holders and actions to show.",
+    "release": "0.1.38-dev"
   }
 }

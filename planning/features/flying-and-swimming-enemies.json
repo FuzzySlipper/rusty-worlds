@@ -7,15 +7,15 @@
   "games": {
     "dagger": {
       "state": "partly",
-      "how": "Flyers keep a set height above the floor, from 0.4 to 1.2 m, and come straight at the target in all three directions. The bat, the harpy and the imp land after 8 s with nothing in sight and take off again before they strike. Swimmers move only inside water. Ghosts and wraiths fly like the rest, and walls stop them.",
-      "gaps": "Flyers and swimmers find no way round things: they go in a straight line and stop at what they meet.",
+      "how": "The shared step can send someone straight off a grid. Flyers and swimmers still use Dagger’s body movement and perching rules.",
+      "gaps": "They do not take routes round obstacles like walkers on a floor.",
       "code": [
-        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
+        "src/WorldRpg.Kit/Actors/ActorSteps.cs",
         "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallFlyerPerches.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallSpectreDrift.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d"
     },
     "wandering": {
       "state": "partly",
@@ -30,6 +30,11 @@
         10174
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Developer flight moves the camera. There is no shared enemy flight or swimming route.",
+      "checked": "9bc1a06"
     }
   },
   "compare": "Using walkers' routes would let Dagger's bats come round a pillar. Wandering already works that way for the mist.",

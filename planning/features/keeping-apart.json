@@ -7,11 +7,18 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Before each step a walker checks it would stay clear of the others by both their widths and a little more. It gives way to whoever is nearer the target, slides round, or steps out to the side, and tries the other side after a second. It never gives way through a wall or off the edge of walkable ground.",
+      "how": "WalkCrowd moves people on foot together. Wayfinder.Rest lets someone standing in the way step aside. BodiesApart covers creatures outside that crowd.",
       "code": [
-        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs"
+        "src/WorldRpg.Kit/Actors/ActorSteps.cs",
+        "src/WorldRpg.Kit/Actors/ActorCrowd.cs",
+        "src/WorldRpg.Kit/Actors/CrowdWithPlayer.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "tasks": [
+        13020
+      ],
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",
@@ -22,6 +29,16 @@
         "src/CraftSurvive.Game/Modules/Wildlife/WildlifeRules.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Winter Porte’s residents use WalkCrowd and Wayfinder.",
+      "gaps": "People outside the port still follow game patrol and escort rules.",
+      "code": [
+        "src/Chaos/Towns/ChaosPorteLife.cs",
+        "src/Chaos/World/ChaosPeople.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Wandering would have to say which bodies count. A herd running from the player shouldn't stop and queue.",

@@ -29,6 +29,16 @@
         12358,
         12379
       ]
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Rainfall supplies precipitation for the weather at the camera.",
+      "code": [
+        "src/Chaos/Voxels/ChaosAtmosphere.cs",
+        "src/Chaos/Voxels/ChaosWeather.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Both use the same Engine call and the same 18 metres. Counts, sizes, colours and what can fall all differ.",

@@ -18,21 +18,42 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "More than 330 commands. The panel runs time at 0 to 60 times normal speed, holds the weather, and flies a camera over a town while the player stands still. Overlays come in layers that any system can add. Changing time also stops the world being saved, so a test can't damage it.",
+      "how": "The developer menu uses the shared pages, inspector, overlays and timing readouts. Wandering supplies the subjects and commands.",
       "code": [
-        "src/ui/developer.ts",
-        "src/ui/observe.ts",
-        "src/CraftSurvive.Game/Modules/Debugging/DebugOverlayHost.cs",
-        "src/CraftSurvive.Game/Modules/Debugging/SimulationTimeControl.cs",
-        "src/CraftSurvive.Game/Modules/Debugging/ObserverCamera.cs"
+        "src/CraftSurvive.Game/Modules/Debugging/WanderingDeveloperPages.cs",
+        "src/CraftSurvive.Game/CraftSurviveProduct.cs",
+        "src/ui/developer.ts"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13098
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "MenuDebugModule and the shared developer page host the world and range controls.",
+      "code": [
+        "src/Chaos/ChaosProduct.cs",
+        "src/Chaos/Range/ChaosRangeDebug.cs",
+        "ui/main.ts"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Wandering's layers can be added by any system, which suits parts from a library. Dagger keeps all of its overlays in one large file. Only the overlays and commands for shared parts should move. A command about guilds or caves stays where it is.",
   "worlds": {
     "plan": "planned",
-    "tasks": [12454, 12851, 12880, 12911, 12912, 12913, 12921],
+    "tasks": [
+      12454,
+      12851,
+      12880,
+      12911,
+      12912,
+      12913,
+      12921
+    ],
     "reason": "The Engine already gives both games commands, a panel, a free camera and drawing. What each game then wrote again is a list of named overlays to switch on and off. Worlds will own creatures' walking, containers and timed effects, and those need overlays as much as anything in the games. If each part brings its own, every game gets them by using it, and Crossroads needs them too.",
     "startFrom": "wandering",
     "design": "docs/developer-tools.md",

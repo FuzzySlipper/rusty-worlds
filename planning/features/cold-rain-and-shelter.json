@@ -24,6 +24,16 @@
         9683
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Overhead barriers give shelter and the air follows the weather.",
+      "gaps": "No shared body gauge tracks exposure.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Voxels/ChaosAtmosphere.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

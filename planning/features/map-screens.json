@@ -30,6 +30,11 @@
       "tasks": [
         9265
       ]
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Signposts and developer jumps are available. There is no player map using MapView.",
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's panning and zooming by controller is worth copying as an idea. What each map shows, and how the world is stored, have nothing in common.",

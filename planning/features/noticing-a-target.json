@@ -17,27 +17,39 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "A hunter sees in every direction out to its own range, from 6 to 64 m, and half as far again at night if nothing is in the way. Cave and ruin creatures lie at rest and wake only when the player is much nearer, from about 3 to 16 m. Nobody sees the player through a wall or rock: one is seen only when nothing solid stands before the creature's middle or its eyes. Those in the mist go by sound instead, also through rock.",
-      "gaps": "Crouching and moving quietly make no difference to anything that hunts by sight.",
+      "state": "yes",
+      "how": "A watcher accumulates evidence of a target. Light, movement, cover and weather affect it. Hunters, wildlife and town witnesses use the resulting awareness.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs",
-        "src/CraftSurvive.Game/Modules/Rpg/CreatureBehavior.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs"
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingNoticingModule.cs",
+        "src/CraftSurvive.Game/Modules/Noticing/WanderingKnowingRules.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs",
+        "src/CraftSurvive.Game/Modules/Wildlife/WildlifeModule.cs"
       ],
       "tasks": [
-        10571
+        10571,
+        13112
       ],
-      "checked": "8b7b221c"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Knowledge holds accounts and Traces keeps wheel marks, including what the rain has washed away.",
+      "gaps": "There is no general sight and hearing check through Noticing for the people in the valley.",
+      "code": [
+        "src/Chaos/World/ChaosReports.cs",
+        "src/Chaos/Voxels/ChaosWeather.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger's stealth rests on a skill and a roll. Wandering's depends on distance and on which creature it is, which a player can learn by watching.",
+  "compare": "Dagger has its own detection and stealth roll. Wandering uses the shared accumulation of evidence. A game’s choice of influences can preserve those differences.",
   "worlds": {
     "plan": "planned",
     "piece": "creatures",
     "core": "One system for being seen, heard or otherwise noticed. Everything that counts, such as distance, light, cover, noise and movement, raises or lowers the chance, and the closer you are the higher it is. No single distance gives you away at once. Each game adds influences of its own, such as Dagger's sneaking skill. Then comes losing you and searching.",
     "said": "stealth / vision / perception is a big system that seems like it should be in Worlds either way. Both games have their simplistic elements here and we eventually want this a lot more complicated so the main thing is just having a way in place for each product to add its own ways to influence one underlying system. Closer distance increasing chance to detect is good and it shouldn't be a blunt < dist == instant detect either way so a little randomness in Wandering is good and then Dagger's skill influencing that roll further would be one way.",
-    "reason": "Both games have a simple answer today, and Patch wants this to become much richer, so neither is the base. Worlds makes one system that can grow, and each game adds what counts in it. Dagger's skill bends the roll there, and Wandering gets a little chance where it now has a fixed distance.",
+    "reason": "Patch wants one system for perception. A game gives it light, cover and the other influences on each sense. Only the observer can act on what has reached them.",
     "startFrom": "neither",
     "tasks": [
       12844,

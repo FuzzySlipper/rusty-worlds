@@ -39,6 +39,7 @@
     "plan": "planned",
     "reason": "Dagger's waves were copied from Wandering by hand (Den #10910) and have already drifted: another cap, another depth where they fade, and no heights the game can read. The rule is plain arithmetic from wind, open water and depth, and it depends on neither world. One version would give Dagger floating swimmers and boats at no extra cost, and a fix would reach both seas.",
     "startFrom": "wandering",
-    "notes": "The arithmetic in the code and the arithmetic in the shader must stay in step, so they should move together: the shader part in the presentation library, the rest in the plain one."
+    "notes": "The Engine draws the sea and Skies supplies wind. There is no common rule turning weather into sea state for boats and swimmers.",
+    "design": "docs/weather.md"
   }
 }

@@ -24,7 +24,8 @@ file. How they differ goes inside it.
 | `area` | One of the areas in `planning/areas.json` |
 | `summary` | One sentence for the overview |
 | `about` | What the feature is and what it does for the player, in a paragraph or two |
-| `games.dagger`, `games.wandering` | See below |
+| `games.dagger`, `games.wandering` | Original pair on the overview |
+| `games.chaos` | Optional third game on the feature page. Omit if it has not been checked |
 | `compare` | How the two differ where it matters for sharing. Leave out if only one has it |
 | `worlds.plan` | `planned`, `candidate`, `stays`, `engine` |
 | `worlds.marked` | The date Patch ticked it to move on the page. Take it out once `reason` has been rewritten to match |
@@ -40,7 +41,12 @@ file. How they differ goes inside it.
 | `worlds.release` | The first Worlds release that has it |
 | `worlds.notes` | Anything worth knowing about the move that Den's tasks don't say |
 
-For each game:
+For each game, including Chaos when present, `state` describes what works in the
+game. Set `usesWorlds` only when the game's actual caller uses the shared part
+and the old implementation is gone. Describe a partial switch in `how` and
+`gaps`. An Engine service, a link to the package or a Crossroads trial alone
+doesn't establish adoption. Record the first release of the common part and
+distinguish later additions and missing work in `worlds.notes`.
 
 | Field | Holds |
 | --- | --- |

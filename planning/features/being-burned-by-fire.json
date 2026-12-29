@@ -27,6 +27,11 @@
         12405
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Blasts hurt immediately. No exposure to a lingering fire runs through Zones.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {
@@ -37,6 +42,12 @@
     "startFrom": "dagger",
     "needs": [
       "damage-and-armour"
-    ]
+    ],
+    "release": "0.1.95-dev",
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      13079
+    ],
+    "notes": "Zones and Bodies apply repeated harm in burning oil and save the exposure. Each game supplies the effect, how it builds or lingers, and the fire itself."
   }
 }

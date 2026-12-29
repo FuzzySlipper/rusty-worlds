@@ -36,6 +36,17 @@
         11642
       ],
       "checked": "91f37394"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Journeys moves the wagon in both directions with named crew, river crossings and obstructions.",
+      "gaps": "Its local recovery when a bridge breaks under the wagon still rebuilds the collection.",
+      "code": [
+        "src/Chaos/World/ChaosConvoy.cs",
+        "src/Chaos/World/ChaosMap.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Wandering can say where an explorer is on any day without playing it out. Dagger has to play it out, because its travellers can be robbed on the way.",
@@ -45,11 +56,11 @@
     "core": "The same journey as the player's own: a way, a speed and stops. A game can play it out, as Dagger does, or work it out from the date, as Wandering does.",
     "reason": "Others on the road can use the same journey the player does: a way, a speed and stops. Dagger plays its caravans out, and Wandering works its explorers out from the date. Both stay possible.",
     "startFrom": "dagger",
-    "needs": [
-      "travelling-on-the-map"
-    ],
     "tasks": [
       12684
-    ]
+    ],
+    "release": "0.1.22-dev",
+    "design": "docs/journeys.md",
+    "notes": "Roads carries a driver and companions along one route with gates, delays and a replacement driver. Linking journeys, deciding meetings and rerouting are still open."
   }
 }

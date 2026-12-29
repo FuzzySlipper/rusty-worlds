@@ -6,26 +6,41 @@
   "about": "When a pack reaches its target, a set number may attack. The others keep a ring around the fight, step in when a place opens, and lose patience if one never does. A fight against six stays readable, and nobody stands inside anybody else.",
   "games": {
     "dagger": {
-      "state": "yes",
-      "how": "Each target has a ring with four attacking places. Attackers claim a place, hold it while they can reach, and give it up when they can't. Those waiting stand further out and move with the target.",
-      "gaps": "Only walkers that strike up close take turns. Flyers, swimmers, archers and casters come and go as they like.",
+      "state": "partly",
+      "how": "MeleeCircle reserves places around a target and Pursuit uses them. Dagger decides which enemies attack next.",
+      "gaps": "The later Pressure rules that space out attacks on the player have not moved over.",
       "code": [
-        "src/WorldRpg.Kit/Ai/MeleeCircle.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
         "src/WorldRpg.Kit/Ai/PursuitCoordinator.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
-      "state": "no",
-      "how": "Every creature in reach strikes on its own timer. Hunters do flank and ring the player as they close in, which looks similar but doesn't limit who may attack.",
+      "state": "yes",
+      "how": "MeleeCircle assigns slots and Pressure paces attacks against the player. When a creature is staggered its bite can be cancelled.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureSimulation.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Combat.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13109
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The duel supplies Pressure values. A test places three attackers and checks that they take turns.",
+      "gaps": "The playable duel still brings one opponent.",
+      "code": [
+        "src/Chaos/Range/ChaosRange.cs",
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Turning it on in Wandering would make fights with several creatures easier and slower, and it overlaps with how hunters already ring the player. Wandering should only take it if Patch likes how it plays.",
+  "compare": "Dagger uses the circle to choose who may approach. Wandering also uses pressure to decide when another blow may come.",
   "worlds": {
     "plan": "planned",
     "reason": "It depends on nothing in Dagger, and any game with groups of enemies wants it. How many may attack at once stays the game's choice.",
@@ -36,6 +51,6 @@
       13007
     ],
     "release": "0.1.3-dev",
-    "notes": "Who may come close is there since 0.1.3-dev. Who may hurt somebody next came from Crossroads' ring: the pause after a hit, how many blows at once, whom they know about, and which shots miss on purpose. `Strikes` does it for whoever is in a roster. How much of it a game wants is its own data."
+    "notes": "MeleeCircle assigns places from 0.1.3-dev. Pressure spaces out threats from 0.1.77-dev and Strikes manages turns in a roster from 0.1.78-dev."
   }
 }

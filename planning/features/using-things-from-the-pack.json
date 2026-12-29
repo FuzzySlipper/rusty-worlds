@@ -16,13 +16,27 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Meat gives 12 nourishment and a ration 40. A bandage heals 8 and is refused at full health. A torch is set down as a light. On the map a ration is eaten by itself when the player is hungry, from the pack or the sled.",
+      "how": "PackUses runs eating, bandaging and torch placement. A pause can leave time owed and the save keeps that cost.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
-        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
-        "src/CraftSurvive.Game/MapTravel.cs"
+        "src/CraftSurvive.Game/Modules/Actions/WanderingPackUses.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        12730
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "PackUses runs the named actions on the chosen lot. The game decides what a bandage or meal does.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosInventory.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Food is a small comfort in Dagger and a need in Wandering.",
@@ -30,7 +44,7 @@
     "plan": "planned",
     "piece": "things",
     "core": "Asks whether a thing can be used now and what it would do, and uses it up only if it did something.",
-    "reason": "Both games refuse a use that would do nothing, each with its own code for it. The question is the same for a potion, a bandage and a ration. What each thing does stays with each game.",
+    "reason": "A ration, potion or bandage uses the same request and can say why it would do nothing. Each game chooses its effect and cost.",
     "startFrom": "both",
     "needs": [
       "use-key-and-prompts"
@@ -40,6 +54,6 @@
       13023
     ],
     "release": "0.1.11-dev",
-    "notes": "The part that asks and uses up is `PackUses`. Wandering uses it, Dagger doesn't yet. Spoiling and lights that burn down are on the page and not built."
+    "notes": "PackUses handles choosing and consuming one thing. Growing, spoilage and fuel are separate parts of the goods system."
   }
 }

@@ -24,6 +24,11 @@
     "wandering": {
       "state": "no",
       "how": "Nobody has an opinion of you. The saved list of people has room for whether you have met, how someone feels and notes about it, but nothing uses it. The page wandering-years/towns-and-explorers says how deep dealings with people should go is not settled."
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Residents know some events. No shared Feelings record drives their opinion of you.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {
@@ -34,6 +39,12 @@
     "startFrom": "dagger",
     "needs": [
       "what-the-game-remembers-about-people"
-    ]
+    ],
+    "release": "0.1.83-dev",
+    "design": "docs/people.md",
+    "tasks": [
+      13041
+    ],
+    "notes": "Feelings remembers reasons for fear and liking, fading and settling them over time. The game decides the effects on loyalty, enmity and conversation."
   }
 }

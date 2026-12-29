@@ -34,6 +34,8 @@
     "piece": "creatures",
     "core": "Says which space the listener is in, so that the Engine can dull a sound through walls and let it echo. Creatures that listen get the same answer as the player's ears.",
     "reason": "The Engine can do it and neither game has switched it on, because someone has to say which space the listener is in. Worlds says it once for both. Dagger then drops its own check for walls.",
-    "startFrom": "neither"
+    "startFrom": "neither",
+    "design": "docs/noticing.md",
+    "notes": "Noticing can test whether a listener hears through obstacles. The full link to the listener’s space, audible filtering and echoes still belongs to audio integration."
   }
 }

@@ -17,18 +17,31 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Each weapon pushes what it hits by a set distance, from 0.45 m for a dirk to 2.1 m for a maul. The creature is moved as a body, so walls stop it. A struck creature flinches for about 0.3 s.",
-      "gaps": "The size of the creature makes no difference: a towering hunter moves as far as a small one. The flinch is only shown and interrupts nothing. Nothing is knocked down.",
+      "state": "yes",
+      "how": "HitSteps works out the reaction. Doing keeps flinch, stagger and the interruption of an attack. The game supplies force, weight and displacement.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
         "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Combat.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureBody.cs"
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13109
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "HitSteps and Doing apply the push and stagger. The game moves the bodies.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Range/ChaosRange.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Setting force against weight would suit Wandering, where hunters run from knee-high to nearly five metres tall. Its creatures are already pushed as physical bodies, so it wouldn't need Dagger's way of moving them.",
+  "compare": "Dagger applies its own player strikes. In Wandering the shared hit rules can interrupt a creature’s bite. Each game moves its own bodies.",
   "worlds": {
     "plan": "planned",
     "piece": "fighting",
@@ -40,7 +53,7 @@
     "tasks": [
       12979
     ],
-    "notes": "It came from Crossroads' ring: the push by weight, a stagger from a heavy blow, a flinch from a light one, and the state that holds them. Falls and landing in a fire stay with each game, and so does moving the body. Being thrown down alive, as by Dagger's kick, isn't built for somebody in a roster.",
+    "notes": "The ring supplied the reaction rules. HitSteps compares force and weight, and Doing interrupts a blow on a stagger. Moving the body against the world stays with the game.",
     "needs": [
       "how-blows-connect"
     ]

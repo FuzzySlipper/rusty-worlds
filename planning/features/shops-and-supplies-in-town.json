@@ -22,23 +22,37 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Towns give supplies away. On each visit a town tops the player up to a set number: 6 rations, 4 meat, 4 bandages, 3 torches, 3 cloth and 2 oil. A meal and a rest are free too.",
-      "gaps": "There are no shops, no selling and no prices. The wiki has the look of a counter shop (towns-and-explorers) but not how it would trade. A town's wealth changes how it looks, not what it offers.",
+      "state": "yes",
+      "how": "Town counters use Pricing, Money and Contents.Do for buying, selling and exchanging goods. Flows restocks the counters. The game decides stock, allotments and prices.",
       "code": [
+        "src/CraftSurvive.Game/Modules/Trading/WanderingTradeModule.cs",
+        "src/CraftSurvive.Game/Modules/Trading/TradeCatalog.cs",
         "src/CraftSurvive.Game/Towns.cs",
-        "src/CraftSurvive.Game/Modules/Towns/TownServices.cs",
-        "content/game/towns/services.json"
+        "src/CraftSurvive.Game/Modules/Trading/FrontierCurrency.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13113
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Depots supply the valley and the town eats each day.",
+      "gaps": "Production and dispatch have their own clock rules. There is no shared shop counter.",
+      "code": [
+        "src/Chaos/World/ChaosGrainEconomy.cs",
+        "src/Chaos/World/ChaosGoods.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "One is an economy to play. The other is a rest stop that makes sure nobody sets out empty-handed.",
+  "compare": "Dagger combines goods with guild and other services. Wandering uses shared deals and restocking for town counters.",
   "worlds": {
     "plan": "planned",
     "piece": "trade",
     "core": "A price made of parts that can be shown, stock that comes back with the days, and a trade that can't half happen. Payment can be money or goods, and a price can be nothing.",
-    "reason": "Wandering will have money, so both games will have shops. Building a price from its parts, showing why, checking it again and taking payment is general. Dagger's formulas stay in Dagger, and Wandering's towns can go on giving supplies away for as long as Patch likes that.",
+    "reason": "Prices can be explained and checked at the moment a deal changes hands. Each game chooses stock, coins and the terms of sale.",
     "startFrom": "dagger",
     "needs": [
       "moving-items-between-containers",

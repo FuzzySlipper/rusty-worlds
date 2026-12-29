@@ -7,34 +7,44 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Each press is noted once and taken by the next world step. Held keys and sticks last until let go. Losing focus, opening a screen and changing keys all clear everything. An action asked for during an enemy's blow waits its turn, and is then done or reported as dropped with the reason. Every key and nearly every pad button can be changed, and the choices are saved.",
+      "how": "The Kit stores pending actions for the next step. Dagger keeps its queue for a blow that must wait and reports discarded actions. It still owns that queue.",
       "code": [
         "src/WorldRpg.Kit/Controls/PlayerInputSystem.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerActs.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallInputRefusals.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallControlSettings.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallInput.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Presses are kept until the next update, and a jump until the body next moves. A climb press stays good for half a second, so the player can press before reaching the wall. The map, the pause menu and the free camera clear everything when they take over.",
-      "gaps": "Keys are written into the code and players can't change them. The X key is read twice, by the page to open the ring of commands and by the game to put the weapon away; that was read in the code and hasn't been tried.",
+      "state": "yes",
+      "how": "Presses retains an early strike for 0.30 seconds of play and handles releases and lost controls. An action already occupying the hands can refuse a new one.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Player/PlayerInputState.cs",
-        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs"
+        "src/CraftSurvive.Game/Modules/Actions/WanderingActions.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
       ],
       "tasks": [
-        11308
+        11308,
+        12727,
+        12728
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "no",
+      "how": "The product routes its own controls without a shared Presses buffer.",
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger keeps actions by name, so any key can stand for any action. Wandering has a field for each key, and every new action is another special case. Moving over is also what would make changeable keys possible in Wandering.",
+  "compare": "The Kit keeps Dagger’s pending presses. Wandering feeds named requests through Presses and sets the window for an early swing.",
   "worlds": {
     "plan": "planned",
     "reason": "Both games have solved the same problem, and it is the kind that goes wrong quietly. Dagger's version takes a list of named actions and knows nothing about Daggerfall. Which actions exist, and which key starts on which, stay with the game.",
     "startFrom": "dagger",
-    "notes": "The best moment for Wandering is with its use key, task 11308, which moves several keys anyway. The names come from the same list of actions that playing by typing uses (12453)."
+    "notes": "Presses keeps an early press, resolves holds and drops pending input when focus changes. Expiry and which actions may wait belong to the game.",
+    "release": "0.1.11-dev",
+    "design": "docs/actions.md"
   }
 }

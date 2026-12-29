@@ -19,6 +19,11 @@
     "wandering": {
       "state": "no",
       "how": "There are no books or written notes. The journal lists places that were discovered."
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Reports and the receipt use knowledge records. No reading journal is connected.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

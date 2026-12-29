@@ -28,6 +28,16 @@
       ],
       "checked": "4f7a2742",
       "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "LandFields, LandMap and WalkedGround shape the river valley and the ground on its banks.",
+      "code": [
+        "src/Chaos/Land/ChaosLandRecipe.cs",
+        "src/Chaos/Land/ChaosLand.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Both follow rain downhill and let bigger rivers cut deeper. Dagger then pulls the result back to the classic heights. Wandering pulls it back to the drawn mountain ranges. Dagger stores finished rivers; Wandering works out the fine detail as you travel.",

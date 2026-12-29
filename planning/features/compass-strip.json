@@ -23,6 +23,11 @@
         "src/ui/overlay.ts"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "The place readout does not use the shared Compass.",
+      "checked": "9bc1a06"
     }
   },
   "compare": "Only the marks differ: Dagger's come from spells, Wandering's from places found. The shared strip would take marks with a direction, distance, name and look, and each game would decide which to send, how far away and how many to name.",

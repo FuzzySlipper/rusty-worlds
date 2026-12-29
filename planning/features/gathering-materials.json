@@ -24,6 +24,11 @@
         10571
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Grain production uses the game’s clock. There is no harvesting and regrowth cycle through Growing.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

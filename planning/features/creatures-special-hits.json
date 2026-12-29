@@ -40,6 +40,8 @@
     "needs": [
       "how-blows-connect",
       "timed-effects"
-    ]
+    ],
+    "design": "docs/fighting-in-code.md",
+    "notes": "HitSteps lets a game add a consequence after contact. The hook alone supplies no grab, infection or release rule on death and departure."
   }
 }

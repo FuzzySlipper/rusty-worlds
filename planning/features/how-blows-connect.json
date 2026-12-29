@@ -18,32 +18,49 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
-      "how": "A swing checks a cone in front of the player during a short window (widening within 1.25 m) and takes one or two creatures or animals, or up to three with a scattergun, whose middle is inside it, with no wall between and on the same floor. Reach runs from 1.95 m for a dirk to 3.65 m for a spear. Left-click strikes with whatever weapon is in hand, outdoors and in, and fires a firearm while aiming down sights. The cone finds the target, and then a roll decides whether the blow lands. A creature's bite lands when its jaws close, if the player is still in reach and in sight. Whatever is holding the player is struck first. Townspeople and explorers are hit only when the aim goes right through their body.",
+      "state": "partly",
+      "how": "A player melee action runs through Strikes against the live roster. The game filters eligible targets and gives a creature holding the player priority.",
       "code": [
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
         "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
-        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Combat.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/HunterRules.cs"
+        "src/CraftSurvive.Game/Modules/Combat/PlayerStrike.cs"
       ],
-      "checked": "8b7b221c"
+      "checked": "92e2cbb2",
+      "gaps": "The game still checks bites and physical firearms separately. The committed enemy blade path is not the rule for every swing.",
+      "tasks": [
+        13109
+      ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The soldier’s swing uses the shared lunge. A player strike samples the moving weapon and asks Strikes about contact.",
+      "gaps": "Player swings still have their own contact handling.",
+      "code": [
+        "src/Chaos/Range/ChaosRange.cs",
+        "src/Chaos/World/MeleeContacts.cs",
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger's way makes aim and footwork decide a hit. Wandering's cone is forgiving, and its roll can miss a creature the blade plainly crossed. Changing either changes how every fight feels.",
+  "compare": "Dagger checks its blade against a body. Wandering routes melee contacts through Strikes and still supplies its attack roll. The enemy in Chaos uses the shared moving blade.",
   "worlds": {
     "plan": "planned",
     "piece": "fighting",
     "core": "One test of whether a swing or a shot meets a body, with reach, width, height and walls. Nothing is rolled: what the blade crosses is hit.",
     "said": "everything in Wandering about melee is just old test code it should all go in favor of dagger",
-    "reason": "Dagger's way is the base: a blade has to cross a body. Wandering's cone and its roll to hit were test code, and they go. Reach, weapons and speeds stay with each game.",
+    "reason": "Reach, walls and the timing of a moving weapon are common. Games supply the bodies, weapon paths and what happens on contact.",
     "startFrom": "dagger",
     "design": "docs/fighting-in-code.md",
     "tasks": [
-      12979
+      12979,
+      13001,
+      13003
     ],
-    "notes": "An enemy's blow at whoever sees it from inside came from Crossroads' ring: its path, how far it counts, how high, how he turns, commits himself and comes in. It is there with a roster and without one. Everybody else's blow is still an arc across the floor.",
+    "notes": "Strikes has checked arcs and shots since 0.1.4-dev. Lunge adds the committed blade path against the player in 0.1.76-dev and works in the roster from 0.1.77-dev. Ordinary swings still use an arc.",
     "needs": [
       "attack-moves"
-    ]
+    ],
+    "release": "0.1.76-dev"
   }
 }

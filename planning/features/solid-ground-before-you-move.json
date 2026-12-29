@@ -17,13 +17,23 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "Arrival waits for the ground the player needs, reaching out to 512 metres. Dungeons load fully behind a loading screen before the player is moved in.",
+      "how": "The player waits for the game’s arrival check and the stop runs once the ground is ready. This is still the expedition’s own procedure.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Terrain/TerrainWorld.cs",
-        "src/CraftSurvive.Game/Modules/Terrain/TerrainResidencyStreamer.cs",
-        "src/CraftSurvive.Game/Modules/Terrain/TerrainConstants.cs"
+        "src/CraftSurvive.Game/MapTravel.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
+        "src/CraftSurvive.Game/Modules/Terrain/TerrainResidencyStreamer.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Crossings waits on the stretch. The game only reports it ready once the colliders are in.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosGround.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger holds play in the middle of a walk as well as on arrival, and counts everyone outdoors. Wandering's wait is mostly about arriving. A shared version should list the bodies that need ground and leave the distances to the game.",
@@ -33,6 +43,9 @@
       12506
     ],
     "reason": "Both games met this problem and each wrote its own waiting rules. The rule is the same: know who must have ground, ask whether it is there, hold play if it is not, and say so if it takes too long. That is behaviour, not drawing, and it needs only a yes or no from the Engine for each place. A shared version would also cover other people and animals, which are the easy ones to forget.",
-    "startFrom": "dagger"
+    "startFrom": "dagger",
+    "release": "0.1.8-dev",
+    "design": "docs/places.md",
+    "notes": "Grounds and Stretch record readiness and Crossings waits before placing a traveller. A game must report installed collision, including after a change of origin."
   }
 }

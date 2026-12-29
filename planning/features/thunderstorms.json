@@ -19,6 +19,16 @@
     "wandering": {
       "state": "no",
       "how": "Rain fronts and the glass storm have neither flashes nor thunder. The weather design (Den document design/weather-and-environment) names a lightning flash only as something to ask the Engine for, and no task covers it."
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Lightning schedules the flash and Thunder delays the sound by distance.",
+      "code": [
+        "src/Chaos/Voxels/ChaosWeather.cs",
+        "src/Chaos/Voxels/ChaosAtmosphere.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger strikes by the kind of weather alone. Wandering would want the strength of the front and the distance to it. In Worlds each strike has a moment and a place, and follows from the front it comes from.",

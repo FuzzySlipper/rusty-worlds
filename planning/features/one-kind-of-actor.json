@@ -31,9 +31,20 @@
       ],
       "usesWorlds": true,
       "checked": "91f37394"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The player, convoy, townsfolk and range soldiers use the shared ledger, roster and actor parts.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosPeople.cs",
+        "src/Chaos/Towns/ChaosPorteLife.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger is most of the way there. Wandering would replace five kinds with one.",
+  "compare": "Wandering’s creatures and townspeople share the ledger and roster. Dagger still adapts its own actors for shared walking and guarding.",
   "worlds": {
     "plan": "planned",
     "design": "docs/actors.md",
@@ -43,6 +54,6 @@
     "reason": "Patch chose this as the first piece to design afresh, because fighting, creatures' minds and people all stand on it. Each game's version is marked by where it came from. What someone's numbers are called, how damage is worked out, who lives where and how they look stay with each game.",
     "startFrom": "neither",
     "release": "0.1.4-dev",
-    "notes": "Wandering changes most and gains most, because it is what mends its weapons and kills. In Dagger the main change is that the player's position joins everyone else's."
+    "notes": "The shared actor can be driven by a player, a mind or a journey. Adapting someone for a walking step alone does not replace the game’s actor model."
   }
 }

@@ -17,14 +17,25 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "The game keeps the times of its latest updates and reports the middle, the slowest few and how many missed a sixtieth of a second. It can show what the slowest were doing. Work that can wait is held back when an update has already been busy, up to a set number of times.",
+      "how": "Timings and the shared developer pages expose expensive updates and their parts. The game still supplies its own measurements of individual Engine calls.",
       "code": [
-        "src/CraftSurvive.Game/Modules/World/UpdateTimes.cs",
-        "src/CraftSurvive.Game/Modules/World/UpdateBudget.cs",
-        "src/CraftSurvive.Game/Modules/Debugging/UpdateTimesDebugModule.cs",
-        "src/CraftSurvive.Game/Modules/Debugging/RendererDebugModule.cs"
+        "src/CraftSurvive.Game/CraftSurviveProduct.cs",
+        "src/CraftSurvive.Game/Modules/Debugging/WanderingDeveloperPages.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13098
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Timings collects the cost of updates and SlowDebugModule exposes the slow ones.",
+      "code": [
+        "src/Chaos/ChaosProduct.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "They answer different questions. Dagger asks what a feature costs; Wandering asks whether the player felt a hitch. A game wants both.",
@@ -34,6 +45,12 @@
     "core": "The slowest moments over a stretch of play, what a scene costs with one thing turned off, and how that compares with the last time.",
     "reason": "Dagger asks what a feature costs, and Wandering asks whether the player felt a hitch. A game wants both, and Crossroads wants them too. The Engine's own figures are what it is built on.",
     "startFrom": "both",
-    "notes": "Holding work back for a quiet update is a separate idea from measuring. If Worlds' creatures ever need it, the game should tell them how much time they have."
+    "notes": "Timings keeps the slowest updates and what each part cost. Breaking these down by individual Engine calls and comparing alternatives are separate work.",
+    "release": "0.1.63-dev",
+    "design": "docs/developer-tools.md",
+    "tasks": [
+      12913,
+      12936
+    ]
   }
 }

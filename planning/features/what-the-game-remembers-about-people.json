@@ -28,9 +28,19 @@
       ],
       "usesWorlds": true,
       "checked": "91f37394"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Ledger, Posts and the game’s saved patrol state keep identities, fates and replacements.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosPeople.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger keeps people and creatures in one list, with fighting and quest details mixed in. A shared version would need those parts pulled out first. Wandering's list is for people only and is much smaller.",
+  "compare": "Dagger has its own actor ledger and mixes in quest and combat state. Wandering and Chaos use the shared ledger and add game-specific records.",
   "worlds": {
     "plan": "planned",
     "design": "docs/actors.md",
@@ -40,6 +50,6 @@
     "reason": "Both games came to the same idea: work people out from the world, and store only the differences. Worlds has a new list for it that holds animals and creatures as well as people. It also keeps who is down, what someone holds against you, how many a herd has lost, and who has taken over a post. What else is worth remembering stays with each game.",
     "startFrom": "neither",
     "release": "0.1.4-dev",
-    "notes": "Dagger's list, with its fixes, was the starting point, but quests and fighting are no longer mixed into it."
+    "notes": "The ledger keeps changes to people wherever they go. Dagger still uses its own actor records, even where it passes a walker to Worlds."
   }
 }

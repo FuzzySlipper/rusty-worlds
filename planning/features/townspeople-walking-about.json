@@ -7,17 +7,19 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Townsfolk walk at 1.3 metres a second in short hops from one spot to the next, pausing between. They turn smoothly and ease in and out of a walk. When it is time to go in, they walk to a door, open it and step through, and others come out the same way. If they are out of sight they are moved at once. Those left far behind are used again nearer the player.",
-      "gaps": "They wander and do not head for a particular place, except when going in or out.",
+      "how": "The town chooses destinations and door transitions. WanderCoordinator calls ActorSteps and the shared Wayfinder and WalkCrowd move people through the streets.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallSourcePopulation.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCivilianWanderTuning.cs",
-        "src/WorldRpg.Kit/Ai/WanderCoordinator.cs"
+        "src/WorldRpg.Kit/Ai/WanderCoordinator.cs",
+        "src/WorldRpg.Kit/Actors/ActorSteps.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs"
       ],
       "tasks": [
-        11139
+        11139,
+        13020
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
@@ -31,6 +33,16 @@
         11640
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "In Winter Porte, Wayfinder and WalkCrowd take residents to their next place.",
+      "gaps": "The older settlements still have separate patrol logic.",
+      "code": [
+        "src/Chaos/Towns/ChaosPorteLife.cs",
+        "src/Chaos/World/ChaosPeople.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's people mostly drift, so they would look more purposeful with real destinations. Dagger is better at doors, because its people have somewhere to go behind them.",

@@ -38,6 +38,8 @@
     "needs": [
       "travelling-on-the-map",
       "resting-and-sleeping"
-    ]
+    ],
+    "design": "docs/journeys.md",
+    "notes": "A passage can stop for an interruption. Choosing camp, checking shelter, posting a watch and resuming a route still belong to individual games."
   }
 }

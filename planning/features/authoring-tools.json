@@ -36,6 +36,7 @@
     "core": "The better studio controls from Wandering, kept once and used by both games' pages, with its rule that a page asks the game's own reader whether a change is good.",
     "said": "We had actually planned to port some of wandering's better studio controls into dagger just hadn't gotten around to it.",
     "reason": "Wandering's studio pages have the better controls, and porting them to Dagger was already planned. Moving them to one place that both pages use does that once. Pages for browsing art stay in Asset Studio, and tools tied to one game's content stay there.",
-    "startFrom": "wandering"
+    "startFrom": "wandering",
+    "notes": "The editors and their readers live with the games and Asset Studio. Worlds ships in-game developer pages, with no shared authoring kit."
   }
 }

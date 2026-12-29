@@ -23,6 +23,16 @@
         "src/CraftSurvive.Game/MapTravel.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Redgate consumes grain and the player can use hardtack.",
+      "gaps": "A town’s shortage and pack actions do not implement a personal hunger gauge.",
+      "code": [
+        "src/Chaos/World/ChaosGrainEconomy.cs",
+        "src/Chaos/World/ChaosInventory.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

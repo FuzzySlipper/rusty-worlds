@@ -7,23 +7,40 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A shut door closes its place on the map. A pursuer goes to the nearest spot it can reach and waits there, still hunting, and comes on when the door opens. Those that can use doors open it once they are stopped by it. Several queue through a doorway instead of jamming in it.",
+      "how": "ShutDoors feeds closed leaves to the shared grid and tests what they block. The game supplies each door’s shape, state and revision.",
       "code": [
-        "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallIndoorNavigation.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallWalkDoors.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallIndoorNavigation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWildNavigation.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",
-      "how": "There are no doors that open and shut. In ruins, a creature that seals doorways with a membrane closes them to every hunter's route and to sight until the membrane is cut.",
-      "gaps": "Nothing opens a way for itself, and a hunter with no route stands where it is rather than coming up to the seal.",
+      "how": "Doorways and closed shapes track the door for occupants and the creatures’ routes.",
+      "gaps": "The creature navigation grids and decisions at a door are still the game’s.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Tenders.cs",
-        "src/CraftSurvive.Game/Modules/Creatures/WaterAvoidance.cs"
+        "src/CraftSurvive.Game/Modules/Things/WorldThingsModule.cs",
+        "src/CraftSurvive.Game/Modules/Things/WorldBarriers.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13108
+      ]
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "ShutDoors and Doorways connect a shut gate to the walking grid and lines of sight.",
+      "code": [
+        "src/Chaos/World/ChaosGround.cs",
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosConvoy.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "In Wandering a sealed doorway would act as a shut door does in Dagger: hunters would gather at it and come through when it is cut.",

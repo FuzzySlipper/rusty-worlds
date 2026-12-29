@@ -19,18 +19,27 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "The player can cast a formula at the ground they are aiming at. It adds or takes away heat, moisture, smoke, charge, wind or binding there, and the ground reacts: grass catches fire, for example. It can be put on the hotbar.",
-      "gaps": "It is a tool for trying ideas, and the code says so. It costs nothing, has no cooldown and does nothing to creatures directly. Every number is a placeholder. One finished formula ships, a torch. The finished game may only have fixed formulas inside relics.",
+      "how": "Powder charges use Blasts and the shared hit rules. The game still owns its formulas.",
+      "gaps": "Casting, holding a beam and maintaining a ward have not switched to Cast.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryCasting.cs",
-        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryModule.cs",
-        "src/CraftSurvive.Game/Modules/Chemistry/ChemistryRules.cs",
-        "src/ui/casting.ts"
+        "src/CraftSurvive.Game/Modules/Manipulation/BlastModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs"
       ],
       "tasks": [
-        10529
+        10529,
+        13111
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The hand study shows a cast and thrown explosives use the shared Blasts.",
+      "gaps": "The study does not run a spell through Cast or keep one going.",
+      "code": [
+        "src/Chaos/Field/SpellCast.cs",
+        "src/Chaos/World/ThrownBombs.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's spells act on people. Wandering's formulas act on places. Dagger pays in magicka; Wandering doesn't pay yet.",
@@ -51,6 +60,6 @@
       13079,
       13080
     ],
-    "notes": "The blast has been in since 0.1.92-dev, casting since 0.1.97-dev, and keeping a cast up since 0.1.101-dev. No game takes any of it without a further yes from Patch. Dagger's enemies would get a warning before their spells, and its area spells would stop at walls."
+    "notes": "Blasts shipped in 0.1.92-dev, zones in 0.1.95-dev, casting in 0.1.97-dev and sustained spells in 0.1.101-dev. Wandering and Chaos take blasts for powder. Taking the rest needs its own decision from Patch."
   }
 }

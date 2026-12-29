@@ -35,6 +35,10 @@
     "needs": [
       "clock-calendar-and-passing-time",
       "what-the-game-remembers-about-people"
-    ]
+    ],
+    "tasks": [
+      13130
+    ],
+    "notes": "The clock, knowledge and people can supply events. Worlds has no quest runner that keeps steps, reserved roles and deadlines."
   }
 }

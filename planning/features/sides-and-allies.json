@@ -30,6 +30,16 @@
       ],
       "usesWorlds": true,
       "checked": "91f37394"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The range tells the game which targets it can harm.",
+      "gaps": "A general system of competing factions does not use Sides yet.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Range/ChaosRange.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Wandering would first need creatures that can aim at something other than the player. Today each one's sight, routes and bites assume it.",

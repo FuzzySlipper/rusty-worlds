@@ -40,6 +40,8 @@
     "startFrom": "both",
     "needs": [
       "how-weather-is-chosen"
-    ]
+    ],
+    "design": "docs/weather.md",
+    "notes": "The Engine computes wetness from front history. The game still decides where puddles appear and how wet ground changes footing."
   }
 }

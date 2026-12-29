@@ -29,6 +29,7 @@
     "startFrom": "wandering",
     "needs": [
       "wildlife-herds"
-    ]
+    ],
+    "notes": "A herd keeps losses. A home, a keeper and tame behaviour still need rules."
   }
 }

@@ -21,20 +21,30 @@
     },
     "wandering": {
       "state": "partly",
-      "how": "The first visit to a place gives a little cloth, oil and a ration straight into the pack. Each kind of creature has a table of meat and hide, and whatever a kill yields goes straight to the player.",
-      "gaps": "There are no chests and nothing to search, and a find that doesn't fit in the pack is lost. Containers to loot are planned (#11803). The sealed cache on the ground floor of the buried towers is only for show so far.",
+      "how": "The game chooses the loot. A cache can be searched and a bag on the ground can hold what the player puts down.",
+      "gaps": "Shared container access does not replace the game’s drop tables, and no shared spoilage cycle runs here.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Rpg/EncounterRules.cs",
-        "src/CraftSurvive.Game/Modules/Rpg/CreatureKinds.cs",
-        "content/game/wildlife/kinds.json",
-        "src/CraftSurvive.Game/Modules/Inventory/Recipes.cs"
+        "src/CraftSurvive.Game/Modules/Things/WorldThingsModule.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
+        "src/CraftSurvive.Game/Modules/Creatures/CreatureModule.Combat.cs"
       ],
       "tasks": [
         8700,
         8708,
-        11803
+        11803,
+        13108
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Loose supplies and chests keep contents in the world.",
+      "gaps": "A shared loot draw and spoilage rules are missing.",
+      "code": [
+        "src/Chaos/World/LooseCargo.cs",
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger rolls many kinds of item with details of their own. Wandering rolls counts of plain supplies.",

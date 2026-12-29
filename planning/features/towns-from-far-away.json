@@ -32,6 +32,7 @@
     "plan": "planned",
     "reason": "Both games have the same hole: towns are missing from the view. Wandering has already worked out the hard part for its other landmarks: which places to show, how large, and when to change over to the real thing. That needs only a list of places and their shapes, so Dagger could use it as it is. The shapes stay with each game.",
     "startFrom": "wandering",
-    "notes": "If the rings of distant land move into the Engine, this should sit on top of them. See distant-land-and-horizon."
+    "notes": "Town plans and outlines exist. Choosing distant silhouettes and replacing them with playable streets as the viewer approaches remains game work.",
+    "design": "docs/towns.md"
   }
 }

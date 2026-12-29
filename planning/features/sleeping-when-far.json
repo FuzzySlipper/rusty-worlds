@@ -28,6 +28,16 @@
       ],
       "usesWorlds": true,
       "checked": "91f37394"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The roster keeps distant people in the ledger and wakes them when their place comes into play.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Towns/ChaosPorteLife.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger would gain most in large dungeons and in towns full of people. It would have to say what must stay awake, such as allies, quest characters and anything already in a fight.",

@@ -7,36 +7,53 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "A tap is a quick attack, and taps chain up to two, three or four long as the weapon skill passes 35 and 70. Holding past 0.2 s charges a heavy blow for double damage and double stamina, ready after 0.4 to 0.85 s and held until released. A kick costs 10 stamina. Every weapon class has its own wind-up, contact and recovery times, shortened by speed and skill. A press made a little early is kept and used. Below 16 stamina the player is winded: slower, half damage, and no heavy blow, kick or guard.",
-      "gaps": "The weapon is put away while riding, so there is no fighting from the saddle yet.",
+      "how": "The attack clock keeps the player’s chains, charged blows and queued input. It supplies GuardHands to the shared guard but still owns the timing.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttackClock.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttack.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallAttackTuning.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPlayerAttack.cs"
       ],
       "tasks": [
         10624
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d"
     },
     "wandering": {
       "state": "partly",
-      "how": "Each weapon has one attack with its own wind-up, contact and recovery times, from about 0.4 s for a dirk to 0.9 s for a maul. A new swing can't start until the last one ends.",
-      "gaps": "There is no chain, no heavy blow and no kick. A swing costs no stamina, a press made during a swing is lost, no controller button attacks, and only the starting frontier blade (or unarmed) is obtainable without developer commands.",
+      "how": "Melee begins through Strikes and Doing times the attack. The game still chooses the stroke and times the tool and firearm actions.",
+      "gaps": "The shared timing does not supply every weapon chain or attack choice.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Combat/WeaponCatalog.cs",
-        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
+        "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs",
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
+        "src/CraftSurvive.Game/Modules/Combat/PlayerStrike.cs"
       ],
       "tasks": [
-        11310
+        11310,
+        13109
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The duelling soldier uses Doing and Lunge. The player’s weapon motions still supply their own timing.",
+      "gaps": "The shared state does not drive all the player’s attack sequences.",
+      "code": [
+        "src/Chaos/Range/ChaosRange.cs",
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Field/Sabre.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Wandering would gain most of what makes Dagger's melee more than clicking. Its attack times are already close to Dagger's, so weapons would keep their pace. It would have to decide what stamina a swing costs, since stamina there is for climbing and for tearing free of something.",
+  "compare": "Dagger keeps its attack clock and weapon chains. Wandering has taken the shared melee state while keeping the timing of tools and firearms.",
   "worlds": {
     "plan": "planned",
     "reason": "Holding, charging, chaining and early presses are timing, with nothing of Daggerfall in them. Wandering's gameplay plan says to look at what Dagger has worked out before building its own. Times, damage and costs stay each game's numbers.",
-    "startFrom": "dagger"
+    "startFrom": "dagger",
+    "release": "0.1.73-dev",
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      12979
+    ],
+    "notes": "Strikes timed a wind-up, swing and recovery in 0.1.4-dev. Doing gained commitment, holding, interruption and recovery as one state in 0.1.73-dev. Each game still chooses its sequences and charges."
   }
 }

@@ -15,16 +15,31 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "partly",
-      "how": "Each building gives its people places to sleep, work and sit, and no two people get the same one.",
-      "gaps": "The second and third worker of a building stand a fixed step to the side of the first, and the kind of work is read from the name of the place.",
+      "state": "yes",
+      "how": "Wandering supplies a plan and seating through ITownSource. Shared Towns resolves who has a usable place for the activity that won the day.",
       "code": [
+        "src/CraftSurvive.Game/Modules/People/WanderingPeopleDays.cs",
+        "src/CraftSurvive.Game/Modules/People/TownPeopleSim.cs",
         "src/CraftSurvive.Game/Modules/People/TownAnchors.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        13114
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Winter Porte answers the shared town queries about buildings, resting spots, services and where people can stand.",
+      "code": [
+        "src/Chaos/Towns/ChaosPorteTownSource.cs",
+        "src/Chaos/Towns/ChaosPorteLife.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Both guess in different ways. A shared answer needs places with a kind, checked against the ground, and room that is counted for guests apart from those who live there.",
+  "compare": "Wandering supplies seating and work sites from its own settlement plans. Dagger still places people from its own location records. Chaos supplies the port’s buildings and their state.",
   "worlds": {
     "plan": "planned",
     "release": "0.1.74-dev",

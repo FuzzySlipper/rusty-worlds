@@ -37,6 +37,6 @@
     "core": "Speeding up, crouching, not standing up under a low roof, how the ground grips, and one measure of how quietly someone moves. The speeds come from the game, in Dagger from the character.",
     "reason": "Both games write the same steps around the Engine's mover: speeding up, crouching, standing up only where there is room. Wandering knows how ground grips, and Dagger ties speed to the character. Sneaking needs one answer to how quietly someone moves. Every speed stays with its game.",
     "startFrom": "both",
-    "notes": "Neither game has real sneaking. If Patch wants it in both, it is mostly a matter of what creatures notice, which belongs with their senses."
+    "notes": "The Engine steps the body. Speeds, grip, stance changes and whether the player can stand up remain in each game."
   }
 }

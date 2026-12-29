@@ -34,6 +34,6 @@
     "design": "docs/effects.md",
     "reason": "Both games want growth through use. The part that counts already names no skill, takes its limits from the game and is tested, so it can move without bringing Daggerfall along. Limits on how often an action counts are easy to get wrong and worth having once. Wandering may choose something different, so its design has to be settled first. If it doesn't count uses, this should stay in Dagger.",
     "startFrom": "dagger",
-    "notes": "docs/design.md in Worlds lists how characters improve as undecided."
+    "notes": "The clock can schedule a gain and the Engine stores stats. The rules linking practice, thresholds and improvement are still missing."
   }
 }

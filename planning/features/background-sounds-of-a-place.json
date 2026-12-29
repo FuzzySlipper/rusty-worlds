@@ -32,6 +32,7 @@
   "worlds": {
     "plan": "planned",
     "reason": "Each game has the half the other lacks. Dagger has weather and occasional sounds but cuts between them; Wandering has smooth fades and layers but ignores the weather. The shared part is a small mixer: the game names the loops and occasional sounds that belong here now, and it fades, times and places them. Which sounds suit which place stays with the game.",
-    "startFrom": "both"
+    "startFrom": "both",
+    "notes": "The games still pick and blend their own layers. A weather reading supplies conditions, with no shared sound mixer for places."
   }
 }

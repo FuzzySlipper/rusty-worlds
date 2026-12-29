@@ -33,6 +33,8 @@
   "worlds": {
     "plan": "planned",
     "reason": "How snow piles up and melts is the same in any game: it needs only how hard it is snowing, how warm it is and how much time passed. The Engine already draws snow of a given amount. Both games already build, melt and save snow, each by its own rule. Wandering's is the fuller one: a real depth, patch by patch, that catches up on time passed. Dagger would gain depth and tracks. What snow does to walking speed, and when a game counts as winter, stay with the game.",
-    "startFrom": "wandering"
+    "startFrom": "wandering",
+    "design": "docs/weather.md",
+    "notes": "Skies reports precipitation and the Engine draws snow. Accumulation, melting and old tracks still need a shared rule."
   }
 }

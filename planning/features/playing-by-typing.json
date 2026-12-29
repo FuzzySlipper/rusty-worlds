@@ -11,9 +11,27 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "no",
-      "how": "A tester can press the real controls and use more than 330 developer commands, but needs the running game for it. The world stands still when nobody watches, and actions are in four separate places.",
-      "checked": "c425a015"
+      "state": "partly",
+      "how": "Typed requests, keys and hotbar choices reach the same action catalogue.",
+      "checked": "92e2cbb2",
+      "gaps": "A complete session described in words through Typist is still missing.",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Actions/WanderingActions.cs",
+        "src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs"
+      ],
+      "tasks": [
+        12727
+      ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Developer commands operate individual features and expose their state.",
+      "gaps": "There is no complete player session through Typist.",
+      "code": [
+        "src/Chaos/ChaosProduct.cs",
+        "src/Chaos/Range/ChaosRangeDebug.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

@@ -39,6 +39,7 @@
     "tasks": [
       12369
     ],
-    "notes": "The sixth file in each game is the tooltip in Dagger and the scroll bar in Wandering; both games have all six."
+    "notes": "The Engine provides page navigation and options. The six reusable controls of #12369 have no shared Worlds release.",
+    "design": "docs/screens.md"
   }
 }

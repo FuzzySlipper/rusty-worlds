@@ -43,6 +43,7 @@
     "plan": "planned",
     "reason": "The part between the Engine's arms and the game's art is the same job twice: pick a movement for what the player is doing, fit it to the timing, fade to the next, and lower one weapon before raising another. Models, movements and grips stay with each game, and so do Dagger's classic pictures.",
     "startFrom": "both",
-    "notes": "This is the largest move in this area, and the two versions would have to be pulled apart first. Worlds' own sample already takes its first person from the first-person test game, so that is worth a look as a third example."
+    "notes": "Lunge supplies a weapon path for an attacker. Selecting and blending what the player holds and how it follows a blow is still game code.",
+    "design": "docs/fighting-in-code.md"
   }
 }

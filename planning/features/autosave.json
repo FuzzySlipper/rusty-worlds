@@ -7,13 +7,13 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The game saves itself every ten minutes of play, before a rest or a journey, after a journey and at a dungeon's door, into three slots of its own beside the player's saves. It waits while a foe is after the player, and during a fall, a spell in the air, talk or an arrest. Quitting saves without asking, and asks only where no save can be made. A switch in the settings turns it off.",
-      "gaps": "The three slots are shared by all characters. Closing the window in a bad moment makes no save.",
+      "how": "Autosave and AutosaveSlots decide when to save and which automatic slot to use. Dagger writes the session, keeps its manual saves and handles quitting.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallAutosave.cs",
-        "src/WorldRpg.Host/WorldRpgProduct.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSession.Composition.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallSessionPersistence.cs"
       ],
-      "checked": "45a0517dd",
+      "checked": "472627d4d",
       "usesWorlds": true,
       "tasks": [
         12821
@@ -21,22 +21,35 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "The player's place, needs and conditions are saved every five seconds and on closing. Everything else is saved when it changes: digging, building, the pack, places found. Snow is saved every two game hours and river levels every six. Saving is turned off while a developer has changed the speed of time, so a test can't spoil a world.",
-      "gaps": "Parts are saved separately. A crash between two of them can bring back a pack and a sled that disagree about an item.",
+      "how": "Autosave schedules the expedition’s writes and the game saves its survival state with its holdings. Returning to the title flushes the save.",
       "code": [
+        "src/CraftSurvive.Game/Modules/World/ExpeditionAutosave.cs",
         "src/CraftSurvive.Game/Modules/World/SaveManifest.cs",
-        "src/CraftSurvive.Game/Modules/World/ProductStore.cs",
-        "src/CraftSurvive.Game/Modules/Player/PlayerContinuationStore.cs"
+        "src/CraftSurvive.Game/CraftSurviveProduct.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "tasks": [
+        12510
+      ],
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Autosave and AutosaveSlots choose the moment and slot. Chaos serializes the world and edits.",
+      "code": [
+        "src/Chaos/Saving/ChaosSaves.cs",
+        "src/Chaos/Saving/ChaosSaveData.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Dagger writes the whole game at once, so its saves always agree with themselves but take longer. Wandering writes little and often, so parts can disagree. Shared parts must work with both, which is why they hand back plain values.",
+  "compare": "Dagger writes the session at once. Wandering has linked parts that must be captured together, including survival and holdings.",
   "worlds": {
     "plan": "planned",
     "reason": "Patch asked for autosave that a game can switch on. When to save, and what may be lost, stays each game's choice. What both would otherwise write anew is the same: which reasons ask for a save, which moments are bad ones, how long to wait between two, and which slot is next. Worlds decides those and the game writes, in its own format.",
     "startFrom": "neither",
-    "notes": "Dagger has slots and writes a whole game at once, so it can take all of it. Wandering keeps its own way of saving. It can take the good moments, so that parts that belong together are written together, and leave out the slots.",
+    "notes": "Dagger and Chaos rotate their own slots. Wandering uses shared save timing with the expedition’s own persistence rules.",
     "design": "docs/saving.md",
     "tasks": [
       12805

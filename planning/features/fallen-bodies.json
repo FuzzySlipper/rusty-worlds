@@ -42,6 +42,8 @@
     "startFrom": "dagger",
     "needs": [
       "moving-items-between-containers"
-    ]
+    ],
+    "design": "docs/fighting.md",
+    "notes": "The ledger keeps death and belongings, and Things can search a container. Falling, lying, searching and clearing bodies as a single policy remain game work."
   }
 }

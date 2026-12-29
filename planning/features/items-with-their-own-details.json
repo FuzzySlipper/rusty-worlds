@@ -7,30 +7,44 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Every item keeps its material, condition, whether it is identified, stolen or wanted by a quest, its enchantment, and where they apply a dye, book, recipe, poison, trapped soul, weight or value. Two stacks join only when all of that matches. One naming rule is used in the pack, shops and loot.",
-      "gaps": "When a stack moves between containers, its details are copied just after the move rather than in the same step.",
+      "how": "Dagger gives ItemContainers its own stack details. A move keeps the details and checks whether the destination can join the stack. The game still defines material, condition, marks, value and identity.",
       "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallContainers.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemInstances.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemFactory.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemNames.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallInventorySaveBoundary.cs"
       ],
       "tasks": [
         9280
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d",
+      "usesWorlds": true
     },
     "wandering": {
-      "state": "no",
-      "how": "An item is a kind and a count. Every coat is the same coat. Nothing in the design asks for more yet.",
+      "state": "partly",
+      "how": "Goods in stacks can keep ownership marks across moving, splitting, stowing and equipping.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/Holdings.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "gaps": "ItemMarks does not make these stacks individual items with arbitrary wear and histories.",
+      "tasks": [
+        13113
+      ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The pack keeps stacks and weapon state is saved separately.",
+      "gaps": "There is no shared provider of per-stack item details.",
+      "code": [
+        "src/Chaos/World/ChaosGoods.cs",
+        "src/Chaos/Saving/ChaosSaveData.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "Wandering needs none of this today, so details have to be optional.",
+  "compare": "Dagger tracks the identity and condition of individual items. Wandering keeps owner marks on stacks, a narrower requirement.",
   "worlds": {
     "plan": "planned",
     "reason": "The container work covers keeping whatever details a game gives an item, joining only stacks that match, and moving the details in the same step as the item. That closes Dagger's gap. What the details are, and how items are named, stays in Dagger.",
@@ -39,6 +53,6 @@
       12368
     ],
     "release": "0.1.3-dev",
-    "notes": "Only the keeping and moving of details is in the task. Wandering can leave them out altogether."
+    "notes": "ItemContainers asks the game for details and moves them with the stack. Marks came later in 0.1.9-dev."
   }
 }

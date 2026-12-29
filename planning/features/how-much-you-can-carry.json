@@ -7,28 +7,40 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "The limit is a weight: 1.5 kg for each point of strength, more with some enchanted items. Everything counts, gold too, at 400 coins to the kilogram. Arrows and maps weigh nothing. A thing that would go over the limit can't be picked up from the ground, a body or a chest. If the limit drops, through a disease for example, the player can't walk until something is put down.",
-      "gaps": "Buying, stealing from a shop, and taking things from the wagon or from storage at home don't check the limit, so the player can end up unable to walk.",
+      "how": "The player’s weighed pack supplies the shared limit on loads. The game decides whether an overloaded player can walk.",
+      "gaps": "Merchant purchases and stolen stacks use the shop’s own arrivals container. These paths do not use the same pack limit.",
       "code": [
+        "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallContainers.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallEncumbrance.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallFormulaPolicy.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallMerchantService.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "472627d4d"
     },
     "wandering": {
       "state": "yes",
-      "how": "The pack takes a load of 120, and each item costs 1 to 3. It has 36 places with up to 99 of one thing in each. Gear being worn costs nothing. If a find doesn't fit, all of that find is left behind.",
-      "gaps": "The limit is the same for everyone; might should raise it but doesn't. Things left behind are gone, because nothing can lie on the ground. Weight and bulk for longer trips are planned (#9554).",
+      "how": "Pack load, sled space and stack sizes constrain shared container edits. The shop checks a deal before it changes goods and the pack can explain a refusal.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Inventory/ItemCatalog.cs",
-        "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs",
-        "src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs"
+        "src/CraftSurvive.Game/Modules/Inventory/Holdings.cs",
+        "src/CraftSurvive.Game/Modules/Inventory/WanderingPackScreen.cs",
+        "src/CraftSurvive.Game/Modules/Trading/WanderingTradeModule.cs"
       ],
       "tasks": [
-        9554
+        9554,
+        13110,
+        13113
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2",
+      "usesWorlds": true
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The player’s weighed container supplies its slot and weight limits to shared item moves.",
+      "code": [
+        "src/Chaos/World/ChaosGoods.cs",
+        "src/Chaos/World/ChaosInventory.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger counts weight and stops the player walking. Wandering counts load and places, and refuses the find.",
@@ -36,14 +48,18 @@
     "plan": "planned",
     "piece": "things",
     "core": "One limit that every way of getting something asks first, and one answer to what happens beyond it. Weight or load is the game's choice. In Dagger, buying and stealing from a shop skip the limit today.",
-    "reason": "The limit has holes in both games: in Dagger, buying and stealing from a shop skip it. One place that every way of getting something asks first closes them. The limit itself, by weight or by load, stays with each game.",
+    "reason": "A limit must follow the goods through every route into the pack. The game sets the weight or load and decides how it affects walking.",
     "startFrom": "both",
     "needs": [
       "moving-items-between-containers"
     ],
     "design": "docs/goods.md",
     "tasks": [
-      13023
-    ]
+      13023,
+      12368,
+      13043
+    ],
+    "release": "0.1.3-dev",
+    "notes": "Containers asks for each capacity limit on transfer. Deals check a whole exchange from 0.1.85-dev. Each game must route every way of acquiring goods through those checks and decide how excess load affects movement."
   }
 }

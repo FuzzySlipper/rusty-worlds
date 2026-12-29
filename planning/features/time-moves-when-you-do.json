@@ -16,8 +16,20 @@
     },
     "wandering": {
       "state": "no",
-      "how": "The world runs while the player plays and stops for menus and conversations. No task or design page found asks for more.",
-      "checked": "c425a015"
+      "how": "PlayTime manages the pack and the time owed for its actions in a pause. The wider world still runs continuously between pauses.",
+      "checked": "92e2cbb2",
+      "code": [
+        "src/CraftSurvive.Game/Modules/Actions/WanderingPackUses.cs",
+        "src/CraftSurvive.Game/GameMenu.cs"
+      ]
+    },
+    "chaos": {
+      "state": "no",
+      "how": "PlayTime can hold the clock for a crossing. Ordinary play runs continuously.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

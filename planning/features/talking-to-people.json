@@ -31,6 +31,16 @@
         11642
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "People can answer about their work and the factor explains what he heard.",
+      "gaps": "The replies are local. There is no Conversations topic list.",
+      "code": [
+        "src/Chaos/World/ChaosPeople.cs",
+        "src/Chaos/World/ChaosReports.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's conversation is a system with rules. Wandering's is a short scene. If Wandering ever wants people to give directions, Dagger's rule that a person either knows or doesn't, and sticks to it, is worth copying.",
@@ -42,6 +52,12 @@
     "startFrom": "dagger",
     "needs": [
       "what-the-game-remembers-about-people"
-    ]
+    ],
+    "release": "0.1.83-dev",
+    "design": "docs/people.md",
+    "tasks": [
+      13045
+    ],
+    "notes": "Conversations offers topics, explains unavailable answers and follows questions through the speaker’s knowledge. The game writes the words and consequences."
   }
 }

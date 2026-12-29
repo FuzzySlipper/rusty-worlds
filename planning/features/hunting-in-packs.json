@@ -34,6 +34,7 @@
     "needs": [
       "turns-in-melee",
       "pursuit-moves"
-    ]
+    ],
+    "notes": "A melee circle grants turns and a crowd keeps its spacing. Calling the pack and coordinating the approach still need a shared rule."
   }
 }

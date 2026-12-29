@@ -29,6 +29,17 @@
         11252
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "Winter Porte uses the shared block plan with the game’s own districts, house styles and street details. The original valley towns retain their hand layouts.",
+      "code": [
+        "src/Chaos/Buildings/TownSketch.cs",
+        "src/Chaos/Buildings/TownCatalogue.cs",
+        "src/Chaos/Voxels/TownPieces.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's blocks come from someone else's data, are much larger than Wandering's, and its towns are finished. So it takes no part in making up towns. Wandering's way, with its fitting to slopes, is what moves.",

@@ -28,6 +28,11 @@
         9555,
         11803
       ]
+    },
+    "chaos": {
+      "state": "no",
+      "how": "Buildings, a ferry and their state exist. There is no shared purchase of a house or ship.",
+      "checked": "9bc1a06"
     }
   },
   "worlds": {

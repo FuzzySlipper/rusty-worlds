@@ -17,18 +17,27 @@
       "checked": "1cec4c878"
     },
     "wandering": {
-      "state": "yes",
-      "how": "The stamina bar is spent by climbing, hanging, and struggling free when seized; sprinting requires being neither exhausted nor numbed but spends no stamina itself. Stamina refills 12 a second on solid ground, and a technique called Steady Footing, used from the hotbar, gives back 12 at once and costs nothing. It is the only technique so far. Its size sets how high a wall can be climbed. Tiredness belongs to the journey: about ten hours of marching or the same distance walked exhausts the traveller, who then goes slower and meets trouble more often until they camp.",
-      "gaps": "Fighting, sprinting, jumping and swimming cost no stamina, and stamina does not recover while swimming.",
+      "state": "partly",
+      "how": "Climbing and travelling cost different reserves. The guard spends breath and lets it recover when lowered.",
+      "gaps": "The game still maintains those amounts separately from the shared Gauges.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Player/PlayerStamina.cs",
-        "src/CraftSurvive.Game/Modules/Travel/PartyTravel.cs",
-        "src/CraftSurvive.Game/Modules/Player/PlayerHazards.cs"
+        "src/CraftSurvive.Game/Modules/Combat/WanderingFighting.cs",
+        "src/CraftSurvive.Game/Modules/Player/PlayerController.cs",
+        "src/CraftSurvive.Game/Modules/Travel/PartyTravel.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "Guard and melee draw on the game’s breath rules.",
+      "gaps": "There is no shared long-term stamina gauge.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "checked": "9bc1a06"
     }
   },
-  "compare": "The same two words mean different things. Dagger's stamina limits fighting and its fatigue can kill. Wandering's stamina limits climbing and its tiredness only slows the journey.",
+  "compare": "Dagger limits combat by stamina. Wandering has climbing stamina, short-term guard breath and expedition fatigue. The common gauges can keep the separate amounts.",
   "worlds": {
     "plan": "planned",
     "piece": "body",
@@ -43,6 +52,7 @@
     "needs": [
       "clock-calendar-and-passing-time"
     ],
-    "release": "0.1.26-dev"
+    "release": "0.1.26-dev",
+    "notes": "The shared Gauge can track each amount separately. Taking the guard does not also move a game’s stamina system."
   }
 }

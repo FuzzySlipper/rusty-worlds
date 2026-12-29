@@ -34,6 +34,8 @@
     "startFrom": "dagger",
     "needs": [
       "pursuit-moves"
-    ]
+    ],
+    "design": "docs/fighting.md",
+    "notes": "Pressure and MeleeCircle decide who gets a turn. The decision to flee, shoot, cast or choose a particular attack remains in each mind."
   }
 }

@@ -19,14 +19,24 @@
     },
     "wandering": {
       "state": "yes",
-      "how": "A day and night take 20 minutes of play, and the date is a plain day number. The clock stops in menus and while talking in town. Travel on the map runs it forward. A camp at night lasts until morning, and by day it is a halt of a couple of hours.",
-      "gaps": "There is no way simply to wait an hour or two in first person. Months, weekdays and festivals have no names.",
+      "how": "The game keeps its own day, journey and survival clocks. PlayTime is used for doing things with the pack during a pause.",
+      "gaps": "No single Worlds Clock drives the expedition.",
       "code": [
-        "src/CraftSurvive.Game/Modules/Sky/WorldClock.cs",
-        "src/CraftSurvive.Game/Modules/Survival/WorldConditionsModule.cs",
-        "src/CraftSurvive.Game/MapTravel.cs"
+        "src/CraftSurvive.Game/MapTravel.cs",
+        "src/CraftSurvive.Game/CraftSurviveProduct.cs",
+        "src/CraftSurvive.Game/Modules/Actions/WanderingPackUses.cs"
       ],
-      "checked": "c425a015"
+      "checked": "92e2cbb2"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "One Clock orders journeys, gate changes, reports and grain. It also passes the hours spent resting and travelling.",
+      "code": [
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/World/ChaosGrainEconomy.cs"
+      ],
+      "usesWorlds": true,
+      "checked": "9bc1a06"
     }
   },
   "compare": "Dagger's day is six times as long. Its calendar is part of the setting. Wandering keeps its date bare on purpose for now.",

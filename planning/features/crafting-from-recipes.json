@@ -43,6 +43,7 @@
     "design": "docs/goods.md",
     "tasks": [
       13023
-    ]
+    ],
+    "notes": "Deals, flows and promises can exchange ingredients or schedule work. The game still has to know a recipe, tools, work site and when it can be made."
   }
 }
