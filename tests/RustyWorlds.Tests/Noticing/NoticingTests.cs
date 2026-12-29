@@ -915,6 +915,14 @@ public sealed class NoticingTests
         road.Forget(100);
         Assert.Equal([100, 250], road.Read().Each.Select(one => one.At));
         Assert.Equal(0, asked);
+        // Looking doesn't show in a save, and one that is gone isn't asked about again.
+        Traces gone = new((_, _) => ++asked * 0);
+        gone.Restore(road.Read());
+        List<(Trace Trace, float Left)> found = [];
+        for (int i = 0; i < 3; i++) gone.Find(400, found);
+        Assert.Empty(found);
+        Assert.Equal(2, asked);
+        Assert.Equal(road.Read().Each, gone.Read().Each);
         // Numbers that were given out aren't given again.
         Assert.Equal(4, road.Leaves("wheels", 300, new("road", default)).Number);
     }

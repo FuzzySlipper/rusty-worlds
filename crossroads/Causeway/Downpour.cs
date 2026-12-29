@@ -143,7 +143,7 @@ internal sealed class Downpour
     {
         get
         {
-            // What the rain has washed away goes when somebody looks. A save doesn't ask the weather of all the hours since for that.
+            // It holds what the rain has washed away as well, up to that age: it neither asks the weather of all the hours since, nor says who has looked.
             Traces.Forget(game.Clock.Now - Lasts);
             return now with { Pushed = fronts.Read(), Traces = Traces.Read(), Knows = Knowledge.Read(game.Clock.Now) };
         }

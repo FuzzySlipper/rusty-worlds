@@ -86,7 +86,7 @@ This is the planner's case for Chaos, and its first:
 Two carts pass a fork, one before a downpour and one after. A scout comes later, in sunshine. The rain now tells him nothing, and the ground is equally wet under both tracks. What tells them apart is what has fallen there **since each was made**.
 
 - **Each track keeps the hour it was made, and nothing else.** What is left of it is worked out when somebody looks.
-- **A save doesn't ask what is left of them.** It writes down when each was made, and lets go only of those older than a track can last. The rest go when somebody looks.
+- **A save doesn't ask what is left of them.** It writes down when each was made, also of those that the rain has washed away since, and lets go only of those older than a track can last. So it says the same whether anybody has looked or not.
 - **Fronts that came by themselves are kept by nobody.** They follow from the seed and the hour, so last week's can be made again whenever somebody asks.
 - **What somebody pushed or called is kept,** in the save, because nothing else would know of it. It stays until the front is gone, and then for as long as the game says a trace can last, but never less than the 16 hours in which the Engine lets wet ground dry. Wandering's footprints are gone after 36 hours, for example, so there two days would do.
 - **Nobody asks further back than that.** Whoever does is told that it isn't known any more, and never that it was dry.
