@@ -151,6 +151,12 @@ public sealed class MeleeCircle : IMeleeTurns
     private const ulong BarredFor = 120;
     private const float BarredWithin = .5f;
 
+    /// <summary>
+    /// How much nearer an attacker that is not yet in reach must stand to take a slot that was just handed out in the same step
+    /// to a holder further off, in metres, so turns do not go to and fro when two are about as near.
+    /// </summary>
+    private const float TakeMargin = 1f;
+
     /// <param name="tuning">The circle's numbers.</param>
     /// <param name="reachable">
     /// Whether a body of a radius may stand at a slot (the point) and strike its target there: ground the grid holds,
@@ -183,10 +189,10 @@ public sealed class MeleeCircle : IMeleeTurns
 
     /// <summary>
     /// A holder: its arc, when it last claimed and how long it has gone without its target in reach, where it stood
-    /// from its target then and how wide it is, and whether it has its slot only because it strikes from there, though its
-    /// arc may be another's too.
+    /// from its target then and how wide it is, whether it has its slot only because it strikes from there, though its
+    /// arc may be another's too, the step it first took this hold, and whether it has reached its target during this hold.
     /// </summary>
-    private readonly record struct Hold(Arc Arc, ulong Step, float Unreached, Vector3 Offset, float Radius, bool Squeezed);
+    private readonly record struct Hold(Arc Arc, ulong Step, float Unreached, Vector3 Offset, float Radius, bool Squeezed, ulong TookAt, bool EverReached);
 
     /// <summary>
     /// A waiter: how far off it is, when it last claimed, whether it stands, its place (an arc on a band of the waiting
@@ -254,26 +260,36 @@ public sealed class MeleeCircle : IMeleeTurns
                     ? (new(held.Arc.Angle, halfWidth), OnRing(target, held.Arc.Angle, radius)) : Slot(ring, claim, bearing, radius, halfWidth, ref ground);
                 if (kept is var (arc, point))
                 {
-                    ring.Holders[attacker.Id] = new(arc, step, unreached, offset, attacker.Radius, false);
+                    ring.Holders[attacker.Id] = new(arc, step, unreached, offset, attacker.Radius, false, held.TookAt, held.EverReached || claim.InReach);
                     return new(MeleeTurnKind.Slot, point);
                 }
             }
         }
         yielded = yielded && AnotherWaits(ring, attacker.Id, step);
         bool shut = behind;
-        if (!holds && !behind && !yielded && ring.Holders.Count < tuning.Slots
+        if (!holds && !behind && !yielded
             // One that has an end of an opening is the nearest to that, whoever is nearer the target.
             && (claim.At is not null || Nearest(ring, attacker.Id, distance, step)))
         {
-            if (Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (arc, point))
+            if (ring.Holders.Count < tuning.Slots && Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (arc, point))
             {
                 ring.Waiters.Remove(attacker.Id);
-                ring.Holders[attacker.Id] = new(arc, step, 0f, offset, attacker.Radius, false);
+                ring.Holders[attacker.Id] = new(arc, step, 0f, offset, attacker.Radius, false, step, claim.InReach);
                 return new(MeleeTurnKind.Slot, point);
             }
-            if (!ground && !claim.InReach) return ComesRound(ring, claim, offset);
-            // Others stand before every free slot it could reach from where it stands: the next waiter may try.
-            shut = true;
+            if (TryTakeSlot(ring, claim, bearing, radius, halfWidth, distance, ref ground, out ulong victim, out (Arc Arc, Vector3 Point) taken))
+            {
+                ring.Holders.Remove(victim);
+                ring.Waiters.Remove(attacker.Id);
+                ring.Holders[attacker.Id] = new(taken.Arc, step, 0f, offset, attacker.Radius, false, step, claim.InReach);
+                return new(MeleeTurnKind.Slot, taken.Point);
+            }
+            if (ring.Holders.Count < tuning.Slots)
+            {
+                if (!ground && !claim.InReach) return ComesRound(ring, claim, offset);
+                // Others stand before every free slot it could reach from where it stands: the next waiter may try.
+                shut = true;
+            }
         }
 
         // No slot: a place on the waiting ring, the free arc nearest the way it stands beside the places of those
@@ -289,7 +305,7 @@ public sealed class MeleeCircle : IMeleeTurns
         {
             // It reaches its target and has nowhere to wait, as in a doorway. Without a turn it would only stand in the way
             // of the rest, so it strikes from there, though the arc is another's who may strike from elsewhere.
-            ring.Holders[attacker.Id] = new(new(bearing, halfWidth), step, 0f, offset, attacker.Radius, true);
+            ring.Holders[attacker.Id] = new(new(bearing, halfWidth), step, 0f, offset, attacker.Radius, true, step, true);
             return new(MeleeTurnKind.Slot, attacker.Feet);
         }
         // Past the last band it has no place kept: it waits where it stands.
@@ -392,20 +408,62 @@ public sealed class MeleeCircle : IMeleeTurns
     /// allows beside the holders', or, when it already strikes from there, where it stands. Without one,
     /// <paramref name="ground"/> says whether others have it, or there is no ground for one.
     /// </summary>
-    private (Arc Arc, Vector3 Point)? Slot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, ref bool ground)
+    private (Arc Arc, Vector3 Point)? Slot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, ref bool ground, ulong? ignore = null)
     {
         Span<Arc> taken = Room(ring.Holders.Count);
         int count = 0;
-        foreach (Hold hold in ring.Holders.Values) taken[count++] = hold.Arc;
+        foreach ((ulong id, Hold hold) in ring.Holders)
+            if (id != ignore) taken[count++] = hold.Arc;
+        Span<Arc> held = taken[..count];
         // Two at the ends of an opening have no gap between them.
         if (claim.At is Vector3 at && (at - claim.Target.Feet) with { Y = 0f } is var off && off.Length() is var far && far > claim.Attacker.Radius)
         {
             Arc end = new(MathF.Atan2(off.Z, off.X), MathF.Max(0f, MathF.Asin(claim.Attacker.Radius / far) - EdgeSlack));
-            if (!Taken(taken, end.Angle, end.HalfWidth)) return (end, at);
+            if (!Taken(held, end.Angle, end.HalfWidth)) return (end, at);
         }
-        if (FreeArc(taken, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground, claim.Attacker.Id) is float angle) return (new(angle, halfWidth), OnRing(claim.Target, angle, radius));
+        if (FreeArc(held, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground, claim.Attacker.Id) is float angle) return (new(angle, halfWidth), OnRing(claim.Target, angle, radius));
         // The ring before it is no ground to stand on, so its place is not there.
-        return claim.InReach && !Taken(taken, bearing, halfWidth) ? (new(bearing, halfWidth), claim.Attacker.Feet) : null;
+        return claim.InReach && !Taken(held, bearing, halfWidth) ? (new(bearing, halfWidth), claim.Attacker.Feet) : null;
+    }
+
+    /// <summary>
+    /// Lets an attacker already in reach (or clearly nearer by <see cref="TakeMargin"/>) take the slot of a holder that has
+    /// never reached its target yet, starting from the furthest such holder whose removal frees a slot for this attacker.
+    /// </summary>
+    private bool TryTakeSlot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, float distance, ref bool ground, out ulong takenFrom, out (Arc Arc, Vector3 Point) slot)
+    {
+        float ceiling = float.PositiveInfinity;
+        ulong lastId = ulong.MaxValue;
+        while (true)
+        {
+            ulong? best = null;
+            float bestDist = -1f;
+            foreach ((ulong id, Hold hold) in ring.Holders)
+            {
+                if (hold.EverReached) continue;
+                float holdDist = hold.Offset.Length();
+                if (holdDist > ceiling || holdDist == ceiling && id >= lastId) continue;
+                bool better = claim.InReach ? distance < holdDist : hold.TookAt == claim.Step && holdDist > distance + TakeMargin;
+                if (!better) continue;
+                if (holdDist > bestDist || holdDist == bestDist && id > best)
+                {
+                    best = id;
+                    bestDist = holdDist;
+                }
+            }
+            if (best is not ulong victim)
+            {
+                (takenFrom, slot) = (0, default);
+                return false;
+            }
+            if (Slot(ring, claim, bearing, radius, halfWidth, ref ground, ignore: victim) is var (arc, point))
+            {
+                takenFrom = victim;
+                slot = (arc, point);
+                return true;
+            }
+            (ceiling, lastId) = (bestDist, victim);
+        }
     }
 
     /// <summary>

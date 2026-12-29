@@ -451,4 +451,126 @@ public sealed class MeleeCircleTests
         while (step < 150) Everyone(++step);
         Assert.Equal(0, Memory.Least(5, () => { for (int i = 0; i < 60; i++) Everyone(++step); }));
     }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    public void On_step_one_in_a_corridor_the_attacker_in_reach_gets_the_slot_whichever_claims_first(int slots, bool farFirst)
+    {
+        // One-sided corridor along +x (wall behind target at x < 0): only one geometric slot exists at +x.
+        MeleeCircle circle = new(Tuning with { Slots = slots }, (target, place, _) => place.X > 0f && MathF.Abs(place.Z - target.Feet.Z) < .3f);
+        MeleeBody far = At(100, 0f, 4f), near = At(101, 0f, 1.35f);
+
+        MeleeTurn nearTurn;
+        if (farFirst)
+        {
+            Assert.Equal(MeleeTurnKind.Slot, Claim(circle, far, 1, inReach: false).Kind);
+            nearTurn = Claim(circle, near, 1, inReach: true);
+        }
+        else
+        {
+            nearTurn = Claim(circle, near, 1, inReach: true);
+            Assert.Equal(MeleeTurnKind.Wait, Claim(circle, far, 1, inReach: false).Kind);
+        }
+        Assert.Equal(MeleeTurnKind.Slot, nearTurn.Kind);
+        Assert.True(circle.Holds(near.Id, Target.Id));
+        Assert.False(circle.Holds(far.Id, Target.Id));
+
+        for (ulong step = 2; step <= 60; step++)
+        {
+            if (farFirst)
+            {
+                Assert.Equal(MeleeTurnKind.Wait, Claim(circle, far, step, inReach: false).Kind);
+                Assert.Equal(MeleeTurnKind.Slot, Claim(circle, near, step, inReach: true).Kind);
+            }
+            else
+            {
+                Assert.Equal(MeleeTurnKind.Slot, Claim(circle, near, step, inReach: true).Kind);
+                Assert.Equal(MeleeTurnKind.Wait, Claim(circle, far, step, inReach: false).Kind);
+            }
+        }
+    }
+
+    [Fact]
+    public void Loading_a_save_mid_fight_keeps_the_corridor_striker_in_its_slot_even_when_far_attackers_claim_first()
+    {
+        // Six attackers lined up along a one-sided corridor: 100 is striking at 1.35 m; 101..105 queue behind up to 5.5 m.
+        static MeleeCircle MakeCircle() => new(Tuning, (target, place, _) => place.X > 0f && MathF.Abs(place.Z - target.Feet.Z) < .3f);
+        MeleeBody[] attackers = [At(100, 0f, 1.35f), At(101, 0f, 2.3f), At(102, 0f, 3.1f), At(103, 0f, 3.9f), At(104, 0f, 4.7f), At(105, 0f, 5.5f)];
+
+        // Before save: 100 holds the slot and strikes.
+        MeleeCircle before = MakeCircle();
+        for (ulong step = 1; step <= 10; step++)
+            foreach (MeleeBody body in attackers) Claim(before, body, step, inReach: body.Id == 100);
+        Assert.True(before.Holds(100, Target.Id));
+
+        // After save load: fresh MeleeCircle with no saved turns, and actors happen to claim furthest-first.
+        MeleeCircle loaded = MakeCircle();
+        for (ulong step = 1; step <= 60; step++)
+        {
+            for (int i = attackers.Length - 1; i >= 0; i--)
+            {
+                MeleeTurn turn = Claim(loaded, attackers[i], step, inReach: attackers[i].Id == 100);
+                if (attackers[i].Id == 100) Assert.Equal(MeleeTurnKind.Slot, turn.Kind);
+                else if (step >= 2) Assert.Equal(MeleeTurnKind.Wait, turn.Kind);
+            }
+            Assert.True(loaded.Holds(100, Target.Id));
+            Assert.Single(loaded.HoldersOf(Target.Id));
+        }
+    }
+
+    [Fact]
+    public void In_a_two_sided_corridor_displacing_an_unreached_holder_frees_the_same_side_and_leaves_the_far_side_alone()
+    {
+        MeleeCircle circle = new(Tuning, Corridor);
+        MeleeBody westFar = At(100, 180f, 4.5f), eastFar = At(101, 0f, 4f), eastNear = At(102, 0f, 1.35f);
+
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, westFar, 1, inReach: false).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, eastFar, 1, inReach: false).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, eastNear, 1, inReach: true).Kind);
+
+        Assert.True(circle.Holds(westFar.Id, Target.Id));
+        Assert.False(circle.Holds(eastFar.Id, Target.Id));
+        Assert.True(circle.Holds(eastNear.Id, Target.Id));
+    }
+
+    [Fact]
+    public void Turns_do_not_go_to_and_fro_when_two_attackers_are_about_as_near_or_target_jitters_at_reach()
+    {
+        // Two unreached attackers about as near (~2.6 m) oscillating slightly: whoever took the slot keeps it.
+        MeleeCircle unreached = new(Tuning with { Slots = 1 }, (_, _, _) => true);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(unreached, At(100, 0f, 2.7f), 1).Kind);
+        Assert.Equal(MeleeTurnKind.Wait, Claim(unreached, At(101, 20f, 2.5f), 1).Kind);
+        for (ulong step = 2; step <= 60; step++)
+        {
+            float d100 = step % 2 == 0 ? 2.75f : 2.45f;
+            float d101 = step % 2 == 0 ? 2.45f : 2.75f;
+            Assert.Equal(MeleeTurnKind.Slot, Claim(unreached, At(100, 0f, d100), step).Kind);
+            Assert.Equal(MeleeTurnKind.Wait, Claim(unreached, At(101, 20f, d101), step).Kind);
+        }
+
+        // Once a holder has reached its target, small jitters across the reach boundary do not hand the turn back and forth.
+        MeleeCircle boundary = new(Tuning with { Slots = 1 }, (_, _, _) => true);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(boundary, At(100, 0f, 1.52f), 1, inReach: false).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(boundary, At(101, 15f, 1.48f), 1, inReach: true).Kind);
+        Assert.True(boundary.Holds(101, Target.Id));
+        for (ulong step = 2; step <= 60; step++)
+        {
+            // Target steps slightly so 101 dips briefly out of reach while 100 is at 1.47 m: 101 keeps its turn (EverReached).
+            Assert.Equal(MeleeTurnKind.Wait, Claim(boundary, At(100, 0f, 1.47f), step, inReach: true).Kind);
+            Assert.Equal(MeleeTurnKind.Slot, Claim(boundary, At(101, 15f, 1.53f), step, inReach: false).Kind);
+        }
+    }
+
+    [Fact]
+    public void An_attacker_clearly_nearer_than_an_unreached_holder_takes_its_slot_even_before_reaching_the_target()
+    {
+        MeleeCircle circle = new(Tuning with { Slots = 1 }, (target, place, _) => place.X > 0f && MathF.Abs(place.Z - target.Feet.Z) < .3f);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(100, 0f, 4.5f), 1, inReach: false).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, Claim(circle, At(101, 0f, 2.1f), 1, inReach: false).Kind);
+        Assert.True(circle.Holds(101, Target.Id));
+        Assert.False(circle.Holds(100, Target.Id));
+    }
 }

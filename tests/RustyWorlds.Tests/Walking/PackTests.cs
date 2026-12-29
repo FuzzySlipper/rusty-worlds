@@ -63,6 +63,27 @@ public sealed class PackTests
     });
 
     /// <summary>
+    /// After a save is loaded mid-fight in a corridor, the circle starts empty and walkers may claim in any order. Even when
+    /// everyone behind claims first, the one standing in reach takes the turn instead of being told to wait and walk back.
+    /// </summary>
+    [Fact]
+    public void After_a_corridor_load_with_furthest_claiming_first_the_striker_keeps_the_turn() => Run(corridor: true, pushed: false, pack =>
+    {
+        pack.Steps(480);
+        (Figure[] beforeHolders, _) = pack.Settled();
+        Figure striker = Assert.Single(beforeHolders);
+        Assert.True(pack.Distance(striker) <= Reach + .05f, $"Striker {striker.Id} is {pack.Distance(striker):0.00} m off before reload: {pack}");
+        Vector3 strikerFeet = striker.Feet;
+
+        pack.Reload();
+        pack.Steps(120, furthestFirst: true);
+        (Figure[] afterHolders, Figure[] afterWaiters) = pack.Settled();
+        Assert.Equal([striker], afterHolders);
+        Assert.Equal(pack.Figures.Count - 1, afterWaiters.Length);
+        Assert.True(Vector3.Distance(striker.Feet, strikerFeet) < .05f, $"Striker {striker.Id} backed away from {strikerFeet} to {striker.Feet}: {pack}");
+    });
+
+    /// <summary>
     /// Two stand side by side in a doorway and reach a target in the room. The passage behind them is too shallow to wait in, and their
     /// bodies are a little too wide for two slots there. Without a turn the second would stand in the doorway for good.
     /// </summary>
@@ -107,8 +128,9 @@ public sealed class PackTests
     {
         private readonly Bed bed;
         private readonly bool pushed;
-        private readonly MeleeCircle circle;
-        private readonly Pursuit pursuit;
+        private readonly Wayfinder ways;
+        private MeleeCircle circle;
+        private Pursuit pursuit;
         private readonly Dictionary<ulong, PursuitMemory> memories = [];
         private readonly Dictionary<ulong, PursuitState> last = [];
         private readonly Dictionary<ulong, Vector3> going = [];
@@ -118,7 +140,7 @@ public sealed class PackTests
         {
             (this.bed, this.pushed) = (bed, pushed);
             Figures = new([.. Enumerable.Range(0, 8).Select(index => new Figure(100 + (ulong)index, new(6 + index / 2, 0, (index % 2 - .5f) * abreast), new(Radius, 1.8f)))]);
-            Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { KeepApart = new BodiesApart(Figures, new()) });
+            ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { KeepApart = new BodiesApart(Figures, new()) });
             circle = new(Tuning, (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, 1.8f), [1]));
             pursuit = new(ways, circle);
             Reversals = Figures.All.ToDictionary(figure => figure.Id, _ => 0);
@@ -128,12 +150,24 @@ public sealed class PackTests
         internal Vector3 At { get; set; }
         internal Dictionary<ulong, int> Reversals { get; }
 
-        internal void Steps(int count)
+        /// <summary>Starts a fresh circle and pursuit memory at the pack's present places, as after loading a save.</summary>
+        internal void Reload()
+        {
+            circle = new(Tuning, (target, place, radius) => ways.Reaches(target.Feet, place, new(radius, 1.8f), [1]));
+            pursuit = new(ways, circle);
+            memories.Clear();
+            last.Clear();
+            going.Clear();
+            step = 0;
+        }
+
+        internal void Steps(int count, bool furthestFirst = false)
         {
             for (int index = 0; index < count; index++)
             {
                 step++;
-                foreach (Figure figure in Figures.All)
+                IEnumerable<Figure> order = furthestFirst ? Figures.All.OrderByDescending(Distance) : Figures.All;
+                foreach (Figure figure in order)
                 {
                     Vector3 before = figure.Feet;
                     PursuitMemory memory = memories.GetValueOrDefault(figure.Id);
