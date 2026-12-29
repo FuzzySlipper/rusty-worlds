@@ -434,7 +434,10 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             {
                 if ((of.Actor?.TryGet(out Wound? wound) == true ? wound.Kills : Ledger.KeptOf(of.Who)?.Dies) is double at && Ledger.FateOf(of.Who) == Fate.Alive) of.Add(About.Next, $"they die of their wound at {of.Time(at)}");
                 if (Fight?.Now.Counts is double counts && NameOf(of.Who) == CausewayMap.Clerk) of.Add(About.Next, $"they count what is in the store at {of.Time(counts)}");
-            })]);
+            })])
+    {
+        Where = who => who == Player && Travel.IsActive ? PlayerSpot : null,
+    };
 
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal ActorId? Called(string name)

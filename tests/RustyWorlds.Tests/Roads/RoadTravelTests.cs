@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Developing;
 using RustyWorlds.Places;
 using RustyWorlds.Roads;
 using RustyWorlds.Tests.Actors;
@@ -397,6 +399,135 @@ public sealed class RoadTravelTests
         Assert.Throws<ArgumentOutOfRangeException>(() => rig.Travel.Playback = -1);
     }
 
+    [Fact]
+    public void Moving_saves_after_crossing_an_open_gate_restore_and_match_uninterrupted_arrival_in_both_directions()
+    {
+        // Forward: 56 m gate is open; cross it at t = 40, save in motion at t = 45 (63 m, anchor still 0 m, Passed = 1), reload, finish.
+        TravellerRig uninterruptedForward = new();
+        uninterruptedForward.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed);
+        uninterruptedForward.Travel.Advance(100);
+
+        TravellerRig forward = new();
+        forward.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed);
+        forward.Travel.Advance(45);
+        Assert.Equal((TravelPhase.Moving, 0d, 1, 63d), (forward.Travel.Phase, forward.Travel.Course!.Value.Metres, forward.Travel.Course.Value.Passed, Math.Round(forward.Travel.Metres!.Value, 6)));
+        forward = forward.SaveAndLoad();
+        Assert.Equal((TravelPhase.Moving, 0d, 1, 63d), (forward.Travel.Phase, forward.Travel.Course!.Value.Metres, forward.Travel.Course.Value.Passed, Math.Round(forward.Travel.Metres!.Value, 6)));
+        forward.Travel.Advance(100);
+        Assert.Equal((TravelPhase.Arrived, 84d, uninterruptedForward.Clock.Now, 1),
+            (forward.Travel.Phase, forward.Travel.Metres!.Value, forward.Clock.Now, forward.ArrivedCount));
+
+        // Backward: start at 84 m, cross open 56 m gate at t = 20, save in motion at t = 25 (49 m, anchor still 84 m, Passed = 0), reload, finish.
+        TravellerRig uninterruptedBackward = new();
+        uninterruptedBackward.Travel.SetOut(RoadTests.Bent, RoadDirection.Backward, Speed);
+        uninterruptedBackward.Travel.Advance(100);
+
+        TravellerRig backward = new();
+        backward.Travel.SetOut(RoadTests.Bent, RoadDirection.Backward, Speed);
+        backward.Travel.Advance(25);
+        Assert.Equal((TravelPhase.Moving, 84d, 0, 49d), (backward.Travel.Phase, backward.Travel.Course!.Value.Metres, backward.Travel.Course.Value.Passed, Math.Round(backward.Travel.Metres!.Value, 6)));
+        backward = backward.SaveAndLoad();
+        Assert.Equal((TravelPhase.Moving, 84d, 0, 49d), (backward.Travel.Phase, backward.Travel.Course!.Value.Metres, backward.Travel.Course.Value.Passed, Math.Round(backward.Travel.Metres!.Value, 6)));
+        backward.Travel.Advance(100);
+        Assert.Equal((TravelPhase.Arrived, 0d, uninterruptedBackward.Clock.Now, 1),
+            (backward.Travel.Phase, backward.Travel.Metres!.Value, backward.Clock.Now, backward.ArrivedCount));
+    }
+
+    [Fact]
+    public void Waiting_at_destination_keeps_arrival_across_completion_halt_interruption_reload_and_failed_landing()
+    {
+        TravellerRig rig = new();
+        rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed);
+        rig.Travel.Advance(60);
+        Assert.Equal((TravelPhase.Arrived, true, 1), (rig.Travel.Phase, rig.Travel.HasArrived, rig.ArrivedCount));
+        Assert.False(rig.Travel.Resume());
+
+        // Bounded wait completes -> returns to Arrived, Resume stays false, Advance fires no second arrival.
+        rig.Travel.Wait(1);
+        Assert.False(rig.Travel.Resume());
+        rig.Travel.Advance(1);
+        Assert.Equal((TravelPhase.Arrived, true, 1), (rig.Travel.Phase, rig.Travel.HasArrived, rig.ArrivedCount));
+        Assert.False(rig.Travel.Resume());
+        Assert.Equal((Passing.Stopped, 0d), (rig.Travel.Advance(1).Outcome, rig.Travel.Advance(1).Elapsed));
+        Assert.Equal(1, rig.ArrivedCount);
+
+        // Save mid-wait at destination, reload, interrupt/halt wait -> still Arrived, Resume still false.
+        rig.Travel.Wait(10);
+        rig.Travel.Advance(3);
+        rig = rig.SaveAndLoad();
+        Assert.Equal((TravelPhase.Waiting, true, 1), (rig.Travel.Phase, rig.Travel.HasArrived, rig.ArrivedCount));
+        Assert.False(rig.Travel.Resume());
+        rig.Travel.Halt("done waiting");
+        Assert.Equal((TravelPhase.Arrived, true, 1), (rig.Travel.Phase, rig.Travel.HasArrived, rig.ArrivedCount));
+        Assert.False(rig.Travel.Resume());
+
+        // Open-ended wait interrupted by external clock interruption -> returns to Arrived.
+        rig.Travel.Wait();
+        rig.ShutsAt = rig.Clock.Now + 1;
+        rig.OpensAt = rig.Clock.Now + 2;
+        rig.OnGateOpened = () => rig.Clock.Interrupt("news", "something happened");
+        TravelStep interrupted = rig.Travel.Advance(10);
+        Assert.Equal((Passing.Stopped, TravelPhase.Arrived, true, 1), (interrupted.Outcome, rig.Travel.Phase, rig.Travel.HasArrived, rig.ArrivedCount));
+        Assert.Equal("news", rig.Travel.Pending?.By);
+        Assert.False(rig.Travel.Resume());
+
+        // Failed StepDown while waiting at destination returns to Arrived without clearing HasArrived.
+        rig.AllowRoom = false;
+        rig.Travel.Wait(5);
+        Assert.Null(rig.Travel.StepDown());
+        rig.StepCrossings();
+        Assert.Equal((TravelPhase.Arrived, true, TripOutcome.NoRoom, 1), (rig.Travel.Phase, rig.Travel.HasArrived, rig.Travel.LastLanding?.How, rig.ArrivedCount));
+        Assert.False(rig.Travel.Resume());
+
+        // Reversing clears HasArrived so travelling back arrives once at the opposite end (0 m).
+        rig.Travel.Reverse(resume: true);
+        Assert.False(rig.Travel.HasArrived);
+        rig.Travel.Advance(100);
+        Assert.Equal((TravelPhase.Arrived, true, 0d, 2), (rig.Travel.Phase, rig.Travel.HasArrived, rig.Travel.Metres!.Value, rig.ArrivedCount));
+    }
+
+    [Fact]
+    public void Inspector_reports_travel_spot_while_travelling_and_loading_then_placed_body_after_step_down()
+    {
+        TravellerRig rig = new() { LoadsIn = 2 };
+        Inspector inspector = new(rig.Roster, rig.Game.Ledger, who => rig.Game.Ledger.OriginOf(who).Name, at => $"{at:0}s", () => rig.Player, rig.Travel)
+        {
+            Where = who => who == rig.Player && rig.Travel.IsActive ? rig.Travel.Where() : null,
+        };
+
+        // Set out paused backward at 84 m -> inspector structured data and first Where line match Travel.Where(), never BodyStart (2, 0, 2).
+        rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Backward, Speed, paused: true);
+        AssertInspectorMatches(inspector, rig.Player, rig.Travel.Where());
+
+        // Still authoritative during loading before placement completes.
+        Assert.Null(rig.Travel.StepDown());
+        Assert.True(rig.Travel.IsSteppingDown);
+        AssertInspectorMatches(inspector, rig.Player, rig.Travel.Where());
+
+        // Once placed, inspector switches cleanly to the placed body (which also matches Travel.Where()).
+        rig.StepCrossings();
+        Assert.False(rig.Travel.IsActive);
+        AssertInspectorMatches(inspector, rig.Player, rig.Travel.Where());
+
+        static void AssertInspectorMatches(Inspector inspector, ActorId player, Spot expected)
+        {
+            JsonObject data = inspector.Data(player);
+            Assert.Equal(expected.Place, (string?)data["place"]);
+            JsonArray feet = data["feet"]!.AsArray();
+            JsonArray inPlace = data["inPlace"]!.AsArray();
+            Assert.Equal(expected.Feet.X, (float)feet[0]!, 3);
+            Assert.Equal(expected.Feet.Y, (float)feet[1]!, 3);
+            Assert.Equal(expected.Feet.Z, (float)feet[2]!, 3);
+            Assert.Equal(expected.Feet.X, (float)inPlace[0]!, 3);
+            Assert.Equal(expected.Feet.Y, (float)inPlace[1]!, 3);
+            Assert.Equal(expected.Feet.Z, (float)inPlace[2]!, 3);
+            Assert.Equal(expected.Yaw * 180 / MathF.PI, (float)data["yawDegrees"]!, 2);
+            (About About, string Line) firstWhere = inspector.Of(player).Lines.First(line => line.About == About.Where);
+            Assert.Contains($"{expected.Feet.X:0.0} {expected.Feet.Y:0.0} {expected.Feet.Z:0.0}", firstWhere.Line);
+            Assert.DoesNotContain("2.0 0.0 2.0", firstWhere.Line);
+        }
+    }
+
     private sealed record RigSave(ClockState Clock, LedgerState<Kept, string> Ledger, IReadOnlyList<JourneyState> Journeys, TravelState? Travel, bool Shut, string[] Told, int Arrived, int WagonArrived, int SteppedDown);
 
     private sealed class TravellerRig : ITravelRules, IJourneyRules, ITimeRules, ICrossingRules
@@ -485,8 +616,8 @@ public sealed class RoadTravelTests
         internal int WagonArrivedCount { get; private set; }
         internal int WagonCameCount { get; private set; }
         internal int SteppedDownCount { get; private set; }
-        internal double? ShutsAt { get; init; }
-        internal double? OpensAt { get; init; }
+        internal double? ShutsAt { get; set; }
+        internal double? OpensAt { get; set; }
         internal int LoadsIn { get; set; }
         internal bool AllowRoom { get; set; } = true;
         internal Action? OnGateOpened { get; set; }

@@ -1,14 +1,18 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Crossroads.Saving;
 using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Crossroads.Wagon;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Places;
+using RustyWorlds.Playing;
 using RustyWorlds.Roads;
 using RustyWorlds.Time;
 
@@ -335,6 +339,121 @@ public sealed class RoadTravelProofTests
             });
             return result;
         }
+    }
+
+    [Fact]
+    public void Inspector_reports_authoritative_travel_spot_while_travelling_and_loading_then_placed_body_after_step_down()
+    {
+        WithWagon((_, _, _, game) =>
+        {
+            game.LandingLoadsIn = 3;
+            game.Travel.SetOut(game.Road, RoadDirection.Backward, Speed, paused: true);
+            Spot expected = game.Travel.Where();
+            Assert.Equal(expected, game.PlayerSpot);
+            AssertInspectorAgrees(game, expected, forbidAbandonedBody: true);
+
+            // While step-down ground is loading, the inspector still reports the trip record spot, never the abandoned starting body.
+            Assert.Null(game.Travel.StepDown());
+            Assert.True(game.Travel.IsSteppingDown);
+            game.Meanwhile();
+            Assert.True(game.Travel.IsSteppingDown);
+            AssertInspectorAgrees(game, expected, forbidAbandonedBody: true);
+
+            // After placement completes, the inspector switches cleanly to the placed body (which also matches Travel.Where()).
+            FinishLanding(game);
+            Assert.False(game.Travel.IsActive);
+            AssertInspectorAgrees(game, game.Travel.Where(), forbidAbandonedBody: false);
+            Assert.True(Vector3.Distance(new(56, .02f, -28), game.Roster.Where(game.Player)!.Value.Feet) < .5f);
+        });
+
+        static void AssertInspectorAgrees(WagonGame game, Spot expected, bool forbidAbandonedBody)
+        {
+            JsonObject data = game.Inspector.Data(game.Player);
+            Assert.Equal(expected.Place, (string?)data["place"]);
+            JsonArray feet = data["feet"]!.AsArray();
+            JsonArray inPlace = data["inPlace"]!.AsArray();
+            Assert.Equal(expected.Feet.X, (float)feet[0]!, 3);
+            Assert.Equal(expected.Feet.Y, (float)feet[1]!, 3);
+            Assert.Equal(expected.Feet.Z, (float)feet[2]!, 3);
+            Assert.Equal(expected.Feet.X, (float)inPlace[0]!, 3);
+            Assert.Equal(expected.Feet.Y, (float)inPlace[1]!, 3);
+            Assert.Equal(expected.Feet.Z, (float)inPlace[2]!, 3);
+            Assert.Equal(expected.Yaw * 180 / MathF.PI, (float)data["yawDegrees"]!, 2);
+
+            (About About, string Line) firstWhere = game.Inspector.Of(game.Player).Lines.First(line => line.About == About.Where);
+            string expectedPoint = $"{expected.Feet.X:0.0} {expected.Feet.Y:0.0} {expected.Feet.Z:0.0}";
+            Assert.Contains(expectedPoint, firstWhere.Line);
+            Assert.Contains($"facing {(expected.Yaw * 180 / MathF.PI % 360 + 360) % 360:0}°", firstWhere.Line);
+            if (forbidAbandonedBody)
+            {
+                Assert.DoesNotContain("3.0 0.0 4.5", firstWhere.Line);
+                Assert.DoesNotContain(game.Inspector.Of(game.Player).Lines, line => line.Line.Contains("3.0 0.0 4.5", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public void Moving_saves_after_crossing_open_gate_restore_and_match_uninterrupted_arrival_both_ways()
+    {
+        WithWagon((engine, world, _, game) =>
+        {
+            // Forward: cross open 56 m gate at t = 40, save in motion at t = 45 (63 m), reload, finish at t = 60.
+            game.Travel.SetOut(game.Road, RoadDirection.Forward, Speed);
+            game.Travel.Advance(45);
+            Assert.Equal((TravelPhase.Moving, 0d, 1, 63d), (game.Travel.Phase, game.Travel.Course!.Value.Metres, game.Travel.Course.Value.Passed, Math.Round(game.Travel.Metres!.Value, 6)));
+
+            game = Reload(engine, world.Session, game);
+            Assert.Equal((TravelPhase.Moving, 0d, 1, 63d), (game.Travel.Phase, game.Travel.Course!.Value.Metres, game.Travel.Course.Value.Passed, Math.Round(game.Travel.Metres!.Value, 6)));
+            game.Travel.Advance(100);
+            Assert.Equal((TravelPhase.Arrived, 84d, 60d), (game.Travel.Phase, game.Travel.Metres!.Value, Math.Round(game.Clock.Now, 6)));
+            Assert.Single(game.Happenings, one => one.What == "travel-arrived");
+        });
+
+        WithWagon((engine, world, _, game) =>
+        {
+            // Backward: start at 84 m, cross open 56 m gate at t = 20, save in motion at t = 25 (49 m), reload, finish at t = 60.
+            game.Travel.SetOut(game.Road, RoadDirection.Backward, Speed);
+            game.Travel.Advance(25);
+            Assert.Equal((TravelPhase.Moving, 84d, 0, 49d), (game.Travel.Phase, game.Travel.Course!.Value.Metres, game.Travel.Course.Value.Passed, Math.Round(game.Travel.Metres!.Value, 6)));
+
+            game = Reload(engine, world.Session, game);
+            Assert.Equal((TravelPhase.Moving, 84d, 0, 49d), (game.Travel.Phase, game.Travel.Course!.Value.Metres, game.Travel.Course.Value.Passed, Math.Round(game.Travel.Metres!.Value, 6)));
+            game.Travel.Advance(100);
+            Assert.Equal((TravelPhase.Arrived, 0d, 60d), (game.Travel.Phase, game.Travel.Metres!.Value, Math.Round(game.Clock.Now, 6)));
+            Assert.Single(game.Happenings, one => one.What == "travel-arrived");
+        });
+    }
+
+    [Fact]
+    public void Waiting_at_destination_keeps_arrival_and_refuses_resume_until_reversing_or_stepping_down()
+    {
+        Loaded.Play("wagon", stage =>
+        {
+            WagonScene scene = (WagonScene)stage.Scene;
+            Assert.Null(stage.Ask(new("travel", "forward")));
+            Assert.Null(stage.Ask(new("travel", "go", 60)));
+            Assert.Equal(TravelPhase.Arrived, scene.Game.Travel.Phase);
+            Assert.Single(scene.Game.Happenings, one => one.What == "travel-arrived");
+
+            // Waiting at destination must not allow Resume to fire Arrived a second time.
+            Assert.Null(stage.Ask(new("travel", "wait", 1)));
+            Assert.Equal((TravelPhase.Arrived, true), (scene.Game.Travel.Phase, scene.Game.Travel.HasArrived));
+            Assert.NotNull(stage.Ask(new("travel", "resume")));
+            Assert.Null(stage.Ask(new("travel", "go", 1)));
+            Assert.Single(scene.Game.Happenings, one => one.What == "travel-arrived");
+
+            // Reload preserves completed arrival; reversing clears it and stepping down finishes cleanly.
+            Assert.Null(stage.Ask(new("reload")));
+            scene = (WagonScene)stage.Scene;
+            Assert.Equal((TravelPhase.Arrived, true), (scene.Game.Travel.Phase, scene.Game.Travel.HasArrived));
+            Assert.NotNull(stage.Ask(new("travel", "resume")));
+            Assert.Single(scene.Game.Happenings, one => one.What == "travel-arrived");
+
+            Assert.Null(stage.Ask(new("travel", "step-down")));
+            while (stage.Scene.Loads) stage.Meanwhile();
+            Assert.False(scene.Game.Travel.IsActive);
+            Assert.Single(scene.Game.Happenings, one => one.What == "travel-arrived");
+        });
     }
 
     private static void WithWagon(Action<IEngineContext, BoxWorld, PlayTime, WagonGame> test, double pace = 1, GateTimes gate = default)

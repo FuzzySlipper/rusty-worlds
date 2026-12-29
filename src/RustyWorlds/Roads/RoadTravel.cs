@@ -80,6 +80,9 @@ public sealed record TravelState(
 
     /// <summary>The last failed landing outcome, preserved so the player sees why and can retry.</summary>
     public TripEnd? LastLanding { get; init; }
+
+    /// <summary>Whether the traveller has already reached the current destination end (preserved across waiting or reload until reversing or stepping down).</summary>
+    public bool Arrived { get; init; }
 }
 
 /// <summary>
@@ -126,6 +129,7 @@ public sealed class RoadTravel(
     private Passage? passage;
     private TravelLanding? pendingLanding;
     private TripEnd? lastLanding;
+    private bool arrived;
     private bool advancing;
     private DeferredRequest? deferred;
 
@@ -140,6 +144,9 @@ public sealed class RoadTravel(
 
     /// <summary>What the trip is doing right now. Meaningful while <see cref="IsActive"/>.</summary>
     public TravelPhase Phase => active is null ? TravelPhase.Paused : phase;
+
+    /// <summary>Whether the traveller has already reached the destination end in the current direction (including while waiting there).</summary>
+    public bool HasArrived => active is not null && arrived;
 
     /// <summary>What currently holds the traveller at a stop (such as a shut gate), or null.</summary>
     public Held? Held => held;
@@ -269,7 +276,7 @@ public sealed class RoadTravel(
         active = new Active(course);
         phase = paused ? TravelPhase.Paused : TravelPhase.Moving;
         this.playback = playback;
-        (held, pending, waitUntil, pendingLanding, lastLanding, deferred) = (null, null, null, null, null, null);
+        (held, pending, waitUntil, pendingLanding, lastLanding, arrived, deferred) = (null, null, null, null, null, false, null);
         passage = paused ? null : clock.Begin(rules.MovingDoing, length: null);
         rules.LeftScene(course);
     }
@@ -304,6 +311,7 @@ public sealed class RoadTravel(
             }
 
             active.Course = course.Stand(course.Destination, at);
+            arrived = true;
             held = null;
             pending = new TravelStop("arrived", $"Arrived at the end of {course.Road.Name}.", at);
             phase = TravelPhase.Arrived;
@@ -387,7 +395,7 @@ public sealed class RoadTravel(
         {
             ClosePassage();
             waitUntil = null;
-            phase = held is not null ? TravelPhase.Blocked : TravelPhase.Paused;
+            phase = RestPhase();
             if (why is not null && phase == TravelPhase.Paused) pending = new TravelStop("halt", why, clock.Now);
         }
         else if (phase == TravelPhase.Paused && why is not null)
@@ -433,7 +441,7 @@ public sealed class RoadTravel(
         RequireActive();
         RefuseWhileLanding("resume");
         if (advancing) throw new InvalidOperationException("Cannot resume while road travel is already advancing.");
-        if (phase == TravelPhase.Arrived) return false;
+        if (phase == TravelPhase.Arrived || arrived) return false;
         if (phase == TravelPhase.Moving) return true;
         if (phase == TravelPhase.Waiting)
         {
@@ -473,6 +481,7 @@ public sealed class RoadTravel(
             waitUntil = null;
         }
         active.Course = active.Course.Reverse(clock.Now, moving: wasMoving);
+        arrived = false;
         held = null;
         pending = null;
         lastLanding = null;
@@ -536,7 +545,7 @@ public sealed class RoadTravel(
         {
             ClosePassage();
             waitUntil = null;
-            phase = held is not null ? TravelPhase.Blocked : TravelPhase.Paused;
+            phase = RestPhase();
         }
 
         Spot target = to ?? active.Course.SpotAt(active.Course.Metres);
@@ -578,6 +587,7 @@ public sealed class RoadTravel(
             Playback = playback,
             Landing = pendingLanding,
             LastLanding = lastLanding,
+            Arrived = arrived,
         };
     }
 
@@ -596,11 +606,12 @@ public sealed class RoadTravel(
             throw new ArgumentOutOfRangeException(nameof(saved), $"Saved metres {saved.Metres} lies outside '{road.Name}' (0..{road.Length}).");
         if (saved.WaitUntil is double until && !double.IsFinite(until))
             throw new ArgumentOutOfRangeException(nameof(saved), $"Saved WaitUntil must be finite, not {until}.");
-        ValidatePassed(road, saved.Metres, saved.Passed);
 
+        // Moving saves preserve the course's historical (Metres, Since) anchor across passed gates so later appointments keep full precision.
         RoadCourse course = new(road, saved.Metres, saved.Since, saved.Speed, saved.Passed, saved.Direction);
         active = new Active(course);
         phase = saved.Phase;
+        arrived = saved.Arrived || saved.Phase == TravelPhase.Arrived;
         held = saved.Held;
         pending = saved.Pending;
         waitUntil = saved.WaitUntil;
@@ -645,7 +656,7 @@ public sealed class RoadTravel(
             return;
         }
         Passage? closing = passage;
-        (active, passage, held, pending, waitUntil, lastLanding, deferred) = (null, null, null, null, null, null, null);
+        (active, passage, held, pending, waitUntil, lastLanding, arrived, deferred) = (null, null, null, null, null, null, false, null);
         closing?.GiveUp();
         rules.SteppedDown(roster.Where(player)!.Value);
     }
@@ -706,7 +717,7 @@ public sealed class RoadTravel(
             {
                 ClosePassage();
                 waitUntil = null;
-                phase = held is not null ? TravelPhase.Blocked : TravelPhase.Paused;
+                phase = RestPhase();
                 if (deferred is null && clock.StoppedBy is Interruption by)
                     pending = new TravelStop(by.By, by.Why, clock.Now);
             }
@@ -717,10 +728,12 @@ public sealed class RoadTravel(
             if (phase == TravelPhase.Waiting)
             {
                 waitUntil = null;
-                phase = held is not null ? TravelPhase.Blocked : TravelPhase.Paused;
+                phase = RestPhase();
             }
         }
     }
+
+    private TravelPhase RestPhase() => arrived ? TravelPhase.Arrived : held is not null ? TravelPhase.Blocked : TravelPhase.Paused;
 
     private void QueueDeferred(DeferredRequest request)
     {

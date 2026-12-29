@@ -29,7 +29,7 @@ Reins, company, rolling bodies, and pushing off the road stay on `Journey` and `
 
 ### One answer to "where is the player?"
 
-Proximity, weather, noticing, reports, and the inspector all ask `RoadTravel.Where()` (or `Where(double moment)`). The player's body stays `Presence.Awake` in `Roster` with the same `ActorId` and pack, and is never read while `IsActive` is true.
+Proximity, weather, noticing, reports, and the inspector all ask `RoadTravel.Where()` (or `Where(double moment)`). Wire `Inspector.Where = who => who == player && travel.IsActive ? travel.Where() : null` so both structured (`Inspector.Data`) and text (`Inspector.Of`) reports match the trip record (including while loading) and switch back to the placed body once stepped down. The player's body stays `Presence.Awake` in `Roster` with the same `ActorId` and pack, and is never read while `IsActive` is true.
 
 ### Leaving the scene and keeping the old body quiet
 

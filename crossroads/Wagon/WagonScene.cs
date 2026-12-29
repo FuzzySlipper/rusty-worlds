@@ -262,7 +262,7 @@ internal sealed class WagonScene : IScene
         if (!Game.Travel.IsActive) return new(RefusalKind.AgainstTheRules, "You are not travelling.");
         if (Game.Travel.IsSteppingDown && mode != "step-down") return new(RefusalKind.NotReady, "You are stepping down.");
         if (mode == "wait" && asked.Much is <= 0) return new(RefusalKind.AgainstTheRules, "Say how many seconds to wait.");
-        if (mode == "resume" && Game.Travel.Phase == TravelPhase.Arrived) return new(RefusalKind.AgainstTheRules, "You have arrived. Reverse or step down.");
+        if (mode == "resume" && Game.Travel.HasArrived) return new(RefusalKind.AgainstTheRules, "You have arrived. Reverse or step down.");
         return null;
     }
 
