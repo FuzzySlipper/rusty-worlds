@@ -66,6 +66,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>Any blow or arrow that was under way.</summary>
     public StrikesState? Strikes { get; init; }
+
+    /// <summary>Saved W2a routing permissions, rain schedule, and traveller knowledge. Null when unused.</summary>
+    public TravelSetup? TravelSetup { get; init; }
 }
 
 /// <summary>
@@ -134,6 +137,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     private readonly RoadPlan plan;
     private readonly int guards, gateway;
     private GateTimes gate;
+    private TravelSetup travelSetup;
+    private readonly List<TravelCost> travelCostsReported = [];
 
     // The middle of the ground that is there, and of the ground that is to be there, which takes so many updates to load.
     private Vector3 centre, loads;
@@ -179,6 +184,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (causeway?.Note == true) (Note, guards, gate) = (new ClerksNote(this, saved?.Note), 0, NoteMap.Gate);
         if (causeway?.Storm is Storm storm) Rain = new Downpour(this, engine.Weather, storm, saved?.Rain, saved?.Clock.Now ?? plan.Begins);
         (Play, Pace, this.guards, this.gate) = (play, pace, guards, saved?.Gate ?? gate);
+        travelSetup = saved?.TravelSetup ?? new TravelSetup();
         Shut = new ShutDoors(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
@@ -281,7 +287,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         told = Way?.Held?.By;
     }
 
-    private Road RoadNamed(string road) => road == CausewayMap.Walk.Name ? CausewayMap.Walk : Downpour.RoadOf(road) ?? plan.Road;
+    private Road RoadNamed(string road) => road == CausewayMap.Walk.Name ? CausewayMap.Walk
+        : WagonMap.Network.TryGetRoad(road, out Road? found) ? found!
+        : Downpour.RoadOf(road) ?? plan.Road;
 
     /// <summary>What there is to use on the road and never goes anywhere.</summary>
     private void Furnish()
@@ -359,6 +367,51 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal Clock Clock { get; }
     internal PlayTime Play { get; }
     internal Road Road => plan.Road;
+    internal TravelSetup TravelSetup => travelSetup;
+    internal IReadOnlyList<TravelCost> TravelCostsReported => travelCostsReported;
+
+    /// <summary>Configures travel mode, rain schedule, forecast, and what the traveller knows about the 56 m deck.</summary>
+    internal void ConfigureTravel(
+        TravelMode? mode = null,
+        double? actualRainAt = null,
+        double? forecastRainAt = null,
+        bool? knowsGateShut = null,
+        bool? enabled = null,
+        bool clearRain = false,
+        bool clearForecast = false)
+    {
+        travelSetup = travelSetup with
+        {
+            Enabled = enabled ?? travelSetup.Enabled,
+            Mode = mode ?? travelSetup.Mode,
+            ActualRainAt = clearRain ? null : actualRainAt ?? travelSetup.ActualRainAt,
+            ForecastRainAt = clearForecast ? null : forecastRainAt ?? travelSetup.ForecastRainAt,
+            KnowsGateShut = knowsGateShut ?? travelSetup.KnowsGateShut,
+        };
+    }
+
+    /// <summary>Read-only route preview from the player's current road spot (or road start on foot) using what the traveller knows.</summary>
+    internal RouteChoices PreviewRoutes(string destination, int maxRoutes = 4)
+    {
+        OnRoad from = Travel.CurrentPoint ?? new OnRoad(plan.Road, 0);
+        WagonRoutePolicy policy = new(travelSetup.Mode, travelSetup.KnowsGateShut, travelSetup.ForecastRainAt, Pace);
+        return WagonMap.Network.Routes(from, destination, Clock.Now, policy, maxRoutes);
+    }
+
+    /// <summary>Sets out on (or reroutes to) one of the previewed route options for <paramref name="destination"/>.</summary>
+    internal string? TravelByRoute(string destination, int choice = 0, bool paused = false, bool resume = true)
+    {
+        RouteChoices choices = PreviewRoutes(destination);
+        if (!choices.HasRoute) return choices.WhyNot ?? "No permitted route.";
+        if (choice < 0 || choice >= choices.Options.Count)
+            return $"Only {choices.Options.Count} route choice(s) available.";
+        RoutePreview picked = choices.Options[choice];
+        if (picked.Legs.Count == 0) return $"You are already at {destination}.";
+        travelSetup = travelSetup with { Enabled = true };
+        if (Travel.IsActive) Travel.Reroute(picked, resume: resume, destination: destination);
+        else Travel.SetOut(picked, paused: paused, destination: destination);
+        return null;
+    }
 
     /// <summary>The single authoritative answer to where the player is: from the trip record while travelling, or from the body on foot.</summary>
     internal Spot PlayerSpot => Travel.Where();
@@ -459,7 +512,15 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + WagonGoods.Weighs(lot.Item) * lot.Count)} of {WagonGoods.Carries}" : "";
 
-    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now, Note = Note?.Now, Rain = Rain?.Now, Travel = Travel.Read(), Strikes = Strikes.Save() };
+    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player))
+    {
+        Fight = Fight?.Now,
+        Note = Note?.Now,
+        Rain = Rain?.Now,
+        Travel = Travel.Read(),
+        Strikes = Strikes.Save(),
+        TravelSetup = travelSetup == new TravelSetup() ? null : travelSetup,
+    };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
     internal IEnumerable<string> Now()
@@ -943,9 +1004,33 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Tell("travel-set-out", course.Road.Name, why: course.Direction == RoadDirection.Forward ? "forward" : "back", much: Math.Round(course.Metres, 3));
     }
 
-    void ITravelRules.Blocked(RoadCourse course, Gate gate, double moment) => Tell("travel-blocked", gate.Name, at: moment);
+    void ITravelRules.Blocked(RoadCourse course, Gate gate, double moment)
+    {
+        if (gate.Name == WagonMap.Gate) travelSetup = travelSetup with { KnowsGateShut = true };
+        Tell("travel-blocked", gate.Name, at: moment);
+    }
 
     void ITravelRules.Arrived(RoadCourse course, double moment) => Tell("travel-arrived", course.Road.Name, much: course.Destination, at: moment);
+
+    TravelCondition? ITravelRules.ActualConditionAt(Road road, RoadDirection direction, double along, double moment) =>
+        travelSetup.Enabled ? WagonTravel.Condition(travelSetup.Mode, travelSetup.ActualRainAt, Pace, moment) : null;
+
+    void ITravelRules.ChangedLeg(RouteLeg completed, RouteLeg next, double moment) =>
+        Tell("travel-leg", next.Road.Name, why: completed.ViaJunction, at: moment);
+
+    void ITravelRules.ConditionChanged(RoadCourse course, TravelCondition condition, double moment) =>
+        Tell("travel-condition", course.Road.Name, why: condition.Note, at: moment);
+
+    void ITravelRules.CostsIncurred(IReadOnlyList<TravelCost> added, double moment)
+    {
+        for (int i = 0; i < added.Count; i++)
+        {
+            TravelCost item = added[i];
+            int idx = travelCostsReported.FindIndex(one => string.Equals(one.Kind, item.Kind, StringComparison.Ordinal));
+            if (idx >= 0) travelCostsReported[idx] = new TravelCost(item.Kind, travelCostsReported[idx].Amount + item.Amount);
+            else travelCostsReported.Add(item);
+        }
+    }
 
     void ITravelRules.SteppedDown(in Spot landed)
     {

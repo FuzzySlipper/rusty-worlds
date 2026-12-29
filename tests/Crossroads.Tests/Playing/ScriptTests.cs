@@ -61,6 +61,10 @@ public sealed class ScriptTests
     [Fact]
     public void Road_travel_on_the_wagon_road_goes_as_its_script_expects() => Play(Script("wagon-travel"), marks: false);
 
+    /// <summary>Multi-leg routing, mid-leg rain, hidden closed deck discovery, detour via footpath, reload at the fork, and destination change.</summary>
+    [Fact]
+    public void Road_routing_on_the_wagon_network_goes_as_its_script_expects() => Play(Script("wagon-routes"), marks: false);
+
     /// <summary>Whoever has the yard's wall before them hears the gun, and is told of no gun that they saw.</summary>
     [Fact]
     public void A_gun_that_nobody_sees_is_heard() => Play(["start causeway", "go yard", "wait 30", "wait news", "expect told You hear a gun fire", "expect not told flashes"], marks: false);

@@ -86,14 +86,60 @@ Reading both games shaped what stays in Worlds and what stays in each game:
 - **Dagger (`DaggerfallExpedition`, `DaggerfallTravelPolicy`):** travels pixel-by-pixel over an atlas with cautious/reckless/halt/camp modes, ships, lodging, and band encounters. It already uses a `HeldElsewhere` guard so menus freeze map time, refuses invalid landings (`Entry()` at sea), and saves open-map state including waiting encounters. Its pixel grid, fatigue, lodging, and encounter tables stay in Dagger; the shared part is a saved trip record, bounded clock advances, pending stops, and placement that preserves progress when refused.
 - **Wandering (`PartyTravel`, `MapTravel`):** travels continuous 2D routes with fatigue, sled load, boat legs, night/weather multipliers, and deferred ground settlement (`SettleParty` / `ArrivalReady` / `ArriveWhenReady`). Because it stored position in the player continuation rather than a separate authoritative trip record, stopping on unready or blocked ground needed special cases to avoid snapping back to the old body or re-charging time. Giving the trip its own saved record and stepping down through `Places.Trip` with `HoldsWorld = true` solves that once for all games.
 
+## Routes, forks, pricing, and belief vs reality (#13140)
+
+W2a extends `RoadTravel` over an existing list of road connections supplied by the game without mutating land, clock, or supplies (unlike `TrailRouter.Link`, which lays trails into a `TrailNetwork`). Open-country navigation grid search stays in W2b (#13148), and `Journeys` stays single-road for now.
+
+### Read-only road network (`RoadNetwork`)
+
+Games supply existing `Road`s, `RoadJunction`s linking real positions (`OnRoad(Road, Metres, int? Passed)`), and optional named `RoadPlace`s into an immutable `RoadNetwork`:
+
+- **Join anywhere, either way:** queries (`Routes`, `BestRoute`, `Price`, `TryPrice`) accept any `OnRoad` position along any road in the network — not only road ends or junctions — and search in both `Forward` and `Backward` directions without touching the clock, land, or supplies.
+- **Preserving gate side on detour:** `RoadTravel.CurrentPoint` returns `OnRoad(course.Road, At(now), course.Passed)` so rerouting from right in front of a shut gate retreats away from that gate cleanly while still blocking passage forward through it.
+- **Small, steady choices:** `Routes(..., maxRoutes)` returns up to `maxRoutes` distinct simple ways ordered by `IRoutePolicy.Score` (default: total duration), then arrival time, distance, and canonical road/metres order — completely independent of the order in which roads or junctions were supplied. Strictly worse detours that leave a road and rejoin the same road around an open, gate-free stretch are omitted. When no permitted way exists, `RouteChoices.WhyNot` and `RouteChoices.Refusals` state why.
+
+### Belief vs physical reality — two questions, one sum
+
+Previews and live movement share the exact same piecewise leg/condition arithmetic (`TravelMath`, `RoadCourse.TimeDigits = 3`), while keeping what the traveller **believes** separate from **actual** current conditions:
+
+- **Preview (`IRoutePolicy`):** `MayUse(leg, out whyNot)` supplies permissions (such as walker vs wagon), `KnownMayPass(road, gate, moment, out whyNot)` checks gates from what the traveller knows, and `ExpectedConditionAt(road, direction, along, moment)` supplies expected speed, `TravelCostRate`s, and the next expected change (`Until` / `UntilMetres`). Hidden damage or an unforecast storm must never leak into `IRoutePolicy`.
+- **Actual movement (`ITravelRules`):** `MayPass(course, gate, moment)` checks the real gate, and `ActualConditionAt(road, direction, along, moment)` (plus optional `ActualEntryCosts` and `ActualWaitingConditionAt`) supplies real current conditions. Call `RoadTravel.RefreshCondition()` if an unexpected live event changes speed or rates mid-stretch.
+- **Condition changes and ties:** every `Until` / `UntilMetres` transition is scheduled as its own rounded moment on `Clock` via `RoadTravel.NextAt`, identical across a single long advance, small slices, playback speeds, and saves mid-stretch. When events fall on the exact same moment, the order is always **gate, then condition change, then arrival**.
+
+### Costs are told, not charged
+
+Worlds sums named `TravelCost(Kind, Amount)` entries (`PerMetre` and `PerTime` rates plus optional flat leg entry costs) and reports each committed slice once through `ITravelRules.CostsIncurred(added, moment)` as well as `RoadTravel.IncurredCosts` and `RoadTravel.CostOf(kind)`. Worlds never modifies packs, health, or needs directly:
+
+- The game decides what to deduct when `CostsIncurred` fires (never repeated across a reload, because uncommitted slices are only committed once).
+- If a game already drives `Living` needs (such as hunger or thirst) through `Roster.Pass` on the `Clock`, do **not** deduct those same needs a second time from `CostsIncurred`; keep `TravelCostRate` for travel-specific costs (fatigue, light fuel, load wear, tolls) or treat preview-only estimates as display-only.
+
+### Multi-leg trips, rerouting, and saving at a fork
+
+- `RoadTravel.SetOut(RoutePreview, ...)` and `SetOut(IReadOnlyList<RouteLeg>, ...)` carry a trip automatically across junctions, firing `ITravelRules.ChangedLeg(completed, next, moment)` at each junction.
+- `RoadTravel.Reroute(RoutePreview / IReadOnlyList<RouteLeg>, resume, destination)` replaces only the remaining legs from the traveller's current spot (after discovering a closed deck, choosing another way at a fork, or changing destination) **without resetting `Elapsed`, `Distance`, or `IncurredCosts`**.
+- `TravelState` saves remaining `Legs`, `LegIndex`, `Destination`, `Goal`, committed `Elapsed`/`Distance`/`Costs`, and the active slice anchor/rates/condition boundary (all optional with safe defaults so W1 saves remain compatible).
+
+```csharp
+// Preview using traveller knowledge (read-only: leaves clock, land, and supplies alone):
+RouteChoices choices = network.Routes(travel.CurrentPoint ?? network.PlaceNamed("start"), "store", clock.Now, knownPolicy);
+if (choices.HasRoute)
+{
+    if (travel.IsActive) travel.Reroute(choices.Options[0], resume: true, destination: "store");
+    else travel.SetOut(choices.Options[0], destination: "store");
+}
+// When blocked at an unknown closed deck, record knowledge and re-query from travel.CurrentPoint:
+// a walker detours via an alternate permitted road; a wagon with none waits or reverses, keeping incurred costs.
+```
+
 ## Crossroads proof and what comes later
 
-Crossroads' `wagon` scene exercises `RoadTravel` and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`) and a typed sequence (`words/scripts/wagon-travel.txt`):
+Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`):
 
 - Setting out both ways and midway along the 84 m bent road, halting, waiting, reversing, and stepping down midway while keeping the same player and carried grain.
 - Gate at 56 m open, shut at the exact due moment, and opening at the exact due moment, in both directions.
 - The wagon passing right over the abandoned body while the player waits at 84 m, with no arrival and no sighting there (including across a reload).
 - Failing a landing for lack of room, reloading, retrying, interrupting mid-load with a second reload, and landing with zero extra time charged.
 - Matching position, clock, cargo, and single arrival across a long advance, small pieces, two playback speeds at fixed world pace (`Pace = 30`), and saves in motion and at a stop.
+- A fork at 28 m with two existing ways to the store (`the road to the store` with a closable 56 m deck and walker-only `the footpath`) plus `the ridge lane` to `overlook`, with rain starting partway down a leg: forecast and outcome agree under good information across cuts/saves; an unknown break matches the intact preview until discovery, after which a walker detours and a wagon with no legal way waits; a wrong weather forecast does not leak actual rain into the preview; changing destination and reloading at the fork preserve remaining legs, elapsed time, and costs.
 
-Multi-road routing, forks, changing destinations or travel speeds mid-trip, and travel costs belong to W2a (#13140). Pairwise range entry/exit belongs to W3 (#13141), and stepping into live road meetings belongs to W4a (#13143).
+Pairwise range entry/exit belongs to W3 (#13141), open-country search belongs to W2b (#13148), and stepping into live road meetings belongs to W4a (#13143).

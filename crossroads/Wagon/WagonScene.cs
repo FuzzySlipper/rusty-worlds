@@ -211,6 +211,16 @@ internal sealed class WagonScene : IScene
                 Much = new("units", 0, 600),
                 Refuses = RefuseTravel,
             });
+            actions.Add(new("route", "Plans or follows multi-leg routes on the wagon road network: walker, wagon, rain <seconds>, deck-shut, deck-open, preview-store, preview-overlook, preview-start, to-store [choice], to-overlook [choice], or to-start [choice].", DoRoute)
+            {
+                Plain = true,
+                WhileHeld = true,
+                On = ActsOn.AChoice,
+                NeedsOne = true,
+                Choices = () => ["walker", "wagon", "rain", "deck-shut", "deck-open", "preview-store", "preview-overlook", "preview-start", "to-store", "to-overlook", "to-start"],
+                Much = new("value", 0, 600),
+                Refuses = RefuseRoute,
+            });
         }
 
         if (Game.Rain is Downpour rain)
@@ -243,6 +253,7 @@ internal sealed class WagonScene : IScene
         "push" or "lightning" => came,
         "hurry" => hurries ? $"Time goes {Hurries} times as fast." : "Time goes as it does.",
         "travel" => steppedDownAsked ? TravelStepDownOutcome() : came,
+        "route" => came,
         _ => null,
     };
 
@@ -321,6 +332,66 @@ internal sealed class WagonScene : IScene
         }
         if (Game.Travel.LastLanding is { } failed) return $"Could not step down: {failed.Why ?? failed.How.ToString()}.";
         return came ?? WagonWords.TravelOf(Game);
+    }
+
+    private Refusal? RefuseRoute(Asked asked)
+    {
+        if (Game.Play.HeldBy is string why && why != "travelling") return new(RefusalKind.QuestionWaiting, $"The world is held by {why}.");
+        string cmd = asked.To!;
+        if (cmd is "to-store" or "to-overlook" or "to-start")
+        {
+            if (Game.Travel.IsSteppingDown) return new(RefusalKind.NotReady, "You are stepping down.");
+            if (!Game.Travel.IsActive)
+            {
+                if (Game.Attacking) return new(RefusalKind.NotReady, "You are still at your last attack.");
+                if (Game.ArrowFlies) return new(RefusalKind.NotReady, "Your arrow is still in the air.");
+                if (StillAtIt is Refusal busy) return busy;
+            }
+        }
+        return null;
+    }
+
+    private void DoRoute(Asked asked)
+    {
+        steppedDownAsked = false;
+        switch (asked.To)
+        {
+            case "walker":
+                Game.ConfigureTravel(mode: TravelMode.Walker, enabled: true);
+                came = "Travel mode is walker.";
+                break;
+            case "wagon":
+                Game.ConfigureTravel(mode: TravelMode.Wagon, enabled: true);
+                came = "Travel mode is wagon.";
+                break;
+            case "rain":
+                double delay = (asked.Much ?? 10) * Game.Pace;
+                double at = Math.Round(Game.Clock.Now + delay, RoadCourse.TimeDigits);
+                Game.ConfigureTravel(actualRainAt: at, forecastRainAt: at, enabled: true);
+                came = $"Rain scheduled in {Math.Round(delay, 3):0.###} s.";
+                break;
+            case "deck-shut":
+                Game.SetGate(shut: true, byHand: true);
+                Game.ConfigureTravel(knowsGateShut: false);
+                came = "Deck closed (unannounced).";
+                break;
+            case "deck-open":
+                Game.SetGate(shut: false, byHand: true);
+                Game.ConfigureTravel(knowsGateShut: false);
+                came = "Deck opened.";
+                break;
+            case "preview-store" or "preview-overlook" or "preview-start":
+                string target = asked.To["preview-".Length..];
+                RouteChoices choices = Game.PreviewRoutes(target);
+                came = WagonWords.RoutesOf(target, choices);
+                break;
+            case "to-store" or "to-overlook" or "to-start":
+                string goal = asked.To["to-".Length..];
+                int index = asked.Much is double n ? Math.Max(0, (int)Math.Round(n) - 1) : 0;
+                string? problem = Game.TravelByRoute(goal, index);
+                came = problem ?? WagonWords.TravelOf(Game);
+                break;
+        }
     }
 
     private Refusal? StillAtIt => Game.Uses.Busy(Game.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;

@@ -30,8 +30,37 @@ public interface ITravelRules
     /// <summary>Called when the traveller stops at a gate they may not pass.</summary>
     void Blocked(RoadCourse course, Gate gate, double moment) { }
 
-    /// <summary>Called once when the traveller reaches the destination end of the road.</summary>
+    /// <summary>Called once when the traveller reaches the destination end of the road or planned route.</summary>
     void Arrived(RoadCourse course, double moment) { }
+
+    /// <summary>
+    /// Current actual travel speed and cost rates holding along <paramref name="road"/> in <paramref name="direction"/>
+    /// starting at <paramref name="along"/> metres and world time <paramref name="moment"/>.
+    /// <para>Returns null to keep the course's fixed speed with no extra travel costs (W1 behaviour).
+    /// Separate from <see cref="IRoutePolicy.ExpectedConditionAt"/> so actual weather or damage never leaks into previews.</para>
+    /// </summary>
+    TravelCondition? ActualConditionAt(Road road, RoadDirection direction, double along, double moment) => null;
+
+    /// <summary>Optional flat costs incurred once upon entering <paramref name="leg"/> at <paramref name="moment"/>.</summary>
+    IReadOnlyList<TravelCost>? ActualEntryCosts(RouteLeg leg, double moment) => null;
+
+    /// <summary>
+    /// Optional time-based cost rates incurred while waiting in place on <paramref name="course"/> from <paramref name="moment"/>.
+    /// Only <see cref="TravelCondition.Rates"/> (<see cref="TravelCostRate.PerTime"/>) and <see cref="TravelCondition.Until"/> apply.
+    /// </summary>
+    TravelCondition? ActualWaitingConditionAt(RoadCourse course, double moment) => null;
+
+    /// <summary>
+    /// Called once when a stretch or leg entry commits travel costs. Worlds sums and reports costs here without mutating
+    /// packs, health, or needs; the game decides what to deduct (avoid double-charging clock-driven needs such as <c>Living</c>).
+    /// </summary>
+    void CostsIncurred(IReadOnlyList<TravelCost> added, double moment) { }
+
+    /// <summary>Called when a multi-leg trip crosses a junction from <paramref name="completed"/> onto <paramref name="next"/>.</summary>
+    void ChangedLeg(RouteLeg completed, RouteLeg next, double moment) { }
+
+    /// <summary>Called when actual travel conditions (such as weather or terrain speed) change mid-leg at <paramref name="moment"/>.</summary>
+    void ConditionChanged(RoadCourse course, TravelCondition condition, double moment) { }
 
     /// <summary>
     /// Called once when stepping down has actually placed the player via <see cref="Crossings"/> and the trip record has ended.

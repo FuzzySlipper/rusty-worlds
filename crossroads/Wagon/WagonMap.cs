@@ -29,6 +29,28 @@ internal static class WagonMap
     /// </summary>
     internal static readonly Road Road = new("the road to the store", Place, [At(0, 0), At(28, 0), At(28, -28), At(56, -28)], new Gate(Gate, 56));
 
+    /// <summary>An existing narrow footpath leaving the first bend (28 m) around the east wall of the yard to the store (68 m). Walkers only.</summary>
+    internal static readonly Road Footpath = new("the footpath", Place, [At(28, 0), At(62, 0), At(62, -28), At(56, -28)]);
+
+    /// <summary>An existing side lane leaving the first bend (28 m) to the overlook beside the track (40 m). Open to walker and wagon.</summary>
+    internal static readonly Road RidgeLane = new("the ridge lane", Place, [At(28, 0), At(28, 6), At(-6, 6)]);
+
+    internal const string Fork = "fork", StartPlace = "start", StorePlace = "store", OverlookPlace = "overlook";
+
+    /// <summary>Read-only road connections around the wagon road: a fork at 28 m, two ways to the store, and a lane to the overlook.</summary>
+    internal static readonly RoadNetwork Network = new(
+        [Road, Footpath, RidgeLane],
+        [
+            new RoadJunction(Fork, [new OnRoad(Road, 28), new OnRoad(Footpath, 0), new OnRoad(RidgeLane, 0)]),
+            new RoadJunction(StorePlace, [new OnRoad(Road, Road.Length), new OnRoad(Footpath, Footpath.Length)]),
+        ],
+        [
+            new RoadPlace(StartPlace, new OnRoad(Road, 0)),
+            new RoadPlace(Fork, new OnRoad(Road, 28)),
+            new RoadPlace(StorePlace, new OnRoad(Road, Road.Length)),
+            new RoadPlace(OverlookPlace, new OnRoad(RidgeLane, RidgeLane.Length)),
+        ]);
+
     /// <summary>Where the gate hangs, a little beyond the bend, so that the wagon isn't in it while it waits.</summary>
     internal const float GateX = 29.5f;
     internal const float WallHigh = 1.3f;

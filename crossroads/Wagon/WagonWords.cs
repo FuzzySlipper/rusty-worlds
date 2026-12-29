@@ -51,7 +51,19 @@ internal static class WagonWords
             TravelPhase.Arrived => "arrived",
             _ => "halted",
         };
-        return string.Create(CultureInfo.InvariantCulture, $"You are {metres:0.##} of {course.Road.Length:0} m along {course.Road.Name}, facing {way}, {state}, at {Math.Round(game.Clock.Now, 3):0.###} s.");
+        string head = string.Create(CultureInfo.InvariantCulture, $"You are {metres:0.##} of {course.Road.Length:0} m along {course.Road.Name}, facing {way}, {state}, at {Math.Round(game.Clock.Now, 3):0.###} s.");
+        if (!game.TravelSetup.Enabled && game.Travel.Legs.Count <= 1 && game.Travel.Destination is null) return head;
+        string goal = game.Travel.Destination is string dest ? $" bound for {dest}" : "";
+        string elapsed = string.Create(CultureInfo.InvariantCulture, $" elapsed {Math.Round(game.Travel.Elapsed, 3):0.###} s");
+        IReadOnlyList<TravelCost> costs = game.Travel.IncurredCosts;
+        string costText = costs.Count > 0 ? " [" + string.Join(", ", costs.Select(one => string.Create(CultureInfo.InvariantCulture, $"{one.Kind}={Math.Round(one.Amount, 3):0.###}"))) + "]" : "";
+        return $"{head}{goal},{elapsed}{costText}.";
+    }
+
+    internal static string RoutesOf(string destination, RouteChoices choices)
+    {
+        if (!choices.HasRoute) return $"No route to {destination}: {choices.WhyNot}";
+        return $"Routes to {destination}: " + string.Join(" | ", choices.Options.Select((opt, idx) => $"{idx + 1}) {opt.Describe()}"));
     }
 
     private static string The(string who) => $"the {who.Split('#')[0]}";
@@ -66,6 +78,8 @@ internal static class WagonWords
             "goes on" => "The wagon goes on.",
             "travel-set-out" => string.Create(CultureInfo.InvariantCulture, $"You set out {one.Why} from {one.Much:0.##} m along {one.Who}."),
             "travel-blocked" => $"You stop on the road: the {one.Who} is shut.",
+            "travel-leg" => $"You turn onto {one.Who}{(one.Why is null ? "" : $" at the {one.Why}")}.",
+            "travel-condition" => $"Conditions change on {one.Who}: {one.Why}.",
             "travel-arrived" => string.Create(CultureInfo.InvariantCulture, $"You arrive at {one.Much:0.##} m on {one.Who}."),
             "travel-stepped-down" => "You step down onto the road.",
             "travel-landing-failed" => $"You cannot step down here: {one.Why}.",
