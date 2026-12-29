@@ -140,8 +140,8 @@ internal sealed class Seen(int number, Blow blow, FoeValues foe, int by, JsonObj
         if (gap < Gap) (Gap, Beyond) = (MathF.Max(0, gap), beyond);
     }
 
-    internal void Restore(double? committed, float began, float gap, bool beyond, Aimed? shot) =>
-        (Committed, Began, Gap, Beyond, Shot) = (committed, began, gap, beyond, shot);
+    internal void Restore(double? committed, float began, float gap, bool beyond, Aimed? shot, Came came = Came.UnderWay, double ended = 0, float ahead = 0, float aside = 0) =>
+        (Committed, Began, Gap, Beyond, Shot, Came, Ended, Ahead, Aside) = (committed, began, gap, beyond, shot, came, ended, ahead, aside);
 
     /// <summary>Less than this to one side is no step, in metres.</summary>
     private const float AStep = .15f;

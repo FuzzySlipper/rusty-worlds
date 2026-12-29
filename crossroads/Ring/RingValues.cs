@@ -604,7 +604,7 @@ internal sealed class RingValues
         (boltNow, fireballNow, beamNow, shieldNow) = (null, null, null, null);
     }
 
-    private FoeValues Read(string who)
+    internal FoeValues Read(string who)
     {
         if (Kind.All[who].Shoots) return Shooter(who);
         if (Kind.All[who].Casts) return Caster(who);

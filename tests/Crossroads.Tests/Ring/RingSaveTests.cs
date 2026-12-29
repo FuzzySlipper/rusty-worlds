@@ -139,4 +139,141 @@ public sealed class RingSaveTests
             Assert.Null(Casting.KeepsUp(afterBeam.Fight.Casting!.Yours));
         });
     }
+
+    [Theory]
+    [InlineData(false)] // Early blade/smear contact already hit during Strike
+    [InlineData(true)]  // Guard already stopped the blow early during Strike
+    public void Saving_after_early_contact_or_guard_stop_during_Strike_does_not_hit_stop_or_miss_twice(bool guard)
+    {
+        RingValues values = new();
+        // Put you within drawn blade reach so contact happens early inside Strike before step.Hits.
+        RingFight straight = new(values, null);
+        straight.Begin(new(0, 0, -1.5f), new(0, 0, 0));
+        Vector3 feet = new(0, 0, 0), eyes = new(0, 1.65f, 0);
+        if (guard)
+        {
+            // Hold guard long enough so it is already up and tired (costs breath on stop).
+            straight.Yours.Asks(true);
+            for (int i = 0; i < 60; i++) straight.Step(Seconds, feet, eyes, North);
+        }
+
+        // Step with fine slices until the blow is STILL in DoingIs.Strike AND already settled (Came != UnderWay).
+        Fighter foe = straight.Foes[0];
+        bool caught = false;
+        for (int i = 0; i < 2000; i++)
+        {
+            straight.Step(1f / 240, feet, eyes, North);
+            if (foe.Is == DoingIs.Strike && foe.UnderWay is { Came: not Came.UnderWay })
+            {
+                caught = true;
+                break;
+            }
+        }
+        Assert.True(caught, "expected blow to settle early while still in DoingIs.Strike");
+        Assert.Equal(guard ? 1 : 0, straight.Stopped);
+        Assert.Equal(guard ? 0 : 1, straight.Struck);
+        Assert.Equal(0, straight.Missed);
+
+        string json = JsonSerializer.Serialize(straight.Save(), AsJson.Whole);
+        RingFight loaded = new(new RingValues(), null);
+        loaded.Restore(JsonSerializer.Deserialize<RingSave>(json, AsJson.Whole)!);
+
+        for (int i = 0; i < 120; i++)
+        {
+            straight.Step(Seconds, feet, eyes, North);
+            loaded.Step(Seconds, feet, eyes, North);
+        }
+        Assert.Equal((straight.Struck, straight.Stopped, straight.Missed), (loaded.Struck, loaded.Stopped, loaded.Missed));
+        Assert.Equal(straight.Yours.Breath, loaded.Yours.Breath, 1e-4f);
+        Assert.Equal(straight.Everything, loaded.Everything);
+        Assert.Equal(guard ? 1 : 0, loaded.Stopped);
+        Assert.Equal(guard ? 0 : 1, loaded.Struck);
+        Assert.Equal(0, loaded.Missed);
+    }
+
+    [Fact]
+    public void Switching_enemy_or_removing_secondary_archer_mid_attack_reloads_and_resolves_once()
+    {
+        Vector3 feet = new(0, 0, 3), eyes = new(0, 1.65f, 3);
+
+        // 1. Switch sword -> archer while a sword melee blow is under way, then save & restore.
+        {
+            RingValues values = new();
+            values.Choose(RingValues.Sword);
+            RingFight straight = new(values, null);
+            straight.Begin(new(0, 0, 1.2f), feet);
+            for (int i = 0; i < 400 && straight.Foes[0].UnderWay is null; i++) straight.Step(Seconds, feet, eyes, North);
+            Assert.NotNull(straight.Foes[0].UnderWay);
+            Assert.True(values.Choose(RingValues.Archer));
+
+            string json = JsonSerializer.Serialize(straight.Save(), AsJson.Whole);
+            RingFight loaded = new(new RingValues(), null);
+            loaded.Restore(JsonSerializer.Deserialize<RingSave>(json, AsJson.Whole)!);
+            for (int i = 0; i < 180; i++)
+            {
+                straight.Step(Seconds, feet, eyes, North);
+                loaded.Step(Seconds, feet, eyes, North);
+            }
+            Assert.Equal(straight.Everything, loaded.Everything);
+        }
+
+        // 2. Switch archer -> sword while an arrow is in flight, then save & restore.
+        {
+            RingValues values = new();
+            values.Choose(RingValues.Archer);
+            values.Set(RingValues.All.First(d => d.Owner == RingValues.Ring && d.Name == "firstMisses"), 0);
+            RingFight straight = new(values, null);
+            straight.Begin(new(0, 0, -9), feet);
+            for (int i = 0; i < 600 && !straight.Shots.Any(s => s.Flies); i++) straight.Step(Seconds, feet, eyes, North);
+            Assert.Contains(straight.Shots, s => s.Flies);
+            Assert.True(values.Choose(RingValues.Sword));
+
+            string json = JsonSerializer.Serialize(straight.Save(), AsJson.Whole);
+            RingFight loaded = new(new RingValues(), null);
+            loaded.Restore(JsonSerializer.Deserialize<RingSave>(json, AsJson.Whole)!);
+            Assert.Contains(loaded.Shots, s => s.Flies);
+            for (int i = 0; i < 180; i++)
+            {
+                straight.Step(Seconds, feet, eyes, North);
+                loaded.Step(Seconds, feet, eyes, North);
+            }
+            Assert.Equal(straight.Everything, loaded.Everything);
+            Assert.Equal(1, loaded.Struck);
+        }
+
+        // 3. Remove secondary archer while its arrow is in flight, then save & restore.
+        {
+            RingValues values = new();
+            values.Choose(RingValues.Sword);
+            values.Set(RingValues.All.First(d => d.Owner == RingValues.Sword && d.Name == "waits"), 10);
+            values.Set(RingValues.All.First(d => d.Owner == RingValues.Ring && d.Name == "firstMisses"), 0);
+            values.Joined(RingValues.InFront);
+            values.JoinedBy(RingValues.Archer);
+            RingFight straight = new(values, null);
+            straight.Begin(new(0, 0, -8), feet);
+            for (int i = 0; i < 600 && !straight.Shots.Any(s => s.Flies && s.Seen.By == 2); i++) straight.Step(Seconds, feet, eyes, North);
+            Assert.Contains(straight.Shots, s => s.Flies && s.Seen.By == 2);
+
+            // Remove the secondary archer while its arrow is still in the air.
+            Assert.True(values.Joined(RingValues.Alone));
+            straight.Step(Seconds, feet, eyes, North);
+            Assert.Single(straight.Foes);
+            Assert.Contains(straight.Shots, s => s.Flies && s.Seen.By == 2);
+
+            string json = JsonSerializer.Serialize(straight.Save(), AsJson.Whole);
+            RingFight loaded = new(new RingValues(), null);
+            loaded.Restore(JsonSerializer.Deserialize<RingSave>(json, AsJson.Whole)!);
+            Assert.Contains(loaded.Shots, s => s.Flies && s.Seen.By == 2);
+
+            int before = straight.Struck + straight.Missed;
+            for (int i = 0; i < 180 && (straight.Shots.Any(s => s.Flies) || loaded.Shots.Any(s => s.Flies)); i++)
+            {
+                straight.Step(Seconds, feet, eyes, North);
+                loaded.Step(Seconds, feet, eyes, North);
+            }
+            Assert.Equal(straight.Everything, loaded.Everything);
+            Assert.Equal((straight.Struck, straight.Missed), (loaded.Struck, loaded.Missed));
+            Assert.Equal(before + 1, loaded.Struck + loaded.Missed);
+        }
+    }
 }

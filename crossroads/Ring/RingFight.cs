@@ -286,7 +286,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     internal ReadOnlySpan<Coming> Coming()
     {
         coming.Clear();
-        foreach (Shot shot in shots) if (shot.HurtsIn is float comes) coming.Add(new(shot.By.Threat, comes, IsShot: true));
+        foreach (Shot shot in shots) if (shot.HurtsIn is float comes) coming.Add(new(shot.By?.Threat, comes, IsShot: true));
         casting?.Adds(coming);
         foreach (Fighter foe in foes) if (foe.HurtsIn is float his) coming.Add(new(foe.Threat, his, foe.Kind.Shoots));
         return CollectionsMarshal.AsSpan(coming);
@@ -322,44 +322,47 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     private void Settles(Shot shot, bool you, Fighter? another)
     {
-        (Seen seen, Fighter by) = (shot.Seen, shot.By);
+        (Seen seen, Fighter? by) = (shot.Seen, shot.By);
+        Held holds = seen.Foe.Kind.Holds;
         seen.Ended = Clock - seen.Started;
         Last = seen;
         if (another is not null)
         {
             seen.Came = Came.AnotherOne;
-            Strays(by, another, shot.Way);
+            Strays(seen.By, holds, another, shot.Way);
         }
         else if (you)
         {
             // A guard doesn't stop a shot, unless the game says so.
             Guarded guarded = Yours.Covers(You - shot.Way, out float off);
-            Exchange of = new() { By = by.Number, With = by.Kind.Holds, Blow = Blow.Shot, Hard = false, At = 0, Holds = Yours.Holding };
+            Exchange of = new() { By = seen.By, With = holds, Blow = Blow.Shot, Hard = false, At = 0, Holds = Yours.Holding };
             GuardedBlow blow = default;
             guarded = guarded == Guarded.Stopped ? Yours.Meets(Guarded.Through, off, 0, ref of, out blow) : Guarded.Down;
             (seen.Guard, seen.GuardOff, seen.Took, seen.Why) = (guarded, off, blow.Stops, of.Why);
             if (guarded is Guarded.Stopped or Guarded.Broke)
             {
-                seen.Stopped = new(by.Number, 0, Blow.Shot, false, blow.Tired, blow.Up, blow.Costs, blow.Breaks, 0);
+                seen.Stopped = new(seen.By, 0, Blow.Shot, false, blow.Tired, blow.Up, blow.Costs, blow.Breaks, 0);
                 seen.Came = guarded == Guarded.Broke ? Came.Broke : Came.Stopped;
                 Stops.Add(seen.Stopped.Value);
                 Stopped++;
-                Tell(guarded == Guarded.Broke ? "broke" : "stopped", by);
+                Tell(guarded == Guarded.Broke ? "broke" : "stopped", by, seen.By);
                 return;
             }
             seen.Came = Came.Shot;
-            Hurts(by, shot.Way);
+            Hurts(by, seen.By, shot.Way);
             return;
         }
         else seen.Came = seen.Shot!.Spared is null && Vector3.Dot(You - shot.At, shot.Way) > Body.Radius ? Came.WallBetween : Came.Missed;
         Missed++;
-        Tell("missed", by);
+        Tell("missed", by, seen.By);
     }
 
     /// <summary>A shot meets one of them who only stood in its way.</summary>
-    internal void Strays(Fighter by, Fighter met, Vector3 way)
+    internal void Strays(Fighter by, Fighter met, Vector3 way) => Strays(by.Number, by.Kind.Holds, met, way);
+
+    internal void Strays(int by, Held holds, Fighter met, Vector3 way)
     {
-        Impact<Exchange> hit = HitOf(new() { By = by.Number, With = by.Kind.Holds, Blow = Blow.Shot, Hard = false, At = met.Number, Holds = met.Kind.Holds }, way, heavy: false);
+        Impact<Exchange> hit = HitOf(new() { By = by, With = holds, Blow = Blow.Shot, Hard = false, At = met.Number, Holds = met.Kind.Holds }, way, heavy: false);
         met.Struck(ref hit);
     }
 
@@ -373,28 +376,30 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         return seen;
     }
 
-    internal void Tell(string what, Fighter foe)
+    internal void Tell(string what, Fighter foe) => Tell(what, foe, foe.Number);
+
+    private void Tell(string what, Fighter? foe, int number)
     {
         // One whom you hear you know about from then on.
-        if (what == "draws back behind") foe.Threat.Noticed();
-        Happened.Add(new(what, foe.Number));
+        if (what == "draws back behind") foe?.Threat.Noticed();
+        Happened.Add(new(what, number));
     }
 
     internal void Hit(Fighter foe, Blow blow)
     {
         Last = foe.Last;
-        Hurts(foe, Striker.Turned(Swing.WayOf(blow), foe.Yaw));
+        Hurts(foe, foe.Number, Striker.Turned(Swing.WayOf(blow), foe.Yaw));
         casting?.YouAreStruck(heavy: blow == Blow.Above);
     }
 
-    private void Hurts(Fighter foe, Vector3 thrown)
+    private void Hurts(Fighter? foe, int number, Vector3 thrown)
     {
         Struck++;
-        foe.Threat.Noticed();
+        foe?.Threat.Noticed();
         Pressure.Hurt(Last!.Foe.Takes);
         Vector3 right = new(-Looks.Z, 0, Looks.X);
         YouThrown = new(Vector3.Dot(thrown, right), thrown.Y, Vector3.Dot(thrown, Looks));
-        Tell("hit", foe);
+        Tell("hit", foe, number);
     }
 
     // Spells. No guard stops one, and there is no blow to look at from above.
@@ -597,12 +602,11 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Yours.Restore(saved.Yours);
         foreach (FighterSave one in saved.Foes)
         {
-            Fighter foe = new(this, one.Number, one.Behind, one.Dice);
+            Fighter foe = new(this, one.Number, one.Behind, one.Dice, one.Kind);
             foe.Restore(one);
             foes.Add(foe);
         }
-        foreach (RingShotSave one in saved.Shots)
-            if (Among(one.By) is Fighter by) shots.Add(Shot.Restore(this, by, one));
+        foreach (RingShotSave one in saved.Shots) shots.Add(Shot.Restore(this, Among(one.By), one));
         casting = saved.Casting is CastingSave cast && barriers is not null ? new Casting(this, barriers, cast, dropsKeptUp) : null;
     }
 }

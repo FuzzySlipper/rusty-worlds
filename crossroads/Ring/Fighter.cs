@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Rusty.Engine;
 using RustyWorlds.Between;
 using RustyWorlds.Actors;
@@ -14,7 +15,7 @@ namespace Crossroads.Ring;
 /// <param name="number">1 for the first one.</param>
 /// <param name="behind">Whether he goes for your back.</param>
 /// <param name="dice">What his dice begin with, so that the same fight goes the same way.</param>
-internal sealed class Fighter(RingFight fight, int number, bool behind, uint dice)
+internal sealed class Fighter(RingFight fight, int number, bool behind, uint dice, string? kind = null)
 {
     /// <summary>How far he may be from where he wants to threaten from, and how far off his facing you may be when he begins a blow, in metres and radians.</summary>
     private const float Near = .12f, Faces = .6f;
@@ -41,7 +42,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal Doing Doing => doing;
 
     /// <summary>Whether he was made as one who casts.</summary>
-    internal bool IsMage { get; } = fight.Values.FoeOf(number).Kind.Casts;
+    internal bool IsMage { get; } = (kind is not null ? Kind.All[kind] : fight.Values.FoeOf(number).Kind).Casts;
 
     /// <summary>The same one in the same place, who has done nothing yet.</summary>
     internal Fighter Anew()
@@ -75,7 +76,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         }
     }
 
-    private FoeValues mine = fight.Values.FoeOf(number);
+    private FoeValues mine = kind is not null ? fight.Values.Read(kind) : fight.Values.FoeOf(number);
 
     /// <summary>Whether the sliders have him of the other sort now, one who casts or one who strikes, and he is at no blow that he would still finish.</summary>
     internal bool IsAnother => now is null && fight.Values.FoeOf(number).Kind.Casts != IsMage;
@@ -739,12 +740,15 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}{(Kind.Casts ? $" {spell} {lay:R}" : "")}";
 
     internal FighterSave Save() => new(
-        number, behind, dice, Feet, Yaw, doing.State,
+        number, behind, dice, mine.Name, Feet, Yaw, doing.State,
         now is not null || doing.Lunging.Rise > 0 || doing.Lunging.Spin != 0 ? doing.Lunging.Save() : null,
         OwnGuard.State, Threat.State, breath.Save(),
         wait, Bore, raisesAt, keepsUp, answersIn, wasFree, lay, longer, shoots, spell, safe, threw,
         met is { } m ? new MetSave(m.Blade, m.Ahead, m.Aside, m.At) : null,
-        now is null ? null : new UnderWayBlowSave(now.Number, now.Blow, now.Started, now.Committed, now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning, now.Curve.Climax, now.Curve.ToSide, now.Curve.Leads));
+        now is null ? null : new UnderWayBlowSave(
+            now.Number, now.Blow, now.Foe.Name, now.Values.ToJsonString(), now.Started, now.Committed,
+            now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning,
+            now.Came, now.Ended, now.Ahead, now.Aside));
 
     internal void Restore(FighterSave saved)
     {
@@ -757,14 +761,13 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         breath.Restore(saved.Breath);
         if (saved.UnderWay is UnderWayBlowSave u)
         {
-            FoeValues his = Mine with
-            {
-                Warning = u.Warning,
-                Curves = new Dictionary<Blow, BlowCurve> { [u.Blow] = Mine.Curves[u.Blow] with { Climax = u.Climax, ToSide = u.ToSide, Leads = u.Leads } },
-            };
-            now = Last = new Seen(u.Number, u.Blow, his, number, fight.Values.Write()) { Started = u.Started };
-            now.Restore(u.Committed, u.Began, u.Gap ?? float.PositiveInfinity, u.Beyond, u.Shot);
-            if (saved.Lunge is LungeState lunge) doing.Lunging.Restore(lunge, his.LungeOf(u.Blow));
+            JsonObject valuesNode = JsonNode.Parse(u.ValuesJson) as JsonObject ?? fight.Values.Write();
+            RingValues snap = new();
+            snap.Take(valuesNode);
+            FoeValues his = snap.Read(u.FoeKind) with { Warning = u.Warning };
+            now = Last = new Seen(u.Number, u.Blow, his, number, valuesNode) { Started = u.Started };
+            now.Restore(u.Committed, u.Began, u.Gap ?? float.PositiveInfinity, u.Beyond, u.Shot, u.Came, u.Ended, u.Ahead, u.Aside);
+            if (saved.Lunge is LungeState lunge) doing.Lunging.Restore(lunge, his.Kind.Shoots ? null : his.LungeOf(u.Blow));
         }
         else
         {
@@ -778,7 +781,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 internal readonly record struct MetSave(bool Blade, float Ahead, float Aside, double At);
 
 /// <summary>What a save keeps of an enemy's blow under way in the ring.</summary>
-internal sealed record UnderWayBlowSave(int Number, Blow Blow, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, float Climax, float ToSide, float Leads);
+internal sealed record UnderWayBlowSave(int Number, Blow Blow, string FoeKind, string ValuesJson, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, Came Came, double Ended, float Ahead, float Aside);
 
 /// <summary>What a save keeps of one enemy in the ring.</summary>
-internal sealed record FighterSave(int Number, bool Behind, uint Dice, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay);
+internal sealed record FighterSave(int Number, bool Behind, uint Dice, string Kind, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay);

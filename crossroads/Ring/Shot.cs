@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using RustyWorlds.Actors;
 
 namespace Crossroads.Ring;
@@ -7,7 +8,7 @@ namespace Crossroads.Ring;
 /// An arrow or a ball on its way. Whether it is meant to hit you was settled before it left. Now it flies as it flies: whoever is in its way is
 /// hit, and a wall stops it.
 /// </summary>
-internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from, Vector3 way, float speed)
+internal sealed class Shot(RingFight fight, Fighter? by, Seen seen, Vector3 from, Vector3 way, float speed)
 {
     /// <summary>No shot goes further than that, in metres.</summary>
     private const float Furthest = 60;
@@ -17,9 +18,9 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
 
     private float gone;
 
-    internal Fighter By => by;
+    internal Fighter? By => by;
     internal Seen Seen => seen;
-    internal bool IsBall => by.Kind.Holds == Held.Gun;
+    internal bool IsBall => seen.Foe.Kind.Holds == Held.Gun;
     internal Vector3 From { get; } = from;
     internal Vector3 At { get; private set; } = from;
     internal Vector3 Way => way;
@@ -57,7 +58,7 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
         bool over = stops < far;
         At += way * MathF.Min(far, stops);
         gone += far;
-        by.Follows(seen, At, way);
+        by?.Follows(seen, At, way);
         if (over || gone > Furthest)
         {
             Flies = false;
@@ -67,18 +68,22 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
 
     internal string Everything => $"{At} {way} {Flies} {Rested:R}";
 
-    internal RingShotSave Save() => new(by.Number, From, At, way, speed, gone, Flies, Rested, seen.Started, seen.Shot, seen.Gap, seen.Beyond);
+    internal RingShotSave Save() => new(seen.By, seen.Foe.Name, seen.Values.ToJsonString(), From, At, way, speed, gone, Flies, Rested, seen.Started, seen.Shot, float.IsFinite(seen.Gap) ? seen.Gap : null, seen.Beyond);
 
-    internal static Shot Restore(RingFight fight, Fighter by, RingShotSave saved)
+    internal static Shot Restore(RingFight fight, Fighter? by, RingShotSave saved)
     {
-        Seen seen = new(0, Blow.Shot, by.Values, by.Number, fight.Values.Write()) { Started = saved.Started };
-        seen.Restore(saved.Started, 0, saved.Gap, saved.Beyond, saved.Shot);
+        JsonObject valuesNode = JsonNode.Parse(saved.ValuesJson) as JsonObject ?? fight.Values.Write();
+        RingValues snap = new();
+        snap.Take(valuesNode);
+        FoeValues his = snap.Read(saved.FoeKind);
+        Seen seen = new(0, Blow.Shot, his, saved.By, valuesNode) { Started = saved.Started };
+        seen.Restore(saved.Started, 0, saved.Gap ?? float.PositiveInfinity, saved.Beyond, saved.Shot);
         return new(fight, by, seen, saved.From, saved.Way, saved.Speed) { At = saved.At, gone = saved.Gone, Flies = saved.Flies, Rested = saved.Rested };
     }
 }
 
 /// <summary>What a save keeps of an arrow or a ball in the ring.</summary>
-internal sealed record RingShotSave(int By, Vector3 From, Vector3 At, Vector3 Way, float Speed, float Gone, bool Flies, float Rested, double Started, Aimed? Shot, float Gap, bool Beyond);
+internal sealed record RingShotSave(int By, string FoeKind, string ValuesJson, Vector3 From, Vector3 At, Vector3 Way, float Speed, float Gone, bool Flies, float Rested, double Started, Aimed? Shot, float? Gap, bool Beyond);
 
 /// <summary>What was settled about a shot before it left.</summary>
 /// <param name="Aim">Where it is aimed.</param>

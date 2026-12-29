@@ -30,7 +30,7 @@ internal static class RingLog
     {
         Vector3 from = foe.Middle;
         bool falls = seen.Came is not (Came.BrokenOff or Came.Lowered), aimed = seen.Foe.Counts == Counts.AimedAtYou;
-        LoggedStrike one = Begun(foe, seen, you) with
+        LoggedStrike one = Begun(foe.Number, seen, you) with
         {
             From = from, To = from + foe.Ahead * (falls ? seen.Curve.Climax : seen.Curve.Drawn), HalfArc = falls && aimed ? Seen.ToEitherSide : 0, Outline = falls && !aimed ? Outline(foe, seen) : null,
         };
@@ -51,7 +51,7 @@ internal static class RingLog
     internal static LoggedStrike Of(Shot shot, Vector3 you, Fighter? another)
     {
         Seen seen = shot.Seen;
-        LoggedStrike one = Begun(shot.By, seen, you) with { IsShot = true, From = shot.From, To = shot.At };
+        LoggedStrike one = Begun(seen.By, seen, you) with { IsShot = true, From = shot.From, To = shot.At };
         string? spared = seen.Shot!.Spared;
         return seen.Came switch
         {
@@ -80,9 +80,9 @@ internal static class RingLog
 
     internal static LoggedStrike YoursBrokenOff(string with, Vector3 eyes, Vector3 way) => new() { By = You, With = with, WasMeant = false, From = eyes, To = eyes + way * .5f, Why = WhyMissed.BrokenOff, Also = "because you guarded instead" };
 
-    private static LoggedStrike Begun(Fighter foe, Seen seen, Vector3 you) => new()
+    private static LoggedStrike Begun(int by, Seen seen, Vector3 you) => new()
     {
-        By = RingScene.NameOf(foe.Number), With = Words.Of(seen.Blow).Says.ToLowerInvariant(), Whom = You, From = default, To = default,
+        By = RingScene.NameOf(by), With = Words.Of(seen.Blow).Says.ToLowerInvariant(), Whom = You, From = default, To = default,
         // He commits himself to where you are then, so whatever has changed since, you did.
         Stood = you, StoodFirst = seen.YouThen, Body = RingFight.Body,
     };
