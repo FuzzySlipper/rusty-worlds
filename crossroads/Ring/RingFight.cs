@@ -240,6 +240,8 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             Log.Step(piece);
             Pressure.Step(piece);
             Yours.Step(piece, eyes + You - feet, way);
+            // Your blow may have broken his off. He is renewed before the spells go on, which take in whoever is new.
+            Renews();
             if (casting is not null || foes.Exists(static foe => foe.Kind.Casts)) Casting?.Step(piece, way);
             foreach (Fighter foe in foes) foe.Step(piece);
             foreach (Shot shot in shots) shot.Step(piece);

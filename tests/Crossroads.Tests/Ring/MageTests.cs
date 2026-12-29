@@ -221,6 +221,30 @@ public sealed class MageTests
         Assert.True(during > 10, $"{during} times he was at a blow");
     });
 
+    /// <summary>He also becomes one when it is your blow from above that takes his from him.</summary>
+    [Fact]
+    public void He_becomes_a_mage_when_you_break_his_blow_off() => Fight(RingValues.Sword, (made, values) =>
+    {
+        int broken = 0;
+        for (int moment = 60; moment < 180; moment += 2)
+        {
+            Assert.True(values.Choose(RingValues.Sword));
+            RingFight fight = new(values, made.Barriers, 7);
+            fight.Begin(new(0, 0, -1.6f), default);
+            for (int i = 0; i < moment; i++) Goes(fight, Step);
+            fight.Strike(hard: true);
+            for (int i = 0; i < 180; i++)
+            {
+                Fighter he = fight.Foes[0];
+                bool was = he.UnderWay is { Came: Came.UnderWay };
+                if (was) Assert.True(values.Choose(RingValues.Mage));
+                Goes(fight, Step);
+                if (was && he.Last is { Came: Came.BrokenOff }) broken++;
+            }
+        }
+        Assert.True(broken > 5, $"{broken} blows broken off");
+    });
+
     /// <summary>Your fireball fells a mage in the middle of his spell, and he gets up from that too.</summary>
     [Fact]
     public void Your_spells_fell_a_mage() => Fight(RingValues.Mage, (fight, values) =>
