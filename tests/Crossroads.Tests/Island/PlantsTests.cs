@@ -180,6 +180,7 @@ public sealed class PlantsTests
 
         Assert.Null(host.Call(_ => stage.Ask(new("go", "river"))));
         Live(100, () => Vector2.Distance(Flat(stage.Player.Feet), Flat(spot)) > walks);
+        Assert.True(Vector2.Distance(Flat(stage.Player.Feet), Flat(spot)) > walks, $"They stopped short at {stage.Player.Feet}.");
         // The trunks have eight sides, so that one comes a little nearer than to a round one.
         Assert.InRange(nearest, -.05f, 1);
 
@@ -200,15 +201,18 @@ public sealed class PlantsTests
         void Live(int most, Func<bool> done)
         {
             bool goes = true;
-            for (int second = 0; goes && !done(); second++)
+            int steps = 0;
+            while (goes && !done())
             {
-                Assert.True(second < most, $"They are still at {stage.Player.Feet}.");
+                Assert.True(steps < most * 60, $"They are still at {stage.Player.Feet}.");
                 Loaded.Wait(host, () => stage);
                 goes = host.Call(_ =>
                 {
-                    for (int i = 0; i < 60; i++)
+                    for (int i = 0; i < 60 && steps < most * 60; i++)
                     {
-                        if (!stage.Step(Step)) return false;
+                        // A busy machine may pause mid-walk while ground loads ahead; wait and go on instead of ending the walk early.
+                        if (!stage.Step(Step)) return scene.Loads;
+                        steps++;
                         nearest = MathF.Min(nearest, MathF.Min(Room(stage.Player.Feet, stage.Player.Size.Radius), Room(scene.Dog!.Feet, IslandDog.Body.Radius)));
                     }
                     return true;
