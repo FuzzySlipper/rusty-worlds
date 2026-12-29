@@ -83,6 +83,8 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     // The shut doors that the Engine has been told of, for the way a sound takes.
     private readonly Dictionary<ulong, SpatialBox> told = [];
     private readonly HashSet<ulong> still = [];
+    private readonly AudioArrival[] arrivals = new AudioArrival[AudioAcousticsConvenience.MaxArrivalPoints];
+    private readonly Vector3[] ready = new Vector3[1];
     private ulong? toldAt;
 
     internal ISpatialService Spatial => spatial;
@@ -200,11 +202,11 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
             ReadOnlyMemory<Vector3> some = to[done..Math.Min(to.Length, done + AudioAcousticsConvenience.MaxArrivalPoints)];
             // The Engine names the way round only where it is louder than through the wall. A wall takes half at least, so asked like this every way that is short enough is louder.
             float range = MathF.Min(within * 2, MostAir);
-            AudioArrivalResult answer = audio.QueryArrival(session, from, range, some, AudioRolloff.Linear);
+            AudioArrivalResult answer = audio.QueryArrival(session, from, range, some, AudioRolloff.Linear, arrivals.AsMemory(0, some.Length));
             if (answer.Truncated) answer = Await(audio, from, range, some);
-            ReadOnlySpan<AudioArrival> arrivals = answer.Arrivals.Span;
-            for (int i = 0; i < arrivals.Length; i++)
-                if (arrivals[i].Path is AudioArrivalPath.Around or AudioArrivalPath.Open && arrivals[i].PathMetres <= within) metres[done + i] = MathF.Min(metres[done + i], arrivals[i].PathMetres);
+            ReadOnlySpan<AudioArrival> found = answer.Arrivals.Span;
+            for (int i = 0; i < found.Length; i++)
+                if (found[i].Path is AudioArrivalPath.Around or AudioArrivalPath.Open && found[i].PathMetres <= within) metres[done + i] = MathF.Min(metres[done + i], found[i].PathMetres);
         }
     }
 
@@ -216,7 +218,7 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
         do
         {
             Thread.Sleep(1);
-            answer = audio.QueryArrival(session, from, range, to, AudioRolloff.Linear);
+            answer = audio.QueryArrival(session, from, range, to, AudioRolloff.Linear, arrivals.AsMemory(0, to.Length));
         }
         while (answer.Truncated && Stopwatch.GetElapsedTime(began) < LongestStill);
         StoodStill += Stopwatch.GetElapsedTime(began);
@@ -229,7 +231,8 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     {
         if (audio is null) return;
         TellDoors();
-        audio.QueryArrival(session, from, MostAir, new[] { from }, AudioRolloff.Linear);
+        ready[0] = from;
+        audio.QueryArrival(session, from, MostAir, ready, AudioRolloff.Linear, arrivals.AsMemory(0, 1));
     }
 
     /// <summary>How far one has to go from a point inside a shut door to be out of it, to one side and as far to the other. Null for a point that is in none.</summary>
@@ -279,6 +282,15 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     {
         using Timing timing = light.Time();
         return spatial.SampleLight(new SpatialLightRequest(session, at, lights, doors?.Leaves ?? default, TowardSun));
+    }
+
+    /// <summary>
+    /// The same, answered into <paramref name="into"/> without new memory while it has room for <paramref name="at"/>.
+    /// </summary>
+    public ReadOnlyMemory<SpatialLightSample> Lit(ReadOnlyMemory<SpatialLightPoint> at, ReadOnlyMemory<LightDescriptor> lights, Memory<SpatialLightSample> into)
+    {
+        using Timing timing = light.Time();
+        return spatial.SampleLight(new SpatialLightRequest(session, at, lights, doors?.Leaves ?? default, TowardSun), into);
     }
 
     private SpatialHit Cast(Vector3 from, Vector3 along, float length) =>

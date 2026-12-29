@@ -622,7 +622,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         if (request.Route?.Grid.Id == grid)
         {
-            NavigationStepResult whole = ground.AskWhole(grid, floor, to, float.MaxValue, request.MostVisited);
+            NavigationStepResult whole = ground.AskWhole(request.Route, grid, floor, to, float.MaxValue, request.MostVisited);
             return new(whole.Outcome, whole.NextWaypoint, whole.NextPathCell, whole.Start, whole.NearestPresent ? whole.Nearest : null, whole.Path, (uint)whole.Path.Length);
         }
         NavigationWaypointReadout step = ground.Ask(grid, floor, to, float.MaxValue, request.MostVisited);

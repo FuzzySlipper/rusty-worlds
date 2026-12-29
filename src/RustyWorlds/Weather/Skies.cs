@@ -49,6 +49,7 @@ public sealed class Skies
     private Front[] lent = [];
     private WeatherFrontsRequest lending;
     private readonly WeatherPlace[] place = new WeatherPlace[1];
+    private readonly WeatherAir[] air = new WeatherAir[1];
 
     // How often the weather had been set outright when it was last drawn, or null while none was.
     private int? outright;
@@ -228,7 +229,7 @@ public sealed class Skies
                 {
                     // Only as much of what falls until the next moment as was asked about.
                     double piece = Math.Min(to, After(next, Measured)) - Math.Max(from, next);
-                    if (piece > 0) fell += engine.Ask(new WeatherAskRequest(place, HoursAt(next))).Span[0].Rain * piece / hour;
+                    if (piece > 0) fell += engine.Ask(new WeatherAskRequest(place, HoursAt(next)), air).Span[0].Rain * piece / hour;
                     if (fell >= enough) return fell;
                 }
             }

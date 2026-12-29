@@ -136,6 +136,8 @@ public sealed class WalkGrid
     private bool derived;
     // Lists that searches have done with. What accepts a place may search again itself, so there can be several.
     private readonly Stack<List<(float Distance, Vector3 At)>> spare = [];
+    private PlanarNavCell[] leadCells = [];
+    private NavigationPathEdge[] leadEdges = [];
     private Vector3 about, pendingMin, pendingMax, pendingAbout;
     // How much higher the cells are numbered here than in the Engine's installed grid, which keeps its numbers when the origin
     // moves until another takes its place.
@@ -480,7 +482,9 @@ public sealed class WalkGrid
     internal bool Leads(Vector3 from, Vector3 to, int cells, uint mostVisited)
     {
         using Timing timing = search.Time();
-        NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id));
+        NavigationStepResult found = spatial.EvaluateNavigationStep(new NavigationStepRequest(Session, from, to, 1f, mostVisited, Id), leadCells, leadEdges);
+        if (found.Path.Length > leadCells.Length) leadCells = new PlanarNavCell[found.Path.Length * 2];
+        if (found.Edges.Length > leadEdges.Length) leadEdges = new NavigationPathEdge[found.Edges.Length * 2];
         return found.Outcome == NavigationPathOutcome.Reached && found.Path.Length <= cells;
     }
 

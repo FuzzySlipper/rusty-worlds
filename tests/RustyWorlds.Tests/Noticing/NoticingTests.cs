@@ -941,8 +941,7 @@ public sealed class NoticingTests
             watch.Watching.Add(new($"p{i}", new(at + new Vector3(0, 1.65f, 0), new(random.Next(-3, 4), 0, 1))));
             watch.At(at, 0, .02f, id: $"p{i}");
         }
-        // Dark, but for two lamps that hardly light anybody. The Engine answers with a new list, once in a step, and that is all.
-        int answer = lamps ? 100 * 24 + 24 : 0;
+        // Dark, but for two lamps that hardly light anybody. Light sampling answers into reusable memory, so quiet steps allocate nothing.
         watch.Burning = lamps ? [LightDescriptor.Hemisphere(Vector3.One, Vector3.One, .05f), Lamp(new(-19, 2, -19)) with { Range = 1 }, Lamp(new(19, 2, 19)) with { Range = 1 }] : [];
         for (int i = 0; i < 600; i++) watch.Notices.Step(i / 60.0);
         int most = 0, quiet = 0, none = 0;
@@ -953,7 +952,7 @@ public sealed class NoticingTests
             most = Math.Max(most, watch.Notices.Lines);
             if (watch.Notices.Changes.Count > 0) continue;
             quiet++;
-            if (GC.GetAllocatedBytesForCurrentThread() - before <= answer) none++;
+            if (GC.GetAllocatedBytesForCurrentThread() - before == 0) none++;
         }
         Assert.True(quiet > 100, $"{quiet} of 600 steps in which nobody learned anything");
         // The count for a thread is out now and then, when the collector works during a step for the tests beside this one.
@@ -961,6 +960,45 @@ public sealed class NoticingTests
         // One who has begun to look looks at everybody.
         Assert.InRange(most, 1, 300);
     });
+
+    [Fact]
+    public void Asking_for_light_and_sound_into_reusable_memory_matches_and_allocates_nothing() => Watch.Run(watch =>
+    {
+        SpatialLightPoint[] points = [new(new(0, 1, -2)), new(new(3, 1, -5)), new(new(-3, 1, -5)), new(new(0, 1, -6))];
+        LightDescriptor[] lights = [LightDescriptor.Hemisphere(Vector3.One, Vector3.One, .1f), Lamp(new(0, 2.2f, -3)) with { Range = 10 }];
+        SpatialLightSample[] expected = watch.Barriers.Lit(points, lights).ToArray();
+        SpatialLightSample[] buffer = new SpatialLightSample[points.Length];
+        // Warm up once, then verify identical answers with zero allocations.
+        Assert.Equal(expected, watch.Barriers.Lit(points, lights, buffer).ToArray());
+        int zeroLit = 0;
+        for (int i = 0; i < 50; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            ReadOnlySpan<SpatialLightSample> got = watch.Barriers.Lit(points, lights, buffer).Span;
+            if (GC.GetAllocatedBytesForCurrentThread() - before == 0) zeroLit++;
+            for (int j = 0; j < expected.Length; j++) Assert.Equal(expected[j], got[j]);
+        }
+        Assert.True(zeroLit >= 45, $"Only {zeroLit} of 50 light samples allocated nothing.");
+
+        Vector3 from = new(0, .3f, -1);
+        Vector3[] ears = [new(3, 1.65f, -5), new(-3, 1.65f, -5), new(0, 1.65f, -5), new(5, 1.65f, -6)];
+        float[] metres = new float[ears.Length];
+        watch.Barriers.Readies(from);
+        watch.Barriers.Around(from, ears, 25, metres);
+        float[] first = [.. metres];
+        Assert.True(first[0] > 4 && first[0] < 25, $"Expected a way round the doorway, got {first[0]}.");
+
+        int zeroSound = 0;
+        for (int i = 0; i < 30; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            watch.Barriers.Readies(from);
+            watch.Barriers.Around(from, ears, 25, metres);
+            if (GC.GetAllocatedBytesForCurrentThread() - before == 0) zeroSound++;
+            for (int j = 0; j < first.Length; j++) Assert.Equal(first[j], metres[j]);
+        }
+        Assert.True(zeroSound >= 27, $"Only {zeroSound} of 30 sound queries allocated nothing.");
+    }, Doorway);
 
     /// <summary>
     /// How long it takes. By default it only sees that this runs. To time it, on a machine that does nothing else, give

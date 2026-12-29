@@ -216,6 +216,7 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
     // In the order of their turns, which count on from the steps. All that have the same one belong to one sound.
     private readonly List<Unheard> unheard = [];
     private SpatialLightPoint[] places = [];
+    private SpatialLightSample[] lightSamples = [];
     private Vector3[] ears = [];
     private float[] around = [];
     private int first;
@@ -357,10 +358,10 @@ public sealed class Noticing(INoticingRules rules, Barriers barriers, Knowledge 
         inLight.AddRange(subjects);
         ReadOnlyMemory<LightDescriptor> lights = rules.Lights;
         if (lights.Length == 0 || inLight.Count == 0) return;
-        if (places.Length < inLight.Count) places = new SpatialLightPoint[inLight.Count * 2];
+        if (places.Length < inLight.Count) (places, lightSamples) = (new SpatialLightPoint[inLight.Count * 2], new SpatialLightSample[inLight.Count * 2]);
         Span<Subject> all = CollectionsMarshal.AsSpan(inLight);
         for (int i = 0; i < all.Length; i++) places[i] = new(all[i].Thing.Middle);
-        ReadOnlySpan<SpatialLightSample> samples = barriers.Lit(places.AsMemory(0, all.Length), lights).Span;
+        ReadOnlySpan<SpatialLightSample> samples = barriers.Lit(places.AsMemory(0, all.Length), lights, lightSamples.AsMemory(0, all.Length)).Span;
         for (int i = 0; i < all.Length; i++) all[i] = all[i] with { Light = rules.Lit(all[i], samples[i].Luminance) };
     }
 

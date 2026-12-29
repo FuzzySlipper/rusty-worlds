@@ -69,6 +69,12 @@ public sealed class WalkGround(Barriers barriers)
         return spatial.EvaluateNavigationStep(new NavigationStepRequest(session, from, to, stride, visited, grid));
     }
 
+    internal NavigationStepResult AskWhole(WalkRoute route, ulong grid, Vector3 from, Vector3 to, float stride, uint visited)
+    {
+        using Timing timing = search.Time();
+        return route.Evaluate(spatial, new NavigationStepRequest(session, from, to, stride, visited, grid));
+    }
+
     /// <summary>Whether a grid has a cell to stand on at a point, blocked or not.</summary>
     public bool Holds(ulong grid, Vector3 point) => Waypoint(grid, point, point, 1f, 1).Outcome
         is not (NavigationPathOutcome.StartNotWalkable or NavigationPathOutcome.GoalNotWalkable or NavigationPathOutcome.ProjectionUnavailable);

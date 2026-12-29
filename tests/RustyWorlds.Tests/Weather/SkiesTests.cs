@@ -464,7 +464,7 @@ public sealed class SkiesTests
         {
             if (method!.Name == nameof(IWeatherService.DrawAtOnce)) atOnce++;
             if (arguments is [WeatherFrontsRequest given]) Has = given.Fronts.ToArray();
-            if (arguments is [WeatherAskRequest])
+            if (arguments is [WeatherAskRequest, ..])
             {
                 Asked++;
                 Most = Math.Max(Most, Has.Length);
