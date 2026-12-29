@@ -225,6 +225,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     private struct Track
     {
         internal Vector3 Goal;
+        internal Vector3 PrevFeet;
         internal ulong Grid;
         internal uint LeastCells;
         internal float LeastDist;
@@ -304,44 +305,55 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         float moved = exists ? Vector3.Distance(request.Goal, track.Goal) : 0f;
         if (!exists || track.Grid != grid || moved > GoalReset)
         {
-            track = new Track { Goal = request.Goal, Grid = grid, LeastCells = cells, LeastDist = distToNext, LeastGoal = goalDist, LeastCrowd = crowdLeft ?? float.MaxValue, Stalled = 0f };
+            track = new Track { Goal = request.Goal, PrevFeet = floor, Grid = grid, LeastCells = cells, LeastDist = distToNext, LeastGoal = goalDist, LeastCrowd = crowdLeft ?? float.MaxValue, Stalled = 0f };
             return step;
         }
+        bool walkerMoved = Vector3.DistanceSquared(floor, track.PrevFeet) > 1e-6f;
         if (moved > 0f)
         {
-            track.LeastGoal += moved;
-            if (track.LeastCrowd < float.MaxValue) track.LeastCrowd += moved;
-            if (cells <= 1) track.LeastDist += moved;
+            // Credit only the signed range change caused by the goal's own motion at the walker's previous position,
+            // so sideways pacing of a quarry does not give a stationary walker false progress while chasing a departing target still does.
+            float goalDelta = request.Height is null
+                ? Bodies.Planar(request.Goal - track.PrevFeet) - Bodies.Planar(track.Goal - track.PrevFeet)
+                : Vector3.Distance(request.Goal, track.PrevFeet) - Vector3.Distance(track.Goal, track.PrevFeet);
+            track.LeastGoal = MathF.Max(0f, track.LeastGoal + goalDelta);
+            if (track.LeastCrowd < float.MaxValue) track.LeastCrowd = MathF.Max(0f, track.LeastCrowd + goalDelta);
+            if (cells <= 1) track.LeastDist = MathF.Max(0f, track.LeastDist + goalDelta);
             track.Goal = request.Goal;
         }
+        track.PrevFeet = floor;
+        bool canProgress = walkerMoved || moved == 0f;
         bool progressed = false;
         if (crowdLeft is float cl)
         {
             if (track.LeastCrowd == float.MaxValue) track.LeastCrowd = cl;
-            else if (cl < track.LeastCrowd - ProgressGains)
+            else if (canProgress && cl < track.LeastCrowd - ProgressGains)
             {
                 track.LeastCrowd = cl;
                 progressed = true;
             }
+            else if (!canProgress && cl < track.LeastCrowd) track.LeastCrowd = cl;
         }
-        if (goalDist < track.LeastGoal - ProgressGains)
+        if (canProgress && goalDist < track.LeastGoal - ProgressGains)
         {
             track.LeastGoal = goalDist;
             progressed = true;
         }
+        else if (!canProgress && goalDist < track.LeastGoal) track.LeastGoal = goalDist;
         if (cells > 1)
         {
             if (track.LeastCells <= 1 || cells < track.LeastCells)
             {
-                if (track.LeastCells > 1 && cells < track.LeastCells) progressed = true;
+                if (canProgress && track.LeastCells > 1 && cells < track.LeastCells) progressed = true;
                 track.LeastCells = cells;
                 track.LeastDist = distToNext;
             }
-            else if (cells == track.LeastCells && distToNext < track.LeastDist - ProgressGains)
+            else if (cells == track.LeastCells && canProgress && distToNext < track.LeastDist - ProgressGains)
             {
                 track.LeastDist = distToNext;
                 progressed = true;
             }
+            else if (cells == track.LeastCells && !canProgress && distToNext < track.LeastDist) track.LeastDist = distToNext;
         }
         track.Stalled = progressed ? 0f : track.Stalled + request.Seconds;
         bool stuck = track.Stalled >= limit;

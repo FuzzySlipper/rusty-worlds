@@ -107,17 +107,25 @@ public sealed class NoNearerTests
         Assert.InRange(firstHeldStuck, 28UL, 40UL);
 
         // A CrowdMover.Crowd walker that keeps moving slightly (oscillating in place without approaching goal):
-        // WalkCrowd's lone-walker escape (#13073) tries first even when WalkRules.StuckAfter is shorter, and Stuck fires once that fails too.
+        // WalkCrowd's lone-walker escape (#13073) tries first even when WalkRules.StuckAfter is shorter, and once that fails too,
+        // Stuck fires on consecutive steps so a stroller or Pursuit (BlockedAfter = 2) becomes Blocked rather than resetting after one step.
         Figures figures2 = new(new Figure(101, new(0, 0, 5), Bed.Person));
         using WalkCrowd crowd2 = new(bed.Engine.Crowd, bed.Session, figures2, new WalkCrowdTuning(StuckAfter: 1.5f));
         // MayStep refuses crossing z < 4 so neither crowd nor ordinary escape can approach z = -5, while Route remains Reached.
         Wayfinder ways2 = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Crowd = crowd2, StuckAfter = .5f, MayStep = (_, to) => to.Z >= 4f });
+        Pursuit pursuit2 = new(ways2);
+        PursuitMemory memory2 = default;
         Figure walker2 = figures2.All[0];
         bool sawStuckBeforeEscape = false;
         ulong firstStuck = 0;
-        for (ulong step = 1; step <= 360; step++)
+        int run = 0, maxConsecutiveStuck = 0;
+        bool sawBlocked = false;
+        for (ulong step = 1; step <= 420; step++)
         {
-            WalkStep next = ways2.Step(walker2.Walker, new(goal, Speed * Seconds, Seconds, [1], 8192, step));
+            PursuitStep pstep = pursuit2.Step(walker2.Walker, ref memory2,
+                new Quarry(1, goal, .3f, Noticed: true, InSight: true, Figures.Planar(goal - walker2.Feet)),
+                new PursuitOrder(PursuitMove.Chase, 1.5f) { BlockedAfter = 2 }, new Gait(Speed * Seconds, Seconds, [1], 8192, step));
+            WalkStep next = pstep.Walk;
             // Let walker follow crowd up to z = 4, then jitter slightly laterally so the crowd keeps Mover == Crowd without advancing toward goal.
             if (next.Kind == WalkKind.Walk) walker2.Place(next);
             else walker2.Feet = walker2.Feet with { X = step % 2 == 0 ? .01f : -.01f };
@@ -127,11 +135,55 @@ public sealed class NoNearerTests
             {
                 if (firstStuck == 0) firstStuck = step;
                 if (crowd2.TimesStuck == 0) sawStuckBeforeEscape = true;
+                run++;
+                if (run > maxConsecutiveStuck) maxConsecutiveStuck = run;
             }
+            else run = 0;
+            if (pstep.State == PursuitState.Blocked) sawBlocked = true;
         }
         Assert.True(crowd2.TimesStuck > 0, "Expected WalkCrowd's lone-walker escape (#13073) to try first.");
         Assert.False(sawStuckBeforeEscape, "WalkStep.Stuck fired before WalkCrowd's lone-walker escape tried.");
         Assert.True(firstStuck > 0, "WalkStep.Stuck never fired after WalkCrowd's escape did not help.");
+        Assert.True(maxConsecutiveStuck >= 10, $"Expected consecutive Stuck steps after failed escape, max run was {maxConsecutiveStuck}.");
+        Assert.True(sawBlocked, "Expected Pursuit to report Blocked after consecutive Stuck steps following failed crowd escape.");
+    });
+
+    [Fact]
+    public void A_pacing_quarry_does_not_keep_a_stationary_pursuer_from_becoming_blocked_while_chasing_a_departing_quarry_is_not_stuck() => Bed.Run([], bed =>
+    {
+        bed.Grid(1, new(-24, -2, -24), new(24, 4, 24), .5);
+        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { StuckAfter = 1f });
+        Pursuit pursuit = new(ways);
+        Figure held = new(100, new(0, 0, 5), Bed.Person);
+        PursuitMemory heldMem = default;
+        PursuitState lastHeld = default;
+        int stuckSteps = 0;
+        for (ulong step = 1; step <= 180; step++)
+        {
+            // Quarry paces sideways between x = -0.3 and +0.3 at z = -5 every tick.
+            float phase = (step % 40) / 20f;
+            float x = phase <= 1f ? -.3f + .6f * phase : .3f - .6f * (phase - 1f);
+            Vector3 quarryPos = new(x, 0, -5);
+            PursuitStep next = pursuit.Step(held.Walker, ref heldMem,
+                new Quarry(1, quarryPos, .3f, Noticed: true, InSight: true, Figures.Planar(quarryPos - held.Feet)),
+                new PursuitOrder(PursuitMove.Chase, 1.5f), new Gait(Speed * Seconds, Seconds, [1], 8192, step));
+            Assert.Equal(NavigationPathOutcome.Reached, next.Walk.Route);
+            if (next.Walk.Stuck) stuckSteps++;
+            lastHeld = next.State;
+        }
+        Assert.True(stuckSteps > 60, $"Stationary pursuer with pacing quarry was only stuck {stuckSteps} steps.");
+        Assert.Equal(PursuitState.Blocked, lastHeld);
+
+        // A walker genuinely keeping up with a departing quarry (moving straight away at the same speed) is never flagged stuck.
+        Figure chaser = new(101, new(0, 0, 10), Bed.Person);
+        Vector3 departing = new(0, 0, 5);
+        for (ulong step = 1; step <= 240; step++)
+        {
+            departing = departing with { Z = departing.Z - Speed * Seconds };
+            WalkStep next = ways.Step(chaser.Walker, new(departing, Speed * Seconds, Seconds, [1], 8192, step));
+            Assert.False(next.Stuck, $"Chaser keeping up with departing quarry falsely flagged stuck on step {step}.");
+            chaser.Place(next);
+        }
     });
 
     [Fact]

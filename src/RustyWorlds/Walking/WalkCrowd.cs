@@ -140,8 +140,10 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         /// <summary>Where it was stuck last, how far it goes by itself from there, and for how much longer it does; 0, the crowd has it.</summary>
         internal Vector3 Spot = new(float.MaxValue);
         internal float Far, Helped;
-        /// <summary>Whether the lone-walker escape (#13073) has already been attempted since it last made progress.</summary>
+        /// <summary>Whether the lone-walker escape (#13073) has already been attempted since it last made real progress past EscapedLeft.</summary>
         internal bool TriedEscape;
+        internal Vector3 EscapedGoal;
+        internal float EscapedLeft = float.MaxValue;
     }
 
     /// <summary>
@@ -301,12 +303,14 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         if (!free)
         {
             one.Lost = 0f;
-            one.TriedEscape = true;
+            float best = MathF.Min(one.EscapedLeft, MathF.Min(one.Least, one.Left > 0f ? one.Left : float.MaxValue));
+            (one.TriedEscape, one.EscapedGoal, one.EscapedLeft) = (true, goal, best);
         }
         if (one.Lost < Patience(one)) return false;
         one.Far = Bodies.Planar(walker.Feet - one.Spot) < Past ? one.Far * 2f : Past;
+        float bestLeft = MathF.Min(one.EscapedLeft, MathF.Min(one.Least, one.Left > 0f ? one.Left : float.MaxValue));
         // It goes round corners, and so not straight away from the spot.
-        (one.Spot, one.Helped, one.Lost, one.TriedEscape) = (walker.Feet, 3f * one.Far / one.Speed, 0f, true);
+        (one.Spot, one.Helped, one.Lost, one.TriedEscape, one.EscapedGoal, one.EscapedLeft) = (walker.Feet, 3f * one.Far / one.Speed, 0f, true, goal, bestLeft);
         stuck[TimesStuck++ % stuck.Length] = new(walker.Id, walker.Feet, goal, one.Grid, walker.Body, one.Speed);
         return true;
     }
@@ -347,36 +351,55 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     private float Patience(One one) => MathF.Max(tuning.StuckAfter ?? float.MaxValue, Cells / one.Speed);
 
     /// <summary>Whether the crowd gets one nearer to its goal, by the way it still has: round a wall that leads away from the goal at first.</summary>
-    private static void GetsOn(One one, in CrowdWalker now, float seconds)
+    private static void GetsOn(One one, in CrowdWalker now, Vector3 prevPos, float seconds)
     {
         // One that waits, that its game holds or throws, or that goes by itself isn't stuck.
         if (one.Goal.Aim != CrowdAim.Go || one.Heading || one.Body.Mover != CrowdMover.Crowd || now.State != CrowdState.Walks)
         {
             (one.Lost, one.Least, one.Aimed) = (0f, float.MaxValue, one.Wants);
-            if (one.Goal.Aim != CrowdAim.Go || one.Heading) one.TriedEscape = false;
+            if (one.Heading || one.Helped <= 0f && one.TriedEscape && Vector3.Distance(one.Wants, one.EscapedGoal) > Ahead)
+                (one.TriedEscape, one.EscapedLeft) = (false, float.MaxValue);
             return;
         }
-        // A target that walks away takes the goal along. One that keeps up with it gets on.
+        // A target that walks away takes the goal along. Credit only the change in range at the walker's previous spot so sideways pacing doesn't reset Lost.
         float moved = Vector3.Distance(one.Wants, one.Aimed);
+        Vector3 prevAimed = one.Aimed;
         one.Aimed = one.Wants;
         if (moved > Ahead)
         {
-            one.Least = float.MaxValue;
-            one.TriedEscape = false;
+            (one.Least, one.TriedEscape, one.EscapedLeft) = (float.MaxValue, false, float.MaxValue);
         }
-        else one.Least += moved;
+        else if (moved > 0f)
+        {
+            float goalDelta = Bodies.Planar(one.Wants - prevPos) - Bodies.Planar(prevAimed - prevPos);
+            if (one.Least < float.MaxValue) one.Least = MathF.Max(0f, one.Least + goalDelta);
+            if (one.EscapedLeft < float.MaxValue) one.EscapedLeft = MathF.Max(0f, one.EscapedLeft + goalDelta);
+        }
+        if (one.TriedEscape && Vector3.Distance(one.Wants, one.EscapedGoal) > Ahead) (one.TriedEscape, one.EscapedLeft) = (false, float.MaxValue);
         // For a moment it goes to a gap beside the others, and not to its goal.
         if (one.Looking > 0f || now.DistanceLeft <= 0f)
         {
             one.Lost += seconds;
             return;
         }
+        // First distance sample after starting or resuming from escape sets the baseline without counting as progress.
+        if (one.Least == float.MaxValue)
+        {
+            (one.Least, one.Left) = (now.DistanceLeft, now.DistanceLeft);
+            return;
+        }
         // A door has shut, and it goes another way: but one that turns about on the spot doesn't.
         bool other = now.DistanceLeft > one.Left + OtherWay && Bodies.Planar(now.Position - one.Turned) > Ahead;
         if (other) one.Turned = now.Position;
-        bool gets = other || now.DistanceLeft < one.Least - Gains;
+        bool walkerMoved = Bodies.Planar(now.Position - prevPos) > 1e-4f;
+        bool gets = other || (walkerMoved || moved == 0f) && now.DistanceLeft < one.Least - Gains;
         one.Left = now.DistanceLeft;
-        if (gets) (one.Least, one.TriedEscape) = (now.DistanceLeft, false);
+        if (gets)
+        {
+            one.Least = now.DistanceLeft;
+            if (other || now.DistanceLeft < one.EscapedLeft - Gains) (one.TriedEscape, one.EscapedLeft) = (false, float.MaxValue);
+        }
+        else if (!walkerMoved && moved > 0f && now.DistanceLeft < one.Least) one.Least = now.DistanceLeft;
         one.Lost = gets ? 0f : one.Lost + seconds;
     }
 
@@ -469,8 +492,9 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         foreach (ref readonly CrowdWalker walker in read.Span)
         {
             if (!ones.TryGetValue(walker.Id, out One? one)) continue;
+            Vector3 prevPos = one.At;
             (one.At, one.Velocity, one.State) = (walker.Position, walker.Velocity, walker.State);
-            if (tuning.StuckAfter is not null) GetsOn(one, walker, seconds);
+            if (tuning.StuckAfter is not null) GetsOn(one, walker, prevPos, seconds);
         }
     }
 
