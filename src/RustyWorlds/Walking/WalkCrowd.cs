@@ -140,6 +140,8 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         /// <summary>Where it was stuck last, how far it goes by itself from there, and for how much longer it does; 0, the crowd has it.</summary>
         internal Vector3 Spot = new(float.MaxValue);
         internal float Far, Helped;
+        /// <summary>Whether the lone-walker escape (#13073) has already been attempted since it last made progress.</summary>
+        internal bool TriedEscape;
     }
 
     /// <summary>
@@ -296,13 +298,33 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
             one.Helped = 0f;
             return one.Alone is not null;
         }
-        if (!free) one.Lost = 0f;
+        if (!free)
+        {
+            one.Lost = 0f;
+            one.TriedEscape = true;
+        }
         if (one.Lost < Patience(one)) return false;
         one.Far = Bodies.Planar(walker.Feet - one.Spot) < Past ? one.Far * 2f : Past;
         // It goes round corners, and so not straight away from the spot.
-        (one.Spot, one.Helped, one.Lost) = (walker.Feet, 3f * one.Far / one.Speed, 0f);
+        (one.Spot, one.Helped, one.Lost, one.TriedEscape) = (walker.Feet, 3f * one.Far / one.Speed, 0f, true);
         stuck[TimesStuck++ % stuck.Length] = new(walker.Id, walker.Feet, goal, one.Grid, walker.Body, one.Speed);
         return true;
+    }
+
+    /// <summary>Remaining distance along the crowd's current route in metres, or null when the crowd is not walking it to a goal.</summary>
+    internal float? WayLeft(ulong walker) => ones.TryGetValue(walker, out One? one) && one.Body.Id != 0
+        && one.Goal.Aim == CrowdAim.Go && !one.Heading && one.State == CrowdState.Walks && one.Left > 0f ? one.Left : null;
+
+    /// <summary>
+    /// Whether the lone-walker escape (<see cref="WalkCrowdTuning.StuckAfter"/>) should still get its turn before the step reports
+    /// <see cref="WalkStep.Stuck"/>: either it is actively walking past the spot now, or it has not yet fired for a lone walker that
+    /// the crowd is still trying to walk. A walker queued behind others doesn't wait on it.
+    /// </summary>
+    internal bool WaitingOnEscape(in Walker walker, Vector3 goal)
+    {
+        if (tuning.StuckAfter is null || !ones.TryGetValue(walker.Id, out One? one) || one.Body.Id == 0) return false;
+        if (one.Helped > 0f) return true;
+        return !one.TriedEscape && one.Body.Mover == CrowdMover.Crowd && one.Goal.Aim == CrowdAim.Go && !one.Heading && one.State == CrowdState.Walks && !Waits(walker, goal);
     }
 
     /// <summary>
@@ -331,12 +353,18 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         if (one.Goal.Aim != CrowdAim.Go || one.Heading || one.Body.Mover != CrowdMover.Crowd || now.State != CrowdState.Walks)
         {
             (one.Lost, one.Least, one.Aimed) = (0f, float.MaxValue, one.Wants);
+            if (one.Goal.Aim != CrowdAim.Go || one.Heading) one.TriedEscape = false;
             return;
         }
         // A target that walks away takes the goal along. One that keeps up with it gets on.
         float moved = Vector3.Distance(one.Wants, one.Aimed);
         one.Aimed = one.Wants;
-        one.Least = moved > Ahead ? float.MaxValue : one.Least + moved;
+        if (moved > Ahead)
+        {
+            one.Least = float.MaxValue;
+            one.TriedEscape = false;
+        }
+        else one.Least += moved;
         // For a moment it goes to a gap beside the others, and not to its goal.
         if (one.Looking > 0f || now.DistanceLeft <= 0f)
         {
@@ -348,7 +376,7 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         if (other) one.Turned = now.Position;
         bool gets = other || now.DistanceLeft < one.Least - Gains;
         one.Left = now.DistanceLeft;
-        if (gets) one.Least = now.DistanceLeft;
+        if (gets) (one.Least, one.TriedEscape) = (now.DistanceLeft, false);
         one.Lost = gets ? 0f : one.Lost + seconds;
     }
 

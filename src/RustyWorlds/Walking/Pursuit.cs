@@ -290,7 +290,7 @@ public sealed class Pursuit(Wayfinder ways, IMeleeTurns? turns = null)
                 state = PursuitState.Wait;
                 step = Facing(ways.Hover(walker, gait.To(walker.Feet)), walker, quarry!.Value.Feet) with { Waypoint = step.Waypoint };
             }
-            else if (step.Kind == WalkKind.Straight ? !stuck : step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown)
+            else if (step.Kind == WalkKind.Straight ? !stuck : !step.Stuck && (step.Joined || step.Kind is WalkKind.WayOut or WalkKind.SetDown))
             {
                 memory = memory with { Failures = 0 };
                 // The place of one that waits, or of one near enough to strike, may lie behind it. Turning round to walk
