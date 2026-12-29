@@ -1,6 +1,12 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
+using RustyWorlds.Living;
+using RustyWorlds.Tests.Living;
+using RustyWorlds.Tests.Roads;
 
 namespace RustyWorlds.Tests.Actors;
 
@@ -8,7 +14,7 @@ namespace RustyWorlds.Tests.Actors;
 /// A protected person can be hurt and downed by anything, and dies only by a separate, deliberate request. Each way that
 /// health can change is tried on one who is protected and on one who isn't, here and away.
 /// </summary>
-public sealed class ProtectedTests
+public sealed partial class ProtectedTests
 {
     /// <summary>Every way that someone's health can come to nothing in play.</summary>
     private static readonly Dictionary<string, Action<Hamlet, ActorId>> Ways = new()
@@ -172,4 +178,305 @@ public sealed class ProtectedTests
             Hamlet game = new();
             game.Harm.KillOnPurpose(game.PutGuard(), "");
         });
+
+    /// <summary>
+    /// Every later way someone can lose their health — shots, blasts and chains of them, zones, periodic effects, a night
+    /// passing at once, driver and guard on the road, and unseen away fights — downs the protected and kills everyone else,
+    /// each with a save and load in between.
+    /// </summary>
+    [Theory]
+    [InlineData("a shot")]
+    [InlineData("a blast")]
+    [InlineData("a chain of blasts")]
+    [InlineData("a zone")]
+    [InlineData("an effect that acts by itself (here)")]
+    [InlineData("an effect that acts by itself (away)")]
+    [InlineData("a night that passes at once (here)")]
+    [InlineData("a night that passes at once (away)")]
+    [InlineData("a driver on the road")]
+    [InlineData("a guard on the road")]
+    [InlineData("a fight that nobody sees")]
+    public void Later_ways_down_the_protected_and_kill_others_with_a_save_in_between(string way)
+    {
+        foreach (bool safe in new[] { true, false })
+        {
+            switch (way)
+            {
+                case "a shot":
+                    Shot(safe);
+                    break;
+                case "a blast":
+                    Blast(safe, chain: false);
+                    break;
+                case "a chain of blasts":
+                    Blast(safe, chain: true);
+                    break;
+                case "a zone":
+                    Zone(safe);
+                    break;
+                case "an effect that acts by itself (here)":
+                    EffectByItself(safe, away: false);
+                    break;
+                case "an effect that acts by itself (away)":
+                    EffectByItself(safe, away: true);
+                    break;
+                case "a night that passes at once (here)":
+                    NightAtOnce(safe, away: false);
+                    break;
+                case "a night that passes at once (away)":
+                    NightAtOnce(safe, away: true);
+                    break;
+                case "a driver on the road":
+                    OnTheRoad(safe, driver: true);
+                    break;
+                case "a guard on the road":
+                    OnTheRoad(safe, driver: false);
+                    break;
+                case "a fight that nobody sees":
+                    UnseenFight(safe);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(way), way, null);
+            }
+        }
+    }
+
+    private static void Shot(bool safe)
+    {
+        Hamlet first = new();
+        if (safe) first.Protected.Add(Hamlet.Gate);
+        ActorId guard = first.PutGuard();
+        first.Ledger.Note(guard, "watched");
+        // Save and load before the shot is fired.
+        Hamlet game = new(first.Ledger.Read(), first.Roster.Now) { HarmOf = static _ => 50 };
+        if (safe) game.Protected.Add(Hamlet.Gate);
+        game.Roster.Belong(Hamlet.Gate, [new(ActorOrigin.Seeded(Hamlet.Gate, "guard"), Hamlet.Post)]);
+        ActorId archer = game.Roster.Make(ActorOrigin.Made("captain"), new Spot(Hamlet.Gate, new(2, 0, 0)));
+        game.Roster.Step(game.Roster.Now);
+        game.Roster.TryGet(archer, out Actor? actor);
+        actor!.Add(new Doing());
+        Assert.True(game.Strikes.Begin(archer, "shoot", Vector3.UnitZ));
+        for (int i = 0; i < 60 && game.Ledger.FateOf(guard) == Fate.Alive; i++) game.Strikes.Step(1 / 60f);
+        CheckHamletAfter(game, guard, safe);
+    }
+
+    private static void Blast(bool safe, bool chain)
+    {
+        (Hamlet first, BlastTests.Powder powder1) = BlastTests.Field();
+        powder1.Harm = 90;
+        if (safe) first.Protected.Add(Hamlet.Gate);
+        ActorId guard = first.Ledger.Know(ActorOrigin.Seeded(Hamlet.Gate, "guard"));
+        first.Ledger.Note(guard, "watched");
+        Spot guardSpot = new(Hamlet.Gate, chain ? new(5, 0, 0) : new(1, 0, 0));
+        first.Roster.Belong(Hamlet.Gate, [new(ActorOrigin.Seeded(Hamlet.Gate, "guard"), guardSpot)]);
+        first.Roster.Step(0);
+        Breakable firstBarrel = new(1, new(-.3f, 0, -.3f), new(.3f, .9f, .3f));
+        Breakable secondBarrel = new(2, new(2.7f, 0, -.3f), new(3.3f, .9f, .3f));
+        if (chain)
+        {
+            first.Seals.AddRange([firstBarrel, secondBarrel]);
+            powder1.SetsOff = thing => thing.Key == 2 ? new(powder1.Barrel, .15f) : null;
+            powder1.WhenOver = () => first.Seals.RemoveAll(one => one.Key == powder1.Went[^1].Thing?.Key);
+            // First barrel detonates and lights the second barrel's fuse; guard is outside barrel 1's reach (4 m).
+            first.Blasts!.GoesOff(new Burst(powder1.Barrel, Hamlet.Gate, new(0, .5f, 0)) { Thing = firstBarrel });
+            Assert.Equal(Fate.Alive, first.Ledger.FateOf(guard));
+            Assert.Equal(1, first.Blasts.Lit.Length);
+        }
+        else
+        {
+            Assert.True(first.Blasts!.Lights(new Lit(powder1.Barrel, Hamlet.Gate, new(0, .5f, 0), null) { Fuse = .15f }));
+        }
+
+        // Save and load while the fuse is burning.
+        JsonSerializerOptions json = new() { IncludeFields = true };
+        string litJson = JsonSerializer.Serialize(first.Blasts.Save(), json);
+        (Hamlet loaded, BlastTests.Powder powder2) = BlastTests.Field(game: new Hamlet(first.Ledger.Read(), first.Roster.Now));
+        powder2.Harm = 90;
+        if (safe) loaded.Protected.Add(Hamlet.Gate);
+        if (chain) loaded.Seals.Add(secondBarrel);
+        loaded.Roster.Belong(Hamlet.Gate, [new(ActorOrigin.Seeded(Hamlet.Gate, "guard"), guardSpot)]);
+        loaded.Roster.Step(loaded.Roster.Now);
+        loaded.Blasts!.Restore(JsonSerializer.Deserialize<LitState[]>(litJson, json)!, _ => powder2.Barrel);
+
+        for (int i = 0; i < 60 && loaded.Ledger.FateOf(guard) == Fate.Alive; i++) loaded.Strikes.Step(1 / 60f);
+        CheckHamletAfter(loaded, guard, safe);
+    }
+
+    private static void Zone(bool safe)
+    {
+        EffectKind burns = new("burns") { Every = 1, AtOnce = true, Takes = static (_, _) => 10 };
+        ZoneKind fire = new("fire", burns, ZoneShape.Round(2, 1.5f));
+        Ward ward = new([burns], zones: [fire]) { MendsBy = static (_, _) => 0 };
+        ward.Admit("deer");
+        ActorId deer = ward.Of("deer");
+        if (safe) ward.Ledger.Protect(deer, true);
+        ward.Zones.Lay(fire, Ward.Place, Vector3.Zero);
+        ward.Play(4.5, .5);
+        Assert.Equal(Fate.Alive, ward.Ledger.FateOf(deer));
+
+        // Save and load mid-zone.
+        ward = ward.SaveAndLoad("deer");
+        deer = ward.Of("deer");
+        ward.Play(8, .5);
+        CheckWardAfter(ward, deer, safe);
+    }
+
+    private static void EffectByItself(bool safe, bool away)
+    {
+        int acts = 0;
+        EffectKind venom = new("venom") { Every = 1, Takes = static (_, _) => 10, Acts = _ => acts++ };
+        Ward ward = new([venom]) { MendsBy = static (_, _) => 0 };
+        ward.Admit("deer");
+        ActorId deer = ward.Of("deer");
+        if (safe) ward.Ledger.Protect(deer, true);
+        ward.Give("deer", venom, lasts: 20);
+        if (away) ward.Leave("deer");
+        ward.Play(5, 1);
+
+        // Save and load halfway through the effect.
+        ward = away ? ward.SaveAndLoad() : ward.SaveAndLoad("deer");
+        deer = ward.Of("deer");
+        ward.Play(6, 1);
+        if (away) ward.Roster.Visit(deer).Dispose();
+        Assert.True(acts > 0);
+        CheckWardAfter(ward, deer, safe);
+    }
+
+    private static void NightAtOnce(bool safe, bool away)
+    {
+        EffectKind bleed = new("bleed") { Same = "poison", Every = 1, Takes = static (_, _) => .5 };
+        Ward ward = new([bleed]) { MendsBy = static (_, _) => 0 };
+        ward.Admit("deer");
+        ActorId deer = ward.Of("deer");
+        if (safe) ward.Ledger.Protect(deer, true);
+        ward.Give("deer", bleed, lasts: 8 * Ward.Hour);
+        if (away) ward.Leave("deer");
+        ward.Sleep(2 * Ward.Hour);
+
+        // Save and load midway through the night, then let the rest of the night pass at once.
+        ward = away ? ward.SaveAndLoad() : ward.SaveAndLoad("deer");
+        deer = ward.Of("deer");
+        ward.Sleep(6 * Ward.Hour);
+        if (away) ward.Roster.Visit(deer).Dispose();
+        Assert.Contains(ward.Told, line => line.StartsWith($"200 deer {(safe ? "Down" : "Dead")}", StringComparison.Ordinal));
+        if (safe) Assert.DoesNotContain(ward.Told, line => line.Contains("deer Dead", StringComparison.Ordinal));
+        CheckWardAfter(ward, deer, safe);
+    }
+
+    private static void OnTheRoad(bool safe, bool driver)
+    {
+        Carters first = new Carters().SetOut(guards: 1);
+        ActorOrigin targetOrigin = driver ? Carters.Driver : Carters.First;
+        ActorId target = first.Know(targetOrigin);
+        if (safe) first.Game.Ledger.Protect(target, true);
+        first.Wound(targetOrigin, 25);
+        first.Play(10);
+
+        // Save and load while under way on the road.
+        Carters loaded = first.SaveAndLoad();
+        target = loaded.Know(targetOrigin);
+        loaded.Rest(60);
+        Assert.Equal(safe ? Fate.Down : Fate.Dead, loaded.Game.Ledger.FateOf(target));
+
+        // Save and load again after the lethal road wound, then verify healing and deliberate kill.
+        Carters after = loaded.SaveAndLoad();
+        target = after.Know(targetOrigin);
+        Assert.Equal(safe ? Fate.Down : Fate.Dead, after.Game.Ledger.FateOf(target));
+        Assert.Equal(safe ? Fate.Alive : Fate.Dead, after.Game.Harm.Heal(target, 5, "salve").Is);
+        Assert.Equal(!safe, after.Game.Harm.KillOnPurpose(target, "the story") is { Died: false });
+        Assert.Equal((Fate.Dead, Fate.Dead), (after.Game.Ledger.FateOf(target), after.Game.Harm.Heal(target, 5, "salve").Is));
+    }
+
+    private static void UnseenFight(bool safe)
+    {
+        Hamlet first = new();
+        if (safe) first.Protected.Add(Hamlet.Gate);
+        ActorId defender = first.PutGuard();
+        ActorId raider = first.Ledger.Know(ActorOrigin.Seeded(Hamlet.Mill, "captain"));
+        first.Ledger.Note(defender, "at-post");
+        first.Roster.Leave(defender);
+        first.Roster.Step(0);
+
+        // Round 1 of an unseen away fight at t = 10 wounds the defender halfway.
+        first.Roster.Jump(10);
+        Assert.Equal(Fate.Alive, first.Harm.Hurt(defender, new Blow(5, "raid", raider)).Is);
+
+        // Save and load mid-fight while both fighters remain away.
+        Hamlet loaded = new(first.Ledger.Read(), first.Roster.Now);
+        if (safe) loaded.Protected.Add(Hamlet.Gate);
+        loaded.Roster.Jump(20);
+        loaded.Harm.Hurt(defender, new Blow(10, "raid", raider));
+        CheckHamletAfter(loaded, defender, safe);
+    }
+
+    private static void CheckHamletAfter(Hamlet game, ActorId who, bool safe)
+    {
+        Assert.Equal(safe ? Fate.Down : Fate.Dead, game.Ledger.FateOf(who));
+        Hamlet reloaded = new(game.Ledger.Read(), game.Roster.Now);
+        if (safe) reloaded.Protected.Add(Hamlet.Gate);
+        Assert.Equal(safe ? Fate.Down : Fate.Dead, reloaded.Ledger.FateOf(who));
+        Assert.Equal(safe ? Fate.Alive : Fate.Dead, reloaded.Harm.Heal(who, 5, "salve").Is);
+        Assert.Equal(!safe, reloaded.Harm.KillOnPurpose(who, "the story") is { Died: false });
+        Assert.Equal((Fate.Dead, Fate.Dead), (reloaded.Ledger.FateOf(who), reloaded.Harm.Heal(who, 5, "salve").Is));
+    }
+
+    private static void CheckWardAfter(Ward ward, ActorId who, bool safe)
+    {
+        Fate expected = safe ? Fate.Down : Fate.Dead;
+        Assert.Equal(expected, ward.Ledger.FateOf(who));
+        Ward reloaded = ward.SaveAndLoad();
+        who = reloaded.Of("deer");
+        Assert.Equal(expected, reloaded.Ledger.FateOf(who));
+        if (safe)
+        {
+            reloaded.Bodies.EndAll(who, static effect => effect.Kind == Ward.OutCold, Ending.Cured);
+            Assert.Equal(Fate.Alive, reloaded.Harm.Heal(who, 10, "salve").Is);
+            Assert.True(reloaded.Harm.KillOnPurpose(who, "the story").Died);
+        }
+        else
+        {
+            Assert.False(reloaded.Harm.KillOnPurpose(who, "the story").Died);
+        }
+        Assert.Equal((Fate.Dead, Fate.Dead), (reloaded.Ledger.FateOf(who), reloaded.Harm.Heal(who, 10, "salve").Is));
+    }
+
+    /// <summary>
+    /// Every caller of <see cref="Ledger.Become"/> or <see cref="Line.Become"/> in Worlds, Crossroads and Words. A new way to
+    /// change someone's fate past <see cref="Harm"/> fails the check until somebody has thought about protection.
+    /// </summary>
+    private static readonly (string File, string Line, string For)[] FateCallers =
+    [
+        ("src/RustyWorlds/Actors/Harm.cs", "ledger.Become(line, fate, roster.TimeOf(who));", "changes fate through Harm, which enforces protection"),
+        ("src/RustyWorlds/Actors/Roster.cs", "ledger.Become(line, Fate.Removed, TimeOf(who));", "deliberate out-of-play removal with a reason"),
+        ("src/RustyWorlds/Actors/Ledger.cs", "line.Become(fate, now);", "Ledger.Become writes the line"),
+        ("src/RustyWorlds/Actors/Ledger.cs", "line.Become(entry.Fate, entry.FateSince);", "restores a saved fate"),
+    ];
+
+    [Fact]
+    public void Only_named_places_change_someones_fate_in_the_ledger()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "docs", "actors.md"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository isn't here.");
+        HashSet<(string, string, string)> found = [];
+        List<string> others = [];
+        foreach (string folder in (string[])["src", "crossroads", "words"])
+            foreach (string path in Directory.EnumerateFiles(Path.Combine(root, folder), "*.cs", SearchOption.AllDirectories))
+            {
+                string file = Path.GetRelativePath(root, path).Replace('\\', '/');
+                if (file.Contains("/obj/") || file.Contains("/bin/")) continue;
+                int number = 0;
+                foreach (string line in File.ReadLines(path))
+                {
+                    number++;
+                    if (line.TrimStart().StartsWith("//", StringComparison.Ordinal) || !CallsBecome().IsMatch(line)) continue;
+                    if (FateCallers.FirstOrDefault(caller => caller.File == file && line.Contains(caller.Line, StringComparison.Ordinal)) is { File: not null } known) found.Add(known);
+                    else others.Add($"{file}:{number}: {line.Trim()}");
+                }
+            }
+        Assert.True(others.Count == 0, "These call Become outside the named paths. Every way to die in play must go through Harm so protected people are safe.\n" + string.Join('\n', others));
+        Assert.Empty(FateCallers.Except(found));
+    }
+
+    [GeneratedRegex(@"\.Become\s*\(")]
+    private static partial Regex CallsBecome();
 }

@@ -298,6 +298,8 @@ public sealed class Roster
     /// <summary>
     /// Takes someone out of the world for good, protected or not, and says why. It is no death, and nothing that follows a
     /// death follows it. Someone dead already stays dead, and their body is cleared.
+    /// <para>It is for deliberate, out-of-play removal (such as a story step or clearing a forgotten herd), and is never the
+    /// consequence of something in play.</para>
     /// </summary>
     public void Remove(ActorId who, string reason)
     {

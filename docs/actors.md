@@ -68,13 +68,13 @@ Being here is decided for each actor, not for a whole place, because a neighbour
 
 ### Hurt but not killed
 
-A game can protect someone from dying by chance. Everyone who lives in one of Wandering's towns is protected.
+A game can protect someone from dying by chance. Everyone who lives in one of Wandering's towns is protected; another game can protect nobody but a few people, or only the player, or nobody at all.
 
 - **It is a mark on who someone is,** not one of their parts, so no change of parts can lose it. The game can say it of everyone in a town at once, and can mark or unmark one person. That is saved, and anything can ask about it.
 - **They can be hurt and downed like anyone else.** Harm that would have killed them leaves them down, and more harm while they are down doesn't change that.
 - **It covers every kind of harm,** because all harm goes one way: a blade, a fall, the cold, a spell, a change of shape, the time you were away, a raid nobody saw.
 - **They get up again.** The game says when and how, such as after a day or when someone helps. Being down is saved, and it passes while you are away.
-- **Only a deliberate act can kill them.** It is a separate request that names its reason, such as a step in a story. No amount of damage turns into one, and ordinary harm has no way to ask for it. Taking someone out of the world for good needs a reason too.
+- **Only a deliberate act can kill them.** It is a separate request that names its reason, such as a step in a story. No amount of damage turns into one, and ordinary harm has no way to ask for it. Taking someone out of the world for good needs a reason too (`Roster.Remove` takes the protected out of the world as well, and is never the consequence of something in play).
 - **Who struck can matter too.** When someone has no health left, the game answers down or dead, knowing who did it. A wolf may only ever knock a deer down, while you can kill it.
 - **Attackers can tell.** A mind sees that someone is down, so raiders move on and don't stand there hitting them.
 - **What lasts can be added later.** A scar or a lame leg would be one more change kept about that person, with its own time to heal. The trial leaves room for it and doesn't build it.
