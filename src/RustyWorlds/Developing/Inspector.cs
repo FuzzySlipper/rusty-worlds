@@ -128,11 +128,34 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         if (actor.TryGet(out OutOfSight? hidden)) of.Add(About.Where, $"out of sight: {hidden.Why}");
         if (Sent(ledger.WhereaboutsOf(who)) is string sent) of.Add(About.Where, sent);
         if (fate != Fate.Alive || !actor.TryGet(out Doing? doing)) return;
-        if (doing.Attack is not Attack attack) of.Add(About.Does, doing.Is == DoingIs.Free ? doing.Now.ToString().ToLowerInvariant() : PeopleOverlay.Named(doing.Is));
+        int attacks = (doing.Primary.Making is not null ? 1 : 0) + (doing.LeftLane?.Making is not null ? 1 : 0) + (doing.NoneLane?.Making is not null ? 1 : 0);
+        bool actorState = doing.Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down;
+        if (attacks == 0) of.Add(About.Does, doing.Is == DoingIs.Free ? doing.Now.ToString().ToLowerInvariant() : PeopleOverlay.Named(doing.Is));
+        else if (attacks == 1 && !actorState)
+        {
+            Doing.HandLane only = doing.Primary.Making is not null ? doing.Primary : doing.LeftLane?.Making is not null ? doing.LeftLane : doing.NoneLane!;
+            Attack attack = only.Making!;
+            of.Add(About.Does, $"{attack.Name}, {only.IntoTotal:0.0} of {only.Whole:0.0} s, {(only.IntoTotal < attack.WindUp ? "still coming" : "it has fallen")}");
+            if (only.At is ActorId at) of.Add(About.After, name(at));
+        }
         else
         {
-            of.Add(About.Does, $"{attack.Name}, {doing.Into:0.0} of {doing.Whole:0.0} s, {(doing.Into < attack.WindUp ? "still coming" : "it has fallen")}");
-            if (doing.At is ActorId at) of.Add(About.After, name(at));
+            if (actorState) of.Add(About.Does, PeopleOverlay.Named(doing.Is));
+            ActorId? seenTarget = null;
+            InspectLane(of, doing.Primary, ref seenTarget);
+            if (doing.LeftLane is Doing.HandLane left) InspectLane(of, left, ref seenTarget);
+            if (doing.NoneLane is Doing.HandLane none) InspectLane(of, none, ref seenTarget);
+        }
+    }
+
+    private void InspectLane(Inspected of, Doing.HandLane lane, ref ActorId? seenTarget)
+    {
+        if (lane.Making is not Attack attack) return;
+        of.Add(About.Does, $"{PeopleOverlay.HandLabel(lane)}: {attack.Name}, {lane.IntoTotal:0.0} of {lane.Whole:0.0} s, {(lane.IntoTotal < attack.WindUp ? "still coming" : "it has fallen")}");
+        if (lane.At is ActorId at && at != seenTarget)
+        {
+            of.Add(About.After, name(at));
+            seenTarget = at;
         }
     }
 

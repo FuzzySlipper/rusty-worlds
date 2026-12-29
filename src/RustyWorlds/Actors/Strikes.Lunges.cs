@@ -16,8 +16,11 @@ public sealed partial class Strikes
     /// <summary>By how much a guard may be later than the hit point and still count as up, in seconds.</summary>
     private const float JustUp = 1e-4f;
 
-    /// <summary>Whether anybody is at such an attack, or at any while there is pressure on somebody.</summary>
+    /// <summary>Whether anybody is at a lunge, or at anything while there is pressure on somebody.</summary>
     private bool comes;
+
+    /// <summary>Whether anybody has more than one active hand lane at once.</summary>
+    private bool overlaps;
 
     private StruckAt HowStruck(ActorId who) => roster.TryGet(who, out Actor? actor) ? rules.HowStruck(who, actor) : default;
 
@@ -35,8 +38,8 @@ public sealed partial class Strikes
         : met.Fate != Fate.Alive ? "because whoever it was meant for is down" : roster.PresenceOf(whom) == Presence.Asleep ? "because whoever it was meant for has fallen asleep" : null;
 
     /// <summary>
-    /// As long as anybody is at a lunge, or at anything while there is pressure on somebody, everybody goes through the step together and in small pieces, and so do the shots. So whoever strikes first in many short
-    /// steps also strikes first in a long one, with whatever it is.
+    /// As long as anybody is at a lunge, at more than one lane at once, or at anything while there is pressure on somebody, everybody goes through the step together
+    /// and in pieces cut at the earliest due moment across all active lanes, and so do the shots. So whoever strikes or pays first in many short steps also does so in a long one.
     /// </summary>
     private void PassesInPieces(float seconds)
     {
@@ -44,86 +47,112 @@ public sealed partial class Strikes
         do
         {
             float piece = shots.Count > 0 ? MathF.Min(left, InFlight) : left;
+            bool finePieces = comes;
             foreach (ActorId who in roster.Awake)
             {
                 if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
-                piece = MathF.Min(piece, MathF.Max(Least, Lunging.Until(doing)));
-                if (doing is { Settled: null, Attack: Attack aims }) piece = MathF.Min(piece, MathF.Max(Least, SettlesAt(aims) - doing.Into));
+                bool multi = doing.ActiveLanes > 1;
+                piece = MathF.Min(piece, MathF.Max(Least, doing.ActorUntil));
+                piece = MathF.Min(piece, LaneUntil(doing, doing.Primary, multi, finePieces));
+                if (doing.LeftLane is Doing.HandLane leftLane) piece = MathF.Min(piece, LaneUntil(doing, leftLane, multi, finePieces));
+                if (doing.NoneLane is Doing.HandLane noneLane) piece = MathF.Min(piece, LaneUntil(doing, noneLane, multi, finePieces));
             }
             Passes(piece);
             left -= piece;
         }
         while (left > 0);
-        comes = NeedsPieces();
+        RefreshPieces();
     }
 
-    private bool NeedsPieces()
+    private float LaneUntil(Doing doing, Doing.HandLane lane, bool multi, bool finePieces)
     {
-        bool needs = pressed.Count > 0 && shots.Count > 0;
-        foreach (ActorId who in roster.Awake) needs |= roster.TryGet(who, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.Attack is Attack attack && (attack.Lunge is not null || pressed.Count > 0);
-        return needs;
+        if (!lane.IsActive) return float.PositiveInfinity;
+        float until = finePieces ? doing.LaneLungeUntil(lane, Lunging.PieceStep, Lunging.InStrikeStep) : lane.Until;
+        if (lane is { Settled: null, Making: Attack aims }) until = MathF.Min(until, SettlesAt(aims) - lane.IntoTotal);
+        if (multi && lane.Up is Upheld up && lane.Making is { Cast.Keeps: Keeping keeps } kept)
+        {
+            float beat = MathF.Min(up.Beats * keeps.Every, keeps.Longest) - (lane.IntoTotal - kept.WindUp);
+            if (beat > Least) until = MathF.Min(until, beat);
+        }
+        return MathF.Max(Least, until);
     }
 
-    private void BreaksOff(ActorId who, Doing doing, Attack attack, ActorId at, string why)
+    private void RefreshPieces()
     {
-        Keep(who, attack, doing.Nearly, WhyMissed.BrokenOff, why);
-        doing.Nearly = null;
-        doing.Drops(keepsReady: true);
+        bool needsFine = pressed.Count > 0 && shots.Count > 0, hasOverlap = false;
+        foreach (ActorId who in roster.Awake)
+        {
+            if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
+            if (doing.ActiveLanes > 1) hasOverlap = true;
+            if (!needsFine && (LaneNeedsPieces(doing.Primary) || (doing.LeftLane is Doing.HandLane l && LaneNeedsPieces(l)) || (doing.NoneLane is Doing.HandLane n && LaneNeedsPieces(n))))
+                needsFine = true;
+        }
+        (comes, overlaps) = (needsFine, hasOverlap);
+    }
+
+    private bool LaneNeedsPieces(Doing.HandLane lane) =>
+        lane.Making is Attack attack && (attack.Lunge is not null || pressed.Count > 0);
+
+    private void BreaksOff(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, ActorId at, string why)
+    {
+        Keep(who, attack, lane.Nearly, WhyMissed.BrokenOff, why);
+        lane.Nearly = null;
+        doing.DropsLane(lane);
         Tell(who, new News(NewsKind.BrokeOff, at));
     }
 
-    private void Comes(ActorId who, Actor actor, Doing doing, Attack attack, Lunge lunge, float seconds)
+    private void Comes(ActorId who, Actor actor, Doing doing, Doing.HandLane lane, Attack attack, Lunge lunge, float seconds)
     {
         uint count = doing.Count;
-        DoingStep now = doing.GoOn(seconds, step);
-        if (doing.IsUnderWay)
+        DoingStep now = doing.GoOn(lane, seconds);
+        if (lane.IsUnderWay)
         {
             Standing own = StandingOf(who);
             Lunging lunging = doing.Lunging;
             LungeTarget? target = null;
-            if (doing.At is ActorId at)
+            if (lane.At is ActorId at)
             {
                 // Whoever has fallen to this same blow has it end as it began. One that has met them and waits for their guard hasn't struck yet.
-                if ((!doing.Struck.Contains(at) || lunging.Waiting.Contains(at)) && WhyLost(at, own.Place) is string why)
+                if ((!lane.Struck.Contains(at) || lunging.Waiting.Contains(at)) && WhyLost(at, own.Place) is string why)
                 {
-                    BreaksOff(who, doing, attack, at, why);
+                    BreaksOff(who, doing, lane, attack, at, why);
                     return;
                 }
                 if (roster.TryGet(at, out Actor? whom)) target = new(roster.InPlace(lunging.Place, StandingOf(at).Feet), rules.GoingOf(at, whom));
             }
-            LungeStep goes = lunging.Goes(seconds, doing, new(roster.InPlace(lunging.Place, own.Feet), own.Yaw, lunging.Rise), target, doing.At is null ? doing.Aim : default);
+            LungeStep goes = lunging.Goes(seconds, doing, new(roster.InPlace(lunging.Place, own.Feet), own.Yaw, lunging.Rise), target, lane.At is null ? lane.Aim : default);
             if (goes.Commits)
             {
-                doing.Aim = Facing.Forward(goes.Yaw);
-                if (doing.Nearly is Nearly nearly) NoteCommitted(nearly, own.Place);
+                lane.Aim = Facing.Forward(goes.Yaw);
+                if (lane.Nearly is Nearly nearly) NoteCommitted(nearly, own.Place);
             }
             rules.Comes(who, actor, goes, seconds);
-            if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
-            if (doing.Is == DoingIs.Strike || now.Hits)
+            if (!ReferenceEquals(lane.Making, attack) || doing.Count != count) return;
+            if (lane.Is == DoingIs.Strike || now.Hits)
             {
-                Strike(who, doing, attack, lunge, now.Hits);
-                if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
+                Strike(who, doing, lane, attack, lunge, now.Hits);
+                if (!ReferenceEquals(lane.Making, attack) || doing.Count != count) return;
             }
         }
-        if (now.Hits) IsOver(who, doing, attack);
-        if (now.Ends) doing.Next();
+        if (now.Hits) IsOver(who, lane, attack);
+        if (now.Ends) doing.Next(lane);
     }
 
     /// <summary>One moment of the strike, from where they stand now.</summary>
-    private void Strike(ActorId who, Doing doing, Attack attack, Lunge lunge, bool last)
+    private void Strike(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Lunge lunge, bool last)
     {
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own);
         Lunging lunging = doing.Lunging;
         Striker by = new(own.Feet, own.Yaw, lunging.Rise);
         uint count = doing.Count;
-        float into = doing.IntoStrike, left = doing.Times.HitsAt - doing.Into;
+        float into = lane.IntoStrike, left = lane.Times.HitsAt - lane.IntoTotal;
         roster.Near(own.Place, from, lunge.Around, near);
-        Nearly? nearly = Note(own, doing);
-        if (nearly is not null) NoteNear(nearly, own, lunge, by, into, doing);
-        while (MeetsNext(own, attack, doing.Aim, doing.At, doing.Struck, nearly, by, into) is ActorId met)
+        Nearly? nearly = Note(own, doing, lane);
+        if (nearly is not null) NoteNear(nearly, own, lunge, by, into, lane);
+        while (MeetsNext(own, attack, lane.Aim, lane.At, lane.Struck, nearly, by, into) is ActorId met)
         {
-            doing.Struck.Add(met);
+            lane.Struck.Add(met);
             lunging.Waiting.Add(met);
         }
         for (int i = 0; i < lunging.Waiting.Count;)
@@ -138,7 +167,7 @@ public sealed partial class Strikes
             lunging.Waiting.RemoveAt(i);
             if (!isHere) continue;
             Land(who, attack, met, own.Place, nearly, Striker.Turned(attack.Way, own.Yaw), StandingOf(met).From(from));
-            if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
+            if (!ReferenceEquals(lane.Making, attack) || doing.Count != count) return;
         }
         // Whatever is nobody sees nothing from inside, so the drawn weapon has to touch it.
         (Vector3 hand, Vector3 tip) = lunge.WeaponAt(into, by);
@@ -146,8 +175,8 @@ public sealed partial class Strikes
         rules.Breakables(own.Place, from, lunge.Around, breakables);
         foreach (Breakable thing in breakables)
         {
-            if (doing.Broken.Contains(thing.Key) || Enters(hand, tip, thing.Min, thing.Max) is null) continue;
-            doing.Broken.Add(thing.Key);
+            if (lane.Broken.Contains(thing.Key) || Enters(hand, tip, thing.Min, thing.Max) is null) continue;
+            lane.Broken.Add(thing.Key);
             nearly?.Struck.Add(new(Thing, 0));
             rules.Struck(who, attack, thing);
         }

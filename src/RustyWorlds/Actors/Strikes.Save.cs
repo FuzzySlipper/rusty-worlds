@@ -125,46 +125,12 @@ public sealed partial class Strikes
         List<UnderWayState> active = [];
         foreach (ActorId who in roster.Awake)
         {
-            if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
-            if (doing.Seen + 1 < step || doing.Attack is null && doing.InHand is null) continue;
-            (float before, float into, float start, float opens, float committed, bool commits, float kept) = doing.Parts;
-            Attack? attack = doing.Attack;
-            active.Add(new UnderWayState(who)
-            {
-                Attack = attack?.Name,
-                Deed = attack?.Deed ?? 0,
-                Starts = attack?.Starts,
-                Is = doing.Is,
-                IsHeld = doing.IsHeldPhase,
-                Times = doing.Times,
-                Before = before,
-                Into = into,
-                Start = start,
-                Opens = opens,
-                Commits = commits,
-                Committed = committed,
-                At = doing.At,
-                Aim = doing.Aim,
-                IsAimed = doing.IsAimed,
-                Loosed = doing.Loosed,
-                IsOver = doing.IsOver,
-                IsRelease = doing.IsRelease,
-                Spot = doing.Spot,
-                Settled = doing.Settled,
-                AimedOn = doing.AimedOn,
-                Longer = doing.Longer,
-                Kept = kept,
-                HasLetGo = doing.HasLetGo,
-                Count = doing.Count,
-                Struck = doing.Struck.Count > 0 ? [.. doing.Struck] : null,
-                Broken = doing.Broken.Count > 0 ? [.. doing.Broken] : null,
-                Making = doing.InMaking is Held making ? SaveHeld(making) : null,
-                Ready = doing.InHand is Held ready ? SaveHeld(ready) : null,
-                Up = doing.Up is Upheld up ? new UpheldState(up.At, up.For, up.Beats, up.Wants, keptUp[IndexOf(up)].Far, up.MetSnapshot(), up.SparedSnapshot()) : null,
-                Lunge = attack?.Lunge is not null ? doing.Lunging.Save() : null,
-            });
+            if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing) || doing.Seen + 1 < step || !ledger.Knows(who) || ledger.FateOf(who) != Fate.Alive) continue;
+            SaveLane(who, doing, doing.Primary, active);
+            if (doing.LeftLane is Doing.HandLane left) SaveLane(who, doing, left, active);
+            if (doing.NoneLane is Doing.HandLane none) SaveLane(who, doing, none, active);
         }
-        active.Sort(static (a, b) => a.Who.Value != b.Who.Value ? a.Who.Value.CompareTo(b.Who.Value) : StringComparer.Ordinal.Compare(a.Hand, b.Hand));
+        active.Sort(static (a, b) => a.Who.Value != b.Who.Value ? a.Who.Value.CompareTo(b.Who.Value) : HandOrder(a.Hand).CompareTo(HandOrder(b.Hand)));
         List<ShotState> flying = new(shots.Count);
         foreach (Shot shot in shots)
         {
@@ -175,12 +141,82 @@ public sealed partial class Strikes
         return new(nextDeed + 1, active, flying);
     }
 
+    private void SaveLane(ActorId who, Doing doing, Doing.HandLane lane, List<UnderWayState> into)
+    {
+        if (lane.Making is null && lane.InHand is null) return;
+        (float before, float into_, float start, float opens, float committed, bool commits, float kept) = lane.Parts;
+        Attack? attack = lane.Making;
+        Hands laneHands = attack?.Hands ?? lane.InHand?.Attack.Hands ?? lane.Takes;
+        into.Add(new UnderWayState(who)
+        {
+            Hand = HandName(laneHands),
+            Attack = attack?.Name,
+            Deed = attack?.Deed ?? 0,
+            Starts = attack?.Starts,
+            Is = lane.Is,
+            IsHeld = lane.Phase == Doing.Phase.Hold,
+            Times = lane.Times,
+            Before = before,
+            Into = into_,
+            Start = start,
+            Opens = opens,
+            Commits = commits,
+            Committed = committed,
+            At = lane.At,
+            Aim = lane.Aim,
+            IsAimed = lane.IsAimed,
+            Loosed = lane.Loosed,
+            IsOver = lane.IsOver,
+            IsRelease = lane.IsRelease,
+            Spot = lane.Spot,
+            Settled = lane.Settled,
+            AimedOn = lane.AimedOn,
+            Longer = lane.Longer,
+            Kept = kept,
+            HasLetGo = lane.HasLetGo,
+            Count = doing.Count,
+            Struck = lane.Struck.Count > 0 ? [.. lane.Struck] : null,
+            Broken = lane.Broken.Count > 0 ? [.. lane.Broken] : null,
+            Making = lane.InMaking is Held making ? SaveHeld(making) : null,
+            Ready = lane.InHand is Held ready ? SaveHeld(ready) : null,
+            Up = lane.Up is Upheld up ? new UpheldState(up.At, up.For, up.Beats, up.Wants, keptUp[IndexOf(up)].Far, up.MetSnapshot(), up.SparedSnapshot()) : null,
+            Lunge = attack?.Lunge is not null ? doing.Lunging.Save() : null,
+        });
+    }
+
+    private static string? HandName(Hands hands) => hands switch
+    {
+        Hands.Right => "right",
+        Hands.Left => "left",
+        Hands.None => "none",
+        _ => null,
+    };
+
+    private static Hands HandOf(string? name, Hands fallback) => name switch
+    {
+        "right" => Hands.Right,
+        "left" => Hands.Left,
+        "none" => Hands.None,
+        "both" => Hands.Both,
+        null => fallback,
+        _ => fallback,
+    };
+
+    private static int HandOrder(string? name) => name switch
+    {
+        null or "both" => 0,
+        "right" => 1,
+        "left" => 2,
+        "none" => 3,
+        _ => 4,
+    };
+
     /// <summary>
     /// Restores everything under way from a save. Restore in this order: ledger, roster, everybody here (with their <see cref="Doing.State"/> and <see cref="Guard.State"/>),
     /// then <see cref="Restore(StrikesState, Func{string, Attack?})"/> (and <see cref="Restores"/> for pressure, and <see cref="Blasts.Restore"/> for lit charges).
     /// <para>
     /// Returns the names of any attacks that were dropped: either because <paramref name="named"/> returned null (or an incompatible attack), or because whoever was under way
-    /// is not here and alive when this runs. An actor whose attack is dropped becomes free while keeping any push, flinch timer, guard or count already on their <see cref="Doing"/>.
+    /// is not here and alive when this runs. An actor whose attack is dropped becomes free in that hand while keeping any other hand, push, flinch timer, guard or count already on their <see cref="Doing"/>.
     /// A shot whose <see cref="ShotState.By"/> has been forgotten by the ledger or is not here yet is kept.
     /// </para>
     /// <para>
@@ -245,15 +281,17 @@ public sealed partial class Strikes
                 if (!compatible)
                 {
                     (dropped ??= []).Add(attackName);
-                    if (doing.Is == DoingIs.Recovery) doing.Stops();
+                    Doing.HandLane? stale = doing.ExistingLaneFor(HandOf(one.Hand, Hands.Both));
+                    if (stale is { Phase: Doing.Phase.Recovery }) doing.Stop(stale);
                 }
                 else
                 {
                     Checks(template!);
+                    Hands restoredHands = HandOf(one.Hand, template!.Hands);
                     float starts = one.Starts ?? template!.Starts;
                     Attack attack = template!.Lunge is null
-                        ? template with { Deed = one.Deed, WindUp = one.Times.Back, Starts = starts }
-                        : template with { Deed = one.Deed, Starts = starts };
+                        ? template with { Deed = one.Deed, WindUp = one.Times.Back, Starts = starts, Hands = restoredHands }
+                        : template with { Deed = one.Deed, Starts = starts, Hands = restoredHands };
                     Held? making = null;
                     if (one.Making is HeldState m)
                     {
@@ -266,7 +304,7 @@ public sealed partial class Strikes
                         float makingStarts = m.Starts ?? makingTemplate.Starts;
                         Attack makingAttack = m.Attack == attackName && m.Deed == attack.Deed && makingStarts == attack.Starts
                             ? attack
-                            : makingTemplate with { Deed = m.Deed, Starts = makingStarts };
+                            : makingTemplate with { Deed = m.Deed, Starts = makingStarts, Hands = restoredHands };
                         making = new Held(makingAttack) { At = m.At, Aim = m.Aim, For = m.For, LetsGo = m.LetsGo, Refused = m.Refused };
                     }
                     Upheld? up = null;
@@ -275,15 +313,15 @@ public sealed partial class Strikes
                         up = new Upheld(u.At) { For = u.For, Beats = u.Beats, Wants = u.Wants };
                         up.Restore(u.Met, u.Spared);
                     }
-                    doing.RestoreAttack(attack, one.Times, one.Is, one.IsHeld, one.Before, one.Into, one.Start, one.Opens, one.Committed, one.Commits,
+                    Doing.HandLane lane = doing.RestoreAttack(attack, one.Times, one.Is, one.IsHeld, one.Before, one.Into, one.Start, one.Opens, one.Committed, one.Commits,
                         one.At, one.Aim, one.IsAimed, one.Loosed, one.IsOver, one.IsRelease, one.Spot, one.Settled, one.AimedOn, one.Longer,
                         one.Kept, one.HasLetGo, one.Count, one.Struck, one.Broken, making, up, one.Lunge, step);
                     if (up is not null)
                     {
                         Standing own = StandingOf(one.Who);
-                        ups.Add((doing, up));
-                        keptUp.Add(new(one.Who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), doing.Aim, one.Up!.Far) { Who = up.At, For = up.For, Beats = up.Beats });
-                        Shows(one.Who, doing, attack, attack.Cast!, up);
+                        ups.Add((doing, lane, up));
+                        keptUp.Add(new(one.Who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), lane.Aim, one.Up!.Far) { Who = up.At, For = up.For, Beats = up.Beats });
+                        Shows(one.Who, lane, attack, attack.Cast!, up);
                     }
                 }
             }
@@ -295,7 +333,8 @@ public sealed partial class Strikes
                 else
                 {
                     Checks(readyTemplate);
-                    Held ready = new(readyTemplate with { Deed = readyState.Deed, Starts = readyState.Starts ?? readyTemplate.Starts })
+                    Hands readyHands = HandOf(one.Hand, readyTemplate.Hands);
+                    Held ready = new(readyTemplate with { Deed = readyState.Deed, Starts = readyState.Starts ?? readyTemplate.Starts, Hands = readyHands })
                     {
                         At = readyState.At, Aim = readyState.Aim, For = readyState.For, LetsGo = readyState.LetsGo, Refused = readyState.Refused,
                     };
@@ -324,7 +363,7 @@ public sealed partial class Strikes
         }
 
         nextDeed = lastDeed;
-        comes = NeedsPieces();
+        RefreshPieces();
         return dropped ?? (IReadOnlyList<string>)[];
     }
 

@@ -40,11 +40,40 @@ public sealed class PeopleOverlay(Roster roster, Func<ActorId, string> name, Fun
     private string? Does(Actor actor)
     {
         if (!actor.TryGet(out Doing? now)) return null;
-        if (now.Attack is null && now.Is != DoingIs.Free) return Named(now.Is);
-        if (now.Attack is not Attack attack) return now.Now switch { Stance.Standing => "stands", Stance.Walking => "walks", Stance.Falling => "falls", _ => null };
-        string at = now.At is ActorId other ? $" at {name(other)}" : "";
-        return $"{attack.Name}{at}, {now.Into:0.0} of {now.Whole:0.0} s";
+        int attacks = (now.Primary.Making is not null ? 1 : 0) + (now.LeftLane?.Making is not null ? 1 : 0) + (now.NoneLane?.Making is not null ? 1 : 0);
+        if (attacks == 0)
+        {
+            if (now.Is != DoingIs.Free) return Named(now.Is);
+            return now.Now switch { Stance.Standing => "stands", Stance.Walking => "walks", Stance.Falling => "falls", _ => null };
+        }
+        bool actorState = now.Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down;
+        if (attacks == 1 && !actorState)
+        {
+            Doing.HandLane only = now.Primary.Making is not null ? now.Primary : now.LeftLane?.Making is not null ? now.LeftLane : now.NoneLane!;
+            return SayLane(only, label: false);
+        }
+        List<string> parts = [];
+        if (actorState) parts.Add(Named(now.Is));
+        if (now.Primary.Making is not null) parts.Add(SayLane(now.Primary, label: true));
+        if (now.LeftLane?.Making is not null) parts.Add(SayLane(now.LeftLane, label: true));
+        if (now.NoneLane?.Making is not null) parts.Add(SayLane(now.NoneLane, label: true));
+        return string.Join("; ", parts);
     }
+
+    private string SayLane(Doing.HandLane lane, bool label)
+    {
+        Attack attack = lane.Making!;
+        string at = lane.At is ActorId other ? $" at {name(other)}" : "";
+        string prefix = !label ? "" : $"{HandLabel(lane)}: ";
+        return $"{prefix}{attack.Name}{at}, {lane.IntoTotal:0.0} of {lane.Whole:0.0} s";
+    }
+
+    internal static string HandLabel(Doing.HandLane lane) => lane.Slot switch
+    {
+        Hands.Left => "left",
+        Hands.None => "none",
+        _ => lane.Takes == Hands.Both ? "both" : "right",
+    };
 
     /// <summary>Anything but an attack, in a word.</summary>
     internal static string Named(DoingIs doing) => doing switch

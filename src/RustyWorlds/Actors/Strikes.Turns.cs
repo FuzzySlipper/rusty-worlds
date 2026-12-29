@@ -88,7 +88,7 @@ public sealed partial class Strikes
     }
 
     /// <summary>
-    /// Whether somebody may begin a blow at somebody now, for whoever decides what they do. <see cref="Begin"/> asks the same, so nobody has to ask here first. Whoever
+    /// Whether somebody may begin a blow at somebody now, for whoever decides what they do. <see cref="Begin(ActorId, string, Vector3?, ActorId?, bool)"/> asks the same, so nobody has to ask here first. Whoever
     /// is refused wants the turn from then on, as long as they go on asking at least once a second. A shot is always let begin, and settled when they commit themselves.
     /// </summary>
     /// <param name="who">Who would like to strike.</param>
@@ -97,8 +97,9 @@ public sealed partial class Strikes
     public bool HasTurn(ActorId who, Attack attack, ActorId at)
     {
         ArgumentNullException.ThrowIfNull(attack);
+        if (!attack.IsHarmful) return true;
         LeavesOthers(who, at);
-        return !attack.IsHarmful || On(at) is not Pressed on || HasTurn(on, who, attack, at, Longer(on, who, at));
+        return On(at) is not Pressed on || HasTurn(on, who, attack, at, Longer(on, who, at));
     }
 
     private bool HasTurn(Pressed on, ActorId who, Attack attack, ActorId at, float longer)
@@ -108,7 +109,7 @@ public sealed partial class Strikes
         bool waited = threat.WantsTurn;
         threat.SinceAsked = 0;
         float hits = attack.Lunge is Lunge lunge ? lunge.TimesFor(HowStruck(at), longer).HitsAt : attack.WindUp * longer + FliesFor(who, attack, at);
-        bool has = on.Pressure.HasTurn(threat, hits, threat.Waited, on.Pressure.Values.Patience, ComingAt(at, on));
+        bool has = on.Pressure.HasTurn(threat, hits, threat.Waited, on.Pressure.Values.Patience, ComingAt(at, on, who, attack.Hands));
         // However often they ask, the log says it once.
         if (!has && !waited && Log is { IsOn: true })
         {
@@ -198,16 +199,16 @@ public sealed partial class Strikes
         // Everybody awake who has one is known before anything strikes them, so that a blow at nobody in particular begins their pause at its own moment too.
         foreach (ActorId who in roster.Awake) On(who);
         // Whoever was first known about may have come after an attack that is under way, so this goes by how things stand now.
-        if (pressed.Count > 0) comes = NeedsPieces();
+        if (pressed.Count > 0) RefreshPieces();
     }
 
     /// <summary>Whoever strikes or aims at somebody under pressure who is gone has lost it, as with a <see cref="Lunge"/>. So nobody goes on with a turn that isn't theirs any more when that one is back.</summary>
-    private bool LosesThem(ActorId who, Doing doing, Attack attack)
+    private bool LosesThem(ActorId who, Doing doing, Doing.HandLane lane, Attack attack)
     {
-        if (pressed.Count == 0 || doing.At is not ActorId at || !pressed.ContainsKey(at) || !attack.IsHarmful || doing.InMaking is not null) return false;
-        if (attack.Speed > 0 || attack.Cast is not null ? doing.Loosed : doing.IsOver || doing.Struck.Contains(at)) return false;
+        if (pressed.Count == 0 || lane.At is not ActorId at || !pressed.ContainsKey(at) || !attack.IsHarmful || lane.InMaking is not null) return false;
+        if (attack.Speed > 0 || attack.Cast is not null ? lane.Loosed : lane.IsOver || lane.Struck.Contains(at)) return false;
         if (WhyLost(at, StandingOf(who).Place) is not string why) return false;
-        BreaksOff(who, doing, attack, at, why);
+        BreaksOff(who, doing, lane, attack, at, why);
         return true;
     }
 
@@ -232,13 +233,15 @@ public sealed partial class Strikes
     /// What would hit somebody as things stand. It is read from what everybody is doing at this moment and kept nowhere. So whoever loses their blow, in whatever way, has
     /// given their turn back.
     /// </summary>
-    private ReadOnlySpan<Coming> ComingAt(ActorId whom, Pressed on)
+    private ReadOnlySpan<Coming> ComingAt(ActorId whom, Pressed on, ActorId? asking = null, Hands askingHands = Hands.Both)
     {
         under.Clear();
         Standing met = StandingOf(whom);
         foreach (ref readonly Shot shot in CollectionsMarshal.AsSpan(shots))
         {
             if (shot.Attack is null || shot.Whom != whom || shot.Spared != Spared.No || !shot.Attack.IsHarmful || !roster.SameGround(shot.Place, met.Place)) continue;
+            // A person's own other-hand shot never spares or blocks their other hand.
+            if (shot.By == asking && IsOtherHand(askingHands, shot.Attack.Hands)) continue;
             float far = Vector3.Dot(roster.InPlace(shot.Place, met.Middle) - shot.At, shot.Way);
             // One that has gone past them hits nobody here any more.
             if (far > -met.Body.Radius) under.Add(new(on.By.GetValueOrDefault(shot.By), MathF.Max(0, far) / shot.Attack.Speed, IsShot: true));
@@ -250,24 +253,35 @@ public sealed partial class Strikes
                 threat.LetsGo();
                 continue;
             }
-            if (!actor.TryGet(out Doing? doing) || doing.At != whom || doing.Attack is not Attack attack || !attack.IsHarmful || doing.InMaking is not null) continue;
-            if (attack.Lunge is not null)
-            {
-                if (doing.IsUnderWay) under.Add(new(threat, doing.Times.HitsAt - doing.Into, IsShot: false));
-            }
-            else if (attack.Cast is not null && (attack.Speed <= 0 || WaitsAsABlow(attack)))
-            {
-                if (!doing.Loosed && !doing.IsOver) under.Add(new(threat, MathF.Max(0, attack.WindUp - doing.Into) + FliesFor(who, attack, whom), IsShot: false));
-                // A beam is under way for as long as it is kept up, and comes at every beat.
-                else if (doing.Up is Upheld up) under.Add(new(threat, MathF.Max(0, up.Beats * attack.Cast.Keeps!.Every - up.For), IsShot: false));
-            }
-            else if (attack.Speed <= 0)
-            {
-                if (!doing.IsOver && !doing.Struck.Contains(whom)) under.Add(new(threat, MathF.Max(0, attack.WindUp - doing.Into), IsShot: false));
-            }
-            else if (doing is { Loosed: false, Settled: Spared.No }) under.Add(new(threat, MathF.Max(0, attack.WindUp - doing.Into) + Away(StandingOf(who), met) / attack.Speed, IsShot: true));
+            if (!actor.TryGet(out Doing? doing)) continue;
+            bool skipOther = who == asking;
+            if (!skipOther || !IsOtherHand(askingHands, doing.Primary.Takes)) AddComing(who, whom, met, threat, doing.Primary);
+            if (doing.LeftLane is Doing.HandLane leftLane && (!skipOther || !IsOtherHand(askingHands, leftLane.Takes))) AddComing(who, whom, met, threat, leftLane);
+            if (doing.NoneLane is Doing.HandLane noneLane && (!skipOther || !IsOtherHand(askingHands, noneLane.Takes))) AddComing(who, whom, met, threat, noneLane);
         }
         return CollectionsMarshal.AsSpan(under);
+    }
+
+    private static bool IsOtherHand(Hands asking, Hands other) => asking != other && (asking & other) == 0;
+
+    private void AddComing(ActorId who, ActorId whom, in Standing met, Threat threat, Doing.HandLane lane)
+    {
+        if (lane.At != whom || lane.Making is not Attack attack || !attack.IsHarmful || lane.InMaking is not null) return;
+        if (attack.Lunge is not null)
+        {
+            if (lane.IsUnderWay) under.Add(new(threat, lane.Times.HitsAt - lane.IntoTotal, IsShot: false));
+        }
+        else if (attack.Cast is not null && (attack.Speed <= 0 || WaitsAsABlow(attack)))
+        {
+            if (!lane.Loosed && !lane.IsOver) under.Add(new(threat, MathF.Max(0, attack.WindUp - lane.IntoTotal) + FliesFor(who, attack, whom), IsShot: false));
+            // A beam is under way for as long as it is kept up, and comes at every beat.
+            else if (lane.Up is Upheld up) under.Add(new(threat, MathF.Max(0, up.Beats * attack.Cast.Keeps!.Every - up.For), IsShot: false));
+        }
+        else if (attack.Speed <= 0)
+        {
+            if (!lane.IsOver && !lane.Struck.Contains(whom)) under.Add(new(threat, MathF.Max(0, attack.WindUp - lane.IntoTotal), IsShot: false));
+        }
+        else if (lane is { Loosed: false, Settled: Spared.No }) under.Add(new(threat, MathF.Max(0, attack.WindUp - lane.IntoTotal) + Away(StandingOf(who), met) / attack.Speed, IsShot: true));
     }
 
     private static float Away(in Standing one, in Standing other) => new Vector2(other.Feet.X - one.Feet.X, other.Feet.Z - one.Feet.Z).Length();
@@ -276,24 +290,24 @@ public sealed partial class Strikes
     private static float SettlesAt(Attack attack) => MathF.Max(0, attack.WindUp - attack.Settles);
 
     /// <summary>Settles whether a shot is meant to hit, and where it goes. Returns false while they go on aiming instead.</summary>
-    private bool Settles(ActorId who, Doing doing, Attack attack)
+    private bool Settles(ActorId who, Doing doing, Doing.HandLane lane, Attack attack)
     {
-        ActorId at = doing.At!.Value;
+        ActorId at = lane.At!.Value;
         Standing own = StandingOf(who);
-        doing.Settled = Spared.No;
+        lane.Settled = Spared.No;
         if (On(at) is not Pressed on || Here(at, own.Place) is not Standing met || met.Fate != Fate.Alive || !roster.TryGet(at, out Actor? actor)) return true;
-        float away = Away(own, met), comes = MathF.Max(0, attack.WindUp - doing.Into) + away / attack.Speed, needs = SettlesAt(attack);
-        doing.Settled = null;
-        ShotSettled settled = on.Pressure.Settles(After(on, at, who), comes, away, doing.AimedOn >= (needs > 0 ? needs : attack.WindUp), ComingAt(at, on));
+        float away = Away(own, met), comes = MathF.Max(0, attack.WindUp - lane.IntoTotal) + away / attack.Speed, needs = SettlesAt(attack);
+        lane.Settled = null;
+        ShotSettled settled = on.Pressure.Settles(After(on, at, who), comes, away, lane.AimedOn >= (needs > 0 ? needs : attack.WindUp), ComingAt(at, on, who, attack.Hands));
         if (settled.AimsOn)
         {
-            doing.AimsOn(AimsAgain);
+            lane.AimsOn(AimsAgain);
             return false;
         }
-        doing.Settled = settled.Why;
+        lane.Settled = settled.Why;
         Vector3 from = StartOf(attack, own), going = rules.GoingOf(at, actor), then = met.Feet + going * comes;
-        Vector3? aim = settled.Why != Spared.No ? Wide(who, doing, attack, own, met, from, then, going) : doing.IsAimed ? null : then + (met.Middle - met.Feet);
-        if (aim is Vector3 to && (to - from).LengthSquared() > 1e-6f) doing.Aim = Vector3.Normalize(to - from);
+        Vector3? aim = settled.Why != Spared.No ? Wide(who, doing, attack, own, met, from, then, going) : lane.IsAimed ? null : then + (met.Middle - met.Feet);
+        if (aim is Vector3 to && (to - from).LengthSquared() > 1e-6f) lane.Aim = Vector3.Normalize(to - from);
         return true;
     }
 

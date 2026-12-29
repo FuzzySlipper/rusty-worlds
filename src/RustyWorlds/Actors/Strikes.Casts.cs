@@ -15,37 +15,61 @@ public sealed partial class Strikes
 
     /// <summary>
     /// Lets go of what somebody holds ready, or will as soon as it is ready. It leaves the hand a moment later (<see cref="Cast.Release"/>), once whoever holds it isn't busy
-    /// and has their turn, and until then they go on wanting it.
+    /// in those hands and has their turn, and until then they go on wanting it.
     /// <para>Of what they keep up (<see cref="Cast.Keeps"/>) it is the end. If that hasn't left the hand yet it still does, acts once and is over.
     /// After loading a save, call this to end a kept-up cast when the player isn't holding the key, <see cref="PutsAway"/> to drop a cast held ready or being made ready,
     /// and <see cref="Drops"/> to drop a heavy blow drawn back.</para>
-    /// False when they neither hold, make ready nor keep up anything that they could let go.
+    /// False when they neither hold, make ready nor keep up anything that they could let go, or when neither <paramref name="hand"/> nor <paramref name="deed"/> is given and more than one lane can let go.
     /// </summary>
     /// <param name="who">Who.</param>
     /// <param name="aim">Which way it goes, or null for the way it would have gone.</param>
     /// <param name="at">Whom it is meant for, or null for the one it was meant for.</param>
-    public bool LetsGo(ActorId who, Vector3? aim = null, ActorId? at = null)
+    /// <param name="hand">Which hand or hands to let go, or null to target the only lane that can.</param>
+    /// <param name="deed">The specific <see cref="Attack.Deed"/> to let go, or 0 for any matching deed.</param>
+    public bool LetsGo(ActorId who, Vector3? aim = null, ActorId? at = null, Hands? hand = null, ulong deed = 0)
     {
         if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        if (doing.InMaking is null && doing.Attack is { Cast.Keeps: not null } && doing.Is != DoingIs.Recovery) return doing.HasLetGo = true;
-        if ((doing.InMaking ?? doing.InHand) is not Held held) return false;
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, id) => CanLetsGo(l, id));
+        if (lane is null) return false;
+        if (lane.InMaking is null && lane.Making is { Cast.Keeps: not null } kept && lane.Phase != Doing.Phase.Recovery && (deed == 0 || kept.Deed == deed))
+            return lane.HasLetGo = true;
+        Held? held = deed > 0
+            ? (lane.InMaking?.Attack.Deed == deed ? lane.InMaking : lane.InHand?.Attack.Deed == deed ? lane.InHand : null)
+            : (lane.InMaking ?? lane.InHand);
+        if (held is null) return false;
         (held.LetsGo, held.Aim, held.At) = (true, Pointed(aim) ?? held.Aim, at ?? held.At);
         return true;
     }
 
+    private static bool CanLetsGo(Doing.HandLane lane, ulong deed)
+    {
+        if (lane.InMaking is null && lane.Making is { Cast.Keeps: not null } kept && lane.Phase != Doing.Phase.Recovery && (deed == 0 || kept.Deed == deed)) return true;
+        if (deed > 0) return lane.InMaking?.Attack.Deed == deed || lane.InHand?.Attack.Deed == deed;
+        return lane.InMaking is not null || lane.InHand is not null;
+    }
+
     /// <summary>
-    /// Puts away what somebody holds ready or is making ready, for nothing: they are free at once and have paid for nothing. False when there is nothing, or when it has
-    /// left the hand.
+    /// Puts away what somebody holds ready or is making ready, for nothing: that hand is free at once and has paid for nothing. False when there is nothing,
+    /// when it has left the hand, or when neither <paramref name="hand"/> nor <paramref name="deed"/> is given and more than one lane can be put away.
     /// </summary>
-    public bool PutsAway(ActorId who)
+    public bool PutsAway(ActorId who, Hands? hand = null, ulong deed = 0)
     {
         if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        if (doing.Attack is { Cast: not null } && !doing.Loosed)
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, id) => CanPutAway(l, id));
+        if (lane is null) return false;
+        if (lane.Making is { Cast: not null } cast && !lane.Loosed && (deed == 0 || cast.Deed == deed))
         {
-            doing.Stops();
+            doing.Stop(lane);
             return true;
         }
-        return doing.LosesReady();
+        if (deed > 0 && lane.InHand?.Attack.Deed != deed) return false;
+        return lane.LosesReady();
+    }
+
+    private static bool CanPutAway(Doing.HandLane lane, ulong deed)
+    {
+        if (lane.Making is { Cast: not null } cast && !lane.Loosed && (deed == 0 || cast.Deed == deed)) return true;
+        return lane.InHand is Held ready && (deed == 0 || ready.Attack.Deed == deed);
     }
 
     /// <summary>Where on the ground a cast would go that is pointed some way from where somebody stands, or null when there is none within its reach. It is for whoever shows them.</summary>
@@ -75,28 +99,28 @@ public sealed partial class Strikes
     }
 
     /// <summary>Time passes for one who holds something ready, whatever else they are at.</summary>
-    private void Holds(ActorId who, Actor actor, Doing doing, Held held, float seconds)
+    private void Holds(ActorId who, Actor actor, Doing doing, Doing.HandLane lane, Held held, float seconds)
     {
         Attack attack = held.Attack;
         if (rules.Breaks(who, actor, attack) is string why)
         {
-            doing.LosesReady();
+            lane.LosesReady();
             Tell(who, new News(NewsKind.BrokeOff, held.At, Why: why));
             return;
         }
         held.For += seconds;
-        if (held.LetsGo && Releases(who, doing, held) || held.For <= attack.Cast!.Holds) return;
-        doing.LosesReady();
+        if (held.LetsGo && Releases(who, doing, lane, held) || held.For <= attack.Cast!.Holds) return;
+        lane.LosesReady();
         Tell(who, new News(NewsKind.PutAway, held.At, Why: "held too long"));
     }
 
     /// <summary>It is let go: the short rest of the motion begins, on the same clock. Returns false as long as they can't.</summary>
-    private bool Releases(ActorId who, Doing doing, Held held)
+    private bool Releases(ActorId who, Doing doing, Doing.HandLane lane, Held held)
     {
-        if (doing.IsBusy) return false;
         Attack attack = held.Release;
+        if (!doing.IsFreeToRelease(lane, attack.Hands)) return false;
         ActorId? at = held.At;
-        LeavesOthers(who, at);
+        if (attack.IsHarmful) LeavesOthers(who, at);
         (Pressed? on, float longer) = PressedBy(who, attack, at);
         if (on is not null && !HasTurn(on, who, attack, at!.Value, longer))
         {
@@ -104,36 +128,36 @@ public sealed partial class Strikes
             held.Refused = true;
             return false;
         }
-        doing.LosesReady();
-        Starts(who, doing, attack, held.Aim, at, on, longer, attack.Deed);
-        doing.IsRelease = true;
+        lane.LosesReady();
+        Starts(who, doing, attack, held.Aim, at, on, longer, attack.Deed, out Doing.HandLane startedLane);
+        startedLane.IsRelease = true;
         return true;
     }
 
     /// <summary>A step of a cast that hasn't left the hand. Returns whether it goes on to that moment, or false when they are done with it for this step.</summary>
-    private bool GoesOnCasting(ActorId who, Doing doing, Attack attack, Cast cast)
+    private bool GoesOnCasting(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Cast cast)
     {
         if (!roster.TryGet(who, out Actor? actor)) return false;
         if (rules.Breaks(who, actor, attack) is string why)
         {
-            Keep(who, attack, doing.Nearly, WhyMissed.BrokenOff, $"because they were {why}");
-            ActorId? at = doing.At;
-            doing.Nearly = null;
-            doing.Stop();
+            Keep(who, attack, lane.Nearly, WhyMissed.BrokenOff, $"because they were {why}");
+            ActorId? at = lane.At;
+            lane.Nearly = null;
+            doing.Stop(lane);
             Tell(who, new News(NewsKind.BrokeOff, at, Why: why));
             return false;
         }
-        if (doing.InMaking is Held held)
+        if (lane.InMaking is Held held)
         {
-            if (doing.Into < attack.WindUp) return false;
+            if (lane.IntoTotal < attack.WindUp) return false;
             // Ready isn't gone, so there is nothing for the log yet.
-            doing.Nearly = null;
-            if (doing.InHand is Held before) Tell(who, new News(NewsKind.PutAway, before.At, Why: "for another"));
-            doing.GetsReady(held);
+            lane.Nearly = null;
+            if (lane.InHand is Held before) Tell(who, new News(NewsKind.PutAway, before.At, Why: "for another"));
+            doing.GetsReady(lane, held);
             Tell(who, new News(NewsKind.Ready, held.At));
             return false;
         }
-        if (doing.At is ActorId whom && !doing.IsAimed && !doing.HadCommitted && doing.Settled is not null) Follows(who, doing, attack, cast, whom);
+        if (lane.At is ActorId whom && !lane.IsAimed && !lane.HadCommitted && lane.Settled is not null) Follows(who, doing, lane, attack, cast, whom);
         return true;
     }
 
@@ -141,51 +165,51 @@ public sealed partial class Strikes
     /// It goes with whoever it is meant for until they commit themselves, a little before it leaves (<see cref="Attack.Settles"/>). After that it goes where they were, so
     /// one can step aside.
     /// </summary>
-    private void Follows(ActorId who, Doing doing, Attack attack, Cast cast, ActorId whom)
+    private void Follows(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Cast cast, ActorId whom)
     {
         Standing own = StandingOf(who);
         if (Here(whom, own.Place) is Standing met)
         {
             Vector3 way = (cast.To == CastTo.Spot ? met.Feet : met.Middle) - StartOf(attack, own);
-            if (whom != who && way.LengthSquared() > .000001f) doing.Aim = Vector3.Normalize(way);
-            if (cast.To == CastTo.Spot) doing.Spot = new Spot(own.Place, roster.InPlace(own.Place, met.Feet));
+            if (whom != who && way.LengthSquared() > .000001f) lane.Aim = Vector3.Normalize(way);
+            if (cast.To == CastTo.Spot) lane.Spot = new Spot(own.Place, roster.InPlace(own.Place, met.Feet));
         }
-        if (doing.Into >= SettlesAt(attack) - Least) doing.Settles();
+        if (lane.IntoTotal >= SettlesAt(attack) - Least) doing.Settles(lane);
     }
 
     /// <summary>It leaves the hand, along no line. Where it can go nowhere it stays there, and nothing is paid.</summary>
-    private void LeavesHand(ActorId who, Doing doing, Attack attack, Cast cast)
+    private void LeavesHand(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Cast cast)
     {
         if (cast.Keeps is Keeping keeps)
         {
-            Begins(who, doing, attack, cast, keeps);
+            Begins(who, doing, lane, attack, cast, keeps);
             return;
         }
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own);
-        Nearly? nearly = Note(own, doing);
+        Nearly? nearly = Note(own, doing, lane);
         CastAt goes = new(who, attack, new Spot(own.Place, roster.InPlace(own.Place, own.Feet), own.Yaw), cast.To == CastTo.Oneself ? who : null);
         Standing met = own;
         string? why = cast.To switch
         {
-            CastTo.Somebody => WhyNobody(who, doing.At ?? Ahead(who, attack, doing.Aim), attack, cast, own, from, nearly, out met),
-            CastTo.Spot => WhyNowhere(doing, attack, cast, own, from, out goes, goes),
+            CastTo.Somebody => WhyNobody(who, lane.At ?? Ahead(who, attack, lane.Aim), attack, cast, own, from, nearly, out met),
+            CastTo.Spot => WhyNowhere(lane, attack, cast, own, from, out goes, goes),
             _ => null,
         };
         if (cast.To == CastTo.Somebody && why is null) goes = goes with { At = new Spot(own.Place, roster.InPlace(own.Place, met.Feet), met.Yaw), Who = met.Who };
         if (why is null && (!roster.TryGet(who, out Actor? actor) || !rules.LetsGo(who, actor, attack))) why = WhyMissed.NotPaid;
-        doing.Nearly = null;
+        lane.Nearly = null;
         if (why is not null)
         {
             // What was noted of it says more: by how much, and what was in between.
             Keep(who, attack, nearly, nearly?.Best is null ? why : null);
-            Tell(who, new News(NewsKind.Missed, doing.At, Why: why));
+            Tell(who, new News(NewsKind.Missed, lane.At, Why: why));
             return;
         }
         // Whatever comes of it may end what they are doing, or take them out of here.
-        doing.Loosed = doing.IsOver = true;
-        doing.Spot = goes.At;
-        if (doing.At is ActorId meant && attack.IsHarmful && pressed.TryGetValue(meant, out Pressed? on)) on.Of(who).Noticed();
+        lane.Loosed = lane.IsOver = true;
+        lane.Spot = goes.At;
+        if (lane.At is ActorId meant && attack.IsHarmful && pressed.TryGetValue(meant, out Pressed? on)) on.Of(who).Noticed();
         rules.Casts(goes);
         if (cast.Bursts is Charge of)
         {
@@ -225,17 +249,17 @@ public sealed partial class Strikes
     }
 
     /// <summary>The spot it goes to, and otherwise why there is none.</summary>
-    private string? WhyNowhere(Doing doing, Attack attack, Cast cast, in Standing own, Vector3 from, out CastAt goes, in CastAt before)
+    private string? WhyNowhere(Doing.HandLane lane, Attack attack, Cast cast, in Standing own, Vector3 from, out CastAt goes, in CastAt before)
     {
         goes = before;
-        if (doing is { IsAimed: false, At: not null })
+        if (lane is { IsAimed: false, At: not null })
         {
-            if (doing.Spot is not Spot settled || !roster.SameGround(own.Place, settled.Place)) return WhyMissed.Gone;
+            if (lane.Spot is not Spot settled || !roster.SameGround(own.Place, settled.Place)) return WhyMissed.Gone;
             Vector3 there = roster.InScene(settled.Place, settled.Feet);
             goes = before with { At = settled };
             return Vector3.Distance(from, there) > attack.Reach ? WhyMissed.TooFar : barriers.Stops(attack.As, from, there + Vector3.UnitY * ShortOf) ? WhyMissed.Between : null;
         }
-        if (GroundAhead(attack, cast, from, doing.Aim) is not Vector3 on) return WhyMissed.NoSpot;
+        if (GroundAhead(attack, cast, from, lane.Aim) is not Vector3 on) return WhyMissed.NoSpot;
         goes = before with { At = new Spot(own.Place, roster.InPlace(own.Place, on)) };
         return null;
     }

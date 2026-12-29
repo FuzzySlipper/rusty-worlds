@@ -90,6 +90,8 @@ public sealed class MageTests
     [InlineData(Casting.Fireball)]
     public void Your_spells_meet_him(string spell) => Fight(RingValues.Sword, (fight, values) =>
     {
+        // With one-thing-at-a-time on, neither a bolt nor a fireball overlaps a swing.
+        Slide(values, RingValues.Ring, "twoHands", 0);
         Fighter he = fight.Foes[0];
         fight.Begin(new(0, 0, -5), default);
         he = fight.Foes[0];
@@ -108,6 +110,7 @@ public sealed class MageTests
     [Fact]
     public void Yours_can_be_held_and_your_guard_comes_before_it() => Fight(RingValues.Sword, (fight, values) =>
     {
+        Slide(values, RingValues.Ring, "twoHands", 0);
         // He is far enough off that he isn't at you before this is over.
         fight.Begin(new(0, 0, -9), default);
         Casting casting = fight.Casting!;

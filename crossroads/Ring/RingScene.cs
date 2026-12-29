@@ -15,6 +15,7 @@ using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
+using Hands = RustyWorlds.Actors.Hands;
 
 namespace Crossroads.Ring;
 
@@ -91,10 +92,10 @@ internal sealed class RingScene : IScene
         this.saved = Values.Revision;
         followed = new RingFollowed(Fight, NameOf, () => looking);
         eyes = PlayerFeet + Vector3.UnitY * Mine.EyeHeight;
-        play.Takes("your blow", () => Fight.Yours.Strikes);
+        play.Takes("your blow", () => Fight.Yours.Strikes, canAct: true);
         // Holding it takes time, in a world that waits as well, and one can walk and strike out of it.
         play.Takes("your guard", () => Fight.Yours.WantsGuard || Fight.Yours.Height > 0, canAct: true);
-        play.Takes("your spell", () => Fight.CastsNow && Fight.Casting!.Yours.Ready is null);
+        play.Takes("your spell", () => Fight.CastsNow && Fight.Casting!.Yours.Ready is null && Fight.Casting.Yours.Of(Hands.Left).Ready is null, canAct: true);
         // What has left your hand flies on by itself. One that you hold ready takes no time, or a world that waits would run until it is lost.
         play.Takes("your spell in the air", () => Fight.YourSpellFlies, canAct: true);
         play.Holds(Looks, () => Looking);
@@ -282,11 +283,12 @@ internal sealed class RingScene : IScene
         {
             if (Fight.Casting is not Casting casting) return;
             string spell = asked.To!;
-            if (holds || casting.Yours.Ready?.Name != spell || !casting.LetsGo()) casting.Cast(spell, looking, holds);
+            string? readyName = casting.Yours.Ready?.Name ?? casting.Yours.Of(Hands.Left).Ready?.Name;
+            if (holds || readyName != spell || !casting.LetsGo()) casting.Cast(spell, looking, holds);
         })
         {
             On = ActsOn.AChoice, Choices = static () => Casting.Spells, NeedsOne = true, Takes = "your spell",
-            Refuses = asked => Fight.Casting?.WhyNot(holds ? null : asked.To) is string why ? new(RefusalKind.NotReady, why) : null,
+            Refuses = asked => Fight.Casting?.WhyNot(holds ? null : asked.To, asked.To) is string why ? new(RefusalKind.NotReady, why) : null,
         };
         PlayerAction Blow(string name, string says, bool hard) => new(name, says, _ => Fight.Strike(hard))
         {
@@ -294,7 +296,10 @@ internal sealed class RingScene : IScene
             On = ActsOn.WhatIsSeen,
             Fits = thing => Called(thing.Id) is not null,
             Takes = "your blow",
-            Refuses = _ => Fight.Yours.Strikes ? new(RefusalKind.NotReady, "You are still at your last blow.") : Fight.CastsNow ? new(RefusalKind.NotReady, "You are at a spell.") : null,
+            Refuses = _ => Fight.Yours.Strikes ? new(RefusalKind.NotReady, "You are still at your last blow.")
+                : Fight.Yours.IsOpen ? new(RefusalKind.NotReady, "Your weapon was turned aside.")
+                : (Fight.YourSpellHands & Fight.Yours.WeaponHands) != 0 ? new(RefusalKind.NotReady, "You are at a spell.")
+                : Fight.Spells?.Yours.Is == DoingIs.Stagger ? new(RefusalKind.NotReady, "You stagger.") : null,
         };
     }
 
@@ -352,7 +357,14 @@ internal sealed class RingScene : IScene
             YourSide yours = Fight.Yours;
             (string state, float over) = yours.State;
             float breath = yours.Breath / Values.Breath.Most;
-            if (Fight.CastsNow) state = Fight.Spells!.Yours is { Ready: not null } ? "ready" : Fight.Spells.Yours.IsUnderWay ? "casting" : Casting.KeepsUp(Fight.Spells.Yours) is string kept ? $"keeps-{kept}" : state;
+            if (Fight.CastsNow)
+            {
+                Doing spells = Fight.Spells!.Yours;
+                string? spellState = spells.Ready is not null || spells.Of(Hands.Left).Ready is not null ? "ready"
+                    : spells.IsUnderWay || spells.Of(Hands.Left).Is is DoingIs.Warning or DoingIs.Committed or DoingIs.Strike ? "casting"
+                    : Casting.KeepsUp(spells) is string kept ? $"keeps-{kept}" : null;
+                if (spellState is not null) state = state == "free" ? spellState : $"{state}+{spellState}";
+            }
             return state == "free" && breath >= 1 && yours.Tired is null or 0 ? "" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {breath * 100:0} {(yours.Winded ? 1 : 0)} {(yours.Tired ?? 0) * 100:0} {yours.HeldBack}");
         }
     }

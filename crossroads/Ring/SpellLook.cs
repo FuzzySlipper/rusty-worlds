@@ -11,14 +11,14 @@ internal static class SpellLook
 {
     private static readonly Color Pale = new(.75f, .9f, 1, 1), Blue = new(.35f, .6f, 1, 1), Yellow = new(1, .8f, .3f, 1), Fire = new(1, .45f, .1f, 1), Ash = new(.25f, .24f, .23f, 1), Skin = new(.44f, .33f, .25f, 1), Sleeve = new(.26f, .32f, .38f, 1);
 
-    /// <summary>What a mage has in his hand: between both of them for the fireball, and in the right one for the bolt. A beam goes out from there, and a shield stands before both.</summary>
+    /// <summary>What a mage or spellsword has in his hand: between both of them for the fireball, in the left for a spellsword's bolt, and in the right for a mage's bolt. A beam goes out from there, and a shield stands before him.</summary>
     internal static ulong InHand(BoxWorld world, Fighter mage, ulong id, RingLook.Frame stands, in RingLook.Holds holds, double now)
     {
         if (mage.KeptUp is { } kept)
             return kept.With.Name == Casting.Beam ? Beam(world, kept, id, stands.At(holds.Arm.Hand), now) : Shield(world, kept, id, stands.At((holds.Arm.Hand + holds.Left) / 2) + mage.Ahead * .3f, mage.Ahead, .5f, now);
         if (mage.Spell is not { } spell || spell.Share <= 0) return id;
         bool burns = spell.Name == Casting.Fireball;
-        Vector3 hand = burns ? (holds.Arm.Hand + holds.Left) / 2 : holds.Arm.Hand;
+        Vector3 hand = burns ? (holds.Arm.Hand + holds.Left) / 2 : mage.IsSpellsword ? holds.Left : holds.Arm.Hand;
         float size = (burns ? .3f : .13f) * (.25f + .75f * spell.Share);
         for (int i = 0; i < 2; i++) world.Draw(id++, Light(stands.At(hand), size, burns, i), Turned(spell.Share * 9, i));
         return id;

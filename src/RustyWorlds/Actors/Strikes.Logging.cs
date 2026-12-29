@@ -105,26 +105,26 @@ public sealed partial class Strikes
     private const string Thing = "something that breaks";
 
     /// <summary>Every attack that is noted and hasn't fallen yet, to find those that never will.</summary>
-    private readonly List<(ActorId Who, Doing Doing, Attack Attack, Nearly Nearly)> underWay = [];
+    private readonly List<(ActorId Who, Doing Doing, Doing.HandLane Lane, Attack Attack, Nearly Nearly)> underWay = [];
 
     /// <summary>Where the last blows are kept with why they missed, while a developer wants that. Null in a game that has no such thing.</summary>
     public StrikeLog? Log { get; init; }
 
-    private Nearly? Note(in Standing own, Doing doing)
+    private Nearly? Note(in Standing own, Doing doing, Doing.HandLane lane)
     {
-        if (Log is not { IsOn: true }) return doing.Nearly = null;
-        if (doing.Nearly is not null) return doing.Nearly;
-        Attack attack = doing.Attack!;
-        Nearly nearly = new(doing.At) { Comes = attack.Lunge is not null };
+        if (Log is not { IsOn: true }) return lane.Nearly = null;
+        if (lane.Nearly is not null) return lane.Nearly;
+        Attack attack = lane.Making!;
+        Nearly nearly = new(lane.At) { Comes = attack.Lunge is not null };
         Vector3 from = StartOf(attack, own);
-        nearly.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(doing.Aim) * attack.Reach));
-        if (doing.At is ActorId at && Here(at, own.Place) is Standing met)
+        nearly.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(lane.Aim) * attack.Reach));
+        if (lane.At is ActorId at && Here(at, own.Place) is Standing met)
         {
             (nearly.First, nearly.Body) = (roster.InPlace(own.Place, met.Feet), met.Body);
-            nearly.WouldHaveMet = attack.Lunge is null && met.From(from) <= attack.Reach && (attack.Speed > 0 || attack.Cast is { To: CastTo.Line } ? Past(from, doing.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0 : Toward(attack, doing.Aim, met.Middle - from, met.Body.Radius, out _, out _));
+            nearly.WouldHaveMet = attack.Lunge is null && met.From(from) <= attack.Reach && (attack.Speed > 0 || attack.Cast is { To: CastTo.Line } ? Past(from, lane.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0 : Toward(attack, lane.Aim, met.Middle - from, met.Body.Radius, out _, out _));
         }
-        underWay.Add((own.Who, doing, attack, nearly));
-        return doing.Nearly = nearly;
+        underWay.Add((own.Who, doing, lane, attack, nearly));
+        return lane.Nearly = nearly;
     }
 
     /// <summary>They have committed themselves. From now on it only depends on the one it is meant for whether it meets them, so that is where they stood first.</summary>
@@ -134,7 +134,7 @@ public sealed partial class Strikes
     }
 
     /// <summary>By how much one moment of a strike with a <see cref="Lunge"/> misses the one it is meant for, or anybody if that is nobody.</summary>
-    private void NoteNear(Nearly nearly, in Standing own, Lunge lunge, in Striker by, float into, Doing doing)
+    private void NoteNear(Nearly nearly, in Standing own, Lunge lunge, in Striker by, float into, Doing.HandLane lane)
     {
         nearly.Goes(own.Place, roster.InPlace(own.Place, own.Middle), roster.InPlace(own.Place, own.Middle + by.Ahead * lunge.Curve.Climax));
         // Before it counts as far as it is seen the arm is still up, and how near that is to somebody says nothing.
@@ -142,10 +142,10 @@ public sealed partial class Strikes
         if (nearly.Whom is not ActorId whom)
         {
             foreach (ref readonly Standing one in near.All)
-                if (one.Who != own.Who && one.Fate is not (Fate.Dead or Fate.Removed) && !doing.Struck.Contains(one.Who)) nearly.Notes(Missed(lunge, one, own.Place, by, into));
+                if (one.Who != own.Who && one.Fate is not (Fate.Dead or Fate.Removed) && !lane.Struck.Contains(one.Who)) nearly.Notes(Missed(lunge, one, own.Place, by, into));
             return;
         }
-        if (doing.Struck.Contains(whom) || Here(whom, own.Place) is not Standing met) return;
+        if (lane.Struck.Contains(whom) || Here(whom, own.Place) is not Standing met) return;
         nearly.Notes(Missed(lunge, met, own.Place, by, into));
         if (nearly.First is Vector3 first) nearly.WouldHaveMet |= lunge.Near(into, by, roster.InScene(own.Place, first), met.Body, HowStruck(whom)).Meets;
     }
@@ -167,12 +167,12 @@ public sealed partial class Strikes
     }
 
     /// <summary>It leaves now. Whoever strikes at the controls has turned since they began, so whom it would meet counts from here.</summary>
-    private void NoteLoosed(Nearly nearly, in Standing own, Doing doing)
+    private void NoteLoosed(Nearly nearly, in Standing own, Doing.HandLane lane)
     {
-        if (doing.At is not ActorId at || Here(at, own.Place) is not Standing met) return;
-        Attack attack = doing.Attack!;
+        if (lane.At is not ActorId at || Here(at, own.Place) is not Standing met) return;
+        Attack attack = lane.Making!;
         Vector3 from = StartOf(attack, own);
-        if (met.From(from) <= attack.Reach && Past(from, doing.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0) (nearly.First, nearly.WouldHaveMet) = (roster.InPlace(own.Place, met.Feet), true);
+        if (met.From(from) <= attack.Reach && Past(from, lane.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0) (nearly.First, nearly.WouldHaveMet) = (roster.InPlace(own.Place, met.Feet), true);
         nearly.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from));
     }
 
@@ -199,18 +199,18 @@ public sealed partial class Strikes
     }
 
     /// <summary>Notes those whom a swing had no reason to look at, because they are beyond its reach or not there.</summary>
-    private void NoteBeyond(Nearly nearly, in Standing own, Attack attack, Vector3 from, Doing doing)
+    private void NoteBeyond(Nearly nearly, in Standing own, Attack attack, Vector3 from, Doing.HandLane lane)
     {
         if (nearly.Whom is ActorId whom)
         {
-            if (doing.Struck.Contains(whom)) return;
+            if (lane.Struck.Contains(whom)) return;
             if (Here(whom, own.Place) is not Standing met) nearly.Notes(new(Kept.Gone, whom, nearly.First ?? nearly.From, nearly.Body, 0, 0, null));
             else if (met.Fate is Fate.Dead or Fate.Removed) nearly.Notes(Of(met, own.Place, Kept.Gone));
             else if (met.From(from) is float far && far > attack.Reach) nearly.Notes(Of(met, own.Place, Kept.TooFar, far - attack.Reach));
             // Of anybody else whom it can meet at all the swing has said why it didn't.
             else nearly.Notes(Of(met, own.Place, Kept.OutOfSight));
         }
-        else if (doing.Struck.Count == 0)
+        else if (lane.Struck.Count == 0)
         {
             roster.Near(own.Place, from, attack.Reach + Further, Log!.Near);
             foreach (ref readonly Standing met in Log.Near.All)
@@ -272,12 +272,12 @@ public sealed partial class Strikes
     {
         for (int i = underWay.Count - 1; i >= 0; i--)
         {
-            (ActorId who, Doing doing, Attack attack, Nearly nearly) = underWay[i];
-            if (doing.Nearly == nearly && doing.Seen == step && ReferenceEquals(doing.Attack, attack)) continue;
+            (ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Nearly nearly) = underWay[i];
+            if (lane.Nearly == nearly && doing.Seen == step && ReferenceEquals(lane.Making, attack)) continue;
             underWay.RemoveAt(i);
-            if (doing.Nearly != nearly) continue;
+            if (lane.Nearly != nearly) continue;
             KeepLost(who, attack, nearly, doing);
-            doing.Nearly = null;
+            lane.Nearly = null;
         }
     }
 

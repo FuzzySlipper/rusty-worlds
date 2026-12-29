@@ -56,15 +56,21 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>Whether you are at a spell or hold one ready.</summary>
     internal bool CastsNow => casting is { Busy: true };
 
+    /// <summary>Which hands your current spell or ready spell occupies.</summary>
+    internal Hands YourSpellHands => casting?.Yours.BusyHands ?? Hands.None;
+
+    /// <summary>Which hands your current blow, guard, or parry opening occupies.</summary>
+    internal Hands YourWeaponHands => Yours.IsOpen ? Hands.Both : Yours.Strikes || Yours.Height > 0 ? Yours.WeaponHands : Hands.None;
+
     /// <summary>The spells, once anybody has cast one here.</summary>
     internal Casting? Spells => casting;
 
     internal bool YourSpellFlies => casting is { YoursFlies: true };
 
-    /// <summary>You drop a spell that hasn't left your hand, or let go of what you keep up.</summary>
-    internal void PutsYourSpellAway()
+    /// <summary>You drop a spell that hasn't left your hand, or let go of what you keep up, in the given hands.</summary>
+    internal void PutsYourSpellAway(Hands? hand = null)
     {
-        if (casting?.PutsAway() is false) casting.EndsIt();
+        if (casting?.PutsAway(hand) is false) casting.EndsIt(hand);
     }
 
     private Fighter FoeOf(int number) => Among(number) ?? throw new InvalidOperationException($"There is no enemy {number}.");
@@ -231,7 +237,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             Log.Step(piece);
             Pressure.Step(piece);
             Yours.Step(piece, eyes + You - feet, way);
-            if (casting is not null || foes.Exists(static foe => foe.Kind.Casts)) Casting?.Step(piece, way);
+            if (casting is not null || foes.Exists(static foe => foe.Kind.HasSpells)) Casting?.Step(piece, way);
             foreach (Fighter foe in foes) foe.Step(piece);
             foreach (Shot shot in shots) shot.Step(piece);
         }

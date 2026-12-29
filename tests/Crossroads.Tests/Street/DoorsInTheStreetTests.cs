@@ -6,6 +6,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Walking;
+using Hands = Crossroads.Scenes.Hands;
 
 namespace Crossroads.Tests.Street;
 

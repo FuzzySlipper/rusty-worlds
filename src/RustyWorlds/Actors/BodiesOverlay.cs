@@ -31,9 +31,11 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
         {
             // Their own blows they do see.
             if (!on.IsOwn(one.Feet, one.Body)) on.Body(one.Feet, one.Body, one.Fate == Fate.Alive ? Ink.Room : Ink.Quiet);
-            if (!roster.TryGet(one.Who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
-            if (doing.Attack is Attack attack) Draw(on, one, doing, attack);
-            if (doing.Ready is Attack ready) on.Words(one.Feet + Vector3.UnitY * (one.Body.Height + .3f), $"holds {ready.Name} ready", Ink.Coming);
+            if (!roster.TryGet(one.Who, out Actor? actor) || !actor.TryGet(out Doing? doing) || one.Fate != Fate.Alive) continue;
+            int readyRow = 0;
+            DrawLane(on, one, doing, doing.Primary, ref readyRow);
+            if (doing.LeftLane is Doing.HandLane left) DrawLane(on, one, doing, left, ref readyRow);
+            if (doing.NoneLane is Doing.HandLane none) DrawLane(on, one, doing, none, ref readyRow);
         }
         if (strikes is null) return;
         foreach (ref readonly Shot shot in strikes.Shots)
@@ -49,42 +51,52 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
         foreach (Breakable thing in breakables) on.Box(thing.Min, thing.Max, Ink.Room);
     }
 
-    private void Draw(Drawing on, in Standing one, Doing doing, Attack attack)
+    private void DrawLane(Drawing on, in Standing one, Doing doing, Doing.HandLane lane, ref int readyRow)
+    {
+        if (lane.Making is Attack attack) Draw(on, one, doing, lane, attack);
+        if (lane.InHand is Held ready)
+        {
+            on.Words(one.Feet + Vector3.UnitY * (one.Body.Height + .3f + readyRow * .22f), $"holds {ready.Attack.Name} ready", Ink.Coming);
+            readyRow++;
+        }
+    }
+
+    private void Draw(Drawing on, in Standing one, Doing doing, Doing.HandLane lane, Attack attack)
     {
         if (attack.Lunge is Lunge lunge)
         {
-            Draw(on, one, doing, lunge);
+            Draw(on, one, doing, lane, lunge);
             return;
         }
-        Vector3 from = Strikes.StartOf(attack, one), way = doing.Aim;
-        Color ink = doing.Into < attack.WindUp ? Ink.Coming : doing.Is == DoingIs.Keeping || doing.Into < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
+        Vector3 from = Strikes.StartOf(attack, one), way = lane.Aim;
+        Color ink = lane.IntoTotal < attack.WindUp ? Ink.Coming : lane.Is == DoingIs.Keeping || lane.IntoTotal < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
         if (attack.Speed > 0)
         {
             on.Line(from, from + way * attack.Reach, ink);
             return;
         }
-        if (attack.Cast is Cast cast) Draw(on, one, doing, attack, cast, ink);
+        if (attack.Cast is Cast cast) Draw(on, one, lane, attack, cast, ink);
         else Swing(on, from, Facing.Yaw(way, one.Yaw), attack.Reach, attack.HalfArc, ink);
     }
 
     /// <summary>How far a cast reaches, and the spot that it goes to once that is settled.</summary>
-    private void Draw(Drawing on, in Standing one, Doing doing, Attack attack, Cast cast, Color ink)
+    private void Draw(Drawing on, in Standing one, Doing.HandLane lane, Attack attack, Cast cast, Color ink)
     {
-        if (cast.To == CastTo.Line) on.Line(Strikes.StartOf(attack, one), Strikes.StartOf(attack, one) + doing.Aim * attack.Reach, ink);
+        if (cast.To == CastTo.Line) on.Line(Strikes.StartOf(attack, one), Strikes.StartOf(attack, one) + lane.Aim * attack.Reach, ink);
         if (cast.To is CastTo.Somebody or CastTo.Spot) on.Circle(one.Feet, attack.Reach, ink, one.Yaw, MathF.PI);
         if (cast.To == CastTo.Around) on.Circle(one.Feet, cast.Bursts!.With.Reach, ink, one.Yaw, MathF.PI);
-        if (doing.Spot is Spot spot && cast.To == CastTo.Spot) on.Circle(roster.InScene(spot.Place, spot.Feet), cast.Bursts?.With.Reach ?? .5f, ink, 0, MathF.PI);
+        if (lane.Spot is Spot spot && cast.To == CastTo.Spot) on.Circle(roster.InScene(spot.Place, spot.Feet), cast.Bursts?.With.Reach ?? .5f, ink, 0, MathF.PI);
     }
 
     /// <summary>Where a blow with a lunge counts for whoever sees it from inside, from where they stand now, and the weapon as it is drawn.</summary>
-    private static void Draw(Drawing on, in Standing one, Doing doing, Lunge lunge)
+    private static void Draw(Drawing on, in Standing one, Doing doing, Doing.HandLane lane, Lunge lunge)
     {
-        Color ink = doing.Is is DoingIs.Warning or DoingIs.Committed ? Ink.Coming : doing.Is == DoingIs.Strike ? Ink.Refused : Ink.Quiet;
+        Color ink = lane.Is is DoingIs.Warning or DoingIs.Committed ? Ink.Coming : lane.Is == DoingIs.Strike ? Ink.Refused : Ink.Quiet;
         Striker by = new(one.Feet, one.Yaw, doing.Rise);
         List<Vector3> outline = lunge.Outline(by, StruckAt.SeenFromInside);
         for (int i = 0; i < outline.Count; i++) on.Line(outline[i], outline[(i + 1) % outline.Count], ink);
-        if (!doing.IsUnderWay) return;
-        (Vector3 hand, Vector3 tip) = lunge.WeaponAt(doing.IntoStrike, by);
+        if (!lane.IsUnderWay) return;
+        (Vector3 hand, Vector3 tip) = lunge.WeaponAt(lane.IntoStrike, by);
         on.Line(hand, tip, ink);
     }
 

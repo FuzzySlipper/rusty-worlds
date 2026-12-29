@@ -91,8 +91,11 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// <summary>What makes it a cast, or null for a blow, a shot or a throw.</summary>
     public Cast? Cast { get; init; }
 
+    /// <summary>Which hand or hands this attack takes. What says nothing takes <see cref="Hands.Both"/>.</summary>
+    public Hands Hands { get; init; } = Hands.Both;
+
     /// <summary>
-    /// Which deed this is, given once by <see cref="Strikes.Begin"/> (from 1 on; 0 outside <see cref="Strikes"/>).
+    /// Which deed this is, given once by <see cref="Strikes.Begin(ActorId, string, Vector3?, ActorId?, bool)"/> (from 1 on; 0 outside <see cref="Strikes"/>).
     /// All beats of what is kept up, everything a shot goes through, and any blast or chain of blasts set off by it keep this number,
     /// so a game can tell overlapping deeds of the same kind apart and hold its own data under it.
     /// Because <see cref="Attack"/> is a record, two instances of the same attack with different deeds are not equal by <c>==</c>;
@@ -372,17 +375,31 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <param name="holds">
     /// Whether they hold it ready until <see cref="LetsGo"/>, if it is a cast that can be held (<see cref="Cast.Holds"/>). Whose turn it is is then asked as they let go.
     /// </param>
-    public bool Begin(ActorId who, string deed, Vector3? aim = null, ActorId? at = null, bool holds = false)
+    public bool Begin(ActorId who, string deed, Vector3? aim = null, ActorId? at = null, bool holds = false) =>
+        Begin(who, deed, out _, aim, at, holds);
+
+    /// <summary>
+    /// Has someone here begin an attack, if they can, and returns the new attack's <see cref="Attack.Deed"/> in <paramref name="started"/> (or 0 when refused or unknown).
+    /// Whatever came of it is told to their mind too. False when the action is no attack, so that the game can try it as something else.
+    /// </summary>
+    /// <param name="who">Who strikes.</param>
+    /// <param name="deed">The game's name for the action.</param>
+    /// <param name="started">The new attack's <see cref="Attack.Deed"/> when it actually began, or 0 when refused or unknown.</param>
+    /// <param name="aim">Which way it goes. None is the way they face.</param>
+    /// <param name="at">Whom it is meant for.</param>
+    /// <param name="holds">Whether they hold it ready until <see cref="LetsGo"/>, if it is a cast that can be held (<see cref="Cast.Holds"/>).</param>
+    public bool Begin(ActorId who, string deed, out ulong started, Vector3? aim = null, ActorId? at = null, bool holds = false)
     {
+        started = 0;
         if (!roster.TryGet(who, out Actor? actor)) return false;
         Attack? attack = rules.AttackOf(who, actor, deed, out string? refusal);
         if (attack is null && refusal is null) return false;
         if (!actor.TryGet(out Doing? doing)) actor.Add(doing = new Doing());
         if (!doing.IsDriven) doing.Drives(ledger.Line(who));
-        // What they held ready is lost to sleep, also when they begin something before they have been seen awake.
-        if (doing.Seen + 1 < step) doing.LosesReady();
+        // What they were at or held ready is lost to sleep, also when they begin something before they have been seen awake.
+        if (doing.Seen + 1 < step) DropSlept(who, doing);
         if (ledger.FateOf(who) != Fate.Alive) refusal = "down";
-        else if (doing.IsBusy && !(doing.Seen + 1 < step) || doing.InHand is { Attack.Cast.HandsFree: false }) refusal = "busy";
+        else if (attack is null ? !doing.IsFree(Hands.Right) && !doing.IsFree(Hands.Left) : !doing.IsFree(attack.Hands) || attack.Lunge is not null && doing.IsComing) refusal = "busy";
         else if (attack?.Lunge is not null && at is ActorId whom && WhyLost(whom, StandingOf(who).Place) is not null) refusal = "gone";
         else if (attack?.Cast is not null)
         {
@@ -394,7 +411,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         Pressed? on = null;
         if (refusal is null)
         {
-            LeavesOthers(who, at);
+            if (attack!.IsHarmful) LeavesOthers(who, at);
             if (!holds) (on, longer) = PressedBy(who, attack!, at);
             if (on is not null && !HasTurn(on, who, attack!, at!.Value, longer)) refusal = WhyMissed.NotTheirTurn;
         }
@@ -403,8 +420,9 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             Tell(who, new News(NewsKind.Refused, at, Why: refusal));
             return true;
         }
-        attack = Starts(who, doing, attack!, aim, at, on, longer, ++nextDeed);
-        if (holds) doing.InMaking = new(attack) { At = at, Aim = Pointed(aim) };
+        attack = Starts(who, doing, attack!, aim, at, on, longer, ++nextDeed, out Doing.HandLane lane);
+        started = attack.Deed;
+        if (holds) lane.InMaking = new(attack) { At = at, Aim = Pointed(aim) };
         rules.Began(who, actor, attack);
         Tell(who, new News(NewsKind.Began, at));
         return true;
@@ -413,18 +431,61 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <summary>
     /// Drops a blow, shot, throw or cast that is still drawn back (<see cref="DoingIs.Warning"/> or <see cref="DoingIs.Committed"/>) before it has landed or left
     /// the hand, for nothing: they are free at once, nothing more is paid and nobody is hit. False when they are free, already striking, keeping a cast up, recovering,
-    /// or otherwise not drawing back.
+    /// otherwise not drawing back, or when neither <paramref name="hand"/> nor <paramref name="deed"/> is given and more than one lane can be dropped.
     /// <para>
     /// After loading a save, when the player is no longer holding a key: call <see cref="LetsGo"/> to end what they keep up,
     /// <see cref="PutsAway"/> to drop a cast they hold ready or are making ready, and this to drop a heavy blow they were drawing back.
     /// </para>
     /// </summary>
-    public bool Drops(ActorId who)
+    public bool Drops(ActorId who, Hands? hand = null, ulong deed = 0)
     {
         if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        if (!doing.DropsDrawn()) return false;
-        doing.Nearly = null;
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (d, l, id) => (id == 0 || l.Making?.Deed == id) && d.CanDropDrawn(l));
+        if (lane is null || !doing.DropsDrawn(lane)) return false;
+        lane.Nearly = null;
         return true;
+    }
+
+    /// <summary>Finds the single lane matching <paramref name="hand"/> and/or <paramref name="deed"/> for which <paramref name="can"/> holds. Never guesses when two lanes match.</summary>
+    private static Doing.HandLane? SelectLane(Doing doing, Hands? hand, ulong deed, Func<Doing, Doing.HandLane, ulong, bool> can)
+    {
+        Doing.HandLane? found = null;
+        if (Matches(doing.Primary, hand, deed) && can(doing, doing.Primary, deed)) found = doing.Primary;
+        if (doing.LeftLane is Doing.HandLane left && Matches(left, hand, deed) && can(doing, left, deed))
+        {
+            if (found is not null) return null;
+            found = left;
+        }
+        if (doing.NoneLane is Doing.HandLane none && Matches(none, hand, deed) && can(doing, none, deed))
+        {
+            if (found is not null) return null;
+            found = none;
+        }
+        return found;
+    }
+
+    private static bool Matches(Doing.HandLane lane, Hands? hand, ulong deed)
+    {
+        if (deed > 0 && !lane.HasDeed(deed)) return false;
+        if (hand is not Hands h) return true;
+        if (h == Hands.None) return lane.Slot == Hands.None;
+        if (lane.Slot == Hands.None) return false;
+        Hands activeHands = lane.IsActive ? lane.Takes : Hands.None;
+        Hands readyHands = lane.InHand is Held ready ? ready.Attack.Hands : Hands.None;
+        return ((activeHands | readyHands) & h) != 0;
+    }
+
+    private void DropSlept(ActorId who, Doing doing)
+    {
+        NoteSlept(who, doing.Primary);
+        if (doing.LeftLane is Doing.HandLane left) NoteSlept(who, left);
+        if (doing.NoneLane is Doing.HandLane none) NoteSlept(who, none);
+        doing.Drops();
+    }
+
+    private void NoteSlept(ActorId who, Doing.HandLane lane)
+    {
+        if (lane is { Making: Attack slept, Nearly: Nearly lost }) KeepLost(who, slept, lost);
     }
 
     /// <summary>The pressure on whoever it is meant to hurt, or null when there is none, and how many times as long their arm stays back.</summary>
@@ -432,7 +493,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         at is ActorId meant && meant != who && attack.IsHarmful && On(meant) is Pressed on ? (on, Longer(on, who, meant)) : (null, 1);
 
     /// <summary>It is settled that they begin, and here they do. Returns the attack as they have it.</summary>
-    private Attack Starts(ActorId who, Doing doing, Attack attack, Vector3? aim, ActorId? at, Pressed? on, float longer, ulong deed)
+    private Attack Starts(ActorId who, Doing doing, Attack attack, Vector3? aim, ActorId? at, Pressed? on, float longer, ulong deed, out Doing.HandLane lane)
     {
         Standing own = StandingOf(who);
         float usual = TimesOf(attack, at).HitsAt;
@@ -441,20 +502,21 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         else if (attack.Deed != deed) attack = attack with { Deed = deed };
         bool isAimed = aim is not null;
         if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack, own);
-        doing.Begin(attack, TimesOf(attack, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
+        lane = doing.Begin(attack, TimesOf(attack, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
         if (attack.Lunge is not null) doing.Lunging.Place = own.Place;
-        if (attack.Cast is not null) doing.IsAimed = isAimed;
+        if (attack.Cast is not null) lane.IsAimed = isAimed;
         comes |= attack.Lunge is not null || pressed.Count > 0;
+        overlaps |= doing.ActiveLanes > 1;
         if (on is not null)
         {
             Threat threat = on.Of(who);
             threat.LetsGo();
             // They hear what they can't see.
             if (longer > 1) threat.Noticed();
-            doing.Longer = doing.Times.HitsAt - usual;
-            if (attack.Speed > 0 && !WaitsAsABlow(attack)) (doing.Settled, doing.IsAimed) = (null, isAimed);
+            lane.Longer = lane.Times.HitsAt - usual;
+            if (attack.Speed > 0 && !WaitsAsABlow(attack)) (lane.Settled, lane.IsAimed) = (null, isAimed);
         }
-        Note(own, doing);
+        Note(own, doing, lane);
         return attack;
     }
 
@@ -465,7 +527,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         step++;
         Log?.Step(seconds);
         PressureBegins();
-        if (comes) PassesInPieces(seconds);
+        if (comes || overlaps) PassesInPieces(seconds);
         else Passes(seconds);
         if (ups.Count > 0) LosesUp();
         if (underWay.Count > 0) KeepLost();
@@ -486,59 +548,73 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
             if (!doing.IsDriven) doing.Drives(ledger.Line(who));
             // Someone who has slept since they began has lost the stroke. Whoever fell has lost it already.
-            if (doing.Seen + 1 < step)
-            {
-                if (doing is { Attack: Attack slept, Nearly: Nearly lost }) KeepLost(who, slept, lost);
-                doing.Drops();
-            }
-            if (doing.InHand is Held held) Holds(who, actor, doing, held, seconds);
-            if (doing.Attack is { Lunge: Lunge lunge } attack) Comes(who, actor, doing, attack, lunge, seconds);
-            else Goes(who, doing, seconds);
+            if (doing.Seen + 1 < step) DropSlept(who, doing);
+            doing.StepActor(seconds, step);
+            StepHeld(who, actor, doing, doing.Primary, seconds);
+            if (doing.LeftLane is Doing.HandLane leftHeld && CanContinue(who)) StepHeld(who, actor, doing, leftHeld, seconds);
+            if (doing.NoneLane is Doing.HandLane noneHeld && CanContinue(who)) StepHeld(who, actor, doing, noneHeld, seconds);
+            StepLane(who, actor, doing, doing.Primary, seconds);
+            if (doing.LeftLane is Doing.HandLane leftLane && CanContinue(who)) StepLane(who, actor, doing, leftLane, seconds);
+            if (doing.NoneLane is Doing.HandLane noneLane && CanContinue(who)) StepLane(who, actor, doing, noneLane, seconds);
         }
     }
 
-    private void Goes(ActorId who, Doing doing, float seconds)
+    private bool CanContinue(ActorId who) => roster.PresenceOf(who) == Presence.Awake && ledger.FateIfKnown(who) == Fate.Alive;
+
+    private void StepHeld(ActorId who, Actor actor, Doing doing, Doing.HandLane lane, float seconds)
     {
-        doing.Go(seconds, step);
-        if (doing.Attack is not Attack attack || LosesThem(who, doing, attack)) return;
-        if (attack.Cast is Cast cast && !doing.IsOver && !doing.Loosed && !GoesOnCasting(who, doing, attack, cast)) return;
-        if (doing.Up is Upheld up)
+        if (lane.InHand is Held held) Holds(who, actor, doing, lane, held, seconds);
+    }
+
+    private void StepLane(ActorId who, Actor actor, Doing doing, Doing.HandLane lane, float seconds)
+    {
+        if (!lane.IsActive) return;
+        if (lane.Making is { Lunge: Lunge lunge } attack) Comes(who, actor, doing, lane, attack, lunge, seconds);
+        else Goes(who, doing, lane, seconds);
+    }
+
+    private void Goes(ActorId who, Doing doing, Doing.HandLane lane, float seconds)
+    {
+        doing.Go(lane, seconds);
+        if (lane.Making is not Attack attack || LosesThem(who, doing, lane, attack)) return;
+        if (attack.Cast is Cast cast && !lane.IsOver && !lane.Loosed && !GoesOnCasting(who, doing, lane, attack, cast)) return;
+        if (lane.Up is Upheld up)
         {
-            GoesOnKeeping(who, doing, attack, up);
+            GoesOnKeeping(who, doing, lane, attack, up);
             return;
         }
-        if (doing.Settled is null && doing.Into >= SettlesAt(attack) - Least)
+        if (lane.Settled is null && lane.IntoTotal >= SettlesAt(attack) - Least)
         {
-            if (!Settles(who, doing, attack)) return;
-            doing.Settles();
+            if (!Settles(who, doing, lane, attack)) return;
+            doing.Settles(lane);
         }
         uint count = doing.Count;
         float ends = attack.WindUp + attack.Lasts;
-        if (doing.Into >= attack.WindUp && (!doing.Loosed || doing.Into < ends))
+        if (lane.IntoTotal >= attack.WindUp && (!lane.Loosed || lane.IntoTotal < ends))
         {
-            if (attack.Cast is Cast leaves && (leaves.To != CastTo.Line || leaves.Keeps is not null)) LeavesHand(who, doing, attack, leaves);
-            else if (attack.Speed <= 0) Swing(who, doing);
-            else if (!doing.Loosed) Loose(who, doing);
+            if (attack.Cast is Cast leaves && (leaves.To != CastTo.Line || leaves.Keeps is not null)) LeavesHand(who, doing, lane, attack, leaves);
+            else if (attack.Speed <= 0) Swing(who, doing, lane);
+            else if (!lane.Loosed) Loose(who, doing, lane);
             // What they struck may have struck back, or thrown them down.
-            if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
-            doing.Loosed = true;
-            if (doing.Up is Upheld begun)
+            if (!ReferenceEquals(lane.Making, attack) || doing.Count != count) return;
+            lane.Loosed = true;
+            if (lane.Up is Upheld begun)
             {
-                GoesOnKeeping(who, doing, attack, begun);
+                GoesOnKeeping(who, doing, lane, attack, begun);
                 return;
             }
         }
-        if (doing.Into >= ends) IsOver(who, doing, attack);
-        if (doing.Into >= doing.Whole) doing.Stop();
+        if (lane.IntoTotal >= ends) IsOver(who, lane, attack);
+        if (lane.IntoTotal >= lane.Whole) doing.Stop(lane);
     }
 
-    private void IsOver(ActorId who, Doing doing, Attack attack)
+    private void IsOver(ActorId who, Doing.HandLane lane, Attack attack)
     {
-        if (doing.IsOver) return;
-        doing.IsOver = true;
-        if (attack is { Speed: <= 0, Cast: null } && doing.Struck.Count + doing.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, doing.At));
-        if (attack.Speed <= 0) Keep(who, attack, doing.Nearly);
-        doing.Nearly = null;
+        if (lane.IsOver) return;
+        lane.IsOver = true;
+        if (attack is { Speed: <= 0, Cast: null } && lane.Struck.Count + lane.Broken.Count == 0) Tell(who, new News(NewsKind.Missed, lane.At));
+        if (attack.Speed <= 0) Keep(who, attack, lane.Nearly);
+        lane.Nearly = null;
     }
 
     /// <summary>
@@ -610,23 +686,80 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     /// <summary>
     /// Turns an attack that hasn't fallen yet, as someone at the controls looks elsewhere. One with a <see cref="Lunge"/> isn't turned by it. If it is meant for nobody,
     /// they turn that way as fast as their <see cref="TurnValues"/> have it, until they commit themselves. After that, and if it is meant for somebody, this changes nothing.
+    /// Returns false when nothing can be aimed, or when neither <paramref name="hand"/> nor <paramref name="deed"/> is given and more than one lane can be aimed.
     /// </summary>
-    public void Aim(ActorId who, Vector3 aim)
+    public bool Aim(ActorId who, Vector3 aim, Hands? hand = null, ulong deed = 0)
     {
-        if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return;
-        // Whatever they hold ready goes where they look when they let go.
-        if ((doing.InMaking ?? doing.InHand) is Held held) held.Aim = Vector3.Normalize(aim);
-        // What they keep up turns after them slowly.
-        if (doing.Up is Upheld up)
+        if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, id) => CanAimLane(l, id));
+        if (lane is null) return false;
+        Vector3 way = Vector3.Normalize(aim);
+        if (deed > 0)
         {
-            up.Wants = Vector3.Normalize(aim);
-            doing.IsAimed = true;
-            return;
+            if (lane.InMaking is Held making && making.Attack.Deed == deed)
+            {
+                making.Aim = way;
+                lane.IsAimed = true;
+                lane.Aim = way;
+                return true;
+            }
+            if (lane.InHand is Held ready && ready.Attack.Deed == deed)
+            {
+                ready.Aim = way;
+                return true;
+            }
+            if (lane.Making is Attack attack && attack.Deed == deed)
+            {
+                if (lane.Up is Upheld up)
+                {
+                    up.Wants = way;
+                    lane.IsAimed = true;
+                    return true;
+                }
+                if (!CanAimAttack(lane, attack)) return false;
+                lane.IsAimed = true;
+                lane.Aim = way;
+                return true;
+            }
+            return false;
         }
-        if (doing.Attack is { } attack && (attack.Lunge is not null ? doing.At is not null || !doing.IsUnderWay || doing.HasCommitted : (attack.Speed > 0 || attack.Cast is not null) && doing.HasCommitted)) return;
-        doing.IsAimed = true;
-        doing.Aim = Vector3.Normalize(aim);
+        bool aimed = false;
+        // Whatever they hold ready goes where they look when they let go.
+        if ((lane.InMaking ?? lane.InHand) is Held held)
+        {
+            held.Aim = way;
+            aimed = true;
+        }
+        // What they keep up turns after them slowly.
+        if (lane.Up is Upheld kept)
+        {
+            kept.Wants = way;
+            lane.IsAimed = true;
+            return true;
+        }
+        if (lane.Making is Attack active && CanAimAttack(lane, active))
+        {
+            lane.IsAimed = true;
+            lane.Aim = way;
+            return true;
+        }
+        return aimed;
     }
+
+    private static bool CanAimLane(Doing.HandLane lane, ulong deed)
+    {
+        if (deed > 0)
+        {
+            if (lane.InMaking?.Attack.Deed == deed || lane.InHand?.Attack.Deed == deed) return true;
+            return lane.Making is Attack a && a.Deed == deed && (lane.Up is not null || CanAimAttack(lane, a));
+        }
+        return (lane.InMaking ?? lane.InHand) is not null || lane.Up is not null || lane.Making is Attack active && CanAimAttack(lane, active);
+    }
+
+    private static bool CanAimAttack(Doing.HandLane lane, Attack attack) =>
+        attack.Lunge is not null ? lane.At is null && lane.IsUnderWay && !lane.HasCommitted
+        : attack.Speed > 0 || attack.Cast is not null ? !lane.Loosed && !lane.HasCommitted && lane.Phase is Doing.Phase.Back or Doing.Phase.Hold
+        : !lane.IsOver && lane.Phase is Doing.Phase.Back or Doing.Phase.Hold or Doing.Phase.Strike;
 
     /// <summary>
     /// Whom a swing meets from where someone stands now: the one it is meant for first, and then the nearest, for as many as it can
@@ -649,28 +782,28 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         while (MeetsNext(own, attack, aim, at, met, null, by) is ActorId next) met.Add(next);
     }
 
-    private void Swing(ActorId who, Doing doing)
+    private void Swing(ActorId who, Doing doing, Doing.HandLane lane)
     {
-        Attack attack = doing.Attack!;
+        Attack attack = lane.Making!;
         Standing own = StandingOf(who);
         Vector3 from = StartOf(attack, own);
         roster.Near(own.Place, from, attack.Reach, near);
-        Nearly? nearly = Note(own, doing);
-        nearly?.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(doing.Aim) * attack.Reach));
-        while (MeetsNext(own, attack, doing.Aim, doing.At, doing.Struck, nearly) is ActorId struck)
+        Nearly? nearly = Note(own, doing, lane);
+        nearly?.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(lane.Aim) * attack.Reach));
+        while (MeetsNext(own, attack, lane.Aim, lane.At, lane.Struck, nearly) is ActorId struck)
         {
-            doing.Struck.Add(struck);
-            Land(who, attack, struck, own.Place, nearly, Turned(attack.Way, doing.Aim, own.Yaw), roster.StandingOf(struck).From(from));
-            if (!ReferenceEquals(doing.Attack, attack)) return;
+            lane.Struck.Add(struck);
+            Land(who, attack, struck, own.Place, nearly, Turned(attack.Way, lane.Aim, own.Yaw), roster.StandingOf(struck).From(from));
+            if (!ReferenceEquals(lane.Making, attack)) return;
         }
-        if (nearly is not null) NoteBeyond(nearly, own, attack, from, doing);
+        if (nearly is not null) NoteBeyond(nearly, own, attack, from, lane);
         breakables.Clear();
         rules.Breakables(own.Place, from, attack.Reach, breakables);
         foreach (Breakable thing in breakables)
         {
             Vector3 point = Vector3.Clamp(from, thing.Min, thing.Max);
-            if (doing.Broken.Contains(thing.Key) || Vector3.Distance(from, point) > attack.Reach || !Toward(attack, doing.Aim, point - from, 0, out _, out _)) continue;
-            doing.Broken.Add(thing.Key);
+            if (lane.Broken.Contains(thing.Key) || Vector3.Distance(from, point) > attack.Reach || !Toward(attack, lane.Aim, point - from, 0, out _, out _)) continue;
+            lane.Broken.Add(thing.Key);
             nearly?.Struck.Add(new(Thing, 0));
             rules.Struck(who, attack, thing);
         }
@@ -733,24 +866,24 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         return off <= most;
     }
 
-    private void Loose(ActorId who, Doing doing)
+    private void Loose(ActorId who, Doing doing, Doing.HandLane lane)
     {
         Standing own = StandingOf(who);
-        Attack attack = doing.Attack!;
+        Attack attack = lane.Making!;
         if (!roster.TryGet(who, out Actor? actor) || !rules.LetsGo(who, actor, attack))
         {
-            Tell(who, new News(NewsKind.Missed, doing.At, Why: attack.Cast is null ? null : WhyMissed.NotPaid));
+            Tell(who, new News(NewsKind.Missed, lane.At, Why: attack.Cast is null ? null : WhyMissed.NotPaid));
             return;
         }
         if (attack.Throws is not null)
         {
-            (blasts ?? throw new InvalidOperationException($"\"{attack.Name}\" throws something, and these Strikes have no Blasts to have it go off.")).Thrown(who, own, attack, doing.Aim);
-            if (doing.At is ActorId meant && pressed.TryGetValue(meant, out Pressed? after)) after.Of(who).Shoots();
+            (blasts ?? throw new InvalidOperationException($"\"{attack.Name}\" throws something, and these Strikes have no Blasts to have it go off.")).Thrown(who, own, attack, lane.Aim);
+            if (lane.At is ActorId meant && pressed.TryGetValue(meant, out Pressed? after)) after.Of(who).Shoots();
             return;
         }
-        shots.Add(new Shot(who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), doing.Aim, 0) { Nearly = Note(own, doing), Whom = doing.At, Spared = doing.Settled ?? Spared.No });
-        if (doing.At is ActorId at && pressed.TryGetValue(at, out Pressed? on)) on.Of(who).Shoots();
-        if (doing.Nearly is Nearly nearly) NoteLoosed(nearly, own, doing);
+        shots.Add(new Shot(who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), lane.Aim, 0) { Nearly = Note(own, doing, lane), Whom = lane.At, Spared = lane.Settled ?? Spared.No });
+        if (lane.At is ActorId at && pressed.TryGetValue(at, out Pressed? on)) on.Of(who).Shoots();
+        if (lane.Nearly is Nearly nearly) NoteLoosed(nearly, own, lane);
     }
 
     /// <summary>How many things one shot goes through at most. The next one stops it, whatever the game would say.</summary>

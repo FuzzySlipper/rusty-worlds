@@ -6,6 +6,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Walking;
+using Hands = RustyWorlds.Actors.Hands;
 using Wound = RustyWorlds.Actors.Blow;
 
 namespace Crossroads.Ring;
@@ -108,19 +109,23 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
             Fighter? foe = fight.Foes.FirstOrDefault(f => f.Number == one.Foe);
             if (foe is null) continue;
             all[foe] = one.Id;
-            if (foe.Kind.Casts && roster.TryGet(one.Id, out Actor? actor)) actor.Add(foe.Doing);
+            if (foe.Kind.HasSpells && roster.TryGet(one.Id, out Actor? actor))
+            {
+                if (!foe.Kind.Casts && one.SpellDoing is DoingState sd) foe.SpellDoing.State = sd;
+                actor.Add(foe.ActiveSpellDoing);
+            }
         }
         strikes.Restore(saved.Strikes, AttackNamed);
         blasts.Restore(saved.Blasts, ChargeNamed);
         foreach (BeamedSave one in saved.Beamed) beamed.Add((one.By, one.Met, one.Beats, one.Stopped));
         (now, lets, Broken, YoursBroken, Readies) = (saved.Now, saved.Lets, saved.Broken, saved.YoursBroken, saved.Readies);
-        if (dropsKeptUp && lets <= 0 && Yours.Attack is { Cast.Keeps: not null }) strikes.LetsGo(you);
+        if (dropsKeptUp && lets <= 0 && KeepsUp(Yours) is not null) strikes.LetsGo(you);
     }
 
     internal CastingSave Save() => new(
         ledger.Read(),
         you,
-        [.. all.Select(static pair => new RingActor(pair.Key.Number, pair.Value))],
+        [.. all.Select(static pair => new RingActor(pair.Key.Number, pair.Value, !pair.Key.Kind.Casts && pair.Key.Kind.HasSpells ? pair.Key.SpellDoing.State : null))],
         Yours.State,
         strikes.Save(),
         blasts.Save(),
@@ -144,16 +149,25 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>What you are at with a spell. Your blows and your guard are not here.</summary>
     internal Doing Yours => DoingOf(you);
 
-    /// <summary>Whether you are at a spell, or hold one ready, so that your hands are taken.</summary>
-    internal bool Busy => AtASpell || Yours.Is == DoingIs.Recovery || Yours.Ready is not null;
+    /// <summary>Whether you are at a spell, or hold one ready.</summary>
+    internal bool Busy => Yours.IsActing || Yours.Ready is not null || Yours.Of(Hands.Left).Ready is not null;
 
     /// <summary>Whether you gather a spell or keep one up, so that it could be taken from you.</summary>
-    internal bool AtASpell => Yours.IsUnderWay || Yours.Is == DoingIs.Keeping;
+    internal bool AtASpell => IsActiveSpell(Yours.Of(Hands.Right)) || IsActiveSpell(Yours.Of(Hands.Left));
+
+    private static bool IsActiveSpell(in HandState state) => state.Is is DoingIs.Warning or DoingIs.Committed or DoingIs.Strike or DoingIs.Keeping;
 
     /// <summary>What everybody keeps up, and what one of them does, by name, or null.</summary>
     internal ReadOnlySpan<KeptUp> KeptUp => strikes.KeptUp;
     internal bool IsYours(in KeptUp kept) => kept.By == you;
-    internal static string? KeepsUp(Doing doing) => doing is { Is: DoingIs.Keeping, Attack: Attack kept } ? kept.Name : null;
+    internal static string? KeepsUp(Doing doing)
+    {
+        if (doing.Of(Hands.Left) is { Is: DoingIs.Keeping, Attack: Attack left }) return left.Name;
+        if (doing.Of(Hands.Right) is { Is: DoingIs.Keeping, Attack: Attack right }) return right.Name;
+        return null;
+    }
+
+    internal Hands SpellHands(string? spell) => fight.Values.TwoHands && spell is Bolt or Shield ? Hands.Left : Hands.Both;
 
     /// <summary>For how long there is something to be seen where a spell ended, in seconds.</summary>
     internal const double Seen = .9;
@@ -197,7 +211,8 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         gone.Clear();
         foreach (Fighter foe in fight.Foes)
         {
-            if (!all.TryGetValue(foe, out ActorId who)) all[foe] = who = Joins(foe.Kind.Name, foe.Feet, foe.Kind.Casts ? foe.Doing : null);
+            if (!all.TryGetValue(foe, out ActorId who)) all[foe] = who = Joins(foe.Kind.Name, foe.Feet, foe.Kind.HasSpells ? foe.ActiveSpellDoing : null);
+            else if (foe.Kind.HasSpells && roster.TryGet(who, out Actor? actor) && !actor.TryGet(out Doing? _)) actor.Add(foe.ActiveSpellDoing);
             roster.Walk(who, foe.Feet, foe.Yaw);
         }
         now += seconds;
@@ -213,11 +228,20 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>He begins a spell at you.</summary>
     /// <param name="mage">Who.</param>
     /// <param name="spell">Which.</param>
-    internal bool Begins(Fighter mage, string spell) => strikes.Begin(all[mage], spell, at: you) && mage.Doing.IsUnderWay;
+    internal bool Begins(Fighter mage, string spell)
+    {
+        if (!all.TryGetValue(mage, out ActorId who)) all[mage] = who = Joins(mage.Kind.Name, mage.Feet, mage.ActiveSpellDoing);
+        else if (roster.TryGet(who, out Actor? actor) && !actor.TryGet(out Doing? _)) actor.Add(mage.ActiveSpellDoing);
+        return strikes.Begin(who, spell, out ulong started, at: you) && started > 0;
+    }
 
     /// <summary>In how long the spell that he is at would reach you, in seconds, or null.</summary>
-    internal float? HurtsIn(Fighter mage) => mage.Doing is { IsUnderWay: true, Attack: { Name: not Shield } attack } doing ? MathF.Max(0, attack.WindUp - doing.Into) + (attack.Speed > 0 ? Vector3.Distance(mage.Middle, fight.YourMiddle) / attack.Speed : 0)
-        : KeepsUp(mage.Doing) == Beam ? 0 : null;
+    internal float? HurtsIn(Fighter mage)
+    {
+        Doing doing = mage.ActiveSpellDoing;
+        return doing is { IsUnderWay: true, Attack: { Name: not Shield } attack } ? MathF.Max(0, attack.WindUp - doing.Into) + (attack.Speed > 0 ? Vector3.Distance(mage.Middle, fight.YourMiddle) / attack.Speed : 0)
+            : KeepsUp(doing) == Beam ? 0 : null;
+    }
 
     /// <summary>In how long one of his that he would begin now would reach you.</summary>
     internal float WouldHurtIn(Fighter mage, string spell) => spell == Beam ? fight.Values.KeptOf(Beam).Warning * Longer(mage) : fight.Values.SpellOf(spell).Warning * Longer(mage) + Vector3.Distance(mage.Middle, fight.YourMiddle) / fight.Values.SpellOf(spell).Flies;
@@ -225,12 +249,16 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>What he keeps up, or null when he doesn't.</summary>
     internal KeptUp? KeptUpBy(Fighter mage)
     {
-        if (KeepsUp(mage.Doing) is not null) foreach (ref readonly KeptUp one in strikes.KeptUp) if (one.By == all[mage]) return one;
+        if (all.TryGetValue(mage, out ActorId who) && KeepsUp(mage.ActiveSpellDoing) is not null)
+            foreach (ref readonly KeptUp one in strikes.KeptUp) if (one.By == who) return one;
         return null;
     }
 
     /// <summary>He lets go of what he keeps up.</summary>
-    internal void Ends(Fighter mage) => strikes.LetsGo(all[mage]);
+    internal void Ends(Fighter mage)
+    {
+        if (all.TryGetValue(mage, out ActorId who)) strikes.LetsGo(who);
+    }
 
     /// <summary>Whether you gather a spell that would come at him, one of yours flies, or you keep your beam up.</summary>
     internal bool YoursThreatens(Fighter mage) =>
@@ -245,10 +273,16 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     }
 
     /// <summary>A hit has brought him down. For whoever is in a ledger that goes by his health.</summary>
-    internal void Falls(Fighter mage) => harm.Hurt(all[mage], Wound.Everything("a blow"));
+    internal void Falls(Fighter mage)
+    {
+        if (all.TryGetValue(mage, out ActorId who)) harm.Hurt(who, Wound.Everything("a blow"));
+    }
 
     /// <summary>He gets up again.</summary>
-    internal void GetsUp(Fighter mage) => harm.Heal(all[mage], 1, "rest");
+    internal void GetsUp(Fighter mage)
+    {
+        if (all.TryGetValue(mage, out ActorId who)) harm.Heal(who, 1, "rest");
+    }
 
     internal void Breaks(Fighter mage)
     {
@@ -267,7 +301,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <param name="holds">Whether you hold it ready until you let go.</param>
     internal string? Cast(string spell, Vector3 looks, bool holds = false)
     {
-        if (WhyNot(null) is string why) return why;
+        if (WhyNot(holds ? null : spell, spell) is string why) return why;
         (Readies, lets) = (holds, 0);
         strikes.Begin(you, spell, looks, holds: holds);
         return null;
@@ -285,26 +319,38 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         return null;
     }
 
-    internal string? WhyNotKeep(string what) => WhyNot(null) ?? (MayPay(what) ? null : "You are out of breath.");
+    internal string? WhyNotKeep(string what) => WhyNot(null, what) ?? (MayPay(what) ? null : "You are out of breath.");
     private bool MayPay(string what) => fight.Yours is { Winded: false } yours && yours.Breath > fight.Values.KeptOf(what).Costs;
 
     /// <summary>You let go of what you keep up. If it isn't there yet it comes for one beat.</summary>
-    internal bool EndsIt()
+    internal bool EndsIt(Hands? hand = null)
     {
+        if (KeepsUp(Yours) is null && Yours.Attack is not { Cast.Keeps: not null }) return false;
+        if (!strikes.LetsGo(you, hand: hand)) return false;
         lets = 0;
-        return Yours.Attack is { Cast.Keeps: not null } && strikes.LetsGo(you);
+        return true;
     }
 
     /// <summary>Why you can't cast just now, or null.</summary>
-    /// <param name="spell">One that you may let go if you hold it ready, or null.</param>
-    internal string? WhyNot(string? spell) => spell is not null && Yours.Ready?.Name == spell ? null : fight.Yours.Strikes ? "You are still at your blow." : fight.Yours.Height > 0 ? "Your guard is up." : Yours.Is is DoingIs.Stagger ? "You stagger." : Busy ? "You are still at your last spell." : null;
+    /// <param name="readySpell">One that you may let go if you hold it ready, or null.</param>
+    /// <param name="castingSpell">The spell being cast (to know which hands it needs), or null.</param>
+    internal string? WhyNot(string? readySpell, string? castingSpell = null)
+    {
+        string? name = castingSpell ?? readySpell;
+        Hands need = SpellHands(name);
+        if (Yours.Is is DoingIs.Stagger) return "You stagger.";
+        if (fight.Yours.IsOpen) return "Your weapon was turned aside.";
+        if ((fight.YourWeaponHands & need) != 0) return fight.Yours.Strikes ? "You are still at your blow." : "Your guard is up.";
+        if (readySpell is not null && (Yours.Ready?.Name == readySpell || Yours.Of(Hands.Left).Ready?.Name == readySpell)) return null;
+        return !Yours.IsFree(need) ? "You are still at your last spell." : null;
+    }
 
     /// <summary>Whether the spell that you began last is one to hold ready, and not to throw.</summary>
     internal bool Readies { get; private set; }
 
     /// <summary>You let go of what you hold ready, or put it away.</summary>
-    internal bool LetsGo() => strikes.LetsGo(you);
-    internal bool PutsAway() => strikes.PutsAway(you);
+    internal bool LetsGo(Hands? hand = null) => strikes.LetsGo(you, hand: hand);
+    internal bool PutsAway(Hands? hand = null) => strikes.PutsAway(you, hand: hand);
 
     /// <summary>A blow or a shot has met you. A heavy one makes you lose your spell, and a light one doesn't.</summary>
     internal void YouAreStruck(bool heavy)
@@ -312,13 +358,14 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         if (heavy && HasSpell) YouStagger();
     }
 
-    private bool HasSpell => AtASpell || Yours.Ready is not null;
+    private bool HasSpell => AtASpell || Yours.Ready is not null || Yours.Of(Hands.Left).Ready is not null;
 
-    /// <summary>You can't cast for a moment, and lose the spell that you are at or hold ready, if there is one.</summary>
+    /// <summary>You can't cast for a moment, and lose the spell and any blow that you are at or hold ready.</summary>
     private void YouStagger()
     {
         bool loses = HasSpell;
         Yours.Takes(HitDoes.Stagger, default, new ReelValues { Staggers = Fighter.Staggered });
+        fight.Yours.Staggered();
         if (!loses) return;
         YoursBroken++;
         fight.Happened.Add(new("you lose your spell", 0));
@@ -384,7 +431,8 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     /// <summary>Whether somebody has a shield up toward somebody else.</summary>
     private bool Stops(ActorId met, ActorId from)
     {
-        if (KeepsUp(met == you ? Yours : Of(met)?.Doing ?? Yours) != Shield) return false;
+        Doing? doing = met == you ? Yours : Of(met)?.ActiveSpellDoing;
+        if (doing is null || KeepsUp(doing) != Shield) return false;
         Standing own = roster.StandingOf(met);
         Vector3 to = (roster.StandingOf(from).Feet - own.Feet) with { Y = 0 };
         return Vector3.Dot(to, Facing.Forward(own.Yaw)) >= ShieldCovers * to.Length();
@@ -441,6 +489,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         {
             // Yours comes from beside your eyes, and his from his hand.
             Speed = spell.Flies, Starts = mage is null ? .85f : .65f, Girth = .08f, As = Reaching.Spell,
+            Hands = SpellHands(deed),
             Cast = new(CastTo.Line)
             {
                 Harms = true, FlinchBreaks = mage?.Values.FlinchStops ?? false, Slows = spell.Bursts > 0, Holds = mage is null ? spell.Holds : 0,
@@ -456,6 +505,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         return new(deed, beam ? kept.Reach : 0, kept.Warning * (mage is null || !beam ? 1 : Longer(mage)), kept.Recovery)
         {
             Starts = mage is null ? .85f : .65f, Girth = .08f, As = Reaching.Spell,
+            Hands = SpellHands(deed),
             Cast = new(beam ? CastTo.Line : CastTo.Oneself) { Harms = beam, FlinchBreaks = mage?.Values.FlinchStops ?? false, Keeps = new(kept.Every) { Longest = kept.Longest, Turns = kept.Turns } },
         };
     }
@@ -543,7 +593,7 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
 }
 
 /// <summary>Which actor in the casting roster stands for which enemy in the ring.</summary>
-internal readonly record struct RingActor(int Foe, ActorId Id);
+internal readonly record struct RingActor(int Foe, ActorId Id, DoingState? SpellDoing = null);
 
 /// <summary>What a save keeps of one beam's beats on somebody in the ring.</summary>
 internal readonly record struct BeamedSave(ActorId By, ActorId Met, int Beats, bool Stopped);

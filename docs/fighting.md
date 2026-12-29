@@ -79,7 +79,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 
 - **It changes at once, and everything in the fight asks only the state.** Nothing asks the animation, not even whether it has ended.
 - **The hit point belongs to the state.** When the state goes, the blow goes with it. Dagger keeps the hit point on a list beside it, and that is how an enemy who flinches still hits you.
-- **The next blow begins only when they are free.** The wait between two blows counts from the end of the last. There is no second clock beside it.
+- **The next blow begins only when the hands it needs are free.** Every attack names the hands it takes — `Right`, `Left`, `Both`, or `None` — and what says nothing takes `Both`, so a game that wants one thing at a time sees no change. Each hand has its own clock (warning, strike or release, recovery), while health, flinch, stagger, fall, death, parry openings, pushes, lunges and whose turn it is stay one for the whole person. On 2026-12-29 Patch chose fully independent hands: both hands can act at the very same moment (such as swinging a sword in the right while casting a bolt or keeping a shield up in the left), a two-handed rifle or tool can lend its support hand between shots (refusing the next two-hand shot while the left hand is still casting or recovering), a stagger or fall ends both hands without recalling shots already in the air, a flinch breaks each lane by its own rule while keeping both hands from starting anything new, and a parry opening holds both hands from new starts until it is over. The wait between two blows counts from the end of the last. There is no second clock beside it.
 
 **What you see is what is true.** No blow counts while its striker is shown doing something else. So a light hit does one of two things, and each enemy has a switch for it:
 
@@ -589,6 +589,8 @@ It began as a place to try things. What has held there moves to Worlds piece by 
 **What Patch changed by playing it,** on 2026-12-25: he liked how tight the blow from above is, and it stays so. But he stepped into a swing from the side, and it missed him. Every blow counted in a lane then, and the lane of a swing didn't go round with the blade. Now it does. The blow he marked is a test. He also wanted the smear to come earlier, so it begins at 0.35 of the strike and not at half. From above it meets you a little sooner. A swing meets you sooner if you step into it, and when it did before if you stand still.
 
 **State and motion side by side.** Among the sliders for the ring is a switch that writes over his head what he is doing: free, warning, committed, strike, recovery, guard, flinch, stagger or down, with a bar for how much of it is over. Another slider says how long the picture may take to follow when his state changes all at once. And each enemy has the switch for [light hits](#what-somebody-is-doing): he flinches and loses his blow, or goes on with it and you see all of it, with a small jolt. At first he goes on.
+
+**Two hands at once in the ring.** A switch on the panel (`Two hands at once`) lets you try independent hands against the old one-thing-at-a-time rule. When it is on, your sword and sword guard take your right hand, your bolt and magic shield take your left, and the fireball and beam take both — so you can swing during a bolt or while keeping a shield up, while a fireball, a beam or a parry opening still holds both hands. The `spellsword` enemy fights by the same rules: sword in the right hand, bolt and shield in the left.
 
 ### The guard in the ring
 

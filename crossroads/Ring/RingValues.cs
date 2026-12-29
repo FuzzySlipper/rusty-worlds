@@ -41,6 +41,9 @@ internal sealed record Kind(string Name, string Says, BodySize Body, float Weigh
     /// <summary>Whether it casts, and has no blows.</summary>
     internal bool Casts => Holds == Held.Magic;
 
+    /// <summary>Whether it casts spells at all (either a pure mage or a spellsword with a left-hand spell).</summary>
+    internal bool HasSpells => Holds == Held.Magic || Name == RingValues.Spellsword;
+
     /// <summary>Whether it can show a guard, and so may have one.</summary>
     internal bool Guards => !Casts && (Form == Form.Man || Form == Form.Fists);
 
@@ -54,6 +57,7 @@ internal sealed record Kind(string Name, string Says, BodySize Body, float Weigh
         new(RingValues.Archer, "An archer", new(.3f, 1.8f), 1, 4, 2, 0, Form.Archer, Held.Bow, [Blow.Shot]),
         new(RingValues.Gunner, "A man with a gun", new(.3f, 1.8f), 1, 4, 1.8f, 0, Form.Gunner, Held.Gun, [Blow.Shot]),
         new(RingValues.Mage, "A mage", new(.3f, 1.8f), 1, 4, 1.8f, 0, Form.Fists, Held.Magic, []),
+        new(RingValues.Spellsword, "A man with sword and spell", new(.3f, 1.8f), 1, 6, 2.2f, 0, Form.Man, Held.Sword, [Blow.Above, Blow.FromRight, Blow.Thrust]),
     }.ToDictionary(kind => kind.Name);
 }
 
@@ -110,6 +114,7 @@ internal sealed record FoeValues
     /// <summary>How often he takes the beam, and how often he raises his shield when a spell of yours comes at him, from 0 to 1.</summary>
     internal float BeamOften { get; init; }
     internal float ShieldOften { get; init; }
+    internal float BoltWaits { get; init; }
     internal float? Weight { get; init; }
 
     /// <summary>
@@ -172,11 +177,11 @@ internal sealed record Dial(string Owner, string Name, string Group, string Says
 /// </summary>
 internal sealed class RingValues
 {
-    internal const string Sword = "sword", Axe = "axe", Fists = "fists", Rat = "rat", Giant = "giant", Archer = "archer", Gunner = "gunner", Mage = "mage", Spells = "spells", You = "you", Ring = "ring";
+    internal const string Sword = "sword", Axe = "axe", Fists = "fists", Rat = "rat", Giant = "giant", Archer = "archer", Gunner = "gunner", Mage = "mage", Spellsword = "spellsword", Spells = "spells", You = "you", Ring = "ring";
     internal static readonly string[] Enemies = [Sword, Axe, Fists, Rat, Giant];
 
-    /// <summary>With those who shoot.</summary>
-    internal static readonly string[] Everybody = [.. Enemies, Archer, Gunner, Mage];
+    /// <summary>With those who shoot or cast.</summary>
+    internal static readonly string[] Everybody = [.. Enemies, Archer, Gunner, Mage, Spellsword];
 
     /// <summary>Where a second one of the same kind stands, or that there is none.</summary>
     internal const string Alone = "none", InFront = "in-front", Behind = "behind";
@@ -191,7 +196,7 @@ internal sealed class RingValues
     internal static readonly string[] InHand = [WithSword, Empty];
     internal static readonly IReadOnlyDictionary<string, Counts> Ways = new Dictionary<string, Counts> { ["as-the-page"] = Counts.Curve, ["only-comes-in"] = Counts.ComesIn, ["only-reaches"] = Counts.ReachesFurther, ["dark-messiah"] = Counts.AimedAtYou };
 
-    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
+    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. Of(Spellsword, .5f, .25f, .12f, .55f, 1.2f), .. OfASpellsword, .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
 
     /// <summary>Whose guard you have: as the page has it, the same with the flat cost it had before, or as Dagger's is today in everything.</summary>
     internal const string AsThePage = "as-the-page", AsBefore = "as-before", AsDagger = "as-dagger-today";
@@ -284,6 +289,12 @@ internal sealed class RingValues
         new(Mage, "flinchStops", "The mage", "A light hit has him flinch and lose his spell", 0, 0, 1, 1),
         new(Mage, "turnsInWarning", "The mage", "While he casts, degrees a second", 120, 0, 720, 10),
         new(Mage, "turnsBetween", "The mage", "Between spells, degrees a second", Turning.Calm.Between, 10, 900, 10),
+    ];
+
+    private static Dial[] OfASpellsword =>
+    [
+        new(Spellsword, "boltWaits", "His left-hand spell", "Waits between bolts, s", 1.8f, 0, 10, .1f),
+        new(Spellsword, "shieldOften", "His left-hand spell", "Raises his shield against a spell of yours, share of the times", .5f, 0, 1, .05f),
     ];
 
     /// <summary>The spells, which are the same for you and for a mage.</summary>
@@ -390,6 +401,7 @@ internal sealed class RingValues
         new(Ring, "sounds", "The ring", "Sounds", 1, 0, 1, 1),
         new(Ring, "states", "The ring", "Show over his head what he is doing", 0, 0, 1, 1),
         new(Ring, "blends", "The ring", "What is drawn catches up with that within, s", .08f, 0, .3f, .01f),
+        new(Ring, "twoHands", "The ring", "Two hands at once (off: one thing at a time)", 1, 0, 1, 1),
     ];
 
     /// <summary>
@@ -484,6 +496,7 @@ internal sealed class RingValues
     internal bool Holds => Is("holds", Ring);
     internal bool WaitsForSliders => Is("waits", Ring);
     internal bool Sounds => Is("sounds", Ring);
+    internal bool TwoHands => now["ring.twoHands"] >= .5f;
 
     /// <summary>Whether what each of them is doing is written over his head.</summary>
     internal bool States => Is("states", Ring);
@@ -650,6 +663,8 @@ internal sealed class RingValues
         Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"],
         GrowsFrom = this[who, "growsFrom"], Leaves = this[who, "leaves"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
         AimsAhead = this[who, "aimsAhead"], FlinchStops = Is("flinchStops", who), Takes = this[who, "takes"] / 100,
+        BoltWaits = who == Spellsword ? this[who, "boltWaits"] : 0,
+        ShieldOften = who == Spellsword ? this[who, "shieldOften"] : 0,
         Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),
     };
 

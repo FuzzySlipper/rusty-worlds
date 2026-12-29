@@ -9,6 +9,7 @@ using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 using Wares = Crossroads.Containers.Goods;
+using Hands = Crossroads.Scenes.Hands;
 
 namespace Crossroads.Tests.Street;
 

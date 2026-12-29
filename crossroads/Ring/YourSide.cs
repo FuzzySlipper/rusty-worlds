@@ -175,16 +175,26 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>Whether you have committed yourself, so that your guard can't break your blow off any more.</summary>
     private bool Committed => Dagger.SwingHolds || !ByHand.BreaksOff || doing.Into > ByHand.CommitsAt * Warning + 1e-5f;
 
+    /// <summary>Which hands your sword or empty-hand blow and guard take right now.</summary>
+    internal Hands WeaponHands => Values.TwoHands && Holding == Held.Sword ? Hands.Right : Hands.Both;
+
+    /// <summary>Whether your weapon was turned aside and you are open in both hands.</summary>
+    internal bool IsOpen => doing.IsOpen;
+
+    /// <summary>A stagger (from a heavy hit or full beam) ends your own blow as well as any spell.</summary>
+    internal void Staggered() => doing.Stops();
+
     /// <summary>Begins your own blow, also out of your guard. A hard one comes from above, and the light ones from either side in turn.</summary>
     internal bool Strike(bool hard)
     {
-        // Whoever casts, or holds a spell ready, has no hand for it.
-        if (Strikes || fight.CastsNow) return false;
+        Hands need = WeaponHands;
+        if (Strikes || doing.IsOpen || (fight.YourSpellHands & need) != 0 || fight.Spells?.Yours.Is == DoingIs.Stagger) return false;
         if (Height > 0) Blends(ArmDrawn());
         Blow = hard ? Blow.Above : Blow == Blow.FromRight ? Blow.FromLeft : Blow.FromRight;
         // A guard that is still held comes up again after the blow, and doesn't break it off.
         Hard = hard;
-        doing.Begin(new BlowTimes(Warning, 0, Recovery));
+        doing.GuardTakes = need;
+        doing.Begin(new BlowTimes(Warning, 0, Recovery), need);
         Turned();
         return true;
     }
@@ -201,8 +211,10 @@ internal sealed class YourSide(RingFight fight, uint dice)
             lasts = 0;
             return;
         }
-        // It comes before a spell that hasn't left yet, which costs nothing.
-        fight.PutsYourSpellAway();
+        Hands guardHands = WeaponHands;
+        doing.GuardTakes = guardHands;
+        // It comes before any spell whose hands overlap your guard, which costs nothing.
+        if ((fight.YourSpellHands & guardHands) != 0) fight.PutsYourSpellAway(guardHands);
         OwnGuard.Press();
         lasts = seconds;
         AskedAt = fight.Clock;
@@ -261,6 +273,7 @@ internal sealed class YourSide(RingFight fight, uint dice)
     /// <summary>Your guard goes on for so long, and you see and pay what comes of it.</summary>
     private void Guards(float seconds)
     {
+        doing.GuardTakes = WeaponHands;
         // Asked anew each time, so that it can go by whatever is so now.
         if (OwnGuard.Wanted && !OwnGuard.IsUp) Raised();
         (GuardHands hands, string? why) = Busy();

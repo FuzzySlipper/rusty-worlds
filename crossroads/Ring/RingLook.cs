@@ -149,6 +149,7 @@ internal static class RingLook
             Limb(arm.Hand - arm.Blade * .12f, arm.Hand + arm.Blade * .06f, .05f, Wood);
             Turned(arm.Hand + arm.Blade * .08f, new(.2f, .05f, .04f), Wood, arm.Blade);
             Limb(arm.Hand + arm.Blade * .1f, tip, .045f, blade);
+            if (kind.HasSpells) id = SpellLook.InHand(world, fight, id, stands, holds, now);
         }
         return id;
 

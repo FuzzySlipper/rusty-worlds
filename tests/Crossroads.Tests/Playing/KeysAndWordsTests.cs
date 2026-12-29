@@ -4,6 +4,7 @@ using Crossroads.Island;
 using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Scenes;
+using Hands = Crossroads.Scenes.Hands;
 using Crossroads.Tests.Scenes;
 using Crossroads.Tests.Village;
 using Crossroads.Street;

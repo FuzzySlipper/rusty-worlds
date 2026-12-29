@@ -178,10 +178,11 @@ public sealed class BeamAndShieldTests
         Assert.Equal(0, fight.Casting.KeptUp.Length);
     });
 
-    /// <summary>Your guard comes before it, as before every spell.</summary>
+    /// <summary>With one thing at a time, your guard comes before it, as before every spell.</summary>
     [Fact]
     public void Your_guard_ends_it() => Fight(RingValues.Sword, (fight, values) =>
     {
+        Slide(values, RingValues.Ring, "twoHands", 0);
         fight.Begin(new(0, 0, -9), default);
         Assert.Null(fight.Casting!.Keeps(Casting.Shield, North, 0));
         Goes(fight, 1);

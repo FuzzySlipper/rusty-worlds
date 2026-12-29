@@ -17,7 +17,7 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
 
     private Action<FollowedDecision>? tells;
     private ulong whom;
-    private (DoingIs Does, Blow? With, bool Waits)? was;
+    private (DoingIs Does, Blow? With, bool Waits, string? Spell)? was;
 
     public IEnumerable<(ulong Who, string Name)> Everybody => fight.Foes.Select(foe => ((ulong)foe.Number, name(foe.Number)));
     public string Now => string.Create(CultureInfo.InvariantCulture, $"{fight.Clock:0.0} s");
@@ -54,7 +54,8 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         if (tells is null || Called(whom) is not { } foe) return;
         // The warning, the time after he has committed himself and the strike are one blow.
         DoingIs does = foe.Is is DoingIs.Committed or DoingIs.Strike ? DoingIs.Warning : foe.Is;
-        (DoingIs, Blow?, bool) now = (does, does == DoingIs.Warning ? foe.UnderWay?.Blow : null, foe.Threat.WantsTurn);
+        string? leftSpell = foe.IsSpellsword ? foe.Spell?.Name ?? foe.KeptUp?.With.Name : null;
+        (DoingIs, Blow?, bool, string?) now = (does, does == DoingIs.Warning ? foe.UnderWay?.Blow : null, foe.Threat.WantsTurn, leftSpell);
         if (now == was) return;
         was = now;
         tells(new(Now, Says(now), Why(now)));
@@ -66,16 +67,20 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         return null;
     }
 
-    private static string Says((DoingIs Does, Blow? With, bool Waits) now) => now.Does switch
+    private static string Says((DoingIs Does, Blow? With, bool Waits, string? Spell) now)
     {
-        DoingIs.Warning => now.With is Blow blow ? $"strike: {Words.Of(blow).Says.ToLowerInvariant()}" : "strike",
-        DoingIs.Recovery => "draw back after a blow",
-        DoingIs.Guard => "guard",
-        DoingIs.Flinch => "flinch",
-        DoingIs.Stagger => "stagger",
-        DoingIs.Down => "lie there",
-        _ => now.Waits ? "wait for a turn" : "keep the distance and look for an opening",
-    };
+        string main = now.Does switch
+        {
+            DoingIs.Warning => now.With is Blow blow ? $"strike: {Words.Of(blow).Says.ToLowerInvariant()}" : "strike",
+            DoingIs.Recovery => "draw back after a blow",
+            DoingIs.Guard => "guard",
+            DoingIs.Flinch => "flinch",
+            DoingIs.Stagger => "stagger",
+            DoingIs.Down => "lie there",
+            _ => now.Waits ? "wait for a turn" : "keep the distance and look for an opening",
+        };
+        return now.Spell is string spell ? $"{main} (left: {spell})" : main;
+    }
 
-    private static string? Why((DoingIs Does, Blow? With, bool Waits) now) => now.Waits ? "it is not their turn to hurt you yet" : null;
+    private static string? Why((DoingIs Does, Blow? With, bool Waits, string? Spell) now) => now.Waits ? "it is not their turn to hurt you yet" : null;
 }

@@ -10,6 +10,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using Hands = Crossroads.Scenes.Hands;
 
 namespace Crossroads.Tests.Street;
 
@@ -615,21 +616,21 @@ public sealed partial class StreetTests
         stage.Sight.Look(stage.Player.Gaze, stage.Played);
     }
 
-    private static Hands Point(Stage stage)
+    private static Crossroads.Scenes.Hands Point(Stage stage)
     {
         stage.Hands!.Pointing.Look(stage.Player.Gaze);
         return stage.Hands;
     }
 
     private static Shape Cube(float size) => new Box(default, new(size, size, size), default).Shape();
-    private static Refusal? Tap(Hands hands)
+    private static Refusal? Tap(Crossroads.Scenes.Hands hands)
     {
         Refusal? down = hands.Key.Update(true, Step), up = hands.Key.Update(false, Step);
         return down ?? up;
     }
 
     /// <summary>Holds the key down for as long as it takes to mean it.</summary>
-    private static Refusal? Hold(Hands hands)
+    private static Refusal? Hold(Crossroads.Scenes.Hands hands)
     {
         Refusal? down = hands.Key.Update(true, Step), held = hands.Key.Update(true, hands.Key.HoldFor), up = hands.Key.Update(false, Step);
         return down ?? held ?? up;

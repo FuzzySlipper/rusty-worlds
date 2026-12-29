@@ -359,7 +359,8 @@ public sealed class Lunging
     private const float Down = 3;
 
     /// <summary>The longest piece of a blow that is worked out at once, in seconds. In the strike it is shorter, for a weapon is fast.</summary>
-    private const float Piece = 1f / 120, InStrike = 1f / 480;
+    internal const float PieceStep = 1f / 120, InStrikeStep = 1f / 480;
+    private const float Piece = PieceStep, InStrike = InStrikeStep;
 
     private Vector3 from;
     private float comes;
@@ -398,10 +399,10 @@ public sealed class Lunging
     public static float Until(Doing doing)
     {
         ArgumentNullException.ThrowIfNull(doing);
-        return MathF.Min(doing.Until, !doing.IsUnderWay ? float.PositiveInfinity : doing.Is == DoingIs.Strike ? InStrike : Piece);
+        return doing.LungeUntil(Piece, InStrike);
     }
 
-    /// <summary>One step of the blow, after <see cref="Doing.Step"/>.</summary>
+    /// <summary>One step of the blow, after <see cref="Doing.Step(float)"/>.</summary>
     /// <param name="seconds">How long it is.</param>
     /// <param name="doing">What they are doing.</param>
     /// <param name="me">How they really stand now.</param>
@@ -410,9 +411,8 @@ public sealed class Lunging
     public LungeStep Goes(float seconds, Doing doing, in Striker me, in LungeTarget? target, Vector3 toward = default)
     {
         ArgumentNullException.ThrowIfNull(doing);
-        if (Lunge is not Lunge lunge || !doing.IsUnderWay) return new(me.Yaw, default, Rise, false);
-        BlowTimes times = doing.Times;
-        double at = doing.Into;
+        if (Lunge is not Lunge lunge || !doing.LungeGoesParts(out BlowTimes times, out float into, out bool hasCommitted)) return new(me.Yaw, default, Rise, false);
+        double at = into;
         if (!IsCommitted)
         {
             float yaw = me.Yaw;
@@ -423,7 +423,7 @@ public sealed class Lunging
                 toward = aim - me.Feet;
             }
             if (target is not null || toward != default) (yaw, _) = InWarning(me.Yaw, Facing.Yaw(toward with { Y = 0 }, me.Yaw), lunge.Turns, seconds, times.CommitsAt - (float)at);
-            if (!doing.HasCommitted) return new(yaw, default, Rise, false);
+            if (!hasCommitted) return new(yaw, default, Rise, false);
             (IsCommitted, committed, Spin, from) = (true, at, 0, me.Feet);
             comes = Math.Clamp(Vector3.Dot((aim - me.Feet) with { Y = 0 }, Facing.Forward(yaw)) - lunge.ComesTo, 0, lunge.ComesAtMost);
             return new(yaw, default, Rise, true);
