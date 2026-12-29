@@ -154,16 +154,24 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Joins();
     }
 
-    /// <summary>Has a second one and a third come or go, as the values say.</summary>
-    private void Joins()
+    /// <summary>
+    /// Whoever becomes a mage, or stops being one, begins anew where he stands, since what he is at goes by another clock then. He keeps the values of his blow until it is
+    /// over, which may be within a step.
+    /// </summary>
+    private void Renews()
     {
-        // Whoever becomes a mage, or stops being one, begins anew where he stands, since what he is at goes by another clock then.
         for (int i = 0; i < foes.Count; i++)
         {
             if (foes[i].Kind.Casts == foes[i].IsMage) continue;
             Pressure.Drops(foes[i].Threat);
             foes[i] = foes[i].Anew();
         }
+    }
+
+    /// <summary>Has a second one and a third come or go, as the values say.</summary>
+    private void Joins()
+    {
+        Renews();
         for (int number = 2; number <= 3; number++)
         {
             string place = values.PlaceOf(number);
@@ -220,6 +228,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         float left = seconds, done = 0;
         while (left > 1e-6f)
         {
+            Renews();
             float most = Piece;
             foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Asks));
             most = MathF.Min(most, Yours.Until);

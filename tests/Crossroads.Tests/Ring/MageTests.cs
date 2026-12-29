@@ -200,6 +200,27 @@ public sealed class MageTests
         Assert.True(mage > 20 && sword > 20, $"{mage} spells and {sword} blows");
     });
 
+    /// <summary>Whoever is chosen to be a mage while he is at a blow becomes one when it is over, also when that is within a step.</summary>
+    [Theory]
+    [InlineData(RingValues.Sword)]
+    [InlineData(RingValues.Archer)]
+    public void He_becomes_a_mage_when_his_blow_is_over(string from) => Fight(from, (made, values) =>
+    {
+        int during = 0;
+        for (int moment = 90; moment < 240; moment += 3)
+        {
+            Assert.True(values.Choose(from));
+            RingFight fight = new(values, made.Barriers, 7);
+            fight.Begin(new(0, 0, -values.Foe.Threatens), default);
+            for (int i = 0; i < moment; i++) Goes(fight, Step);
+            if (fight.Foes[0].UnderWay is not null) during++;
+            Assert.True(values.Choose(RingValues.Mage));
+            Goes(fight, 2.5f);
+            Assert.True(fight.Foes[0].IsMage);
+        }
+        Assert.True(during > 10, $"{during} times he was at a blow");
+    });
+
     /// <summary>Your fireball fells a mage in the middle of his spell, and he gets up from that too.</summary>
     [Fact]
     public void Your_spells_fell_a_mage() => Fight(RingValues.Mage, (fight, values) =>
