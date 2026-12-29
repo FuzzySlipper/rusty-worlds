@@ -221,26 +221,36 @@ public sealed class MageTests
         Assert.True(during > 10, $"{during} times he was at a blow");
     });
 
-    /// <summary>He also becomes one when it is your blow from above that takes his from him.</summary>
-    [Fact]
-    public void He_becomes_a_mage_when_you_break_his_blow_off() => Fight(RingValues.Sword, (made, values) =>
+    /// <summary>He also becomes one when your blow from above or your fireball takes his from him, and casts after it.</summary>
+    [Theory]
+    [InlineData(false, 60)]
+    [InlineData(true, 0)]
+    public void He_becomes_a_mage_when_you_break_his_blow_off(bool withASpell, int from) => Fight(RingValues.Sword, (made, values) =>
     {
         int broken = 0;
-        for (int moment = 60; moment < 180; moment += 2)
+        // A fireball takes longer to reach him than his blow lasts, so it leaves before that begins.
+        for (int moment = from; moment < from + 80; moment += 2)
         {
             Assert.True(values.Choose(RingValues.Sword));
             RingFight fight = new(values, made.Barriers, 7);
             fight.Begin(new(0, 0, -1.6f), default);
             for (int i = 0; i < moment; i++) Goes(fight, Step);
-            fight.Strike(hard: true);
+            if (withASpell) fight.Casting!.Cast(Casting.Fireball, North);
+            else fight.Strike(hard: true);
+            bool breaks = false;
             for (int i = 0; i < 180; i++)
             {
                 Fighter he = fight.Foes[0];
                 bool was = he.UnderWay is { Came: Came.UnderWay };
                 if (was) Assert.True(values.Choose(RingValues.Mage));
                 Goes(fight, Step);
-                if (was && he.Last is { Came: Came.BrokenOff }) broken++;
+                breaks |= was && he.Last is { Came: Came.BrokenOff };
             }
+            if (!breaks) continue;
+            broken++;
+            Assert.True(fight.Foes[0].IsMage);
+            for (int i = 0; i < 600 && fight.Foes[0].Spell is null; i++) Goes(fight, Step);
+            Assert.NotNull(fight.Foes[0].Spell);
         }
         Assert.True(broken > 5, $"{broken} blows broken off");
     });
