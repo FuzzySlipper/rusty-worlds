@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Border;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Tests.Border;
 
@@ -313,5 +314,39 @@ public sealed class BorderTests
         });
         Assert.Contains("2.0000 Red dies", all);
         Assert.Contains("2.0000 Blue dies", all);
+    }
+
+    /// <summary>In an unseen far fight with a save before the lethal hit, a protected fighter goes down while an unprotected one dies (#13158).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Protected_fighter_in_an_unseen_far_fight_goes_down_across_a_save_and_others_die(bool safe)
+    {
+        BorderPlay.OnAField((engine, session) =>
+        {
+            BorderPlay play = new(engine, session, [Red with { Attack = "maul" }, Blue with { Attack = null }], new(), new());
+            ActorId red = play.Fight.Of("Red"), blue = play.Fight.Of("Blue");
+            if (safe) play.Fight.Ledger.Protect(blue, true);
+
+            // Both fighters stay away; hit 1 lands at 0.6 s (6 of 10 health), before the lethal hit at 2.0 s.
+            play.To(1.0);
+            Assert.False(play.Fight.IsNear(red));
+            Assert.False(play.Fight.IsNear(blue));
+            Assert.Equal(Fate.Alive, play.Fight.Ledger.FateOf(blue));
+
+            // Save and reload mid-fight before the lethal hit lands.
+            play.SaveAndLoad();
+            play.To(2.5);
+            Assert.False(play.Fight.IsNear(red));
+            Assert.False(play.Fight.IsNear(blue));
+            Assert.Equal(safe ? Fate.Down : Fate.Dead, play.Fight.Ledger.FateOf(blue));
+
+            // Reload again afterwards, heal, and confirm only KillOnPurpose kills the protected fighter.
+            play.SaveAndLoad();
+            Assert.Equal(safe ? Fate.Down : Fate.Dead, play.Fight.Ledger.FateOf(blue));
+            Assert.Equal(safe ? Fate.Alive : Fate.Dead, play.Fight.Harm.Heal(blue, 5, "salve").Is);
+            Assert.Equal(safe, play.Fight.Harm.KillOnPurpose(blue, "the story").Died);
+            Assert.Equal((Fate.Dead, Fate.Dead), (play.Fight.Ledger.FateOf(blue), play.Fight.Harm.Heal(blue, 5, "salve").Is));
+        });
     }
 }

@@ -32,7 +32,7 @@ internal sealed class BorderPlay
     private readonly BorderRules rules;
     private readonly Way way;
 
-    private BorderPlay(IEngineContext engine, SpatialSession session, IReadOnlyList<Fighter> cast, BorderRules rules, Way way)
+    internal BorderPlay(IEngineContext engine, SpatialSession session, IReadOnlyList<Fighter> cast, BorderRules rules, Way way)
     {
         (this.engine, this.session, this.way) = (engine, session, way);
         this.cast = way.Turned ? [.. cast.Reverse()] : cast;

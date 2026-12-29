@@ -441,20 +441,30 @@ public sealed partial class ProtectedTests
     }
 
     /// <summary>
-    /// Every caller of <see cref="Ledger.Become"/> or <see cref="Line.Become"/> in Worlds, Crossroads and Words. A new way to
-    /// change someone's fate past <see cref="Harm"/> fails the check until somebody has thought about protection.
+    /// Every caller of <c>Become</c> in Worlds, Crossroads and Words. A new way to change someone's fate past <see cref="Harm"/>
+    /// (including an unqualified <c>Become(...)</c> call inside <see cref="Ledger"/>) fails the check until somebody has thought about protection.
     /// </summary>
     private static readonly (string File, string Line, string For)[] FateCallers =
     [
+        ("src/RustyWorlds/Actors/Harm.cs", "return new HarmDone(lost, was, Become(who, visit.Actor, Fate.Dead, new Blow(0, reason, by), onPurpose: true));", "KillOnPurpose calls Harm.Become"),
+        ("src/RustyWorlds/Actors/Harm.cs", "return Become(who, actor, without, blow, onPurpose: false);", "zero-health transition calls Harm.Become"),
+        ("src/RustyWorlds/Actors/Harm.cs", "return was == Fate.Down && rules.GetsUp(who, actor, health) ? Become(who, actor, Fate.Alive, blow, onPurpose: false) : was;", "recovery transition calls Harm.Become"),
         ("src/RustyWorlds/Actors/Harm.cs", "ledger.Become(line, fate, roster.TimeOf(who));", "changes fate through Harm, which enforces protection"),
         ("src/RustyWorlds/Actors/Roster.cs", "ledger.Become(line, Fate.Removed, TimeOf(who));", "deliberate out-of-play removal with a reason"),
         ("src/RustyWorlds/Actors/Ledger.cs", "line.Become(fate, now);", "Ledger.Become writes the line"),
         ("src/RustyWorlds/Actors/Ledger.cs", "line.Become(entry.Fate, entry.FateSince);", "restores a saved fate"),
+        ("crossroads/Cubes/CubeScene.cs", "if (way != chosen.Now) Become(chosen.Now);", "unrelated CubeScene mode switch"),
     ];
 
     [Fact]
     public void Only_named_places_change_someones_fate_in_the_ledger()
     {
+        // Sanity-check the matcher itself: unqualified calls inside Ledger must match, declarations must not.
+        Assert.Matches(CallsBecome(), "        Become(line, Fate.Removed, 0);");
+        Assert.Matches(CallsBecome(), "        ledger.Become(line, fate, now);");
+        Assert.DoesNotMatch(CallsBecome(), "    internal void Become(Line line, Fate fate, double now)");
+        Assert.DoesNotMatch(CallsBecome(), "    private Fate Become(ActorId who, Actor actor, Fate fate, in Blow blow, bool onPurpose)");
+
         string root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "docs", "actors.md"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("The repository isn't here.");
         HashSet<(string, string, string)> found = [];
@@ -477,6 +487,6 @@ public sealed partial class ProtectedTests
         Assert.Empty(FateCallers.Except(found));
     }
 
-    [GeneratedRegex(@"\.Become\s*\(")]
+    [GeneratedRegex(@"(?<!\b(?:void|Fate|Way)\s+)\bBecome\s*\(")]
     private static partial Regex CallsBecome();
 }
