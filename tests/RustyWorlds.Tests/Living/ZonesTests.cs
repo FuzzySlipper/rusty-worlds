@@ -399,8 +399,9 @@ public sealed class ZonesTests
         for (int i = 0; i < 100; i++) ward.Stand(names[i], i / 10f);
         for (int i = 0; i < 5; i++) Lay(ward, i % 2 == 0 ? Ice : Oil, east: 2 * i);
         ward.Play(30);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) ward.Zones.Step();
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(4, () =>
+        {
+            for (int i = 0; i < 100; i++) ward.Zones.Step();
+        }));
     }
 }

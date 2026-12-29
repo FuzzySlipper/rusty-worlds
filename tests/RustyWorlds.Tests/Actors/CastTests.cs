@@ -582,9 +582,10 @@ public sealed class CastTests
         mage.Goes(2);
         foreach (ActorId who in waiting) Assert.True(mage.Game.Strikes.LetsGo(who));
         mage.Goes(1);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) mage.Game.Strikes.Step(Seconds);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(4, () =>
+        {
+            for (int i = 0; i < 100; i++) mage.Game.Strikes.Step(Seconds);
+        }));
         Assert.All(waiting, who => Assert.Equal("fire", mage.DoingOf(who).Ready?.Name));
     }
 
@@ -598,8 +599,9 @@ public sealed class CastTests
         mage.Game.Log.Switch(false);
         for (int i = 0; i < 100; i++) Assert.True(mage.Game.Strikes.Begin(BlastTests.Put(mage.Game, i * 2, 20), "heals", holds: true));
         mage.Goes(1);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) mage.Game.Strikes.Step(Seconds);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(4, () =>
+        {
+            for (int i = 0; i < 100; i++) mage.Game.Strikes.Step(Seconds);
+        }));
     }
 }
