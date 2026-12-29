@@ -128,4 +128,5 @@ public sealed class Condition
 /// <param name="Health">What health they have.</param>
 /// <param name="Most">The most they can have.</param>
 /// <param name="Up">With how much they get up, when they are down and healing.</param>
-internal readonly record struct Standing(Fate Fate, double Mends, double Health, double Most, double? Up);
+/// <param name="Away">Whether they are away from the player (so effects with <see cref="EffectKind.WhenAway"/> rules apply).</param>
+internal readonly record struct Standing(Fate Fate, double Mends, double Health, double Most, double? Up, bool Away = false);

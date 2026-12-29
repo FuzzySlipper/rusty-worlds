@@ -77,6 +77,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     /// <summary>How much of it was whose, and who can't hurt anybody.</summary>
     internal Dictionary<string, double> By { get; } = [];
     internal Func<string, bool> Harmless { get; set; } = _ => false;
+    internal Func<ActorId, ActorOrigin, bool> Protected { get; set; } = (_, _) => false;
     internal Func<ActorId, double, double> MendsBy { get; set; } = (_, usual) => usual;
     internal Func<Blow, bool> Holds { get; set; } = _ => false;
     internal Func<ActorId, double?> Enough { get; set; } = _ => null;
@@ -171,7 +172,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal Ward SaveAndLoad(params string[] names)
     {
         WardSave save = JsonSerializer.Deserialize<WardSave>(JsonSerializer.Serialize(new WardSave(Clock.Read(), Ledger.Read(), [.. Told], Lost, Zones.Save()), Plain), Plain)!;
-        Ward loaded = new(kinds.Values.Where(static kind => kind != OutCold), save, zones: zoneKinds.Values) { MendsBy = MendsBy, Holds = Holds, Enough = Enough, Has = Has, HasIt = HasIt, RateBy = RateBy, Marked = Marked, Turns = Turns };
+        Ward loaded = new(kinds.Values.Where(static kind => kind != OutCold), save, zones: zoneKinds.Values) { MendsBy = MendsBy, Holds = Holds, Enough = Enough, Protected = Protected, Has = Has, HasIt = HasIt, RateBy = RateBy, Marked = Marked, Turns = Turns };
         loaded.Admit(names);
         return loaded;
     }
@@ -210,7 +211,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse) => Bodies.CatchUp(who, actor, lapse);
 
     public TrackId Health => Life;
-    public bool Protects(ActorId who, ActorOrigin origin) => false;
+    public bool Protects(ActorId who, ActorOrigin origin) => Protected(who, origin);
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Blow blow) => NameOf(who).StartsWith("deer", StringComparison.Ordinal) ? Fate.Dead : Fate.Down;
     public bool GetsUp(ActorId who, Actor actor, Track health) => !actor.Get<Condition>().Has(OutCold.Name) && health.Current >= (Enough(who) ?? 5) - 1e-9;
     public bool MayHurt(ActorId who, Actor actor, in Blow blow) => !Holds(blow) && !(blow.By is ActorId by && Harmless(NameOf(by)));

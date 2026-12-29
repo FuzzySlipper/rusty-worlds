@@ -168,6 +168,143 @@ public sealed class BodiesTests
         Assert.DoesNotContain(ward.Ledger.Read().Entries, static entry => entry.Kept is not null);
     }
 
+    /// <summary>
+    /// Someone away bleeds through the night: visited only at the moments <see cref="Bodies.NextFor"/> names, they fall and wake
+    /// at the exact same moments as someone here, as when visited at every beat, and as when the night is cut and saved — for both
+    /// mortal and protected people.
+    /// </summary>
+    [Theory]
+    [InlineData("guard", false)]
+    [InlineData("guard", true)]
+    [InlineData("deer", false)]
+    [InlineData("deer", true)]
+    public void Someone_away_visited_only_at_next_for_moments_falls_at_the_same_moment_as_here_every_beat_and_saved(string who, bool protect)
+    {
+        EffectKind bleed = new("bleed") { Same = "poison", Every = 1, Takes = static (_, _) => .5 };
+        const double Night = 8 * Hour;
+
+        string here = Run("here"), byNext = Run("next"), everyBeat = Run("beat"), cutAndSaved = Run("saved");
+        Assert.Equal(here, byNext);
+        Assert.Equal(here, everyBeat);
+        Assert.Equal(here, cutAndSaved);
+
+        string Run(string mode)
+        {
+            Ward ward = Make();
+            ActorId id = ward.Of(who);
+            if (protect) ward.Ledger.Protect(id, true);
+            ward.Admit(who);
+            ward.Give(who, bleed, lasts: Night);
+            if (mode != "here") ward.Leave(who);
+
+            int visits = 0;
+            switch (mode)
+            {
+                case "here":
+                    ward.Sleep(Night);
+                    break;
+                case "beat":
+                    for (int m = 1; m <= Night; m++)
+                    {
+                        ward.Sleep(1);
+                        ward.LifeOf(who);
+                    }
+                    break;
+                case "next":
+                    AdvanceByNext(ref ward, id, Night, saveAt: null, ref visits);
+                    Assert.InRange(visits, 1, 6);
+                    break;
+                case "saved":
+                    AdvanceByNext(ref ward, id, Night, saveAt: 120, ref visits);
+                    Assert.InRange(visits, 2, 8);
+                    break;
+            }
+
+            Fate fate = ward.Ledger.FateOf(id);
+            double life = ward.LifeOf(who);
+            if (protect) Assert.NotEqual(Fate.Dead, fate);
+            else if (who == "deer") Assert.Equal(Fate.Dead, fate);
+            return $"{fate}|{Math.Round(life, 6)}|{string.Join(';', ward.Told)}";
+        }
+
+        Ward Make() => new([bleed]) { MendsBy = static (_, _) => 0 };
+
+        void AdvanceByNext(ref Ward ward, ActorId id, double until, double? saveAt, ref int visits)
+        {
+            bool saved = false;
+            double? next = ward.Bodies.NextFor(id);
+            visits++;
+            while (ward.Clock.Now < until - 1e-9)
+            {
+                double stop = until;
+                if (next is double at && at < stop) stop = at;
+                if (!saved && saveAt is double cut && cut < stop) stop = cut;
+                ward.Sleep(stop - ward.Clock.Now);
+                if (!saved && saveAt is double cutAt && Math.Abs(ward.Clock.Now - cutAt) < 1e-9)
+                {
+                    saved = true;
+                    ward = ward.SaveAndLoad();
+                    id = ward.Of(who);
+                }
+                if (next is double due && ward.Clock.Now >= due - 1e-9)
+                {
+                    next = ward.Bodies.NextFor(id);
+                    visits++;
+                }
+            }
+            // Catch up final moment (such as bleed ending right at Night).
+            if (next is double last && last <= until + 1e-9)
+            {
+                _ = ward.Bodies.NextFor(id);
+                visits++;
+            }
+        }
+    }
+
+    [Fact]
+    public void NextFor_reckons_away_effects_looks_ahead_in_chunks_and_ignores_unwatched_people()
+    {
+        // Effects that wait or end while away do not schedule phantom wake-ups while the carrier is away.
+        EffectKind waits = new("waits") { Every = 1, Takes = static (_, _) => 1, WhenAway = Then.Waits };
+        EffectKind ends = new("ends") { Every = 1, Takes = static (_, _) => 1, WhenAway = Then.Ends };
+        EffectKind slow = new("slow") { Same = "poison", Every = 1, Takes = static (_, _) => .02 };
+        Ward ward = new([waits, ends, slow]) { MendsBy = static (_, _) => 0 };
+        ward.Admit("guard", "other");
+        ActorId guard = ward.Of("guard"), other = ward.Of("other");
+        ward.Give("guard", waits, lasts: 30);
+        ward.Give("guard", ends, lasts: 30);
+        ward.Give("other", slow, lasts: 10 * Day);
+        ward.Leave("guard");
+        ward.Leave("other");
+
+        Assert.Null(ward.Bodies.NextFor(guard));
+        Assert.Equal("0 guard LeftBehind ends", ward.Told[^1]);
+        // Slow bleed (0.02/min from 100 -> 5000 min) exceeds LooksAhead (2048): NextFor returns intermediate check-ins and still lands on 5000.
+        int checks = 0;
+        double? next = ward.Bodies.NextFor(other);
+        while (next is double at && at < 5000)
+        {
+            Assert.True(at > ward.Clock.Now);
+            ward.Sleep(at - ward.Clock.Now);
+            next = ward.Bodies.NextFor(other);
+            checks++;
+        }
+        Assert.Equal(5000d, next);
+        ward.Sleep(5000 - ward.Clock.Now);
+        double? afterFall = ward.Bodies.NextFor(other);
+        Assert.Equal(Fate.Down, ward.Ledger.FateOf(other));
+        Assert.Equal(5000 + 3 * Hour, afterFall);
+        Assert.InRange(checks, 2, 4);
+
+        // Guard was untouched while watching only other, and waiting effect still has its full 30 minutes left on return.
+        Assert.Equal(30d, ward.LeftOf("guard", "waits"));
+        Assert.Equal(100d, ward.LifeOf("guard"));
+
+        // Dead or removed returns null.
+        ward.Harm.KillOnPurpose(guard, "test");
+        Assert.Null(ward.Bodies.NextFor(guard));
+    }
+
     [Fact]
     public void Two_rings_work_side_by_side_and_each_goes_with_its_own_finger()
     {

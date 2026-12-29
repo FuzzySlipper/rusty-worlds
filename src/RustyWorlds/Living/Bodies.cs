@@ -64,6 +64,26 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         }
     }
 
+    /// <summary>
+    /// When something next comes of <paramref name="who"/> — here or away — or null when nothing will or they are dead or removed.
+    /// Visits them first (catching them up to now), then looks ahead for a fall, getting up, an effect beginning, ending, or
+    /// acting beyond harm, or a gauge mark. For someone away, effects that wait or end while away are reckoned accordingly.
+    /// <para>The answer holds until something else happens to them: ask again after harm, healing, a new or changed effect, a
+    /// gauge change, a change in what they do or their rules, or when they come into or leave play. Look-ahead is bounded
+    /// (<c>LooksAhead</c> beats), so the returned moment may be an intermediate check-in at which nothing happens yet and the game
+    /// asks again.</para>
+    /// </summary>
+    public double? NextFor(ActorId who)
+    {
+        if (ledger.FateOf(who) is Fate.Dead or Fate.Removed) return null;
+        using Visit visit = roster.Visit(who);
+        if (ledger.FateOf(who) is Fate.Dead or Fate.Removed || !visit.Actor.TryGet(out Condition? condition)) return null;
+        bool away = roster.PresenceOf(who) == Presence.Away;
+        if (away) EndLeftBehind(who, visit.Actor, condition, roster.TimeOf(who));
+        double next = NextOf(who, visit.Actor, condition, away);
+        return double.IsInfinity(next) ? null : next;
+    }
+
     /// <summary>Lets everything happen that is due by now to anyone awake, in the order of its moments.</summary>
     public void Happen(double at)
     {
@@ -106,14 +126,18 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         if (!actor.TryGet(out Condition? condition)) return;
         double from = roster.CaughtUpFrom(who);
         condition.Reached ??= from;
-        if (!lapse.Here)
-            for (int i = condition.List.Count - 1; i >= 0; i--)
-                if (condition.List[i].Kind.WhenAway == Then.Ends)
-                {
-                    roster.Reach(who, from);
-                    Remove(who, actor, condition, condition.List[i], Ending.LeftBehind);
-                }
+        if (!lapse.Here) EndLeftBehind(who, actor, condition, from);
         Work(who, actor, condition, lapse.Now, roster.PresenceOf(who) == Presence.Awake ? Deals.No : Deals.OnItsDay, away: !lapse.Here);
+    }
+
+    private void EndLeftBehind(ActorId who, Actor actor, Condition condition, double at)
+    {
+        for (int i = condition.List.Count - 1; i >= 0; i--)
+            if (condition.List[i].Kind.WhenAway == Then.Ends)
+            {
+                if (roster.PresenceOf(who) == Presence.Away && roster.TimeOf(who) != at) roster.Reach(who, at);
+                Remove(who, actor, condition, condition.List[i], Ending.LeftBehind);
+            }
     }
 
     /// <summary>
@@ -343,26 +367,26 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     private static double? ShareOf(StatsComponent numbers, GaugeKind kind) =>
         numbers.TryGetTrack(kind.Track, out Track? track) && track.MaximumValue > track.Minimum ? (track.Current - track.Minimum) / (track.MaximumValue - track.Minimum) : null;
 
-    private double NextOf(ActorId who, Actor actor, Condition condition)
+    private double NextOf(ActorId who, Actor actor, Condition condition, bool away = false)
     {
-        condition.Reached ??= roster.Now;
+        condition.Reached ??= roster.TimeOf(who);
         Fate fate = ledger.FateOf(who);
         // They are among the living until the roster's next step.
-        if (fate == Fate.Dead) return double.PositiveInfinity;
+        if (fate is Fate.Dead or Fate.Removed) return double.PositiveInfinity;
         Track? health = harm.HealthOf(actor);
-        Standing stands = StandingOf(who, actor, fate, health);
+        Standing stands = StandingOf(who, actor, fate, health, away);
         if (Ask(who, actor, condition) & StillHolds(who, actor, condition, stands)) return condition.Next;
-        Settle(condition, fate, away: false);
+        Settle(condition, fate, away);
         condition.Next = Run(who, actor, condition, health, stands, double.PositiveInfinity, ahead: true).At;
         condition.Reckoned = stands;
         Note(actor, condition);
         return condition.Next;
     }
 
-    private Standing StandingOf(ActorId who, Actor actor, Fate fate, Track? health)
+    private Standing StandingOf(ActorId who, Actor actor, Fate fate, Track? health, bool away = false)
     {
         double mends = Mends(who, actor, fate, health);
-        return new Standing(fate, mends, health?.Current ?? 0, health?.MaximumValue ?? 0, fate == Fate.Down && mends > 0 ? rules.UpWith(who, actor, health!) : null);
+        return new Standing(fate, mends, health?.Current ?? 0, health?.MaximumValue ?? 0, fate == Fate.Down && mends > 0 ? rules.UpWith(who, actor, health!) : null, away);
     }
 
     /// <summary>
@@ -424,7 +448,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
                 // No time passes for a body that is dead.
                 if (fate is Fate.Dead or Fate.Removed) return;
                 Track? health = harm.HealthOf(actor);
-                Standing stands = StandingOf(who, actor, fate, health);
+                Standing stands = StandingOf(who, actor, fate, health, away);
                 double before = condition.Reached!.Value;
                 bool holds = Ask(who, actor, condition) & StillHolds(who, actor, condition, stands);
                 Settle(condition, fate, away);
@@ -497,7 +521,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
     /// </summary>
     private Found Run(ActorId who, Actor actor, Condition condition, Track? health, in Standing stands, double to, bool ahead)
     {
-        (Fate fate, double mends, double now, double most, double? up) = stands;
+        (Fate fate, double mends, double now, double most, double? up, _) = stands;
         double time = condition.Reached!.Value, least = health?.Minimum ?? 0;
         double begins = time;
         if (ahead) condition.Answers.Clear();

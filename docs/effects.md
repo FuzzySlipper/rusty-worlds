@@ -145,7 +145,7 @@ All numbers, names, pictures and words, and these, which each game builds on the
 
 ## What the trial taught
 
-- **Worlds looks ahead to the moment when something comes of it.** That is someone going down or getting up, a mark reached, an effect that ends, or a deed of the game's. The clock stops there and nowhere else.
+- **Worlds looks ahead to the moment when something comes of it.** That is someone going down or getting up, a mark reached, an effect that ends, or a deed of the game's. The clock stops there and nowhere else. `Bodies.Next` covers everyone awake; when a game cares about particular people who are away (such as a bleeding post holder), `Bodies.NextFor(who)` visits them and returns their next moment — reckoning effects that wait or end while away, bounded by look-ahead so a long run may name an intermediate check-in — without scanning anyone else who is away. Ask again whenever harm, healing, an effect, what they do, or their presence changes.
 - **Whatever a look ahead went by can change before it comes true.** Armour is taken off, a ring makes the bar longer, a roof is gone. So the game is asked again before time goes on, and Worlds looks ahead anew when an answer has changed. All the faults that reviews found in this were of that kind.
 - **A stretch of time includes its last moment, for everyone.** Otherwise the last minute of a poison is worked out for whoever is looked at and not for whoever stands beside them.
 - **The Engine keeps the amounts.** Food, wetness and stamina are its tracks, and what an effect adds to a number is its modifier. Worlds adds how fast an amount changes, which marks somebody is told of, and how long nothing comes back after a cost.
