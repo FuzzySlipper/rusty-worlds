@@ -190,7 +190,7 @@ if (steps.May(ref hit))                                             // 1: a frie
 - **`Now` is only how somebody carries themselves:** standing, walking, falling or striking. It is read from the same state and can't disagree with it.
 - **Down is the ledger's word** for whoever is in one, whatever brought them down, and it is saved there only. Without a ledger the game or the count puts them down, and they get up when the time is over.
 - **Each person has one clock.** For whoever is in a roster it is `Strikes`. A game that calls `Step` or `Begin` for them as well gets an error at the first call.
-- **A save keeps `doing.State`:** a flinch, a stagger, a recovery and whether they are open in it, a push, and how long ago they flinched. **A blow under way isn't kept yet,** and whoever was at one is free after loading. It can be added later as one more value, and older saves then have none.
+- **A save keeps `doing.State`:** a flinch, a stagger, a recovery and whether they are open in it, a push (and its unread step `Goes`), how long ago they flinched, their attack count, leap height, unseen-warning hold (`Longer`), and — when the game passes the time itself with `Doing.Step` — any blow under way (`BlowState`). Older saves without `Blow` simply have none. For actors in a roster, `Strikes.Save` keeps blows, casts, held-ready spells, kept-up casts, lunges and shots in the air; restore in order: ledger, roster, everybody here (with `Doing.State` and `Guard.State`), then `Strikes.Restore`, `Strikes.Restores` (pressure) and `Blasts.Restore`. Each attack begun through `Strikes` carries a monotonic `Attack.Deed` (and `Burst.Deed` / `Lit.Deed` for blasts and lit charges) across beats, penetrations and chain blasts, so games can key per-cast state by `Deed` (compare `Attack.Name`, never whole `Attack` records, and check `blast.Of.Name` alongside `Burst.Deed` so chained barrels don't inherit a fireball's power). After loading, if the player is no longer holding a key, call `Strikes.LetsGo` (kept-up cast), `Strikes.PutsAway` (held-ready or making-ready cast) or `Strikes.Drops` (drawn blow).
 - **The times are to be in the game's files,** written by a tool that isn't built: `length`, `back`, `strike`, `hit`, `end`, and `way`, the direction at the hit point. A value that the game has set itself says so, and the tool leaves it alone.
 - **The test needs no pictures and no window.** It reads the motions' files and the values, and fails where they are more than 0.03 seconds apart. That is a first guess, two pictures at sixty a second.
 
@@ -271,7 +271,7 @@ for (float left = seconds, piece; left > 0; left -= piece)
 - **While he draws back and strikes, his feet are the blow's.** Whoever walks him gives his walking up from the beginning of the warning until the hit point, or the two pull against each other. Between two blows he walks as he likes, and `Lunging.Between` turns him.
 - **Turning is four values** (`TurnValues`). The sets that the ring calls calm and sharp are its own data.
 - **A shot commits itself by a rule of the game's.** It can turn its shooter with `Lunging.InWarning`, as the ring does.
-- **None of it is saved.** After loading he is free, and turns from standing still.
+- **A save keeps it:** `Lunging.Save` and `Lunging.Restore` keep a lunge under way in place coordinates, and `Strikes.Save` includes it for actors in a roster.
 
 ### Whose turn it is
 
@@ -391,7 +391,7 @@ void IStrikeRules.Casts(in CastAt cast) { if (cast.With.Name == "heals") harm.He
 - **`Doing.MayRun` is false** until it has left the hand, unless `Slows` is off. Whoever moves the body asks. Whether one can begin in the middle of a jump is for `AttackOf`.
 - **Whose turn it is** counts those with `Harms`, as blows. One that is made ready to be held needs no turn until it is let go. Then it waits in the hand until there is one.
 - **A game that waits or lets hours pass** gives `PlayTime` a line for a cast under way, as for a blow. What is only held ready takes no time, and the game decides whether it is still there afterwards.
-- **A save doesn't have it,** neither under way nor held ready, like a blow.
+- **A save has it:** `Strikes.Save` keeps casts under way, held ready and kept up, with their `Attack.Deed` numbers and what has been paid so far. Unknown names or absent/dead casters are dropped and reported by `Strikes.Restore`, while shots in the air are kept even if `By` is absent or forgotten by the ledger. After loading, if the player is no longer holding a key, call `LetsGo`, `PutsAway` or `Drops`.
 - **What it costs,** measured on den-agents in a debug build: a step with a hundred people who all hold something ready 20 millionths of a second, with a hundred who are all casting 24, and with a hundred who all strike 20. None takes new memory.
 
 ### How something goes off
@@ -420,7 +420,7 @@ void IBlastRules.WentOff(in Burst blast, ReadOnlySpan<BurstMet> met) => Crater(b
 - **A push is a push like that of a blow.** The game moves people by it as it does then.
 - **Harm that is nobody's** has `ActorId.Nobody` as its owner in the steps of a hit. A step that looks up who struck finds nobody there.
 - **Minds are told once** when something burns that would reach them (`NewsKind.AboutToGoOff`, with `News.Where`). Whether they run is the game's.
-- **A save** has what burns, from `Blasts.Save`. A blow and a shot under way are still forgotten.
+- **A save** has what burns (`Blasts.Save`, including each `Lit.Deed`), and `Strikes.Save` has blows, casts and shots in the air. `Blasts.Restore` accepts a nullable charge lookup and returns the names of any unknown charges it dropped.
 - **When the game moves the beginning of its world,** nothing has to be done for what burns: it is kept in the coordinates of its place.
 
 ### A place that does something to whoever is in it
@@ -586,8 +586,6 @@ Each becomes a test before a game switches.
 The last three are reckoned and not measured.
 
 ## Where it is in the code
-
-When blows are saved, [playing in words](playing-in-words.md) has to change too: it says that a swing isn't saved.
 
 Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering's at `src/CraftSurvive.Game/Modules/`, both on their `worlds` branches, where nothing else is said. Those of Worlds start at `src/RustyWorlds/`.
 

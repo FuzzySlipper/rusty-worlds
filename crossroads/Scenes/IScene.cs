@@ -253,9 +253,6 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Everything there is to the scene but the player's body, to the last digit, so that two games can be told apart.</summary>
     string Everything() => Observe()?.ToJsonString() ?? "";
 
-    /// <summary>Whether someone is in the middle of an attack, which no save keeps.</summary>
-    bool Strikes(string id) => false;
-
     /// <summary>Adds whoever the player fights and could strike or shoot from where they are, for the help with the view (<see cref="ViewHelp.Foes"/>).</summary>
     void Foes(Gaze from, float beside, List<InteractionCandidate> into) { }
 

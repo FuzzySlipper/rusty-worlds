@@ -58,9 +58,11 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     private static readonly TrackId Life = TrackId.Parse("life");
 
     private readonly RingFight fight;
+    private readonly Ledger<Nothing, Nothing> ledger;
     private readonly Roster roster;
     private readonly Harm harm;
     private readonly Strikes strikes;
+    private readonly Blasts blasts;
     private readonly ActorId you;
     private readonly Dictionary<Fighter, ActorId> all = [];
     private readonly List<Fighter> gone = [];
@@ -77,18 +79,63 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     // Which way the last thing went that met somebody.
     private Vector3 way;
 
-    internal Casting(RingFight fight, Barriers barriers)
+    internal Casting(RingFight fight, Barriers barriers, CastingSave? saved = null, bool dropsKeptUp = false)
     {
         this.fight = fight;
         EntityStore store = new();
         store.Register(EngineComponentTypes.Transform);
-        Ledger<Nothing, Nothing> ledger = new(this);
+        ledger = new(this);
+        if (saved is not null) ledger.Restore(saved.Ledger);
         roster = new Roster(store, ledger, this);
         harm = new Harm(ledger, roster, this);
         strikes = new Strikes(ledger, roster, harm, barriers, this);
-        _ = new Blasts(strikes, this);
-        you = Joins("you", fight.You, new());
+        blasts = new Blasts(strikes, this);
+        if (saved is null)
+        {
+            you = Joins("you", fight.You, new());
+            return;
+        }
+        you = saved.You;
+        roster.Belong(Room, []);
+        roster.Step(roster.Now);
+        if (roster.TryGet(you, out Actor? youActor))
+        {
+            Doing doing = new() { State = saved.YouDoing };
+            youActor.Add(doing);
+        }
+        foreach (RingActor one in saved.Actors)
+        {
+            Fighter? foe = fight.Foes.FirstOrDefault(f => f.Number == one.Foe);
+            if (foe is null) continue;
+            all[foe] = one.Id;
+            if (foe.Kind.Casts && roster.TryGet(one.Id, out Actor? actor)) actor.Add(foe.Doing);
+        }
+        strikes.Restore(saved.Strikes, AttackNamed);
+        blasts.Restore(saved.Blasts, ChargeNamed);
+        foreach (BeamedSave one in saved.Beamed) beamed.Add((one.By, one.Met, one.Beats, one.Stopped));
+        (now, lets, Broken, YoursBroken, Readies) = (saved.Now, saved.Lets, saved.Broken, saved.YoursBroken, saved.Readies);
+        if (dropsKeptUp && lets <= 0 && Yours.Attack is { Cast.Keeps: not null }) strikes.LetsGo(you);
     }
+
+    internal CastingSave Save() => new(
+        ledger.Read(),
+        you,
+        [.. all.Select(static pair => new RingActor(pair.Key.Number, pair.Value))],
+        Yours.State,
+        strikes.Save(),
+        blasts.Save(),
+        [.. beamed.Select(static one => new BeamedSave(one.By, one.Met, one.Beats, one.Stopped))],
+        now, lets, Broken, YoursBroken, Readies);
+
+    private Attack? AttackNamed(string name) => name switch
+    {
+        Beam or Shield => Keeps(name, null),
+        Bolt or Fireball => SpellOf(name, null),
+        _ => null,
+    };
+
+    private Charge? ChargeNamed(string name) => name is Bolt or Fireball && fight.Values.SpellOf(name) is { Bursts: > 0 } spell
+        ? new(new Attack(name, spell.Bursts, 0, 0) { As = Reaching.Spell }) : null;
 
     /// <summary>How many of the mage's spells were broken, and how many of yours.</summary>
     internal int Broken { get; private set; }
@@ -384,8 +431,12 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     {
         refusal = null;
         if (deed is Beam or Shield) return Keeps(deed, Of(who));
+        return SpellOf(deed, Of(who));
+    }
+
+    private Attack SpellOf(string deed, Fighter? mage)
+    {
         SpellValues spell = fight.Values.SpellOf(deed);
-        Fighter? mage = Of(who);
         return new(deed, Furthest, spell.Warning * (mage is null ? 1 : Longer(mage)), spell.Recovery)
         {
             // Yours comes from beside your eyes, and his from his hand.
@@ -490,3 +541,24 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
 
     internal string Everything => $"{Broken} {YoursBroken} {Yours.Is} {Yours.Into:R} {Yours.Ready?.Name} {string.Join(' ', strikes.KeptUp.ToArray().Select(one => $"{one.With.Name} {one.Way} {one.Beats}"))} {string.Join(' ', strikes.Shots.ToArray().Select(shot => $"{shot.At} {shot.Way}"))}";
 }
+
+/// <summary>Which actor in the casting roster stands for which enemy in the ring.</summary>
+internal readonly record struct RingActor(int Foe, ActorId Id);
+
+/// <summary>What a save keeps of one beam's beats on somebody in the ring.</summary>
+internal readonly record struct BeamedSave(ActorId By, ActorId Met, int Beats, bool Stopped);
+
+/// <summary>What a save keeps of spells under way in the ring.</summary>
+internal sealed record CastingSave(
+    LedgerState<Casting.Nothing, Casting.Nothing> Ledger,
+    ActorId You,
+    IReadOnlyList<RingActor> Actors,
+    DoingState YouDoing,
+    StrikesState Strikes,
+    LitState[] Blasts,
+    IReadOnlyList<BeamedSave> Beamed,
+    double Now,
+    float Lets,
+    int Broken,
+    int YoursBroken,
+    bool Readies);

@@ -175,8 +175,8 @@ internal sealed class VillageScene : IScene
 
     public void Describe(string id, List<Fact> facts) => VillageWords.Describe(Village, id, facts);
     public void Here(List<Fact> facts) => VillageWords.Here(Village, facts);
+    public bool Keeps(string underWay) => underWay is "your attack" or "your arrow";
     public void Foes(Gaze from, float beside, List<InteractionCandidate> into) => Village.Strikes.InReach(Village.Driven, Village.Bow, from.Eyes, from.Forward, beside, enemy ??= Village.IsEnemy, into);
-    public bool Strikes(string id) => Village.Called(id) is ActorId who && Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) && actor.Get<Doing>().Attack is not null;
     public void HappenedSince(long number, List<Happening> happenings) => Village.HappenedSince(number, happenings);
     public string Say(Happening known) => VillageWords.Say(known);
 

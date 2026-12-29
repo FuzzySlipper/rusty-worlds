@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Bodily;
 using Crossroads.Player;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -10,10 +12,14 @@ using RustyWorlds.Between;
 using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
+using RustyWorlds.Saving;
 using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
+
+/// <summary>What a save has of the ring.</summary>
+internal sealed record RingSceneSave(RingSave Fight, double Played, Vector3 Looking, bool LookingAtBlow, long Happened, IReadOnlyList<Happening> Happenings);
 
 /// <summary>
 /// A room with up to three enemies in it, to find by trying how a blow should count in first person, and how much may come at once (docs/fighting.md, "The ring"). The panel beside
@@ -56,18 +62,33 @@ internal sealed class RingScene : IScene
     private int saved, sounded;
     private bool flown, looks;
 
-    internal RingScene(Making making)
+    internal RingScene(Making making, RingSceneSave? saved = null)
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(Boxes);
         bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         store = making.Own(new RingStore(engine));
-        if (store.Last is JsonObject last) Values.Take(last);
-        saved = Values.Revision;
+        if (saved is null && store.Last is JsonObject last) Values.Take(last);
         Wrong = store.WrongOnes.Count;
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         Fight = new RingFight(Values, Ground.Barriers) { Rules = EmptyHands.Rules };
-        Fight.Begin(new(0, 0, -2.5f), PlayerFeet);
+        if (saved is not null)
+        {
+            Fight.Restore(saved.Fight, dropsKeptUp: true);
+            played = saved.Played;
+            looking = saved.Looking;
+            Looking = saved.LookingAtBlow;
+            happenings.Restore(saved.Happened, saved.Happenings);
+            PlayerFeet = saved.Fight.You;
+            PlayerYawDegrees = Facing.Yaw(saved.Looking) * 180 / MathF.PI;
+        }
+        else
+        {
+            PlayerFeet = new(0, 0, 3);
+            PlayerYawDegrees = 0;
+            Fight.Begin(new(0, 0, -2.5f), PlayerFeet);
+        }
+        this.saved = Values.Revision;
         followed = new RingFollowed(Fight, NameOf, () => looking);
         eyes = PlayerFeet + Vector3.UnitY * Mine.EyeHeight;
         play.Takes("your blow", () => Fight.Yours.Strikes);
@@ -108,10 +129,27 @@ internal sealed class RingScene : IScene
     internal Bodies Bodies => bodies;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
-    public Vector3 PlayerFeet => new(0, 0, 3);
-    public float PlayerYawDegrees => 0;
+    public Vector3 PlayerFeet { get; }
+    public float PlayerYawDegrees { get; }
     public string Place => Scenes.Keys.Ring;
     public StrikeLog Blows => Fight.Log;
+    public bool Keeps(string underWay) => underWay is "your blow" or "your guard" or "your spell" or "your spell in the air";
+
+    public Func<Making, IScene> Kept()
+    {
+        string text = Written();
+        return From(text);
+    }
+
+    public string Written() => JsonSerializer.Serialize(new RingSceneSave(Fight.Save(), played, looking, Looking, happenings.Count, [.. happenings.Last]), AsJson.Whole);
+
+    internal static Func<Making, IScene> From(string text)
+    {
+        RingSceneSave saved = JsonSerializer.Deserialize<RingSceneSave>(text, AsJson.Whole)!;
+        return making => new RingScene(making, saved);
+    }
+
+    public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a fight", () => Fight.Foes.Count > 0);
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) => [new GridOverlay(() => Grid, Ground.Barriers), new BlowsOverlay(Fight.Log)];
 
     /// <summary>The exercise that is being done, or was done last.</summary>
@@ -406,8 +444,6 @@ internal sealed class RingScene : IScene
         "his beam ends" => $"{known.By} holds his beam to the last, and you stagger.",
         _ => "You hit nobody.",
     };
-
-    bool IScene.Strikes(string id) => Called(id) is { UnderWay: not null };
 
     public JsonObject Observe() => new()
     {

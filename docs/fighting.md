@@ -417,7 +417,7 @@ Near you a soldier has a body, and his blow has to meet someone. Far away he is 
 
 ## What a save holds, and hours that pass at once
 
-**Most of this isn't built.** A stagger, a flinch, a push and a guard can be saved now. Today a save in Worlds forgets a blow and an arrow, and says so when you load. Only the small fight waits for your arrow before days pass. Elsewhere in Crossroads you are refused a rest, on the road while you strike or your arrow flies, and in the village while an enemy is near.
+**Saving a fight is built in Worlds and wired in Crossroads:** `Strikes.Save`, `Doing.State`, `Lunging.Save`, `Guard.State`, `Strikes.KeepsPressure` and `Blasts.Save` keep blows, casts, held-ready spells, kept-up casts, lunges, shots in the air, lit charges, staggers, flinches, pushes, guards and pressure. Hours that pass at once aren't built for blows or far fights yet: only the small fight waits for your arrow before days pass, and elsewhere in Crossroads you are refused a rest on the road while you strike or your arrow flies, and in the village while an enemy is near.
 
 - **A blow under way is saved:** which one, since when, whether he has committed himself, and to which way and place, whom it has met already, which side is deciding it, and whether that is over. A blow that has missed and one that hasn't reached anyone yet have both met nobody, and only the second may still hit. After loading, it goes on from there. If you were drawing back a heavy blow and aren't holding the key any more, it is dropped, as it is when the window loses the keys.
 - **So are its dice.** What a blow rolls depends on who strikes and which of their blows it is, and not on how long the game has been running. So a loaded fight goes on as it would have.

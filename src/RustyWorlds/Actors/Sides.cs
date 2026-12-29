@@ -12,7 +12,7 @@ public sealed class Sides(Ledger ledger, Roster roster, Func<string, string, Att
     public Attitude Of(ActorId who, ActorId toward)
     {
         if (who == toward) return Attitude.Friendly;
-        if (ledger.Holds(who, toward) is Attitude held) return held;
+        if (ledger.Knows(who) && ledger.Holds(who, toward) is Attitude held) return held;
         return SideOf(who) is Side own && SideOf(toward) is Side other ? between(own.Name, other.Name) : Attitude.Neutral;
     }
 

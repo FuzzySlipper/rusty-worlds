@@ -41,7 +41,7 @@ The game switches on the reasons it wants:
 - an arrow in the air, or a drawn bow, though you can do other things meanwhile
 - a fall or a jump
 - a conversation, or a question you have to answer
-- anything that the save itself would lose or break off, such as a spell in flight
+- anything else that the game's own save would lose or break off
 - ground that is still loading, and being on the way to another place
 - hours that are passing
 - being beaten or dead
@@ -99,7 +99,7 @@ The step pays for taking the state and turning it into bytes. The Engine can wri
 
 ## In Crossroads
 
-The scenes that can be saved are the villages, the street, the parish, the island with its villages, the wagon and the causeway. In the parish it saves when you arrive somewhere, when you go in or out, before a rest and before a journey. In all of them it saves every two minutes of play and on quitting. It keeps three.
+The scenes that can be saved are the villages, the street, the parish, the island with its villages, the wagon, the causeway and the ring. In the parish it saves when you arrive somewhere, when you go in or out, before a rest and before a journey. In all of them it saves every two minutes of play and on quitting. It keeps three.
 
 In words, or in the line that the key beside the 1 opens:
 

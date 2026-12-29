@@ -16,7 +16,9 @@ public sealed partial class Strikes
     /// <summary>
     /// Lets go of what somebody holds ready, or will as soon as it is ready. It leaves the hand a moment later (<see cref="Cast.Release"/>), once whoever holds it isn't busy
     /// and has their turn, and until then they go on wanting it.
-    /// <para>Of what they keep up (<see cref="Cast.Keeps"/>) it is the end. If that hasn't left the hand yet it still does, acts once and is over.</para>
+    /// <para>Of what they keep up (<see cref="Cast.Keeps"/>) it is the end. If that hasn't left the hand yet it still does, acts once and is over.
+    /// After loading a save, call this to end a kept-up cast when the player isn't holding the key, <see cref="PutsAway"/> to drop a cast held ready or being made ready,
+    /// and <see cref="Drops"/> to drop a heavy blow drawn back.</para>
     /// False when they neither hold, make ready nor keep up anything that they could let go.
     /// </summary>
     /// <param name="who">Who.</param>
@@ -103,7 +105,7 @@ public sealed partial class Strikes
             return false;
         }
         doing.LosesReady();
-        Starts(who, doing, attack, held.Aim, at, on, longer);
+        Starts(who, doing, attack, held.Aim, at, on, longer, attack.Deed);
         doing.IsRelease = true;
         return true;
     }
@@ -187,7 +189,7 @@ public sealed partial class Strikes
         rules.Casts(goes);
         if (cast.Bursts is Charge of)
         {
-            blasts!.GoesOff(new Burst(of, own.Place, cast.To == CastTo.Around ? roster.InPlace(own.Place, own.Middle) : goes.At.Feet, who));
+            blasts!.GoesOff(new Burst(of, own.Place, cast.To == CastTo.Around ? roster.InPlace(own.Place, own.Middle) : goes.At.Feet, who) { Deed = attack.Deed });
             if (nearly is not null) NoteBurst(nearly);
         }
         else if (cast is { To: CastTo.Somebody, Harms: true })

@@ -115,19 +115,31 @@ public sealed class Blasts
     }
 
     /// <summary>What a save keeps of all that burns.</summary>
-    public LitState[] Save() => [.. lit.Select(static one => new LitState(one.Of.Name, one.Place, one.At, one.Going, one.Turn, one.Fuse, one.By, one.Holder, one.Thing))];
+    public LitState[] Save() => [.. lit.Select(static one => new LitState(one.Of.Name, one.Place, one.At, one.Going, one.Turn, one.Fuse, one.By, one.Holder, one.Thing, one.Deed))];
 
-    /// <summary>Has burn what a save has, and nothing else.</summary>
+    /// <summary>
+    /// Has burn what a save has, and nothing else. Returns the names of any saved charges that <paramref name="named"/> no longer knows,
+    /// which are dropped. A <see cref="LitState.By"/> whom the ledger has forgotten or who isn't here yet is kept.
+    /// </summary>
     /// <param name="saved">What <see cref="Save"/> gave.</param>
-    /// <param name="named">What the game calls so.</param>
-    public void Restore(IEnumerable<LitState> saved, Func<string, Charge> named)
+    /// <param name="named">What the game calls so, or null when that name isn't known any more.</param>
+    public IReadOnlyList<string> Restore(IEnumerable<LitState> saved, Func<string, Charge?> named)
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(named);
         while (lit.Count > 0) PutsOut(lit.Count - 1);
         owed = 0;
+        List<string>? dropped = null;
         foreach (LitState one in saved)
-            lit.Add(new Lit(named(one.Of), one.Place, one.At, one.By) { Number = ++numbers, Going = one.Going, Turn = one.Turn, Fuse = one.Fuse, Holder = one.Holder, Thing = one.Thing });
+        {
+            if (named(one.Of) is not Charge charge)
+            {
+                (dropped ??= []).Add(one.Of);
+                continue;
+            }
+            lit.Add(new Lit(charge, one.Place, one.At, one.By) { Number = ++numbers, Going = one.Going, Turn = one.Turn, Fuse = one.Fuse, Holder = one.Holder, Thing = one.Thing, Deed = one.Deed });
+        }
+        return dropped ?? (IReadOnlyList<string>)[];
     }
 
     /// <summary>It leaves their hand: the one that they have lit already, with what is left of its fuse, or a new one.</summary>
@@ -138,7 +150,7 @@ public sealed class Blasts
         Vector3 across = Vector3.Cross(aim, Vector3.UnitY), up = across.LengthSquared() < .0001f ? default : Vector3.Cross(Vector3.Normalize(across), aim);
         Lit one = (held >= 0 ? lit[held] : new Lit(of, own.Place, default, who) { Number = ++numbers }) with
         {
-            Place = own.Place, At = Roster.InPlace(own.Place, Hand(own, of, aim, attack.Starts)), Going = aim * attack.Speed + up * attack.Lift, Holder = null,
+            Place = own.Place, At = Roster.InPlace(own.Place, Hand(own, of, aim, attack.Starts)), Going = aim * attack.Speed + up * attack.Lift, Holder = null, Deed = attack.Deed,
         };
         if (held >= 0) lit[held] = one;
         else lit.Add(one);
@@ -196,7 +208,7 @@ public sealed class Blasts
                     continue;
                 }
                 PutsOut(turn);
-                GoesOff(new Burst(one.Of, one.Place, one.At, one.By) { Thing = one.Thing });
+                GoesOff(new Burst(one.Of, one.Place, one.At, one.By) { Thing = one.Thing, Deed = one.Deed });
             }
         }
     }
@@ -279,7 +291,7 @@ public sealed class Blasts
     /// <summary>Who is to hear of it: everybody whom it would reach, once each, and not whoever holds it. What they make of it is up to their minds.</summary>
     private Lit Warns(in Lit one)
     {
-        Burst blast = new(one.Of, one.Place, one.At, one.By) { Thing = one.Thing };
+        Burst blast = new(one.Of, one.Place, one.At, one.By) { Thing = one.Thing, Deed = one.Deed };
         Vector3 at = Roster.InScene(one.Place, one.At);
         HashSet<ActorId>? told = one.Told;
         hear.Clear();
@@ -303,7 +315,7 @@ public sealed class Blasts
         // Something else had set it off, and it goes off sooner than that. It does so once, and it is still the doing of whoever began.
         if (blast.Thing is Breakable own && Burning(own, blast.Place) is >= 0 and int burning)
         {
-            blast = blast with { By = lit[burning].By };
+            blast = blast with { By = lit[burning].By, Deed = lit[burning].Deed != 0 ? lit[burning].Deed : blast.Deed };
             PutsOut(burning);
         }
         Attack with = blast.Of.With;
@@ -324,7 +336,7 @@ public sealed class Blasts
             // Those before them may have had the game take them out of here.
             if (Roster.PresenceOf(who) == Presence.Away || strikes.Ledger.FateOf(who) is Fate.Dead or Fate.Removed) continue;
             Blow? blow = rules.BlowOf(blast, who, one.Share, out string? why);
-            double lost = strikes.Lands(blast.By, with with { Force = one.Share, Heavy = with.Heavy && one.Share >= blast.Of.StaggersFrom }, who, blow, one.Way, one.Away, ref why);
+            double lost = strikes.Lands(blast.By, with with { Deed = blast.Deed, Force = one.Share, Heavy = with.Heavy && one.Share >= blast.Of.StaggersFrom }, who, blow, one.Way, one.Away, ref why);
             met[i] = one with { Lost = lost, Why = why };
         }
         foreach (BurstMet one in CollectionsMarshal.AsSpan(met))
@@ -332,7 +344,7 @@ public sealed class Blasts
             if (one is not { Thing: Breakable thing, Share: > 0 } || rules.Reached(blast, thing, one.Share) is not SetsOff next) continue;
             Vector3 zero = Roster.InScene(blast.Place, default);
             Breakable there = thing with { Min = thing.Min - zero, Max = thing.Max - zero };
-            Lights(new Lit(next.Of, blast.Place, (there.Min + there.Max) / 2, blast.By) { Fuse = MathF.Max(Tick, next.After), Thing = there });
+            Lights(new Lit(next.Of, blast.Place, (there.Min + there.Max) / 2, blast.By) { Fuse = MathF.Max(Tick, next.After), Thing = there, Deed = blast.Deed });
         }
         (Last, LastMiddle) = (blast, at);
         Count++;

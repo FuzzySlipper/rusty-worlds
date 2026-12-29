@@ -39,5 +39,11 @@ internal sealed class Breath
     /// <summary>Something costs breath. It takes a while from then until it begins to come back.</summary>
     internal void Spend(float much, BreathValues breath) => (spent, spared) = (much >= Left(breath) ? breath.Most : spent + much, 0);
 
+    internal BreathSave Save() => new(spent, spared);
+    internal void Restore(BreathSave saved) => (spent, spared) = (saved.Spent, saved.Spared);
+
     internal string Everything => $"{spent:R} {MathF.Min(spared, 100):R}";
 }
+
+/// <summary>What a save keeps of somebody's breath.</summary>
+internal readonly record struct BreathSave(float Spent, float Spared);

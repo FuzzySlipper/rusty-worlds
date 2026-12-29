@@ -85,9 +85,13 @@ public readonly record struct ReelValues()
     public float Pushed { get; init; } = .15f;
 }
 
+/// <summary>What a save keeps of a blow under way in <see cref="Doing"/> when the game passes the time itself, as plain values.</summary>
+public readonly record struct BlowState(BlowTimes Times, float Before, float Committed, bool Commits, bool Ended, bool Hits, float Opens, bool IsHeld = false);
+
 /// <summary>
-/// What a save keeps of <see cref="Doing"/>, as plain values. A blow under way isn't among them yet: whoever is at one is free after loading. It can be
-/// added as one more value here, and older saves then simply have none. That somebody in a ledger is down is never in it, because the ledger says so.
+/// What a save keeps of <see cref="Doing"/>, as plain values. When the game passes the time itself (<see cref="Doing.Step"/>), a blow under way is kept in
+/// <see cref="Blow"/>; older saves without it simply have none. For actors driven by <see cref="Strikes"/>, <see cref="Strikes.Save"/> keeps blows, casts and
+/// ready spells while this keeps stagger, flinch, push, recovery, leap height and blow count. That somebody in a ledger is down is never in it, because the ledger says so.
 /// </summary>
 public readonly record struct DoingState()
 {
@@ -104,8 +108,23 @@ public readonly record struct DoingState()
     public Vector3 Push { get; init; }
     public float PushLasts { get; init; }
 
+    /// <summary>How far a push moved them in the last step that hasn't been read by <see cref="Doing.Goes"/> yet.</summary>
+    public Vector3 Goes { get; init; }
+
     /// <summary>How long ago they last flinched, in seconds.</summary>
     public float SinceFlinch { get; init; } = Doing.Long;
+
+    /// <summary>How many attacks they have begun in all, so dice that depend on it continue unchanged.</summary>
+    public uint Count { get; init; }
+
+    /// <summary>How high a leap still has them after a lunge, in metres.</summary>
+    public float Rise { get; init; }
+
+    /// <summary>How much longer than usual the last or current attack waited while unseen, in seconds.</summary>
+    public float Longer { get; init; }
+
+    /// <summary>A blow under way when the game passes the time itself, or null.</summary>
+    public BlowState? Blow { get; init; }
 }
 
 /// <summary>
@@ -264,20 +283,51 @@ public sealed class Doing
     {
         get
         {
+            if (!IsDriven && !IsFallen && phase is Phase.Back or Phase.Hold or Phase.Strike or Phase.Recovery)
+                return new()
+                {
+                    Is = Is, Into = into, Lasts = Ends, IsOpen = opens > 0,
+                    Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft, Goes = goes, SinceFlinch = sinceFlinch,
+                    Count = Count, Rise = Rise, Longer = Longer,
+                    Blow = new(times, before, committed, commits, ended, hits, opens, phase == Phase.Hold),
+                };
             bool keeps = !IsFallen && phase >= Phase.Recovery;
             return new()
             {
-                Is = keeps ? Is : DoingIs.Free, Into = keeps ? Lasted : 0, Lasts = keeps ? Ends : 0, IsOpen = keeps && opens > 0,
-                Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft, SinceFlinch = sinceFlinch,
+                Is = keeps ? Is : DoingIs.Free, Into = keeps || !IsFallen && phase == Phase.None ? Lasted : 0, Lasts = keeps ? Ends : 0, IsOpen = keeps && opens > 0,
+                Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft, Goes = goes, SinceFlinch = sinceFlinch,
+                Count = Count, Rise = Rise, Longer = Longer,
             };
         }
         set
         {
-            Enter(value.Is switch { DoingIs.Recovery => Phase.Recovery, DoingIs.Flinch => Phase.Flinch, DoingIs.Stagger => Phase.Stagger, DoingIs.Down when line is null => Phase.Down, _ => Phase.None });
-            if (phase != Phase.None) (into, lasts, times, opens) = (value.Into, value.Lasts, new(0, 0, value.Lasts), value.IsOpen ? value.Lasts : 0);
-            (pushing, pushLeft, pushTakes, sinceFlinch, goes, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, default, null);
+            if (value.Blow is BlowState blow)
+            {
+                Phase restored = value.Is switch
+                {
+                    DoingIs.Warning or DoingIs.Committed => blow.IsHeld ? Phase.Hold : Phase.Back,
+                    DoingIs.Strike => Phase.Strike,
+                    DoingIs.Recovery => Phase.Recovery,
+                    _ => Phase.None,
+                };
+                Enter(restored, keepsArms: true);
+                if (phase != Phase.None)
+                {
+                    (times, before, into, start, lasts, opens, committed, commits, ended, hits) =
+                        (blow.Times, blow.Before, value.Into, 0, 0, blow.Opens, blow.Committed, blow.Commits, blow.Ended, blow.Hits);
+                }
+            }
+            else
+            {
+                Enter(value.Is switch { DoingIs.Recovery => Phase.Recovery, DoingIs.Flinch => Phase.Flinch, DoingIs.Stagger => Phase.Stagger, DoingIs.Down when line is null => Phase.Down, _ => Phase.None }, keepsArms: true);
+                if (phase != Phase.None) (into, lasts, times, opens) = (value.Into, value.Lasts, new(0, 0, value.Lasts), value.IsOpen ? value.Lasts : 0);
+                else into = value.Into;
+            }
+            (pushing, pushLeft, pushTakes, sinceFlinch, goes, Count, Longer, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, value.Goes, value.Count, value.Longer, null);
             InHand = null;
-            lunging?.Stops();
+            if (value.Rise > 0) Lunging.RestoreRise(value.Rise);
+            else lunging?.Stops();
+            guards = phase == Phase.None && !IsFallen && Guard is Guard guard ? guard.Does : GuardIs.Down;
         }
     }
 
@@ -582,6 +632,88 @@ public sealed class Doing
         if (phase == Phase.Keep) Turns(Phase.Recovery, Making!.WindUp + kept);
     }
 
+    internal bool IsHeldPhase => phase == Phase.Hold;
+    internal (float Before, float Into, float Start, float Opens, float Committed, bool Commits, float Kept) Parts => (before, into, start, opens, committed, commits, kept);
+
+    /// <summary>Restores an attack under way (or its recovery) from a save without disturbing push, flinch timer, guard, or ready spell.</summary>
+    internal void RestoreAttack(
+        Attack attack,
+        in BlowTimes blowTimes,
+        DoingIs is_,
+        bool isHeld,
+        float before_,
+        float into_,
+        float start_,
+        float opens_,
+        float committed_,
+        bool commits_,
+        ActorId? at,
+        Vector3 aim,
+        bool isAimed,
+        bool loosed,
+        bool isOver,
+        bool isRelease,
+        Spot? spot,
+        Spared? settled,
+        float aimedOn,
+        float longer,
+        float kept_,
+        bool hasLetGo,
+        uint count,
+        IReadOnlyList<ActorId>? struck,
+        IReadOnlyList<ulong>? broken,
+        Held? making,
+        Upheld? up,
+        LungeState? lunge,
+        ulong step)
+    {
+        phase = is_ switch
+        {
+            DoingIs.Warning or DoingIs.Committed => isHeld ? Phase.Hold : Phase.Back,
+            DoingIs.Strike => Phase.Strike,
+            DoingIs.Keeping => Phase.Keep,
+            DoingIs.Recovery => Phase.Recovery,
+            _ => Phase.None,
+        };
+        (times, before, into, start, lasts, opens, committed, commits, ended, hits) =
+            (blowTimes, before_, into_, start_, 0, opens_, committed_, commits_, false, false);
+        (Making, At, Aim, IsAimed, Loosed, IsOver, IsRelease, Spot, Settled, AimedOn, Longer, kept, HasLetGo, InMaking, Up, Nearly, Seen) =
+            (attack, at, aim, isAimed, loosed, isOver, isRelease, spot, settled, aimedOn, longer, kept_, hasLetGo, making, up, null, step);
+        if (count > Count) Count = count;
+        Struck.Clear();
+        if (struck is not null) Struck.AddRange(struck);
+        Broken.Clear();
+        if (broken is not null) Broken.AddRange(broken);
+        if (lunge is not null) Lunging.Restore(lunge, attack.Lunge);
+        else lunging?.Ends();
+        guards = GuardIs.Down;
+        Changes++;
+    }
+
+    /// <summary>Restores a cast held ready without disturbing whatever else they are doing (such as flinching or striking with free hands).</summary>
+    internal void RestoreReady(Held held, uint count, ulong step)
+    {
+        InHand = held;
+        if (count > Count) Count = count;
+        Seen = step;
+    }
+
+    /// <summary>Marks them as seen in this step after restoring, or clears any stale attack from before.</summary>
+    internal void ClearAttack(ulong step)
+    {
+        if (Making is not null) Enter(Phase.None, keepsArms: true);
+        InHand = null;
+        Seen = step;
+    }
+
+    /// <summary>Drops a blow, shot, throw or cast that is still drawn back before it has landed or left, keeping any push, guard, flinch timer, or cast already held ready.</summary>
+    internal bool DropsDrawn()
+    {
+        if (Making is null || phase is not (Phase.Back or Phase.Hold) || Loosed || IsOver || Struck.Count > 0 || Broken.Count > 0 || lunging is { Waiting.Count: > 0 }) return false;
+        Enter(Phase.None, keepsArms: true);
+        return true;
+    }
+
     /// <summary>
     /// Whatever they were at is lost, because they have slept or because the one it was meant for is gone. Not even a push or a leap is left of it. What they hold ready
     /// besides is lost only to sleep.
@@ -730,5 +862,24 @@ internal sealed class Upheld(ActorId? at)
     {
         for (int i = 0; i < met.Count; i++) if (met[i].Who == who) return i;
         return -1;
+    }
+
+    internal UpheldMet[] MetSnapshot()
+    {
+        if (met.Count == 0) return [];
+        UpheldMet[] copy = new UpheldMet[met.Count];
+        for (int i = 0; i < met.Count; i++) copy[i] = new(met[i].Who, met[i].Lost);
+        return copy;
+    }
+
+    internal ActorId[] SparedSnapshot() => spared.Count == 0 ? [] : [.. spared];
+
+    internal void Restore(IReadOnlyList<UpheldMet>? metSaved, IReadOnlyList<ActorId>? sparedSaved)
+    {
+        met.Clear();
+        if (metSaved is not null)
+            foreach (UpheldMet one in metSaved) met.Add((one.Who, one.Lost, -1));
+        spared.Clear();
+        if (sparedSaved is not null) spared.AddRange(sparedSaved);
     }
 }

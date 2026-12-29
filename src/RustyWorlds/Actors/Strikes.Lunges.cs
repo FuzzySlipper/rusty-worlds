@@ -98,11 +98,11 @@ public sealed partial class Strikes
                 if (doing.Nearly is Nearly nearly) NoteCommitted(nearly, own.Place);
             }
             rules.Comes(who, actor, goes, seconds);
-            if (doing.Attack != attack || doing.Count != count) return;
+            if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
             if (doing.Is == DoingIs.Strike || now.Hits)
             {
                 Strike(who, doing, attack, lunge, now.Hits);
-                if (doing.Attack != attack || doing.Count != count) return;
+                if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
             }
         }
         if (now.Hits) IsOver(who, doing, attack);
@@ -138,7 +138,7 @@ public sealed partial class Strikes
             lunging.Waiting.RemoveAt(i);
             if (!isHere) continue;
             Land(who, attack, met, own.Place, nearly, Striker.Turned(attack.Way, own.Yaw), StandingOf(met).From(from));
-            if (doing.Attack != attack || doing.Count != count) return;
+            if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
         }
         // Whatever is nobody sees nothing from inside, so the drawn weapon has to touch it.
         (Vector3 hand, Vector3 tip) = lunge.WeaponAt(into, by);

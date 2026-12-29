@@ -11,11 +11,11 @@ go raider-2
 reload
 expect keeper hurt
 wait 2
-strike raider-6
-expect told hits you with sword
-strike raider-2
 expect told raider-2 dies
 strike raider-6
+expect told hits you with sword
+strike raider-6
+strike raider-4
 expect fate down
 rest
 expect fate alive

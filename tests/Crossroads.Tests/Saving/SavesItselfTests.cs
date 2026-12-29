@@ -115,7 +115,7 @@ public sealed class SavesItselfTests : IDisposable
         Assert.Single(stage.Saves.Kept);
     });
 
-    /// <summary>An arrow in the air leaves the player free to act, but no save has it. So it waits until the arrow is down.</summary>
+    /// <summary>An arrow in the air is kept by a save made by hand, while an autosave still waits until the arrow is down.</summary>
     [Fact]
     public void Nothing_is_saved_while_an_arrow_flies() => TripsTests.Play((stage, _) =>
     {
@@ -130,7 +130,7 @@ public sealed class SavesItselfTests : IDisposable
         }
         stage.Saves.Autosave.Ask(Saves.Arriving);
         TripsTests.Pass(stage, 1);
-        Assert.Equal(("something a save would lose", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
+        Assert.Equal(("a blow", 0), (stage.Saves.Autosave.NotNow, stage.Saves.Kept.Count));
         TripsTests.Pass(stage, 600);
         Assert.Equal(["auto-1: arriving"], Autosaves(stage));
     });

@@ -105,7 +105,7 @@ A beam, a stream of healing, a shield you hold in front of you, or a front of we
 | **The caster dies or leaves** | Ends at once | Goes on, and is still his | Goes on, unless the game says that it goes with him |
 | **You go away and come back** | | | Is there if its hour hasn't come yet |
 
-**So a save changes nothing about a spell.** That is the rule the fighting page has for [a blow and an arrow](fighting.md#what-a-save-holds-and-hours-that-pass-at-once), and it isn't built for those either: today a save in Worlds forgets them and says so when you load. Something that burns is the exception: what `Blasts.Save` gives has all of it, and a game that puts that in its save has it go on after loading. Casting would come with the rest and not have a rule of its own. A save that the game makes by itself is another matter. That one [waits for a better moment](saving.md#when-it-waits), as it does for a blow.
+**So a save changes nothing about a spell.** That is the rule the fighting page has for [a blow and an arrow](fighting.md#what-a-save-holds-and-hours-that-pass-at-once), and both are built in Worlds: `Strikes.Save` keeps casts under way, held ready, kept up and flying shots alongside `Blasts.Save` for what burns, and each carries its `Deed` across beats, penetrations and chain blasts. After loading, a game calls `Strikes.LetsGo`, `Strikes.PutsAway` or `Strikes.Drops` if the player is no longer holding a key. A save that the game makes by itself is another matter. That one [waits for a better moment](saving.md#when-it-waits), as it does for a blow.
 
 A fight that nobody watches has none of this. There a spell is one of the [blows that are counted](far-fights.md).
 

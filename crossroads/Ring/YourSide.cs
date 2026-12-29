@@ -355,4 +355,18 @@ internal sealed class YourSide(RingFight fight, uint dice)
     }
 
     internal string Everything => $"{Is} {doing.Into:R} {Blow} {OwnGuard.State} {doing.State} {lasts:R} {breath.Everything} {dice}";
+
+    internal YourSideSave Save() => new(doing.State, OwnGuard.State, breath.Save(), Blow, Hard, lasts, AskedAt, CountsSince, HeldBack, WasHeldBack, SinceCaught, dice);
+
+    internal void Restore(YourSideSave saved)
+    {
+        OwnGuard.State = saved.Guard;
+        doing.State = saved.Doing;
+        breath.Restore(saved.Breath);
+        (Blow, Hard, lasts, AskedAt, CountsSince, HeldBack, WasHeldBack, SinceCaught, dice) =
+            (saved.Blow, saved.Hard, saved.Lasts, saved.AskedAt, saved.CountsSince, saved.HeldBack, saved.WasHeldBack, saved.SinceCaught, saved.Dice);
+    }
 }
+
+/// <summary>What a save keeps of your blow, guard and breath in the ring.</summary>
+internal sealed record YourSideSave(DoingState Doing, GuardState Guard, BreathSave Breath, Blow Blow, bool Hard, float Lasts, double? AskedAt, double? CountsSince, string? HeldBack, string? WasHeldBack, float SinceCaught, uint Dice);

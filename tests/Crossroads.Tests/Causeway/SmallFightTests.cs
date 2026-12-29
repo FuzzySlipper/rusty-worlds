@@ -321,6 +321,22 @@ public sealed class SmallFightTests
         Assert.InRange(play.When("on the board") - At(9, 26), 6, 10);
     }, compares: false);
 
+    [Fact]
+    public void A_player_arrow_in_the_air_survives_a_save_and_flies_on() => WagonPlay.OnTheCauseway(play =>
+    {
+        play.Step();
+        Assert.True(play.Game.Strikes.Begin(play.Game.Player, "shoot", Vector3.UnitX, null));
+        for (int i = 0; i < 40 && !play.Game.ArrowFlies; i++) play.Step();
+        Assert.True(play.Game.ArrowFlies);
+        Shot before = Assert.Single(play.Game.Strikes.Shots.ToArray());
+        play.SaveAndLoad();
+        Assert.True(play.Game.ArrowFlies);
+        Shot after = Assert.Single(play.Game.Strikes.Shots.ToArray());
+        Assert.Equal((before.By, before.Attack.Deed, before.At), (after.By, after.Attack.Deed, after.At));
+        for (int i = 0; i < 180 && play.Game.ArrowFlies; i++) play.Step();
+        Assert.False(play.Game.ArrowFlies);
+    }, gun: false);
+
     private static void Take(WagonPlay play, string thing, Rusty.Engine.Mechanics.ItemDefinition item, ulong many)
     {
         Assert.True(play.Game.Contents.TryGet(thing, out HoldsThings? its));

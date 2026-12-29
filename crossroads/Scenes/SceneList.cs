@@ -73,10 +73,11 @@ internal static class SceneList
         "downpour-early" => WagonScene.From(text, Rains(Storm.Early)),
         "downpour-by-day" => WagonScene.From(text, Rains(Storm.ByTheDay)),
         "market" => MarketScene.From(text),
+        "ring" => RingScene.From(text),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 }

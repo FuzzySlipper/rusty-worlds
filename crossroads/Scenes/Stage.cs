@@ -181,10 +181,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         Func<Making, IScene> kept = Scene.Kept() ?? throw new InvalidOperationException($"The {Name} has no save.");
         SightState seen = Sight.Read();
-        // Whatever goes on in this moment has no place in a save, and whoever goes on from one should know that.
+        // Whatever goes on in this moment that the scene doesn't keep in its save is named for whoever goes on from it.
         List<string> lost = [.. Play.UnderWay];
         lost.RemoveAll(Scene.Keeps);
-        foreach (ref readonly Thing thing in Sight.InView) if (Scene.Strikes(thing.Id)) lost.Add($"{thing.Name}'s attack");
         Go(Name, kept, "Back to the save", shows, () =>
         {
             Sight.Restore(seen);

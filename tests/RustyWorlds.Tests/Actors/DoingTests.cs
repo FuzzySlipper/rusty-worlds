@@ -231,16 +231,55 @@ public sealed class DoingTests
         Assert.Equal((DoingIs.Free, false), (loaded.Is, loaded.IsOpen));
     }
 
-    /// <summary>Not built yet: a blow under way isn't kept.</summary>
+    /// <summary>A blow under way and its push both continue from a save through commit, strike and recovery.</summary>
     [Fact]
-    public void A_save_forgets_a_blow_under_way_and_keeps_the_push()
+    public void A_save_keeps_a_blow_under_way_and_the_push()
     {
-        Doing doing = new(), loaded = new();
-        doing.Begin(Cut);
-        doing.Step(.3f);
-        doing.Takes(HitDoes.Jolt, Vector3.UnitX, Man);
-        loaded.State = doing.State;
-        Assert.Equal((DoingIs.Free, true), (loaded.Is, loaded.IsPushed));
+        foreach (float saveAt in (float[])[.2f, .42f, .5f, .65f, .85f])
+        {
+            Doing doing = new(), loaded = new();
+            doing.Begin(Cut);
+            doing.Takes(HitDoes.Jolt, Vector3.UnitX, Man);
+            for (float passed = 0; passed < saveAt; passed += .01f)
+            {
+                for (float left = .01f; left > 0;)
+                {
+                    left = doing.Step(left).Left;
+                    doing.Next();
+                }
+            }
+            doing.Goes();
+            loaded.State = doing.State;
+            Assert.Equal((doing.Is, doing.IsHeld, doing.IsUnderWay, doing.Count, doing.IsPushed), (loaded.Is, loaded.IsHeld, loaded.IsUnderWay, loaded.Count, loaded.IsPushed));
+            Assert.Equal(doing.Into, loaded.Into, 1e-5f);
+            Assert.Equal(doing.Until, loaded.Until, 1e-5f);
+
+            List<(string, DoingIs)> a = [], b = [];
+            (Vector3 pa, Vector3 pb) = (default, default);
+            for (int i = 0; i < 150; i++)
+            {
+                for (float left = .01f; left > 0;)
+                {
+                    DoingStep sa = doing.Step(left);
+                    if (sa.Commits) a.Add(("commits", doing.Is));
+                    if (sa.Hits) a.Add(("hits", doing.Is));
+                    doing.Next();
+                    left = sa.Left;
+                }
+                for (float left = .01f; left > 0;)
+                {
+                    DoingStep sb = loaded.Step(left);
+                    if (sb.Commits) b.Add(("commits", loaded.Is));
+                    if (sb.Hits) b.Add(("hits", loaded.Is));
+                    loaded.Next();
+                    left = sb.Left;
+                }
+                (pa, pb) = (pa + doing.Goes(), pb + loaded.Goes());
+                Assert.Equal(doing.Is, loaded.Is);
+            }
+            Assert.Equal(a, b);
+            Assert.True(Vector3.Distance(pa, pb) < 1e-5f, $"{pa} vs {pb}");
+        }
         Assert.Equal(DoingIs.Free, new DoingState().Is);
     }
 }

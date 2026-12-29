@@ -79,7 +79,7 @@ public sealed partial class Strikes
             if (doing.Up == up && WhyLeft(who, attack, cast, up) is string left) Over(who, doing, attack, up, left);
         }
         if (doing.Up == up) Shows(who, doing, attack, cast, up);
-        else if (doing.Attack == attack && doing.Is == DoingIs.Recovery && doing.Into >= doing.Whole) doing.Stop();
+        else if (ReferenceEquals(doing.Attack, attack) && doing.Is == DoingIs.Recovery && doing.Into >= doing.Whole) doing.Stop();
     }
 
     /// <summary>Why it can't go to somebody any more, or null while it can.</summary>

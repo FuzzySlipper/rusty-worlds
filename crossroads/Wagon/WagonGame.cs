@@ -63,6 +63,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>The player's active road trip record, saved alongside the clock. Null when on foot.</summary>
     public TravelState? Travel { get; init; }
+
+    /// <summary>Any blow or arrow that was under way.</summary>
+    public StrikesState? Strikes { get; init; }
 }
 
 /// <summary>
@@ -271,6 +274,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             See();
             Roster.Step(Roster.Now);
         }
+        if (saved?.Strikes is StrikesState strikes) Strikes.Restore(strikes, AttackNamed);
         WorkTheGate();
         Doorways.Step(1);
         if (!Travel.IsActive) Things.ComeAll();
@@ -455,7 +459,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + WagonGoods.Weighs(lot.Item) * lot.Count)} of {WagonGoods.Carries}" : "";
 
-    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now, Note = Note?.Now, Rain = Rain?.Now, Travel = Travel.Read() };
+    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now, Note = Note?.Now, Rain = Rain?.Now, Travel = Travel.Read(), Strikes = Strikes.Save() };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
     internal IEnumerable<string> Now()
@@ -1120,6 +1124,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             Tell("miss", by: NameOf(Player), with: swing.Name);
     }
 
+    private static Attack? AttackNamed(string name) => name == Sword.Name ? Sword : name == Bow.Name ? Bow : null;
+
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
     {
         refusal = null;
@@ -1133,7 +1139,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     {
         why = null;
         this.met = met;
-        if (attack != Bow) return new Blow(1, attack.Name, who);
+        if (attack.Name != Bow.Name) return new Blow(1, attack.Name, who);
         Wounds(met, Roster.Now + Bleeds * Pace);
         return new Blow(.5, attack.Name, who);
     }

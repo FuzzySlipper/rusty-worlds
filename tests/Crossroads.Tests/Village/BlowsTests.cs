@@ -71,4 +71,32 @@ public sealed class BlowsTests
         Assert.False(play.Village.Save().People.Blows.ContainsKey("folk-1"));
         Assert.DoesNotContain(play.Village.Save().People.Ledger.Entries, entry => entry.Id == folk);
     });
+
+    [Fact]
+    public void Saving_mid_swing_and_with_an_arrow_in_the_air_keeps_both_and_lands_them() => VillagePlay.Run(homely: true, play =>
+    {
+        play.Step();
+        ActorId guard = play.Village.Guard, player = play.Village.Player;
+        play.Go(play.Village.Roster.StandingOf(guard).Feet + Vector3.UnitZ);
+
+        // Save halfway through a sword swing: it finishes and hurts the guard after loading.
+        double before = play.Village.HealthOf(guard);
+        Assert.True(play.Village.Strikes.Begin(player, "strike", null, guard));
+        for (int i = 0; i < 4; i++) play.Step();
+        Assert.True(play.Village.Attacking);
+        play.SaveAndLoad();
+        Assert.True(play.Village.Attacking);
+        play.Until(() => !play.Village.Attacking, 120, "the swing finishes");
+        Assert.True(play.Village.HealthOf(guard) < before, "the saved swing landed");
+
+        // Stand back, loose an arrow, save while it flies, and verify it still lands after loading.
+        play.Go(play.Village.Roster.StandingOf(guard).Feet + Vector3.UnitZ * 8);
+        play.Until(() => play.Village.Strikes.Begin(player, "shoot", -Vector3.UnitZ, null), 300, "enough breath to shoot");
+        play.Until(() => play.Village.ArrowFlies, 60, "arrow leaves the bow");
+        double beforeArrow = play.Village.HealthOf(guard);
+        play.SaveAndLoad();
+        Assert.True(play.Village.ArrowFlies);
+        play.Until(() => !play.Village.ArrowFlies, 120, "arrow finishes flying");
+        Assert.True(play.Village.HealthOf(guard) < beforeArrow, "the saved arrow landed");
+    });
 }

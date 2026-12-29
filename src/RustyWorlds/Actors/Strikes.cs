@@ -91,6 +91,15 @@ public sealed record Attack(string Name, float Reach, float WindUp, float Recove
     /// <summary>What makes it a cast, or null for a blow, a shot or a throw.</summary>
     public Cast? Cast { get; init; }
 
+    /// <summary>
+    /// Which deed this is, given once by <see cref="Strikes.Begin"/> (from 1 on; 0 outside <see cref="Strikes"/>).
+    /// All beats of what is kept up, everything a shot goes through, and any blast or chain of blasts set off by it keep this number,
+    /// so a game can tell overlapping deeds of the same kind apart and hold its own data under it.
+    /// Because <see cref="Attack"/> is a record, two instances of the same attack with different deeds are not equal by <c>==</c>;
+    /// compare <see cref="Name"/> instead.
+    /// </summary>
+    public ulong Deed { get; init; }
+
     /// <summary>Whether it is meant to hurt whoever it is meant for. Everything is but a cast that isn't.</summary>
     internal bool IsHarmful => Cast?.Harms ?? true;
 
@@ -335,7 +344,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private readonly Nearby near = new();
     private readonly List<Breakable> breakables = [];
     private readonly List<Shot> shots = [];
-    private ulong step;
+    private ulong step, nextDeed;
     private Blasts? blasts;
 
     internal Ledger Ledger => ledger;
@@ -394,10 +403,27 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             Tell(who, new News(NewsKind.Refused, at, Why: refusal));
             return true;
         }
-        attack = Starts(who, doing, attack!, aim, at, on, longer);
+        attack = Starts(who, doing, attack!, aim, at, on, longer, ++nextDeed);
         if (holds) doing.InMaking = new(attack) { At = at, Aim = Pointed(aim) };
         rules.Began(who, actor, attack);
         Tell(who, new News(NewsKind.Began, at));
+        return true;
+    }
+
+    /// <summary>
+    /// Drops a blow, shot, throw or cast that is still drawn back (<see cref="DoingIs.Warning"/> or <see cref="DoingIs.Committed"/>) before it has landed or left
+    /// the hand, for nothing: they are free at once, nothing more is paid and nobody is hit. False when they are free, already striking, keeping a cast up, recovering,
+    /// or otherwise not drawing back.
+    /// <para>
+    /// After loading a save, when the player is no longer holding a key: call <see cref="LetsGo"/> to end what they keep up,
+    /// <see cref="PutsAway"/> to drop a cast they hold ready or are making ready, and this to drop a heavy blow they were drawing back.
+    /// </para>
+    /// </summary>
+    public bool Drops(ActorId who)
+    {
+        if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
+        if (!doing.DropsDrawn()) return false;
+        doing.Nearly = null;
         return true;
     }
 
@@ -406,12 +432,13 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         at is ActorId meant && meant != who && attack.IsHarmful && On(meant) is Pressed on ? (on, Longer(on, who, meant)) : (null, 1);
 
     /// <summary>It is settled that they begin, and here they do. Returns the attack as they have it.</summary>
-    private Attack Starts(ActorId who, Doing doing, Attack attack, Vector3? aim, ActorId? at, Pressed? on, float longer)
+    private Attack Starts(ActorId who, Doing doing, Attack attack, Vector3? aim, ActorId? at, Pressed? on, float longer, ulong deed)
     {
         Standing own = StandingOf(who);
         float usual = TimesOf(attack, at).HitsAt;
-        // The arm stays back longer where they can't see it.
-        if (longer > 1 && attack.Lunge is null) attack = attack with { WindUp = attack.WindUp * longer };
+        // The arm stays back longer where they can't see it. Copy the attack once per deed so nothing copies per step or per beat.
+        if (longer > 1 && attack.Lunge is null) attack = attack with { Deed = deed, WindUp = attack.WindUp * longer };
+        else if (attack.Deed != deed) attack = attack with { Deed = deed };
         bool isAimed = aim is not null;
         if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack, own);
         doing.Begin(attack, TimesOf(attack, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
@@ -493,7 +520,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             else if (attack.Speed <= 0) Swing(who, doing);
             else if (!doing.Loosed) Loose(who, doing);
             // What they struck may have struck back, or thrown them down.
-            if (doing.Attack != attack || doing.Count != count) return;
+            if (!ReferenceEquals(doing.Attack, attack) || doing.Count != count) return;
             doing.Loosed = true;
             if (doing.Up is Upheld begun)
             {
@@ -634,7 +661,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         {
             doing.Struck.Add(struck);
             Land(who, attack, struck, own.Place, nearly, Turned(attack.Way, doing.Aim, own.Yaw), roster.StandingOf(struck).From(from));
-            if (doing.Attack != attack) return;
+            if (!ReferenceEquals(doing.Attack, attack)) return;
         }
         if (nearly is not null) NoteBeyond(nearly, own, attack, from, doing);
         breakables.Clear();

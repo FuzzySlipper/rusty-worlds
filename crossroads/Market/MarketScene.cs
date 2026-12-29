@@ -106,8 +106,9 @@ internal sealed class MarketScene : IScene
 
     public void Step(float seconds, Vector3 playerFeet) => Game.Step(seconds, playerFeet, looking);
 
-    // A save has everything but a jar that flies.
+    // A save has everything, including a jar that flies.
 
+    public bool Keeps(string underWay) => underWay == Attack;
     public string Written() => JsonSerializer.Serialize(Game.Save() with { Crouched = PlayerCrouches }, AsJson.Whole);
     public Func<Making, IScene> Kept() => From(Written());
     internal static Func<Making, IScene> From(string text)

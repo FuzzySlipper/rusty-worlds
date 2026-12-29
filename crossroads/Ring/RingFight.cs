@@ -13,7 +13,7 @@ internal readonly record struct Told(string What, int Foe);
 /// <summary>
 /// You and up to three enemies, and the blows and shots between you. An enemy's blow counts along a strip that reaches further than the weapon at its
 /// climax, and yours goes by the line from your eyes. Either side can guard. All of it is in docs/fighting.md, and this is there to try it: it knows no
-/// armour, and nothing of it is saved.
+/// armour, and <see cref="Save"/> keeps a fight that is under way over a save.
 /// </summary>
 /// <param name="values">The numbers, which can change at any moment.</param>
 /// <param name="barriers">What stands in the way of a blow and of a body, or null for open ground.</param>
@@ -574,4 +574,56 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
 
     /// <summary>Everything there is to the fight, to the last digit.</summary>
     internal string Everything => $"{string.Join(' ', foes.Select(foe => foe.Everything))} {string.Join(' ', shots.Select(shot => shot.Everything))} {Pressure.Left:R} {blows} {Yours.Everything} {Struck} {Missed} {Stopped} {YouStruck} {YouWereStopped}{(casting is null ? "" : $" {casting.Everything}")}";
+
+    internal RingSave Save() => new(
+        values.Write().ToJsonString(), Clock, blows, You, Looks, Going,
+        Struck, Missed, Stopped, YouStruck, YouWereStopped, YourCame,
+        Pressure.Left, Yours.Save(),
+        [.. foes.Select(static foe => foe.Save())],
+        [.. shots.Select(static shot => shot.Save())],
+        casting?.Save(),
+        [.. joined]);
+
+    internal void Restore(RingSave saved, bool dropsKeptUp = false)
+    {
+        if (System.Text.Json.Nodes.JsonNode.Parse(saved.ValuesJson) is System.Text.Json.Nodes.JsonObject node) values.Take(node);
+        (Clock, blows, You, Looks, Going, Struck, Missed, Stopped, YouStruck, YouWereStopped, YourCame) =
+            (saved.Clock, saved.Blows, saved.You, saved.Looks, saved.Going, saved.Struck, saved.Missed, saved.Stopped, saved.YouStruck, saved.YouWereStopped, saved.YourCame);
+        for (int i = 0; i < joined.Length && i < saved.Joined.Length; i++) joined[i] = saved.Joined[i];
+        foreach (Fighter foe in foes) Pressure.Drops(foe.Threat);
+        foes.Clear();
+        shots.Clear();
+        Pressure.Left = saved.PressureLeft;
+        Yours.Restore(saved.Yours);
+        foreach (FighterSave one in saved.Foes)
+        {
+            Fighter foe = new(this, one.Number, one.Behind, one.Dice);
+            foe.Restore(one);
+            foes.Add(foe);
+        }
+        foreach (RingShotSave one in saved.Shots)
+            if (Among(one.By) is Fighter by) shots.Add(Shot.Restore(this, by, one));
+        casting = saved.Casting is CastingSave cast && barriers is not null ? new Casting(this, barriers, cast, dropsKeptUp) : null;
+    }
 }
+
+/// <summary>What a save keeps of a fight in the ring.</summary>
+internal sealed record RingSave(
+    string ValuesJson,
+    double Clock,
+    int Blows,
+    Vector3 You,
+    Vector3 Looks,
+    Vector3 Going,
+    int Struck,
+    int Missed,
+    int Stopped,
+    int YouStruck,
+    int YouWereStopped,
+    string? YourCame,
+    float PressureLeft,
+    YourSideSave Yours,
+    IReadOnlyList<FighterSave> Foes,
+    IReadOnlyList<RingShotSave> Shots,
+    CastingSave? Casting,
+    string[] Joined);

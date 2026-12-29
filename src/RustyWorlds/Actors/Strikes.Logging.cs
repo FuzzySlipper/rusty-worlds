@@ -273,7 +273,7 @@ public sealed partial class Strikes
         for (int i = underWay.Count - 1; i >= 0; i--)
         {
             (ActorId who, Doing doing, Attack attack, Nearly nearly) = underWay[i];
-            if (doing.Nearly == nearly && doing.Seen == step && doing.Attack == attack) continue;
+            if (doing.Nearly == nearly && doing.Seen == step && ReferenceEquals(doing.Attack, attack)) continue;
             underWay.RemoveAt(i);
             if (doing.Nearly != nearly) continue;
             KeepLost(who, attack, nearly, doing);

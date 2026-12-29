@@ -737,4 +737,48 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     }
 
     internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}{(Kind.Casts ? $" {spell} {lay:R}" : "")}";
+
+    internal FighterSave Save() => new(
+        number, behind, dice, Feet, Yaw, doing.State,
+        now is not null || doing.Lunging.Rise > 0 || doing.Lunging.Spin != 0 ? doing.Lunging.Save() : null,
+        OwnGuard.State, Threat.State, breath.Save(),
+        wait, Bore, raisesAt, keepsUp, answersIn, wasFree, lay, longer, shoots, spell, safe, threw,
+        met is { } m ? new MetSave(m.Blade, m.Ahead, m.Aside, m.At) : null,
+        now is null ? null : new UnderWayBlowSave(now.Number, now.Blow, now.Started, now.Committed, now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning, now.Curve.Climax, now.Curve.ToSide, now.Curve.Leads));
+
+    internal void Restore(FighterSave saved)
+    {
+        (dice, Feet, Yaw, wait, Bore, raisesAt, keepsUp, answersIn, wasFree, lay, longer, shoots, spell, safe, threw) =
+            (saved.Dice, saved.Feet, saved.Yaw, saved.Wait, saved.Bore, saved.RaisesAt, saved.KeepsUp, saved.AnswersIn, saved.WasFree, saved.Lay, saved.Longer, saved.Shoots, saved.Spell, saved.Safe, saved.Threw);
+        met = saved.Met is MetSave m ? (m.Blade, m.Ahead, m.Aside, m.At) : null;
+        OwnGuard.State = saved.Guard;
+        doing.State = saved.Doing;
+        Threat.State = saved.Threat;
+        breath.Restore(saved.Breath);
+        if (saved.UnderWay is UnderWayBlowSave u)
+        {
+            FoeValues his = Mine with
+            {
+                Warning = u.Warning,
+                Curves = new Dictionary<Blow, BlowCurve> { [u.Blow] = Mine.Curves[u.Blow] with { Climax = u.Climax, ToSide = u.ToSide, Leads = u.Leads } },
+            };
+            now = Last = new Seen(u.Number, u.Blow, his, number, fight.Values.Write()) { Started = u.Started };
+            now.Restore(u.Committed, u.Began, u.Gap ?? float.PositiveInfinity, u.Beyond, u.Shot);
+            if (saved.Lunge is LungeState lunge) doing.Lunging.Restore(lunge, his.LungeOf(u.Blow));
+        }
+        else
+        {
+            now = null;
+            if (saved.Lunge is LungeState lunge) doing.Lunging.Restore(lunge, null);
+        }
+    }
 }
+
+/// <summary>What a save keeps of a pending hit that waits for your guard.</summary>
+internal readonly record struct MetSave(bool Blade, float Ahead, float Aside, double At);
+
+/// <summary>What a save keeps of an enemy's blow under way in the ring.</summary>
+internal sealed record UnderWayBlowSave(int Number, Blow Blow, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, float Climax, float ToSide, float Leads);
+
+/// <summary>What a save keeps of one enemy in the ring.</summary>
+internal sealed record FighterSave(int Number, bool Behind, uint Dice, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay);

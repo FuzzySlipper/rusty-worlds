@@ -66,7 +66,19 @@ internal sealed class Shot(RingFight fight, Fighter by, Seen seen, Vector3 from,
     }
 
     internal string Everything => $"{At} {way} {Flies} {Rested:R}";
+
+    internal RingShotSave Save() => new(by.Number, From, At, way, speed, gone, Flies, Rested, seen.Started, seen.Shot, seen.Gap, seen.Beyond);
+
+    internal static Shot Restore(RingFight fight, Fighter by, RingShotSave saved)
+    {
+        Seen seen = new(0, Blow.Shot, by.Values, by.Number, fight.Values.Write()) { Started = saved.Started };
+        seen.Restore(saved.Started, 0, saved.Gap, saved.Beyond, saved.Shot);
+        return new(fight, by, seen, saved.From, saved.Way, saved.Speed) { At = saved.At, gone = saved.Gone, Flies = saved.Flies, Rested = saved.Rested };
+    }
 }
+
+/// <summary>What a save keeps of an arrow or a ball in the ring.</summary>
+internal sealed record RingShotSave(int By, Vector3 From, Vector3 At, Vector3 Way, float Speed, float Gone, bool Flies, float Rested, double Started, Aimed? Shot, float Gap, bool Beyond);
 
 /// <summary>What was settled about a shot before it left.</summary>
 /// <param name="Aim">Where it is aimed.</param>

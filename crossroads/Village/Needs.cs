@@ -36,7 +36,7 @@ internal static class Needs
     internal const double Far = 48, Breathes = 1 / (6 * Village.Pace);
 
     /// <summary>What an attack takes from whoever has stamina, as soon as they begin it.</summary>
-    internal static double CostOf(Attack attack) => attack == Village.HardSword ? .32 : .18;
+    internal static double CostOf(Attack attack) => attack.Name == Village.HardSword.Name ? .32 : .18;
 
     /// <summary>Gives someone of this kind the numbers for whatever they have of it.</summary>
     internal static void AddTo(StatsComponent numbers, string kind)

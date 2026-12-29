@@ -31,6 +31,9 @@ internal sealed record MarketSave(LedgerState<MarketKept, object> People, ClockS
     /// <summary>How much has happened, and the last of it.</summary>
     public long Happened { get; init; }
     public IReadOnlyList<Happening> Happenings { get; init; } = [];
+
+    /// <summary>Any jar throw that was under way or in the air.</summary>
+    public StrikesState? Strikes { get; init; }
 }
 
 /// <summary>
@@ -126,6 +129,7 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         ], saved?.Clock ?? new ClockState(0));
         if (saved is not null) Restore(saved);
         Roster.Step(Clock.Now);
+        if (saved?.Strikes is StrikesState strikes) Strikes.Restore(strikes, static name => name == Throws ? Jar : null);
         // Whoever knows of the fire walks by the first, and whoever doesn't by the other. Both know of the handcarts.
         knowing = grid(1, [Shut, new ZoneCells(Zones, Roster)]);
         plain = grid(2, [Shut]);
@@ -308,7 +312,7 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         uint[] numbers = [.. Zones.All.ToArray().Select(static zone => zone.Number)];
         return new(ledger.Read(), Clock.Read(), zones, [.. goers.Select(who => all[who] is var goer
             ? new GoerSave(NameOf(who), goer.South, goer.Rests, [.. goer.Knows.Select(number => Array.IndexOf(numbers, number)).Where(static at => at >= 0).Order()], goer.Dares) : throw new InvalidOperationException())],
-            spilled, carts, Spared, Patient) { Happened = happenings.Count, Happenings = [.. happenings.Last] };
+            spilled, carts, Spared, Patient) { Happened = happenings.Count, Happenings = [.. happenings.Last], Strikes = Strikes.Save() };
     }
 
     private void Restore(MarketSave saved)

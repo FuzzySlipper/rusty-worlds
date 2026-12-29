@@ -350,8 +350,8 @@ public readonly record struct LungeStep(float Yaw, Vector3 By, float Rise, bool 
 /// </summary>
 /// <remarks>
 /// While a blow is under way the feet are the blow's: whoever walks somebody gives their own walking up from the beginning of the warning until the hit point, or the
-/// two pull against each other. Between two blows they walk as they like, and turn by <see cref="Between"/>. None of it is saved. After loading they turn from
-/// standing still.
+/// two pull against each other. Between two blows they walk as they like, and turn by <see cref="Between"/>. While a blow is under way, <see cref="Save"/> keeps it for
+/// a save in place coordinates; between two blows they turn from standing still after loading.
 /// </remarks>
 public sealed class Lunging
 {
@@ -435,6 +435,20 @@ public sealed class Lunging
         return new(me.Yaw, goes > 0 && !doing.IsPushed ? me.Ahead * MathF.Min(goes, lunge.ComesAtSpeed * seconds) : default, Rise, false);
     }
 
+    /// <summary>What a save keeps of a lunge that is under way, in place coordinates.</summary>
+    public LungeState Save() => new(Place, IsCommitted, from, comes, committed, Rise, Spin, Waiting.Count > 0 ? [.. Waiting] : null);
+
+    /// <summary>Goes on with a lunge from a save.</summary>
+    public void Restore(LungeState saved, Lunge? lunge)
+    {
+        ArgumentNullException.ThrowIfNull(saved);
+        (Place, Lunge, IsCommitted, from, comes, committed, Rise, Spin) = (saved.Place, lunge, saved.IsCommitted, saved.From, saved.Comes, saved.Committed, saved.Rise, saved.Spin);
+        Waiting.Clear();
+        if (saved.Waiting is not null) Waiting.AddRange(saved.Waiting);
+    }
+
+    internal void RestoreRise(float rise) => Rise = MathF.Max(0, rise);
+
     /// <summary>Whoever has leapt comes down again, for each step in which no blow is under way.</summary>
     public void ComesDown(float seconds) => Rise = MathF.Max(0, Rise - Down * seconds);
 
@@ -485,6 +499,9 @@ public sealed class Lunging
 
     private static float Eased(float far) => Math.Clamp(far, 0, 1) is float t ? t * t * (3 - 2 * t) : 0;
 }
+
+/// <summary>What a save keeps of <see cref="Lunging"/> while a blow is under way, as plain values. <see cref="From"/> is in <see cref="Place"/>'s coordinates.</summary>
+public sealed record LungeState(string Place, bool IsCommitted, Vector3 From, float Comes, double Committed, float Rise, float Spin, IReadOnlyList<ActorId>? Waiting = null);
 
 /// <summary>How near lines come to bodies.</summary>
 public static class Lines

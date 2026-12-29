@@ -157,7 +157,10 @@ public sealed class ScriptTests
         }
     }
 
-    /// <summary>What goes on in the moment has no place in a save. Whoever goes on from one is told what that was, as far as they saw it.</summary>
+    /// <summary>
+    /// Blows under way are kept across a save now, so reloading during a fight loses no attack.
+    /// What still has no place in a save (such as a walk cut short) is still named.
+    /// </summary>
     [Fact]
     public void A_reload_says_what_it_lost()
     {
@@ -166,7 +169,13 @@ public sealed class ScriptTests
         Assert.Equal("You go on from the save. Nothing that you know of was under way.", Reload());
         Hold(game, "go keeper");
         string[] lost = [.. Enumerable.Range(0, 30).Select(_ => { Hold(game, "wait 0.2"); return Reload(); }).Where(came => came.Contains("is lost"))];
-        Assert.Contains(lost, came => came.StartsWith("You go on from the save. This was under way, and is lost: raider-") && came.EndsWith("'s attack."));
+        Assert.Empty(lost);
+        Hold(game, "start raid");
+        Hold(game, "wait 2");
+        Hold(game, "go stall");
+        Hold(game, "wait 2");
+        Hold(game, "go raider-2");
+        Assert.Equal("You go on from the save. This was under way, and is lost: walking.", Reload());
 
         string Reload() => game.Do("reload").Came!;
     }

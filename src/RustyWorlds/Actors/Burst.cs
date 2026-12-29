@@ -60,8 +60,15 @@ public readonly record struct Burst(Charge Of, string Place, Vector3 At, ActorId
     /// </summary>
     public Breakable? Thing { get; init; }
 
+    /// <summary>
+    /// Which deed began this blast (from <see cref="Attack.Deed"/>), or 0 when none did.
+    /// What a blast sets off in a chain keeps this number, so it says which deed began the chain and not what burst:
+    /// a game that keeps a spell's strength under it must check <see cref="Of"/>'s name too, or a chained barrel gets that strength.
+    /// </summary>
+    public ulong Deed { get; init; }
+
     /// <summary>A shot that bursts where it ended.</summary>
-    public static Burst Where(in ShotEnd end, Charge of) => new(of, end.Shot.Place, end.Shot.At, end.Shot.By) { Off = end.Wall is SpatialHit wall ? wall.Normal : -end.Shot.Way };
+    public static Burst Where(in ShotEnd end, Charge of) => new(of, end.Shot.Place, end.Shot.At, end.Shot.By) { Off = end.Wall is SpatialHit wall ? wall.Normal : -end.Shot.Way, Deed = end.Shot.Attack.Deed };
 }
 
 /// <summary>Something that burns and is about to go off: thrown, rolling, lying there or still in a hand.</summary>
@@ -87,12 +94,15 @@ public readonly record struct Lit(Charge Of, string Place, Vector3 At, ActorId? 
     /// <summary>Which thing in the scene it is, if it is one that something else has set off. That stays where it is.</summary>
     public Breakable? Thing { get; init; }
 
+    /// <summary>Which deed began this, from <see cref="Attack.Deed"/>, or 0 when none did.</summary>
+    public ulong Deed { get; init; }
+
     /// <summary>Who has been told of it (<see cref="NewsKind.AboutToGoOff"/>).</summary>
     internal HashSet<ActorId>? Told { get; init; }
 }
 
 /// <summary>What a save keeps of something that burns, as plain values.</summary>
-public sealed record LitState(string Of, string Place, Vector3 At, Vector3 Going, Quaternion Turn, float Fuse, ActorId? By = null, ActorId? Holder = null, Breakable? Thing = null);
+public sealed record LitState(string Of, string Place, Vector3 At, Vector3 Going, Quaternion Turn, float Fuse, ActorId? By = null, ActorId? Holder = null, Breakable? Thing = null, ulong Deed = 0);
 
 /// <summary>What something that flies has met besides what stops a blow.</summary>
 /// <param name="After">After how many metres.</param>

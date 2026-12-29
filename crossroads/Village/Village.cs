@@ -49,6 +49,9 @@ internal sealed record PeopleSave(LedgerState<Changes, string> Ledger, IReadOnly
 
     /// <summary>How long what the player has just done still keeps them, in seconds of play.</summary>
     public float Owed { get; init; }
+
+    /// <summary>Every blow and arrow that was under way.</summary>
+    public StrikesState? Strikes { get; init; }
 }
 
 /// <summary>The part that says what someone is, by the village's word, and which of them.</summary>
@@ -163,6 +166,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         Roster.Step(Roster.Now);
         foreach (string place in near) Arrive(place);
         Roster.Step(Roster.Now);
+        if (saved?.People.Strikes is StrikesState strikes) Strikes.Restore(strikes, AttackNamed);
         if (saved is not null) Uses.Owe(Player, saved.People.Owed);
         // A raid goes on after a save, and still has to end.
         foreach (LedgerEntry<Changes, string> entry in saved?.People.Ledger.Entries ?? [])
@@ -322,7 +326,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     internal VillageSave Save() => new(new PeopleSave(Ledger.Read(), Posts.Read(), Hours.Save(), happenings.Count, [.. happenings.Last])
     {
-        Blows = new SortedDictionary<string, int>(blows, StringComparer.Ordinal), Owed = Uses.Owed(Player),
+        Blows = new SortedDictionary<string, int>(blows, StringComparer.Ordinal), Owed = Uses.Owed(Player), Strikes = Strikes.Save(),
     }, Hours.SaveGround());
 
     /// <summary>What there is of the moment and is in no save: where everyone here stands, what they are at, and what is in the air.</summary>
@@ -458,7 +462,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     /// <summary>Whether someone is the player's enemy or has something against them. A deer is only afraid.</summary>
     internal bool IsEnemy(ActorId who) => Sides.Of(Player, who) == Attitude.Hostile || Ledger.Holds(who, Player) == Attitude.Hostile;
 
-    /// <summary>Whether anybody awake is at an attack, on whomever, or anything flies. No save has either.</summary>
+    /// <summary>Whether anybody awake is at an attack, on whomever, or anything flies. Autosaves wait for a quiet moment.</summary>
     internal bool BlowFalls
     {
         get
@@ -1071,6 +1075,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private static readonly PlayerTuning Eyes = new();
     internal static readonly Attack Sword = new("sword", 1.6f, .25f, .35f) { HalfArc = .8f }, HardSword = new("heavy sword", 1.6f, .45f, .55f) { HalfArc = .8f }, Hammer = new("hammer", 1.4f, .35f, .45f), Fists = new("fists", 1.2f, .2f, .3f),
         Teeth = new("teeth", 1.2f, .25f, .75f), Bow = new("bow", 40, .4f, .6f) { Speed = 26, Starts = Eyes.EyeHeight / Eyes.Height };
+
+    private static Attack? AttackNamed(string name) => name switch
+    {
+        "sword" => Sword, "heavy sword" => HardSword, "hammer" => Hammer, "fists" => Fists, "teeth" => Teeth, "bow" => Bow, _ => null,
+    };
 
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
     {

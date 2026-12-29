@@ -118,6 +118,7 @@ internal sealed class WagonScene : IScene
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
     public IReadOnlyList<RingLine> OnTheRing => [new("Rest", new("rest", Much: LiesFor)), Game.Note is null ? new("Shoot", new("shoot")) : new("Who knows of it", new("follow"))];
     public bool Loads => Game.WaitsForGround || Game.Travel.HoldsLoading;
+    public bool Keeps(string underWay) => underWay is "your attack" or "your arrow";
     public void Meanwhile() => Game.Meanwhile();
     public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => Game.MovesPlayer = to;
     public string? Held => Game.Ledger.FateOf(Game.Player) == Fate.Down ? "You are down, and can only look. Rest, and you will wake at the depot days later." : null;
@@ -499,8 +500,12 @@ internal sealed class WagonScene : IScene
 
     public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
 
-    /// <summary>The gunner's blow comes by the clock and not by an attack, so nothing else tells of it.</summary>
-    public void SavesItself(Autosave autosave, Action<string> before) => autosave.NotWhile("a blow", () => Game.Fight?.Now.BlowFalls is not null);
+    /// <summary>The gunner's blow comes by the clock and not by an attack, so nothing else tells of it. An autosave also waits for a blow or an arrow.</summary>
+    public void SavesItself(Autosave autosave, Action<string> before)
+    {
+        autosave.NotWhile("a blow", () => Game.Fight?.Now.BlowFalls is not null || Game.Attacking);
+        autosave.NotWhile("an arrow", () => Game.Strikes.Shots.Length > 0);
+    }
 
     internal static Func<Making, IScene> From(string text, CausewayStart? causeway = null)
     {
