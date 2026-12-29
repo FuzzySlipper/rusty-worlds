@@ -286,7 +286,7 @@ The Engine's own page gives a few hundredths of a millisecond for one place and 
 
 **Found out while building it:**
 
-- **A track costs least if it asks less often than the rules do.** The weather changes every ten seconds for the trial's rules, and a track that is days old asks for each quarter of an hour. So a game sets the two apart.
+- **A track costs least if it asks less often than the rules do.** The weather changes every ten seconds for the trial's rules, and a track that is days old asks for each quarter of an hour. So a game sets the two apart. It also says how much washes a track away (`enough`), and then nothing is asked about the rain after that.
 - **By the day, one climate at a time.** The Engine has no borders between climates: a day of rain in the woods would rain on the desert too. Worlds gives it only the climate asked about. That is enough for the rules. A picture shows the climate you stand in, as in Dagger today.
 - **Passing over, there is hardly ever a gap.** In a hundred years of looking every six hours, there was one moment without any front over a place.
 - **The storm needs a graphics card.** The tower of cloud and the curtain of rain under it are the Engine's volumetric clouds. Drawn by software there is only a flat grey plate.

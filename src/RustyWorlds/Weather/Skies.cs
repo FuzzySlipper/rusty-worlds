@@ -196,7 +196,13 @@ public sealed class Skies
     /// (<see cref="IFronts.KnownSince"/>). It comes out the same whenever it is asked, and however the hours were cut. It is measured at fixed moments
     /// (<see cref="Measured"/>), and what falls at one goes on until the next, or until somebody has other weather at once. So nothing that comes after a time says anything about what had fallen by then.
     /// </summary>
-    public double? Fell(double x, double z, double from, double to)
+    /// <param name="x">The place, in metres.</param>
+    /// <param name="z">The same.</param>
+    /// <param name="from">From when.</param>
+    /// <param name="to">Until when.</param>
+    /// <param name="enough">How much is enough to know, such as what washes a track away. Once so much has fallen it looks no further, and says what it had
+    /// come to by then: that much or more. Where less has fallen the number is the same as without it. It saves most where it has rained for hours.</param>
+    public double? Fell(double x, double z, double from, double to, double enough = double.PositiveInfinity)
     {
         using Timing timing = timedAs.Time();
         long first = (long)Math.Floor(from / Measured);
@@ -223,6 +229,7 @@ public sealed class Skies
                     // Only as much of what falls until the next moment as was asked about.
                     double piece = Math.Min(to, After(next, Measured)) - Math.Max(from, next);
                     if (piece > 0) fell += engine.Ask(new WeatherAskRequest(place, HoursAt(next))).Span[0].Rain * piece / hour;
+                    if (fell >= enough) return fell;
                 }
             }
             return fell;

@@ -126,6 +126,39 @@ public sealed class SkiesTests
         Assert.Equal(0, skies.At(wetX, wetZ, to).Air.Rain);
     });
 
+    /// <summary>A track that is washed away needn't know of the rain after that, and every other keeps its number.</summary>
+    [Fact]
+    public void Once_enough_has_fallen_nothing_more_is_asked_and_less_comes_to_the_same_number() => With(engine =>
+    {
+        IWeatherService told = Told.Of(engine, out Told its);
+        Skies skies = new(told, Passing(), Hour, 60) { Measured = 900 };
+        double from = 500 * Hour, to = 520 * Hour;
+        int left = 0, gone = 0;
+        for (int i = 0; i < 12; i++)
+        {
+            double x = i * 20_000 - 120_000, z = i * 9000 - 50_000;
+            // What has fallen by each moment at which something falls.
+            List<double> by = [0];
+            foreach (Outside then in Enumerable.Range(0, 80).Select(one => skies.At(x, z, from + one * 900)))
+                if (then.Fronts.Any(one => one.Much >= 1e-3 && one.Front.Kind.Brings.Rain > 0)) by.Add(by[^1] + (double)then.Air.Rain * 900 / Hour);
+            its.Asked = 0;
+            double all = skies.Fell(x, z, from, to)!.Value;
+            Assert.Equal(by.Count - 1, its.Asked);
+            foreach (double enough in new[] { .1, 2, all / 2, all + .01 }.Where(one => one > 0))
+            {
+                its.Asked = 0;
+                double fell = skies.Fell(x, z, from, to, enough)!.Value;
+                int needs = by.FindIndex(so => so >= enough);
+                Assert.Equal(needs < 0 ? by.Count - 1 : needs, its.Asked);
+                if (needs < 0) Assert.Equal(all, fell);
+                else Assert.InRange(fell, enough, all);
+                if (needs < 0 && all > 0) left++;
+                if (needs > 0 && needs < by.Count - 1) gone++;
+            }
+        }
+        Assert.True(left > 5 && gone > 10, $"{left} left, {gone} gone");
+    });
+
     /// <summary>Counts how often somebody looks for fronts.</summary>
     private sealed class Looked(IFronts fronts) : IFronts
     {
@@ -409,6 +442,9 @@ public sealed class SkiesTests
         internal WeatherFront[] Has { get; private set; } = [];
         internal int Most { get; set; }
 
+        /// <summary>How often it was asked.</summary>
+        internal int Asked { get; set; }
+
         internal static IWeatherService Of(IWeatherService real, out Func<int> atOnce)
         {
             IWeatherService service = Of(real, out Told its);
@@ -428,7 +464,11 @@ public sealed class SkiesTests
         {
             if (method!.Name == nameof(IWeatherService.DrawAtOnce)) atOnce++;
             if (arguments is [WeatherFrontsRequest given]) Has = given.Fronts.ToArray();
-            if (arguments is [WeatherAskRequest]) Most = Math.Max(Most, Has.Length);
+            if (arguments is [WeatherAskRequest])
+            {
+                Asked++;
+                Most = Math.Max(Most, Has.Length);
+            }
             return method.Invoke(real, arguments);
         }
     }

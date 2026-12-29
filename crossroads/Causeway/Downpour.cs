@@ -380,7 +380,7 @@ internal sealed class Downpour
     /// <summary>What is left of a mark: what has fallen on it since it was made has washed it away, and time wears it down.</summary>
     private float StillThere(Trace trace, double at)
     {
-        double? fell = Skies.Fell(trace.Where.Feet.X, trace.Where.Feet.Z, trace.At, at);
+        double? fell = Skies.Fell(trace.Where.Feet.X, trace.Where.Feet.Z, trace.At, at, enough: WashesOut);
         return (float)(Math.Max(0, 1 - (fell ?? WashesOut) / WashesOut) * Math.Max(0, 1 - (at - trace.At) / Lasts));
     }
 
