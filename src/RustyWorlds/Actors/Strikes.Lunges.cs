@@ -51,7 +51,7 @@ public sealed partial class Strikes
             foreach (ActorId who in roster.Awake)
             {
                 if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
-                bool multi = doing.ActiveLanes > 1;
+                bool multi = doing.HasOverlap;
                 piece = MathF.Min(piece, MathF.Max(Least, doing.ActorUntil));
                 piece = MathF.Min(piece, LaneUntil(doing, doing.Primary, multi, finePieces));
                 if (doing.LeftLane is Doing.HandLane leftLane) piece = MathF.Min(piece, LaneUntil(doing, leftLane, multi, finePieces));
@@ -66,15 +66,20 @@ public sealed partial class Strikes
 
     private float LaneUntil(Doing doing, Doing.HandLane lane, bool multi, bool finePieces)
     {
-        if (!lane.IsActive) return float.PositiveInfinity;
-        float until = finePieces ? doing.LaneLungeUntil(lane, Lunging.PieceStep, Lunging.InStrikeStep) : lane.Until;
-        if (lane is { Settled: null, Making: Attack aims }) until = MathF.Min(until, SettlesAt(aims) - lane.IntoTotal);
-        if (multi && lane.Up is Upheld up && lane.Making is { Cast.Keeps: Keeping keeps } kept)
+        float until = float.PositiveInfinity;
+        if (lane.IsActive)
         {
-            float beat = MathF.Min(up.Beats * keeps.Every, keeps.Longest) - (lane.IntoTotal - kept.WindUp);
-            if (beat > Least) until = MathF.Min(until, beat);
+            until = finePieces ? doing.LaneLungeUntil(lane, Lunging.PieceStep, Lunging.InStrikeStep) : lane.Until;
+            if (lane is { Settled: null, Making: Attack aims }) until = MathF.Min(until, SettlesAt(aims) - lane.IntoTotal);
+            if (multi && lane.Up is Upheld up && lane.Making is { Cast.Keeps: Keeping keeps } kept)
+            {
+                float beat = MathF.Min(up.Beats * keeps.Every, keeps.Longest) - (lane.IntoTotal - kept.WindUp);
+                if (beat > Least) until = MathF.Min(until, beat);
+            }
         }
-        return MathF.Max(Least, until);
+        if (lane.InHand is Held { LetsGo: true, Refused: false } ready && doing.IsFreeToRelease(lane, ready.Release.Hands))
+            until = MathF.Min(until, ready.Release.WindUp);
+        return float.IsPositiveInfinity(until) ? float.PositiveInfinity : MathF.Max(Least, until);
     }
 
     private void RefreshPieces()
@@ -83,7 +88,7 @@ public sealed partial class Strikes
         foreach (ActorId who in roster.Awake)
         {
             if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
-            if (doing.ActiveLanes > 1) hasOverlap = true;
+            if (doing.HasOverlap) hasOverlap = true;
             if (!needsFine && (LaneNeedsPieces(doing.Primary) || (doing.LeftLane is Doing.HandLane l && LaneNeedsPieces(l)) || (doing.NoneLane is Doing.HandLane n && LaneNeedsPieces(n))))
                 needsFine = true;
         }

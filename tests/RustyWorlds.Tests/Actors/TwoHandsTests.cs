@@ -903,4 +903,232 @@ public sealed class TwoHandsTests
             Assert.Equal(0, allocated);
         });
     }
+
+    // 15. Review regression R13181-1: ready left spell pending release pays before a later right cast in long and short steps.
+
+    [Fact]
+    public void Ready_left_spell_pending_release_pays_before_later_right_cast_in_long_and_short_steps()
+    {
+        Attack holdLeft = BoltLeft with { Name = "hold-left", WindUp = .20f, Recovery = .20f, Cast = BoltLeft.Cast! with { Holds = 5f, Release = .10f } };
+        Attack slowRight = BoltRight with { Name = "slow-right", WindUp = .40f, Recovery = .20f };
+        Attack fastRight = BoltRight with { Name = "fast-right", WindUp = .05f, Recovery = .20f };
+        Attack tiedRight = BoltRight with { Name = "tied-right", WindUp = .10f, Recovery = .20f };
+
+        foreach ((string rightKey, string expectedWinner) in ((string, string)[])[("slow-right", "hold-left"), ("fast-right", "fast-right"), ("tied-right", "tied-right")])
+        {
+            foreach (bool longStep in (bool[])[false, true])
+            {
+                int focus = 1;
+                Rig rig = new();
+                rig.Register("hold-left", holdLeft);
+                rig.Register("slow-right", slowRight);
+                rig.Register("fast-right", fastRight);
+                rig.Register("tied-right", tiedRight);
+                rig.OnLetsGo = (_, _) => { if (focus <= 0) return false; focus--; return true; };
+
+                ActorId hero = rig.Put("hero", "blue", Vector3.Zero);
+                Assert.True(rig.Strikes.Begin(hero, "hold-left", out _, North, holds: true));
+                rig.Run(20); // left spell is now held ready (inactive)
+                Assert.Equal("hold-left", rig.DoingOf(hero).Of(Hands.Left).Ready?.Name);
+                Assert.True(rig.DoingOf(hero).IsFree(Hands.Right));
+
+                Assert.True(rig.Strikes.Begin(hero, rightKey, out _, North));
+                Assert.True(rig.Strikes.LetsGo(hero, hand: Hands.Left));
+
+                if (longStep) rig.Step(.50f);
+                else rig.Run(10, .05f);
+
+                Assert.Single(rig.Released);
+                Assert.Equal(expectedWinner, rig.Released[0].Name);
+            }
+        }
+    }
+
+    // 16. Review regression R13181-2: explicit Left control never cancels or redirects a Right-only deed sharing primary with a hands-free Both ready spell.
+
+    [Fact]
+    public void Explicit_left_control_preserves_right_only_deed_sharing_lane_with_hands_free_ready_spell()
+    {
+        Attack bothReady = BoltLeft with
+        {
+            Name = "both-ready", Hands = Hands.Both, WindUp = .20f, Recovery = .20f,
+            Cast = BoltLeft.Cast! with { Holds = 5f, Release = .10f, HandsFree = true },
+        };
+        Attack rightKept = ShieldLeft with { Name = "right-kept", Hands = Hands.Right };
+
+        // Case A: Drops(Left) must NOT drop a Right-only sword; Aim(Left) must NOT redirect the Right-only sword.
+        {
+            Rig rig = new();
+            rig.Register("both-ready", bothReady);
+            ActorId hero = rig.Put("hero", "blue", Vector3.Zero);
+            ActorId northFoe = rig.Put("foe", "red", new(0, 0, -1.8f));
+            ActorId eastFoe = rig.Put("foe", "red", new(1.8f, 0, 0));
+            double northHp = rig.Game.LifeOf(northFoe), eastHp = rig.Game.LifeOf(eastFoe);
+            Doing doing = rig.DoingOf(hero);
+
+            Assert.True(rig.Strikes.Begin(hero, "both-ready", out _, North, holds: true));
+            rig.Run(15);
+            Assert.Equal("both-ready", doing.Of(Hands.Left).Ready?.Name);
+
+            Assert.True(rig.Strikes.Begin(hero, "sword", out _, North));
+            Assert.False(rig.Strikes.Drops(hero, hand: Hands.Left));
+            Assert.Equal(DoingIs.Warning, doing.Of(Hands.Right).Is);
+
+            // Aim(Left) redirects ONLY the ready two-hand spell to East, keeping Right sword aimed North.
+            Assert.True(rig.Strikes.Aim(hero, East, hand: Hands.Left));
+            rig.Run(25); // sword lands North (not East!)
+            Assert.True(rig.Game.LifeOf(northFoe) < northHp);
+            Assert.Equal(eastHp, rig.Game.LifeOf(eastFoe));
+
+            // Releasing the ready spell shoots East and hits eastFoe!
+            rig.Run(35);
+            Assert.True(rig.Strikes.LetsGo(hero, hand: Hands.Left));
+            rig.Run(15);
+            Assert.True(rig.Game.LifeOf(eastFoe) < eastHp);
+        }
+
+        // Case B: PutsAway(Left) puts away ONLY the ready two-hand spell and preserves an active Right-only cast.
+        {
+            Rig rig = new();
+            rig.Register("both-ready", bothReady);
+            ActorId hero = rig.Put("hero", "blue", Vector3.Zero);
+            Doing doing = rig.DoingOf(hero);
+
+            Assert.True(rig.Strikes.Begin(hero, "both-ready", out _, North, holds: true));
+            rig.Run(15);
+            Assert.True(rig.Strikes.Begin(hero, "bolt-right", out _, North));
+
+            Assert.True(rig.Strikes.PutsAway(hero, hand: Hands.Left));
+            Assert.Null(doing.Ready);
+            Assert.Equal(DoingIs.Warning, doing.Of(Hands.Right).Is);
+            Assert.Equal(BoltRight.Name, doing.Of(Hands.Right).Attack?.Name);
+        }
+
+        // Case C: LetsGo(Left) releases ONLY the ready two-hand spell and leaves an active Right-only kept-up spell running.
+        {
+            Rig rig = new();
+            rig.Register("both-ready", bothReady);
+            rig.Register("right-kept", rightKept);
+            ActorId hero = rig.Put("hero", "blue", Vector3.Zero);
+            Doing doing = rig.DoingOf(hero);
+
+            Assert.True(rig.Strikes.Begin(hero, "both-ready", out _, North, holds: true));
+            rig.Run(15);
+            Assert.True(rig.Strikes.Begin(hero, "right-kept", out _, North));
+            rig.Run(15); // right-kept is now Keeping
+            Assert.Equal(DoingIs.Keeping, doing.Of(Hands.Right).Is);
+
+            Assert.True(rig.Strikes.LetsGo(hero, hand: Hands.Left));
+            rig.Run(5); // right-kept must STILL be kept up (not ended by Left LetsGo!)
+            Assert.Equal(DoingIs.Keeping, doing.Of(Hands.Right).Is);
+            Assert.Single(rig.Strikes.KeptUp.ToArray());
+        }
+    }
+
+    // 17. Review regression R13181-3: manual Doing.Step never advances wrong hand on unused lane and steps shared push/flinch once across overlapping hands.
+
+    [Fact]
+    public void Manual_doing_step_leaves_unused_lane_alone_and_advances_shared_push_once_during_overlap()
+    {
+        // Unused Left lane on a fresh Doing must NOT advance Right.
+        Doing fresh = new();
+        fresh.Begin(new BlowTimes(.30f, 0f, .40f), Hands.Right);
+        DoingStep idleLeft = fresh.Step(.10f, Hands.Left);
+        Assert.Equal((false, false, false, 0f), (idleLeft.Commits, idleLeft.Hits, idleLeft.Ends, idleLeft.Left));
+        Assert.Equal(0f, fresh.Of(Hands.Right).Into, 1e-5f);
+        Assert.Equal(DoingIs.Warning, fresh.Of(Hands.Right).Is);
+
+        // Overlapping Right (.30s) and Left (.20s) with an active push: Step(float) drives both clocks together and advances push + sinceFlinch ONCE.
+        Doing both = new();
+        ReelValues reels = new() { Pushed = .15f, FlinchStops = false, Flinches = .10f };
+        both.Takes(HitDoes.Flinch, default, reels);
+        both.Step(.10f);
+        both.Next(); // exits flinch; SinceFlinch is now .10f
+        float flinchBefore = both.State.SinceFlinch;
+        both.Begin(new BlowTimes(.30f, 0f, .40f), Hands.Right);
+        both.Begin(new BlowTimes(.20f, 0f, .30f), Hands.Left);
+        both.Takes(HitDoes.Jolt, new Vector3(1.5f, 0, 0), reels);
+
+        Vector3 moved = default;
+        List<(float At, Hands Hits)> hits = [];
+        float elapsed = 0;
+        for (float rem = .50f; rem > 0;)
+        {
+            DoingStep s = both.Step(rem);
+            float piece = rem - s.Left;
+            elapsed += piece;
+            moved += both.Goes();
+            if (s.Hits) hits.Add((elapsed, s.HitHands));
+            rem = s.Left;
+        }
+        both.Next();
+        Assert.Equal(1.5f, moved.X, 1e-4f);
+        Assert.Equal(.50f, both.State.SinceFlinch - flinchBefore, 1e-4f);
+        Assert.Equal(2, hits.Count);
+        Assert.Equal(Hands.Left, hits[0].Hits);
+        Assert.Equal(.20f, hits[0].At, 1e-4f);
+        Assert.Equal(Hands.Right, hits[1].Hits);
+        Assert.Equal(.30f, hits[1].At, 1e-4f);
+        Assert.Equal(DoingIs.Recovery, both.Of(Hands.Right).Is);
+        Assert.Equal(DoingIs.Free, both.Of(Hands.Left).Is);
+    }
+
+    // 18. Review regression R13181-4: saving a Hands.Both hands-free ready cast alongside a Right attack restores its Both mask intact.
+
+    [Fact]
+    public void Saving_two_hand_hands_free_ready_cast_with_right_attack_preserves_both_hand_release_constraint()
+    {
+        Attack bothReady = BoltLeft with
+        {
+            Name = "both-ready", Hands = Hands.Both, WindUp = .20f, Recovery = .20f,
+            Cast = BoltLeft.Cast! with { Holds = 5f, Release = .10f, HandsFree = true },
+        };
+
+        Rig rig = new();
+        rig.Register("both-ready", bothReady);
+        ActorId hero = rig.Put("hero", "blue", Vector3.Zero);
+
+        Assert.True(rig.Strikes.Begin(hero, "both-ready", out _, North, holds: true));
+        rig.Run(15); // ready in primary.InHand with Hands.Both
+        Assert.True(rig.Strikes.Begin(hero, "sword", out _, North)); // active in primary.Making with Hands.Right
+        rig.Run(5);
+
+        string ledgerJson = JsonSerializer.Serialize(rig.Game.Ledger.Read(), Whole);
+        string doingJson = JsonSerializer.Serialize(rig.DoingOf(hero).State, Whole);
+        string strikesJson = JsonSerializer.Serialize(rig.Strikes.Save(), Whole);
+
+        Rig loaded = new(JsonSerializer.Deserialize<LedgerState<Kept, string>>(ledgerJson, Whole)!);
+        loaded.Register("both-ready", bothReady);
+        loaded.Game.Roster.Belong(Hamlet.Gate, []);
+        loaded.Game.Roster.Step(loaded.Game.Roster.Now);
+        if (loaded.Game.Roster.TryGet(hero, out Actor? actor))
+        {
+            actor.Add(new Side("blue"));
+            actor.Add(new Doing { State = JsonSerializer.Deserialize<DoingState>(doingJson, Whole) });
+            actor.Add<IMind>(new OneWish("nothing"));
+        }
+        Assert.Empty(loaded.Strikes.Restore(JsonSerializer.Deserialize<StrikesState>(strikesJson, Whole)!, name => loaded.ByName.GetValueOrDefault(name)));
+
+        Doing ld = loaded.DoingOf(hero);
+        Assert.Equal("both-ready", ld.Of(Hands.Right).Ready?.Name);
+        Assert.Equal("both-ready", ld.Of(Hands.Left).Ready?.Name);
+        Assert.Equal(Hands.Both, ld.Of(Hands.Left).Ready!.Hands);
+
+        // Finish the Right sword, then start a Left bolt and ask to release the restored two-hand spell.
+        loaded.Run(50);
+        Assert.True(ld.IsFree(Hands.Right));
+        Assert.True(loaded.Strikes.Begin(hero, "bolt-left", out _, North));
+        Assert.True(loaded.Strikes.LetsGo(hero, hand: Hands.Right));
+
+        // While the Left bolt is active, the restored Both spell MUST wait (not release immediately as Right-only!).
+        loaded.Run(15);
+        Assert.Equal("both-ready", ld.Ready?.Name);
+        Assert.Equal(DoingIs.Free, ld.Of(Hands.Right).Is);
+        Assert.Equal(DoingIs.Warning, ld.Of(Hands.Left).Is);
+
+        // Once the Left bolt finishes completely, the two-hand spell releases and fires!
+        loaded.Run(50);
+        Assert.Null(ld.Ready);
+        Assert.Contains(loaded.Released, r => r.Name == "both-ready");
+    }
 }

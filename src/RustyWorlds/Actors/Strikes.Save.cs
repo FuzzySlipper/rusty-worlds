@@ -10,7 +10,7 @@ namespace RustyWorlds.Actors;
 public sealed record StrikesState(ulong NextDeed, IReadOnlyList<UnderWayState> UnderWay, IReadOnlyList<ShotState> Shots);
 
 /// <summary>What a save keeps of a cast held ready or being made ready, as plain values.</summary>
-public sealed record HeldState(string Attack, ulong Deed, ActorId? At = null, Vector3? Aim = null, float For = 0, bool LetsGo = false, bool Refused = false, float? Starts = null);
+public sealed record HeldState(string Attack, ulong Deed, ActorId? At = null, Vector3? Aim = null, float For = 0, bool LetsGo = false, bool Refused = false, float? Starts = null, string? Hand = null);
 
 /// <summary>How much a cast that is kept up has taken from one person so far.</summary>
 public readonly record struct UpheldMet(ActorId Who, double Lost);
@@ -302,9 +302,10 @@ public sealed partial class Strikes
                             continue;
                         }
                         float makingStarts = m.Starts ?? makingTemplate.Starts;
-                        Attack makingAttack = m.Attack == attackName && m.Deed == attack.Deed && makingStarts == attack.Starts
+                        Hands makingHands = m.Hand is not null ? HandOf(m.Hand, makingTemplate.Hands) : restoredHands;
+                        Attack makingAttack = m.Attack == attackName && m.Deed == attack.Deed && makingStarts == attack.Starts && makingHands == attack.Hands
                             ? attack
-                            : makingTemplate with { Deed = m.Deed, Starts = makingStarts, Hands = restoredHands };
+                            : makingTemplate with { Deed = m.Deed, Starts = makingStarts, Hands = makingHands };
                         making = new Held(makingAttack) { At = m.At, Aim = m.Aim, For = m.For, LetsGo = m.LetsGo, Refused = m.Refused };
                     }
                     Upheld? up = null;
@@ -333,7 +334,9 @@ public sealed partial class Strikes
                 else
                 {
                     Checks(readyTemplate);
-                    Hands readyHands = HandOf(one.Hand, readyTemplate.Hands);
+                    Hands readyHands = readyState.Hand is not null
+                        ? HandOf(readyState.Hand, readyTemplate.Hands)
+                        : one.Attack is null ? HandOf(one.Hand, readyTemplate.Hands) : readyTemplate.Hands;
                     Held ready = new(readyTemplate with { Deed = readyState.Deed, Starts = readyState.Starts ?? readyTemplate.Starts, Hands = readyHands })
                     {
                         At = readyState.At, Aim = readyState.Aim, For = readyState.For, LetsGo = readyState.LetsGo, Refused = readyState.Refused,
@@ -367,5 +370,13 @@ public sealed partial class Strikes
         return dropped ?? (IReadOnlyList<string>)[];
     }
 
-    private static HeldState SaveHeld(Held held) => new(held.Attack.Name, held.Attack.Deed, held.At, held.Aim, held.For, held.LetsGo, held.Refused, held.Attack.Starts);
+    private static HeldState SaveHeld(Held held) => new(held.Attack.Name, held.Attack.Deed, held.At, held.Aim, held.For, held.LetsGo, held.Refused, held.Attack.Starts, ExplicitHandName(held.Attack.Hands));
+
+    private static string ExplicitHandName(Hands hands) => hands switch
+    {
+        Hands.Right => "right",
+        Hands.Left => "left",
+        Hands.None => "none",
+        _ => "both",
+    };
 }

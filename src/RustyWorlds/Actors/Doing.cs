@@ -85,7 +85,17 @@ public readonly record struct BlowTimes(float Back, float Strike, float Recovery
 /// <param name="Hits">Whether this is the hit point: whom does it meet?</param>
 /// <param name="Ends">Whether what they are doing is at its end. They are still at it, so all of it can be read as it is at that moment, until <see cref="Doing.Next()"/> or the next step.</param>
 /// <param name="Left">How much of the step is left, in seconds, for another call.</param>
-public readonly record struct DoingStep(bool Commits, bool Hits, bool Ends, float Left);
+public readonly record struct DoingStep(bool Commits, bool Hits, bool Ends, float Left)
+{
+    /// <summary>Which hand(s) committed in this piece, or <see cref="Hands.None"/> when none (or only the no-hand lane) did.</summary>
+    public Hands CommittedHands { get; init; }
+
+    /// <summary>Which hand(s) reached their hit point in this piece, or <see cref="Hands.None"/> when none (or only the no-hand lane) did.</summary>
+    public Hands HitHands { get; init; }
+
+    /// <summary>Which hand(s) ended their current part in this piece, or <see cref="Hands.None"/> when none (or only the actor state or no-hand lane) did.</summary>
+    public Hands EndedHands { get; init; }
+}
 
 /// <summary>What a hit does to whoever is struck, as they are and as the game has them.</summary>
 public readonly record struct ReelValues()
@@ -364,7 +374,7 @@ public sealed class Doing
         if (hand == Hands.Right) return StateOf(primary, primary.InHand, Hands.Right);
         if (hand == Hands.Left)
         {
-            if (primary.IsActive && primary.Takes == Hands.Both) return primary.AsState();
+            if (primary.IsActive && primary.Takes == Hands.Both) return primary.AsState(left?.InHand ?? primary.InHand);
             Held? ready = left?.InHand ?? (primary.InHand is { Attack.Hands: Hands.Both } bothReady ? bothReady : null);
             return StateOf(left, ready, Hands.Left);
         }
@@ -484,14 +494,21 @@ public sealed class Doing
     /// <summary>The attack they are making on the shown lane, or null. A game that passes the time itself knows its own blows, and has none here.</summary>
     public Attack? Attack => ShownLane?.Making;
 
+    private Held? ShownReady => IsFallen ? null : ShownLane switch
+    {
+        HandLane lane when lane.Slot == Hands.Left => lane.InHand ?? (primary.InHand is { Attack.Hands: Hands.Both } both ? both : null),
+        HandLane lane => lane.InHand,
+        _ => primary.InHand ?? left?.InHand ?? none?.InHand,
+    };
+
     /// <summary>
     /// What they hold ready on the shown lane (or in any hand when free), or null. It lies beside whatever else they are at: one can walk about with it, and with free hands
     /// (<see cref="Cast.HandsFree"/>) strike. A stagger and a fall take it from them.
     /// </summary>
-    public Attack? Ready => IsFallen ? null : (ShownLane is HandLane lane ? lane.InHand : primary.InHand ?? left?.InHand ?? none?.InHand)?.Attack;
+    public Attack? Ready => ShownReady?.Attack;
 
     /// <summary>For how long they have held it ready, in seconds.</summary>
-    public float ReadyFor => IsFallen ? 0 : (ShownLane is HandLane lane ? lane.InHand : primary.InHand ?? left?.InHand ?? none?.InHand)?.For ?? 0;
+    public float ReadyFor => ShownReady?.For ?? 0;
 
     /// <summary>Whether what they are at is the short rest of a cast that they held ready, and not one from its beginning.</summary>
     public bool IsRelease => ShownLane?.IsRelease ?? false;
@@ -534,6 +551,10 @@ public sealed class Doing
     internal HandLane? NoneLane => none;
 
     internal int ActiveLanes => (primary.IsActive ? 1 : 0) + (left is { IsActive: true } ? 1 : 0) + (none is { IsActive: true } ? 1 : 0);
+
+    internal int PendingReleases => (primary.InHand is { LetsGo: true } ? 1 : 0) + (left?.InHand is { LetsGo: true } ? 1 : 0) + (none?.InHand is { LetsGo: true } ? 1 : 0);
+
+    internal bool HasOverlap => ActiveLanes > 1 || (ActiveLanes > 0 && PendingReleases > 0) || PendingReleases > 1;
 
     internal HandLane LaneFor(Hands hands) => hands switch
     {
@@ -708,37 +729,100 @@ public sealed class Doing
     }
 
     /// <summary>
-    /// Time passes, but no further than to the next moment at which something happens. While some is <see cref="DoingStep.Left"/>, call it again. So a long
-    /// step comes to the same as many short ones.
+    /// Time passes across every active hand and shared actor state once, no further than to the earliest moment at which something happens.
+    /// While some is <see cref="DoingStep.Left"/>, call it again. So a long step comes to the same as many short ones.
     /// </summary>
     public DoingStep Step(float seconds)
     {
         ByHand();
-        return Step(seconds, Hands.Right);
-    }
-
-    /// <summary>Steps a specific hand (and actor-level push, flinch and stagger) when a game without a roster drives hands itself.</summary>
-    public DoingStep Step(float seconds, Hands hand)
-    {
-        ByHand();
-        HandLane lane = hand == Hands.Left && primary is { IsActive: true, Takes: Hands.Both } ? primary : ExistingLaneFor(hand) ?? primary;
-        Next(lane);
+        NextAll();
         Notices();
-        float leftTime = actorPhase != ActorPhase.None ? ActorUntil : lane.IsActive ? lane.Until : float.PositiveInfinity;
+        float leftTime = actorPhase != ActorPhase.None ? ActorUntil : float.PositiveInfinity;
+        if (primary.IsActive) leftTime = MathF.Min(leftTime, primary.Until);
+        if (left is { IsActive: true }) leftTime = MathF.Min(leftTime, left.Until);
+        if (none is { IsActive: true }) leftTime = MathF.Min(leftTime, none.Until);
         float piece = seconds <= leftTime + Tiny ? seconds : leftTime;
         PassesActor(piece, adds: false);
+        bool commits = false, hits = false, ends = false;
+        Hands committedHands = Hands.None, hitHands = Hands.None, endedHands = Hands.None;
         if (actorPhase != ActorPhase.None)
         {
             actorInto += piece;
             actorEnded = !IsFallen && ActorLasted >= actorLasts - Tiny;
-            return new(false, false, actorEnded, seconds - piece);
+            ends |= actorEnded;
         }
-        if (!lane.IsActive)
+        else if (!IsActing)
         {
-            if (!IsActing) actorInto += piece;
+            actorInto += piece;
             return new(false, false, false, seconds - piece);
         }
-        return StepLane(lane, piece) with { Left = seconds - piece };
+        StepActive(primary, piece, ref commits, ref hits, ref ends, ref committedHands, ref hitHands, ref endedHands);
+        if (left is not null) StepActive(left, piece, ref commits, ref hits, ref ends, ref committedHands, ref hitHands, ref endedHands);
+        if (none is not null) StepActive(none, piece, ref commits, ref hits, ref ends, ref committedHands, ref hitHands, ref endedHands);
+        return new(commits, hits, ends, seconds - piece) { CommittedHands = committedHands, HitHands = hitHands, EndedHands = endedHands };
+    }
+
+    /// <summary>
+    /// Steps a specific hand (or all active hands together when <paramref name="hand"/> is <see cref="Hands.Both"/>) when a game without a roster drives hands itself.
+    /// Stepping an unused hand leaves any other active hand untouched. To advance overlapping hands with shared push and flinch state stepped once, call
+    /// <see cref="Step(float)"/> or pass <see cref="Hands.Both"/>.
+    /// </summary>
+    public DoingStep Step(float seconds, Hands hand)
+    {
+        ByHand();
+        ValidateHands(hand);
+        if (hand == Hands.Both) return Step(seconds);
+        HandLane? lane = ResolveLane(hand);
+        if (actorEnded) ExitActorPhase();
+        if (lane is { Ended: true }) NextLane(lane);
+        Notices();
+        if (lane is null || !lane.IsActive)
+        {
+            if (actorPhase != ActorPhase.None)
+            {
+                float actorLeft = ActorUntil;
+                float actorPiece = seconds <= actorLeft + Tiny ? seconds : actorLeft;
+                PassesActor(actorPiece, adds: false);
+                actorInto += actorPiece;
+                actorEnded = !IsFallen && ActorLasted >= actorLasts - Tiny;
+                return new(false, false, actorEnded, seconds - actorPiece);
+            }
+            if (!IsActing)
+            {
+                PassesActor(seconds, adds: false);
+                actorInto += seconds;
+            }
+            return new(false, false, false, 0);
+        }
+        float leftTime = actorPhase != ActorPhase.None ? MathF.Min(ActorUntil, lane.Until) : lane.Until;
+        float piece = seconds <= leftTime + Tiny ? seconds : leftTime;
+        PassesActor(piece, adds: false);
+        bool commits = false, hits = false, ends = false;
+        Hands committedHands = Hands.None, hitHands = Hands.None, endedHands = Hands.None;
+        if (actorPhase != ActorPhase.None)
+        {
+            actorInto += piece;
+            actorEnded = !IsFallen && ActorLasted >= actorLasts - Tiny;
+            ends |= actorEnded;
+        }
+        StepActive(lane, piece, ref commits, ref hits, ref ends, ref committedHands, ref hitHands, ref endedHands);
+        return new(commits, hits, ends, seconds - piece) { CommittedHands = committedHands, HitHands = hitHands, EndedHands = endedHands };
+    }
+
+    private HandLane? ResolveLane(Hands hand) => hand switch
+    {
+        Hands.Left => primary is { IsActive: true, Takes: Hands.Both } ? primary : left,
+        Hands.None => none,
+        _ => primary,
+    };
+
+    private void StepActive(HandLane lane, float piece, ref bool commits, ref bool hits, ref bool ends, ref Hands committedHands, ref Hands hitHands, ref Hands endedHands)
+    {
+        if (!lane.IsActive) return;
+        DoingStep step = StepLane(lane, piece);
+        if (step.Commits) { commits = true; committedHands |= lane.Takes; }
+        if (step.Hits) { hits = true; hitHands |= lane.Takes; }
+        if (step.Ends) { ends = true; endedHands |= lane.Takes; }
     }
 
     private DoingStep StepLane(HandLane lane, float piece)
@@ -757,25 +841,40 @@ public sealed class Doing
     }
 
     /// <summary>
-    /// Goes on to what comes next, if what they are doing is at its end. The next step does that too. A game calls it when it has read what it wants of that
+    /// Goes on to what comes next across any ended hand or actor state. The next step does that too. A game calls it when it has read what it wants of that
     /// moment, and wants the next thing to begin now.
     /// </summary>
-    public void Next() => Next(ShownLane ?? primary);
+    public void Next() => NextAll();
 
-    /// <summary>Advances the given hand to its next part if its current part has ended.</summary>
+    /// <summary>Advances the given hand (or all ended hands when <paramref name="hand"/> is <see cref="Hands.Both"/>) to its next part if its current part has ended.</summary>
     public void Next(Hands hand)
     {
-        HandLane? lane = hand == Hands.Left && primary is { IsActive: true, Takes: Hands.Both } ? primary : ExistingLaneFor(hand);
-        if (lane is not null) Next(lane);
+        ValidateHands(hand);
+        if (hand == Hands.Both)
+        {
+            NextAll();
+            return;
+        }
+        if (actorEnded) ExitActorPhase();
+        if (ResolveLane(hand) is { Ended: true } lane) NextLane(lane);
+    }
+
+    private void NextAll()
+    {
+        if (actorEnded) ExitActorPhase();
+        if (primary.Ended) NextLane(primary);
+        if (left is { Ended: true }) NextLane(left);
+        if (none is { Ended: true }) NextLane(none);
     }
 
     internal void Next(HandLane lane)
     {
-        if (actorEnded)
-        {
-            ExitActorPhase();
-            return;
-        }
+        if (actorEnded) ExitActorPhase();
+        NextLane(lane);
+    }
+
+    private void NextLane(HandLane lane)
+    {
         if (!lane.Ended) return;
         float sum = lane.Phase switch { Phase.Back => lane.Times.Back, Phase.Hold => lane.Times.Back + lane.Times.Holds, Phase.Strike => lane.Times.HitsAt, _ => 0 };
         Phase next = lane.Phase switch

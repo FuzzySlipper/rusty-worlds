@@ -29,24 +29,23 @@ public sealed partial class Strikes
     public bool LetsGo(ActorId who, Vector3? aim = null, ActorId? at = null, Hands? hand = null, ulong deed = 0)
     {
         if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, id) => CanLetsGo(l, id));
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, h, id) => CanLetsGo(l, h, id));
         if (lane is null) return false;
-        if (lane.InMaking is null && lane.Making is { Cast.Keeps: not null } kept && lane.Phase != Doing.Phase.Recovery && (deed == 0 || kept.Deed == deed))
+        if (lane.InMaking is null && lane.Making is { Cast.Keeps: not null } kept && lane.Phase != Doing.Phase.Recovery && MatchesDeed(kept, hand, deed))
             return lane.HasLetGo = true;
-        Held? held = deed > 0
-            ? (lane.InMaking?.Attack.Deed == deed ? lane.InMaking : lane.InHand?.Attack.Deed == deed ? lane.InHand : null)
-            : (lane.InMaking ?? lane.InHand);
+        Held? held = lane.InMaking is Held making && MatchesDeed(making.Attack, hand, deed) ? making
+            : lane.InHand is Held ready && MatchesDeed(ready.Attack, hand, deed) ? ready
+            : null;
         if (held is null) return false;
         (held.LetsGo, held.Aim, held.At) = (true, Pointed(aim) ?? held.Aim, at ?? held.At);
+        overlaps |= doing.HasOverlap;
         return true;
     }
 
-    private static bool CanLetsGo(Doing.HandLane lane, ulong deed)
-    {
-        if (lane.InMaking is null && lane.Making is { Cast.Keeps: not null } kept && lane.Phase != Doing.Phase.Recovery && (deed == 0 || kept.Deed == deed)) return true;
-        if (deed > 0) return lane.InMaking?.Attack.Deed == deed || lane.InHand?.Attack.Deed == deed;
-        return lane.InMaking is not null || lane.InHand is not null;
-    }
+    private static bool CanLetsGo(Doing.HandLane lane, Hands? hand, ulong deed) =>
+        lane.InMaking is null && lane.Making is { Cast.Keeps: not null } kept && lane.Phase != Doing.Phase.Recovery && MatchesDeed(kept, hand, deed)
+        || lane.InMaking is Held making && MatchesDeed(making.Attack, hand, deed)
+        || lane.InHand is Held ready && MatchesDeed(ready.Attack, hand, deed);
 
     /// <summary>
     /// Puts away what somebody holds ready or is making ready, for nothing: that hand is free at once and has paid for nothing. False when there is nothing,
@@ -55,22 +54,20 @@ public sealed partial class Strikes
     public bool PutsAway(ActorId who, Hands? hand = null, ulong deed = 0)
     {
         if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, id) => CanPutAway(l, id));
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, h, id) => CanPutAway(l, h, id));
         if (lane is null) return false;
-        if (lane.Making is { Cast: not null } cast && !lane.Loosed && (deed == 0 || cast.Deed == deed))
+        if (lane.Making is { Cast: not null } cast && !lane.Loosed && MatchesDeed(cast, hand, deed))
         {
             doing.Stop(lane);
             return true;
         }
-        if (deed > 0 && lane.InHand?.Attack.Deed != deed) return false;
+        if (lane.InHand is not Held ready || !MatchesDeed(ready.Attack, hand, deed)) return false;
         return lane.LosesReady();
     }
 
-    private static bool CanPutAway(Doing.HandLane lane, ulong deed)
-    {
-        if (lane.Making is { Cast: not null } cast && !lane.Loosed && (deed == 0 || cast.Deed == deed)) return true;
-        return lane.InHand is Held ready && (deed == 0 || ready.Attack.Deed == deed);
-    }
+    private static bool CanPutAway(Doing.HandLane lane, Hands? hand, ulong deed) =>
+        lane.Making is { Cast: not null } cast && !lane.Loosed && MatchesDeed(cast, hand, deed)
+        || lane.InHand is Held ready && MatchesDeed(ready.Attack, hand, deed);
 
     /// <summary>Where on the ground a cast would go that is pointed some way from where somebody stands, or null when there is none within its reach. It is for whoever shows them.</summary>
     public Spot? SpotOf(ActorId who, Attack attack, Vector3 aim)

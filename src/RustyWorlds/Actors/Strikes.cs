@@ -440,23 +440,23 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     public bool Drops(ActorId who, Hands? hand = null, ulong deed = 0)
     {
         if (!roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (d, l, id) => (id == 0 || l.Making?.Deed == id) && d.CanDropDrawn(l));
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (d, l, h, id) => l.Making is Attack attack && MatchesDeed(attack, h, id) && d.CanDropDrawn(l));
         if (lane is null || !doing.DropsDrawn(lane)) return false;
         lane.Nearly = null;
         return true;
     }
 
-    /// <summary>Finds the single lane matching <paramref name="hand"/> and/or <paramref name="deed"/> for which <paramref name="can"/> holds. Never guesses when two lanes match.</summary>
-    private static Doing.HandLane? SelectLane(Doing doing, Hands? hand, ulong deed, Func<Doing, Doing.HandLane, ulong, bool> can)
+    /// <summary>Finds the single lane for which <paramref name="can"/> holds for <paramref name="hand"/> and/or <paramref name="deed"/>. Never guesses when two lanes match.</summary>
+    private static Doing.HandLane? SelectLane(Doing doing, Hands? hand, ulong deed, Func<Doing, Doing.HandLane, Hands?, ulong, bool> can)
     {
         Doing.HandLane? found = null;
-        if (Matches(doing.Primary, hand, deed) && can(doing, doing.Primary, deed)) found = doing.Primary;
-        if (doing.LeftLane is Doing.HandLane left && Matches(left, hand, deed) && can(doing, left, deed))
+        if (can(doing, doing.Primary, hand, deed)) found = doing.Primary;
+        if (doing.LeftLane is Doing.HandLane left && can(doing, left, hand, deed))
         {
             if (found is not null) return null;
             found = left;
         }
-        if (doing.NoneLane is Doing.HandLane none && Matches(none, hand, deed) && can(doing, none, deed))
+        if (doing.NoneLane is Doing.HandLane none && can(doing, none, hand, deed))
         {
             if (found is not null) return null;
             found = none;
@@ -464,16 +464,11 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         return found;
     }
 
-    private static bool Matches(Doing.HandLane lane, Hands? hand, ulong deed)
-    {
-        if (deed > 0 && !lane.HasDeed(deed)) return false;
-        if (hand is not Hands h) return true;
-        if (h == Hands.None) return lane.Slot == Hands.None;
-        if (lane.Slot == Hands.None) return false;
-        Hands activeHands = lane.IsActive ? lane.Takes : Hands.None;
-        Hands readyHands = lane.InHand is Held ready ? ready.Attack.Hands : Hands.None;
-        return ((activeHands | readyHands) & h) != 0;
-    }
+    private static bool MatchesHands(Hands deedHands, Hands? hand) =>
+        hand is not Hands h || (h == Hands.None ? deedHands == Hands.None : (deedHands & h) != 0);
+
+    private static bool MatchesDeed(Attack attack, Hands? hand, ulong deed) =>
+        (deed == 0 || attack.Deed == deed) && MatchesHands(attack.Hands, hand);
 
     private void DropSlept(ActorId who, Doing doing)
     {
@@ -506,7 +501,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (attack.Lunge is not null) doing.Lunging.Place = own.Place;
         if (attack.Cast is not null) lane.IsAimed = isAimed;
         comes |= attack.Lunge is not null || pressed.Count > 0;
-        overlaps |= doing.ActiveLanes > 1;
+        overlaps |= doing.HasOverlap;
         if (on is not null)
         {
             Threat threat = on.Of(who);
@@ -691,70 +686,44 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     public bool Aim(ActorId who, Vector3 aim, Hands? hand = null, ulong deed = 0)
     {
         if (aim.LengthSquared() <= .000001f || !roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) return false;
-        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, id) => CanAimLane(l, id));
+        Doing.HandLane? lane = SelectLane(doing, hand, deed, static (_, l, h, id) => CanAimLane(l, h, id));
         if (lane is null) return false;
         Vector3 way = Vector3.Normalize(aim);
-        if (deed > 0)
-        {
-            if (lane.InMaking is Held making && making.Attack.Deed == deed)
-            {
-                making.Aim = way;
-                lane.IsAimed = true;
-                lane.Aim = way;
-                return true;
-            }
-            if (lane.InHand is Held ready && ready.Attack.Deed == deed)
-            {
-                ready.Aim = way;
-                return true;
-            }
-            if (lane.Making is Attack attack && attack.Deed == deed)
-            {
-                if (lane.Up is Upheld up)
-                {
-                    up.Wants = way;
-                    lane.IsAimed = true;
-                    return true;
-                }
-                if (!CanAimAttack(lane, attack)) return false;
-                lane.IsAimed = true;
-                lane.Aim = way;
-                return true;
-            }
-            return false;
-        }
         bool aimed = false;
-        // Whatever they hold ready goes where they look when they let go.
-        if ((lane.InMaking ?? lane.InHand) is Held held)
+        if (lane.InMaking is Held making && MatchesDeed(making.Attack, hand, deed))
         {
-            held.Aim = way;
-            aimed = true;
-        }
-        // What they keep up turns after them slowly.
-        if (lane.Up is Upheld kept)
-        {
-            kept.Wants = way;
-            lane.IsAimed = true;
-            return true;
-        }
-        if (lane.Making is Attack active && CanAimAttack(lane, active))
-        {
+            making.Aim = way;
             lane.IsAimed = true;
             lane.Aim = way;
-            return true;
+            aimed = true;
+        }
+        if (lane.InHand is Held ready && MatchesDeed(ready.Attack, hand, deed))
+        {
+            ready.Aim = way;
+            aimed = true;
+        }
+        if (lane.InMaking is null && lane.Making is Attack active && MatchesDeed(active, hand, deed))
+        {
+            if (lane.Up is Upheld kept)
+            {
+                kept.Wants = way;
+                lane.IsAimed = true;
+                return true;
+            }
+            if (CanAimAttack(lane, active))
+            {
+                lane.IsAimed = true;
+                lane.Aim = way;
+                return true;
+            }
         }
         return aimed;
     }
 
-    private static bool CanAimLane(Doing.HandLane lane, ulong deed)
-    {
-        if (deed > 0)
-        {
-            if (lane.InMaking?.Attack.Deed == deed || lane.InHand?.Attack.Deed == deed) return true;
-            return lane.Making is Attack a && a.Deed == deed && (lane.Up is not null || CanAimAttack(lane, a));
-        }
-        return (lane.InMaking ?? lane.InHand) is not null || lane.Up is not null || lane.Making is Attack active && CanAimAttack(lane, active);
-    }
+    private static bool CanAimLane(Doing.HandLane lane, Hands? hand, ulong deed) =>
+        lane.InMaking is Held making && MatchesDeed(making.Attack, hand, deed)
+        || lane.InHand is Held ready && MatchesDeed(ready.Attack, hand, deed)
+        || lane.InMaking is null && lane.Making is Attack active && MatchesDeed(active, hand, deed) && (lane.Up is not null || CanAimAttack(lane, active));
 
     private static bool CanAimAttack(Doing.HandLane lane, Attack attack) =>
         attack.Lunge is not null ? lane.At is null && lane.IsUnderWay && !lane.HasCommitted
