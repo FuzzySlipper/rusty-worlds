@@ -185,7 +185,11 @@ public sealed class Journey
             return;
         }
         (pushedTo, rejoins) = (feet, joins);
-        if (wayBack(feet, on) is IReadOnlyList<Vector3> between) back = new Road(Road.Name, Road.Place, [feet, .. between, on]);
+        // Make the pushed spot effective before calling wayBack so ending the journey from inside wayBack sees it.
+        Stand(joins - far, now, new Held(Halt.NoWayBack, "no way back"));
+        IReadOnlyList<Vector3>? between = wayBack(feet, on);
+        if (Over) return;
+        if (between is not null) back = new Road(Road.Name, Road.Place, [feet, .. between, on]);
         Stand(joins - (back?.Length ?? far), now, back is null ? new Held(Halt.NoWayBack, "no way back") : null);
     }
 

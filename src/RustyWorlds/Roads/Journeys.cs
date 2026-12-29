@@ -103,12 +103,19 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     /// Looks at everyone on it, so that whatever time has done to them has happened. It answers whether the journey is still under
     /// way: somebody may have died days ago, and it is over since then.
     /// </summary>
-    public bool Look(Journey one)
+    public bool Look(Journey one) => Look(one, double.PositiveInfinity);
+
+    private bool Look(Journey one, double upTo)
     {
         if (one.Over) return false;
+        VisitPeople(one);
+        return SeeWhoIsLeft(one, upTo);
+    }
+
+    private void VisitPeople(Journey one)
+    {
         for (int i = 0; i < one.People.Count; i++)
             if (ledger.FateIfKnown(one.People[i]) is Fate.Alive or Fate.Down) roster.Visit(one.People[i]).Dispose();
-        return SeeWhoIsLeft(one);
     }
 
     /// <summary>
@@ -199,9 +206,19 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     public void Pushed(Journey one, Vector3 feet)
     {
         if (!Look(one)) return;
-        one.Push(feet, roster.Now, (from, to) => rules.WayBack(one, from, to));
+        double now = roster.Now;
+        (Journey, double)? previous = inRule;
+        inRule = (one, now);
+        try
+        {
+            one.Push(feet, now, (from, to) => rules.WayBack(one, from, to));
+        }
+        finally
+        {
+            inRule = previous;
+        }
         if (one.Over) return;
-        one.Body = one.At(roster.Now);
+        one.Body = one.At(now);
     }
 
     /// <summary>It goes at another speed from now on, in metres for each unit of the game's time. At none it halts.</summary>
@@ -227,8 +244,15 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
             return true;
         }
         double now = roster.Now;
-        if (!Look(one)) return false;
-        while (!one.Over && one.Next is double at && at < now) Settle(one, at);
+        VisitPeople(one);
+        while (!one.Over)
+        {
+            double? nextStop = one.Next is double stopAt && stopAt < now ? stopAt : null;
+            double? nextLoss = FirstLost(one) is (_, double lossAt) && lossAt <= now ? lossAt : null;
+            if (nextStop is null && nextLoss is null) break;
+            if (nextStop is double at && !(nextLoss <= at)) Settle(one, at);
+            else if (nextLoss is double lostAt) SeeWhoIsLeft(one, lostAt);
+        }
         if (one.Over) return false;
         End(one, one.At(now), now);
         return true;
@@ -254,8 +278,8 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
 
     private void Settle(Journey one, double at)
     {
-        // Somebody may have died on the way, so that it isn't here yet.
-        if (!Look(one) || !(one.Next <= at)) return;
+        // Somebody may have died on the way, so that it isn't here yet. Only losses up to this stop's moment precede it.
+        if (!Look(one, at) || !(one.Next <= at)) return;
         if (one.Passed == one.Road.Gates.Count)
         {
             if (!one.InPlay) roster.Send(one.People[0], Whereabouts.At(one.SpotAt(one.Road.Length)));
@@ -359,9 +383,9 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     /// Goes through those who were lost, in the order in which that happened, and has the next one take the reins if it was whoever
     /// held them. It answers whether the journey is still under way.
     /// </summary>
-    private bool SeeWhoIsLeft(Journey one)
+    private bool SeeWhoIsLeft(Journey one, double upTo = double.PositiveInfinity)
     {
-        while (!one.Over && FirstLost(one) is (ActorId who, double moment))
+        while (!one.Over && FirstLost(one) is (ActorId who, double moment) && moment <= upTo)
         {
             bool drove = who == one.People[0];
             double at = one.At(moment);

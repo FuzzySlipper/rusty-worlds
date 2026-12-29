@@ -571,6 +571,46 @@ public sealed class JourneyTests
         driverDead.Roster.Pass(35);
         Assert.False(driverDead.Journeys.End(driverDead.One!));
         Assert.Equal(["20: stands at 28, 0"], driverDead.Told);
+
+        // Unseen driver died at 50 AFTER the open gate at 40, roster advanced to 55: gate settles at 40 first, then death ends at 50 (14 m past the gate).
+        Carters deadAfterGate = new Carters().SetOut(guards: 0);
+        deadAfterGate.Wound(Carters.Driver, 50);
+        deadAfterGate.Roster.Pass(55);
+        Assert.False(deadAfterGate.Journeys.End(deadAfterGate.One!));
+        Assert.Equal(["40: passes the gate", "50: stands at 42, 28"], deadAfterGate.Told);
+
+        // Unseen driver died at 65 AFTER arrival at 60, roster advanced to 70: arrival at 60 settles first and is not erased.
+        Carters deadAfterArrival = new Carters().SetOut(guards: 0);
+        deadAfterArrival.Wound(Carters.Driver, 65);
+        deadAfterArrival.Roster.Pass(70);
+        Assert.False(deadAfterArrival.Journeys.End(deadAfterArrival.One!));
+        Assert.Equal(["40: passes the gate", "60: arrives with driver"], deadAfterArrival.Told);
+    }
+
+    [Fact]
+    public void Ending_from_inside_way_back_reports_and_places_away_travellers_at_the_pushed_spot()
+    {
+        Carters game = new Carters().SetOut();
+        Journey wagon = game.One!;
+        ActorId driver = game.Know(Carters.Driver), first = game.Know(Carters.First), second = game.Know(Carters.Second);
+        Vector3 pushed = new(0, 0, 5);
+        Spot? endedAt = null;
+        game.OnEnded = (j, spot, _) => { if (j == wagon) endedAt = spot; };
+        game.Back = () =>
+        {
+            Assert.True(game.Journeys.End(wagon));
+            return [];
+        };
+
+        game.Journeys.Pushed(wagon, pushed);
+        Assert.Empty(game.Journeys.All);
+        Assert.Equal(pushed, endedAt!.Value.Feet);
+        Assert.Equal(["0: stands at 0, -5"], game.Told);
+        foreach (ActorId who in (ActorId[])[driver, first, second])
+            Assert.Equal(pushed, game.Game.Ledger.WhereaboutsOf(who)!.Spot!.Value.Feet);
+        // Push must not have mutated Held or Next after End ran.
+        Assert.Equal(Halt.NoWayBack, wagon.Held!.Kind);
+        Assert.Null(wagon.Next);
     }
 
     [Theory]
