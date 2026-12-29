@@ -396,6 +396,90 @@ public sealed class RoadRangesTests
         Assert.Equal(0, after - before);
     }
 
+    [Fact]
+    public void Pushed_journey_rejoining_its_road_reports_meeting_identically_in_one_jump_or_short_cuts()
+    {
+        Road straight = new("straight", "heath", [new(0, 0, 0), new(32, 0, 0)]);
+
+        string RunPushed(double step)
+        {
+            RangeRig rig = new();
+            rig.RegisterRoad(straight);
+            rig.Journeys.SetOut("wagon", straight, 1.0, rig.Game.Ledger.Know(ActorOrigin.Named("driver")));
+            Assert.True(rig.Journeys.TryGet("wagon", out Journey? wagon));
+            // Push 2 m sideways at metre 0 with direct way back: rejoins at t = 2, then reaches post at 10 m with range 1 -> [11, 13].
+            rig.Journeys.Pushed(wagon, new Vector3(0, 0, 2));
+
+            rig.Ranges.Watch(new RangeWatch("post", RoadSubject.Of("wagon", rig.Journeys, "wagon"), RoadSubject.Standing("post", new Spot("heath", new Vector3(10, 0, 0))), range: 1));
+            rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed, paused: true);
+            rig.Travel.Wait(15);
+            while (rig.Clock.Now < 15) rig.Travel.Advance(step);
+            return string.Join('\n', rig.Log.Select(FormatEvent));
+        }
+
+        string oneJump = RunPushed(15);
+        string shortCuts = RunPushed(0.5);
+        Assert.Equal(oneJump, shortCuts);
+        Assert.Contains("post||Enter|11|", oneJump);
+        Assert.Contains("post||Exit|Parted|13|", oneJump);
+    }
+
+    [Fact]
+    public void Reloading_before_a_barrier_opens_resolves_the_exact_same_millisecond_tick()
+    {
+        Road straight = new("straight", "heath", [new(0, 0, 0), new(32, 0, 0)]);
+
+        string RunBarrier(double? reloadAt)
+        {
+            RangeRig rig = new() { MayMeetRule = (_, _, first, _) => first.Feet.X >= 5f };
+            rig.RegisterRoad(straight);
+            rig.Journeys.SetOut("wagon", straight, 1.0, rig.Game.Ledger.Know(ActorOrigin.Named("driver")));
+            rig.Ranges.Watch(new RangeWatch("barrier", RoadSubject.Of("wagon", rig.Journeys, "wagon"), RoadSubject.Standing("post", new Spot("heath", new Vector3(10, 0, 0))), range: 10));
+            rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed, paused: true);
+
+            if (reloadAt is double cut)
+            {
+                rig.Travel.Wait(cut);
+                rig.Travel.Advance(cut);
+                rig = rig.Reload();
+                rig.Travel.Wait(20 - cut);
+                rig.Travel.Advance(20 - cut);
+            }
+            else
+            {
+                rig.Travel.Wait(20);
+                rig.Travel.Advance(20);
+            }
+            return string.Join('\n', rig.Log.Select(FormatEvent));
+        }
+
+        string baseline = RunBarrier(reloadAt: null);
+        Assert.Equal(baseline, RunBarrier(reloadAt: 4.5));
+        Assert.Equal(baseline, RunBarrier(reloadAt: 4.999));
+        Assert.Contains("barrier||Enter|5|", baseline);
+    }
+
+    [Fact]
+    public void Future_start_road_course_stays_stationary_until_since_before_moving()
+    {
+        Road straight = new("straight", "heath", [new(0, 0, 0), new(32, 0, 0)]);
+        RoadMotion delayed = RoadMotion.Moving(new RoadCourse(straight, metres: 0, since: 10, speed: 1.0, passed: 0, RoadDirection.Forward));
+        RoadMotion post = RoadMotion.Standing(new Spot("heath", new Vector3(5, 0, 0)));
+
+        List<(double Enter, double Exit)> found = [];
+        RoadRanges.FindIntervals(delayed, post, from: 0, until: 40, range: 1.0, mayMeet: null, found);
+        Assert.Equal([(14d, 16d)], found);
+
+        RangeRig rig = new();
+        rig.Ranges.Watch(new RangeWatch("delayed", RoadSubject.From("delayed", _ => delayed), RoadSubject.Standing("post", new Spot("heath", new Vector3(5, 0, 0))), range: 1.0));
+        rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed, paused: true);
+        rig.Travel.Wait(25);
+        rig.Travel.Advance(25);
+        Assert.Equal(2, rig.Log.Count);
+        Assert.Equal((RangeEventKind.Enter, 14d), (rig.Log[0].Event, rig.Log[0].At));
+        Assert.Equal((RangeEventKind.Exit, 16d), (rig.Log[1].Event, rig.Log[1].At));
+    }
+
     private static string FormatEvent(RangeEvent e) =>
         string.Create(CultureInfo.InvariantCulture,
             $"{e.WatchId}|{e.Kind ?? ""}|{e.Event}|{(e.Event == RangeEventKind.Exit ? $"{e.Reason}|" : "")}{e.At:R}|" +
@@ -405,12 +489,13 @@ public sealed class RoadRangesTests
     private sealed class RangeRig : ITravelRules, IJourneyRules, ICrossingRules, ITimeRules, IRangeRules
     {
         private readonly double pace;
-        private readonly List<Func<RangeRig, RangeWatch>> watchFactories = [];
+        private readonly Dictionary<string, Road> extraRoads = new(StringComparer.Ordinal);
         private bool shut;
 
-        public RangeRig(double pace = 1, RigSave? saved = null)
+        public RangeRig(double pace = 1, RigSave? saved = null, Dictionary<string, Road>? roads = null)
         {
             this.pace = pace;
+            if (roads is not null) foreach (var kv in roads) extraRoads[kv.Key] = kv.Value;
             shut = saved?.Shut ?? false;
             Log = [.. saved?.Log ?? []];
 
@@ -455,15 +540,18 @@ public sealed class RoadRangesTests
             Travel = new RoadTravel(Player, Roster, Clock, Crossings, this, Journeys);
             Ranges = new RoadRanges(Clock, this);
 
-            if (saved is not null) Journeys.Restore(saved.Journeys, _ => RoadTests.Bent);
+            if (saved is not null) Journeys.Restore(saved.Journeys, RoadNamed);
             Roster.Send(Player, Whereabouts.At(new Spot("heath", Vector3.Zero)));
             Roster.Step(Roster.Now);
             if (saved is not null)
             {
-                Travel.Restore(saved.Travel, _ => RoadTests.Bent);
+                Travel.Restore(saved.Travel, RoadNamed);
                 Ranges.Restore(saved.Ranges);
             }
         }
+
+        public void RegisterRoad(Road road) => extraRoads[road.Name] = road;
+        private Road RoadNamed(string name) => extraRoads.TryGetValue(name, out Road? r) ? r : RoadTests.Bent;
 
         public Hamlet Game { get; }
         public Roster Roster { get; }
@@ -484,7 +572,7 @@ public sealed class RoadRangesTests
             RigSave save = new(Game.Ledger.Read(), Clock.Read(), Journeys.Read(), Travel.Read(), Ranges.Read(), shut, [.. Log]);
             string text = JsonSerializer.Serialize(save, Json);
             RigSave loaded = JsonSerializer.Deserialize<RigSave>(text, Json)!;
-            RangeRig next = new(pace, loaded)
+            RangeRig next = new(pace, loaded, extraRoads)
             {
                 ShutsAt = ShutsAt,
                 MayMeetRule = MayMeetRule,
@@ -506,6 +594,7 @@ public sealed class RoadRangesTests
             };
         }
 
+        public IReadOnlyList<Vector3>? WayBack(Journey journey, Vector3 from, Vector3 to) => [];
         public bool MayPass(RoadCourse course, Gate gate, double moment) => !shut;
         public bool MayPass(Journey journey, Gate gate, double moment) => !shut;
         public Rolled Roll(Journey journey, double from, double to) => Rolled.There;

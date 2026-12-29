@@ -218,10 +218,14 @@ public sealed class Journey
             if (along < rejoins)
             {
                 if (back is null) return RoadMotion.Standing(SpotAt(along));
-                double off = rejoins - back.Length;
-                double rejoinAt = Math.Max(now, Math.Round(course.Since + (rejoins - course.Metres) / course.Speed, RoadCourse.TimeDigits));
-                RoadCourse backCourse = new(back, Math.Clamp(along - off, 0, back.Length), now, course.Speed, 0, RoadDirection.Forward);
-                return RoadMotion.Moving(backCourse, until: rejoinAt);
+                double exactRejoin = course.Since + (rejoins - course.Metres) / course.Speed;
+                double rejoinAt = Math.Max(course.Since, Math.Ceiling((exactRejoin - 1e-12) * 1000.0) / 1000.0);
+                if (now < rejoinAt)
+                {
+                    double off = rejoins - back.Length;
+                    RoadCourse backCourse = new(back, Math.Clamp(along - off, 0, back.Length), now, course.Speed, 0, RoadDirection.Forward);
+                    return RoadMotion.Moving(backCourse, until: rejoinAt);
+                }
             }
         }
         return RoadMotion.Moving(course, Next);

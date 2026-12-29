@@ -1012,6 +1012,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     {
         if (gate.Shut == shut) return;
         gate = gate with { Shut = shut };
+        Ranges.Refresh();
         if (!byHand) Tell(shut ? "shuts" : "opens", WagonMap.Gate);
         if (shut) return;
         Note?.Opens(Roster.Now);

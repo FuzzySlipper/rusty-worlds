@@ -301,7 +301,6 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
     private const double TimeScale = 1000.0; // matches RoadCourse.TimeDigits = 3
     private const double RoundEps = 1e-12;
     private const double SameEps = 1e-9;
-    private const int BarrierBisectSteps = 20;
 
     private sealed class Entry(RangeWatch watch)
     {
@@ -776,7 +775,6 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
         static void Consider(RoadMotion motion, ref double? earliest, double now)
         {
             if (motion.Until is not double u || !(u > now)) return;
-            if (motion.IsMoving && motion.Course.NextWhenMoving is double stop && u >= stop) return;
             if (earliest is null || u < earliest.Value) earliest = u;
         }
     }
@@ -1025,9 +1023,9 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
 
             // Walk road-anchored probe points (fixed multiples of checkEveryMetres on each road) plus hClosest and hOut.
             // Because these marks belong to the road geometry rather than to 'now', cutting Clock.Pass differently never changes detection.
-            double? flipped = FindFirstBarrierFlip(first, second, hIn, hOut, hClosest, checkEveryMetres, rules, watch, mayMeet, want: true);
+            double? flipped = FindFirstBarrierFlip(first, second, hIn, hOut, horizon, hClosest, checkEveryMetres, rules, watch, mayMeet, want: true);
             if (flipped is double tEnter)
-                return Math.Max(now, RoundUpClamped(tEnter, horizon));
+                return Math.Max(now, tEnter);
             return null;
         }
 
@@ -1048,12 +1046,12 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
                 return now;
             }
 
-            double? flipped = FindFirstBarrierFlip(first, second, now, hOut, hClosest, checkEveryMetres, rules, watch, mayMeet, want: false);
+            double? flipped = FindFirstBarrierFlip(first, second, now, hOut, horizon, hClosest, checkEveryMetres, rules, watch, mayMeet, want: false);
             if (flipped is double tExit)
             {
                 touchesHorizon = false;
                 exitReason = RangeExitReason.Blocked;
-                return Math.Max(now, RoundUpClamped(tExit, horizon));
+                return Math.Max(now, tExit);
             }
         }
 
@@ -1072,6 +1070,7 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
         RoadMotion second,
         double start,
         double end,
+        double horizon,
         double hClosest,
         double stride,
         IRangeRules? rules,
@@ -1098,7 +1097,7 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
             if (next > lastChecked + RoundEps)
             {
                 if (CheckMeet(first, second, rules, watch, mayMeet, next) == want)
-                    return BisectFirstMatch(first, second, rules, watch, mayMeet, lastChecked, next, want);
+                    return ResolveFirstMatchingTick(first, second, rules, watch, mayMeet, lastChecked, next, horizon, want);
                 lastChecked = next;
             }
 
@@ -1119,7 +1118,12 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
     private static bool CheckMeetSpots(IRangeRules? rules, RangeWatch? watch, Func<double, Spot, Spot, bool>? mayMeet, double moment, in Spot first, in Spot second) =>
         rules is not null ? rules.MayMeet(watch!, moment, first, second) : mayMeet!(moment, first, second);
 
-    private static double BisectFirstMatch(
+    /// <summary>
+    /// Binary-searches directly on integer millisecond ticks (<see cref="RoadCourse.TimeDigits"/>) in <c>[lo, hi]</c> to find
+    /// the unique smallest tick where the barrier predicate matches <paramref name="want"/>. Because ticks are canonical,
+    /// reloading or cutting time at any point before the flip always resolves to the exact same tick.
+    /// </summary>
+    private static double ResolveFirstMatchingTick(
         RoadMotion first,
         RoadMotion second,
         IRangeRules? rules,
@@ -1127,15 +1131,35 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
         Func<double, Spot, Spot, bool>? mayMeet,
         double lo,
         double hi,
+        double horizon,
         bool want)
     {
-        for (int i = 0; i < BarrierBisectSteps; i++)
+        long tickLo = (long)Math.Floor((lo + RoundEps) * TimeScale);
+        long tickHi = (long)Math.Ceiling((hi - RoundEps) * TimeScale);
+        long horizonTick = (long)Math.Floor((horizon + RoundEps) * TimeScale);
+        if (tickHi > horizonTick)
         {
-            double mid = (lo + hi) * 0.5;
-            if (CheckMeet(first, second, rules, watch, mayMeet, mid) == want) hi = mid;
-            else lo = mid;
+            if (horizonTick > tickLo && CheckMeet(first, second, rules, watch, mayMeet, horizonTick / TimeScale) == want)
+                tickHi = horizonTick;
+            else
+                return horizon;
         }
-        return hi;
+
+        if (tickLo < 0 && lo >= 0) tickLo = 0;
+        if (tickLo >= tickHi) return Math.Min(horizon, tickHi / TimeScale);
+
+        // If tickLo itself already satisfies want (e.g. lo was slightly before tickLo + 0), check once so binary search maintains invariant (tickLo != want, tickHi == want).
+        double tLoVal = tickLo / TimeScale;
+        if (tLoVal >= lo - RoundEps && CheckMeet(first, second, rules, watch, mayMeet, tLoVal) == want)
+            return Math.Min(horizon, tLoVal);
+
+        while (tickHi - tickLo > 1)
+        {
+            long mid = tickLo + (tickHi - tickLo) / 2;
+            if (CheckMeet(first, second, rules, watch, mayMeet, mid / TimeScale) == want) tickHi = mid;
+            else tickLo = mid;
+        }
+        return Math.Min(horizon, tickHi / TimeScale);
     }
 
     private static double RoundUpClamped(double t, double horizon)
@@ -1168,12 +1192,14 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
         {
             if (!motion.IsMoving) return default;
             RoadCourse c = motion.Course;
-            double mStart = c.At(start);
+            double effectiveStart = Math.Max(start, c.Since);
+            if (effectiveStart >= end - RoundEps) return default;
+            double mStart = c.At(effectiveStart);
             long k = c.Direction == RoadDirection.Forward
                 ? (long)Math.Floor(mStart / stride) + 1
                 : (long)Math.Ceiling(mStart / stride) - 1;
             RoadMarkStepper stepper = new(c, stride, k, false, 0);
-            stepper.Locate(start, end);
+            stepper.Locate(effectiveStart, end);
             return stepper;
         }
 
@@ -1226,31 +1252,39 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
         private readonly bool moving;
         private readonly RoadCourse course;
         private readonly Vector3 fixedFeet;
+        private bool waitingForSince;
         private int seg;
         public double SegEndTime;
 
-        private MotionCursor(bool moving, RoadCourse course, Vector3 fixedFeet, int seg, double segEndTime)
+        private MotionCursor(bool moving, RoadCourse course, Vector3 fixedFeet, bool waitingForSince, int seg, double segEndTime)
         {
-            (this.moving, this.course, this.fixedFeet, this.seg, SegEndTime) = (moving, course, fixedFeet, seg, segEndTime);
+            (this.moving, this.course, this.fixedFeet, this.waitingForSince, this.seg, SegEndTime) =
+                (moving, course, fixedFeet, waitingForSince, seg, segEndTime);
         }
 
         public static MotionCursor Create(RoadMotion motion, double now, double horizon)
         {
             if (!motion.IsMoving)
-                return new(false, default, motion.Stationary.Feet, 0, horizon);
+                return new(false, default, motion.Stationary.Feet, false, 0, horizon);
 
             RoadCourse c = motion.Course;
+            if (now < c.Since - RoundEps)
+            {
+                Vector3 holdFeet = c.SpotAt(c.Metres).Feet;
+                return new(true, c, holdFeet, waitingForSince: true, 0, Math.Min(horizon, c.Since));
+            }
+
             double mNow = c.At(now);
             ReadOnlySpan<double> vm = c.Road.VertexMetres;
             int segCount = vm.Length - 1;
             int seg = FindSegment(vm, segCount, mNow, c.Direction);
             double endTime = SegmentEndTime(c, vm, seg, horizon);
-            return new(true, c, default, seg, endTime);
+            return new(true, c, default, waitingForSince: false, seg, endTime);
         }
 
         public readonly void Sample(double moment, out double x, out double z, out double vx, out double vz)
         {
-            if (!moving)
+            if (!moving || waitingForSince)
             {
                 x = fixedFeet.X;
                 z = fixedFeet.Z;
@@ -1285,6 +1319,16 @@ public sealed class RoadRanges(Clock clock, IRangeRules rules)
 
             ReadOnlySpan<double> vm = course.Road.VertexMetres;
             int segCount = vm.Length - 1;
+            if (waitingForSince)
+            {
+                waitingForSince = false;
+                double mStart = course.At(now);
+                seg = FindSegment(vm, segCount, mStart, course.Direction);
+                SegEndTime = SegmentEndTime(course, vm, seg, horizon);
+                if (SegEndTime <= now + RoundEps) SegEndTime = horizon;
+                return;
+            }
+
             if (course.Direction == RoadDirection.Forward)
             {
                 if (seg + 1 < segCount) seg++;

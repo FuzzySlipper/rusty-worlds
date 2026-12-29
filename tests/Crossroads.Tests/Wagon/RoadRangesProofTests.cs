@@ -239,29 +239,46 @@ public sealed class RoadRangesProofTests
     public void Gate_closing_before_at_or_just_after_predicted_meeting_produces_exact_contact_or_none()
     {
         // Player sets out forward from 0 m at 1.4 m/s (reaches 56 m gate at t = 40).
-        // Stationary contact stands inside the yard at 62 m (R = 4 m -> predicted entry at 58 m, t = 41.429; exit at 66 m, t = 47.143).
-        // 1. Gate closes BEFORE (t = 35): player stops at 56 m -> never enters range.
-        Assert.Empty(RunWithGate(shutsAt: 35));
+        // Keeper stands inside the yard at 60 m = (32, -28) (X = 32 > GateX = 29.5), range = 5 m:
+        // horizontally player enters range at 53 m = (28, -25) (dx=4, dz=3, dist=5) at t = 53 / 1.4 = 37.858,
+        // crosses the 56 m gate at t = 40, and leaves range at 65 m = (37, -28) at t = 65 / 1.4 = 46.429.
+        // MayMeet blocks contact across the gateway when the gate is shut; WagonGame.SetGate refreshes Ranges immediately.
+        const double predictedEnter = 37.858;
 
-        // 2. Gate closes EXACTLY AT (t = 40): gate settles before travel -> player stops at 56 m -> never enters range.
-        Assert.Empty(RunWithGate(shutsAt: 40));
+        foreach (double step in (double[])[100, 0.5])
+        {
+            // 1. Gate closes BEFORE predicted meeting (t = 37.0): barrier blocks at 37.858 and player stops at 56 m -> NO meeting.
+            Assert.Empty(RunWithGate(shutsAt: 37.0, step));
 
-        // 3. Gate closes JUST AFTER (t = 40.001): player passes open gate at t = 40, gate closes behind them -> enters at 41.429 and exits at 47.143.
-        List<RangeEvent> met = RunWithGate(shutsAt: 40.001);
-        Assert.Equal(2, met.Count);
-        Assert.Equal((RangeEventKind.Enter, 41.429, RangeExitReason.None), (met[0].Event, met[0].At, met[0].Reason));
-        Assert.Equal((RangeEventKind.Exit, 47.143, RangeExitReason.Parted), (met[1].Event, met[1].At, met[1].Reason));
+            // 2. Gate closes AT exact predicted meeting (t = 37.858): gate runs before ranges and refreshes -> NO meeting.
+            Assert.Empty(RunWithGate(shutsAt: predictedEnter, step));
 
-        static List<RangeEvent> RunWithGate(double shutsAt)
+            // 3. Gate closes JUST AFTER predicted meeting (t = 37.859): Enter fires at 37.858, then gate closure exits with Blocked at 37.859!
+            List<RangeEvent> justAfter = RunWithGate(shutsAt: 37.859, step);
+            Assert.Equal(2, justAfter.Count);
+            Assert.Equal((RangeEventKind.Enter, predictedEnter, RangeExitReason.None), (justAfter[0].Event, justAfter[0].At, justAfter[0].Reason));
+            Assert.Equal((RangeEventKind.Exit, 37.859, RangeExitReason.Blocked), (justAfter[1].Event, justAfter[1].At, justAfter[1].Reason));
+
+            // 4. Gate stays open: Enter at 37.858, passes open gate at 40, Exit with Parted at 46.429.
+            List<RangeEvent> open = RunWithGate(shutsAt: null, step);
+            Assert.Equal(2, open.Count);
+            Assert.Equal((RangeEventKind.Enter, predictedEnter, RangeExitReason.None), (open[0].Event, open[0].At, open[0].Reason));
+            Assert.Equal((RangeEventKind.Exit, 46.429, RangeExitReason.Parted), (open[1].Event, open[1].At, open[1].Reason));
+        }
+
+        static List<RangeEvent> RunWithGate(double? shutsAt, double step)
         {
             List<RangeEvent> events = [];
             WithWagon((_, _, _, game) =>
             {
+                game.RangeMayMeet = (_, _, first, second) =>
+                    !game.GateShut || (first.Feet.X >= WagonMap.GateX) == (second.Feet.X >= WagonMap.GateX);
                 game.Travel.SetOut(game.Road, RoadDirection.Forward, Speed);
                 RoadSubject player = RoadSubject.Of("player", game.Travel);
-                RoadSubject keeper = RoadSubject.Standing("keeper", game.Road.At(62, RoadDirection.Forward));
-                game.Ranges.Watch(new RangeWatch("player:keeper", player, keeper, range: 4, kind: "contact"));
-                game.Travel.Advance(100);
+                RoadSubject keeper = RoadSubject.Standing("keeper", game.Road.At(60, RoadDirection.Forward));
+                game.Ranges.Watch(new RangeWatch("player:keeper", player, keeper, range: 5, kind: "contact"));
+                while (game.Travel.Phase == TravelPhase.Moving)
+                    game.Travel.Advance(step);
                 events.AddRange(game.RangeEvents);
             }, gate: new GateTimes(Shuts: shutsAt));
             return events;
