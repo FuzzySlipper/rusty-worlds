@@ -32,8 +32,8 @@ internal static class WagonMap
     /// <summary>An existing narrow footpath leaving the first bend (28 m) around the east wall of the yard to the store (68 m). Walkers only.</summary>
     internal static readonly Road Footpath = new("the footpath", Place, [At(28, 0), At(62, 0), At(62, -28), At(56, -28)]);
 
-    /// <summary>An existing side lane leaving the first bend (28 m) to the overlook beside the track (40 m). Open to walker and wagon.</summary>
-    internal static readonly Road RidgeLane = new("the ridge lane", Place, [At(28, 0), At(28, 6), At(-6, 6)]);
+    /// <summary>An existing side lane leaving the first bend (28 m) east to the overlook (40 m). Open to walker and wagon.</summary>
+    internal static readonly Road RidgeLane = new("the ridge lane", Place, [At(28, 0), At(28, 8), At(60, 8)]);
 
     internal const string Fork = "fork", StartPlace = "start", StorePlace = "store", OverlookPlace = "overlook";
 

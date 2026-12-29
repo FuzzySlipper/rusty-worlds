@@ -1,5 +1,6 @@
 # Multi-leg road routing on the wagon network (#13140):
-# read-only previews, mid-leg rain, unknown closed deck discovery, walker detour via footpath, reload at the fork, and changing destination to overlook.
+# joins at real on-foot position (3 m), previews both ways with mid-leg rain, discovers unknown closed deck,
+# detours via footpath, lands at store (refuses restarting store->store), returns to the 28 m fork, reloads there, and changes destination to overlook.
 start wagon
 expect carries 11 beans
 route rain 10
@@ -7,29 +8,34 @@ expect came Rain scheduled in 10 s.
 route deck-shut
 expect came Deck closed (unannounced).
 route preview-store
-expect came Routes to store: 1) 84 m, 80 s
-expect came 2) 96 m, 92 s
+expect came Routes to store: 1) 81 m, 77 s
+expect came 2) 93 m, 89 s
 expect came the footpath
 route to-store
 expect came bound for store
 travel go 100
 expect came stopped at the gate
-expect came elapsed 52 s
+expect came elapsed 49 s
 route preview-store
 expect came 1) 96 m, 96 s
 expect came the footpath
 route to-store
 expect came bound for store
-expect came elapsed 52 s
+expect came elapsed 49 s
 travel go 120
 expect came arrived
-expect came elapsed 148 s
+expect came elapsed 145 s
 travel step-down
 expect came You step down
 expect carries 11 beans
-route deck-open
 route to-store
-travel go 28
+expect came You are already at store.
+route deck-open
+route preview-start
+expect came Routes to start: 1) 84 m, 84 s
+route to-start
+expect came 84 of 84 m
+travel go 56
 travel halt
 expect came 28 of 84 m
 reload
@@ -37,6 +43,7 @@ expect carries 11 beans
 route to-overlook
 expect came the ridge lane
 expect came bound for overlook
+expect came elapsed 56 s
 travel go 60
 expect came arrived
 travel step-down

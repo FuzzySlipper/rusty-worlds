@@ -44,10 +44,10 @@ public sealed class RoadRoutingProofTests
             Assert.Equal(carriesBefore, game.Carries);
             Assert.False(game.Travel.IsActive);
 
-            // Option 1: main road via deck (84 m); Option 2: via the footpath (96 m).
+            // Option 1: main road via deck (81 m from real 3 m on-foot join); Option 2: via the footpath (93 m).
             preview = choices.Options[0];
-            Assert.Equal(84d, preview.Distance, 6);
-            Assert.Equal(96d, choices.Options[1].Distance, 6);
+            Assert.Equal(81d, preview.Distance, 6);
+            Assert.Equal(93d, choices.Options[1].Distance, 6);
             Assert.Contains("rain", preview.Describe());
             Assert.Contains("fatigue=", preview.Describe());
             Assert.Contains("light=", preview.Describe());
@@ -145,7 +145,7 @@ public sealed class RoadRoutingProofTests
             double elapsedAtDiscovery = game.Travel.Elapsed;
             double fatigueAtDiscovery = game.Travel.CostOf("fatigue");
             double lightAtDiscovery = game.Travel.CostOf("light");
-            Assert.Equal(52d, elapsedAtDiscovery, 6);
+            Assert.Equal(49d, elapsedAtDiscovery, 6);
             Assert.True(fatigueAtDiscovery > 0 && lightAtDiscovery > 0);
 
             // Once known, walker previews the footpath detour (56->28 back to fork, then 0->68 along the footpath).
@@ -167,6 +167,11 @@ public sealed class RoadRoutingProofTests
             FinishLanding(game);
             Assert.False(game.Travel.IsActive);
             Assert.True(Vector3.Distance(new(56, .02f, -28), game.Roster.Where(game.Player)!.Value.Feet) < .5f);
+
+            // After landing at the store, on-foot routing resolves from the real store position (never restarting at 0 m).
+            Assert.Equal("You are already at store.", game.TravelByRoute(WagonMap.StorePlace));
+            RoutePreview returnHome = game.PreviewRoutes(WagonMap.StartPlace).Best!;
+            Assert.Equal(96d, returnHome.Distance, 6);
         }, gate: new GateTimes(Shut: true));
 
         // 2. Wagon with an unknown closed deck: preview matches intact case bit-for-bit, discovers break at 56 m,
@@ -203,7 +208,7 @@ public sealed class RoadRoutingProofTests
             Assert.True(game.Travel.Resume());
             game.Travel.Advance(200);
             Assert.Equal(TravelPhase.Arrived, game.Travel.Phase);
-            Assert.Equal(84d, game.Travel.Distance, 6);
+            Assert.Equal(81d, game.Travel.Distance, 6);
             Assert.True(game.Travel.CostOf("fatigue") > fatigueAtDiscovery);
         }, gate: new GateTimes(Shut: true, Opens: 120));
     }
@@ -214,19 +219,20 @@ public sealed class RoadRoutingProofTests
         WithWagon((_, _, _, game) =>
         {
             // Traveller expects dry weather (forecast = null), while actual rain begins at t = 10.
+            // Starts at real on-foot join (3 m -> 81 m total): dry preview = 81 / 1.4 = 57.857 s.
             game.ConfigureTravel(mode: TravelMode.Walker, actualRainAt: 10, forecastRainAt: null, knowsGateShut: false, enabled: true, clearForecast: true);
             RoutePreview optimistic = game.PreviewRoutes(WagonMap.StorePlace).Best!;
-            Assert.Equal(60d, optimistic.ArrivalTime, 6);
+            Assert.Equal(Math.Round(25 / 1.4, 3) + Math.Round(56 / 1.4, 3), optimistic.ArrivalTime, 6);
             Assert.Equal(0d, optimistic.CostOf("light"), 6);
             Assert.DoesNotContain("rain", optimistic.Describe());
 
             Assert.Null(game.TravelByRoute(WagonMap.StorePlace, choice: 0));
             game.Travel.Advance(5);
-            Assert.Equal((7d, WagonGame.Speed, 0d), (game.Travel.Metres!.Value, game.Travel.Course!.Value.Speed, game.Travel.CostOf("light")));
+            Assert.Equal((10d, WagonGame.Speed, 0d), (game.Travel.Metres!.Value, game.Travel.Course!.Value.Speed, game.Travel.CostOf("light")));
 
-            // Rain hits at t = 10 (14 m); remaining 70 m at 1.0 m/s arrives at t = 80 with light cost = 70 * 0.25 = 17.5.
+            // Rain hits at t = 10 (17 m); remaining 67 m at 1.0 m/s arrives at t = 77 with light cost = 67 * 0.25 = 16.75.
             game.Travel.Advance(200);
-            Assert.Equal((TravelPhase.Arrived, 80d, 17.5d), (game.Travel.Phase, game.Clock.Now, game.Travel.CostOf("light")));
+            Assert.Equal((TravelPhase.Arrived, 77d, 16.75d), (game.Travel.Phase, game.Clock.Now, game.Travel.CostOf("light")));
         });
     }
 
@@ -238,16 +244,16 @@ public sealed class RoadRoutingProofTests
             game.ConfigureTravel(mode: TravelMode.Walker, actualRainAt: 10, forecastRainAt: 10, knowsGateShut: false, enabled: true);
             Assert.Null(game.TravelByRoute(WagonMap.StorePlace, choice: 0));
 
-            // Advance to the fork (28 m = 14 m dry in 10 s + 14 m rain in 14 s = 24 s), halt, and reload there.
-            game.Travel.Advance(24);
+            // Advance to the fork (3 -> 28 m = 14 m dry in 10 s + 11 m rain in 11 s = 21 s), halt, and reload there.
+            game.Travel.Advance(21);
             game.Travel.Halt("deciding at the fork");
-            Assert.Equal((24d, 28d, 1, WagonMap.StorePlace), (game.Clock.Now, game.Travel.Metres!.Value, game.Travel.LegIndex, game.Travel.Destination));
+            Assert.Equal((21d, 28d, 1, WagonMap.StorePlace), (game.Clock.Now, game.Travel.Metres!.Value, game.Travel.LegIndex, game.Travel.Destination));
             double elapsedAtFork = game.Travel.Elapsed;
             double fatigueAtFork = game.Travel.CostOf("fatigue");
             double lightAtFork = game.Travel.CostOf("light");
 
             game = Reload(engine, world.Session, game);
-            Assert.Equal((TravelPhase.Paused, 24d, 28d, 1, WagonMap.StorePlace), (game.Travel.Phase, game.Clock.Now, game.Travel.Metres!.Value, game.Travel.LegIndex, game.Travel.Destination));
+            Assert.Equal((TravelPhase.Paused, 21d, 28d, 1, WagonMap.StorePlace), (game.Travel.Phase, game.Clock.Now, game.Travel.Metres!.Value, game.Travel.LegIndex, game.Travel.Destination));
             Assert.Equal(elapsedAtFork, game.Travel.Elapsed, 9);
             Assert.Equal(fatigueAtFork, game.Travel.CostOf("fatigue"), 9);
             Assert.Equal(lightAtFork, game.Travel.CostOf("light"), 9);
@@ -260,14 +266,14 @@ public sealed class RoadRoutingProofTests
             Assert.Equal((WagonMap.OverlookPlace, elapsedAtFork, fatigueAtFork), (game.Travel.Destination, game.Travel.Elapsed, game.Travel.CostOf("fatigue")));
 
             game.Travel.Advance(100);
-            Assert.Equal((TravelPhase.Arrived, 64d, 64d, 68d), (game.Travel.Phase, game.Clock.Now, game.Travel.Elapsed, game.Travel.Distance));
+            Assert.Equal((TravelPhase.Arrived, 61d, 61d, 65d), (game.Travel.Phase, game.Clock.Now, game.Travel.Elapsed, game.Travel.Distance));
             Assert.Equal(fatigueAtFork + toOverlook.CostOf("fatigue"), game.Travel.CostOf("fatigue"), 6);
 
             Assert.Null(game.Travel.StepDown());
             FinishLanding(game);
             Assert.False(game.Travel.IsActive);
             Assert.Equal("11 beans", game.Carries);
-            Assert.True(Vector3.Distance(new(-6, 0, 6), game.Roster.Where(game.Player)!.Value.Feet) < .5f);
+            Assert.True(Vector3.Distance(new(60, 0, 8), game.Roster.Where(game.Player)!.Value.Feet) < .5f);
         });
     }
 
@@ -282,7 +288,7 @@ public sealed class RoadRoutingProofTests
 
             // Unaware wagon sees one route (main road; footpath refused as too narrow).
             Assert.Null(stage.Ask(new("route", "preview-store")));
-            Assert.Contains("Routes to store: 1) 84 m", stage.Scene.CameOf("route"));
+            Assert.Contains("Routes to store: 1) 81 m", stage.Scene.CameOf("route"));
 
             // Set out, discover the closed deck at 56 m, reload while blocked, and confirm wagon has no detour.
             Assert.Null(stage.Ask(new("route", "to-store")));
@@ -301,6 +307,31 @@ public sealed class RoadRoutingProofTests
             Assert.Null(stage.Ask(new("travel", "resume")));
             Assert.Null(stage.Ask(new("travel", "go", 100)));
             Assert.Contains("arrived", stage.Scene.CameOf("travel"));
+        });
+    }
+
+    [Fact]
+    public void Scheduling_rain_during_a_moving_trip_refreshes_the_active_slice_to_match_the_updated_preview()
+    {
+        Loaded.Play("wagon", stage =>
+        {
+            WagonScene scene = (WagonScene)stage.Scene;
+            // Set out in dry weather from real 3 m join, then schedule rain 10 s ahead before advancing.
+            Assert.Null(stage.Ask(new("route", "to-store")));
+            Assert.Null(stage.Ask(new("route", "rain", 10)));
+            RoutePreview updated = scene.Game.PreviewRoutes(WagonMap.StorePlace).Best!;
+
+            // Advance 20 s: 14 m dry (3 -> 17 m in 10 s) + 10 m rain (17 -> 27 m in 10 s) = 27 m with light cost 2.5.
+            Assert.Null(stage.Ask(new("travel", "go", 20)));
+            Assert.Equal(27d, scene.Game.Travel.Metres!.Value, 6);
+            Assert.Equal(2.5d, scene.Game.Travel.CostOf("light"), 6);
+
+            // Finish the trip and confirm actual arrival and costs match the updated preview.
+            Assert.Null(stage.Ask(new("travel", "go", 100)));
+            Assert.Equal(TravelPhase.Arrived, scene.Game.Travel.Phase);
+            Assert.Equal(updated.ArrivalTime, scene.Game.Clock.Now, 6);
+            Assert.Equal(updated.CostOf("light"), scene.Game.Travel.CostOf("light"), 6);
+            Assert.Equal(updated.CostOf("fatigue"), scene.Game.Travel.CostOf("fatigue"), 6);
         });
     }
 

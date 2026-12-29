@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using RustyWorlds.Actors;
 
 namespace RustyWorlds.Roads;
@@ -196,6 +197,43 @@ public sealed class RoadNetwork
         ArgumentNullException.ThrowIfNull(road);
         if (!junctionsByRoad.TryGetValue(road, out List<(double Metres, int JunctionIndex)>? onRoad)) return [];
         return [.. onRoad.Select(one => Junctions[one.JunctionIndex])];
+    }
+
+    /// <summary>
+    /// Finds the nearest real position (<see cref="OnRoad"/>) on any road in this network lying in <paramref name="spot"/>'s place.
+    /// Returns null if no road in the network belongs to that place.
+    /// </summary>
+    public OnRoad? Nearest(in Spot spot)
+    {
+        Road? bestRoad = null;
+        double bestMetres = 0;
+        double bestDistSq = double.PositiveInfinity;
+
+        foreach (Road road in sortedRoads)
+        {
+            if (!string.Equals(road.Place, spot.Place, StringComparison.Ordinal)) continue;
+            IReadOnlyList<Vector3> pts = road.Points;
+            double acc = 0;
+            for (int i = 0; i + 1 < pts.Count; i++)
+            {
+                Vector3 a = pts[i], b = pts[i + 1];
+                double dx = (double)b.X - a.X, dz = (double)b.Z - a.Z;
+                double lenSq = dx * dx + dz * dz;
+                double len = Math.Sqrt(lenSq);
+                double t = lenSq > 0 ? Math.Clamp((((double)spot.Feet.X - a.X) * dx + ((double)spot.Feet.Z - a.Z) * dz) / lenSq, 0, 1) : 0;
+                double px = a.X + dx * t, pz = a.Z + dz * t;
+                double ex = (double)spot.Feet.X - px, ez = (double)spot.Feet.Z - pz;
+                double dSq = ex * ex + ez * ez;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestRoad = road;
+                    bestMetres = Math.Clamp(acc + len * t, 0, road.Length);
+                }
+                acc += len;
+            }
+        }
+        return bestRoad is null ? null : new OnRoad(bestRoad, bestMetres);
     }
 
     /// <summary>Finds up to <paramref name="maxRoutes"/> distinct permitted simple routes from <paramref name="from"/> to named <paramref name="destinationPlace"/>.</summary>
@@ -545,28 +583,38 @@ public sealed class RoadNetwork
         IRoutePolicy policy,
         Action<RouteRefusal> recordRefusal)
     {
-        NodeState?[] best = new NodeState?[nodeCount];
-        bool[] settled = new bool[nodeCount];
+        const int maxExpanded = 10_000;
+        // Retain distinct arrival times per node so a slower approach that arrives after a gate opens is not pruned by an earlier blocked arrival.
+        Dictionary<long, SearchRank>[] bestByTime = new Dictionary<long, SearchRank>[nodeCount];
+        HashSet<long>[] settledByTime = new HashSet<long>[nodeCount];
+        for (int i = 0; i < nodeCount; i++)
+        {
+            bestByTime[i] = [];
+            settledByTime[i] = [];
+        }
+
         double initialScore = CheckScore(policy.Score(originTime - tripStartTime, originDistance, originCosts));
         NodeState startState = new(originNode, originTime, originDistance, [.. originCosts], initialScore, "", Parent: null, Edge: default, Leg: null);
-        best[originNode] = startState;
+        long startBucket = TimeBucket(originTime);
+        bestByTime[originNode][startBucket] = startState.Rank;
 
         PriorityQueue<NodeState, SearchRank> queue = new();
         queue.Enqueue(startState, startState.Rank);
 
+        int expanded = 0;
         while (queue.TryDequeue(out NodeState? current, out _))
         {
-            if (settled[current.Node]) continue;
-            if (!ReferenceEquals(best[current.Node], current)) continue;
-            settled[current.Node] = true;
+            long bucket = TimeBucket(current.Time);
+            if (!settledByTime[current.Node].Add(bucket)) continue;
+            if (++expanded > maxExpanded) break;
 
             if (current.Node == goalNode) return Reconstruct(current, tripStartTime);
 
             foreach (GraphEdge edge in adjacency[current.Node])
             {
-                if (settled[edge.To]) continue;
                 if (blockedNodes is not null && blockedNodes.Contains(edge.To)) continue;
                 if (blockedEdges is not null && blockedEdges.Contains(edge.Id)) continue;
+                if (PathContains(current, edge.To)) continue;
 
                 if (!policy.MayUse(edge.Leg, out string? whyNot))
                 {
@@ -586,6 +634,9 @@ public sealed class RoadNetwork
                 }
 
                 double nextTime = legPreview!.EndTime;
+                long nextBucket = TimeBucket(nextTime);
+                if (settledByTime[edge.To].Contains(nextBucket)) continue;
+
                 double nextDistance = current.Distance + legPreview.Distance;
                 List<TravelCost> nextCosts = [.. current.Costs];
                 TravelMath.AddCosts(nextCosts, legPreview.Costs);
@@ -594,15 +645,24 @@ public sealed class RoadNetwork
                     $"{current.TieKey}|{edge.Leg.Road.Name}:{edge.Leg.FromMetres:R}->{edge.Leg.ToMetres:R}");
 
                 NodeState candidate = new(edge.To, nextTime, nextDistance, nextCosts, nextScore, nextKey, current, edge, legPreview);
-                if (best[edge.To] is not { } prior || candidate.Rank.CompareTo(prior.Rank) < 0)
+                if (!bestByTime[edge.To].TryGetValue(nextBucket, out SearchRank prior) || candidate.Rank.CompareTo(prior) < 0)
                 {
-                    best[edge.To] = candidate;
+                    bestByTime[edge.To][nextBucket] = candidate.Rank;
                     queue.Enqueue(candidate, candidate.Rank);
                 }
             }
         }
 
         return null;
+    }
+
+    private static long TimeBucket(double time) => (long)Math.Round(time * 1_000_000.0);
+
+    private static bool PathContains(NodeState? state, int node)
+    {
+        for (NodeState? cur = state; cur is not null; cur = cur.Parent)
+            if (cur.Node == node) return true;
+        return false;
     }
 
     private static FoundPath Reconstruct(NodeState goal, double tripStartTime)

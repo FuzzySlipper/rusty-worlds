@@ -65,10 +65,22 @@ public readonly record struct RoadCourse
     /// <summary>How far along the road the next stop lies: the next gate ahead, or <see cref="Destination"/>.</summary>
     public double NextStop => NextGate is Gate gate ? gate.Metres : Destination;
 
-    /// <summary>How far along the way it would be at <paramref name="moment"/> if moving from <paramref name="from"/>, not past <see cref="NextStop"/>.</summary>
-    public double Along(double moment, double from) => Direction == RoadDirection.Forward
-        ? Math.Min(Metres + Speed * Math.Max(0, moment - from), Math.Max(Metres, NextStop))
-        : Math.Max(Metres - Speed * Math.Max(0, moment - from), Math.Min(Metres, NextStop));
+    /// <summary>How far along the way it would be at <paramref name="moment"/> if moving from <paramref name="from"/>, not past <see cref="NextStop"/> and never behind an already-passed gate.</summary>
+    public double Along(double moment, double from)
+    {
+        if (Direction == RoadDirection.Forward)
+        {
+            double low = Passed > 0 ? Math.Max(Metres, Road.Gates[Passed - 1].Metres) : Metres;
+            double high = Math.Max(low, NextStop);
+            return Math.Clamp(Metres + Speed * Math.Max(0, moment - from), low, high);
+        }
+        else
+        {
+            double high = Passed < Road.Gates.Count ? Math.Min(Metres, Road.Gates[Passed].Metres) : Metres;
+            double low = Math.Min(high, NextStop);
+            return Math.Clamp(Metres - Speed * Math.Max(0, moment - from), low, high);
+        }
+    }
 
     /// <summary>How far along the way it is at <paramref name="moment"/> while moving.</summary>
     public double At(double moment) => Along(moment, Since);

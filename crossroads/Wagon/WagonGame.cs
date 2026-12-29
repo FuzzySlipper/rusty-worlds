@@ -380,6 +380,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         bool clearRain = false,
         bool clearForecast = false)
     {
+        TravelSetup before = travelSetup;
         travelSetup = travelSetup with
         {
             Enabled = enabled ?? travelSetup.Enabled,
@@ -388,20 +389,30 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             ForecastRainAt = clearForecast ? null : forecastRainAt ?? travelSetup.ForecastRainAt,
             KnowsGateShut = knowsGateShut ?? travelSetup.KnowsGateShut,
         };
+        if (Travel.IsActive && !Travel.IsSteppingDown
+            && (travelSetup.Enabled != before.Enabled
+                || travelSetup.Mode != before.Mode
+                || travelSetup.ActualRainAt != before.ActualRainAt))
+        {
+            Travel.RefreshCondition();
+        }
     }
 
-    /// <summary>Read-only route preview from the player's current road spot (or road start on foot) using what the traveller knows.</summary>
-    internal RouteChoices PreviewRoutes(string destination, int maxRoutes = 4)
+    /// <summary>Resolves the player's real road position: active trip point while travelling, or nearest road spot on foot.</summary>
+    internal OnRoad CurrentRoadOrigin => Travel.CurrentPoint ?? WagonMap.Network.Nearest(PlayerSpot) ?? new OnRoad(plan.Road, 0);
+
+    /// <summary>Read-only route preview from the player's real road position (or explicit <paramref name="from"/>) using what the traveller knows.</summary>
+    internal RouteChoices PreviewRoutes(string destination, int maxRoutes = 4, OnRoad? from = null)
     {
-        OnRoad from = Travel.CurrentPoint ?? new OnRoad(plan.Road, 0);
+        OnRoad start = from ?? CurrentRoadOrigin;
         WagonRoutePolicy policy = new(travelSetup.Mode, travelSetup.KnowsGateShut, travelSetup.ForecastRainAt, Pace);
-        return WagonMap.Network.Routes(from, destination, Clock.Now, policy, maxRoutes);
+        return WagonMap.Network.Routes(start, destination, Clock.Now, policy, maxRoutes);
     }
 
     /// <summary>Sets out on (or reroutes to) one of the previewed route options for <paramref name="destination"/>.</summary>
-    internal string? TravelByRoute(string destination, int choice = 0, bool paused = false, bool resume = true)
+    internal string? TravelByRoute(string destination, int choice = 0, bool paused = false, bool resume = true, OnRoad? from = null)
     {
-        RouteChoices choices = PreviewRoutes(destination);
+        RouteChoices choices = PreviewRoutes(destination, from: from);
         if (!choices.HasRoute) return choices.WhyNot ?? "No permitted route.";
         if (choice < 0 || choice >= choices.Options.Count)
             return $"Only {choices.Options.Count} route choice(s) available.";

@@ -468,6 +468,91 @@ public sealed class RoadRoutingTests
         Assert.Equal((TravelPhase.Arrived, 110d, 84d), (rig.Travel.Phase, rig.Clock.Now, rig.Travel.Distance));
     }
 
+    [Fact]
+    public void Current_point_and_reroute_do_not_throw_immediately_after_rounded_gate_crossing_in_either_direction()
+    {
+        // Forward: start at 0 m, speed 3 m/s, open gate at 1 m -> rounded gate crossing at t = 0.333 (3 * 0.333 = 0.999 < 1.0).
+        Road forwardRoad = new("fwd", "road", [new(0, 0, 0), new(10, 0, 0)], new Gate("gate", 1));
+        RoadNetwork forwardNet = new([forwardRoad]);
+        RoutingRig fwdRig = new(forwardNet, actualRainAt: null, deckShut: false)
+        {
+            DynamicOverride = (_, _, _, _) => new TravelCondition(3.0, DryWalkerRates, note: "dry"),
+        };
+        fwdRig.Travel.SetOut(forwardRoad, RoadDirection.Forward, 3.0);
+        fwdRig.Travel.Advance(0.333);
+
+        Assert.Equal((1, 0.333, 3.333), (fwdRig.Travel.Course!.Value.Passed, fwdRig.Clock.Now, fwdRig.Travel.NextAt!.Value));
+        OnRoad fwdNow = fwdRig.Travel.CurrentPoint!.Value;
+        Assert.Equal((1d, 1), (fwdNow.Metres, fwdNow.Passed));
+        fwdRig.Travel.Halt("at crossing");
+        Assert.Equal(1d, fwdRig.Travel.Metres!.Value, 9);
+        fwdRig.Travel.Reroute([new RouteLeg(forwardRoad, 1, 10, RoadDirection.Forward)], resume: true);
+        fwdRig.Travel.Advance(10);
+        Assert.Equal((TravelPhase.Arrived, 10d), (fwdRig.Travel.Phase, fwdRig.Travel.Metres!.Value));
+
+        // Backward: start at 10 m, speed 3 m/s, open gate at 9 m -> rounded gate crossing at t = 0.333 (10 - 3 * 0.333 = 9.001 > 9.0).
+        Road backRoad = new("back", "road", [new(0, 0, 0), new(10, 0, 0)], new Gate("gate", 9));
+        RoadNetwork backNet = new([backRoad]);
+        RoutingRig backRig = new(backNet, actualRainAt: null, deckShut: false)
+        {
+            DynamicOverride = (_, _, _, _) => new TravelCondition(3.0, DryWalkerRates, note: "dry"),
+        };
+        backRig.Travel.SetOut(backRoad, RoadDirection.Backward, 3.0);
+        backRig.Travel.Advance(0.333);
+
+        Assert.Equal((0, 0.333, 3.333), (backRig.Travel.Course!.Value.Passed, backRig.Clock.Now, backRig.Travel.NextAt!.Value));
+        OnRoad backNow = backRig.Travel.CurrentPoint!.Value;
+        Assert.Equal((9d, 0), (backNow.Metres, backNow.Passed));
+        backRig.Travel.Halt("at crossing");
+        Assert.Equal(9d, backRig.Travel.Metres!.Value, 9);
+        backRig.Travel.Reroute([new RouteLeg(backRoad, 9, 0, RoadDirection.Backward)], resume: true);
+        backRig.Travel.Advance(10);
+        Assert.Equal((TravelPhase.Arrived, 0d), (backRig.Travel.Phase, backRig.Travel.Metres!.Value));
+    }
+
+    [Fact]
+    public void Route_search_finds_slower_legal_approach_when_faster_approach_reaches_a_still_closed_gate()
+    {
+        // Fast road reaches junction J at t = 5; slow road reaches J at t = 10.
+        // Onward road from J has a gate 1 m (1 s) past J that opens at t = 9: fast arrival hits t = 6 (shut), slow hits t = 11 (open).
+        Road fast = new("fast", "road", [new(0, 0, 0), new(5, 0, 0)]);
+        Road slow = new("slow", "road", [new(0, 0, 0), new(5, 0, 4), new(5, 0, 0)]); // length ~10.4
+        Road onward = new("onward", "road", [new(5, 0, 0), new(15, 0, 0)], new Gate("timed-gate", 1));
+        RoadNetwork net = new(
+            [fast, slow, onward],
+            [
+                new RoadJunction("start", [new OnRoad(fast, 0), new OnRoad(slow, 0)]),
+                new RoadJunction("j", [new OnRoad(fast, fast.Length), new OnRoad(slow, slow.Length), new OnRoad(onward, 0)]),
+            ]);
+
+        TimedGatePolicy policy = new(opensAt: 9);
+        RouteChoices choices = net.Routes(new OnRoad(fast, 0), new OnRoad(onward, onward.Length), startTime: 0, policy, maxRoutes: 4);
+
+        Assert.True(choices.HasRoute);
+        RoutePreview found = Assert.Single(choices.Options);
+        Assert.Equal(["slow", "onward"], found.Legs.Select(l => l.Leg.Road.Name));
+        Assert.True(found.Legs[0].EndTime >= 10);
+    }
+
+    private sealed class TimedGatePolicy(double opensAt) : IRoutePolicy
+    {
+        public bool MayUse(RouteLeg leg, out string? whyNot) { whyNot = null; return true; }
+
+        public bool KnownMayPass(Road road, Gate gate, double moment, out string? whyNot)
+        {
+            if (gate.Name == "timed-gate" && moment < opensAt)
+            {
+                whyNot = $"closed until {opensAt}";
+                return false;
+            }
+            whyNot = null;
+            return true;
+        }
+
+        public TravelCondition ExpectedConditionAt(Road road, RoadDirection direction, double along, double moment) =>
+            new(1.0);
+    }
+
     private static string FormatCosts(IReadOnlyList<TravelCost> costs) =>
         string.Join(", ", costs.Select(one => string.Create(CultureInfo.InvariantCulture, $"{one.Kind}={Math.Round(one.Amount, 6):R}")));
 
