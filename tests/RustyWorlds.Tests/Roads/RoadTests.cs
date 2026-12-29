@@ -63,4 +63,36 @@ public sealed class RoadTests
         Assert.Throws<ArgumentException>(() => new Road("short", "heath", [new(0, 0, 0), new(5, 0, 0)], new Gate("gate", 6)));
         Assert.Throws<ArgumentException>(() => new Road("lost", "heath", [new(0, 0, 0), new(float.NaN, 0, 0)]));
     }
+
+    [Theory]
+    [InlineData(84, 56, 2, -28, -90)]
+    [InlineData(70, 42, 2, -28, -90)]
+    [InlineData(56, 28, 2, -28, -90)]
+    [InlineData(42, 28, 1, -14, -180)]
+    [InlineData(28, 28, 0, 0, -180)]
+    [InlineData(14, 14, 0, 0, -90)]
+    [InlineData(0, 0, 0, 0, -90)]
+    public void Going_backward_matches_a_reversed_road_at_every_point_and_bend(double metres, float x, float y, float z, float degrees)
+    {
+        Road reversed = new("reversed", "heath", Bent.Points.Reverse());
+        Spot back = Bent.At(metres, RoadDirection.Backward);
+        Spot mirrored = reversed.At(Bent.Length - metres);
+        Assert.Equal(("heath", new Vector3(x, y, z)), (back.Place, back.Feet));
+        Assert.Equal(mirrored.Feet, back.Feet);
+        Assert.Equal(degrees, MathF.Round(float.RadiansToDegrees(back.Yaw), 2), .01f);
+        Assert.Equal(MathF.Round(float.RadiansToDegrees(mirrored.Yaw), 2), MathF.Round(float.RadiansToDegrees(back.Yaw), 2), .01f);
+    }
+
+    [Theory]
+    [InlineData(0, RoadDirection.Forward, 0)]
+    [InlineData(30, RoadDirection.Forward, 0)]
+    [InlineData(56, RoadDirection.Forward, 0)]
+    [InlineData(60, RoadDirection.Forward, 1)]
+    [InlineData(84, RoadDirection.Backward, 1)]
+    [InlineData(60, RoadDirection.Backward, 1)]
+    [InlineData(56, RoadDirection.Backward, 1)]
+    [InlineData(30, RoadDirection.Backward, 0)]
+    [InlineData(0, RoadDirection.Backward, 0)]
+    public void PassedAt_places_a_gate_at_the_start_ahead_in_either_direction(double metres, RoadDirection direction, int expected) =>
+        Assert.Equal(expected, Bent.PassedAt(metres, direction));
 }

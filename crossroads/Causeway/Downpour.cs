@@ -282,7 +282,7 @@ internal sealed class Downpour
     internal Vector3 Meets(in Strike strike) => strike.At == now.Split ? DownpourMap.TreeAt with { Y = 1.5f } : new((float)strike.X, 0, (float)strike.Z);
 
     /// <summary>Where the player stands.</summary>
-    internal Vector3 PlayerAt => game.Roster.StandingOf(game.Player).Feet;
+    internal Vector3 PlayerAt => game.PlayerSpot.Feet;
 
     /// <summary>The last lightning that somebody at a place could see or hear, in the last two minutes, or null.</summary>
     internal Strike? LastSeen(double x, double z, double within)

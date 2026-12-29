@@ -57,6 +57,10 @@ public sealed class ScriptTests
     [Fact]
     public void With_the_storm_pushed_away_the_downpour_goes_as_its_script_expects() => Play(Script("downpour-pushed"), marks: false);
 
+    /// <summary>Player road travel on the 84 m bent wagon road: both directions, halt, wait, reload, reverse, and stepping down midway.</summary>
+    [Fact]
+    public void Road_travel_on_the_wagon_road_goes_as_its_script_expects() => Play(Script("wagon-travel"), marks: false);
+
     /// <summary>Whoever has the yard's wall before them hears the gun, and is told of no gun that they saw.</summary>
     [Fact]
     public void A_gun_that_nobody_sees_is_heard() => Play(["start causeway", "go yard", "wait 30", "wait news", "expect told You hear a gun fire", "expect not told flashes"], marks: false);

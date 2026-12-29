@@ -35,6 +35,25 @@ internal static class WagonWords
         return string.Create(CultureInfo.InvariantCulture, $"The wagon is {Math.Max(0, one.At(now)):0} of {one.Road.Length:0} m along, {(one.InPlay ? "in view" : "out of view")}, and {keeps}. {holds}");
     }
 
+    /// <summary>Where the travelling player stands on the road and what the trip is doing.</summary>
+    internal static string TravelOf(WagonGame game)
+    {
+        if (!game.Travel.IsActive) return "You are on foot.";
+        RoadCourse course = game.Travel.Course!.Value;
+        double metres = Math.Round(game.Travel.Metres!.Value, 2);
+        string way = course.Direction == RoadDirection.Forward ? "forward" : "back";
+        string state = game.Travel.Phase switch
+        {
+            TravelPhase.Moving => "moving",
+            TravelPhase.Paused => "halted",
+            TravelPhase.Waiting => "waiting",
+            TravelPhase.Blocked => $"stopped at the {game.Travel.Held?.By ?? "gate"}",
+            TravelPhase.Arrived => "arrived",
+            _ => "halted",
+        };
+        return string.Create(CultureInfo.InvariantCulture, $"You are {metres:0.##} of {course.Road.Length:0} m along {course.Road.Name}, facing {way}, {state}, at {Math.Round(game.Clock.Now, 3):0.###} s.");
+    }
+
     private static string The(string who) => $"the {who.Split('#')[0]}";
 
     internal static string Say(Happening one)
@@ -45,6 +64,11 @@ internal static class WagonWords
         {
             "stops" => $"The wagon stops: {(one.By == Player ? "you are in its way" : one.By == WagonMap.Gate ? "the gate is shut" : one.By == CausewayMap.Checkpoint ? "it isn't let through at the checkpoint" : one.By is null or Sight.Someone ? "something is in its way" : $"{The(one.By)} is in its way")}.",
             "goes on" => "The wagon goes on.",
+            "travel-set-out" => string.Create(CultureInfo.InvariantCulture, $"You set out {one.Why} from {one.Much:0.##} m along {one.Who}."),
+            "travel-blocked" => $"You stop on the road: the {one.Who} is shut.",
+            "travel-arrived" => string.Create(CultureInfo.InvariantCulture, $"You arrive at {one.Much:0.##} m on {one.Who}."),
+            "travel-stepped-down" => "You step down onto the road.",
+            "travel-landing-failed" => $"You cannot step down here: {one.Why}.",
             "arrived" => one.Much < one.Of ? $"The wagon is at the store. {one.Much} of its {one.Of} grain fit in, and the rest stays on it." : $"The wagon is at the store, and its {one.Of} grain is in there.",
             "ended" => "Nobody leads the wagon any more. It stays where it is.",
             "reins" => $"{who} takes over the reins.",

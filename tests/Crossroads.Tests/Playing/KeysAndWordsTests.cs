@@ -55,6 +55,7 @@ public sealed class KeysAndWordsTests
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
+        if (scene != "wagon") left = [.. left.Except(["travel"])];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
@@ -141,7 +142,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -352,6 +353,7 @@ public sealed class KeysAndWordsTests
                 "buy" or "take" when scene == "island" => new(action.Name, "torch", 1),
                 "sell" or "offer" when scene == "island" => new(action.Name, "bread", 1),
                 "drop" or "put" when (scene == "wagon" || OnTheCauseway(scene)) => new(action.Name, "beans"),
+                "travel" when scene == "wagon" => new("travel", "forward"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -427,6 +429,12 @@ public sealed class KeysAndWordsTests
             if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
+            // Travelling holds the world until stepping back down onto the road.
+            if (action.Name == "travel" && scene == "wagon")
+            {
+                Assert.Null(stage.Ask(new("travel", "step-down")));
+                while (stage.Scene.Loads) stage.Meanwhile();
+            }
         }
 
         // The guard of the island's village, who works outdoors.

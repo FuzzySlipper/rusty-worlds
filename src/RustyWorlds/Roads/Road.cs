@@ -9,6 +9,16 @@ namespace RustyWorlds.Roads;
 /// <param name="Metres">How far along the road it stands.</param>
 public readonly record struct Gate(string Name, double Metres);
 
+/// <summary>Which way someone goes along a road.</summary>
+public enum RoadDirection
+{
+    /// <summary>From 0 toward <see cref="Road.Length"/>.</summary>
+    Forward,
+
+    /// <summary>From <see cref="Road.Length"/> toward 0.</summary>
+    Backward,
+}
+
 /// <summary>
 /// A line of points in one place, from where it begins to where it ends. Each point has a height of its own, so where someone is on
 /// it can be told where no ground is loaded.
@@ -17,10 +27,10 @@ public readonly record struct Gate(string Name, double Metres);
 /// </summary>
 public sealed class Road
 {
-    // The points, how far along each of them lies, and which way whoever goes along each leg is turned.
+    // The points, how far along each of them lies, and which way whoever goes along each leg is turned (forward and back).
     private readonly Vector3[] points;
     private readonly double[] metres;
-    private readonly Quaternion[] turns;
+    private readonly Quaternion[] turns, backTurns;
 
     /// <param name="name">The game's word for it, by which a saved journey finds its road again.</param>
     /// <param name="place">The place whose coordinates the points are in.</param>
@@ -44,6 +54,7 @@ public sealed class Road
         if (kept.Count < 2) throw new ArgumentException($"'{name}' leads nowhere. A road needs two points that lie apart.", nameof(line));
         (points, metres) = ([.. kept], [.. along]);
         turns = [.. kept.Zip(kept.Skip(1), static (from, to) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Facing.Yaw(to - from)))];
+        backTurns = [.. kept.Zip(kept.Skip(1), static (from, to) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, -Facing.Yaw(from - to)))];
         Gates = [.. gates.OrderBy(gate => gate.Metres)];
         foreach (Gate gate in Gates)
             if (!(gate.Metres >= 0 && gate.Metres <= Length)) throw new ArgumentException($"'{gate.Name}' can't stand {gate.Metres} metres along '{name}', which is {Length} long.", nameof(gates));
@@ -58,14 +69,36 @@ public sealed class Road
     public IReadOnlyList<Gate> Gates { get; }
 
     /// <summary>
-    /// Where someone is who has come this far, turned the way they are going and as high as the line is there. At a bend they are
-    /// still turned the way they came.
+    /// Where someone is who has come this far going forward, turned the way they are going and as high as the line is there.
+    /// At a bend they are still turned the way they came.
     /// </summary>
-    public Spot At(double along)
+    public Spot At(double along) => At(along, RoadDirection.Forward);
+
+    /// <summary>
+    /// Where someone is who stands this far along the road going in <paramref name="direction"/>, turned the way they are going
+    /// and as high as the line is there. At a bend they are still turned the way they came.
+    /// </summary>
+    public Spot At(double along, RoadDirection direction)
     {
+        if (!Enum.IsDefined(direction)) throw new ArgumentOutOfRangeException(nameof(direction));
         along = Math.Clamp(along, 0, Length);
-        int leg = LegTo(along);
-        return new Spot(Place, Vector3.Lerp(points[leg], points[leg + 1], (float)((along - metres[leg]) / (metres[leg + 1] - metres[leg]))), turns[leg]);
+        int leg = direction == RoadDirection.Forward ? LegTo(along) : LegFrom(along);
+        Quaternion turn = direction == RoadDirection.Forward ? turns[leg] : backTurns[leg];
+        return new Spot(Place, Vector3.Lerp(points[leg], points[leg + 1], (float)((along - metres[leg]) / (metres[leg + 1] - metres[leg]))), turn);
+    }
+
+    /// <summary>
+    /// How many gates lie on the 0-side of someone starting at <paramref name="along"/> going in <paramref name="direction"/>.
+    /// A gate standing right at <paramref name="along"/> lies ahead of them in that direction.
+    /// </summary>
+    public int PassedAt(double along, RoadDirection direction = RoadDirection.Forward)
+    {
+        if (!Enum.IsDefined(direction)) throw new ArgumentOutOfRangeException(nameof(direction));
+        along = Math.Clamp(along, 0, Length);
+        int count = 0;
+        foreach (Gate gate in Gates)
+            if (direction == RoadDirection.Forward ? gate.Metres < along : gate.Metres <= along) count++;
+        return count;
     }
 
     /// <summary>
@@ -117,11 +150,18 @@ public sealed class Road
         return metres[leg + 1];
     }
 
-    /// <summary>The leg that leads up to a point this far along, or the first.</summary>
+    /// <summary>The leg that leads up to a point this far along going forward, or the first.</summary>
     private int LegTo(double along)
     {
         int found = Array.BinarySearch(metres, along);
         return Math.Clamp((found < 0 ? ~found : found) - 1, 0, turns.Length - 1);
+    }
+
+    /// <summary>The leg that leads up to a point this far along going backward, or the last.</summary>
+    private int LegFrom(double along)
+    {
+        int found = Array.BinarySearch(metres, along);
+        return Math.Clamp(found < 0 ? ~found - 1 : found, 0, turns.Length - 1);
     }
 
     /// <summary>How far along the road a point is that lies beside this leg, or beyond one of its ends.</summary>

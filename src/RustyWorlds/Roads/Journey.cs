@@ -52,15 +52,9 @@ public sealed record JourneyState(string Name, string Road, double Metres, doubl
 /// </summary>
 public sealed class Journey
 {
-    /// <summary>
-    /// Moments are rounded to a thousandth. Otherwise it would depend on how a sum is done whether a gate that shuts at the moment
-    /// somebody comes to it shuts in time.
-    /// </summary>
-    private const int Digits = 3;
-
     private readonly Action renamed;
     private readonly List<ActorId> people;
-    private double metres, since;
+    private RoadCourse course;
 
     // Where it was pushed to, and the way back from there if there is one.
     private Vector3? pushedTo;
@@ -69,8 +63,9 @@ public sealed class Journey
 
     internal Journey(JourneyState saved, Road road, Action renamed)
     {
-        (Name, Road, this.renamed, people) = (saved.Name, road, renamed, [.. saved.People]);
-        (metres, since, Speed, Passed, Held) = (saved.Metres, saved.Since, saved.Speed, saved.Passed, saved.Held);
+        (Name, this.renamed, people) = (saved.Name, renamed, [.. saved.People]);
+        course = new RoadCourse(road, saved.Metres, saved.Since, saved.Speed, saved.Passed);
+        Held = saved.Held;
         if (saved.Back is [Vector3 first, ..])
         {
             (pushedTo, rejoins) = (first, saved.Rejoins);
@@ -81,16 +76,19 @@ public sealed class Journey
 
     /// <summary>The game's word for it.</summary>
     public string Name { get; }
-    public Road Road { get; }
+    public Road Road => course.Road;
+
+    /// <summary>The shared road arithmetic state for this journey.</summary>
+    public RoadCourse Course => course;
 
     /// <summary>Who travels, in the order in which they would take the reins. The first holds them.</summary>
     public IReadOnlyList<ActorId> People => people;
 
     /// <summary>Metres for each unit of the game's time.</summary>
-    public double Speed { get; private set; }
+    public double Speed => course.Speed;
 
     /// <summary>How many gates it has passed.</summary>
-    public int Passed { get; private set; }
+    public int Passed => course.Passed;
 
     /// <summary>What holds it up, or null while it goes on or somebody takes the reins.</summary>
     public Held? Held { get; private set; }
@@ -115,16 +113,16 @@ public sealed class Journey
     /// <summary>When to try again for whoever found no room, in seconds of play.</summary>
     internal double Again { get; set; }
 
-    internal double NextStop => Passed < Road.Gates.Count ? Road.Gates[Passed].Metres : Road.Length;
+    internal double NextStop => course.NextStop;
 
     /// <summary>How far along its way it is at a moment. Nothing is known of how it was before anything but time last changed it.</summary>
-    public double At(double moment) => Held is not null ? metres : Along(moment, since);
+    public double At(double moment) => Held is not null ? course.Metres : course.At(moment);
 
     /// <summary>Where it is when it has come this far along its way, turned the way it goes.</summary>
     public Spot SpotAt(double along)
     {
-        if (pushedTo is not Vector3 beside || along >= rejoins) return Road.At(along);
-        return back is not null ? back.At(along - rejoins + back.Length) : Road.At(rejoins) with { Feet = beside };
+        if (pushedTo is not Vector3 beside || along >= rejoins) return course.SpotAt(along);
+        return back is not null ? back.At(along - rejoins + back.Length) : course.SpotAt(rejoins) with { Feet = beside };
     }
 
     /// <summary>How far it can go from here before its way bends.</summary>
@@ -139,12 +137,13 @@ public sealed class Journey
     }
 
     /// <summary>How far it would be at a moment if it went on from where it is, but not past its next stop.</summary>
-    internal double Along(double moment, double from) => Math.Min(metres + Speed * Math.Max(0, moment - from), Math.Max(metres, NextStop));
+    internal double Along(double moment, double from) => course.Along(moment, from);
 
     /// <summary>From this moment on it is here, held up by this or by nothing. If somebody is still taking the reins, that takes as long as it does.</summary>
     internal void Stand(double along, double now, Held? held)
     {
-        (metres, since, Held) = (along, Math.Max(now, since), held);
+        course = course.Stand(along, now);
+        Held = held;
         if (along >= rejoins) (pushedTo, back, rejoins) = (null, null, 0);
         NameNext();
     }
@@ -152,21 +151,20 @@ public sealed class Journey
     /// <summary>It stopped here when whoever drove it was lost, and goes on once the next one has the reins.</summary>
     internal void ChangeHands(double along, double goesOn)
     {
-        (metres, since) = (along, goesOn);
+        course = course.ChangeHands(along, goesOn);
         NameNext();
     }
 
     internal void Pass()
     {
-        Passed++;
+        course = course.PassGate();
         NameNext();
     }
 
     internal void Drive(double speed, double now)
     {
-        if (speed == Speed) return;
-        (metres, since) = (At(now), Math.Max(now, since));
-        Speed = speed;
+        if (speed == course.Speed) return;
+        course = course.WithSpeed(speed, now, moving: Held is null);
         NameNext();
     }
 
@@ -199,14 +197,14 @@ public sealed class Journey
         people.Insert(0, who);
     }
 
-    internal JourneyState Read() => new(Name, Road.Name, metres, since, Speed, Passed, [.. people])
+    internal JourneyState Read() => new(Name, Road.Name, course.Metres, course.Since, course.Speed, course.Passed, [.. people])
     {
         Held = Held, Back = back?.Points ?? (pushedTo is Vector3 beside ? [beside] : null), Rejoins = rejoins,
     };
 
     private void NameNext()
     {
-        Next = Held is null && Speed > 0 ? Math.Max(since, Math.Round(since + (NextStop - metres) / Speed, Digits)) : null;
+        Next = Held is null ? course.NextWhenMoving : null;
         renamed();
     }
 }

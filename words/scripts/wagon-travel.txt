@@ -1,0 +1,34 @@
+# Player road travel along the 84 m bent wagon road: forward, halt, wait, reload, reverse, step down midway, and return from the far end.
+start wagon
+expect carries 11 beans
+travel forward
+expect came 0 of 84 m
+travel go 15
+expect came 21 of 84 m
+travel halt
+expect came halted
+travel wait 10
+expect came 21 of 84 m
+expect came waited 10 s
+reload
+expect carries 11 beans
+travel reverse
+expect came facing back
+travel resume
+travel go 5
+expect came 14 of 84 m
+reload
+travel step-down
+expect came You step down
+expect carries 11 beans
+travel back
+expect came 84 of 84 m
+travel playback 4
+expect came Playback speed is 4
+travel go 20
+expect came 56 of 84 m
+travel go 50
+expect came arrived
+travel step-down
+expect came You step down
+expect carries 11 beans

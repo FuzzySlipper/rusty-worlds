@@ -13,6 +13,7 @@ using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Noticing;
+using RustyWorlds.Places;
 using RustyWorlds.Playing;
 using RustyWorlds.Roads;
 using RustyWorlds.Time;
@@ -59,6 +60,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>What there is of the morning of the downpour, in the scene that is about it.</summary>
     public RainSave? Rain { get; init; }
+
+    /// <summary>The player's active road trip record, saved alongside the clock. Null when on foot.</summary>
+    public TravelState? Travel { get; init; }
 }
 
 /// <summary>
@@ -68,7 +72,7 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 /// it is, a driver walks in front of a wagon that can be stopped, robbed and shoved.</para>
 /// <para>The causeway is the same road with a small fight beside it (<see cref="SmallFight"/>), which has lines of its own on the clock's list.</para>
 /// </summary>
-internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
+internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITravelRules, ICrossingRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
 {
     internal const string Sleep = "lying down", LiesHurt = "lying hurt";
 
@@ -133,6 +137,17 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     private int loaded;
     private readonly int takes;
 
+    // Ground being made ready for a step-down Places.Trip while travelling; keeps the abandoned body's ground inactive.
+    private sealed class LandingGround
+    {
+        internal Vector3 At;
+        internal int Loaded;
+        internal bool Ready;
+    }
+
+    private LandingGround? landing;
+    private readonly ClearSpots clearSpots;
+
     // While the player lay hurt they saw and heard nothing. The first thing that happened then, and the last.
     private (long From, long To) missed;
     private ulong step;
@@ -191,6 +206,16 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Uses = new Uses(Ledger, Roster, Walkable.Barriers, this, Things, people) { Play = play };
         Doorways = new Doorways(closed, Things, people, Walkable.Barriers, WagonMap.Place);
         Journeys = new Journeys(Ledger, Roster, this);
+        Player = Ledger.Know(PlayerOrigin);
+        Atlas = new Atlas();
+        Atlas.Outermost(WagonMap.Place);
+        Edges = new Edges(Atlas, Roster);
+        clearSpots = new ClearSpots(Atlas, Roster, Walkable)
+        {
+            Within = 1.5f,
+            Accepts = (who, spot) => IsFree(who, spot.Feet, Person.Radius) && !InShutGate(spot.Feet),
+        };
+        Crossings = new Crossings(Player, Atlas, Roster, Edges, this);
         // Whoever comes to the gate at the very moment it is shut finds it shut, and at the moment it is opened they find it open.
         // Of the fight, the checkpoint opens like the gate, and what a shot or the fire does comes after whoever arrives.
         Clock = new Clock(this,
@@ -212,38 +237,47 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
                 this.gate = this.gate with { Opens = null };
                 SetGate(shut: false);
             }),
+            new Due("travel", () => Travel?.NextAt, at => Travel!.SettleAt(at)),
             new Due("journeys", () => Journeys.NextAt, Journeys.SettleAt),
             .. Fight is null ? (Timed[])[] : [Fight.Gun, Fight.Shells, Fight.Fire, Fight.Count],
             // Whatever has reached the factor by the moment at which he decides, he goes by.
             .. Note is null ? (Timed[])[] : [Note.Bell, Note.Decision],
             .. Rain?.Lines ?? [],
-            // The player is about to see all of it again.
+            // The player is about to see all of it again, unless still on a map road trip.
             new AtAStop("everyone", _ =>
             {
+                if (Travel?.IsActive == true) return;
                 Roster.Place();
                 Journeys.Step(0);
                 WorkTheGate();
                 Doorways.Step(1);
             }),
         ], saved?.Clock ?? new ClockState(plan.Begins)) { Pace = pace };
-        if (saved is not null) Journeys.Restore(saved.Journeys, road => road == CausewayMap.Walk.Name ? CausewayMap.Walk : Downpour.RoadOf(road) ?? plan.Road);
+        Travel = new RoadTravel(Player, Roster, Clock, Crossings, this, Journeys);
+        if (saved is not null) Journeys.Restore(saved.Journeys, RoadNamed);
 
-        Player = Ledger.Know(PlayerOrigin);
         Spot start = Ledger.WhereaboutsOf(Player)?.Spot ?? new Spot(WagonMap.Place, plan.PlayerStart, plan.PlayerYaw);
         centre = loads = saved?.Centre ?? start.Feet;
+        // Put the player in the roster first so they stay present with their belongings before activating any restored trip record.
         Roster.Send(Player, Whereabouts.At(start));
         Roster.Step(Roster.Now);
+        if (saved is not null) Travel.Restore(saved.Travel, RoadNamed);
         Furnish();
         if (saved is null) Begin();
         else Uses.Owe(Player, saved.Owed);
-        Journeys.Step(0);
-        See();
-        Roster.Step(Roster.Now);
+        if (!Travel.IsActive)
+        {
+            Journeys.Step(0);
+            See();
+            Roster.Step(Roster.Now);
+        }
         WorkTheGate();
         Doorways.Step(1);
-        Things.ComeAll();
+        if (!Travel.IsActive) Things.ComeAll();
         told = Way?.Held?.By;
     }
+
+    private Road RoadNamed(string road) => road == CausewayMap.Walk.Name ? CausewayMap.Walk : Downpour.RoadOf(road) ?? plan.Road;
 
     /// <summary>What there is to use on the road and never goes anywhere.</summary>
     private void Furnish()
@@ -313,9 +347,26 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal Contents Contents { get; }
     internal Uses Uses { get; }
     internal Doorways Doorways { get; }
+    internal Atlas Atlas { get; }
+    internal Edges Edges { get; }
+    internal Crossings Crossings { get; }
     internal Journeys Journeys { get; }
+    internal RoadTravel Travel { get; }
     internal Clock Clock { get; }
     internal PlayTime Play { get; }
+    internal Road Road => plan.Road;
+
+    /// <summary>The single authoritative answer to where the player is: from the trip record while travelling, or from the body on foot.</summary>
+    internal Spot PlayerSpot => Travel.Where();
+
+    /// <summary>Where the player is at a given world-clock moment.</summary>
+    internal Spot PlayerAt(double moment) => Travel.Where(moment);
+
+    /// <summary>Whether the wagon is within <see cref="Sight"/> of the player's authoritative position, never the abandoned body.</summary>
+    internal bool SeesWagon() => Way is Journey one && Near(one.SpotAt(one.At(Clock.Now)).Feet, PlayerSpot.Feet);
+
+    /// <summary>Optional test hook to delay step-down ground loading by this many updates (overrides the scene default when set).</summary>
+    internal int? LandingLoadsIn { get; set; }
     internal SmallFight? Fight { get; }
     internal ClerksNote? Note { get; }
     internal Downpour? Rain { get; }
@@ -378,7 +429,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     /// <summary>Who answers a developer who asks about anybody of the road.</summary>
     internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, CausewayWords.Hour, () => Player,
-        [Journeys, .. Note is { } note ? new IExplains[] { new WhatTheyKnow(note.Knowledge, NameOf), note } : [],
+        [Journeys, Travel, .. Note is { } note ? new IExplains[] { new WhatTheyKnow(note.Knowledge, NameOf), note } : [],
             new Explains(of =>
             {
                 if ((of.Actor?.TryGet(out Wound? wound) == true ? wound.Kills : Ledger.KeptOf(of.Who)?.Dies) is double at && Ledger.FateOf(of.Who) == Fate.Alive) of.Add(About.Next, $"they die of their wound at {of.Time(at)}");
@@ -401,7 +452,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>How full the player's pack is.</summary>
     internal string HowFull => Roster.TryGet(Player, out Actor? you) && Contents.PackOf(you) is HoldsThings pack ? $"weighs {pack.Lots.Aggregate(0ul, (sum, lot) => sum + WagonGoods.Weighs(lot.Item) * lot.Count)} of {WagonGoods.Carries}" : "";
 
-    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now, Note = Note?.Now, Rain = Rain?.Now };
+    internal WagonSave Save() => new(Ledger.Read(), Things.Read(), Clock.Read(), Journeys.Read(), gate, loads, happenings.Count, [.. happenings.Last], Uses.Owed(Player)) { Fight = Fight?.Now, Note = Note?.Now, Rain = Rain?.Now, Travel = Travel.Read() };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
     internal IEnumerable<string> Now()
@@ -522,6 +573,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     /// <summary>Goes on loading, at every update and also while the world is held. Whatever stands on the ground is there as soon as that is.</summary>
     internal void Meanwhile()
     {
+        Travel.ContinueLanding();
+        Crossings.Step();
+        if (Travel.IsActive) return;
         if (!Loading || ++loaded < takes) return;
         centre = loads;
         See();
@@ -530,7 +584,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     private bool Loading => centre != loads;
 
     /// <summary>Whether the ground beneath the player isn't there yet. The world waits for that, and for no other ground.</summary>
-    internal bool WaitsForGround => !Near(Roster.StandingOf(Player).Feet, centre);
+    internal bool WaitsForGround => !Travel.IsActive && !Near(Roster.StandingOf(Player).Feet, centre);
 
     /// <summary>Has everyone come who is only standing or lying somewhere, and the wagon, where there is ground now.</summary>
     private void See()
@@ -549,7 +603,15 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         return false;
     }
 
-    public Ground GroundAt(in Spot spot) => !Near(spot.Feet, loads) ? Ground.Elsewhere : Near(spot.Feet, centre) ? Ground.Ready : Ground.Loading;
+    public Ground GroundAt(in Spot spot)
+    {
+        if (Travel.IsActive)
+        {
+            if (landing is not { } to || !Near(spot.Feet, to.At)) return Ground.Elsewhere;
+            return to.Ready ? Ground.Ready : Ground.Loading;
+        }
+        return !Near(spot.Feet, loads) ? Ground.Elsewhere : Near(spot.Feet, centre) ? Ground.Ready : Ground.Loading;
+    }
     private static bool Near(Vector3 at, Vector3 centre) => Flat(at - centre).LengthSquared() < Sight * Sight;
     public Spot? Directed(ActorId who, string director, double moment) => Journeys.Where(who, moment);
 
@@ -856,6 +918,76 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (shut) return;
         Note?.Opens(Roster.Now);
         Journeys.TryAgain(WagonMap.Gate);
+        Travel.TryAgain(WagonMap.Gate);
+    }
+
+    // Player road travel and step-down crossings.
+
+    private bool InShutGate(Vector3 feet) => gate.Shut && MathF.Abs(feet.X - WagonMap.GateX) < .5f && MathF.Abs(feet.Z + 28) < 1.5f;
+
+    bool ITravelRules.MayPass(RoadCourse course, Gate gate, double moment) => !this.gate.Shut;
+
+    void ITravelRules.LeftScene(RoadCourse course)
+    {
+        foreach (ActorId who in Roster.Here.ToArray())
+            if (who != Player) Roster.Leave(who);
+        Roster.Step(Roster.Now);
+        Things.Leave(WagonMap.Wagon);
+        Tell("travel-set-out", course.Road.Name, why: course.Direction == RoadDirection.Forward ? "forward" : "back", much: Math.Round(course.Metres, 3));
+    }
+
+    void ITravelRules.Blocked(RoadCourse course, Gate gate, double moment) => Tell("travel-blocked", gate.Name, at: moment);
+
+    void ITravelRules.Arrived(RoadCourse course, double moment) => Tell("travel-arrived", course.Road.Name, much: course.Destination, at: moment);
+
+    void ITravelRules.SteppedDown(in Spot landed)
+    {
+        MovesPlayer?.Invoke(landed.Feet, landed.Yaw);
+        See();
+        Journeys.Step(0);
+        Roster.Step(Clock.Now);
+        WorkTheGate();
+        Doorways.Step(1);
+        Things.ComeAll();
+        Tell("travel-stepped-down", WagonMap.Place, at: Clock.Now);
+    }
+
+    void ITravelRules.LandingFailed(in TripEnd end) => Tell("travel-landing-failed", WagonMap.Place, why: end.Why ?? end.How.ToString(), at: Clock.Now);
+
+    string? ICrossingRules.Refuses(Trip trip) => Ledger.FateOf(Player) == Fate.Down ? "You are down." : null;
+
+    IGetsReady ICrossingRules.MakeReady(Trip trip)
+    {
+        int loadSteps = LandingLoadsIn ?? takes;
+        LandingGround one = new() { At = trip.To!.Value.Feet, Ready = loadSteps == 0 };
+        landing = one;
+        return new LandingReady(this, one, loadSteps);
+    }
+
+    Spot? ICrossingRules.Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) =>
+        clearSpots.Near(who.Who, near, who.Body, taken);
+
+    Spot ICrossingRules.Settles(in Traveller who, in Spot found) => clearSpots.OnFloor(found);
+
+    private sealed class LandingReady(WagonGame game, LandingGround one, int loadSteps) : IGetsReady
+    {
+        public Readiness Look()
+        {
+            if (game.landing != one) return Readiness.Never("Replaced.");
+            if (!one.Ready && ++one.Loaded >= loadSteps) one.Ready = true;
+            return one.Ready ? Readiness.Ready : Readiness.NotYet;
+        }
+
+        public void Arrived()
+        {
+            if (game.landing == one) game.landing = null;
+            game.centre = game.loads = one.At;
+        }
+
+        public void LetGo()
+        {
+            if (game.landing == one) game.landing = null;
+        }
     }
 
     /// <summary>
