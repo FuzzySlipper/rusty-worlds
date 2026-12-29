@@ -13,6 +13,21 @@ public sealed class GridTests
     // A wall across the floor at z 0 with a doorway 1.4 m wide, and the door that fills it.
     private static readonly Solid[] Wall = [new(new(-20, 0, -.2f), new(-.7f, 3, .2f)), new(new(.7f, 0, -.2f), new(20, 3, .2f))];
 
+    // The same wall, and a step 25 cm high behind it.
+    private static readonly Solid[] Steps = [.. Wall, new(new(-20, 0, 2), new(20, .25f, 20))];
+
+    /// <summary>One patch, and then another in its place, as when the origin has moved.</summary>
+    private sealed class Either(Patch now) : IGridCells
+    {
+        internal Patch Now { get; set; } = now;
+        public ulong Revision => Now.Revision;
+        public void AddTo(GridCells cells) => Now.AddTo(cells);
+    }
+
+    /// <summary>What the Engine says of the grid it has in place.</summary>
+    private static CollisionNavigationReplaceReceipt InEngine(Bed bed) =>
+        bed.Engine.Spatial.ReadCollisionNavigation(new CollisionNavigationReadRequest(bed.Session, 1)).Installed;
+
     private static TestDoors OneDoor(bool shut) => new(new Door(7, new(-.7f, 0, -.05f), new(.7f, 2.5f, .05f), shut));
 
     [Fact]
@@ -43,23 +58,150 @@ public sealed class GridTests
         Assert.Equal(derived, grid.Installed);
     });
 
-    /// <summary>The Engine keeps every column it had, so it takes next to nothing.</summary>
+    /// <summary>The Engine has moved its grid, so it isn't asked for another.</summary>
     [Fact]
     public void The_same_ground_is_walked_after_the_origin_has_moved() => Bed.Run(Wall, bed =>
     {
         TestDoors doors = OneDoor(shut: true);
         WalkGrid grid = bed.Grid(1, Min, Max, .5, new ShutDoors(doors));
-        ulong cells = grid.Installed.WalkableCellCount;
+        CollisionNavigationReplaceReceipt derived = grid.Installed;
         Assert.Equal(1, grid.Solids);
         Vector3 by = new(-64, 0, 1032);
         bed.MoveOrigin(by);
         doors.Move(by);
         grid.MoveOrigin(by);
         Assert.Equal((true, false, Min + by, Max + by), (grid.Usable, grid.Pending, grid.Min, grid.Max));
-        Assert.Equal((cells, 1, 0ul), (grid.Installed.WalkableCellCount, grid.Solids, grid.Installed.DerivedColumnCount));
+        Assert.Equal((derived, derived, 1), (grid.Installed, InEngine(bed), grid.Solids));
         Assert.Equal(NavigationPathOutcome.NoPath, Route(bed, North + by, South + by).Outcome);
         doors.Set(7, shut: false);
         Assert.True(grid.Update());
+        Assert.Equal(NavigationPathOutcome.Reached, Route(bed, North + by, South + by).Outcome);
+    });
+
+    /// <summary>
+    /// Ground that has come or gone meanwhile is for whoever derives the grid, and not for the step in which the origin moves: in
+    /// a town that came to more than half a second.
+    /// </summary>
+    [Fact]
+    public void Ground_that_changed_is_not_derived_because_the_origin_moves() => Bed.Run(Wall, bed =>
+    {
+        WalkGrid grid = bed.Grid(1, Min, Max);
+        CollisionNavigationReplaceReceipt derived = grid.Installed;
+        bed.Add(50, default, new Solid(new(-20, 0, 1), new(20, 3, 2)));
+        Vector3 by = new(64, 0, 0);
+        bed.MoveOrigin(by);
+        grid.MoveOrigin(by);
+        Assert.Equal((true, false, derived), (grid.Usable, grid.Pending, InEngine(bed)));
+        Assert.True(grid.CollisionChanged);
+        Assert.Equal(NavigationPathOutcome.Reached, Route(bed, North + by, South + by).Outcome);
+        grid.Derive(grid.Min, grid.Max);
+        Assert.False(grid.CollisionChanged);
+        Assert.InRange(grid.Installed.DerivedColumnCount, 1ul, grid.Installed.ReusedColumnCount);
+        Assert.Equal(NavigationPathOutcome.NoPath, Route(bed, North + by, South + by).Outcome);
+    });
+
+    /// <summary>The Engine goes on numbering the cells as before, on a way as well as in what is blocked, until it derives the grid again.</summary>
+    [Fact]
+    public void A_way_leads_over_the_same_cells_after_the_origin_has_moved_and_round_what_is_blocked_then() => Bed.Run(Steps, bed =>
+    {
+        Patch patch = new(new(-1.4f, 0, 1.1f), new(1.4f, 1, 1.9f)), moved;
+        Vector3 first = new(-64, 32, 128), second = new(128, -64, 0), by = first + second;
+        moved = new(patch.Min + by, patch.Max + by);
+        Either parts = new(patch);
+        WalkGrid grid = bed.Grid(1, Min, Max, .5, parts);
+        WalkRoute route = new(grid, .5f);
+        Vector3[] open = Planned();
+        patch.Closed = true;
+        Assert.True(grid.Update());
+        Vector3[] round = Planned();
+        Assert.NotEqual(open, round);
+        patch.Closed = false;
+        Assert.True(grid.Update());
+        CollisionNavigationReplaceReceipt derived = grid.Installed;
+
+        foreach (Vector3 one in new[] { first, second })
+        {
+            bed.MoveOrigin(one);
+            grid.MoveOrigin(one);
+        }
+        parts.Now = moved;
+        Assert.Equal(open, Planned(by));
+        moved.Closed = true;
+        Assert.True(grid.Update());
+        Assert.Equal(round, Planned(by));
+        Assert.True(grid.Blocks(grid.Column(grid.ColumnAt(by + Vector3.UnitZ).X, grid.ColumnAt(by + Vector3.UnitZ).Z)[0].Cell));
+        Assert.Equal(derived, InEngine(bed));
+
+        // What is blocked moves along by itself, and is still blocked in a grid that is derived.
+        bed.MoveOrigin(-by);
+        grid.MoveOrigin(-by);
+        Assert.Equal(round, Planned());
+        Assert.True(grid.Blocks(grid.Column(0, 2)[0].Cell));
+        parts.Now = patch;
+        patch.Closed = true;
+        grid.Derive(grid.Min, grid.Max);
+        Assert.Equal(round, Planned());
+
+        Vector3[] Planned(Vector3 off = default)
+        {
+            Assert.Equal(NavigationPathOutcome.Reached, route.Plan(bed.Engine.Spatial, North + off, South with { Y = .25f } + off, 4096));
+            // To the millimetre, for further off the Engine reckons a height a little differently.
+            return [.. route.Points.Select(point => Vector3.Round((point - off) * 1000))];
+        }
+    });
+
+    /// <summary>The Engine puts a deferred grid in place before the game takes it up, and its cells are numbered anew.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_way_is_right_between_a_grids_coming_and_its_being_taken_up(bool movesAgain)
+    {
+        Vector3 by = new(-64, 0, 32), more = new(4, 0, 4), at = by;
+        using EngineTestHost host = EngineTestHost.Create();
+        (Bed bed, WalkGrid grid, WalkRoute route, Vector3[] before) = host.Call(engine =>
+        {
+            Bed bed = Bed.On(engine, Wall);
+            WalkGrid grid = bed.Grid(1, Min, Max, .5, new ShutDoors(new TestDoors()));
+            WalkRoute route = new(grid, .5f);
+            route.Plan(engine.Spatial, North, South, 4096);
+            Vector3[] before = [.. route.Points];
+            bed.MoveOrigin(by);
+            grid.MoveOrigin(by);
+            grid.Derive(grid.Min - more, grid.Max + more, deferred: true);
+            return (bed, grid, route, before);
+        });
+        ulong known = grid.Installed.NavigationRevision;
+        Bed.Wait(() => host.Call(_ => InEngine(bed).NavigationRevision != known));
+        host.Call(engine =>
+        {
+            Assert.True(grid.Pending);
+            if (movesAgain)
+            {
+                bed.MoveOrigin(by);
+                grid.MoveOrigin(by);
+                at += by;
+                Assert.Equal((false, Min + at - more, InEngine(bed)), (grid.Pending, grid.Min, grid.Installed));
+            }
+            Assert.Equal(NavigationPathOutcome.Reached, route.Plan(engine.Spatial, North + at, South + at, 4096));
+            Assert.Equal(before, route.Points.Select(point => point - at));
+            Assert.Equal(!movesAgain, grid.Update());
+            Assert.Equal(NavigationPathOutcome.Reached, route.Plan(engine.Spatial, North + at, South + at, 4096));
+            Assert.Equal(before, route.Points.Select(point => point - at));
+            bed.Dispose();
+        });
+    }
+
+    /// <summary>The Engine's cells lie elsewhere on the ground then, so there is nothing to keep.</summary>
+    [Fact]
+    public void A_grid_is_derived_when_the_origin_moves_by_part_of_a_cell() => Bed.Run(Wall, bed =>
+    {
+        WalkGrid grid = bed.Grid(1, Min, Max, .375);
+        CollisionNavigationReplaceReceipt derived = grid.Installed;
+        Vector3 by = new(-64, 0, 0);
+        bed.MoveOrigin(by);
+        grid.MoveOrigin(by);
+        Assert.Equal((true, false, 0ul), (grid.Usable, grid.Pending, grid.Installed.ReusedColumnCount));
+        Assert.NotEqual(derived.NavigationRevision, grid.Installed.NavigationRevision);
         Assert.Equal(NavigationPathOutcome.Reached, Route(bed, North + by, South + by).Outcome);
     });
 
@@ -246,6 +388,8 @@ public sealed class GridTests
 /// <summary>A box of cells a test closes, or makes costly, and opens again: a flood, a pool, a seal.</summary>
 internal sealed class Patch(Vector3 min, Vector3 max) : IGridCells
 {
+    internal Vector3 Min => min;
+    internal Vector3 Max => max;
     private bool closed;
 
     public ulong Revision { get; private set; } = 1;

@@ -104,12 +104,13 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 start, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null, bool toSpot = false)
     {
         Clear();
+        PlanarNavCell ahead = grid.Ahead;
         // The first cell is the one it stands in.
-        for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(cells[i]));
+        for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(WalkGrid.Plus(cells[i], ahead)));
         points.Add(last);
         (revision, plannedFrom, plannedFor, end, beside, settled, spot) = (grid.Revision, from, goal, ends, instead, stop, toSpot);
         // The Engine says of the first on which side of a thin wall it is.
-        (firstStand, lastStand) = (start, cells.Length > 1 ? PointOf(cells[^1]) : start);
+        (firstStand, lastStand) = (start, cells.Length > 1 ? PointOf(WalkGrid.Plus(cells[^1], ahead)) : start);
     }
 
     /// <summary>The next point for a walker standing here, or none when the route no longer serves and must be planned again.</summary>

@@ -58,6 +58,13 @@ public sealed class GridCells
         solids.Clear();
     }
 
+    /// <summary>What was handed in lies this much further on, and in cells numbered so much higher.</summary>
+    internal void Move(Vector3 by, PlanarNavCell cellsBy)
+    {
+        for (int i = 0; i < cells.Count; i++) cells[i] = cells[i] with { Cell = WalkGrid.Plus(cells[i].Cell, cellsBy) };
+        for (int i = 0; i < solids.Count; i++) solids[i] = WalkGrid.Moved(solids[i], by);
+    }
+
     internal ulong GridId => grid.Id;
 
     /// <inheritdoc cref="WalkGrid.Past"/>
@@ -130,6 +137,9 @@ public sealed class WalkGrid
     // Lists that searches have done with. What accepts a place may search again itself, so there can be several.
     private readonly Stack<List<(float Distance, Vector3 At)>> spare = [];
     private Vector3 about, pendingMin, pendingMax, pendingAbout;
+    // How much higher the cells are numbered here than in the Engine's installed grid, which keeps its numbers when the origin
+    // moves until another takes its place.
+    private PlanarNavCell ahead;
 
     /// <summary>What the parts say of a cell together, and whose word it is: none, more than one of them blocks it.</summary>
     private readonly record struct Rule(NavigationTraversalCell Cell, GridCells? By);
@@ -220,20 +230,51 @@ public sealed class WalkGrid
     }
 
     /// <summary>
-    /// The world's origin has moved, so everything lies this much further on, and the same ground is walked. The Engine has
-    /// moved its grid too, but numbers the cells anew once it is derived again, and drops one it was still deriving. So both are
-    /// asked for again: the one there is at once, which takes next to nothing as long as the origin moves by whole cells,
-    /// and the other on the Engine's workers as before. What the parts hand in has to have moved by then.
+    /// The world's origin has moved, so everything lies this much further on, and the same ground is walked. The Engine has to
+    /// have moved it already. It moved its grid too, so when that is by whole cells nothing is asked of it, however large the grid,
+    /// and only the cells are numbered anew here. Ground that changed since the grid was derived isn't taken in: that is for
+    /// whoever derives it, as at any other time. A grid still being derived the Engine drops, so that one is asked for again.
+    /// When the origin moves by a part of a cell, the whole grid is derived at once, which takes as long as the first time.
     /// </summary>
     public void MoveOrigin(Vector3 by)
     {
+        // One that came just before the move is the one the Engine has moved.
+        CollisionNavigationReplaceReceipt? came = Pending ? Arrived : null;
+        if (came is { } arrived) Install(arrived);
         (bool usable, bool pending) = (Usable, Pending);
-        (Vector3 min, Vector3 max, Vector3 at) = (Min + by, Max + by, about + by);
         (Vector3 nextMin, Vector3 nextMax, Vector3 nextAt) = (pendingMin + by, pendingMax + by, pendingAbout + by);
+        (Vector3 min, Vector3 max, Vector3 at) = (Min + by, Max + by, about + by);
         Invalidate();
-        if (usable) Derive(min, max, at, deferred: false);
+        if (usable && InCells(by) is PlanarNavCell cells)
+        {
+            (Min, Max, about, ahead, Usable) = (min, max, at, Plus(ahead, cells), true);
+            foreach (GridCells part in handed) part.Move(by, cells);
+            solids = Array.ConvertAll(solids, box => Moved(box, by));
+            if (came is not null) PublishCells();
+            else Merge();
+        }
+        else if (usable) Derive(min, max, at, deferred: false);
         if (pending) Derive(nextMin, nextMax, nextAt, deferred: true);
     }
+
+    /// <summary>A way in whole cells, or none when it isn't that.</summary>
+    private PlanarNavCell? InCells(Vector3 by)
+    {
+        (double x, double y, double z) = (by.X / Config.CellSize, by.Y / Config.CellSize, by.Z / Config.CellSize);
+        return double.IsInteger(x) && double.IsInteger(y) && double.IsInteger(z) ? new((long)x, (long)y, (long)z) : null;
+    }
+
+    internal static PlanarNavCell Plus(PlanarNavCell cell, PlanarNavCell by) => new(cell.X + by.X, cell.Y + by.Y, cell.Z + by.Z);
+
+    internal static NavigationArea Moved(NavigationArea box, Vector3 by) => box with { Min = box.Min + by, Max = box.Max + by };
+
+    /// <summary>What to add to the number of a cell that the Engine names on a way, to have the number it goes by here.</summary>
+    internal PlanarNavCell Ahead => ahead != default && Pending && Arrived is not null ? default : ahead;
+
+    /// <summary>A deferred grid that the Engine has put in the place of the one known here, and that isn't taken up yet.</summary>
+    private CollisionNavigationReplaceReceipt? Arrived =>
+        spatial.ReadCollisionNavigation(new CollisionNavigationReadRequest(Session, Id)).Installed is var installed
+        && installed.NavigationRevision != Installed.NavigationRevision ? installed : null;
 
     /// <summary>Derives the grid over a box that follows a point, keeping the box's height if that still suits it.</summary>
     public void Derive(in GridReach reach, Vector3 feet, bool deferred = false)
@@ -254,6 +295,8 @@ public sealed class WalkGrid
     private void Derive(Vector3 min, Vector3 max, Vector3 feet, bool deferred)
     {
         using Timing timing = making.Time();
+        // The last one asked for may have come already, and lies elsewhere than the one asked for now.
+        if (deferred && Pending && Arrived is { } came) TakeUp(came);
         // The Engine keeps the boxes of whoever had this grid's number before.
         if (!derived) spatial.ClearNavigation(new NavigationClearRequest(Session, Id));
         derived = true;
@@ -301,22 +344,17 @@ public sealed class WalkGrid
     public void PublishCells()
     {
         using Timing timing = blocking.Time();
-        merged.Clear();
         for (int i = 0; i < parts.Length; i++)
         {
             GridCells part = handed[i];
-            if (part.Revision != parts[i].Revision)
-            {
-                part.Clear();
-                part.Revision = parts[i].Revision;
-                parts[i].AddTo(part);
-            }
-            foreach (NavigationTraversalCell cell in part.Handed)
-                if (!merged.TryGetValue(cell.Cell, out Rule other) || other.Cell.Allowed && (!cell.Allowed || cell.TraversalCost > other.Cell.TraversalCost))
-                    merged[cell.Cell] = new(cell, part);
-                else if (!cell.Allowed && other.By != part) merged[cell.Cell] = other with { By = null };
+            if (part.Revision == parts[i].Revision) continue;
+            part.Clear();
+            part.Revision = parts[i].Revision;
+            parts[i].AddTo(part);
         }
-        NavigationTraversalCell[] cells = [.. merged.Values.Select(rule => rule.Cell)];
+        Merge();
+        PlanarNavCell ours = Ahead, back = new(-ours.X, -ours.Y, -ours.Z);
+        NavigationTraversalCell[] cells = [.. merged.Values.Select(rule => rule.Cell with { Cell = Plus(rule.Cell.Cell, back) })];
         if (cells.Length == 0) spatial.ClearNavigationTraversal(new NavigationTraversalClearRequest(Session, Id));
         else spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(Session, cells, Id));
         NavigationArea[] boxes = [.. handed.SelectMany(part => part.Solids).Select((box, i) => box with { Id = (ulong)i + 1 })];
@@ -329,6 +367,17 @@ public sealed class WalkGrid
         Blocked = cells.Count(cell => !cell.Allowed);
         Costly = cells.Length - Blocked;
         Revision++;
+    }
+
+    /// <summary>Puts what each part handed in together.</summary>
+    private void Merge()
+    {
+        merged.Clear();
+        foreach (GridCells part in handed)
+            foreach (NavigationTraversalCell cell in part.Handed)
+                if (!merged.TryGetValue(cell.Cell, out Rule other) || other.Cell.Allowed && (!cell.Allowed || cell.TraversalCost > other.Cell.TraversalCost))
+                    merged[cell.Cell] = new(cell, part);
+                else if (!cell.Allowed && other.By != part) merged[cell.Cell] = other with { By = null };
     }
 
     /// <summary>Takes the grid away, as when a game leaves the place it covered.</summary>
@@ -535,12 +584,19 @@ public sealed class WalkGrid
 
     private void TakeUp(CollisionNavigationReplaceReceipt receipt)
     {
+        Install(receipt);
+        PublishCells();
+    }
+
+    /// <summary>Takes a grid for the one the Engine has now. It knows nothing of what the parts hand in until that is published.</summary>
+    private void Install(CollisionNavigationReplaceReceipt receipt)
+    {
         (Min, Max, about, collision) = (pendingMin, pendingMax, pendingAbout, pendingCollision);
         Installed = receipt;
-        Usable = true;
+        ahead = default;
+        (Usable, Pending) = (true, false);
         columns.Clear();
         foreach (GridCells part in handed) part.Revision = null;
-        PublishCells();
     }
 
     private static bool LeftFrom(Vector3 about, float bottom, in GridReach reach, Vector3 feet) =>
