@@ -37,6 +37,7 @@
   "worlds": {
     "plan": "planned",
     "design": "docs/casting.md",
+    "release": "0.1.101-dev",
     "core": "The act: getting ready, holding it, letting go, keeping it up, and what breaks it. How far it reaches: oneself, somebody within reach, a spot, a line, or a blast about oneself. And the blast itself, which powder uses as well.",
     "reason": "Patch decided on 2026-12-28 that the act of casting, how far it reaches and the blast come to Worlds. Until it leaves the hand a spell is an attack like any other, and from then on it no longer matters that it was a spell. Which spells there are, their schools, what they cost and how they look stay with each game.",
     "startFrom": "neither",
@@ -50,6 +51,6 @@
       13079,
       13080
     ],
-    "notes": "No game takes any of it without a further yes from Patch. Dagger's enemies would get a warning before their spells, and its area spells would stop at walls."
+    "notes": "The blast has been in since 0.1.92-dev, casting since 0.1.97-dev, and keeping a cast up since 0.1.101-dev. No game takes any of it without a further yes from Patch. Dagger's enemies would get a warning before their spells, and its area spells would stop at walls."
   }
 }
