@@ -213,7 +213,10 @@ public sealed class WalkGrid
         return !Usable || LeftFrom(about, Min.Y, reach, feet);
     }
 
-    /// <summary>Whether the session's collision has changed since the grid was derived. It asks the Engine.</summary>
+    /// <summary>
+    /// Whether the session's solid meshes have changed since the grid was derived. It asks the Engine. The cubes of voxel ground
+    /// don't count: whoever changes those knows it.
+    /// </summary>
     public bool CollisionChanged => CollisionRevision != (Pending ? pendingCollision : collision);
 
     /// <summary>

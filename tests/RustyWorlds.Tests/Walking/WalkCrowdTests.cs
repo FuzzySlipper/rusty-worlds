@@ -385,8 +385,7 @@ public sealed class WalkCrowdTests
             {
                 Vector3 before = figure.Feet;
                 pack.Goes(figure, Place(figure) + by);
-                // The grid is made anew after the move, and one in the doorway is put on a cell of it: by a few centimetres, once.
-                Assert.True(Vector3.Distance(before, figure.Feet) < .1f, $"{figure.Id} went {Vector3.Distance(before, figure.Feet):0.00} m in step {step}.");
+                Assert.True(Vector3.Distance(before, figure.Feet) < Speed * Seconds + .001f, $"{figure.Id} went {Vector3.Distance(before, figure.Feet):0.00} m in step {step}.");
             });
         }
         Assert.All(pack.Figures.All, figure => Assert.True(Figures.Planar(figure.Feet - Place(figure) - by) < Near, pack.Figures.Where()));
