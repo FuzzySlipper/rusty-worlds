@@ -415,6 +415,48 @@ public sealed class RoutingTests
         Assert.InRange(swimmer.Feet.Z, 1, 1.2f);
     });
 
+    [Fact]
+    public void A_warmed_whole_route_reversal_keeps_the_corner_waypoint_across_alternative_searches()
+    {
+        // A one-cell-wide right-angle corridor: B (0.5, 1.5) -> A (0.5, 0.5) -> C (1.5, 0.5) -> D (2.5, 0.5).
+        Solid[] walls =
+        [
+            new(new(-4, 0, -4), new(0, 3, 4)),
+            new(new(-4, 0, -4), new(4, 3, 0)),
+            new(new(1, 0, 1), new(4, 3, 4)),
+            new(new(-4, 0, 2), new(4, 3, 4)),
+            new(new(3, 0, -4), new(4, 3, 4)),
+        ];
+        Bed.Run(walls, bed =>
+        {
+            WalkGrid grid = bed.Grid(Derived, new(-4, -2, -4), new(4, 4, 4), 1, new BodySize(.25f, 1.8f));
+            Wayfinder ways = Ways(bed);
+            WalkRoute route = new(grid, drift: .1f);
+            Vector3 a = new(.5f, 0, .5f), b = new(.5f, 0, 1.5f), d = new(2.5f, 0, .5f);
+
+            // Warm the route's reusable cell buffer first so subsequent searches write directly into it.
+            Assert.Equal(NavigationPathOutcome.Reached, route.Plan(bed.Engine.Spatial, b, d, 8192));
+            route.Clear();
+
+            // Walk from A into adjacent B so legs holds leg.From == A.
+            Figure figure = new(42, a, new(.25f, 1.8f));
+            ulong step = 0;
+            while (figure.Feet.Z < 1.15f && step < 120)
+                figure.Place(ways.Step(figure.Walker, Request(b, ++step, Derived) with { Route = route }));
+            Assert.True(figure.Feet.Z >= 1.15f, $"Never entered cell B: {figure.Feet}");
+
+            // Reverse the goal to D: path [B, A, C, D] leads back to leg.From A, triggering a second search [A, C, D]
+            // from leg.From while keeping the original [B, A, C, D] candidate because A->C is orthogonal.
+            WalkStep reversed = ways.Step(figure.Walker, Request(d, ++step, Derived) with { Route = route });
+            Assert.Equal(NavigationPathOutcome.Reached, reversed.Route);
+
+            WalkRoute expected = new(grid, drift: .1f);
+            Assert.Equal(NavigationPathOutcome.Reached, expected.Plan(bed.Engine.Spatial, figure.Feet, d, 8192));
+            Assert.Equal(expected.Points, route.Points);
+            Assert.Contains(route.Points, p => Figures.Planar(p - a) < .25f);
+        });
+    }
+
     private static Wayfinder Ways(Bed bed, WalkRules? rules = null) => new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), rules ?? new());
 
     private static WalkRequest Request(Vector3 goal, ulong step, params ulong[] grids) => new(goal, Bed.Speed * Seconds, Seconds, grids, 8192, step);

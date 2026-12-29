@@ -43,7 +43,9 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     private static readonly Part search = new("looking for a way");
 
     private readonly List<Vector3> points = [];
-    private PlanarNavCell[] pathCells = [];
+    // Separate reusable cell buffers for every search made within one Wayfinder step, so alternative candidate searches never overwrite an earlier live Way's path.
+    private readonly List<PlanarNavCell[]> cellSlots = [];
+    private int usedSlots;
     private NavigationPathEdge[] pathEdges = [];
     private ulong revision;
     private Vector3 plannedFrom, plannedFor;
@@ -73,16 +75,22 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     public NavigationPathOutcome Plan(ISpatialService spatial, Vector3 from, Vector3 goal, uint mostVisited)
     {
         using Timing timing = search.Time();
+        ResetScratch();
         NavigationStepResult found = Evaluate(spatial, new NavigationStepRequest(grid.Session, from, goal, float.MaxValue, mostVisited, grid.Id));
         if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, found.Start, from, goal, goal, RouteEnd.Goal);
         else Clear();
         return found.Outcome;
     }
 
+    internal void ResetScratch() => usedSlots = 0;
+
     internal NavigationStepResult Evaluate(ISpatialService spatial, in NavigationStepRequest request)
     {
+        int slot = usedSlots++;
+        if (slot == cellSlots.Count) cellSlots.Add([]);
+        PlanarNavCell[] pathCells = cellSlots[slot];
         NavigationStepResult found = spatial.EvaluateNavigationStep(request, pathCells, pathEdges);
-        if (found.Path.Length > pathCells.Length) pathCells = new PlanarNavCell[found.Path.Length * 2];
+        if (found.Path.Length > pathCells.Length) cellSlots[slot] = new PlanarNavCell[found.Path.Length * 2];
         if (found.Edges.Length > pathEdges.Length) pathEdges = new NavigationPathEdge[found.Edges.Length * 2];
         return found;
     }
