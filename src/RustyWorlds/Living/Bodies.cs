@@ -87,6 +87,7 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
             if (away) EndLeftBehind(who, visit.Actor, condition, now);
             Work(who, visit.Actor, condition, now, Deals.Now, away: away);
             if (ledger.FateOf(who) is Fate.Dead or Fate.Removed) return null;
+            if (condition.Next <= now) condition.Reckoned = null;
             presence = roster.PresenceOf(who);
             away = presence == Presence.Away;
         }

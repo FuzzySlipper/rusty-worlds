@@ -360,6 +360,36 @@ public sealed class BodiesTests
     }
 
     [Fact]
+    public void NextFor_advances_past_intermediate_look_ahead_stops_for_an_asleep_actor()
+    {
+        EffectKind slow = new("slow") { Same = "poison", Every = 1, Takes = static (_, _) => .02 };
+        Ward ward = new([slow]) { MendsBy = static (_, _) => 0 };
+        ward.Admit("guard");
+        ActorId guard = ward.Of("guard");
+        ward.Give("guard", slow, lasts: 10 * Day);
+        ward.Roster.Sleep(guard);
+        ward.Roster.Step(ward.Roster.Now);
+        Assert.Equal(Presence.Asleep, ward.Roster.PresenceOf(guard));
+
+        int checks = 0;
+        double? next = ward.Bodies.NextFor(guard);
+        while (next is double at && at < 5000)
+        {
+            Assert.True(at > ward.Clock.Now, $"Asleep look-ahead stalled at {at} (clock {ward.Clock.Now}).");
+            ward.Sleep(at - ward.Clock.Now);
+            next = ward.Bodies.NextFor(guard);
+            checks++;
+            Assert.True(checks < 10, $"Too many asleep look-ahead chunks; stuck at {next}.");
+        }
+        Assert.Equal(5000d, next);
+        ward.Sleep(5000 - ward.Clock.Now);
+        double? afterFall = ward.Bodies.NextFor(guard);
+        Assert.Equal(Fate.Down, ward.Ledger.FateOf(guard));
+        Assert.Equal(5000 + 3 * Hour, afterFall);
+        Assert.InRange(checks, 2, 4);
+    }
+
+    [Fact]
     public void Two_rings_work_side_by_side_and_each_goes_with_its_own_finger()
     {
         Ward ward = new([Ring]);
