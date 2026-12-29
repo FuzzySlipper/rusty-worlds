@@ -10,7 +10,7 @@ namespace RustyWorlds.Actors;
 public sealed record StrikesState(ulong NextDeed, IReadOnlyList<UnderWayState> UnderWay, IReadOnlyList<ShotState> Shots);
 
 /// <summary>What a save keeps of a cast held ready or being made ready, as plain values.</summary>
-public sealed record HeldState(string Attack, ulong Deed, ActorId? At = null, Vector3? Aim = null, float For = 0, bool LetsGo = false, bool Refused = false);
+public sealed record HeldState(string Attack, ulong Deed, ActorId? At = null, Vector3? Aim = null, float For = 0, bool LetsGo = false, bool Refused = false, float? Starts = null);
 
 /// <summary>How much a cast that is kept up has taken from one person so far.</summary>
 public readonly record struct UpheldMet(ActorId Who, double Lost);
@@ -29,6 +29,9 @@ public sealed record UnderWayState(ActorId Who)
 
     /// <summary>The deed number of <see cref="Attack"/>.</summary>
     public ulong Deed { get; init; }
+
+    /// <summary>How high up the striker's body <see cref="Attack"/> starts (e.g. eye fraction when standing vs crouching, or a mage's hand), or null to use the template's <see cref="Actors.Attack.Starts"/>.</summary>
+    public float? Starts { get; init; }
 
     /// <summary>Which part of it they are in.</summary>
     public DoingIs Is { get; init; }
@@ -130,6 +133,7 @@ public sealed partial class Strikes
             {
                 Attack = attack?.Name,
                 Deed = attack?.Deed ?? 0,
+                Starts = attack?.Starts,
                 Is = doing.Is,
                 IsHeld = doing.IsHeldPhase,
                 Times = doing.Times,
@@ -173,7 +177,7 @@ public sealed partial class Strikes
 
     /// <summary>
     /// Restores everything under way from a save. Restore in this order: ledger, roster, everybody here (with their <see cref="Doing.State"/> and <see cref="Guard.State"/>),
-    /// then <see cref="Restore"/> (and <see cref="Restores"/> for pressure, and <see cref="Blasts.Restore"/> for lit charges).
+    /// then <see cref="Restore(StrikesState, Func{string, Attack?})"/> (and <see cref="Restores"/> for pressure, and <see cref="Blasts.Restore"/> for lit charges).
     /// <para>
     /// Returns the names of any attacks that were dropped: either because <paramref name="named"/> returned null (or an incompatible attack), or because whoever was under way
     /// is not here and alive when this runs. An actor whose attack is dropped becomes free while keeping any push, flinch timer, guard or count already on their <see cref="Doing"/>.
@@ -187,6 +191,18 @@ public sealed partial class Strikes
     /// <param name="saved">What <see cref="Save"/> gave.</param>
     /// <param name="named">Looks up an attack by its <see cref="Attack.Name"/>, or returns null when that attack is no longer known.</param>
     public IReadOnlyList<string> Restore(StrikesState saved, Func<string, Attack?> named)
+    {
+        ArgumentNullException.ThrowIfNull(named);
+        return Restore(saved, (_, name) => named(name));
+    }
+
+    /// <inheritdoc cref="Restore(StrikesState, Func{string, Attack?})"/>
+    /// <param name="saved">What <see cref="Save"/> gave.</param>
+    /// <param name="named">
+    /// Looks up an attack for <see cref="ActorId"/> by its <see cref="Attack.Name"/> (for shots, the actor is <see cref="ShotState.By"/>, who may be absent or forgotten),
+    /// or returns null when that attack is no longer known.
+    /// </param>
+    public IReadOnlyList<string> Restore(StrikesState saved, Func<ActorId, string, Attack?> named)
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(named);
@@ -221,7 +237,7 @@ public sealed partial class Strikes
 
             if (one.Attack is string attackName)
             {
-                Attack? template = named(attackName);
+                Attack? template = named(one.Who, attackName);
                 bool compatible = template is not null
                     && (one.Lunge is not null) == (template.Lunge is not null)
                     && (one.Up is null || template.Cast?.Keeps is not null)
@@ -234,19 +250,23 @@ public sealed partial class Strikes
                 else
                 {
                     Checks(template!);
-                    Attack attack = template!.Lunge is null && one.Times.Back != template.WindUp
-                        ? template with { Deed = one.Deed, WindUp = one.Times.Back }
-                        : template with { Deed = one.Deed };
+                    float starts = one.Starts ?? template!.Starts;
+                    Attack attack = template!.Lunge is null
+                        ? template with { Deed = one.Deed, WindUp = one.Times.Back, Starts = starts }
+                        : template with { Deed = one.Deed, Starts = starts };
                     Held? making = null;
                     if (one.Making is HeldState m)
                     {
-                        Attack? makingTemplate = m.Attack == attackName ? template : named(m.Attack);
+                        Attack? makingTemplate = m.Attack == attackName ? template : named(one.Who, m.Attack);
                         if (makingTemplate is null || makingTemplate.Cast is null)
                         {
                             (dropped ??= []).Add(m.Attack);
                             continue;
                         }
-                        Attack makingAttack = m.Attack == attackName && m.Deed == attack.Deed ? attack : makingTemplate with { Deed = m.Deed };
+                        float makingStarts = m.Starts ?? makingTemplate.Starts;
+                        Attack makingAttack = m.Attack == attackName && m.Deed == attack.Deed && makingStarts == attack.Starts
+                            ? attack
+                            : makingTemplate with { Deed = m.Deed, Starts = makingStarts };
                         making = new Held(makingAttack) { At = m.At, Aim = m.Aim, For = m.For, LetsGo = m.LetsGo, Refused = m.Refused };
                     }
                     Upheld? up = null;
@@ -270,12 +290,12 @@ public sealed partial class Strikes
 
             if (one.Ready is HeldState readyState)
             {
-                Attack? readyTemplate = named(readyState.Attack);
+                Attack? readyTemplate = named(one.Who, readyState.Attack);
                 if (readyTemplate is null || readyTemplate.Cast is null) (dropped ??= []).Add(readyState.Attack);
                 else
                 {
                     Checks(readyTemplate);
-                    Held ready = new(readyTemplate with { Deed = readyState.Deed })
+                    Held ready = new(readyTemplate with { Deed = readyState.Deed, Starts = readyState.Starts ?? readyTemplate.Starts })
                     {
                         At = readyState.At, Aim = readyState.Aim, For = readyState.For, LetsGo = readyState.LetsGo, Refused = readyState.Refused,
                     };
@@ -287,7 +307,7 @@ public sealed partial class Strikes
         foreach (ShotState one in saved.Shots)
         {
             if (one.Deed > lastDeed) lastDeed = one.Deed;
-            Attack? template = named(one.Attack);
+            Attack? template = named(one.By, one.Attack);
             if (template is null || template.Speed <= 0)
             {
                 (dropped ??= []).Add(one.Attack);
@@ -308,5 +328,5 @@ public sealed partial class Strikes
         return dropped ?? (IReadOnlyList<string>)[];
     }
 
-    private static HeldState SaveHeld(Held held) => new(held.Attack.Name, held.Attack.Deed, held.At, held.Aim, held.For, held.LetsGo, held.Refused);
+    private static HeldState SaveHeld(Held held) => new(held.Attack.Name, held.Attack.Deed, held.At, held.Aim, held.For, held.LetsGo, held.Refused, held.Attack.Starts);
 }

@@ -153,6 +153,7 @@ public sealed class StrikeSaveTests
             (string Ledger, string Strikes, string Blasts, string Doings, string Sides) saved,
             Vector3 offset = default,
             Func<string, Attack?>? named = null,
+            Func<ActorId, string, Attack?>? namedByActor = null,
             Func<string, Charge?>? charges = null,
             Action<Arena>? beforeStrikes = null)
         {
@@ -175,7 +176,9 @@ public sealed class StrikeSaveTests
                 actor.Add<IMind>(new OneWish("nothing"));
             }
             beforeStrikes?.Invoke(loaded);
-            IReadOnlyList<string> droppedStrikes = loaded.Game.Strikes.Restore(strikes, named ?? (name => loaded.ByName.GetValueOrDefault(name)));
+            IReadOnlyList<string> droppedStrikes = namedByActor is not null
+                ? loaded.Game.Strikes.Restore(strikes, namedByActor)
+                : loaded.Game.Strikes.Restore(strikes, named ?? (name => loaded.ByName.GetValueOrDefault(name)));
             IReadOnlyList<string> droppedBlasts = loaded.Game.Blasts!.Restore(blasts, charges ?? (name => loaded.Charges.GetValueOrDefault(name)));
             return (loaded, droppedStrikes, droppedBlasts);
         }
@@ -664,6 +667,83 @@ public sealed class StrikeSaveTests
         Assert.Empty(dropped);
         Assert.Equal(DoingIs.Down, loaded.DoingOf(fallen).Is);
         Assert.Equal(DoingIs.Warning, loaded.DoingOf(fighter).Is);
+    }
+
+    [Theory]
+    [InlineData(false)] // Simple Func<string, Attack?> relies on saved Starts
+    [InlineData(true)]  // Contextual Func<ActorId, string, Attack?> reconstructs actor-specific templates
+    public void Two_casters_using_same_attack_name_with_different_Starts_near_low_cover_keep_their_own_heights_across_a_save(bool contextual)
+    {
+        // Low cover wall at Y = 0..1.45m between both casters and their targets.
+        // High caster (standing player eye height, Starts = 0.88 -> 1.584m) clears the wall; low caster (mage/crouched, Starts = 0.72 -> 1.296m) is blocked by it.
+        (Vector3 Min, Vector3 Max) lowCover = (new(-4, 0, -2.6f), new(6, 1.45f, -2.4f));
+        Attack highBeam = Beam with { Starts = .88f };
+        Attack lowBeam = Beam with { Starts = .72f };
+        Attack highBolt = Bolt with { Starts = .88f };
+        Attack lowBolt = Bolt with { Starts = .72f };
+
+        (double highTargetBeam, double lowTargetBeam, double highTargetBolt, double lowTargetBolt) noSave = RunPair(save: false);
+        (double highTargetBeam, double lowTargetBeam, double highTargetBolt, double lowTargetBolt) withSave = RunPair(save: true);
+        Assert.Equal(noSave, withSave);
+        Assert.True(withSave.highTargetBeam < 100 && withSave.lowTargetBeam == 100);
+        Assert.True(withSave.highTargetBolt < 100 && withSave.lowTargetBolt == 100);
+
+        (double, double, double, double) RunPair(bool save)
+        {
+            Arena a = new();
+            a.Game.Walls.Add(lowCover);
+            ActorId highCaster = a.Put("guard", "red", new(0, 0, 0));
+            ActorId lowCaster = a.Put("guard", "red", new(3, 0, 0));
+            ActorId highTarget = a.Put("captain", "blue", new(0, 0, -5));
+            ActorId lowTarget = a.Put("captain", "blue", new(3, 0, -5));
+
+            // Both use the same Attack.Name ("beam"), with different Starts.
+            a.Game.Attacks["high-beam"] = highBeam;
+            a.Game.Attacks["low-beam"] = lowBeam;
+            Assert.True(a.Game.Strikes.Begin(highCaster, "high-beam", North));
+            Assert.True(a.Game.Strikes.Begin(lowCaster, "low-beam", North));
+            a.Run(25); // Both beams keeping up past beat 0.
+
+            if (save)
+            {
+                var saved = a.SaveJson();
+                (a, IReadOnlyList<string> dropped, _) = Arena.LoadJson(
+                    saved,
+                    named: contextual ? null : name => name == Beam.Name ? Beam : null,
+                    namedByActor: contextual ? (who, name) => name == Beam.Name ? (who == highCaster ? highBeam : lowBeam) : null : null,
+                    beforeStrikes: loaded => loaded.Game.Walls.Add(lowCover));
+                Assert.Empty(dropped);
+            }
+            a.Run(95);
+            double hb = a.Game.LifeOf(highTarget), lb = a.Game.LifeOf(lowTarget);
+
+            // Now test a projectile saved BEFORE release (during wind-up) with the same Attack.Name ("bolt") and different Starts.
+            Arena b = new();
+            b.Game.Walls.Add(lowCover);
+            ActorId highShooter = b.Put("guard", "red", new(0, 0, 0));
+            ActorId lowShooter = b.Put("guard", "red", new(3, 0, 0));
+            ActorId highShotTarget = b.Put("captain", "blue", new(0, 0, -5));
+            ActorId lowShotTarget = b.Put("captain", "blue", new(3, 0, -5));
+
+            b.Game.Attacks["high-bolt"] = highBolt;
+            b.Game.Attacks["low-bolt"] = lowBolt;
+            Assert.True(b.Game.Strikes.Begin(highShooter, "high-bolt", North));
+            Assert.True(b.Game.Strikes.Begin(lowShooter, "low-bolt", North));
+            b.Run(6); // Still in 0.2s wind-up before the bolts leave the hand!
+
+            if (save)
+            {
+                var saved = b.SaveJson();
+                (b, IReadOnlyList<string> dropped, _) = Arena.LoadJson(
+                    saved,
+                    named: contextual ? null : name => name == Bolt.Name ? Bolt : null,
+                    namedByActor: contextual ? (who, name) => name == Bolt.Name ? (who == highShooter ? highBolt : lowBolt) : null : null,
+                    beforeStrikes: loaded => loaded.Game.Walls.Add(lowCover));
+                Assert.Empty(dropped);
+            }
+            b.Run(60);
+            return (hb, lb, b.Game.LifeOf(highShotTarget), b.Game.LifeOf(lowShotTarget));
+        }
     }
 
     // 7. Place-local coordinates: save, move the scene origin far away, load with a shot in the air.

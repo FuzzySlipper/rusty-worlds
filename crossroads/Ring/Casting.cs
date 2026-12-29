@@ -127,10 +127,10 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         [.. beamed.Select(static one => new BeamedSave(one.By, one.Met, one.Beats, one.Stopped))],
         now, lets, Broken, YoursBroken, Readies);
 
-    private Attack? AttackNamed(string name) => name switch
+    private Attack? AttackNamed(ActorId who, string name) => name switch
     {
-        Beam or Shield => Keeps(name, null),
-        Bolt or Fireball => SpellOf(name, null),
+        Beam or Shield => Keeps(name, Of(who)),
+        Bolt or Fireball => SpellOf(name, Of(who)),
         _ => null,
     };
 
