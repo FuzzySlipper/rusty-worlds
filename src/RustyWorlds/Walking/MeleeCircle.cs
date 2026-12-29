@@ -196,10 +196,11 @@ public sealed class MeleeCircle : IMeleeTurns
 
     /// <summary>
     /// A waiter: how far off it is, when it last claimed, whether it stands, its place (an arc on a band of the waiting
-    /// ring), whether it found no slot it could reach while one was free, so it gives way to the waiters behind it, and
-    /// whether it lost its slot for want of patience, so it takes none again while another waits.
+    /// ring), whether it found no slot it could reach while one was free, so it gives way to the waiters behind it,
+    /// whether it lost its slot for want of patience, so it takes none again while another waits, and whether its strike
+    /// reaches the target now.
     /// </summary>
-    private readonly record struct Waiter(float Distance, ulong Step, bool Standing, Arc Arc, int Band, bool Shut, bool Yielded);
+    private readonly record struct Waiter(float Distance, ulong Step, bool Standing, Arc Arc, int Band, bool Shut, bool Yielded, bool InReach);
 
     public MeleeTurn Claim(in MeleeClaim claim)
     {
@@ -269,7 +270,7 @@ public sealed class MeleeCircle : IMeleeTurns
         bool shut = behind;
         if (!holds && !behind && !yielded
             // One that has an end of an opening is the nearest to that, whoever is nearer the target.
-            && (claim.At is not null || Nearest(ring, attacker.Id, distance, step)))
+            && (claim.At is not null || Nearest(ring, attacker.Id, distance, claim.InReach, step)))
         {
             if (ring.Holders.Count < tuning.Slots && Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (arc, point))
             {
@@ -314,7 +315,7 @@ public sealed class MeleeCircle : IMeleeTurns
         bool standing = waited && was.Standing
             ? off <= tuning.KeepPace && distance >= radius + attacker.Radius
             : off <= tuning.KeepPace * .25f;
-        ring.Waiters[attacker.Id] = new(distance, step, standing, its, band, shut, yielded);
+        ring.Waiters[attacker.Id] = new(distance, step, standing, its, band, shut, yielded, claim.InReach);
         return new(MeleeTurnKind.Wait, place, standing);
     }
 
@@ -443,7 +444,7 @@ public sealed class MeleeCircle : IMeleeTurns
                 if (hold.EverReached) continue;
                 float holdDist = hold.Offset.Length();
                 if (holdDist > ceiling || holdDist == ceiling && id >= lastId) continue;
-                bool better = claim.InReach ? distance < holdDist : hold.TookAt == claim.Step && holdDist > distance + TakeMargin;
+                bool better = claim.InReach || hold.TookAt == claim.Step && holdDist > distance + TakeMargin;
                 if (!better) continue;
                 if (holdDist > bestDist || holdDist == bestDist && id > best)
                 {
@@ -502,13 +503,16 @@ public sealed class MeleeCircle : IMeleeTurns
     }
 
     /// <summary>
-    /// Whether no other waiter claiming now stands nearer the target, bar one that found the free slots out of its reach
-    /// or gave its own slot up for want of patience, so a free slot is this attacker's to take.
+    /// Whether no other waiter claiming now has priority for a free slot (already in reach when this one isn't, or nearer
+    /// the target among equals), bar one that found the free slots out of its reach or gave its own slot up for want of
+    /// patience, so a free slot is this attacker's to take.
     /// </summary>
-    private static bool Nearest(Ring ring, ulong attacker, float distance, ulong step)
+    private static bool Nearest(Ring ring, ulong attacker, float distance, bool inReach, ulong step)
     {
         foreach ((ulong id, Waiter waiter) in ring.Waiters)
-            if (id != attacker && waiter.Step + 1 >= step && !waiter.Shut && !waiter.Yielded && Nearer(waiter.Distance, id, distance, attacker)) return false;
+            if (id != attacker && waiter.Step + 1 >= step && !waiter.Shut && !waiter.Yielded
+                && (waiter.InReach && !inReach || waiter.InReach == inReach && Nearer(waiter.Distance, id, distance, attacker)))
+                return false;
         return true;
     }
 

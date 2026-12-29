@@ -573,4 +573,56 @@ public sealed class MeleeCircleTests
         Assert.True(circle.Holds(101, Target.Id));
         Assert.False(circle.Holds(100, Target.Id));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_only_in_reach_attacker_gets_the_slot_on_fresh_claims_even_when_its_weapon_reaches_farther(bool shortFirst)
+    {
+        MeleeCircle circle = new(Tuning with { Slots = 1 }, (_, _, _) => true);
+        MeleeBody shortOut = At(100, 0f, 1.6f), longIn = At(101, 180f, 1.8f);
+        MeleeClaim shortClaim(ulong step) => new(shortOut, Target, Reach: 1.5f, InReach: false, step, 1f / 60f);
+        MeleeClaim longClaim(ulong step) => new(longIn, Target, Reach: 2f, InReach: true, step, 1f / 60f);
+
+        if (shortFirst)
+        {
+            Assert.Equal(MeleeTurnKind.Slot, circle.Claim(shortClaim(1)).Kind);
+            Assert.Equal(MeleeTurnKind.Slot, circle.Claim(longClaim(1)).Kind);
+        }
+        else
+        {
+            Assert.Equal(MeleeTurnKind.Slot, circle.Claim(longClaim(1)).Kind);
+            Assert.Equal(MeleeTurnKind.Wait, circle.Claim(shortClaim(1)).Kind);
+        }
+        Assert.True(circle.Holds(longIn.Id, Target.Id));
+        Assert.False(circle.Holds(shortOut.Id, Target.Id));
+
+        for (ulong step = 2; step <= 60; step++)
+        {
+            if (shortFirst)
+            {
+                Assert.Equal(MeleeTurnKind.Wait, circle.Claim(shortClaim(step)).Kind);
+                Assert.Equal(MeleeTurnKind.Slot, circle.Claim(longClaim(step)).Kind);
+            }
+            else
+            {
+                Assert.Equal(MeleeTurnKind.Slot, circle.Claim(longClaim(step)).Kind);
+                Assert.Equal(MeleeTurnKind.Wait, circle.Claim(shortClaim(step)).Kind);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_closer_out_of_reach_waiter_does_not_keep_an_in_reach_attacker_from_taking_the_slot()
+    {
+        MeleeCircle circle = new(Tuning with { Slots = 1 }, (_, _, _) => true);
+        MeleeBody holder = At(100, 90f, 2.2f), closerWaiter = At(101, 0f, 1.6f), striker = At(102, 180f, 1.8f);
+        // Step 1: holder takes the slot, closerWaiter is out of reach and waits (closer than striker by feet distance),
+        // then striker (in reach with a longer weapon) claims and takes the slot without being excluded by closerWaiter.
+        Assert.Equal(MeleeTurnKind.Slot, circle.Claim(new(holder, Target, Reach: 1.5f, InReach: false, 1, 1f / 60f)).Kind);
+        Assert.Equal(MeleeTurnKind.Wait, circle.Claim(new(closerWaiter, Target, Reach: 1.5f, InReach: false, 1, 1f / 60f)).Kind);
+        Assert.Equal(MeleeTurnKind.Slot, circle.Claim(new(striker, Target, Reach: 2f, InReach: true, 1, 1f / 60f)).Kind);
+        Assert.True(circle.Holds(striker.Id, Target.Id));
+        Assert.False(circle.Holds(holder.Id, Target.Id));
+    }
 }
