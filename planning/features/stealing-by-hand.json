@@ -29,6 +29,20 @@
         13112,
         13113
       ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The player can take grain from the wagon. Only the amount that fits leaves it, and the player learns what remains. The factor can learn of the short delivery later.",
+      "gaps": "The transfer does not ask which bystanders saw the taking or keep a claim on the sacks for the original owner.",
+      "code": [
+        "src/Chaos/World/ChaosConvoy.cs",
+        "src/Chaos/World/OneUse.cs",
+        "src/Chaos/World/ChaosReports.cs"
+      ],
+      "tasks": [
+        13179
+      ],
+      "checked": "e56a321"
     }
   },
   "worlds": {
@@ -44,6 +58,9 @@
       "noticing-a-target",
       "use-key-and-prompts"
     ],
-    "notes": "Ownership, notices of a use and witnesses exist. The complete act of stealing, who catches it and the consequences remain with each game."
+    "notes": "Ownership, notices of a use and witnesses exist. The complete act of stealing, who catches it and the consequences remain with each game.",
+    "tasks": [
+      13174
+    ]
   }
 }

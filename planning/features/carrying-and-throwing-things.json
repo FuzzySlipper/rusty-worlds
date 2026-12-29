@@ -26,6 +26,18 @@
         "src/CraftSurvive.Game/Modules/Inventory/InventoryModule.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The cases on the wharf tumble when hit. Bombs use the shared fuse and flight rules. The practice ball shows the throw from the hand.",
+      "gaps": "The player cannot lift an ordinary case, walk with it and set it down or throw it. The practice ball is a visual example.",
+      "code": [
+        "src/Chaos/World/LooseCargo.cs",
+        "src/Chaos/World/ThrownBombs.cs",
+        "src/Chaos/Field/HandAction.cs",
+        "src/Chaos/Field/PracticeBall.cs"
+      ],
+      "checked": "e56a321"
     }
   },
   "worlds": {
@@ -33,6 +45,9 @@
     "reason": "The hard part is making small objects lie still, wake near the player and follow the hand without shaking, and none of it is about Daggerfall. It would give Wandering something better than destroying what is dropped. Weights, strength and who owns the item stay with the game.",
     "startFrom": "dagger",
     "notes": "Things settles dropped goods and Blasts handles a lit charge. Holding, carrying and throwing an arbitrary loose object still lack shared handling.",
-    "design": "docs/things.md"
+    "design": "docs/things.md",
+    "tasks": [
+      13173
+    ]
   }
 }

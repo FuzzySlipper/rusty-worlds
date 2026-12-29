@@ -28,6 +28,21 @@
       "tasks": [
         12646
       ]
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The Engine reads movement and look from the sticks. The controller also selects and channels spells. The game releases input when a screen takes over, and the relief map handles orbit and pan separately.",
+      "gaps": "The country view has a hook for help with aiming, but no caller connects it to a target. The game handles the changes of focus itself.",
+      "code": [
+        "src/Chaos/Player/PlayerBody.cs",
+        "src/Chaos/ChaosProduct.cs",
+        "src/Chaos/Map/ChaosReliefCamera.cs",
+        "src/Chaos/Player/PlayerCasting.cs"
+      ],
+      "tasks": [
+        13176
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "The games choose different defaults and input sets. The Engine handles the device readings. Walking, looking and choosing on a page have different needs.",
@@ -39,6 +54,9 @@
       "remembering-key-presses"
     ],
     "notes": "ViewHelp helps aim and HeldWay repeats directions on screens. The Engine supplies input curves. No shared movement and look policy covers the two games’ controllers.",
-    "design": "docs/actions.md"
+    "design": "docs/actions.md",
+    "tasks": [
+      13167
+    ]
   }
 }

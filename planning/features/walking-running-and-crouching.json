@@ -28,6 +28,22 @@
         "src/CraftSurvive.Game/Modules/Player/PlayerConstants.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The Engine moves the capsule around town and terrain obstacles. The roster follows the actual crouch. Casting stops a jump and channelling a beam slows the walk. A shove goes through the same collision check as a step.",
+      "gaps": "Running is disabled. The game sets one base speed in all directions and has no common measure of surface grip or noise from a step.",
+      "code": [
+        "src/Chaos/Player/PlayerBody.cs",
+        "src/Chaos/Player/PlayerTuning.cs",
+        "src/Chaos/ChaosProduct.cs",
+        "src/Chaos/World/ChaosWorld.cs",
+        "src/Chaos/Player/PlayerCasting.cs"
+      ],
+      "tasks": [
+        13175
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "Both games already hand the actual moving to the same Engine controller. What differs is the numbers, and they differ on purpose: Dagger's come from the character sheet, Wandering's from the size of its blocks. Slippery ground is the one idea Dagger could borrow.",
@@ -37,6 +53,9 @@
     "core": "Speeding up, crouching, not standing up under a low roof, how the ground grips, and one measure of how quietly someone moves. The speeds come from the game, in Dagger from the character.",
     "reason": "Both games write the same steps around the Engine's mover: speeding up, crouching, standing up only where there is room. Wandering knows how ground grips, and Dagger ties speed to the character. Sneaking needs one answer to how quietly someone moves. Every speed stays with its game.",
     "startFrom": "both",
-    "notes": "The Engine steps the body. Speeds, grip, stance changes and whether the player can stand up remain in each game."
+    "notes": "The Engine steps the body. Speeds, grip, stance changes and whether the player can stand up remain in each game.",
+    "tasks": [
+      13165
+    ]
   }
 }

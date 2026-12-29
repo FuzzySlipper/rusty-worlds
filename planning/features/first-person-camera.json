@@ -26,6 +26,20 @@
         "src/CraftSurvive.Game/Modules/Options/GameOptions.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The eyes follow the standing or crouching capsule. The Engine turns the view and interpolates its position. The world lens starts at 75° and the hands use 55.1°. Returning from the relief map starts a fresh camera sample.",
+      "code": [
+        "src/Chaos/Player/PlayerBody.cs",
+        "src/Chaos/Player/PlayerTuning.cs",
+        "src/Chaos/Field/FieldKit.cs",
+        "src/Chaos/ChaosProduct.cs"
+      ],
+      "tasks": [
+        13176
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "Each game has the settings the other lacks. Dagger's arms are framed for its fixed 65 degrees, so letting players widen it means checking the hands as well.",
@@ -36,6 +50,9 @@
     "reason": "Each game has view settings the other lacks, and any first-person game needs them all. Made once, they are tested once. The Engine still turns and smooths the view.",
     "startFrom": "both",
     "design": "docs/actions.md",
-    "notes": "The Engine exposes options and Worlds has view help. Each game still assembles the first-person view and its movement settings."
+    "notes": "The Engine exposes options and Worlds has view help. Each game still assembles the first-person view and its movement settings.",
+    "tasks": [
+      13166
+    ]
   }
 }

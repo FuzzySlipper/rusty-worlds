@@ -18,6 +18,21 @@
         "src/CraftSurvive.Game/Modules/Combat/FirstPersonHeldView.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "The held item sways when the player moves. Raising it to aim steadies it, guarding reduces the sway and a landing dips the grip.",
+      "gaps": "The hands advance their own stride from elapsed time and a moving flag. The view and the hands share no measure of the distance walked.",
+      "code": [
+        "src/Chaos/Field/FieldKit.cs",
+        "src/Chaos/Field/HandResponse.cs",
+        "src/Chaos/Range/ChaosCountryArms.cs",
+        "src/Chaos/Player/PlayerBody.cs"
+      ],
+      "tasks": [
+        13178
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "Dagger's lack of it may be wanted, since the old game kept its hands fairly steady and some players feel sick from bobbing. It would need a setting, and Dagger's camera motion setting is the obvious place.",
@@ -27,6 +42,9 @@
     "core": "One sway for hands and view, using the one the Engine already has, with a setting to turn it down. Wandering drops its own.",
     "reason": "Wandering knows when a sway should stop: on standing still, in a swing, while aiming. That moves, on top of the sway the Engine already has, so there is one and not three. Dagger can leave it off.",
     "startFrom": "wandering",
-    "notes": "The Engine supplies motion tools. No common gait drives the hands and view in Worlds."
+    "notes": "The Engine supplies motion tools. No common gait drives the hands and view in Worlds.",
+    "tasks": [
+      13171
+    ]
   }
 }

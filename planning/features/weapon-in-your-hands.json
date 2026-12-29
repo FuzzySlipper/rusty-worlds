@@ -36,6 +36,21 @@
         12145
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "yes",
+      "how": "The armory keeps the selected weapon and each unfinished reload. The grip lowers to switch items. Drawing spell hands pauses the reload, and stowing them returns to the same weapon. Attacks and ammunition still work with the hands hidden.",
+      "code": [
+        "src/Chaos/Range/WeaponHandling.cs",
+        "src/Chaos/Range/ChaosArmory.cs",
+        "src/Chaos/Range/ChaosCountryArms.cs",
+        "src/Chaos/Field/FieldKit.cs",
+        "src/Chaos/Player/PlayerCasting.cs"
+      ],
+      "tasks": [
+        13177
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "Both draw the same Engine arms and both stretch a movement to the rule's timing. Each then has a very large class that also handles raising, swapping, fading and holding with two hands. Dagger's is tied to its three looks and its art; Wandering's to its guns. The arms themselves are different models.",
@@ -44,6 +59,9 @@
     "reason": "The part between the Engine's arms and the game's art is the same job twice: pick a movement for what the player is doing, fit it to the timing, fade to the next, and lower one weapon before raising another. Models, movements and grips stay with each game, and so do Dagger's classic pictures.",
     "startFrom": "both",
     "notes": "Lunge supplies a weapon path for an attacker. Selecting and blending what the player holds and how it follows a blow is still game code.",
-    "design": "docs/fighting-in-code.md"
+    "design": "docs/fighting-in-code.md",
+    "tasks": [
+      13170
+    ]
   }
 }

@@ -29,6 +29,21 @@
         "src/CraftSurvive.Game/Modules/Combat/CombatModule.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "partly",
+      "how": "A landing or shove moves the grip briefly. Hitting a solid face checks the hands more sharply than hitting a loose case. The offset fades while aiming.",
+      "gaps": "The response is local to the hands. It does not coordinate the view, the grip and an optional brief pause on impact.",
+      "code": [
+        "src/Chaos/Field/HandResponse.cs",
+        "src/Chaos/Range/ChaosCountryArms.cs",
+        "src/Chaos/World/MeleeContacts.cs",
+        "src/Chaos/ChaosProduct.cs"
+      ],
+      "tasks": [
+        13178
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "Dagger's version is driven by its own attack list and combat messages, so those have to become plain inputs: a direction, a weight, and what happened. Guns need a kind of kick that Dagger never had to consider.",
@@ -37,6 +52,9 @@
     "reason": "It needs only which way the blow went, how hard, and whether it landed. That holds for a sword, an axe or a musket, and any first-person game with fighting wants it. Dagger's is tuned and Wandering is missing nearly all of it. How strong it is stays with the game.",
     "startFrom": "dagger",
     "notes": "The ring demonstrates feedback and timing. Games still drive their own camera, hand jolt and pause on impact.",
-    "design": "docs/fighting.md"
+    "design": "docs/fighting.md",
+    "tasks": [
+      13172
+    ]
   }
 }

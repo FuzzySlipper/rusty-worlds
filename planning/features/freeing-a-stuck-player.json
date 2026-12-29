@@ -24,6 +24,19 @@
         "src/CraftSurvive.Game/Modules/Player/PlayerController.cs"
       ],
       "checked": "c425a015"
+    },
+    "chaos": {
+      "state": "no",
+      "how": "The game looks for room when placing the player on the cubes. During ordinary play it asks the Engine for a step. There is no recovery for a live player buried by a change to the ground.",
+      "code": [
+        "src/Chaos/Player/PlayerBody.cs",
+        "src/Chaos/ChaosProduct.cs",
+        "src/Chaos/World/ChaosWorld.cs"
+      ],
+      "tasks": [
+        13175
+      ],
+      "checked": "e56a321"
     }
   },
   "compare": "Each has a part the other lacks. Remembering a good place suits a world that can be dug and built; searching around suits rooms. The best version tries the remembered place, then nearby, then above.",
@@ -32,6 +45,9 @@
     "reason": "Both games wrote their own answer to the same refusal from the Engine, and neither answer depends on the game. The Engine leaves the choice to games on purpose, so a shared default belongs here rather than there.",
     "startFrom": "both",
     "notes": "ClearSpots finds a safe arrival. Recovering a live player already inside a wall is a separate decision, still made in each game.",
-    "design": "docs/places.md"
+    "design": "docs/places.md",
+    "tasks": [
+      13168
+    ]
   }
 }
