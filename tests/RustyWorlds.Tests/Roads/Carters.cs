@@ -94,6 +94,9 @@ internal sealed class Carters : IJourneyRules, ITimeRules
 
     /// <summary>Hears how far a body was asked to roll, from where and up to where.</summary>
     internal Action<double, double>? Rolling { get; set; }
+    internal Func<Journey, Gate, double, bool?>? OnGate { get; set; }
+    internal Func<Journey, double, Takeover?>? OnTakesOver { get; set; }
+    internal Action<Journey, Spot, double>? OnEnded { get; set; }
     internal Journey? One => Journeys.TryGet(Wagon, out Journey? one) ? one : null;
 
     /// <summary>The wagon sets out with its driver, and with guards or none.</summary>
@@ -152,6 +155,7 @@ internal sealed class Carters : IJourneyRules, ITimeRules
 
     bool IJourneyRules.MayPass(Journey journey, Gate gate, double moment)
     {
+        if (OnGate?.Invoke(journey, gate, moment) is bool custom) return custom;
         Tell(Shut ? $"waits for the {gate.Name}" : $"passes the {gate.Name}", moment);
         return !Shut;
     }
@@ -160,6 +164,7 @@ internal sealed class Carters : IJourneyRules, ITimeRules
     {
         Rolls++;
         Rolling?.Invoke(from, to);
+        if (!Journeys.All.Contains(journey)) return Rolled.There;
         double at = InTheWay is ({ } what, double stops) && to > stops ? Math.Max(from, stops) : to;
         Spot stands = journey.SpotAt(at);
         if (at > from) Roster.Walk(journey.People[0], Roster.InScene(stands.Place, stands.Feet with { Y = Floor(stands.Feet) }), stands.Yaw);
@@ -168,7 +173,11 @@ internal sealed class Carters : IJourneyRules, ITimeRules
 
     bool IJourneyRules.StaysInTheWay(Journey journey, string what) => Stays(what);
     IReadOnlyList<Vector3>? IJourneyRules.WayBack(Journey journey, Vector3 from, Vector3 to) => Back();
-    Takeover? IJourneyRules.TakesOver(Journey journey, double moment) => new Takeover(journey.People[0], TakesHold);
+    Takeover? IJourneyRules.TakesOver(Journey journey, double moment) => OnTakesOver is not null ? OnTakesOver(journey, moment) : new Takeover(journey.People[0], TakesHold);
     void IJourneyRules.Arrived(Journey journey, double moment) => Tell($"arrives with {string.Join(", ", journey.People.Select(who => Game.Ledger.OriginOf(who).Name))}", moment);
-    void IJourneyRules.Ended(Journey journey, in Spot stands, double moment) => Tell($"stands at {stands.Feet.X:0.##}, {0 - stands.Feet.Z:0.##}", moment);
+    void IJourneyRules.Ended(Journey journey, in Spot stands, double moment)
+    {
+        Tell($"stands at {stands.Feet.X:0.##}, {0 - stands.Feet.Z:0.##}", moment);
+        OnEnded?.Invoke(journey, stands, moment);
+    }
 }

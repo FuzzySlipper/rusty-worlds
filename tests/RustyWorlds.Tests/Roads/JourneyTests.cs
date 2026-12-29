@@ -503,4 +503,153 @@ public sealed class JourneyTests
         Assert.Throws<ArgumentOutOfRangeException>(() => game.Journeys.SetOut("cart", RoadTests.Bent, double.NaN, guard));
         Assert.Throws<InvalidOperationException>(() => game.Journeys.Restore([], _ => RoadTests.Bent));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ending_a_journey_on_the_road_stops_only_that_journey_and_survives_save(bool watched)
+    {
+        Carters game = new Carters { Watches = (_, _) => watched }.SetOut();
+        ActorId driver = game.Know(Carters.Driver), first = game.Know(Carters.First), second = game.Know(Carters.Second);
+        ActorId otherDriver = game.Know(ActorOrigin.Seeded(Hamlet.Gate, "guard"));
+        Journey other = game.Journeys.SetOut("other", RoadTests.Bent, Carters.Speed, otherDriver);
+        Journey wagon = game.One!;
+
+        game.Play(20);
+        Assert.Equal(watched, wagon.InPlay);
+        Spot? endedAt = null;
+        int peopleWhenEnded = -1;
+        game.OnEnded = (j, spot, _) =>
+        {
+            if (j == wagon) (endedAt, peopleWhenEnded) = (spot, j.People.Count);
+        };
+
+        Assert.True(game.Journeys.End(wagon));
+        Assert.False(game.Journeys.End(wagon));
+        Assert.DoesNotContain(wagon, game.Journeys.All);
+        Assert.Null(game.One);
+        Assert.Null(game.Journeys.Where(driver, game.Clock.Now));
+        Assert.Equal(3, peopleWhenEnded);
+        Assert.Equal(new Vector3(28, 0, 0), Rounded(endedAt!.Value.Feet));
+        // Everyone on the ended journey is off DirectedBy/InCompanyOf and stands where they were.
+        foreach (ActorId who in (ActorId[])[driver, first, second])
+        {
+            Whereabouts? where = game.Game.Ledger.WhereaboutsOf(who);
+            Assert.Equal(WhereKind.At, where?.Kind);
+            if (!watched) Assert.Equal(endedAt.Value, where!.Spot);
+        }
+        // The other journey is the exact same object and continues untouched.
+        Assert.Same(other, Assert.Single(game.Journeys.All));
+        Assert.Equal(40d, game.Journeys.NextAt);
+
+        // Saving straight after does not bring the ended journey back; advancing past 40 and 60 runs only the other journey.
+        game = game.SaveAndLoad();
+        Assert.Null(game.One);
+        Assert.Single(game.Journeys.All, one => one.Name == "other");
+        game.Play(80);
+        Assert.Equal(["20: stands at 28, 0", "40: passes the gate", "60: arrives with guard"], game.Told);
+    }
+
+    [Fact]
+    public void Ending_a_journey_settles_what_was_due_before_now_first_and_nothing_after()
+    {
+        // Gate due at 40, roster advanced to 50 before End: gate settles first, then ends at 70 m (50 s) without arriving.
+        Carters pastGate = new Carters().SetOut();
+        pastGate.Roster.Pass(50);
+        Assert.True(pastGate.Journeys.End(pastGate.One!));
+        Assert.Equal(["40: passes the gate", "50: stands at 42, 28"], pastGate.Told);
+
+        // Arrival due at 60, roster advanced to 65 before End: arrival happens first and End returns false without firing Ended.
+        Carters pastArrival = new Carters().SetOut();
+        pastArrival.Roster.Pass(65);
+        Assert.False(pastArrival.Journeys.End(pastArrival.One!));
+        Assert.Equal(["40: passes the gate", "60: arrives with driver, guard-1, guard-2"], pastArrival.Told);
+
+        // Unseen driver died at 20, roster advanced to 35 with no guards: death settles at 20 and End does not fire Ended a second time.
+        Carters driverDead = new Carters().SetOut(guards: 0);
+        driverDead.Wound(Carters.Driver, 20);
+        driverDead.Roster.Pass(35);
+        Assert.False(driverDead.Journeys.End(driverDead.One!));
+        Assert.Equal(["20: stands at 28, 0"], driverDead.Told);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Ending_a_journey_from_inside_a_gate_answer_stops_it_there_without_passing_or_waiting(bool gateAnswer)
+    {
+        Carters game = new Carters().SetOut();
+        Journey wagon = game.One!;
+        game.OnGate = (j, _, _) =>
+        {
+            Assert.True(game.Journeys.End(j));
+            return gateAnswer;
+        };
+
+        game.Play(80);
+        Assert.Empty(game.Journeys.All);
+        Assert.Null(wagon.Held);
+        Assert.Equal(0, wagon.Passed);
+        Assert.Equal(["40: stands at 28, 28"], game.Told);
+    }
+
+    [Fact]
+    public void Ending_a_journey_from_inside_roll_takes_over_and_stays_in_the_way_is_safe()
+    {
+        // From inside Roll while in play.
+        Carters inRoll = new Carters { Watches = (_, _) => true }.SetOut();
+        Journey rolling = inRoll.One!;
+        inRoll.Rolling = (_, _) =>
+        {
+            if (inRoll.Clock.Now >= 10) Assert.True(inRoll.Journeys.End(rolling));
+        };
+        inRoll.Play(80);
+        Assert.Empty(inRoll.Journeys.All);
+        Assert.Single(inRoll.Told);
+
+        // From inside TakesOver when a driver dies.
+        Carters inTakeover = new Carters().SetOut();
+        Journey taking = inTakeover.One!;
+        inTakeover.Wound(Carters.Driver, 20);
+        inTakeover.OnTakesOver = (j, _) =>
+        {
+            Assert.True(inTakeover.Journeys.End(j));
+            return new Takeover(j.People[0], 10);
+        };
+        inTakeover.Play(80);
+        Assert.Empty(inTakeover.Journeys.All);
+        Assert.Single(inTakeover.Told);
+
+        // From inside StaysInTheWay when leaving play while blocked.
+        Carters inStays = new Carters { Watches = (now, _) => now < 15, InTheWay = ("debris", 14) }.SetOut();
+        Journey blocked = inStays.One!;
+        inStays.Stays = _ =>
+        {
+            Assert.True(inStays.Journeys.End(blocked));
+            return true;
+        };
+        inStays.Play(80);
+        Assert.Empty(inStays.Journeys.All);
+        Assert.Single(inStays.Told);
+    }
+
+    [Fact]
+    public void Ending_a_journey_lets_its_driver_or_name_set_out_again_even_from_inside_ended()
+    {
+        Carters game = new Carters().SetOut();
+        ActorId driver = game.Know(Carters.Driver);
+        Journey first = game.One!;
+        Journey? replacement = null;
+        game.OnEnded = (j, _, _) =>
+        {
+            if (j == first) replacement = game.Journeys.SetOut(Carters.Wagon, RoadTests.Bent, Carters.Speed, driver);
+        };
+
+        game.Play(10);
+        Assert.True(game.Journeys.End(first));
+        Assert.NotNull(replacement);
+        Assert.Same(replacement, game.One);
+        game.Play(100);
+        Assert.Equal(["10: stands at 14, 0", "50: passes the gate", "70: arrives with driver"], game.Told);
+    }
 }

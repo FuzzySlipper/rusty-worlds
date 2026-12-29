@@ -82,6 +82,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 - **The end of the road.** The game is told, and unloads as much as there is room for. Then the journey is over. What didn't fit stays on the wagon, and nobody waits for room.
 - **Nobody holds the reins.** The game names who takes over and how long that takes. The others keep the new driver company from then on. If there is nobody, the journey is over. The wagon is then a thing that stands in that place with its grain, to be searched. Only the dead, the removed and those whom the game sends somewhere else are lost to a journey. Someone who is merely down still holds the reins.
 - **Somebody died on the way, and nobody has noticed.** What a wound does to someone who is away is only worked out when somebody looks at them. So before anything happens to a journey, it looks at all its people. The dead lie where the wagon was when they died. If it was the driver, the wagon stopped there and then, and the next one took over from that moment. So it can't happen that the grain has arrived and the driver turns out to have died two days before.
+- **The game ends the journey on the road (`End`).** When a bridge collapses under a wagon or an event cuts one journey short, `Journeys.End(one)` settles anything due for that journey strictly before the roster's present moment (losses of reins, gates, or arrival), leaves everyone still on it off `DirectedBy`/`InCompanyOf` at where they stand on the road (or where their bodies already stand in play), removes only that journey without touching any other, and calls `IJourneyRules.Ended` (`journey.People` stays populated so a game can tell this apart from losing all drivers). It works near and far, and may be called from inside a rule or `MayPass`.
 
 **All journeys together are one line on the clock's list,** which names the earliest moment of any of them. The gates have a line before it. So a gate that shuts at the very moment the wagon gets there is shut. Journeys that are due at one moment are all dealt with in one go, always in the same order.
 
@@ -111,6 +112,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 | `TryAgain` | This gate is open now, or this tree is gone |
 | `Pushed` | It was pushed, and stands here now |
 | `SetSpeed` | Its speed is different from now on |
+| `End` | This one journey is over here and now, without touching any other |
 | `BackToTheRoad` | Everyone back to the road, for hours are about to pass |
 | `Read`, `Restore` | For a save |
 

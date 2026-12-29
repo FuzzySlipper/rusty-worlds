@@ -38,6 +38,7 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
 
     private readonly List<Journey> all = [], round = [], coming = [];
     private readonly Dictionary<ActorId, Journey> drivers = [];
+    private (Journey One, double At)? inRule;
     private double played;
     private double? next;
     private bool named = true;
@@ -138,6 +139,7 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
         bool moves = false;
         foreach (Journey one in round)
         {
+            if (one.Over) continue;
             if (one.InPlay)
             {
                 if (!SeeWhoIsLeft(one) || roster.PresenceOf(one.People[0]) == Presence.Awake && HasGround(one, one.Body, until)) continue;
@@ -198,6 +200,7 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     {
         if (!Look(one)) return;
         one.Push(feet, roster.Now, (from, to) => rules.WayBack(one, from, to));
+        if (one.Over) return;
         one.Body = one.At(roster.Now);
     }
 
@@ -206,6 +209,29 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     {
         CheckSpeed(speed);
         if (Look(one)) one.Drive(speed, roster.Now);
+    }
+
+    /// <summary>
+    /// Ends this journey where it stands at the roster's present moment. Whatever was due for it before now happens first (gates,
+    /// arrival, or a loss of reins), and nothing after now does. Everyone still with it is no longer directed by it and stands
+    /// where they were on the road (or where they already stood in play), and <see cref="IJourneyRules.Ended"/> hears of it.
+    /// Returns whether this call ended it, or false when it was already over.
+    /// </summary>
+    public bool End(Journey one)
+    {
+        ArgumentNullException.ThrowIfNull(one);
+        if (one.Over || !all.Contains(one)) return false;
+        if (inRule is { One: var current, At: var moment } && current == one)
+        {
+            End(one, one.At(moment), moment);
+            return true;
+        }
+        double now = roster.Now;
+        if (!Look(one)) return false;
+        while (!one.Over && one.Next is double at && at < now) Settle(one, at);
+        if (one.Over) return false;
+        End(one, one.At(now), now);
+        return true;
     }
 
     /// <summary>Everything worth saving. Save it in one part with the ledger and the clock.</summary>
@@ -238,7 +264,19 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
             return;
         }
         Gate gate = one.Road.Gates[one.Passed];
-        if (rules.MayPass(one, gate, at)) one.Pass();
+        bool may;
+        (Journey, double)? previous = inRule;
+        inRule = (one, at);
+        try
+        {
+            may = rules.MayPass(one, gate, at);
+        }
+        finally
+        {
+            inRule = previous;
+        }
+        if (one.Over) return;
+        if (may) one.Pass();
         else one.Stand(gate.Metres, at, new Held(Halt.Gate, gate.Name));
     }
 
@@ -270,7 +308,9 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     private void SeeWhetherItStays(Journey one)
     {
         if (one.Over || one.Held is not { Kind: Halt.InTheWay, Stays: false } held) return;
-        one.Stand(one.At(roster.Now), roster.Now, rules.StaysInTheWay(one, held.By) ? held with { Stays = true } : null);
+        bool stays = rules.StaysInTheWay(one, held.By);
+        if (one.Over) return;
+        one.Stand(one.At(roster.Now), roster.Now, stays ? held with { Stays = true } : null);
     }
 
     private void Roll(Journey one, double now, double until)
@@ -289,6 +329,7 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
         {
             double next = Math.Min(to, one.StraightTo(one.Body));
             Rolled got = rules.Roll(one, one.Body, next);
+            if (one.Over) return;
             if (got.By is null || got.Metres >= next) one.Body = next;
             else (one.Body, stops) = (Math.Max(got.Metres, one.Body), got.By);
         }
@@ -330,7 +371,22 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
                 roster.Send(who, Whereabouts.At(one.SpotAt(at)));
             if (!drove) continue;
             drivers.Remove(who);
-            if (one.People.Count > 0 && rules.TakesOver(one, moment) is Takeover next) HandOver(one, who, next, at, moment);
+            Takeover? next = null;
+            if (one.People.Count > 0)
+            {
+                (Journey, double)? previous = inRule;
+                inRule = (one, moment);
+                try
+                {
+                    next = rules.TakesOver(one, moment);
+                }
+                finally
+                {
+                    inRule = previous;
+                }
+            }
+            if (one.Over) return false;
+            if (next is Takeover takes) HandOver(one, who, takes, at, moment);
             else End(one, at, moment);
         }
         return !one.Over;

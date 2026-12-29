@@ -70,6 +70,9 @@ public interface IJourneyRules
     /// </summary>
     void Arrived(Journey journey, double moment);
 
-    /// <summary>It is over before the end of its road, because nobody holds the reins any more. What travelled stands here since then.</summary>
+    /// <summary>
+    /// It is over before the end of its road, either because nobody holds the reins any more (<see cref="Journey.People"/> is empty)
+    /// or because the game ended it with <see cref="Journeys.End(Journey)"/>. What travelled stands here since then.
+    /// </summary>
     void Ended(Journey journey, in Spot stands, double moment);
 }
