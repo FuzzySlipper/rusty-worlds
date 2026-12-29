@@ -214,8 +214,9 @@ public sealed class WalkGrid
     }
 
     /// <summary>
-    /// Whether the session's solid meshes have changed since the grid was derived. It asks the Engine. The cubes of voxel ground
-    /// don't count: whoever changes those knows it.
+    /// Whether the session's solid meshes have changed since the grid was derived. It asks the Engine. Voxel ground
+    /// edits and chunk loads don't count (the Engine's <c>SourceRevision</c> bumps for any chunk anywhere in the session):
+    /// a game on voxel ground calls <see cref="Derive(Vector3, Vector3, bool)"/> when it digs, builds, or loads terrain under the grid.
     /// </summary>
     public bool CollisionChanged => CollisionRevision != (Pending ? pendingCollision : collision);
 

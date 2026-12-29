@@ -366,6 +366,70 @@ public sealed class GridTests
         }
     });
 
+    /// <summary>
+    /// On voxel ground, <see cref="WalkGrid.CollisionChanged"/> watches static solid meshes only (not the session-wide voxel
+    /// <c>SourceRevision</c>). A game derives the grid again when it digs or builds under it, and the Engine reuses unchanged columns.
+    /// </summary>
+    [Fact]
+    public void On_voxel_ground_digging_and_building_do_not_raise_CollisionChanged_and_the_game_derives_again()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            const int edge = 16;
+            using SpatialSession session = engine.Spatial.CreateSession(new SpatialSessionConfig(1, edge, VoxelSurfaceMode.GreedyCubes));
+            // Solid floor layer at y = -1 across chunk (0, -1, 0), top surface at y = 0.
+            uint[] floor = new uint[edge * edge * edge];
+            for (int z = 0; z < edge; z++)
+                for (int x = 0; x < edge; x++)
+                    floor[x + edge * ((edge - 1) + edge * z)] = 1;
+            engine.Voxel.ApplyResidency(new VoxelResidencyTransaction(session, new VoxelResidencyOperation[] { new(VoxelResidencyOperationKind.Admit, new(0, -1, 0), 0, (uint)floor.Length) }, floor));
+
+            CharacterControllerConfig body = engine.Spatial.DefaultCharacterControllerConfig();
+            body = body with { Shape = body.Shape with { StandingHeight = Bed.Person.Height, Radius = Bed.Person.Radius } };
+            CollisionNavigationConfig config = engine.Spatial.DefaultCollisionNavigationConfig() with { GridId = 1, CellSize = .5, Character = body };
+            WalkGrid grid = new(engine.Spatial, session, config);
+            grid.Derive(new(1, -2, 1), new(15, 4, 15));
+
+            Vector3 west = new(3, 0, 8), east = new(12, 0, 8);
+            Assert.Equal(NavigationPathOutcome.Reached, engine.Spatial.EvaluateNavigationStep(new NavigationStepRequest(session, west, east, 1, 8192, 1)).Outcome);
+            Assert.False(grid.CollisionChanged);
+            ulong sourceBefore = engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision;
+
+            // Build a voxel wall across x = 7 from z = 0 to 15, height 3 m.
+            List<VoxelEdit> wall = [];
+            for (int z = 0; z < edge; z++)
+                for (int y = 0; y < 3; y++)
+                    wall.Add(new(VoxelEditKind.Set, new(7, y, z), 1));
+            engine.Voxel.ApplyEdits(new VoxelEditTransaction(session, wall.ToArray()));
+
+            Assert.True(engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision > sourceBefore);
+            Assert.False(grid.CollisionChanged);
+            // The game knows it built here and derives again; unchanged columns are reused.
+            grid.Derive(grid.Min, grid.Max);
+            Assert.True(grid.Installed.DerivedColumnCount > 0 && grid.Installed.ReusedColumnCount > 0);
+            Assert.Equal(NavigationPathOutcome.NoPath, engine.Spatial.EvaluateNavigationStep(new NavigationStepRequest(session, west, east, 1, 8192, 1)).Outcome);
+
+            // Dig a doorway through the wall at z = 7..9.
+            List<VoxelEdit> doorway = [];
+            for (int z = 7; z <= 9; z++)
+                for (int y = 0; y < 3; y++)
+                    doorway.Add(new(VoxelEditKind.Clear, new(7, y, z), 0));
+            engine.Voxel.ApplyEdits(new VoxelEditTransaction(session, doorway.ToArray()));
+
+            Assert.False(grid.CollisionChanged);
+            grid.Derive(grid.Min, grid.Max);
+            Assert.True(grid.Installed.DerivedColumnCount > 0 && grid.Installed.ReusedColumnCount > 0);
+            Assert.Equal(NavigationPathOutcome.Reached, engine.Spatial.EvaluateNavigationStep(new NavigationStepRequest(session, west, east, 1, 8192, 1)).Outcome);
+
+            // Admitting an unrelated chunk far outside the grid bumps SourceRevision without raising CollisionChanged.
+            ulong sourceBeforeFar = engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision;
+            engine.Voxel.ApplyResidency(new VoxelResidencyTransaction(session, new VoxelResidencyOperation[] { new(VoxelResidencyOperationKind.Admit, new(4, -1, 0), 0, (uint)floor.Length) }, floor));
+            Assert.True(engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision > sourceBeforeFar);
+            Assert.False(grid.CollisionChanged);
+        });
+    }
+
     private sealed class Lake(Vector3 min, Vector3 max) : IGridCells
     {
         private bool drained;
