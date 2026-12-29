@@ -276,4 +276,37 @@ public sealed class RingSaveTests
             Assert.Equal(before + 1, loaded.Struck + loaded.Missed);
         }
     }
+
+    [Fact]
+    public void Saving_with_variation_enabled_preserves_the_rolled_curve_and_outcome()
+    {
+        RingValues values = new();
+        values.Choose(RingValues.Sword);
+        values.Set(RingValues.All.First(d => d.Owner == RingValues.Ring && d.Name == "varies"), 1);
+        BlowCurve plain = values.Foe.Curves[Crossroads.Ring.Blow.Above];
+
+        RingFight straight = new(values, null) { Only = Crossroads.Ring.Blow.Above };
+        Vector3 feet = new(0, 0, 3), eyes = new(0, 1.65f, 3);
+        straight.Begin(new(0, 0, .8f), feet);
+        for (int i = 0; i < 400 && straight.Foes[0].UnderWay is null; i++) straight.Step(Seconds, feet, eyes, North);
+        Assert.NotNull(straight.Foes[0].UnderWay);
+        BlowCurve rolled = straight.Foes[0].UnderWay!.Curve;
+        Assert.NotEqual(plain, rolled);
+
+        // Save during warning and compare realized curve on both Seen and Lunging.Lunge, plus outcome at the edge of reach.
+        string json = JsonSerializer.Serialize(straight.Save(), AsJson.Whole);
+        RingFight loaded = new(new RingValues(), null) { Only = Crossroads.Ring.Blow.Above };
+        loaded.Restore(JsonSerializer.Deserialize<RingSave>(json, AsJson.Whole)!);
+
+        Assert.Equal(rolled, loaded.Foes[0].UnderWay!.Curve);
+        Assert.Equal(rolled, loaded.Foes[0].Doing.Lunging.Lunge!.Curve);
+
+        for (int i = 0; i < 180; i++)
+        {
+            straight.Step(Seconds, feet, eyes, North);
+            loaded.Step(Seconds, feet, eyes, North);
+        }
+        Assert.Equal((straight.Struck, straight.Missed), (loaded.Struck, loaded.Missed));
+        Assert.Equal(straight.Everything, loaded.Everything);
+    }
 }

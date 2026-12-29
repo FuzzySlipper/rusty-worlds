@@ -747,7 +747,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         met is { } m ? new MetSave(m.Blade, m.Ahead, m.Aside, m.At) : null,
         now is null ? null : new UnderWayBlowSave(
             now.Number, now.Blow, now.Foe.Name, now.Values.ToJsonString(), now.Started, now.Committed,
-            now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning,
+            now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning, now.Curve,
             now.Came, now.Ended, now.Ahead, now.Aside));
 
     internal void Restore(FighterSave saved)
@@ -764,7 +764,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             JsonObject valuesNode = JsonNode.Parse(u.ValuesJson) as JsonObject ?? fight.Values.Write();
             RingValues snap = new();
             snap.Take(valuesNode);
-            FoeValues his = snap.Read(u.FoeKind) with { Warning = u.Warning };
+            FoeValues his = snap.Read(u.FoeKind) with { Warning = u.Warning, Curves = new Dictionary<Blow, BlowCurve> { [u.Blow] = u.Curve } };
             now = Last = new Seen(u.Number, u.Blow, his, number, valuesNode) { Started = u.Started };
             now.Restore(u.Committed, u.Began, u.Gap ?? float.PositiveInfinity, u.Beyond, u.Shot, u.Came, u.Ended, u.Ahead, u.Aside);
             if (saved.Lunge is LungeState lunge) doing.Lunging.Restore(lunge, his.Kind.Shoots ? null : his.LungeOf(u.Blow));
@@ -781,7 +781,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 internal readonly record struct MetSave(bool Blade, float Ahead, float Aside, double At);
 
 /// <summary>What a save keeps of an enemy's blow under way in the ring.</summary>
-internal sealed record UnderWayBlowSave(int Number, Blow Blow, string FoeKind, string ValuesJson, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, Came Came, double Ended, float Ahead, float Aside);
+internal sealed record UnderWayBlowSave(int Number, Blow Blow, string FoeKind, string ValuesJson, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, BlowCurve Curve, Came Came, double Ended, float Ahead, float Aside);
 
 /// <summary>What a save keeps of one enemy in the ring.</summary>
 internal sealed record FighterSave(int Number, bool Behind, uint Dice, string Kind, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay);
