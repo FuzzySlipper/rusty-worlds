@@ -131,9 +131,38 @@ if (choices.HasRoute)
 // a walker detours via an alternate permitted road; a wagon with none waits or reverses, keeping incurred costs.
 ```
 
+## Pairwise range entry and exit (#13141)
+
+W3 answers one geometric question for two uses on W1 road legs: given timed movement along roads, when do two selected travellers enter and leave a chosen horizontal range (a short distance for contact, a longer distance for a possible sighting)? Choices to stop or enter play belong to W4a (#13143), terrain-dependent sightings to W4b (#13149), and escort/attack rules stay in the game.
+
+### Selected pairs, subjects, and hysteresis
+
+- **`RoadSubject`** binds a stable caller-chosen `Id` (and optional `ActorId`) to a live motion reader (`RoadMotion`: `Absent`, `Standing(Spot, until)`, or `Moving(RoadCourse, until)`). Built-in factories cover `RoadTravel`, `Journeys` by name, fixed `Standing` spots, and custom `RoadSubject.From` suppliers. A custom motion function must be deterministic and read-only: returning the same `RoadMotion` for the same moment whenever asked.
+- **`RangeWatch`** registers only the pairs that matter (`Id`, `First`, `Second`, `Range`, optional `Kind`, `ExitRange`, `CheckEveryMetres`) — never all-pairs $N^2$ comparison. The same two travellers can carry separate watches for sighting and contact. Setting `ExitRange > Range` prevents enter/exit chatter when moving side by side near the edge; omitted, both thresholds are equal. Two spots in different `Place`s are never in range regardless of coordinates.
+
+### Continuous analytical solver, barriers, and clock ordering
+
+- **Exact across jumps and bends:** `RoadRanges` walks the piecewise-linear `Road.Points` polylines of both subjects in closed form (`|pA(t) - pB(t)|_xz² <= R²`) across bends, overtaking, waiting, and two moving travellers, rounding boundaries up to `RoadCourse.TimeDigits = 3`. A single `Clock.Pass` jump past both entry and exit reports both with identical timestamps, positions, directions, and stable identities — with zero `LooksAgain` hooks and independent of step size. Touches shorter than `0.001` s report both `Enter` and `Exit` at that moment in that order.
+- **Game barriers (`IRangeRules.MayMeet`):** decides whether a river, height difference, or wall prevents contact. Inside a horizontal range interval, `MayMeet` is probed at road-anchored marks (multiples of `RangeWatch.CheckEveryMetres`, default `2.0 m`, belonging to each road rather than the call time) plus interval endpoints and closest approach, then bisected on flips — so cutting time differently never changes detection. Openings shorter than `CheckEveryMetres` are not guaranteed to be noticed. Call `RoadRanges.Refresh(subjectId?)` when an external barrier changes without moving either traveller.
+- **Clock placement and deterministic tie order:** register `new Due("ranges", () => ranges?.NextAt, at => ranges!.SettleAt(at))` on `Clock` **after** gates, `travel`, and `journeys` so gate closures, halts, turns, and speed changes update affected predictions first. When multiple transitions share the exact same moment, they settle in fixed order: `Exit` before `Enter`; smaller `ExitRange` first on exit / larger `Range` first on entry (sighting wraps contact); then `RangeWatch.Id` (ordinal).
+- **Arrival, vanishing, and save/restore idempotence:** a pair already within range when watched enters once at that moment; a meeting due at the exact moment a journey arrives or ends (`Journeys.End`) is still reported with both travellers where they met before exiting with `RangeExitReason.Absent` and the vanishing traveller's last spot (distinguishing `Absent` from `Parted` and `Blocked`). Save `RoadRanges.Read()` (`RangePairState`) alongside `ClockState`, `TravelState`, and `JourneyState`, and restore with `RoadRanges.Restore(...)` (before or after `Watch`). Saving or immediately resuming inside an active interval never emits a second `Enter`; leaving (`Exit`) and returning does.
+
+```csharp
+// On the clock's list, after gates, travel, and journeys:
+new Due("travel", () => travel?.NextAt, at => travel!.SettleAt(at)),
+new Due("journeys", () => journeys.NextAt, journeys.SettleAt),
+new Due("ranges", () => ranges?.NextAt, at => ranges!.SettleAt(at)),
+
+// Watch only selected pairs (short contact + longer sighting):
+RoadSubject player = RoadSubject.Of("player", travel);
+RoadSubject wagon = RoadSubject.Of("wagon", journeys, "wagon");
+ranges.Watch(new RangeWatch("player:wagon:sight", player, wagon, range: 16, kind: "sighting", exitRange: 17));
+ranges.Watch(new RangeWatch("player:wagon:contact", player, wagon, range: 4, kind: "contact"));
+```
+
 ## Crossroads proof and what comes later
 
-Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`):
+Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`):
 
 - Setting out both ways and midway along the 84 m bent road, halting, waiting, reversing, and stepping down midway while keeping the same player and carried grain.
 - Gate at 56 m open, shut at the exact due moment, and opening at the exact due moment, in both directions.
@@ -141,5 +170,6 @@ Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, and `Crossings`
 - Failing a landing for lack of room, reloading, retrying, interrupting mid-load with a second reload, and landing with zero extra time charged.
 - Matching position, clock, cargo, and single arrival across a long advance, small pieces, two playback speeds at fixed world pace (`Pace = 30`), and saves in motion and at a stop.
 - A fork at 28 m with two existing ways to the store (`the road to the store` with a closable 56 m deck and walker-only `the footpath`) plus `the ridge lane` to `overlook`, with rain starting partway down a leg: forecast and outcome agree under good information across cuts/saves; an unknown break matches the intact preview until discovery, after which a walker detours and a wagon with no legal way waits; a wrong weather forecast does not leak actual rain into the preview; changing destination and reloading at the fork preserve remaining legs, elapsed time, and costs.
+- Pairwise range detection (#13141): player and wagon from opposite ends at sighting and contact ranges, an overtaker passing both, two parties meeting while the player waits elsewhere, crossing on different levels and opposite banks rejected by `MayMeet`, and a gate closing before, at, or just after a predicted meeting — identical across long jumps past both ends, short advances, playback speeds, and saves before, during, and after contact.
 
-Pairwise range entry/exit belongs to W3 (#13141), open-country search belongs to W2b (#13148), and stepping into live road meetings belongs to W4a (#13143).
+Open-country search belongs to W2b (#13148), stepping into live road meetings belongs to W4a (#13143), and terrain-dependent sightings to W4b (#13149).

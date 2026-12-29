@@ -69,6 +69,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>Saved W2a routing permissions, rain schedule, and traveller knowledge. Null when unused.</summary>
     public TravelSetup? TravelSetup { get; init; }
+
+    /// <summary>Active pairwise range intervals saved alongside the clock. Null when no watches are registered.</summary>
+    public IReadOnlyList<RangePairState>? Ranges { get; init; }
 }
 
 /// <summary>
@@ -78,7 +81,7 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 /// it is, a driver walks in front of a wagon that can be stopped, robbed and shoved.</para>
 /// <para>The causeway is the same road with a small fight beside it (<see cref="SmallFight"/>), which has lines of its own on the clock's list.</para>
 /// </summary>
-internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITravelRules, ICrossingRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
+internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITravelRules, IRangeRules, ICrossingRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
 {
     internal const string Sleep = "lying down", LiesHurt = "lying hurt";
 
@@ -139,6 +142,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     private GateTimes gate;
     private TravelSetup travelSetup;
     private readonly List<TravelCost> travelCostsReported = [];
+    private readonly Dictionary<string, Road> extraRoads = new(StringComparer.Ordinal);
+    private readonly List<RangeEvent> rangeEvents = [];
 
     // The middle of the ground that is there, and of the ground that is to be there, which takes so many updates to load.
     private Vector3 centre, loads;
@@ -248,6 +253,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             }),
             new Due("travel", () => Travel?.NextAt, at => Travel!.SettleAt(at)),
             new Due("journeys", () => Journeys.NextAt, Journeys.SettleAt),
+            new Due("ranges", () => Ranges?.NextAt, at => Ranges!.SettleAt(at)),
             .. Fight is null ? (Timed[])[] : [Fight.Gun, Fight.Shells, Fight.Fire, Fight.Count],
             // Whatever has reached the factor by the moment at which he decides, he goes by.
             .. Note is null ? (Timed[])[] : [Note.Bell, Note.Decision],
@@ -263,6 +269,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             }),
         ], saved?.Clock ?? new ClockState(plan.Begins)) { Pace = pace };
         Travel = new RoadTravel(Player, Roster, Clock, Crossings, this, Journeys);
+        Ranges = new RoadRanges(Clock, this);
         if (saved is not null) Journeys.Restore(saved.Journeys, RoadNamed);
 
         Spot start = Ledger.WhereaboutsOf(Player)?.Spot ?? new Spot(WagonMap.Place, plan.PlayerStart, plan.PlayerYaw);
@@ -270,7 +277,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         // Put the player in the roster first so they stay present with their belongings before activating any restored trip record.
         Roster.Send(Player, Whereabouts.At(start));
         Roster.Step(Roster.Now);
-        if (saved is not null) Travel.Restore(saved.Travel, RoadNamed);
+        if (saved is not null)
+        {
+            Travel.Restore(saved.Travel, RoadNamed);
+            Ranges.Restore(saved.Ranges);
+        }
         Furnish();
         if (saved is null) Begin();
         else Uses.Owe(Player, saved.Owed);
@@ -287,9 +298,13 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         told = Way?.Held?.By;
     }
 
-    private Road RoadNamed(string road) => road == CausewayMap.Walk.Name ? CausewayMap.Walk
+    private Road RoadNamed(string road) => extraRoads.TryGetValue(road, out Road? extra) ? extra
+        : road == CausewayMap.Walk.Name ? CausewayMap.Walk
         : WagonMap.Network.TryGetRoad(road, out Road? found) ? found!
         : Downpour.RoadOf(road) ?? plan.Road;
+
+    /// <summary>Registers an additional road by name for multi-road proofs and save/restore.</summary>
+    internal void RegisterRoad(Road road) => extraRoads[road.Name] = road;
 
     /// <summary>What there is to use on the road and never goes anywhere.</summary>
     private void Furnish()
@@ -364,6 +379,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal Crossings Crossings { get; }
     internal Journeys Journeys { get; }
     internal RoadTravel Travel { get; }
+    internal RoadRanges Ranges { get; }
+    internal IReadOnlyList<RangeEvent> RangeEvents => rangeEvents;
+    internal Func<RangeWatch, double, Spot, Spot, bool>? RangeMayMeet { get; set; }
     internal Clock Clock { get; }
     internal PlayTime Play { get; }
     internal Road Road => plan.Road;
@@ -531,6 +549,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Travel = Travel.Read(),
         Strikes = Strikes.Save(),
         TravelSetup = travelSetup == new TravelSetup() ? null : travelSetup,
+        Ranges = Ranges.Watches.Count > 0 ? Ranges.Read() : null,
     };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
@@ -897,7 +916,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         }
         if (!IsTheWagon(journey))
         {
-            Rain!.Arrived(journey, moment);
+            Rain?.Arrived(journey, moment);
             return;
         }
         Stands(journey, journey.Road.Length);
@@ -1056,6 +1075,12 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     }
 
     void ITravelRules.LandingFailed(in TripEnd end) => Tell("travel-landing-failed", WagonMap.Place, why: end.Why ?? end.How.ToString(), at: Clock.Now);
+
+    bool IRangeRules.MayMeet(RangeWatch watch, double moment, in Spot first, in Spot second) =>
+        RangeMayMeet is null || RangeMayMeet(watch, moment, first, second);
+
+    void IRangeRules.Entered(RangeEvent entered) => rangeEvents.Add(entered);
+    void IRangeRules.Exited(RangeEvent exited) => rangeEvents.Add(exited);
 
     string? ICrossingRules.Refuses(Trip trip) => Ledger.FateOf(Player) == Fate.Down ? "You are down." : null;
 

@@ -206,6 +206,27 @@ public sealed class Journey
         Held = Held, Back = back?.Points ?? (pushedTo is Vector3 beside ? [beside] : null), Rejoins = rejoins,
     };
 
+    /// <summary>Describes this journey's piecewise-linear motion from <paramref name="now"/> for range tracking (<see cref="RoadRanges"/>).</summary>
+    internal RoadMotion MotionAt(double now)
+    {
+        if (Over) return RoadMotion.Absent;
+        if (Held is not null || !(course.Speed > 0)) return RoadMotion.Standing(SpotAt(At(now)));
+        if (course.Since > now) return RoadMotion.Standing(SpotAt(course.Metres), until: course.Since);
+        if (pushedTo is not null)
+        {
+            double along = At(now);
+            if (along < rejoins)
+            {
+                if (back is null) return RoadMotion.Standing(SpotAt(along));
+                double off = rejoins - back.Length;
+                double rejoinAt = Math.Max(now, Math.Round(course.Since + (rejoins - course.Metres) / course.Speed, RoadCourse.TimeDigits));
+                RoadCourse backCourse = new(back, Math.Clamp(along - off, 0, back.Length), now, course.Speed, 0, RoadDirection.Forward);
+                return RoadMotion.Moving(backCourse, until: rejoinAt);
+            }
+        }
+        return RoadMotion.Moving(course, Next);
+    }
+
     private void NameNext()
     {
         Next = Held is null ? course.NextWhenMoving : null;

@@ -64,6 +64,8 @@ public sealed class Road
     public string Place { get; }
     public double Length => metres[^1];
     public IReadOnlyList<Vector3> Points => points;
+    internal ReadOnlySpan<Vector3> VertexPoints => points;
+    internal ReadOnlySpan<double> VertexMetres => metres;
 
     /// <summary>What stands on it, in the order in which whoever goes along it comes to them.</summary>
     public IReadOnlyList<Gate> Gates { get; }
