@@ -154,24 +154,16 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Joins();
     }
 
-    /// <summary>
-    /// Whoever becomes a mage, or stops being one, begins anew where he stands, since what he is at goes by another clock then. He keeps the values of his blow until it is
-    /// over, which may be within a step.
-    /// </summary>
-    private void Renews()
-    {
-        for (int i = 0; i < foes.Count; i++)
-        {
-            if (foes[i].Kind.Casts == foes[i].IsMage) continue;
-            Pressure.Drops(foes[i].Threat);
-            foes[i] = foes[i].Anew();
-        }
-    }
-
     /// <summary>Has a second one and a third come or go, as the values say.</summary>
     private void Joins()
     {
-        Renews();
+        // Whoever becomes a mage, or stops being one, begins anew where he stands, since what he is at goes by another clock then.
+        for (int i = 0; i < foes.Count; i++)
+        {
+            if (!foes[i].IsAnother) continue;
+            Pressure.Drops(foes[i].Threat);
+            foes[i] = foes[i].Anew();
+        }
         for (int number = 2; number <= 3; number++)
         {
             string place = values.PlaceOf(number);
@@ -228,7 +220,6 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         float left = seconds, done = 0;
         while (left > 1e-6f)
         {
-            Renews();
             float most = Piece;
             foreach (Fighter foe in foes) most = MathF.Min(most, MathF.Min(foe.Until, foe.Asks));
             most = MathF.Min(most, Yours.Until);
@@ -240,8 +231,6 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             Log.Step(piece);
             Pressure.Step(piece);
             Yours.Step(piece, eyes + You - feet, way);
-            // Your blow may have broken his off. He is renewed before the spells go on, which take in whoever is new.
-            Renews();
             if (casting is not null || foes.Exists(static foe => foe.Kind.Casts)) Casting?.Step(piece, way);
             foreach (Fighter foe in foes) foe.Step(piece);
             foreach (Shot shot in shots) shot.Step(piece);

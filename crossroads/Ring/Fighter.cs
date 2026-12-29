@@ -65,7 +65,21 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 
     /// <summary>His values: those of the blow while it lasts, and else as the sliders have them.</summary>
     internal FoeValues Values => now?.Foe ?? Mine;
-    private FoeValues Mine => fight.Values.FoeOf(number);
+    private FoeValues Mine
+    {
+        get
+        {
+            // He stays of his own sort until he is made anew, for one who casts and one who strikes go by different clocks.
+            FoeValues chosen = fight.Values.FoeOf(number);
+            return chosen.Kind.Casts == IsMage ? mine = chosen : mine;
+        }
+    }
+
+    private FoeValues mine = fight.Values.FoeOf(number);
+
+    /// <summary>Whether the sliders have him of the other sort now, one who casts or one who strikes, and he is at no blow that he would still finish.</summary>
+    internal bool IsAnother => now is null && fight.Values.FoeOf(number).Kind.Casts != IsMage;
+
     internal Kind Kind => Values.Kind;
     internal int Number => number;
     internal Vector3 Feet { get; private set; }
