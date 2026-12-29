@@ -569,6 +569,9 @@ public sealed class Roster
     /// <summary>Since when someone took no part who is being caught up.</summary>
     internal double CaughtUpFrom(ActorId who) => StayOf(who)?.CatchingUp?.From ?? Now;
 
+    /// <summary>Preserves or clears an away actor's time baseline so look-ahead across visits stays anchored to now.</summary>
+    internal void KeepTime(ActorId who, bool keep) => ledger.Line(who).TimeKept = keep;
+
     private Stay? StayOf(ActorId who) => here.GetValueOrDefault(who) ?? visited.GetValueOrDefault(who);
 
     /// <summary>
@@ -858,6 +861,7 @@ public sealed class Roster
         visited.Remove(line.Id);
         here.Add(line.Id, stay);
         line.Came = true;
+        line.TimeKept = false;
         stay.Presence = line.Fate == Fate.Dead ? Presence.Asleep : Presence.Awake;
         Stand(stay, spot);
         if (stay.Presence == Presence.Awake) awake.Add(line.Id);

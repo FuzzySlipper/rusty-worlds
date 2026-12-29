@@ -78,9 +78,20 @@ public sealed class Bodies(Ledger ledger, Roster roster, Harm harm, IBodyRules r
         if (ledger.FateOf(who) is Fate.Dead or Fate.Removed) return null;
         using Visit visit = roster.Visit(who);
         if (ledger.FateOf(who) is Fate.Dead or Fate.Removed || !visit.Actor.TryGet(out Condition? condition)) return null;
-        bool away = roster.PresenceOf(who) == Presence.Away;
-        if (away) EndLeftBehind(who, visit.Actor, condition, roster.TimeOf(who));
+        Presence presence = roster.PresenceOf(who);
+        bool away = presence == Presence.Away;
+        if (presence != Presence.Awake)
+        {
+            double now = roster.TimeOf(who);
+            condition.Reached ??= now;
+            if (away) EndLeftBehind(who, visit.Actor, condition, now);
+            Work(who, visit.Actor, condition, now, Deals.Now, away: away);
+            if (ledger.FateOf(who) is Fate.Dead or Fate.Removed) return null;
+            presence = roster.PresenceOf(who);
+            away = presence == Presence.Away;
+        }
         double next = NextOf(who, visit.Actor, condition, away);
+        if (away) roster.KeepTime(who, double.IsFinite(next));
         return double.IsInfinity(next) ? null : next;
     }
 

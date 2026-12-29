@@ -198,6 +198,8 @@ public sealed class BodiesTests
             if (mode != "here") ward.Leave(who);
 
             int visits = 0;
+            List<(double Clock, Fate Fate)> stopped = [];
+            Fate fallFate = !protect && who == "deer" ? Fate.Dead : Fate.Down;
             switch (mode)
             {
                 case "here":
@@ -211,12 +213,16 @@ public sealed class BodiesTests
                     }
                     break;
                 case "next":
-                    AdvanceByNext(ref ward, id, Night, saveAt: null, ref visits);
+                    AdvanceByNext(ref ward, id, Night, saveAt: null, ref visits, stopped);
                     Assert.InRange(visits, 1, 6);
+                    Assert.Contains(stopped, stop => Math.Abs(stop.Clock - 200) < 1e-9 && stop.Fate == fallFate);
+                    if (fallFate == Fate.Down) Assert.Contains(stopped, stop => Math.Abs(stop.Clock - (200 + 3 * Hour)) < 1e-9 && stop.Fate == Fate.Alive);
                     break;
                 case "saved":
-                    AdvanceByNext(ref ward, id, Night, saveAt: 120, ref visits);
+                    AdvanceByNext(ref ward, id, Night, saveAt: 120, ref visits, stopped);
                     Assert.InRange(visits, 2, 8);
+                    Assert.Contains(stopped, stop => Math.Abs(stop.Clock - 200) < 1e-9 && stop.Fate == fallFate);
+                    if (fallFate == Fate.Down) Assert.Contains(stopped, stop => Math.Abs(stop.Clock - (200 + 3 * Hour)) < 1e-9 && stop.Fate == Fate.Alive);
                     break;
             }
 
@@ -229,7 +235,7 @@ public sealed class BodiesTests
 
         Ward Make() => new([bleed]) { MendsBy = static (_, _) => 0 };
 
-        void AdvanceByNext(ref Ward ward, ActorId id, double until, double? saveAt, ref int visits)
+        void AdvanceByNext(ref Ward ward, ActorId id, double until, double? saveAt, ref int visits, List<(double Clock, Fate Fate)> stopped)
         {
             bool saved = false;
             double? next = ward.Bodies.NextFor(id);
@@ -249,6 +255,7 @@ public sealed class BodiesTests
                 if (next is double due && ward.Clock.Now >= due - 1e-9)
                 {
                     next = ward.Bodies.NextFor(id);
+                    stopped.Add((ward.Clock.Now, ward.Ledger.FateOf(id)));
                     visits++;
                 }
             }
@@ -256,9 +263,56 @@ public sealed class BodiesTests
             if (next is double last && last <= until + 1e-9)
             {
                 _ = ward.Bodies.NextFor(id);
+                stopped.Add((ward.Clock.Now, ward.Ledger.FateOf(id)));
                 visits++;
             }
         }
+    }
+
+    [Fact]
+    public void NextFor_processes_due_periodic_gauge_on_away_actor_so_repeated_calls_advance()
+    {
+        GaugeMark cold = new("cold", .5, .25);
+        GaugeKind chill = new("chill", TrackId.Parse("chill")) { Empty = true, Every = 10, Marks = [cold] };
+        Ward quiet = new([]) { Has = [chill], RateBy = static (_, _, _, _) => 0 };
+        ActorId guard = quiet.Of("guard");
+        Assert.Equal(10d, quiet.Bodies.NextFor(guard));
+        Assert.Equal(10d, quiet.Bodies.NextFor(guard));
+
+        Ward freezing = new([]) { Has = [chill], RateBy = static (_, _, _, _) => 10 };
+        ActorId scout = freezing.Of("guard");
+        Assert.Equal(5d, freezing.Bodies.NextFor(scout));
+        Assert.Equal(5d, freezing.Bodies.NextFor(scout));
+        freezing.Sleep(5);
+        Assert.Equal(10d, freezing.Bodies.NextFor(scout));
+        Assert.Equal(["5 guard is cold"], freezing.Told);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NextFor_preserves_time_baseline_for_watched_untouched_away_actor_across_visits_and_save(bool saved)
+    {
+        GaugeMark hungry = new("hungry", .3, .5), starving = new("starving", 0, .1);
+        GaugeKind food = new("food", TrackId.Parse("food")) { Marks = [hungry, starving] };
+        Ward ward = new([]) { Has = [food], RateBy = static (_, _, _, _) => -1 };
+        ActorId guard = ward.Of("guard"), unwatched = ward.Of("other");
+        Assert.Equal(70d, ward.Bodies.NextFor(guard));
+        // Unwatched untouched away actors are not tracked or saved.
+        Assert.DoesNotContain(ward.Ledger.Read().Entries, entry => entry.Id == unwatched);
+
+        if (saved)
+        {
+            ward.Sleep(35);
+            ward = ward.SaveAndLoad();
+            guard = ward.Of("guard");
+            ward.Sleep(35);
+        }
+        else ward.Sleep(70);
+
+        Assert.Equal(100d, ward.Bodies.NextFor(guard));
+        Assert.Equal(["70 guard is hungry"], ward.Told);
+        Assert.Equal(30d, ward.AmountOf("guard", food), 1e-6);
     }
 
     [Fact]

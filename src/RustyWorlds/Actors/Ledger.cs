@@ -175,7 +175,7 @@ public abstract class Ledger
     /// Whether someone is worth an entry. One of many who is gone isn't, nor is someone about whom nothing else is left but that
     /// they are in the place they belong to.
     /// </summary>
-    internal bool Changed(Line line) => !(line.Over && line.Origin.OneOfMany) && (line.Marked || line.Where is not null && !(line.Where is { Kind: WhereKind.At, Spot: Spot spot } && InHome(line, spot)));
+    internal bool Changed(Line line) => !(line.Over && line.Origin.OneOfMany) && (line.Marked || line.TimeKept || line.Where is not null && !(line.Where is { Kind: WhereKind.At, Spot: Spot spot } && InHome(line, spot)));
 
     internal Line Line(ActorId who) => lines.TryGetValue(who, out Line? line) ? line
         : throw new KeyNotFoundException($"The ledger has no {who}. Give it their origin first, or ask whether it knows them.");
@@ -194,6 +194,7 @@ public abstract class Ledger
         // Asked for first, so that nothing is written when the game hasn't named the herd yet.
         Herd? herd = fate is Fate.Dead or Fate.Removed && line.Origin.Kind == OriginKind.Born ? HerdOf(line.Origin.Name) : null;
         line.Become(fate, now);
+        if (fate is Fate.Dead or Fate.Removed) line.TimeKept = false;
         herd?.Lose(line.Origin.Seed, now);
         Roster?.Became(line);
     }
@@ -289,6 +290,7 @@ public sealed class Ledger<TKept, TNotes>(IActorMaker<TKept, TNotes> maker) : Le
             };
             line.Become(entry.Fate, entry.FateSince);
             line.Grudges.AddRange(entry.Grudges);
+            line.TimeKept = entry.WorkedOut is not null && !Changed(line);
             Put(line);
         }
     }
@@ -332,6 +334,12 @@ internal abstract class Line(ActorId id, ActorOrigin origin)
 
     /// <summary>Whether they were removed, or their body cleared: nothing about them is read out any more.</summary>
     internal bool Over { get; set; }
+
+    /// <summary>
+    /// Whether an untouched away actor's <see cref="WorkedOut"/> baseline is kept across visits and saves because the game is
+    /// watching when something next comes of them (<see cref="Living.Bodies.NextFor"/>).
+    /// </summary>
+    internal bool TimeKept { get; set; }
 
     /// <summary>Whether anything but where they stand is worth keeping.</summary>
     internal bool Marked => Origin.Kind == OriginKind.Made || Fate != Fate.Alive || Protected is not null || Grudges.Count > 0 || HasOwn;
