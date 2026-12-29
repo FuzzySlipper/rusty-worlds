@@ -143,8 +143,8 @@ internal sealed class Downpour
     {
         get
         {
-            // The marks that are washed away go when somebody looks. A save looks too, or it would say whether the page has shown them.
-            Traces.Find(game.Clock.Now, []);
+            // What the rain has washed away goes when somebody looks. A save doesn't ask the weather of all the hours since for that.
+            Traces.Forget(game.Clock.Now - Lasts);
             return now with { Pushed = fronts.Read(), Traces = Traces.Read(), Knows = Knowledge.Read(game.Clock.Now) };
         }
     }

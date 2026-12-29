@@ -48,6 +48,12 @@ public sealed class Traces(Func<Trace, double, float> left)
         }
     }
 
+    /// <summary>
+    /// Lets go of all that were made before a moment, without asking what is left of them. It is for a save: a game that knows how long a trace lasts at the
+    /// most needn't work out what has worn each away. Those that are gone sooner go when somebody looks (<see cref="Find"/>), before a save or after it.
+    /// </summary>
+    public void Forget(double before) => each.RemoveAll(one => one.At < before);
+
     /// <summary>It is made good: the shelf is full again, the lock is mended.</summary>
     public void Mend(string on) => each.RemoveAll(one => one.On == on);
 
