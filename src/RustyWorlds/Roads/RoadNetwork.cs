@@ -583,8 +583,175 @@ public sealed class RoadNetwork
         IRoutePolicy policy,
         Action<RouteRefusal> recordRefusal)
     {
+        // Precompute which nodes can reach goalNode via permitted edges without touching blockedNodes/blockedEdges.
+        // Also exclude originNode from the backward traversal so dead-end components behind originNode are never entered.
+        bool[] canReachGoal = ComputeReachableToGoal(adjacency, nodeCount, originNode, goalNode, blockedNodes, blockedEdges, policy, recordRefusal);
+        if (!canReachGoal[originNode]) return null;
+
+        // Phase 1: fast single-label Dijkstra (visits every node at most once) — exact whenever no time-dependent gate refusal occurs.
+        HashSet<int> gateRefusalNodes = [];
+        FoundPath? phase1 = FindShortestSingleLabel(
+            adjacency, nodeCount, originNode, goalNode, tripStartTime, originTime, originDistance, originCosts, tripFrom,
+            blockedNodes, blockedEdges, canReachGoal, policy, recordRefusal, gateRefusalNodes);
+
+        if (gateRefusalNodes.Count == 0) return phase1;
+
+        // Phase 2: at least one gate refused an earlier arrival; run a time-bucketed simple-path search bounded by phase1's best score
+        // and restricted to nodes that can still reach goalNode without revisiting the current prefix.
+        FoundPath? phase2 = FindShortestTimedGates(
+            adjacency, nodeCount, originNode, goalNode, tripStartTime, originTime, originDistance, originCosts, tripFrom,
+            blockedNodes, blockedEdges, canReachGoal, phase1?.Score ?? double.PositiveInfinity, policy, recordRefusal);
+
+        if (phase2 is null) return phase1;
+        if (phase1 is null) return phase2;
+        return ComparePaths(phase2, phase1) < 0 ? phase2 : phase1;
+    }
+
+    private static bool[] ComputeReachableToGoal(
+        List<GraphEdge>[] adjacency,
+        int nodeCount,
+        int originNode,
+        int goalNode,
+        HashSet<int>? blockedNodes,
+        HashSet<int>? blockedEdges,
+        IRoutePolicy policy,
+        Action<RouteRefusal> recordRefusal)
+    {
+        List<int>[] reverse = new List<int>[nodeCount];
+        for (int i = 0; i < nodeCount; i++) reverse[i] = [];
+
+        for (int u = 0; u < nodeCount; u++)
+        {
+            if (blockedNodes is not null && blockedNodes.Contains(u)) continue;
+            foreach (GraphEdge edge in adjacency[u])
+            {
+                if (blockedNodes is not null && blockedNodes.Contains(edge.To)) continue;
+                if (blockedEdges is not null && blockedEdges.Contains(edge.Id)) continue;
+                if (!policy.MayUse(edge.Leg, out string? whyNot))
+                {
+                    recordRefusal(new RouteRefusal(edge.Leg.Road.Name, string.IsNullOrWhiteSpace(whyNot) ? $"{edge.Leg.Road.Name} is not permitted." : whyNot));
+                    continue;
+                }
+                reverse[edge.To].Add(u);
+            }
+        }
+
+        bool[] reachable = new bool[nodeCount];
+        if (blockedNodes is not null && blockedNodes.Contains(goalNode)) return reachable;
+
+        Queue<int> bfs = new();
+        reachable[goalNode] = true;
+        bfs.Enqueue(goalNode);
+        while (bfs.Count > 0)
+        {
+            int cur = bfs.Dequeue();
+            foreach (int prev in reverse[cur])
+            {
+                if (reachable[prev]) continue;
+                reachable[prev] = true;
+                // Do not walk backward THROUGH originNode: simple paths cannot revisit originNode to reach goalNode.
+                if (prev != originNode) bfs.Enqueue(prev);
+            }
+        }
+        return reachable;
+    }
+
+    private static FoundPath? FindShortestSingleLabel(
+        List<GraphEdge>[] adjacency,
+        int nodeCount,
+        int originNode,
+        int goalNode,
+        double tripStartTime,
+        double originTime,
+        double originDistance,
+        List<TravelCost> originCosts,
+        OnRoad tripFrom,
+        HashSet<int>? blockedNodes,
+        HashSet<int>? blockedEdges,
+        bool[] canReachGoal,
+        IRoutePolicy policy,
+        Action<RouteRefusal> recordRefusal,
+        HashSet<int> gateRefusalNodes)
+    {
+        NodeState?[] best = new NodeState?[nodeCount];
+        bool[] settled = new bool[nodeCount];
+        double initialScore = CheckScore(policy.Score(originTime - tripStartTime, originDistance, originCosts));
+        NodeState startState = new(originNode, originTime, originDistance, [.. originCosts], initialScore, "", Parent: null, Edge: default, Leg: null);
+        best[originNode] = startState;
+
+        PriorityQueue<NodeState, SearchRank> queue = new();
+        queue.Enqueue(startState, startState.Rank);
+
+        while (queue.TryDequeue(out NodeState? current, out _))
+        {
+            if (settled[current.Node]) continue;
+            if (!ReferenceEquals(best[current.Node], current)) continue;
+            settled[current.Node] = true;
+
+            if (current.Node == goalNode) return Reconstruct(current, tripStartTime);
+
+            foreach (GraphEdge edge in adjacency[current.Node])
+            {
+                if (!canReachGoal[edge.To] || settled[edge.To]) continue;
+                if (blockedNodes is not null && blockedNodes.Contains(edge.To)) continue;
+                if (blockedEdges is not null && blockedEdges.Contains(edge.Id)) continue;
+
+                if (!policy.MayUse(edge.Leg, out string? whyNot))
+                {
+                    recordRefusal(new RouteRefusal(edge.Leg.Road.Name, string.IsNullOrWhiteSpace(whyNot) ? $"{edge.Leg.Road.Name} is not permitted." : whyNot));
+                    continue;
+                }
+
+                int startPassed = current.Parent is null && originDistance == 0 && tripFrom.Passed is int p
+                    && edge.Leg.Road == tripFrom.Road && Math.Abs(edge.Leg.FromMetres - tripFrom.Metres) <= TravelMath.SameMetres
+                    ? p
+                    : edge.Leg.Road.PassedAt(edge.Leg.FromMetres, edge.Leg.Direction);
+
+                if (!TravelMath.SimulateLeg(edge.Leg, current.Time, startPassed, policy, out RouteLegPreview? legPreview, out RouteRefusal? gateRefusal, out _))
+                {
+                    gateRefusalNodes.Add(current.Node);
+                    if (gateRefusal is not null) recordRefusal(gateRefusal);
+                    continue;
+                }
+
+                double nextTime = legPreview!.EndTime;
+                double nextDistance = current.Distance + legPreview.Distance;
+                List<TravelCost> nextCosts = [.. current.Costs];
+                TravelMath.AddCosts(nextCosts, legPreview.Costs);
+                double nextScore = CheckScore(policy.Score(nextTime - tripStartTime, nextDistance, nextCosts));
+                string nextKey = string.Create(CultureInfo.InvariantCulture,
+                    $"{current.TieKey}|{edge.Leg.Road.Name}:{edge.Leg.FromMetres:R}->{edge.Leg.ToMetres:R}");
+
+                NodeState candidate = new(edge.To, nextTime, nextDistance, nextCosts, nextScore, nextKey, current, edge, legPreview);
+                if (best[edge.To] is not { } prior || candidate.Rank.CompareTo(prior.Rank) < 0)
+                {
+                    best[edge.To] = candidate;
+                    queue.Enqueue(candidate, candidate.Rank);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static FoundPath? FindShortestTimedGates(
+        List<GraphEdge>[] adjacency,
+        int nodeCount,
+        int originNode,
+        int goalNode,
+        double tripStartTime,
+        double originTime,
+        double originDistance,
+        List<TravelCost> originCosts,
+        OnRoad tripFrom,
+        HashSet<int>? blockedNodes,
+        HashSet<int>? blockedEdges,
+        bool[] canReachGoal,
+        double maxScore,
+        IRoutePolicy policy,
+        Action<RouteRefusal> recordRefusal)
+    {
         const int maxExpanded = 10_000;
-        // Retain distinct arrival times per node so a slower approach that arrives after a gate opens is not pruned by an earlier blocked arrival.
         Dictionary<long, SearchRank>[] bestByTime = new Dictionary<long, SearchRank>[nodeCount];
         HashSet<long>[] settledByTime = new HashSet<long>[nodeCount];
         for (int i = 0; i < nodeCount; i++)
@@ -594,9 +761,9 @@ public sealed class RoadNetwork
         }
 
         double initialScore = CheckScore(policy.Score(originTime - tripStartTime, originDistance, originCosts));
+        if (initialScore > maxScore) return null;
         NodeState startState = new(originNode, originTime, originDistance, [.. originCosts], initialScore, "", Parent: null, Edge: default, Leg: null);
-        long startBucket = TimeBucket(originTime);
-        bestByTime[originNode][startBucket] = startState.Rank;
+        bestByTime[originNode][TimeBucket(originTime)] = startState.Rank;
 
         PriorityQueue<NodeState, SearchRank> queue = new();
         queue.Enqueue(startState, startState.Rank);
@@ -604,6 +771,7 @@ public sealed class RoadNetwork
         int expanded = 0;
         while (queue.TryDequeue(out NodeState? current, out _))
         {
+            if (current.Score > maxScore) break;
             long bucket = TimeBucket(current.Time);
             if (!settledByTime[current.Node].Add(bucket)) continue;
             if (++expanded > maxExpanded) break;
@@ -612,6 +780,7 @@ public sealed class RoadNetwork
 
             foreach (GraphEdge edge in adjacency[current.Node])
             {
+                if (!canReachGoal[edge.To]) continue;
                 if (blockedNodes is not null && blockedNodes.Contains(edge.To)) continue;
                 if (blockedEdges is not null && blockedEdges.Contains(edge.Id)) continue;
                 if (PathContains(current, edge.To)) continue;
@@ -641,6 +810,7 @@ public sealed class RoadNetwork
                 List<TravelCost> nextCosts = [.. current.Costs];
                 TravelMath.AddCosts(nextCosts, legPreview.Costs);
                 double nextScore = CheckScore(policy.Score(nextTime - tripStartTime, nextDistance, nextCosts));
+                if (nextScore > maxScore) continue;
                 string nextKey = string.Create(CultureInfo.InvariantCulture,
                     $"{current.TieKey}|{edge.Leg.Road.Name}:{edge.Leg.FromMetres:R}->{edge.Leg.ToMetres:R}");
 

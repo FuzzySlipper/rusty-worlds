@@ -534,6 +534,64 @@ public sealed class RoadRoutingTests
         Assert.True(found.Legs[0].EndTime >= 10);
     }
 
+    [Fact]
+    public void Dense_town_grid_behind_origin_never_starves_a_direct_outbound_road_even_with_timed_gates()
+    {
+        // 5x5 town grid at junctions 0..24 with varying durations (20..30 s per edge) plus a single 500 s outbound road from corner 0 to goal.
+        List<Road> roads = [];
+        Dictionary<int, List<OnRoad>> links = [];
+        for (int i = 0; i < 25; i++) links[i] = [];
+
+        Dictionary<string, double> speeds = new(StringComparer.Ordinal);
+        Random rng = new(42);
+        for (int r = 0; r < 5; r++)
+        {
+            for (int c = 0; c < 5; c++)
+            {
+                int u = r * 5 + c;
+                Vector3 pu = new(c * 25f, 0, r * 25f);
+                if (c + 1 < 5) AddEdge(u, u + 1, pu, new((c + 1) * 25f, 0, r * 25f));
+                if (r + 1 < 5) AddEdge(u, u + 5, pu, new(c * 25f, 0, (r + 1) * 25f));
+            }
+        }
+
+        Road outbound = new("outbound", "road", [new(0, 0, 0), new(-500, 0, 0)]);
+        roads.Add(outbound);
+        links[0].Add(new OnRoad(outbound, 0));
+        speeds["outbound"] = 1.0; // 500 s
+
+        List<RoadJunction> junctions = [];
+        for (int i = 0; i < 25; i++) junctions.Add(new RoadJunction($"j-{i}", links[i]));
+
+        RoadNetwork network = new(roads, junctions);
+        GridSpeedPolicy policy = new(speeds);
+        RouteChoices choices = network.Routes(new OnRoad(outbound, 0), new OnRoad(outbound, 500), startTime: 0, policy, maxRoutes: 4);
+
+        Assert.True(choices.HasRoute);
+        RoutePreview direct = Assert.Single(choices.Options);
+        Assert.Equal("outbound", Assert.Single(direct.Legs).Leg.Road.Name);
+        Assert.Equal(500d, direct.ArrivalTime, 6);
+
+        void AddEdge(int u, int v, Vector3 a, Vector3 b)
+        {
+            string name = $"e-{u}-{v}";
+            Road road = new(name, "road", [a, b]);
+            roads.Add(road);
+            links[u].Add(new OnRoad(road, 0));
+            links[v].Add(new OnRoad(road, road.Length));
+            double duration = rng.Next(20_000, 30_001) / 1000.0;
+            speeds[name] = road.Length / duration;
+        }
+    }
+
+    private sealed class GridSpeedPolicy(Dictionary<string, double> speeds) : IRoutePolicy
+    {
+        public bool MayUse(RouteLeg leg, out string? whyNot) { whyNot = null; return true; }
+        public bool KnownMayPass(Road road, Gate gate, double moment, out string? whyNot) { whyNot = null; return true; }
+        public TravelCondition ExpectedConditionAt(Road road, RoadDirection direction, double along, double moment) =>
+            new(speeds[road.Name]);
+    }
+
     private sealed class TimedGatePolicy(double opensAt) : IRoutePolicy
     {
         public bool MayUse(RouteLeg leg, out string? whyNot) { whyNot = null; return true; }
