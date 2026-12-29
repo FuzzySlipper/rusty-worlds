@@ -43,6 +43,12 @@ public sealed class Skies
     private readonly List<Front> drawn = [];
     private string? climate;
     private int revision = -1;
+    private WeatherFrontsRequest has;
+
+    // What it was lent last to say what has fallen. The next place is often under the same.
+    private Front[] lent = [];
+    private WeatherFrontsRequest lending;
+    private readonly WeatherPlace[] place = new WeatherPlace[1];
 
     // How often the weather had been set outright when it was last drawn, or null while none was.
     private int? outright;
@@ -199,19 +205,32 @@ public sealed class Skies
         near.Clear();
         fronts.Near(x, z, 0, first * Measured / hour, to / hour, near);
         (double From, double To)[] spans = [.. near.Where(front => front.Kind.Brings.Rain > 0).SelectMany(front => front.Over(x, z, 1e-3)).Select(one => (one.From * hour, one.Until * hour)).OrderBy(one => one.Item1)];
-        double fell = 0, next = first * Measured;
-        foreach ((double begins, double ends) in spans)
+        if (spans.Length == 0) return 0;
+        // The Engine has them for as long as it takes to ask, and nothing else: it goes through all it has for each question, and there may be hundreds drawn.
+        // How wet the ground is comes out wrong by that, but not what falls.
+        if (!near.SequenceEqual(lent)) (lent, lending) = ([.. near], Told(near));
+        engine.SetFronts(lending);
+        try
         {
-            // What comes at once is measured at once, and whatever comes by itself at the next moment.
-            if (next < begins) next = Math.Max(next, After(begins - Measured * 1e-6, Measured));
-            for (; next < Math.Min(to, ends); next = After(next, Measured))
+            place[0] = new(x, z);
+            double fell = 0, next = first * Measured;
+            foreach ((double begins, double ends) in spans)
             {
-                // Only as much of what falls until the next moment as was asked about.
-                double piece = Math.Min(to, After(next, Measured)) - Math.Max(from, next);
-                if (piece > 0) fell += Ask(x, z, HoursAt(next)).Rain * piece / hour;
+                // What comes at once is measured at once, and whatever comes by itself at the next moment.
+                if (next < begins) next = Math.Max(next, After(begins - Measured * 1e-6, Measured));
+                for (; next < Math.Min(to, ends); next = After(next, Measured))
+                {
+                    // Only as much of what falls until the next moment as was asked about.
+                    double piece = Math.Min(to, After(next, Measured)) - Math.Max(from, next);
+                    if (piece > 0) fell += engine.Ask(new WeatherAskRequest(place, HoursAt(next))).Span[0].Rain * piece / hour;
+                }
             }
+            return fell;
         }
-        return fell;
+        finally
+        {
+            engine.SetFronts(has);
+        }
     }
 
     private double HoursAt(double moment)
@@ -293,9 +312,24 @@ public sealed class Skies
 
     private void Hand(IReadOnlyCollection<Front> all)
     {
-        engine.SetFronts([.. all.SelectMany(front => front.Tracks())]);
+        has = Told(all);
+        engine.SetFronts(has);
         revision = fronts.Revision;
         Handed++;
+    }
+
+    /// <summary>Fronts as the Engine takes them.</summary>
+    private static WeatherFrontsRequest Told(IEnumerable<Front> all)
+    {
+        WeatherTrack[] tracks = [.. all.SelectMany(front => front.Tracks())];
+        WeatherPoint[] points = new WeatherPoint[tracks.Sum(track => track.Points.Length)];
+        int count = 0;
+        foreach (WeatherTrack track in tracks)
+        {
+            track.Points.CopyTo(points.AsMemory(count));
+            count += track.Points.Length;
+        }
+        return new(tracks.Select(track => new WeatherFront(track.Brings, track.Radius, track.Core, track.BornHours, track.StepHours, (uint)track.Points.Length)).ToArray(), points);
     }
 
     private Stay Told(Stay stay) => stay with { From = stay.From * hour, Until = stay.Until * hour };

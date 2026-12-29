@@ -906,6 +906,27 @@ public sealed class NoticingTests
         Assert.Empty(found);
     }
 
+    [Fact]
+    public void A_save_lets_go_of_old_traces_without_asking_what_wore_them_away()
+    {
+        int asked = 0;
+        Traces road = new((_, _) => ++asked);
+        foreach (double at in (double[])[50, 100, 250]) road.Leaves("wheels", at, new("road", default));
+        road.Forget(100);
+        Assert.Equal([100, 250], road.Read().Each.Select(one => one.At));
+        Assert.Equal(0, asked);
+        // Looking doesn't show in a save, and one that is gone isn't asked about again.
+        Traces gone = new((_, _) => ++asked * 0);
+        gone.Restore(road.Read());
+        List<(Trace Trace, float Left)> found = [];
+        for (int i = 0; i < 3; i++) gone.Find(400, found);
+        Assert.Empty(found);
+        Assert.Equal(2, asked);
+        Assert.Equal(road.Read().Each, gone.Read().Each);
+        // Numbers that were given out aren't given again.
+        Assert.Equal(4, road.Leaves("wheels", 300, new("road", default)).Number);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

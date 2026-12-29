@@ -88,6 +88,58 @@ public sealed class SkiesTests
         Assert.Equal(0, skies.Fell(0, 0, to, from));
     });
 
+    /// <summary>After a long rest a game may ask about many tracks at once, under a sky with hundreds of fronts. Then it is the questions that cost.</summary>
+    [Fact]
+    public void What_has_fallen_costs_one_look_at_the_fronts_and_no_more_than_the_few_over_the_place() => With(engine =>
+    {
+        IWeatherService told = Told.Of(engine, out Told its);
+        Looked passing = new(Passing());
+        PushedFronts fronts = new(passing, Kinds.Rain);
+        Skies skies = new(told, fronts, Hour, 60) { Measured = 900 };
+        double from = 500 * Hour, to = 520 * Hour;
+        skies.Show(0, 0, 300_000, to, Hour);
+        int drawn = its.Has.Length;
+        Assert.True(drawn > 40);
+        // Where something falls all that time or some of it, and what each question about all of the air says of that. The very edge of a front doesn't count.
+        (double X, double Z, double Fell)[] places = [.. Enumerable.Range(0, 12).Select(i => (X: i * 20_000.0 - 120_000, Z: i * 9000.0 - 50_000))
+            .Select(at => (at.X, at.Z, Enumerable.Range(0, 80).Select(i => skies.At(at.X, at.Z, from + i * 900))
+                .Where(then => then.Fronts.Any(one => one.Much >= 1e-3 && one.Front.Kind.Brings.Rain > 0)).Sum(then => (double)then.Air.Rain * 900 / Hour)))];
+        Assert.InRange(places.Count(one => one.Fell > 1), 3, 11);
+        long handed = skies.Handed;
+        WeatherFront[] had = its.Has;
+        foreach ((double x, double z, double fell) in places)
+        {
+            (passing.Times, its.Most) = (0, 0);
+            Assert.Equal(fell, skies.Fell(x, z, from, to)!.Value, 1e-9);
+            Assert.Equal(1, passing.Times);
+            Assert.InRange(its.Most, fell > 0 ? 1 : 0, 12);
+            // And then it has what it had, so what is drawn goes on.
+            Assert.Equal(had, its.Has);
+        }
+        Assert.Equal(handed, skies.Handed);
+
+        // What somebody does before one question about what has fallen and the next about the air reaches both.
+        (double wetX, double wetZ, _) = places.MaxBy(one => one.Fell);
+        fronts.Have(null, wetX, wetZ, 510, 24, 60_000);
+        Assert.Equal(0, skies.Fell(wetX, wetZ, 510 * Hour, to)!.Value);
+        Assert.True(skies.Fell(wetX, wetZ, from, 510 * Hour) > 0);
+        Assert.Equal(0, skies.At(wetX, wetZ, to).Air.Rain);
+    });
+
+    /// <summary>Counts how often somebody looks for fronts.</summary>
+    private sealed class Looked(IFronts fronts) : IFronts
+    {
+        internal int Times { get; set; }
+
+        public void Near(double x, double z, double about, double from, double to, List<Front> into)
+        {
+            Times++;
+            fronts.Near(x, z, about, from, to, into);
+        }
+
+        public Front? Find(string id) => fronts.Find(id);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(.3)]
@@ -353,18 +405,30 @@ public sealed class SkiesTests
         private IWeatherService real = null!;
         private int atOnce;
 
+        /// <summary>The fronts it was given last, and the most it had at any question.</summary>
+        internal WeatherFront[] Has { get; private set; } = [];
+        internal int Most { get; set; }
+
         internal static IWeatherService Of(IWeatherService real, out Func<int> atOnce)
         {
-            IWeatherService service = Create<IWeatherService, Told>();
-            Told its = (Told)(object)service;
-            its.real = real;
+            IWeatherService service = Of(real, out Told its);
             atOnce = () => its.atOnce;
+            return service;
+        }
+
+        internal static IWeatherService Of(IWeatherService real, out Told its)
+        {
+            IWeatherService service = Create<IWeatherService, Told>();
+            its = (Told)(object)service;
+            its.real = real;
             return service;
         }
 
         protected override object? Invoke(MethodInfo? method, object?[]? arguments)
         {
             if (method!.Name == nameof(IWeatherService.DrawAtOnce)) atOnce++;
+            if (arguments is [WeatherFrontsRequest given]) Has = given.Fronts.ToArray();
+            if (arguments is [WeatherAskRequest]) Most = Math.Max(Most, Has.Length);
             return method.Invoke(real, arguments);
         }
     }
