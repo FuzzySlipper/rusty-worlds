@@ -33,10 +33,10 @@ public class Asked : DispatchProxy
 
     protected override object? Invoke(MethodInfo? method, object?[]? arguments)
     {
-        if (arguments is [NavigationStepRequest step]) Steps.Add(step);
-        if (arguments is [SpatialRaycastRequest ray]) Rays.Add(ray);
-        if (arguments is [NavigationGridsRequest grids]) Grids.Add(grids);
-        if (arguments is [SoundSolidsRequest solids]) Solids.Add(solids);
+        if (arguments is [NavigationStepRequest step, ..]) Steps.Add(step);
+        if (arguments is [SpatialRaycastRequest ray, ..]) Rays.Add(ray);
+        if (arguments is [NavigationGridsRequest grids, ..]) Grids.Add(grids);
+        if (arguments is [SoundSolidsRequest solids, ..]) Solids.Add(solids);
         if (method!.Name == nameof(ISpatialService.CastCapsule)) Sweeps++;
         return method.Invoke(real, arguments);
     }
