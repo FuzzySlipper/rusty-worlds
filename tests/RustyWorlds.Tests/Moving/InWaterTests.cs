@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
@@ -337,6 +338,8 @@ public sealed class InWaterTests
         Assert.Equal(35d, mid.Health, 1e-6);
         Assert.Single(mid.HurtTimes);
         (LedgerState<AirChart, string> midLedger, ClockState midClock, AirwayState midAir) = mid.Save();
+        Assert.Equal([new DrowningOf(mid.Player, drowning.Same)], midAir.ActiveDrowning!);
+        midAir = JsonSerializer.Deserialize<AirwayState>(JsonSerializer.Serialize(midAir))!;
 
         AirRig reloadedMid = new(air, choking, AirConsequence.Gradual(drowning), savedLedger: midLedger, savedClock: midClock);
         reloadedMid.Restore("player", airMax: 15, healthMax: 45, midLedger, midClock, midAir);
@@ -347,6 +350,22 @@ public sealed class InWaterTests
         Assert.Equal(25d, reloadedMid.Health, 1e-6);
         Assert.Single(reloadedMid.HurtTimes);
         Assert.Equal(16d, reloadedMid.HurtTimes[0], 1e-6);
+    }
+
+    /// <summary>
+    /// A build for the browser is trimmed, and there JSON can't read a key-value pair: a scene whose save has one doesn't even start.
+    /// No other build shows it, so what every state in Worlds is made of is looked through here.
+    /// </summary>
+    [Fact]
+    public void No_state_that_is_saved_has_a_key_value_pair_in_it()
+    {
+        static bool HasPair(Type type) => type.IsArray ? HasPair(type.GetElementType()!)
+            : type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>) || type.GetGenericArguments().Any(HasPair));
+
+        Type[] states = [.. typeof(AirwayState).Assembly.GetExportedTypes().Where(static type => type.Name.Split('`')[0].EndsWith("State", StringComparison.Ordinal) && !type.IsEnum)];
+        Assert.True(HasPair(typeof(IReadOnlyList<KeyValuePair<ActorId, string>>)));
+        Assert.Contains(typeof(AirwayState), states);
+        Assert.Empty(states.SelectMany(static type => type.GetProperties()).Where(static property => HasPair(property.PropertyType)).Select(static property => $"{property.DeclaringType!.Name}.{property.Name}"));
     }
 
     [Fact]

@@ -113,7 +113,11 @@ public readonly record struct AirRead(
 /// <summary>Plain saveable state of <see cref="Airway"/>: which actors are currently submerged and any applied gradual drowning effect.</summary>
 public sealed record AirwayState(
     IReadOnlyList<ActorId> Submerged,
-    IReadOnlyList<KeyValuePair<ActorId, string>>? ActiveDrowning = null);
+    IReadOnlyList<DrowningOf>? ActiveDrowning = null);
+
+/// <summary>Who is slowly drowning in an <see cref="AirwayState"/>, and by which effect: its <see cref="EffectKind.Same"/>.</summary>
+/// <remarks>A type of its own and no key-value pair, for a build for the browser strips from those what JSON needs to read them.</remarks>
+public readonly record struct DrowningOf(ActorId Who, string Effect);
 
 /// <summary>
 /// Connects physical airway submersion (<see cref="SwimStep.AirwaysSubmerged"/>) to existing
@@ -299,7 +303,7 @@ public sealed class Airway
     /// <summary>Captures plain saveable airway state.</summary>
     public AirwayState Capture() => new(
         [.. submerged.Where(static pair => pair.Value).Select(static pair => pair.Key)],
-        activeDrowning.Count == 0 ? null : [.. activeDrowning]);
+        activeDrowning.Count == 0 ? null : [.. activeDrowning.Select(static pair => new DrowningOf(pair.Key, pair.Value))]);
 
     /// <summary>Restores saved airway state without refilling air or re-triggering drowning.</summary>
     public void Restore(AirwayState? saved)
@@ -309,7 +313,9 @@ public sealed class Airway
         if (saved is null) return;
         foreach (ActorId who in saved.Submerged) submerged[who] = true;
         if (saved.ActiveDrowning is not null)
-            foreach (KeyValuePair<ActorId, string> pair in saved.ActiveDrowning) activeDrowning[pair.Key] = pair.Value;
+            // One from 0.1.113-dev comes without its effect. Its harm is kept with the body, and ends when that comes up for air.
+            foreach (DrowningOf one in saved.ActiveDrowning)
+                if (one.Effect is not null) activeDrowning[one.Who] = one.Effect;
     }
 
     private void EndGradual(ActorId who, Actor? actor, Bodies bodies)
