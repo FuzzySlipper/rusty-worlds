@@ -44,7 +44,7 @@ public sealed partial class StreetTests
         Assert.Equal(("chest", "apple 6, bread 2, coin 8"), (search.Showing, Lines(search.Inside)));
         // The words name what they have in their hands.
         (string does, string another) = with == "controller" ? ("X", "Y") : ("E or Left mouse", "F");
-        Assert.StartsWith($"In the chest:\n> apple 6 (the neighbour's)\n   bread 2 (the neighbour's)\n   coin 8 (the neighbour's)\nYou carry: nothing\nHold {does}: Take 6 (the neighbour's)\n{another}: Take everything (the neighbour's) instead.", product.Stage.Hands.Shown);
+        Assert.StartsWith($"In the chest:\n> apple 6 (the neighbour's)\n   bread 2 (the neighbour's)\n   coin 8 (the neighbour's)\nYou carry: nothing\nHold {does}: Steal 6 (the neighbour's)\n{another}: Steal everything (the neighbour's) instead.", product.Stage.Hands.Shown);
         Next();
         // A tap takes nothing that somebody would mind.
         Do(held: false);
@@ -57,13 +57,13 @@ public sealed partial class StreetTests
             // They have gone on to the coins, and between the two the bread's place is free.
             for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.ArrowLeft, default) : Pad(ControllerButton.Button14, default));
             for (int i = 0; i < 2; i++) Press(with == "keys" ? Key(KeyboardControl.Minus, default) : Pad(ControllerButton.Button6, default));
-            Assert.Contains($"{does}: Take 4 (the neighbour's)\n", product.Stage.Hands.Shown);
+            Assert.Contains($"{does}: Steal 4 (the neighbour's)\n", product.Stage.Hands.Shown);
             Do();
             Assert.Equal("4 apple, 2 bread", street.Carries(street.Player));
         }
         // Everything that is left, with one press more.
         Press(with switch { "keys" => Key(KeyboardControl.KeyF, default), "mouse" => Mouse(PointerButton.Middle, default), _ => Pad(ControllerButton.Button3, default) });
-        Assert.Contains($"{does}: Take everything (the neighbour's)\n", product.Stage.Hands.Shown);
+        Assert.Contains($"{does}: Steal everything (the neighbour's)\n", product.Stage.Hands.Shown);
         Do();
         Assert.Equal(("6 apple, 2 bread, 8 coin", ""), (street.Carries(street.Player), Lines(search.Inside)));
         // Once too often puts nothing back, and does nothing.

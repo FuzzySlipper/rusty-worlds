@@ -78,6 +78,7 @@ public sealed class TakingWitnesses
     private readonly Nearby nearby = new();
     private readonly List<ActorId> scratch = [];
     private readonly List<Learned> toldScratch = [];
+    private readonly List<string> victimSidesScratch = [];
     private readonly HashSet<string> carriedOff = new(StringComparer.Ordinal);
 
     /// <param name="roster">Where living actors stand and which way they face.</param>
@@ -270,27 +271,62 @@ public sealed class TakingWitnesses
         if (used.Noticed.Count == 0) return;
         if (!string.Equals(used.Verb.Name, tuning.TakeVerb, StringComparison.Ordinal)) return;
 
-        // A completed taking must actually have moved goods — a full pack or missing lot never records a theft.
+        string? doer = idOf(used.Who);
+        if (string.IsNullOrEmpty(doer)) return;
+
+        if (used.How == UsedHow.Done)
+        {
+            if (used.Hands is not { Any: true } hands) return;
+            victimSidesScratch.Clear();
+            foreach (Handed one in hands.Went)
+            {
+                // Only forbidden transfers (Leave.No) that actually moved goods count as completed thefts.
+                if (one.With != Leave.No) continue;
+                Owner claim = one.Of.IsNobody ? used.Whose : one.Of;
+                if (ownership is not null)
+                {
+                    claim = ownership.Now(claim);
+                    if (ownership.IsTheirs(used.Who, claim)) continue;
+                }
+                if (claim.IsNobody) continue;
+                if (sideOf(claim) is string side && side.Length > 0 && !victimSidesScratch.Contains(side))
+                    victimSidesScratch.Add(side);
+            }
+            if (victimSidesScratch.Count == 0) return;
+
+            double doneAt = now();
+            for (int s = 0; s < victimSidesScratch.Count; s++)
+            {
+                string victimSide = victimSidesScratch[s];
+                for (int i = 0; i < used.Noticed.Count; i++)
+                {
+                    ActorId witness = used.Noticed[i];
+                    if (idOf(witness) is not string watcherId) continue;
+                    Learned? learned = uniforms.WitnessedDeed(watcherId, doer, victimSide, doneAt, intended: true, deed: tuning.StoleVerb, where: where, happening: happening);
+                    onWitnessed?.Invoke(witness, used, learned);
+                }
+            }
+            return;
+        }
+
         string? deed = used.How switch
         {
             UsedHow.Began => tuning.BeganVerb,
             UsedHow.BrokeOff => tuning.InterruptedVerb,
             UsedHow.Failed => tuning.PreventedVerb,
-            UsedHow.Done => used.Hands is { Any: true } ? tuning.StoleVerb : null,
             _ => null,
         };
         if (deed is null) return;
 
-        string? doer = idOf(used.Who);
-        string? victimSide = sideOf(used.Whose);
-        if (string.IsNullOrEmpty(doer) || string.IsNullOrEmpty(victimSide)) return;
+        string? targetSide = sideOf(used.Whose);
+        if (string.IsNullOrEmpty(targetSide)) return;
 
         double at = now();
         for (int i = 0; i < used.Noticed.Count; i++)
         {
             ActorId witness = used.Noticed[i];
             if (idOf(witness) is not string watcherId) continue;
-            Learned? learned = uniforms.WitnessedDeed(watcherId, doer, victimSide, at, intended: true, deed: deed, where: where, happening: happening);
+            Learned? learned = uniforms.WitnessedDeed(watcherId, doer, targetSide, at, intended: true, deed: deed, where: where, happening: happening);
             onWitnessed?.Invoke(witness, used, learned);
         }
     }
@@ -302,6 +338,7 @@ public sealed class TakingWitnesses
         if (!isPut && !isGive) return;
 
         ActorId? recipient = isGive ? personOf?.Invoke(used.Thing) : null;
+        if (isGive && recipient is null) return;
         Owner destOwner = isPut && ownership is not null ? ownership.Now(ownership.Of(used.Thing)) : Owner.Nobody;
 
         Owner returnedTo = default;
@@ -316,8 +353,9 @@ public sealed class TakingWitnesses
                     || (ownership is not null && destOwner.Person is ActorId destPerson && ownership.IsTheirs(destPerson, claim));
                 if (!matchesDest) continue;
             }
-            else if (recipient is ActorId toPerson)
+            else
             {
+                ActorId toPerson = recipient!.Value;
                 bool matchesRecipient = claim.Person == toPerson || (ownership is not null && ownership.IsTheirs(toPerson, claim));
                 if (!matchesRecipient) continue;
             }

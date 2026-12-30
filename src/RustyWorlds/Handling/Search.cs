@@ -657,7 +657,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     }
 
     /// <summary>True when <paramref name="thing"/> is an open container with at least one pile that can be taken via the radial.</summary>
-    public bool HasTakeOptions(string thing) => TakeOptions(thing, out _, out _).Count > 0;
+    public bool HasTakeOptions(string thing) => TakeOptions(thing, out _, out _, out _).Count > 0;
 
     /// <summary>Why <paramref name="thing"/> cannot currently be taken from via the radial (e.g. shut or gone), or null when open.</summary>
     internal string? WhyCannotTake(string thing)
@@ -672,9 +672,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// holding Use on a wagon or open chest). Identical stacks are merged into one entry with their sum; distinct items sharing a
     /// base name are labelled with what sets them apart. Empty when <paramref name="thing"/> is shut, not a container, or empty.
     /// </summary>
-    internal List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> TakeOptions(string thing, out bool canTakeAll, out bool takeAllMinded)
+    internal List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> TakeOptions(string thing, out bool canTakeAll, out bool takeAllMinded, out string takeAllVerbLabel)
     {
-        (canTakeAll, takeAllMinded) = (false, false);
+        (canTakeAll, takeAllMinded, takeAllVerbLabel) = (false, false, "Take");
         List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> result = [];
         if (!uses.TryGet(thing, out Usable usable) || !usable.Actor.TryGet(out HoldsThings? its) || its.Look is null) return result;
         if (uses.AskingOf(who, usable) is not Asking asking || its.Shut(asking) is not null) return result;
@@ -719,8 +719,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
                     for (int n = 2; usedLabels.Exists(one => one.Equals(label, StringComparison.OrdinalIgnoreCase)); n++) label = $"{candidate} {n}";
                 }
                 usedLabels.Add(label);
-                string verbLabel = use.Words.StartsWith("Steal", StringComparison.Ordinal) ? "Steal" : "Take";
-                result.Add((name, label, lot, use.Minded, verbLabel));
+                result.Add((name, label, lot, use.Minded, VerbLabelOf(use)));
                 break;
             }
         }
@@ -730,11 +729,13 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             foreach (Use use in asked)
             {
                 if (use.Verb.Name != contents.Take.Verb.Name) continue;
-                (canTakeAll, takeAllMinded) = (true, use.Minded);
+                (canTakeAll, takeAllMinded, takeAllVerbLabel) = (true, use.Minded, VerbLabelOf(use));
                 break;
             }
         }
         return result;
+
+        static string VerbLabelOf(in Use use) => use.Words.StartsWith("Steal", StringComparison.Ordinal) ? "Steal" : "Take";
     }
 
     /// <summary>Why taking <paramref name="many"/> of <paramref name="lot"/> (or everything when null) from <paramref name="thing"/> would be refused now, or null.</summary>

@@ -365,7 +365,7 @@ public static class Radial
             kept.Add(i);
             if (shown[i].Verb.Name == "take") hasDirectTake = true;
         }
-        List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)>? takeItems = !hasDirectTake && search is not null ? search.TakeOptions(thing, out _, out _) : null;
+        List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)>? takeItems = !hasDirectTake && search is not null ? search.TakeOptions(thing, out _, out _, out _) : null;
         string takeSubLabel = takeItems is { Count: > 0 } && takeItems.TrueForAll(static i => i.VerbLabel != "Take") ? takeItems[0].VerbLabel : "Take";
         RingLine? takeSub = takeItems is { Count: > 0 }
             ? RingLine.To(BuildContainerTakeRing(thing, key, search!, wouldRefuse, pageOffset: 0, takeSubLabel), takeSubLabel)
@@ -427,7 +427,7 @@ public static class Radial
     {
         return new Ring(pageOffset == 0 ? heading : "More", () =>
         {
-            List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> items = search.TakeOptions(thing, out bool canTakeAll, out bool takeAllMinded);
+            List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> items = search.TakeOptions(thing, out bool canTakeAll, out bool takeAllMinded, out string takeAllVerbLabel);
             if (items.Count == 0) return [null];
             List<RingLine> all = new(items.Count + (canTakeAll ? 1 : 0));
             foreach ((string name, string label, Lot lot, bool minded, string verbLabel) in items)
@@ -448,12 +448,15 @@ public static class Radial
                 {
                     string[] targetKeys = new string[lot.Stacks];
                     for (int i = 0; i < lot.Stacks; i++) targetKeys[i] = lot.At(i).Key;
-                    all.Add(RingLine.To(BuildContainerAmountRing($"{verbLabel} {LowerFirst(label)}", thing, key, targetKeys, search, wouldRefuse), label));
+                    string sliceLabel = verbLabel != "Take" && !string.Equals(verbLabel, heading, StringComparison.Ordinal)
+                        ? $"{verbLabel} {LowerFirst(label)}"
+                        : label;
+                    all.Add(RingLine.To(BuildContainerAmountRing($"{verbLabel} {LowerFirst(label)}", thing, key, targetKeys, search, wouldRefuse), sliceLabel));
                 }
             }
             if (canTakeAll)
             {
-                string allLabel = takeAllMinded && items.TrueForAll(static i => i.VerbLabel != "Take") ? $"{items[0].VerbLabel} all" : "All";
+                string allLabel = takeAllVerbLabel != "Take" ? $"{takeAllVerbLabel} all" : "All";
                 all.Add(new RingLine(allLabel, new Asked("take", Search.All))
                 {
                     Minded = takeAllMinded,
@@ -479,7 +482,7 @@ public static class Radial
                     key.Refresh();
                     return shut;
                 }
-                List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> current = search.TakeOptions(thing, out bool canAll, out _);
+                List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> current = search.TakeOptions(thing, out bool canAll, out _, out _);
                 int total = current.Count + (canAll ? 1 : 0);
                 if (total <= pageOffset)
                 {
@@ -495,7 +498,7 @@ public static class Radial
     {
         return new Ring(title, () =>
         {
-            List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> items = search.TakeOptions(thing, out _, out _);
+            List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> items = search.TakeOptions(thing, out _, out _, out _);
             int idx = items.FindIndex(one => MatchesTarget(one.Lot, targetKeys));
             if (idx < 0) return [null, null, null, null];
             (string currentName, _, Lot lot, bool minded, _) = items[idx];
@@ -529,7 +532,7 @@ public static class Radial
                     key.Refresh();
                     return shut;
                 }
-                return search.TakeOptions(thing, out _, out _).Exists(one => MatchesTarget(one.Lot, targetKeys)) ? null : "It isn't there any more.";
+                return search.TakeOptions(thing, out _, out _, out _).Exists(one => MatchesTarget(one.Lot, targetKeys)) ? null : "It isn't there any more.";
             },
         };
     }

@@ -58,13 +58,45 @@ public sealed class StealingInTheStreetTests
         });
         stage.Hands.Key.Close();
 
-        // 3. Transfer 6 from the stack of 14: 8 remain in stall, 6 arrive marked as shop's (Leave.No).
+        // 2b. Existing shop shelf also names forbidden taking "Steal" on the radial while keeping "Buy" permitted.
+        StandAt(stage, StreetMap.AtCounter, StreetMap.Shelf.Centre);
+        Assert.Null(stage.Hands.Key.Show("shelf"));
+        RustyWorlds.Commands.Ring shelfRing = Radial.OfUses("Shelf", stage.Hands.Key, out _, new Dictionary<string, int> { ["search"] = 1, ["take"] = 3 }, search: stage.Hands.Search);
+        RingLine shelfSteal = Assert.Single(shelfRing.Lines.OfType<RingLine>(), l => l.Words == "Steal");
+        Assert.NotNull(shelfSteal.Opens);
+        Assert.Contains(shelfSteal.Opens!.Lines.OfType<RingLine>(), l => l.Words == "Steal all" && l.Minded);
+        stage.Hands.Key.Close();
+
+        // 2c. Mixed container (player-owned weightless ring + shop's 14 bread inside stall):
+        //     radial keeps permitted ring as "Ring" (not minded), forbidden bread as "Steal bread", and aggregate as "Steal all" (minded).
+        //     With pack at weight limit, "take all" recovers only the weightless ring and records ZERO completed theft deeds!
+        StandAt(stage, StreetMap.AtStall, StreetMap.Stall.Centre);
         Assert.True(street.Contents.TryGet("stall", out HoldsThings? stall));
+        Assert.True(street.Contents.Change(street.Player, (edit, own) => street.Goods.Put(edit, own, StreetGoods.Ring, 1)));
+        HoldsThings pack = PlayerPack(street);
+        Assert.Null(street.Uses.Begin(street.Player, "stall", "put", new Portion(pack.Lots.Single(l => l.Item == StreetGoods.Ring.Id), 1)));
+        Assert.Null(stage.Hands.Key.Show("stall"));
+        RustyWorlds.Commands.Ring mixedRing = Radial.OfUses("Stall", stage.Hands.Key, out _, new Dictionary<string, int> { ["search"] = 1, ["take"] = 3 }, search: stage.Hands.Search);
+        RingLine mixedSub = Assert.Single(mixedRing.Lines.OfType<RingLine>(), l => l.Words == "Take");
+        Assert.NotNull(mixedSub.Opens);
+        Assert.Contains(mixedSub.Opens!.Lines.OfType<RingLine>(), l => l.Words == "Ring" && !l.Minded);
+        Assert.Contains(mixedSub.Opens.Lines.OfType<RingLine>(), l => l.Words == "Steal bread" && l.Opens is { Title: "Steal bread" });
+        Assert.Contains(mixedSub.Opens.Lines.OfType<RingLine>(), l => l.Words == "Steal all" && l.Minded);
+        stage.Hands.Key.Close();
+
+        Assert.True(street.Contents.Change(street.Player, (edit, own) => street.Goods.Put(edit, own, Wares.Apple, StreetGoods.Carries)));
+        Assert.Null(street.Uses.Begin(street.Player, "stall", "take", Portion.Everything));
+        Advance(stage, 40);
+        Assert.Equal(14ul, stall.Lots.Single(l => l.Item == StreetGoods.Bread.Id).Count);
+        Assert.Contains(pack.Lots, l => l.Item == StreetGoods.Ring.Id);
+        Assert.DoesNotContain(street.DayKnowledge!.Of(Night.Guard, street.Played), l => l.Account.What.Contains("stole", StringComparison.Ordinal));
+        Assert.True(street.Contents.Change(street.Player, (edit, own) => edit.Empty(own)));
+
+        // 3. Transfer 6 from the stack of 14: 8 remain in stall, 6 arrive marked as shop's (Leave.No).
         Assert.Equal(14ul, stall.Lots.Single().Count);
         Assert.Null(street.Uses.Begin(street.Player, "stall", "take", new Portion(stall.Lots[0], 6)));
         Advance(stage, 40);
         Assert.Equal(8ul, stall.Lots.Single().Count);
-        HoldsThings pack = PlayerPack(street);
         Assert.Equal(6ul, pack.Lines.Single(l => l.Item == StreetGoods.Bread.Id).Count);
         Assert.Equal(new Mark(StreetOwners.Shop, Leave.No), street.Whose.MarkOf(pack.Lots.Single(l => l.Item == StreetGoods.Bread.Id)));
 
@@ -183,11 +215,26 @@ public sealed class StealingInTheStreetTests
         Assert.DoesNotContain(afterStop, l => l.Account.What.Contains("stole", StringComparison.Ordinal));
         Assert.NotEqual(TakenKind.Deed, street.DayUniforms!.TakenFor(Night.Guard, "player", street.Played).Kind);
 
-        // 3. Complete stealing 6 loaves, then save and reload: exact counts, marks, witness memory, zero duplicates.
+        // 2b. Save and reload BEFORE completing any transfer: initial 14 bread remain, pack empty, zero "stole" deeds.
+        stage.Reload();
+        street = Fresh(stage);
+        Assert.True(street.Contents.TryGet("stall", out stall));
+        Assert.Equal(14ul, stall.Lots.Single().Count);
+        Assert.Equal("nothing", street.Carries(street.Player));
+        IReadOnlyList<Learned> afterPreReload = street.DayKnowledge!.Of(Night.Guard, street.Played);
+        Assert.Contains(afterPreReload, l => l.Account.What.Contains("reached for", StringComparison.Ordinal));
+        Assert.Contains(afterPreReload, l => l.Account.What.Contains("fumbled at", StringComparison.Ordinal));
+        Assert.DoesNotContain(afterPreReload, l => l.Account.What.Contains("stole", StringComparison.Ordinal));
+        Assert.NotEqual(TakenKind.Deed, street.DayUniforms!.TakenFor(Night.Guard, "player", street.Played).Kind);
+
+        // 3. Complete stealing 6 loaves, then save and reload: exact counts, marks, single "stole" deed, zero duplicates.
+        StandAt(stage, StreetMap.AtStall, StreetMap.Stall.Centre);
         Assert.Null(street.Uses.Begin(street.Player, "stall", "take", new Portion(stall.Lots[0], 6)));
         Advance(stage, 40);
         Assert.Equal(8ul, stall.Lots.Single().Count);
         Assert.Equal("6 bread", street.Carries(street.Player));
+        Assert.Equal(new Mark(StreetOwners.Shop, Leave.No), street.Whose.MarkOf(PlayerPack(street).Lots.Single(l => l.Item == StreetGoods.Bread.Id)));
+        Assert.Equal(1, street.DayKnowledge.Of(Night.Guard, street.Played).Count(l => l.Account.What.Contains("stole", StringComparison.Ordinal)));
         long happenedBeforeReload = street.Happened;
         int guardEntriesBeforeReload = street.DayKnowledge.Of(Night.Guard, street.Played).Count;
 
@@ -196,10 +243,12 @@ public sealed class StealingInTheStreetTests
         Assert.True(street.Contents.TryGet("stall", out stall));
         Assert.Equal(8ul, stall.Lots.Single().Count);
         Assert.Equal("6 bread", street.Carries(street.Player));
+        Assert.Equal(new Mark(StreetOwners.Shop, Leave.No), street.Whose.MarkOf(PlayerPack(street).Lots.Single(l => l.Item == StreetGoods.Bread.Id)));
+        Assert.Equal(1, street.DayKnowledge!.Of(Night.Guard, street.Played).Count(l => l.Account.What.Contains("stole", StringComparison.Ordinal)));
         List<Happening> afterReload = [];
         street.HappenedSince(happenedBeforeReload, afterReload);
         Assert.DoesNotContain(afterReload, h => h.By == "player" || h.Who == "player");
-        Assert.Equal(guardEntriesBeforeReload, street.DayKnowledge!.Of(Night.Guard, street.Played).Count);
+        Assert.Equal(guardEntriesBeforeReload, street.DayKnowledge.Of(Night.Guard, street.Played).Count);
         Assert.Equal(Attitude.Hostile, street.DayUniforms!.TakenFor(Night.Guard, "player", street.Played).Attitude);
 
         // 4. Put 2 stolen loaves back into the stall in front of the watchman -> mark clears and watchman records "returned" (Neutral).

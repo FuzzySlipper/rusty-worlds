@@ -58,6 +58,9 @@ internal sealed class StreetOwners(Ledger ledger, Func<bool> open, Func<ActorId,
         return its;
     }
 
+    /// <summary>Names forbidden taking as stealing across the street while leaving permitted taking as "Take".</summary>
+    public string Say(Verb verb, string words, string whose, bool minded) => Ownership.StealWords(verb, words, whose, minded);
+
     public bool AreAllAlike(ItemDefinitionId item) => item == Wares.Coin.Id;
 }
 

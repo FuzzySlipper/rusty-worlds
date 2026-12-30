@@ -27,6 +27,7 @@ public sealed class TakingTests
 {
     private static readonly JsonSerializerOptions Json = new() { IncludeFields = true };
     private static readonly ItemDefinition Loaf = new(ItemDefinitionId.Parse("loaf"), ItemKind.Fungible, 20, capacityCosts: [new(Larder.Weight, 1)]);
+    private static readonly ItemDefinition WeightlessRing = new(ItemDefinitionId.Parse("ring"), ItemKind.Unique, 1);
     private static readonly Owner Shop = Owner.Of("shop"), Neutral = Owner.Of("inn");
 
     private sealed class StealOwnerRules(ActorId keeper, bool nameAsSteal = true) : IOwnerRules
@@ -88,7 +89,7 @@ public sealed class TakingTests
         private readonly Dictionary<string, ActorId> byName = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> sideMap = new(StringComparer.Ordinal);
 
-        internal TakingRig(Barriers barriers, bool nameAsSteal = true, ulong playerCarryLimit = 12, bool allowTheft = true)
+        internal TakingRig(Barriers barriers, bool nameAsSteal = true, ulong playerCarryLimit = 12, bool allowTheft = true, bool resolveRecipients = true)
         {
             AllowTheft = allowTheft;
             Hamlet = new Hamlet(barriers: barriers)
@@ -112,7 +113,7 @@ public sealed class TakingTests
 
             Marks = new ItemMarks();
             Histories = new Histories(this);
-            Containers = new ItemContainers(Store, id => id == Loaf.Id ? Loaf : Larder.Apple, new ItemDetails<string>(), Marks) { Histories = Histories };
+            Containers = new ItemContainers(Store, id => id == Loaf.Id ? Loaf : id == WeightlessRing.Id ? WeightlessRing : Larder.Apple, new ItemDetails<string>(), Marks) { Histories = Histories };
             Ownership = new Ownership(Things, Hamlet.Ledger, Marks, new StealOwnerRules(Keeper, nameAsSteal));
             Contents = new Contents(Things, Hamlet.Ledger, Hamlet.Roster, Containers, this) { Ownership = Ownership };
             People people = new(Hamlet.Roster, new BodySize(.3f, .3f), who => idMap.GetValueOrDefault(who, $"{who}"));
@@ -131,7 +132,7 @@ public sealed class TakingTests
                 owner => owner.Group ?? (owner.Person is ActorId p ? idMap.GetValueOrDefault(p) : null),
                 () => Now,
                 ownership: Ownership,
-                personOf: name => byName.TryGetValue(name, out ActorId p) ? p : null,
+                personOf: resolveRecipients ? name => byName.TryGetValue(name, out ActorId p) ? p : null : null,
                 onWitnessed: (w, u, l) => WitnessCallbacks.Add((w, u, l)));
 
             PlayerPack = GivePack(Player, playerCarryLimit);
@@ -275,7 +276,7 @@ public sealed class TakingTests
             foreach ((InventoryStackId sid, Mark mark) in marks) Marks.Set(new StackPlace(container.Owner, sid), mark);
         }
 
-        public string Call(in Lot lot) => lot.Item == Loaf.Id ? "bread" : lot.Item.Value;
+        public string Call(in Lot lot) => lot.Item == Loaf.Id ? "bread" : lot.Item == WeightlessRing.Id ? "ring" : lot.Item.Value;
         public string? KindOf(in Lot lot) => "bag";
 
         // IHistoryRules
@@ -362,6 +363,31 @@ public sealed class TakingTests
             Assert.Null(rig.Uses.Begin(rig.Player, "inn-crate", "take", new Portion(innCrate.Lots[0], 2)));
             Assert.False(rig.Events[^1].Minded);
             Assert.Empty(rig.Events[^1].Noticed);
+            Assert.Empty(rig.Knowledge.Of("guard", rig.Now));
+
+            // 7. Mixed container (player-owned weightless ring + shop bread in stall):
+            //    - Radial names permitted ring "Ring" (not minded), forbidden bread "Steal bread" (minded), and aggregate "Steal all" (minded).
+            //    - With pack at weight limit, "take all" recovers ONLY the weightless ring and records ZERO "stole" deeds!
+            using (ContainerEdit edit = rig.Containers.Edit())
+            {
+                edit.AddUnique(rig.PlayerPack, new ItemState(rig.Hamlet.Store.Create(), WeightlessRing));
+                Assert.True(edit.Publish());
+            }
+            Assert.Null(rig.Uses.Begin(rig.Player, "stall", "put", new Portion(pack.Lots.Single(l => l.Item == WeightlessRing.Id), 1)));
+            rig.Pointing.Look(new Gaze(new(0, 1.55f, 0), -Vector3.UnitZ));
+            Assert.Null(rig.UseKey.Show("stall"));
+            Ring mixedRing = Radial.OfUses("Stall", rig.UseKey, out _, new Dictionary<string, int> { ["search"] = 1, ["take"] = 3 }, search: rig.Search);
+            RingLine mixedTake = Assert.Single(mixedRing.Lines.OfType<RingLine>(), l => l.Words == "Take");
+            Assert.NotNull(mixedTake.Opens);
+            Assert.Contains(mixedTake.Opens!.Lines.OfType<RingLine>(), l => l.Words == "Ring" && !l.Minded);
+            Assert.Contains(mixedTake.Opens.Lines.OfType<RingLine>(), l => l.Words == "Steal bread" && l.Opens is { Title: "Steal bread" });
+            Assert.Contains(mixedTake.Opens.Lines.OfType<RingLine>(), l => l.Words == "Steal all" && l.Minded);
+            rig.UseKey.Close();
+
+            rig.PlayerPack.Carries = 12; // Currently 10 bread + 2 inn bread = 12/12 weight limit.
+            Assert.Null(rig.Uses.Begin(rig.Player, "stall", "take", Portion.Everything));
+            Assert.Equal(4ul, stall.Lots.Single(l => l.Item == Loaf.Id).Count);
+            Assert.Contains(pack.Lots, l => l.Item == WeightlessRing.Id);
             Assert.Empty(rig.Knowledge.Of("guard", rig.Now));
         });
     }
@@ -544,31 +570,59 @@ public sealed class TakingTests
             Assert.Equal(0, rig.Witnesses.CheckCarriedOff(rig.Player, "crate-shop", from, away, Shop, LeftShop)); // Deduplicated.
             Assert.Contains(rig.Knowledge.Of("guard", rig.Now), l => l.Account.What.Contains("carried off", StringComparison.Ordinal));
 
-            // Save Knowledge + carriedOff state and reload into a fresh rig: no duplicate carry-off or theft notice!
+            // Save Things + Knowledge + carriedOff state BEFORE taking and restore into a fresh rig: 14 loaves, zero "stole", deduplicated carry-off!
+            string savedThings = JsonSerializer.Serialize(rig.Things.Read(), Json);
             string savedKnowledge = JsonSerializer.Serialize(rig.Knowledge.Read(rig.Now), Json);
             IReadOnlyList<string> savedCarryOff = rig.Witnesses.ReadCarriedOff();
-            rig.Knowledge.Restore(JsonSerializer.Deserialize<KnowledgeState>(savedKnowledge, Json)!);
-            rig.Witnesses.RestoreCarriedOff(savedCarryOff);
-            Assert.Equal(0, rig.Witnesses.CheckCarriedOff(rig.Player, "crate-shop", from, away, Shop, LeftShop));
 
-            // 2. Steal 4 loaves from stall, put 2 into a NEUTRAL box (NOT a return!), then put 2 BACK into the shop stall (IS a return!).
-            rig.Now += 5;
-            Assert.Null(rig.Uses.Begin(rig.Player, "stall", "take", new Portion(stall.Lots[0], 4)));
-            Assert.Equal(TakenKind.Deed, rig.Uniforms.TakenFor("guard", "player", rig.Now).Kind);
-            Assert.Equal(Attitude.Hostile, rig.Uniforms.TakenFor("guard", "player", rig.Now).Attitude);
+            TakingRig reloaded = new(barriers) { Now = rig.Now };
+            reloaded.Spawn("guard", new(0, 0, -2.5f), MathF.PI);
+            reloaded.Things.Restore(JsonSerializer.Deserialize<ThingsState>(savedThings, Json)!);
+            reloaded.AddStall("stall", new(0, 0, -1.0f), Shop, loaves: 14);
+            reloaded.AddStall("neutral-box", new(1.0f, 0, -1.0f), Neutral, loaves: 0);
+            reloaded.Knowledge.Restore(JsonSerializer.Deserialize<KnowledgeState>(savedKnowledge, Json)!);
+            reloaded.Witnesses.RestoreCarriedOff(savedCarryOff);
+            Assert.True(reloaded.Contents.TryGet("stall", out stall));
+            Assert.Equal(14ul, stall.Lots.Single().Count);
+            Assert.DoesNotContain(reloaded.Knowledge.Of("guard", reloaded.Now), l => l.Account.What.Contains("stole", StringComparison.Ordinal));
+            Assert.Equal(0, reloaded.Witnesses.CheckCarriedOff(reloaded.Player, "crate-shop", from, away, Shop, LeftShop));
 
-            HoldsThings pack = Contents.PackOf(rig.Hamlet.Roster.TryGet(rig.Player, out Actor? pActor) ? pActor : null!)!;
-            rig.Now += 2;
-            Assert.Null(rig.Uses.Begin(rig.Player, "neutral-box", "put", new Portion(pack.Lots[0], 2)));
-            Assert.Equal(Attitude.Hostile, rig.Uniforms.TakenFor("guard", "player", rig.Now).Attitude);
-            Assert.DoesNotContain(rig.Knowledge.Of("guard", rig.Now), l => l.Account.What.Contains("returned", StringComparison.Ordinal));
+            // 2. Steal 4 loaves from stall, put 2 into a NEUTRAL box (NOT a return!), then test unresolved/third-party give (NOT a return!), then put 2 BACK into stall (IS a return!).
+            reloaded.Now += 5;
+            Assert.Null(reloaded.Uses.Begin(reloaded.Player, "stall", "take", new Portion(stall.Lots[0], 4)));
+            Assert.Equal(TakenKind.Deed, reloaded.Uniforms.TakenFor("guard", "player", reloaded.Now).Kind);
+            Assert.Equal(Attitude.Hostile, reloaded.Uniforms.TakenFor("guard", "player", reloaded.Now).Attitude);
+
+            HoldsThings pack = Contents.PackOf(reloaded.Hamlet.Roster.TryGet(reloaded.Player, out Actor? pActor) ? pActor : null!)!;
+            reloaded.Now += 2;
+            Assert.Null(reloaded.Uses.Begin(reloaded.Player, "neutral-box", "put", new Portion(pack.Lots[0], 2)));
+            Assert.Equal(Attitude.Hostile, reloaded.Uniforms.TakenFor("guard", "player", reloaded.Now).Attitude);
+            Assert.DoesNotContain(reloaded.Knowledge.Of("guard", reloaded.Now), l => l.Account.What.Contains("returned", StringComparison.Ordinal));
+
+            // Unresolved gift recipient (personOf omitted or unknown) MUST NOT be credited as a return!
+            TakingRig noRecipientRig = new(barriers, resolveRecipients: false) { Now = reloaded.Now };
+            noRecipientRig.Spawn("guard", new(0, 0, -2.5f), MathF.PI);
+            noRecipientRig.Knowledge.Restore(reloaded.Knowledge.Read(reloaded.Now));
+            Handover giftHands = new();
+            giftHands.Add(new Handed(Loaf.Id, 2, default, default) { Of = Shop, With = Leave.No });
+            Used unresolvedGive = new(noRecipientRig.Player, "stranger", new Verb("give", "Gives."), UsedHow.Done) { Hands = giftHands };
+            noRecipientRig.Witnesses.Record(unresolvedGive, new Spot(Hamlet.Gate, Vector3.Zero), 99);
+            Assert.Equal(Attitude.Hostile, noRecipientRig.Uniforms.TakenFor("guard", "player", noRecipientRig.Now).Attitude);
+            Assert.DoesNotContain(noRecipientRig.Knowledge.Of("guard", noRecipientRig.Now), l => l.Account.What.Contains("returned", StringComparison.Ordinal));
+
+            // Giving stolen shop goods to an unrelated third party (merchant) MUST NOT be credited as a return!
+            reloaded.Spawn("merchant", new(0.8f, 0, -0.6f), 0);
+            Used thirdPartyGive = new(reloaded.Player, "merchant", new Verb("give", "Gives."), UsedHow.Done) { Hands = giftHands };
+            reloaded.Witnesses.Record(thirdPartyGive, new Spot(Hamlet.Gate, Vector3.Zero), 100);
+            Assert.Equal(Attitude.Hostile, reloaded.Uniforms.TakenFor("guard", "player", reloaded.Now).Attitude);
+            Assert.DoesNotContain(reloaded.Knowledge.Of("guard", reloaded.Now), l => l.Account.What.Contains("returned", StringComparison.Ordinal));
 
             // Put the other 2 stolen loaves BACK into the shop stall: mark clears and guard records "returned" (superseding hostility!).
-            rig.Now += 2;
-            Assert.Null(rig.Uses.Begin(rig.Player, "stall", "put", new Portion(pack.Lots[0], 2)));
+            reloaded.Now += 2;
+            Assert.Null(reloaded.Uses.Begin(reloaded.Player, "stall", "put", new Portion(pack.Lots[0], 2)));
             Assert.Equal(12L, stall.Lots.Sum(l => (long)l.Count));
-            Assert.All(stall.Lots, lot => Assert.Equal(Mark.None, rig.Ownership.MarkOf(lot)));
-            TakenAs afterReturn = rig.Uniforms.TakenFor("guard", "player", rig.Now);
+            Assert.All(stall.Lots, lot => Assert.Equal(Mark.None, reloaded.Ownership.MarkOf(lot)));
+            TakenAs afterReturn = reloaded.Uniforms.TakenFor("guard", "player", reloaded.Now);
             Assert.Equal(TakenKind.Deed, afterReturn.Kind);
             Assert.Equal(Attitude.Neutral, afterReturn.Attitude);
             Assert.Contains("returned", afterReturn.Learned!.Account.What);

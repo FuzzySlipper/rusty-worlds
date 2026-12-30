@@ -723,18 +723,17 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Being>().Hands || use.Verb == Hunger.Eats ? null : "That takes hands.";
     public string? WhyNothing(in Asking asking) => asking.Of.Id switch { "postern" => "It stands open, and nothing shuts it any more.", "fox" => "It looks at you, and wants something to eat.", _ => null };
 
-    /// <summary>A bag is taken by a tap of the key, and looked into by holding it. At the market stall and unattended loaf, forbidden taking is named "Steal".</summary>
+    /// <summary>A bag is taken by a tap of the key, and looked into by holding it. Reaching into the market stall takes a moment so witnesses can call out.</summary>
     public void Arrange(in Asking asking, List<Use> uses)
     {
         for (int i = 1; i < uses.Count; i++) if (uses[i].Verb == Take && uses[0].Verb == Look) (uses[0], uses[i]) = (uses[i], uses[0]);
-        if (asking.Of.Id is "stall" or "basket")
+        if (asking.Of.Id == "stall")
         {
             for (int i = 0; i < uses.Count; i++)
             {
                 Use use = uses[i];
-                if (use.Verb.Name != "take" || !use.Minded) continue;
-                string words = Ownership.StealWords(use.Verb, use.Words, "", minded: true);
-                uses[i] = use with { Words = words, Takes = asking.Of.Id == "stall" && use.Takes <= 0 ? 0.5f : use.Takes };
+                if (use.Verb.Name == "take" && use.Minded && use.Takes <= 0)
+                    uses[i] = use with { Takes = 0.5f };
             }
         }
     }

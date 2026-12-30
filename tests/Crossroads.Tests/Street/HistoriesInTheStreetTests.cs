@@ -26,7 +26,7 @@ public sealed partial class StreetTests
         Wait(stage, .3f);
         stage.Player.LookAt(Middle(street, "ring"));
         stage.Hands!.Pointing.Look(stage.Player.Gaze);
-        Assert.StartsWith("E: Take the ring", stage.Hands.Shown);
+        Assert.StartsWith("E: Steal the ring", stage.Hands.Shown);
         Assert.Empty(street.Things.Read().Changed);
         Assert.Empty(street.Contents.Histories!.Read());
         Assert.Single(stage.Scene.Contents!.Histories!.Of("ring")!.Lines);
