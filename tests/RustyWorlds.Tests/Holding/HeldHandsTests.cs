@@ -72,6 +72,7 @@ public sealed class HeldHandsTests
         internal List<(float At, string Name, ulong Deed)> ReleasedLog { get; } = [];
         internal List<(float At, string Name, ActorId Met)> HitLog { get; } = [];
         internal float Time { get; private set; }
+        private float stepStart, stepSeconds;
 
         internal CombatRig(Bed bed, LedgerState<Kept, string>? savedLedger = null)
         {
@@ -116,8 +117,11 @@ public sealed class HeldHandsTests
         {
             Doing doing = DoingOf(hero);
             heldStep = hands.Step(seconds, doing);
+            stepStart = Time;
+            stepSeconds = seconds;
             Strikes.Step(seconds);
             Time += seconds;
+            stepSeconds = 0f;
         }
 
         public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
@@ -130,7 +134,8 @@ public sealed class HeldHandsTests
 
         public bool LetsGo(ActorId who, Actor actor, Attack attack)
         {
-            ReleasedLog.Add((Time, attack.Name, attack.Deed));
+            float at = RealMomentOf(who, attack);
+            ReleasedLog.Add((at, attack.Name, attack.Deed));
             return true;
         }
 
@@ -139,8 +144,14 @@ public sealed class HeldHandsTests
         public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
         {
             why = null;
-            HitLog.Add((Time, attack.Name, met));
+            HitLog.Add((RealMomentOf(who, attack), attack.Name, met));
             return new(10, attack.Name, who);
+        }
+
+        private float RealMomentOf(ActorId who, Attack attack)
+        {
+            float overshoot = MathF.Max(0f, DoingOf(who).Of(attack.Hands).Into - attack.WindUp);
+            return MathF.Max(stepStart, stepStart + stepSeconds - overshoot);
         }
     }
 
@@ -722,6 +733,7 @@ public sealed class HeldHandsTests
         Assert.Equal(baseline, zeroRedraws);
         Assert.Equal(baseline.Ready, singleStep.Ready);
         Assert.Equal(baseline.Hits, singleStep.Hits);
+        Assert.Equal(baseline.HitAt, singleStep.HitAt, 4);
         Assert.Equal(baseline.Spends, singleStep.Spends);
         Assert.Equal(baseline.WorkElapsed, singleStep.WorkElapsed, 4);
     });
@@ -892,5 +904,82 @@ public sealed class HeldHandsTests
         h2.Step(0.30f);
         Assert.Null(h2.ReadyOf(Hands.Right));
         Assert.True(h2.Sample(Hands.Right).IsEmpty);
+    }
+
+    [Fact]
+    public void Two_handed_staff_blocks_empty_left_hand_deeds_and_restores_on_exit() => Bed.Run([], bed =>
+    {
+        CombatRig rig = new(bed);
+        ActorId hero = rig.Put("hero", "hero", new(0, 0, 0), 0);
+        Doing doing = rig.DoingOf(hero);
+
+        HeldHands hands = new(Specs);
+        hands.Equip(Hands.Right, "blade");
+        Assert.Null(hands.ShownOf(Hands.Left));
+        Assert.True(hands.CanAct(Hands.Left, doing, Hands.Left));
+
+        // Switch to true 2H staff with empty left hand -> left hand is reserved and cannot cast bolt/ward.
+        hands.Select(Hands.Right, "staff");
+        for (int i = 0; i < 50; i++) rig.Step(hands, hero, 0.01f, out _);
+        Assert.Equal("staff", hands.ReadyOf(Hands.Right));
+        Assert.True(hands.Sample(Hands.Left, doing).IsYielded);
+        Assert.False(hands.CanAct(Hands.Left, doing, Hands.Left));
+
+        // Switching to rifle (carried Right + UsesSupport) restores free left-hand casting.
+        hands.Select(Hands.Right, "rifle");
+        for (int i = 0; i < 50; i++) rig.Step(hands, hero, 0.01f, out _);
+        Assert.Equal("rifle", hands.ReadyOf(Hands.Right));
+        Assert.False(hands.Sample(Hands.Left, doing).IsYielded);
+        Assert.True(hands.CanAct(Hands.Left, doing, Hands.Left));
+        Assert.True(rig.Strikes.Begin(hero, "bolt-left", aim: North));
+    });
+
+    [Theory]
+    [InlineData("blade", 0.14f, 0.18f, 0.20f)]   // AfterContact: waits 0.20s (Hold 0.10 + Strike 0.10), then 0.14 lower + 0.18 raise = 0.52s -> 0.48s left
+    [InlineData("strict", 0.14f, 0.18f, 0.40f)]  // AfterRecovery: waits 0.40s (Hold 0.10 + Strike 0.10 + Recovery 0.20), then 0.32s swap = 0.72s -> 0.28s left
+    public void Finite_doing_hold_matches_long_and_short_steps_for_both_switch_policies(string initialItem, float lower, float raise, float expectedHold)
+    {
+        (string? Ready, float Available, HeldPhase Phase) Run(bool singleStep)
+        {
+            Doing doing = new();
+            doing.Begin(new BlowTimes(Back: 0.10f, Strike: 0.10f, Recovery: 0.20f) { Holds = 0.10f }, Hands.Right);
+            // Step to 0.10s and enter Hold (IsHeld == true, finite Holds == 0.10s).
+            for (float l = 0.10f; l > 0;) l = doing.Step(l).Left;
+            doing.Next();
+            Assert.True(doing.Of(Hands.Right).IsHeld);
+
+            HeldHands hands = new(Specs);
+            hands.Equip(Hands.Right, initialItem);
+            hands.Select(Hands.Right, "pistol");
+
+            float totalAvailable = 0f;
+            if (singleStep)
+            {
+                HeldStep s = hands.Step(1.0f, doing);
+                totalAvailable = s.Right.Available;
+                for (float l = 1.0f; l > 0;) { l = doing.Step(l).Left; doing.Next(); }
+            }
+            else
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    HeldStep s = hands.Step(0.01f, doing);
+                    totalAvailable += s.Right.Available;
+                    for (float l = 0.01f; l > 0;) { l = doing.Step(l).Left; doing.Next(); }
+                }
+            }
+
+            return (hands.ReadyOf(Hands.Right), totalAvailable, hands.Sample(Hands.Right, doing).Phase);
+        }
+
+        var small = Run(singleStep: false);
+        var big = Run(singleStep: true);
+
+        Assert.Equal("pistol", small.Ready);
+        Assert.Equal(HeldPhase.Ready, small.Phase);
+        Assert.Equal(1.0f - expectedHold - lower - raise, small.Available, 3);
+        Assert.Equal(small.Ready, big.Ready);
+        Assert.Equal(small.Phase, big.Phase);
+        Assert.Equal(small.Available, big.Available, 3);
     }
 }

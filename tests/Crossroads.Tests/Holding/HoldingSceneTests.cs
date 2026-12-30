@@ -131,9 +131,9 @@ public sealed class HoldingSceneTests
     [Fact]
     public void Hidden_view_zero_step_redraws_and_single_step_spanning_two_phases_produce_same_outcome()
     {
-        (string? Ready, int Hits, float ContactAt, int Spends, bool Loaded) Run(bool hideView, int extraZeroRedraws, bool singleStep)
+        (string? Ready, int Hits, (string Deed, float At)[] Contacts, int Spends, bool Loaded) Run(bool hideView, int extraZeroRedraws, bool singleStep)
         {
-            (string? Ready, int Hits, float ContactAt, int Spends, bool Loaded) result = default;
+            (string? Ready, int Hits, (string Deed, float At)[] Contacts, int Spends, bool Loaded) result = default;
             Loaded.Play("hands", stage =>
             {
                 HoldingGame game = ((HoldingScene)stage.Scene).Game;
@@ -200,7 +200,7 @@ public sealed class HoldingSceneTests
                     }
                 }
 
-                result = (game.Hands.ReadyOf(Hands.Right), game.TotalHits, game.LastContactAt, game.TotalSpends, game.RifleLoaded);
+                result = (game.Hands.ReadyOf(Hands.Right), game.TotalHits, [.. game.Contacts], game.TotalSpends, game.RifleLoaded);
             });
             return result;
         }
@@ -214,13 +214,29 @@ public sealed class HoldingSceneTests
         Assert.Equal(2, baseline.Hits);
         Assert.Equal(1, baseline.Spends);
         Assert.True(baseline.Loaded);
+        Assert.Equal(2, baseline.Contacts.Length);
+        Assert.Equal(HoldingGame.BladeSwing, baseline.Contacts[0].Deed);
+        Assert.Equal(0.25f, baseline.Contacts[0].At, 3);
+        Assert.Equal(HoldingGame.RifleShot, baseline.Contacts[1].Deed);
+        Assert.Equal(0.90f, baseline.Contacts[1].At, 3);
 
-        Assert.Equal(baseline, hidden);
-        Assert.Equal(baseline, zeroRedraws);
-        Assert.Equal(baseline.Ready, singleStep.Ready);
-        Assert.Equal(baseline.Hits, singleStep.Hits);
-        Assert.Equal(baseline.Spends, singleStep.Spends);
-        Assert.Equal(baseline.Loaded, singleStep.Loaded);
+        void AssertSame((string? Ready, int Hits, (string Deed, float At)[] Contacts, int Spends, bool Loaded) other)
+        {
+            Assert.Equal(baseline.Ready, other.Ready);
+            Assert.Equal(baseline.Hits, other.Hits);
+            Assert.Equal(baseline.Spends, other.Spends);
+            Assert.Equal(baseline.Loaded, other.Loaded);
+            Assert.Equal(baseline.Contacts.Length, other.Contacts.Length);
+            for (int i = 0; i < baseline.Contacts.Length; i++)
+            {
+                Assert.Equal(baseline.Contacts[i].Deed, other.Contacts[i].Deed);
+                Assert.Equal(baseline.Contacts[i].At, other.Contacts[i].At, 3);
+            }
+        }
+
+        AssertSame(hidden);
+        AssertSame(zeroRedraws);
+        AssertSame(singleStep);
     }
 
     [Fact]
@@ -273,6 +289,19 @@ public sealed class HoldingSceneTests
             Assert.Null(game.ToggleWard()); // put ward away
             for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Staff, game.Hands.ReadyOf(Hands.Right));
+
+            // Carrying the two-handed staff with an empty left hand blocks independent left bolt and ward until leaving the staff.
+            Assert.Null(game.Hands.ShownOf(Hands.Left));
+            Assert.NotNull(game.CanBolt());
+            Assert.NotNull(game.BeginBolt());
+            Assert.NotNull(game.CanWard());
+            Assert.NotNull(game.ToggleWard());
+
+            Assert.Null(game.SelectRight(HoldingGame.Rifle));
+            for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
+            Assert.Equal(HoldingGame.Rifle, game.Hands.ReadyOf(Hands.Right));
+            Assert.Null(game.CanBolt());
+            Assert.Null(game.BeginBolt());
         });
 
     [Fact]

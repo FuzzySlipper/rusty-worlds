@@ -86,8 +86,10 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     private readonly Ledger<HoldingKept, string> ledger;
     private readonly Guard playerGuard = new();
     private readonly GuardValues guardValues = new();
+    private readonly List<(string Deed, float At)> contacts = [];
     private Vector3 aim = -Vector3.UnitZ;
     private bool guardHeld;
+    private float stepStart, stepSeconds;
 
     internal HoldingGame(ISpatialService spatial, SpatialSession session, HoldingSave? saved = null)
     {
@@ -174,6 +176,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal int TotalSpends { get; private set; }
     internal int TotalHits { get; private set; }
     internal float LastContactAt { get; private set; } = -1f;
+    internal IReadOnlyList<(string Deed, float At)> Contacts => contacts;
     internal int Swaps { get; private set; }
     internal double Now { get; private set; }
     internal bool HideView { get; set; }
@@ -368,11 +371,14 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             }
         }
 
-        // 3. Step guard, then real Strikes.
-        Now += seconds;
+        // 3. Step guard, then real Strikes (tracking step bounds so contact/release timestamps use the real combat timeline).
+        stepStart = (float)Now;
+        stepSeconds = seconds;
         GuardHands guardHands = PlayerDoing.IsFree(RustyWorlds.Actors.Hands.Right) ? GuardHands.Free : GuardHands.Taken;
         PlayerDoing.Guards(seconds, new GuardNow { Values = guardValues, Breath = 100, Hands = guardHands });
         Strikes.Step(seconds);
+        Now += seconds;
+        stepSeconds = 0f;
     }
 
     internal HoldingSave Save() => new(
@@ -437,11 +443,33 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     public bool Spares(ActorId by, ActorId met) => by == met;
 
+    public bool LetsGo(ActorId who, Actor actor, Attack attack)
+    {
+        if (who == Player)
+        {
+            float releaseAt = RealMomentOf(attack);
+            contacts.Add((attack.Name, releaseAt));
+            LastContactAt = releaseAt;
+        }
+        return true;
+    }
+
     public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
         why = null;
         TotalHits++;
-        LastContactAt = (float)Now;
+        if (attack.Speed <= 0f)
+        {
+            float contactAt = RealMomentOf(attack);
+            contacts.Add((attack.Name, contactAt));
+            LastContactAt = contactAt;
+        }
         return new(12, attack.Name, who);
+    }
+
+    private float RealMomentOf(Attack attack)
+    {
+        float overshoot = MathF.Max(0f, PlayerDoing.Of(attack.Hands).Into - attack.WindUp);
+        return MathF.Max(stepStart, stepStart + stepSeconds - overshoot);
     }
 }

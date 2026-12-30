@@ -12,7 +12,12 @@ public static class HeldTimeline
     /// <summary>
     /// Reads <paramref name="doing"/> on <paramref name="hand"/> as an Engine <see cref="PhaseTiming"/> and elapsed seconds.
     /// Returns false when that hand is not in a wind-up, strike or recovery action (free, guard, keeping, flinch, stagger, down).
-    /// Works for both <see cref="Strikes"/>-driven attacks and manual <see cref="Doing.Begin(in BlowTimes)"/> blows.
+    /// <para>
+    /// For <see cref="Strikes"/> non-lunge <see cref="Attack"/>s, contact/release begins at <see cref="Attack.WindUp"/> and
+    /// <see cref="Attack.Lasts"/> is the active commit window. For manual <see cref="Doing.Begin(in BlowTimes)"/> blows and
+    /// <see cref="Lunge"/>s, <see cref="BlowTimes.Strike"/> is travel to impact so <see cref="DoingStep.Hits"/> lands at
+    /// <see cref="BlowTimes.HitsAt"/> (<c>Back + Holds + Strike</c>).
+    /// </para>
     /// </summary>
     public static bool TryPhaseTiming(Doing doing, Hands hand, out PhaseTiming timing, out float elapsed, out MotionPhase phase)
     {
@@ -29,43 +34,75 @@ public static class HeldTimeline
             return false;
         }
 
-        float windup = MathF.Max(0f, lane.Times.Back + lane.Times.Holds);
-        float commit = MathF.Max(0f, lane.Times.Strike);
         float recovery = MathF.Max(0f, MathF.Max(lane.Opens, lane.Times.Recovery));
-        timing = new PhaseTiming(windup, commit, recovery);
+        bool strikesActiveWindow = lane.Making is { Lunge: null };
 
-        switch (lane.Phase)
+        if (strikesActiveWindow)
         {
-            case Doing.Phase.Back:
-            case Doing.Phase.Hold:
-                phase = MotionPhase.Windup;
-                elapsed = Math.Clamp(lane.IntoTotal, 0f, windup);
-                return true;
-            case Doing.Phase.Strike:
-                phase = MotionPhase.Commit;
-                elapsed = windup + Math.Clamp(lane.Lasted, 0f, commit);
-                return true;
-            default:
+            float windup = MathF.Max(0f, lane.Times.Back + lane.Times.Holds);
+            float commit = MathF.Max(0f, lane.Times.Strike);
+            timing = new PhaseTiming(windup, commit, recovery);
+
+            switch (lane.Phase)
+            {
+                case Doing.Phase.Back:
+                case Doing.Phase.Hold:
+                    phase = MotionPhase.Windup;
+                    elapsed = Math.Clamp(lane.IntoTotal, 0f, windup);
+                    return true;
+                case Doing.Phase.Strike:
+                    phase = MotionPhase.Commit;
+                    elapsed = windup + Math.Clamp(lane.Lasted, 0f, commit);
+                    return true;
+                default:
+                    phase = MotionPhase.Recovery;
+                    elapsed = windup + commit + Math.Clamp(lane.Lasted, 0f, recovery);
+                    return true;
+            }
+        }
+        else
+        {
+            // Manual BlowTimes and Lunges: travel through Back, Hold and Strike leads up to DoingStep.Hits at HitsAt.
+            float hitsAt = MathF.Max(0f, lane.Times.HitsAt);
+            timing = new PhaseTiming(hitsAt, 0f, recovery);
+
+            if (lane.Phase == Doing.Phase.Recovery)
+            {
                 phase = MotionPhase.Recovery;
-                elapsed = windup + commit + Math.Clamp(lane.Lasted, 0f, recovery);
+                elapsed = hitsAt + Math.Clamp(lane.Lasted, 0f, recovery);
                 return true;
+            }
+            if (lane.Hits)
+            {
+                phase = MotionPhase.Commit;
+                elapsed = hitsAt;
+                return true;
+            }
+            phase = MotionPhase.Windup;
+            elapsed = Math.Clamp(lane.IntoTotal, 0f, hitsAt);
+            return true;
         }
     }
 
     /// <summary>
     /// Fits an Engine <see cref="ArmClip"/> to <paramref name="doing"/>'s live action timing on <paramref name="hand"/>,
     /// returning null when that hand is not in a wind-up, strike or recovery action. Pass <paramref name="cadenceSeconds"/>
-    /// for stepped retro sampling whose strike frame still lands on contact.
+    /// for stepped retro sampling anchored to the real contact/release moment so non-aligned cadences never miss the strike mark.
     /// </summary>
     public static ArmClipFrame? ClipAt(Doing doing, Hands hand, ArmClip clip, float? cadenceSeconds = null)
     {
         ArgumentNullException.ThrowIfNull(clip);
-        if (!TryPhaseTiming(doing, hand, out PhaseTiming timing, out float elapsed, out _)) return null;
+        if (!TryPhaseTiming(doing, hand, out PhaseTiming timing, out float elapsed, out MotionPhase phase)) return null;
+
+        if (phase == MotionPhase.Commit && timing.Commit <= 0f)
+            return new ArmClipFrame(clip.Clip, clip.Marks.Strike, MotionPhase.Commit, clip.Fade);
+
         if (cadenceSeconds is float step && step > 0f)
-        {
-            float start = MathF.Floor(elapsed / step) * step;
-            elapsed = MathF.Min(start > 0f ? start : step * 0.5f, timing.Duration);
-        }
+            elapsed = AnchorStepped(timing, elapsed, phase, step);
+
+        if (phase == MotionPhase.Commit && elapsed <= timing.Windup && timing.Commit <= 0f)
+            return new ArmClipFrame(clip.Clip, clip.Marks.Strike, MotionPhase.Commit, clip.Fade);
+
         return clip.At(timing, elapsed);
     }
 
@@ -75,9 +112,7 @@ public static class HeldTimeline
     /// </summary>
     public static int SpriteFrame(in PhaseTiming timing, float elapsed, int frameCount, int contactFrame)
     {
-        if (frameCount <= 0) throw new ArgumentOutOfRangeException(nameof(frameCount), frameCount, "Frame count must be positive.");
-        if (contactFrame < 0 || contactFrame >= frameCount)
-            throw new ArgumentOutOfRangeException(nameof(contactFrame), contactFrame, "Contact frame must lie within 0 .. frameCount - 1.");
+        ValidateSpriteArgs(frameCount, contactFrame);
         if (frameCount == 1) return 0;
 
         float t = Math.Clamp(elapsed, 0f, timing.Duration);
@@ -98,10 +133,60 @@ public static class HeldTimeline
 
     /// <summary>
     /// Maps <paramref name="doing"/>'s live action on <paramref name="hand"/> onto a 2D sprite strip, returning <c>0</c> (rest)
-    /// when not in an action.
+    /// when not in an action, and aligning <paramref name="contactFrame"/> with real contact/release.
     /// </summary>
-    public static int SpriteFrame(Doing doing, Hands hand, int frameCount, int contactFrame) =>
-        TryPhaseTiming(doing, hand, out PhaseTiming timing, out float elapsed, out _)
-            ? SpriteFrame(timing, elapsed, frameCount, contactFrame)
-            : 0;
+    public static int SpriteFrame(Doing doing, Hands hand, int frameCount, int contactFrame)
+    {
+        ValidateSpriteArgs(frameCount, contactFrame);
+        if (!TryPhaseTiming(doing, hand, out PhaseTiming timing, out float elapsed, out MotionPhase phase)) return 0;
+        if (frameCount == 1) return 0;
+
+        if (phase == MotionPhase.Commit) return contactFrame;
+        if (phase == MotionPhase.Windup)
+        {
+            if (contactFrame == 0 || timing.Windup <= 0f) return 0;
+            int idx = (int)MathF.Floor(Math.Clamp(elapsed / timing.Windup, 0f, 1f) * contactFrame);
+            return Math.Clamp(idx, 0, contactFrame - 1);
+        }
+
+        int after = frameCount - 1 - contactFrame;
+        if (after <= 0 || timing.Recovery <= 0f) return frameCount - 1;
+        float into = Math.Clamp((elapsed - timing.Windup - timing.Commit) / timing.Recovery, 0f, 1f);
+        int offset = 1 + (int)MathF.Floor(into * after);
+        return Math.Clamp(contactFrame + offset, contactFrame, frameCount - 1);
+    }
+
+    private static float AnchorStepped(in PhaseTiming timing, float elapsed, MotionPhase phase, float step)
+    {
+        switch (phase)
+        {
+            case MotionPhase.Windup:
+            {
+                if (timing.Windup <= 0f) return 0f;
+                // Step forward from 0 within wind-up while keeping strictly below Windup so pre-contact never jumps to Strike.
+                float maxBefore = MathF.BitDecrement(timing.Windup);
+                float q = MathF.Floor(elapsed / step) * step;
+                return Math.Clamp(q > 0f ? q : MathF.Min(step * 0.5f, maxBefore), 0f, maxBefore);
+            }
+            case MotionPhase.Commit:
+            {
+                // Anchor to real contact/release (timing.Windup) so non-aligned cadences always show Marks.Strike at contact.
+                float q = timing.Windup + MathF.Floor(MathF.Max(0f, elapsed - timing.Windup) / step) * step;
+                return Math.Clamp(q, timing.Windup, timing.Windup + timing.Commit);
+            }
+            default:
+            {
+                float recoverAt = timing.Windup + timing.Commit;
+                float q = recoverAt + MathF.Floor(MathF.Max(0f, elapsed - recoverAt) / step) * step;
+                return Math.Clamp(q, recoverAt, timing.Duration);
+            }
+        }
+    }
+
+    private static void ValidateSpriteArgs(int frameCount, int contactFrame)
+    {
+        if (frameCount <= 0) throw new ArgumentOutOfRangeException(nameof(frameCount), frameCount, "Frame count must be positive.");
+        if (contactFrame < 0 || contactFrame >= frameCount)
+            throw new ArgumentOutOfRangeException(nameof(contactFrame), contactFrame, "Contact frame must lie within 0 .. frameCount - 1.");
+    }
 }

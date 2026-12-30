@@ -52,7 +52,7 @@ public sealed class HeldHands
     /// Whether either hand is actively lowering, raising or regripping (and the actor is not down). Wire this into
     /// <see cref="Time.PlayTime"/> beside <see cref="Doing.IsActing"/> so a waiting world finishes a swap instead of hanging half lowered.
     /// </summary>
-    public bool IsChanging => !lastDown && (SlotIsChanging(right, yielded: false) || SlotIsChanging(left, IsLeftYielded()));
+    public bool IsChanging => !lastDown && (SlotIsChanging(right, yielded: false) || SlotIsChanging(left, IsLeftReservedByRight() && LeftHasProp()));
 
     /// <summary>Whether either hand currently has active non-combat work (such as a reload or multi-stage use).</summary>
     public bool IsWorking => right.WorkNeeds != Hands.None || left.WorkNeeds != Hands.None;
@@ -244,7 +244,9 @@ public sealed class HeldHands
             return new(new(0f, 0f, false, null, null, rInt, false), new(0f, 0f, false, null, null, lInt, false));
         }
 
-        bool leftWasYielded = IsLeftYielded();
+        bool leftReserved = IsLeftReservedByRight();
+        bool leftHasProp = LeftHasProp();
+        bool leftYieldsProp = leftReserved && leftHasProp;
         bool rightShowsBoth = !right.Stowed && EffectiveOccupies(Hands.Right, SpecOf(right.Shown)) == Hands.Both;
         bool rightWantsBoth = !right.Stowed && EffectiveOccupies(Hands.Right, SpecOf(right.Requested)) == Hands.Both;
         bool rightNeedsLeftForWork = (right.WorkNeeds & Hands.Left) != 0;
@@ -254,15 +256,17 @@ public sealed class HeldHands
         {
             // Leaving a two-handed carry: step Right first to find the exact moment Right swaps off the 2H item, then let Left raise with the remainder.
             rStep = StepSlot(right, seconds, doing, yielded: false, supportWait: 0f, out float releasedAt);
-            bool leftStillYielded = IsLeftYielded();
-            if (leftStillYielded)
+            bool leftStillYieldsProp = IsLeftReservedByRight() && LeftHasProp();
+            if (leftStillYieldsProp)
                 lStep = StepSlot(left, seconds, doing, yielded: true, supportWait: 0f, out _);
-            else
+            else if (LeftHasProp())
                 lStep = StepSlot(left, seconds, doing, yielded: false, supportWait: releasedAt, out _);
+            else
+                lStep = StepSlot(left, seconds, doing, yielded: false, supportWait: 0f, out _);
         }
-        else if (leftWasYielded)
+        else if (leftYieldsProp)
         {
-            // Entering or holding a two-handed carry / two-handed work: step Left first so Right knows exactly when Left finishes lowering its item.
+            // Entering or holding a two-handed carry / two-handed work with an off-hand prop: step Left first so Right knows exactly when Left finishes lowering it.
             lStep = StepSlot(left, seconds, doing, yielded: true, supportWait: 0f, out float leftLoweredAt);
             rStep = StepSlot(right, seconds, doing, yielded: false, supportWait: leftLoweredAt, out _);
         }
@@ -580,9 +584,9 @@ public sealed class HeldHands
     {
         HandState state = doing.Of(hand);
         if (state.Is is not (DoingIs.Warning or DoingIs.Committed or DoingIs.Strike)) return 0f;
-        if (state.IsHeld) return float.PositiveInfinity;
         Doing.HandLane? lane = LaneOf(doing, hand);
         if (lane is not { IsActive: true }) return 0f;
+        if (float.IsPositiveInfinity(lane.Times.HitsAt)) return float.PositiveInfinity;
         return MathF.Max(0f, lane.Times.HitsAt - lane.IntoTotal);
     }
 
@@ -598,8 +602,8 @@ public sealed class HeldHands
         Doing.HandLane? lane = LaneOf(doing, hand);
         if (lane is not { IsActive: true }) return state.Until;
         if (state.Is == DoingIs.Recovery) return lane.Until;
-        if (state.IsHeld) return float.PositiveInfinity;
         float recovery = MathF.Max(lane.Opens, lane.Times.Recovery);
+        if (float.IsPositiveInfinity(lane.Times.HitsAt) || float.IsPositiveInfinity(recovery)) return float.PositiveInfinity;
         return MathF.Max(0f, lane.Times.HitsAt + recovery - lane.IntoTotal);
     }
 
@@ -631,14 +635,17 @@ public sealed class HeldHands
         return (SupportState.Away, 0f);
     }
 
-    private bool IsLeftYielded()
+    private bool IsLeftReservedByRight()
     {
-        if (left.Shown is null && left.Requested is null) return false;
         if (!right.Stowed && (EffectiveOccupies(Hands.Right, SpecOf(right.Shown)) == Hands.Both
             || EffectiveOccupies(Hands.Right, SpecOf(right.Requested)) == Hands.Both))
             return true;
         return (right.WorkNeeds & Hands.Left) != 0;
     }
+
+    private bool LeftHasProp() => left.Shown is not null || left.Requested is not null;
+
+    private bool IsLeftYielded() => IsLeftReservedByRight();
 
     private bool IsLeftAvailableForRight(Doing? doing)
     {
