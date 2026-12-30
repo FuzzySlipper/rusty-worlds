@@ -288,7 +288,7 @@ public sealed class InWaterTests
         Assert.Equal(50d, origin.Track(exertionBreath), 1e-6);
 
         // Submerge for 13 s -> 2 s of air remaining.
-        origin.Airway.SetSubmerged(origin.Player, true);
+        origin.Airway.SetSubmerged(origin.Player, true, origin.Bodies, origin.Roster, origin.Harm);
         origin.Advance(13d, Step);
         Assert.Equal(2d, origin.Track(air), .02);
         Assert.Equal(45d, origin.Health, 1e-6);
@@ -423,8 +423,8 @@ public sealed class InWaterTests
         AirRig immediate = new(air, choking, AirConsequence.Immediate("drowning"));
         ActorId mortal = immediate.Admit("mortal", airMax: 5, healthMax: 100, protect: false);
         ActorId protectedOne = immediate.Admit("hero", airMax: 5, healthMax: 100, protect: true);
-        immediate.Airway.SetSubmerged(mortal, true);
-        immediate.Airway.SetSubmerged(protectedOne, true);
+        immediate.Airway.SetSubmerged(mortal, true, immediate.Bodies, immediate.Roster, immediate.Harm);
+        immediate.Airway.SetSubmerged(protectedOne, true, immediate.Bodies, immediate.Roster, immediate.Harm);
         immediate.Advance(5.5d, step: .5d);
 
         Assert.Equal(Fate.Dead, immediate.Ledger.FateOf(mortal));
@@ -434,7 +434,7 @@ public sealed class InWaterTests
         // 2. Gradual consequence: protected actor also goes Down and does not die.
         AirRig gradual = new(air, choking, AirConsequence.Gradual(drowning));
         ActorId guarded = gradual.Admit("guarded", airMax: 2, healthMax: 60, protect: true);
-        gradual.Airway.SetSubmerged(guarded, true);
+        gradual.Airway.SetSubmerged(guarded, true, gradual.Bodies, gradual.Roster, gradual.Harm);
         gradual.Advance(5d, step: .5d);
         Assert.Equal(Fate.Down, gradual.Ledger.FateOf(guarded));
 
@@ -445,7 +445,7 @@ public sealed class InWaterTests
             needsAir: (_, _) => !waterBreathing,
             consequenceOf: (_, _) => activePolicy);
         ActorId diver = dynamic.Admit("diver", airMax: 5, healthMax: 100, protect: false);
-        dynamic.Airway.SetSubmerged(diver, true);
+        dynamic.Airway.SetSubmerged(diver, true, dynamic.Bodies, dynamic.Roster, dynamic.Harm);
         dynamic.Advance(10d, step: .5d);
         Assert.Equal(5d, dynamic.Track(air, diver), 1e-6);
         Assert.Equal(100d, dynamic.HealthOf(diver), 1e-6);
@@ -466,14 +466,15 @@ public sealed class InWaterTests
     {
         GaugeMark choking = new("choking", 0, .01);
         GaugeKind air = new("air", TrackId.Parse("air")) { Marks = [choking] };
-        ActorId player = new(1);
+        EffectKind drowning = new("drowning") { Every = 1, Takes = static (_, _) => 10, AtOnce = true };
 
-        Airway defaultAir = new(new AirRules { Air = air, Depleted = choking });
-        Assert.Null(defaultAir.RefusesUnseen(player));
-        defaultAir.SetSubmerged(player, true);
-        Assert.Equal(AirRules.DefaultUnseenRefusal, defaultAir.RefusesUnseen(player));
-        defaultAir.SetSubmerged(player, false);
-        Assert.Null(defaultAir.RefusesUnseen(player));
+        AirRig defaultRig = new(air, choking, AirConsequence.None);
+        ActorId player = defaultRig.Admit("player", airMax: 15, healthMax: 100);
+        Assert.Null(defaultRig.Airway.RefusesUnseen(player));
+        defaultRig.Airway.SetSubmerged(player, true, defaultRig.Bodies, defaultRig.Roster, defaultRig.Harm);
+        Assert.Equal(AirRules.DefaultUnseenRefusal, defaultRig.Airway.RefusesUnseen(player));
+        defaultRig.Airway.SetSubmerged(player, false, defaultRig.Bodies, defaultRig.Roster, defaultRig.Harm);
+        Assert.Null(defaultRig.Airway.RefusesUnseen(player));
 
         // Game rule allowing unseen advance under water.
         Airway allowed = new(new AirRules
@@ -482,17 +483,21 @@ public sealed class InWaterTests
             Depleted = choking,
             MayAdvanceUnseen = static (_, _) => null,
         });
-        allowed.SetSubmerged(player, true);
+        allowed.SetSubmerged(player, true, defaultRig.Bodies, defaultRig.Roster, defaultRig.Harm);
         Assert.Null(allowed.RefusesUnseen(player));
 
+        // Required services cannot be omitted.
+        Assert.Throws<ArgumentNullException>(() => defaultRig.Airway.SetSubmerged(player, false, null!, defaultRig.Roster, defaultRig.Harm));
+        Assert.Throws<ArgumentNullException>(() => defaultRig.Airway.SetSubmerged(player, false, defaultRig.Bodies, null!, defaultRig.Harm));
+        Assert.Throws<ArgumentNullException>(() => defaultRig.Airway.SetSubmerged(player, false, defaultRig.Bodies, defaultRig.Roster, null!));
+
         // Instant refill (Dagger style) refills immediately on surfacing.
-        EffectKind drowning = new("drowning") { Every = 1, Takes = static (_, _) => 10, AtOnce = true };
         AirRig instant = new(air, choking, AirConsequence.Gradual(drowning), instantRefill: true);
         instant.Admit("player", airMax: 8, healthMax: 100);
-        instant.Airway.SetSubmerged(instant.Player, true);
+        instant.Airway.SetSubmerged(instant.Player, true, instant.Bodies, instant.Roster, instant.Harm);
         instant.Advance(5d, step: .5d);
         Assert.Equal(3d, instant.Track(air), 1e-6);
-        instant.Airway.SetSubmerged(instant.Player, false, instant.Bodies, instant.Roster);
+        instant.Airway.SetSubmerged(instant.Player, false, instant.Bodies, instant.Roster, instant.Harm);
         Assert.Equal(8d, instant.Track(air), 1e-6);
         Assert.False(instant.Airway.Read(instant.Player, instant.Actor)!.Value.Showing);
     }

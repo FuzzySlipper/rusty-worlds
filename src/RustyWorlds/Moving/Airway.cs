@@ -141,8 +141,12 @@ public sealed class Airway
     /// Surfacing immediately ends any gradual drowning effect independently of gauge recovery; re-entering water
     /// while still depleted resumes the active drowning policy.
     /// </summary>
-    public void SetSubmerged(ActorId who, bool isSubmerged, Bodies? bodies = null, Roster? roster = null, Harm? harm = null)
+    public void SetSubmerged(ActorId who, bool isSubmerged, Bodies bodies, Roster roster, Harm harm)
     {
+        ArgumentNullException.ThrowIfNull(bodies);
+        ArgumentNullException.ThrowIfNull(roster);
+        ArgumentNullException.ThrowIfNull(harm);
+
         bool was = IsSubmerged(who);
         if (was == isSubmerged) return;
         if (isSubmerged) submerged[who] = true;
@@ -150,27 +154,23 @@ public sealed class Airway
 
         if (was && !isSubmerged)
         {
-            if (bodies is not null)
-            {
-                Actor? surfaced = null;
-                roster?.TryGet(who, out surfaced);
-                EndGradual(who, surfaced, bodies);
+            roster.TryGet(who, out Actor? surfaced);
+            EndGradual(who, surfaced, bodies);
 
-                // Dagger-style instant refill on surfacing: fill the track immediately so Depleted recovers right away.
-                if (rules.InstantRefill
-                    && surfaced is not null
-                    && surfaced.TryGet(out StatsComponent? numbers)
-                    && numbers.TryGetTrack(rules.Air.Track, out Track? track))
-                {
-                    double missing = track.MaximumValue - track.Current;
-                    if (missing > 0d) bodies.Change(who, rules.Air, missing);
-                }
+            // Dagger-style instant refill on surfacing: fill the track immediately so Depleted recovers right away.
+            if (rules.InstantRefill
+                && surfaced is not null
+                && surfaced.TryGet(out StatsComponent? numbers)
+                && numbers.TryGetTrack(rules.Air.Track, out Track? track))
+            {
+                double missing = track.MaximumValue - track.Current;
+                if (missing > 0d) bodies.Change(who, rules.Air, missing);
             }
             return;
         }
 
         // Re-entered water before gauge recovery cleared the Depleted mark: resume the active consequence.
-        if (!was && isSubmerged && bodies is not null && roster is not null
+        if (!was && isSubmerged
             && roster.TryGet(who, out Actor? actor)
             && actor.TryGet(out Condition? condition)
             && condition.Is(rules.Depleted)
@@ -184,7 +184,7 @@ public sealed class Airway
                 activeDrowning[who] = effect.Same;
                 bodies.Give(who, effect);
             }
-            else if (policy.Kind == AirConsequenceKind.Immediate && harm is not null)
+            else if (policy.Kind == AirConsequenceKind.Immediate)
             {
                 harm.Hurt(who, Blow.Everything(policy.Cause));
             }
