@@ -387,11 +387,13 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     /// <summary>The player stands in somebody's way, and there is no way round. From beside the bin the baker sees all the same what is in it.</summary>
     internal void IsHeldUp(Journey journey, double at)
     {
-        if (journey.Name == BakerWalks && journey.Road.Name is var way && (way == FlourMap.FromTheGate.Name || way == FlourMap.ToTheCounter.Name)
-            && Vector3.Distance(journey.SpotAt(journey.Body).Feet, FlourMap.Counter.Feet) < SeesTheBin) LearnsIt(How.Saw, at);
+        if (IsBesideTheBin(journey)) LearnsIt(How.Saw, at);
         // What she has seen may be what a quest waits for.
         game.Clock.Look();
     }
+
+    private static bool IsBesideTheBin(Journey journey) => journey.Name == BakerWalks && journey.Road.Name is var way && (way == FlourMap.FromTheGate.Name || way == FlourMap.ToTheCounter.Name)
+        && Vector3.Distance(journey.SpotAt(journey.Body).Feet, FlourMap.Counter.Feet) < SeesTheBin;
 
     /// <summary>One of the two fell on the way.</summary>
     internal bool Ended(Journey journey) => journey.Name is BakerWalks or SmithWalks;
@@ -552,10 +554,10 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         foreach (Learned one in Knowledge.Of(FlourMap.Carter, at)) if (one.Account.Matter == tree && one.Account.What == Cleared) HearsFrom(FlourMap.Carter, one.Account, at);
     }
 
-    /// <summary>She stands at the counter, beside the bin, and sees what is in it.</summary>
+    /// <summary>She stands at the counter, beside the bin, or on her way there with the player before her, and sees what is in it.</summary>
     private void Sees(double at)
     {
-        if (now.BakerAt == AtTheCounter) LearnsIt(How.Saw, at);
+        if (now.BakerAt == AtTheCounter || game.Journeys.All.Any(one => IsBesideTheBin(one) && game.WaitsForYou(one))) LearnsIt(How.Saw, at);
     }
 
     /// <summary>She knows from now on that there is flour, if there is.</summary>

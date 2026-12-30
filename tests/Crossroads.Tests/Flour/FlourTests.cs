@@ -435,4 +435,35 @@ public sealed class FlourTests(ITestOutputHelper writes)
         play.Watch(1, 10 + 50 / 60d);
         Assert.Equal(FlourMorning.AtTheCounter, play.Flour.Now.BakerAt);
     }, cuts: 0);
+
+    /// <summary>The wagon comes only when she has asked already. She sees the sacks being put into the bin from where she stands, and doesn't ask again.</summary>
+    [Fact]
+    public void Held_up_beside_the_bin_she_sees_what_comes_into_it_later() => FlourPlay.Run(play =>
+    {
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.Wrong);
+        play.Say("baker", FlourAsking.Yes);
+        play.To(1, 10.5);
+        play.Go(FlourPlay.AtTheTree);
+        play.Do(FlourMap.Tree, "clear");
+        Vector3 between = new(49.2f, 0, -25.65f);
+        play.Narrow(between);
+        play.Go(between);
+        while (!play.Game.Happenings.Any(one => one.What == "asks to pass")) play.Step();
+        Assert.True(play.Flour.Sacks < FlourMorning.Wanted);
+        Assert.True(play.Quest.IsOpen);
+        double asked = play.Now;
+        while (play.Flour.Sacks < FlourMorning.Wanted)
+        {
+            play.Step();
+            Assert.True(play.Now < asked + 3 * FlourMap.Hour, "The wagon never comes.");
+        }
+        play.Step();
+        writes.WriteLine($"asked at {FlourWords.When(asked)}, the flour came at {FlourWords.When(play.Now)}");
+        Assert.Equal(FlourMorning.OnTheWay, play.Flour.Now.BakerAt);
+        Assert.Equal(FlourMorning.Kept, play.Quest.End);
+        Assert.Single(play.Game.Happenings, one => one.What == "asks to pass");
+        play.Say("baker", FlourAsking.Pay);
+        Assert.Equal(FlourMorning.Pays, play.Flour.Coins);
+    }, cuts: 0);
 }
