@@ -51,10 +51,12 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
 {
     /// <summary>How far the player gets from the scene's origin before it comes after them. A real land's would be hundreds of metres.</summary>
     private const float OriginWithin = 12;
+    private const float ClosedGroundVoxel = .25f, ClosedGroundHeight = 2.5f;
     private static readonly BodySize Person = new(.3f, 1.8f), Crouched = new(.3f, new PlayerTuning().CrouchedHeight);
-    private static readonly Color Brown = new(.45f, .31f, .18f, 1), Grey = new(.40f, .41f, .44f, 1), Oak = new(.36f, .24f, .14f, 1), Iron = new(.22f, .23f, .26f, 1), Shaft = new(.74f, .64f, .42f, 1);
+    private static readonly Color Brown = new(.45f, .31f, .18f, 1), Grey = new(.40f, .41f, .44f, 1), Oak = new(.36f, .24f, .14f, 1), Iron = new(.22f, .23f, .26f, 1), Shaft = new(.74f, .64f, .42f, 1), Earth = new(.44f, .33f, .21f, 1);
     private const ulong FirstBody = 100_000;
 
+    private readonly IEngineContext engine;
     private readonly BoxWorld world;
     private readonly EntityStore store = new();
     private readonly Ledger<object, object> ledger;
@@ -84,11 +86,15 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private Action<Vector3, float>? setDown;
     private Autosave? autosave;
     private Action<string>? before;
+    private ClosedGround? closedGround;
+    private ulong groundRevision;
+
+    private sealed record ClosedGround(float Width, VoxelAddress[] Cells, Vector3 Min, Vector3 Max);
 
     internal ParishScene(Making making, ParishSave? saved = null)
     {
-        (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
-        world = making.World([]);
+        (engine, PlayTime play) = (making.Engine, making.Play);
+        world = making.World([], voxelSize: ClosedGroundVoxel);
         bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         doorsShut = new ShutDoors(closed);
         Ground = new WalkGround(new Barriers(engine.Spatial, Session, doorsShut));
@@ -132,7 +138,12 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
                 doors!.Things.OriginMoved();
                 doors.Uses.MoveOrigin(moved.LocalDelta);
             }),
-            new AlsoMoves("the player", moved => withOrigin?.Invoke(moved.LocalDelta)));
+            new AlsoMoves("the player", moved => withOrigin?.Invoke(moved.LocalDelta)),
+            new AlsoMoves("closed ground", moved =>
+            {
+                if (closedGround is { } mound)
+                    closedGround = mound with { Min = mound.Min + moved.LocalDelta, Max = mound.Max + moved.LocalDelta };
+            }));
         spots = new ClearSpots(Atlas, Roster, Ground)
         {
             OpenGround = at => Atlas.Ask(ParishMap.Open, at) ? 0 : null,
@@ -201,6 +212,16 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
     public WalkGrid? Grid => ground.Here?.Grid;
+    public PlayerTuning Body(PlayerTuning usual) => usual with { RecoveryRules = (usual.RecoveryRules ?? new RecoveryRules()) with { Places = this } };
+    public ulong GroundRevision => groundRevision;
+
+    public Vector3? RecoveryScene(in Spot spot) =>
+        grounds.GroundAt(spot) == RustyWorlds.Actors.Ground.Ready ? Roster.InScene(spot.Place, spot.Feet) : null;
+
+    public Spot? RecoverySpot(Vector3 sceneFeet, float yawRadians) =>
+        !Loads && Roster.Where(Player) is Spot cur && grounds.GroundAt(cur) == RustyWorlds.Actors.Ground.Ready
+            ? Atlas.Innermost(new Spot(cur.Place, sceneFeet - grounds.SceneOffset(cur.Place), yawRadians))
+            : null;
     public string PlayersPlace => Loads ? "" : Roster.StandingOf(Player).Place;
     public string PlaceAt(Vector3 feet) => PlayersPlace;
     public BodySize? BodyOf(ActorId who) => BodyOf(ledger.OriginOf(who));
@@ -294,6 +315,94 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
             Refuses = _ => Loads ? new(RefusalKind.NotReady, "You are on your way.") : IsAfterYou(Wolf) || IsAfterYou(Guard) ? new(RefusalKind.AgainstTheRules, "You can't rest while somebody is after you.") : null,
         });
         actions.Add(Trip(ParishTrips.Faint, "You faint, as if you had been beaten, and wake in the chapel.", null, to: () => ParishMap.Chapel));
+        actions.Add(new("close-ground", "Closes solid ground of the given width in metres (0.5 to 4) over where you stand, or clears it.",
+            asked => CloseGround(asked.To == "clear" ? null : (float)(asked.Much ?? 2)))
+        {
+            Plain = true,
+            On = ActsOn.AChoice,
+            Choices = () => ["clear"],
+            Much = new("metres", .5, 4),
+            Refuses = _ => Loads ? new(RefusalKind.NotReady, "You are on your way.") : null,
+        });
+    }
+
+    /// <summary>Closes a solid voxel mound of <paramref name="widthMetres"/> around the player, stopping at walls, or clears it when null.</summary>
+    internal void CloseGround(float? widthMetres)
+    {
+        if (closedGround is { Cells.Length: > 0 } existing)
+        {
+            VoxelEdit[] clear = Array.ConvertAll(existing.Cells, cell => new VoxelEdit(VoxelEditKind.Clear, cell, 0));
+            engine.Voxel.ApplyEdits(new VoxelEditTransaction(Session, clear));
+            closedGround = null;
+            groundRevision++;
+        }
+
+        if (widthMetres is not float width || width <= 0f)
+            return;
+
+        Vector3 feet = Roster.StandingOf(Player).Feet;
+        Vector3 chest = feet + Vector3.UnitY * .9f;
+        float ceiling = Ground.Barriers.Clear(Reaching.Body, feet + Vector3.UnitY * .2f, feet + Vector3.UnitY * (ClosedGroundHeight + .2f)) + .2f;
+        int cells = Math.Max(2, (int)MathF.Round(width / ClosedGroundVoxel));
+        int heightCells = Math.Max(2, (int)MathF.Floor(MathF.Min(ClosedGroundHeight, ceiling) / ClosedGroundVoxel));
+        int cx = (int)MathF.Round(feet.X / ClosedGroundVoxel);
+        int cy = (int)MathF.Floor(feet.Y / ClosedGroundVoxel);
+        int cz = (int)MathF.Round(feet.Z / ClosedGroundVoxel);
+        int x0 = cx - cells / 2, x1 = x0 + cells;
+        int z0 = cz - cells / 2, z1 = z0 + cells;
+        int y0 = cy, y1 = cy + heightCells;
+
+        // If a wall stands within half a width on one side, shift the refill to abut it without crossing it.
+        float half = width * .5f;
+        float posZ = Ground.Barriers.Clear(Reaching.Body, chest, chest + Vector3.UnitZ * half);
+        float negZ = Ground.Barriers.Clear(Reaching.Body, chest, chest - Vector3.UnitZ * half);
+        if (posZ < half && negZ >= half)
+        {
+            int limit = (int)MathF.Floor((feet.Z + posZ) / ClosedGroundVoxel);
+            if (limit > cz) (z0, z1) = (limit - cells, limit);
+        }
+        else if (negZ < half && posZ >= half)
+        {
+            int limit = (int)MathF.Ceiling((feet.Z - negZ) / ClosedGroundVoxel);
+            if (limit <= cz) (z0, z1) = (limit, limit + cells);
+        }
+
+        float posX = Ground.Barriers.Clear(Reaching.Body, chest, chest + Vector3.UnitX * half);
+        float negX = Ground.Barriers.Clear(Reaching.Body, chest, chest - Vector3.UnitX * half);
+        if (posX < half && negX >= half)
+        {
+            int limit = (int)MathF.Floor((feet.X + posX) / ClosedGroundVoxel);
+            if (limit > cx) (x0, x1) = (limit - cells, limit);
+        }
+        else if (negX < half && posX >= half)
+        {
+            int limit = (int)MathF.Ceiling((feet.X - negX) / ClosedGroundVoxel);
+            if (limit <= cx) (x0, x1) = (limit, limit + cells);
+        }
+
+        WorldOriginReadout worldOrigin = engine.WorldOrigin.Read(new WorldOriginReadRequest(Session));
+        long voxPerMetre = (long)MathF.Round(1f / ClosedGroundVoxel);
+        long ox = worldOrigin.CellX * voxPerMetre, oy = worldOrigin.CellY * voxPerMetre, oz = worldOrigin.CellZ * voxPerMetre;
+        List<VoxelAddress> placed = [];
+        Vector3 min = new(float.PositiveInfinity), max = new(float.NegativeInfinity);
+        for (int z = z0; z < z1; z++)
+            for (int x = x0; x < x1; x++)
+            {
+                Vector3 colCentre = new((x + .5f) * ClosedGroundVoxel, chest.Y, (z + .5f) * ClosedGroundVoxel);
+                if (Ground.Barriers.Stops(Reaching.Body, chest, colCentre)) continue;
+                for (int y = y0; y < y1; y++)
+                {
+                    placed.Add(new(x + ox, y + oy, z + oz));
+                    min = Vector3.Min(min, new(x * ClosedGroundVoxel, y * ClosedGroundVoxel, z * ClosedGroundVoxel));
+                    max = Vector3.Max(max, new((x + 1) * ClosedGroundVoxel, (y + 1) * ClosedGroundVoxel, (z + 1) * ClosedGroundVoxel));
+                }
+            }
+
+        if (placed.Count == 0) return;
+        VoxelEdit[] edits = Array.ConvertAll(placed.ToArray(), cell => new VoxelEdit(VoxelEditKind.Set, cell, 1));
+        engine.Voxel.ApplyEdits(new VoxelEditTransaction(Session, edits));
+        closedGround = new ClosedGround(width, [.. placed], min, max);
+        groundRevision++;
     }
 
     /// <summary>An action that is a trip. What the trip's own rules say against it, the action says.</summary>
@@ -347,6 +456,10 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public IReadOnlyList<DeveloperPage> Pages => pages ??= [new("parish", "The parish", page =>
     {
         page.Button("Faint", $"words.do {ParishTrips.Faint}", "You wake up in the chapel.");
+        page.Under("Close ground");
+        foreach (string width in (string[])["0.5", "1", "2", "4"])
+            page.Button($"{width} m", PageLines.Command("words.do", $"close-ground {width}"), $"Closes {width} m of solid ground over where you stand.");
+        page.Button("Clear", PageLines.Command("words.do", "close-ground clear"), "Clears the closed ground.");
         page.Under("Visit");
         foreach ((string name, _) in ParishMap.Known) page.Button(name, PageLines.Command("words.do", $"{ParishTrips.Visit} {name}"));
     })];
@@ -400,6 +513,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         foreach (Thing thing in drawn)
             if (thing.Stands is Placed its) world.Draw(id++, new Box(its.Bounds.Middle, its.Shape.Boxes[0].Max - its.Shape.Boxes[0].Min, thing.Sort == ParishMap.Hammer ? Iron : Oak), its.Turn);
         foreach (Shot shot in bow.Strikes.Shots) world.Draw(id++, new Box(Roster.InScene(shot.Place, shot.At), new(.05f, .05f, .7f), Shaft), Facing.Yaw(shot.Way));
+        if (closedGround is { } mound) world.Draw(id++, new Box((mound.Min + mound.Max) * .5f, mound.Max - mound.Min, Earth));
         world.Publish();
 
         void Beast(ActorId who, float size, Color fur)
@@ -424,6 +538,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         seen["left"] = AsJson.Seen(doors.Memory.Read());
         seen["now"] = now;
         seen["trips"] = $"{Trips.Ended} {Trips.Crossings.UnderWay?.Why} {Trips.Owed}";
+        seen["closedGround"] = closedGround is { } mound ? $"{mound.Width:0.#} {mound.Min} {mound.Max}" : "none";
         return seen;
     }
 

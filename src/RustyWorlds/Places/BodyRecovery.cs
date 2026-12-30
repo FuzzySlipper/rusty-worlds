@@ -246,6 +246,20 @@ public sealed record RecoveryRules
     public bool AllowCrossingBarriers { get; init; }
 
     /// <summary>
+    /// Whether recovery may push sideways out of a wide engulfing solid (wider than the body) toward unvisited nearby
+    /// ground when no remembered trail spot or upward exit within the same solid is clear.
+    /// False by default because a wide refill merged seamlessly into a pre-existing wall cannot be told apart from that
+    /// wall by geometry alone; leaving this false holds the body instead of risking exiting behind a merged wall.
+    /// </summary>
+    public bool AllowWideSidewaysExit { get; init; }
+
+    /// <summary>
+    /// Optional roster rules supplying <see cref="IRosterRules.Together"/> so remembered sound spots remain valid across
+    /// connected places that share the same ground. Null means only exact place-name matches share ground.
+    /// </summary>
+    public IRosterRules? Places { get; init; }
+
+    /// <summary>
     /// Optional game gate that forbids recovery altogether at this spot (for example, a prison cell or a trap meant to hold the player).
     /// Return null to allow recovery, or a reason string to forbid it.
     /// </summary>
@@ -290,10 +304,18 @@ public sealed class BodyRecovery
     private const float TieTolerance = .02f;
     private const float SweepGrazing = .005f;
     private const float StartExitTolerance = .005f;
+    private const float InteriorProbeRadius = .02f;
+    private const float InteriorProbeStep = .1f;
+    private const float SeamMargin = .03f;
+    private const float WideExitPad = .05f;
     private const float VelocityEpsilonSq = 1e-8f;
+    private const int TrailCapacity = 16;
+    private const float TrailSpacing = .5f;
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
     private readonly RecoveryRules rules;
+    private readonly Spot[] trail = new Spot[TrailCapacity];
+    private int trailCount;
     private Spot? lastSound;
     private BodySize? lastSoundBody;
     private CharacterStance lastSoundStance = CharacterStance.Standing;
@@ -356,6 +378,7 @@ public sealed class BodyRecovery
             lastSound = spot;
             lastSoundBody = body;
             lastSoundStance = stance;
+            RecordTrail(spot);
         }
     }
 
@@ -368,6 +391,9 @@ public sealed class BodyRecovery
         lastSound = replacement;
         lastSoundBody = replacement is not null ? body : null;
         lastSoundStance = stance;
+        trailCount = 0;
+        if (replacement is Spot kept)
+            trail[trailCount++] = kept;
         held = false;
         sinceLastSearch = 0f;
         hasSearchRevision = false;
@@ -383,6 +409,9 @@ public sealed class BodyRecovery
         lastSound = state.LastSound;
         lastSoundBody = state.LastSoundBody;
         lastSoundStance = state.LastSoundStance;
+        trailCount = 0;
+        if (state.LastSound is Spot saved)
+            trail[trailCount++] = saved;
         held = state.Held;
         lastReport = state.Last;
         sinceLastSearch = 0f;
@@ -470,7 +499,7 @@ public sealed class BodyRecovery
         Vector3 originOffset = currentScene - attempted.Feet;
         ReadOnlyMemory<SpatialEntityCollider> obstacleColliders = SpotRoom.ProjectObstacles(obstacles);
 
-        Spot? validRemembered = lastSound is Spot saved && saved.Place == attempted.Place ? saved : null;
+        Spot? validRemembered = lastSound is Spot saved && SameGround(saved.Place, attempted.Place) ? saved : null;
         Vector3? rememberedScene = validRemembered is Spot rem ? toScene(rem) : null;
         if (rememberedScene is Vector3 remPos && Vector3.Distance(currentScene, remPos) > rules.MaxRememberedDistance)
         {
@@ -478,11 +507,13 @@ public sealed class BodyRecovery
             rememberedScene = null;
         }
 
-        // Track the nearest permitted candidate across all bounded sources; Remembered wins ties.
+        // Track the best permitted candidate across all bounded sources.
+        // Normal (non-wide) exits pick nearest with Remembered winning ties; wide-solid exits prefer Remembered,
+        // then Above within the same solid, then sideways Nearby only when AllowWideSidewaysExit is enabled.
         Candidate? best = null;
-        int tried = 0, rejOverlap = 0, rejFloor = 0, rejBarrier = 0, rejGame = 0;
+        int tried = 0, rejOverlap = 0, rejFloor = 0, rejBarrier = 0, rejGame = 0, rejWideSideways = 0;
 
-        void TryCandidate(Vector3 candidateFeetScene, RecoverySource source, Quaternion turn, float floorDown)
+        void TryCandidate(Vector3 candidateFeetScene, RecoverySource source, Quaternion turn, float floorDown, bool allowWideSolid)
         {
             tried++;
             Vector3 feetScene = candidateFeetScene;
@@ -502,13 +533,30 @@ public sealed class BodyRecovery
                 return;
             }
 
-            if (!rules.AllowCrossingBarriers && CrossesBarrier(ground, body, currentScene, feetScene, obstacles, obstacleColliders, contactSkin, rules.StepUp))
+            bool wideExit = false;
+            if (!rules.AllowCrossingBarriers)
             {
-                rejBarrier++;
-                return;
+                BarrierCheck barrier = CheckBarrier(ground, body, currentScene, feetScene, obstacles, obstacleColliders, contactSkin, rules.StepUp, allowWideSolid);
+                if (barrier == BarrierCheck.Blocked)
+                {
+                    rejBarrier++;
+                    return;
+                }
+                if (barrier == BarrierCheck.WideSolidDisallowed)
+                {
+                    rejBarrier++;
+                    rejWideSideways++;
+                    return;
+                }
+                wideExit = barrier == BarrierCheck.WideSolidExit;
             }
 
-            Spot candidateSpot = toSpot(feetScene) with { Place = attempted.Place, Turn = turn };
+            Spot mapped = toSpot(feetScene);
+            Spot candidateSpot = mapped with
+            {
+                Place = string.IsNullOrEmpty(mapped.Place) ? attempted.Place : mapped.Place,
+                Turn = turn,
+            };
             if (rules.RefusesCandidate?.Invoke(attempted, candidateSpot, source, body) is not null)
             {
                 rejGame++;
@@ -516,15 +564,28 @@ public sealed class BodyRecovery
             }
 
             float dist = Vector3.Distance(currentScene, feetScene);
-            if (best is not Candidate prior || IsBetter(dist, source, prior.Distance, prior.Source))
-                best = new Candidate(candidateSpot, feetScene, dist, source);
+            if (best is not Candidate prior || IsBetter(dist, source, wideExit, prior.Distance, prior.Source, prior.WideExit))
+                best = new Candidate(candidateSpot, feetScene, dist, source, wideExit);
         }
 
-        // 1. Last sound spot in place coordinates.
-        if (validRemembered is Spot remembered && rememberedScene is Vector3 remScene)
-            TryCandidate(remScene, RecoverySource.Remembered, remembered.Turn, rules.MaxFloorDrop);
+        // 1. Recent healthy trail (newest first) across places sharing ground, plus LastSound if distinct.
+        bool triedLastSound = false;
+        for (int i = trailCount - 1; i >= 0; i--)
+        {
+            Spot trailSpot = trail[i];
+            if (!SameGround(trailSpot.Place, attempted.Place)) continue;
+            if (validRemembered is Spot ls && ls.Place == trailSpot.Place && Vector3.DistanceSquared(ls.Feet, trailSpot.Feet) <= 1e-6f)
+                triedLastSound = true;
+            Vector3 trailScene = toScene(trailSpot);
+            if (Vector3.Distance(currentScene, trailScene) <= rules.MaxRememberedDistance)
+                TryCandidate(trailScene, RecoverySource.Remembered, trailSpot.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+        }
+
+        if (!triedLastSound && validRemembered is Spot remembered && rememberedScene is Vector3 remScene)
+            TryCandidate(remScene, RecoverySource.Remembered, remembered.Turn, rules.MaxFloorDrop, allowWideSolid: true);
 
         // 2. Nearby horizontal rings around current position.
+        // Wide sideways exits through an engulfing solid are only permitted when AllowWideSidewaysExit is enabled.
         if (rules.NearbyRings > 0 && rules.NearbyBearings > 0 && rules.MaxNearbyDistance > 0f)
         {
             for (int ring = 1; ring <= rules.NearbyRings; ring++)
@@ -534,7 +595,7 @@ public sealed class BodyRecovery
                 {
                     (float sin, float cos) = MathF.SinCos(bearing * MathF.Tau / rules.NearbyBearings);
                     Vector3 offset = new(sin * radius, 0f, -cos * radius);
-                    TryCandidate(currentScene + offset, RecoverySource.Nearby, attempted.Turn, rules.MaxFloorDrop);
+                    TryCandidate(currentScene + offset, RecoverySource.Nearby, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: rules.AllowWideSidewaysExit);
                 }
             }
         }
@@ -544,7 +605,7 @@ public sealed class BodyRecovery
         for (int step = 1; step <= upSteps; step++)
         {
             float lift = step * rules.UpStep;
-            TryCandidate(currentScene + Vector3.UnitY * lift, RecoverySource.Above, attempted.Turn, rules.MaxFloorDrop);
+            TryCandidate(currentScene + Vector3.UnitY * lift, RecoverySource.Above, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: true);
         }
 
         if (validRemembered is Spot rememberedUp && rememberedScene is Vector3 remUpScene)
@@ -552,7 +613,27 @@ public sealed class BodyRecovery
             for (int step = 1; step <= upSteps; step++)
             {
                 float lift = step * rules.UpStep;
-                TryCandidate(remUpScene + Vector3.UnitY * lift, RecoverySource.AboveRemembered, rememberedUp.Turn, rules.MaxFloorDrop);
+                TryCandidate(remUpScene + Vector3.UnitY * lift, RecoverySource.AboveRemembered, rememberedUp.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+            }
+        }
+
+        // 4. Optional wide sideways exit probing outward through the continuous engulfing solid when opted in
+        // and neither a normal exit nor a remembered/upward exit was found.
+        if (rules.AllowWideSidewaysExit && best is null && rules.NearbyBearings > 0 && rules.MaxRememberedDistance > rules.MaxNearbyDistance)
+        {
+            float halfH = body.Height * .5f;
+            float lift = MathF.Max(contactSkin, .005f);
+            Vector3 probeOrigin = currentScene + Vector3.UnitY * (halfH + lift);
+            for (int bearing = 0; bearing < rules.NearbyBearings; bearing++)
+            {
+                (float sin, float cos) = MathF.SinCos(bearing * MathF.Tau / rules.NearbyBearings);
+                Vector3 dir = new(sin, 0f, -cos);
+                if (FindWideSolidExitDistance(ground, probeOrigin, dir, rules.MaxRememberedDistance, obstacleColliders) is float exitDist)
+                {
+                    float reach = exitDist + body.Radius + lift + WideExitPad;
+                    if (reach <= rules.MaxRememberedDistance + body.Radius + WideExitPad)
+                        TryCandidate(currentScene + dir * reach, RecoverySource.Nearby, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+                }
             }
         }
 
@@ -562,6 +643,7 @@ public sealed class BodyRecovery
             lastSound = chosen.Spot;
             lastSoundBody = body;
             lastSoundStance = stance;
+            RecordTrail(chosen.Spot);
             CharacterMotion adjusted = AdjustMotion(motion, currentScene, chosen.SceneFeet);
             string reason = string.Create(CultureInfo.InvariantCulture,
                 $"Moved {chosen.Distance:0.00} m to {chosen.Source} spot (tried {tried}: {rejOverlap} overlap, {rejFloor} no floor, {rejBarrier} barrier, {rejGame} refused).");
@@ -571,8 +653,11 @@ public sealed class BodyRecovery
             return new RecoveryResult(RecoveryOutcome.Recovered, chosen.Spot, adjusted, report, FirstNotice: false, Searched: true);
         }
 
+        string wideNote = rejWideSideways > 0 || (!rules.AllowWideSidewaysExit && IsDeeplyEngulfed(ground, currentScene, body, contactSkin, obstacleColliders))
+            ? " Sideways exit through a wide engulfing solid is off by default (no clear remembered trail or upward exit)."
+            : "";
         string heldReason = string.Create(CultureInfo.InvariantCulture,
-            $"No safe spot within reach (tried {tried}: {rejOverlap} overlap, {rejFloor} no floor, {rejBarrier} barrier, {rejGame} refused).");
+            $"No safe spot within reach (tried {tried}: {rejOverlap} overlap, {rejFloor} no floor, {rejBarrier} barrier, {rejGame} refused).{wideNote}");
         RecoveryReport failedReport = new(initiating, current, body, stance, RecoveryOutcome.HeldNoCandidate, RecoverySource.None,
             null, heldReason, tried, rejOverlap, rejFloor, rejBarrier, rejGame);
 
@@ -598,12 +683,68 @@ public sealed class BodyRecovery
         return new RecoveryResult(RecoveryOutcome.HeldNoCandidate, null, motion, failedReport, FirstNotice: firstHold, Searched: true);
     }
 
-    private static bool IsBetter(float dist, RecoverySource source, float bestDist, RecoverySource bestSource)
+    private bool SameGround(string place, string other) =>
+        string.Equals(place, other, StringComparison.Ordinal) || (rules.Places?.Together(place, other) ?? false);
+
+    private void RecordTrail(in Spot spot)
     {
+        if (trailCount > 0 && !SameGround(trail[trailCount - 1].Place, spot.Place))
+            trailCount = 0;
+
+        float spacingSq = TrailSpacing * TrailSpacing;
+        if (trailCount > 0
+            && string.Equals(trail[trailCount - 1].Place, spot.Place, StringComparison.Ordinal)
+            && Vector3.DistanceSquared(trail[trailCount - 1].Feet, spot.Feet) < spacingSq)
+        {
+            // Keep the most-recent anchor pinned until the body moves TrailSpacing away so small steps never drag it along.
+            return;
+        }
+
+        for (int i = trailCount - 2; i >= 0; i--)
+        {
+            if (string.Equals(trail[i].Place, spot.Place, StringComparison.Ordinal)
+                && Vector3.DistanceSquared(trail[i].Feet, spot.Feet) < spacingSq)
+            {
+                // Returning onto earlier ground (e.g. pacing in place): refresh that slot and move it to the newest end
+                // without evicting the older approach trail behind it.
+                for (int j = i; j < trailCount - 1; j++)
+                    trail[j] = trail[j + 1];
+                trail[trailCount - 1] = spot;
+                return;
+            }
+        }
+
+        if (trailCount == TrailCapacity)
+        {
+            Array.Copy(trail, 1, trail, 0, TrailCapacity - 1);
+            trail[TrailCapacity - 1] = spot;
+        }
+        else
+        {
+            trail[trailCount++] = spot;
+        }
+    }
+
+    private static bool IsBetter(float dist, RecoverySource source, bool wideExit, float bestDist, RecoverySource bestSource, bool bestWideExit)
+    {
+        if (wideExit != bestWideExit) return !wideExit;
+        if (wideExit)
+        {
+            int tier = WideTier(source), bestTier = WideTier(bestSource);
+            if (tier != bestTier) return tier < bestTier;
+        }
         if (dist + TieTolerance < bestDist) return true;
         if (bestDist + TieTolerance < dist) return false;
         return Priority(source) < Priority(bestSource);
     }
+
+    private static int WideTier(RecoverySource source) => source switch
+    {
+        RecoverySource.Remembered => 0,
+        RecoverySource.Above or RecoverySource.AboveRemembered => 1,
+        RecoverySource.Nearby => 2,
+        _ => 3,
+    };
 
     private static int Priority(RecoverySource source) => source switch
     {
@@ -614,7 +755,15 @@ public sealed class BodyRecovery
         _ => 4,
     };
 
-    private static bool CrossesBarrier(
+    private enum BarrierCheck
+    {
+        Clear,
+        WideSolidExit,
+        WideSolidDisallowed,
+        Blocked,
+    }
+
+    private static BarrierCheck CheckBarrier(
         WalkGround ground,
         BodySize body,
         Vector3 currentFeet,
@@ -622,7 +771,8 @@ public sealed class BodyRecovery
         ReadOnlyMemory<CharacterObstacle> obstacles,
         ReadOnlyMemory<SpatialEntityCollider> obstacleColliders,
         float contactSkin,
-        float stepUp)
+        float stepUp,
+        bool allowWideSolid)
     {
         float halfH = body.Height * .5f;
         float lift = MathF.Max(contactSkin, .005f);
@@ -630,9 +780,9 @@ public sealed class BodyRecovery
         Vector3 toCentre = candidateFeet + Vector3.UnitY * (halfH + lift);
 
         // 1. Never cross any call-local obstacle (such as a shut door) or shut door registered on WalkGround,
-        // even when currentCentre starts right beside that door.
+        // even when currentCentre starts right beside that door or when returning to an earlier trail spot.
         if (CrossesAnyObstacle(fromCentre, toCentre, obstacles) || CrossesAnyDoor(ground, fromCentre, toCentre))
-            return true;
+            return BarrierCheck.Blocked;
 
         // 2. Sweep the current body's full capsule backwards from the proven-clear destination toward the engulfed start.
         // Because the sweep starts in clear space, any separate barrier along the path (wall, crouch-only lintel,
@@ -650,43 +800,163 @@ public sealed class BodyRecovery
             ? fromCentre with { Y = toCentre.Y }
             : fromCentre;
 
-        return SweepHitsBarrierOutsideStart(
-            ground, toCentre, sweepTarget, halfSegment, sweepRadius, startBottom, startTop, allowedFromStart, obstacleColliders);
-    }
+        Vector3 way = sweepTarget - toCentre;
+        if (way.LengthSquared() <= 1e-8f) return BarrierCheck.Clear;
 
-    private static bool SweepHitsBarrierOutsideStart(
-        WalkGround ground,
-        Vector3 from,
-        Vector3 to,
-        float halfSegment,
-        float radius,
-        Vector3 startBottom,
-        Vector3 startTop,
-        float allowedFromStart,
-        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders)
-    {
-        Vector3 way = to - from;
-        if (way.LengthSquared() <= 1e-8f) return false;
-
-        Vector3 reach = new(radius, radius + halfSegment, radius);
-        Vector3 min = Vector3.Min(from, to) - reach;
-        Vector3 max = Vector3.Max(from, to) + reach;
+        Vector3 reach = new(sweepRadius, sweepRadius + halfSegment, sweepRadius);
+        Vector3 min = Vector3.Min(toCentre, sweepTarget) - reach;
+        Vector3 max = Vector3.Max(toCentre, sweepTarget) + reach;
         ReadOnlyMemory<SpatialEntityCollider> combined = SpotRoom.MergeColliders(ground, min, max, obstacleColliders);
 
         SpatialHit hit = ground.Barriers.Spatial.CastCapsule(new SpatialCapsuleQueryRequest(
             ground.Barriers.Session,
-            from,
+            toCentre,
             halfSegment,
-            radius,
+            sweepRadius,
             way,
             0d,
             Anything,
             combined,
             ReadOnlyMemory<ulong>.Empty));
 
-        if (!hit.Present) return false;
-        if (hit.StartSolid) return true;
-        return DistanceToVerticalSegment(hit.Point, startBottom, startTop) > allowedFromStart;
+        if (!hit.Present) return BarrierCheck.Clear;
+        if (hit.StartSolid) return BarrierCheck.Blocked;
+        if (DistanceToVerticalSegment(hit.Point, startBottom, startTop) <= allowedFromStart)
+            return BarrierCheck.Clear;
+
+        // 3. The outer face hit is further than the body's own radius from the start axis.
+        // Only treat it as the same wide engulfing solid when ALL three hold: solid all the way, same collider, no seam.
+        if (!IsSameEngulfingSolid(ground, hit, startBottom, startTop, combined))
+            return BarrierCheck.Blocked;
+
+        return allowWideSolid ? BarrierCheck.WideSolidExit : BarrierCheck.WideSolidDisallowed;
+    }
+
+    /// <summary>
+    /// Verifies that <paramref name="outerHit"/> is the outer exit face of the single solid holding the starting axis:
+    /// (1) continuously solid all the way from the start axis to just inside the outer face (no air gap),
+    /// (2) the same collider throughout (same <see cref="SpatialHitKind"/> and static mesh instance), and
+    /// (3) no internal seam face strictly before the outer face. If any of the three is in doubt, returns false.
+    /// </summary>
+    private static bool IsSameEngulfingSolid(
+        WalkGround ground,
+        in SpatialHit outerHit,
+        Vector3 startBottom,
+        Vector3 startTop,
+        ReadOnlyMemory<SpatialEntityCollider> combined)
+    {
+        if (outerHit.Kind is not (SpatialHitKind.Voxel or SpatialHitKind.StaticMesh))
+            return false;
+
+        Vector3 startPoint = new(startBottom.X, Math.Clamp(outerHit.Point.Y, startBottom.Y, startTop.Y), startBottom.Z);
+        Vector3 delta = outerHit.Point - startPoint;
+        float dist = delta.Length();
+        if (dist <= 1e-4f) return true;
+        Vector3 dir = delta / dist;
+
+        // 1 & 2. Solid all the way and same collider from startPoint to just inside outerHit.Point.
+        SpatialHit startSample = ProbeSolid(ground, startPoint, combined);
+        if (!SameCollider(startSample, outerHit))
+            return false;
+
+        float end = dist - SeamMargin;
+        if (end > 0f)
+        {
+            for (float along = InteriorProbeStep; along < end; along += InteriorProbeStep)
+            {
+                SpatialHit sample = ProbeSolid(ground, startPoint + dir * along, combined);
+                if (!SameCollider(sample, outerHit))
+                    return false;
+            }
+            SpatialHit nearExit = ProbeSolid(ground, startPoint + dir * end, combined);
+            if (!SameCollider(nearExit, outerHit))
+                return false;
+        }
+
+        // 3. No internal seam face strictly before outerHit.Point (and any ray hit at start must match the same collider).
+        if (dist > SeamMargin + .01f)
+        {
+            SpatialHit seam = ground.Barriers.Spatial.CastRay(new SpatialRaycastRequest(
+                ground.Barriers.Session,
+                startPoint,
+                dir,
+                dist - SeamMargin,
+                Anything,
+                combined,
+                ReadOnlyMemory<ulong>.Empty,
+                ReadOnlyMemory<SpatialEntityCollider>.Empty));
+            if (seam.Present && (!SameCollider(seam, outerHit) || (!seam.StartSolid && seam.Distance > 1e-4d)))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsDeeplyEngulfed(
+        WalkGround ground,
+        Vector3 currentFeet,
+        BodySize body,
+        float contactSkin,
+        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders)
+    {
+        float lift = MathF.Max(contactSkin, .005f);
+        Vector3 centre = currentFeet + Vector3.UnitY * (body.Height * .5f + lift);
+        Vector3 reach = new(InteriorProbeRadius);
+        ReadOnlyMemory<SpatialEntityCollider> combined = SpotRoom.MergeColliders(ground, centre - reach, centre + reach, obstacleColliders);
+        SpatialHit sample = ProbeSolid(ground, centre, combined);
+        return sample.Present && sample.Kind is SpatialHitKind.Voxel or SpatialHitKind.StaticMesh;
+    }
+
+    private static float? FindWideSolidExitDistance(
+        WalkGround ground,
+        Vector3 origin,
+        Vector3 dir,
+        float maxDistance,
+        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders)
+    {
+        Vector3 end = origin + dir * maxDistance;
+        Vector3 reach = new(InteriorProbeRadius);
+        ReadOnlyMemory<SpatialEntityCollider> combined = SpotRoom.MergeColliders(
+            ground, Vector3.Min(origin, end) - reach, Vector3.Max(origin, end) + reach, obstacleColliders);
+
+        SpatialHit startSample = ProbeSolid(ground, origin, combined);
+        if (!startSample.Present || startSample.Kind is not (SpatialHitKind.Voxel or SpatialHitKind.StaticMesh))
+            return null;
+
+        float lastSolid = 0f;
+        for (float along = InteriorProbeStep; along <= maxDistance; along += InteriorProbeStep)
+        {
+            SpatialHit sample = ProbeSolid(ground, origin + dir * along, combined);
+            if (!sample.Present)
+                return lastSolid + InteriorProbeStep * .5f;
+            if (!SameCollider(sample, startSample))
+                return null;
+            lastSolid = along;
+        }
+        return null;
+    }
+
+    private static SpatialHit ProbeSolid(WalkGround ground, Vector3 point, ReadOnlyMemory<SpatialEntityCollider> combined) =>
+        ground.Barriers.Spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(
+            ground.Barriers.Session,
+            point,
+            0d,
+            InteriorProbeRadius,
+            Vector3.Zero,
+            0d,
+            Anything,
+            combined,
+            ReadOnlyMemory<ulong>.Empty));
+
+    private static bool SameCollider(in SpatialHit sample, in SpatialHit target)
+    {
+        if (!sample.Present || sample.Kind != target.Kind) return false;
+        return target.Kind switch
+        {
+            SpatialHitKind.Voxel => true,
+            SpatialHitKind.StaticMesh => sample.Asset == target.Asset && sample.Instance == target.Instance,
+            _ => false,
+        };
     }
 
     private static float DistanceToVerticalSegment(Vector3 point, Vector3 bottom, Vector3 top)
@@ -742,5 +1012,5 @@ public sealed class BodyRecovery
         return dot < 0f ? velocity - outDirection * dot : velocity;
     }
 
-    private readonly record struct Candidate(Spot Spot, Vector3 SceneFeet, float Distance, RecoverySource Source);
+    private readonly record struct Candidate(Spot Spot, Vector3 SceneFeet, float Distance, RecoverySource Source, bool WideExit);
 }

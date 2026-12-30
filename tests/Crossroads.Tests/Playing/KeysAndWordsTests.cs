@@ -60,6 +60,7 @@ public sealed class KeysAndWordsTests
         if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
+        if (scene != "parish") left = [.. left.Except(["close-ground"])];
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
         if (scene != "barrels") left = [.. left.Except(AmongTheBarrels)];
         if (scene != "market") left = [.. left.Except(OnMarketDay)];
@@ -458,6 +459,8 @@ public sealed class KeysAndWordsTests
             if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or "log" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
+            // Clear the closed-ground mound before later movement actions run.
+            if (action.Name == "close-ground") Assert.Null(stage.Ask(new("close-ground", "clear")));
             // Travelling holds the world until stepping back down onto the road.
             if (action.Name is "travel" or "route" && scene == "wagon")
             {

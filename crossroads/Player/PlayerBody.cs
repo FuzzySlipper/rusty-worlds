@@ -167,7 +167,8 @@ internal sealed class PlayerBody : IDisposable
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default,
         (CharacterMovementRequest Swims, Vector3 Carries) water = default, SurfaceGrip grip = default,
         Vector3 shove = default, Vector3 impulse = default, WalkGround? ground = null, string place = "",
-        bool collidersPending = false, ulong groundRevision = 0, WaterFact waterFact = default, float? verticalIntent = null)
+        bool collidersPending = false, ulong groundRevision = 0, WaterFact waterFact = default, float? verticalIntent = null,
+        Func<Spot, Vector3>? toScene = null, Func<Vector3, Spot>? toSpot = null)
     {
         bool useInWater = waterFact.Present || inWater.Swimming;
         SwimPlan swimPlan = default;
@@ -209,15 +210,17 @@ internal sealed class PlayerBody : IDisposable
         catch (EngineCallException failure) when (ground is not null && BodyRecovery.IsUnresolvedPenetration(failure))
         {
             Vector3 offset = originOffset;
-            Spot current = new(place, Feet - offset, look.YawRadians);
+            Func<Spot, Vector3> spotToScene = toScene ?? (s => s.Feet + offset);
+            Func<Vector3, Spot> sceneToSpot = toSpot ?? (v => new Spot(place, v - offset, look.YawRadians));
+            Spot current = sceneToSpot(Feet);
             RecoveryResult result = recovery.Recover(ground, current, before, Size, walking.Shape.ContactSkin,
-                s => s.Feet + offset, v => new Spot(place, v - offset, look.YawRadians),
+                spotToScene, sceneToSpot,
                 obstacles, collidersPending, failure, seconds, groundRevision);
             LastRecovery = result;
             if (result.Moved && result.Spot is Spot recovered)
             {
                 motion = result.Motion;
-                Position = recovered.Feet + offset + Vector3.UnitY * (Size.Height / 2 + walking.Shape.ContactSkin);
+                Position = spotToScene(recovered) + Vector3.UnitY * (Size.Height / 2 + walking.Shape.ContactSkin);
                 jumpPending = false;
                 cut = true;
             }
@@ -238,7 +241,10 @@ internal sealed class PlayerBody : IDisposable
             LastSwim = default;
         }
         if (ground is not null)
-            recovery.NoteHealthy(new Spot(place, Feet - originOffset, look.YawRadians), Size, motion.Stance, motion.Grounded, !collidersPending);
+        {
+            Spot healthy = toSpot is not null ? toSpot(Feet) : new Spot(place, Feet - originOffset, look.YawRadians);
+            recovery.NoteHealthy(healthy, Size, motion.Stance, motion.Grounded, !collidersPending);
+        }
     }
 
     /// <summary>The scene's origin has moved. The body goes on as it went, and the view doesn't glide after it.</summary>

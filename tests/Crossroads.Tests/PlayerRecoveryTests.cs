@@ -1,11 +1,14 @@
 using System.Numerics;
+using Crossroads.Parish;
 using Crossroads.Player;
 using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Places;
+using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Tests;
@@ -196,6 +199,125 @@ public sealed class PlayerRecoveryTests
         Assert.False(reloaded.Recovery.Held);
         reloaded.Step(default, Step, ground: room.Ground, place: Room, collidersPending: false, groundRevision: 11);
         Assert.Null(reloaded.LastRecovery);
+    });
+
+    [Fact]
+    public void Parish_wide_ground_closing_by_cottage_wall_frees_player_on_approach_side_by_typing_and_keys()
+    {
+        // 1. By typing: walk up to the cottage's north wall (z = 18.0..18.3, open cottage floor behind it at z > 18.3),
+        // close 2 m (and 0.5 / 1 / 4 m) of ground over the player, and confirm recovery always returns to the street side
+        // they walked from — never inside the cottage behind the wall.
+        Loaded.Play("parish", stage =>
+        {
+            stage.Play.Waits = false;
+            ParishScene parish = (ParishScene)stage.Scene;
+            float HeathZ() => parish.Atlas.In(ParishMap.Heath, parish.Roster.Where(parish.Player)!.Value).Feet.Z;
+            Vector3 SceneOf(Vector3 heath) => parish.Roster.InScene(ParishMap.Heath, heath);
+
+            stage.Player.Place(SceneOf(new(13.5f, 0f, 12.5f)), 180f, onFloor: true);
+            stage.Scene.Step(Step, stage.Player.Feet);
+            FpsInputFrame forward = new(new Vector2(0f, 1f), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero);
+
+            foreach (string width in (string[])["0.5", "1", "2", "4"])
+            {
+                // Walk up to the cottage wall from the street side so the approach trail lies on the street side.
+                for (int i = 0; i < 120 && HeathZ() < 17.4f; i++)
+                {
+                    stage.Player.Step(forward, Step, stage.Scene.Obstacles, ground: stage.Scene.Ground, place: stage.Scene.Place,
+                        groundRevision: stage.Scene.GroundRevision,
+                        toScene: s => stage.Scene.RecoveryScene(s) ?? s.Feet,
+                        toSpot: v => stage.Scene.RecoverySpot(v, MathF.PI) ?? new Spot(stage.Scene.Place, v, MathF.PI));
+                    stage.Scene.Step(Step, stage.Player.Feet);
+                }
+                Assert.InRange(HeathZ(), 17.2f, 17.9f);
+
+                Assert.Null(stage.Ask(Asked.Read($"close-ground {width}")!.Value));
+                stage.Step(Step);
+
+                if (width != "0.5")
+                {
+                    Assert.NotNull(stage.Player.LastRecovery);
+                    Assert.Equal(RecoveryOutcome.Recovered, stage.Player.LastRecovery!.Value.Outcome);
+                }
+                Assert.True(HeathZ() < 17.5f, $"width={width} crossed or stayed at cottage wall: heathZ={HeathZ():0.00}");
+                // Follow-up step is accepted cleanly by the Engine.
+                stage.Step(Step);
+                Assert.Null(stage.Player.LastRecovery);
+                Assert.True(stage.Player.Grounded);
+
+                Assert.Null(stage.Ask(Asked.Read("close-ground clear")!.Value));
+                stage.Step(Step);
+            }
+        });
+
+        // 2. With real keys + developer page command: walk up to the cottage wall holding KeyW, run the developer
+        // page's `close-ground 2` via console, and confirm recovery puts the player back on the street side they came from.
+        Loaded.InTheWindow("parish", (product, window) =>
+        {
+            window.Tap(KeyboardControl.KeyT);
+            ParishScene parish = (ParishScene)product.Stage.Scene;
+            float HeathZ() => parish.Atlas.In(ParishMap.Heath, parish.Roster.Where(parish.Player)!.Value).Feet.Z;
+            Vector3 SceneOf(Vector3 heath) => parish.Roster.InScene(ParishMap.Heath, heath);
+
+            product.Stage.Player.Place(SceneOf(new(13.5f, 0f, 13.5f)), 180f, onFloor: true);
+            window.Update(1);
+            window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Pressed));
+            for (int i = 0; i < 65 && HeathZ() < 17.4f; i++)
+                window.Update(1);
+            window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Released));
+            Assert.InRange(HeathZ(), 17.2f, 17.9f);
+
+            Assert.True(product.Console.Do("close-ground 2").Done);
+            window.Update(1);
+
+            Assert.NotNull(product.Stage.Player.LastRecovery);
+            Assert.Equal(RecoveryOutcome.Recovered, product.Stage.Player.LastRecovery!.Value.Outcome);
+            Assert.Equal(RecoverySource.Remembered, product.Stage.Player.LastRecovery.Value.Report.Source);
+            Assert.True(HeathZ() < 16.0f, $"Escaped on wrong side of cottage wall: heathZ={HeathZ():0.00}");
+
+            window.Update(1);
+            Assert.Null(product.Stage.Player.LastRecovery);
+            Assert.True(product.Stage.Player.Grounded);
+        });
+    }
+
+    [Fact]
+    public void Parish_connected_places_keep_remembered_spot_across_hamlet_and_cottage() => Loaded.Play("parish", stage =>
+    {
+        stage.Play.Waits = false;
+        ParishScene parish = (ParishScene)stage.Scene;
+        float HeathZ() => parish.Atlas.In(ParishMap.Heath, parish.Roster.Where(parish.Player)!.Value).Feet.Z;
+        Vector3 SceneOf(Vector3 heath) => parish.Roster.InScene(ParishMap.Heath, heath);
+
+        // Start in the hamlet street outside the cottage doorway (x = 11.1, z = 18) and walk through into the cottage.
+        stage.Player.Place(SceneOf(new(11.1f, 0f, 15.5f)), 180f, onFloor: true);
+        stage.Step(Step);
+        Assert.Equal(ParishMap.Hamlet, parish.PlayersPlace);
+
+        FpsInputFrame forward = new(new Vector2(0f, 1f), false, false, false, false, false, false, Vector2.Zero, Vector2.Zero);
+        for (int i = 0; i < 80 && HeathZ() < 18.8f; i++)
+        {
+            stage.Player.Step(forward, Step, stage.Scene.Obstacles, ground: stage.Scene.Ground, place: stage.Scene.Place,
+                groundRevision: stage.Scene.GroundRevision,
+                toScene: s => stage.Scene.RecoveryScene(s) ?? s.Feet,
+                toSpot: v => stage.Scene.RecoverySpot(v, MathF.PI) ?? new Spot(stage.Scene.Place, v, MathF.PI));
+            stage.Scene.Step(Step, stage.Player.Feet);
+        }
+        Assert.Equal(ParishMap.Cottage, parish.PlayersPlace);
+
+        // Close 2 m of ground over the player inside the cottage doorway so the clear trail lies back in connected "hamlet".
+        Assert.Null(stage.Ask(Asked.Read("close-ground 2")!.Value));
+        stage.Step(Step);
+
+        Assert.NotNull(stage.Player.LastRecovery);
+        Assert.Equal(RecoveryOutcome.Recovered, stage.Player.LastRecovery!.Value.Outcome);
+        Assert.Equal(RecoverySource.Remembered, stage.Player.LastRecovery.Value.Report.Source);
+        Assert.Equal(ParishMap.Hamlet, stage.Player.LastRecovery.Value.Spot!.Value.Place);
+        Assert.True(HeathZ() < 18.0f, $"Expected recovery back into hamlet (< 18.0), got heathZ={HeathZ():0.00}");
+
+        stage.Step(Step);
+        Assert.Null(stage.Player.LastRecovery);
+        Assert.Equal(ParishMap.Hamlet, parish.PlayersPlace);
     });
 
     private static (Vector3 Min, Vector3 Max) Engulfing(Vector3 feet, float height) =>

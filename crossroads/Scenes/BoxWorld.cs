@@ -57,10 +57,10 @@ internal sealed class BoxWorld : IDisposable
     /// <summary>A number that no light has had yet, for while a scene is made the one before it still has its own.</summary>
     internal static ulong NextLight() => (ulong)Interlocked.Increment(ref lights);
 
-    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false, CubeScene? cubes = null)
+    internal BoxWorld(IEngineContext engine, ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false, CubeScene? cubes = null, double voxelSize = 1)
     {
         (this.engine, this.cubes) = (engine, cubes);
-        Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes)));
+        Session = Own(engine.Spatial.CreateSession(new SpatialSessionConfig(voxelSize, 16, VoxelSurfaceMode.GreedyCubes)));
         Add(boxes);
         if (cubes is not null) Own(cubes);
         if (sky is not null)

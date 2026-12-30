@@ -938,7 +938,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (pace < 1) frame = frame with { Movement = frame.Movement * pace };
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
-        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place, collidersPending: Scene.Loads, waterFact: Scene.WaterAt(was), verticalIntent: Scene.SwimVertical);
+        float playerYaw = Player.YawDegrees * MathF.PI / 180f;
+        Func<RustyWorlds.Actors.Spot, Vector3>? toScene = Scene.RecoverySpot(was, playerYaw) is not null
+            ? s => Scene.RecoveryScene(s) ?? s.Feet
+            : null;
+        Func<Vector3, RustyWorlds.Actors.Spot>? toSpot = toScene is not null
+            ? v => Scene.RecoverySpot(v, playerYaw) ?? new RustyWorlds.Actors.Spot(Scene.Place, v, playerYaw)
+            : null;
+        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place,
+            collidersPending: Scene.Loads, groundRevision: Scene.GroundRevision, waterFact: Scene.WaterAt(was), verticalIntent: Scene.SwimVertical,
+            toScene: toScene, toSpot: toSpot);
         if (Player.Size != size) Scene.Reshape(Player.Size);
         Scene.SteppedWater(Player.LastSwim);
         float went = Vector3.Distance(was, Player.Feet);

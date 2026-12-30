@@ -29,7 +29,7 @@ internal sealed class Making(IEngineContext engine, PlayTime play) : IDisposable
     }
 
     /// <summary>The boxes that nearly every scene is built from.</summary>
-    internal BoxWorld World(ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false, CubeScene? cubes = null) => Own(new BoxWorld(engine, boxes, lamp, sky, dark, cubes));
+    internal BoxWorld World(ReadOnlySpan<Box> boxes, Vector3? lamp = null, DaySky? sky = null, bool dark = false, CubeScene? cubes = null, double voxelSize = 1) => Own(new BoxWorld(engine, boxes, lamp, sky, dark, cubes, voxelSize));
 
     /// <summary>It is made, and lets go of everything itself from here on.</summary>
     internal void Made() => owned.Clear();

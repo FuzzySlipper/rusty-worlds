@@ -70,6 +70,13 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>The size and feel of the player's body here, for a scene that has a body of its own.</summary>
     PlayerTuning Body(PlayerTuning usual) => usual;
 
+    /// <summary>Changes whenever scene collision edits change outside doors, so body recovery retries at once.</summary>
+    ulong GroundRevision => 0;
+
+    /// <summary>Converts between a place-coordinate <see cref="Spot"/> and scene feet for a scene with connected places; null uses the scene's single origin offset.</summary>
+    Vector3? RecoveryScene(in Spot spot) => null;
+    Spot? RecoverySpot(Vector3 sceneFeet, float yawRadians) => null;
+
     /// <summary>What the page shows beside the words, in a scene that has more to show, as JSON. Which scene it is for, it says itself.</summary>
     string Panel => "";
 
