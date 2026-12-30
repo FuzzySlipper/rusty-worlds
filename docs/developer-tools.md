@@ -14,6 +14,7 @@ There are several and a menu for them, and a game can take each by itself.
 | [Following somebody](#following-somebody) | The view stays behind somebody, and tells each time they decide otherwise |
 | [Time speeds](#time-speeds) | The world at up to sixty times its pace, and one step at a time |
 | [Slow moments](#slow-moments) | What made the game slow, and which part of it |
+| [What became of it](#what-became-of-it) | Everything that has happened to a thing that is followed |
 | [Who got stuck](#who-got-stuck) | Where the crowd got somebody no further, so that they went on alone |
 
 All of them are developer commands. You click them in the menu, type them there or in [the line in the window](playing-in-words.md#the-line-in-the-window), or a tool sends them. A script in which one was used says so, and whoever plays blind doesn't get them.
@@ -518,6 +519,18 @@ In Crossroads that is five lines, and one for each part of its own.
 **Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go too, since the calls name themselves.
 
 **Dagger:** nothing yet, for it only times a few things by themselves. Those that a developer looks at can become parts, such as what hangs and what lies about loose.
+
+## What became of it
+
+For a game that [follows things](quests-in-code.md#following-a-thing). It says what is true, and not what the player knows.
+
+| Command | What it does |
+| --- | --- |
+| `history.list` | Everything that is followed, each with its last line |
+| `history.of ring` | The whole history of one: when, what, who has it, where and by whom. A name with spaces goes in quotes |
+| `history.last ring` | Only the last line. An end begins with END |
+
+A game takes them with `new HistoryDebugModule(() => histories, when)`, where `when` says an hour of its clock in words. In Crossroads they work in the street by day, for the ring and the key.
 
 ## Who got stuck
 

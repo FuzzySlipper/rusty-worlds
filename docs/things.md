@@ -174,6 +174,7 @@ A street with a shop, a house, an inn and a gate that opens from inside only. In
 - **It changes under your hand.** Between the words and the key the door is locked, the chest is emptied, or the body is cleared away. Nothing wrong happens, and you are told.
 - **Nothing goes through a shut door:** no hand, no look, no witness, no path. Open it and they all do.
 - **A crowd at a door.** It shuts on nobody, and nobody ends up inside it. A bag is pushed aside, and a heavy body holds it open.
+- **What became of it.** The well tells what has happened to the ring and to the key, if you ask it. What was sold or left lying is put into a box at the inn in the morning, and is taken away the morning after. You can sleep in the inn's bed until then.
 - **A day in the street.** The shop opens and shuts, people go home and lock up, and somebody new stands at the counter with the same goods.
 - **Taken and given back.** You take a ring, the owner knows it, it is sold, it is found again, and the game is saved and loaded at each step. Something lent, something you put down and something of a stranger who is gone are tried as well.
 - **A game adds a thing of its own** in one place, without a change to Worlds.

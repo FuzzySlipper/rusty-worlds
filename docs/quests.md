@@ -123,7 +123,7 @@ A quest has parts to give out: who asks, whom the letter is for, where it lies h
 
 ## Following a thing
 
-You may keep, sell or lose what you were to bring. So there has to be a way to learn what became of it. **A thing that somebody cares about can be followed. From then on Worlds writes down whatever becomes of it, until its end and beyond.** This is what it would have of a ring that you were to take to the smith's sister:
+You may keep, sell or lose what you were to bring. So there has to be a way to learn what became of it. **A thing that somebody cares about can be followed. From then on Worlds writes down whatever becomes of it, until its end and beyond.** That is built, and works without quests. This is what it would have of a ring that you were to take to the smith's sister:
 
 | | |
 | --- | --- |
@@ -135,7 +135,7 @@ You may keep, sell or lose what you were to bring. So there has to be a way to l
 - **The last line answers the question:** where is it now, or how did it end? Each has when, where, what happened and, if there is one, who did it: given, sold and to whom, stolen, put down, put into something, broken. If somebody has it, where they are is asked of them, and no line is written for each of their steps.
 - **Every end has a name:** used up, burnt, broken to pieces, made into something else, sunk in the river, sold out of the world, cleared away, gone with its place. A game can add its own.
 - **It can't slip out by a side door.** What was put down and is cleared away, a shop that throws out old stock, a chest that goes with its house, a body that is taken away: each has to say so. If a thing is missing all the same, that is written down as well, with where it was last. It is a fault of the program, and it doesn't look like anything else.
-- **It never becomes one with others like it.** A followed coin lies beside the other coins. Of a heap one follows a single piece. For a whole heap that belongs together, one follows the bag it is in.
+- **It never becomes one with others like it.** A followed coin lies beside the other coins. Of a heap one follows a single piece. A whole heap that belongs together would have to be followed by the bag it is in, and a bag or a chest can't be followed yet, only what is in it.
 - **It is asked for by its own name,** such as "the smith's ring", also years after the quest is over, and also when the thing no longer exists.
 - **It isn't only for quests.** A quest asks for it when it hands something out. A game can do the same for your grandfather's sword, or for whatever you have given a name to. Things that nobody follows cost nothing.
 - **A history has twenty lines at most.** If there are more, the oldest go first, but for the very first one, and it says how many are missing. The last one always stays. When a thing has come to its end and nobody waits for it any more, the first line and the last five are enough.
@@ -144,7 +144,7 @@ You may keep, sell or lose what you were to bring. So there has to be a way to l
 
 **Who may ask is each game's:** a spell, a fortune teller, a thief who knows every fence in town, or nobody. A developer always can, by typing.
 
-**A game can also be kind with it.** The pedlar offers you the ring for what he paid. Or whatever is followed isn't cleared away with its place, and lies in a lost-property office. Both are possible with this, and Worlds has neither built in.
+**A game can also be kind with it.** The pedlar offers you the ring for what he paid. Or whatever is followed isn't cleared away with its place, and lies in a lost-property office. Both are possible with this, and Worlds has neither built in. In Crossroads' street everything that was sold or left lying is in a box at the inn for a day before it is taken away, and the well tells you so if you ask it.
 
 ## The hard cases
 

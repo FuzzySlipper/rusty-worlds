@@ -127,77 +127,85 @@ For each quest: its name and kind, which waits are open and which have come abou
 
 ## Following a thing
 
-What it is for stands on [the first page](quests.md#following-a-thing). It has nothing of quests in it and goes in a file beside the containers. A quest's part says that it wants its thing followed, and hears of its end from there. That is one of the ways in which a part is lost.
+What it is for stands on [the first page](quests.md#following-a-thing). It has nothing of quests in it: it is `Histories` in `RustyWorlds.Containers`, beside the containers, and a game without quests uses it in the same way.
 
 ```csharp
-/// <summary>What has become of whatever somebody cares about, by its own name.</summary>
-public sealed class Histories(IHistoryRules rules, int keeps = 20) : IFollowsItems
-{
-    /// <summary>From now on it is written down. The name is given once and never again, such as "the smith's ring, 12".</summary>
-    public void Follow(string name, EntityId item, in Happened first);
-    public void Follow(string name, string thing, in Happened first);
+Histories histories = new(rules, saved?.Histories);
+ItemContainers containers = new(store, definitions) { Histories = histories };
+Contents contents = new(things, ledger, roster, containers, content);
 
-    /// <summary>All that is known of it, also when it no longer exists. Null for a name that was never followed.</summary>
-    public History? Of(string name);
+contents.Follow("the smith's ring", lot, new("given", smith));
+contents.Do(new Deal(new Goes(you, pedlar, ring), new Goes(pedlar, you, coin, 5)) { Cause = new("sold", you) }, out _);
 
-    /// <summary>It has been made into something else, and that is followed in its place.</summary>
-    public void Becomes(string name, EntityId item, in Happened how);
-}
-
-/// <summary>One line of a history.</summary>
-/// <param name="What">In the game's own word: "sold", "put down", "burnt".</param>
-/// <param name="In">Who or what has it now. Null at its end.</param>
-/// <param name="Said">Who did it, who has it and where that was, in words, for the ledger may have forgotten them by the time somebody asks.</param>
-public sealed record Happened(string What, double At, Spot? Where, ActorId? By, Holder? In, string Said);
+History ring = histories.Of("the smith's ring")!;
+// ring.Last: What "sold", At, In the pedlar, InName "the pedlar", Where, WhereName "at the inn", By you. ring.IsOver is false.
 ```
 
-- **The history goes by who or what has the thing (`Holder`), and not by the item's number.** That number is a new one every time a chest is opened again or a save is loaded, because `IContentRules.Read` makes the items anew. The game writes the name beside the item, as it writes how worn it is, and says it again when it reads. For a container that no `HoldsThings` shows, the game says whose it is.
-- **So the name isn't lost while a chest sleeps, and nobody has to open it to know that it went.** What a sleeping chest holds is only a text. When the chest is taken away, every history whose last line names it gets its end.
-- **A piece of a kind that lies in stacks** has its name with the stack, as `ItemMarks` has whose it is. Those already see to it that stacks with different marks never join. A stack with a name has one piece in it and is never joined or split.
-- **What happened is said with the change,** and not guessed afterwards: `containers.Edit(why)`, and `Why` on a `Deal`. It has the word and who did it. A change that says nothing is still written down, as "went from here to there".
-- **A net under it all.** When a container is read or written, its names are held against the histories. One that should be there and isn't ends as "lost, and nothing said how", with a warning. In a test that is a fault. It also catches whatever a game does through the Engine's own edit.
+The game's `IHistoryRules` says what somebody, a chest or a spot is called. That is written into the line, because by the time somebody asks they may be long gone. What a line looks like as a sentence is the game's too. Worlds has only the entries.
+
+- **The history goes by who or what has the thing (`Holder`), and not by the item's number.** That number is a new one every time a chest is opened again or a save is loaded. **The game writes the name beside the item**, as it writes how worn it is: `histories.NameOf(item)` when it writes, `histories.Set(item, name)` when it reads. Both exist for a stack too. For a container that no `HoldsThings` shows, the game sets `Container.Holder`.
+- **The saved histories have to be there before anything is read that has a name.** So they go into the constructor, or `Restore` comes first. After a load nothing is held to be missing until the first `Contents.Step`, because until then not everything is where it belongs.
+- **The name isn't lost while a chest sleeps, and nobody has to open it to know that it went.** What a sleeping chest holds is only a text. When the chest is taken away, every history whose last line names it gets its end.
+- **A piece of a kind that lies in stacks** has its name with its stack. `Follow` takes one piece out of the heap. A stack with a name has one piece in it and never joins others or is split.
+- **What happened is said with the change** by a `Cause`: `containers.Edit(cause)`, `Deal.Cause`, or `Goes.Cause` for one part of a deal. It has one word, who did it, and what else there is to say. Taking, stealing, putting in, putting down and giving are said by Worlds itself. A change that says nothing is still written down, as "went", with where it is now. `Things.Remove` and `Things.Forget` take a `Cause` too, for a chest that sinks or a place that burns down.
+- **An end always has a name.** `Became` has those of Worlds, and a game may say any other. When nothing is said, it is "used up" for the thing itself and "cleared away" for what it was in.
+- **A net under it all.** When a container is written, read or changed, and before every save, its names are held against the histories. One that should be there and isn't, and is in nothing else that is open, ends as "lost, and nothing said how", with a warning and with where it was last. That is a fault of the program.
 - **It is told after the change has gone through,** so a deal that is refused, or only tried, writes nothing.
-- **Its length:** the first line and the last nineteen, and how many are missing between them. An end is always the last line. Once it has ended and no quest holds it, the first and the last five are kept. A game can forget a history by its name, and Worlds never does.
+- **Its length:** the first line and the last nineteen, and how many are missing between them (`Missing`). An end is always the last line. Once it is over and nobody waits for it (`Await`, `LetGo`), the first and the last five are kept. A game can `Forget` a history, and Worlds never does.
 - **Loading an older save** brings back the history that it had then.
-- **Asking** is `Of(name)` and nothing more. What a spell says is told to the player as an account in `Knowledge`, from the spell and with its hour. The history itself never goes there.
-- **By typing:** `history` lists what is followed, and `history "smith's ring"` tells all of one, with `last` for the last line only. It is a developer's command, because it says what is true.
+- **Asking** is `Of(name)` and nothing more. What a spell says is told to the player as an account of its own, from the spell and with its hour. The history itself never goes there.
+- **By typing:** `HistoryDebugModule` has `history.list`, `history.of "the smith's ring"` and `history.last "the smith's ring"`. They are a developer's commands, because they say what is true.
+- **What can't be followed yet is a thing that is no item,** such as a chest, a wagon or a bag that lies there. What lies in them can.
 
-### Every way out today
+**What it costs.** As long as nothing is followed, a change asks once whether anything is. With something followed, each piece that moves is looked up once, however many are followed. Measured on one move of a hammer: about 2 µs with nothing followed, and the same 13 µs in a pack of a hundred whether those hundred are followed or not. Being followed itself adds about 1 µs and 1.3 kB for its line. In a save a history of twenty lines is about 4 kB of text.
 
-Read at `89083632`, in Worlds and Crossroads. **Two things are in the way in all of them.** `IFollowsItems.Left` says "to nowhere" both for what has been used up and for what was only put away until somebody looks again. And it hears of single things only, never of stacks.
+### What a game does
 
-| How a thing goes | Where | Who hears of it today | What it would have to tell |
-| --- | --- | --- | --- |
-| **It has an end of its own** | | | |
-| Eaten, baked, paid, sold to a buyer who isn't anybody | `Goes` to `Party.Nobody`, `Contents.UseUp`, `Use`, `UseStack` and `UseUnique` of an edit | `Left`, to nowhere. The deal's `Handover` says how many of what | The word for it, and who did it |
-| Burnt down | `Lights`, by `Contents.IsUsedUp` | The game, by `Lights.Told`: which, where, when, and whether anything is left | That it has burnt, and what is left of it |
-| Worn out | `WearsOut` | Whoever used it | A line, and no end: it is broken and still there |
-| Made into something else, or taken from a heap to be worn or lit | A deal with nobody in the middle, `Wearing.PutOn` | Nobody hears that the two belong together | What it has become. The name goes along |
-| Thrown out by the shop when it fills up again | `HoldsThings.Fills`, for example bread that has gone off in Crossroads | As if it were used up | That it was thrown out, and by which shop |
-| Gone with a wagon that belongs to nobody | A `Flow` with `Portion.Everything`, as in `DailyBread` | `Flow.Told` hears how many times it was done | That the wagon took it along, and where to |
-| **What it was in goes** | | | |
-| Something put down is taken up, or is empty | `Things.Remove`, by `Contents.GoIfEmpty` | Nobody | For a thing that is followed itself: who took it. What was in it has gone elsewhere by then |
-| A chest is broken to pieces | `Breaks` with `Leaves.Nothing`, by `Things.Remove` | `Left`, to nowhere, and only if somebody had opened it. What was in it is gone with it | That it was broken, by whom, and what lay in it. A game may want it to lie on the floor instead |
-| A place begins anew | `Things.Forget`. `ParishMemory` does it for the ruin | Nobody. `Contents.Find` is there for a game that looks beforehand | Which place, for all that lay there or was in something there |
-| Another village stands there | `VillageTrade.Forget`: `ContainerEdit.Empty`, then `Things.Forget` | `Left`, to nowhere | That it went with the village |
-| A body is cleared away | `Roster.ClearBody` and `ClearOldest` | `Going` with `Parting.Cleared`, only if the body is here, and whoever is bound to them by `Ties` | Whose body it was, and where it lay |
-| Somebody is taken out of the world | `Roster.Remove`, `ForgetHerd` | `Removed`, with a reason | The same reason |
-| Somebody made on the spot finds no room to come | `Roster`, by `NoRoom` | The game, by who it was | That whoever had it never came |
-| **It is only out of sight** | | | |
-| Put away until somebody looks | `ItemContainers.Retire`, by `HoldsThings.Sleep` and whenever a place goes | `Left`, to nowhere, as if it were used up | That it was put away. No line is written |
-| The same by a game's own hand | `Packs.Close` in `crossroads/Village` empties the pack and removes it | As if all of it were used up | It has to use `Retire` |
-| Joined to others of its kind | `ContainerEdit`, wherever it places or rearranges stacks | `IItemDetails.CanJoin` is asked beforehand | Nothing. A stack with a name says no |
-| **A save** | | | |
-| Something put down whose place the save doesn't say | `Things.Restore` leaves it out | A warning | An end: "couldn't be loaded" |
-| A thing that can't be made or read any more | `Things` leaves it out, and what was kept of it stays in the save | A warning | A line for each name in it, and no end: "couldn't be loaded" |
-| Whatever the game itself doesn't write | Crossroads chooses for the islands which things a save has | Nobody | The net finds it after loading |
-| **Past everything** | | | |
-| The Engine's own edit | `ContainerEdit.Inventory`, and the store itself | Nobody | The game says it, or the net finds it |
+1. Give `ItemContainers` its `Histories`, and save `histories.Read()`.
+2. Write each name beside its item, and read it again.
+3. Say a `Cause` where a word of your own is better than those of Worlds.
+4. Put somebody's pack away with `ItemContainers.Retire`, and not by emptying it. Emptied, all of it is used up.
+5. Go through your own ways to take things out of the world, each in a test: `histories.WhatIsWrongAfter("the smith's ring", () => river.Takes(boat), "sunk in the river")` says what is wrong, or null.
 
-- **Not there today:** nothing in Worlds takes a thing away because it fell into water or because a house burnt. `Falling` knows of no water, only of floors and other things. In Crossroads a burnt shop's counter is away until the house stands again. If a game has a river carry things off, it says so as with every other end.
+A game that gives no `Histories` changes nothing and has none of this.
+
+### Every way out
+
+Each is gone through in a test of Worlds with a single thing and with one out of a heap, where both can be. `WaysOutTests` reads the built Worlds for whatever calls something that takes items, things or people out of the world, and fails for a caller that isn't on its list. So a new way out can't be added without a word for it.
+
+| How a thing goes | Where | What the history says |
+| --- | --- | --- |
+| **It has an end of its own** | | |
+| Eaten, baked, paid, sold to a buyer who isn't anybody | `Goes` to `Party.Nobody`, `Contents.UseUp`, `Use`, `UseStack` and `UseUnique` of an edit | The deal's own word, or **used up**, and who did it |
+| Burnt down | `Lights`, by `Contents.IsUsedUp` | **Burnt** |
+| Worn out | `WearsOut` | "worn out", and no end: it is broken and still there |
+| Made into something else | `ContainerEdit.Becomes` | "made into something else". The name goes along |
+| Taken from a heap to be worn or lit | `Wearing.PutOn` | It stays the same one, and its name goes along |
+| Put in place of everything that was there, such as a shop's new goods | `HoldsThings.Fills` | **Thrown out** |
+| Gone with a wagon that belongs to nobody | A `Flow` | The word of its deal, or **used up** |
+| **What it was in goes** | | |
+| A chest is broken to pieces | `Breaks` with `Leaves.Nothing` | **Broken to pieces**, and by whom, also if nobody ever opened it |
+| A thing is taken away by the game | `Things.Remove` | Its `Cause`, or **cleared away** |
+| A place begins anew | `Things.Forget` | Its `Cause`, or **gone with its place** |
+| A body is cleared away, or somebody dies where nobody is | `Roster.ClearBody`, `ClearOldest`, and the end of somebody away | **Cleared away**, with whose body it was |
+| Somebody is taken out of the world | `Roster.Remove`, `ForgetHerd` | **Taken out of the world** |
+| Somebody made on the spot finds no room to come | `Roster`, by `NoRoom` | **Never came** |
+| **It is only out of sight** | | |
+| Put away until somebody looks | `ItemContainers.Retire`, by `HoldsThings.Sleep` and whenever a place goes | Nothing |
+| **A save** | | |
+| Something whose place the save doesn't say, so that nothing is kept of it | `Things.Restore` leaves it out | **Couldn't be loaded** |
+| A thing that can't be made or read any more, and stays in the save | `Things` leaves it out | "couldn't be loaded", and no end |
+| Whatever the game itself doesn't write | | The net: **lost, and nothing said how** |
+| **Past everything** | | |
+| The Engine's own edit | `ContainerEdit.Inventory`, and the store itself | The net. Whoever uses the calls of `ContainerEdit` instead has their word told |
+
+- **`IFollowsItems` tells the two apart as well.** `Left` to nowhere is only for what is really gone. What is put away until somebody looks again comes to `PutAway`, which a game's own follower may take up. If it doesn't, it hears `Left` as before.
+- **Nothing in Worlds takes a thing away because it fell into water or because a house burnt.** A game that has a river carry things off says so as with every other end.
 - **A thing that turns into a number loses itself.** In `crossroads/Parish` a hammer that is taken up is removed, and a count goes up by one. Whatever is followed has to stay a thing.
 - **A place that begins anew has its things a second time,** also those that you have carried off. Only the first has the name.
-- **The three games have ways of their own.** They weren't looked at for this. Each game goes through its own before it follows anything, and the net shows which were forgotten.
+- **The games' own ways weren't looked at.** Each goes through its own before it follows anything, and the net shows which were forgotten.
+
+**To see it:** Crossroads' street by day. Take the ring from the table in the house, or the key from the well, and sell it or put it down. Then ask the well about it, sleep in the inn's bed until morning, and ask again. `words/scripts/lost-ring.txt` does it by typing.
 
 ## A real script in the new form
 
