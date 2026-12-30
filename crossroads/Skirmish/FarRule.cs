@@ -10,9 +10,10 @@ namespace Crossroads.Skirmish;
 /// <param name="Least">But never less likely than this.</param>
 /// <param name="Every">How long it is from one blow to the next at least, in seconds.</param>
 /// <param name="Longer">And by chance up to this much longer. They guard now and then, and that takes time.</param>
-internal readonly record struct FarValues(float Hits, float Aside, float Crowds, float Least, float Every, float Longer)
+/// <param name="Shifts">How far they move about while they fight, in metres, so that now one and now another is nearest. Without it each has one foe to the end, and few of the winners bear it all.</param>
+internal readonly record struct FarValues(float Hits, float Aside, float Crowds, float Least, float Every, float Longer, float Shifts)
 {
-    internal static readonly FarValues Measured = new(.62f, .56f, .06f, .26f, 2.7f, 2.5f);
+    internal static readonly FarValues Measured = new(.56f, .64f, .06f, .26f, 2.7f, 2.5f, 2);
 }
 
 /// <summary>
@@ -47,7 +48,7 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
         foreach (One one in all)
         {
             if (!Takes(one, fights)) continue;
-            (int whom, bool strikes) = Seeks(one, fights);
+            (int whom, bool strikes) = Seeks(one, round, fights);
             if (one.At >= 0) at[one.At]--;
             one.At = strikes ? whom : -1;
             if (one.At >= 0) at[one.At]++;
@@ -85,14 +86,14 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
     private static bool Takes(One one, Func<One, bool> fights) => one.Stands && !one.IsNear && fights(one);
 
     /// <summary>The nearest number of the others, and rather one with fewer at them.</summary>
-    private (int Whom, bool Strikes) Seeks(One one, Func<One, bool> fights)
+    private (int Whom, bool Strikes) Seeks(One one, int round, Func<One, bool> fights)
     {
         (int best, float least) = (-1, float.PositiveInfinity);
         foreach (One other in all)
         {
             if (other.Of.Side == one.Of.Side || !Takes(other, fights)) continue;
             int others = at[other.Index] - (one.At == other.Index ? 1 : 0);
-            float much = Vector2.Distance(feet[one.Index], feet[other.Index]) + 3 * others - (one.At == other.Index ? 1 : 0);
+            float much = Vector2.Distance(feet[one.Index], feet[other.Index]) + 3 * others - (one.At == other.Index ? 1 : 0) + values.Shifts * Of(Wear.Mix(dice[one.Index] ^ dice[other.Index]) + (ulong)(uint)round);
             if (much < least) (best, least) = (other.Index, much);
         }
         return (best, best >= 0);
@@ -108,5 +109,6 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
     }
 
     /// <summary>A throw that follows from who it is and which round, so that nobody else's throws, a save or another order change it.</summary>
-    private float Throw(One one, int round, int which) => (Wear.Mix(dice[one.Index] + ((ulong)(uint)round << 2) + (ulong)which) >> 40) / (float)(1 << 24);
+    private float Throw(One one, int round, int which) => Of(dice[one.Index] + ((ulong)(uint)round << 2) + (ulong)which);
+    private static float Of(ulong what) => (Wear.Mix(what) >> 40) / (float)(1 << 24);
 }
