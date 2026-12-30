@@ -1,0 +1,574 @@
+using System.Numerics;
+
+namespace Crossroads.FieldOfWar;
+
+internal enum BattleRole : byte { Rank, Officer, FlagBearer, GunCrew, Melee, Reserve }
+
+internal enum SoldierAct : byte { Stand, March, Load, Aim, Waver, Melee, Fall }
+
+internal enum ReserveMode : byte { Static, Merged, Off }
+
+/// <summary>
+/// Deterministic scripted cast for trial 1 (#13236):
+/// - Field count (100, 200, 400, 800) kept strictly separate from camp reserve rows (default 400: 200 per camp).
+/// - Always includes:
+///   (a) a 40-man melee pocket (20 blue vs 20 red within 15 m on the west flank) so tight budgets (60 / 100) can be tested live,
+///   (b) a 12-pounder gun and 5 crewmen on the 400 m hill firing every 24 s,
+///   (c) opposing two-rank blue and red line companies firing staggered volleys every 20–26 s over a 10-minute timeline,
+///   (d) two camps ~230 m behind each side with rows of reserves from which a company marches into the line every ~50 s.
+/// Nobody decides anything; every motion, volley, waver, fall, and relief runs from a fixed deterministic schedule.
+/// </summary>
+internal sealed class BattleCast
+{
+    internal const int MeleePerSide = 20;
+    internal const int MeleeTotal = MeleePerSide * 2; // 40 fighters within 15 m
+    internal const int GunCrewCount = 5;
+    internal const int ReserveCompaniesPerSide = 5;
+    internal const int ReserveCompanySize = 40; // 2 ranks × 20 files -> 200 per camp = 400 camp reserves
+    internal const int TotalCampReserves = ReserveCompaniesPerSide * ReserveCompanySize * 2;
+
+    private const float VolleyCycle = 21f;
+    private const float AimLead = 2.6f;
+    private const float Straggle = 0.85f;
+    private const int SmokeSectionSize = 6; // 1 heavy smoke cloud per 6 muskets so 384-cloud cap fills the valley instead of churning tiny puffs
+    private const float GunCycle = 21f;
+    private const float GunRecoilSeconds = 0.5f, GunRunUpAfter = 5.5f, GunRunUpSeconds = 4.5f, GunRecoilDist = 1.5f;
+    private const float ReliefEvery = 52f;
+    private const float MarchSpeed = 1.45f;
+    private const float MuzzleReach = 1.42f, MuzzleHeight = 1.40f;
+
+    internal sealed class Soldier
+    {
+        internal int Index;
+        internal ulong ObjectId;
+        internal ulong WeaponObjectId;
+        internal ulong FlagObjectId;
+        internal BattleSide Side;
+        internal BattleRole Role;
+        internal bool IsReserve;
+        internal int CompanyId;
+        internal int SlotInCompany;
+        internal int Variant;
+        internal float Scale;
+        internal Vector3 Home;
+        internal Vector3 Position;
+        internal float Yaw; // radians; 0 = -Z, PI = +Z (matches Crossroads convention)
+        internal SoldierAct Act;
+        internal float ActPhase;
+        internal float FallTime = float.PositiveInfinity;
+        internal float WaverUntil;
+        internal int LastVolleyFired = -1;
+        internal bool IsMarchingRelief;
+    }
+
+    internal sealed class Company
+    {
+        internal int Id;
+        internal BattleSide Side;
+        internal bool IsMelee;
+        internal bool IsGunCrew;
+        internal bool IsReserve;
+        internal int ReserveRowIndex;
+        internal int FirstSoldier;
+        internal int Count;
+        internal Vector3 Anchor;
+        internal Vector3 Centre;
+        internal float FacingYaw;
+        internal float PhaseOffset;
+        internal int VolleysFired;
+        // Relief march state: 0 = waiting in camp, >0 = marching forward to replace a front company slot
+        internal bool MarchingIn;
+        internal float MarchProgress;
+        internal Vector3 ReliefTarget;
+        // Cached smoke transmittance for this company (0..1) and hysteresis hidden flag
+        internal float SmokeTransmittance = 1f;
+        internal bool SmokeHidden;
+    }
+
+    private readonly List<Soldier> soldiers = new(1300);
+    private readonly List<Company> companies = new(40);
+    private readonly List<(double At, Vector3 Where)> pendingBalls = [];
+
+    private int gunRounds;
+    private double lastGunShot = double.NegativeInfinity;
+    private double nextGunShot = 3.5;
+    private double nextReliefAt = 32.0;
+    private int nextReliefToggle;
+
+    internal BattleCast(int fieldCount = 200)
+    {
+        Rebuild(fieldCount);
+    }
+
+    internal int FieldCount { get; private set; }
+    internal int ReserveCount => TotalCampReserves;
+    internal IReadOnlyList<Soldier> Soldiers => soldiers;
+    internal IReadOnlyList<Company> Companies => companies;
+    internal double Time { get; private set; }
+    internal Vector3 GunPosition { get; private set; }
+    internal float GunYaw { get; private set; }
+    internal int TotalVolleysFired { get; private set; }
+    internal int GunShotsFired => gunRounds;
+    internal int ReliefsDispatched { get; private set; }
+
+    /// <summary>Rebuilds the entire deterministic cast for <paramref name="fieldCount"/> (100, 200, 400, or 800) + 400 camp reserves.</summary>
+    internal void Rebuild(int fieldCount)
+    {
+        fieldCount = Math.Clamp(fieldCount, 60, 1000);
+        FieldCount = fieldCount;
+        soldiers.Clear();
+        companies.Clear();
+        pendingBalls.Clear();
+        Time = 0;
+        gunRounds = 0;
+        lastGunShot = double.NegativeInfinity;
+        nextGunShot = 3.5;
+        nextReliefAt = 32.0;
+        nextReliefToggle = 0;
+        TotalVolleysFired = 0;
+        ReliefsDispatched = 0;
+
+        ulong nextObjId = 10_000;
+        ulong nextWeaponId = 90_000;
+        ulong nextFlagId = 50_000;
+
+        // 1. Gun crew on the 400 m hill (5 blue artillerymen, always BattleRole.GunCrew).
+        Vector3 gunBase = FieldLand.Point(FieldLand.GunHill.X, FieldLand.GunHill.Y);
+        Vector2 toFront = Vector2.Normalize(new Vector2(FieldLand.RedLine.X - FieldLand.GunHill.X, FieldLand.RedLine.Y - FieldLand.GunHill.Y));
+        GunYaw = MathF.Atan2(toFront.X, -toFront.Y);
+        GunPosition = gunBase;
+
+        Company gunCo = AddCompany(BattleSide.Blue, isMelee: false, isGunCrew: true, isReserve: false, gunBase, GunYaw, 0f);
+        Vector2 rightGun = new(-toFront.Y, toFront.X);
+        (float rx, float back)[] crewOffsets = [(-1.6f, 0.7f), (1.6f, 0.6f), (-1.9f, 2.3f), (1.8f, 2.4f), (0.6f, 4.1f)];
+        for (int i = 0; i < GunCrewCount; i++)
+        {
+            Vector2 pos2 = new Vector2(gunBase.X, gunBase.Z) + rightGun * crewOffsets[i].rx - toFront * crewOffsets[i].back;
+            AddSoldier(gunCo, BattleSide.Blue, BattleRole.GunCrew, false, i, FieldLand.Point(pos2.X, pos2.Y), GunYaw + (i == 0 ? 1.1f : i == 1 ? -1.1f : 0f), ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        }
+
+        // 2. Shoulder-to-shoulder 40-man melee pocket sandwiched between west upwind firing companies and east main lines.
+        BuildMeleeCompany(BattleSide.Blue, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        BuildMeleeCompany(BattleSide.Red, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+
+        // 3. Front-line companies: remaining (FieldCount - 45) soldiers split evenly across Blue & Red,
+        // with at least 1 upwind west flanking company and 1+ east main-line companies on each side.
+        int lineTotal = Math.Max(16, fieldCount - GunCrewCount - MeleeTotal);
+        int blueLineCount = lineTotal / 2;
+        int redLineCount = lineTotal - blueLineCount;
+        BuildFrontCompanies(BattleSide.Blue, blueLineCount, FieldLand.BlueLine.Y, 0f, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        BuildFrontCompanies(BattleSide.Red, redLineCount, FieldLand.RedLine.Y, MathF.PI, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+
+        // 4. Camp reserve rows (separate from FieldCount): 5 companies × 40 per side = 400 camp reserves.
+        BuildCampReserves(BattleSide.Blue, FieldLand.BlueCamp, 0f, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        BuildCampReserves(BattleSide.Red, FieldLand.RedCamp, MathF.PI, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+    }
+
+    private void BuildMeleeCompany(BattleSide side, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
+    {
+        bool blue = side == BattleSide.Blue;
+        float facing = blue ? 0f : MathF.PI;
+        Vector3 anchor = FieldLand.Point(FieldLand.MeleeCentre.X, FieldLand.MeleeCentre.Y + (blue ? 2.2f : -2.2f));
+        Company co = AddCompany(side, isMelee: true, isGunCrew: false, isReserve: false, anchor, facing, blue ? 0f : 3f);
+
+        for (int i = 0; i < MeleePerSide; i++)
+        {
+            // Tight shoulder-to-shoulder crush: 4 staggered ranks of 5 fighters across ~3.6 m width × ~8.5 m total clash depth.
+            // Blue stands from z=+4.4 down to +1.1 (camera at +3.85 sits right inside the crush); Red clashes at z=-0.5 to -3.8.
+            int row = i / 5;
+            int col = i % 5;
+            float jitterX = (FieldLand.Unit(i, blue ? 1 : 2, 11) - 0.5f) * 0.22f;
+            float jitterZ = (FieldLand.Unit(i, blue ? 1 : 2, 12) - 0.5f) * 0.22f;
+            float x = FieldLand.MeleeCentre.X + (col - 2f) * 0.84f + (row & 1) * 0.20f + jitterX;
+            float z = blue
+                ? FieldLand.MeleeCentre.Y + 4.45f - row * 1.08f + jitterZ
+                : FieldLand.MeleeCentre.Y - 0.55f - row * 1.08f + jitterZ;
+            BattleRole role = i == 0 ? BattleRole.Officer : i == 1 ? BattleRole.FlagBearer : BattleRole.Melee;
+            if (role == BattleRole.Officer) x = FieldLand.MeleeCentre.X + (blue ? 2.35f : -2.35f);
+            if (role == BattleRole.FlagBearer) z = FieldLand.MeleeCentre.Y + (blue ? 4.85f : -4.25f);
+            float yaw = facing + (FieldLand.Unit(i, blue ? 1 : 2, 13) - 0.5f) * 0.40f;
+            Soldier s = AddSoldier(co, side, role, false, i, FieldLand.Point(x, z), yaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+            s.Act = SoldierAct.Melee;
+            // A couple deterministic casualties later in the timeline so melee also has fallen bodies.
+            if (i >= 16) s.FallTime = 45f + (i - 16) * 55f;
+        }
+    }
+
+    private void BuildFrontCompanies(BattleSide side, int totalMen, float lineZ, float facingYaw, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
+    {
+        bool blue = side == BattleSide.Blue;
+        // Always at least 2 companies per side: Company 0 stands directly upwind (west) of the melee pocket so its volley
+        // smoke drifts straight across the melee; Companies 1..N-1 form the main east firing line.
+        int companyCount = Math.Max(2, (totalMen + 35) / 36);
+        float spacingX = 0.88f; // Tight shoulder-to-shoulder musket line
+        int baseSize = totalMen / companyCount;
+        int extra = totalMen % companyCount;
+        int[] sizes = new int[companyCount];
+        for (int c = 0; c < companyCount; c++) sizes[c] = baseSize + (c < extra ? 1 : 0);
+
+        float eastCursorX = 5f;
+        float rankDir = blue ? 1f : -1f; // second rank stands behind the first rank
+
+        for (int c = 0; c < companyCount; c++)
+        {
+            int count = sizes[c];
+            int rankMen = Math.Max(0, count - 2);
+            int files = Math.Max(1, (rankMen + 1) / 2);
+            float width = files * spacingX;
+            bool isWestFlank = c == 0;
+            // West flank company sits directly upwind of the melee pocket (x = -42..-24, closer Z = +30 / -22) so light +X wind rolls its smoke straight through the melee!
+            float startX = isWestFlank ? -24f - width : eastCursorX;
+            float coZ = isWestFlank ? (blue ? 30f : -22f) : lineZ;
+            float centreX = startX + width * 0.5f;
+            float phase = isWestFlank ? (blue ? 17.5f : 15.0f) : ((c * 4.8f) + (blue ? 16.5f : 6.0f)) % VolleyCycle;
+            Company co = AddCompany(side, isMelee: false, isGunCrew: false, isReserve: false, FieldLand.Point(centreX, coZ), facingYaw, phase);
+
+            // Officer in front right, flag bearer behind center, rest in two shoulder-to-shoulder ranks.
+            AddSoldier(co, side, BattleRole.Officer, false, 0, FieldLand.Point(centreX + width * 0.38f, coZ - rankDir * 1.4f), facingYaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+            if (count > 1)
+                AddSoldier(co, side, BattleRole.FlagBearer, false, 1, FieldLand.Point(centreX, coZ + rankDir * 2.0f), facingYaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+
+            for (int m = 0; m < rankMen; m++)
+            {
+                int rank = m / files;
+                int file = m % files;
+                float x = startX + (file + 0.5f) * spacingX + rank * 0.32f;
+                float z = coZ + rankDir * (rank * 1.05f) + (FieldLand.Unit(c * 100 + m, 0, 21) - 0.5f) * 0.12f;
+                Soldier s = AddSoldier(co, side, BattleRole.Rank, false, m + 2, FieldLand.Point(x, z), facingYaw + (FieldLand.Unit(c * 100 + m, 1, 22) - 0.5f) * 0.06f, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+                // Deterministic trickle of falls over the 10-minute battle (~30% fall over 600 s).
+                float roll = FieldLand.Unit(c * 100 + m, blue ? 1 : 2, 29);
+                if (roll < 0.30f) s.FallTime = 18f + (roll / 0.30f) * 560f;
+            }
+            if (!isWestFlank) eastCursorX += width + 4.8f;
+        }
+    }
+
+    private void BuildCampReserves(BattleSide side, Vector2 campOrigin, float facingYaw, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
+    {
+        bool blue = side == BattleSide.Blue;
+        float rowDir = blue ? 1f : -1f;
+        for (int r = 0; r < ReserveCompaniesPerSide; r++)
+        {
+            // Lay out 5 reserve companies in two clean columns of rows behind each camp.
+            int col = r % 3;
+            int depthRow = r / 3;
+            float cx = campOrigin.X + (col - 1) * 30f;
+            float cz = campOrigin.Y + rowDir * (depthRow * 14f);
+            Company co = AddCompany(side, isMelee: false, isGunCrew: false, isReserve: true, FieldLand.Point(cx, cz), facingYaw, (r * 3.1f) % VolleyCycle);
+            co.ReserveRowIndex = r;
+
+            int files = 19; // 2 ranks × 19 + officer + flag = 40
+            float spacing = 0.90f;
+            float startX = cx - files * spacing * 0.5f;
+            AddSoldier(co, side, BattleRole.Officer, true, 0, FieldLand.Point(cx + 8f, cz - rowDir * 1.4f), facingYaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+            AddSoldier(co, side, BattleRole.FlagBearer, true, 1, FieldLand.Point(cx, cz + rowDir * 2.0f), facingYaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+            for (int m = 0; m < ReserveCompanySize - 2; m++)
+            {
+                int rank = m / files;
+                int file = m % files;
+                float x = startX + (file + 0.5f) * spacing;
+                float z = cz + rowDir * (rank * 1.10f);
+                AddSoldier(co, side, BattleRole.Reserve, true, m + 2, FieldLand.Point(x, z), facingYaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+            }
+        }
+    }
+
+    private Company AddCompany(BattleSide side, bool isMelee, bool isGunCrew, bool isReserve, Vector3 anchor, float facingYaw, float phaseOffset)
+    {
+        Company co = new()
+        {
+            Id = companies.Count,
+            Side = side,
+            IsMelee = isMelee,
+            IsGunCrew = isGunCrew,
+            IsReserve = isReserve,
+            FirstSoldier = soldiers.Count,
+            Anchor = anchor,
+            Centre = anchor,
+            FacingYaw = facingYaw,
+            PhaseOffset = phaseOffset,
+        };
+        companies.Add(co);
+        return co;
+    }
+
+    private Soldier AddSoldier(Company co, BattleSide side, BattleRole role, bool isReserve, int slot, Vector3 home, float yaw, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
+    {
+        int idx = soldiers.Count;
+        Soldier s = new()
+        {
+            Index = idx,
+            ObjectId = nextObjId++,
+            WeaponObjectId = nextWeaponId++,
+            FlagObjectId = role == BattleRole.FlagBearer ? nextFlagId++ : 0,
+            Side = side,
+            Role = role,
+            IsReserve = isReserve,
+            CompanyId = co.Id,
+            SlotInCompany = slot,
+            Variant = (idx + co.Id) & 1,
+            Scale = 0.96f + 0.08f * FieldLand.Unit(idx, co.Id, 5),
+            Home = home,
+            Position = home,
+            Yaw = yaw,
+            Act = isReserve ? SoldierAct.Stand : SoldierAct.Load,
+            ActPhase = FieldLand.Unit(idx, co.Id, 6),
+        };
+        soldiers.Add(s);
+        co.Count++;
+        return s;
+    }
+
+    /// <summary>Forces an immediate volley from all front-line companies (for visual inspection / developer menu).</summary>
+    internal void TriggerImmediateVolley(PowderField powder, bool emitParticles = true)
+    {
+        for (int c = 0; c < companies.Count; c++)
+        {
+            Company co = companies[c];
+            if (co.IsMelee || co.IsGunCrew || co.IsReserve) continue;
+            int rankFired = 0;
+            for (int i = 0; i < co.Count; i++)
+            {
+                Soldier s = soldiers[co.FirstSoldier + i];
+                if (s.Role != BattleRole.Rank || Time >= s.FallTime) continue;
+                bool emitSectionCloud = (rankFired % SmokeSectionSize) == 0;
+                FireMusket(s, co, powder, emitParticles, emitSectionCloud, SmokeSectionSize);
+                rankFired++;
+            }
+            co.VolleysFired++;
+            TotalVolleysFired++;
+        }
+    }
+
+    /// <summary>Immediately dispatches the next camp reserve company to march forward toward the front line.</summary>
+    internal bool DispatchNextRelief()
+    {
+        BattleSide side = (nextReliefToggle++ & 1) == 0 ? BattleSide.Blue : BattleSide.Red;
+        for (int c = 0; c < companies.Count; c++)
+        {
+            Company co = companies[c];
+            if (!co.IsReserve || co.Side != side || co.MarchingIn) continue;
+            co.MarchingIn = true;
+            co.MarchProgress = 0f;
+            float targetZ = side == BattleSide.Blue ? FieldLand.BlueLine.Y + 14f : FieldLand.RedLine.Y - 14f;
+            co.ReliefTarget = FieldLand.Point(co.Anchor.X, targetZ);
+            ReliefsDispatched++;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Advances the fixed battle timeline by <paramref name="seconds"/>.</summary>
+    internal void Step(float seconds, PowderField powder, bool emitParticles = true)
+    {
+        if (seconds <= 0f) return;
+        Time += seconds;
+
+        // 1. 12-pounder gun on the 400 m hill: fires every 24 s with recoil, run-up, 1,900 g smoke plume & impact.
+        if (Time >= nextGunShot)
+        {
+            gunRounds++;
+            lastGunShot = Time;
+            nextGunShot = Time + GunCycle;
+            Vector3 dir = new(MathF.Sin(GunYaw), 0.03f, -MathF.Cos(GunYaw));
+            dir = Vector3.Normalize(dir);
+            Vector3 muzzle = FieldLand.Point(FieldLand.GunHill.X, FieldLand.GunHill.Y, 1.08f) + dir * 1.45f;
+            powder.Fire(muzzle, dir, PowderField.GunGrams, 3.4f, light: emitParticles, particles: emitParticles, emitSmoke: true);
+            Vector3 impact = FieldLand.Point(
+                (FieldLand.Unit(gunRounds, 1, 41) - 0.5f) * 45f,
+                FieldLand.RedLine.Y + (FieldLand.Unit(gunRounds, 2, 42) - 0.5f) * 18f);
+            pendingBalls.Add((Time + Vector3.Distance(muzzle, impact) / 330f, impact));
+        }
+
+        double sinceShot = Time - lastGunShot;
+        float recoilBack = 0f;
+        if (sinceShot >= 0 && sinceShot < GunRunUpAfter + GunRunUpSeconds)
+        {
+            recoilBack = sinceShot < GunRecoilSeconds
+                ? GunRecoilDist * MathF.Sqrt((float)(sinceShot / GunRecoilSeconds))
+                : GunRecoilDist * (1f - Math.Clamp((float)((sinceShot - GunRunUpAfter) / GunRunUpSeconds), 0f, 1f));
+        }
+        Vector2 backDir = new(-MathF.Sin(GunYaw), MathF.Cos(GunYaw));
+        GunPosition = FieldLand.Point(FieldLand.GunHill.X + backDir.X * recoilBack, FieldLand.GunHill.Y + backDir.Y * recoilBack);
+
+        for (int i = pendingBalls.Count - 1; i >= 0; i--)
+        {
+            if (pendingBalls[i].At <= Time)
+            {
+                if (emitParticles) powder.Strike(pendingBalls[i].Where, 2.2f);
+                pendingBalls.RemoveAt(i);
+            }
+        }
+
+        // 2. Periodic reserve reliefs marching out of camps into the line.
+        if (Time >= nextReliefAt)
+        {
+            DispatchNextRelief();
+            nextReliefAt += ReliefEvery;
+        }
+
+        // 3. Step every company & soldier deterministically.
+        for (int c = 0; c < companies.Count; c++)
+        {
+            Company co = companies[c];
+            if (co.IsGunCrew)
+            {
+                StepGunCrew(co, sinceShot);
+                continue;
+            }
+            if (co.IsMelee)
+            {
+                StepMeleeCompany(co);
+                continue;
+            }
+            if (co.IsReserve)
+            {
+                StepReserveCompany(co, seconds);
+                continue;
+            }
+            StepFrontCompany(co, powder, emitParticles);
+        }
+    }
+
+    private void StepGunCrew(Company co, double sinceShot)
+    {
+        for (int i = 0; i < co.Count; i++)
+        {
+            Soldier s = soldiers[co.FirstSoldier + i];
+            s.Act = sinceShot is >= 0 and < 3.5 ? SoldierAct.Waver : sinceShot is >= 3.5 and < 18.0 ? SoldierAct.Load : SoldierAct.Aim;
+            s.ActPhase = (float)((Time * 0.25 + i * 0.19) % 1.0);
+        }
+    }
+
+    private void StepMeleeCompany(Company co)
+    {
+        for (int i = 0; i < co.Count; i++)
+        {
+            Soldier s = soldiers[co.FirstSoldier + i];
+            if (Time >= s.FallTime)
+            {
+                s.Act = SoldierAct.Fall;
+                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 1.1), 0f, 0.96f);
+                continue;
+            }
+            // Cycle deterministically between Ready, Flinch, and Stagger so the melee looks alive without full combat AI.
+            double cycle = (Time + i * 1.37 + (co.Side == BattleSide.Red ? 0.65 : 0)) % 7.5;
+            s.Act = cycle > 6.3 ? SoldierAct.Waver : SoldierAct.Melee;
+            s.ActPhase = (float)((Time * 0.45 + i * 0.31) % 1.0);
+        }
+    }
+
+    private void StepReserveCompany(Company co, float seconds)
+    {
+        if (!co.MarchingIn)
+        {
+            for (int i = 0; i < co.Count; i++)
+            {
+                Soldier s = soldiers[co.FirstSoldier + i];
+                s.Act = SoldierAct.Stand;
+            }
+            return;
+        }
+        float totalDist = Vector3.Distance(co.Anchor, co.ReliefTarget);
+        float delta = totalDist > 0.1f ? (MarchSpeed * seconds) / totalDist : 1f;
+        co.MarchProgress = Math.Min(1f, co.MarchProgress + delta);
+        Vector3 offset = (co.ReliefTarget - co.Anchor) * co.MarchProgress;
+        co.Centre = FieldLand.Point(co.Anchor.X + offset.X, co.Anchor.Z + offset.Z);
+        bool arrived = co.MarchProgress >= 0.999f;
+        for (int i = 0; i < co.Count; i++)
+        {
+            Soldier s = soldiers[co.FirstSoldier + i];
+            s.IsMarchingRelief = !arrived;
+            float x = s.Home.X + offset.X;
+            float z = s.Home.Z + offset.Z;
+            s.Position = FieldLand.Point(x, z);
+            s.Act = arrived ? SoldierAct.Load : SoldierAct.March;
+            s.ActPhase = (float)((Time * 1.15 + (i & 3) * 0.08) % 1.0);
+        }
+    }
+
+    private void StepFrontCompany(Company co, PowderField powder, bool emitParticles)
+    {
+        double local = Time + co.PhaseOffset;
+        int volleyIndex = (int)Math.Floor(local / VolleyCycle);
+        double into = local - volleyIndex * VolleyCycle;
+        bool aiming = into >= VolleyCycle - AimLead - Straggle - 0.5 && into < VolleyCycle - 0.2;
+        bool firingWindow = into >= VolleyCycle - Straggle - 0.5 && into < VolleyCycle - 0.2;
+        bool anyFiredNow = false;
+
+        for (int i = 0; i < co.Count; i++)
+        {
+            Soldier s = soldiers[co.FirstSoldier + i];
+            if (Time >= s.FallTime)
+            {
+                s.Act = SoldierAct.Fall;
+                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 1.1), 0f, 0.96f);
+                continue;
+            }
+            if (s.Role is BattleRole.Officer or BattleRole.FlagBearer)
+            {
+                s.Act = aiming ? SoldierAct.Aim : SoldierAct.Stand;
+                continue;
+            }
+            if (firingWindow && s.LastVolleyFired < volleyIndex)
+            {
+                float late = Straggle * MathF.Pow(FieldLand.Unit(s.Index, volleyIndex, 31), 3f);
+                if (into >= VolleyCycle - Straggle - 0.5 + late)
+                {
+                    s.LastVolleyFired = volleyIndex;
+                    // Batch 1 heavy smoke cloud per SmokeSectionSize (6) muskets instead of 1 tiny puff per man so the
+                    // Engine's 384-cloud cap fills the valley and melee instead of evicting clouds immediately.
+                    int rankSlot = Math.Max(0, s.SlotInCompany - 2);
+                    bool emitSectionCloud = (rankSlot % SmokeSectionSize) == 0;
+                    int sectionMen = Math.Min(SmokeSectionSize, Math.Max(1, co.Count - 2 - (rankSlot / SmokeSectionSize) * SmokeSectionSize));
+                    FireMusket(s, co, powder, emitParticles, emitSectionCloud, sectionMen);
+                    anyFiredNow = true;
+                }
+            }
+            if (Time < s.WaverUntil)
+            {
+                s.Act = SoldierAct.Waver;
+            }
+            else if (aiming)
+            {
+                s.Act = SoldierAct.Aim;
+                s.ActPhase = Math.Clamp((float)((into - (VolleyCycle - AimLead - Straggle - 0.5)) / AimLead), 0.15f, 0.85f);
+            }
+            else
+            {
+                s.Act = SoldierAct.Load;
+                s.ActPhase = (float)((Time * 0.25 + FieldLand.Unit(s.Index, 0, 35)) % 1.0);
+            }
+        }
+
+        if (anyFiredNow)
+        {
+            co.VolleysFired++;
+            TotalVolleysFired++;
+            // Cause a short deterministic waver ripple on an opposing front company.
+            for (int other = 0; other < companies.Count; other++)
+            {
+                Company opp = companies[other];
+                if (opp.Side == co.Side || opp.IsMelee || opp.IsGunCrew || opp.IsReserve) continue;
+                if (MathF.Abs(opp.Anchor.X - co.Anchor.X) > 36f) continue;
+                for (int j = 0; j < opp.Count; j++)
+                {
+                    if (FieldLand.Unit(opp.FirstSoldier + j, volleyIndex, 39) < 0.18f)
+                        soldiers[opp.FirstSoldier + j].WaverUntil = (float)Time + 1.8f;
+                }
+            }
+        }
+    }
+
+    private static void FireMusket(Soldier s, Company co, PowderField powder, bool emitParticles, bool emitSectionCloud, int sectionMen)
+    {
+        float jitterX = (FieldLand.Unit(s.Index, co.VolleysFired, 51) - 0.5f) * 0.10f;
+        float jitterY = (FieldLand.Unit(s.Index, co.VolleysFired, 52) - 0.4f) * 0.04f;
+        Vector3 dir = Vector3.Normalize(new Vector3(MathF.Sin(s.Yaw) + jitterX, jitterY, -MathF.Cos(s.Yaw)));
+        Vector3 muzzle = s.Position + Vector3.UnitY * MuzzleHeight + dir * MuzzleReach;
+        bool light = emitParticles && (s.SlotInCompany % 8 == 0);
+        bool particles = emitParticles && (s.SlotInCompany % 2 == 0);
+        float grams = emitSectionCloud ? sectionMen * PowderField.SectionMusketGrams : 0f;
+        powder.Fire(muzzle, dir, grams, 0.85f, light, particles, emitSmoke: emitSectionCloud);
+    }
+}

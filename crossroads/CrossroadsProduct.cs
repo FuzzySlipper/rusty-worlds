@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Crossroads.Causeway;
 using Crossroads.Cubes;
 using Crossroads.Island;
+using Crossroads.FieldOfWar;
 using Crossroads.Player;
 using Crossroads.Ring;
 using Crossroads.Saving;
@@ -273,6 +274,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new HistoryDebugModule(() => stage.Scene.Contents?.Histories, at => stage.Scene.Said(at)));
         registrar.Register(new BlowsDebugModule(() => stage.Scene.Blows));
         registrar.Register(new QuestsDebugModule(() => stage.Scene.Wanted?.Quests, () => stage.Scene.Wanted!.Value.Clock, Village.VillageFacts.TimeOf, stage.Meddling));
+        registrar.Register(new FieldOfWarDebugModule(() => stage));
         DeveloperPage[] menu =
         [
             EveryGamesPages.Starts(SceneList.All.Select(scene => (scene.Name, scene.Says)), () => stage.Name, name => $"words.do \"start {name}\"", "words.do restart", first: page =>

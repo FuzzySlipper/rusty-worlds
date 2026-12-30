@@ -1,0 +1,10 @@
+# Trial 1 (#13236): the picture of a battle — lines, melee, 400 m gun hill, camps, and smoke.
+start field-of-war
+expect blue-line
+wait 5
+hold forward 1
+expect came You walk
+turn 90
+jump
+expect came You jump
+wait 20
