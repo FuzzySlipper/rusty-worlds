@@ -52,6 +52,9 @@ internal sealed partial class Fighter
     /// <summary>What he has seen of you.</summary>
     internal YourBody SeenOfYou => sight.Seen;
 
+    /// <summary>Where he has seen you to be.</summary>
+    internal YourPlace SeenAt => sight.At;
+
     /// <summary>What he chose, what it was worth and why, and what came second, for over his head.</summary>
     internal string OverHead => Thinks && Is is not (DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down) ? overHead : "";
     private string overHead = "";
@@ -96,6 +99,25 @@ internal sealed partial class Fighter
             fight.Unseen(this), fight.Casting is { } casting && (casting.Yours.IsUnderWay || Casting.KeepsUp(casting.Yours) is not null));
     }
 
+    /// <summary>Where you are now, and which way you face.</summary>
+    private YourPlace YouAre()
+    {
+        Vector3 to = (fight.You - Feet) with { Y = 0 };
+        float far = to.Length(), likes = Values.Threatens;
+        return Is(YourPlace.FarOff, far > likes + Kind.Name switch { RingValues.Giant => 1.3f, RingValues.Mage => 1.5f, RingValues.Rat => 1.2f, _ => 1 })
+            | Is(YourPlace.OutOfReach, far > likes + .4f)
+            | Is(YourPlace.WellAway, far > likes - 1)
+            | Is(YourPlace.TooNear, far < likes - 1.5f)
+            | Is(YourPlace.AtHand, far < 4)
+            | Is(YourPlace.AtHisSide, Off > .3f)
+            | Is(YourPlace.LeavesYouBare, MathF.Abs(Guard.Off(fight.You, fight.Looks, Feet)) > fight.Values.Guard.Covers)
+            | Is(YourPlace.FacesRight, Vector3.Dot(new(-to.Z, 0, to.X), fight.Looks) > 0)
+            // As fast as his beam turns after you.
+            | Is(YourPlace.WayOut, fight.Values.KeptOf(Casting.Beam).Turns * far < RingValues.Cameras[fight.Values.Camera].Speed);
+
+        static YourPlace Is(YourPlace what, bool so) => so ? what : YourPlace.None;
+    }
+
     /// <summary>He looks at you, whatever he is at, if nothing is between and you aren't behind him.</summary>
     private void Watches(float seconds)
     {
@@ -105,7 +127,9 @@ internal sealed partial class Fighter
         failed = MathF.Max(0, failed - Forgets * seconds);
         YourArm was = sight.Seen.Arm;
         watches = Stands && !Turned(Behind) && fight.Free(Middle, fight.YourMiddle);
-        if (!watches || !sight.Looks(YouShow(), seconds, Mine.Thinks.Sees)) return;
+        if (!watches) return;
+        sight.Looks(YouAre(), seconds, Mine.Thinks.Sees);
+        if (!sight.Looks(YouShow(), seconds, Mine.Thinks.Sees)) return;
         if (was != YourArm.ComesBack && sight.Seen.Arm == YourArm.ComesBack) blowsOfYours = MathF.Min(3, blowsOfYours + 1);
         reasons?.Happens();
     }
@@ -176,9 +200,10 @@ internal sealed partial class Fighter
         // Round what is in his way he goes to the side, and so he does to come to where your guard doesn't cover you, and away from another of them.
         if (!sees && Vector3.DistanceSquared(at, Feet) < 1e-8f) Move(beside * pace);
         else if (Aside(way, beside) is not 0 and float side) Move(beside * (side * pace));
-        else if (moves == Does.Round) Move(beside * (Vector3.Dot(beside, fight.Looks) > 0 ? -pace : pace));
+        else if (moves == Does.Round) Move(beside * ((sight.At & YourPlace.FacesRight) != 0 ? -pace : pace));
     }
 
+    // Whether he can begin a blow now goes by where you really are. What it is worth goes by what he has seen.
     private Faced LooksAtYou(float far, bool sees)
     {
         float off = Off, late = -wait;
@@ -199,10 +224,8 @@ internal sealed partial class Fighter
             }
             else if (!fight.Pressure.HasTurn(Threat, HisTimes().HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) why = "it is not his turn";
         }
-        return new(Mine, you, far, off, why, late, fresh, false, !Kind.Guards ? "he has none" : OwnGuard.IsUp ? "it is on its way" : OwnGuard.Out && breath.Left(HisBreath) < As.Values.Again ? "he is out of breath" : As.Forbids,
-            MathF.Abs(Guard.Off(fight.You, fight.Looks, Feet)) > fight.Values.Guard.Covers, fooled, Math.Clamp(blowsOfYours - 1, 0, 1), failed, fight.Values.Tactical, bolt, fireball, beam,
-            // As fast as his beam turns after you.
-            fight.Values.KeptOf(Casting.Beam).Turns * far < RingValues.Cameras[fight.Values.Camera].Speed);
+        return new(Mine, you, sight.At, why, late, fresh, false, !Kind.Guards ? "he has none" : OwnGuard.IsUp ? "it is on its way" : OwnGuard.Out && breath.Left(HisBreath) < As.Values.Again ? "he is out of breath" : As.Forbids,
+            fooled, Math.Clamp(blowsOfYours - 1, 0, 1), failed, fight.Values.Tactical, bolt, fireball, beam);
 
         bool HasTurn(string casts) => fight.Casting is Casting casting && fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, casts), -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming());
     }

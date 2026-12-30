@@ -5,6 +5,7 @@ using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using RustyWorlds.Actors;
+using RustyWorlds.Walking;
 using Blow = Crossroads.Ring.Blow;
 
 namespace Crossroads.Tests.Ring;
@@ -52,6 +53,87 @@ public sealed class MindsTests
     }
 
     [Fact]
+    public void Where_you_are_is_seen_as_late_as_what_you_do()
+    {
+        Sight sight = new();
+        for (int i = 0; i < 17; i++) sight.Looks(YourPlace.FarOff | YourPlace.AtHisSide, Seconds, .3f);
+        Assert.Equal(YourPlace.None, sight.At);
+        // One of the two was over too soon. The other goes on.
+        for (int i = 0; i < 2; i++) sight.Looks(YourPlace.AtHisSide, Seconds, .3f);
+        Assert.Equal(YourPlace.AtHisSide, sight.At);
+        for (int i = 0; i < 18; i++) sight.Looks(YourPlace.None, Seconds, .3f);
+        Assert.Equal(YourPlace.AtHisSide, sight.At);
+        sight.Looks(YourPlace.None, Seconds, .3f);
+        Assert.Equal(YourPlace.None, sight.At);
+    }
+
+    [Theory]
+    // Far off for a shorter time than it needs to see it, for longer, and for longer but behind it.
+    [InlineData(.4f, false, false)]
+    [InlineData(3, false, true)]
+    [InlineData(3, true, false)]
+    public void The_big_beast_runs_only_at_somebody_it_has_seen_far_off(float away, bool behind, bool runs)
+    {
+        RingValues values = Minds(RingValues.Giant);
+        Slide(values, RingValues.Giant, "mind.chance", 0);
+        Slide(values, RingValues.Giant, "turnsBetween", 10);
+        RingFight fight = Fight(values);
+        Fighter he = fight.Foes[0];
+        // It has rested, but as you stand beside it, it only turns.
+        he.Stand(he.Feet, he.Yaw + 1.9f);
+        for (int i = 0; i < 180; i++) Step(fight, default);
+        Assert.Equal(DoingIs.Free, he.Is);
+        if (behind) he.Stand(he.Feet, Facing.Yaw(he.Feet - fight.You));
+        else he.Stand(he.Feet, Facing.Yaw(fight.You - he.Feet) + 1.2f);
+        float first = -1;
+        for (int i = 0; i < 240; i++)
+        {
+            float at = i * Seconds;
+            Vector3 feet = at < away ? he.Feet + new Vector3(0, 0, he.Values.Threatens + 2.5f) : he.Feet + new Vector3(0, 0, he.Values.Threatens);
+            fight.Step(Seconds, feet, feet + Vector3.UnitY * 1.65f, -Vector3.UnitZ);
+            if (first < 0 && he.Moving == Does.Charge) first = at;
+        }
+        Assert.Equal(runs, first >= 0);
+        if (runs) Assert.True(first >= values.Foe.Thinks.Sees - 2 * Seconds, $"It ran after {first} s.");
+    }
+
+    [Theory]
+    [InlineData(RingValues.Mage)]
+    [InlineData(RingValues.Spellsword)]
+    public void Nobody_raises_a_shield_against_a_spell_that_he_has_not_seen(string who) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(who));
+        scene.Values.Switch(RingValues.Answering, true);
+        Slide(scene.Values, who, "shieldOften", 1);
+        Slide(scene.Values, who, "waits", 10);
+        Slide(scene.Values, who, "turnsBetween", 10);
+        Slide(scene.Values, who, "mind.sees", .2f);
+        RingFight fight = new(scene.Values, scene.Ground.Barriers, 3) { Rules = EmptyHands.Rules };
+        fight.Begin(new(0, 0, -8), default);
+        Fighter he = fight.Foes[0];
+        he.Stand(he.Feet, 0);
+        Assert.Null(fight.Casting!.Cast(Casting.Fireball, -Vector3.UnitZ));
+        // Three times as long as he would need, but behind his back.
+        Assert.False(Goes(.6f));
+        he.Stand(he.Feet, MathF.PI);
+        Assert.False(Goes(.15f));
+        Assert.True(Goes(.1f));
+
+        bool Goes(float seconds)
+        {
+            bool raises = false;
+            for (int i = 0; i < seconds / Seconds - .5f; i++)
+            {
+                fight.Step(Seconds, default, Vector3.UnitY * 1.65f, -Vector3.UnitZ);
+                raises |= fight.Happened.Exists(static one => one.What == "raises his shield");
+            }
+            return raises;
+        }
+    });
+
+    [Fact]
     public void A_key_that_moves_nothing_is_not_seen()
     {
         RingFight fight = Fight(Minds(RingValues.Sword), out Vector3 him);
@@ -68,10 +150,16 @@ public sealed class MindsTests
     {
         RingFight fight = Fight(Minds(RingValues.Sword), out _);
         fight.Yours.Asks(true);
-        fight.Foes[0].Stand(new(0, 0, -2.2f), 0);
-        // He turns to you in time, so only the first moments are his back.
-        for (int i = 0; i < 3; i++) Step(fight, default);
-        Assert.False(fight.Foes[0].SeenOfYou.Guards);
+        Fighter he = fight.Foes[0];
+        // He would turn to you, so he is turned away again and again, for three times as long as he needs to see something.
+        for (int i = 0; i < 60; i++)
+        {
+            he.Stand(new(0, 0, -2.2f), 0);
+            Step(fight, default);
+        }
+        Assert.Equal((default, YourPlace.None), (he.SeenOfYou, he.SeenAt));
+        for (int i = 0; i < 60; i++) Step(fight, default);
+        Assert.True(he.SeenOfYou.Guards);
     }
 
     [Theory]
@@ -175,7 +263,7 @@ public sealed class MindsTests
         FoeValues he = Minds(RingValues.Mage).Foe;
         Act beam = ByReasons.For(he.Kind)!.First(static act => act.Spell == Casting.Beam);
         Assert.True(beam.Weighs(Now(he, guards)).Number > beam.Weighs(Now(he, still)).Number);
-        Assert.False(beam.Weighs(Now(he, guards) with { WayOut = false }).IsPossible);
+        Assert.False(beam.Weighs(Now(he, guards) with { At = YourPlace.None }).IsPossible);
     }
 
     [Theory]
@@ -333,10 +421,12 @@ public sealed class MindsTests
         Assert.Contains("\n", fight.Foes[0].OverHead);
     }
 
-    private static float Of(FoeValues he, YourBody you, params string[] names) => ByReasons.For(he.Kind)!.First(act => names.Contains(act.Name)).Weighs(Now(he, you) with { Far = 2 }).Number;
+    private static void Slide(RingValues values, string owner, string name, float to) => values.Set(RingValues.All.First(dial => dial.Owner == owner && dial.Name == name), to);
+
+    private static float Of(FoeValues he, YourBody you, params string[] names) => ByReasons.For(he.Kind)!.First(act => names.Contains(act.Name)).Weighs(Now(he, you) with { At = YourPlace.AtHand }).Number;
 
     // In reach, in front of him, and he may strike at once.
-    private static Faced Now(FoeValues he, YourBody you) => new(he, you, he.Threatens, 0, null, 0, false, false, null, false, 0, 0, 0, false, true, true, true, true);
+    private static Faced Now(FoeValues he, YourBody you) => new(he, you, YourPlace.WayOut | YourPlace.WellAway, null, 0, false, false, null, 0, 0, 0, false, true, true, true);
 
     private static RingValues Minds(string who, bool tactical = false)
     {

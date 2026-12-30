@@ -598,7 +598,7 @@ The second step of [how enemies think](minds.md) (#13204). It is there for Patch
 
 **Above the sliders,** in this order: `They answer to what you do`, `Reasons over his head`, the enemy, and whether `He fights` in the adventurous or the tactical way. A line under them says what to look for.
 
-**What he goes by is your body, and never your keys:** your guard, your arm, whether the blow you hold is a hard one, whether your arm is still coming back, where you walk, whether you are turned away or at a spell, and how far away you are. He sees each only once it has been so for a while. What is over sooner he never saw, and behind his back he sees nothing.
+**What he goes by is your body, and never your keys:** your guard, your arm, whether the blow you hold is a hard one, whether your arm is still coming back, where you walk, whether you are turned away or at a spell, how far away you are, and whether you are at his side. He sees each only once it has been so for a while. What is over sooner he never saw, and behind his back he sees nothing, not even a spell that comes at him. Only whether his blow can begin at all goes by where you really are.
 
 | | Sees it after | What he does about it |
 |---|---|---|
