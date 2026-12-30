@@ -112,7 +112,12 @@ public sealed class Histories
     }
 
     /// <summary>Whoever waits for it wants all of its lines, also after its end. A quest says so.</summary>
-    public void Await(string name) => all[name] = all[name] with { IsAwaited = true };
+    public void Await(string name)
+    {
+        all[name] = all[name] with { IsAwaited = true };
+        // It has to be there again after a save, even if nobody has touched it yet.
+        if (all[name].Last.In is Holder its) contents?.Touch(its);
+    }
 
     /// <summary>Nobody waits for it any more. If it is over, the first line and the last five are enough.</summary>
     public void LetGo(string name)
@@ -130,12 +135,13 @@ public sealed class Histories
 
     /// <summary>
     /// Everything for a save. First it looks whether all that is followed is where its history says, so that whatever went without
-    /// a word is found on the day it did (<see cref="Look"/>).
+    /// a word is found on the day it did (<see cref="Look"/>). What was begun when a thing was filled, and lies in there untouched, isn't among them: a look
+    /// changes nothing, and it is begun anew with the next one.
     /// </summary>
     public IReadOnlyList<History> Read()
     {
         Look();
-        return [.. all.Values.OrderBy(one => one.Name, StringComparer.Ordinal)];
+        return [.. all.Values.Where(one => !IsAsAtFirst(one)).OrderBy(one => one.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>Goes on from a save. Nobody is told anything by it.</summary>
@@ -196,8 +202,6 @@ public sealed class Histories
 
     private double Now => contents?.Now ?? throw new InvalidOperationException("Nothing can be followed before there are contents (Contents) that these histories go with.");
 
-    internal bool Has(Holder holder) => held.ContainsKey(holder);
-
     /// <summary>A name lies beside something else from now on.</summary>
     internal void Name(string name, EntityId? item, StackPlace stack) => Name(name, new Piece(item, stack));
 
@@ -229,6 +233,15 @@ public sealed class Histories
 
     /// <summary>Something has happened to it where it is.</summary>
     internal void Tells(string name, Cause cause) => Write(name, cause, all[name].Last.In, isEnd: false);
+
+    private bool IsAsAtFirst(History its) => its is { Ever: 1, Last.In: Holder holder } && contents?.IsAsAtFirst(holder) == true;
+
+    /// <summary>What was only looked at goes out of sight, and is as if nobody had.</summary>
+    internal void NeverMind(Holder holder)
+    {
+        if (!held.TryGetValue(holder, out List<string>? names)) return;
+        foreach (string name in names.ToArray()) if (all[name].Ever == 1) Forget(name);
+    }
 
     /// <summary>What held things is gone for good, and they with it.</summary>
     /// <param name="holder">What, or who.</param>

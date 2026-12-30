@@ -256,6 +256,9 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
 
     internal bool Awake => container is not null;
 
+    /// <summary>Whether it was only filled because somebody looked. No save has that, and it is filled anew after one.</summary>
+    internal bool IsAsAtFirst => Filled is not null && !touched && !contents.Counts;
+
     /// <summary>Something has gone in or out.</summary>
     internal void Touch() => touched = true;
 
@@ -358,7 +361,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     public string? Read()
     {
         if (IsPack) return null;
-        if (Filled is not null && !touched && !contents.Counts) return untouched;
+        if (IsAsAtFirst) return untouched;
         string? now = container is not null ? contents.Write(container) : written;
         // As long as nobody has opened it there is nothing to say, but for what somebody has put there.
         return Filled is null && string.IsNullOrEmpty(now) ? null : Say(Filled, now ?? "", SaysPlaces());
@@ -404,6 +407,8 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
 
     void IStands.Gone()
     {
+        // It is filled anew when it is here again, and whatever is followed in it is followed from then.
+        if (IsAsAtFirst) contents.Histories?.NeverMind(Holder);
         contents.NotHere(this);
         if (container is not null) contents.Retire(container);
         container = null;

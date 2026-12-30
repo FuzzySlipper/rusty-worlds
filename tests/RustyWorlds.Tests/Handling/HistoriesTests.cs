@@ -397,6 +397,55 @@ public sealed class HistoriesTests
         Assert.Single(game.Warned);
     }
 
+    /// <summary>Whoever only looks at what lies there from the beginning changes nothing, though it is followed from that look on.</summary>
+    [Theory, InlineData("nothing"), InlineData("waits for it"), InlineData("opens it")]
+    public void What_is_followed_from_the_beginning_is_in_a_save_once_somebody_touches_it(string whoever)
+    {
+        Placed(game);
+        _ = In("chest").Container;
+        Assert.Equal("lay there [chest]", Lines);
+        if (whoever == "waits for it") Histories.Await(It);
+        if (whoever == "opens it") LookInside();
+        bool saved = whoever != "nothing";
+        Assert.Equal((saved ? 1 : 0, saved ? 1 : 0), (Histories.Read().Count, game.Changed.Count));
+
+        // They go away and come back.
+        double before = Its.Last.At;
+        game.Things.Leave("chest");
+        Assert.Equal(saved, Histories.Of(It) is not null);
+        game.Village.Roster.Step(5);
+        Placed(game);
+        Named();
+
+        // And the same through a save.
+        List<History> histories = Again(Histories.Read());
+        IReadOnlyList<ThingState> things = game.Changed;
+        game = Open(histories);
+        game.Restore([.. things]);
+        Placed(game);
+        game.Contents.Step();
+        Named();
+        Assert.Null(Histories.WhatIsWrongAfter(It, () => Deal(new("sold")), "sold"));
+        Assert.Empty(game.Warned);
+
+        void Named()
+        {
+            _ = In("chest").Container;
+            Assert.Equal((It, "lay there [chest]"), (Larder.NameOf(In("chest").Lots[0]), Lines));
+            if (saved) Assert.Equal(before, Its.Last.At);
+        }
+
+        void Placed(Cottage game) => game.Add("chest", new(0, 0, -1), new HoldsThings(game.Contents)
+        {
+            Look = Larder.Look, IsList = true,
+            Fills = filling =>
+            {
+                Larder.Put(filling, (Larder.Hammer, 1));
+                filling.Edit.Follow(filling.Container, filling.Edit.Inventory.View(filling.Container.Owner).UniqueItems[0].Entity, It, new("lay there"));
+            },
+        });
+    }
+
     [Fact]
     public void The_first_line_and_the_last_are_kept_with_how_many_are_missing()
     {

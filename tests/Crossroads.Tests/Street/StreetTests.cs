@@ -82,8 +82,7 @@ public sealed partial class StreetTests
         {
             List<Happening> all = [];
             street.HappenedSince(0, all);
-            // The ring and the key are followed as soon as somebody has looked at them, and nothing else is different about them then.
-            string things = string.Join(' ', street.Things.Read().Changed.Where(one => one.Id is not ("ring" or "key") || one.Gone).Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.Where(part => part.Key is not ("writing" or "holds")))}"));
+            string things = string.Join(' ', street.Things.Read().Changed.Select(one => $"{one.Id} {one.Found} {one.Gone} {string.Join(',', one.Parts.Where(part => part.Key is not ("writing" or "holds")))}"));
             return $"{street.Gate.Shut} {street.HasBread(who)} {things} {string.Join(' ', all.Where(one => one.With is "draw" or "lie").Select(one => $"{one.What} {one.Who}"))}";
         }
     });

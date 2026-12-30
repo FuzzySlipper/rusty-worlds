@@ -76,7 +76,7 @@ internal sealed class StreetTales(Street street, StreetTime time, IReadOnlyList<
     /// <summary>What has become of it, from the first to the last, and where it is.</summary>
     private string Say(string about)
     {
-        // It is followed from the first time that somebody looks at it, and until it is moved there is nothing more to tell.
+        // It is followed from the first look at it, and until it is moved there is nothing more to tell.
         if (street.Goods.Containers.Histories!.Of(about) is not { Ever: > 1 } its) return $"The {about} lies where it always lay, {(about == Ring ? "on the table in the house" : "on my edge")}, and nobody has touched it.";
         List<string> says = [$"The {about} lay {(about == Ring ? "on the table in the house" : "on my edge")}."];
         int day = 0;

@@ -21,12 +21,14 @@ public sealed partial class StreetTests
     {
         Crossroads.Street.Street street = Fresh(stage);
         Assert.Equal("The ring lies where it always lay, on the table in the house, and nobody has touched it.", Well(stage, "ring"));
-        // Looked at it is followed, and still nobody has touched it.
+        // A look changes nothing, neither what the well says nor what a save has.
         stage.Player.Place(new(7.6f, .05f, .8f), 0);
         Wait(stage, .3f);
         stage.Player.LookAt(Middle(street, "ring"));
         stage.Hands!.Pointing.Look(stage.Player.Gaze);
         Assert.StartsWith("E: Take the ring", stage.Hands.Shown);
+        Assert.Empty(street.Things.Read().Changed);
+        Assert.Empty(street.Contents.Histories!.Read());
         Assert.Single(stage.Scene.Contents!.Histories!.Of("ring")!.Lines);
         Assert.EndsWith("and nobody has touched it.", Well(stage, "ring"));
         Take(stage, "ring", new(7.6f, 0, .8f));

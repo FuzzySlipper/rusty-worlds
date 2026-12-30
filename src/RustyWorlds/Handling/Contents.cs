@@ -274,6 +274,15 @@ public sealed class Contents
         return things.IsHere(thing) || things.IsGone(thing) || things.KeptOf(thing, "holds") is not string kept || HoldsThings.Hear(kept).Written.Length == 0;
     }
 
+    /// <summary>Whether it was only filled because somebody looked, so that no save has it and the next look fills it in the same way.</summary>
+    internal bool IsAsAtFirst(in Holder holder) => holder.Thing is string thing && TryGet(thing, out HoldsThings? its) && its.IsAsAtFirst;
+
+    /// <summary>What is in it stays as it is from now on, also when nobody has touched it.</summary>
+    internal void Touch(in Holder holder)
+    {
+        if (holder.Thing is string thing && TryGet(thing, out HoldsThings? its)) its.Touch();
+    }
+
     /// <summary>Every container that is awake, of things and of people.</summary>
     internal IEnumerable<Container> Open() => here.Where(its => its.Awake).Select(its => its.Wake())
         .Concat(roster.Here.Select(who => roster.TryGet(who, out Actor? actor) ? PackOf(actor)?.Container : null).OfType<Container>());
@@ -486,8 +495,6 @@ public sealed class Contents
             using ContainerEdit edit = containers.Edit(new(Became.ThrownOut));
             its.Fills!(new Filling(edit, container, Now, before));
             if (!edit.Publish()) rules.Warn($"What belongs in '{its.Thing}' isn't there: {edit.Refusal}.");
-            // What is followed may not come a second time after a save.
-            else if (containers.Histories?.Has(its.Holder) == true) its.Touch();
         }
         catch (Exception wrong)
         {
