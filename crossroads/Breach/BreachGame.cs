@@ -279,7 +279,8 @@ internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActor
     private bool IsInTheGap(SitePart part, double at)
     {
         Vector3 hole = BreachMap.HoleOf(part.Name);
-        if (Clock.Passage is null && MathF.Abs(Feet.X - hole.X) < 2.5f && MathF.Abs(Feet.Z - hole.Z) < 1.5f) return true;
+        // Also while they rest there.
+        if (MathF.Abs(Feet.X - hole.X) < 2.5f && MathF.Abs(Feet.Z - hole.Z) < 1.5f) return true;
         if (part.Name != BreachMap.Stretch) return false;
         foreach (Journey one in Journeys.All)
             if (one.Passed > 0 && one.SpotAt(one.At(at) - (one.Name == Cart ? BreachMap.Trace : 0)).Feet.Z > -1.5f) return true;

@@ -173,15 +173,18 @@ public sealed class BreachGameTests
         Assert.Equal(Left.Through, alone.Game.Part(BreachMap.Stretch).Left);
     }
 
-    /// <summary>Whoever stands in the gap as it would be closed isn't walled in.</summary>
-    [Fact]
-    public void They_wait_while_somebody_stands_in_the_gap()
+    /// <summary>Whoever stands in the gap as it would be closed isn't walled in, and neither is whoever rests there for a day. It is closed once they have gone.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void They_wait_while_somebody_stands_in_the_gap(bool rests)
     {
         double done = 2 * BreachGame.Day + 13 * BreachGame.Hour;
         Trip trip = new("steps");
         trip.To(B + 200);
         trip.Game.Pass(done - 30 - trip.Now);
         for (int i = 0; i < 300; i++) trip.Game.Step(1, default);
+        if (rests) trip.Game.Pass(BreachGame.Day);
         Assert.Equal(Left.Gone, trip.Game.Part(BreachMap.Stretch).Left);
         for (int i = 0; i < 90; i++) trip.Game.Step(1, There);
         Assert.Equal(Left.Through, trip.Game.Part(BreachMap.Stretch).Left);
