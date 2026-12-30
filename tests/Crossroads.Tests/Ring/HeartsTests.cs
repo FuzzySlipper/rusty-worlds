@@ -109,7 +109,8 @@ public sealed class HeartsTests(ITestOutputHelper says)
                 {
                     if (one.Bout is Bout.Runs or Bout.Leaves && one.Is == DoingIs.Free) near = Math.Min(near, Vector3.Distance(one.Feet, you.Feet));
                     Assert.True(one.Bout is not (Bout.Kneels or Bout.Leaves) || one.UnderWay is null && one.Spell is null, $"{who} strikes though he has yielded.");
-                    Assert.True(MathF.Abs(one.Feet.X) < 10 && MathF.Abs(one.Feet.Z) < 10);
+                    float edge = 10 - one.Kind.Body.Radius + .02f;
+                    if (one.Bout is Bout.Runs or Bout.Kneels or Bout.Leaves && one.Is == DoingIs.Free) Assert.True(MathF.Abs(one.Feet.X) < edge && MathF.Abs(one.Feet.Z) < edge, $"{who} stands in the wall at {one.Feet}.");
                 }
                 foreach (Told one in fight.Happened)
                 {

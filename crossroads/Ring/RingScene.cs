@@ -488,7 +488,7 @@ internal sealed class RingScene : IScene
     public JsonObject Observe() => new()
     {
         ["enemy"] = Values.Who, ["second"] = Values.Second, ["other"] = Values.Other, ["third"] = Values.Third, ["thirdIs"] = Values.ThirdIs, ["pressure"] = Values.PressureLike, ["pause"] = Math.Round(Fight.Pressure.Left, 2), ["hands"] = Values.Hands, ["counts"] = Values.Way, ["exercise"] = Doing?.Says, ["camera"] = Values.Camera, ["turns"] = Values.TurnsLike,
-        ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Is}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw, ["known"] = Fight.Knows(foe) })]),
+        ["foes"] = new JsonArray([.. Fight.Foes.Select(foe => (JsonNode)new JsonObject { ["does"] = $"{foe.Is}", ["feet"] = new JsonArray(foe.Feet.X, foe.Feet.Y, foe.Feet.Z), ["yaw"] = foe.Yaw, ["known"] = Fight.Knows(foe), ["heart"] = foe.Heart?.Is.ToString(), ["bout"] = foe.Heart is null ? null : $"{foe.Bout}" })]),
         ["struck"] = Fight.Struck, ["missed"] = Fight.Missed, ["stopped"] = Fight.Stopped, ["youDo"] = $"{Fight.Yours.Is}", ["guards"] = Fight.Yours.Counts, ["heldBack"] = Fight.Yours.HeldBack, ["breath"] = Math.Round(Fight.Yours.Breath, 1), ["guardTired"] = Fight.Yours.Tired is float tired ? Math.Round(tired, 2) : null, ["youStruck"] = Fight.YouStruck, ["yours"] = Fight.YourCame,
         ["last"] = Fight.Last?.Says, ["looking"] = Looking, ["wrong"] = Wrong,
     };

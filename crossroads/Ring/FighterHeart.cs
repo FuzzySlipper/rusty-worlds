@@ -76,7 +76,7 @@ internal sealed partial class Fighter
     private Vector3 goes;
     private bool hasYielded, cornered;
 
-    /// <summary>Where he stood and which way he faced as he let go of what he held. It lies there until he takes it up again. Null while he has it.</summary>
+    /// <summary>Where he stood and which way he turned as he let go of what he held. It lies there until he takes it up again. Null while he has it.</summary>
     internal (Vector3 Feet, float Yaw)? Laid { get; private set; }
 
     /// <summary>What he is at in the fight as a whole.</summary>
@@ -215,7 +215,7 @@ internal sealed partial class Fighter
         bool isLost = Bout == Bout.Fights && bout is (Bout.Runs or Bout.Kneels);
         (Bout, boutFor, steersIn, away, binds) = (bout, 0, 0, 0, Binds);
         Threat.LetsGo();
-        if (bout == Bout.Kneels) (hasYielded, Laid) = (true, Kind.Casts || Kind.Holds == Held.Nothing ? null : (Feet, Yaw));
+        if (bout == Bout.Kneels) (hasYielded, Laid) = (true, Kind.Casts || Kind.Holds == Held.Nothing ? null : (Feet, Facing.Yaw((fight.You - Feet) with { Y = 0 }, Yaw)));
         else if (bout != Bout.Leaves) Laid = null;
         if (bout == Bout.Fights) (wait, thought) = (.4f, false);
         if (told is not null) fight.Tell(told, this);
@@ -278,6 +278,8 @@ internal sealed partial class Fighter
                 else if (heart!.Broke > fight.Values.Lines.Returns || Bore <= 1 && binds <= 1e-6f && boutFor > fight.Values.Lines.Rests + WaitedFor) Leaves(Bout.Gone, null);
                 break;
             case Bout.Kneels:
+                // He turns to you as he goes down.
+                if (boutFor < KneelsDown) Turns((fight.You - Feet) with { Y = 0 }, 7 * seconds);
                 away = Vector3.Distance(fight.You, Feet) > GoneFrom ? away + seconds : 0;
                 if (away >= GoneFor || boutFor > KneelsFor) Becomes(Bout.Leaves, "gets up and goes");
                 break;
@@ -304,10 +306,24 @@ internal sealed partial class Fighter
     private void Goes(float seconds, float pace)
     {
         if (goes == default) return;
-        float off = MathF.IEEERemainder(Facing.Yaw(goes) - Yaw, MathF.Tau), most = 9 * seconds;
-        Yaw += Math.Clamp(off, -most, most);
+        float off = Turns(goes, 9 * seconds);
         // Nobody runs sideways. While he still turns he is slower.
         Move(goes * (pace * seconds * (MathF.Abs(off) > 1.2f ? .4f : 1)));
+        // Along a wall or in a corner he keeps as far from it as he is wide.
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 way = Facing.Forward(i * MathF.Tau / 8);
+            float room = fight.Clear(Middle, way, Kind.Body.Radius);
+            if (room < Kind.Body.Radius) Feet -= way * (Kind.Body.Radius - room);
+        }
+    }
+
+    /// <summary>Turns that way as far as he gets, and returns how far it was.</summary>
+    private float Turns(Vector3 way, float most)
+    {
+        float off = MathF.IEEERemainder(Facing.Yaw(way, Yaw) - Yaw, MathF.Tau);
+        Yaw += Math.Clamp(off, -most, most);
+        return off;
     }
 
     /// <summary>The way that is best of sixteen: towards where he wants to, or from you, with room before him, and not past you.</summary>

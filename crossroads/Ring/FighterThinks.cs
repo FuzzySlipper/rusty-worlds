@@ -61,7 +61,7 @@ internal sealed partial class Fighter
         get
         {
             if (Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down || IsOut) return "";
-            string heart = Heart?.Why() ?? "", acts = Thinks && Bout == Bout.Fights ? overHead : "";
+            string heart = Heart is not { } his || his.Why() is null ? "" : $"{(his.FightsOn ? "nowhere to go" : his.Is.ToString().ToLowerInvariant())}\n{his.Sum}", acts = Thinks && Bout == Bout.Fights ? overHead : "";
             return heart.Length == 0 || acts.Length == 0 ? heart + acts : $"{heart}\n{acts}";
         }
     }
