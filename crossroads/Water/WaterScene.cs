@@ -365,7 +365,7 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
     {
         actions.Add(new("policy", "Switches what happens when air runs out: gradual harm, immediate drowning, or none.", asked => SetPolicy(asked.To!))
         {
-            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => ["gradual", "immediate", "none"], WhileHeld = true,
+            Plain = true, On = ActsOn.AChoice, NeedsOne = true, Choices = () => ["gradual", "immediate", "none"],
         });
         actions.Add(new("dive", "Holds diving down in water on or off.", asked => verticalOverride = asked.To == "off" ? null : -1f)
         {
@@ -377,15 +377,15 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
         });
         actions.Add(new("water-breathing", "Grants or ends unlimited air under water.", asked => SetWaterBreathing(asked.To != "off"))
         {
-            Plain = true, On = ActsOn.AChoice, Choices = () => ["on", "off"], WhileHeld = true,
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["on", "off"],
         });
         actions.Add(new("protect", "Protects the player from dying (going down instead), on or off.", asked => SetProtected(asked.To != "off"))
         {
-            Plain = true, On = ActsOn.AChoice, Choices = () => ["on", "off"], WhileHeld = true,
+            Plain = true, On = ActsOn.AChoice, Choices = () => ["on", "off"],
         });
         actions.Add(new("revive", "Restores full health and air.", _ => Revive())
         {
-            Plain = true, WhileHeld = true,
+            Plain = true,
         });
     }
 
@@ -498,6 +498,7 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
             ["policy"] = policy,
             ["protected"] = protectPlayer,
             ["waterBreathing"] = waterBreathing,
+            ["swimVertical"] = verticalOverride,
         };
     }
 
@@ -526,7 +527,7 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
     }
 
     public string Everything() => string.Create(CultureInfo.InvariantCulture,
-        $"{clock.Now:R} {feet} {yaw:R} {lastSwim.State} {lastSwim.CurrentExposure:R} {ReadAir()?.Current:R} {HealthNow():R} {PlayerFate} {policy} {protectPlayer} {waterBreathing}");
+        $"{clock.Now:R} {feet} {yaw:R} {lastSwim.State} {lastSwim.CurrentExposure:R} {ReadAir()?.Current:R} {HealthNow():R} {PlayerFate} {policy} {protectPlayer} {waterBreathing} {verticalOverride}");
 
     public void Publish()
     {

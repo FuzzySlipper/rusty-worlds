@@ -374,6 +374,7 @@ public sealed class KeysAndWordsTests
                 "wide" => new(action.Name, Much: 6),
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
+                "policy" when scene == "water" => new(action.Name, "immediate"),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.
@@ -430,6 +431,7 @@ public sealed class KeysAndWordsTests
                 case "eat" when scene is not ("street" or "island"): Village().Take(Village().Ledger.Know(Village().Ledger.KnowHerd(Crossroads.Village.Village.Deer, 0).Members.First()), "venison", 1); break;
                 case "peace" or "surrender": Village().Ledger.Hold(Village().Guard, Village().Player, Attitude.Hostile); break;
                 case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
+                case "revive" when stage.Scene is Crossroads.Water.WaterScene water: water.Harm.Hurt(water.PlayerId, new Blow(10, "a test")); break;
             }
             // A flask that they have lit and kept goes off in their hand.
             if (stage.Scene is Crossroads.Barrels.BarrelsScene { Game: var barrels }) barrels.Harm.Heal(barrels.Player, 1000, "a rest");
