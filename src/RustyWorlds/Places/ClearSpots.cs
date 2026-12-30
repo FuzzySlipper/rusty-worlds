@@ -114,15 +114,16 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
             Spot inner = atlas.Innermost(spot);
             if (OpenGround(inner) is float land && inner.Feet.Y < land) feet.Y += land - inner.Feet.Y;
         }
-        if (ground.FloorUnder(feet + offset, StepUp, down, out float level) is not float floor || level < MathF.Cos(Steepest)) return null;
-        floor -= offset.Y;
-        if (feet.Y < floor - Rounded(offset) || feet.Y > floor + OverFloor) feet.Y = floor;
+        if (!SpotRoom.StandableFloor(ground, feet + offset, offset, StepUp, down, Steepest, out float floorSceneY)) return null;
+        feet.Y = floorSceneY - offset.Y;
         Spot at = spot with { Feet = feet };
-        return ground.Fits(body, feet + offset) && WholeOf(atlas.At(at)) == meant && Accepts?.Invoke(who, atlas.Innermost(at)) != false ? at : null;
+        return SpotRoom.HasRoom(ground, body, feet + offset) && WholeOf(atlas.At(at)) == meant && Accepts?.Invoke(who, atlas.Innermost(at)) != false ? at : null;
     }
 
     /// <summary>How far a floor may be off, in metres: a point of the scene is rounded, by centimetres where its origin is far away.</summary>
-    private static float Rounded(Vector3 offset) => .001f + (MathF.Abs(offset.X) + MathF.Abs(offset.Z)) * 1.2e-7f;
+    internal static float Rounded(Vector3 offset) => .001f + (MathF.Abs(offset.X) + MathF.Abs(offset.Z)) * 1.2e-7f;
+
+    internal const float OverFloorDistance = OverFloor;
 
     /// <summary>A square of a land is no other place than the next one here.</summary>
     private static Place WholeOf(Place place) => place.Square is null ? place : place.Around!;

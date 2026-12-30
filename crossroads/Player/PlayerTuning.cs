@@ -1,4 +1,5 @@
 using RustyWorlds.Moving;
+using RustyWorlds.Places;
 
 namespace Crossroads.Player;
 
@@ -23,6 +24,7 @@ internal sealed record PlayerTuning
     internal float StrideLength { get; init; } = .9f;
     internal bool KeepSprintWhenStopped { get; init; }
     internal IMoveRules? MoveRules { get; init; }
+    internal RecoveryRules? RecoveryRules { get; init; }
     internal float JumpSpeed { get; init; } = 6.5f;
     internal float Gravity { get; init; } = 20;
     internal float PointerRadiansPerUnit { get; init; } = .002f;

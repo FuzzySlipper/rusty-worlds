@@ -221,6 +221,23 @@ So walking about, asking and moving people cost next to nothing. **What can be f
 
 What a game loads for a place, and how play goes on while a far part is made ready, hasn't been measured. That can only be done with a game's own land.
 
+## Recovering a stuck live player (`BodyRecovery`)
+
+Arriving at a place (`ClearSpots`) and freeing a live body already engulfed by a terrain edit, closing door or placed block (`BodyRecovery`) are separate decisions that share the same floor-and-room check in `RustyWorlds.Places`.
+
+- **Strictly triggered by the Engine:** `BodyRecovery.IsUnresolvedPenetration` matches only `Spatial.ProposeCharacterStep` failures carrying diagnostic code `unresolved-character-controller-penetration`. Waiting for colliders (`collidersPending: true`), being crouched, ordinary wall stops and unrelated Engine exceptions never move anyone.
+- **Cheap healthy steps:** `NoteHealthy` allocates nothing and makes zero Engine queries. It remembers the last sound `Spot` in **place coordinates** (surviving scene-origin moves and crossings) only when grounded and colliders are ready. Call `Invalidate` on crossings or teleports so stale places or bodies are never reused.
+- **Bounded search and selection:** `Recover` checks (1) the revalidated remembered `Spot` in the same place within `MaxRememberedDistance` (`6` m), (2) concentric nearby rings (`NearbyRings = 4`, `NearbyBearings = 8` out to `MaxNearbyDistance = 1.25` m), and (3) room straight above the body and above the remembered spot (`UpStep = 0.25` m up to `MaxUpDistance = 3` m). Every candidate rechecks current `BodySize` and headroom (world + shut doors + call-local `CharacterObstacle`s), walkable floor support (`StepUp = 0.45` m, `MaxFloorDrop = 0.5` m, `SteepestSlopeRadians = pi/4`), barrier crossing (walls, ceilings, floors and shut doors are forbidden by default), and the game's `RefusesCandidate` rule. The **nearest permitted** candidate wins; the remembered spot wins ties.
+- **Motion, time and throttling:** moving the body removes only velocity pointing back into the obstacle (`BodyRecovery.AdjustMotion`) and keeps everything else without advancing game time. A game can forbid recovery altogether (`RefusesRecovery`, such as a prison or trap) or provide a `Fallback`. When no candidate is safe, the player stays put, `FirstNotice` is true once, and repeated searches are throttled to once per `RetrySeconds` (`1` s) or immediately when `groundRevision` changes.
+- **Saves and diagnostics:** `Read()` / `Restore(...)` keep place-coordinate state and always revalidate after reload. `RecoveryReport` gives developers the initiating condition, attempted location, body/stance, outcome, source, chosen spot, reason and per-category rejection counts.
+
+Named checks over the real Engine:
+
+```bash
+dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQualifiedName~BodyRecovery"
+dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD --filter "FullyQualifiedName~PlayerRecoveryTests"
+```
+
 ## Left out
 
 - **Loading the ground and drawing the far distance.** The Engine and the games do that.

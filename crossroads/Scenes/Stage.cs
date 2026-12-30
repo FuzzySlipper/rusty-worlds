@@ -921,7 +921,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (pace < 1) frame = frame with { Movement = frame.Movement * pace };
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
-        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was));
+        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place, collidersPending: Scene.Loads);
         if (Player.Size != size) Scene.Reshape(Player.Size);
         float went = Vector3.Distance(was, Player.Feet);
         using (everyone.Time())
