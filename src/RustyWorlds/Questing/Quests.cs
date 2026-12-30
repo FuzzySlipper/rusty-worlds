@@ -86,12 +86,42 @@ public sealed class Quests
     /// Something has happened that somebody may wait for. Whoever goes by this name is asked at the next look, and nobody else. The clock
     /// looks by itself after whatever is due. For what happens otherwise the game has it look (<see cref="Time.Clock.Look"/>).
     /// </summary>
-    public void Tell(string what)
+    /// <param name="what">What has happened, by the game's name for it.</param>
+    /// <param name="thing">With what, by the game's name for that. Whoever waits for something about another thing isn't asked (<see cref="Wait.Of"/>). Null when it can be about any.</param>
+    public void Tell(string what, string? thing = null)
     {
         if (!hear.TryGetValue(what, out List<Quest>? those)) return;
-        foreach (Quest quest in those)
+        // From the last on, because one that breaks is taken out.
+        for (int i = those.Count - 1; i >= 0; i--)
+        {
+            Quest quest = those[i];
             foreach (Quest.Open waits in quest.Waiting)
-                if (Goes(waits.Wait.On, what)) asks = waits.Asks = true;
+            {
+                if (!Goes(waits.Wait.On, what) || thing is not null && !IsOf(quest, waits.Wait, thing)) continue;
+                asks = waits.Asks = true;
+            }
+        }
+    }
+
+    private bool IsOf(Quest quest, Wait wait, string thing)
+    {
+        if (wait.Of is null) return true;
+        if (quest.Fault is not null) return false;
+        bool before = busy;
+        busy = true;
+        try
+        {
+            return wait.Of(quest) is not string its || its == thing;
+        }
+        catch (Exception broke)
+        {
+            Break(quest, $"what '{wait.Name}' is about couldn't be told: {broke.Message}");
+            return false;
+        }
+        finally
+        {
+            busy = before;
+        }
     }
 
     /// <summary>Asks what there is to ask, in order, until one thing has come about. Whether one has: then it is to be asked again.</summary>

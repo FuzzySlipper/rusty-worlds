@@ -34,7 +34,7 @@ public sealed class KeysAndWordsTests
         AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"],
         InTheHands = ["equip", "sheathe", "hide-hands", "dummy"], InTheWater = ["policy", "dive", "surface", "water-breathing", "protect", "revive"],
         // What is at the wagon, far from the yard, and what one says to somebody only once they have said something: that has tests of its own.
-        AwayFromTheBaker = ["take", "put", "shut", "open", "shove", "clear", "promise", "refuse", "later", "give-back", "it-is-here", "pay", "who-cleared"];
+        AwayFromTheBaker = ["take", "put", "shut", "open", "shove", "clear", "promise", "refuse", "later", "give-back", "it-is-here", "has-it-come", "pay", "who-cleared"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);

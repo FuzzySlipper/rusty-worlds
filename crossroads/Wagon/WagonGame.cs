@@ -665,6 +665,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Roster.Walk(Player, playerFeet, Facing.Yaw(looking));
         Follow(playerFeet);
         if (WaitsForGround) return;
+        LooksAlongTheRoad();
         // The wagon rolls first, so that whoever is in its way is known before it is due anywhere.
         Vector3? stood = Things.WhereIs(WagonMap.Wagon)?.Feet;
         Journeys.Step(seconds, Pace);
@@ -685,6 +686,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Attacks(seconds, looking);
         Uses.Step(seconds);
         Contents.Step();
+        Flour?.Asking.Step();
         TellWhatKeepsIt();
     }
 
@@ -696,6 +698,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     {
         bool down = Ledger.FateOf(Player) == Fate.Down;
         long before = Happened;
+        LooksAlongTheRoad();
         Journeys.BackToTheRoad();
         Clock.Begin(down ? LiesHurt : Sleep, down ? SmallFight.Lies : seconds * Pace);
         if (Clock.Pass() != Passing.Over) Clock.Passage?.GiveUp();
@@ -730,6 +733,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         const double ADay = 24 * 3600;
         if (Ledger.FateOf(Player) != Fate.Alive) return HourCame.Refused("You are down.");
         double until = Clock.Now + ((hour * 3600 - Clock.Now) % ADay + ADay) % ADay;
+        LooksAlongTheRoad();
         Journeys.BackToTheRoad();
         // Whatever breaks the rest off happens, and it goes on after that.
         while (until - Clock.Now > 1e-3 && Ledger.FateOf(Player) == Fate.Alive)
@@ -1014,7 +1018,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     private string? Before(Journey one, Vector3 feet, float yaw)
     {
-        Slab way = new(feet + Facing.Forward(yaw) * ((Ahead - Heels) / 2), yaw, WagonMap.CartSize.X / 2, (Ahead + Heels) / 2);
+        Slab way = WayAhead(feet, yaw);
         Roster.Near(WagonMap.Place, feet, 3, about);
         foreach (ref readonly Standing other in about.All)
             // The clerk has a way of their own beside this one. While travelling, the player's abandoned body is not at the meeting.
@@ -1025,6 +1029,78 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             if (Things.TryGet(lies, out Usable thing) && way.Meets(Slab.Of(thing.Placed))) return lies;
         return null;
     }
+
+    // What lay where when somebody last looked along the road.
+    private int laid;
+    private Journey? looked;
+
+    /// <summary>
+    /// Whatever lies across the road before the wagon stops it there, though nobody sees it come. It goes along the road only when something
+    /// was laid down, moved or taken away since, or another wagon is on it.
+    /// </summary>
+    internal void LooksAlongTheRoad()
+    {
+        HashCode lies = new();
+        for (int i = 0; i < Things.Lying.Count; i++)
+            if (Things.WhereIs(Things.Lying[i]) is Spot at) lies.Add((at.Feet.X, at.Feet.Z, at.Yaw));
+        int now = lies.ToHashCode();
+        if (now == laid && looked == Way) return;
+        (laid, looked) = (now, Way);
+        if (Way is not Journey wagon) return;
+        (string What, double Metres)? first = FirstAcross(wagon);
+        if (wagon.Across is { } was && was.What != first?.What) Journeys.TryAgain(was.What);
+        if (first is { } its && Journeys.All.Contains(wagon)) Journeys.LiesAcross(wagon, its.What, its.Metres);
+    }
+
+    /// <summary>
+    /// What lies first across its road from where it is, and how far it gets. The points at which it looks go by the road alone, and by each side of
+    /// a bend in turn, so that it comes out the same wherever the wagon is when somebody looks.
+    /// </summary>
+    private (string What, double Metres)? FirstAcross(Journey one)
+    {
+        const double apart = .05, beforeTheBend = 1e-4;
+        if (Things.Lying.Count == 0) return null;
+        double from = one.At(Clock.Now), begins = 0, last = 0;
+        if (Across(one.SpotAt(from)) is string here) return (here, from);
+        for (int i = 1; i < one.Road.Points.Count; i++)
+        {
+            double ends = begins + Vector3.Distance(Flat(one.Road.Points[i - 1]), Flat(one.Road.Points[i])), upTo = ends - beforeTheBend;
+            for (long k = Math.Max(0, (long)((from - begins) / apart)); begins + k * apart < upTo + apart; k++)
+            {
+                double at = Math.Min(begins + k * apart, upTo);
+                if (at > from && Across(one.SpotAt(at)) is string lies)
+                {
+                    // It rolls up to it, and no further.
+                    (double clear, double met) = (last, at);
+                    while (met - clear > Hair)
+                    {
+                        double half = (clear + met) / 2;
+                        if (Across(one.SpotAt(half)) is string its) (met, lies) = (half, its);
+                        else clear = half;
+                    }
+                    return (lies, Math.Max(from, clear));
+                }
+                last = at;
+            }
+            begins = ends;
+        }
+        return null;
+    }
+
+    private string? Across(in Spot driver)
+    {
+        Slab way = WayAhead(driver.Feet, driver.Yaw);
+        for (int i = 0; i < Things.Lying.Count; i++)
+        {
+            string id = Things.Lying[i];
+            if (Things.WhereIs(id) is not Spot at || Vector3.DistanceSquared(at.Feet with { Y = 0 }, driver.Feet with { Y = 0 }) > 36) continue;
+            Vector3 size = id.StartsWith(WagonMap.Log, StringComparison.Ordinal) ? WagonMap.LogSize : WagonMap.SackSize;
+            if (way.Meets(new Slab(at.Feet, at.Yaw, size.X / 2, size.Z / 2))) return id;
+        }
+        return null;
+    }
+
+    private static Slab WayAhead(Vector3 feet, float yaw) => new(feet + Facing.Forward(yaw) * ((Ahead - Heels) / 2), yaw, WagonMap.CartSize.X / 2, (Ahead + Heels) / 2);
 
     private string? Beneath(in Spot wagon)
     {

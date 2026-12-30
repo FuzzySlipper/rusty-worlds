@@ -47,11 +47,30 @@ internal sealed record FlourSave
 
     /// <summary>What the player has been warned of who was about to sleep past it.</summary>
     public string? Warned { get; init; }
+
+    /// <summary>What the player knows of what she has asked them for.</summary>
+    public IReadOnlyList<HeardOf> Heard { get; init; } = [];
+
+    /// <summary>Who of the three has turned to the player to talk, and when that was last so.</summary>
+    public string? Turned { get; init; }
+    public double TurnedAt { get; init; }
     public QuestsState? Quests { get; init; }
     public KnowledgeState? Knows { get; init; }
     public IReadOnlyList<Said>? Said { get; init; }
     public IReadOnlyList<Relation>? Feels { get; init; }
     public JournalState? Journal { get; init; }
+}
+
+/// <summary>What the player knows of one thing that she wants: that she asked them for it, and how it ended once they have seen or heard that.</summary>
+/// <param name="Quest">Its name.</param>
+internal sealed record HeardOf(string Quest)
+{
+    /// <summary>How it ended, or null while they don't know that it has, and when they learned it.</summary>
+    public string? End { get; init; }
+    public double Since { get; init; }
+
+    /// <summary>How many loaves there were when she baked too late for it. Nobody has told them before <see cref="End"/> is there.</summary>
+    public int Loaves { get; init; }
 }
 
 /// <summary>
@@ -128,6 +147,8 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     internal int Loaves => now.Loaves;
     internal int Owes => now.Owes;
     internal int Coins => now.Coins;
+    internal string? Turned => now.Turned;
+    internal double TurnedAt => now.TurnedAt;
     internal bool SmithIsAtIt => now.SmithIsDone is not null;
     internal ulong Sacks => game.InTheStore;
 
@@ -141,7 +162,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         new(Misses, static _ => true) { Offers = static _ => FlourMap.Baker, Opens = [InTheBin, SmithGoes, IsDead], Starts = [Bakes], Needs = "nothing: it begins with that" },
         new(InTheBin, _ => Sacks >= Wanted, _ => Sees(game.Clock.Now))
         {
-            AtFirst = false, On = [Moved], Opens = [KnowsYours, KnowsOthers], Needs = $"{Wanted} sacks in the bin, whoever brought them", Brings = _ => HaveSacks(),
+            AtFirst = false, On = [Moved], Of = static _ => FlourMap.Bin, Opens = [KnowsYours, KnowsOthers], Needs = $"{Wanted} sacks in the bin, whoever brought them", Brings = _ => HaveSacks(),
         },
         new(KnowsYours, static quest => quest.Answer == QuestAnswer.Yes && quest.IsKnown, quest =>
         {
@@ -159,7 +180,10 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     {
         Limits = [new(Bakes, _ => FlourMap.Next(FlourMap.Bakes, game.Clock.Now), "she bakes at half past eight with what there is") { Ends = TooLate, Then = quest =>
         {
-            if (quest.Answer is QuestAnswer.Yes or QuestAnswer.GivenBack)
+            Learned(quest.Name, one => one with { Loaves = now.Loaves });
+            if (quest.Answer == QuestAnswer.Yes && now.Loaves > 0)
+                Feelings.Feels(FlourMap.Baker, quest.Name, new(game.NameOf(game.Player), $"gave me your word, and there was flour for {FlourWords.Of(now.Loaves)} at the most", -1.5, Fades: Month), game.Clock.Now);
+            else if (quest.Answer is QuestAnswer.Yes or QuestAnswer.GivenBack)
                 Feelings.Feels(FlourMap.Baker, quest.Name, quest.Answer == QuestAnswer.Yes ? new(game.NameOf(game.Player), "gave me your word, and there was no bread", -3, Fades: Month) : new(game.NameOf(game.Player), "gave me your word and took it back", -.5, Fades: Month), game.Clock.Now);
             Tells(quest);
         } }],
@@ -171,10 +195,37 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     /// <summary>What comes of it she says aloud, so that whoever rests nearby hears it too.</summary>
     private void Tells(Quest quest)
     {
-        Happening one = game.Tell("flour", FlourMap.Baker, with: quest.Name, why: quest.End);
-        if (!game.Notices(FlourMap.Counter.Feet)) game.Hide(one);
-        else if (quest.End == Kept && now.BakerAt == AtTheCounter) Asking.Faces(FlourMap.Baker);
+        Happening one = game.Tell("flour", FlourMap.Baker, with: quest.Name, why: quest.End, much: now.Loaves);
+        if (!game.Notices((WorksAt(FlourMap.Baker) ?? FlourMap.Counter).Feet)) game.Hide(one);
+        else LearnsEnd(quest);
     }
+
+    /// <summary>What the player knows of it, or null while she hasn't told them of it.</summary>
+    internal HeardOf? HeardOf(Quest quest) => now.Heard.FirstOrDefault(one => one.Quest == quest.Name);
+
+    /// <summary>She has told the player what is wrong. From now on it stands in the journal.</summary>
+    internal void Hears(Quest quest)
+    {
+        Journal.Reads(FlourPages.OfTheFlour, 0);
+        if (HeardOf(quest) is null) now = now with { Heard = [.. now.Heard, new(quest.Name)] };
+    }
+
+    /// <summary>The player sees or hears how it ended.</summary>
+    internal void LearnsEnd(Quest quest) => Learned(quest.Name, one => one.End is null ? one with { End = quest.End, Since = game.Clock.Now } : one);
+    private void Learned(string quest, Func<HeardOf, HeardOf> how) => now = now with { Heard = [.. now.Heard.Select(one => one.Quest == quest ? how(one) : one)] };
+
+    /// <summary>The last thing she asked for that is over without the player knowing it.</summary>
+    internal Quest? OverUnheard => Quests.All.LastOrDefault(one => !one.IsOpen && HeardOf(one) is { End: null });
+
+    /// <summary>By when it has to be there. She says so when she asks.</summary>
+    internal static double NeededBy(Quest quest) => FlourMap.Next(FlourMap.Bakes, quest.AskedAt!.Value);
+
+    internal bool IsPast(double moment) => game.Clock.Now >= moment;
+
+    /// <summary>What the player believes is still wanted of them, though it can be over.</summary>
+    internal Quest? StillWanted => Quests.All.LastOrDefault(one => HeardOf(one) is { End: null } && game.Clock.Now < NeededBy(one));
+
+    internal void Turns(string? who) => now = now with { Turned = who, TurnedAt = game.Clock.Now };
 
     bool IQuestRules.Knows(string asker, Quest quest) => Knowledge.GoesBy(asker, quest.Name, game.Clock.Now).Goes?.Account.What == Here;
     private string? Tellable(Quest quest)
@@ -241,6 +292,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         if (!now.WagonIsHome || !IsUp(Carter)) return;
         now = now with { WagonIsHome = false };
         game.Journeys.SetOut(WagonMap.Wagon, FlourMap.Road, WagonGame.Speed / game.Pace, game.Of(Carter));
+        game.LooksAlongTheRoad();
     }
 
     /// <summary>
@@ -410,6 +462,8 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         {
             game.Things.Move(log, new Spot(WagonMap.Place, game.OnTheFloor(WagonMap.Logs[0])));
             game.Journeys.TryAgain(log);
+            // Another may lie behind it.
+            game.LooksAlongTheRoad();
         }
         GoesBack();
     }
@@ -432,7 +486,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         game.Contents.Change(FlourMap.Bin, (edit, its) => went = edit.Add(its, WagonGoods.Flour.Id, (ulong)now.SmithCarries, WhenFull.MoveWhatFits).Added);
         now = now with { SmithCarries = 0 };
         At(game.Tell("brings", FlourMap.Bin, FlourMap.Smith, much: went, at: at), FlourMap.Counter);
-        Quests.Tell(Moved);
+        Quests.Tell(Moved, FlourMap.Bin);
         Sees(at);
     }
 
@@ -478,7 +532,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     /// <summary>The wagon has come, and the carter tells her what has kept him.</summary>
     internal void Delivered(double at)
     {
-        Quests.Tell(Moved);
+        Quests.Tell(Moved, FlourMap.Bin);
         Sees(at);
         if (now.Tree is not string tree || !IsUp(Baker) || now.BakerAt == InTheHouse) return;
         foreach (Learned one in Knowledge.Of(FlourMap.Carter, at)) if (one.Account.Matter == tree && one.Account.What == Cleared) HearsFrom(FlourMap.Carter, one.Account, at);
@@ -509,7 +563,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     internal void Told(in Used used)
     {
         if (used.How != UsedHow.Done || used.Hands is null) return;
-        Quests.Tell(Moved);
+        Quests.Tell(Moved, used.Thing);
         game.Clock.Look();
     }
 

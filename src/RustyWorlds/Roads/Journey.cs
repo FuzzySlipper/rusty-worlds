@@ -22,6 +22,9 @@ public enum Halt
 /// <param name="Stays">Whether the game has said that it is in the way also while nobody is near.</param>
 public sealed record Held(Halt Kind, string By, bool Stays = false);
 
+/// <summary>Something that lies across the way of a journey (<see cref="Journeys.LiesAcross"/>), and how far along it the journey gets with that there.</summary>
+public sealed record Across(string What, double Metres);
+
 /// <summary>
 /// Everything a save has of a journey. Where its people are is in the ledger, and what they carry along is wherever the game keeps
 /// it. All of that is saved in one part, at one moment.
@@ -36,6 +39,9 @@ public sealed record Held(Halt Kind, string By, bool Stays = false);
 public sealed record JourneyState(string Name, string Road, double Metres, double Since, double Speed, int Passed, IReadOnlyList<ActorId> People)
 {
     public Held? Held { get; init; }
+
+    /// <summary>What lies across its way, or null.</summary>
+    public Across? Across { get; init; }
 
     /// <summary>If it was pushed off its road, the points of its way back from there. Only the first when there is no way.</summary>
     public IReadOnlyList<Vector3>? Back { get; init; }
@@ -66,6 +72,7 @@ public sealed class Journey
         (Name, this.renamed, people) = (saved.Name, renamed, [.. saved.People]);
         course = new RoadCourse(road, saved.Metres, saved.Since, saved.Speed, saved.Passed);
         Held = saved.Held;
+        if (saved.Across is Across lies) (Across, course) = (lies, course.WithDestination(Math.Clamp(lies.Metres, saved.Metres, road.Length)));
         if (saved.Back is [Vector3 first, ..])
         {
             (pushedTo, rejoins) = (first, saved.Rejoins);
@@ -93,7 +100,10 @@ public sealed class Journey
     /// <summary>What holds it up, or null while it goes on or somebody takes the reins.</summary>
     public Held? Held { get; private set; }
 
-    /// <summary>When it comes to its next stop, a gate or the end of its road. Null while nothing but time won't take it there.</summary>
+    /// <summary>What lies across its way as far as the game has said (<see cref="Journeys.LiesAcross"/>), or null. It stops there, whoever is near.</summary>
+    public Across? Across { get; private set; }
+
+    /// <summary>When it comes to its next stop: a gate, what lies across its way, or the end of its road. Null while nothing but time won't take it there.</summary>
     public double? Next { get; private set; }
 
     /// <summary>
@@ -155,6 +165,14 @@ public sealed class Journey
         NameNext();
     }
 
+    /// <summary>It comes no further than this from now on, or to the end of its road again. How far it has come and since when stays as it is.</summary>
+    internal void Lies(Across? across)
+    {
+        Across = across;
+        course = course.WithDestination(across?.Metres ?? Road.Length);
+        NameNext();
+    }
+
     internal void Pass()
     {
         course = course.PassGate();
@@ -203,7 +221,7 @@ public sealed class Journey
 
     internal JourneyState Read() => new(Name, Road.Name, course.Metres, course.Since, course.Speed, course.Passed, [.. people])
     {
-        Held = Held, Back = back?.Points ?? (pushedTo is Vector3 beside ? [beside] : null), Rejoins = rejoins,
+        Held = Held, Across = Across, Back = back?.Points ?? (pushedTo is Vector3 beside ? [beside] : null), Rejoins = rejoins,
     };
 
     /// <summary>Describes this journey's piecewise-linear motion from <paramref name="now"/> for range tracking (<see cref="RoadRanges"/>).</summary>

@@ -160,7 +160,7 @@ public sealed class TwelveCasesTests
         play.PlayTo(30);
         string log = play.Game.PutDown(WagonMap.Log, new(WagonMap.Place, new(28, 0, -28.69f - WagonMap.LogSize.Z / 2)));
         play.PlayTo(45);
-        Assert.Equal((new Held(Halt.InTheWay, log), 0), (play.Game.Way!.Held, play.Game.Way.Passed));
+        Assert.Equal((new Held(Halt.InTheWay, log, Stays: true), 0), (play.Game.Way!.Held, play.Game.Way.Passed));
         Assert.Equal(55.99, play.Metres, .002);
         play.Game.Things.Remove(log);
         play.PlayTo(70);

@@ -128,6 +128,62 @@ public sealed class JourneyTests
         Assert.Equal(arrives, double.Parse(game.Told[^1].Split(':')[0]), .02);
     }
 
+    /// <summary>A log is laid across the way, before or beyond the gate, and taken away long after the wagon has come to it.</summary>
+    [Theory]
+    [InlineData(14, "110: passes the gate", "130: arrives with driver, guard-1, guard-2")]
+    [InlineData(70, "40: passes the gate", "90: arrives with driver, guard-1, guard-2")]
+    public void What_lies_across_its_way_holds_it_up_at_the_same_moment_whoever_watches(double metres, params string[] told)
+    {
+        foreach (Func<double, Spot, bool> watches in (Func<double, Spot, bool>[])[(_, _) => false, (_, _) => true, (now, _) => now % 14 < 7])
+        {
+            foreach (string cut in (string[])["played", "rested", "saved"])
+            {
+                Carters game = new Carters { Watches = watches }.SetOut();
+                void On(double until)
+                {
+                    while (until - game.Clock.Now > 1e-9)
+                    {
+                        double some = Math.Min(until, game.Clock.Now + 3.7);
+                        if (cut == "rested") game.Rest(some - game.Clock.Now);
+                        else game.Play(some);
+                        if (cut == "saved") game = game.SaveAndLoad();
+                    }
+                }
+                On(3);
+                game.Journeys.LiesAcross(game.One!, "a log", metres);
+                On(80);
+                Assert.Equal((new Held(Halt.InTheWay, "a log", Stays: true), metres, null), (game.One!.Held, game.One.At(80), game.One.Next));
+                game.Journeys.TryAgain("a log");
+                Assert.Null(game.One.Across);
+                On(140);
+                // Taken away in view it goes on with the next step of play, and else at once.
+                Assert.Equal(told.Length, game.Told.Count);
+                foreach ((string want, string got) in told.Zip(game.Told)) Assert.Equal((double.Parse(want.Split(':')[0]), want.Split(':')[1]), (double.Parse(got.Split(':')[0]), got.Split(':')[1]), (one, other) => Math.Abs(one.Item1 - other.Item1) < .02 && one.Item2 == other.Item2);
+            }
+        }
+    }
+
+    [Fact]
+    public void What_is_taken_away_before_it_comes_there_changes_no_moment()
+    {
+        Carters game = new Carters().SetOut();
+        game.Play(3);
+        double? next = game.One!.Next;
+        game.Journeys.LiesAcross(game.One, "a log", 14);
+        Assert.Equal(10, game.One.Next);
+        game.Play(7);
+        game.Journeys.TryAgain("a log");
+        Assert.Equal((next, null), (game.One.Next, game.One.Held));
+        game.Play(100);
+        Assert.Equal(["40: passes the gate", "60: arrives with driver, guard-1, guard-2"], game.Told);
+        // One that lies where it has been already stops it where it is.
+        Carters late = new Carters().SetOut();
+        late.Play(20);
+        late.Journeys.LiesAcross(late.One!, "a log", 14);
+        late.Play(30);
+        Assert.Equal((28, "a log"), (late.One!.At(30), late.One.Held!.By));
+    }
+
     [Fact]
     public void A_save_in_front_of_whoever_stands_in_its_way_does_not_leave_it_waiting_for_someone_who_has_gone()
     {

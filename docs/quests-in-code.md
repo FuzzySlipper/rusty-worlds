@@ -84,6 +84,8 @@ quests.Tell("goods moved");
 clock.Look();
 ```
 
+**About one thing only:** a wait can say which thing it is about, with `Of = quest => "bin"`. After `quests.Tell("goods moved", "wagon")` it isn't asked, and after `Tell("goods moved", "bin")` it is. `Tell` without a thing asks everybody who waits for that. The name is the game's, as everywhere here.
+
 **By typing,** in every game that registers `QuestsDebugModule`: `quests.list`, `quests.why venison`, and `quests.make venison "it is brought"`. They say and do what is so, and not what the player knows. After the last the game doesn't save itself any more.
 
 ### Built: asking and answering
@@ -128,6 +130,7 @@ The game takes it at half past nine, on a day with neither bread nor flour. That
 - **An answer ends nothing.** What follows from a yes or a no is a wait that asks for `quest.Answer`. So a no can have somebody else go, and the quest runs on.
 - **Yes can only be given back.** After no, later or giving back the player can still say yes, for as long as it goes on. `Answers` says in a sentence what can't be said, and changes nothing then.
 - **How they ask is the game's:** in a talk, on a board, or by letter. Saying yes, no and later are topics of `Conversations`. The flour's are in `FlourAsking.cs`.
+- **What the player knows is the game's to keep.** A quest can be over without their having heard. The flour's save has which ones she has told them of and which ends they have learned (`HeardOf`), and its page in the journal goes by that alone.
 - **`IsKnown` is asked and never kept.** The game answers from `Knowledge.GoesBy`, with the quest's name as the matter. So nothing has to be told twice, and it is right after a load as well.
 - **What nobody tells needs a moment of its own.** A look comes only when something has happened, so "at noon, if she has had a no" is asked at noon only if the clock has something due at noon. So the flour's clock has a line for noon, which also sends the brother off when she asks nobody else.
 - **Pay isn't in it.** The baker owes four coins from the moment she knows, and she counts them out when you ask. That is one number in the flour's save.
@@ -137,7 +140,7 @@ The game takes it at half past nine, on a day with neither bread nor flour. That
 | | With which step of the trial |
 | --- | --- |
 | `Follows`, a wait that stops being so. `Shut`, and stopping a limit | The first quest that needs it |
-| `Counts`, whether a limit goes by the hours or by seconds of play. Telling with a thing: `Tell("goods moved", bin)`. The flour, with its one bin, needed neither | The first quest that needs it |
+| `Counts`, whether a limit goes by the hours or by seconds of play | The first quest that needs it |
 | `Part`, `Lacks`, `Let`, and what becomes of a quest when a part is lost | 4 |
 | Asking the game about a quest whose kind has changed. Until then it is left out with a warning, and the save keeps it | 4 |
 

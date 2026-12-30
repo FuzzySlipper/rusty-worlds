@@ -72,6 +72,8 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 
 **If it goes back to its road while something holds it up,** the game is asked whether that stays in the way. You don't. A tree across the road does, and the wagon waits for it as for a gate.
 
+**What somebody lays across the road beforehand** counts too, though nobody sees the wagon come. The game says so with `LiesAcross`: what it is, and how far the wagon gets with that there. That is a stop like a gate, at the same moment near and far, until `TryAgain` with its name. The game looks along the road when something was laid down or taken away and when somebody sets out, and not in every step. In Crossroads that is `LooksAlongTheRoad` in `WagonGame.cs`.
+
 **A road must not lead through a rock.** Near you the rock would stop the wagon, and far away nothing would. That is a mistake in the road, and a game can find it by having a wagon roll along each of its roads once in play.
 
 **A push off the road** is something the game tells the journey, with where the wagon stands now. It has to come back first, at its own speed, and each stop gets a later moment. The game says whether there is a way back. If not, it waits. This is the same near, far and after a load.
@@ -101,7 +103,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 
 - **`Road`,** with its two answers.
 - **`Journey`,** one of them under way: how far it is at any moment, where that is, what holds it up, and whether it is in play.
-- **`JourneyState`,** what a save has of it, all plain values: its road, how far it had come and since when, its speed, how many gates it has passed, what holds it up, its way back if it stands beside the road, and its people in the order in which they would take over. Where those people are, what is on the wagon and whether it is in play aren't among them. The ledger and the containers know that, and are saved in the same part.
+- **`JourneyState`,** what a save has of it, all plain values: its road, how far it had come and since when, its speed, how many gates it has passed, what holds it up, what lies across its way, its way back if it stands beside the road, and its people in the order in which they would take over. Where those people are, what is on the wagon and whether it is in play aren't among them. The ledger and the containers know that, and are saved in the same part.
 - **`Journeys`,** all of them, with the line for the clock.
 
 | What a game says or asks | |
@@ -110,6 +112,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 | `Step` | Roll everyone in play, and have those come and go whose ground does. In every step, before the clock |
 | `Where` | Where is its driver at this moment? The roster asks for that |
 | `TryAgain` | This gate is open now, or this tree is gone |
+| `LiesAcross` | This lies across its way from now on, and it gets so far |
 | `Pushed` | It was pushed, and stands here now |
 | `SetSpeed` | Its speed is different from now on |
 | `End` | This one journey is over here and now, without touching any other |

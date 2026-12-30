@@ -79,6 +79,7 @@ internal static class SceneList
         "parish" => ParishScene.From(text),
         "island" => IslandScene.From(text),
         "wagon" => WagonScene.From(text),
+        "flour" => WagonScene.From(text, flour: true),
         "causeway" => WagonScene.From(text, new CausewayStart()),
         "note" => WagonScene.From(text, CausewayStart.OfTheNote),
         "downpour" or "downpour-near" => WagonScene.From(text, Rains(Storm.Comes)),
@@ -92,7 +93,7 @@ internal static class SceneList
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

@@ -210,6 +210,8 @@ All in Crossroads. Each is a short branch, reviewed, playable by typing, and wor
    - On the first morning the tree always lies there. After that one may come down in any night, and you can lay a log across the road yourself.
    - She bakes at half past eight the next morning with what there is. If you have given her your word and would rest past that, you are told first.
    - After a no the smith sets out at noon. If you go all the same and are at the tree together, whoever is done first has cleared it, and both of you are named. She pays only for a word that you gave and kept.
+   - The journal has only what she has told you and what you have learned since. If it is over and you weren't there, it says that the hour has gone by, until you ask her.
+   - With one or two sacks she bakes what she can. That isn't what you promised, but it costs you less than no bread at all.
    - If you gave your word and slept, she doesn't ask you again for a good while. Her brother goes at noon then, as he does from the second time on whenever nobody has said yes.
    - By typing: `words/scripts/flour.txt`, `flour-no.txt` and `flour-sacks.txt`.
 3. **What became of it.** A few things in Crossroads are followed. They are sold, given, stolen, put down, forgotten in a chest, burnt and cleared away. By typing, a developer asks what became of the one with this name, and gets the whole history or only the last line. It needs no quest, so it can also be done first.

@@ -44,6 +44,42 @@ public sealed class QuestsTests
     }
 
     [Fact]
+    public void What_is_told_of_one_thing_asks_nobody_who_waits_for_another()
+    {
+        Quests quests = Of(new QuestKind("flour", ["done"], [Waits("brought") with { On = ["moved"], Of = quest => $"bin {quest.Name[^1]}", Ends = "done" }, Waits("any") with { On = ["moved"] }]));
+        Quest one = quests.Take("flour", 0), two = quests.Take("flour", 0);
+        Settled(quests);
+        int Asked(string what, string? thing = null)
+        {
+            asked = 0;
+            quests.Tell(what, thing);
+            Settled(quests);
+            return asked;
+        }
+        Assert.Equal(4, Asked("moved"));
+        Assert.Equal(3, Asked("moved", "bin 1"));
+        Assert.Equal(2, Asked("moved", "wagon"));
+        Assert.Equal(0, Asked("rained", "bin 1"));
+        so.Add("brought");
+        Asked("moved", "bin 2");
+        Assert.Equal((null, "done"), (one.End, two.End));
+    }
+
+    [Fact]
+    public void One_that_cannot_say_what_it_is_about_breaks_alone()
+    {
+        Quests quests = Of(new QuestKind("lost", ["done"], [Waits("brought") with { On = ["moved"], Of = _ => throw new InvalidOperationException("no bin"), Ends = "done" }]),
+            new QuestKind("flour", ["done"], [Waits("brought") with { On = ["moved"], Of = _ => "bin", Ends = "done" }]));
+        Quest flour = quests.Take("flour", 0), lost = quests.Take("lost", 0), last = quests.Take("flour", 0);
+        Settled(quests);
+        so.Add("brought");
+        quests.Tell("moved", "bin");
+        Settled(quests);
+        Assert.Equal(("done", null, "done"), (flour.End, lost.End, last.End));
+        Assert.Contains("no bin", Assert.Single(warned));
+    }
+
+    [Fact]
     public void Whoever_was_taken_first_comes_first_and_in_each_the_waits_come_in_the_order_of_the_kind()
     {
         Quests quests = Of(new QuestKind("a", ["e"], [Waits("first") with { AtFirst = false }, Waits("second") with { Opens = ["first"] }, Waits("third")]), new QuestKind("b", ["e"], [Waits("second")]));

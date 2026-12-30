@@ -60,6 +60,12 @@ public sealed record Wait : QuestStep
     /// </summary>
     public IReadOnlyList<string> On { get; init; } = [];
 
+    /// <summary>
+    /// The one thing it is about, by the game's name for it, or null when it is about any. What is told of another thing
+    /// (<see cref="Quests.Tell"/>) doesn't have it asked again then: flour that goes into some other bin.
+    /// </summary>
+    public Func<Quest, string?>? Of { get; init; }
+
     /// <summary>What it takes for it to come about, in words for a developer: "two venison at the stall, by day".</summary>
     public string Needs { get; init; } = "";
 

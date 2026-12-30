@@ -1,5 +1,9 @@
 using Crossroads.Flour;
+using Crossroads.Saving;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Crossroads.Wagon;
+using Rusty.Engine.Testing;
 using RustyWorlds.Questing;
 using RustyWorlds.Roads;
 using Xunit.Abstractions;
@@ -23,7 +27,9 @@ public sealed class FlourTests(ITestOutputHelper writes)
         play.Do(FlourMap.Tree, "clear");
         play.To(1, 11);
         Assert.Equal(FlourMorning.Kept, play.Quest.End);
+        // They weren't there when the wagon came, and ask first.
         play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.HasCome);
         play.Say("baker", FlourAsking.Pay);
         Assert.Equal(FlourMorning.Pays, play.Flour.Coins);
         play.To(3, 10);
@@ -190,6 +196,140 @@ public sealed class FlourTests(ITestOutputHelper writes)
         play.To(3, 15);
         Assert.Equal(FlourMorning.WithoutYou, play.Quest.End);
     }));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_log_laid_across_the_road_beforehand_keeps_the_wagon_though_nobody_sees_it_come(bool beforeItSetsOut) => Tell(FlourPlay.Run(play =>
+    {
+        play.Go(FlourPlay.AtTheTree);
+        play.Do(FlourMap.Tree, "clear");
+        play.Go(FlourPlay.ByTheWagon with { Z = 4 });
+        play.To(3, beforeItSetsOut ? 5 : 5.26);
+        string log = play.Game.PutDown(WagonMap.Log, new(WagonMap.Place, new(12, 0, 0)));
+        play.Go(FlourPlay.AtTheCounter);
+        play.To(3, 9.6);
+        Assert.Equal((Halt.InTheWay, log), (play.Game.Way!.Held!.Kind, play.Game.Way.Held.By));
+        Assert.Equal(0ul, play.Flour.Sacks);
+        // Once it is out of the way the wagon goes on by itself, near or far.
+        play.Game.Things.Move(log, new(WagonMap.Place, new(12, 0, 6)));
+        play.To(3, 11);
+        Assert.Null(play.Game.Way);
+        Assert.True(play.Flour.Sacks > 0);
+    }));
+
+    [Fact]
+    public void Two_sacks_are_too_few_and_nobody_says_that_there_was_no_bread() => Tell(FlourPlay.Run(play =>
+    {
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.Wrong);
+        play.Say("baker", FlourAsking.Yes);
+        play.Go(FlourPlay.ByTheWagon);
+        play.To(1, 10.1);
+        play.Move(WagonMap.Wagon, "take", 2);
+        play.Go(FlourPlay.ByTheBin);
+        play.Move(FlourMap.Bin, "put", 2);
+        play.Go(FlourPlay.FarOff with { X = 0 });
+        play.To(2, 8.6);
+        Assert.Equal((FlourMorning.TooLate, 2), (play.Quest.End, play.Flour.Loaves));
+        Assert.Contains("I don't know what came of it", Page(play));
+        play.To(2, 20.5);
+        play.To(3, 9);
+        play.Go(FlourPlay.AtTheCounter);
+        Assert.Contains("two loaves", play.Say("baker", FlourAsking.HasCome));
+        Assert.Contains("There was flour for two loaves.", Page(play));
+        Assert.DoesNotContain("no bread", Page(play));
+        Assert.Contains(play.Flour.Feelings.Read(play.Now).Single(one => one.Who == FlourMap.Baker).Causes, one => one.What.Contains("flour for two loaves"));
+    }));
+
+    [Fact]
+    public void The_journal_says_only_what_the_player_has_heard() => Tell(FlourPlay.Run(play =>
+    {
+        play.Go(FlourPlay.AtTheCounter);
+        Assert.Null(play.Flour.Journal.Rules.Find(FlourPages.OfTheFlour));
+        play.Say("baker", FlourAsking.Wrong);
+        play.Say("baker", FlourAsking.No);
+        string before = Page(play);
+        play.Go(FlourPlay.FarOff with { X = 0 });
+        play.To(1, 15);
+        Assert.Equal(FlourMorning.WithoutYou, play.Quest.End);
+        Assert.Equal(before, Page(play));
+        play.To(2, 8.6);
+        Assert.Equal($"{before}\nday 2, 08:30 has gone by. I don't know what came of it.", Page(play));
+        // It wasn't kept from them, so whoever asks is told.
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.HasCome);
+        Assert.Contains("She has her flour", Page(play));
+        Assert.DoesNotContain("I don't know", Page(play));
+        // What she would ask on a later day isn't there before she has.
+        play.Go(FlourPlay.FarOff with { X = 0 });
+        for (int day = 3; play.Flour.Quests.All.Count == 1 && day < 20; day++) play.To(day, 9.6);
+        Assert.Equal(2, play.Flour.Quests.All.Count);
+        Assert.DoesNotContain("\n\n", Page(play));
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.Wrong);
+        Assert.Contains("\n\n", Page(play));
+    }));
+
+    /// <summary>With the game's own words and a saved game in its place, from another scene.</summary>
+    [Fact]
+    public void A_promise_is_still_given_in_a_saved_game()
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = Loaded.Begin(host, "flour");
+        Loaded.Wait(host, () => stage);
+        FlourMorning Flour() => ((WagonScene)stage.Scene).Game.Flour!;
+        string page = host.Call(_ =>
+        {
+            Assert.Null(stage.Ask(new("go", FlourMap.Baker)));
+            for (int i = 0; stage.Play.UnderWay.Contains(Stage.Walking) && i < 600; i++) stage.Step(1 / 60f);
+            Assert.Null(stage.Ask(new(FlourAsking.Wrong, FlourMap.Baker)));
+            stage.Step(1 / 60f);
+            Assert.Null(stage.Ask(new(FlourAsking.Yes, FlourMap.Baker)));
+            stage.Step(1 / 60f);
+            Assert.Equal(QuestAnswer.Yes, Flour().Quest!.Answer);
+            Assert.Null(stage.Ask(new("save")));
+            return Flour().Journal.Rules.Find(FlourPages.OfTheFlour)!.Words;
+        });
+        host.Call(_ => stage.Start("room"));
+        host.Call(_ => Assert.Null(stage.Ask(new("load", To: Saves.ByHand))));
+        Loaded.Wait(host, () => stage);
+        host.Call(_ =>
+        {
+            Assert.Equal(("flour", QuestAnswer.Yes, true), (stage.Name, Flour().Quest!.Answer, Flour().Quest!.IsOpen));
+            Assert.Equal(page, Flour().Journal.Rules.Find(FlourPages.OfTheFlour)!.Words);
+            stage.Dispose();
+        });
+    }
+
+    [Fact]
+    public void The_three_turn_to_whoever_talks_to_them_and_back_to_what_they_were_at() => FlourPlay.Run(play =>
+    {
+        float Yaw(string who) => play.Game.Roster.StandingOf(play.Game.Called(who)!.Value).Yaw;
+        bool Faces(string who) => MathF.Abs(MathF.IEEERemainder(Yaw(who) - RustyWorlds.Walking.Facing.Yaw(play.Feet - play.Game.Roster.StandingOf(play.Game.Called(who)!.Value).Feet), MathF.Tau)) < .01f;
+        foreach ((string who, System.Numerics.Vector3 beside) in new[] { (FlourMap.Baker, FlourPlay.AtTheCounter with { X = 50.6f }), (FlourMap.Smith, FlourMap.Anvil.Feet + new System.Numerics.Vector3(1.4f, 0, 1)), (FlourMap.Carter, play.Game.Roster.Where(play.Game.Of(FlourMorning.Carter))!.Value.Feet + new System.Numerics.Vector3(.6f, 0, 1.8f)) })
+        {
+            play.Go(beside);
+            float before = Yaw(who);
+            Assert.False(Faces(who));
+            play.Say(who, FlourAsking.Talk.Name);
+            Assert.True(Faces(who), who);
+            play.SaveAndLoad();
+            play.Step();
+            play.Go(beside with { Z = beside.Z + 6 });
+            Assert.Equal(before, Yaw(who), .01f);
+        }
+        // Flour in the bin isn't a word said to her.
+        play.Go(FlourPlay.ByTheWagon);
+        play.Move(WagonMap.Wagon, "take", 3);
+        play.Go(FlourPlay.ByTheBin);
+        float works = Yaw(FlourMap.Baker);
+        play.Move(FlourMap.Bin, "put", 3);
+        Assert.False(play.Quest.IsOpen);
+        Assert.Equal(works, Yaw(FlourMap.Baker), .01f);
+    }, cuts: 0);
+
+    private static string Page(FlourPlay play) => play.Flour.Journal.Rules.Find(FlourPages.OfTheFlour)!.Words;
 
     private void Tell(string[] lines)
     {

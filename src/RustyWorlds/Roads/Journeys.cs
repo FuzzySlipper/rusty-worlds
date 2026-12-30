@@ -69,7 +69,7 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
             if (!one.People.Contains(of.Who)) continue;
             of.Add(About.Does, $"{(one.People[0] == of.Who ? "has the reins of" : "travels with")} {one.Name}, {one.At(of.Now):0} of {one.Road.Length:0} m along {one.Road.Name}{(one.InPlay ? "" : ", with nobody near")}");
             if (one.Held is Held held) of.Add(About.Why, $"{one.Name} is held up by {held.By}{held.Kind switch { Halt.Gate => ", a gate", Halt.NoWayBack => ", with no way back to its road", _ => "" }}");
-            if (one.Next is double at) of.Add(About.Next, $"{one.Name} comes to {(one.Passed < one.Road.Gates.Count ? one.Road.Gates[one.Passed].Name : "the end of its road")} at {of.Time(at)}");
+            if (one.Next is double at) of.Add(About.Next, $"{one.Name} comes to {(one.Course.NextGate?.Name ?? one.Across?.What ?? "the end of its road")} at {of.Time(at)}");
         }
     }
 
@@ -202,6 +202,24 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     }
 
     /// <summary>
+    /// Something lies across this journey's way from now on. It comes that far and waits there as for a gate, at the same moment whether or not
+    /// anybody is near, until the game says <see cref="TryAgain"/> with what it is. There is one such thing at a time, the first on its way.
+    /// <para>A body that rolls finds out by itself what is before it (<see cref="IJourneyRules.Roll"/>). This is for what somebody lays there
+    /// before the journey has come so far. Say it when something was laid down or taken away, and when somebody sets out.</para>
+    /// </summary>
+    /// <param name="one">Whose way.</param>
+    /// <param name="what">The game's name for it.</param>
+    /// <param name="metres">How far along its way the journey gets with that there. If it is further already, it stops where it is.</param>
+    public void LiesAcross(Journey one, string what, double metres)
+    {
+        ArgumentNullException.ThrowIfNull(one);
+        ArgumentException.ThrowIfNullOrWhiteSpace(what);
+        if (!(metres >= 0) || metres > one.Road.Length) throw new ArgumentOutOfRangeException(nameof(metres), metres, $"'{one.Road.Name}' goes from 0 to {one.Road.Length} m.");
+        if (one.Across is { } lies && lies.What == what && lies.Metres == metres || !Look(one)) return;
+        one.Lies(new(what, Math.Max(metres, one.At(roster.Now))));
+    }
+
+    /// <summary>
     /// What held somebody up may not do so any more: this gate is open, or this tree is gone. Whoever waits for it goes on from now,
     /// or is asked about the gate again.
     /// </summary>
@@ -210,8 +228,9 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     {
         foreach (Journey one in all.ToArray())
         {
-            // Whether something is in the way of a body is seen when it rolls.
-            if (one.Held is not { } held || held.By != what || held.Kind == Halt.NoWayBack || held.Kind == Halt.InTheWay && one.InPlay || !Look(one)) continue;
+            if (one.Across?.What == what) one.Lies(null);
+            // Whether something is in the way of a body is seen when it rolls. What would hold it up with nobody near is up to the game.
+            if (one.Held is not { } held || held.By != what || held.Kind == Halt.NoWayBack || held is { Kind: Halt.InTheWay, Stays: false } && one.InPlay || !Look(one)) continue;
             one.Stand(one.At(roster.Now), roster.Now, null);
         }
     }
@@ -299,6 +318,11 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     {
         // Somebody may have died on the way, so that it isn't here yet. Only losses up to this stop's moment precede it.
         if (!Look(one, at) || !(one.Next <= at)) return;
+        if (one.Across is Across lies && one.Course.NextGate is null)
+        {
+            one.Stand(one.Course.Destination, at, new Held(Halt.InTheWay, lies.What, Stays: true));
+            return;
+        }
         if (one.Passed == one.Road.Gates.Count)
         {
             if (!one.InPlay) roster.Send(one.People[0], Whereabouts.At(one.SpotAt(one.Road.Length)));
@@ -377,7 +401,8 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
             else (one.Body, stops) = (Math.Max(got.Metres, one.Body), got.By);
         }
         // At a gate, or where there is no way back, the journey is where it is, though its body may still lack the last of it.
-        if (one.Held is { Kind: not Halt.InTheWay }) return;
+        // So it is before what lies across its way.
+        if (one.Held is { } held && (held.Kind != Halt.InTheWay || held.By == one.Across?.What)) return;
         if (stops is null)
         {
             // It has rolled from where it stood since this step began.

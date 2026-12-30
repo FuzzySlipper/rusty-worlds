@@ -27,13 +27,16 @@ internal sealed class FlourWords(WagonGame game) : IKnowingRules
     /// <summary>Such as "09:50".</summary>
     internal static string Hour(double at) => string.Create(CultureInfo.InvariantCulture, $"{(int)(at / 3600 % 24):00}:{(int)(at / 60 % 60 + 1e-6):00}");
 
+    /// <summary>So many loaves, in words as far as three.</summary>
+    internal static string Of(int loaves) => loaves switch { 1 => "one loaf", 2 => "two loaves", 3 => "three loaves", _ => $"{loaves} loaves" };
+
     /// <summary>With the day, such as "day 2, 08:30".</summary>
     internal static string When(double at) => $"day {(int)(at / FlourMap.Day) + 1}, {Hour(at)}";
 
     internal static string Notice(WagonGame game)
     {
         FlourMorning flour = game.Flour!;
-        string wants = flour.Quest is { IsOpen: true, Answer: QuestAnswer.Yes } quest && quest.Until(FlourMorning.Bakes) is double bakes
+        string wants = flour.StillWanted is { Answer: QuestAnswer.Yes } quest && FlourMorning.NeededBy(quest) is double bakes
             ? $" The baker counts on you for flour, by {(bakes - game.Clock.Now > FlourMap.HourOf(bakes) * FlourMap.Hour ? "tomorrow " : "")}{Hour(bakes)}." : "";
         return $"It is {When(game.Clock.Now)}.{wants}{(flour.Coins > 0 ? $" You have {flour.Coins} coins." : "")}";
     }
@@ -59,6 +62,7 @@ internal sealed class FlourWords(WagonGame game) : IKnowingRules
         {
             FlourMorning.Kept => "\"The flour is here!\" The baker looks over at you. \"Come, I have something for you.\"",
             FlourMorning.WithoutYou => "\"The flour is here!\" The baker takes the lid off the bin.",
+            FlourMorning.TooLate when one.Much > 0 => $"It is half past eight. The baker has flour for {Of((int)one.Much)}, and that isn't bread for everybody.",
             FlourMorning.TooLate => "It is half past eight, and there is no flour. There will be no bread today.",
             _ => "Nobody waits for the flour any more.",
         },
@@ -70,10 +74,14 @@ internal sealed class FlourWords(WagonGame game) : IKnowingRules
     {
         FlourMorning flour = game.Flour!;
         facts.Add(new Fact("hour", FlourMap.HourOf(game.Clock.Now), $"it is {When(game.Clock.Now)}"));
-        facts.Add(new Fact("sacks", (int)flour.Sacks, $"there {(flour.Sacks == 1 ? "is 1 sack" : $"are {flour.Sacks} sacks")} of flour in the bin"));
-        if (flour.Loaves > 0) facts.Add(new Fact("loaves", flour.Loaves, $"{flour.Loaves} loaves lie on the baker's table"));
+        // How much there is one sees when one is near.
+        if (game.Notices(FlourMap.Counter.Feet))
+        {
+            facts.Add(new Fact("sacks", (int)flour.Sacks, $"there {(flour.Sacks == 1 ? "is 1 sack" : $"are {flour.Sacks} sacks")} of flour in the bin"));
+            if (flour.Loaves > 0) facts.Add(new Fact("loaves", flour.Loaves, $"{flour.Loaves} loaves lie on the baker's table"));
+        }
         if (flour.Coins > 0) facts.Add(new Fact("coins", flour.Coins, $"you have {flour.Coins} coins"));
-        if (flour.Quest is { IsOpen: true } quest) facts.Add(new Fact("flour", quest.Answer.ToString().ToLowerInvariant(), "the baker waits for flour"));
+        if (flour.StillWanted is { } quest) facts.Add(new Fact("flour", quest.Answer.ToString().ToLowerInvariant(), $"the baker has asked you for flour, by {Hour(FlourMorning.NeededBy(quest))}"));
     }
 }
 
@@ -82,17 +90,28 @@ internal sealed class FlourPages(FlourMorning flour) : IJournalRules
 {
     internal const string OfTheFlour = "flour";
     public IReadOnlyList<string> Headings { get; } = ["What others want"];
-    public Text? Find(string id) => id == OfTheFlour && flour.Quests.All.Count > 0 ? new(OfTheFlour, "Flour for the bakery", string.Join("\n\n", flour.Quests.All.Reverse().Where(one => one.Asker is not null).Select(Of))) { Under = Headings[0] } : null;
+    public Text? Find(string id) => id == OfTheFlour && flour.Quests.All.Any(one => flour.HeardOf(one) is not null)
+        ? new(OfTheFlour, "Flour for the bakery", string.Join("\n\n", flour.Quests.All.Reverse().Where(one => flour.HeardOf(one) is not null).Select(Of))) { Under = Headings[0] } : null;
 
     private string Of(Quest quest)
     {
+        HeardOf heard = flour.HeardOf(quest)!;
+        double by = FlourMorning.NeededBy(quest);
         List<string> lines = [$"{FlourWords.When(quest.AskedAt!.Value)}. The baker has no flour, for the wagon hasn't come. Three sacks would do, by half past eight the next morning, when she bakes. She gives four coins for them."];
         if (quest.AnsweredAt is double said)
             lines.Add($"{FlourWords.When(said)}. {quest.Answer switch { QuestAnswer.Yes => "I gave her my word.", QuestAnswer.No => "I said no.", QuestAnswer.Later => "I said I would think about it.", _ => "I took my word back." }}");
-        double upTo = quest.EndedAt ?? double.PositiveInfinity;
-        foreach (string known in flour.PlayerKnows(quest.Began, upTo)) lines.Add(known);
-        if (quest.EndedAt is double over)
-            lines.Add($"{FlourWords.When(over)}. {quest.End switch { FlourMorning.Kept => "She has her flour, and I kept my word.", FlourMorning.WithoutYou => "She has her flour, and she didn't need my word for it.", FlourMorning.TooLate => "It was too late. There was no bread.", _ => "Nobody waits for it any more." }}");
+        lines.AddRange(flour.PlayerKnows(quest.Began, heard.End is null ? flour.Quests.All.FirstOrDefault(one => one.Began > quest.Began && flour.HeardOf(one) is not null)?.Began ?? double.PositiveInfinity : heard.Since));
+        if (heard.End is string end)
+            lines.Add($"{FlourWords.When(heard.Since)}. {end switch
+            {
+                FlourMorning.Kept => "She has her flour, and I kept my word.",
+                FlourMorning.WithoutYou => "She has her flour, and she didn't need my word for it.",
+                FlourMorning.TooLate when heard.Loaves > 0 => $"It was too little. There was flour for {FlourWords.Of(heard.Loaves)}.",
+                FlourMorning.TooLate => "It was too late. There was no bread.",
+                _ => "Nobody waits for it any more.",
+            }}");
+        // It may have ended long ago, and they know nothing of that.
+        else if (flour.IsPast(by)) lines.Add($"{FlourWords.When(by)} has gone by. I don't know what came of it.");
         return string.Join("\n", lines);
     }
 }

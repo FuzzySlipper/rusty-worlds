@@ -5,6 +5,7 @@ using RustyWorlds.Handling;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
 using RustyWorlds.Questing;
+using RustyWorlds.Roads;
 
 namespace Crossroads.Flour;
 
@@ -17,7 +18,7 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
     /// <summary>How near one has to be for it, in metres.</summary>
     private const float Range = 3.5f;
 
-    internal const string Wrong = "what-is-wrong", Yes = "promise", No = "refuse", Later = "later", GiveBack = "give-back", IsHere = "it-is-here", Pay = "pay", Wagon = "wagon", Cleared = "who-cleared";
+    internal const string Wrong = "what-is-wrong", Yes = "promise", No = "refuse", Later = "later", GiveBack = "give-back", IsHere = "it-is-here", HasCome = "has-it-come", Pay = "pay", Wagon = "wagon", Cleared = "who-cleared";
     internal static readonly Verb Talk = new("talk", "Talks to somebody.");
 
     private readonly FlourMorning flour;
@@ -33,8 +34,9 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
             new(new(No, "Says that you can't."), one => IsBaker(one) && Open is { Answer: QuestAnswer.None or QuestAnswer.Later } && HasHeard ? "I can't." : null, _ => Says(QuestAnswer.No)),
             new(new(Later, "Says that you will think about it."), one => IsBaker(one) && Open is { Answer: QuestAnswer.None } && HasHeard ? "Let me think about it." : null, _ => Says(QuestAnswer.Later)),
             new(new(IsHere, "Tells the baker that the flour is there."), one => IsBaker(one) && Open is { IsKnown: false } && flour.Sacks >= FlourMorning.Wanted ? "Your flour is in the bin." : null, _ => Shows()),
+            new(new(HasCome, "Asks what has come of it."), one => IsBaker(one) && flour.OverUnheard is not null ? "What has come of the flour?" : null, _ => TellsEnd(flour.OverUnheard!)),
             new(new(GiveBack, "Takes back your word."), one => IsBaker(one) && Open is { Answer: QuestAnswer.Yes } ? "I can't do it after all." : null, _ => Says(QuestAnswer.GivenBack)),
-            new(new(Pay, "Takes what she has for you."), one => IsBaker(one) && flour.Owes > 0 ? "You have something for me?" : null, _ => Pays()),
+            new(new(Pay, "Takes what she has for you."), one => IsBaker(one) && flour.Owes > 0 && flour.OverUnheard is null ? "You have something for me?" : null, _ => Pays()),
             new(new(Wagon, "Asks what they know of the wagon."), one => Open is null && IsBaker(one) ? null : "What do you know of the wagon?", one => Tells(one.Who)),
             new(new(Cleared, "Asks who has cleared the road."), one => flour.Tree is string tree && What(one.Who, tree) is { What: FlourMorning.Cleared }
                 ? What(Player, tree) is Account own && flour.IsOwnDoing(own) ? "Have you heard who cleared the road?" : "Who cleared the road?" : null, one => Who(one.Who)),
@@ -45,7 +47,7 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
     private Quest? Open => flour.Quest is { IsOpen: true, Asker: not null } quest ? quest : null;
 
     /// <summary>Whether she has told the player what is wrong. Before that they can't know what they would be saying yes to.</summary>
-    private bool HasHeard => Conversations.With(FlourMap.Baker, Player).Any(one => one.Topic == Wrong && one.At >= Open!.AskedAt);
+    private bool HasHeard => flour.HeardOf(Open!) is not null;
 
     private static bool IsBaker(Spoken one) => one.Who == FlourMap.Baker;
     private Spoken To(string who) => new(who, Player, game.Clock.Now);
@@ -59,8 +61,9 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
 
     private Reply Asks()
     {
-        // From now on it stands in the journal.
-        flour.Journal.Reads(FlourPages.OfTheFlour, 0);
+        // That there was no bread says what came of the last time, too.
+        foreach (Quest before in flour.Quests.All) if (!before.IsOpen) flour.LearnsEnd(before);
+        flour.Hears(flour.Quest!);
         string lately = flour.Quest!.Answer is QuestAnswer.GivenBack ? "You took your word back. It is still the same, though. " : "";
         string comes = flour.Quests.All.Count > 1 ? "The wagon hasn't come today either." : "The wagon should have been here at six. It is never late.", brother = flour.IsUp(FlourMorning.Smith) ? ", and my brother can't leave the forge before noon" : "";
         return $"\"{lately}{comes} I have no flour, and there was no bread this morning. I can't leave the oven{brother}. Three sacks would do. If they are here by half past eight tomorrow I can bake. I'd give you four coins.\"";
@@ -88,6 +91,19 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
     {
         flour.LearnsIt(How.Found, game.Clock.Now);
         return "She lifts the lid of the bin and puts her hand in. \"So it is!\"";
+    }
+
+    private Reply TellsEnd(Quest quest)
+    {
+        int loaves = flour.HeardOf(quest)!.Loaves;
+        flour.LearnsEnd(quest);
+        return quest.End switch
+        {
+            FlourMorning.Kept => "\"It is here, and in good time. I have something for you.\"",
+            FlourMorning.WithoutYou => "\"It is here. I can bake.\"",
+            _ when loaves > 0 => $"\"There was flour for {FlourWords.Of(loaves)}, and that isn't bread for everybody.\"",
+            _ => "\"It didn't come in time. There was no bread.\"",
+        };
     }
 
     private Reply Pays() => $"She counts {flour.TakesPay()} coins into your hand. \"I don't forget that.\"";
@@ -142,16 +158,28 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
         public string? Do(in Asking by, Verb verb)
         {
             asking.Faces(who);
-            if (verb != Talk) return asking.Ask(who, verb.Name) is null ? "They can't be asked that now." : null;
+            if (verb != Talk)
+            {
+                if (asking.Ask(who, verb.Name) is not Said said) return "They can't be asked that now.";
+                if (said.IsLast) asking.TurnsBack();
+                return null;
+            }
             if (asking.Opens?.Invoke(who) == true) asking.TalksTo = who;
-            else asking.game.Tell("says", who, why: asking.Greets(who));
+            else asking.Greets(who);
             return null;
         }
     }
 
     private string? Walks(string who) => game.Journeys.All.Any(one => one.Name != WagonMap.Wagon && game.NameOf(one.People[0]) == who) ? "They are on their way. Wait until they stand." : null;
 
-    private string Greets(string who) => who switch
+    private void Greets(string who)
+    {
+        game.Tell("says", who, why: Greeting(who));
+        // What she says then tells how it ended.
+        if (who == FlourMap.Baker && flour.Owes > 0 && flour.OverUnheard is { End: FlourMorning.Kept } kept) flour.LearnsEnd(kept);
+    }
+
+    private string Greeting(string who) => who switch
     {
         FlourMap.Baker when flour.Owes > 0 => "\"There you are! I have something for you.\"",
         FlourMap.Baker when !flour.Trusts => "She goes on with her work. \"I can't count on you.\"",
@@ -172,10 +200,35 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
     }
 
     /// <summary>They turn to whoever speaks to them, and back to their work when that one goes.</summary>
-    internal void Faces(string who)
+    private void Faces(string who)
     {
-        if (game.Called(who) is ActorId one && game.Roster.StandingOf(one) is var stands && Walks(who) is null && who != FlourMap.Carter)
-            game.Roster.Walk(one, stands.Feet, RustyWorlds.Walking.Facing.Yaw(game.PlayerSpot.Feet - stands.Feet));
+        if (flour.Turned != who) TurnsBack();
+        if (game.Called(who) is not ActorId one || LooksTo(who) is null) return;
+        System.Numerics.Vector3 feet = game.Roster.StandingOf(one).Feet;
+        game.Roster.Walk(one, feet, RustyWorlds.Walking.Facing.Yaw(game.PlayerSpot.Feet - feet));
+        flour.Turns(who);
+    }
+
+    /// <summary>Which way somebody looks who stands at their work, or null while they walk or drive.</summary>
+    private float? LooksTo(string who) => Walks(who) is not null ? null
+        : who != FlourMap.Carter ? flour.WorksAt(who)?.Yaw
+        : game.Way is not Journey way ? FlourMap.Road.At(FlourMap.Road.Length).Yaw
+        : way.Held is null ? null : way.SpotAt(way.At(game.Clock.Now)).Yaw;
+
+    /// <summary>Whoever has turned to the player goes on with what they were at.</summary>
+    private void TurnsBack()
+    {
+        if (flour.Turned is not string who) return;
+        if (LooksTo(who) is float yaw && game.Called(who) is ActorId one && game.Ledger.FateOf(one) == Fate.Alive) game.Roster.Walk(one, game.Roster.StandingOf(one).Feet, yaw);
+        flour.Turns(null);
+    }
+
+    /// <summary>Whoever plays in words doesn't say that they are done. They have gone then, or said nothing for a while.</summary>
+    internal void Step()
+    {
+        if (flour.Turned is not string who || TalksTo == who || game.Called(who) is not ActorId one) return;
+        if (LooksTo(who) is null || System.Numerics.Vector3.Distance(game.Roster.StandingOf(one).Feet, game.PlayerSpot.Feet) > Range
+            || game.Clock.Now - flour.TurnedAt > ((IConversationRules)this).Lasts) TurnsBack();
     }
 
     string ITalkViewRules.Name(string id) => $"The {id}";
@@ -199,6 +252,6 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
     {
         TalksTo = null;
         Conversations.Part(id, Player);
-        if (flour.WorksAt(id) is Spot place && game.Called(id) is ActorId who && Walks(id) is null) game.Roster.Walk(who, game.Roster.StandingOf(who).Feet, place.Yaw);
+        TurnsBack();
     }
 }

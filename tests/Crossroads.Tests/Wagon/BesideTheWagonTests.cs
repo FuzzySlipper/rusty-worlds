@@ -51,7 +51,7 @@ public sealed class BesideTheWagonTests
         play.PlayTo(10.017);
         string log = play.Game.PutDown(WagonMap.Log, new(WagonMap.Place, new(28.69f + WagonMap.LogSize.X / 2, 0, 0)));
         play.PlayTo(30);
-        Assert.Equal(new Held(Halt.InTheWay, log), play.Game.Way!.Held);
+        Assert.Equal(new Held(Halt.InTheWay, log, Stays: true), play.Game.Way!.Held);
         Assert.Equal(27.99, play.Metres, .002);
     });
 
