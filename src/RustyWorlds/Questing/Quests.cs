@@ -277,7 +277,8 @@ public sealed class Quests
                 Limit limit = quest.Kind.LimitOf(name) ?? throw new InvalidOperationException($"there is no limit '{name}'.");
                 double until = limit.Until(quest);
                 if (!double.IsFinite(until)) throw new InvalidOperationException($"'{name}' can't be until {until}.");
-                starts.Add(new(limit, until, at));
+                // One that is past already is due now, and not at a moment that has gone by.
+                starts.Add(new(limit, Math.Max(until, at), at));
             }
             foreach (string name in step.Opens) opens.Add(quest.Kind.WaitOf(name) ?? throw new InvalidOperationException($"there is no wait '{name}'."));
 

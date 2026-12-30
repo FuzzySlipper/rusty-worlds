@@ -139,12 +139,14 @@ public sealed class QuestsTests
     [Theory]
     [InlineData("to and fro")]
     [InlineData("again")]
+    [InlineData("long past")]
     [InlineData("takes")]
     public void A_round_that_never_ends_stops_that_quest_alone(string kind)
     {
         Quests quests = null!;
         quests = Of(new QuestKind("to and fro", ["e"], [Waits("to", _ => { }) with { Opens = ["fro"] }, Waits("fro", _ => { }) with { AtFirst = false, Opens = ["to"] }]),
             new QuestKind("again", ["e"], [Waits("to", _ => { }) with { Starts = ["now"] }]) { Limits = [new("now", _ => 2, "why") { Starts = ["now"] }] },
+            new QuestKind("long past", ["e"], [Waits("to", _ => { }) with { Starts = ["one"] }]) { Limits = [new("one", _ => 1, "why") { Starts = ["other"] }, new("other", _ => 0, "why") { Starts = ["one"] }] },
             new QuestKind("takes", ["e"], [Waits("to", _ => quests.Take("takes", 2)) with { Ends = "e" }]),
             new QuestKind("good", ["e"], [Waits("good")]));
         Clock clock = new(new Rules(), [new Due("quests", () => quests.NextAt, quests.SettleAt), new LooksAgain("quests", quests.Look)], 0);
@@ -161,6 +163,19 @@ public sealed class QuestsTests
         clock.Step(5);
         Assert.Equal(7, clock.Now);
         Assert.Single(warned);
+    }
+
+    /// <summary>Not in the past, where nothing can come any more.</summary>
+    [Fact]
+    public void A_limit_that_is_past_already_when_it_begins_comes_at_that_moment()
+    {
+        Quests quests = Of(new QuestKind("flour", ["late"], [Waits("asked") with { Starts = ["noon"] }]) { Limits = [new("noon", _ => 12, "they bake then") { Ends = "late" }] });
+        Quest quest = quests.Take("flour", 0);
+        so.Add("asked");
+        Settled(quests, 15);
+        Assert.Equal(15, quests.NextAt);
+        quests.SettleAt(15);
+        Assert.Equal(("late", 15d), (quest.End, quest.EndedAt));
     }
 
     [Fact]

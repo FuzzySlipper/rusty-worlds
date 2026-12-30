@@ -68,7 +68,7 @@ public sealed record Wait : QuestStep
 public sealed record Limit : QuestStep
 {
     /// <param name="name">The game's word for it, once in a kind.</param>
-    /// <param name="until">The moment, asked for when it begins to run.</param>
+    /// <param name="until">The moment, asked for when it begins to run. If it has gone by already, the limit comes at once.</param>
     /// <param name="why">Why there is one at all, in words for the player: "the guests come at noon".</param>
     public Limit(string name, Func<Quest, double> until, string why) : base(name)
     {

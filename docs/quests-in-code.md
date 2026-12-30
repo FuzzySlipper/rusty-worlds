@@ -70,7 +70,7 @@ new QuestKind("the keeper's venison", ["kept", "too late"],
 
 - **What becomes of a quest stands beside `Then`, and not in it.** `Check` can't look into code. So `Then` is only what the game does, and nothing in it can end a quest.
 - **All of that is written down first, in one go.** Then comes `Then`, which already sees the new limit or the end. If `Then` breaks, the quest stands as written down and goes no further. If a limit can't be worked out, nothing is written down.
-- **What a limit leads to stands on the limit.** So it comes at its place among what is due at that moment, before anybody looks.
+- **What a limit leads to stands on the limit.** So it comes at its place among what is due at that moment, before anybody looks. One that is past already when it begins comes at once.
 - **An end that depends on something** is two waits.
 - **`Quests` owns them all:** `Take`, `Tell`, `Look`, `NextAt`, `SettleAt`, `Why`, `Make`, `Read`, `Restore`. A quest's name is its kind and a number, "flour, 12", and is never used again.
 
