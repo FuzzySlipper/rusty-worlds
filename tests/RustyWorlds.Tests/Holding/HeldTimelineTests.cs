@@ -12,12 +12,14 @@ namespace RustyWorlds.Tests.Holding;
 /// <summary>Tests for <see cref="HeldTimeline"/> lining up Engine <see cref="PhaseTiming"/>, <see cref="ArmClip"/> and sprite frames with real <see cref="Doing"/> contact.</summary>
 public sealed class HeldTimelineTests
 {
-    private sealed class MiniRules(Attack attack) : IStrikeRules
+    private sealed class MiniRules(params Attack[] attacks) : IStrikeRules
     {
         public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
         {
             refusal = null;
-            return deed == attack.Name ? attack : null;
+            foreach (Attack attack in attacks)
+                if (attack.Name == deed) return attack;
+            return null;
         }
         public bool Spares(ActorId by, ActorId met) => by == met;
         public Blow? BlowOf(ActorId who, Attack a, ActorId met, out string? why) { why = null; return new(10, a.Name, who); }
@@ -122,6 +124,95 @@ public sealed class HeldTimelineTests
         Assert.NotNull(atRecover);
         Assert.Equal(MotionPhase.Recovery, atRecover.Value.Phase);
         Assert.Equal(0.60f, atRecover.Value.Time, 3);
+    });
+
+    [Fact]
+    public void Strikes_zero_lasts_shot_and_bolt_preserve_contact_frame_and_strike_mark_at_release() => Bed.Run([], bed =>
+    {
+        // Rifle shot and left bolt both default to Attack.Lasts = 0, so Doing.Go transitions Back -> Strike -> Recovery
+        // in the same step when Strikes releases the shot. At that exact release boundary, SpriteFrame(Doing, ...) must
+        // match SpriteFrame(PhaseTiming, ...) on contactFrame and ClipAt must hit Marks.Strike.
+        Attack rifle = new("rifle-shot", 30f, WindUp: 0.10f, Recovery: 0.40f) { Hands = Hands.Both, Speed = 80f, Starts = 0.65f };
+        Attack bolt = new("bolt", 30f, WindUp: 0.25f, Recovery: 0.20f)
+        {
+            Hands = Hands.Left, Speed = 25f, Starts = 0.65f, As = Reaching.Spell,
+            Cast = new(CastTo.Line) { Harms = true, FlinchBreaks = false, Slows = false },
+        };
+        Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+        Hamlet game = new(barriers: barriers)
+        {
+            Kinds = new() { ["hero"] = (100, new Body(Hamlet.Person)) },
+        };
+        Strikes strikes = new(game.Ledger, game.Roster, game.Harm, game.Barriers, new MiniRules(rifle, bolt));
+        ActorId hero = game.Roster.Make(ActorOrigin.Made("hero"), new Spot(Hamlet.Gate, Vector3.Zero, 0));
+        game.Roster.Step(0);
+        game.Roster.TryGet(hero, out Actor? actor);
+        actor!.Add(new Side("hero"));
+        Doing doing = new();
+        actor.Add(doing);
+
+        ArmClip clip = new("shot", new ClipMarks(Start: 0f, Strike: 0.35f, Recover: 0.55f, End: 1.0f));
+
+        // 1. Rifle shot (Hands.Both, Lasts = 0): exact single 0.10s step to release boundary.
+        Assert.True(strikes.Begin(hero, "rifle-shot", aim: -Vector3.UnitZ));
+        strikes.Step(0.10f);
+        Assert.Equal(DoingIs.Recovery, doing.Of(Hands.Right).Is);
+        Assert.True(HeldTimeline.TryPhaseTiming(doing, Hands.Right, out PhaseTiming rifleTiming, out float rifleElapsed, out MotionPhase riflePhase));
+        Assert.Equal(MotionPhase.Commit, riflePhase);
+        Assert.Equal(0.10f, rifleElapsed, 4);
+        Assert.Equal(2, HeldTimeline.SpriteFrame(in rifleTiming, rifleElapsed, frameCount: 5, contactFrame: 2));
+        Assert.Equal(2, HeldTimeline.SpriteFrame(doing, Hands.Right, frameCount: 5, contactFrame: 2));
+
+        ArmClipFrame? rifleRelease = HeldTimeline.ClipAt(doing, Hands.Right, clip);
+        Assert.NotNull(rifleRelease);
+        Assert.Equal(MotionPhase.Commit, rifleRelease.Value.Phase);
+        Assert.Equal(0.35f, rifleRelease.Value.Time, 3);
+        ArmClipFrame? rifleStepped = HeldTimeline.ClipAt(doing, Hands.Right, clip, cadenceSeconds: 0.07f);
+        Assert.NotNull(rifleStepped);
+        Assert.Equal(MotionPhase.Commit, rifleStepped.Value.Phase);
+        Assert.Equal(0.35f, rifleStepped.Value.Time, 3);
+
+        // Immediately after release (+0.01s into recovery): advances past contactFrame into recovery.
+        strikes.Step(0.01f);
+        Assert.True(HeldTimeline.TryPhaseTiming(doing, Hands.Right, out rifleTiming, out rifleElapsed, out riflePhase));
+        Assert.Equal(MotionPhase.Recovery, riflePhase);
+        Assert.Equal(3, HeldTimeline.SpriteFrame(in rifleTiming, rifleElapsed, frameCount: 5, contactFrame: 2));
+        Assert.Equal(3, HeldTimeline.SpriteFrame(doing, Hands.Right, frameCount: 5, contactFrame: 2));
+        ArmClipFrame? rifleAfter = HeldTimeline.ClipAt(doing, Hands.Right, clip);
+        Assert.NotNull(rifleAfter);
+        Assert.Equal(MotionPhase.Recovery, rifleAfter.Value.Phase);
+        Assert.True(rifleAfter.Value.Time >= 0.55f);
+
+        // Finish rifle recovery before testing left bolt.
+        strikes.Step(0.40f);
+        Assert.Equal(DoingIs.Free, doing.Of(Hands.Right).Is);
+
+        // 2. Left bolt (Hands.Left, Lasts = 0): split steps up to 0.24s (before release) then +0.01s to 0.25s release.
+        Assert.True(strikes.Begin(hero, "bolt", aim: -Vector3.UnitZ));
+        strikes.Step(0.24f);
+        Assert.True(HeldTimeline.SpriteFrame(doing, Hands.Left, frameCount: 5, contactFrame: 2) < 2);
+        ArmClipFrame? boltBefore = HeldTimeline.ClipAt(doing, Hands.Left, clip, cadenceSeconds: 0.07f);
+        Assert.NotNull(boltBefore);
+        Assert.Equal(MotionPhase.Windup, boltBefore.Value.Phase);
+        Assert.True(boltBefore.Value.Time < 0.35f);
+
+        strikes.Step(0.01f);
+        Assert.Equal(DoingIs.Recovery, doing.Of(Hands.Left).Is);
+        Assert.True(HeldTimeline.TryPhaseTiming(doing, Hands.Left, out PhaseTiming boltTiming, out float boltElapsed, out MotionPhase boltPhase));
+        Assert.Equal(MotionPhase.Commit, boltPhase);
+        Assert.Equal(0.25f, boltElapsed, 4);
+        Assert.Equal(2, HeldTimeline.SpriteFrame(in boltTiming, boltElapsed, frameCount: 5, contactFrame: 2));
+        Assert.Equal(2, HeldTimeline.SpriteFrame(doing, Hands.Left, frameCount: 5, contactFrame: 2));
+        ArmClipFrame? boltRelease = HeldTimeline.ClipAt(doing, Hands.Left, clip, cadenceSeconds: 0.07f);
+        Assert.NotNull(boltRelease);
+        Assert.Equal(MotionPhase.Commit, boltRelease.Value.Phase);
+        Assert.Equal(0.35f, boltRelease.Value.Time, 3);
+
+        strikes.Step(0.01f);
+        Assert.Equal(3, HeldTimeline.SpriteFrame(doing, Hands.Left, frameCount: 5, contactFrame: 2));
+        ArmClipFrame? boltRecover = HeldTimeline.ClipAt(doing, Hands.Left, clip);
+        Assert.NotNull(boltRecover);
+        Assert.Equal(MotionPhase.Recovery, boltRecover.Value.Phase);
     });
 
     [Fact]

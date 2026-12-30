@@ -9,6 +9,8 @@ namespace RustyWorlds.Holding;
 /// </summary>
 public static class HeldTimeline
 {
+    private const float ReleaseBoundaryTolerance = 1e-5f;
+
     /// <summary>
     /// Reads <paramref name="doing"/> on <paramref name="hand"/> as an Engine <see cref="PhaseTiming"/> and elapsed seconds.
     /// Returns false when that hand is not in a wind-up, strike or recovery action (free, guard, keeping, flinch, stagger, down).
@@ -55,6 +57,15 @@ public static class HeldTimeline
                     elapsed = windup + Math.Clamp(lane.Lasted, 0f, commit);
                     return true;
                 default:
+                    // Doing.Go enters Strike and Recovery in the same call when Attack.Lasts == 0 (such as instant shots
+                    // and bolts). Preserve the contact/release sample at that zero-duration boundary so ClipAt and
+                    // SpriteFrame(Doing, ...) match PhaseTiming instead of skipping contact straight into recovery.
+                    if (commit <= 0f && lane.Making?.Cast?.Keeps is null && lane.Lasted <= ReleaseBoundaryTolerance)
+                    {
+                        phase = MotionPhase.Commit;
+                        elapsed = windup;
+                        return true;
+                    }
                     phase = MotionPhase.Recovery;
                     elapsed = windup + commit + Math.Clamp(lane.Lasted, 0f, recovery);
                     return true;
@@ -99,9 +110,6 @@ public static class HeldTimeline
 
         if (cadenceSeconds is float step && step > 0f)
             elapsed = AnchorStepped(timing, elapsed, phase, step);
-
-        if (phase == MotionPhase.Commit && elapsed <= timing.Windup && timing.Commit <= 0f)
-            return new ArmClipFrame(clip.Clip, clip.Marks.Strike, MotionPhase.Commit, clip.Fade);
 
         return clip.At(timing, elapsed);
     }
