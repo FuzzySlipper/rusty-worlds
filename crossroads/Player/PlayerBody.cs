@@ -162,7 +162,7 @@ internal sealed class PlayerBody : IDisposable
         if (swam && !Swims) motion = motion with { ControlledVelocity = motion.ControlledVelocity + motion.ExternalVelocity, ExternalVelocity = Vector3.Zero };
         CharacterMotion before = motion;
         MovePlan plan = onFoot.Prepare(walking, before, frame.Movement, grip, seconds, shove, impulse, aside: Swims);
-        Vector3 externalVelocity = Swims ? water.Carries : plan.ExternalVelocity;
+        Vector3 externalVelocity = Swims || plan.ExternalVelocity == Vector3.Zero ? water.Carries : plan.ExternalVelocity + water.Carries;
         CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, before, default,
             obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, plan.Config,
             new CharacterControllerCommand(water.Swims, plan.Wish, look.YawRadians, jumpPending, frame.JumpHeld, plan.CrouchRequested,
