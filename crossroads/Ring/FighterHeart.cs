@@ -64,6 +64,9 @@ internal sealed partial class Fighter
     /// <summary>From how far off you count as gone for whoever kneels, for how long, and how long he kneels at most, in metres and seconds.</summary>
     private const float GoneFrom = 5, GoneFor = 1.5f, KneelsFor = 15;
 
+    /// <summary>After how long on his way out he slips past you if you stand in the gate, from how near that gets him through, and after how long he is out in any case, in seconds and metres.</summary>
+    internal const float SlipsAfter = 12, SlipsFrom = 2.5f, IsOutAfter = 24;
+
     /// <summary>How long he takes to get down on his knees, and up again before he goes, in seconds.</summary>
     internal const float KneelsDown = .9f, RisesFor = .9f;
 
@@ -75,6 +78,13 @@ internal sealed partial class Fighter
     private float boutFor, heartIn, steersIn, binds, away, comesIn = -1;
     private Vector3 goes;
     private bool hasYielded, cornered;
+
+    // What he had heard of you when he came.
+    private float heard;
+
+    // Of each of the others by number: whether he knows that they are no longer with him, and in how long he will have seen it. Below 0 he hasn't seen anything.
+    private readonly bool[] knows = new bool[4];
+    private readonly float[] learnsIn = [-1, -1, -1, -1];
 
     /// <summary>Where he stood and which way he turned as he let go of what he held. It lies there until he takes it up again. Null while he has it.</summary>
     internal (Vector3 Feet, float Yaw)? Laid { get; private set; }
@@ -109,15 +119,50 @@ internal sealed partial class Fighter
 
     /// <summary>In how long he has to be asked again about all that.</summary>
     private float HeartAsks => !Has || heart is null || Is == DoingIs.Down || Bout == Bout.Gone ? float.PositiveInfinity
-        : MathF.Max(1e-4f, MathF.Min(MathF.Min(heartIn, heart.Until), Bout is Bout.Runs or Bout.Leaves ? steersIn : comesIn >= 0 ? comesIn : float.PositiveInfinity));
+        : MathF.Max(1e-4f, MathF.Min(MathF.Min(heartIn, heart.Until), Bout switch
+        {
+            // Only what he can do something about. Else the fight would go on in the smallest of steps until he can.
+            Bout.Runs when Is == DoingIs.Free => steersIn,
+            Bout.Leaves when Is == DoingIs.Free => boutFor < RisesFor ? RisesFor - boutFor : steersIn,
+            Bout.Out when comesIn >= 0 => comesIn,
+            _ => float.PositiveInfinity,
+        }));
 
-    /// <summary>One of the others has gone down, run or yielded. Whoever could see it is told, each at a moment of his own.</summary>
-    internal void SeesLost(Fighter whom, Loss loss, bool leads)
+    /// <summary>How he is lost to the others, or null while he fights beside them.</summary>
+    private Loss? IsLostBy => Is == DoingIs.Down ? Loss.Fell : Bout != Bout.Fights ? Loss.Ran : null;
+
+    /// <summary>
+    /// One of the others has gone down, run or yielded. If he can see them he knows it in a moment, and each has a moment of his own. If not he goes on counting on them, until he can see where they are now.
+    /// </summary>
+    internal void SeesLost(Fighter whom)
     {
-        if (!Has || whom == this || heart is null || !Stands || !fight.Free(Middle, whom.Middle)) return;
+        int who = whom.Number;
+        if (!Has || whom == this || heart is null || !Stands || knows[who] || learnsIn[who] >= 0 || whom.IsLostBy is not Loss loss || !fight.Free(Middle, whom.Middle)) return;
         float after = Mine.Thinks.Sees + .5f * Dice();
+        learnsIn[who] = after;
         heart.Sees(loss, after);
-        if (leads) heart.Sees(Loss.Leader, after);
+        if (who == fight.Values.Leads) heart.Sees(Loss.Leader, after);
+    }
+
+    /// <summary>What he has seen of the others comes to him.</summary>
+    private void Learns(float seconds)
+    {
+        for (int i = 0; i < learnsIn.Length; i++)
+        {
+            if (learnsIn[i] < 0 || (learnsIn[i] -= seconds) > 1e-5f) continue;
+            (learnsIn[i], knows[i]) = (-1, true);
+        }
+    }
+
+    /// <summary>He looks where the others are: one may lie there whom he didn't see fall, and one who ran may be back.</summary>
+    private void LooksRound()
+    {
+        foreach (Fighter other in fight.Foes)
+        {
+            if (other == this) continue;
+            if (other.IsLostBy is not null) SeesLost(other);
+            else if (knows[other.Number] && fight.Free(Middle, other.Middle)) knows[other.Number] = false;
+        }
     }
 
     /// <summary>What gives him heart and what takes it. All of it is read from the fight as it is now, but for what he saw.</summary>
@@ -129,11 +174,12 @@ internal sealed partial class Fighter
         bool leader = false;
         foreach (Fighter other in fight.Foes)
         {
-            if (other == this || !other.Stands || other.Bout != Bout.Fights || Vector3.Distance(other.Feet, Feet) > Beside) continue;
+            // He counts on whoever he doesn't know to be lost.
+            if (other == this || knows[other.Number] || Vector3.Distance(other.Feet, Feet) > Beside) continue;
             friends++;
-            leader |= other.Number == 1;
+            leader |= other.Number == all.Leads;
         }
-        return Worth.Of(his.Starts, "what he has").And(-MathF.Round(his.Wounds * Bore / Kind.Bears), "his wounds").And(-all.LosesFor * (heart!.Of(Loss.Fell) + heart.Of(Loss.Ran)), "whom he saw fall or run")
+        return Worth.Of(his.Starts, "what he has").And(-heard, "what he has heard of you").And(-MathF.Round(his.Wounds * Bore / Kind.Bears), "his wounds").And(-all.LosesFor * (heart!.Of(Loss.Fell) + heart.Of(Loss.Ran)), "whom he saw fall or run")
             .And(-all.LosesForLeader * heart.Of(Loss.Leader), "his leader is lost").And(MathF.Min(20, all.GainsFor * friends), "who is with him").And(leader ? all.GainsForLeader : 0, "his leader is with him");
     }
 
@@ -141,12 +187,18 @@ internal sealed partial class Fighter
     /// <returns>Whether that was all of it, so that he does nothing else now.</returns>
     private bool Hearts(float seconds)
     {
-        heart ??= new(fight.Values.Lines);
+        if (heart is null)
+        {
+            heart = new(fight.Values.Lines);
+            // Only people speak with one another. What they fear from before doesn't change within a fight.
+            heard = RingValues.IsPerson(Kind.Name) ? MathF.Round(MathF.Min(fight.Values.FearsAtMost, fight.Hearsay.FearAt(fight.Clock))) : 0;
+        }
         heart.Values = fight.Values.Lines;
         if (Is == DoingIs.Down || Bout == Bout.Gone) return Bout == Bout.Gone;
         boutFor += seconds;
         heartIn -= seconds;
         lost?.Step(seconds);
+        Learns(seconds);
         if (heart.Step(seconds, isSafe: Bout == Bout.Out) || heartIn <= 1e-6f) LooksIntoHimself();
         if (Bout == Bout.Fights)
         {
@@ -154,6 +206,7 @@ internal sealed partial class Fighter
             OwnGuard.Release();
             Guards(0);
             Threat.LetsGo();
+            LetsHisSpellGo();
             Decides();
             if (Bout == Bout.Fights) return false;
         }
@@ -164,6 +217,7 @@ internal sealed partial class Fighter
     private void LooksIntoHimself()
     {
         heartIn = LooksEvery;
+        LooksRound();
         HeartIs was = heart!.Is;
         if (!heart.Look(HisHeart())) return;
         reasons?.Happens();
@@ -179,7 +233,7 @@ internal sealed partial class Fighter
     /// <summary>What somebody can do who has lost heart, with the same choosing as everything else, so that he can say why.</summary>
     private static readonly Choice<Lost>[] whenLost =
     [
-        new("run for the gate", static (in Lost now) => !now.IsOpen ? Worth.Cannot("the gate is shut") : now.IsBetween ? Worth.Cannot("you stand before the gate") : Worth.Of(100, "the gate is open")),
+        new("run for the gate", static (in Lost now) => !now.IsOpen ? Worth.Cannot("the gate is shut") : now.IsBetween ? Worth.Cannot("you stand before the gate") : now.IsCornered ? Worth.Cannot("he doesn't get there") : Worth.Of(100, "the gate is open")),
         new("run from you", static (in Lost now) => now.IsCornered ? Worth.Cannot("he can't get any further") : Worth.Of(60, "there is still room")),
         new("yield", static (in Lost now) => now.He.Heart.Yields <= 0 ? Worth.Cannot("his kind never does") : now.HasYielded ? Worth.Cannot("he has, and was struck") : !now.IsCornered ? Worth.Cannot("he can still run") : Worth.Of(MathF.Round(80 * now.He.Heart.Yields), "he can't get away")),
         new("fight on", static (in Lost now) => !now.IsCornered ? Worth.Cannot("he can still run") : Worth.Of(20, "he has nowhere to go")),
@@ -209,6 +263,14 @@ internal sealed partial class Fighter
         }
     }
 
+    /// <summary>A spellsword's other hand may be at a spell when he loses heart. He doesn't end it, or it would come at you from somebody who kneels.</summary>
+    private void LetsHisSpellGo()
+    {
+        if (!IsSpellsword) return;
+        if (Casting.KeepsUp(SpellDoing) is not null) fight.Casting?.Ends(this);
+        if (SpellDoing.IsActing) SpellDoing.Stops();
+    }
+
     private void Becomes(Bout bout, string? told)
     {
         // Whoever runs or yields is lost to the others.
@@ -219,7 +281,7 @@ internal sealed partial class Fighter
         else if (bout != Bout.Leaves) Laid = null;
         if (bout == Bout.Fights) (wait, thought) = (.4f, false);
         if (told is not null) fight.Tell(told, this);
-        if (isLost) fight.IsLost(this, Loss.Ran);
+        if (isLost) fight.IsLost(this);
     }
 
     /// <summary>He is struck. Whoever kneels gets up and fights or runs, and everybody looks into himself.</summary>
@@ -230,7 +292,7 @@ internal sealed partial class Fighter
         if (fell)
         {
             // Whoever has run or yielded was lost to them already.
-            if (Bout == Bout.Fights) fight.IsLost(this, Loss.Fell);
+            if (Bout == Bout.Fights) fight.IsLost(this);
             return;
         }
         if (HasYielded) Becomes(Bout.Runs, "gets up again");
@@ -288,16 +350,19 @@ internal sealed partial class Fighter
                 steersIn -= seconds;
                 if (steersIn <= 1e-6f) (steersIn, goes) = (SteersEvery, Steers(RingFight.Gate));
                 Goes(seconds, Kind.Pace * .8f);
-                // Shut or not, nobody keeps him.
-                if (IsAtTheGate) Leaves(Bout.Gone, "is gone");
+                // Shut or not, nobody keeps him, and you can't stop him by standing in it.
+                if (IsAtTheGate || boutFor > SlipsAfter && ToTheGate < SlipsFrom || boutFor > IsOutAfter) Leaves(Bout.Gone, "is gone");
                 break;
         }
     }
 
-    private bool IsAtTheGate => ((RingFight.Gate - Feet) with { Y = 0 }).Length() < .8f;
+    private float ToTheGate => ((RingFight.Gate - Feet) with { Y = 0 }).Length();
+    private bool IsAtTheGate => ToTheGate < .8f;
 
     private void Leaves(Bout bout, string? told)
     {
+        // Whoever comes home from you tells of it.
+        if (bout == Bout.Gone && RingValues.IsPerson(Kind.Name)) fight.Hearsay.Tells(hasYielded ? "you let one go who had yielded" : "one only just got away from you", fight.Values.TellsFor, fight.Clock);
         (Bout, boutFor, binds) = (bout, 0, Binds);
         if (told is not null) fight.Tell(told, this);
     }
@@ -359,8 +424,9 @@ internal sealed partial class Fighter
     private bool IsCornered()
     {
         Vector3 from = (Feet - fight.You) with { Y = 0 };
-        if (fight.Values.GateIsOpen && !StandsBetween(RingFight.Gate)) return false;
+        // To an open gate as well: somebody may be in his way.
         if (Bout == Bout.Runs && boutFor > RunsFor) return true;
+        if (fight.Values.GateIsOpen && !StandsBetween(RingFight.Gate)) return false;
         if (from.Length() > Corners) return false;
         float yaw = Facing.Yaw(from, Yaw);
         for (int i = -3; i <= 3; i++) if (fight.Clear(Middle, Facing.Forward(yaw + i * MathF.PI / 8), RoomFor + Kind.Body.Radius) >= RoomFor + Kind.Body.Radius - .01f) return false;
@@ -368,9 +434,9 @@ internal sealed partial class Fighter
     }
 
     /// <summary>All there is to it, to the last digit.</summary>
-    private string HeartsEverything => !Has || heart is null ? "" : $" {Bout} {boutFor:R} {heart.Is} {heart.For:R} {heart.Sum.Number:R} {heart.Broke} {heart.FightsOn} {heartIn:R} {steersIn:R} {goes} {binds:R} {away:R} {comesIn:R} {hasYielded}";
+    private string HeartsEverything => !Has || heart is null ? "" : $" {Bout} {boutFor:R} {heart.Is} {heart.For:R} {heart.Sum.Number:R} {heart.Broke} {heart.FightsOn} {heartIn:R} {steersIn:R} {goes} {binds:R} {away:R} {comesIn:R} {hasYielded} {heard:R} {string.Join(' ', knows)} {string.Join(' ', learnsIn)}";
 
-    private HeartSave? Hearted => heart is null ? null : new(heart.State, lost?.State, Bout, boutFor, heartIn, steersIn, binds, away, comesIn, goes, hasYielded, cornered, Laid?.Feet, Laid?.Yaw ?? 0);
+    private HeartSave? Hearted => heart is null ? null : new(heart.State, lost?.State, Bout, boutFor, heartIn, steersIn, binds, away, comesIn, goes, hasYielded, cornered, Laid?.Feet, Laid?.Yaw ?? 0, heard, [.. knows], [.. learnsIn]);
 
     private void Restore(HeartSave saved)
     {
@@ -378,8 +444,10 @@ internal sealed partial class Fighter
         if (saved.Lost is not null) lost = new(whenLost, new() { Nearly = .3f, Every = LooksEvery, Answers = Mine.Thinks.Sees }, dice) { State = saved.Lost };
         (Bout, boutFor, heartIn, steersIn, binds, away, comesIn, goes, hasYielded, cornered) = (saved.Bout, saved.BoutFor, saved.HeartIn, saved.SteersIn, saved.Binds, saved.Away, saved.ComesIn, saved.Goes, saved.HasYielded, saved.Cornered);
         Laid = saved.Laid is Vector3 there ? (there, saved.LaidYaw) : null;
+        heard = saved.Heard;
+        for (int i = 0; i < knows.Length && i < saved.Knows.Length && i < saved.LearnsIn.Length; i++) (knows[i], learnsIn[i]) = (saved.Knows[i], saved.LearnsIn[i]);
     }
 }
 
 /// <summary>What a save keeps of an enemy's heart, and of what he does while he isn't fighting.</summary>
-internal sealed record HeartSave(CourageState Heart, ChoosingState? Lost, Bout Bout, float BoutFor, float HeartIn, float SteersIn, float Binds, float Away, float ComesIn, Vector3 Goes, bool HasYielded, bool Cornered, Vector3? Laid, float LaidYaw);
+internal sealed record HeartSave(CourageState Heart, ChoosingState? Lost, Bout Bout, float BoutFor, float HeartIn, float SteersIn, float Binds, float Away, float ComesIn, Vector3 Goes, bool HasYielded, bool Cornered, Vector3? Laid, float LaidYaw, float Heard, bool[] Knows, float[] LearnsIn);

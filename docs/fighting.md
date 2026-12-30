@@ -642,7 +642,7 @@ The third step of [how enemies think](minds.md#2-courage) (#13205). It is there 
 | **Rat** | 45 | Runs. In a corner it bites. It never yields |
 | **Giant** | 200 | Never. It fears nothing |
 
-**What weighs on him** are his own wounds, those whom he saw fall, run or yield, and the fall of his leader, who is the first of them. Friends near him and his leader near him give him heart. He sees a loss a few tenths of a second after it happened, each at a moment of his own, and not at all if a wall was in between.
+**What weighs on him** are his own wounds, those whom he saw fall, run or yield, and the fall of his leader. A slider says which of them leads, the first to begin with, or nobody. Friends near him and his leader near him give him heart. He sees a loss a few tenths of a second after it happened, each at a moment of his own, and not at all if a wall was in between.
 
 - **You being badly hurt** would give them heart. The ring doesn't know how hurt you are, so that reason is missing here.
 - **No blow does more from behind.** He turns his back, and that is all.

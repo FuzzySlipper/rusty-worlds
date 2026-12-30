@@ -241,6 +241,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             float piece = Math.Clamp(most, 1e-6f, left);
             left -= piece;
             done += piece;
+            Pieces++;
             You = Vector3.Lerp(before, feet, done / seconds);
             Clock += piece;
             Log.Step(piece);
@@ -281,10 +282,16 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         return met.Present ? clear : float.PositiveInfinity;
     }
 
+    /// <summary>What those who come have heard of you.</summary>
+    internal Hearsay Hearsay { get; } = new();
+
+    /// <summary>In how many pieces all steps have been taken so far.</summary>
+    internal long Pieces { get; private set; }
+
     /// <summary>One of them has gone down, run or yielded. The others may see it.</summary>
-    internal void IsLost(Fighter foe, Loss loss)
+    internal void IsLost(Fighter foe)
     {
-        foreach (Fighter other in foes) other.SeesLost(foe, loss, leads: foe.Number == 1);
+        foreach (Fighter other in foes) other.SeesLost(foe);
     }
 
     /// <summary>
@@ -633,7 +640,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         [.. foes.Select(static foe => foe.Save())],
         [.. shots.Select(static shot => shot.Save())],
         casting?.Save(),
-        [.. joined], over, hadHearts);
+        [.. joined], over, hadHearts, Hearsay.Save(Clock));
 
     internal void Restore(RingSave saved, bool dropsKeptUp = false)
     {
@@ -642,6 +649,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
             (saved.Clock, saved.Blows, saved.You, saved.Looks, saved.Going, saved.Struck, saved.Missed, saved.Stopped, saved.YouStruck, saved.YouWereStopped, saved.YourCame);
         for (int i = 0; i < joined.Length && i < saved.Joined.Length; i++) joined[i] = saved.Joined[i];
         (over, hadHearts) = (saved.Over, saved.HadHearts);
+        Hearsay.Restore(saved.Hearsay, Clock);
         foreach (Fighter foe in foes) Pressure.Drops(foe.Threat);
         foes.Clear();
         shots.Clear();
@@ -679,4 +687,5 @@ internal sealed record RingSave(
     CastingSave? Casting,
     string[] Joined,
     float Over = 0,
-    bool HadHearts = false);
+    bool HadHearts = false,
+    HearsaySave? Hearsay = null);

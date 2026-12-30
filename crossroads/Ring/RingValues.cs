@@ -418,11 +418,14 @@ internal sealed class RingValues
         new(Ring, "heart.breaks", Hearts, "Below this he breaks", 20, 0, 100, 1),
         new(Ring, "heart.waversFor", Hearts, "He wavers at least so long before he breaks, s", .8f, 0, 5, .1f),
         new(Ring, "heart.loses", Hearts, "One he saw fall or run takes", 10, 0, 60, 1),
+        new(Ring, "heart.leads", Hearts, "Which of them leads: 0 nobody, 1 the first", 1, 0, 3, 1),
         new(Ring, "heart.leader", Hearts, "His leader's fall takes so much more", 25, 0, 60, 1),
         new(Ring, "heart.friend", Hearts, "Each friend near him gives", 5, 0, 30, 1),
         new(Ring, "heart.withLeader", Hearts, "His leader near him gives so much more", 10, 0, 30, 1),
+        new(Ring, "heart.fears", Hearts, "What people have heard of you takes so much at most", 10, 0, 40, 1),
+        new(Ring, "heart.tells", Hearts, "Each who got away or was let go adds so much to that", 5, 0, 20, 1),
         new(Ring, "heart.rests", Hearts, "Outside he rests so long at least before he comes back, s", 6, 0, 30, .5f),
-        new(Ring, "heart.returns", Hearts, "So often he may come back", 1, 0, 3, 1),
+        new(Ring, "heart.returns", Hearts, "So often he may come back", 1, 0, 1, 1),
         new(Ring, "heart.runsAt", Hearts, "How fast a man runs, m/s", 4, 2, 8, .1f),
     ];
 
@@ -445,7 +448,9 @@ internal sealed class RingValues
         {
             if (lines is null || linesOf != Revision) (lines, linesOf) = (new()
             {
-                Wavers = now["ring.heart.wavers"], Breaks = MathF.Min(now["ring.heart.breaks"], now["ring.heart.wavers"]), WaversFor = now["ring.heart.waversFor"], Rests = now["ring.heart.rests"], Returns = (int)now["ring.heart.returns"],
+                Wavers = now["ring.heart.wavers"], Breaks = MathF.Min(now["ring.heart.breaks"], now["ring.heart.wavers"]), WaversFor = now["ring.heart.waversFor"], Rests = now["ring.heart.rests"], 
+                // Once at most, whatever a file says (docs/minds.md, "What Patch has decided").
+                Returns = (int)Math.Clamp(now["ring.heart.returns"], 0, 1),
             }, Revision);
             return lines;
         }
@@ -454,18 +459,26 @@ internal sealed class RingValues
     private CourageValues? lines;
     private int linesOf = -1;
     internal float LosesFor => now["ring.heart.loses"];
+    /// <summary>The number of the one who leads the others, or 0.</summary>
+    internal int Leads => (int)MathF.Round(now["ring.heart.leads"]);
     internal float LosesForLeader => now["ring.heart.leader"];
     internal float GainsFor => now["ring.heart.friend"];
     internal float GainsForLeader => now["ring.heart.withLeader"];
     internal float RunsAt => now["ring.heart.runsAt"];
-    private HeartOf HeartsOf(string who) => new(this[who, "heart.starts"], this[who, "heart.wounds"], this[who, "heart.yields"]);
+    internal float FearsAtMost => now["ring.heart.fears"];
+    internal float TellsFor => now["ring.heart.tells"];
+
+    /// <summary>Whether that is somebody one can speak with. Only people yield, and only they tell others of you. No slider changes that.</summary>
+    internal static bool IsPerson(string who) => who is not (Rat or Giant);
+
+    private HeartOf HeartsOf(string who) => new(this[who, "heart.starts"], this[who, "heart.wounds"], IsPerson(who) ? this[who, "heart.yields"] : 0);
 
     private static IEnumerable<Dial> OfAHeart(string who, float starts, float yields, float wounds = 60)
     {
         const string His = "His heart";
         yield return new(who, "heart.starts", His, "What he begins with", starts, 0, 300, 1);
         yield return new(who, "heart.wounds", His, "What his wounds take, just before he falls", wounds, 0, 100, 1);
-        yield return new(who, "heart.yields", His, "How ready he is to yield with nowhere to go: 0 never", yields, 0, 1, .05f);
+        if (IsPerson(who)) yield return new(who, "heart.yields", His, "How ready he is to yield with nowhere to go: 0 never", yields, 0, 1, .05f);
     }
 
     /// <summary>Whether it is one of those three, which are chosen above the sliders and are no sliders.</summary>

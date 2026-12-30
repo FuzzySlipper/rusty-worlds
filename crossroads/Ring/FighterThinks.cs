@@ -68,7 +68,7 @@ internal sealed partial class Fighter
     private string overHead = "";
 
     /// <summary>In how long he looks again, or has seen something new. Never while he can do neither, or the fight would go on in the smallest of steps.</summary>
-    private float ThinksIn => !Thinks || reasons is null || !(Is == DoingIs.Free || Is == DoingIs.Guard && GuardIs == GuardIs.Up) ? float.PositiveInfinity
+    private float ThinksIn => !Thinks || reasons is null || Bout != Bout.Fights || !(Is == DoingIs.Free || Is == DoingIs.Guard && GuardIs == GuardIs.Up) ? float.PositiveInfinity
         : MathF.Max(1e-4f, MathF.Min(reasons.Until, watches ? sight.Until(Mine.Thinks.Sees) : float.PositiveInfinity));
 
     // Whether he could see you at the last moment.
