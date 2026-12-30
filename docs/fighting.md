@@ -522,7 +522,7 @@ What no value changes: after the commitment nothing follows you, and there is ti
 | **Worlds** | The times of a blow, its path, the order from hit to wound, guard, force, arrows, the far fight, what is saved, what a fallen body holds |
 | **Each game** | Weapons, creatures, every number and formula, what each side can do, looks and sounds, what being beaten means |
 
-Choosing which attack to use, and noticing someone, belong to Noticing and minds. The line runs between who knows whom: **what you know about them is on this page, and what they know about you is on that one.** Here it is settled who of those already after you may strike or hit next. There it is settled whether they are after you at all, whom they pick, with what, and from where. How a thing wears out belongs to Things. Spells stay with Dagger, and a spell that flies can use the arrow.
+Choosing which attack to use, and noticing someone, belong to [minds](minds.md) and [noticing](noticing.md). The line runs between who knows whom: **what you know about them is on this page, and what they know about you is on that one.** Here it is settled who of those already after you may strike or hit next. There it is settled whether they are after you at all, whom they pick, with what, and from where. How a thing wears out belongs to Things. Spells stay with Dagger, and a spell that flies can use the arrow.
 
 ## What each game would change
 

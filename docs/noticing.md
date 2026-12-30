@@ -316,7 +316,7 @@ Shot 1204 didn't reach enough: 340 m, indoors × 0.5, asleep × 0.1. It came to 
 | **News** | An entry that a place or a paper holds, with a time and a source |
 | **Chaos's powers** | The same record. A power knows what its people reported to it, and when. Cut the wire, and it goes on with what it knew |
 
-Choosing an attack, packs and herds may get pages of their own. They need nothing from here but what somebody knows.
+Choosing an attack and hunting in packs have [a page of their own](minds.md), and herds may get one. They need nothing from here but what somebody knows.
 
 ### Chaos's three stories
 
