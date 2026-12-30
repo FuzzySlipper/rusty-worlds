@@ -45,7 +45,7 @@ public sealed class NearFireTests(ITestOutputHelper writes)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Whoever_saves_or_burntgone_in_the_first_second_after_the_bomb_finds_what_it_did(bool saves)
+    public void Whoever_saves_or_is_gone_in_the_first_second_after_the_bomb_finds_what_it_did(bool saves)
     {
         using Blaze blaze = new();
         blaze.Play(1, There);
