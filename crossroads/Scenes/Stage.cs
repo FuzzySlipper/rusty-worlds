@@ -843,6 +843,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             Controls.Live(Place);
             return;
         }
+        bool flightChanged = View.IsUp != flew;
         (opened, flew) = (Opened, View.IsUp);
         held = default;
         // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
@@ -854,7 +855,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         else if (Talking is { IsOpen: true }) Hands?.LetGo();
         Map?.LetGo();
         Notebook?.LetGo();
-        Belong();
+        Belong(flightChanged);
     }
 
     private ControlFocus CurrentFocus =>
@@ -863,13 +864,19 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         : flew ? ControlFocus.ExternalView
         : ControlFocus.World;
 
-    private string? FocusOwner => Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened ?? (flew ? "the flying view" : null);
+    private string? FocusOwner => Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened;
 
-    private void Belong()
+    private void Belong(bool flightChanged = false)
     {
-        stick.SetFocus(CurrentFocus, input, ownerName: FocusOwner);
+        stick.SetFocus(CurrentFocus, input, ownerName: FocusOwner ?? (flew ? "the flying view" : null));
         if (FocusOwner is string to) Presses.Lose(to);
-        else Presses.Regain();
+        else
+        {
+            // Entering or leaving FlyingView drops buffered early world presses and held triggers immediately,
+            // then regains Presses so Scenes.Keys.InFlight actions (such as restart/fast-forward/pause) stay live in flight.
+            if (flightChanged) Presses.Lose("the flying view");
+            Presses.Regain();
+        }
         Controls.Live(Place);
     }
 
