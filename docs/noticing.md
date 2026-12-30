@@ -439,6 +439,7 @@ What somebody wears can belong to a side, with each piece counting for as much a
 - **What they saw somebody do counts for more.** An intentional hostile deed (`WitnessedDeed` / `DeedAccount` with `intended: true`) records whom was struck (`Who = victimSide`), not an invented side for the doer, and turns that side and its friends against the doer (`AgainstDeed`) even in their own coat or with a known face. A stray blow (`intended: false`) does not make a traitor. Personal peace or grudges in `Ledger.Holds` still come before deeds in `Sides.Of`, and deeds fade by `IKnowingRules.Lasts` like anything else.
 - **Not everybody is known by clothes.** `Sides.TakenFor` may return `null` (controlled by `JudgesByClothes` / `JudgedByClothes`), falling back to true `Side` for creatures, turrets or the player.
 - **Stateless queries for companies:** `Uniforms.DressOf`, `Uniforms.Clarity` and `Uniforms.ReadFromHere` work without `Knowledge`, so a company of soldiers can ask once.
+- **In Crossroads:** the `gate` scene has two outer Watch guards, a chest with coat, cap and sash round a corner out of sight, and a third Watch guard behind an inner wall. It shows `WearingAs` in the pack and one switchable HUD clothes line (never leaking what guards believe), plus `Talk` passing a witnessed strike from outer guards to the inner guard.
 
 ## Left out
 

@@ -38,12 +38,12 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Flour = "flour", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands", WaterPlace = "water", FieldPlace = "field";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Flour = "flour", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands", WaterPlace = "water", FieldPlace = "field", Gate = "gate";
     internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", OnMap = "map", OnJournal = "journal", Lettering = "letters", Talking = "talking", InFlight = "in flight", Stands = "stands";
 
     /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Flour, Ring, Night, Downpour, Barrels, Market, HandsPlace, WaterPlace, FieldPlace, InFlight];
-    private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Flour, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering, Talking];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Flour, Ring, Night, Downpour, Barrels, Market, HandsPlace, WaterPlace, FieldPlace, Gate, InFlight];
+    private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Flour, Night, Downpour, Gate], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering, Talking];
 
     /// <summary>How many places the hotbar has.</summary>
     internal const int Places = 9;
@@ -56,7 +56,7 @@ internal static class Keys
         // A controller has it on the ring, since no button is free in both scenes.
         Journal = new("journal", "Your journal", KeyboardControl.KeyJ) { Group = "Things", Sets = [Street, Parish, Flour, Night] },
 
-        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Island, Wagon, Downpour, Ring, HandsPlace] },
+        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Island, Wagon, Downpour, Ring, HandsPlace, Gate] },
         Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Island, Wagon, Downpour, Barrels] },
         Throw = new("throw", "Throw (one with a fuse: hold to light it, let go to throw it)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Barrels, Market] },
         Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring, HandsPlace] },
@@ -254,7 +254,7 @@ internal static class Keys
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
-        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "travel", "route", "meeting", "field", "flood", "close-ground", "island", "shot", "fire", "darken", "set-off", "wide", "even", "thin-walls", "they-run", "carts", "patient", "fireproof", "ring-of-fire", "minute", "equip", "sheathe", "hide-hands", "dummy", "policy", "dive", "surface", "water-breathing", "protect", "revive"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
+        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "travel", "route", "meeting", "field", "gate", "flood", "close-ground", "island", "shot", "fire", "darken", "set-off", "wide", "even", "thin-walls", "they-run", "carts", "patient", "fireproof", "ring-of-fire", "minute", "equip", "sheathe", "hide-hands", "dummy", "policy", "dive", "surface", "water-breathing", "protect", "revive"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
         .. ((string[])["knows", "why-not"]).Select(one => (one, "The developer menu shows it for everybody at once.")),
     ];
 }

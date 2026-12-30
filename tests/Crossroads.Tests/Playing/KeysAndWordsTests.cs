@@ -70,6 +70,7 @@ public sealed class KeysAndWordsTests
         if (scene != "hands") left = [.. left.Except(InTheHands)];
         if (scene != "water") left = [.. left.Except(InTheWater)];
         if (scene != "field") left = [.. left.Except(["field"])];
+        if (scene != "gate") left = [.. left.Except(["gate"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
