@@ -101,6 +101,9 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public string PutAll { get; init; } = "Put everything in";
     public string IsShut { get; init; } = "It is shut.";
 
+    /// <summary>Optional wording when somebody shut a lid (<see cref="Openable.ClosedBy"/>), such as "The keeper has shut it." Null falls back to <see cref="IsShut"/>.</summary>
+    public Func<Asking, ActorId, string?>? ShutBy { get; init; }
+
     /// <summary>
     /// How many places stand in a row, and how many there are at least, in whatever a game says nothing of
     /// (<see cref="HoldsThings.Layout"/>). What only gives things away has no more rows than it needs.

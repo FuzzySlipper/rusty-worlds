@@ -659,6 +659,14 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>True when <paramref name="thing"/> is an open container with at least one pile that can be taken via the radial.</summary>
     public bool HasTakeOptions(string thing) => TakeOptions(thing, out _, out _).Count > 0;
 
+    /// <summary>Why <paramref name="thing"/> cannot currently be taken from via the radial (e.g. shut or gone), or null when open.</summary>
+    internal string? WhyCannotTake(string thing)
+    {
+        if (!uses.TryGet(thing, out Usable usable) || !usable.Actor.TryGet(out HoldsThings? its) || its.Look is null) return "It isn't there any more.";
+        if (uses.AskingOf(who, usable) is not Asking asking) return usable.Person is null ? contents.IsShut : contents.IsAlive;
+        return its.Shut(asking);
+    }
+
     /// <summary>
     /// Piles that can be taken directly from an open container <paramref name="thing"/> (e.g. via the unified radial when
     /// holding Use on a wagon or open chest). Identical stacks are merged into one entry with their sum; distinct items sharing a

@@ -280,7 +280,11 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     }
 
     /// <summary>Why somebody doesn't get at what is in it now, or null when they do.</summary>
-    internal string? Shut(in Asking asking) => WhyShut?.Invoke(asking) ?? (IsOpen(asking) ? null : asking.Of.Person is null ? contents.IsShut : contents.IsAlive);
+    internal string? Shut(in Asking asking) => WhyShut?.Invoke(asking)
+        ?? (IsOpen(asking) ? null
+            : asking.Of.Person is not null ? contents.IsAlive
+            : asking.Of.Actor.TryGet(out Openable? lid) && lid.ClosedBy is ActorId by && contents.ShutBy?.Invoke(asking, by) is string said ? said
+            : contents.IsShut);
 
     private bool IsOpen(in Asking asking) => OpenTo is not null ? OpenTo(asking)
         : asking.Of.Person is ActorId whose ? contents.IsDead(whose) : !(asking.Of.Actor.TryGet(out Openable? lid) && lid.Shut);

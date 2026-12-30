@@ -366,7 +366,7 @@ public static class Radial
             if (shown[i].Verb.Name == "take") hasDirectTake = true;
         }
         RingLine? takeSub = !hasDirectTake && search is not null && search.TakeOptions(thing, out _, out _).Count > 0
-            ? RingLine.To(BuildContainerTakeRing(thing, search, wouldRefuse, pageOffset: 0), "Take")
+            ? RingLine.To(BuildContainerTakeRing(thing, key, search, wouldRefuse, pageOffset: 0), "Take")
             : null;
 
         int total = kept.Count + (takeSub is not null ? 1 : 0);
@@ -421,7 +421,7 @@ public static class Radial
         return slots;
     }
 
-    private static Ring BuildContainerTakeRing(string thing, Search search, Func<string, string, Refusal?>? wouldRefuse, int pageOffset)
+    private static Ring BuildContainerTakeRing(string thing, UseKey key, Search search, Func<string, string, Refusal?>? wouldRefuse, int pageOffset)
     {
         return new Ring(pageOffset == 0 ? "Take" : "More", () =>
         {
@@ -445,7 +445,7 @@ public static class Radial
                 {
                     string[] targetKeys = new string[lot.Stacks];
                     for (int i = 0; i < lot.Stacks; i++) targetKeys[i] = lot.At(i).Key;
-                    all.Add(RingLine.To(BuildContainerAmountRing($"Take {LowerFirst(label)}", thing, targetKeys, search, wouldRefuse), label));
+                    all.Add(RingLine.To(BuildContainerAmountRing($"Take {LowerFirst(label)}", thing, key, targetKeys, search, wouldRefuse), label));
                 }
             }
             if (canTakeAll)
@@ -463,13 +463,31 @@ public static class Radial
             int take = hasMore ? Ring.Places - 1 : remaining;
             RingLine?[] page = new RingLine?[hasMore ? Ring.Places : take];
             for (int i = 0; i < take; i++) page[i] = all[pageOffset + i];
-            if (hasMore) page[Ring.Places - 1] = RingLine.To(BuildContainerTakeRing(thing, search, wouldRefuse, pageOffset + take));
+            if (hasMore) page[Ring.Places - 1] = RingLine.To(BuildContainerTakeRing(thing, key, search, wouldRefuse, pageOffset + take));
             return page;
         })
-        { IsEmpty = "There is nothing here to take." };
+        {
+            IsEmpty = "There is nothing here to take.",
+            WhyGone = () =>
+            {
+                if (search.WhyCannotTake(thing) is string shut)
+                {
+                    key.Refresh();
+                    return shut;
+                }
+                List<(string Name, string Label, Lot Lot, bool Minded)> current = search.TakeOptions(thing, out bool canAll, out _);
+                int total = current.Count + (canAll ? 1 : 0);
+                if (total <= pageOffset)
+                {
+                    key.Refresh();
+                    return pageOffset > 0 ? "There is less here now." : "There is nothing left in it.";
+                }
+                return null;
+            },
+        };
     }
 
-    private static Ring BuildContainerAmountRing(string title, string thing, string[] targetKeys, Search search, Func<string, string, Refusal?>? wouldRefuse)
+    private static Ring BuildContainerAmountRing(string title, string thing, UseKey key, string[] targetKeys, Search search, Func<string, string, Refusal?>? wouldRefuse)
     {
         return new Ring(title, () =>
         {
@@ -498,7 +516,18 @@ public static class Radial
                 Run = () => search.TakeFrom(thing, currentName, lot, many),
             };
         })
-        { IsEmpty = "It isn't there any more." };
+        {
+            IsEmpty = "It isn't there any more.",
+            WhyGone = () =>
+            {
+                if (search.WhyCannotTake(thing) is string shut)
+                {
+                    key.Refresh();
+                    return shut;
+                }
+                return search.TakeOptions(thing, out _, out _).Exists(one => MatchesTarget(one.Lot, targetKeys)) ? null : "It isn't there any more.";
+            },
+        };
     }
 
     private static bool MatchesTarget(in Lot now, string[] targetKeys)

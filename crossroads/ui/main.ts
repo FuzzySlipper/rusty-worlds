@@ -240,11 +240,11 @@ const STYLE = `
   .worlds-loading .done { height: 100%; background: #d8a657; border-radius: 3px; }
   .worlds-loading .moving .done { width: 30%; animation: worlds-loading 1.2s ease-in-out infinite alternate; }
   @keyframes worlds-loading { from { transform: translateX(0); } to { transform: translateX(233%); } }
-  .worlds-commands { background: rgb(8 12 16 / .35); z-index: 2; }
-  .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; pointer-events: auto; }
-  .worlds-hotbar[hidden] ~ .worlds-commands .ring { top: 50%; max-height: calc(100vh - 7em); max-width: calc(100vh - 7em); }
+  .worlds-commands { background: rgb(8 12 16 / .35); z-index: 2; font: clamp(12px, 2.2vh, 15px)/1.3 system-ui, sans-serif; }
+  .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 4.5em); transform: translate(-50%, -50%); width: min(76vh, 88vw); height: min(76vh, 88vw); max-height: calc(100vh - 11em); max-width: calc(100vh - 11em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; pointer-events: auto; }
+  .worlds-hotbar[hidden] ~ .worlds-commands .ring { top: 52%; max-height: calc(100vh - 4.8em); max-width: calc(100vh - 4.8em); }
   .worlds-commands .ring.picking .line { opacity: .28; pointer-events: none; }
-  .worlds-commands .line { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; min-width: 5.5em; max-width: 9.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+  .worlds-commands .line { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; min-width: 5em; max-width: 8.6em; padding: 4px 7px; box-sizing: border-box; text-align: center; line-height: 1.2; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
   .worlds-commands .line .number { display: inline-block; min-width: 1.35em; padding: 0 4px; font-size: .78em; font-weight: 700; color: #f0c987; background: rgb(16 22 28 / .85); border: 1px solid #4a545d; border-radius: 3px; line-height: 1.25; }
   .worlds-commands .line .note { color: #e8b9a0; font-size: .78em; font-weight: 600; line-height: 1.2; }
   .worlds-commands .line.empty { min-width: 0; width: .5em; height: .5em; padding: 0; border-radius: 50%; }
@@ -253,7 +253,7 @@ const STYLE = `
   .worlds-commands .line.minded .text { color: #e8b9a0; }
   .worlds-commands .line.chosen { border-color: #d8a657; opacity: 1; }
   .worlds-commands .line.holding { background: #6b4a2a; border-color: #f0c987; }
-  .worlds-commands .middle { width: 38%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .worlds-commands .middle { width: 34%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .worlds-commands .title { margin: 0; font-size: 1.1em; color: #f0c987; }
   .worlds-commands .said { min-height: 1.4em; margin: 0; color: #e8b9a0; font-size: .88em; }
   .worlds-commands .said:empty { min-height: 0; }
@@ -263,6 +263,8 @@ const STYLE = `
   .worlds-commands .amount-row, .worlds-commands .amount-acts { display: flex; align-items: center; justify-content: center; gap: 6px; }
   .worlds-commands .amount-input { width: 4.5em; padding: 3px 6px; text-align: center; font: inherit; font-weight: 600; color: #14191d; background: #f2eee4; border: 2px solid #d8a657; border-radius: 4px; }
   .worlds-commands .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; font-size: .9em; }
+  .worlds-commands .button.ok { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2; }
+  .worlds-commands .button.ok .note { color: #e8b9a0; font-size: .78em; font-weight: 600; line-height: 1.2; }
   .worlds-commands .button:hover { border-color: #d8a657; }
   .worlds-commands .button.minded { color: #e8b9a0; }
   .worlds-commands .button.holding { background: #6b4a2a; border-color: #f0c987; }

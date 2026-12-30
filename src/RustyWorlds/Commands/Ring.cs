@@ -30,7 +30,8 @@ public sealed record NumberPick(
     double? Value,
     bool Whole,
     bool Minded,
-    string? Typed);
+    string? Typed,
+    string Verb = "");
 
 /// <summary>One line of a ring: something from the list of actions, just as it would be typed, another ring, or a number picker.</summary>
 /// <param name="Words">What stands there.</param>
@@ -99,6 +100,9 @@ public sealed class Ring
 
     /// <summary>What is said of a ring on which there is nothing.</summary>
     public string IsEmpty { get; init; } = "There is nothing on it yet.";
+
+    /// <summary>Why an open sub-ring can no longer stay open (for example because its container was shut), or null while it stays.</summary>
+    public Func<string?>? WhyGone { get; init; }
 
     /// <summary>Its lines as they are now, or null for a direction in which there is nothing.</summary>
     public IReadOnlyList<RingLine?> Lines => lines();

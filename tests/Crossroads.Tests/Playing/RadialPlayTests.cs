@@ -371,8 +371,15 @@ public sealed class RadialPlayTests
         Assert.Equal(["Apple"], ring.Shown().Where(one => one is not null).Select(one => one!.Value.Words));
         TapKey(window, KeyboardControl.Digit1); // Apple
         Assert.Equal(["1", "Half (10)", "All (20)", "Number…"], ring.Shown().Select(one => one?.Words));
-        TapKey(window, KeyboardControl.Escape);
-        TapKey(window, KeyboardControl.Escape);
+        TapKey(window, KeyboardControl.Escape); // Back to Take
+
+        // 1b. Keeper shuts the barrel while Take is open: radial steps back to Barrel and says "The keeper has shut it."
+        Crossroads.Street.Street street = ((Crossroads.Street.StreetScene)stage.Scene).Street;
+        Assert.Null(street.Uses.Begin(street.Of("keeper"), "barrel", "shut"));
+        window.Update(2);
+        Assert.Equal("Barrel", ring.Title);
+        Assert.Equal("The keeper has shut it.", stage.Refused?.Why);
+        Assert.Equal("Open", ring.Shown()[2]?.Words);
         TapKey(window, KeyboardControl.Escape);
         Assert.False(ring.IsOpen);
 
@@ -390,7 +397,8 @@ public sealed class RadialPlayTests
         Assert.Equal(ring.HoldForIt, stage.Refused?.Why);
         Assert.DoesNotContain(product.TextLog.Read(), one => one.Text == ring.HoldForIt);
 
-        // 3. Open the chest (two asks: warning then open) -> Take lists all three distinct items + All.
+        // 3. Open the chest (two asks: warning then open) -> Take lists all three distinct items + All,
+        //    and minded Number… reports Verb="Take" and "Hold Enter: confirm." in the help line.
         TapKey(window, KeyboardControl.Escape);
         Assert.Null(stage.Ask(new("open", "chest")));
         Assert.Null(stage.Ask(new("open", "chest")));
@@ -402,5 +410,11 @@ public sealed class RadialPlayTests
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
         TapKey(window, KeyboardControl.Digit4); // Take
         Assert.Equal(["Apple", "Bread", "Coin", "All"], ring.Shown().Where(one => one is not null).Select(one => one!.Value.Words));
+        TapKey(window, KeyboardControl.Digit1); // Apple -> amounts
+        TapKey(window, KeyboardControl.Digit4); // Number…
+        Assert.NotNull(ring.Picking);
+        Assert.Equal("Take", ring.Picking!.Verb);
+        Assert.True(ring.Picking.Minded);
+        Assert.Contains("Hold Enter: confirm.", stage.Quick.KeysHelp);
     });
 }

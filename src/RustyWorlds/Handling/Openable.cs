@@ -1,5 +1,6 @@
 using System.Globalization;
 using Rusty.Engine.Entities;
+using RustyWorlds.Actors;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -65,6 +66,9 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     /// <summary>Whether it is shut, and nothing gets past if it closes a way.</summary>
     public bool Shut => State == Opened.Shut;
 
+    /// <summary>Who last shut this via <see cref="Do"/>, or null while open or shut without an actor.</summary>
+    public ActorId? ClosedBy { get; private set; }
+
     public string Part => "opens";
     public IReadOnlyList<Verb> Verbs { get; } = shut is Use other && other.Verb != open.Verb ? [open.Verb, other.Verb] : [open.Verb];
 
@@ -88,7 +92,11 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     {
         // Both may go by one word, and then it does what it can.
         if (State is Opened.Shut or Opened.Shutting) Open(forGood: shut is null);
-        else Close();
+        else
+        {
+            Close();
+            if (State is Opened.Shut or Opened.Shutting) ClosedBy = asking.Who;
+        }
         return null;
     }
 
@@ -99,6 +107,7 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     /// <param name="forGood">Whether it never shuts again.</param>
     public void Open(bool forGood = false)
     {
+        ClosedBy = null;
         lasts |= forGood;
         if (State is Opened.Open or Opened.ForGood) State = lasts ? Opened.ForGood : State;
         else Begin(Opened.Opening);
@@ -107,6 +116,7 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     /// <summary>Shuts it as soon as nobody is in its way. One that is open for good stays open.</summary>
     public void Close()
     {
+        ClosedBy = null;
         if (State is Opened.Open || State is Opened.Opening && !lasts) Begin(Opened.Shutting);
     }
 
@@ -129,7 +139,11 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
         if (State == Opened.Shutting)
         {
             InTheWay inTheWay = way is null ? InTheWay.Nothing : doorways.In(way);
-            if (inTheWay == InTheWay.Something) State = Opened.Opening;
+            if (inTheWay == InTheWay.Something)
+            {
+                ClosedBy = null;
+                State = Opened.Opening;
+            }
             else if (Waits = inTheWay == InTheWay.Somebody) return true;
         }
         if (State == Opened.Opening)
@@ -187,6 +201,7 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
     public void Restore(string kept)
     {
         ArgumentNullException.ThrowIfNull(kept);
+        ClosedBy = null;
         string[] words = kept.Split(' ');
         lasts = kept.Contains("for good", StringComparison.Ordinal);
         (State, Far) = words[0] switch

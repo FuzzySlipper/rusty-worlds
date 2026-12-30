@@ -69,6 +69,7 @@ public sealed class CommandsPage
                 ("whole", values.Boolean(pick.Whole)),
                 ("minded", values.Boolean(pick.Minded)),
                 ("typed", pick.Typed is string raw ? values.String(raw) : values.Null()),
+                ("verb", values.String(pick.Verb)),
                 ("types", values.Boolean(types)));
         return values.Object(
             ("title", values.String(ring.Title)),

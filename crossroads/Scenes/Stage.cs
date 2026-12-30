@@ -899,6 +899,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (Scene.Held is not null && !kept) Quick?.Close();
         kept = Scene.Held is not null;
         if (Quick?.Fills?.Update() is Refusal gone) (outcome, asked, Refused) = (null, null, gone);
+        if (Quick?.Update() is Refusal back) (outcome, asked, Refused, refusedAt) = (null, null, back, (back, Hands.Pointing.At?.Id));
         if (Hands.Search?.Update() is Refusal closed) (outcome, asked, Refused, refusedAt) = (null, null, closed, (closed, Hands.Pointing.At?.Id));
     }
 

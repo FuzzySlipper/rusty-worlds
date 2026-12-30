@@ -284,10 +284,22 @@ internal sealed class Quick
         way.Push(by, steps);
     }
 
+    /// <summary>Checks whether an open radial sub-ring can still stay open (stepping back with why if its container was shut).</summary>
+    internal Refusal? Update()
+    {
+        Sync();
+        if (Commands.Update() is Refusal gone)
+        {
+            (opener, confirmAction) = (null, null);
+            return gone;
+        }
+        return null;
+    }
+
     /// <summary>Told at every update, since a held key repeats or advances a minded hold confirmation.</summary>
     internal Refusal? Hold(float seconds)
     {
-        Sync();
+        if (Update() is Refusal gone) return gone;
         if (IsOpen) way.Step(seconds);
         else way.Stop();
         if (!Commands.IsOpen) (opener, confirmAction) = (null, null);
@@ -331,11 +343,15 @@ internal sealed class Quick
                 all.Append($"{Name(Keys.ToLeft)}, {Name(Keys.ToRight)}: another place. {Name(Keys.OtherSide)}: the other row. ");
                 return all.Append(Fills.Carried is null ? $"{Name(Keys.PickUp)}: pick it up. {Name(Keys.TakeOff)}: take it off. {Name(Keys.Close)}: done." : $"{Name(Keys.PickUp)}: put it here. {Name(Keys.Close)}: let go.").ToString();
             }
-            if (Commands.Picking is not null)
+            if (Commands.Picking is { } pick)
             {
                 if (controls.OnController)
-                    return $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: amount. {Name(Keys.PickUp)} or {Name(Keys.Use)}: confirm. {Name(Keys.RingBack)}: back.";
-                return $"Type a number or {Name(Keys.LineUp)}/{Name(Keys.LineDown)}: amount. Enter: confirm. Esc: back.";
+                    return pick.Minded
+                        ? $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: amount. Hold {Name(Keys.PickUp)} or {Name(Keys.Use)}: confirm. {Name(Keys.RingBack)}: back."
+                        : $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: amount. {Name(Keys.PickUp)} or {Name(Keys.Use)}: confirm. {Name(Keys.RingBack)}: back.";
+                return pick.Minded
+                    ? $"Type a number or {Name(Keys.LineUp)}/{Name(Keys.LineDown)}: amount. Hold Enter: confirm. Esc: back."
+                    : $"Type a number or {Name(Keys.LineUp)}/{Name(Keys.LineDown)}: amount. Enter: confirm. Esc: back.";
             }
             if (controls.OnController) all.Append($"Point with the stick. {Name(Keys.PickUp)} or {Name(Keys.Use)}: do it. ");
             else all.Append($"Point with the mouse, 1–8, or {Name(Keys.ToRight)}/{Name(Keys.ToLeft)}: choose. {Name(Keys.Use)}, {Name(Keys.PickUp)} or Enter: do it. ");

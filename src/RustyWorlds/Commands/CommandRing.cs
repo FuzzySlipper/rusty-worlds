@@ -79,7 +79,7 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
 
     /// <summary>The live inline "Number…" picker state when open, or null.</summary>
     public NumberPick? Picking => picking is not { } p ? null
-        : new NumberPick(p.Prompt.Title, p.Prompt.Unit, p.Prompt.Least, p.Prompt.Most, p.Value, p.Prompt.Whole, IsNumberMinded(p.Prompt, p.Value), p.Typed);
+        : new NumberPick(p.Prompt.Title, p.Prompt.Unit, p.Prompt.Least, p.Prompt.Most, p.Value, p.Prompt.Whole, IsNumberMinded(p.Prompt, p.Value), p.Typed, Radial.Humanize(p.Prompt.Action));
 
     /// <summary>The line they point at, or null when that is nothing.</summary>
     public RingLine? Line => IsOpen && picking is null && Pointed is int at && now.Lines is var lines && at >= 0 && at < lines.Count ? lines[at] : null;
@@ -228,6 +228,7 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
     public Refusal? StartConfirm(int? slot = null)
     {
         if (!IsOpen) return null;
+        if (Update() is Refusal gone) return gone;
         // Once an explicit confirmation input is pressed, releasing the opener key must never fire a second action.
         held = false;
         confirming = null;
@@ -355,6 +356,7 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
     public Refusal? Choose(bool held = false)
     {
         if (!IsOpen) return null;
+        if (Update() is Refusal gone) return gone;
         this.held = false;
         confirming = null;
         if (picking is not null) return ConfirmNumber(held);
@@ -394,6 +396,24 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
         }
         if (before.TryPop(out Ring? was)) Turn(was);
         else Close();
+    }
+
+    /// <summary>
+    /// Checks whether the currently open sub-ring can stay open. When it cannot (such as a container's Take ring after somebody
+    /// shuts the lid), steps back until an available ring is reached and returns the reason why.
+    /// </summary>
+    public Refusal? Update()
+    {
+        if (!IsOpen) return null;
+        string? reason = null;
+        while (IsOpen && before.Count > 0 && now.WhyGone?.Invoke() is string why)
+        {
+            reason ??= why;
+            picking = null;
+            confirming = null;
+            Turn(before.Pop());
+        }
+        return reason is null ? null : new Refusal(RefusalKind.Changed, reason);
     }
 
     public void Close()

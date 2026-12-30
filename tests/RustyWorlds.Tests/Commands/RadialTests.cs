@@ -604,4 +604,69 @@ public sealed class RadialTests
         Assert.Equal([new Asked("take", "apple", 6)], did);
         Assert.False(ring.IsOpen);
     }
+
+    [Fact]
+    public void Container_shut_while_take_or_number_open_steps_back_and_says_why()
+    {
+        Cottage cottage = new();
+        cottage.Larder.PackFor(cottage.Player, carries: 100);
+        ActorId keeper = cottage.Put("keeper", new(0, 0, -2.5f), "keeper");
+        // Use a fresh Contents with ShutBy to verify custom "who shut it" wording propagates cleanly.
+        Use toOpen = new(new("open", "Opens it."), "Open"), toShut = new(new("shut", "Shuts it."), "Shut");
+        Openable lid = new(cottage.Doorways, toOpen, toShut) { Begins = true };
+        HoldsThings barrel = new(cottage.Contents)
+        {
+            Look = Larder.Look,
+            IsList = true,
+            Fills = filling => cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10),
+        };
+        cottage.Add("barrel", new(0, 0, -1.5f), barrel, lid);
+        cottage.Step();
+        Assert.Equal("barrel", cottage.At(new(0, 0.5f, -1.5f)));
+
+        cottage.Key.Update(true, 0.05f);
+        cottage.Key.Update(true, 0.5f);
+        Dictionary<string, int> places = new() { ["search"] = 1, ["open"] = 2, ["shut"] = 2, ["take"] = 3 };
+        Ring usesRing = Radial.OfUses("Barrel", cottage.Key, out _, places, search: cottage.Search);
+        CommandRing ring = new(usesRing, a => cottage.Ask(a), a => cottage.Actions.WouldRefuse(a));
+        ring.Open(usesRing);
+
+        // Open Take › -> Apple -> Number… and verify NumberPick.Verb + CommandsPage "verb":"Take".
+        Assert.True(ring.Point(3, "Take"));
+        Assert.Null(ring.Choose());
+        Assert.Equal("Take", ring.Title);
+        Assert.True(ring.Point(0, "Apple"));
+        Assert.Null(ring.Choose());
+        Assert.True(ring.Point(3, "Number…"));
+        Assert.Null(ring.Choose());
+        Assert.Equal("Take", ring.Picking!.Verb);
+
+        CommandsPage page = new();
+        UiValueBuilder values = new();
+        page.Write(values, ring);
+        string text = Encoding.UTF8.GetString(values.Utf8);
+        Assert.Contains("verb", text);
+        Assert.Contains("Take", text);
+
+        // Keeper shuts the barrel while Number… is open: Update() clears Picking, steps all the way back to Barrel, and says why!
+        Assert.Null(cottage.Uses.Begin(keeper, "barrel", "shut"));
+        Assert.Equal(keeper, lid.ClosedBy);
+        Refusal? gone = ring.Update();
+        Assert.NotNull(gone);
+        Assert.Equal(RefusalKind.Changed, gone!.Kind);
+        Assert.Equal("It is shut.", gone.Why);
+        Assert.Null(ring.Picking);
+        Assert.Equal("Barrel", ring.Title);
+
+        // Re-open, enter Take › only, then keeper shuts it again -> Update() steps back one step to Barrel!
+        Assert.Null(cottage.Uses.Begin(cottage.Player, "barrel", "open"));
+        Assert.Null(lid.ClosedBy);
+        Assert.True(ring.Point(3, "Take"));
+        Assert.Null(ring.Choose());
+        Assert.Equal("Take", ring.Title);
+        Assert.Null(cottage.Uses.Begin(keeper, "barrel", "shut"));
+        gone = ring.Update();
+        Assert.Equal("It is shut.", gone?.Why);
+        Assert.Equal("Barrel", ring.Title);
+    }
 }

@@ -8,6 +8,8 @@ export interface CommandsNumberFacts {
   readonly whole: boolean;
   readonly minded: boolean;
   readonly typed: string | null;
+  /** Short verb shown on the confirm button (such as "Take"), combined with the live amount ("Take 3"). */
+  readonly verb?: string;
   /** True when the player is on a keyboard and the input should take focus; false on a controller. */
   readonly types: boolean;
 }
@@ -139,7 +141,10 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   const amountActs = make('div', 'amount-acts', picker);
   const okBtn = make('div', 'button ok', amountActs);
   okBtn.setAttribute('role', 'button');
-  okBtn.textContent = labels.ok;
+  const okText = make('span', 'text', okBtn);
+  okText.textContent = labels.ok;
+  const okNote = make('span', 'note', okBtn);
+  okNote.hidden = true;
   const cancelBtn = make('div', 'button cancel', amountActs);
   cancelBtn.setAttribute('role', 'button');
   cancelBtn.textContent = labels.back;
@@ -245,6 +250,91 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     if (numHolding && !numHolding.viaKey && numHolding.pointer === pointerId) clearNumHold();
   };
 
+  const refreshOkLabel = (): void => {
+    const num = facts?.number;
+    if (!num) return;
+    const verb = num.verb?.trim() || labels.ok;
+    const { value } = parseNumberInput();
+    set(okText, value !== null ? `${verb} ${value}` : verb);
+    const noteText = num.minded ? `! ${labels.minded}` : '';
+    set(okNote, noteText);
+    okNote.hidden = noteText === '';
+  };
+
+  const BASE_RADIUS = 42;
+  const MIN_LINE_GAP = 6;
+  let lastRx = BASE_RADIUS;
+  let lastRy = BASE_RADIUS;
+  const placeLines = (): void => {
+    const count = facts?.lines.length ?? 0;
+    if (count === 0) return;
+    let rx = BASE_RADIUS;
+    let ry = BASE_RADIUS;
+    const ringBox = ring.getBoundingClientRect();
+    if (ringBox.width > 0 && ringBox.height > 0) {
+      const items: { readonly sin: number; readonly cos: number; readonly w: number; readonly h: number }[] = [];
+      for (let i = 0; i < count; i++) {
+        if (facts!.lines[i] === null) continue;
+        const box = lines[i]?.element.getBoundingClientRect();
+        if (!box || (box.width === 0 && box.height === 0)) continue;
+        const turn = (i / count) * 2 * Math.PI;
+        items.push({ sin: Math.sin(turn), cos: Math.cos(turn), w: box.width, h: box.height });
+      }
+      // Analytically ensure every pair of neighbouring non-empty labels clears each other with MIN_LINE_GAP.
+      for (let a = 0; a < items.length; a++) {
+        const left = items[a]!;
+        for (let b = a + 1; b < items.length; b++) {
+          const right = items[b]!;
+          const dxUnit = Math.abs(left.sin - right.sin) * ringBox.width / 100;
+          const dyUnit = Math.abs(left.cos - right.cos) * ringBox.height / 100;
+          const needW = (left.w + right.w) / 2 + MIN_LINE_GAP;
+          const needH = (left.h + right.h) / 2 + MIN_LINE_GAP;
+          if (dxUnit * rx >= needW || dyUnit * ry >= needH) continue;
+          const needRx = dxUnit > 0.01 ? needW / dxUnit : Infinity;
+          const needRy = dyUnit > 0.01 ? needH / dyUnit : Infinity;
+          if (needRx - rx <= needRy - ry) rx = Math.max(rx, needRx);
+          else ry = Math.max(ry, needRy);
+        }
+      }
+      // Clamp within viewport margins when known, and never distort excessively.
+      const vw = view?.innerWidth ?? 0;
+      const vh = view?.innerHeight ?? 0;
+      if (vw > 0 && vh > 0) {
+        const cx = ringBox.left + ringBox.width / 2;
+        const cy = ringBox.top + ringBox.height / 2;
+        let maxRx = 62, maxRy = 54;
+        for (const item of items) {
+          if (Math.abs(item.sin) > 0.01) {
+            const availX = (item.sin > 0 ? vw - cx : cx) - item.w / 2 - MIN_LINE_GAP;
+            maxRx = Math.min(maxRx, Math.max(BASE_RADIUS, (availX * 100) / (ringBox.width * Math.abs(item.sin))));
+          }
+          if (Math.abs(item.cos) > 0.01) {
+            const availY = (item.cos > 0 ? cy : vh - cy) - item.h / 2 - MIN_LINE_GAP;
+            maxRy = Math.min(maxRy, Math.max(BASE_RADIUS, (availY * 100) / (ringBox.height * Math.abs(item.cos))));
+          }
+        }
+        rx = Math.min(rx, maxRx);
+        ry = Math.min(ry, maxRy);
+      } else {
+        rx = Math.min(rx, 62);
+        ry = Math.min(ry, 54);
+      }
+    }
+    lastRx = rx;
+    lastRy = ry;
+    for (let i = 0; i < count; i++) {
+      const slot = lines[i];
+      if (!slot) continue;
+      const turn = (i / count) * 2 * Math.PI;
+      Object.assign(slot.element.style, {
+        position: 'absolute',
+        left: `${50 + rx * Math.sin(turn)}%`,
+        top: `${50 - ry * Math.cos(turn)}%`,
+        transform: 'translate(-50%, -50%)',
+      });
+    }
+  };
+
   const rest = (at: typeof last): void => {
     from = at;
     means = false;
@@ -259,7 +349,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     if (Math.hypot(right, down) <= radius) inside = true;
     else if (!inside && from) [right, down] = [x - from.x, y - from.y];
     if (inside && Math.hypot(right, down) < radius * MIDDLE) return null;
-    const turn = Math.atan2(right, -down) / (2 * Math.PI);
+    const turn = Math.atan2(right / lastRx, -down / lastRy) / (2 * Math.PI);
     return count === 0 ? null : Math.round((turn + 1) * count) % count;
   };
   const askFor = (act: 'point' | 'choose' | 'take', line: number, held?: boolean): void => {
@@ -352,6 +442,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   amountInput.addEventListener('input', () => {
     clearNumHold();
     const { value, typed } = parseNumberInput();
+    refreshOkLabel();
     options.ask({ act: 'number-set', value, typed });
   });
   amountInput.addEventListener('blur', () => {
@@ -582,6 +673,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   view?.addEventListener('blur', cancel);
   view?.addEventListener('pointerup', onWindowPointerEnd);
   view?.addEventListener('pointercancel', onWindowPointerEnd);
+  view?.addEventListener('resize', placeLines);
 
   const set = (part: HTMLElement, text: string): void => {
     if (part.textContent !== text) part.textContent = text;
@@ -627,7 +719,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         set(range, num.most !== null ? `${num.least}–${num.most} ${num.unit}` : `min ${num.least} ${num.unit}`);
         const shownVal = num.typed !== null ? num.typed : (num.value !== null ? String(num.value) : '');
         if (amountInput.value !== shownVal && (!typing || num.typed === null)) amountInput.value = shownVal;
-        set(okBtn, num.minded ? `! ${labels.minded}` : labels.ok);
+        refreshOkLabel();
         okBtn.classList.toggle('minded', num.minded);
         setTyping(num.types);
       } else {
@@ -644,14 +736,13 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         if (!line) {
           const whole = make('div', 'line', ring);
           whole.setAttribute('role', 'option');
+          whole.style.position = 'absolute';
           const badge = make('span', 'number', whole);
           const text = make('span', 'text', whole);
           const note = make('span', 'note', whole);
           line = { element: whole, badge, text, note };
           lines.push(line);
         }
-        const turn = (index / now.lines.length) * 2 * Math.PI;
-        Object.assign(line.element.style, { position: 'absolute', left: `${50 + 40 * Math.sin(turn)}%`, top: `${50 - 40 * Math.cos(turn)}%`, transform: 'translate(-50%, -50%)' });
         const badgeText = its?.label ?? '';
         set(line.badge, badgeText);
         line.badge.hidden = its === null || badgeText === '';
@@ -674,6 +765,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         element.hidden = false;
         options.opened?.(true);
       }
+      placeLines();
     },
     back() {
       if (facts === null) return false;
@@ -689,6 +781,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       view?.removeEventListener('blur', cancel);
       view?.removeEventListener('pointerup', onWindowPointerEnd);
       view?.removeEventListener('pointercancel', onWindowPointerEnd);
+      view?.removeEventListener('resize', placeLines);
       element.remove();
     },
   };

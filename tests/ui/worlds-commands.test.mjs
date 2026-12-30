@@ -197,13 +197,18 @@ test('inline Number… picker takes keyboard focus when typing, steps and confir
   const numFacts = (more = {}) => facts({
     title: 'Take grain',
     hasBack: true,
-    number: { title: 'Take grain', unit: 'how many', least: 1, most: 20, value: 10, whole: true, minded: false, typed: null, types: true, ...more },
+    number: { title: 'Take grain', unit: 'how many', least: 1, most: 20, value: 10, whole: true, minded: false, typed: null, verb: 'Take', types: true, ...more },
   });
 
   commands.show(numFacts());
   assert.deepEqual(typingChanges, [true]);
   const input = commands.element.find('amount-input')[0];
+  const ok = commands.element.find('ok')[0];
+  const okText = ok.find('text')[0];
+  const okNote = ok.find('note')[0];
   assert.equal(input.value, '10');
+  assert.equal(okText.textContent, 'Take 10');
+  assert.equal(okNote.hidden, true);
   assert.equal(input.focused, true);
 
   // Plus/minus buttons step; Escape steps back to amounts.
@@ -286,13 +291,23 @@ test('minded Number… OK captures pointer, cancels on early outside release/can
   const mindedNum = (more = {}) => facts({
     title: 'Take apple',
     hasBack: true,
-    number: { title: 'Take apple', unit: 'how many', least: 1, most: 10, value: 5, whole: true, minded: true, typed: null, types: true, ...more },
+    number: { title: 'Take apple', unit: 'how many', least: 1, most: 10, value: 5, whole: true, minded: true, typed: null, verb: 'Take', types: true, ...more },
   });
 
   commands.show(mindedNum());
   const picker = commands.element.find('amount-picker')[0];
   const ok = commands.element.find('ok')[0];
   const input = commands.element.find('amount-input')[0];
+  assert.equal(ok.find('text')[0].textContent, 'Take 5');
+  assert.equal(ok.find('note')[0].textContent, '! Hold');
+  assert.equal(ok.find('note')[0].hidden, false);
+  input.value = '3';
+  input.send('input');
+  assert.equal(ok.find('text')[0].textContent, 'Take 3');
+  assert.equal(ok.find('note')[0].textContent, '! Hold');
+  input.value = '5';
+  input.send('input');
+  asked.splice(0);
   ok.box = { left: 460, top: 520, width: 60, height: 28 };
 
   // 1. Press minded OK -> captures pointer; drag onto adjacent picker background & release before 350 ms -> NEVER sends held: true!
@@ -358,5 +373,43 @@ test('minded Number… OK captures pointer, cancels on early outside release/can
   ok.send('pointerup', { button: 0, pointerId: 13, clientX: 490, clientY: 534 });
   assert.deepEqual(asked.splice(0), []);
 
+  commands.dispose();
+});
+
+test('neighbouring two-line radial labels separate automatically so places 1 and 2 never overlap at 960x540', () => {
+  const around = page();
+  around.window.innerWidth = 960;
+  around.window.innerHeight = 540;
+  const commands = mountCommands(around.root, { ask: () => {} });
+  const ringEl = commands.element.find('ring')[0];
+  ringEl.box = { left: 302, top: 92, width: 356, height: 356 };
+
+  const neighbourFacts = facts({
+    title: 'Neighbour',
+    lines: [
+      line('Talk to the neighbour', { label: '1', key: null }),
+      line('Ask for the spare key', { label: '2', key: null }),
+      null, null, null, null, null, null,
+    ],
+  });
+  commands.show(neighbourFacts);
+  const placeLines = commands.element.find('line');
+  // Simulate 2-line wide labels that would overlap on a tight 356px circle (142x74 each).
+  placeLines[0].box = { left: 0, top: 0, width: 142, height: 74 };
+  placeLines[1].box = { left: 0, top: 0, width: 142, height: 74 };
+  commands.show(neighbourFacts);
+
+  const pos = (el) => {
+    const leftPct = parseFloat(el.style.left);
+    const topPct = parseFloat(el.style.top);
+    const cx = ringEl.box.left + (leftPct / 100) * ringEl.box.width;
+    const cy = ringEl.box.top + (topPct / 100) * ringEl.box.height;
+    return { cx, cy, left: cx - el.box.width / 2, right: cx + el.box.width / 2, top: cy - el.box.height / 2, bottom: cy + el.box.height / 2 };
+  };
+  const a = pos(placeLines[0]), b = pos(placeLines[1]);
+  const clearsX = b.left >= a.right + 5.9 || a.left >= b.right + 5.9;
+  const clearsY = b.top >= a.bottom + 5.9 || a.top >= b.bottom + 5.9;
+  assert.ok(clearsX || clearsY, `Expected places 1 and 2 not to overlap, got a=${JSON.stringify(a)}, b=${JSON.stringify(b)}`);
+  assert.ok(a.top >= 0 && b.right <= 960, `Expected labels within 960x540 viewport, got a=${JSON.stringify(a)}, b=${JSON.stringify(b)}`);
   commands.dispose();
 });

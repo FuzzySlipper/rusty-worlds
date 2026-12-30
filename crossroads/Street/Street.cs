@@ -114,7 +114,12 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Whose = new Ownership(Things, Ledger, marks, new StreetOwners(Ledger, () => Hours!.HouseHours, who => who == Player && HasLent(Of("neighbour"))));
         Goods = new StreetGoods(Store, Whose, marks, Warned.Add);
         Roster = new Roster(Store, Ledger, this, played);
-        Contents = new Contents(Things, Ledger, Roster, Goods.Containers, Goods) { JoinsWithin = .6f, Ownership = Whose };
+        Contents = new Contents(Things, Ledger, Roster, Goods.Containers, Goods)
+        {
+            JoinsWithin = .6f,
+            Ownership = Whose,
+            ShutBy = (asking, by) => by == asking.Who ? null : $"The {NameOf(by)} has shut it.",
+        };
         Minds = new Minds(Ledger, Roster, this);
         People people = new(Roster, Lying, NameOf);
         Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose, Play = play };

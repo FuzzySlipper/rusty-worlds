@@ -188,6 +188,20 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         return null;
     }
 
+    /// <summary>Re-reads what can currently be done with <see cref="Showing"/> (closing if it is gone or offers nothing).</summary>
+    internal void Refresh()
+    {
+        if (Showing is not string thing) return;
+        if (!uses.TryGet(thing, out Usable usable) || usable.Actor.Entity != made || !uses.IsUp(who))
+        {
+            Close();
+            return;
+        }
+        uses.Of(who, usable, shown);
+        if (shown.Count == 0) Close();
+        else if (Chosen >= shown.Count) Chosen = 0;
+    }
+
     /// <summary>Goes up or down the list, and round at its ends.</summary>
     public void Move(int by)
     {
