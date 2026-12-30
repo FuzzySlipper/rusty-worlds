@@ -205,8 +205,8 @@ public sealed class FirstPersonView
     /// <summary>Authoritative Engine look angles (yaw and pitch in radians). Never mutated by purely visual motion.</summary>
     public LookState Look { get; private set; }
 
-    public float YawDegrees => Look.YawRadians * (180f / MathF.PI);
-    public float PitchDegrees => Look.PitchRadians * (180f / MathF.PI);
+    public float YawDegrees => Look.YawRadians * 180 / MathF.PI;
+    public float PitchDegrees => Look.PitchRadians * 180 / MathF.PI;
 
     /// <summary>Authoritative unit forward gaze direction from <see cref="Look"/>.</summary>
     public Vector3 Forward => ForwardOf(Look);
@@ -324,7 +324,7 @@ public sealed class FirstPersonView
     public void LookBy(double yawDegrees, double pitchDegrees, LookConfig lookConfig)
     {
         if (yawDegrees == 0d && pitchDegrees == 0d) return;
-        TurnBy(new Vector2((float)(yawDegrees * DegreesToRadians), (float)(pitchDegrees * DegreesToRadians)), lookConfig);
+        TurnBy(new Vector2((float)(yawDegrees * Math.PI / 180), (float)(pitchDegrees * Math.PI / 180)), lookConfig);
     }
 
     /// <summary>Turns authoritative <see cref="Look"/> from <paramref name="eyes"/> directly toward <paramref name="target"/>.</summary>
@@ -332,9 +332,9 @@ public sealed class FirstPersonView
     {
         Vector3 way = target - eyes;
         if (way.LengthSquared() <= 1e-10f) return;
-        double yaw = Math.Atan2(way.X, -way.Z) * RadiansToDegrees;
-        double pitch = Math.Atan2(way.Y, Math.Sqrt(way.X * way.X + way.Z * way.Z)) * RadiansToDegrees;
-        LookBy(Math.IEEERemainder(yaw - YawDegrees, 360d), pitch - PitchDegrees, lookConfig);
+        double yaw = Math.Atan2(way.X, -way.Z) * 180 / Math.PI;
+        double pitch = Math.Atan2(way.Y, Math.Sqrt(way.X * way.X + way.Z * way.Z)) * 180 / Math.PI;
+        LookBy(Math.IEEERemainder(yaw - YawDegrees, 360), pitch - PitchDegrees, lookConfig);
     }
 
     /// <summary>
