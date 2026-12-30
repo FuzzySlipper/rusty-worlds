@@ -235,8 +235,8 @@ public readonly record struct SwimStep
     public Vector3 CurrentApplied { get; init; }
 }
 
-/// <summary>Plain saveable state of <see cref="InWater"/> so pausing, saving, reloading or loading ground never resets exposure or airways.</summary>
-public readonly record struct WaterSaveState(WaterState State, float CurrentExposure, bool AirwaysSubmerged);
+/// <summary>Plain saveable state of <see cref="InWater"/> so pausing, saving, reloading or loading ground never resets exposure, swim mode or airways.</summary>
+public readonly record struct WaterSaveState(WaterState State, float CurrentExposure, bool AirwaysSubmerged, bool Swimming = false);
 
 /// <summary>
 /// Shared wading, floating, swimming, diving and river-current policy above the Engine's character controller.
@@ -298,16 +298,16 @@ public sealed class InWater
     /// <summary>The scene origin moved. Exposure and water state stay unchanged.</summary>
     public void MoveOrigin(Vector3 by) { }
 
-    /// <summary>Reads the saveable water state (state, current exposure, and airway submersion).</summary>
-    public WaterSaveState Read() => new(state, currentExposure, airwaysSubmerged);
+    /// <summary>Reads the saveable water state (state, current exposure, airway submersion, and physical swim mode).</summary>
+    public WaterSaveState Read() => new(state, currentExposure, airwaysSubmerged, wasSwimming);
 
-    /// <summary>Restores saved water state without restarting current exposure or clearing submerged airways.</summary>
+    /// <summary>Restores saved water state without restarting current exposure, turning submerged waders into swimmers, or clearing submerged airways.</summary>
     public void Restore(in WaterSaveState saved)
     {
         if (!float.IsFinite(saved.CurrentExposure) || saved.CurrentExposure < 0f)
             throw new ArgumentOutOfRangeException(nameof(saved), saved.CurrentExposure, "Current exposure must be finite and non-negative.");
         state = saved.State;
-        wasSwimming = saved.State is WaterState.Swimming or WaterState.Submerged;
+        wasSwimming = saved.Swimming || saved.State == WaterState.Swimming;
         airwaysSubmerged = saved.AirwaysSubmerged || saved.State == WaterState.Submerged;
         currentExposure = saved.CurrentExposure;
         currentShare = currentExposure > 0f ? ShareAt(currentExposure, tuning) : 0f;

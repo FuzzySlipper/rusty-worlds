@@ -147,6 +147,20 @@ public sealed class InWaterTests
             Assert.True(croucher.LastSwim.AirwaysSubmerged);
             Assert.Equal(WaterState.Submerged, croucher.LastSwim.State);
 
+            // Round-tripping the crouched submerged wader preserves Swimming == false with no spurious swim exit on reload.
+            WaterSaveState savedCrouch = crouchWater.Read();
+            Assert.False(savedCrouch.Swimming);
+            Assert.True(savedCrouch.AirwaysSubmerged);
+            Assert.Equal(WaterState.Submerged, savedCrouch.State);
+            InWater restoredCrouch = new(tuning);
+            restoredCrouch.Restore(savedCrouch);
+            Assert.False(restoredCrouch.Swimming);
+            Assert.True(restoredCrouch.AirwaysSubmerged);
+            Assert.Equal(WaterState.Submerged, restoredCrouch.State);
+            SwimPlan afterReload = restoredCrouch.Prepare(shallowDeepEnoughToSubmergeCrouched, croucher.Feet, Crouched, 0f, Step, croucher.Motion);
+            Assert.False(afterReload.Swimming);
+            Assert.False(afterReload.ExitedSwimming);
+
             // 3. Airway hysteresis: hovering within [surface - slack, surface + slack] never flickers submerged state.
             InWater bobber = new(tuning);
             WaterRig bobRig = WaterRig.At(baseline, Vector3.Zero);
@@ -333,6 +347,69 @@ public sealed class InWaterTests
         Assert.Equal(25d, reloadedMid.Health, 1e-6);
         Assert.Single(reloadedMid.HurtTimes);
         Assert.Equal(16d, reloadedMid.HurtTimes[0], 1e-6);
+    }
+
+    [Fact]
+    public void Airway_surfacing_ends_gradual_drowning_immediately_and_reentry_during_recovery_resumes()
+    {
+        GaugeMark choking = new("choking", 0, .01);
+        GaugeKind air = new("air", TrackId.Parse("air")) { Marks = [choking] };
+        List<double> pulseTimes = [];
+        EffectKind drowning = new("drowning")
+        {
+            Every = 1,
+            Takes = static (_, _) => 10,
+            AtOnce = true,
+            Acts = acting => pulseTimes.Add(acting.At),
+        };
+
+        // 1. Swimmer with 20 HP: pulse 1 at 15 s leaves 10 HP; pulse 2 at 16 s would be lethal.
+        // Surfacing at 15.98 s (inside the 37.5 ms recovery window before Depleted clears) must end drowning at once.
+        AirRig rig = new(air, choking, AirConsequence.Gradual(drowning));
+        rig.Admit("player", airMax: 15, healthMax: 20);
+        rig.Airway.SetSubmerged(rig.Player, true, rig.Bodies, rig.Roster, rig.Harm);
+        rig.Advance(15.98d, step: .01d);
+        Assert.Equal(10d, rig.Health, 1e-6);
+        Assert.Equal(Fate.Alive, rig.Fate);
+        Assert.Single(pulseTimes);
+
+        rig.Airway.SetSubmerged(rig.Player, false, rig.Bodies, rig.Roster, rig.Harm);
+        // Advance 20 ms across the 16.00 s mark (air recovers to 0.08 < 0.15 so Depleted is still active!).
+        rig.Advance(.02d, step: .01d);
+        Assert.Equal(10d, rig.Health, 1e-6);
+        Assert.Equal(Fate.Alive, rig.Fate);
+        Assert.Single(pulseTimes);
+        Assert.True(rig.Actor.Get<Condition>().Is(choking));
+
+        // Re-entering water while Depleted is still set must resume gradual drowning immediately.
+        rig.Airway.SetSubmerged(rig.Player, true, rig.Bodies, rig.Roster, rig.Harm);
+        rig.Advance(.01d, step: .01d);
+        Assert.Equal(0d, rig.Health, 1e-6);
+        Assert.Equal(Fate.Dead, rig.Fate);
+        Assert.Equal(2, rig.HurtTimes.Count);
+
+        // 2. Staying surfaced past recovery (air > 0.15) clears Depleted; re-entering drains remaining air first.
+        pulseTimes.Clear();
+        AirRig recoverRig = new(air, choking, AirConsequence.Gradual(drowning));
+        recoverRig.Admit("player", airMax: 15, healthMax: 30);
+        recoverRig.Airway.SetSubmerged(recoverRig.Player, true, recoverRig.Bodies, recoverRig.Roster, recoverRig.Harm);
+        recoverRig.Advance(15.98d, step: .01d);
+        Assert.Equal(20d, recoverRig.Health, 1e-6);
+        Assert.Single(pulseTimes);
+
+        recoverRig.Airway.SetSubmerged(recoverRig.Player, false, recoverRig.Bodies, recoverRig.Roster, recoverRig.Harm);
+        recoverRig.Advance(.10d, step: .01d); // recovers 0.40 air > 0.15 -> Depleted cleared!
+        Assert.Equal(20d, recoverRig.Health, 1e-6);
+        Assert.False(recoverRig.Actor.Get<Condition>().Is(choking));
+        Assert.Single(pulseTimes);
+
+        recoverRig.Airway.SetSubmerged(recoverRig.Player, true, recoverRig.Bodies, recoverRig.Roster, recoverRig.Harm);
+        recoverRig.Advance(.20d, step: .01d); // air still ~0.20 > 0 -> no drowning pulse yet!
+        Assert.Equal(20d, recoverRig.Health, 1e-6);
+        Assert.Single(pulseTimes);
+        recoverRig.Advance(.30d, step: .01d); // air hits 0 -> 2nd drowning pulse fires!
+        Assert.Equal(10d, recoverRig.Health, 1e-6);
+        Assert.Equal(2, pulseTimes.Count);
     }
 
     [Fact]

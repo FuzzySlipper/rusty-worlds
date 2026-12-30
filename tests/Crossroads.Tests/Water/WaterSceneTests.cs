@@ -204,6 +204,85 @@ public sealed class WaterSceneTests
     });
 
     [Fact]
+    public void Saving_crouched_submerged_wader_preserves_wading_mode_and_allows_standing_on_reload()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Stage stage = Loaded.Begin(host, "water");
+        host.Call(engine =>
+        {
+            WaterScene scene = (WaterScene)stage.Scene;
+            // Stand on the -1.0 m wading terrace (z = 2.25, calm depth = 1.0 m < WadeDepth 1.2 m), then crouch through Stage.Step:
+            // crouched mouth sits at -1.0 + 1.1 - 0.22 = -0.12 m < -0.06 m -> Submerged while NOT swimming!
+            stage.Player.Place(new(-2.5f, -1f, 2.25f), 0f, onFloor: true, crouched: false);
+            stage.Player.ToggleCrouch();
+            for (int i = 0; i < 10; i++) stage.Step(Step);
+
+            Assert.False(stage.Player.Swims);
+            Assert.True(stage.Player.Crouched);
+            Assert.Equal(WaterState.Submerged, stage.Player.LastSwim.State);
+            Assert.True(stage.Player.LastSwim.AirwaysSubmerged);
+            Assert.False(stage.Player.ReadWater().Swimming);
+
+            // Save and reload via Stage's real save/load path (InMemory store).
+            Assert.Null(stage.Ask(new("save")));
+            stage.Player.Place(WaterScene.Spawn, 0f, onFloor: true, crouched: false);
+            stage.Step(Step);
+            Assert.Null(stage.Ask(new("load", "mine")));
+            while (stage.Scene.Loads) stage.Meanwhile();
+            WaterScene reloadedScene = (WaterScene)stage.Scene;
+
+            Assert.False(stage.Player.Swims);
+            Assert.True(stage.Player.Crouched);
+            Assert.Equal(WaterState.Submerged, reloadedScene.LastSwim.State);
+            Assert.True(reloadedScene.LastSwim.AirwaysSubmerged);
+
+            // Standing back up on reload must not be suppressed by swim mode and must not report a spurious swim exit.
+            SwimPlan beforeStand = stage.Player.InWater.Prepare(
+                reloadedScene.WaterAt(stage.Player.Feet), stage.Player.Feet, stage.Player.Size, 0f, Step, default);
+            Assert.False(beforeStand.ExitedSwimming);
+
+            stage.Player.ToggleCrouch();
+            for (int i = 0; i < 10; i++) stage.Step(Step);
+            Assert.False(stage.Player.Crouched);
+            Assert.False(stage.Player.Swims);
+            Assert.False(stage.Player.LastSwim.AirwaysSubmerged);
+            Assert.Equal(WaterState.Wading, stage.Player.LastSwim.State);
+        });
+        host.Call(_ => stage.Dispose());
+    }
+
+    [Fact]
+    public void PassTo_advances_to_target_hour_modulo_day_and_partially_recovers_air() => InWaterScene((stage, scene) =>
+    {
+        // Advance clock to 3599 s (1 second before hour 1:00) while dry on the bank.
+        scene.AdvanceClock(3599d);
+        Assert.Equal(3599d, scene.Clock.Now, 1e-6);
+
+        // Spend 10 s of air (5 s left out of 15 s) while surfaced.
+        scene.Bodies.Change(scene.PlayerId, WaterScene.AirGauge, -10d);
+        Assert.Equal(5d, scene.ReadAir()!.Value.Current, 1e-6);
+
+        // PassTo(1) from 3599 s advances by exactly 1 s (to 3600 s), recovering 4 air (5 -> 9), NOT full 15!
+        HourCame toOne = scene.PassTo(1d);
+        Assert.Null(toOne.Not);
+        Assert.Equal(3600d, scene.Clock.Now, 1e-6);
+        Assert.Equal(9d, scene.ReadAir()!.Value.Current, 1e-6);
+
+        // PassTo(0) from 3600 s advances 23 hours (82800 s) forward to next midnight (86400 s), refilling air.
+        HourCame toMidnight = scene.PassTo(0d);
+        Assert.Null(toMidnight.Not);
+        Assert.Equal(86400d, scene.Clock.Now, 1e-6);
+        Assert.Equal(WaterScene.MaxAirSeconds, scene.ReadAir()!.Value.Current, 1e-6);
+
+        // Submerge and verify PassTo is still refused under water.
+        stage.Player.Place(new(-4f, -2.5f, -3f), 0f);
+        StepFor(stage, Vector2.Zero, 15, crouchHeld: true);
+        Assert.True(scene.Airway.IsSubmerged(scene.PlayerId));
+        HourCame refused = scene.PassTo(2d);
+        Assert.Equal(AirRules.DefaultUnseenRefusal, refused.Not);
+    });
+
+    [Fact]
     public void Island_keeps_existing_use_restrictions_while_swimming_on_InWater()
     {
         using EngineTestHost host = EngineTestHost.Create();

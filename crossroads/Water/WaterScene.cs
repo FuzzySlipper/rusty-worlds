@@ -191,13 +191,14 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
         if (saved is not null)
         {
             airway.Restore(saved.Airway);
+            bool swimming = saved.Water.Swimming || saved.Water.State == WaterState.Swimming;
             lastSwim = new SwimStep
             {
                 State = saved.Water.State,
                 FeetWet = saved.Water.State != WaterState.Dry,
-                Wading = saved.Water.State == WaterState.Wading,
-                Swimming = saved.Water.State is WaterState.Swimming or WaterState.Submerged,
-                AirwaysSubmerged = saved.Water.AirwaysSubmerged,
+                Wading = !swimming && saved.Water.State is WaterState.Wading or WaterState.Submerged,
+                Swimming = swimming,
+                AirwaysSubmerged = saved.Water.AirwaysSubmerged || saved.Water.State == WaterState.Submerged,
                 CurrentExposure = saved.Water.CurrentExposure,
             };
         }
@@ -271,7 +272,7 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
     {
         lastSwim = step;
         // Resolve airway state only at real water boundaries while colliders are ready.
-        if (!Loads) airway.SetSubmerged(playerId, step.AirwaysSubmerged, bodies, roster);
+        if (!Loads) airway.SetSubmerged(playerId, step.AirwaysSubmerged, bodies, roster, harm);
     }
 
     public void Step(float seconds, Vector3 playerFeet)
@@ -348,7 +349,7 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
         StatsComponent fresh = BuildStats();
         harm.Renew(playerId, fresh, Renewal.Fresh, "revived");
         airway.Clear(playerId);
-        if (!Loads) airway.SetSubmerged(playerId, lastSwim.AirwaysSubmerged, bodies, roster);
+        if (!Loads) airway.SetSubmerged(playerId, lastSwim.AirwaysSubmerged, bodies, roster, harm);
     }
 
     public HourCame PassTo(double hour)
@@ -356,8 +357,9 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
         using Visit visit = roster.Visit(playerId);
         if (airway.RefusesUnseen(playerId, visit.Actor) is string why)
             return HourCame.Refused(why);
-        double seconds = Math.Max(0d, hour * 3600d);
-        if (seconds > 0d) AdvanceClock(seconds);
+        const double ADay = 24d * 3600d;
+        double seconds = ((hour * 3600d - clock.Now) % ADay + ADay) % ADay;
+        if (seconds > 1e-6) AdvanceClock(seconds);
         return HourCame.Done;
     }
 
@@ -515,7 +517,7 @@ internal sealed class WaterScene : IScene, IActorMaker<WaterChart, string>, IRos
         waterBreathing);
 
     public string Written() => JsonSerializer.Serialize(
-        Save(new WaterSaveState(lastSwim.State, lastSwim.CurrentExposure, lastSwim.AirwaysSubmerged)),
+        Save(new WaterSaveState(lastSwim.State, lastSwim.CurrentExposure, lastSwim.AirwaysSubmerged, lastSwim.Swimming)),
         AsJson.Whole);
 
     public Func<Making, IScene> Kept() => From(Written());

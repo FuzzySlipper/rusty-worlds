@@ -138,22 +138,56 @@ public sealed class Airway
     /// <summary>
     /// Updates whether <paramref name="who"/>'s airways are submerged at a real water boundary.
     /// Do not call while colliders are pending or paused so loading ground and pauses never refill air.
+    /// Surfacing immediately ends any gradual drowning effect independently of gauge recovery; re-entering water
+    /// while still depleted resumes the active drowning policy.
     /// </summary>
-    public void SetSubmerged(ActorId who, bool isSubmerged, Bodies? bodies = null, Roster? roster = null)
+    public void SetSubmerged(ActorId who, bool isSubmerged, Bodies? bodies = null, Roster? roster = null, Harm? harm = null)
     {
         bool was = IsSubmerged(who);
         if (was == isSubmerged) return;
         if (isSubmerged) submerged[who] = true;
         else submerged.Remove(who);
 
-        // Dagger-style instant refill on surfacing: fill the track immediately so Depleted recovers right away.
-        if (was && !isSubmerged && rules.InstantRefill && bodies is not null && roster is not null
-            && roster.TryGet(who, out Actor? actor)
-            && actor.TryGet(out StatsComponent? numbers)
-            && numbers.TryGetTrack(rules.Air.Track, out Track? track))
+        if (was && !isSubmerged)
         {
-            double missing = track.MaximumValue - track.Current;
-            if (missing > 0d) bodies.Change(who, rules.Air, missing);
+            if (bodies is not null)
+            {
+                Actor? surfaced = null;
+                roster?.TryGet(who, out surfaced);
+                EndGradual(who, surfaced, bodies);
+
+                // Dagger-style instant refill on surfacing: fill the track immediately so Depleted recovers right away.
+                if (rules.InstantRefill
+                    && surfaced is not null
+                    && surfaced.TryGet(out StatsComponent? numbers)
+                    && numbers.TryGetTrack(rules.Air.Track, out Track? track))
+                {
+                    double missing = track.MaximumValue - track.Current;
+                    if (missing > 0d) bodies.Change(who, rules.Air, missing);
+                }
+            }
+            return;
+        }
+
+        // Re-entered water before gauge recovery cleared the Depleted mark: resume the active consequence.
+        if (!was && isSubmerged && bodies is not null && roster is not null
+            && roster.TryGet(who, out Actor? actor)
+            && actor.TryGet(out Condition? condition)
+            && condition.Is(rules.Depleted)
+            && NeedsAir(who, actor))
+        {
+            AirConsequence policy = Policy(who, actor);
+            if (policy.Kind == AirConsequenceKind.Gradual
+                && policy.DrowningEffect is EffectKind effect
+                && !condition.Has(effect.Same))
+            {
+                activeDrowning[who] = effect.Same;
+                bodies.Give(who, effect);
+            }
+            else if (policy.Kind == AirConsequenceKind.Immediate && harm is not null)
+            {
+                harm.Hurt(who, Blow.Everything(policy.Cause));
+            }
         }
     }
 
@@ -183,7 +217,7 @@ public sealed class Airway
         ArgumentNullException.ThrowIfNull(bodies);
         ArgumentNullException.ThrowIfNull(harm);
         if (gauge != rules.Air || mark != rules.Depleted) return;
-        if (!NeedsAir(who, actor)) return;
+        if (!IsSubmerged(who) || !NeedsAir(who, actor)) return;
 
         AirConsequence policy = Policy(who, actor);
         switch (policy.Kind)
@@ -221,7 +255,7 @@ public sealed class Airway
             EndGradual(who, actor, bodies);
             return;
         }
-        if (!NeedsAir(who, actor))
+        if (!IsSubmerged(who) || !NeedsAir(who, actor))
         {
             EndGradual(who, actor, bodies);
             return;
@@ -278,11 +312,11 @@ public sealed class Airway
             foreach (KeyValuePair<ActorId, string> pair in saved.ActiveDrowning) activeDrowning[pair.Key] = pair.Value;
     }
 
-    private void EndGradual(ActorId who, Actor actor, Bodies bodies)
+    private void EndGradual(ActorId who, Actor? actor, Bodies bodies)
     {
         if (activeDrowning.Remove(who, out string? applied))
             bodies.EndAll(who, effect => effect.Kind.Same == applied, Ending.CauseGone);
-        if (Policy(who, actor).DrowningEffect is EffectKind current)
+        if (actor is not null && Policy(who, actor).DrowningEffect is EffectKind current)
             bodies.EndAll(who, effect => effect.Kind.Same == current.Same, Ending.CauseGone);
         if (rules.Consequence.DrowningEffect is EffectKind fallback)
             bodies.EndAll(who, effect => effect.Kind.Same == fallback.Same, Ending.CauseGone);
