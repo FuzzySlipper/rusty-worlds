@@ -324,7 +324,8 @@ internal sealed class RingScene : IScene
     public string Notice(Func<InputAction, string, string> key) => string.Concat(
         $"{Values.Foe.Kind.Says}{Beside(2)}{Beside(3)}. {(Fight.Foes.Count > 1 ? "They" : Values.Who == RingValues.Rat ? "It" : "He")} hit you {Times(Fight.Struck)} and missed {Times(Fight.Missed)}. You stopped {Fight.Stopped} and hit back {Times(Fight.YouStruck)}.",
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
-        !Looking && Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
+        // Only while whoever struck it is still there. Of an enemy chosen before this one it would say something untrue.
+        !Looking && Fight.Last is { Came: not Came.UnderWay } last && Fight.Foes.Any(foe => foe.Number == last.Number && foe.Kind == last.Foe.Kind) ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
         Wrong > 0 ? $"\nMarked wrong: {Wrong}." : "");
 

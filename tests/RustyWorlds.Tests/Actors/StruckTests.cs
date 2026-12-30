@@ -185,8 +185,10 @@ public sealed class StruckTests
         Assert.Equal("", game.Log.Last[^1].Why);
     }
 
-    [Fact]
-    public void Down_is_in_the_ledger_and_comes_and_goes_with_it_also_after_loading()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Down_is_in_the_ledger_and_comes_and_goes_with_it_also_after_loading(bool older)
     {
         Hamlet game = new() { Steps = new(), Safe = _ => true };
         ActorId guard = game.PutGuard();
@@ -196,16 +198,19 @@ public sealed class StruckTests
         game.Strikes.Step(Seconds);
         game.Harm.Hurt(guard, Blow.Everything("fall"));
         Assert.Equal(DoingIs.Down, doing.Is);
+        for (int i = 0; i < 20; i++) game.Strikes.Step(Seconds);
         game.Roster.Step(game.Roster.Now);
         Hamlet loaded = new(game.Ledger.Read(), game.Roster.Now) { Steps = new(), Safe = _ => true };
         loaded.PutGuard();
         Assert.True(loaded.Roster.TryGet(guard, out Actor? again));
-        Doing fresh = new() { State = doing.State };
+        Doing fresh = new() { State = older ? doing.State with { Fallen = null } : doing.State };
         again.Add(fresh);
         loaded.Strikes.Step(Seconds);
+        game.Strikes.Step(Seconds);
         Assert.Equal((Fate.Down, DoingIs.Down), (loaded.Ledger.FateOf(guard), fresh.Is));
-        // They lie there already, and don't fall again.
-        Assert.True(fresh.Lasted >= 1000);
+        // They go on falling where they were. By an older save, which doesn't say, they lie there already.
+        if (older) Assert.True(fresh.Lasted >= 1000);
+        else Assert.Equal(doing.Lasted, fresh.Lasted);
         loaded.Harm.Heal(guard, 5, "rest");
         Assert.Equal((Fate.Alive, DoingIs.Free), (loaded.Ledger.FateOf(guard), fresh.Is));
         // Nothing but their health puts them down.

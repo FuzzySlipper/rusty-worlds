@@ -165,6 +165,24 @@ public sealed class MageTests
         Assert.True(nearest > values.Pressure.Apart - .06, $"Two came {nearest:0.00} s apart.");
     });
 
+    /// <summary>What came of the last blow is told while he who struck it is there, and not of the one chosen after him.</summary>
+    [Theory]
+    [InlineData(RingValues.Mage)]
+    [InlineData(RingValues.Axe)]
+    public void Another_enemy_is_not_told_the_last_blow_of_the_one_before(string next) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(RingValues.Sword));
+        for (int i = 0; i < 60 * 60 && scene.Fight.Last is not { Came: not Came.UnderWay }; i++) scene.Step(Step, new(0, 0, 0));
+        string last = scene.Fight.Last!.Lines;
+        Assert.Contains(last, scene.Notice(static (_, after) => after));
+        Assert.True(scene.Values.Choose(next));
+        // He first finishes what he is at.
+        for (int i = 0; i < 10 * 60 && scene.Fight.Foes[0].Kind == Kind.All[RingValues.Sword]; i++) scene.Step(Step, new(0, 0, 0));
+        Assert.DoesNotContain(scene.Fight.Last!.Lines, scene.Notice(static (_, after) => after));
+    });
+
     /// <summary>The same fight goes the same way, and without a mage or a spell nothing of this is there.</summary>
     [Fact]
     public void It_goes_the_same_way_each_time() => Fight(RingValues.Mage, (fight, values) =>

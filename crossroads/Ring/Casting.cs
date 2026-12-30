@@ -58,6 +58,9 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     private const string Room = "ring";
     private static readonly TrackId Life = TrackId.Parse("life");
 
+    /// <summary>More health than any number of spells takes. How many hits somebody bears is the ring's to count, and here nobody runs out of health by them.</summary>
+    private const double Plenty = 1e9;
+
     private readonly RingFight fight;
     private readonly Ledger<Nothing, Nothing> ledger;
     private readonly Roster roster;
@@ -278,10 +281,10 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         if (all.TryGetValue(mage, out ActorId who)) harm.Hurt(who, Wound.Everything("a blow"));
     }
 
-    /// <summary>He gets up again.</summary>
+    /// <summary>He gets up again, with all of his health, or the next spell would fell him whatever the ring has counted.</summary>
     internal void GetsUp(Fighter mage)
     {
-        if (all.TryGetValue(mage, out ActorId who)) harm.Heal(who, 1, "rest");
+        if (all.TryGetValue(mage, out ActorId who)) harm.Heal(who, Plenty, "rest");
     }
 
     internal void Breaks(Fighter mage)
@@ -578,8 +581,10 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
     public void Make(ActorId who, Actor actor, ActorOrigin origin, Nothing? kept, Nothing? notes)
     {
         StatsComponent numbers = new();
-        // How many hits somebody bears is the ring's to count, and here nobody runs out of health by them.
-        numbers.AddTrack(Life, new Track(new Stat(1e9)));
+        Track health = new(new Stat(Plenty));
+        // A save says only that somebody is down. With health left the next hit would have him get up.
+        if (ledger.Knows(who) && ledger.FateOf(who) != Fate.Alive) health.SetCurrent(health.Minimum);
+        numbers.AddTrack(Life, health);
         actor.Add(numbers);
         actor.Add(new Body(origin.Name == "you" ? RingFight.Body : Kind.All[origin.Name].Body));
     }

@@ -129,7 +129,7 @@ public readonly record struct BlowState(BlowTimes Times, float Before, float Com
 /// What a save keeps of <see cref="Doing"/>, as plain values. When the game passes the time itself (<see cref="Doing.Step(float)"/>), a blow under way is kept in
 /// <see cref="Blow"/> (and optional <see cref="Left"/> / <see cref="None"/> for additional hands); older saves without them simply have none. For actors driven by
 /// <see cref="Strikes"/>, <see cref="Strikes.Save"/> keeps blows, casts and ready spells while this keeps stagger, flinch, push, recovery, leap height and blow count.
-/// That somebody in a ledger is down is never in it, because the ledger says so.
+/// That somebody in a ledger is down is never in it, because the ledger says so, only for how long (<see cref="Fallen"/>).
 /// </summary>
 public readonly record struct DoingState()
 {
@@ -146,8 +146,15 @@ public readonly record struct DoingState()
     public Vector3 Push { get; init; }
     public float PushLasts { get; init; }
 
+    /// <summary>All of that push, and in how many seconds it goes. With these it goes on to the last digit as if nobody had saved. Without them, as in an older save, it goes on from what was left.</summary>
+    public Vector3 PushWhole { get; init; }
+    public float PushTakes { get; init; }
+
     /// <summary>How far a push moved them in the last step that hasn't been read by <see cref="Doing.Goes"/> yet.</summary>
     public Vector3 Goes { get; init; }
+
+    /// <summary>For how long somebody whom the ledger has down has been down, in seconds. Null for everybody else, and in an older save, after which they have lain there for long.</summary>
+    public float? Fallen { get; init; }
 
     /// <summary>How long ago they last flinched, in seconds.</summary>
     public float SinceFlinch { get; init; } = Doing.Long;
@@ -332,6 +339,9 @@ public sealed class Doing
 
     private Vector3 pushing, goes;
     private float pushLeft, pushTakes, sinceFlinch = Long;
+
+    // For how long they have been down by a save, until it is known whose they are.
+    private float? fallen;
 
     /// <summary>How they hold themselves when they aren't striking.</summary>
     public Stance Rest { get; set; }
@@ -615,7 +625,7 @@ public sealed class Doing
             if (!IsDriven && !IsFallen && actorPhase == ActorPhase.None && (primary.IsActive || (left?.IsActive ?? false) || (none?.IsActive ?? false)))
             {
                 BlowState? SaveLane(HandLane? lane) => lane is { IsActive: true }
-                    ? new(lane.Times, lane.Before, lane.Committed, lane.Commits, lane.Ended, lane.Hits, lane.Opens, lane.Phase == Phase.Hold, lane.Is, lane.Into, lane.Takes)
+                    ? new(lane.Times, lane.Before, lane.Commits ? lane.Committed : 0, lane.Commits, lane.Ended, lane.Hits, lane.Opens, lane.Phase == Phase.Hold, lane.Is, lane.Into, lane.Takes)
                     : null;
                 return new()
                 {
@@ -625,6 +635,8 @@ public sealed class Doing
                     IsOpen = primary.Opens > 0,
                     Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default,
                     PushLasts = pushLeft,
+                    PushWhole = pushLeft > 0 ? pushing : default,
+                    PushTakes = pushLeft > 0 ? pushTakes : 0,
                     Goes = goes,
                     SinceFlinch = sinceFlinch,
                     Count = Count,
@@ -639,7 +651,8 @@ public sealed class Doing
                 return new()
                 {
                     Is = ActorIs, Into = ActorLasted, Lasts = actorLasts, IsOpen = false,
-                    Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft, Goes = goes, SinceFlinch = sinceFlinch,
+                    Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default, PushLasts = pushLeft,
+                    PushWhole = pushLeft > 0 ? pushing : default, PushTakes = pushLeft > 0 ? pushTakes : 0, Goes = goes, SinceFlinch = sinceFlinch,
                     Count = Count, Rise = Rise, Longer = Longer,
                 };
             bool keeps = !IsFallen && primary.Phase == Phase.Recovery;
@@ -651,6 +664,9 @@ public sealed class Doing
                 IsOpen = keeps && primary.Opens > 0,
                 Push = pushLeft > 0 ? pushing * (pushLeft / pushTakes) : default,
                 PushLasts = pushLeft,
+                PushWhole = pushLeft > 0 ? pushing : default,
+                PushTakes = pushLeft > 0 ? pushTakes : 0,
+                Fallen = IsFallen ? ActorLasted : null,
                 Goes = goes,
                 SinceFlinch = sinceFlinch,
                 Count = Count,
@@ -672,6 +688,8 @@ public sealed class Doing
             {
                 actorPhase = value.Is switch { DoingIs.Flinch => ActorPhase.Flinch, DoingIs.Stagger => ActorPhase.Stagger, _ => ActorPhase.Down };
                 (actorInto, actorStart, actorLasts) = (value.Into, 0, value.Lasts);
+                // Its end has been told already, and isn't told again.
+                actorEnded = ActorLasted >= actorLasts - Tiny;
                 actorChanges = ++nextChange;
             }
             else if (value.Is == DoingIs.Recovery)
@@ -687,7 +705,10 @@ public sealed class Doing
             }
             if (value.Left is BlowState leftBlow) RestoreBlow(LaneFor(Hands.Left), leftBlow, leftBlow.Is, leftBlow.Into);
             if (value.None is BlowState noneBlow) RestoreBlow(LaneFor(Hands.None), noneBlow, noneBlow.Is, noneBlow.Into);
-            (pushing, pushLeft, pushTakes, sinceFlinch, goes, Count, primary.Longer, Seen) = (value.Push, value.PushLasts, value.PushLasts, value.SinceFlinch, value.Goes, value.Count, value.Longer, null);
+            bool whole = value.PushTakes > 0;
+            fallen = value.Fallen;
+            if (IsFallen && fallen is float down) actorInto = down;
+            (pushing, pushLeft, pushTakes, sinceFlinch, goes, Count, primary.Longer, Seen) = (whole ? value.PushWhole : value.Push, value.PushLasts, whole ? value.PushTakes : value.PushLasts, value.SinceFlinch, value.Goes, value.Count, value.Longer, null);
             LosesAllReady();
             if (value.Rise > 0) Lunging.RestoreRise(value.Rise);
             else lunging?.Stops();
@@ -1082,7 +1103,8 @@ public sealed class Doing
     {
         if (line == of) return;
         line = of;
-        if (IsFallen) (actorInto, actorStart) = (Long, 0);
+        if (IsFallen) (actorInto, actorStart) = (fallen ?? Long, 0);
+        fallen = null;
     }
 
     /// <summary>They have gone down, or up again. Everything both hands are at is gone with it.</summary>

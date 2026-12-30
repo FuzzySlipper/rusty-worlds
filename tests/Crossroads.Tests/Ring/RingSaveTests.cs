@@ -309,4 +309,116 @@ public sealed class RingSaveTests
         Assert.Equal((straight.Struck, straight.Missed), (loaded.Struck, loaded.Missed));
         Assert.Equal(straight.Everything, loaded.Everything);
     }
+
+    /// <summary>
+    /// A fight with one who casts goes on exactly as if nobody had saved, whenever it is saved: in the middle of a cast, with a shield or a beam
+    /// kept up, thrown back, or down. Here it is saved and loaded after each step.
+    /// </summary>
+    [Theory]
+    [InlineData(RingValues.Mage, false, 4u)]
+    [InlineData(RingValues.Mage, true, 2u)]
+    [InlineData(RingValues.Spellsword, false, 3u)]
+    [InlineData(RingValues.Spellsword, true, 2u)]
+    public void A_fight_with_a_caster_that_is_saved_at_every_step_is_the_same_fight(string who, bool answering, uint seed) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(who));
+        scene.Values.Switch(RingValues.Answering, answering);
+        List<string> straight = Fight(saves: false), saved = Fight(saves: true);
+        for (int i = 0; i < straight.Count; i++) Assert.True(straight[i] == saved[i], $"At step {i}:\n{straight[i]}\n{saved[i]}");
+
+        List<string> Fight(bool saves)
+        {
+            RingFight fight = new(scene.Values, scene.Ground.Barriers, seed) { Rules = EmptyHands.Rules };
+            fight.Begin(new(0, 0, -scene.Values.Foe.Threatens), default);
+            Random dice = new((int)seed);
+            List<string> all = [];
+            HashSet<string> was = [];
+            Vector3 feet = default;
+            for (int half = 0; half < 60; half++)
+            {
+                Vector3 to = Vector3.Normalize((fight.Foes[0].Feet - feet) with { Y = 0 });
+                int does = dice.Next(9);
+                if (does is 0 or 1) fight.Strike(hard: does == 1);
+                if (does is 2 or 3) fight.Yours.Asks(does == 2);
+                if (does is 4 or 5) fight.Casting?.Cast(does == 4 ? Casting.Bolt : Casting.Fireball, to);
+                if (does == 6) fight.Casting?.Keeps(Casting.Beam, to, 1);
+                for (int i = 0; i < 30; i++)
+                {
+                    feet += to * Math.Clamp(Vector3.Distance(fight.Foes[0].Feet, feet) - 1.8f, -.05f, .05f);
+                    fight.Step(Seconds, feet, feet + Vector3.UnitY * 1.6f, to);
+                    all.Add($"{fight.Everything} {string.Join(", ", fight.Happened.Select(static told => told.What))}");
+                    was.Add($"{fight.Foes[0].ActiveSpellDoing.Is}");
+                    if (fight.Foes[0].KeptUp is not null) was.Add("keeps up");
+                    if (saves) fight = Again(fight, scene);
+                }
+            }
+            // It had what it is about.
+            Assert.Superset(new HashSet<string> { nameof(DoingIs.Down), nameof(DoingIs.Warning), "keeps up" }, was);
+            return all;
+        }
+    });
+
+    /// <summary>With one who strikes and casts, the hand he casts with is down as he is, and for as long.</summary>
+    [Fact]
+    public void A_spellswords_left_hand_is_down_after_loading_too() => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        RingFight fight = Bolts(scene, RingValues.Spellsword, static fight => fight.Foes[0].ActiveSpellDoing.Is == DoingIs.Down);
+        for (int i = 0; i < 10; i++) fight.Step(Seconds, default, Vector3.UnitY * 1.6f, North);
+        Doing left = fight.Foes[0].ActiveSpellDoing, loaded = Again(fight, scene).Foes[0].ActiveSpellDoing;
+        Assert.NotSame(fight.Foes[0].Doing, left);
+        Assert.Equal((DoingIs.Down, left.Lasted), (loaded.Is, loaded.Lasted));
+    });
+
+    /// <summary>How many hits he bears is the same each time: he falls by the last of them, and by none before it, also once he has been down.</summary>
+    [Theory]
+    [InlineData(RingValues.Mage)]
+    [InlineData(RingValues.Spellsword)]
+    public void One_who_casts_falls_when_he_has_borne_all_his_hits_and_not_before(string who) => Loaded.Play("ring", stage =>
+    {
+        int falls = 0;
+        DoingIs before = DoingIs.Free;
+        Bolts((RingScene)stage.Scene, who, fight =>
+        {
+            Fighter foe = fight.Foes[0];
+            DoingIs now = foe.ActiveSpellDoing.Is;
+            if (now == DoingIs.Down && before != DoingIs.Down)
+            {
+                falls++;
+                Assert.True(foe.Bore >= foe.Kind.Bears, $"He fell the {falls}. time after {foe.Bore} of {foe.Kind.Bears} hits.");
+            }
+            before = now;
+            return falls == 3;
+        });
+        Assert.Equal(3, falls);
+    });
+
+    /// <summary>The same fight from a save of it.</summary>
+    private static RingFight Again(RingFight fight, RingScene scene)
+    {
+        string json = JsonSerializer.Serialize(fight.Save(), AsJson.Whole);
+        RingFight loaded = new(scene.Values, scene.Ground.Barriers) { Rules = EmptyHands.Rules };
+        loaded.Restore(JsonSerializer.Deserialize<RingSave>(json, AsJson.Whole)!);
+        return loaded;
+    }
+
+    /// <summary>You stand there and throw bolts at him until something is so, for two minutes at most.</summary>
+    private static RingFight Bolts(RingScene scene, string who, Func<RingFight, bool> until)
+    {
+        scene.Values.Reset();
+        Assert.True(scene.Values.Choose(who));
+        // He raises no shield against them.
+        scene.Values.Set(RingValues.All.First(dial => dial.Owner == who && dial.Name == "shieldOften"), 0);
+        RingFight fight = new(scene.Values, scene.Ground.Barriers) { Rules = EmptyHands.Rules };
+        fight.Begin(new(0, 0, -5), default);
+        for (int i = 0; i < 120 * 60 && !until(fight); i++)
+        {
+            Vector3 to = Vector3.Normalize(fight.Foes[0].Feet with { Y = 0 });
+            fight.Casting?.Cast(Casting.Bolt, to);
+            fight.Step(Seconds, default, Vector3.UnitY * 1.6f, to);
+        }
+        return fight;
+    }
 }

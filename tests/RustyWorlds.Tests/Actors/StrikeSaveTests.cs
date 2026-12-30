@@ -330,6 +330,30 @@ public sealed class StrikeSaveTests
         }
     }
 
+    /// <summary>Whatever is kept up goes on in the order in which it began, since what one of them does may decide what the next one meets.</summary>
+    [Fact]
+    public void What_is_kept_up_stays_in_its_order()
+    {
+        Arena a = new();
+        ActorId[] all = [a.Put("guard", "red", new(0, 0, 0)), a.Put("captain", "red", new(3, 0, 0)), a.Put("guard", "red", new(6, 0, 0))];
+        // The second begins, then the third, and the first comes last.
+        foreach (int n in (int[])[1, 2, 0])
+        {
+            Assert.True(a.Game.Strikes.Begin(all[n], "shield", North));
+            a.Run(3);
+        }
+        a.Run(12);
+        Assert.Equal([all[1], all[2], all[0]], Order(a));
+        (string Ledger, string Strikes, string Blasts, string Doings, string Sides) saved = a.SaveJson();
+        Assert.Equal(Order(a), Order(Arena.LoadJson(saved).Loaded));
+        // An older save doesn't say, and then they go by who they are.
+        string older = System.Text.RegularExpressions.Regex.Replace(saved.Strikes, @",""Turn"":\d+", "");
+        Assert.NotEqual(saved.Strikes, older);
+        Assert.Equal(all, Order(Arena.LoadJson(saved with { Strikes = older }).Loaded));
+
+        static ActorId[] Order(Arena arena) => [.. arena.Game.Strikes.KeptUp.ToArray().Select(static one => one.By)];
+    }
+
     [Fact]
     public void Saving_a_held_ready_cast_before_and_after_letting_go_matches_without_save()
     {

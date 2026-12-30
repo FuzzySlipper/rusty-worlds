@@ -211,9 +211,61 @@ public sealed class DoingTests
             (one, other) = (one + doing.Goes(), other + loaded.Goes());
             Assert.Equal(doing.Is, loaded.Is);
         }
-        Assert.True(Vector3.Distance(one, other) < 1e-5f && one.X > .15f, $"{one} {other}");
+        // To the last digit, or a fight that was saved would sooner or later go another way.
+        Assert.True(one == other && one.X > .15f, $"{one} {other}");
         // And how soon they flinch again.
-        Assert.Equal(doing.State, loaded.State with { Push = doing.State.Push });
+        Assert.Equal(doing.State, loaded.State);
+    }
+
+    /// <summary>However often it is saved meanwhile, a push ends in the very same spot.</summary>
+    [Fact]
+    public void A_push_that_is_saved_at_every_step_goes_just_as_far()
+    {
+        Doing doing = new(), loaded = new();
+        foreach (Doing one in (Doing[])[doing, loaded]) one.Takes(HitDoes.Stagger, new(.61f, 0, .23f), Man);
+        (Vector3 one, Vector3 other) at = default;
+        for (int i = 0; i < 100; i++)
+        {
+            loaded = new() { State = loaded.State };
+            doing.Step(1f / 60);
+            loaded.Step(1f / 60);
+            at = (at.one + doing.Goes(), at.other + loaded.Goes());
+            Assert.Equal(doing.State, loaded.State);
+        }
+        Assert.True(at.one == at.other && at.one.X > .15f, $"{at.one} {at.other}");
+    }
+
+    /// <summary>A save from before the whole push was kept has only what was left of it, and that still goes on.</summary>
+    [Fact]
+    public void An_older_save_goes_on_with_what_was_left_of_a_push()
+    {
+        Doing doing = new(), loaded = new();
+        doing.Takes(HitDoes.Stagger, new(.6f, 0, .2f), Man);
+        for (int i = 0; i < 5; i++) doing.Step(.02f);
+        loaded.State = doing.State with { PushWhole = default, PushTakes = 0 };
+        (Vector3 one, Vector3 other) = (default, default);
+        for (int i = 0; i < 100; i++)
+        {
+            doing.Step(.02f);
+            loaded.Step(.02f);
+            (one, other) = (one + doing.Goes(), other + loaded.Goes());
+        }
+        Assert.True(Vector3.Distance(one, other) < 1e-5f && one.X > .15f, $"{one} {other}");
+    }
+
+    /// <summary>What the blow before this one had is no part of a save.</summary>
+    [Fact]
+    public void A_blow_without_a_commit_keeps_nothing_of_the_one_before()
+    {
+        Doing doing = new(), loaded = new();
+        doing.Begin(Cut);
+        for (int i = 0; i < 200; i++)
+            for (float left = .01f; left > 0; doing.Next()) left = doing.Step(left).Left;
+        doing.Begin(new BlowTimes(.2f, .1f, .5f));
+        doing.Step(.05f);
+        loaded.State = doing.State;
+        Assert.Equal(0, doing.State.Blow!.Value.Committed);
+        Assert.Equal(doing.State, loaded.State);
     }
 
     [Fact]

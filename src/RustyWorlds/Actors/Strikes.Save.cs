@@ -16,7 +16,11 @@ public sealed record HeldState(string Attack, ulong Deed, ActorId? At = null, Ve
 public readonly record struct UpheldMet(ActorId Who, double Lost);
 
 /// <summary>What a save keeps of a cast that somebody is keeping up, as plain values.</summary>
-public sealed record UpheldState(ActorId? At, float For, int Beats, Vector3 Wants, float Far, IReadOnlyList<UpheldMet> Met, IReadOnlyList<ActorId> Spared);
+public sealed record UpheldState(ActorId? At, float For, int Beats, Vector3 Wants, float Far, IReadOnlyList<UpheldMet> Met, IReadOnlyList<ActorId> Spared)
+{
+    /// <summary>Where it stood among all that were kept up, from 0. They go on in that order. An older save has 0 everywhere, and then they go by who they are.</summary>
+    public int Turn { get; init; }
+}
 
 /// <summary>What a save keeps of one blow, cast or ready spell in <see cref="Strikes"/>, as plain values. All spots are in their place's coordinates.</summary>
 public sealed record UnderWayState(ActorId Who)
@@ -179,7 +183,7 @@ public sealed partial class Strikes
             Broken = lane.Broken.Count > 0 ? [.. lane.Broken] : null,
             Making = lane.InMaking is Held making ? SaveHeld(making) : null,
             Ready = lane.InHand is Held ready ? SaveHeld(ready) : null,
-            Up = lane.Up is Upheld up ? new UpheldState(up.At, up.For, up.Beats, up.Wants, keptUp[IndexOf(up)].Far, up.MetSnapshot(), up.SparedSnapshot()) : null,
+            Up = lane.Up is Upheld up ? new UpheldState(up.At, up.For, up.Beats, up.Wants, keptUp[IndexOf(up)].Far, up.MetSnapshot(), up.SparedSnapshot()) { Turn = IndexOf(up) } : null,
             Lunge = attack?.Lunge is not null ? doing.Lunging.Save() : null,
         });
     }
@@ -254,6 +258,7 @@ public sealed partial class Strikes
             }
 
         List<string>? dropped = null;
+        List<int> turns = [];
         ulong lastDeed = saved.NextDeed > 0 ? saved.NextDeed - 1 : 0;
 
         foreach (UnderWayState one in saved.UnderWay)
@@ -320,8 +325,11 @@ public sealed partial class Strikes
                     if (up is not null)
                     {
                         Standing own = StandingOf(one.Who);
-                        ups.Add((doing, lane, up));
-                        keptUp.Add(new(one.Who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), lane.Aim, one.Up!.Far) { Who = up.At, For = up.For, Beats = up.Beats });
+                        int at = turns.FindIndex(turn => turn > one.Up!.Turn);
+                        if (at < 0) at = turns.Count;
+                        turns.Insert(at, one.Up!.Turn);
+                        ups.Insert(at, (doing, lane, up));
+                        keptUp.Insert(at, new(one.Who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), lane.Aim, one.Up!.Far) { Who = up.At, For = up.For, Beats = up.Beats });
                         Shows(one.Who, lane, attack, attack.Cast!, up);
                     }
                 }
