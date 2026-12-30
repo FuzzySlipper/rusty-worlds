@@ -49,6 +49,9 @@ internal sealed class Shore : ISiteRules, ITimeRules, INearSites
     internal List<NearState> Near { get; } = [];
     internal int Asked { get; private set; }
 
+    /// <summary>What has happened near the player that is only told when somebody asks how far it is.</summary>
+    internal Action? Untold { get; set; }
+
     private static SitePlan House(string name) => new(name,
         new PartPlan("front") { SpreadsTo = ["back", "door", "upper front"] },
         new PartPlan("back") { SpreadsTo = ["front", "stair", "upper back"] },
@@ -117,6 +120,7 @@ internal sealed class Shore : ISiteRules, ITimeRules, INearSites
     public IReadOnlyList<NearState> Reads(Site site)
     {
         Asked++;
+        Untold?.Invoke();
         return [.. Near];
     }
 

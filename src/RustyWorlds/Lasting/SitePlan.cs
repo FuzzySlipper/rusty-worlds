@@ -62,6 +62,7 @@ public interface INearSites
 
     /// <summary>
     /// How far all of that has come by now, for the list to go on with or for a save. Asking changes nothing: what goes on near the player goes on as if nobody had asked.
+    /// Whatever it has done to a part by then and hasn't told, it tells now, with <see cref="Sites.Saw"/>. Otherwise a wall that fell in the last moment would stand again.
     /// </summary>
     IReadOnlyList<NearState> Reads(Site site);
 

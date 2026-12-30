@@ -104,11 +104,12 @@ public sealed class Sites
 
     /// <summary>
     /// Near the player something is seen to have changed a part: its last cubes have burnt. It counts at this moment of the clock like anything else, before all other things
-    /// at that moment, and a save has it.
+    /// at that moment, and a save has it. Whoever says the same twice before it has counted has said it once.
     /// </summary>
     public void Saw(SitePart part, Left left, double moment)
     {
         ArgumentNullException.ThrowIfNull(part);
+        foreach (Ongoing one in ongoing) if (one.Kind == kinds[0] && one.Part == part && (Left)(int)one.Much >= left) return;
         Put(new(++numbers, OngoingKind.Seen, part.Name, part.Make, moment, moment, (int)left), part.Site);
     }
 
@@ -187,13 +188,15 @@ public sealed class Sites
         near?.Leaves(site);
     }
 
-    /// <summary>Everything worth saving, in one part with the clock. It changes nothing, also of what goes on near the player.</summary>
+    /// <summary>Everything worth saving, in one part with the clock. It changes nothing of what goes on, also near the player.</summary>
     public SitesState Read()
     {
+        // First of all, because what is near may tell of something that isn't on the list yet.
+        IReadOnlyList<NearState>[] near = [.. all.Select(site => site.IsNear ? this.near?.Reads(site) ?? [] : [])];
         long given = numbers;
-        SiteState[] states = [.. all.Select(site => new SiteState(site.Name,
+        SiteState[] states = [.. all.Select((site, i) => new SiteState(site.Name,
             [.. site.Parts.Where(part => part.Left != Left.Whole || part.Make > 0).Select(part => new PartState(part.Name, part.Left, part.Make))],
-            [.. ongoing.Where(one => one.Part.Site == site).Select(one => one.Read()), .. site.IsNear ? (near?.Reads(site) ?? []).Select(state => Of(state, site, ++given)) : []]))];
+            [.. ongoing.Where(one => one.Part.Site == site).Select(one => one.Read()), .. near[i].Select(state => Of(state, site, ++given))]))];
         return new(given, states);
     }
 

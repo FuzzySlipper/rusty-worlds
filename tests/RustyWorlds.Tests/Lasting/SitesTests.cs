@@ -234,6 +234,27 @@ public sealed class SitesTests
         Assert.Equal(["0 left's door Gone", "0 a person gets through left's door"], loaded.Told);
     }
 
+    /// <summary>The last cubes of the door burnt in the very step in which the player goes, or in which a save is written.</summary>
+    [Fact]
+    public void What_near_you_tells_only_when_it_is_asked_counts_as_you_go_and_in_the_save()
+    {
+        Shore shore = new();
+        shore.Sites.Come(shore.Of("left"));
+        shore.Untold = () => shore.Sites.Saw(shore.At("left", "door"), Left.Gone, shore.Clock.Now);
+        SitesState first = shore.Sites.Read();
+        // It is asked again before that has counted, and says the same.
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first), System.Text.Json.JsonSerializer.Serialize(shore.Sites.Read()));
+        Assert.Equal(["door"], first.All[0].Ongoing.Select(one => one.Part));
+        Shore loaded = new(shore);
+        shore.Sites.Leave(shore.Of("left"));
+        foreach (Shore one in (Shore[])[loaded, shore])
+        {
+            one.Clock.Step(.1);
+            Assert.Equal(Left.Gone, one.At("left", "door").Left);
+        }
+        Assert.Equal(["0 left's door Gone", "0 a person gets through left's door", "0 left's door Gone", "0 a person gets through left's door"], shore.Told);
+    }
+
     [Fact]
     public void A_fire_goes_over_and_comes_back_and_saving_beside_it_changes_nothing()
     {
