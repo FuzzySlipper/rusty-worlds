@@ -147,7 +147,7 @@ internal sealed class You(Battle battle, YourPart part)
         if (warned || !battle.Ground.Outnumbered || Place is null) return;
         string? says = Place == "your leader" ? "\"They need you in the row more than out there,\" says your leader." : Place == "the camp" ? "\"They need you up front more than out there!\" somebody calls after you."
             : battle.Ground.Has(Place) && battle.Units.Any(unit => unit.Side == 0 && unit.At == Place && unit.Fights) ? "\"They need you here more than out there,\" says somebody beside you."
-            : Place == "their road" ? "From here you see how many they are. One runner less won't turn them back, and in the row they are one fewer." : null;
+            : Place == "their road" ? "From here you see how many they are. One runner less won't turn them back, and your own have one fewer in the row." : null;
         if (says is null) return;
         warned = true;
         Notice(says);
