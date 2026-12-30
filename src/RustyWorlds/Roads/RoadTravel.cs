@@ -189,6 +189,7 @@ public sealed class RoadTravel(
     internal Action? OnGoingOn { get; set; }
     internal Action<TravelLanding, Spot>? OnSteppedDown { get; set; }
     internal Action<TravelLanding, TripEnd>? OnLandingFailed { get; set; }
+    internal Func<string?, string?>? OnRefuseStepDown { get; set; }
 
     /// <summary>Whose travel this tracks.</summary>
     public ActorId Player => player;
@@ -706,7 +707,7 @@ public sealed class RoadTravel(
             QueueDeferred(new DeferredRequest(RequestKind.Halt, Why: why));
             return;
         }
-        SettleNow();
+        if (SettleNow(out _)) return;
         if (active is null || pendingLanding is not null) return;
         if (phase == TravelPhase.Moving)
         {
@@ -751,7 +752,7 @@ public sealed class RoadTravel(
             return null;
         }
         if (rules.RefusesToGo(settingOut: false) is string why) return why;
-        SettleNow();
+        if (SettleNow(out string? stopped)) return stopped;
         if (active is null || pendingLanding is not null) return null;
         if (phase == TravelPhase.Moving)
         {
@@ -809,7 +810,11 @@ public sealed class RoadTravel(
         }
         if (phase == TravelPhase.Waiting)
         {
-            SettleNow();
+            if (SettleNow(out string? stopped))
+            {
+                refusal = stopped;
+                return false;
+            }
             if (active is null || pendingLanding is not null)
             {
                 refusal = null;
@@ -847,7 +852,7 @@ public sealed class RoadTravel(
             return null;
         }
         if (rules.RefusesToGo(settingOut: false) is string why) return why;
-        SettleNow();
+        if (SettleNow(out string? stopped)) return stopped;
         if (active is null || pendingLanding is not null) return null;
         bool wasMoving = phase == TravelPhase.Moving;
         if (wasMoving) CommitMovingSlice(active.Course.At(clock.Now), clock.Now);
@@ -916,7 +921,7 @@ public sealed class RoadTravel(
             return null;
         }
         if (rules.RefusesToGo(settingOut: false) is string why) return why;
-        SettleNow();
+        if (SettleNow(out string? stopped)) return stopped;
         if (active is null || pendingLanding is not null) return null;
 
         bool wasMoving = phase == TravelPhase.Moving;
@@ -1006,15 +1011,18 @@ public sealed class RoadTravel(
     public string? StepDown(Spot? to = null, string? why = null)
     {
         RequireActive();
+        string reason = why ?? rules.StepDownWhy;
+        if (OnRefuseStepDown?.Invoke(reason) is string blockedBefore) return blockedBefore;
         if (advancing)
         {
-            QueueDeferred(new DeferredRequest(RequestKind.StepDown, Why: why, Spot: to));
+            QueueDeferred(new DeferredRequest(RequestKind.StepDown, Why: reason, Spot: to));
             return null;
         }
         if (pendingLanding is not null) return ContinueLanding();
-        SettleNow();
+        SettleNow(out _);
         if (active is null) return null;
         if (pendingLanding is not null) return ContinueLanding();
+        if (OnRefuseStepDown?.Invoke(reason) is string blockedAfter) return blockedAfter;
         if (phase == TravelPhase.Moving)
         {
             double here = active.Course.At(clock.Now);
@@ -1034,7 +1042,6 @@ public sealed class RoadTravel(
         }
 
         Spot target = to ?? active.Course.SpotAt(active.Course.Metres);
-        string reason = why ?? rules.StepDownWhy;
         return AskLanding(new TravelLanding(reason, target));
     }
 
@@ -1416,13 +1423,25 @@ public sealed class RoadTravel(
         }
     }
 
-    private void SettleNow()
+    private bool SettleNow(out string? interruptedBy)
     {
-        if (active is null || passage is null || phase is not (TravelPhase.Moving or TravelPhase.Waiting)) return;
-        if (pendingLanding is not null || crossings.UnderWay is { HoldsWorld: true }) return;
+        interruptedBy = null;
+        if (active is null || passage is null || phase is not (TravelPhase.Moving or TravelPhase.Waiting)) return false;
+        if (pendingLanding is not null || crossings.UnderWay is { HoldsWorld: true }) return true;
         Passing outcome = PassBounded(0);
         FinishPass(outcome);
         ApplyDeferred();
+        if (active is null || pendingLanding is not null)
+        {
+            interruptedBy = pending?.Why ?? rules.RefusesToGo(settingOut: false);
+            return true;
+        }
+        if (outcome == Passing.Stopped || rules.RefusesToGo(settingOut: false) is not null)
+        {
+            interruptedBy = rules.RefusesToGo(settingOut: false) ?? pending?.Why ?? clock.StoppedBy?.Why ?? "Stopped.";
+            return true;
+        }
+        return false;
     }
 
     private void FinishPass(Passing outcome)

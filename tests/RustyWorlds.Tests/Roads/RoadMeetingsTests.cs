@@ -263,11 +263,24 @@ public sealed class RoadMeetingsTests
         Assert.True(rig.Meetings.Offer!.Forced);
         double contactAt = rig.Clock.Now;
 
-        // Blocked landing keeps forced offer open; going on in any way is refused through ITravelRules.RefusesToGo!
+        // Blocked landing keeps forced offer open; going on in any way, Pass(), and ordinary StepDown() are ALL refused!
         rig.FinishLanding();
         Assert.Equal(MeetingPhase.Offered, rig.Meetings.Phase);
         Assert.Equal("Ambushed on the road!", rig.Meetings.WhyNotGo);
         Assert.Equal("Ambushed on the road!", rig.Travel.WhyNotGo());
+
+        // Pass() cannot dismiss a forced offer!
+        Assert.False(rig.Meetings.Pass());
+        Assert.Equal(MeetingPhase.Offered, rig.Meetings.Phase);
+        Assert.Equal("Ambushed on the road!", rig.Meetings.WhyNotGo);
+        Assert.Equal(0, rig.PassedCount);
+
+        // Ordinary Travel.StepDown() (default or explicit spot) cannot bypass a forced meeting!
+        Assert.Equal("Ambushed on the road!", rig.Travel.StepDown());
+        Assert.Equal("Ambushed on the road!", rig.Travel.StepDown(new Spot("heath", Vector3.Zero)));
+        Assert.False(rig.Travel.IsSteppingDown);
+        Assert.True(rig.Travel.IsActive);
+        Assert.Equal(MeetingPhase.Offered, rig.Meetings.Phase);
 
         Assert.False(rig.Travel.Resume(out string? resumeWhy));
         Assert.Equal("Ambushed on the road!", resumeWhy);
@@ -285,7 +298,82 @@ public sealed class RoadMeetingsTests
         Assert.False(rig.Travel.IsActive);
         Assert.Equal(MeetingPhase.None, rig.Meetings.Phase);
         Assert.Null(rig.Meetings.WhyNotGo);
+        Assert.Equal(1, rig.MetCount);
+        Assert.Equal(0, rig.PassedCount);
         Assert.Equal(contactAt, rig.Clock.Now, 9);
+    }
+
+    [Theory]
+    [InlineData("wait")]
+    [InlineData("reverse")]
+    [InlineData("reroute")]
+    [InlineData("resume-from-waiting")]
+    public void Going_on_before_first_advance_preserves_newly_due_meeting_offer_until_answered(string command)
+    {
+        MeetingRig rig = new();
+        ActorId driver = rig.Game.Ledger.Know(ActorOrigin.Named("driver"));
+        rig.Policy = _ => MeetingDecision.Offer("You meet the wagon.");
+
+        if (command == "resume-from-waiting")
+        {
+            // Player starts waiting at 1 m before the wagon sets out at 0 m, so contact is due at t = 0 during Resume's settlement.
+            Assert.Null(rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed, startMetres: 1, paused: true));
+            Assert.Null(rig.Travel.Wait(10));
+            rig.Journeys.SetOut("wagon", RoadTests.Bent, Speed, driver);
+            rig.WatchPlayerWagon(range: 4);
+
+            Assert.False(rig.Travel.Resume(out string? stopped));
+            Assert.Equal("You meet the wagon.", stopped);
+        }
+        else
+        {
+            // Wagon at 0 m, player sets out moving at 1 m (within 4 m) and calls Wait/Reverse/Reroute before the first Advance.
+            rig.Journeys.SetOut("wagon", RoadTests.Bent, Speed, driver);
+            Assert.Null(rig.Travel.SetOut(RoadTests.Bent, RoadDirection.Forward, Speed, startMetres: 1));
+            rig.WatchPlayerWagon(range: 4);
+
+            string? stopped = command switch
+            {
+                "wait" => rig.Travel.Wait(10),
+                "reverse" => rig.Travel.Reverse(resume: true),
+                "reroute" => rig.Travel.Reroute([new RouteLeg(RoadTests.Bent, 1, 84, RoadDirection.Forward)], resume: true),
+                _ => throw new ArgumentOutOfRangeException(nameof(command)),
+            };
+            Assert.Equal("You meet the wagon.", stopped);
+        }
+
+        // First call settled the newly due contact and preserved the offer for the player to see — did NOT silently pass it!
+        Assert.Equal(TravelPhase.Paused, rig.Travel.Phase);
+        Assert.Equal(MeetingPhase.Offered, rig.Meetings.Phase);
+        Assert.NotNull(rig.Meetings.Offer);
+        Assert.Equal(0d, rig.Clock.Now, 9);
+        Assert.Equal(1, rig.OfferedCount);
+        Assert.Equal(0, rig.PassedCount);
+
+        // Issuing the command a second time (now that the optional offer is already visible) counts as a pass and proceeds!
+        switch (command)
+        {
+            case "wait":
+                Assert.Null(rig.Travel.Wait(10));
+                Assert.Equal(TravelPhase.Waiting, rig.Travel.Phase);
+                break;
+            case "reverse":
+                Assert.Null(rig.Travel.Reverse(resume: true));
+                Assert.Equal((TravelPhase.Moving, RoadDirection.Backward), (rig.Travel.Phase, rig.Travel.Course!.Value.Direction));
+                break;
+            case "reroute":
+                Assert.Null(rig.Travel.Reroute([new RouteLeg(RoadTests.Bent, 1, 84, RoadDirection.Forward)], resume: true));
+                Assert.Equal(TravelPhase.Moving, rig.Travel.Phase);
+                break;
+            case "resume-from-waiting":
+                Assert.True(rig.Travel.Resume(out string? refusal));
+                Assert.Null(refusal);
+                Assert.Equal(TravelPhase.Moving, rig.Travel.Phase);
+                break;
+        }
+        Assert.Equal(MeetingPhase.None, rig.Meetings.Phase);
+        Assert.Null(rig.Meetings.Offer);
+        Assert.Equal(1, rig.PassedCount);
     }
 
     [Fact]

@@ -286,6 +286,8 @@ internal sealed class WagonScene : IScene
         if (Game.Travel.IsSteppingDown && mode != "step-down") return new(RefusalKind.NotReady, "You are stepping down.");
         if (mode is "resume" or "reverse" or "wait" && Game.Travel.WhyNotGo() is string blocked)
             return new(RefusalKind.AgainstTheRules, blocked);
+        if (mode == "step-down" && Game.Meetings.Offer is { Forced: true } forced)
+            return new(RefusalKind.AgainstTheRules, forced.Why);
         if (mode == "wait" && asked.Much is <= 0) return new(RefusalKind.AgainstTheRules, "Say how many seconds to wait.");
         if (mode == "resume" && Game.Travel.HasArrived) return new(RefusalKind.AgainstTheRules, "You have arrived. Reverse or step down.");
         return null;
@@ -314,17 +316,22 @@ internal sealed class WagonScene : IScene
                 double wait = (asked.Much ?? 10) * Game.Pace;
                 if (travel.Wait(wait) is string waitRefused)
                 {
-                    came = waitRefused;
+                    came = Game.Meetings.Offer is not null ? $"{WagonWords.TravelOf(Game)} {WagonWords.MeetingOf(Game)}" : waitRefused;
                     break;
                 }
                 TravelStep waited = travel.Advance(wait);
-                came = $"{WagonWords.TravelOf(Game)} (waited {Math.Round(waited.Elapsed, 3)} s).";
+                string waitExtra = Game.Meetings.Offer is not null ? $" {WagonWords.MeetingOf(Game)}" : "";
+                came = $"{WagonWords.TravelOf(Game)} (waited {Math.Round(waited.Elapsed, 3)} s).{waitExtra}";
                 break;
             case "resume":
-                came = travel.Resume(out string? resumeRefused) ? WagonWords.TravelOf(Game) : resumeRefused ?? WagonWords.TravelOf(Game);
+                came = travel.Resume(out string? resumeRefused)
+                    ? WagonWords.TravelOf(Game)
+                    : Game.Meetings.Offer is not null ? $"{WagonWords.TravelOf(Game)} {WagonWords.MeetingOf(Game)}" : resumeRefused ?? WagonWords.TravelOf(Game);
                 break;
             case "reverse":
-                came = travel.Reverse() ?? WagonWords.TravelOf(Game);
+                came = travel.Reverse() is string reverseRefused
+                    ? Game.Meetings.Offer is not null ? $"{WagonWords.TravelOf(Game)} {WagonWords.MeetingOf(Game)}" : reverseRefused
+                    : WagonWords.TravelOf(Game);
                 break;
             case "playback":
                 travel.Playback = asked.Much ?? 1;
@@ -370,6 +377,7 @@ internal sealed class WagonScene : IScene
         {
             if (Game.Meetings.Offer is null) return new(RefusalKind.AgainstTheRules, "No meeting offer is open.");
             if (cmd == "pass" && Game.Meetings.IsLanding) return new(RefusalKind.NotReady, "You are stepping down.");
+            if (cmd == "pass" && Game.Meetings.Offer.Forced) return new(RefusalKind.AgainstTheRules, Game.Meetings.Offer.Why);
         }
         if (cmd is "halt-wagon" or "go-wagon" && Game.Way is null)
             return new(RefusalKind.AgainstTheRules, "There is no wagon on the road.");
@@ -399,8 +407,7 @@ internal sealed class WagonScene : IScene
                 if (refused is not null) came = $"Could not meet: {refused}";
                 break;
             case "pass":
-                Game.Meetings.Pass();
-                came = "You pass without stepping down.";
+                came = Game.Meetings.Pass() ? "You pass without stepping down." : Game.Meetings.Offer?.Why ?? "No meeting offer is open.";
                 break;
             case "halt-wagon":
                 Game.Journeys.SetSpeed(Game.Way!, 0);

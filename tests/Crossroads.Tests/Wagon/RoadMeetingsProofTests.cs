@@ -547,10 +547,30 @@ public sealed class RoadMeetingsProofTests
     }
 
     [Fact]
-    public void Ambush_MeetNow_lands_at_exact_contact_and_refuses_going_on_until_resolved() =>
-        WithWagon((_, _, _, game) =>
+    public void Ambush_MeetNow_lands_at_exact_contact_and_refuses_pass_step_down_or_going_on_until_resolved()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
         {
-            game.LandingLoadsIn = 2;
+            Spot expectedDriverAt = default;
+            using (BoxWorld probeWorld = new(engine, WagonMap.Boxes))
+            {
+                WagonGame probe = NewGame(engine, probeWorld.Session);
+                probe.ConfigureMeetings(MeetingDecisionKind.Offer, range: 4, enabled: true);
+                probe.Travel.SetOut(probe.Road, RoadDirection.Backward, Speed);
+                probe.Travel.Advance(100);
+                expectedDriverAt = probe.Meetings.Offer!.OtherAt;
+            }
+
+            // Blocked driver during a MeetNow ambush: landing fails with NoRoom(driver), forced offer stays open,
+            // and neither Pass(), ordinary Travel.StepDown(), nor Resume/Reverse/Wait can escape it!
+            Box driverBlock = new(expectedDriverAt.Feet with { Y = 0.75f }, new Vector3(1.5f, 1.5f, 1.5f), WagonMap.Stone);
+            using BoxWorld blockedDriverWorld = new(engine, [.. WagonMap.Boxes, driverBlock]);
+            using BoxWorld clearWorld = new(engine, WagonMap.Boxes);
+
+            WagonGame game = NewGame(engine, blockedDriverWorld.Session, loadsIn: 2);
+            ActorId driver = game.Of(WagonGame.Driver);
+            Spot abandoned = game.Roster.Where(game.Player)!.Value;
             game.ConfigureMeetings(MeetingDecisionKind.MeetNow, range: 4, enabled: true);
             Assert.Null(game.Travel.SetOut(game.Road, RoadDirection.Backward, Speed));
 
@@ -561,10 +581,58 @@ public sealed class RoadMeetingsProofTests
             double contactAt = game.Clock.Now;
 
             FinishLanding(game);
+            Assert.True(game.Travel.IsActive);
+            Assert.Equal(MeetingPhase.Offered, game.Meetings.Phase);
+            Assert.Equal(TripOutcome.NoRoom, game.Meetings.LastFailure?.How);
+            Assert.Equal(driver, game.Meetings.LastFailure?.Who);
+
+            // Pass(), ordinary StepDown(), Resume(), Reverse(), and Wait() are all refused while forced ambush is open!
+            Assert.False(game.Meetings.Pass());
+            Assert.NotNull(game.Travel.StepDown());
+            Assert.False(game.Travel.IsSteppingDown);
+            Assert.False(game.Travel.Resume(out string? resumeRefused));
+            Assert.NotNull(resumeRefused);
+            Assert.NotNull(game.Travel.Reverse(resume: true));
+            Assert.NotNull(game.Travel.Wait(5));
+            Assert.Equal(MeetingPhase.Offered, game.Meetings.Phase);
+            Assert.Equal(abandoned, game.Roster.Where(game.Player)!.Value);
+            Assert.False(game.Way!.InPlay);
+            Assert.Equal(contactAt, game.Clock.Now, 9);
+
+            // Reload into clear road and retry Meet(): both player and wagon arrive cleanly at exact contact moment.
+            game = Reload(engine, clearWorld.Session, game, loadsIn: 2);
+            Assert.True(game.Meetings.Offer!.Forced);
+            Assert.Null(game.Meetings.Meet());
+            FinishLanding(game);
             Assert.False(game.Travel.IsActive);
             Assert.Equal(MeetingPhase.None, game.Meetings.Phase);
             Assert.True(game.Way!.InPlay);
+            Assert.Equal(4, game.Roster.Here.Count);
             Assert.Equal(contactAt, game.Clock.Now, 9);
+        });
+    }
+
+    [Fact]
+    public void Typed_wait_before_first_advance_preserves_newly_due_offer_and_second_wait_passes_it() =>
+        Crossroads.Tests.Scenes.Loaded.Play("wagon", stage =>
+        {
+            WagonScene scene = (WagonScene)stage.Scene;
+            Assert.Null(stage.Ask(new("meeting", "watch")));
+            Assert.Null(stage.Ask(new("travel", "forward", 1)));
+
+            // Calling travel wait 10 right after SetOut at 1 m (within 4 m of wagon at 0 m) settles the newly due offer
+            // at t = 0 without silently dismissing it or advancing 10 seconds!
+            Assert.Null(stage.Ask(new("travel", "wait", 10)));
+            Assert.Equal(0d, scene.Game.Clock.Now, 9);
+            Assert.Equal(TravelPhase.Paused, scene.Game.Travel.Phase);
+            Assert.Equal(MeetingPhase.Offered, scene.Game.Meetings.Phase);
+            Assert.Contains("You meet the wagon", scene.CameOf("travel") ?? "", StringComparison.Ordinal);
+
+            // Issuing travel wait 10 again while the optional offer is already visible counts as a pass and advances 10 seconds.
+            Assert.Null(stage.Ask(new("travel", "wait", 10)));
+            Assert.Equal(10d, scene.Game.Clock.Now, 6);
+            Assert.Equal(MeetingPhase.None, scene.Game.Meetings.Phase);
+            Assert.Null(scene.Game.Meetings.Offer);
         });
 
     private static string SideOf(WagonGame game, ActorId who)

@@ -137,11 +137,12 @@ public sealed class RoadMeetings : IExplains
         this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
         this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
         this.journeys = journeys;
-        if (travel.OnGoingOn is not null || travel.OnSteppedDown is not null || travel.OnLandingFailed is not null)
+        if (travel.OnGoingOn is not null || travel.OnSteppedDown is not null || travel.OnLandingFailed is not null || travel.OnRefuseStepDown is not null)
             throw new InvalidOperationException("This RoadTravel already has a RoadMeetings attached.");
         travel.OnGoingOn = HandleGoingOn;
         travel.OnSteppedDown = HandleSteppedDown;
         travel.OnLandingFailed = HandleLandingFailed;
+        travel.OnRefuseStepDown = HandleRefuseStepDown;
     }
 
     /// <summary>The currently open meeting offer (including while stepping down into it), or null.</summary>
@@ -150,7 +151,7 @@ public sealed class RoadMeetings : IExplains
     /// <summary>Whether a step-down landing for the open meeting offer is currently in flight.</summary>
     public bool IsLanding => offer is not null
         && travel.PendingLanding is { } landing
-        && string.Equals(landing.Why, rules.StepDownWhy, StringComparison.Ordinal);
+        && (offer.Forced || string.Equals(landing.Why, rules.StepDownWhy, StringComparison.Ordinal));
 
     /// <summary>Current meeting-offer phase (<see cref="MeetingPhase.None"/> on foot or when no offer is open).</summary>
     public MeetingPhase Phase => offer is null ? MeetingPhase.None : IsLanding ? MeetingPhase.Landing : MeetingPhase.Offered;
@@ -245,14 +246,17 @@ public sealed class RoadMeetings : IExplains
     }
 
     /// <summary>
-    /// Explicitly declines the open meeting offer without leaving the road. Going on via <see cref="RoadTravel.Resume()"/>,
-    /// <see cref="RoadTravel.Reverse"/>, <see cref="RoadTravel.Reroute(IReadOnlyList{RouteLeg}, bool?, string?)"/>, or
-    /// <see cref="RoadTravel.Wait"/> also declines any open offer automatically.
+    /// Explicitly declines an optional open meeting offer without leaving the road. Returns false when no offer is open
+    /// or when the open offer is forced (<see cref="MeetingOffer.Forced"/>, such as an ambush) and must be met instead.
+    /// Going on via <see cref="RoadTravel.Resume()"/>, <see cref="RoadTravel.Reverse"/>,
+    /// <see cref="RoadTravel.Reroute(IReadOnlyList{RouteLeg}, bool?, string?)"/>, or <see cref="RoadTravel.Wait"/> also
+    /// declines an already-visible optional offer automatically.
     /// </summary>
     public bool Pass()
     {
         if (offer is not { } current) return false;
         if (travel.IsSteppingDown) throw new InvalidOperationException("Cannot pass while stepping down into a meeting.");
+        if (current.Forced) return false;
         offer = null;
         lastFailure = null;
         rules.Passed(current);
@@ -263,7 +267,7 @@ public sealed class RoadMeetings : IExplains
     public bool IsMeetingTrip(Trip trip)
     {
         ArgumentNullException.ThrowIfNull(trip);
-        return offer is not null && string.Equals(trip.Why, rules.StepDownWhy, StringComparison.Ordinal);
+        return offer is not null && (offer.Forced || string.Equals(trip.Why, rules.StepDownWhy, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -318,9 +322,14 @@ public sealed class RoadMeetings : IExplains
         of.Add(About.Why, current.Why);
     }
 
+    private string? HandleRefuseStepDown(string? why) =>
+        offer is { Forced: true } forced && !string.Equals(why, rules.StepDownWhy, StringComparison.Ordinal)
+            ? forced.Why
+            : null;
+
     private void HandleGoingOn()
     {
-        if (offer is not { } current) return;
+        if (offer is not { } current || current.Forced) return;
         offer = null;
         lastFailure = null;
         rules.Passed(current);
@@ -331,13 +340,13 @@ public sealed class RoadMeetings : IExplains
         if (offer is not { } current) return;
         offer = null;
         lastFailure = null;
-        if (string.Equals(landing.Why, rules.StepDownWhy, StringComparison.Ordinal)) rules.Met(current, landed);
+        if (current.Forced || string.Equals(landing.Why, rules.StepDownWhy, StringComparison.Ordinal)) rules.Met(current, landed);
         else rules.Passed(current);
     }
 
     private void HandleLandingFailed(TravelLanding landing, TripEnd end)
     {
-        if (offer is not { } current || !string.Equals(landing.Why, rules.StepDownWhy, StringComparison.Ordinal)) return;
+        if (offer is not { } current || !(current.Forced || string.Equals(landing.Why, rules.StepDownWhy, StringComparison.Ordinal))) return;
         lastFailure = end;
         rules.LandingFailed(current, end);
     }
