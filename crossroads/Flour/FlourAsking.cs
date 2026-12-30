@@ -61,8 +61,8 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
 
     private Reply Asks()
     {
-        // That there was no bread says what came of the last time, too.
-        foreach (Quest before in flour.Quests.All) if (!before.IsOpen) flour.LearnsEnd(before);
+        // She says that there was no bread this morning. That tells what came of a request for this very morning, and of no other.
+        if (flour.OverUnheard is { End: FlourMorning.TooLate } last && flour.HeardOf(last)!.Loaves == 0 && DaysSince(last) == 0) flour.LearnsEnd(last);
         flour.Hears(flour.Quest!);
         string lately = flour.Quest!.Answer is QuestAnswer.GivenBack ? "You took your word back. It is still the same, though. " : "";
         string comes = flour.Quests.All.Count > 1 ? "The wagon hasn't come today either." : "The wagon should have been here at six. It is never late.", brother = flour.IsUp(FlourMorning.Smith) ? ", and my brother can't leave the forge before noon" : "";
@@ -93,16 +93,21 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
         return "She lifts the lid of the bin and puts her hand in. \"So it is!\"";
     }
 
+    /// <summary>How many days ago the morning was by which it had to be there. Below nought while it is still to come.</summary>
+    private int DaysSince(Quest quest) => (int)(game.Clock.Now / FlourMap.Day) - (int)(FlourMorning.NeededBy(quest) / FlourMap.Day);
+
     private Reply TellsEnd(Quest quest)
     {
-        int loaves = flour.HeardOf(quest)!.Loaves;
+        int loaves = flour.HeardOf(quest)!.Loaves, days = DaysSince(quest);
+        string which = days < 1 ? "" : days == 1 ? "Yesterday? " : $"{days} days ago? ";
         flour.LearnsEnd(quest);
         return quest.End switch
         {
             FlourMorning.Kept => "\"It is here, and in good time. I have something for you.\"",
+            FlourMorning.WithoutYou when days > 0 => $"\"{which}It came, and I could bake.\"",
             FlourMorning.WithoutYou => "\"It is here. I can bake.\"",
-            _ when loaves > 0 => $"\"There was flour for {FlourWords.Of(loaves)}, and that isn't bread for everybody.\"",
-            _ => "\"It didn't come in time. There was no bread.\"",
+            _ when loaves > 0 => $"\"{which}There was flour for {FlourWords.Of(loaves)}, and that isn't bread for everybody.\"",
+            _ => $"\"{which}It didn't come in time. There was no bread.\"",
         };
     }
 

@@ -234,12 +234,33 @@ public sealed class FlourTests(ITestOutputHelper writes)
         Assert.Equal((FlourMorning.TooLate, 2), (play.Quest.End, play.Flour.Loaves));
         Assert.Contains("I don't know what came of it", Page(play));
         play.To(2, 20.5);
-        play.To(3, 9);
+        // She has asked for some again meanwhile. What she says of today tells them nothing of what came of the last time.
+        play.To(3, 9.6);
         play.Go(FlourPlay.AtTheCounter);
-        Assert.Contains("two loaves", play.Say("baker", FlourAsking.HasCome));
+        Assert.Contains("no bread this morning", play.Say("baker", FlourAsking.Wrong));
+        Assert.Equal(2, play.Flour.Quests.All.Count);
+        Assert.Contains("I don't know what came of it", Page(play));
+        Assert.DoesNotContain("two loaves", Page(play));
+        Assert.Contains("Yesterday? There was flour for two loaves", play.Say("baker", FlourAsking.HasCome));
+        Assert.DoesNotContain("I don't know", Page(play));
         Assert.Contains("There was flour for two loaves.", Page(play));
         Assert.DoesNotContain("no bread", Page(play));
         Assert.Contains(play.Flour.Feelings.Read(play.Now).Single(one => one.Who == FlourMap.Baker).Causes, one => one.What.Contains("flour for two loaves"));
+    }));
+
+    [Fact]
+    public void That_there_was_no_bread_this_morning_tells_what_came_of_it() => Tell(FlourPlay.Run(play =>
+    {
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.Wrong);
+        play.Say("baker", FlourAsking.Later);
+        play.Go(FlourPlay.FarOff with { X = 0 });
+        play.To(2, 9.6);
+        Assert.Contains("I don't know what came of it", Page(play));
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.Wrong);
+        Assert.Contains("It was too late. There was no bread.", Page(play));
+        Assert.Null(play.Flour.OverUnheard);
     }));
 
     [Fact]
