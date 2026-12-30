@@ -119,6 +119,8 @@ The three trials of the battles go on without this. The first piece that needs i
 5. **Is it built up again?** I'd say yes, as long as people live there: a gate in days, a roof in a week or two, a house in a month, and you see it going on. What nobody needs stays a ruin.
 6. **In the browser fire can't spread cube by cube yet.** I'd let the far rule run near you there as well. A room catches, burns and falls in, in steps you can see, with flames and smoke but without the fine creeping. It is right about what is left, and only coarser to look at. The alternative is that the Engine learns it there first, which is a larger piece of work.
 
+**And one yes for the Engine:** may it learn to [write down a fire and go on with it](#who-does-what)? I'd say yes, because otherwise a fire beside you is new after every loading.
+
 ## The trial
 
 In Crossroads, in this order. Each is worth having by itself.
@@ -137,7 +139,16 @@ In Crossroads, in this order. Each is worth having by itself.
 | **The game** | Which parts a house has and which cubes belong to them. What burns how fast, what a hole looks like, who comes with buckets, what mending costs |
 | **The Engine** | Fire, blasts and falling pieces near you, and cutting many cubes at once |
 
-**What the Engine has to be asked.** Its page on fire says nothing about saving a fire or going on with one. We need to read all that a fire is at, including what is only hot, to start one again from that, and to know what it costs to cut some ten thousand cubes while the ground loads. The question is with its lead.
+**What the Engine can do today,** as its lead answered from reading the code on 2026-12-30:
+
+| What we need | Today |
+| --- | --- |
+| **To read all that a fire is at** | Only what burns, and how hot it is. Not what it has left to burn, and not what is only hot |
+| **To start a fire again from that** | Not at all. One can light it anew in the same places. Then every cube has all its fuel again, dry and cold, so a fire that is left and found again a few times would burn far too long |
+| **To stop without losing the last cubes** | Possible, if a game asks in the right order. Chaos loses a few today |
+| **To have the holes there before anybody sees the house** | Possible and cheap: take the cubes out first, and then make the house once |
+
+**So one piece is missing in the Engine:** reading and putting back what each cube of a fire is at. Its lead calls it a contained piece of a few hours, and new, so it needs [Patch's word](#six-questions-for-patch). It would go on closely and not exactly the same. Without it the first trial can begin all the same, with the fire lit anew.
 
 **What is there already** is most of the rest: the clock's list and how [a gun, a shot and a burning store](far-fights.md) go on without you, wagons that wait for a gate, things that are followed until their end, stores, weather at any place and hour, and people who tell each other.
 
