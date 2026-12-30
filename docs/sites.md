@@ -172,24 +172,29 @@ On 2026-12-30, all as suggested, with two things of his own:
 
 At a pace it wasn't set by, with timber that lasts four times as long, the far rule was up to 18% too slow. Upstairs at the back it spared 14 in 100 parts there of which near you none was left.
 
-**Rain falls on what lies open to the sky,** and goes on while you rest, are away or have saved. The word `rain` begins and ends it. Beside 72 fires in the dry and 120 in rain of 10 mm an hour the Engine showed three things, and the far rule has a number for each:
+**Rain falls on what lies open to the sky,** and goes on while you rest, are away or have saved. The word `rain` begins and ends it. We burned 192 fires in the Engine in rain of 10 mm an hour, and 48 whose roof was lit in the dry, with nobody helping. They showed this:
 
-- **A roof lasts about twice as long** (`Rained`), since the fire creeps more slowly over wet thatch.
-- **A roof may go out again if nothing burns under it** (`Drowns`). In a first trial the three lit at the ridge went out and the nine lit further down didn't. Of 24 lit anywhere, two were still there at the end.
-- **What burns indoors doesn't mind.** Lit in the back room, both houses were lost every time, in the dry and in the rain.
+- **A roof lasts about twice as long,** since the fire creeps more slowly over wet thatch. It may also go out again if nothing burns under it. In a first trial the three lit at the ridge went out, and the nine lit further down didn't.
+- **What burns on the ground floor doesn't mind.** Lit there, both houses were lost every time.
+- **More is lost when it begins upstairs or in the roof.** The roof stays on for longer, which probably keeps the heat in. In the dry such a fire never got down to the ground floor, and in the rain it did in 74 of 96.
+- **The other house catches later,** and in none of 145 fires before the ground floor of the first one burned.
 
-A spark that lands on wet thatch goes out, far away. Near you the other roof caught later in the rain, and from below.
+**The far rule has numbers of its own for the rain, in `WetFire`.** They were set by one half of the wet fires and compared with the other, which they fit about as well. This is how many parts in 100 were lost of the house that was lit and of the other, how often the other one caught, and after how many seconds it was over:
 
-**More is lost in the rain when the fire begins upstairs,** near and far. The roof stays on for longer, which probably keeps the heat in, and the fire gets down to the ground floor. This is how many parts in 100 were lost of the house that was lit and of the other, and after how many seconds it was over:
+| Lit in | | House lit | Other house | Other house caught | Over after |
+| --- | --- | --- | --- | --- | --- |
+| **The roof, dry** | near | 50 | 0 | 0 in 100 | 952 s |
+| | far | 50 | 0 | 0 in 100 | 1,094 s |
+| **The roof, in rain** | near | 77 | 46 | 45 in 100 | 867 s |
+| | far | 71 | 44 | 43 in 100 | 706 s |
+| **Upstairs at the back, in rain** | near | 91 | 56 | 56 in 100 | 931 s |
+| | far | 85 | 58 | 58 in 100 | 725 s |
+| **The back room, in rain** | near | 100 | 100 | 100 in 100 | 467 s |
+| | far | 100 | 90 | 90 in 100 | 478 s |
+| **The front room, in rain** | near | 100 | 100 | 100 in 100 | 463 s |
+| | far | 100 | 92 | 92 in 100 | 480 s |
 
-| Lit in | Near | Far |
-| --- | --- | --- |
-| **The roof, dry** | 50 and 0, 950 s | 50 and 0, 1,094 s |
-| **The roof, in rain** | 81 and 46, 972 s | 43 and 0, 1,047 s |
-| **Upstairs at the back, in rain** | 93 and 54, 935 s | 72 and 70, 848 s |
-| **The back room, in rain** | 100 and 100, 469 s | 100 and 100, 491 s |
-
-So in the rain the far rule is right about how long it takes, and too kind to a house whose roof was lit from outside. For that one the fire near you gets down in three cases out of four, and far away never. It hasn't been fitted any further.
+So as many parts are lost near and far to within ten in 100, and the times are alike to within a quarter. A fire that begins high up is over too soon far away. With neighbours who help, it hasn't been compared in the rain.
 
 **With people who put it out, near and far are less alike.** With two neighbours at work the far rule still differs from the real fire by up to 31 parts in 100, and a slow fire is over after 1,500 to 1,600 s where near you it takes 2,200 to 2,400 s. That is too far off for a game with firemen. What we know of it:
 

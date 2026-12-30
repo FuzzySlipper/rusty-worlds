@@ -75,10 +75,10 @@ internal sealed record FirePace(double Burns = 1, double Catches = 1);
 /// <param name="Douses">How likely it is that a bucket puts a part out in a house that doesn't blaze.</param>
 /// <param name="DousesBlaze">The same in one that does. What lies under a burning roof can't be put out at all.</param>
 /// <param name="Under">When the room under a roof catches from it, in a house that doesn't blaze.</param>
-/// <param name="Rained">How many times as long a roof lasts while it rains, and the room under it holds out against it. What burns indoors burns as in the dry.</param>
-/// <param name="Drowns">How long it takes on the whole until the rain has put out a roof under which nothing burns.</param>
-internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .98, double DousesBlaze = .009, double Under = 105, double Rained = 2, double Drowns = 750)
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .98, double DousesBlaze = .009, double Under = 105)
 {
+    /// <summary>How it differs in the rain.</summary>
+    internal WetFire Wet { get; init; } = new();
     /// <summary>How often it is looked at how far a part has burnt, in seconds.</summary>
     internal const double Looks = 5;
     /// <summary>How far a part is that has just caught.</summary>
@@ -89,6 +89,23 @@ internal sealed record FarFire(double Walls = 122, double Grows = 18, double Gro
     internal const double Hurts = .4, Holes = .8;
     /// <summary>How much longer or shorter than usual a time may be.</summary>
     internal const double Either = .15;
+}
+
+/// <summary>
+/// What rain changes: how many times as long things take, unless it says otherwise. A roof lasts longer then and keeps the heat in, so the house blazes sooner and the fire gets
+/// down more often. <c>FireCounts</c> sets these too.
+/// </summary>
+/// <param name="Lasts">How long a roof lasts.</param>
+/// <param name="Under">When the room under a roof catches from it.</param>
+/// <param name="Down">How long it takes on the whole until a house that blazes sets light to what is under a part.</param>
+/// <param name="Over">How long it takes on the whole until the other house catches, and that only from the ground floor.</param>
+/// <param name="Drowns">How long it takes on the whole until a roof is out under which nothing burns, in seconds.</param>
+/// <param name="Many">How many parts have to be well alight for the house to blaze.</param>
+/// <param name="Well">How long a part has to have burnt to be well alight.</param>
+internal sealed record WetFire(double Lasts = 1.84, double Under = .6, double Down = .35, double Over = 5.6, double Drowns = 980, int Many = 3, double Well = 1.3)
+{
+    /// <summary>When it doesn't rain.</summary>
+    internal static readonly WetFire Dry = new(1, 1, 1, 1, double.PositiveInfinity, int.MaxValue, 1);
 }
 
 /// <summary>
@@ -130,7 +147,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         burns = new(Burning, BurnsOn) { FinerNear = true };
         reaches = new("reaches over", ReachesOver) { MeetsWhatIsThere = true };
         // Whatever stands there when it lands is what it lights.
-        spark = new("spark", Lands) { MeetsWhatIsThere = true };
+        spark = new("spark", (one, moment) => Light(one.Part, moment, FarFire.Begins)) { MeetsWhatIsThere = true };
         Neighbours = new(this, neighbours) { Help = saved?.NobodyHelps != true };
         Sites = new Sites(this, [bomb, burns, reaches, spark, .. Neighbours.Kinds], this);
         kept = [.. houses.Select((_, i) => saved?.Fires?[i])];
@@ -353,12 +370,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         if (burnsNow is not null) Light(burnsNow, moment, .3);
     }
 
-    /// <summary>A spark has come over. On wet thatch it goes out.</summary>
-    private void Lands(Ongoing one, double moment)
-    {
-        if (!(Rains && IsRoof(one.Part))) Light(one.Part, moment, FarFire.Begins);
-    }
-
+    private WetFire Wet => Rains ? Far.Wet : WetFire.Dry;
     private static bool IsRoof(SitePart part) => HouseMap.FloorOf(PartOf(part)) == 2;
 
     /// <summary>Whether the room under a roof burns.</summary>
@@ -371,7 +383,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private void BurnsOn(Ongoing one, double moment)
     {
         SitePart part = one.Part;
-        if (Rains && IsRoof(part) && !BurnsUnder(part) && Within(one, Far.Drowns, 2))
+        if (Rains && IsRoof(part) && !BurnsUnder(part) && Within(one, Wet.Drowns, 2))
         {
             Tell(Out, part, moment);
             return;
@@ -390,7 +402,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
             SitePart other = part.SpreadsTo[i];
             if (other.Left == Left.Gone) continue;
             int floor = HouseMap.FloorOf(PartOf(other)), up = floor - HouseMap.FloorOf(PartOf(part));
-            bool catches = up < 0 ? blazes && Within(one, Far.Down, 10 + (ulong)i) || IsRoof(part) && IsDue(one, moment, Far.Under * (Rains ? Far.Rained : 1), (ulong)i) : IsDue(one, moment, up == 0 ? Far.Beside : floor == 2 ? Far.Eaves : Far.Up, (ulong)i);
+            bool catches = up < 0 ? blazes && Within(one, Far.Down * Wet.Down, 10 + (ulong)i) || IsRoof(part) && IsDue(one, moment, Far.Under * Wet.Under, (ulong)i) : IsDue(one, moment, up == 0 ? Far.Beside : floor == 2 ? Far.Eaves : Far.Up, (ulong)i);
             if (catches) Light(other, moment, FarFire.Begins);
         }
         // The other house is so near that each part of it catches from the same one here.
@@ -419,8 +431,10 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
 
     private void MayReachOver(Ongoing one, double moment)
     {
+        // In the rain the other house never caught before the ground floor of this one burned.
+        if (Rains && HouseMap.FloorOf(PartOf(one.Part)) > 0) return;
         SitePart there = OtherOf(one.Part.Site).Part(one.Part.Name);
-        if (there.Left != Left.Gone && Within(one, Far.Over, 1)) Sites.Begin(spark, there, moment, moment + Flies);
+        if (there.Left != Left.Gone && Within(one, Far.Over * Wet.Over, 1)) Sites.Begin(spark, there, moment, moment + Flies);
     }
 
     /// <summary>Whether so many parts of a house are well alight that it is hot all over.</summary>
@@ -428,8 +442,8 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     {
         int many = 0, house = HouseOf(site).Number;
         for (int i = 0; i < site.Parts.Count; i++)
-            if ((site.IsNear ? since[house, i] : Sites.Find(site.Parts[i], burns)?.Since) is double at && moment - at >= Far.Well * Pace.Catches) many++;
-        return many >= Far.Many;
+            if ((site.IsNear ? since[house, i] : Sites.Find(site.Parts[i], burns)?.Since) is double at && moment - at >= Far.Well * Wet.Well * Pace.Catches) many++;
+        return many >= Math.Min(Far.Many, Wet.Many);
     }
 
     private Site OtherOf(Site site) => Sites.All[1 - HouseOf(site).Number];
@@ -439,7 +453,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     {
         bool roof = IsRoof(part);
         double grows = roof ? (blazes ? Far.RoofGrows : Far.RoofGrowsAlone) : blazes ? Far.Grows : Far.GrowsAlone;
-        return ((roof ? Far.Roofs : Far.Walls) * Pace.Burns + grows * Pace.Catches) * (roof && Rains ? Far.Rained : 1) * Around(part, 0);
+        return ((roof ? Far.Roofs : Far.Walls) * Pace.Burns + grows * Pace.Catches) * (roof ? Wet.Lasts : 1) * Around(part, 0);
     }
 
     /// <summary>A little more or less than 1, and always the same for one part as it stands now.</summary>

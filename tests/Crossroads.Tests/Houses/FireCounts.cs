@@ -122,34 +122,87 @@ public sealed class FireCounts(ITestOutputHelper says)
         Judge([Near(new(double.Parse(burns, CultureInfo.InvariantCulture), double.Parse(catches, CultureInfo.InvariantCulture)), 12)], new());
     }
 
-    /// <summary>The same in the rain, near and far, and lit in the roof as well. HOUSE_RAIN says how many of each. Without it nothing is burned here.</summary>
+    /// <summary>
+    /// The same in the rain, with the roof lit as well, and the roof in the dry to compare with. HOUSE_RAIN says how many of each are burned: without it nothing is. It fits what
+    /// rain changes (<see cref="WetFire"/>) to one half and compares with the other.
+    /// </summary>
     [Fact]
     public void In_the_rain()
     {
         if (Environment.GetEnvironmentVariable("HOUSE_RAIN") is not string many) return;
-        foreach (double? rains in (double?[])[null, 0, 20, 60])
-            foreach (string part in (string[])[HouseMap.RoofBack, HouseMap.UpperBack, HouseMap.Back])
+        string[] places = [HouseMap.RoofBack, HouseMap.UpperBack, HouseMap.Back, HouseMap.Front];
+        Burnt[][] wet = [.. places.Select(part => Burn(part, 0))];
+        Burnt[] dry = Burn(HouseMap.RoofBack, null);
+        FarFire now = new();
+        (double Off, WetFire Values) best = (Off(now.Wet, 0), now.Wet);
+        Say($"As it is it is off by {best.Off:0.000}, and by {Off(now.Wet, 1):0.000} on the other half: {now.Wet}");
+        Judge(now.Wet);
+        for (int i = 0; i < 2500; i++)
+        {
+            double wide = Math.Max(.03, .6 * (1 - i / 2000d));
+            int draw = 0;
+            WetFire was = best.Values, values = new(Near(was.Lasts, 1, 4), Near(was.Under, .5, 4), Near(was.Down, .05, 3), Near(was.Over, .2, 20), Near(was.Drowns, 200, 5000), i % 3 == 0 ? 2 + (int)(Dice.Of(79, (ulong)i) * 3) : was.Many, Near(was.Well, .2, 4));
+            double off = Off(values, 0);
+            if (off < best.Off) best = (off, values);
+
+            double Near(double value, double from, double to) => Math.Clamp(value * Math.Exp((Dice.Of(78, (ulong)i, (ulong)draw++) - .5) * wide * Math.Log(to / from)), from, to);
+        }
+        Say($"The best is off by {best.Off:0.000}, and by {Off(best.Values, 1):0.000} on the other half: {best.Values}");
+        Judge(best.Values);
+        Say($"In the dry:");
+        Compare(HouseMap.RoofBack, dry, now, null);
+
+        Burnt[] Burn(string part, double? rains) => Kept(string.Create(CultureInfo.InvariantCulture, $"{part.Replace(' ', '-')}-{(rains is null ? "dry" : "wet")}"), int.Parse(many, CultureInfo.InvariantCulture), i => Burnt.Near((ulong)i + 1, part, 0, new(), rains));
+
+        double Off(WetFire values, int half)
+        {
+            (double sum, int count) = (0, 0);
+            for (int i = 0; i < places.Length; i++)
             {
-                if (rains > 0 && part != HouseMap.RoofBack) continue;
-                Burnt[] near = new Burnt[int.Parse(many, CultureInfo.InvariantCulture)], far = new Burnt[300];
-                Parallel.For(0, near.Length, new() { MaxDegreeOfParallelism = 4 }, i => near[i] = Burnt.Near((ulong)i + 1, part, 0, new(), rains));
-                Parallel.For(0, far.Length, i => far[i] = Burnt.Far((ulong)i + 1000, part, new(), 0, new(), rains));
-                Say($"{(rains is null ? "Dry" : $"Rain after {rains} s")}, lit in the {part}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
-                for (int i = 0; i < HouseMap.Parts.Length * 2; i++) Say($"    {(i < HouseMap.Parts.Length ? "left" : "right")} {HouseMap.Parts[i % HouseMap.Parts.Length].Name}: near {When(near, i)}, far {When(far, i)}");
+                (double off, int parts) = OffOf([.. wet[i].Where((_, n) => n % 2 == half)], Away(places[i], now with { Wet = values }, 0, 1, 48));
+                (sum, count) = (sum + off, count + parts);
             }
+            return Math.Sqrt(sum / count);
+        }
+
+        void Judge(WetFire values)
+        {
+            for (int i = 0; i < places.Length; i++) Compare(places[i], wet[i], now with { Wet = values }, 0);
+        }
+
+        void Compare(string part, Burnt[] near, FarFire values, double? rains)
+        {
+            Burnt[] far = Away(part, values, rains, 1000, 300);
+            Say($"{(rains is null ? "Dry" : "Rain")}, lit in the {part}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. The right one caught {Over(near)} near, {Over(far)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
+            for (int i = 0; i < HouseMap.Parts.Length * 2; i++) Say($"    {(i < HouseMap.Parts.Length ? "left" : "right")} {HouseMap.Parts[i % HouseMap.Parts.Length].Name}: near {When(near, i)}, far {When(far, i)}");
+        }
+
+        static Burnt[] Away(string part, FarFire values, double? rains, int from, int howMany)
+        {
+            Burnt[] all = new Burnt[howMany];
+            Parallel.For(0, howMany, i => all[i] = Burnt.Far((ulong)(from + i), part, values, 0, new(), rains));
+            return all;
+        }
+
+        static string Over(Burnt[] of) => string.Create(CultureInfo.InvariantCulture, $"{of.Count(one => one.Caught.Skip(HouseMap.Parts.Length).Any(at => at is not null)) * 100 / of.Length} in 100 times");
     }
 
     /// <summary>The fires near, on as many threads as there is work for. HOUSE_FIRES_FILE keeps them for the next time.</summary>
     private Fired Near(FirePace pace, int many)
     {
-        string? file = Environment.GetEnvironmentVariable("HOUSE_FIRES_FILE") is string kept ? string.Create(CultureInfo.InvariantCulture, $"{kept}-{neighbours}-{pace.Burns}-{pace.Catches}.json") : null;
-        if (file is not null && File.Exists(file)) return new(pace, JsonSerializer.Deserialize<Burnt[]>(File.ReadAllText(file), AsJson.Whole)!);
+        return new(pace, Kept(string.Create(CultureInfo.InvariantCulture, $"{neighbours}-{pace.Burns}-{pace.Catches}"), many, i => Burnt.Near((ulong)i + 1, Lit[i % Lit.Length], neighbours, pace)));
+    }
+
+    private Burnt[] Kept(string name, int many, Func<int, Burnt> burn)
+    {
+        string? file = Environment.GetEnvironmentVariable("HOUSE_FIRES_FILE") is string kept ? $"{kept}-{name}.json" : null;
+        if (file is not null && File.Exists(file)) return JsonSerializer.Deserialize<Burnt[]>(File.ReadAllText(file), AsJson.Whole)!;
         Stopwatch watch = Stopwatch.StartNew();
         Burnt[] near = new Burnt[many];
-        Parallel.For(0, many, new() { MaxDegreeOfParallelism = 4 }, i => near[i] = Burnt.Near((ulong)i + 1, Lit[i % Lit.Length], neighbours, pace));
-        Say($"{watch.Elapsed.TotalSeconds:0} s for {many} fires near, {pace}");
+        Parallel.For(0, many, new() { MaxDegreeOfParallelism = 4 }, i => near[i] = burn(i));
+        Say($"{watch.Elapsed.TotalSeconds:0} s for {many} fires near, {name}");
         if (file is not null) File.WriteAllText(file, JsonSerializer.Serialize(near, AsJson.Whole));
-        return new(pace, near);
+        return near;
     }
 
     private static Burnt[] Half(Burnt[] all, int which, int lit) => [.. all.Where((_, i) => i % Lit.Length == lit && (all.Length < 12 || which < 0 || i / Lit.Length % 2 == which))];
@@ -171,22 +224,27 @@ public sealed class FireCounts(ITestOutputHelper says)
             {
                 Burnt[] real = Half(fired.Near, half, lit);
                 if (real.Length == 0) continue;
-                Burnt[] list = Far(lit, values, fired.Pace, 1, 24);
-                sum += Math.Pow(Math.Log(list.Average(one => one.Over) / Math.Max(1, real.Average(one => one.Over))), 2) * 8;
-                for (int i = 0; i < HouseMap.Parts.Length * 2; i++)
-                {
-                    double often = Often(real, i), its = Often(list, i);
-                    sum += Math.Pow(often - its, 2) * 2;
-                    many++;
-                    if (often < .2 || its < .2) continue;
-                    foreach (Func<Burnt, double?> when in (Func<Burnt, double?>[])[one => one.Caught[i], one => one.Gone[i]])
-                    {
-                        double[] own = At(real, when), other = At(list, when);
-                        if (own.Length > 0 && other.Length > 0) sum += Math.Pow((Middle(own) - Middle(other)) / Math.Max(60, Middle(own)), 2);
-                    }
-                }
+                (double off, int parts) = OffOf(real, Far(lit, values, fired.Pace, 1, 24));
+                (sum, many) = (sum + off, many + parts);
             }
         return Math.Sqrt(sum / many);
+    }
+
+    private static (double Sum, int Parts) OffOf(Burnt[] real, Burnt[] list)
+    {
+        double sum = Math.Pow(Math.Log(list.Average(one => one.Over) / Math.Max(1, real.Average(one => one.Over))), 2) * 8;
+        for (int i = 0; i < HouseMap.Parts.Length * 2; i++)
+        {
+            double often = Often(real, i), its = Often(list, i);
+            sum += Math.Pow(often - its, 2) * 2;
+            if (often < .2 || its < .2) continue;
+            foreach (Func<Burnt, double?> when in (Func<Burnt, double?>[])[one => one.Caught[i], one => one.Gone[i]])
+            {
+                double[] own = At(real, when), other = At(list, when);
+                if (own.Length > 0 && other.Length > 0) sum += Math.Pow((Middle(own) - Middle(other)) / Math.Max(60, Middle(own)), 2);
+            }
+        }
+        return (sum, HouseMap.Parts.Length * 2);
         static double Middle(double[] of) => of[of.Length / 2];
         static double[] At(Burnt[] all, Func<Burnt, double?> when) => [.. all.Select(when).Where(at => at is not null).Select(at => at!.Value).Order()];
     }

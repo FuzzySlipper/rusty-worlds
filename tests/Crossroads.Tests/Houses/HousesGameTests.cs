@@ -187,31 +187,32 @@ public sealed class HousesGameTests
     public void Rain_keeps_the_roof_and_not_what_burns_indoors()
     {
         double dry = Lasts(HouseMap.RoofBack, false, 1e6)!.Value, wet = Lasts(HouseMap.RoofBack, true, 1e6)!.Value;
-        Assert.InRange(wet, dry * 1.8, dry * 2.2);
+        Assert.InRange(wet, dry * 1.6, dry * 2.1);
         Assert.Null(Lasts(HouseMap.RoofBack, true, FarFire.Looks));
         Assert.Equal(Lasts(HouseMap.Stair, false, FarFire.Looks), Lasts(HouseMap.Stair, true, FarFire.Looks));
 
         // It is on as many roofs as in the count beside the player: some go out by themselves, and most burn.
-        int gone = Enumerable.Range(1, 100).Count(seed => Lasts(HouseMap.RoofBack, true, new FarFire().Drowns, (ulong)seed) is not null);
+        int gone = Enumerable.Range(1, 100).Count(seed => Lasts(HouseMap.RoofBack, true, new WetFire().Drowns, (ulong)seed) is not null);
         Assert.InRange(gone, 60, 95);
 
         static double? Lasts(string part, bool rains, double drowns, ulong seed = 1)
         {
-            HousesGame game = new(far: new(Under: 1e6, Drowns: drowns), seed: seed) { Rains = rains };
+            HousesGame game = new(far: new(Up: 1e6, Eaves: 1e6, Beside: 1e6, Under: 1e6) { Wet = new(Drowns: drowns) }, seed: seed) { Rains = rains };
             game.Light(game.SiteOf(0).Part(part));
             game.Pass(3000);
             return Told(game).FirstOrDefault(one => one.What == HousesGame.Burnt && one.With == game.SiteOf(0).Part(part).ToString())?.At;
         }
     }
 
-    /// <summary>A hot house sends sparks to each part of the other. In the rain its roof takes none of them. A save keeps the rain, and the fire near the player has it again after a load.</summary>
+    /// <summary>A hot house sends sparks to the other. In the rain only its ground floor does. A save keeps the rain, and the fire near the player has it again after a load.</summary>
     [Fact]
-    public void A_spark_goes_out_on_wet_thatch_and_a_save_keeps_the_rain()
+    public void Sparks_come_only_from_the_ground_floor_in_the_rain_and_a_save_keeps_it()
     {
-        FarFire sure = new(Over: FarFire.Looks, Many: 1, Well: 0, Up: 1e6, Eaves: 1e6, Beside: 1e6, Down: 1e6, Under: 1e6, Drowns: 1e6);
+        FarFire sure = new(Over: FarFire.Looks, Many: 1, Well: 0, Up: 1e6, Eaves: 1e6, Beside: 1e6, Down: 1e6, Under: 1e6) { Wet = new(Over: 1, Drowns: 1e6) };
         Assert.True(Comes(HouseMap.RoofFront, false));
         Assert.False(Comes(HouseMap.RoofFront, true));
-        Assert.True(Comes(HouseMap.UpperFront, true));
+        Assert.False(Comes(HouseMap.UpperFront, true));
+        Assert.True(Comes(HouseMap.Front, true));
 
         StandIn near = new();
         HousesGame game = new(near) { Rains = true };
