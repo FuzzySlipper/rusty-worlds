@@ -843,7 +843,8 @@ public sealed class UniformsTests
         uniforms.Observe("guard-2", "player", metres: 5.0f, at: now + 1);
         TakenAs toldWonders = uniforms.TakenFor("guard-2", "player", now + 1);
         Assert.Equal((TakenKind.Unsure, (string?)null, TakenReason.SawChange, Sure.Fairly), (toldWonders.Kind, toldWonders.Side, toldWonders.Reason, toldWonders.Sure));
-        Assert.Equal(("guard-1", How.Told), (toldWonders.Learned!.From, toldWonders.Learned.How));
+        Assert.Equal(("guard-1", "guard-1", How.Told), (toldWonders.Learned!.From, toldWonders.Learned.Account.Began, toldWonders.Learned.How));
+        Assert.Equal((stillWonders.Learned!.Account.At, 12.0, 15.0), (toldWonders.Learned.Account.At, toldWonders.Learned.Account.At, toldWonders.Learned.Since));
         Assert.Equal(Attitude.Neutral, sides.Of(ids["guard-2"], ids["player"]));
 
         // 3. Somebody whose face guard-1 knows (both static KnowsFace and Knowledge.RecognizeFace) takes the cap off -> no wondering!
