@@ -67,7 +67,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
         (fights, where, moves, hit) = (Fights, FeetOf, Stand, Hit);
         far = new FarRule(all, rules.Seed, rules.Far);
         if (saved is null) foreach (One one in all) (one.Off, one.Yaw) = (SlotOf(one), one.Of.Facing);
-        else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies);
+        else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies, all[i].Ready) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies, saved.Ones[i].Ready);
         round = saved?.Round ?? 0;
         centre = loads = saved?.Centre ?? new(player.X, player.Z);
         People = new NearFight(barriers, all, rules.Seed, this, saved?.Clock.Now ?? 0, saved?.People);
@@ -82,6 +82,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
             new Due("rounds", () => Winner is null ? (round + 1) * FarRule.Round : null, _ => Rounds()),
             new AtAStop("everyone", _ => People.Roster.Place()),
         ], saved?.Clock ?? new ClockState(0));
+        if (saved is null) foreach (One one in all) one.Ready = People.AtFirst(one);
         People.Begins(player, saved?.Near, saved?.Strikes, saved?.Pressure, saved?.YouDownSince ?? 0, saved?.YourBreath ?? new(0, 100));
         foreach (NearState one in saved?.Near ?? []) if (one.One >= 0) (all[one.One].IsNear, all[one.One].Leaves) = (true, one.Leaves);
         if (saved is null) See();
@@ -111,7 +112,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
     internal SkirmishSave Save()
     {
         IReadOnlyList<NearState> near = People.Save();
-        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou);
+        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou);
     }
 
     // Time.
@@ -275,7 +276,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
 
     private void Goes(One one)
     {
-        (Vector2 feet, float yaw, int borne) = People.Goes(one);
+        (Vector2 feet, float yaw, int borne, one.Ready) = People.Goes(one);
         one.IsNear = one.Leaves = false;
         (one.Off, one.Yaw, one.Borne) = (feet - one.Of.Where(Clock.Now), yaw, borne);
     }

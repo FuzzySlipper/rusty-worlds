@@ -416,6 +416,13 @@ public sealed class KeysAndWordsTests
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
             if (scene == "raid") Village().Harm.Heal(Village().Player, 1000, "a rest");
+            // At its edge nobody is near enough to be somebody.
+            if (stage.Scene is Crossroads.Skirmish.SkirmishScene && action.Name == "deal")
+            {
+                stage.Player.Place(new(0, 0, 16), 0);
+                Assert.Null(stage.Ask(new("wait", Much: .5)));
+                Settle();
+            }
             switch (action.Name)
             {
                 // The ring has just brought them to the spot it knows.

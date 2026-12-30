@@ -10,7 +10,8 @@ namespace Crossroads.Skirmish;
 /// <param name="Borne">How many hits they have borne.</param>
 /// <param name="At">Whom they are at while they are only counted, by that one's place in the list of all, or -1.</param>
 /// <param name="Lies">Where they fell, once they have.</param>
-internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies);
+/// <param name="Ready">When they may strike again, on the battle's clock.</param>
+internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready);
 
 /// <summary>
 /// One soldier of a company, wherever they are. They are a number, or a person near the player, or they have fallen, and always exactly one of the three. While they are a
@@ -26,6 +27,9 @@ internal sealed class One(Company of, int number, int index)
     internal int Borne { get; set; }
     internal int At { get; set; } = -1;
     internal Vector2? Lies { get; set; }
+
+    /// <summary>When they may strike again, on the battle's clock. A person has that in mind (<see cref="Soldier.Waits"/>), and it goes along both ways.</summary>
+    internal double Ready { get; set; }
 
     /// <summary>Whether they are a person now, and whether they are to be only a number as soon as no blow of theirs or at them is under way.</summary>
     internal bool IsNear { get; set; }

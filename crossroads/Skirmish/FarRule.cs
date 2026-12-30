@@ -4,18 +4,21 @@ using Crossroads.Battles;
 namespace Crossroads.Skirmish;
 
 /// <summary>The numbers of the rule for far away. They are measured from fights in which everybody is a person, and `FarFit` in the tests finds them again when those have changed.</summary>
-/// <param name="Hits">How likely one hits in a round whoever is at them too.</param>
-/// <param name="Aside">And whoever is at somebody else, and so has no guard up on this side.</param>
-/// <param name="Pace">How fast they get to each other, as a share of how fast somebody walks.</param>
-internal readonly record struct FarValues(float Hits, float Aside, float Pace)
+/// <param name="Hits">How likely a blow hits whoever is at them too.</param>
+/// <param name="Aside">And whoever is at somebody else, and moves about with them.</param>
+/// <param name="Crowds">How much less likely for each further one who is at the same.</param>
+/// <param name="Least">But never less likely than this.</param>
+/// <param name="Every">How long it is from one blow to the next at least, in seconds.</param>
+/// <param name="Longer">And by chance up to this much longer. They guard now and then, and that takes time.</param>
+internal readonly record struct FarValues(float Hits, float Aside, float Crowds, float Least, float Every, float Longer)
 {
-    internal static readonly FarValues Measured = new(.22f, .28f, .9f);
+    internal static readonly FarValues Measured = new(.62f, .56f, .06f, .26f, 2.7f, 2.5f);
 }
 
 /// <summary>
 /// What soldiers do while nobody looks. It is the near fight in rough: they are at the same ones by the same rule, walk as fast, and bear as many hits, so that somebody can
-/// become a person or a number in the middle of it and has the same before and after. Only the blow itself is thrown for, once a round. It hits soldiers and not companies, and
-/// so it goes on with exactly those who are left and with their wounds.
+/// become a person or a number in the middle of it and has the same before and after. They strike in the same rhythm too, and when each may strike again goes along
+/// (<see cref="One.Ready"/>). Only what a blow does is thrown for. It hits soldiers and not companies, and so it goes on with exactly those who are left and with their wounds.
 /// </summary>
 internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues values)
 {
@@ -29,8 +32,8 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
     private readonly List<int> hits = [];
     private readonly ulong[] dice = [.. all.Select(one => Wear.Mix(seed ^ Wear.Of(one.Name)))];
 
-    /// <summary>One round of everybody who is only a number. All strike at once, so nobody has the better of it for being asked first.</summary>
-    /// <param name="round">Which round it is since the battle's beginning.</param>
+    /// <summary>One round of everybody who is only a number. All whose time has come strike at once, so nobody has the better of it for being asked first.</summary>
+    /// <param name="round">Which round it is since the battle's beginning. It ends now.</param>
     /// <param name="fights">Whether somebody's company is at the front.</param>
     /// <param name="where">Where somebody stands now, whether they are a number or a person.</param>
     /// <param name="moves">Has a number stand somewhere else.</param>
@@ -56,15 +59,27 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
             if (whom < 0) continue;
             Vector2 to = feet[whom] - feet[one.Index];
             float far = to.Length();
+            bool mutual = one.At >= 0 && all[one.At].At == one.Index;
+            float goes = 0;
             if (far > Reaches)
             {
-                moves(one, feet[one.Index] + to / far * MathF.Min(pace * values.Pace * (float)Round, far - Stands), MathF.Atan2(to.X, -to.Y));
-                continue;
+                // Two who go for each other share the way.
+                goes = MathF.Min(Way(far, pace), (far - Stands) / (mutual ? 2 : 1));
+                far -= mutual ? 2 * goes : goes;
             }
-            moves(one, feet[one.Index], MathF.Atan2(to.X, -to.Y));
-            if (one.At >= 0 && Throw(one, round, 0) < (all[one.At].At == one.Index ? values.Hits : values.Aside)) hits.Add(one.At);
+            moves(one, feet[one.Index] + (goes > 0 ? to / to.Length() * goes : Vector2.Zero), MathF.Atan2(to.X, -to.Y));
+            if (far > Reaches || one.At < 0 || one.Ready >= round * Round) continue;
+            one.Ready = Math.Max(one.Ready, (round - 1) * Round) + values.Every + values.Longer * Throw(one, round, 2);
+            if (Throw(one, round, 0) < MathF.Max((mutual ? values.Hits : values.Aside) - values.Crowds * (at[one.At] - 1), values.Least)) hits.Add(one.At);
         }
         foreach (int one in hits) if (all[one].Stands) hit(all[one], Throw(all[one], round, 1));
+    }
+
+    /// <summary>How far somebody comes in a round who has so far to go: they run while it is far, and walk the rest.</summary>
+    private static float Way(float far, float pace)
+    {
+        float runs = MathF.Max(far - NearFight.RunsFrom, 0), quick = pace * NearFight.Runs, all = (float)Round;
+        return runs >= quick * all ? quick * all : runs + (all - runs / quick) * pace;
     }
 
     private static bool Takes(One one, Func<One, bool> fights) => one.Stands && !one.IsNear && fights(one);
@@ -93,5 +108,5 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
     }
 
     /// <summary>A throw that follows from who it is and which round, so that nobody else's throws, a save or another order change it.</summary>
-    private float Throw(One one, int round, int which) => (Wear.Mix(dice[one.Index] + ((ulong)(uint)round << 1) + (ulong)which) >> 40) / (float)(1 << 24);
+    private float Throw(One one, int round, int which) => (Wear.Mix(dice[one.Index] + ((ulong)(uint)round << 2) + (ulong)which) >> 40) / (float)(1 << 24);
 }

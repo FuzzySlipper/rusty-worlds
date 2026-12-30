@@ -33,7 +33,8 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
 
     // From where on they run, and how much faster, how near two bodies come, how often they look round, how soon they see a blow coming, and how well they face somebody they
     // strike at. And how long the player lies.
-    private const float RunsFrom = 6, Runs = 1.7f, Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f, YouLie = 8;
+    internal const float RunsFrom = 6, Runs = 1.7f;
+    private const float Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f, YouLie = 8;
 
     /// <summary>How fast they give ground, as a share of how fast they walk.</summary>
     private const float GivesGround = .3f;
@@ -177,15 +178,18 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     }
 
     /// <summary>One person becomes a number, and this is what they take with them.</summary>
-    internal (Vector2 Feet, float Yaw, int Borne) Goes(One one)
+    internal (Vector2 Feet, float Yaw, int Borne, double Ready) Goes(One one)
     {
         ActorId who = ids[one.Index];
         Standing own = Roster.StandingOf(who);
         Roster.TryGet(who, out Actor? actor);
         int borne = Bears - (int)Math.Round(HealthOf(actor!).Current);
+        Soldier mind = actor!.Get<Soldier>();
+        if (mind.Struck) Rests(mind);
+        double ready = now + Math.Max(mind.Waits, 0) + (mind.RaisesAt >= 0 ? sword.Guard.Lasts : actor!.Get<Doing>().Guard!.IsUp ? Math.Max(mind.KeepsUp, 0) : 0);
         Roster.Leave(who);
         Roster.Step(Roster.Now);
-        return (Flat(own.Feet), own.Yaw, borne);
+        return (Flat(own.Feet), own.Yaw, borne, ready);
     }
 
     /// <summary>What a person is at, for whoever draws them.</summary>
@@ -259,12 +263,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     {
         Guards(mind, doing, seconds);
         if (doing.Is is not (DoingIs.Free or DoingIs.Guard)) return;
-        if (mind.Struck)
-        {
-            mind.Struck = false;
-            mind.Waits = sword.Waits + sword.WaitsLonger * mind.Dice.Next();
-            mind.RaisesAt = mind.Dice.Next() < sword.Guard.Often ? mind.Waits * mind.Dice.Next() : -1;
-        }
+        if (mind.Struck) Rests(mind);
         mind.Waits -= seconds;
         bool fights = rules.Fights(mind.One) && !mind.One.Leaves;
         if (!fights) mind.At = null;
@@ -301,6 +300,26 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         Counts = Counts with { Began = Counts.Began + 1 };
         // Whoever it is meant for may see it coming.
         if (Up(other) is { } met && met.Mind.AnswersIn < 0 && met.Doing.Is == DoingIs.Free && met.Mind.Dice.Next() < sword.Guard.Against) met.Mind.AnswersIn = Answers;
+    }
+
+    /// <summary>After a blow they wait, and perhaps they raise their guard in that time.</summary>
+    private void Rests(Soldier mind)
+    {
+        mind.Struck = false;
+        mind.Waits = sword.Waits + sword.WaitsLonger * mind.Dice.Next();
+        mind.RaisesAt = mind.Dice.Next() < sword.Guard.Often ? mind.Waits * mind.Dice.Next() : -1;
+    }
+
+    /// <summary>When somebody may strike for the first time. They don't all begin at once.</summary>
+    internal double AtFirst(One one) => (sword.Waits + sword.WaitsLonger) * new Dice((uint)Wear.Mix(seed ^ Wear.Of(one.Name))).Next();
+
+    /// <summary>Whoever becomes a person waits for as long as they had left to wait. If that is longer than anybody waits without it, they guard meanwhile.</summary>
+    private void TakesUp(Soldier mind)
+    {
+        float left = MathF.Max((float)(mind.One.Ready - now), 0), lasts = sword.Guard.Lasts;
+        bool guards = left > sword.Waits + sword.WaitsLonger || left > lasts && mind.Dice.Next() < sword.Guard.Often;
+        mind.Waits = guards ? left - lasts : left;
+        mind.RaisesAt = guards ? mind.Waits * mind.Dice.Next() : -1;
     }
 
     /// <summary>Whoever has nobody to fight here goes where the battle has them go, if anywhere.</summary>
@@ -456,8 +475,8 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         if (one is null) return;
         // They throw something else each time they come.
         Soldier mind = new(one, (uint)Wear.Mix(seed ^ Wear.Mix(Wear.Of(one.Name) ^ BitConverter.DoubleToUInt64Bits(now))));
-        mind.Waits = (sword.Waits + sword.WaitsLonger) * mind.Dice.Next();
         if (saved?.Mind is MindState had) mind.State = had;
+        else TakesUp(mind);
         actor.Add(mind);
     }
 

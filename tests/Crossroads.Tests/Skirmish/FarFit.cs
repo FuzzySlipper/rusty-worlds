@@ -21,15 +21,15 @@ public sealed class FarFit(ITestOutputHelper says)
         Barriers barriers = new(engine.Spatial, session);
         Fought[][] near = [.. kinds.Select(kind => Play(barriers, kind, Shows.Everybody, FarValues.Measured, Fought.Step, NearCounts.Fights))];
         (double Off, FarValues Values) best = (double.PositiveInfinity, default);
-        float[] hits = Grid(.12f, .5f, .02f), asides = Grid(.12f, .7f, .04f), covers = Grid(.7f, 1.3f, .1f);
-        if (NearCounts.Fights < 20) (hits, asides, covers) = ([.3f], [.4f, .5f], [1]);
+        float[] hits = Grid(.5f, .74f, .03f), asides = Grid(.3f, .7f, .05f), leasts = Grid(.2f, .35f, .05f);
+        if (NearCounts.Fights < 20) (hits, asides, leasts) = ([.6f], [.5f, .6f], [.25f]);
         int many = Math.Max(NearCounts.Fights, 2);
         List<(double Off, FarValues Values)> tried = [];
         foreach (float hit in hits)
         foreach (float aside in asides)
-        foreach (float cover in covers)
+        foreach (float least in leasts)
         {
-            FarValues values = new(hit, aside, cover);
+            FarValues values = FarValues.Measured with { Hits = hit, Aside = aside, Least = least };
             double off = 0;
             for (int i = 0; i < kinds.Length; i++) off += Off(Half(near[i], 0), Play(barriers, kinds[i], Shows.Nobody, values, FarRule.Round, Math.Min(many, 100)));
             tried.Add((off, values));

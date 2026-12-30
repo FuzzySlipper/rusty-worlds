@@ -1,0 +1,12 @@
+# Ten against ten, and you among them for a while. The battle goes on when you leave, and again when it is loaded.
+start skirmish
+wait 5
+marks
+walk to 0 0 6 within 20
+expect told hits
+reload
+strike
+guard up
+wait 2
+guard down
+rest
