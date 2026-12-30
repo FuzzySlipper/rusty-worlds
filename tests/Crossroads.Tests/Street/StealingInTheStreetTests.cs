@@ -1,4 +1,7 @@
 using System.Numerics;
+using System.Text;
+using System.Text.Json;
+using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Crossroads.Tests.Scenes;
@@ -333,17 +336,36 @@ public sealed class StealingInTheStreetTests
         Assert.Contains("Hands off!", preventedSaid);
         Assert.Contains("Someone stops your hand.", preventedSaid);
 
+        // Housekeeping page acks ("have") do NOT clear the witness shout or failure on pack.said.
+        int actedBeforeHave = stage.PanelActed;
+        window.Send(Payload("pack", new { act = "have", revision = 1 }));
+        window.Update(1);
+        Assert.Equal(actedBeforeHave, stage.PanelActed);
+        Assert.Contains("Hands off!", product.PublishedPanelSaid("pack"));
+        Assert.Contains("Someone stops your hand.", product.PublishedPanelSaid("pack"));
+
         // Next player input inside the panel (switching side with X) clears the panel message cleanly.
         window.Tap(KeyboardControl.KeyX);
         window.Update(1);
         Assert.Equal("", product.PublishedPanelSaid("pack"));
 
-        // 2. Witnessed policy with stall open: stealing completes (even if Search advances slot), yet "Hands off!" stays visible in pack.said.
+        // 2. Witnessed policy with stall open: stealing ALL loaves in slot 0 triggers Search.GoOn() to automatically
+        //    advance Search.Chosen (0 -> 1 onto the next item) without advancing PanelActed, yet "Hands off!" stays visible in pack.said!
         street.DiscoveryPolicy = DiscoveryPolicy.Witnessed;
+        Assert.True(street.Contents.Change("stall", (edit, s) =>
+        {
+            edit.Empty(s);
+            street.Goods.Put(edit, s, StreetGoods.Bread, 2);
+            street.Goods.Put(edit, s, Wares.Apple, 2);
+        }));
         window.Tap(KeyboardControl.KeyX); // Back to stall side.
         window.Update(1);
+        Assert.Equal(0, stage.Hands.Search.Chosen);
+        int actedBeforeSteal = stage.PanelActed;
         Assert.Null(stage.Hands.Search.Do(0));
         window.Update(40);
+        Assert.True(stage.Hands.Search.Open.HasPlaces ? stage.Hands.Search.Chosen == 1 : stage.Hands.Search.Inside.Count == 1);
+        Assert.Equal(actedBeforeSteal, stage.PanelActed);
         Assert.Contains("Hands off!", product.PublishedPanelSaid("pack"));
 
         // Closing the panel clears the panel message so reopening starts clean.
@@ -355,14 +377,27 @@ public sealed class StealingInTheStreetTests
         Assert.True(stage.Back());
         window.Update(2);
 
-        // 3. Every other panel (commands radial, filling hotbar, journal, talk) also shows witness callouts / timed failures on its own `said` line.
-        // 3a. Radial (commands):
+        // 3. Every other panel (commands radial, filling hotbar, journal, talk) also shows witness callouts / timed failures on its own `said` line,
+        //    and stepping back inside a panel with Escape clears the old callout.
+        // 3a. Radial (commands) — enter "More" sub-ring, receive shout, then press Escape back to parent "Commands" ring:
         window.Tap(KeyboardControl.KeyQ);
         window.Update(2);
         Assert.True(stage.Quick!.Commands.IsOpen);
+        int moreIndex = stage.Quick.Commands.Shown().ToList().FindIndex(l => l?.Words == "More");
+        Assert.True(moreIndex >= 0);
+        Assert.True(stage.Quick.Commands.Point(moreIndex, "More"));
+        Assert.Null(stage.Quick.Commands.Choose());
+        window.Update(1);
+        Assert.Equal("More", stage.Quick.Commands.Title);
         street.Tell("said", "player", "The guard calls out: \"Hands off!\"");
         window.Update(1);
         Assert.Contains("Hands off!", product.PublishedPanelSaid("commands"));
+        // Escape steps back inside the radial (More -> Commands) while keeping commands open and clearing commands.said!
+        window.Tap(KeyboardControl.Escape);
+        window.Update(1);
+        Assert.True(stage.Quick.Commands.IsOpen);
+        Assert.Equal("Commands", stage.Quick.Commands.Title);
+        Assert.Equal("", product.PublishedPanelSaid("commands"));
         Assert.True(stage.Back());
         window.Update(2);
 
@@ -380,13 +415,31 @@ public sealed class StealingInTheStreetTests
         stage.Back();
         window.Update(2);
 
-        // 3c. Journal (journal):
+        // 3c. Journal (journal) — open an entry from the list, receive shout, verify "have" keeps it,
+        //     then press Escape back to the journal list while clearing journal.said!
+        Assert.Null(stage.Scene.Journal!.Add("Check the inn."));
         Assert.Null(stage.Ask(new(Notebook.OpenAction)));
         window.Update(2);
         Assert.True(stage.Notebook!.IsOpen);
+        Assert.Null(stage.Notebook.View.Enter());
+        window.Update(1);
+        Assert.NotNull(stage.Notebook.View.Text);
+        Assert.True(stage.Notebook.View.IsFromList);
         street.Tell("said", "player", "The guard calls out: \"Put that back!\"");
         window.Update(1);
         Assert.Contains("Put that back!", product.PublishedPanelSaid("journal"));
+        // Housekeeping "have" ack does not clear the journal callout.
+        int journalActed = stage.PanelActed;
+        window.Send(Payload("journal", new { act = "have", revision = 1 }));
+        window.Update(1);
+        Assert.Equal(journalActed, stage.PanelActed);
+        Assert.Contains("Put that back!", product.PublishedPanelSaid("journal"));
+        // Escape steps back to the journal list while keeping the journal open and clearing journal.said!
+        window.Tap(KeyboardControl.Escape);
+        window.Update(1);
+        Assert.True(stage.Notebook.IsOpen);
+        Assert.Null(stage.Notebook.View.Text);
+        Assert.Equal("", product.PublishedPanelSaid("journal"));
         Assert.True(stage.Back());
         window.Update(2);
 
@@ -411,16 +464,43 @@ public sealed class StealingInTheStreetTests
         stage.Play.Waits = false;
         window.Update(4);
 
-        // Open Map panel in parish via KeyM -> refusal renders on map.said and clears on close.
+        // Open Map panel in parish via KeyM -> refusal renders on map.said.
         window.Tap(KeyboardControl.KeyM);
         window.Update(2);
         Assert.True(stage.Map!.IsOpen);
         window.Tap(KeyboardControl.KeyX); // TakeOff on empty map triggers refusal on map.said
         window.Update(1);
         Assert.NotEqual("", product.PublishedPanelSaid("map"));
+
+        // Housekeeping "have" ack on map does NOT clear map.said or advance PanelActed.
+        int actedBeforeHave = stage.PanelActed;
+        window.Send(Payload("map", new { act = "have", map = stage.Map.Sheet.Id, revision = 1, seen = 0L }));
+        window.Update(1);
+        Assert.Equal(actedBeforeHave, stage.PanelActed);
+        Assert.NotEqual("", product.PublishedPanelSaid("map"));
+
+        // Controller stick panning moves the map, advances PanelActed, and clears map.said!
+        Vector2 centreBefore = stage.Map.Centre;
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis0, X = 1f });
+        window.Update(10);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerAxis, ControllerAxis = ControllerAxis.Axis0, X = 0f });
+        window.Update(1);
+        Assert.True(stage.Map.Centre.X > centreBefore.X, $"Expected map to pan east from {centreBefore} to {stage.Map.Centre}.");
+        Assert.True(stage.PanelActed > actedBeforeHave);
+        Assert.Equal("", product.PublishedPanelSaid("map"));
+
         Assert.True(stage.Back());
         window.Update(2);
     });
+
+    private static ProductInputEvent Payload(string page, object data) => new()
+    {
+        Kind = InputEventKind.DirectProductPayload,
+        ValueKind = InputValueKind.ProductPayload,
+        Intent = Encoding.UTF8.GetBytes($"worlds.{page}"),
+        PayloadContract = Encoding.UTF8.GetBytes($"worlds.{page}.v1"),
+        PayloadData = JsonSerializer.SerializeToUtf8Bytes(data, AsJson.Plain),
+    };
 
     private static void Play(Action<Stage> run) => Loaded.Play("street", run);
 

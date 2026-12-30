@@ -183,6 +183,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         else if (Hands is { Key.Showing: not null }) Hands.Key.Close();
         else if (Hands is { Search.IsOpen: true }) Hands.Search.Back();
         else if (!Scene.Back()) return false;
+        PanelActed++;
         (outcome, asked, Refused) = (null, null, null);
         HandOver();
         return true;
@@ -548,6 +549,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the player holds down now, and where they look.</summary>
     internal void Hold(FpsInputFrame frame) => Hold(frame, frame.Movement);
 
+    private bool mapStickHeld;
+
     private void Hold(FpsInputFrame frame, Vector2 screenStick)
     {
         var line = Line;
@@ -556,6 +559,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Quick?.Push(screenStick);
         Map?.Push(screenStick);
         Notebook?.Push(screenStick);
+        bool mapStick = Opened == TheMap && Map is { IsOpen: true, IsWriting: false } && screenStick != Vector2.Zero;
+        if (mapStick && !mapStickHeld)
+        {
+            PanelActed++;
+            Refused = null;
+        }
+        mapStickHeld = mapStick;
         Moved(line);
         // Nobody walks with the keys of what they have open.
         if (opened is not null) frame = default;
@@ -824,21 +834,28 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal bool Use(float seconds)
     {
         HandOver();
+        var line = Line;
+        (Vector2 Centre, Vector2 Cross)? mapAt = Opened == TheMap && Map is { IsOpen: true } map ? (map.Centre, map.Cross) : null;
         Map?.Step(seconds);
-        if (Notebook?.Hold(seconds) is Refusal last) (outcome, asked, Refused) = (null, null, last);
+        if (mapAt is { } was && Map is { IsOpen: true } nowMap && (nowMap.Centre != was.Centre || nowMap.Cross != was.Cross))
+        {
+            PanelActed++;
+            Refused = null;
+        }
+        Refusal? notebookRefused = Notebook?.Hold(seconds);
+        if (notebookRefused is not null) (outcome, asked, Refused) = (null, null, notebookRefused);
         Talking?.Hold(seconds);
         bool open = Opened is not null;
-        var line = Line;
         Refusal? quickRefused = Quick?.Hold(seconds);
         if (Hands is null)
         {
-            Moved(line);
+            if (notebookRefused is null) Moved(line);
             if (quickRefused is not null) Used(quickRefused, open);
             HandOver();
             return open || Talking is { IsOpen: true } || Quick is { IsOpen: true };
         }
         Refusal? refused = Hands.Hold(seconds);
-        Moved(line);
+        if (notebookRefused is null) Moved(line);
         Used(quickRefused ?? refused, open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
         if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
@@ -865,6 +882,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         (opened, flew) = (Opened, View.IsUp);
         if (cutFromFlight) Scene.ViewCut();
         held = default;
+        mapStickHeld = false;
         // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
         if (Quick is { IsOpen: true })
         {
