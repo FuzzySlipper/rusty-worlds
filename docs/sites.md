@@ -35,7 +35,7 @@ A gun fires at a town wall three miles away.
 - **The first shot makes a gap.** A person can get through it, and the wagon that waits there can't.
 - **The second shot makes it wider,** and at that moment the wagon goes on. Nobody had to look.
 - **Then masons close it.** From then on the road is shut again, and people who want to go there take the other one.
-- **A shot that has landed is over.** Loading an old game, or coming back a week later, never breaks the new wall with the old shot.
+- **A shot that has landed is over.** Coming back a week later never breaks the new wall with the old shot, and neither does loading a game saved after the repair. A game saved while the shot was in the air has the old wall in it, and there the shot lands, once. A new shot breaks the new wall like any other.
 
 If this works with the same few parts, the system isn't one for fires. That is why it is in the [trial](#the-trial).
 
@@ -62,10 +62,12 @@ If this works with the same few parts, the system isn't one for fires. That is w
 
 - You go away, or come near.
 - Hours pass at once: you sleep, wait, or travel on the map.
-- The game is saved and loaded.
+- A saved game is loaded. Saving by itself changes nothing: the fire before you burns on as if you hadn't.
 - The Engine can't do it here at all, as fire in a browser today.
 
 **What is handed over:** which parts burn and how far they have got, what is hot and doesn't burn yet, and what still glows and may start something. A bomb that landed one second ago counts too. Nothing is thrown again, and no blast happens twice.
+
+**The border can run between two houses.** One burns before you and the next is still far. A spark that flies across counts once, where it lands, even if you change sides at that moment. Another spark from the same fire is a new one.
 
 **Coming back:** what happened meanwhile is cut out of the house while the ground still loads. Only then may you come near. If that takes a moment, the world waits for it, as it does for ground today. What still burns goes on in the Engine. You never see a wall vanish because the game has caught up.
 
@@ -84,13 +86,13 @@ If this works with the same few parts, the system isn't one for fires. That is w
 | --- | --- | --- |
 | **The back of the ground floor burns** | after 16 s | after 14 s |
 | **Fire at the height of the roof** | after 14 s | after 28 s |
-| **First hole in the roof** | after 24 s | none in 50 s |
+| **First cube missing at the height of the roof** | after 24 s | none in 50 s |
 
-Rain keeps the roof for a while and doesn't put out what burns inside. Nobody knows yet when such a shop is a ruin. In Chaos a day is as long as a real one, so a house that takes an hour to burn really takes an hour.
+Rain keeps the roof for a while and doesn't put out what burns inside. Nobody knows yet when such a shop is a ruin: a missing cube isn't a hole through the roof, and the number of cubes by which Chaos closes a shop today says nothing about what still stands. In Chaos a day is as long as a real one, so a house that takes an hour to burn really takes an hour.
 
 ## Things, people and roads
 
-- **What lies in a burning part burns when the part does.** It is the thing itself, with its name and its history. So a letter that somebody asked you for is known to be [burnt, and where](quests.md).
+- **What lies in a burning part burns when the part does.** It is the thing itself, with its name and its history. So a letter that somebody asked you for is known to be [burnt, and where](quests.md). What counts is where it is at that moment: a neighbour may have carried it to the next house, and it burns there, or not at all.
 - **People inside** are asked at the moment their part catches fire, and mostly get out. Those who sleep, are wounded or are cut off may not. A game decides that, and whoever it protects gets out.
 - **People outside** see it, hear of it and [tell of it](people.md), the same as of anything else. Some fetch water, some run, some steal.
 - **A road** goes through a part or it doesn't. A bridge that burns stops the [wagon](journeys.md) at the right end of it.
@@ -113,7 +115,7 @@ The three trials of the battles go on without this. The first piece that needs i
 1. **How far may a fire go while you aren't there?** I'd let it take the next house if that is near and the wind is right, and then the one after that. Wind, rain, gaps, stone walls and people with buckets stop it. So a single house is usual, a street is rare, and a whole quarter burns only if nobody is left to fight it. Each game can set a limit. In Chaos I'd set none.
 2. **Do people do something about it by themselves?** I'd say yes. Neighbours put out a fire if they are awake, alive and not in the middle of a battle. A town at war burns worse than one at peace, and nobody has to write that down anywhere.
 3. **May people die in it who you never saw?** In Chaos I'd say yes, but seldom: most get out, and you hear of the others. In Wandering nobody dies in a fire by chance, as Patch decided for townsfolk. Whoever is protected gets out everywhere.
-4. **Does everything inside burn, also what is yours?** I'd say yes, what can burn. Metal stays and lies in the ashes. If you keep your things in a house, that is a risk, and you hear of it when it happens.
+4. **Does everything inside burn, also what is yours?** I'd say yes, what can burn. Metal stays and lies in the ashes. If you keep your things in a house, that is a risk. You hear of it as of anything else, from whoever tells you: smoke on the hill, a neighbour, or a late letter. A game can also tell you at once.
 5. **Is it built up again?** I'd say yes, as long as people live there: a gate in days, a roof in a week or two, a house in a month, and you see it going on. What nobody needs stays a ruin.
 6. **In the browser fire can't spread cube by cube yet.** I'd let the far rule run near you there as well. A room catches, burns and falls in, in steps you can see, with flames and smoke but without the fine creeping. It is right about what is left, and only coarser to look at. The alternative is that the Engine learns it there first, which is a larger piece of work.
 
@@ -121,8 +123,8 @@ The three trials of the battles go on without this. The first piece that needs i
 
 In Crossroads, in this order. Each is worth having by itself.
 
-1. **Two houses side by side, one on fire,** with a letter in a drawer. Stay, go away, or sleep opposite. Let it rain, carry the letter out, or put the fire out. Leave in the first second after the bomb, and save there. Come back while it still burns.
-2. **A gun and a wall,** without any fire. The first gap lets a person through and the second the waiting wagon. Then the wall is mended, and an old save is loaded.
+1. **Two houses side by side, one on fire,** with a letter in a drawer. Stay, go away, or sleep opposite. Let it rain, carry the letter out, or put the fire out. Leave in the first second after the bomb, and save there. Save once more when the bomb is out and nothing burns yet. Come back while it still burns.
+2. **A gun and a wall,** without any fire. The first gap lets a person through and the second the waiting wagon, also if it arrives at the very moment of the shot. If you go there, the gap you see is as wide as the one the wagon went through. Then the wall is mended, and games saved before the shot and after the repair are loaded.
 3. **Then Chaos,** with its own houses and its own parts, from a release.
 
 **What the first has to show:** the fire goes on wherever you are. Nobody sees a wall vanish. The same hours in other pieces leave the same house. Out of some hundred fires, near and far, about as many houses are lost.
