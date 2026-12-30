@@ -7,6 +7,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
+using RustyWorlds.Walking;
 using Wares = Crossroads.Containers.Goods;
 
 namespace Crossroads.Tests.Street;
@@ -366,7 +367,7 @@ public sealed partial class StreetTests
         Assert.Null(stage.Ask(Asked.Read("take bread 2")!.Value));
         Assert.Equal("You take 2 bread from the shelf. The keeper sees you.", street.ForThePlayer);
         Assert.Equal("2 bread", street.Carries(street.Player));
-        street.Roster.Walk(street.Of("keeper"), StreetMap.AtBarrel + new Vector3(1, 0, 0), 0);
+        street.Roster.Walk(street.Of("keeper"), StreetMap.AtBarrel + new Vector3(1, 0, 0), Facing.Yaw(StreetMap.Barrel.Centre - (StreetMap.AtBarrel + new Vector3(1, 0, 0))));
         Assert.Null(Do(street, "barrel", "open"));
         Stand(stage, "barrel");
         Assert.Null(stage.Ask(new("search", "barrel")));
@@ -380,7 +381,7 @@ public sealed partial class StreetTests
             if (shut) street.Opening("house-door").Close();
             else street.Opening("house-door").Open();
             Wait(stage, 1);
-            street.Roster.Walk(street.Of("neighbour"), new(4.6f, 0, -1.35f), 0);
+            street.Roster.Walk(street.Of("neighbour"), new(4.6f, 0, -1.35f), Facing.Yaw(StreetMap.Ring.Centre - new Vector3(4.6f, 0, -1.35f)));
             street.Roster.Walk(street.Of("keeper"), new(9, 0, 8), 0);
             StandAt(stage, new(7.6f, 0, -.6f), StreetMap.Ring.Centre);
             Assert.Null(stage.Ask(new("take", "ring")));
@@ -421,7 +422,7 @@ public sealed partial class StreetTests
             Assert.Equal("3 coin", street.Carries(cousin));
             Assert.Null(street.Uses.Begin(street.Player, "shelf", "take", new Portion(LotIn(street, "shelf", "bread"), 1)));
             Assert.Equal(["bread 1", "bread 1 (not yours)"], Pack(street));
-            Assert.EndsWith("The cousin sees you.", street.ForThePlayer);
+            Assert.Contains("The cousin sees you.", street.ForThePlayer);
             Assert.Empty(street.Warned);
         });
     }

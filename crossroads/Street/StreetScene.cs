@@ -48,7 +48,7 @@ internal sealed class StreetScene : IScene
     {
         // The night has things of its own, and no models for them yet.
         CubeScene? cubes = night ? null : new(making.Engine, making.Drawn, StreetMap.InCubes, StreetMap.AlsoInCubes);
-        world = making.World(night ? StreetMap.AtNight : StreetMap.Boxes, dark: night, cubes: cubes);
+        world = making.World(night ? StreetMap.AtNight : StreetMap.DayBoxes, dark: night, cubes: cubes);
         bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
         if (night) lights = making.Own(new NightLights(making.Engine));
         Street = new Street(making.Engine, Session, making.Play, saved, night);
@@ -62,7 +62,7 @@ internal sealed class StreetScene : IScene
         Keys = night
             ? [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))]
             : [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction)), Key.Of(Scenes.Keys.ThrowCarried, new Asked("throw"))];
-        Pages = Night is Night tonight ? [NightPage(tonight)] : [cubes!.Page];
+        Pages = Night is Night tonight ? [NightPage(tonight)] : [cubes!.Page, StealingPage()];
     }
 
     internal Street Street { get; }
@@ -121,6 +121,17 @@ internal sealed class StreetScene : IScene
         !night.IsNight ? "It is morning. " : Street.HasBread(Street.Player) ? "You have a loaf. " : "The bell has rung, and nobody may be out. ",
         night.Caught > 0 ? $"You were caught {(night.Caught == 1 ? "once" : $"{night.Caught} times")}. " : "").TrimEnd();
 
+    /// <summary>What there is to try out of stealing and witnesses by day, in the developer menu.</summary>
+    private DeveloperPage StealingPage() => new("stealing", "Stealing", page =>
+    {
+        page.Switch("Stop when caught (Prevented)", Street.DiscoveryPolicy == DiscoveryPolicy.Prevented, PageLines.Command("words.do", "stealing prevented"), PageLines.Command("words.do", "stealing witnessed"), "When on, a witness stops the transfer; when off, goods transfer marked and witnesses record the deed.");
+        page.Button("Watchman tells the keeper", PageLines.Command("words.do", "stealing tell"), "Passes what the watchman knows about you to the shopkeeper through Knowledge.");
+        page.Under("Stall and pack");
+        page.Says(Street.StallSummary());
+        page.Under("Who knows what");
+        page.Says(Street.WitnessSummary());
+    });
+
     /// <summary>What there is to try out at night, in the developer menu.</summary>
     private DeveloperPage NightPage(Night night) => new("night", "The night", page =>
     {
@@ -161,6 +172,13 @@ internal sealed class StreetScene : IScene
                 () => Street.HandOf(Street.Player),
                 tell: why => Street.Tell("said", Street.NameOf(Street.Player), why),
                 releaseRadial: new RadialPlace("Carry", Words: "Let go") { When = _ => Street.IsCarryingPlayer });
+        }
+        if (Night is null)
+        {
+            actions.Add(new("stealing", "Switches stealing discovery policy (witnessed or prevented) or has the watchman tell the keeper.", asked => answer = ("stealing", Street.StealingAction(asked.To ?? "policy")))
+            {
+                Plain = true, On = ActsOn.AChoice, Choices = static () => ["policy", "witnessed", "prevented", "tell"],
+            });
         }
         if (Night is not Night night) return;
         // Whoever types it is told in any case, and the picture shows it until it is asked for again.
@@ -314,6 +332,11 @@ internal sealed class StreetScene : IScene
         if (Street.Things.TryGet("bag", out Usable bag)) Draw("bag", StreetMap.Bag with { Centre = bag.Placed.At });
         foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw("bag", StreetMap.Bag with { Centre = one.Placed.At });
         if (Street.Things.TryGet("coins", out Usable coins)) Draw("coins", StreetMap.Coins with { Centre = coins.Placed.At });
+        if (Night is null)
+        {
+            Draw(null, StreetMap.Stall);
+            if (Street.Things.TryGet("basket", out Usable _)) Draw(null, StreetMap.Loaf);
+        }
         if (Street.Carrying is Carrying carried)
         {
             DrawCrate(Street.CrateLowerId, StreetMap.CrateLower.Color);
@@ -343,7 +366,7 @@ internal sealed class StreetScene : IScene
             }
             // Which way they look, with a face, so that it can be seen.
             float looks = Night?.HeadOf(Street.NameOf(who), one) ?? one.Yaw, swing = legs.Of(who);
-            if (world.Show(Street.NameOf(who), one.Feet, one.Yaw, new("head", one.Yaw - looks), new("left_leg", swing), new("right_leg", -swing), new("left_arm", -swing), new("right_arm", swing))) continue;
+            if (Street.NameOf(who) != Night.Guard && world.Show(Street.NameOf(who), one.Feet, one.Yaw, new("head", one.Yaw - looks), new("left_leg", swing), new("right_leg", -swing), new("left_arm", -swing), new("right_arm", swing))) continue;
             if (Night?.IsInBed(Street.NameOf(who), one) == true ? bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Lie, StreetMap.OnTheBed, MathF.PI / 2, Street.Played)
                 : bodies.Show(FirstBody + who.Value, Street.NameOf(who), Move.Stand, one.Feet, one.Yaw, Street.Played, looks)) continue;
             (float wide, float tall) = (one.Body.Radius * 1.5f, one.Body.Height);
@@ -398,6 +421,7 @@ internal sealed class StreetScene : IScene
             ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
             ["happened"] = Street.Happened,
             ["carried"] = Street.CarriedByPlayer,
+            ["discoveryPolicy"] = Street.DiscoveryPolicy.ToString(),
             ["outcome"] = Street.Outcome,
             ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
         };

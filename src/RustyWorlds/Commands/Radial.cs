@@ -365,8 +365,10 @@ public static class Radial
             kept.Add(i);
             if (shown[i].Verb.Name == "take") hasDirectTake = true;
         }
-        RingLine? takeSub = !hasDirectTake && search is not null && search.TakeOptions(thing, out _, out _).Count > 0
-            ? RingLine.To(BuildContainerTakeRing(thing, key, search, wouldRefuse, pageOffset: 0), "Take")
+        List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)>? takeItems = !hasDirectTake && search is not null ? search.TakeOptions(thing, out _, out _) : null;
+        string takeSubLabel = takeItems is { Count: > 0 } && takeItems.TrueForAll(static i => i.VerbLabel != "Take") ? takeItems[0].VerbLabel : "Take";
+        RingLine? takeSub = takeItems is { Count: > 0 }
+            ? RingLine.To(BuildContainerTakeRing(thing, key, search!, wouldRefuse, pageOffset: 0, takeSubLabel), takeSubLabel)
             : null;
 
         int total = kept.Count + (takeSub is not null ? 1 : 0);
@@ -421,20 +423,21 @@ public static class Radial
         return slots;
     }
 
-    private static Ring BuildContainerTakeRing(string thing, UseKey key, Search search, Func<string, string, Refusal?>? wouldRefuse, int pageOffset)
+    private static Ring BuildContainerTakeRing(string thing, UseKey key, Search search, Func<string, string, Refusal?>? wouldRefuse, int pageOffset, string heading = "Take")
     {
-        return new Ring(pageOffset == 0 ? "Take" : "More", () =>
+        return new Ring(pageOffset == 0 ? heading : "More", () =>
         {
-            List<(string Name, string Label, Lot Lot, bool Minded)> items = search.TakeOptions(thing, out bool canTakeAll, out bool takeAllMinded);
+            List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> items = search.TakeOptions(thing, out bool canTakeAll, out bool takeAllMinded);
             if (items.Count == 0) return [null];
             List<RingLine> all = new(items.Count + (canTakeAll ? 1 : 0));
-            foreach ((string name, string label, Lot lot, bool minded) in items)
+            foreach ((string name, string label, Lot lot, bool minded, string verbLabel) in items)
             {
                 if (lot.Count <= 1)
                 {
                     Lot captured = lot;
                     string capturedName = name;
-                    all.Add(new RingLine(label, new Asked("take", capturedName, 1))
+                    string lineLabel = verbLabel != "Take" ? $"{verbLabel} {LowerFirst(label)}" : label;
+                    all.Add(new RingLine(lineLabel, new Asked("take", capturedName, 1))
                     {
                         Minded = minded,
                         WhyNot = () => TakeWhyNot(thing, search, wouldRefuse, captured, 1),
@@ -445,12 +448,13 @@ public static class Radial
                 {
                     string[] targetKeys = new string[lot.Stacks];
                     for (int i = 0; i < lot.Stacks; i++) targetKeys[i] = lot.At(i).Key;
-                    all.Add(RingLine.To(BuildContainerAmountRing($"Take {LowerFirst(label)}", thing, key, targetKeys, search, wouldRefuse), label));
+                    all.Add(RingLine.To(BuildContainerAmountRing($"{verbLabel} {LowerFirst(label)}", thing, key, targetKeys, search, wouldRefuse), label));
                 }
             }
             if (canTakeAll)
             {
-                all.Add(new RingLine("All", new Asked("take", Search.All))
+                string allLabel = takeAllMinded && items.TrueForAll(static i => i.VerbLabel != "Take") ? $"{items[0].VerbLabel} all" : "All";
+                all.Add(new RingLine(allLabel, new Asked("take", Search.All))
                 {
                     Minded = takeAllMinded,
                     WhyNot = () => TakeWhyNot(thing, search, wouldRefuse, null, null),
@@ -463,7 +467,7 @@ public static class Radial
             int take = hasMore ? Ring.Places - 1 : remaining;
             RingLine?[] page = new RingLine?[hasMore ? Ring.Places : take];
             for (int i = 0; i < take; i++) page[i] = all[pageOffset + i];
-            if (hasMore) page[Ring.Places - 1] = RingLine.To(BuildContainerTakeRing(thing, key, search, wouldRefuse, pageOffset + take));
+            if (hasMore) page[Ring.Places - 1] = RingLine.To(BuildContainerTakeRing(thing, key, search, wouldRefuse, pageOffset + take, heading));
             return page;
         })
         {
@@ -475,7 +479,7 @@ public static class Radial
                     key.Refresh();
                     return shut;
                 }
-                List<(string Name, string Label, Lot Lot, bool Minded)> current = search.TakeOptions(thing, out bool canAll, out _);
+                List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> current = search.TakeOptions(thing, out bool canAll, out _);
                 int total = current.Count + (canAll ? 1 : 0);
                 if (total <= pageOffset)
                 {
@@ -491,10 +495,10 @@ public static class Radial
     {
         return new Ring(title, () =>
         {
-            List<(string Name, string Label, Lot Lot, bool Minded)> items = search.TakeOptions(thing, out _, out _);
+            List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> items = search.TakeOptions(thing, out _, out _);
             int idx = items.FindIndex(one => MatchesTarget(one.Lot, targetKeys));
             if (idx < 0) return [null, null, null, null];
-            (string currentName, _, Lot lot, bool minded) = items[idx];
+            (string currentName, _, Lot lot, bool minded, _) = items[idx];
             ulong count = lot.Count;
             RingLine?[] lines = new RingLine?[4];
 

@@ -73,7 +73,7 @@ public sealed class KeysAndWordsTests
         if (scene != "field") left = [.. left.Except(["field"])];
         if (scene != "gate") left = [.. left.Except(["gate"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
-        if (scene != "street") left = [.. left.Except(["release"])];
+        if (scene != "street") left = [.. left.Except(["release", "stealing"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -392,6 +392,7 @@ public sealed class KeysAndWordsTests
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
                 "aim" when scene == "breach" => new(action.Name, "stretch"),
                 "policy" when scene == "water" => new(action.Name, "immediate"),
+                "stealing" when scene == "street" => new(action.Name, "policy"),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.

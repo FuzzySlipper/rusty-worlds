@@ -53,6 +53,7 @@ internal static class StreetWords
         string Does(string s) => one.With switch
         {
             "take" when one.What == "done" => one.Much is null ? $"take{s} {thing} ({goods})" : $"take{s} {goods} from {thing}",
+            "take" when one.What == "began" => $"reach{s} into {thing}",
             "lift" => $"lift{s} {thing}",
             "put" when one.What == "done" => $"put{s} {goods} into {thing}",
             "drop" when one.What == "done" => $"put{s} down {goods}",

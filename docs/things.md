@@ -217,6 +217,27 @@ Named checks:
 - `dotnet test tests/RustyWorlds.Tests --filter "FullyQualifiedName~CarryingTests"`
 - `WorldsSource="$PWD" dotnet test tests/Crossroads.Tests --filter "FullyQualifiedName~CarryingInTheStreetTests"`
 
+## Stealing and witnesses
+
+`TakingWitnesses`, `DiscoveryPolicy`, `TakingTuning`, `IOwnerRules.Say(Verb, string, string, bool)` (`Ownership.StealWords`) and `IUseRules.StopMinded` in `RustyWorlds.Handling` complete the shared taking-and-witnessing contract on top of `Ownership`, `Uses`, `Contents`, `Barriers`, `Knowledge` and `Uniforms`.
+
+- **One path for every source.** Container stacks, unattended loose goods, a living person's pocket (`Ownership.About` resolves living-person owners while leaving dead corpses unchanged), and carrying an owned object past its owner's boundary (`TakingWitnesses.CheckCarriedOff`) all go through the same ownership, mark and witness rules. Partial stack transfers move what fits and leave the rest untouched; a full pack refuses upfront with zero witness or theft records.
+- **Explicit forbidden naming and unified radial.** Games that want forbidden taking named as stealing opt in via `IOwnerRules.Say(Verb, string, string, bool)` (with `Ownership.StealWords`) or `IUseRules.Arrange`. `Search.TakeOptions` and `Radial.OfUses` then title the radial branch `"Steal"` (`"Steal <item>"`, `"Steal all"`) while preserving hold-to-confirm on every minded slice and leaving ordinary `"Take"` unchanged where games do not opt in.
+- **One witness store (`Knowledge` via `Uniforms.WitnessedDeed`).** `TakingWitnesses.FindWitnesses` checks sight range, forward facing cone (`FieldOfViewCos = 0.25`, ~75° half-angle), walls and shut doors (`Barriers.Stops`), and audible `Use.Carries` (`Barriers.Heard`). Observers of a beginning (`UsedHow.Began` -> `"reached for"`), an interrupted attempt (`UsedHow.BrokeOff` -> `"fumbled at"`), a prevented attempt (`UsedHow.Failed` -> `"tried to steal"`), a completed theft (`UsedHow.Done` -> `"stole"`), a carry-off (`"carried off"`) and a genuine return (`"returned"`, only when put back into or handed back to the rightful owner) stay distinct. An `onWitnessed` callback lets witnesses react immediately on `UsedHow.Began` (such as calling `"Hands off!"`) while the player still has time to let go. Missing items alone never name a thief; an absent owner learns only when told through `TakingWitnesses.TellOn` (`Knowledge.Hears`).
+- **Two discovery policies and opt-out.** `IUseRules.StopMinded` with `TakingWitnesses.StopIfNoticed` supports both `DiscoveryPolicy.Witnessed` (transfer completes with owner marks and witnesses record `"stole"`) and `DiscoveryPolicy.Prevented` (spotted attempt is stopped before transfer and witnesses record `"tried to steal"`). A game that wants ownership without theft refuses minded `take` in `IUseRules.Unable`.
+
+### Try stealing and witnesses in Crossroads
+
+Start `street` (`cd crossroads && WorldsSource="$(git rev-parse --show-toplevel)" rusty dev --live-debug`) and look to the south-east cobbles:
+
+- **Market stall and unattended bread basket:** hold `E` on the basket (`E: Steal the bread basket (the shop's)`) or on the stall (`Steal` -> `Bread` -> `1` / `Half (7)` / `All (14)` / `Number…`). Reaching into the stall takes half a second; the watchman standing beside it calls `"Hands off!"` at once, letting you back off before anything moves, or finish the reach.
+- **Developer menu (`Stealing` page):** toggle between `Witnessed` and `Prevented`, inspect stall/pack counts and every witness's `Knowledge`, or click `Watchman tells the keeper` to pass what the watchman saw on to the absent shopkeeper.
+- **Carrying off and giving back:** lift an inn crate (`E`) — moving it near the inn doorway is nobody's loss, while carrying it across the street in sight of the watchman draws `"Put that back!"`. Putting stolen bread back into the stall or giving it back to the keeper (`E` on keeper -> `Give back what is theirs`) clears the stolen mark and records `"returned"`.
+
+Named checks:
+- `dotnet test tests/RustyWorlds.Tests --filter "FullyQualifiedName~TakingTests"`
+- `WorldsSource="$PWD" dotnet test tests/Crossroads.Tests --filter "FullyQualifiedName~StealingInTheStreetTests"`
+
 ## Left out
 
 - **How well somebody notices.** That gets a page of its own.

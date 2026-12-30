@@ -10,7 +10,7 @@ namespace Crossroads.Street;
 /// <summary>What there is in the street to eat, to spend and to carry, in everybody's pack and in whatever holds things.</summary>
 internal sealed class StreetGoods(EntityStore entities, Ownership whose, ItemMarks marks, Action<string> warn, Histories histories) : Belongings(entities, whose, marks, Of, Carries, warn, histories: histories)
 {
-    internal static readonly ItemDefinition Bread = new(ItemDefinitionId.Parse("bread"), ItemKind.Fungible, 10, capacityCosts: [new(Goods.Weight, 1)]),
+    internal static readonly ItemDefinition Bread = new(ItemDefinitionId.Parse("bread"), ItemKind.Fungible, 20, capacityCosts: [new(Goods.Weight, 1)]),
         HouseKey = new(ItemDefinitionId.Parse("house-key"), ItemKind.Unique, 1), Ring = new(ItemDefinitionId.Parse("ring"), ItemKind.Unique, 1);
 
     /// <summary>How much somebody can carry.</summary>

@@ -4,6 +4,7 @@ using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Street;
 
@@ -43,7 +44,8 @@ internal static class StreetMap
     internal static readonly Vector3 PlayerStart = new(0, 0, 8), Counter = new(-7, 0, -1.5f), Den = new(4, 0, -11.5f), Lies = new(-4, 0, -9.5f);
 
     /// <summary>Where one stands to use a thing. Townspeople go there, and no such place is in the way of anybody else for long.</summary>
-    internal static readonly Vector3 AtBarrel = new(-4.1f, 0, 2.6f), AtWell = new(2.2f, 0, 2.7f), AtBoard = new(-2.1f, 0, -4.7f), AtCounter = new(-5.1f, 0, -1.5f), AtChest = new(9.9f, 0, -2.8f), AtBed = new(-8.2f, 0, 5.9f);
+    internal static readonly Vector3 AtBarrel = new(-4.1f, 0, 2.6f), AtWell = new(2.2f, 0, 2.7f), AtBoard = new(-2.1f, 0, -4.7f), AtCounter = new(-5.1f, 0, -1.5f), AtChest = new(9.9f, 0, -2.8f), AtBed = new(-8.2f, 0, 5.9f), AtStall = new(4.9f, 0, 4.6f), WatchPost = new(4.8f, 0, 3.2f);
+    internal static readonly float WatchYaw = Facing.Yaw(new(6.2f - 4.8f, 0, 4.6f - 3.2f));
 
     private static readonly Color Cobbles = new(.40f, .38f, .35f, 1), Field = new(.27f, .34f, .20f, 1), Stone = new(.52f, .51f, .48f, 1), Plaster = new(.62f, .56f, .45f, 1), Brick = new(.50f, .33f, .27f, 1);
     internal static readonly Color Timber = new(.42f, .30f, .19f, 1), Iron = new(.22f, .23f, .26f, 1), Paper = new(.80f, .76f, .62f, 1), Sack = new(.55f, .46f, .28f, 1), Linen = new(.72f, .70f, .66f, 1), Dark = new(.08f, .07f, .07f, 1), Brass = new(.72f, .58f, .24f, 1), Cover = new(.45f, .14f, .12f, 1);
@@ -66,6 +68,10 @@ internal static class StreetMap
     internal static readonly Box CrateLower = Solid(new(-2.45f, 0, 6.15f), new(-1.95f, .50f, 6.65f), Timber),
         CrateUpper = Solid(new(-2.42f, .50f, 6.18f), new(-1.98f, .94f, 6.62f), Sack),
         HeavyCrate = Solid(new(-1.60f, 0, 6.10f), new(-.96f, .64f, 6.74f), Iron);
+
+    // Market stall on the south-east cobbles with a stack of 14 bread inside and an unattended loaf on top (both the shop's).
+    internal static readonly Box Stall = Solid(new(5.8f, 0, 4.2f), new(6.6f, .85f, 5.0f), Timber),
+        Loaf = Solid(new(6.05f, .85f, 4.45f), new(6.35f, 1.03f, 4.75f), Sack);
 
     /// <summary>The gate as it fills its opening when it is down.</summary>
     internal static readonly Box Gate = Solid(new(-1, 0, WallZ - .06f), new(1, GateHigh, WallZ + .06f), Iron);
@@ -124,6 +130,9 @@ internal static class StreetMap
         Solid(new(-5.8f, GateHigh, 6), new(-5.5f, High, 7.3f), Plaster),
         Chest, Barrel, Well, Bed, Table, InnTable, InnBox,
     ];
+
+    /// <summary>Daytime street geometry, adding the market stall without disturbing the night scene.</summary>
+    internal static readonly Box[] DayBoxes = [.. Boxes, Stall];
 
     /// <summary>
     /// What stands in place of these boxes while the street is drawn in small cubes (<c>models/street.json</c>). A town wall goes metre by metre, with

@@ -56,6 +56,15 @@ internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState T
 
     /// <summary>Physical state of loose carryable crates (settled, held, airborne or settling).</summary>
     public CarryState? Carrying { get; init; }
+
+    /// <summary>What daytime witnesses know of thefts, carried-off goods and returns.</summary>
+    public KnowledgeState? Witnesses { get; init; }
+
+    /// <summary>Active carry-off deduplication keys so reload never fires a second carry-off witness.</summary>
+    public IReadOnlyList<string>? CarriedOff { get; init; }
+
+    /// <summary>Whether spotted taking is prevented or completes while witnessed.</summary>
+    public DiscoveryPolicy DiscoveryPolicy { get; init; }
 }
 
 /// <summary>
@@ -89,6 +98,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal double Played => played;
     private readonly List<Lot> claimed = [];
     private readonly List<CarryImpact> carryImpacts = [];
+    private readonly List<ActorId> carryOffWitnesses = [];
     private Vector3 playerEye = StreetMap.PlayerStart + Vector3.UnitY * 1.65f;
     private Vector3 playerForward = -Vector3.UnitZ;
     private Vector3 playerFeet = StreetMap.PlayerStart;
@@ -142,7 +152,30 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Minds = new Minds(Ledger, Roster, this);
         People people = new(Roster, Lying, NameOf);
         Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose, Play = play };
-        if (!night) Carrying = new Carrying(engine.Dynamics, Ground.Barriers, this, this, things: Things, roster: Roster);
+        if (!night)
+        {
+            Carrying = new Carrying(engine.Dynamics, Ground.Barriers, this, this, things: Things, roster: Roster);
+            DayKnowledge = new Knowledge(new DayKnowingRules(this));
+            DayUniforms = new Uniforms(DayKnowledge, new DayUniformRules()) { IdOf = NameOf };
+            Taking = new TakingWitnesses(
+                Roster,
+                Ground.Barriers,
+                DayUniforms,
+                NameOf,
+                OwnerSide,
+                () => played,
+                ownership: Whose,
+                personOf: PersonByName,
+                canWitness: (watcher, _) => watcher != Player && NameOf(watcher) != "fox",
+                onWitnessed: OnStealWitnessed,
+                tuning: new TakingTuning { SightRange = 12f });
+            if (saved is not null)
+            {
+                if (saved.Witnesses is KnowledgeState savedWitnesses) DayKnowledge.Restore(savedWitnesses);
+                Taking.RestoreCarriedOff(saved.CarriedOff);
+                DiscoveryPolicy = saved.DiscoveryPolicy;
+            }
+        }
         Doorways = new Doorways(closed, Things, people, Ground.Barriers, StreetMap.Street);
         Hours = new StreetLocks(() => ShopKeeper, Of("neighbour"), () => time.At(played));
         locks = new Locks(Things, () => time.At(played), Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
@@ -152,7 +185,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         if (night) Night = new Night(this, time, played, saved?.Night);
         Roster.Send(Player, Whereabouts.At(Ledger.WhereaboutsOf(Player)?.Spot ?? (night ? new Spot(StreetMap.Street, StreetMap.AtHome, -MathF.PI / 2) : new Spot(StreetMap.Street, StreetMap.PlayerStart))));
         Roster.Belong(StreetMap.Street, night ? [Living("keeper", StreetMap.InLoft), Living("neighbour", StreetMap.AtChest), Living(Night.Guard, Watchman.Round[0].At), Living(Night.Dog, StreetMap.DogLies)]
-            : [Living("keeper", StreetMap.Counter), Living("neighbour", StreetMap.AtWell), Living("fox", StreetMap.Den), Living("traveller", StreetMap.Lies)]);
+            : [Living("keeper", StreetMap.Counter), Living("neighbour", StreetMap.AtWell), Living("fox", StreetMap.Den), Living("traveller", StreetMap.Lies), Living(Night.Guard, StreetMap.WatchPost, StreetMap.WatchYaw)]);
         // At night it matters where he was on his round, and whether she was at her window.
         if (night) foreach (string who in (ReadOnlySpan<string>)[Night.Guard, Night.Keeper]) Ledger.Note(Of(who), (Ledger.NotesOf(Of(who)) ?? Nothing) with { Stays = true });
         Roster.Step(played);
@@ -165,7 +198,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Furnish();
         if (saved?.Carrying is CarryState savedCarry && Carrying is not null) Carrying.Restore(savedCarry);
 
-        static Placing Living(string who, Vector3 at) => new(ActorOrigin.Seeded(StreetMap.Street, who), new Spot(StreetMap.Street, at));
+        static Placing Living(string who, Vector3 at, float yaw = 0) => new(ActorOrigin.Seeded(StreetMap.Street, who), new Spot(StreetMap.Street, at, yaw));
     }
 
     /// <summary>Puts everything there is to use in its place, made of its parts. What the save has of it is so again.</summary>
@@ -222,6 +255,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             Put(CrateLowerId, StreetMap.CrateLower, thing => thing.Give(new Loose()).Give(new Carryable(Carrying, HandOf)).Give(new Belongs(Whose, StreetOwners.Inn)));
             Put(CrateUpperId, StreetMap.CrateUpper, thing => thing.Give(new Loose()).Give(new Carryable(Carrying, HandOf)).Give(Holding((Wares.Apple, 2))).Give(new Belongs(Whose, StreetOwners.Inn)));
             Put(HeavyCrateId, StreetMap.HeavyCrate, thing => thing.Give(new Loose(TooHeavy: true)).Give(new Carryable(Carrying, HandOf)).Give(new Belongs(Whose, StreetOwners.Town)));
+            // Market stall with a stack of 14 bread and an unattended bread basket on top, both belonging to the shop.
+            Put("stall", StreetMap.Stall, thing => thing.Give(Holding((StreetGoods.Bread, 14))).Give(new Belongs(Whose, StreetOwners.Shop)));
+            Put("basket", StreetMap.Loaf, thing => Alone(thing, "Take the bread basket", StreetGoods.Bread).Give(new Belongs(Whose, StreetOwners.Shop)));
         }
 
         if (Night is Night tonight)
@@ -305,6 +341,11 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal Things Things { get; }
     internal Uses Uses { get; }
     internal Carrying? Carrying { get; }
+    internal Knowledge? DayKnowledge { get; }
+    internal Uniforms? DayUniforms { get; }
+    internal TakingWitnesses? Taking { get; }
+    internal DiscoveryPolicy DiscoveryPolicy { get; set; } = DiscoveryPolicy.Witnessed;
+    internal Func<Spot, Spot, bool> IsCarriedOff { get; set; } = DefaultCarriedOff;
     internal IReadOnlyList<CarryImpact> CarryImpacts => carryImpacts;
     internal string? CarriedByPlayer => Carrying?.CarriedBy(Player);
     internal bool IsCarryingPlayer => CarriedByPlayer is not null;
@@ -387,7 +428,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
 
     /// <summary>Who answers a developer who asks about anybody of the street.</summary>
     internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, at => StreetWords.Time(time.At(at) % 24), () => Player,
-        [Minds, new Explains(of => of.Add(RustyWorlds.Developing.About.Is, $"carrying {Carries(of.Who)}")), .. Night is null ? Array.Empty<IExplains>() : [new WhatTheySense(Night.Notices, NameOf, Night.Player), new WhatTheyKnow(Night.Knows, NameOf)]]);
+        [Minds, new Explains(of => of.Add(RustyWorlds.Developing.About.Is, $"carrying {Carries(of.Who)}")),
+            .. Night is null ? (IExplains[])[new WhatTheyKnow(DayKnowledge!, NameOf), DayUniforms!] : [new WhatTheySense(Night.Notices, NameOf, Night.Player), new WhatTheyKnow(Night.Knows, NameOf)]]);
 
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;
     internal bool HasBread(ActorId who) => Roster.TryGet(who, out Actor? actor) && Provisions.Has(actor, StreetGoods.Bread);
@@ -417,6 +459,9 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Journal = Journal.Save(), Night = Night?.Save(played), Clearing = Mornings?.Save(),
         Histories = Goods.Containers.Histories!.Read() is { Count: > 0 } followed ? followed : null, Told = Tales.Told.Count > 0 ? [.. Tales.Told] : null,
         Carrying = Carrying?.Read(),
+        Witnesses = DayKnowledge?.Read(played) is { Holders.Count: > 0 } keptWitnesses ? keptWitnesses : null,
+        CarriedOff = Taking?.ReadCarriedOff() is { Count: > 0 } keptCarriedOff ? keptCarriedOff : null,
+        DiscoveryPolicy = DiscoveryPolicy,
     };
 
     /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
@@ -599,7 +644,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
                     .Give(new TakesBack(this, who));
                 break;
             case Night.Guard:
-                actor.Add<IMind>(new Watchman(Night!));
+                if (Night is not null) actor.Add<IMind>(new Watchman(Night));
+                else actor.Give(new OneUse(new(Talk, "Talk to the watchman"), by => Said(by, WatchmanSays())));
                 break;
             case Night.Dog:
                 actor.Add<IMind>(new Watchdog(Night!));
@@ -677,18 +723,36 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     public string? Unable(in Asking asking, in Use use) => asking.By.Get<Being>().Hands || use.Verb == Hunger.Eats ? null : "That takes hands.";
     public string? WhyNothing(in Asking asking) => asking.Of.Id switch { "postern" => "It stands open, and nothing shuts it any more.", "fox" => "It looks at you, and wants something to eat.", _ => null };
 
-    /// <summary>A bag is taken by a tap of the key, and looked into by holding it.</summary>
+    /// <summary>A bag is taken by a tap of the key, and looked into by holding it. At the market stall and unattended loaf, forbidden taking is named "Steal".</summary>
     public void Arrange(in Asking asking, List<Use> uses)
     {
         for (int i = 1; i < uses.Count; i++) if (uses[i].Verb == Take && uses[0].Verb == Look) (uses[0], uses[i]) = (uses[i], uses[0]);
+        if (asking.Of.Id is "stall" or "basket")
+        {
+            for (int i = 0; i < uses.Count; i++)
+            {
+                Use use = uses[i];
+                if (use.Verb.Name != "take" || !use.Minded) continue;
+                string words = Ownership.StealWords(use.Verb, use.Words, "", minded: true);
+                uses[i] = use with { Words = words, Takes = asking.Of.Id == "stall" && use.Takes <= 0 ? 0.5f : use.Takes };
+            }
+        }
     }
 
-    /// <summary>Whoever has hands and looks on notices it. How well anybody does is another matter.</summary>
+    /// <summary>Whoever has hands and looks on notices it. By day, <see cref="TakingWitnesses"/> checks sight cone, walls and shut doors.</summary>
     public void Notice(in Asking asking, in Use use, List<ActorId> by)
     {
+        if (Taking is not null)
+        {
+            Taking.FindWitnesses(asking, use, by);
+            return;
+        }
         foreach (ActorId who in Roster.Here)
-            if (who != asking.Who && who != Player && NameOf(who) != "fox" && (Night is null ? Sees(who, asking.Who, 12) : Night.HasSeen(NameOf(who), NameOf(asking.Who)))) by.Add(who);
+            if (who != asking.Who && who != Player && NameOf(who) != "fox" && Night!.HasSeen(NameOf(who), NameOf(asking.Who))) by.Add(who);
     }
+
+    public string? StopMinded(in Asking asking, in Use use, ReadOnlySpan<ActorId> noticed) =>
+        Taking is null ? null : TakingWitnesses.StopIfNoticed(DiscoveryPolicy, use, noticed, "Someone stops your hand.");
 
     public float Order(in Usable thing) => thing.Person is null ? 0 : 1;
     public void Warn(string what) => Warned.Add(what);
@@ -721,6 +785,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         // Each has it by themselves, so that nobody is told of somebody whom they don't see.
         if (used.How != UsedHow.Done || !used.Begun)
             foreach (ActorId who in used.Noticed) happenings.Add(new Happening(0, played, StreetWords.Noticed) { Who = NameOf(used.Who), By = NameOf(who) });
+        if (Taking is not null && Roster.TryGet(used.Who, out _))
+            Taking.Record(used, new Spot(StreetMap.Street, Roster.StandingOf(used.Who).Feet), happenings.Last[^1].Number);
     }
 
     /// <summary>Has the player read or be told something. What others read is their own affair.</summary>
@@ -779,6 +845,167 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     public void OnLostCarry(ActorId carrier, string id, CarryLostReason reason, string? message)
     {
         if (carrier == Player && message is not null) Tell("said", NameOf(Player), message);
+    }
+
+    public void OnCarried(ActorId carrier, string id, in Spot liftedFrom, in Spot now)
+    {
+        if (Taking is null) return;
+        Owner owner = Whose.Now(Whose.Of(id));
+        if (Taking.CheckCarriedOff(carrier, id, liftedFrom, now, owner, IsCarriedOff, carryOffWitnesses, happenings.Count + 1) > 0)
+        {
+            foreach (ActorId witness in carryOffWitnesses)
+            {
+                happenings.Add(new Happening(0, played, StreetWords.Noticed) { Who = NameOf(carrier), By = NameOf(witness) });
+                if (carrier == Player) Tell("said", NameOf(Player), $"The {NameOf(witness)} calls out: \"Put that back!\"");
+            }
+        }
+    }
+
+    public void OnStateChanged(string id, CarryPhase from, CarryPhase to, in CarryPose pose)
+    {
+        if (from == CarryPhase.Held && to != CarryPhase.Held)
+            Taking?.ResetCarriedOff(id);
+    }
+
+    private static bool DefaultCarriedOff(Spot liftedFrom, Spot now) =>
+        !StreetMap.Rooms[2].Has(now.Feet) && Vector3.Distance(liftedFrom.Feet, now.Feet) > 3.5f;
+
+    private string? OwnerSide(Owner owner) => owner.Group ?? (owner.Person is ActorId person ? NameOf(person) : null);
+
+    private ActorId? PersonByName(string name) =>
+        name is "keeper" or "cousin" or "neighbour" or Night.Guard or "player" ? Of(name) : null;
+
+    private void OnStealWitnessed(ActorId witness, Used used, Learned? learned)
+    {
+        if (used.Who == Player && used.How == UsedHow.Began)
+            Tell("said", NameOf(Player), $"The {NameOf(witness)} calls out: \"Hands off!\"");
+    }
+
+    private string WatchmanSays()
+    {
+        if (DayUniforms is null) return "\"Move along.\"";
+        TakenAs taken = DayUniforms.TakenFor(Night.Guard, NameOf(Player), played);
+        if (taken.Kind == TakenKind.Deed && taken.Attitude == Attitude.Hostile)
+            return "\"I saw what you took. Give it back to the shop.\"";
+        if (taken.Kind == TakenKind.Deed && taken.Attitude == Attitude.Neutral)
+            return "\"Good — you put it back. Keep your hands to yourself.\"";
+        return "\"Mind the stall. Those loaves belong to the shop.\"";
+    }
+
+    internal bool TellKeeper() => Taking is not null && Taking.TellOn(Of(Night.Guard), ShopKeeper, Player);
+
+    internal string StealingAction(string choice)
+    {
+        switch (choice)
+        {
+            case "witnessed":
+                DiscoveryPolicy = DiscoveryPolicy.Witnessed;
+                return "Discovery policy is now Witnessed (spotted taking transfers marked goods and records witnesses).";
+            case "prevented":
+                DiscoveryPolicy = DiscoveryPolicy.Prevented;
+                return "Discovery policy is now Prevented (a witness stops spotted taking before transfer).";
+            case "tell":
+                return TellKeeper()
+                    ? $"The watchman tells the {NameOf(ShopKeeper)} what he saw."
+                    : "The watchman has nothing new to tell the shopkeeper.";
+            default:
+                DiscoveryPolicy = DiscoveryPolicy == DiscoveryPolicy.Witnessed ? DiscoveryPolicy.Prevented : DiscoveryPolicy.Witnessed;
+                return $"Discovery policy is now {DiscoveryPolicy}.";
+        }
+    }
+
+    internal string StallSummary()
+    {
+        ulong inStall = Contents.TryGet("stall", out HoldsThings? stall) && stall.IsEmpty != true ? (ulong)stall.Lots.Sum(l => (long)l.Count) : 0;
+        bool hasBasket = Things.TryGet("basket", out Usable _);
+        return $"Stall: {inStall} bread. Bread basket: {(hasBasket ? "on the stall" : "gone")}. Your pack: {Carries(Player)} ({HowFull}).";
+    }
+
+    internal string WitnessSummary()
+    {
+        if (DayKnowledge is null || DayUniforms is null) return "Daytime witnessing is inactive.";
+        List<string> lines = [];
+        foreach (string who in (ReadOnlySpan<string>)[Night.Guard, "keeper", "neighbour", "cousin"])
+        {
+            IReadOnlyList<Learned> all = DayKnowledge.Of(who, played);
+            if (all.Count == 0)
+            {
+                lines.Add($"{who}: knows nothing");
+                continue;
+            }
+            TakenAs taken = DayUniforms.TakenFor(who, NameOf(Player), played);
+            string stance = taken.Kind == TakenKind.Deed ? $"{taken.Attitude}" : "uninvolved";
+            string deeds = string.Join("; ", all.Select(one => $"{DayKnowledge.Rules.Say(one.Account)}{(one.From is string from ? $" (told by {from})" : "")}"));
+            lines.Add($"{who} ({stance}): {deeds}");
+        }
+        return string.Join('\n', lines);
+    }
+
+    private sealed class DayKnowingRules(Street street) : IKnowingRules
+    {
+        public double Lasts(string holder, Learned learned) => 3600;
+        public float Weighs(string holder, Learned learned) => 1f;
+        public string Name(string id) => id;
+        public string Time(double at) => StreetWords.Time(street.time.At(at) % 24);
+        public string Say(Account account)
+        {
+            if (Uniforms.IsDeed(account) && account.By is string by && account.Who is string side)
+            {
+                string target = street.DayUniforms?.Rules.SideName(side) ?? side;
+                int colon = account.What.LastIndexOf(':');
+                string verb = colon >= 0 ? account.What[(colon + 1)..] : "";
+                return verb switch
+                {
+                    "stole" => $"{by} stole from {target}",
+                    "tried to steal" => $"{by} tried to steal from {target}",
+                    "reached for" => $"{by} reached for {target}'s goods",
+                    "fumbled at" => $"{by} fumbled at {target}'s goods",
+                    "carried off" => $"{by} carried off goods from {target}",
+                    "returned" => $"{by} returned goods to {target}",
+                    _ => street.DayUniforms?.Say(account, this) ?? $"{account.Matter}: {account.What}",
+                };
+            }
+            return street.DayUniforms?.Say(account, this) ?? $"{account.Matter}: {account.What}";
+        }
+    }
+
+    private sealed class DayUniformRules : IUniformRules
+    {
+        public UniformPiece? PieceOf(in Lot lot) => null;
+        public IReadOnlyList<Worn> WornBy(string subject) => [];
+
+        public string? TrueSideOf(string subject) => subject switch
+        {
+            "keeper" or "cousin" => StreetOwners.Shop.Group,
+            "neighbour" => StreetOwners.House.Group,
+            Night.Guard => StreetOwners.Town.Group,
+            _ => null,
+        };
+
+        public Attitude Between(string side, string other) =>
+            string.Equals(side, other, StringComparison.Ordinal)
+            || string.Equals(side, StreetOwners.Town.Group, StringComparison.Ordinal) && other is "shop" or "house" or "inn"
+                ? Attitude.Friendly
+                : Attitude.Neutral;
+
+        public string SideName(string side) => side switch
+        {
+            "shop" => "the shop",
+            "house" => "the neighbour",
+            "inn" => "the inn",
+            "town" => "the town",
+            _ => side,
+        };
+
+        public Attitude? AgainstDeed(string watcher, string? watcherSide, string victimSide, ReadOnlySpan<char> deed)
+        {
+            if (deed.SequenceEqual("returned")) return Attitude.Neutral;
+            if (deed.SequenceEqual("reached for") || deed.SequenceEqual("fumbled at")) return null;
+            if (watcherSide is null) return null;
+            return string.Equals(watcherSide, victimSide, StringComparison.Ordinal) || Between(watcherSide, victimSide) == Attitude.Friendly
+                ? Attitude.Hostile
+                : null;
+        }
     }
 
     public void Dispose() => Carrying?.Dispose();

@@ -96,6 +96,13 @@ public interface IUseRules
     /// </summary>
     void Notice(in Asking asking, in Use use, List<ActorId> by) { }
 
+    /// <summary>
+    /// Called after <see cref="Notice"/> establishes who saw a minded use and before the use takes effect. Return a reason to
+    /// prevent the act from happening (for example a shopkeeper stopping a hand at the counter, leaving <see cref="Used.How"/>
+    /// as <see cref="UsedHow.Failed"/> with nothing changed), or null to let it proceed while witnessed.
+    /// </summary>
+    string? StopMinded(in Asking asking, in Use use, ReadOnlySpan<ActorId> noticed) => null;
+
     /// <summary>What comes first when two things are about equally in sight. The higher number does.</summary>
     float Order(in Usable thing) => 0;
 
@@ -381,6 +388,11 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         string? failed;
         Handover hands = new();
         ActorId[] noticed = Notice(asking, use);
+        if (use.Minded && rules.StopMinded(asking, use, noticed) is string stopped)
+        {
+            Tell(asking, use, UsedHow.Failed, stopped, where, noticed, null, begun);
+            return new Refusal(RefusalKind.AgainstTheRules, stopped);
+        }
         try
         {
             failed = use.By!.Do(asking with { Hands = hands }, use.Verb);
@@ -401,6 +413,14 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         List<ActorId> noticed = [];
         rules.Notice(asking, use, noticed);
         return [.. noticed];
+    }
+
+    private ActorId[] NoticeUnderway(in Underway at)
+    {
+        if (!at.Use.Minded) return [];
+        if (!roster.TryGet(at.Who, out Actor? by) || !TryGet(at.Named.Thing, out Usable thing)) return [];
+        Asking asking = new(at.Who, by, thing) { From = roster.StandingOf(at.Who).Feet, What = at.Named.What };
+        return Notice(asking, at.Use);
     }
 
     /// <summary>One step of every use that takes time, and of all that still keeps anyone. Whoever is hit, walks off or strikes out while they are at it has done nothing.</summary>
@@ -436,7 +456,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
                     continue;
                 }
             }
-            Tell(at.Who, at.Named.Thing, at.Use, UsedHow.BrokeOff, ended, at.Where, at.Named.What, []);
+            Tell(at.Who, at.Named.Thing, at.Use, UsedHow.BrokeOff, ended, at.Where, at.Named.What, NoticeUnderway(at));
         }
     }
 
@@ -495,7 +515,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (index < 0) return;
         Underway at = underway[index];
         underway.RemoveAt(index);
-        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where, at.Named.What, []);
+        Tell(who, at.Named.Thing, at.Use, UsedHow.BrokeOff, "It was let go.", at.Where, at.Named.What, NoticeUnderway(at));
     }
 
     /// <summary>What has ended a use that isn't done yet.</summary>

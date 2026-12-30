@@ -672,10 +672,10 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// holding Use on a wagon or open chest). Identical stacks are merged into one entry with their sum; distinct items sharing a
     /// base name are labelled with what sets them apart. Empty when <paramref name="thing"/> is shut, not a container, or empty.
     /// </summary>
-    internal List<(string Name, string Label, Lot Lot, bool Minded)> TakeOptions(string thing, out bool canTakeAll, out bool takeAllMinded)
+    internal List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> TakeOptions(string thing, out bool canTakeAll, out bool takeAllMinded)
     {
         (canTakeAll, takeAllMinded) = (false, false);
-        List<(string Name, string Label, Lot Lot, bool Minded)> result = [];
+        List<(string Name, string Label, Lot Lot, bool Minded, string VerbLabel)> result = [];
         if (!uses.TryGet(thing, out Usable usable) || !usable.Actor.TryGet(out HoldsThings? its) || its.Look is null) return result;
         if (uses.AskingOf(who, usable) is not Asking asking || its.Shut(asking) is not null) return result;
         IReadOnlyList<Lot> merged = its.Merged;
@@ -719,7 +719,8 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
                     for (int n = 2; usedLabels.Exists(one => one.Equals(label, StringComparison.OrdinalIgnoreCase)); n++) label = $"{candidate} {n}";
                 }
                 usedLabels.Add(label);
-                result.Add((name, label, lot, use.Minded));
+                string verbLabel = use.Words.StartsWith("Steal", StringComparison.Ordinal) ? "Steal" : "Take";
+                result.Add((name, label, lot, use.Minded, verbLabel));
                 break;
             }
         }

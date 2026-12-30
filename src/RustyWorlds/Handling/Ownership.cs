@@ -53,6 +53,12 @@ public interface IOwnerRules
     /// <summary>Puts that behind the words of a use: "Take (Mara's)". Asked once for each of them.</summary>
     string Say(string words, string whose) => $"{words} ({whose})";
 
+    /// <summary>
+    /// Formats a use's words with its owner and whether somebody would mind (for example naming forbidden taking
+    /// "Steal the bread (the shop's)" via <see cref="Ownership.StealWords"/>). Defaults to <see cref="Say(string, string)"/>.
+    /// </summary>
+    string Say(Verb verb, string words, string whose, bool minded) => Say(words, whose);
+
     /// <summary>How many of a line of what somebody carries aren't theirs: "apple 8 (3 not yours)", or "ring (not yours)" when none is.</summary>
     /// <param name="many">So many.</param>
     /// <param name="of">Out of how many.</param>
@@ -80,7 +86,21 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
     private const int Furthest = 16;
 
     // The words of uses with an owner behind them, made once.
-    private readonly Dictionary<(string Words, string Whose), string> said = [];
+    private readonly Dictionary<(string Verb, string Words, string Whose, bool Minded), string> said = [];
+
+    /// <summary>
+    /// Helper for <see cref="IOwnerRules.Say(Verb, string, string, bool)"/> that names forbidden taking as stealing
+    /// (for example "Take the bread" -> "Steal the bread (the shop's)", "Take" -> "Steal (the shop's)").
+    /// </summary>
+    public static string StealWords(Verb verb, string words, string whose, bool minded)
+    {
+        if (minded && string.Equals(verb.Name, "take", StringComparison.Ordinal))
+        {
+            if (words.StartsWith("Take ", StringComparison.Ordinal)) words = $"Steal {words[5..]}";
+            else if (string.Equals(words, "Take", StringComparison.Ordinal)) words = "Steal";
+        }
+        return string.IsNullOrEmpty(whose) ? words : $"{words} ({whose})";
+    }
 
     internal ItemMarks Marks => marks;
     internal IOwnerRules Rules => rules;
@@ -263,15 +283,20 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
         {
             Use use = uses[i];
             (Owner owner, bool minded) = About(asking, use);
-            if (!owner.IsNobody) uses[i] = use with { Words = Say(use.Words, owner), Minded = use.Minded || minded, Whose = owner };
+            if (!owner.IsNobody)
+            {
+                bool isMinded = use.Minded || minded;
+                uses[i] = use with { Words = Say(use.Verb, use.Words, owner, isMinded), Minded = isMinded, Whose = owner };
+            }
         }
     }
 
-    private string Say(string words, in Owner owner) => Say(words, rules.Says(owner));
+    private string Say(Verb verb, string words, in Owner owner, bool minded) => Say(verb, words, rules.Says(owner), minded);
 
-    private string Say(string words, string whose)
+    private string Say(Verb verb, string words, string whose, bool minded)
     {
-        if (!said.TryGetValue((words, whose), out string? all)) said.Add((words, whose), all = rules.Say(words, whose));
+        (string, string, string, bool) key = (verb.Name, words, whose, minded);
+        if (!said.TryGetValue(key, out string? all)) said.Add(key, all = rules.Say(verb, words, whose, minded));
         return all;
     }
 
@@ -296,7 +321,14 @@ public sealed class Ownership(Things things, Ledger ledger, ItemMarks marks, IOw
                 }
             return default;
         }
-        if (asking.Of.Person is not null) return default;
+        if (asking.Of.Person is ActorId person)
+        {
+            if (person == asking.Who || ledger.FateIfKnown(person) != Fate.Alive) return default;
+            Owner personOwner = Now(Owner.Of(person));
+            if (personOwner.IsNobody || IsTheirs(asking.Who, personOwner)) return default;
+            Leave personMay = May(asking, use.Verb, personOwner);
+            return personMay == Leave.Free ? default : (personOwner, personMay == Leave.No);
+        }
         if (InIt(asking, use.Verb) is HoldsThings all) return AboutAll(asking, use.Verb, all);
         Owner whose = Now(Of(asking.Of.Id));
         if (whose.IsNobody || IsTheirs(asking.Who, whose)) return default;
