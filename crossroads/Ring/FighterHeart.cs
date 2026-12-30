@@ -82,7 +82,7 @@ internal sealed partial class Fighter
     // What he had heard of you when he came.
     private float heard;
 
-    // Of each of the others by number: whether he knows that they are no longer with him, and in how long he will have seen it. Below 0 he hasn't seen anything.
+    // Of each of the others by number: whether he knows that they aren't with him any more, and in how long he will have seen it. Below 0 he hasn't seen anything.
     private readonly bool[] knows = new bool[4];
     private readonly float[] learnsIn = [-1, -1, -1, -1];
 
@@ -137,7 +137,7 @@ internal sealed partial class Fighter
     internal void SeesLost(Fighter whom)
     {
         int who = whom.Number;
-        if (!Has || whom == this || heart is null || !Stands || knows[who] || learnsIn[who] >= 0 || whom.IsLostBy is not Loss loss || !fight.Free(Middle, whom.Middle)) return;
+        if (!Has || whom == this || heart is null || !Stands || knows[who] || learnsIn[who] >= 0 || whom.IsOut || whom.IsLostBy is not Loss loss || !fight.Free(Middle, whom.Middle)) return;
         float after = Mine.Thinks.Sees + .5f * Dice();
         learnsIn[who] = after;
         heart.Sees(loss, after);
@@ -154,14 +154,19 @@ internal sealed partial class Fighter
         }
     }
 
-    /// <summary>He looks where the others are: one may lie there whom he didn't see fall, and one who ran may be back.</summary>
+    /// <summary>
+    /// He looks where the others are: one may lie there whom he didn't see fall, and one who ran may be back. Where one was who is outside by now he sees nobody. He saw no flight, so it frightens him no
+    /// more than that, but he counts on that one no longer.
+    /// </summary>
     private void LooksRound()
     {
         foreach (Fighter other in fight.Foes)
         {
             if (other == this) continue;
-            if (other.IsLostBy is not null) SeesLost(other);
-            else if (knows[other.Number] && fight.Free(Middle, other.Middle)) knows[other.Number] = false;
+            int who = other.Number;
+            if (other.IsOut) knows[who] |= learnsIn[who] < 0 && !knows[who] && fight.Free(Middle, other.Middle);
+            else if (other.IsLostBy is not null) SeesLost(other);
+            else if (knows[who] && fight.Free(Middle, other.Middle)) knows[who] = false;
         }
     }
 

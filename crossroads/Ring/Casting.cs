@@ -216,7 +216,14 @@ internal sealed class Casting : IActorMaker<Casting.Nothing, Casting.Nothing>, I
         {
             if (!all.TryGetValue(foe, out ActorId who)) all[foe] = who = Joins(foe.Kind.Name, foe.Feet, foe.Kind.HasSpells ? foe.ActiveSpellDoing : null);
             else if (foe.Kind.HasSpells && roster.TryGet(who, out Actor? actor) && !actor.TryGet(out Doing? _)) actor.Add(foe.ActiveSpellDoing);
+            // Whoever is outside isn't in the way of anything. What he has let fly goes on.
             roster.Walk(who, foe.Feet, foe.Yaw);
+            if (roster.TryGet(who, out Actor? here) && here.Has<OutOfSight>() != foe.IsOut)
+            {
+                if (foe.IsOut) roster.Hide(who, "outside");
+                else roster.Show(who);
+            }
+            if (roster.StandingOf(who).Body != foe.Body) roster.Reshape(who, new Body(foe.Body));
         }
         now += seconds;
         while (flashes.Count > 0 && now - flashes[0].Since > Seen) flashes.RemoveAt(0);

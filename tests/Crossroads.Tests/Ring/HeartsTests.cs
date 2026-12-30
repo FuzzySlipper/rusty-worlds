@@ -344,6 +344,59 @@ public sealed class HeartsTests(ITestOutputHelper says)
         }
     });
 
+    /// <summary>The leader gets away while the post hides it. Whoever then sees the empty gate has seen no flight: he only counts on him no longer.</summary>
+    [Fact]
+    public void An_empty_gate_shows_no_flight() => Loaded.Play("ring", stage =>
+    {
+        RingFight fight = Out((RingScene)stage.Scene, hides: true, out Fighter first, out Fighter other);
+        Assert.Equal((0, 0), (other.Heart!.Of(Loss.Ran), other.Heart.Of(Loss.Leader)));
+        for (int i = 0; i < 90; i++)
+        {
+            other.Stand(RingFight.Gate + new Vector3(3, 0, 3), 0);
+            fight.Step(Seconds, new(0, 0, 9), new(0, 1.65f, 9), -Vector3.UnitZ);
+        }
+        Assert.True(first.IsOut);
+        Assert.Equal((0, 0, 55f), (other.Heart.Of(Loss.Ran), other.Heart.Of(Loss.Leader), other.Heart.Sum.Number));
+    });
+
+    /// <summary>Whoever is through the gate stops no spell where he was.</summary>
+    [Fact]
+    public void A_spell_goes_through_where_somebody_was() => Loaded.Play("ring", stage =>
+    {
+        RingFight fight = Out((RingScene)stage.Scene, hides: false, out Fighter first, out Fighter other);
+        Vector3 beside = Vector3.UnitX * 4;
+        Assert.Null(fight.Casting!.Cast(Casting.Bolt, Vector3.UnitX));
+        int bore = other.Bore;
+        for (int i = 0; i < 180 && other.Bore == bore; i++)
+        {
+            other.Stand(first.Feet + beside, 0);
+            Vector3 you = first.Feet - beside;
+            fight.Step(Seconds, you, you + Vector3.UnitY * 1.65f, Vector3.UnitX);
+        }
+        Assert.True(first.IsOut);
+        Assert.True(other.Bore > bore, "It ended before it came to him.");
+    });
+
+    /// <summary>The first of two runs out through the gate, and the other sees it or doesn't.</summary>
+    private static RingFight Out(RingScene scene, bool hides, out Fighter first, out Fighter other)
+    {
+        RingFight fight = Fight(scene, RingValues.Sword, 1, gate: true, 1);
+        Slide(fight.Values, RingValues.Ring, "heart.waversFor", 0);
+        First(fight);
+        (first, other) = (fight.Foes[0], fight.Foes[1]);
+        Vector3 post = RingScene.Pillar.Centre with { Y = 0 }, behind = post + Vector3.Normalize(post - RingFight.Gate with { Y = 0 }) * .9f;
+        for (int i = 0; i < 60 * 20 && !first.IsOut; i++)
+        {
+            // All that he bears short of one takes his heart.
+            while (first.Bore < first.Kind.Bears - 1) fight.SpellMeets(null, first, Vector3.UnitX, heavy: false);
+            if (first.Bout == Bout.Fights) first.Stand(RingFight.Gate + Vector3.UnitZ * 1.5f, 0);
+            other.Stand(hides ? behind : new(5, 0, 5), 0);
+            fight.Step(Seconds, new(0, 0, 9), new(0, 1.65f, 9), -Vector3.UnitZ);
+        }
+        Assert.True(first.IsOut);
+        return fight;
+    }
+
     /// <summary>Only people yield, and nobody comes back more than once. No slider and no file has it otherwise.</summary>
     [Fact]
     public void No_slider_has_an_animal_yield_or_anybody_come_back_twice()
