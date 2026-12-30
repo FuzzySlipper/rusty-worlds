@@ -185,7 +185,7 @@ internal sealed class CoarseEngineGrid : IDisposable
         if (state.Phase == BuildPhase.SamplingCells)
         {
             SurfaceBuffer surfaceBuf = default;
-            int end = Math.Min(totalCells, state.NextCellIndex + budget);
+            int end = budget >= totalCells - state.NextCellIndex ? totalCells : state.NextCellIndex + budget;
             for (int idx = state.NextCellIndex; idx < end; idx++)
             {
                 int cz = minCz + idx / widthCells;
@@ -202,7 +202,7 @@ internal sealed class CoarseEngineGrid : IDisposable
 
         if (state.Phase == BuildPhase.LinkingEdges && budget > 0)
         {
-            int end = Math.Min(state.Nodes.Count, state.NextEdgeIndex + budget);
+            int end = budget >= state.Nodes.Count - state.NextEdgeIndex ? state.Nodes.Count : state.NextEdgeIndex + budget;
             for (int i = state.NextEdgeIndex; i < end; i++)
                 LinkCardinalEdgesFor(state.Nodes[i], policy, state.NodeByKey, state.Edges);
             budget -= end - state.NextEdgeIndex;

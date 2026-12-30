@@ -406,4 +406,82 @@ public sealed class FieldTravelProofTests
                 $"Expected player standing at the store (76, 0, -20), got {stage.Player.Feet}.");
         });
     }
+
+    [Fact]
+    public void Routes_and_prepare_finish_cleanly_after_partial_prepare_step_in_sampling_and_linking_phases()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            FieldTerrain terrain = new();
+            FieldRoutePolicy policy = new(
+                FieldMode.Walker,
+                knowsBridgeGateShut: true,
+                knowsFootbridgeOut: false,
+                forecastRainAt: null,
+                revision: 1);
+            TravelPoint from = TravelPoint.Field(new Spot(FieldMap.Place, new(28, 0, 8), 0));
+            TravelPoint to = TravelPoint.Field(new Spot(FieldMap.Place, new(64, 0, 12), 0));
+
+            int widthCells = (int)Math.Ceiling(Math.Max(terrain.Min.X, terrain.Max.X) / terrain.CellSize)
+                - (int)Math.Floor(Math.Min(terrain.Min.X, terrain.Max.X) / terrain.CellSize);
+            int depthCells = (int)Math.Ceiling(Math.Max(terrain.Min.Y, terrain.Max.Y) / terrain.CellSize)
+                - (int)Math.Floor(Math.Min(terrain.Min.Y, terrain.Max.Y) / terrain.CellSize);
+            int totalCells = widthCells * depthCells;
+
+            RoutePreview baseline;
+            using (FieldNetwork fresh = new(engine.Spatial, terrain, FieldMap.Network))
+            {
+                RouteChoices choices = fresh.Routes(from, to, 0, policy);
+                Assert.True(choices.HasRoute, choices.WhyNot);
+                baseline = choices.Best!;
+            }
+
+            // 1. Partial SamplingCells (NextCellIndex = 8) -> Routes(...) finishes immediately without int32 overflow.
+            using (FieldNetwork samplingThenRoutes = new(engine.Spatial, terrain, FieldMap.Network))
+            {
+                Assert.False(samplingThenRoutes.PrepareStep(policy, 0, maxCells: 8));
+                Assert.False(samplingThenRoutes.IsPrepared(policy));
+                RouteChoices choices = samplingThenRoutes.Routes(from, to, 0, policy);
+                Assert.True(samplingThenRoutes.IsPrepared(policy));
+                Assert.True(choices.HasRoute, choices.WhyNot);
+                Assert.Equal(baseline.Distance, choices.Best!.Distance, 6);
+                Assert.Equal(baseline.ArrivalTime, choices.Best!.ArrivalTime, 6);
+            }
+
+            // 2. Partial SamplingCells (NextCellIndex = 8) -> Prepare(...) finishes immediately without int32 overflow.
+            using (FieldNetwork samplingThenPrepare = new(engine.Spatial, terrain, FieldMap.Network))
+            {
+                Assert.False(samplingThenPrepare.PrepareStep(policy, 0, maxCells: 8));
+                samplingThenPrepare.Prepare(policy, 0);
+                Assert.True(samplingThenPrepare.IsPrepared(policy));
+                RouteChoices choices = samplingThenPrepare.Routes(from, to, 0, policy);
+                Assert.True(choices.HasRoute, choices.WhyNot);
+                Assert.Equal(baseline.Distance, choices.Best!.Distance, 6);
+            }
+
+            // 3. Partial LinkingEdges (all cells sampled + 8 edges linked) -> Routes(...) finishes without int32 overflow.
+            using (FieldNetwork linkingThenRoutes = new(engine.Spatial, terrain, FieldMap.Network))
+            {
+                Assert.False(linkingThenRoutes.PrepareStep(policy, 0, maxCells: totalCells + 8));
+                Assert.False(linkingThenRoutes.IsPrepared(policy));
+                RouteChoices choices = linkingThenRoutes.Routes(from, to, 0, policy);
+                Assert.True(linkingThenRoutes.IsPrepared(policy));
+                Assert.True(choices.HasRoute, choices.WhyNot);
+                Assert.Equal(baseline.Distance, choices.Best!.Distance, 6);
+                Assert.Equal(baseline.ArrivalTime, choices.Best!.ArrivalTime, 6);
+            }
+
+            // 4. Partial LinkingEdges (all cells sampled + 8 edges linked) -> Prepare(...) finishes without int32 overflow.
+            using (FieldNetwork linkingThenPrepare = new(engine.Spatial, terrain, FieldMap.Network))
+            {
+                Assert.False(linkingThenPrepare.PrepareStep(policy, 0, maxCells: totalCells + 8));
+                linkingThenPrepare.Prepare(policy, 0);
+                Assert.True(linkingThenPrepare.IsPrepared(policy));
+                RouteChoices choices = linkingThenPrepare.Routes(from, to, 0, policy);
+                Assert.True(choices.HasRoute, choices.WhyNot);
+                Assert.Equal(baseline.Distance, choices.Best!.Distance, 6);
+            }
+        });
+    }
 }
