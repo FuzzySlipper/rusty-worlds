@@ -1,6 +1,7 @@
 using Crossroads.Holding;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using Rusty.Engine.Input;
 using RustyWorlds.Holding;
 using Hands = RustyWorlds.Actors.Hands;
 
@@ -69,7 +70,7 @@ public sealed class HoldingSceneTests
 
             // Mid-raise staff -> select empty hand -> reverses to Lowering and arrives at empty hand.
             Assert.Null(game.SelectRight(null));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Null(game.Hands.ReadyOf(Hands.Right));
             Assert.True(game.Hands.Sample(Hands.Right, game.PlayerDoing).IsEmpty);
             Assert.Equal(HeldPhase.Ready, game.Hands.Sample(Hands.Right, game.PlayerDoing).Phase);
@@ -86,11 +87,11 @@ public sealed class HoldingSceneTests
 
             // Equip rifle, fire one shot to empty it.
             Assert.Null(game.SelectRight(HoldingGame.Rifle));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Rifle, game.Hands.ReadyOf(Hands.Right));
             Assert.Null(game.BeginStrike());
             Assert.False(game.RifleLoaded);
-            for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(1, game.TotalHits);
 
             // Start two-stage prime and advance past stage-1 spend (0.40s) to 0.50s.
@@ -104,13 +105,13 @@ public sealed class HoldingSceneTests
 
             // Swap away to blade -> interrupts/pauses prime while preserving stage-1 spend.
             Assert.Null(game.SelectRight(HoldingGame.Blade));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Blade, game.Hands.ReadyOf(Hands.Right));
             Assert.True(game.ReloadPaused);
 
             // Swap back to rifle and resume prime, then save partway through regrip/resume!
             Assert.Null(game.SelectRight(HoldingGame.Rifle));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Null(game.TogglePrime());
             for (int i = 0; i < 5; i++) game.Step(Tick, stage.Player.Feet); // mid-regrip!
             Assert.Equal(HeldPhase.Regripping, game.Hands.Sample(Hands.Right, game.PlayerDoing).Phase);
@@ -157,12 +158,12 @@ public sealed class HoldingSceneTests
 
                 if (singleStep)
                 {
-                    game.Step(0.70f, stage.Player.Feet);
+                    game.Step(1.15f, stage.Player.Feet);
                     Redraw();
                 }
                 else
                 {
-                    for (int i = 0; i < 70; i++)
+                    for (int i = 0; i < 115; i++)
                     {
                         game.Step(0.01f, stage.Player.Feet);
                         Redraw();
@@ -173,12 +174,12 @@ public sealed class HoldingSceneTests
                 Assert.Null(game.BeginStrike());
                 if (singleStep)
                 {
-                    game.Step(0.55f, stage.Player.Feet);
+                    game.Step(0.60f, stage.Player.Feet);
                     Redraw();
                 }
                 else
                 {
-                    for (int i = 0; i < 55; i++)
+                    for (int i = 0; i < 60; i++)
                     {
                         game.Step(0.01f, stage.Player.Feet);
                         Redraw();
@@ -218,7 +219,7 @@ public sealed class HoldingSceneTests
         Assert.Equal(HoldingGame.BladeSwing, baseline.Contacts[0].Deed);
         Assert.Equal(0.25f, baseline.Contacts[0].At, 3);
         Assert.Equal(HoldingGame.RifleShot, baseline.Contacts[1].Deed);
-        Assert.Equal(0.90f, baseline.Contacts[1].At, 3);
+        Assert.Equal(1.35f, baseline.Contacts[1].At, 3);
 
         void AssertSame((string? Ready, int Hits, (string Deed, float At)[] Contacts, int Spends, bool Loaded) other)
         {
@@ -247,7 +248,7 @@ public sealed class HoldingSceneTests
 
             // Switch to rifle and verify left bolt fires before, during (after shot recovery), and after.
             Assert.Null(game.SelectRight(HoldingGame.Rifle));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(SupportState.OnItem, game.Hands.Sample(Hands.Right, game.PlayerDoing).Support);
 
             Assert.Null(game.BeginBolt());
@@ -255,16 +256,16 @@ public sealed class HoldingSceneTests
             Assert.NotNull(game.CanStrike()); // 2H rifle shot waits for left bolt!
             for (int i = 0; i < 20; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(SupportState.Returning, game.Hands.Sample(Hands.Right, game.PlayerDoing).Support);
-            for (int i = 0; i < 15; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 25; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(SupportState.OnItem, game.Hands.Sample(Hands.Right, game.PlayerDoing).Support);
             Assert.Null(game.BeginStrike());
-            for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Null(game.BeginBolt());
-            for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
 
             // Switch back to blade and raise right-hand guard: right switch waits, left lantern switches freely!
             Assert.Null(game.SelectRight(HoldingGame.Blade));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             game.SetGuard(true);
             for (int i = 0; i < 10; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Null(game.SelectRight(HoldingGame.Rifle));
@@ -276,9 +277,9 @@ public sealed class HoldingSceneTests
             // Drop guard, put lantern away, ready left ward: right blade stays actionable, 2H staff waits!
             game.SetGuard(false);
             game.ToggleLantern();
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Null(game.SelectRight(HoldingGame.Blade));
-            for (int i = 0; i < 30; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 40; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Null(game.ToggleWard());
             for (int i = 0; i < 20; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Ward, game.PlayerDoing.Of(Hands.Left).Ready?.Name);
@@ -287,7 +288,7 @@ public sealed class HoldingSceneTests
             for (int i = 0; i < 20; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Blade, game.Hands.ShownOf(Hands.Right)); // staff waits for ward!
             Assert.Null(game.ToggleWard()); // put ward away
-            for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 45; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Staff, game.Hands.ReadyOf(Hands.Right));
 
             // Carrying the two-handed staff with an empty left hand blocks independent left bolt and ward until leaving the staff.
@@ -298,7 +299,7 @@ public sealed class HoldingSceneTests
             Assert.NotNull(game.ToggleWard());
 
             Assert.Null(game.SelectRight(HoldingGame.Rifle));
-            for (int i = 0; i < 35; i++) game.Step(Tick, stage.Player.Feet);
+            for (int i = 0; i < 45; i++) game.Step(Tick, stage.Player.Feet);
             Assert.Equal(HoldingGame.Rifle, game.Hands.ReadyOf(Hands.Right));
             Assert.Null(game.CanBolt());
             Assert.Null(game.BeginBolt());
@@ -324,5 +325,86 @@ public sealed class HoldingSceneTests
             Assert.False(game.Hands.IsChanging);
             Assert.Equal(0d, stage.Play.Rate);
             Assert.Equal(HoldingGame.Rifle, game.Hands.ReadyOf(Hands.Right));
+        });
+
+    [Fact]
+    public void Shot_under_way_is_drawn_and_hit_is_told() =>
+        Loaded.Play("hands", stage =>
+        {
+            HoldingScene scene = (HoldingScene)stage.Scene;
+            HoldingGame game = scene.Game;
+
+            // 1. Cast bolt through real CastBolt key press -> bolt flies in Strikes.Shots, is drawn, then hits the 5 m far post and tells it.
+            Assert.True(stage.Press(new ActionEvent(Keys.CastBolt, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.CastBolt, ActionEdge.Released)));
+
+            bool sawBoltDrawn = false;
+            for (int i = 0; i < 50; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                if (game.Strikes.Shots.Length > 0 && scene.DrawnShots > 0) sawBoltDrawn = true;
+            }
+            Assert.True(sawBoltDrawn, "Expected the flying bolt to be drawn while in flight.");
+            Assert.Equal(1, game.TotalHits);
+            Assert.Equal("bolt", game.LastHitBy);
+            Assert.True(scene.DrawnFlashes > 0, "Expected an impact flash after the bolt hit.");
+            Assert.Contains("struck by bolt", stage.Notice);
+
+            // 2. Equip rifle and fire -> bullet flies in Strikes.Shots, is drawn, hits far post, and is told.
+            Assert.Null(stage.Ask(new("equip", HoldingGame.Rifle)));
+            for (int i = 0; i < 45; i++) stage.Step(default, Tick);
+            Assert.True(stage.Press(new ActionEvent(Keys.Strike, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.Strike, ActionEdge.Released)));
+
+            bool sawRifleShotDrawn = false;
+            for (int i = 0; i < 45; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                if (game.Strikes.Shots.Length > 0 && scene.DrawnShots > 0) sawRifleShotDrawn = true;
+            }
+            Assert.True(sawRifleShotDrawn, "Expected the rifle shot to be drawn while in flight.");
+            Assert.Equal(2, game.TotalHits);
+            Assert.Equal("rifle shot", game.LastHitBy);
+            Assert.Contains("struck by rifle shot", stage.Notice);
+
+            // 3. Pulling trigger on empty rifle clicks and tells "empty, F loads it".
+            int soundedBefore = game.Sounded;
+            Assert.NotNull(game.BeginStrike());
+            Assert.True(game.Sounded > soundedBefore);
+            Assert.Contains("empty, F loads it", stage.Notice);
+        });
+
+    [Fact]
+    public void Help_stays_out_of_notice_rifle_changes_slower_than_blade_and_dummy_blow_is_caught() =>
+        Loaded.Play("hands", stage =>
+        {
+            HoldingScene scene = (HoldingScene)stage.Scene;
+            HoldingGame game = scene.Game;
+
+            // Notice carries status only; key help lives in "How to play now" (SceneHelp).
+            Assert.DoesNotContain("switch", stage.Notice, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("switches right-hand item", stage.SceneHelp);
+
+            // Per-item timings: rifle is slower than blade.
+            HeldItemSpec bladeSpec = HoldingGame.SpecOf(HoldingGame.Blade);
+            HeldItemSpec rifleSpec = HoldingGame.SpecOf(HoldingGame.Rifle);
+            Assert.True(rifleSpec.LowerSeconds > bladeSpec.LowerSeconds);
+            Assert.True(rifleSpec.RaiseSeconds > bladeSpec.RaiseSeconds);
+
+            // Optional sparring dummy (off by default): turning it on lets guard catch an incoming blow.
+            Assert.False(game.DummyActive);
+            Assert.Null(stage.Ask(new("dummy")));
+            Assert.True(game.DummyActive);
+            game.SetGuard(true);
+            bool stopped = false;
+            for (int i = 0; i < 160 && !stopped; i++)
+            {
+                game.Step(Tick, stage.Player.Feet);
+                if (game.StatusLine?.Contains("guard stopped", StringComparison.OrdinalIgnoreCase) == true)
+                    stopped = true;
+            }
+            Assert.True(stopped, "Expected raised right-hand guard to stop the sparring dummy's blow.");
         });
 }

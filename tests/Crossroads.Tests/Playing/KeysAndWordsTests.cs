@@ -31,7 +31,7 @@ public sealed class KeysAndWordsTests
     /// <summary>What there is to ask and to switch in the street at night.</summary>
     private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"],
         AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"],
-        InTheHands = ["equip", "sheathe", "hide-hands"];
+        InTheHands = ["equip", "sheathe", "hide-hands", "dummy"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);

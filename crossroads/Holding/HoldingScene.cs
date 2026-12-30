@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Ring;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
@@ -12,23 +13,32 @@ using RustyWorlds.Holding;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Walking;
+using ActorHands = RustyWorlds.Actors.Hands;
 
 namespace Crossroads.Holding;
 
 /// <summary>
-/// A small room with a target post to try switching hands and held items on the real <see cref="Doing"/> and <see cref="Strikes"/>
-/// timeline (#13170): blade, rifle (support hand + two-stage reload), two-handed staff, empty hand, off-hand lantern, guard,
-/// and left-hand spells, with save/restore and an optional hidden-view toggle.
+/// A room with two training posts (a near post for blade, staff and punch, plus a 5 m far post for rifle shots and left-hand
+/// bolts) to try switching hands and held items on the real <see cref="Doing"/> and <see cref="Strikes"/> timeline (#13170 / #13198).
 /// </summary>
 internal sealed class HoldingScene : IScene
 {
-    private const float HalfSize = 5f, WallHeight = 3.2f, Thickness = .5f;
-    private const string Changing = "changing hands", Acting = "acting", Priming = "priming";
+    private const float HalfSize = 6.5f, WallHeight = 3.4f, Thickness = .5f;
+    private const string Changing = "changing hands", Acting = "acting", Priming = "priming", Flies = "a shot in flight";
 
     private static readonly Color
         Floor = new(.34f, .30f, .26f, 1),
-        Wall = new(.52f, .54f, .50f, 1),
-        Post = new(.55f, .34f, .22f, 1);
+        Wall = new(.50f, .52f, .49f, 1),
+        PostWood = new(.46f, .30f, .19f, 1),
+        PostBase = new(.32f, .24f, .18f, 1),
+        TargetBoard = new(.78f, .73f, .64f, 1),
+        TargetRing = new(.72f, .24f, .18f, 1),
+        HitWarm = new(1f, .82f, .32f, 1),
+        HitCold = new(.48f, .84f, 1f, 1),
+        BulletBright = new(1f, .92f, .54f, 1),
+        BoltStreak = new(.56f, .86f, 1f, 1),
+        DummyArm = new(.58f, .38f, .22f, 1),
+        DummyTip = new(.84f, .32f, .20f, 1);
 
     private static readonly Box[] RoomBoxes =
     [
@@ -43,6 +53,8 @@ internal sealed class HoldingScene : IScene
     private readonly WalkGrid grid;
     private readonly HoldingGame game;
     private DeveloperPage[]? pages;
+    private int lastSounded = -1;
+    private string panel = "";
 
     internal HoldingScene(Making making, HoldingSave? saved = null)
     {
@@ -53,6 +65,7 @@ internal sealed class HoldingScene : IScene
         making.Play.Takes(Changing, () => game.Hands.IsChanging, canAct: true);
         making.Play.Takes(Acting, () => game.PlayerDoing.IsActing, canAct: true);
         making.Play.Takes(Priming, () => game.Hands.IsWorking, canAct: true);
+        making.Play.Takes(Flies, () => game.Strikes.Shots.Length > 0, canAct: true);
         making.Play.Takes("your guard", () => game.PlayerGuard.WantsTime, canAct: true);
     }
 
@@ -64,6 +77,11 @@ internal sealed class HoldingScene : IScene
     }
 
     internal HoldingGame Game => game;
+    /// <summary>How many live shots (<see cref="Strikes.Shots"/>) were drawn on the latest <see cref="Publish"/>.</summary>
+    internal int DrawnShots { get; private set; }
+    /// <summary>How many impact flashes were drawn on the latest <see cref="Publish"/>.</summary>
+    internal int DrawnFlashes { get; private set; }
+
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid;
@@ -149,12 +167,13 @@ internal sealed class HoldingScene : IScene
             Takes = Changing,
         });
         actions.Add(new("hide-hands", "Hide or show the first-person viewmodel.", _ => game.HideView = !game.HideView));
+        actions.Add(new("dummy", "Have the near post slowly strike back so guard and ward have a live use.", _ => game.ToggleDummy()));
     }
 
     public IReadOnlyList<DeveloperPage> Pages => pages ??= [new("hands", "Hands and held items", page =>
     {
-        HeldSample right = game.Hands.Sample(RustyWorlds.Actors.Hands.Right, game.PlayerDoing);
-        HeldSample left = game.Hands.Sample(RustyWorlds.Actors.Hands.Left, game.PlayerDoing);
+        HeldSample right = game.Hands.Sample(ActorHands.Right, game.PlayerDoing);
+        HeldSample left = game.Hands.Sample(ActorHands.Left, game.PlayerDoing);
         page.Under("Right hand");
         page.Choice("Held prop", right.Requested ?? "empty",
             new[] { HoldingGame.Blade, HoldingGame.Rifle, HoldingGame.Staff, "empty" }
@@ -165,40 +184,184 @@ internal sealed class HoldingScene : IScene
         page.Under("Left hand");
         page.Switch("Off-hand lantern", left.Requested == HoldingGame.Lantern, "words.do lantern", "words.do lantern");
         page.Says($"Shown: {left.Shown ?? "empty"} · Phase: {left.Phase} · Yielded: {left.IsYielded}");
-        page.Under("Rifle prime (two-stage)");
+        page.Under("Targets and rifle prime");
+        page.Switch("Dummy strikes back", game.DummyActive, "words.do dummy", "words.do dummy");
+        string lastHit = game.LastHitBy is string by ? $" (last: {by})" : "";
         page.Says(string.Create(CultureInfo.InvariantCulture,
-            $"Loaded: {game.RifleLoaded} · Reserve: {game.ReserveRounds} · Progress: {game.ReloadProgress * 100:0}% · Spends: {game.TotalSpends} · Hits: {game.TotalHits}"));
+            $"Loaded: {game.RifleLoaded} · Reserve: {game.ReserveRounds} · Progress: {game.ReloadProgress * 100:0}% · Spends: {game.TotalSpends} · Hits: {game.TotalHits}{lastHit}"));
     })];
+
+    public string Panel
+    {
+        get
+        {
+            if (lastSounded == game.Sounded && panel.Length > 0) return panel;
+            lastSounded = game.Sounded;
+            JsonObject obj = new()
+            {
+                ["scene"] = "hands",
+                ["happened"] = game.Sounded,
+                ["events"] = new JsonArray([.. game.Events.Select(static e => (JsonNode)e)]),
+            };
+            return panel = obj.ToJsonString();
+        }
+    }
 
     public void Publish()
     {
-        // Training target post.
-        Vector3 post = game.Roster.StandingOf(game.Target).Feet;
-        world.Draw(1, new Box(post + new Vector3(0, .85f, 0), new(.42f, 1.7f, .42f), Post), Quaternion.Identity);
-        // Optional first-person viewmodel adapter (read-only).
-        HoldingView.Draw(world, game.Hands, game.PlayerDoing, game.ReloadProgress, game.HideView);
+        ulong id = 1;
+
+        // 1. Near melee post (and optional sparring arm) + 5 m far ranged post.
+        id = DrawPost(id, game.Roster.StandingOf(game.Target).Feet, game.NearPostHitAt, game.NearPostHitCold, game.NearPostHitWay, nearDummy: true);
+        id = DrawPost(id, game.Roster.StandingOf(game.FarTarget).Feet, game.FarPostHitAt, game.FarPostHitCold, game.FarPostHitWay, nearDummy: false);
+
+        // 2. Live shots under way in Strikes.Shots (bolts via SpellLook.Flying, rifle bullets as bright streaks).
+        int liveShots = 0;
+        foreach (ref readonly RustyWorlds.Actors.Shot shot in game.Strikes.Shots)
+        {
+            liveShots++;
+            if (shot.Attack.Name == HoldingGame.Bolt)
+                id = SpellLook.Flying(world, in shot, id, game.Now);
+            else
+                id = DrawBullet(id, in shot);
+        }
+        DrawnShots = liveShots;
+
+        // 3. Brief tracer streaks for high-speed impacts and warm/cold impact Flashes.
+        foreach (ShotTracer tracer in game.Tracers)
+            id = DrawTracer(id, in tracer);
+
+        int drawnFlashes = 0;
+        foreach (Flash flash in game.Flashes)
+        {
+            float along = Math.Clamp((float)((game.Now - flash.Since) / HoldingGame.FlashDuration), 0f, 1f);
+            id = flash.Draw(world, id, along);
+            drawnFlashes++;
+        }
+        DrawnFlashes = drawnFlashes;
+
+        // 4. Optional first-person viewmodel adapter (read-only).
+        HoldingView.Draw(
+            world,
+            game.Hands,
+            game.PlayerDoing,
+            game.ReloadProgress,
+            game.HideView,
+            game.Now,
+            game.MuzzleFlashAt,
+            game.DryClickAt,
+            game.GuardCaughtAt,
+            firstId: Math.Max(id + 16, 200UL));
+
         world.Publish();
+    }
+
+    private ulong DrawPost(ulong id, Vector3 feet, double hitAt, bool hitCold, Vector3 hitWay, bool nearDummy)
+    {
+        double sinceHit = game.Now - hitAt;
+        bool flashing = sinceHit is >= 0 and < HoldingGame.PostJoltDuration;
+        float jolt = flashing ? MathF.Sin(MathF.PI * (float)(sinceHit / HoldingGame.PostJoltDuration)) : 0f;
+
+        Vector3 push = hitWay with { Y = 0 };
+        Quaternion lean = Quaternion.Identity;
+        if (jolt > 0f && push.LengthSquared() > 1e-4f)
+        {
+            Vector3 axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, Vector3.Normalize(push)));
+            lean = Quaternion.CreateFromAxisAngle(axis, jolt * 0.20f);
+        }
+
+        void Part(Vector3 local, Vector3 size, Color color, bool shines = false, Quaternion? extra = null)
+        {
+            Vector3 at = feet + Vector3.Transform(local, lean);
+            Quaternion rot = extra is Quaternion q ? lean * q : lean;
+            world.Draw(id++, new Box(at, size, color) { Shines = shines }, rot);
+        }
+
+        // Base stays planted; post & target face rock on impact and flash brightly.
+        world.Draw(id++, new Box(feet + new Vector3(0, 0.08f, 0), new(0.68f, 0.16f, 0.68f), PostBase), Quaternion.Identity);
+        Part(new(0, 0.88f, 0), new(0.24f, 1.66f, 0.24f), PostWood);
+        Part(new(0, 1.38f, 0), new(nearDummy ? 0.64f : 0.72f, 0.12f, 0.14f), PostWood);
+
+        Color boardColor = flashing ? (hitCold ? HitCold : HitWarm) : TargetBoard;
+        Color bullColor = flashing ? (hitCold ? HitCold : HitWarm) : TargetRing;
+        Part(new(0, 1.24f, 0.13f), new(0.46f, 0.56f, 0.05f), boardColor, shines: flashing);
+        Part(new(0, 1.24f, 0.165f), new(0.22f, 0.22f, 0.03f), bullColor, shines: flashing);
+
+        // Optional slow sparring arm on the near post when DummyActive is switched on.
+        if (nearDummy && game.DummyActive)
+        {
+            HandState dummy = game.TargetDoing.Of(ActorHands.Right);
+            float armPitch = dummy.Is switch
+            {
+                DoingIs.Warning or DoingIs.Committed => -1.15f * Math.Clamp(dummy.Over, 0f, 1f),
+                DoingIs.Strike => 0.75f,
+                DoingIs.Recovery => 0.75f * (1f - Math.Clamp(dummy.Over, 0f, 1f)),
+                _ => -0.15f,
+            };
+            Quaternion armRot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, armPitch);
+            Vector3 pivot = new(0.32f, 1.36f, 0.06f);
+            Vector3 armMid = pivot + Vector3.Transform(new Vector3(0, 0, 0.42f), armRot);
+            Vector3 armTip = pivot + Vector3.Transform(new Vector3(0, 0, 0.80f), armRot);
+            Part(armMid, new(0.09f, 0.09f, 0.82f), DummyArm, extra: armRot);
+            Part(armTip, new(0.13f, 0.13f, 0.14f), dummy.Is is DoingIs.Warning or DoingIs.Committed or DoingIs.Strike ? DummyTip : TargetRing,
+                shines: dummy.Is is DoingIs.Committed or DoingIs.Strike, extra: armRot);
+        }
+        return id;
+    }
+
+    private ulong DrawBullet(ulong id, in RustyWorlds.Actors.Shot shot)
+    {
+        float len = MathF.Min(0.85f, MathF.Max(0.28f, shot.Gone));
+        Quaternion rot = RingLook.Along(shot.Way with { Z = -shot.Way.Z });
+        world.Draw(id++, new Box(shot.At - shot.Way * (len * 0.5f), new(0.045f, 0.045f, len), BulletBright) { Shines = true }, rot);
+        return id;
+    }
+
+    private ulong DrawTracer(ulong id, in ShotTracer tracer)
+    {
+        float fade = 1f - Math.Clamp((float)((game.Now - tracer.Since) / HoldingGame.TracerDuration), 0f, 1f);
+        if (fade <= 0.05f) return id;
+        Vector3 span = tracer.To - tracer.From;
+        float len = span.Length();
+        if (len < 0.05f) return id;
+        Vector3 way = span / len;
+        float thick = (tracer.Cold ? 0.05f : 0.032f) * fade;
+        Quaternion rot = RingLook.Along(way with { Z = -way.Z });
+        world.Draw(id++, new Box((tracer.From + tracer.To) * 0.5f, new(thick, thick, len), tracer.Cold ? BoltStreak : BulletBright) { Shines = true }, rot);
+        return id;
     }
 
     public string Notice(Func<InputAction, string, string> key)
     {
-        HeldSample right = game.Hands.Sample(RustyWorlds.Actors.Hands.Right, game.PlayerDoing);
-        HeldSample left = game.Hands.Sample(RustyWorlds.Actors.Hands.Left, game.PlayerDoing);
+        HeldSample right = game.Hands.Sample(ActorHands.Right, game.PlayerDoing);
+        HeldSample left = game.Hands.Sample(ActorHands.Left, game.PlayerDoing);
         string shown = right.Shown ?? "empty";
         string req = right.Requested ?? "empty";
         string prime = game.Hands.IsWorking ? $" · priming {game.ReloadProgress * 100:0}%"
             : game.ReloadPaused ? $" · prime paused {game.ReloadProgress * 100:0}%"
-            : right.Shown == HoldingGame.Rifle ? (game.RifleLoaded ? " · loaded" : " · empty") : "";
-        return $"Right: {shown}" + (shown != req ? $" -> {req}" : "") + $" ({right.Phase}{prime})"
-            + (left.Shown is not null ? $" · Left: {left.Shown} ({left.Phase})" : "")
-            + $"\n{key(Scenes.Keys.Strike, "use")} · {key(Scenes.Keys.NextHeld, "switch")} · {key(Scenes.Keys.Prime, "prime")} · {key(Scenes.Keys.CastBolt, "left bolt")} · {key(Scenes.Keys.ReadyWard, "left ward")} · {key(Scenes.Keys.OffHand, "lantern")}";
+            : right.Shown == HoldingGame.Rifle ? (game.RifleLoaded ? " · loaded" : " · empty, F loads it") : "";
+        bool wardReady = game.PlayerDoing.Of(ActorHands.Left).Ready is not null;
+        string leftText = wardReady ? " · Left: ward up"
+            : left.Shown is not null ? $" · Left: {left.Shown} ({left.Phase})" : "";
+        string status = game.StatusLine is string line && game.Now - game.StatusAt < HoldingGame.NoticeDuration
+            ? $"\n{line}" : "";
+        return $"Right: {shown}" + (shown != req ? $" -> {req}" : "") + $" ({right.Phase}{prime})" + leftText + status;
     }
+
+    public string Help(Func<InputAction, string, string> key) => string.Concat(
+        key(Scenes.Keys.Strike, " uses what is in your right hand (swing, fire, or punch). "),
+        key(Scenes.Keys.Guard, " guards while you hold it. "),
+        key(Scenes.Keys.NextHeld, " switches right-hand item (blade, rifle, staff, empty). "),
+        key(Scenes.Keys.Prime, " primes or pauses the rifle reload. "),
+        key(Scenes.Keys.CastBolt, " casts a left-hand bolt. "),
+        key(Scenes.Keys.ReadyWard, " readies or puts away a left-hand ward. "),
+        key(Scenes.Keys.OffHand, " holds or puts away the off-hand lantern.")).Trim();
 
     public JsonObject? Observe()
     {
-        HeldSample right = game.Hands.Sample(RustyWorlds.Actors.Hands.Right, game.PlayerDoing);
-        HeldSample left = game.Hands.Sample(RustyWorlds.Actors.Hands.Left, game.PlayerDoing);
-        int spriteFrame = HeldTimeline.SpriteFrame(game.PlayerDoing, RustyWorlds.Actors.Hands.Right, frameCount: 5, contactFrame: 2);
+        HeldSample right = game.Hands.Sample(ActorHands.Right, game.PlayerDoing);
+        HeldSample left = game.Hands.Sample(ActorHands.Left, game.PlayerDoing);
+        int spriteFrame = HeldTimeline.SpriteFrame(game.PlayerDoing, ActorHands.Right, frameCount: 5, contactFrame: 2);
         return new JsonObject
         {
             ["right"] = new JsonObject
@@ -213,29 +376,35 @@ internal sealed class HoldingScene : IScene
                 ["stowed"] = right.IsStowed,
                 ["support"] = right.Support.ToString(),
                 ["supportShare"] = Math.Round(right.SupportShare, 4),
-                ["doing"] = game.PlayerDoing.Of(RustyWorlds.Actors.Hands.Right).Is.ToString(),
+                ["doing"] = game.PlayerDoing.Of(ActorHands.Right).Is.ToString(),
                 ["spriteFrame"] = spriteFrame,
             },
             ["left"] = new JsonObject
             {
                 ["requested"] = left.Requested ?? "empty",
                 ["shown"] = left.Shown ?? "empty",
-                ["ready"] = left.Ready ?? "none",
                 ["phase"] = left.Phase.ToString(),
-                ["lowered"] = Math.Round(left.Lowered, 4),
                 ["yielded"] = left.IsYielded,
-                ["doing"] = game.PlayerDoing.Of(RustyWorlds.Actors.Hands.Left).Is.ToString(),
-                ["readySpell"] = game.PlayerDoing.Of(RustyWorlds.Actors.Hands.Left).Ready?.Name,
+                ["doing"] = game.PlayerDoing.Of(ActorHands.Left).Is.ToString(),
+                ["readySpell"] = game.PlayerDoing.Of(ActorHands.Left).Ready?.Name ?? "none",
             },
-            ["rifleLoaded"] = game.RifleLoaded,
-            ["reserveRounds"] = game.ReserveRounds,
-            ["reloadProgress"] = Math.Round(game.ReloadProgress, 4),
-            ["reloadPaused"] = game.ReloadPaused,
-            ["totalSpends"] = game.TotalSpends,
-            ["totalHits"] = game.TotalHits,
-            ["lastContactAt"] = Math.Round(game.LastContactAt, 4),
+            ["rifle"] = new JsonObject
+            {
+                ["loaded"] = game.RifleLoaded,
+                ["reserve"] = game.ReserveRounds,
+                ["reloadProgress"] = Math.Round(game.ReloadProgress, 4),
+                ["reloadPaused"] = game.ReloadPaused,
+                ["spends"] = game.TotalSpends,
+            },
+            ["hits"] = game.TotalHits,
+            ["lastHitBy"] = game.LastHitBy ?? "",
+            ["status"] = game.StatusLine ?? "",
+            ["shotsInFlight"] = game.Strikes.Shots.Length,
+            ["drawnShots"] = DrawnShots,
+            ["drawnFlashes"] = DrawnFlashes,
             ["swaps"] = game.Swaps,
-            ["isChanging"] = game.Hands.IsChanging,
+            ["dummyActive"] = game.DummyActive,
+            ["lastContactAt"] = Math.Round(game.LastContactAt, 4),
             ["hideView"] = game.HideView,
         };
     }
@@ -246,9 +415,14 @@ internal sealed class HoldingScene : IScene
 
     public void About(List<Thing> things)
     {
-        Vector3 post = game.Roster.StandingOf(game.Target).Feet;
-        things.Add(new Thing("post", ThingKind.Someone, post, new(.3f, 1.75f)));
+        things.Add(new Thing("post", ThingKind.Someone, game.Roster.StandingOf(game.Target).Feet, new(.3f, 1.75f)));
+        things.Add(new Thing("far-post", ThingKind.Someone, game.Roster.StandingOf(game.FarTarget).Feet, new(.3f, 1.75f)));
     }
+
+    public string Everything() => string.Create(CultureInfo.InvariantCulture,
+        $"right={game.Hands.RequestedOf(ActorHands.Right) ?? "empty"}/{game.Hands.ShownOf(ActorHands.Right) ?? "empty"}/{game.Hands.ReadyOf(ActorHands.Right) ?? "none"} " +
+        $"left={game.Hands.RequestedOf(ActorHands.Left) ?? "empty"}/{game.Hands.ShownOf(ActorHands.Left) ?? "empty"} " +
+        $"loaded={game.RifleLoaded} reserve={game.ReserveRounds} spends={game.TotalSpends} hits={game.TotalHits} swaps={game.Swaps} hide={game.HideView} dummy={game.DummyActive}");
 
     public void Dispose() => world.Dispose();
 }

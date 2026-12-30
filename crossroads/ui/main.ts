@@ -2,6 +2,7 @@ import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel,
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountTabbed } from './menu.js';
+import { mountHands } from './hands.js';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
 import { mountWordsConsole, WORDS_CONTRACT, WORDS_INTENT, type WordsFacts } from './worlds/words-console.js';
@@ -472,6 +473,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     input: context.input,
   });
   const menu = addOptionsMenu(root, { context });
+  const hands = mountHands();
   const night = mountNight(root);
   const ring = mountRing(root, {
     mountSliders: (sliders) => mountTunablesPanel(sliders, { transport: link }),
@@ -553,8 +555,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     words.textContent = facts.notice;
     typedIn = facts.typing;
     const atNight = facts.panel.startsWith('{"scene":"night"');
-    ring.show(atNight ? '' : facts.panel);
+    const atHands = facts.panel.startsWith('{"scene":"hands"');
+    ring.show(atNight || atHands ? '' : facts.panel);
     night.show(atNight ? facts.panel : '');
+    hands.show(atHands ? facts.panel : '');
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
@@ -604,6 +608,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       escape.dispose();
       ring.dispose();
       night.dispose();
+      hands.dispose();
       typing.dispose();
       developer.dispose();
       pack.dispose();

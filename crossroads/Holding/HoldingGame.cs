@@ -13,6 +13,9 @@ using ActorHands = RustyWorlds.Actors.Hands;
 
 namespace Crossroads.Holding;
 
+/// <summary>Brief visual tracer streak for a fast shot so even a quick impact across the room reads clearly.</summary>
+internal readonly record struct ShotTracer(Vector3 From, Vector3 To, double Since, bool Cold);
+
 /// <summary>What a save keeps of the hands scene: Worlds states beside the game's own ammo and paused reload.</summary>
 internal sealed record HoldingSave(
     LedgerState<HoldingKept, string> Ledger,
@@ -31,27 +34,41 @@ internal sealed record HoldingSave(
     float LastContactAt,
     int Swaps,
     bool GuardHeld,
-    double Now);
+    double Now,
+    bool DummyActive = false);
 
 /// <summary>Health kept in the ledger for each actor in the hands scene.</summary>
 internal sealed record HoldingKept(double? Health = null);
 
 /// <summary>
-/// Small public-API reference game for <see cref="HeldHands"/> (#13170): two weapon props (1H blade, rifle carried in the right
-/// hand with a support hand and a two-stage reload), a true 2H staff, an empty hand, an off-hand lantern, a right-hand guard,
-/// and left-hand bolt and ready-ward spells, all stepping on one real <see cref="Strikes"/> and <see cref="Doing"/> timeline.
+/// Small public-API reference game for <see cref="HeldHands"/> (#13170 / #13198): two weapon props (1H blade, rifle carried in
+/// the right hand with a support hand and a two-stage reload), a true 2H staff, an empty hand, an off-hand lantern, a right-hand
+/// guard, and left-hand bolt and ready-ward spells, all stepping on one real <see cref="Strikes"/> and <see cref="Doing"/> timeline.
+/// Two training posts sit in the room: a near post for melee blows (and optional slow sparring) and a 5 m far post for rifle
+/// shots and bolts.
 /// </summary>
 internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRules, IHarmRules, IStrikeRules
 {
     internal const string PlaceName = "hands-room";
     internal const string Blade = "blade", Rifle = "rifle", Staff = "staff", Lantern = "lantern";
-    internal const string BladeSwing = "blade-swing", RifleShot = "rifle-shot", StaffSwing = "staff-swing", Punch = "punch", Bolt = "bolt", Ward = "ward";
+    internal const string BladeSwing = "blade-swing", RifleShot = "rifle-shot", StaffSwing = "staff-swing", Punch = "punch", Bolt = "bolt", Ward = "ward", DummySwing = "dummy-swing";
 
     internal const float ReloadSpendAt = 0.40f;
     internal const float ReloadDuration = 0.90f;
     internal const float ReloadRegrip = 0.14f;
-    internal static readonly Vector3 PlayerStart = new(0, 0, 2.2f);
-    internal static readonly Vector3 TargetStart = new(0, 0, 0.4f);
+    internal const double FlashDuration = 0.70;
+    internal const double TracerDuration = 0.12;
+    internal const double PostJoltDuration = 0.30;
+    internal const double NoticeDuration = 4.0;
+    internal const double MuzzleFlashDuration = 0.11;
+    internal const double MuzzleSmokeDuration = 0.52;
+    private const float DummyPeriod = 2.40f;
+
+    internal static readonly Vector3 PlayerStart = new(0, 0, 2.5f);
+    /// <summary>Near post for blade, staff and punch (1.77 m front-left, inside melee arc without blocking center shots).</summary>
+    internal static readonly Vector3 TargetStart = new(-0.85f, 0, 0.95f);
+    /// <summary>Far post 5.0 m straight ahead for rifle shots and left-hand bolts.</summary>
+    internal static readonly Vector3 FarTargetStart = new(0, 0, -2.5f);
 
     private static readonly StatId MaxHealth = StatId.Parse("max-health");
     private static readonly TrackId HealthTrack = TrackId.Parse("health");
@@ -59,12 +76,12 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     private static readonly string?[] CycleOrder = [Blade, Rifle, Staff, null];
 
     private static readonly Attack BladeAttack = new(BladeSwing, 2.6f, .25f, .35f) { Hands = ActorHands.Right, Lasts = .05f, Push = .25f };
-    private static readonly Attack RifleAttack = new(RifleShot, 30f, .10f, .40f) { Hands = ActorHands.Both, Speed = 80f, Starts = .65f };
+    private static readonly Attack RifleAttack = new(RifleShot, 30f, .10f, .42f) { Hands = ActorHands.Both, Speed = 42f, Starts = .55f };
     private static readonly Attack StaffAttack = new(StaffSwing, 2.8f, .30f, .42f) { Hands = ActorHands.Both, Lasts = .06f, Push = .40f, Heavy = true };
     private static readonly Attack PunchAttack = new(Punch, 2.2f, .16f, .24f) { Hands = ActorHands.Right, Lasts = .04f };
-    private static readonly Attack BoltAttack = new(Bolt, 30f, .25f, .20f)
+    private static readonly Attack BoltAttack = new(Bolt, 30f, .25f, .30f)
     {
-        Hands = ActorHands.Left, Speed = 25f, Starts = .65f, As = Reaching.Spell,
+        Hands = ActorHands.Left, Speed = 12f, Starts = .40f, As = Reaching.Spell,
         Cast = new(CastTo.Line) { Harms = true, FlinchBreaks = false, Slows = false },
     };
     private static readonly Attack WardAttack = new(Ward, 0f, .18f, .20f)
@@ -72,6 +89,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         Hands = ActorHands.Left, As = Reaching.Spell,
         Cast = new(CastTo.Oneself) { Harms = false, FlinchBreaks = false, Slows = false, Holds = float.PositiveInfinity, HandsFree = false },
     };
+    private static readonly Attack DummyAttack = new(DummySwing, 2.6f, .75f, .70f) { Hands = ActorHands.Right, Lasts = .08f };
 
     private static readonly Dictionary<string, Attack> AllAttacks = new()
     {
@@ -81,15 +99,19 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         [Punch] = PunchAttack,
         [Bolt] = BoltAttack,
         [Ward] = WardAttack,
+        [DummySwing] = DummyAttack,
     };
 
     private readonly Ledger<HoldingKept, string> ledger;
     private readonly Guard playerGuard = new();
     private readonly GuardValues guardValues = new();
     private readonly List<(string Deed, float At)> contacts = [];
+    private readonly List<Flash> flashes = [];
+    private readonly List<ShotTracer> tracers = [];
+    private readonly Queue<string> events = new();
     private Vector3 aim = -Vector3.UnitZ;
     private bool guardHeld;
-    private float stepStart, stepSeconds;
+    private float stepStart, stepSeconds, dummyWait;
 
     internal HoldingGame(ISpatialService spatial, SpatialSession session, HoldingSave? saved = null)
     {
@@ -105,15 +127,17 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
         Player = ledger.Know(ActorOrigin.Named("player"));
         Target = ledger.Know(ActorOrigin.Named("post"));
+        FarTarget = ledger.Know(ActorOrigin.Named("far-post"));
 
         if (saved is null)
         {
             Roster.Send(Player, Whereabouts.At(new Spot(PlaceName, PlayerStart, 0)));
             Roster.Send(Target, Whereabouts.At(new Spot(PlaceName, TargetStart, MathF.PI)));
+            Roster.Send(FarTarget, Whereabouts.At(new Spot(PlaceName, FarTargetStart, MathF.PI)));
             Roster.Step(0);
             PlayerDoing.Guard = playerGuard;
-            PlayerDoing.GuardTakes = RustyWorlds.Actors.Hands.Right;
-            Hands.Equip(RustyWorlds.Actors.Hands.Right, Blade);
+            PlayerDoing.GuardTakes = ActorHands.Right;
+            Hands.Equip(ActorHands.Right, Blade);
         }
         else
         {
@@ -123,12 +147,17 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             {
                 Doing d = p.Get<Doing>();
                 d.Guard = playerGuard;
-                d.GuardTakes = RustyWorlds.Actors.Hands.Right;
+                d.GuardTakes = ActorHands.Right;
                 if (saved.PlayerGuard is GuardState gs) playerGuard.State = gs;
                 d.State = saved.PlayerDoing;
             }
             if (Roster.TryGet(Target, out Actor? t))
                 t.Get<Doing>().State = saved.TargetDoing;
+            if (Roster.PresenceOf(FarTarget) == Presence.Away)
+            {
+                Roster.Send(FarTarget, Whereabouts.At(new Spot(PlaceName, FarTargetStart, MathF.PI)));
+                Roster.Step(0);
+            }
             Strikes.Restore(saved.Strikes, name => AllAttacks.GetValueOrDefault(name));
             Hands.Restore(saved.Hands);
             RifleLoaded = saved.RifleLoaded;
@@ -141,17 +170,18 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             LastContactAt = saved.LastContactAt;
             Swaps = saved.Swaps;
             guardHeld = saved.GuardHeld;
+            DummyActive = saved.DummyActive;
             Now = saved.Now;
         }
     }
 
     internal static HeldItemSpec SpecOf(string? item) => item switch
     {
-        null => HeldItemSpec.Empty,
-        Blade => new() { Occupies = RustyWorlds.Actors.Hands.Right, LowerSeconds = .14f, RaiseSeconds = .22f, RegripSeconds = .10f },
-        Rifle => new() { Occupies = RustyWorlds.Actors.Hands.Right, UsesSupport = true, LowerSeconds = .14f, RaiseSeconds = .22f, RegripSeconds = ReloadRegrip },
-        Staff => new() { Occupies = RustyWorlds.Actors.Hands.Both, LowerSeconds = .16f, RaiseSeconds = .24f, RegripSeconds = .14f },
-        Lantern => new() { Occupies = RustyWorlds.Actors.Hands.Left, LowerSeconds = .10f, RaiseSeconds = .16f, RegripSeconds = .08f },
+        null => new() { Occupies = ActorHands.None, SwitchWhen = SwitchWhen.AfterRecovery, LowerSeconds = .11f, RaiseSeconds = .13f, RegripSeconds = .08f },
+        Blade => new() { Occupies = ActorHands.Right, SwitchWhen = SwitchWhen.AfterRecovery, LowerSeconds = .15f, RaiseSeconds = .19f, RegripSeconds = .10f },
+        Rifle => new() { Occupies = ActorHands.Right, UsesSupport = true, SwitchWhen = SwitchWhen.AfterRecovery, LowerSeconds = .24f, RaiseSeconds = .30f, RegripSeconds = ReloadRegrip },
+        Staff => new() { Occupies = ActorHands.Both, SwitchWhen = SwitchWhen.AfterRecovery, LowerSeconds = .26f, RaiseSeconds = .32f, RegripSeconds = .14f },
+        Lantern => new() { Occupies = ActorHands.Left, SwitchWhen = SwitchWhen.AfterRecovery, LowerSeconds = .12f, RaiseSeconds = .16f, RegripSeconds = .08f },
         _ => new(),
     };
 
@@ -162,6 +192,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal HeldHands Hands { get; }
     internal ActorId Player { get; }
     internal ActorId Target { get; }
+    internal ActorId FarTarget { get; }
     internal Doing PlayerDoing => Roster.TryGet(Player, out Actor? a) ? a.Get<Doing>() : throw new InvalidOperationException();
     internal Doing TargetDoing => Roster.TryGet(Target, out Actor? a) ? a.Get<Doing>() : throw new InvalidOperationException();
     internal Guard PlayerGuard => playerGuard;
@@ -180,6 +211,26 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal int Swaps { get; private set; }
     internal double Now { get; private set; }
     internal bool HideView { get; set; }
+    internal bool DummyActive { get; set; }
+
+    /// <summary>Most recent hit/action line shown to the player for a few seconds.</summary>
+    internal string? StatusLine { get; private set; }
+    internal double StatusAt { get; private set; } = -100;
+    internal string? LastHitBy { get; private set; }
+    internal double NearPostHitAt { get; private set; } = -100;
+    internal bool NearPostHitCold { get; private set; }
+    internal Vector3 NearPostHitWay { get; private set; } = -Vector3.UnitZ;
+    internal double FarPostHitAt { get; private set; } = -100;
+    internal bool FarPostHitCold { get; private set; }
+    internal Vector3 FarPostHitWay { get; private set; } = -Vector3.UnitZ;
+    internal double MuzzleFlashAt { get; private set; } = -100;
+    internal double DryClickAt { get; private set; } = -100;
+    internal double GuardCaughtAt { get; private set; } = -100;
+    internal double WardAbsorbedAt { get; private set; } = -100;
+    internal int Sounded { get; private set; }
+    internal IReadOnlyList<Flash> Flashes => flashes;
+    internal IReadOnlyList<ShotTracer> Tracers => tracers;
+    internal IEnumerable<string> Events => events;
 
     internal string NameOf(ActorId who) => ledger.OriginOf(who).Name;
     internal double TargetHealth => Roster.TryGet(Target, out Actor? a) ? a.Get<StatsComponent>().GetTrack(HealthTrack).Current : 0;
@@ -191,22 +242,31 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     internal Refusal? CanStrike()
     {
-        string? item = Hands.ReadyOf(RustyWorlds.Actors.Hands.Right);
-        if (Hands.Sample(RustyWorlds.Actors.Hands.Right, PlayerDoing).Phase != HeldPhase.Ready)
+        string? item = Hands.ReadyOf(ActorHands.Right);
+        if (Hands.Sample(ActorHands.Right, PlayerDoing).Phase != HeldPhase.Ready)
             return new(RefusalKind.NotReady, "Your right hand is still changing.");
         ActorHands needs = item is Rifle or Staff ? ActorHands.Both : ActorHands.Right;
-        if (!Hands.CanAct(RustyWorlds.Actors.Hands.Right, PlayerDoing, needs))
+        if (!Hands.CanAct(ActorHands.Right, PlayerDoing, needs))
             return new(RefusalKind.NotReady, "Your hands are not free yet.");
         if (item == Rifle && !RifleLoaded)
-            return new(RefusalKind.AgainstTheRules, "The rifle is empty. Prime it first.");
+            return new(RefusalKind.AgainstTheRules, "empty, F loads it");
         return null;
     }
 
     internal Refusal? BeginStrike()
     {
-        if (CanStrike() is Refusal no) return no;
+        string? item = Hands.ReadyOf(ActorHands.Right);
+        if (CanStrike() is Refusal no)
+        {
+            if (item == Rifle && !RifleLoaded && Hands.Sample(ActorHands.Right, PlayerDoing).Phase == HeldPhase.Ready)
+            {
+                DryClickAt = Now;
+                TellStatus("Rifle empty, F loads it.");
+                Sound("click");
+            }
+            return no;
+        }
         if (Hands.IsWorking) PauseReload();
-        string? item = Hands.ReadyOf(RustyWorlds.Actors.Hands.Right);
         string deed = item switch
         {
             Blade => BladeSwing,
@@ -217,12 +277,13 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         if (!Strikes.Begin(Player, deed, aim: aim))
             return new(RefusalKind.NotReady, "You cannot strike right now.");
         if (item == Rifle) RifleLoaded = false;
+        else Sound("swing");
         return null;
     }
 
     internal Refusal? CanBolt()
     {
-        if (!Hands.CanAct(RustyWorlds.Actors.Hands.Left, PlayerDoing, RustyWorlds.Actors.Hands.Left))
+        if (!Hands.CanAct(ActorHands.Left, PlayerDoing, ActorHands.Left))
             return new(RefusalKind.NotReady, "Your left hand is not free.");
         return null;
     }
@@ -230,7 +291,10 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal Refusal? BeginBolt()
     {
         if (CanBolt() is Refusal no) return no;
-        return Strikes.Begin(Player, Bolt, aim: aim) ? null : new(RefusalKind.NotReady, "Your left hand is busy.");
+        if (!Strikes.Begin(Player, Bolt, aim: aim))
+            return new(RefusalKind.NotReady, "Your left hand is busy.");
+        Sound("bolt-cast");
+        return null;
     }
 
     internal Refusal? CanWard()
@@ -245,18 +309,18 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal Refusal? ToggleWard()
     {
         HandState left = PlayerDoing.Of(ActorHands.Left);
-        if (left.Ready is not null)
+        if (left.Ready is not null || left.Is is DoingIs.Warning or DoingIs.Committed)
         {
             Strikes.PutsAway(Player, ActorHands.Left);
-            return null;
-        }
-        if (left.Is is DoingIs.Warning or DoingIs.Committed)
-        {
-            Strikes.PutsAway(Player, ActorHands.Left);
+            TellStatus("Ward lowered.");
             return null;
         }
         if (CanWard() is Refusal no) return no;
-        return Strikes.Begin(Player, Ward, aim: aim, holds: true) ? null : new(RefusalKind.NotReady, "Your left hand is busy.");
+        if (!Strikes.Begin(Player, Ward, aim: aim, holds: true))
+            return new(RefusalKind.NotReady, "Your left hand is busy.");
+        Sound("ward");
+        TellStatus("Left-hand ward up.");
+        return null;
     }
 
     internal void SetGuard(bool up)
@@ -268,18 +332,25 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     internal void ToggleGuard() => SetGuard(!guardHeld);
 
+    internal void ToggleDummy()
+    {
+        DummyActive = !DummyActive;
+        dummyWait = 0.8f;
+        TellStatus(DummyActive ? "Near post now swings slowly (hold right-click to guard, V for ward)." : "Near post is still again.");
+    }
+
     internal Refusal? SelectRight(string? item)
     {
         if (item is not (null or Blade or Rifle or Staff))
             return new(RefusalKind.AgainstTheRules, $"Unknown item '{item}'.");
-        if (Hands.Select(RustyWorlds.Actors.Hands.Right, item))
+        if (Hands.Select(ActorHands.Right, item))
             PauseReload();
         return null;
     }
 
     internal void CycleRight()
     {
-        string? cur = Hands.RequestedOf(RustyWorlds.Actors.Hands.Right);
+        string? cur = Hands.RequestedOf(ActorHands.Right);
         int idx = Array.IndexOf(CycleOrder, cur);
         string? next = CycleOrder[(idx + 1) % CycleOrder.Length];
         SelectRight(next);
@@ -287,16 +358,16 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     internal void ToggleLantern()
     {
-        string? cur = Hands.RequestedOf(RustyWorlds.Actors.Hands.Left);
-        if (Hands.Select(RustyWorlds.Actors.Hands.Left, cur == Lantern ? null : Lantern))
+        string? cur = Hands.RequestedOf(ActorHands.Left);
+        if (Hands.Select(ActorHands.Left, cur == Lantern ? null : Lantern))
             PauseReload();
     }
 
     internal void ToggleStow()
     {
-        if (Hands.Sample(RustyWorlds.Actors.Hands.Right, PlayerDoing).IsStowed)
-            Hands.Draw(RustyWorlds.Actors.Hands.Right);
-        else if (Hands.Stow(RustyWorlds.Actors.Hands.Right))
+        if (Hands.Sample(ActorHands.Right, PlayerDoing).IsStowed)
+            Hands.Draw(ActorHands.Right);
+        else if (Hands.Stow(ActorHands.Right))
             PauseReload();
     }
 
@@ -318,6 +389,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         if (Hands.IsWorking)
         {
             PauseReload();
+            TellStatus($"Rifle prime paused ({ReloadProgress * 100:0}%).");
             return null;
         }
         bool resuming = ReloadElapsed > 0f;
@@ -328,7 +400,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     private void PauseReload()
     {
-        Hands.EndWork(RustyWorlds.Actors.Hands.Right);
+        Hands.EndWork(ActorHands.Right);
         if (ReloadElapsed > 0f && !RifleLoaded) ReloadPaused = true;
     }
 
@@ -344,7 +416,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         if (heldStep.Right.Interrupted && ReloadElapsed > 0f && !RifleLoaded) ReloadPaused = true;
 
         // 2. Advance two-stage rifle reload strictly by WorkAvailable (exact single spend at ReloadSpendAt).
-        if (heldStep.Right.WorkAvailable > 0f && !RifleLoaded && Hands.ShownOf(RustyWorlds.Actors.Hands.Right) == Rifle)
+        if (heldStep.Right.WorkAvailable > 0f && !RifleLoaded && Hands.ShownOf(ActorHands.Right) == Rifle)
         {
             float before = ReloadElapsed;
             ReloadElapsed = MathF.Min(ReloadDuration, ReloadElapsed + heldStep.Right.WorkAvailable);
@@ -355,6 +427,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
                     ReserveRounds--;
                     TotalSpends++;
                     ReloadSpent = true;
+                    Sound("reload-spend");
                 }
                 else
                 {
@@ -367,18 +440,39 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
                 ReloadElapsed = 0f;
                 ReloadPaused = false;
                 ReloadSpent = false;
-                Hands.EndWork(RustyWorlds.Actors.Hands.Right);
+                Hands.EndWork(ActorHands.Right);
+                Sound("reload-done");
+                TellStatus("Rifle loaded.");
             }
         }
 
-        // 3. Step guard, then real Strikes (tracking step bounds so contact/release timestamps use the real combat timeline).
+        // 3. Optional sparring dummy: slow telegraphed swing from the near post so guard and ward can be tested live.
+        if (DummyActive && TargetDoing.IsFree(ActorHands.Right))
+        {
+            dummyWait -= seconds;
+            if (dummyWait <= 0f)
+            {
+                Vector3 toPlayer = Roster.StandingOf(Player).Middle - Roster.StandingOf(Target).Middle;
+                if (toPlayer.LengthSquared() > 1e-4f)
+                {
+                    Strikes.Begin(Target, DummySwing, aim: Vector3.Normalize(toPlayer));
+                    dummyWait = DummyPeriod;
+                }
+            }
+        }
+
+        // 4. Step guard, then real Strikes (tracking step bounds so contact/release timestamps use the real combat timeline).
         stepStart = (float)Now;
         stepSeconds = seconds;
-        GuardHands guardHands = PlayerDoing.IsFree(RustyWorlds.Actors.Hands.Right) ? GuardHands.Free : GuardHands.Taken;
+        GuardHands guardHands = PlayerDoing.IsFree(ActorHands.Right) ? GuardHands.Free : GuardHands.Taken;
         PlayerDoing.Guards(seconds, new GuardNow { Values = guardValues, Breath = 100, Hands = guardHands });
         Strikes.Step(seconds);
         Now += seconds;
         stepSeconds = 0f;
+
+        // Expire old visual flashes and tracers.
+        flashes.RemoveAll(f => Now - f.Since >= FlashDuration);
+        tracers.RemoveAll(t => Now - t.Since >= TracerDuration);
     }
 
     internal HoldingSave Save() => new(
@@ -398,7 +492,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         LastContactAt,
         Swaps,
         guardHeld,
-        Now);
+        Now,
+        DummyActive);
 
     // IActorMaker / IRosterRules / IHarmRules / IStrikeRules
     public void Make(ActorId who, Actor actor, ActorOrigin origin, HoldingKept? kept, string? notes)
@@ -441,7 +536,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         return AllAttacks.TryGetValue(deed, out Attack? attack) ? attack : null;
     }
 
-    public bool Spares(ActorId by, ActorId met) => by == met;
+    public bool Spares(ActorId by, ActorId met) => by == met || (by != Player && met != Player);
 
     public bool LetsGo(ActorId who, Actor actor, Attack attack)
     {
@@ -450,6 +545,11 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             float releaseAt = RealMomentOf(attack);
             contacts.Add((attack.Name, releaseAt));
             LastContactAt = releaseAt;
+            if (attack.Name == RifleShot)
+            {
+                MuzzleFlashAt = Now;
+                Sound("rifle");
+            }
         }
         return true;
     }
@@ -457,6 +557,29 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     public Blow? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
     {
         why = null;
+        if (met == Player)
+        {
+            if (playerGuard.Does is GuardIs.Up or GuardIs.Rising)
+            {
+                GuardCaughtAt = Now;
+                flashes.Add(new(Roster.StandingOf(Player).Middle + aim * 0.55f, 0.45f, Now, Cold: false));
+                Sound("guard-stop");
+                TellStatus("Your guard stopped the dummy's blow.");
+                return null;
+            }
+            if (PlayerDoing.Of(ActorHands.Left).Ready is not null)
+            {
+                WardAbsorbedAt = Now;
+                flashes.Add(new(Roster.StandingOf(Player).Middle + aim * 0.6f, 0.65f, Now, Cold: true));
+                Sound("ward-stop");
+                TellStatus("Your ward absorbed the dummy's blow.");
+                return null;
+            }
+            Sound("hit");
+            TellStatus("Dummy struck you — hold right-click to guard or press V for ward.");
+            return new(1, attack.Name, who);
+        }
+
         TotalHits++;
         if (attack.Speed <= 0f)
         {
@@ -464,7 +587,62 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             contacts.Add((attack.Name, contactAt));
             LastContactAt = contactAt;
         }
+        string label = LabelOf(attack.Name);
+        LastHitBy = label;
+        bool cold = attack.Name == Bolt;
+        Standing hit = Roster.StandingOf(met);
+        Vector3 way = Vector3.Normalize(hit.Middle - Roster.StandingOf(who).Middle);
+        if (met == FarTarget)
+        {
+            FarPostHitAt = Now;
+            FarPostHitCold = cold;
+            FarPostHitWay = way;
+        }
+        else
+        {
+            NearPostHitAt = Now;
+            NearPostHitCold = cold;
+            NearPostHitWay = way;
+        }
+        if (attack.Speed <= 0f)
+        {
+            flashes.Add(new(hit.Middle - way * 0.25f + Vector3.UnitY * 0.15f, 0.55f, Now, Cold: false));
+            Sound("hit");
+        }
+        string postName = met == FarTarget ? "Far post" : "Near post";
+        TellStatus($"{postName} struck by {label} ({TotalHits} total).");
         return new(12, attack.Name, who);
+    }
+
+    public void Ended(in ShotEnd end)
+    {
+        bool cold = end.Shot.Attack.Name == Bolt;
+        Vector3 start = end.Shot.At - end.Shot.Way * end.Shot.Gone;
+        tracers.Add(new(start, end.Shot.At, Now, cold));
+        flashes.Add(new(end.Shot.At, cold ? 0.95f : 0.65f, Now, Cold: cold));
+        if (end.On == EndedOn.Somebody)
+            Sound(cold ? "bolt-hit" : "rifle-hit");
+        else if (cold)
+            Sound("bolt-miss");
+    }
+
+    internal static string LabelOf(string deed) => deed switch
+    {
+        BladeSwing => "blade",
+        RifleShot => "rifle shot",
+        StaffSwing => "staff",
+        Punch => "punch",
+        Bolt => "bolt",
+        _ => deed,
+    };
+
+    private void TellStatus(string message) => (StatusLine, StatusAt) = (message, Now);
+
+    private void Sound(string name)
+    {
+        Sounded++;
+        events.Enqueue(name);
+        while (events.Count > 12) events.Dequeue();
     }
 
     private float RealMomentOf(Attack attack)
