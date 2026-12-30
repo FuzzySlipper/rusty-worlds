@@ -55,8 +55,11 @@ jobs:
           room=$(timeout 60 ~/.cache/rusty-engine/pairs/"$(pin RustyEnginePackageVersion)"/runtime-pack/bin/rusty-live-debug --origin "$url" --command playtest.observe)
           echo "$room"
           grep -qF "\"version\":\"$(pin WorldsVersion)\"" <<<"$room" || { echo "::error::The running room doesn't say it uses Worlds $(pin WorldsVersion)."; exit 1; }
-          # The Engine puts 40 bytes of its own before the picture.
-          curl -fsS -m 60 "$url/__rusty/product/runtime/frames/capture?format=png&width=1280&height=720" | tail -c +41 > room.png
+          curl -fsS -m 60 -o frame "$url/__rusty/product/runtime/frames/capture?format=png&width=1280&height=720"
+          # The Engine puts a header of its own before the picture, which grows now and then. So the cut is where the PNG begins.
+          begins=$(LC_ALL=C grep -aobP '\x89PNG\r' frame | head -n 1 | cut -d : -f 1) || true
+          [ -z "$begins" ] || tail -c +$((begins + 1)) frame > room.png
+          { [ -s room.png ] && tail -c 8 room.png | grep -aq IEND; } || { echo "::error::The Engine's answer has no whole picture in it."; exit 1; }
           ~/.local/bin/rusty dev stop --project rusty-worlds/crossroads/Crossroads.csproj
 
       - uses: actions/upload-artifact@v4
