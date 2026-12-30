@@ -329,6 +329,7 @@ public sealed class BodyRecovery
     private const float VelocityEpsilonSq = 1e-8f;
     private const int TrailCapacity = 16;
     private const float TrailSpacing = .5f;
+    private const float MaxTrailDetour = .75f;
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
     private readonly RecoveryRules rules;
@@ -590,6 +591,7 @@ public sealed class BodyRecovery
         }
 
         // 1. Recent healthy trail (newest first) across places sharing ground, plus LastSound if distinct.
+        // Without closedVolumes, only direct trail returns (not shortcuts across a wall walked around earlier) may exit a wide solid.
         bool triedLastSound = false;
         for (int i = trailCount - 1; i >= 0; i--)
         {
@@ -599,7 +601,10 @@ public sealed class BodyRecovery
                 triedLastSound = true;
             Vector3 trailScene = toScene(trailSpot);
             if (Vector3.Distance(currentScene, trailScene) <= rules.MaxRememberedDistance)
-                TryCandidate(trailScene, RecoverySource.Remembered, trailSpot.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+            {
+                bool allowWide = hasClosedVolumes || IsDirectTrailReturn(i, currentScene, trailScene, toScene);
+                TryCandidate(trailScene, RecoverySource.Remembered, trailSpot.Turn, rules.MaxFloorDrop, allowWideSolid: allowWide);
+            }
         }
 
         if (!triedLastSound && validRemembered is Spot remembered && rememberedScene is Vector3 remScene)
@@ -622,11 +627,12 @@ public sealed class BodyRecovery
         }
 
         // 3. Room straight above current spot, then straight above the remembered spot.
+        // Wide upward exits require closedVolumes so a touching merged voxel ceiling is never crossed when bounds are unknown.
         int upSteps = rules.MaxUpDistance > 0f ? (int)MathF.Floor(rules.MaxUpDistance / rules.UpStep + 1e-4f) : 0;
         for (int step = 1; step <= upSteps; step++)
         {
             float lift = step * rules.UpStep;
-            TryCandidate(currentScene + Vector3.UnitY * lift, RecoverySource.Above, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+            TryCandidate(currentScene + Vector3.UnitY * lift, RecoverySource.Above, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: hasClosedVolumes);
         }
 
         if (validRemembered is Spot rememberedUp && rememberedScene is Vector3 remUpScene)
@@ -634,7 +640,7 @@ public sealed class BodyRecovery
             for (int step = 1; step <= upSteps; step++)
             {
                 float lift = step * rules.UpStep;
-                TryCandidate(remUpScene + Vector3.UnitY * lift, RecoverySource.AboveRemembered, rememberedUp.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+                TryCandidate(remUpScene + Vector3.UnitY * lift, RecoverySource.AboveRemembered, rememberedUp.Turn, rules.MaxFloorDrop, allowWideSolid: hasClosedVolumes);
             }
         }
 
@@ -706,6 +712,28 @@ public sealed class BodyRecovery
 
     private bool SameGround(string place, string other) =>
         string.Equals(place, other, StringComparison.Ordinal) || (rules.Places?.Together(place, other) ?? false);
+
+    /// <summary>
+    /// Whether the straight line from <paramref name="currentScene"/> back to <c>trail[trailIndex]</c> follows the
+    /// path the body actually walked (rather than cutting across a wall the body walked around earlier).
+    /// </summary>
+    private bool IsDirectTrailReturn(int trailIndex, Vector3 currentScene, Vector3 targetScene, Func<Spot, Vector3> toScene)
+    {
+        Vector3 ab = targetScene - currentScene;
+        float abLenSq = ab.LengthSquared();
+        if (abLenSq <= 1e-6f) return true;
+        float maxDetourSq = MaxTrailDetour * MaxTrailDetour;
+
+        for (int k = trailCount - 1; k > trailIndex; k--)
+        {
+            Vector3 p = toScene(trail[k]);
+            float t = Math.Clamp(Vector3.Dot(p - currentScene, ab) / abLenSq, 0f, 1f);
+            Vector3 closest = currentScene + ab * t;
+            if (Vector3.DistanceSquared(p, closest) > maxDetourSq)
+                return false;
+        }
+        return true;
+    }
 
     private void RecordTrail(in Spot spot)
     {

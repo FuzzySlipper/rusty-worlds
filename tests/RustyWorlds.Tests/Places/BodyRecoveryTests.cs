@@ -943,6 +943,14 @@ public sealed class BodyRecoveryTests
         Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldVoxelRoof.Outcome);
         Assert.False(heldVoxelRoof.Moved);
         Assert.True(heldVoxelRoof.Report.RejectedBarrier > 0);
+
+        // 4. Same merged voxel ceiling WITHOUT closedVolumes: ambiguous wide upward crossing is also blocked by default.
+        BodyRecovery voxelRoofedNoBounds = new();
+        RecoveryResult heldVoxelRoofNoBounds = voxelRoofedNoBounds.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 4);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldVoxelRoofNoBounds.Outcome);
+        Assert.False(heldVoxelRoofNoBounds.Moved);
+        Assert.True(heldVoxelRoofNoBounds.Report.RejectedBarrier > 0);
     });
 
     [Fact]
@@ -975,7 +983,8 @@ public sealed class BodyRecoveryTests
         CharacterMotion motion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
         EngineCallException failure = AssertUnresolvedPenetration(engine, session, config, stuck.Feet, motion);
 
-        // 1. Must NOT return straight through the wall to (8, 0, 5.0); must stay on the south side (z >= 6.0).
+        // 1. Must NOT return straight through the wall to (8, 0, 5.0); must stay on the south side (z >= 6.0)
+        // both when closedVolumes is supplied AND when it is omitted!
         RecoveryResult result = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
             static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, closedVolumes: closed);
         Assert.Equal(RecoveryOutcome.Recovered, result.Outcome);
@@ -984,7 +993,7 @@ public sealed class BodyRecoveryTests
         StepOnce(engine, session, config, result.Spot.Value.Feet, result.Motion);
 
         // 2. If the south/east room is also sealed by pre-existing walls so ONLY the north side across the wall is free,
-        // the remembered trail north of the wall MUST be rejected and recovery holds.
+        // the remembered shortcut north of the wall MUST be rejected both with and without closedVolumes.
         SetVoxelBox(engine, session, new(6f, 0f, 6f), new(7f, 3.5f, 9f), voxelSize: 0.25);
         SetVoxelBox(engine, session, new(9f, 0f, 6f), new(11f, 3.5f, 9f), voxelSize: 0.25);
         SetVoxelBox(engine, session, new(7f, 0f, 8f), new(9f, 3.5f, 9f), voxelSize: 0.25);
@@ -994,6 +1003,12 @@ public sealed class BodyRecoveryTests
         Assert.Equal(RecoveryOutcome.HeldNoCandidate, held.Outcome);
         Assert.False(held.Moved);
         Assert.True(held.Report.RejectedBarrier > 0);
+
+        RecoveryResult heldNoBounds = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 3);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldNoBounds.Outcome);
+        Assert.False(heldNoBounds.Moved);
+        Assert.True(heldNoBounds.Report.RejectedBarrier > 0);
     });
 
     [Fact]
