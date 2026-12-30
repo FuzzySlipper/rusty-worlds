@@ -320,6 +320,63 @@ public sealed class FirstPersonView
         return Look;
     }
 
+    /// <summary>
+    /// Applies mouse and controller look from a <see cref="StickFrame"/> separately so mouse deltas never receive stick
+    /// curves, stick fine-aim slowdown or stick aiming help, while mouse and stick in the same update both count by their own rules.
+    /// </summary>
+    public LookState ApplyLook(
+        FpsInput input,
+        in StickFrame frame,
+        float hostSeconds,
+        Func<Vector2, float, bool, Vector2>? stickHelped = null,
+        bool moving = false)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        float viewAimScale = float.Lerp(1f, tuning.AimTurnScale, AimProgress);
+
+        // 1. Mouse delta: pure Engine sensitivity & inversion (plus view zoom scale if active); never stick-shaped or stick-assisted.
+        if (frame.PointerDelta != Vector2.Zero)
+        {
+            FpsInputFrame mouseOnly = new() { PointerDelta = frame.PointerDelta };
+            LookState afterMouse = input.IntegrateLook(Look, mouseOnly).After;
+            if (viewAimScale != 1f)
+            {
+                Vector2 mouseBy = new(MathF.IEEERemainder(afterMouse.YawRadians - Look.YawRadians, MathF.Tau), afterMouse.PitchRadians - Look.PitchRadians);
+                TurnBy(mouseBy * viewAimScale, input.Config.PointerLookConfig);
+            }
+            else
+            {
+                Look = afterMouse;
+            }
+        }
+
+        // 2. Controller stick look + optional stick aim assistance (only when AssistAllowed).
+        bool hasStick = frame.StickLookRadians != Vector2.Zero;
+        if (!hasStick && (!frame.AssistAllowed || stickHelped is null))
+            return Look;
+
+        LookState afterStick = hasStick
+            ? input.IntegrateLook(Look, new FpsInputFrame { ControllerLookRadians = frame.StickLookRadians }).After
+            : Look;
+        Vector2 stickBy = new(MathF.IEEERemainder(afterStick.YawRadians - Look.YawRadians, MathF.Tau), afterStick.PitchRadians - Look.PitchRadians);
+        bool scaled = viewAimScale != 1f && stickBy != Vector2.Zero;
+        if (scaled) stickBy *= viewAimScale;
+
+        if (frame.AssistAllowed && stickHelped?.Invoke(stickBy, hostSeconds, moving) is Vector2 helped && helped != stickBy)
+        {
+            TurnBy(helped, input.Config.PointerLookConfig);
+        }
+        else if (scaled)
+        {
+            TurnBy(stickBy, input.Config.PointerLookConfig);
+        }
+        else if (hasStick)
+        {
+            Look = afterStick;
+        }
+        return Look;
+    }
+
     /// <summary>Turns authoritative <see cref="Look"/> by yaw and pitch degrees, clamped by <paramref name="lookConfig"/>.</summary>
     public void LookBy(double yawDegrees, double pitchDegrees, LookConfig lookConfig)
     {

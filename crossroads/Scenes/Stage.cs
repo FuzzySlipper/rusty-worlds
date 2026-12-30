@@ -37,6 +37,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private readonly IEngineContext engine;
     private readonly PlayerTuning tuning;
     private readonly FpsInput input;
+    // Crossroads opts into stick aiming help by default (PointingFor.Stick); Worlds' StickTuning default is off.
+    private readonly StickControl stick = new(new StickTuning { AssistEnabled = true });
     private FpsInputFrame held;
 
     // A way the player was asked to hold, and for how much longer.
@@ -99,6 +101,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     /// <summary>The player's keys and buttons, and what they have done with them.</summary>
     internal PlayerControls Controls => input.Controls;
+    internal StickControl Stick => stick;
+    internal bool FineAim { get; set; }
     internal IEnumerable<(InputAction Action, Asked Asked)> WalkingKeys => Scenes.Keys.Ways(input);
 
     internal string Name => now.Name;
@@ -503,6 +507,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         return Refused = Actions.Ask(asked);
     }
 
+    /// <summary>Begins a single host update so split event slices consume elapsed stick time at most once.</summary>
+    internal void BeginInput(float hostSeconds) => stick.BeginUpdate(hostSeconds);
+
     /// <summary>
     /// Takes in what the player did, at every update and whether or not the world goes on. What goes down for one thing can open
     /// another, which has keys of its own. So an update is given in pieces, each of which ends with a key, a button or the wheel, and
@@ -513,28 +520,39 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <param name="seconds">How long the update is, given with its last piece.</param>
     internal FpsInputFrame Read(ReadOnlySpan<ProductInputEvent> events, float seconds)
     {
+        if (seconds > 0f) BeginInput(seconds);
+        return Read(events, consumeInterval: seconds > 0f);
+    }
+
+    internal FpsInputFrame Read(ReadOnlySpan<ProductInputEvent> events, bool consumeInterval)
+    {
         // Something may have opened since the last update, or in the piece before.
         HandOver();
-        if (flew && opened is null)
+        Hands?.SyncTuning(Help, stick.Tuning.AssistEnabled);
+        StickFrame sf = stick.Consume(input, events, consumeInterval, fineAim: FineAim, worldHeld: !Play.Goes);
+        if (sf.Focus == ControlFocus.ExternalView)
         {
-            View.Fly(input, input.Consume(events, seconds), seconds);
-            Hold(default);
+            View.Fly(input, sf.ExternalFrame, sf.IntervalConsumed);
+            Hold(default, Vector2.Zero);
             return default;
         }
-        FpsInputFrame frame = Player.ReadInput(events, seconds);
-        Hold(frame);
-        return frame;
+        Player.ApplyLook(in sf, sf.IntervalConsumed);
+        FpsInputFrame worldFrame = sf.WorldFrame;
+        Hold(worldFrame, sf.ScreenStick);
+        return worldFrame;
     }
 
     /// <summary>What the player holds down now, and where they look.</summary>
-    internal void Hold(FpsInputFrame frame)
+    internal void Hold(FpsInputFrame frame) => Hold(frame, frame.Movement);
+
+    private void Hold(FpsInputFrame frame, Vector2 screenStick)
     {
         var line = Line;
-        Hands?.Push(frame.Movement, Quick is { IsOpen: true } || Talking is { IsOpen: true });
-        Talking?.Push(frame.Movement);
-        Quick?.Push(frame.Movement);
-        Map?.Push(frame.Movement);
-        Notebook?.Push(frame.Movement);
+        Hands?.Push(screenStick, Quick is { IsOpen: true } || Talking is { IsOpen: true });
+        Talking?.Push(screenStick);
+        Quick?.Push(screenStick);
+        Map?.Push(screenStick);
+        Notebook?.Push(screenStick);
         Moved(line);
         // Nobody walks with the keys of what they have open.
         if (opened is not null) frame = default;
@@ -825,10 +843,6 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             Controls.Live(Place);
             return;
         }
-        // A stick that is still pushed from walking does nothing in what has opened, and is read on to see it come back.
-        if (opened is not null && Opened is null || flew && !View.IsUp) Player.LetGoOfSticks();
-        // And what they fly with is what they walk with, so they would walk on with it.
-        if (flew && !View.IsUp) Controls.DropAll();
         (opened, flew) = (Opened, View.IsUp);
         held = default;
         // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
@@ -843,9 +857,18 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Belong();
     }
 
+    private ControlFocus CurrentFocus =>
+        Loading is { IsOpen: true } || keysOf is not null ? ControlFocus.Suspended
+        : opened is not null ? ControlFocus.Screen
+        : flew ? ControlFocus.ExternalView
+        : ControlFocus.World;
+
+    private string? FocusOwner => Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened;
+
     private void Belong()
     {
-        if ((Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened) is string to) Presses.Lose(to);
+        stick.SetFocus(CurrentFocus, input, ownerName: FocusOwner);
+        if (FocusOwner is string to) Presses.Lose(to);
         else Presses.Regain();
         Controls.Live(Place);
     }
@@ -895,6 +918,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Compass?.Look();
         if (Talking?.View.Look() is Refusal lost) (outcome, asked, Refused) = (null, null, lost);
         if (Hands is null) return;
+        Hands.SyncTuning(Help, stick.Tuning.AssistEnabled);
         Hands.Pointing.Look(Player.Gaze);
         // Whoever falls sees what became of them, and not a ring in front of it. They can open it again and look.
         if (Scene.Held is not null && !kept) Quick?.Close();
@@ -1201,7 +1225,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Hands hands = new(usable.Uses, usable.Player, scene, actions, sight, play, Controls, Ask);
         play.Takes(Verb.AtIt, () => usable.Uses.Busy(usable.Player));
         play.Screen(Hands.Looking, () => hands.IsLooking, () => BehindLooking);
-        player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
+        player.Helped = (by, seconds, walks) => hands.Turn(player, Help, stick.Tuning.AssistEnabled, by, seconds, walks);
         Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places, OfThePack = scene.OfThePack } : null;
         Quick quick = Ringing(hotbar, hands);
         if (quick is { Fills: { } fills, Own: { } own })

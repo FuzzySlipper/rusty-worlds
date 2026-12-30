@@ -153,6 +153,13 @@ internal sealed class PlayerBody : IDisposable
         return frame;
     }
 
+    /// <summary>
+    /// Turns the view from an already-consumed <see cref="StickFrame"/>, keeping mouse deltas free of stick curves,
+    /// stick fine-aim slowdown and stick aiming help while honouring focus suppression.
+    /// </summary>
+    internal void ApplyLook(in StickFrame frame, float hostSeconds) =>
+        view.ApplyLook(input, in frame, hostSeconds, Helped, frame.WorldMovement != Vector2.Zero);
+
     /// <summary>One admitted step of the body, in the water that it swims in and that takes it along, if any.</summary>
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default,
         (CharacterMovementRequest Swims, Vector3 Carries) water = default, SurfaceGrip grip = default,

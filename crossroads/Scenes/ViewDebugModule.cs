@@ -115,5 +115,35 @@ internal sealed class ViewDebugModule(Func<Stage> current) : IDebugCommandModule
         return Read();
     }
 
+    [DebugCommand("view.stick-help", Description = "Turn Crossroads stick aiming help on or off (never applies to mouse deltas).")]
+    public DebugCommandResult SetStickHelp(string state)
+    {
+        Stage stage = current();
+        if (string.Equals(state, "on", StringComparison.OrdinalIgnoreCase))
+            stage.Stick.Tuning = stage.Stick.Tuning with { AssistEnabled = true };
+        else if (string.Equals(state, "off", StringComparison.OrdinalIgnoreCase))
+            stage.Stick.Tuning = stage.Stick.Tuning with { AssistEnabled = false };
+        else return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "Say 'on' or 'off'.");
+        return Read();
+    }
+
+    [DebugCommand("view.fine-aim", Description = "Turn stick fine-aim slowdown (0.45x stick turn, 1.0x mouse) on or off.")]
+    public DebugCommandResult SetFineAim(string state)
+    {
+        Stage stage = current();
+        if (string.Equals(state, "on", StringComparison.OrdinalIgnoreCase))
+        {
+            stage.Stick.Tuning = stage.Stick.Tuning with { FineAimTurnScale = 0.45f };
+            stage.FineAim = true;
+        }
+        else if (string.Equals(state, "off", StringComparison.OrdinalIgnoreCase))
+        {
+            stage.FineAim = false;
+            stage.Stick.Tuning = stage.Stick.Tuning with { FineAimTurnScale = 1f };
+        }
+        else return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "Say 'on' or 'off'.");
+        return Read();
+    }
+
     private static JsonArray Vec(Vector3 v) => new(Math.Round(v.X, 4), Math.Round(v.Y, 4), Math.Round(v.Z, 4));
 }

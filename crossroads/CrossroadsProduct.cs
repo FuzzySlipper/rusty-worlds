@@ -332,6 +332,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         using Timing timing = keys.Time();
         if (Types()) return false;
+        stage.BeginInput(hostSeconds);
         (float yaw, float pitch) = (stage.Player.YawDegrees, stage.Player.PitchDegrees);
         IScene before = stage.Scene;
         for (int from = 0, to = 0; from <= input.Length; from = to)
@@ -356,7 +357,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 console.Touched();
                 continue;
             }
-            FpsInputFrame frame = stage.Read(input[from..to], isLast ? hostSeconds : 0);
+            FpsInputFrame frame = stage.Read(input[from..to], consumeInterval: isLast);
             if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
             if (!isLast && input[to - 1] is { Kind: InputEventKind.Clear } lost)
             {
@@ -494,6 +495,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         page.Under("Purely visual eye motion");
         page.Switch("Visual eye motion demo", viewDebug.MotionDemo, "view.motion-demo on", "view.motion-demo off",
             "Bounded visual motion scaled by Engine Camera Motion; never alters Gaze.");
+        page.Under("Controller stick");
+        page.Switch("Stick aiming help", stage.Stick.Tuning.AssistEnabled, "view.stick-help on", "view.stick-help off",
+            "Crossroads enables stick pointing help; mouse deltas never get stick curves or help.");
+        page.Switch("Stick fine aim (45% turn)", stage.FineAim, "view.fine-aim on", "view.fine-aim off",
+            "Slows stick turning without requiring aim assistance; leaves mouse unchanged.");
         page.Under("Live readout");
         Gaze gaze = player.Gaze;
         CameraPose drawn = view.LastDrawnPose;

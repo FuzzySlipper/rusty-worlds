@@ -94,6 +94,21 @@ The Engine does this, as part of [an options menu](screens.md#the-options-menu) 
 - **Sixteen buttons aren't enough for everything,** and needn't be. What has no button is reached through the command ring, through the list that the use key shows, or on a screen.
 - **A test goes through the whole list,** in each game. Each action has a key, a button and a word. In place of a button it can have a line in the ring or on a screen that a controller can reach. What lacks one of the three stands on a short written list with the reason. Choosing a place on the hotbar is one: it needs no word, because you can type what lies there. In Crossroads it goes through keys, buttons and words.
 
+### Stick steering, fine aim and focus (`RustyWorlds.Moving.StickControl`)
+
+Engine `FpsInput` owns device dead zones, stick curves, stick swap, sensitivity, inversion and elapsed-time look integration (`ControllerLookRadians`). `StickControl` sits directly above `FpsInput`, `Presses` and `Handling.ViewHelp` without adding an input buffer:
+
+- **Focus ownership (`ControlFocus`):**
+  - `World` (including a held/waiting or paused world): host-time look is allowed (passing zero world time); left-stick walking wakes a waiting world.
+  - `Screen` (the unified `Q` / hold-`E` radial, pack, map, journal, conversation, hotbar filling): world look and world movement are suppressed while the left stick drives the screen; held triggers, guards and drawing attacks are dropped through `Presses.Lose`.
+  - `ExternalView` (`FlyingView` or relief map): sticks steer the external view, dropping walking keys on return.
+  - `Suspended` (console, loading, focus loss): both world and screen stick input are cleared and suppressed.
+- **Independent two-way post-deadzone latches:** entering a screen while walking (or moving from one screen directly into another, such as choosing a container or pack from the radial) latches the left stick so it never auto-picks the top slice of a newly opened radial or steps a list until it returns below `RestThreshold` (`0.35`, measured *after* the Engine's dead zone so a worn stick leaning inside the dead zone never locks) or redirects cleanly; leaving a screen latches only whichever stick is still held so the free right stick turns the view immediately while a held left stick never ghost-walks.
+- **Once-per-update interval guard:** `BeginUpdate(hostSeconds)` ensures split event slices consume elapsed host time at most once, keeping 20 Hz, 144 Hz, split batches and held worlds turning equally fast.
+- **Stick-only fine aim and optional help:** `StickTuning` defaults change nothing (`MoveCurveExponent = 1`, `FineAimTurnScale = 1`, `FineAimMoveScale = 1`, `FineLookScale = 1`, `AssistEnabled = false`). Mouse `PointerDelta` never receives stick curves, stick fine-aim slowdown or stick aiming help; mouse and stick in the same update both count by their own rules. Crossroads explicitly enables stick pointing help (`AssistEnabled = true`, `PointingFor.Stick`) and leaves mouse help off.
+
+**Trying it with a real controller (~2 minutes, for Patch):** start `street` (`scripts/play.sh here street`), walk forward with the left stick while holding `Q` or `X`/`Use` to open the unified radial (the pushed stick should not pick the top slice), steer to a slice and release while still holding the left stick (no ghost walk, and the right stick turns at once); open **Developer -> View & lenses** to toggle **Stick aiming help** and **Stick fine aim (45% turn)** beside the lever and across the shut house door; then start `ring`, hold the attack trigger while moving and open the pack, release inside and close (no ghost turn or swing). Automated checks (`StickControlTests`, `StickFocusTests`, `ControllerTests`, `PointingTests`) replay synthetic controller events rather than a physical gamepad.
+
 ## The hotbar
 
 **A place on it holds one request, just as you would type it:** "eat ration", "place torch", "cast light", "rest 6". So whatever the list has can lie there, a save keeps all of it, and choosing a place asks for exactly what the key or the word would.

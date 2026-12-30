@@ -112,13 +112,17 @@ internal sealed class Hands
     /// <summary>What they have open, of the places that have keys of their own, or null when nothing is.</summary>
     internal string? Place => Key.Showing is not null ? Keys.Ringed : Search is { IsOpen: true } ? Keys.Open : null;
 
+    /// <summary>Syncs pointing and view-help tuning for the active device and game opt-in.</summary>
+    internal void SyncTuning(PointingTuning? asked, bool assistEnabled) =>
+        Pointing.Tuning = asked ?? (controls.OnController && assistEnabled ? PointingFor.Stick : PointingFor.Mouse);
+
     /// <summary>
     /// How far the view turns when the player turned it so far, with as much help as their device gets, or as they asked for. Only
     /// while they turn or walk, or it would wander off by itself, and not while something is open.
     /// </summary>
-    internal Vector2 Turn(PlayerBody player, PointingTuning? asked, Vector2 by, float seconds, bool walks)
+    internal Vector2 Turn(PlayerBody player, PointingTuning? asked, bool assistEnabled, Vector2 by, float seconds, bool walks)
     {
-        Pointing.Tuning = asked ?? (controls.OnController ? PointingFor.Stick : PointingFor.Mouse);
+        SyncTuning(asked, assistEnabled);
         return view.Turn(player.Gaze, by, seconds, (walks || by != Vector2.Zero) && Key.Showing is null && Search is not { IsOpen: true });
     }
 
