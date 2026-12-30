@@ -94,6 +94,9 @@ bodies.Show(id, "enemy-sword", new Fighting(Move.Above, into) { Right = sword, L
 The motions for the ring are in a file of their own, `fights` in the table. A body that has one brings it along into every scene: the Engine has each
 model only once, and one that is on show already takes no more motions. So the ring couldn't be opened from a village that hadn't loaded them.
 
+Four of them are for whoever loses heart: `shies`, `run`, `runsLooking` and `kneel`. Both runs go as fast as he really gets on and step for step alike, so he can look back in the middle of
+one. Kneeling has three parts of a second each, for letting go and going down, for kneeling, and for getting up. In these his arms are the motion's own, and his weapon goes along with his hand.
+
 ## Near and far
 
 Whoever is more than 18 m from `SeenFrom` has the plainer body, and gets the other one back at 16 m. The Engine has no such levels for bodies
@@ -101,7 +104,7 @@ that move, so `Bodies` changes the model itself.
 
 ## What is missing
 
-- Helping somebody up, striking and running have no motion outside the ring. A run is a fast walk, and a raider's blow shows only the blade. The gunner on the
+- Helping somebody up, striking, running and kneeling have no motion outside the ring. A run there is a fast walk, and a raider's blow shows only the blade. The gunner on the
   causeway lifts his rammer, but it doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
 - Going to bed and getting up from it happen at once.

@@ -614,6 +614,40 @@ The second step of [how enemies think](minds.md) (#13204). It is there for Patch
 - **Sliders for each kind:** how long he needs to see, how much is left to chance, and how much what you do counts.
 - **Archer and gunner** still go by the dice.
 
+### Enemies who can lose heart, in the ring
+
+The third step of [how enemies think](minds.md#2-courage) (#13205). It is there for Patch to judge: can you see that somebody wavers before he breaks? To begin with it is off, and then every fight is as it was, blow for blow.
+
+**Above the sliders** are `They can lose heart` and `The gate behind them`, open or shut. With `Reasons over his head` you read how his heart stands, and why. While it is on, a fight has an end: whoever is down stays down, and four seconds after nobody is left a new one begins.
+
+**What you see, in this order:**
+
+1. **He wavers.** His weight goes onto the foot behind him, his blade shakes, and he holds his free hand out. He keeps 0.9 metres further off until his turn comes, waits longer between two blows, and rather guards or steps back when you come. You hear a gasp. It lasts 0.8 seconds at least, and mostly several.
+2. **He breaks.** If the gate is open and you aren't in the way, he runs for it. Else he runs from you. He turns his back on you for that and can be struck, and he looks back over his shoulder.
+3. **He is cornered,** when you are near and no way from you is left, or when he has run about for eight seconds. Then he lets go of his weapon, turns to you and kneels, or he turns and fights on and never wavers again.
+
+**What becomes of him:**
+
+- **Whoever got away** binds his wounds outside. If he finds his heart again, he comes back through the gate, once. You hear him shout behind it 1.6 seconds before. If not, he is gone.
+- **Whoever yielded** kneels until you go away, or for 15 seconds, and then walks out by the gate. It opens for him, shut or not. He never strikes.
+- **Your blow goes past him** unless he is under your crosshair, and you can strike over his head. If you do strike him, he gets up and runs, or fights if he can't. He doesn't yield a second time.
+- **The next fight** is without anybody who yielded in the one before, for all in it are new.
+
+| | Begins with | When its heart is gone |
+|---|---|---|
+| **Sword, axe** | 55 | Runs, or yields |
+| **Fists** | 50 | Runs, or yields |
+| **Spellsword** | 60 | Runs, or yields, but less readily |
+| **Archer, gunner, mage** | 50 | Runs early, or yields |
+| **Rat** | 45 | Runs. In a corner it bites. It never yields |
+| **Giant** | 200 | Never. It fears nothing |
+
+**What weighs on him** are his own wounds, those whom he saw fall, run or yield, and the fall of his leader, who is the first of them. Friends near him and his leader near him give him heart. He sees a loss a few tenths of a second after it happened, each at a moment of his own, and not at all if a wall was in between.
+
+- **You being badly hurt** would give them heart. The ring doesn't know how hurt you are, so that reason is missing here.
+- **No blow does more from behind.** He turns his back, and that is all.
+- **Every number has a slider:** the two lines, how long he wavers at least, what each loss takes and each friend gives, the rest, how often he returns and how fast a man runs. Each kind has what it begins with, what its wounds take, and how ready it is to yield.
+
 ### The guard in the ring
 
 It is the guard of Worlds, for you and for him. The ring brings the numbers, the breath, the poses, what is in your hands and your own swing. The switches for Dagger's faults are the ring's too.

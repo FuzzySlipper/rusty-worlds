@@ -1,6 +1,6 @@
 # How enemies think, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](minds.md#what-patch-has-decided), stands on [the page about minds](minds.md). He agreed to that page on 2026-12-29 (#13201). **Built so far** is the choice itself: `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203). Where something else isn't built yet, its names are suggestions.
+For whoever builds it. What it is for the player, and [what Patch has decided](minds.md#what-patch-has-decided), stands on [the page about minds](minds.md). He agreed to that page on 2026-12-29 (#13201). **Built so far** are the choice itself, `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203), and `Courage` and `Yields` (#13205). Where something else isn't built yet, its names are suggestions.
 
 ## What is there already, and what becomes of it
 
@@ -43,9 +43,26 @@ A game may give its own choices more to say by a record that inherits from `Choi
 - **What happened** arrives through `IMind.Told`, or from the game. What somebody has to see for themselves is held back for as long as their kind needs (`Answers`), as a moment. A look is due at the earliest of those moments, at the end of a deed, and otherwise at the beat.
 - **If one step is longer than the time to the next look,** the looks in it are taken one after another at their moments. Where people stand between two steps is known only as exactly as walking knows it.
 
-**Courage** is a function of the game's list of reasons, asked at a look. What can't be read from the world is kept: whom they saw fall or run in this fight, whether they know that the leader fell, how often they have broken, since when they have been safe.
+**Courage** is one somebody's heart. The game adds up its reasons as a `Worth` and gives it at a look. What can't be read from the world is kept: whom they saw fall or run in this fight, whether they know that the leader fell, how often they have broken, since when they have been safe.
 
-**Who has yielded** is a fact beside the ledger's, with whom they yielded to and since when. It is no `Fate`: whoever has yielded is alive, and `Harm` alone decides who goes down or dies. `Strikes` asks it where it asks today whom a blow goes past.
+```csharp
+Courage heart = new(new CourageValues { Wavers = 40, Breaks = 20, WaversFor = .8f, Rests = 6, Returns = 1 });
+
+heart.Sees(Loss.Fell, .35f);                    // a friend fell, and they could see it
+if (heart.Step(seconds, isSafe: false) || due)  // something was seen, or the time is up
+    if (heart.Look(Worth.Of(55, "what he has").And(-20, "his wounds").And(-10 * heart.Of(Loss.Fell), "whom he saw fall")))
+        Changes(heart.Is);                      // Steady, Wavering or Broken
+```
+
+- **It says what somebody feels and never what they do.** Running, yielding and holding back are choices on the game's list, and what is worth more to a coward the game says there.
+- **`Look` answers true only when the word has changed.** Between two words lies a margin, `Clearly`, so that nobody goes to and fro at the line.
+- **`WaversFor`** is how long somebody wavers at least before they break. At 0 one look may take them from steady to broken, for those whom nobody sees.
+- **Whoever broke** is steady again only after `Rests` seconds in safety, clearly above the line, and no more than `Returns` times.
+- **`Stands`** is for whoever is cornered. They fight on and never waver again.
+- **Any scale will do,** 0 to 1 as well as 0 to 100. Set the three lines to match.
+- **It may stand for a company.** Who counts as a loss, and how near a friend has to be, is the game's.
+
+**Who has yielded** is a fact beside the ledger's, with whom they yielded to and since when. It is no `Fate`: whoever has yielded is alive, and `Harm` alone decides who goes down or dies. `Strikes` asks it where it asks whom a blow goes past: `new Strikes(...) { Yields = yields }`. Then a blow goes past them unless it was begun with them as its `at`. A shot, a spell and a blast still meet them. `Add` says who yielded to whom, `Ends` takes it back, and `Restore` belongs to a save. Without `Yields` everything is as before.
 
 **A group** is made for each side and foe out of those who know of both. It gives everybody at most one part, when its members or turns change and at most once a second. It owns no knowledge, moves nobody and strikes nobody.
 
@@ -68,7 +85,7 @@ A pair has one line on the clock with its next moment, as [the trial of the bord
 
 ## Checks
 
-- **The ring:** its 168 seeded fights of a minute each, with the list in place of the dice, before and after. They have to be equal at every step. They are from before the mage, so he and the spellsword have 108 of their own. All are equal with the list (#13203), and with the switch for answering off (#13204).
+- **The ring:** its 168 seeded fights of a minute each, with the list in place of the dice, before and after. They have to be equal at every step. They are from before the mage, so he and the spellsword have 108 of their own. All are equal with the list (#13203), and with the switches for answering (#13204) and for hearts (#13205) off.
 - **Blows:** the 800 seeded fights through `Strikes` in the test game, before and after. They show that nothing underneath has changed, and say nothing about who chose what. Equal with #13203.
 - **Walking:** the 64 recorded fights of #13087, which are 32 seeds in an open room and 32 at a door, before and after the group stands in front of the circle. They have to be equal for whoever doesn't take the group.
 - **Time:** the same fight in steps of a sixtieth, a thirtieth and unequal ones, with a world that stops now and then, and with a save after every step. What is chosen, and when, is the same in all of them. In the ring a stop changes nothing at all. A step of another length moves feet by a last digit, as it did before there was a list, and now and then a blow then meets or misses. A save still loses a little of a mage or a spellsword who has fallen or flinched, which has nothing to do with what they choose.

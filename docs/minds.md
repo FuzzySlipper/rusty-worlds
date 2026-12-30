@@ -1,6 +1,6 @@
 # How enemies think and fight together
 
-Patch agreed to this on 2026-12-29 (#13201). [What he decided](#what-patch-has-decided) stands further down. The list and the choice are built (#13203), and the enemies in Crossroads' ring use them to do exactly what they did before. With a switch in the ring they [answer to what you do](fighting.md#enemies-who-answer-in-the-ring) (#13204), for Patch to try. Nothing else here is built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
+Patch agreed to this on 2026-12-29 (#13201). [What he decided](#what-patch-has-decided) stands further down. The list and the choice are built (#13203), and the enemies in Crossroads' ring use them to do exactly what they did before. With a switch in the ring they [answer to what you do](fighting.md#enemies-who-answer-in-the-ring) (#13204), for Patch to try. With another they can [lose heart](fighting.md#enemies-who-can-lose-heart-in-the-ring) (#13205), also for him to try. Company isn't built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
 
 **The idea:** everybody has a short list of what they could do now. They take what is worth most to them, stay with it, and look again when something has happened. Courage and company don't decide anything themselves. They only change what each choice is worth. So there is one system, and not one for fighting, one for packs and one for running away.
 
@@ -97,6 +97,8 @@ Patch wants a world that can wait for the player. So all of this counts in the t
 - **Steady,** above 40: he fights as his list says.
 - **Wavering,** 20 to 40: he keeps further off and lets others go first. Then you can see that one more push would do it.
 - **Broken,** below 20: he runs or yields.
+
+**Nobody breaks without having wavered for a while,** 0.8 seconds in the ring, however much he loses at once. Else you couldn't see it coming.
 
 What people [feel about each other](people.md) for days is one share of it, and what happened in the fight goes back there afterwards. So there aren't two kinds of fear.
 
@@ -252,7 +254,7 @@ All in Crossroads. Each is a short branch and can be played by itself.
 
 1. **The ring, unchanged.** The enemy there gets a list in which all blows are worth the same. The ring's 168 seeded fights have to come out as before, blow for blow. That shows that the ring's feel hasn't changed.
 2. **The ring, with reasons.** A switch lets him go by what you do. The reasons stand over his head. Beside the soldier there are a rat, the mage and a big beast. Patch says whether it is better or only busier.
-3. **Heart, in the ring.** He wavers, runs, or yields. A slider for each number.
+3. **Heart, in the ring.** He wavers, runs, or yields. A slider for each number. It is built (#13205). For Patch to judge: can you see that somebody wavers before he breaks?
 4. **The yard,** with the four raiders, a cart, a well and a gate. V shows from above who has which part, place and turn. Then the wolves and the companion on the road.
 5. **The yard without you,** watched from the hill, then far away, and some hundred of each counted against each other.
 
