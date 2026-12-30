@@ -40,12 +40,27 @@ public sealed class ContainerEdit : IDisposable
     // What is worn after it and wasn't before, or the other way round.
     private readonly Dictionary<EntityId, bool> worn = [];
 
+    // What is followed: what lies beside each stack and item after this edit if that isn't what lay there before, and where each has gone.
+    private readonly Histories? histories;
+    private Dictionary<StackPlace, string?>? names;
+    private Dictionary<EntityId, string>? itemNames;
+    private Dictionary<string, Way>? ways;
+    private List<(string Name, Container In, Cause Cause)>? begins;
+
+    private readonly record struct Way(Container From, Container? To, Cause? Cause, bool IsMade = false);
+
+    /// <summary>
+    /// What is said of whatever moves or is used up from here on, for the history of anything in it that is followed. Left out, a
+    /// history says only that it went from here to there, or was used up.
+    /// </summary>
+    public Cause? Cause { get; set; }
+
     /// <summary>What the containers were asked and what they answered, for whoever wants to know later whether they still would.</summary>
     internal List<Answered>? Answers { get; init; }
 
-    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks, Tally? tally, IReadOnlyList<IFollowsItems> follows)
+    internal ContainerEdit(InventoryStore store, Func<ItemDefinitionId, ItemDefinition> definitions, IItemDetails? details, ItemMarks? marks, Tally? tally, IReadOnlyList<IFollowsItems> follows, Histories? histories)
     {
-        this.follows = follows;
+        (this.follows, this.histories) = (follows, histories);
         this.tally = tally;
         if (tally is not null) change = [];
         this.store = store;
@@ -135,7 +150,7 @@ public sealed class ContainerEdit : IDisposable
         InventoryStack arriving = new(Container.NumberedStacks().First(id => held.All(stack => stack.Id != id)), item, quantity);
         List<InventoryStack> stacks = [];
         ContainerStop stop = ContainerStop.None;
-        ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), mark ?? Mark.None, null, (id, amount) =>
+        ulong added = Place(to, arriving, quantity, new DetailsSource(null, given), mark ?? Mark.None, null, null, (id, amount) =>
         {
             stacks.Add(new InventoryStack(id, item, amount));
             Count(item, (long)amount);
@@ -233,6 +248,96 @@ public sealed class ContainerEdit : IDisposable
     }
 
     /// <summary>
+    /// From now on it is written down what becomes of an item (<see cref="Histories"/>), under a name that is given once and never
+    /// again. False, and nothing is any different, when that name was given before or the item isn't there: so whatever a place has a second time,
+    /// because it began anew, goes without.
+    /// </summary>
+    /// <param name="in">Where it is after what this edit has done so far.</param>
+    /// <param name="item">Which.</param>
+    /// <param name="name">What it goes by, such as "the smith's ring".</param>
+    /// <param name="first">What the first line says. Left out, that it is followed.</param>
+    public bool Follow(Container @in, EntityId item, string name, Cause? first = null)
+    {
+        if (!CanFollow(@in, name) || Inventory.View(@in.Owner).UniqueItems.All(held => held.Entity != item) || NameOf(item) is not null) return false;
+        (itemNames ??= [])[item] = name;
+        (begins ??= []).Add((name, @in, first ?? new(Became.Followed)));
+        return true;
+    }
+
+    /// <summary>
+    /// The same for one piece of a stack, which is a stack of its own from then on and never joins another. False too when there is no place for that.
+    /// For a whole heap that belongs together one follows what it is in, which can't be done yet.
+    /// </summary>
+    /// <inheritdoc cref="Follow(Container, EntityId, string, Cause?)"/>
+    public bool Follow(Container @in, InventoryStackId stack, string name, Cause? first = null)
+    {
+        if (!CanFollow(@in, name)) return false;
+        InventoryView contents = Inventory.View(@in.Owner);
+        InventoryStack held = contents.Stacks.FirstOrDefault(one => one.Id == stack);
+        StackPlace place = new(@in.Owner, stack);
+        if (held.Quantity == 0 || NameOf(place) is not null) return false;
+        if (held.Quantity > 1)
+        {
+            if (@in.IsFull(contents.Stacks.Count, InPlaces(@in, contents))) return false;
+            InventoryStackId? free = (@in.Slots ?? Container.NumberedStacks()).FirstOrDefault(id => contents.Stacks.All(one => one.Id != id) && !@in.IsLainOn(contents, id));
+            if (free is null) return false;
+            StackPlace apart = new(@in.Owner, free);
+            (DetailsSource Source, Mark Mark) its = (Origin(place), MarkOf(place));
+            Inventory.SplitFungible(@in.Owner, stack, free, 1);
+            (made[apart], marked[apart]) = its;
+            place = apart;
+        }
+        SetName(place, name);
+        (begins ??= []).Add((name, @in, first ?? new(Became.Followed)));
+        return true;
+    }
+
+    private bool CanFollow(Container @in, string name)
+    {
+        ArgumentNullException.ThrowIfNull(@in);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (histories is null) throw new InvalidOperationException("These containers keep no histories.");
+        return Refusal == ContainerStop.None && histories.Of(name) is null && begins?.Exists(one => one.Name == name) != true;
+    }
+
+    /// <summary>
+    /// What is followed has been made into something else in this edit, and that goes by its name from here on: a torch out of a heap that
+    /// is lit, a sword that is forged anew. False when nobody follows it, or the new item isn't there.
+    /// </summary>
+    /// <param name="name">What it goes by, or null for what may not be followed at all.</param>
+    /// <param name="in">Where the new item is.</param>
+    /// <param name="item">The new item.</param>
+    /// <param name="how">What the line says.</param>
+    public bool Becomes(string? name, Container @in, EntityId item, Cause? how = null)
+    {
+        ArgumentNullException.ThrowIfNull(@in);
+        if (Refusal != ContainerStop.None || name is null || histories?.Of(name) is not { IsOver: false } || Inventory.View(@in.Owner).UniqueItems.All(held => held.Entity != item)) return false;
+        (itemNames ??= [])[item] = name;
+        Container from = ways?.TryGetValue(name, out Way had) == true ? had.From : @in;
+        (ways ??= [])[name] = new(from, @in, how ?? new(Became.MadeInto), IsMade: true);
+        return true;
+    }
+
+    /// <summary>What something is followed as, by what this edit has done so far, or null.</summary>
+    public string? NameOf(EntityId item) => histories is null ? null : itemNames?.TryGetValue(item, out string? name) == true ? name : histories.NameOf(item);
+
+    /// <inheritdoc cref="NameOf(EntityId)"/>
+    public string? NameOf(StackPlace stack) => histories is null ? null : names?.TryGetValue(stack, out string? name) == true ? name : histories.NameOf(stack);
+
+    private void SetName(StackPlace stack, string? name)
+    {
+        if (name is not null || NameOf(stack) is not null) (names ??= [])[stack] = name;
+    }
+
+    /// <summary>However often it changes hands in this edit, it left the first and is with the last.</summary>
+    private void Goes(string? name, Container from, Container? to)
+    {
+        if (name is null) return;
+        Way had = (ways ??= []).GetValueOrDefault(name, new(from, to, null));
+        ways[name] = had with { To = to, Cause = had.IsMade && to is not null ? had.Cause : Cause };
+    }
+
+    /// <summary>
     /// Destroys everything in a container. Returns the unique items that end with it, whose entities the game destroys
     /// once the edit is published.
     /// </summary>
@@ -305,7 +410,7 @@ public sealed class ContainerEdit : IDisposable
         if (within.Slots is not null && !within.Slots.Contains(onto) || within.IsLainOn(contents, onto)) return No(ContainerStop.Slots);
 
         StackPlace from = new(owner, stack), to = new(owner, onto);
-        (DetailsSource Source, Mark Mark) its = (Origin(from), MarkOf(from)), other = (Origin(to), MarkOf(to));
+        (DetailsSource Source, Mark Mark, string? Name) its = (Origin(from), MarkOf(from), NameOf(from)), other = (Origin(to), MarkOf(to), NameOf(to));
         ulong goes = quantity;
         try
         {
@@ -351,11 +456,15 @@ public sealed class ContainerEdit : IDisposable
         {
             ItemDefinition item = definitions(moving.Definition);
             ulong most = Math.Min(StackLimit(within, item), item.MaximumQuantity);
-            return there.Definition == moving.Definition && most > there.Quantity && its.Mark == other.Mark && CanJoin(its.Source, other.Source) ? most - there.Quantity : 0;
+            return there.Definition == moving.Definition && most > there.Quantity && its.Mark == other.Mark && its.Name is null && other.Name is null && CanJoin(its.Source, other.Source) ? most - there.Quantity : 0;
         }
 
         InventoryStackId Unused() => Container.NumberedStacks().First(id => held.All(one => one.Id != id));
-        void Arrive(StackPlace place, (DetailsSource Source, Mark Mark) arriving) => (made[place], marked[place]) = arriving;
+        void Arrive(StackPlace place, (DetailsSource Source, Mark Mark, string? Name) arriving)
+        {
+            (made[place], marked[place]) = (arriving.Source, arriving.Mark);
+            SetName(place, arriving.Name);
+        }
 
         // The Engine splits and merges, and has no word for a whole stack that gets another id.
         void Shift(InventoryStack what, InventoryStackId id, ulong many)
@@ -387,9 +496,9 @@ public sealed class ContainerEdit : IDisposable
     internal Lifted? Lift(Container from, InventoryStackId stack, ulong quantity)
     {
         StackPlace place = new(from.Owner, stack);
-        (DetailsSource Details, Mark Mark) its = (Origin(place), MarkOf(place));
+        (DetailsSource Details, Mark Mark, string? Name) its = (Origin(place), MarkOf(place), NameOf(place));
         InventoryStack held = Inventory.View(from.Owner).Stacks.FirstOrDefault(held => held.Id == stack);
-        return UseStack(from, stack, quantity) ? new Lifted(held, null, quantity, its.Details, its.Mark) : null;
+        return UseStack(from, stack, quantity) ? new Lifted(held, null, quantity, its.Details, its.Mark, its.Name) : null;
     }
 
     /// <inheritdoc cref="Lift(Container, InventoryStackId, ulong)"/>
@@ -414,12 +523,14 @@ public sealed class ContainerEdit : IDisposable
             return 1;
         }
         ItemDefinition item = definitions(lifted.Stack.Definition);
-        return Place(to, lifted.Stack, quantity, lifted.Details, mark, onto, (id, amount) =>
+        ulong put = Place(to, lifted.Stack, quantity, lifted.Details, mark, lifted.Name, onto, (id, amount) =>
         {
             stacks.Add(new InventoryStack(id, item.Id, amount));
             Count(item.Id, (long)amount);
             return Inventory.Grant(to.Owner, item, id, amount).AfterQuantity;
         }, ref stop);
+        if (put > 0) Goes(lifted.Name, to, to);
+        return put;
     }
 
     /// <summary>
@@ -472,7 +583,21 @@ public sealed class ContainerEdit : IDisposable
         if (follows.Count > 0)
             foreach ((EntityId item, (Container from, Container? to)) in went)
                 if (from.Owner != to?.Owner) foreach (IFollowsItems one in follows) one.Left(item, from, to);
+        Tell();
         return true;
+    }
+
+    /// <summary>The histories hear what has become of whatever is followed, now that it has.</summary>
+    private void Tell()
+    {
+        if (begins is null && names is null && ways is null) return;
+        if (begins is not null) foreach ((string name, Container @in, Cause cause) in begins) histories!.Begin(name, @in, cause);
+        foreach ((string name, Way way) in ways ?? [])
+            if (way.IsMade || way.From.Owner != way.To?.Owner) histories!.Went(name, way.To, way.Cause);
+        // Two that have changed places are taken from both before either is put down.
+        foreach (string? name in names?.Values.ToArray() ?? []) if (name is not null) histories!.Unname(name);
+        foreach ((StackPlace stack, string? name) in names ?? []) if (name is not null && histories!.Of(name)?.IsOver == false) histories.Name(name, null, stack);
+        foreach ((EntityId item, string name) in itemNames ?? []) if (histories!.Of(name)?.IsOver == false) histories.Name(name, item, default);
     }
 
     public void Dispose() => Inventory.Dispose();
@@ -502,13 +627,16 @@ public sealed class ContainerEdit : IDisposable
                     continue;
                 }
                 StackPlace source = new(from.Owner, stack.Id);
-                left -= Place(to, stack, Math.Min(left, stack.Quantity), Origin(source), mark ?? MarkOf(source), onto, (id, amount) =>
+                string? name = NameOf(source);
+                ulong put = Place(to, stack, Math.Min(left, stack.Quantity), Origin(source), mark ?? MarkOf(source), name, onto, (id, amount) =>
                 {
                     InventoryTransferReceipt receipt = Inventory.TransferFungible(from.Owner, to.Owner, stack.Id, id, amount);
                     movedStacks.Add(new StackMove(stack.Definition, stack.Id, id, amount));
                     if (receipt.FromAfter == 0) Gone(source);
                     return receipt.ToAfter;
                 }, ref stop);
+                left -= put;
+                if (put > 0) Goes(name, from, to);
             }
             foreach (UniqueInventoryItem item in items)
             {
@@ -543,7 +671,7 @@ public sealed class ContainerEdit : IDisposable
     /// Puts as much of a stack as fits into a container, and returns how much that was. <paramref name="put"/> puts a number
     /// into one of the container's stacks, and returns how many that then holds.
     /// </summary>
-    private ulong Place(Container to, InventoryStack stack, ulong quantity, DetailsSource source, Mark mark, InventoryStackId? onto,
+    private ulong Place(Container to, InventoryStack stack, ulong quantity, DetailsSource source, Mark mark, string? name, InventoryStackId? onto,
         Func<InventoryStackId, ulong, ulong> put, ref ContainerStop stop)
     {
         ItemDefinition item = definitions(stack.Definition);
@@ -566,11 +694,12 @@ public sealed class ContainerEdit : IDisposable
             if (to.Slots is not null && !to.Slots.Contains(id)) continue;
             bool joins = held.TryGetValue(id, out InventoryStack there);
             if (!joins && (to.IsFull(held.Count, InPlaces(to, contents)) || to.IsLainOn(contents, id))) continue;
-            if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || mark != MarkOf(target) || !CanJoin(source, Origin(target)))) continue;
+            if (joins && (there.Definition != stack.Definition || there.Quantity >= stackLimit || mark != MarkOf(target) || name is not null || NameOf(target) is not null || !CanJoin(source, Origin(target)))) continue;
 
             ulong amount = Math.Min(left, stackLimit - there.Quantity);
             held[id] = new InventoryStack(id, stack.Definition, put(id, amount));
             if (!joins) (made[target], marked[target]) = (source, mark);
+            SetName(target, name);
             left -= amount;
             if (left == 0) break;
         }
@@ -639,8 +768,18 @@ public sealed class ContainerEdit : IDisposable
     }
 
     /// <summary>However often it changes hands in this edit, it left the first and is with the last.</summary>
-    private void Went(EntityId item, Container from, Container? to) => went[item] = (went.TryGetValue(item, out (Container From, Container?) had) ? had.From : from, to);
-    private void Came(EntityId item, Container to) { if (went.TryGetValue(item, out (Container From, Container?) had)) went[item] = (had.From, to); }
+    private void Went(EntityId item, Container from, Container? to)
+    {
+        went[item] = (went.TryGetValue(item, out (Container From, Container?) had) ? had.From : from, to);
+        Goes(NameOf(item), from, to);
+    }
+
+    private void Came(EntityId item, Container to)
+    {
+        if (!went.TryGetValue(item, out (Container From, Container?) had)) return;
+        went[item] = (had.From, to);
+        Goes(NameOf(item), to, to);
+    }
 
     /// <summary>Whether a unique item goes into a container, whatever way it comes.</summary>
     private bool HasRoom(Container to, ItemState item, ref ContainerStop stop, bool apart = false)
@@ -694,7 +833,9 @@ public sealed class ContainerEdit : IDisposable
 
     private void UseUp(Container from, in InventoryStack stack, ulong quantity)
     {
-        if (Inventory.Consume(from.Owner, stack.Id, quantity).AfterQuantity == 0) Gone(new StackPlace(from.Owner, stack.Id));
+        StackPlace place = new(from.Owner, stack.Id);
+        Goes(NameOf(place), from, null);
+        if (Inventory.Consume(from.Owner, stack.Id, quantity).AfterQuantity == 0) Gone(place);
         Count(stack.Definition, -(long)quantity);
     }
 
@@ -716,6 +857,7 @@ public sealed class ContainerEdit : IDisposable
     {
         made.Remove(stack);
         marked.Remove(stack);
+        SetName(stack, null);
         gone.Add(stack);
     }
 

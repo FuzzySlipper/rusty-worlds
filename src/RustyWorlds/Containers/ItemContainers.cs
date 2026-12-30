@@ -27,14 +27,18 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     /// <summary>Whether everything that comes into the world is counted. Then nothing that has come may be forgotten and come again.</summary>
     internal bool Counts => tally is not null;
 
+    /// <summary>What has become of whatever is followed, in a game that wants to know. It hears of every change by itself.</summary>
+    public Histories? Histories { get; init; }
+
     /// <summary>
     /// Starts a change to any number of containers. Nothing happens until it is published, and the store must not be
     /// changed directly in between.
     /// </summary>
-    public ContainerEdit Edit() => new(store, definitions, details, marks, tally, follows);
+    /// <param name="cause">What is said of it, for the history of anything in it that is followed (<see cref="Histories"/>).</param>
+    public ContainerEdit Edit(Cause? cause = null) => new(store, definitions, details, marks, tally, follows, Histories) { Cause = cause };
 
     /// <summary>The same for trying something, which keeps what the containers were asked and what they said.</summary>
-    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks, null, []) { Answers = answers };
+    internal ContainerEdit Try(List<Answered> answers) => new(store, definitions, details, marks, null, [], Histories) { Answers = answers };
 
     public ContainerContents Read(Container container)
     {
@@ -50,7 +54,7 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
         {
             ulong all = 0;
             foreach (IFollowsItems one in follows) all = unchecked(all + one.Revision);
-            return all;
+            return unchecked(all + (Histories?.Revision ?? 0));
         }
     }
 
@@ -67,10 +71,12 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     internal ItemMarks? Marks => marks;
 
     /// <summary>Whether two stacks of one kind differ in nothing but whose they are.</summary>
-    internal bool AreAlike(StackPlace one, StackPlace other) => details is null || details.CanJoin(one, other);
+    internal bool AreAlike(StackPlace one, StackPlace other) => !IsFollowed(one, other) && (details is null || details.CanJoin(one, other));
 
     /// <summary>Whether they are shown on one line, whoever's they are.</summary>
-    internal bool IsOneLine(StackPlace one, StackPlace other) => details is null || details.IsOneLine(one, other);
+    internal bool IsOneLine(StackPlace one, StackPlace other) => !IsFollowed(one, other) && (details is null || details.IsOneLine(one, other));
+
+    private bool IsFollowed(StackPlace one, StackPlace other) => Histories is not null && (Histories.NameOf(one) ?? Histories.NameOf(other)) is not null;
 
     /// <summary>Goes up when that has changed though nothing has moved.</summary>
     internal long Turns => details?.Turns ?? 0;
@@ -83,6 +89,7 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
     /// </summary>
     public IReadOnlyList<EntityId> Retire(Container container)
     {
+        Histories?.PutAway(container, store);
         InventoryView contents = store.View(container.Owner);
         using InventoryEdit edit = store.Prepare();
         foreach (InventoryStack stack in contents.Stacks) edit.Consume(container.Owner, stack.Id, stack.Quantity);
@@ -98,7 +105,7 @@ public sealed class ItemContainers(InventoryStore store, Func<ItemDefinitionId, 
         foreach (UniqueInventoryItem item in contents.UniqueItems)
         {
             marks?.Set(item.Entity, Mark.None);
-            foreach (IFollowsItems one in follows) one.Left(item.Entity, container, null);
+            foreach (IFollowsItems one in follows) one.PutAway(item.Entity, container);
         }
         return [.. contents.UniqueItems.Select(item => item.Entity)];
     }

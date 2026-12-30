@@ -16,4 +16,10 @@ public interface IFollowsItems
     /// after that has happened, and can't refuse.
     /// </summary>
     void Left(EntityId item, Container from, Container? to);
+
+    /// <summary>
+    /// What held an item is put away, and it with that: it isn't in the store any more until somebody looks again, and has another number
+    /// then. Nothing has become of it. Left out, it is the same as having left for nowhere.
+    /// </summary>
+    void PutAway(EntityId item, Container from) => Left(item, from, null);
 }

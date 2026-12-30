@@ -73,13 +73,29 @@ public readonly record struct Holder(string? Thing, ActorId? Person);
 /// <para>What a thing holds is in the game's store only while the thing is here and somebody has asked for it. Otherwise it is
 /// a line of words in <see cref="Things"/>, and there is no other place that knows of it.</para>
 /// </summary>
-/// <param name="things">What there is that may hold something.</param>
-/// <param name="ledger">Everybody there is.</param>
-/// <param name="roster">Who is here, and the clock.</param>
-/// <param name="containers">The game's containers. Everybody's pack is among them.</param>
-/// <param name="rules">What the game decides.</param>
-public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemContainers containers, IContentRules rules)
+public sealed class Contents
 {
+    private readonly Things things;
+    private readonly Ledger ledger;
+    private readonly Roster roster;
+    private readonly ItemContainers containers;
+    private readonly IContentRules rules;
+
+    /// <param name="things">What there is that may hold something.</param>
+    /// <param name="ledger">Everybody there is.</param>
+    /// <param name="roster">Who is here, and the clock.</param>
+    /// <param name="containers">The game's containers. Everybody's pack is among them.</param>
+    /// <param name="rules">What the game decides.</param>
+    public Contents(Things things, Ledger ledger, Roster roster, ItemContainers containers, IContentRules rules)
+    {
+        (this.things, this.ledger, this.roster, this.containers, this.rules) = (things, ledger, roster, containers, rules);
+        if (containers.Histories is not Histories histories) return;
+        // Whatever holds something and goes for good says so to them.
+        histories.Belongs(this);
+        things.Belongs(histories);
+        roster.Histories = histories;
+    }
+
     private static readonly Part timedAs = new("containers");
 
     private readonly List<HoldsThings> here = [];
@@ -214,6 +230,51 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         && containers.AreAlike(new(one.In, one.Stack), new(other.In, other.Stack))
         && LetsGo(its.Container, one) == LetsGo(its.Container, other);
 
+    /// <summary>
+    /// From now on it is written down what becomes of this (<see cref="Histories"/>), under a name that is given once and never again. Of a
+    /// stack it is one piece, which lies by itself from then on. False, and nothing is any different, when it isn't there any more, that name was given before, or there
+    /// is no place to lay one piece apart.
+    /// </summary>
+    /// <param name="name">What it goes by, such as "the smith's ring".</param>
+    /// <param name="lot">Which.</param>
+    /// <param name="first">What the first line says, such as who gave it to whom. Left out, that it is followed.</param>
+    public bool Follow(string name, in Lot lot, Cause? first = null)
+    {
+        if (lot.Its is not HoldsThings its || !its.TryFind(lot, out Lot now)) return false;
+        using ContainerEdit edit = containers.Edit();
+        Lot one = now.At(0);
+        if (!(one.Unique is EntityId item ? edit.Follow(its.Container, item, name, first) : edit.Follow(its.Container, one.Stack!, name, first)) || !edit.Publish()) return false;
+        its.Touch();
+        return true;
+    }
+
+    /// <summary>Where something is that holds things, or somebody, wherever that is. Null when nobody knows, or it is gone.</summary>
+    public Spot? WhereIs(in Holder holder) => holder.Person is ActorId who ? ledger.Knows(who) ? roster.Where(who) : null : holder.Thing is string thing ? things.WhereIs(thing) : null;
+
+    /// <summary>Whether something is gone, or holds nothing though it should. If it is awake, what it holds is in here.</summary>
+    internal bool IsLost(in Holder holder, out Container? awake)
+    {
+        awake = null;
+        if (holder.Person is ActorId who)
+        {
+            if (!ledger.Knows(who)) return true;
+            if (roster.TryGet(who, out Actor? actor)) awake = PackOf(actor)?.Container;
+            else return ledger.IsOver(who);
+            return false;
+        }
+        if (holder.Thing is not string thing) return false;
+        if (TryGet(thing, out HoldsThings? its))
+        {
+            if (its.Awake) awake = its.Wake();
+            return !its.Awake && its.IsEmpty != false;
+        }
+        return things.IsHere(thing) || things.IsGone(thing) || things.KeptOf(thing, "holds") is not string kept || HoldsThings.Hear(kept).Written.Length == 0;
+    }
+
+    /// <summary>Every container that is awake, of things and of people.</summary>
+    internal IEnumerable<Container> Open() => here.Where(its => its.Awake).Select(its => its.Wake())
+        .Concat(roster.Here.Select(who => roster.TryGet(who, out Actor? actor) ? PackOf(actor)?.Container : null).OfType<Container>());
+
     /// <summary>What somebody carries things in, or null when they have nothing of the kind.</summary>
     public static HoldsThings? PackOf(Actor who) => who is not null && who.TryGet(out HoldsThings? pack) ? pack : null;
 
@@ -230,6 +291,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public void Step()
     {
         using Timing timing = timedAs.Time();
+        containers.Histories?.Step();
         if (!look && containers.Store.Revision == emptiedAt) return;
         look = false;
         for (int i = here.Count - 1; i >= 0; i--) if (i < here.Count) GoIfEmpty(here[i]);
@@ -248,12 +310,13 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// </summary>
     /// <param name="thing">The thing, by <see cref="Playing.Thing.Id"/>.</param>
     /// <param name="change">What to do. The edit is published afterwards.</param>
-    public bool Change(string thing, Action<ContainerEdit, Container> change)
+    /// <param name="cause">What is said of it, if anything in it is followed (<see cref="Histories"/>).</param>
+    public bool Change(string thing, Action<ContainerEdit, Container> change, Cause? cause = null)
     {
         ArgumentNullException.ThrowIfNull(change);
         if (TryGet(thing, out HoldsThings? its))
         {
-            if (!Change(its.Wake(), change)) return false;
+            if (!Change(its.Wake(), change, cause)) return false;
             its.Touch();
             GoIfEmpty(its);
             return true;
@@ -263,7 +326,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         try
         {
             InventoryView before = containers.Store.View(held.Container.Owner);
-            if (!Change(held.Container, change)) return false;
+            if (!Change(held.Container, change, cause)) return false;
             Keep(away, held.Container, before);
             return true;
         }
@@ -282,7 +345,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         EntityId owner = things.Store.Create();
         try
         {
-            held = HoldsThings.Elsewhere(this, thing, Register(rules.Make(owner, thing), written));
+            held = HoldsThings.Elsewhere(this, thing, Register(rules.Make(owner, thing), written, thing));
             return new(thing, owner, filled, written, places);
         }
         catch
@@ -316,16 +379,17 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     }
 
     /// <summary>The same for what somebody carries, wherever they are. False too when they carry nothing at all to put it in.</summary>
-    public bool Change(ActorId who, Action<ContainerEdit, Container> change)
+    public bool Change(ActorId who, Action<ContainerEdit, Container> change, Cause? cause = null)
     {
         ArgumentNullException.ThrowIfNull(change);
         using Visit visit = roster.Visit(who);
-        return PackOf(visit.Actor) is HoldsThings pack && Change(pack.Wake(), change);
+        return PackOf(visit.Actor) is HoldsThings pack && Change(pack.Wake(), change, cause);
     }
 
-    private bool Change(Container container, Action<ContainerEdit, Container> change)
+    private bool Change(Container container, Action<ContainerEdit, Container> change, Cause? cause)
     {
         using ContainerEdit edit = containers.Edit();
+        edit.Cause = cause;
         change(edit, container);
         return edit.Publish();
     }
@@ -360,7 +424,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private bool For(string thing, string written, Func<Container, bool> ask)
     {
         EntityId owner = things.Store.Create();
-        Container container = Register(rules.Make(owner, thing), written);
+        Container container = Register(rules.Make(owner, thing), written, thing);
         try
         {
             return ask(container);
@@ -372,10 +436,13 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         }
     }
 
-    private Container Register(Container container, string? written)
+    private Container Register(Container container, string? written, string thing)
     {
+        container.Holder = new(thing, null);
         if (string.IsNullOrEmpty(written)) containers.Restore(container, new([], []));
         else rules.Read(container, written);
+        // Everything that is followed and was in there when it was put away has to be there again.
+        containers.Histories?.Check(container);
         return container;
     }
 
@@ -383,7 +450,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         string thing = its.Thing ?? throw new InvalidOperationException("What a thing holds can't be asked for before the thing is anywhere.");
         things.TryGet(thing, out Actor? actor);
-        return Register(rules.Make(actor!.Entity, thing), written);
+        return Register(rules.Make(actor!.Entity, thing), written, thing);
     }
 
     internal string Write(Container container) => IsEmpty(container) ? "" : rules.Write(container);
@@ -412,9 +479,12 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         try
         {
-            using ContainerEdit edit = containers.Edit();
+            // What is taken out when it fills up again is what nobody wants any more.
+            using ContainerEdit edit = containers.Edit(new(Became.ThrownOut));
             its.Fills!(new Filling(edit, container, Now, before));
             if (!edit.Publish()) rules.Warn($"What belongs in '{its.Thing}' isn't there: {edit.Refusal}.");
+            // What is followed may not come a second time after a save.
+            else if (containers.Histories?.Has(its.Holder) == true) its.Touch();
         }
         catch (Exception wrong)
         {
@@ -538,10 +608,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     private delegate (Mark Mark, Leave? With) Arriving(in Lot lot);
 
     private Moved Move(ContainerEdit edit, Asking asking, Verb verb, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands) =>
-        Move(edit, asking.Who, from, to, what, hands, Ownership is Ownership ownership ? (in Lot lot) => ownership.Arrives(asking, verb, lot, to) : null);
+        Move(edit, asking.Who, from, to, what, hands, Ownership is Ownership ownership ? (in Lot lot) => ownership.Arrives(asking, verb, lot, to) : null,
+            verb.Name == Drop?.Verb.Name ? Became.PutDown : from.Person is not null && from.Person == asking.Who ? Became.PutIn : Became.Taken);
 
     /// <summary>Moves what fits, each stack by itself. Of a line of several, those go first that <see cref="InOrder"/> says.</summary>
-    private Moved Move(ContainerEdit edit, ActorId? who, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands, Arriving? arrives)
+    private Moved Move(ContainerEdit edit, ActorId? who, HoldsThings from, HoldsThings to, in Portion what, List<Handed>? hands, Arriving? arrives, string says)
     {
         Container source = from.Container, target = to.Container;
         if (Where(to, what, out InventoryStackId? onto) is not null) return new(what.Many, 0, ContainerStop.Slots);
@@ -560,6 +631,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
         {
             (Mark Mark, Leave? With)? arrived = arrives?.Invoke(lot);
             Owner of = Ownership?.Of(lot) ?? Owner.Nobody;
+            edit.Cause = new(says == Became.Taken && arrived?.With == Leave.No ? Became.Stolen : says, who);
             ContainerMove move = lot.Unique is EntityId item ? edit.MoveUnique(source, target, item, WhenFull.MoveWhatFits, arrived?.Mark)
                 : edit.MoveStack(source, target, lot.Stack!, many, WhenFull.MoveWhatFits, onto, arrived?.Mark);
             all = new(all.Wanted + move.Wanted, all.Went + move.Moved, all.Stop == ContainerStop.None ? move.Stop : all.Stop);
@@ -612,14 +684,14 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     public bool UseUp(ActorId who, Portion what)
     {
         if (what.Of is not Lot lot) throw new ArgumentException("Say what is used up.", nameof(what));
-        if (!Change(who, (edit, pack) => _ = lot.Unique is EntityId one ? edit.UseUnique(pack, one) : UseUp(edit, what))) return false;
+        if (!Change(who, (edit, pack) => _ = lot.Unique is EntityId one ? edit.UseUnique(pack, one) : UseUp(edit, what), new(Became.UsedUp, who))) return false;
         if (lot.Unique is EntityId item) rules.Gone([item]);
         return true;
     }
 
     /// <summary>
     /// Uses up so many of a line of somebody's pack or of something in a thing, in an edit of the game's own
-    /// (<see cref="Change(ActorId, Action{ContainerEdit, Container})"/>), their own first. False, and the edit is refused, when
+    /// (<see cref="Change(ActorId, Action{ContainerEdit, Container}, Cause?)"/>), their own first. False, and the edit is refused, when
     /// there aren't as many. A single item is the game's to destroy.
     /// </summary>
     public bool UseUp(ContainerEdit edit, in Portion what)
@@ -637,7 +709,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     /// <summary>A single thing has come to its end where it is, and may leave something behind if there is room for that. False when it has to stay.</summary>
     internal bool IsUsedUp(Container of, EntityId item, ItemDefinitionId? leaves)
     {
-        using (ContainerEdit edit = containers.Edit())
+        using (ContainerEdit edit = containers.Edit(new Cause(Became.Burnt)))
         {
             // It comes out of their hand by that, also where what is worn takes up a place like everything else.
             if (edit.IsWorn(of, item)) edit.TakeOff(of, item);
@@ -686,7 +758,7 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
-        return Do(new Deal(new Goes(from, to, what) { With = with, Ends = ends }) { Also = along }, out _);
+        return Do(new Deal(new Goes(from, to, what) { With = with, Ends = ends, Cause = new(Became.Given, from.Person) }) { Also = along }, out _);
     }
 
     /// <summary>

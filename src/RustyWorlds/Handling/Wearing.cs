@@ -158,8 +158,11 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         using (ContainerEdit edit = contents.Containers.Edit())
         {
             foreach (Lot one in off) edit.TakeOff(container, one.Unique!.Value);
+            string? name = lot.Stack is null ? null : edit.NameOf(new StackPlace(container.Owner, lot.Stack));
             if (made is null) edit.PutOn(container, lot.Unique!.Value, goes);
-            else if (edit.UseStack(container, lot.Stack!, 1)) edit.AddWorn(container, made, goes, pack.MarkOf(lot));
+            else if (edit.UseStack(container, lot.Stack!, 1)) {
+                if (edit.AddWorn(container, made, goes, pack.MarkOf(lot))) edit.Becomes(name, container, made.Entity, new(Became.MadeInto, pack.Person));
+            }
             ContainerStop stop = edit.Refusal;
             if (!edit.Publish()) return new(stop, null, new(null, pack.Person));
         }
@@ -240,6 +243,7 @@ public sealed class Wearing(Contents contents, IWearRules rules)
         Wore how = Wear.Use(item, lot.Item, by);
         if (how != Wore.Nothing) lot.Its!.Touch();
         if (how != Wore.Broke) return how;
+        if (contents.Containers.Histories is Histories histories && histories.NameOf(item) is string name) histories.Tells(name, new(Became.WornOut, lot.Its!.Person));
         if (IsWorn(lot)) ComesOff(lot);
         else Lights?.PutOut(item);
         return how;

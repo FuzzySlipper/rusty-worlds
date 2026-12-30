@@ -8,7 +8,7 @@ using RustyWorlds.Handling;
 namespace RustyWorlds.Tests.Handling;
 
 /// <summary>What the cottage has to eat and to carry, and how it writes it down. It knows of a stack who made it, and keeps those apart.</summary>
-internal sealed class Larder : IContentRules
+internal sealed class Larder : IContentRules, IHistoryRules
 {
     internal static readonly CapacityMetricId Weight = CapacityMetricId.Parse("weight");
     internal static readonly ItemDefinition Apple = Stacked("apple", 10), Coin = Stacked("coin", 100, 0), Anvil = Stacked("anvil", 1, 50),
@@ -29,18 +29,29 @@ internal sealed class Larder : IContentRules
     private readonly Cottage game;
     private ulong made = 1000;
 
-    internal Larder(Cottage game, bool counts, bool told)
+    internal Larder(Cottage game, bool counts, bool told, IReadOnlyList<History>? histories = null)
     {
         (this.game, Tally) = (game, new(() => Day));
         // A torch burns for five hours and a lantern for ten, and each oil is good for four.
         Lights = new Lights(() => game.Village.Roster.Now, item => item == Torch.Id ? new(5) { Becomes = Brand.Id } : item == Brand.Id ? new(5) { IsUsedUp = true, Leaves = Stub.Id }
             : item == Lantern.Id ? new(10) { Burns = Oil.Id, Each = 4 } : null) { Told = told ? BurntDown.Add : null };
-        Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null, [Wear, Lights]);
+        Histories = new Histories(this, histories);
+        Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null, [Wear, Lights]) { Histories = Histories };
     }
 
     /// <summary>What has come and gone, in a game that counts it.</summary>
     internal Tally Tally { get; }
     internal long Day { get; set; }
+
+    /// <summary>What has become of whatever a test follows.</summary>
+    internal Histories Histories { get; }
+
+    internal string? NameOf(in Lot lot) => lot.Unique is EntityId item ? Histories.NameOf(item) : Histories.NameOf(new StackPlace(lot.In, lot.Stack!));
+
+    /// <summary>Whether this game forgets to write a name down.</summary>
+    internal bool Forgets { get; set; }
+    string IHistoryRules.Call(in Holder who) => who.Thing ?? game.Names.GetValueOrDefault(who.Person!.Value, "somebody");
+    string IHistoryRules.Call(in Spot where) => where.Place;
 
     internal InventoryStore Store { get; } = new();
     internal ItemDetails<string> Makers { get; } = new();
@@ -139,8 +150,10 @@ internal sealed class Larder : IContentRules
     public string Write(Container container)
     {
         ContainerContents contents = Containers.Read(container);
-        return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? by : "")}{Written(Marks.Of(new StackPlace(container.Owner, stack.Id)))}")
-            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}{Written(Marks.Of(item.Entity))}{Known(item.Entity)}")));
+        return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{(Makers.TryGet(new(container.Owner, stack.Id), out string? by) ? by : "")}{Written(Marks.Of(new StackPlace(container.Owner, stack.Id)))}{Called(Histories.NameOf(new StackPlace(container.Owner, stack.Id)))}")
+            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value}{Written(Marks.Of(item.Entity))}{Known(item.Entity)}{Called(Histories.NameOf(item.Entity))}")));
+
+        string Called(string? name) => name is null || Forgets ? "" : $"!{name}";
 
         // What else is known of a single thing, for the few that have anything of the kind.
         string Known(EntityId item)
@@ -156,6 +169,9 @@ internal sealed class Larder : IContentRules
     public void Read(Container container, string written)
     {
         if (Unreadable) throw new FormatException("ink on it");
+        // What is followed has its name at the end.
+        string?[] names = [.. written.Split(';').Select(row => row.Split('!') is [_, string name] ? name : null)];
+        written = string.Join(';', written.Split(';').Select(row => row.Split('!')[0]));
         string[][] rows = [.. written.Split(';').Select(row => row.Split('~')[0].Split(','))];
         string[][] known = [.. written.Split(';').Where(row => row[0] == '*').Select(row => row.Split('~'))];
         ItemState[] ones = [.. rows.Where(row => row[0] == "*").Select(One)];
@@ -169,10 +185,17 @@ internal sealed class Larder : IContentRules
             if (known[i][3].Split(' ') is [var lit, var left, var since, var dark])
                 Lights.Set(container, ones[i].Entity, ones[i].Definition.Id, new(bool.Parse(lit), double.Parse(left, CultureInfo.InvariantCulture), double.Parse(since, CultureInfo.InvariantCulture), double.Parse(dark, CultureInfo.InvariantCulture)));
         }
-        foreach (string[] row in rows)
+        int single = 0;
+        for (int i = 0; i < rows.Length; i++)
         {
-            if (row[0] == "*") continue;
+            string[] row = rows[i];
+            if (row[0] == "*")
+            {
+                Histories.Set(ones[single++].Entity, names[i]);
+                continue;
+            }
             StackPlace stack = new(container.Owner, InventoryStackId.Parse(row[0]));
+            Histories.Set(stack, names[i]);
             if (row[3].Length > 0) Makers.Set(stack, row[3]);
             if (row.Length > 4) Marks.Set(stack, game.Ownership!.ReadMark(row[4]));
         }

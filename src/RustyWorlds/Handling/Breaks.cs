@@ -1,6 +1,7 @@
 using System.Globalization;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Containers;
 using RustyWorlds.Playing;
 
 namespace RustyWorlds.Handling;
@@ -47,20 +48,21 @@ public sealed class Breaks(Things things, Use use, Func<Asking, float> blow, Lea
     {
         float share = blow(asking);
         if (share <= 0) return Holds;
-        Hit(share);
+        Hit(share, asking.Who);
         return null;
     }
 
     /// <summary>Something has struck it. True when that broke it.</summary>
     /// <param name="share">What that does to it, as a share of all it takes.</param>
-    public bool Hit(float share)
+    /// <param name="by">Who struck it. The history of anything in it that is followed says so (<see cref="Histories"/>).</param>
+    public bool Hit(float share, ActorId? by = null)
     {
         if (Worn >= 1 || !(share > 0)) return false;
         // Ten blows of a tenth are the whole of it, whatever the last digit says.
         Worn = Worn + share > .9999f ? 1 : Worn + share;
         if (Worn < 1) return false;
         if (its.Actor.TryGet(out Bar? bar)) bar.Break();
-        if (leaves == Leaves.Nothing || !its.Actor.TryGet(out Openable? door)) things.Remove(its.Id);
+        if (leaves == Leaves.Nothing || !its.Actor.TryGet(out Openable? door)) things.Remove(its.Id, new(Became.BrokenToPieces, by));
         else door.Open(forGood: true);
         return true;
     }

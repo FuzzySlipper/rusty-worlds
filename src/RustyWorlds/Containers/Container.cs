@@ -20,6 +20,12 @@ public class Container(EntityId owner)
     /// </summary>
     public IReadOnlyList<InventoryStackId>? Slots { get; init; }
 
+    /// <summary>
+    /// What this is the inside of, or who carries it, for the histories of what is followed (<see cref="Histories"/>). Where a thing or a
+    /// person holds it (<see cref="Handling.HoldsThings"/>) it is known without being said.
+    /// </summary>
+    public Handling.Holder? Holder { get; set; }
+
     /// <summary>What shows it in places, in which a unique item takes a slot too, or null for a container by itself.</summary>
     internal Handling.HoldsThings? ShownBy { get; set; }
 

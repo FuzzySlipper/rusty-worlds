@@ -125,6 +125,9 @@ public abstract class Ledger
     /// </summary>
     public bool Knows(ActorId who) => lines.ContainsKey(who);
 
+    /// <summary>Whether they are gone for good: taken out of the world, or dead and their body cleared away.</summary>
+    internal bool IsOver(ActorId who) => Line(who).Over;
+
     /// <summary>What became of someone, or null when the ledger doesn't know them (<see cref="Knows"/>).</summary>
     public Fate? FateIfKnown(ActorId who) => lines.TryGetValue(who, out Line? line) ? line.Fate : null;
 

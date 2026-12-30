@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
@@ -122,6 +123,24 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     public IReadOnlyList<string> Lying => lying;
 
     internal EntityStore Store => store;
+
+    // Who hears that something is gone for good, with whatever is in it, and what went before anybody did.
+    private Histories? histories;
+    private List<(string Id, Cause Cause)>? unsaid;
+
+    internal void Belongs(Histories to)
+    {
+        histories = to;
+        foreach ((string id, Cause cause) in unsaid ?? []) Ends(id, cause);
+        unsaid = null;
+    }
+
+    /// <summary>Whatever takes a thing out of the world says here how that came, before it does.</summary>
+    private void Ends(string id, Cause cause)
+    {
+        if (histories is not null) histories.Ends(new(id, null), cause);
+        else (unsaid ??= []).Add((id, cause));
+    }
 
     /// <summary>
     /// Puts a thing here as it is when its place begins. What had become of it before a save, or before its place was left,
@@ -302,9 +321,12 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// Takes a thing away for good: a bag somebody has picked up. It doesn't come back, also after a save, unless the place that had
     /// it is forgotten and begins anew (<see cref="Forget"/>). Its place needn't be here.
     /// </summary>
-    public void Remove(string id)
+    /// <param name="id">Which.</param>
+    /// <param name="cause">How it goes. The history of anything in it that is followed ends with that (<see cref="Histories"/>). Left out, it was cleared away.</param>
+    public void Remove(string id, Cause? cause = null)
     {
         ArgumentNullException.ThrowIfNull(id);
+        Ends(id, cause ?? new(Became.ClearedAway));
         if (here.TryGetValue(id, out One? one))
         {
             // What it has together with other things goes on without it.
@@ -374,12 +396,14 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// The place by its very name. One that lies in it is forgotten by itself, and so is each square of a land. Nothing there may
     /// still be here (<see cref="LeaveAll"/>).
     /// </param>
-    public void Forget(string place)
+    /// <param name="cause">How that came. The history of anything there that is followed ends with it (<see cref="Histories"/>). Left out, it is gone with its place.</param>
+    public void Forget(string place, Cause? cause = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(place);
         foreach (One one in here.Values)
             if (one.At.Place == place) throw new InvalidOperationException($"'{place}' can't begin anew while it is here, and '{one.Id}' in it. Its ground has to go first.");
         ThingState[] forgotten = [.. kept.Values.Where(state => state.Kind is null ? state.BeganIn == place && (state.At is not Spot at || at.Place == place) : state.At!.Value.Place == place)];
+        foreach (ThingState state in forgotten) Ends(state.Id, cause ?? new(Became.GoneWithItsPlace));
         foreach (ThingState state in forgotten) kept.Remove(state.Id);
         if (lying.RemoveAll(id => !here.ContainsKey(id) && !kept.ContainsKey(id)) > 0) broken.RemoveWhere(id => !kept.ContainsKey(id));
         // Over the edge of the place something may have lain on what isn't there any more.
@@ -614,6 +638,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
                 if (state.At is not null) lying.Add(state.Id);
                 else
                 {
+                    Ends(state.Id, new(Became.NotLoaded));
                     LeaveOut(state.Id, "the save doesn't say where it lies");
                     continue;
                 }
@@ -683,6 +708,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
 
     private bool LeaveOut(string id, string why)
     {
+        if (kept.ContainsKey(id)) histories?.NotLoaded(new(id, null));
         warn($"The thing '{id}' is left out: {why}.");
         return false;
     }

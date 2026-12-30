@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Rusty.Engine;
 using Rusty.Engine.Entities;
+using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Walking;
 
@@ -671,6 +672,11 @@ public sealed class Roster
         See(stay);
     }
 
+    /// <summary>Who hears that somebody is gone for good, with whatever they have on them.</summary>
+    internal Histories? Histories { get; set; }
+
+    private void Ends(ActorId who, Parting parting, Spot? last) => Histories?.Ends(new(null, who), new(parting == Parting.Cleared ? Containers.Became.ClearedAway : Containers.Became.Removed), last);
+
     /// <summary>Writes that someone is gone for good. Their body, if they are here, goes at the next step.</summary>
     private void Finish(Line line, Parting parting)
     {
@@ -678,6 +684,7 @@ public sealed class Roster
         Cancel(line.Id);
         line.Over = true;
         TellAway(line, parting == Parting.Cleared ? Loosening.Cleared : Loosening.Removed);
+        if (!here.ContainsKey(line.Id)) Ends(line.Id, parting, last);
         ledger.DropKept(line);
         line.Where = parting == Parting.Cleared ? Whereabouts.Cleared : null;
         (line.WorkedOut, line.HereUntil, line.StoodSince) = (null, null, null);
@@ -860,7 +867,11 @@ public sealed class Roster
         if (stand is null)
         {
             End(stay);
-            if (line.Origin.Kind == OriginKind.Made && !line.Came) ledger.Forget(line.Id, null);
+            if (line.Origin.Kind == OriginKind.Made && !line.Came)
+            {
+                Histories?.Ends(new(null, line.Id), new(Containers.Became.NeverCame));
+                ledger.Forget(line.Id, null);
+            }
             rules.NoRoom(line.Id);
             return true;
         }
@@ -997,6 +1008,8 @@ public sealed class Roster
         squares.Drop(stay.Mark);
         Uncross(stay);
         Unmake(stay);
+        // What the game has taken from them while they went is somewhere else by now.
+        if (parting is Parting.Cleared or Parting.Removed) Ends(line.Id, parting, last);
         if (line is { Over: true, Origin.OneOfMany: true }) ledger.Forget(line.Id, last);
     }
 

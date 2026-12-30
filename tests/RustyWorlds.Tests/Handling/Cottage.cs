@@ -2,6 +2,7 @@ using System.Numerics;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Tests.Actors;
@@ -21,13 +22,13 @@ internal sealed class Cottage : IUseRules, ISightRules
     internal static readonly Shape Bag = new(new Extent(new(-.15f, 0, -.15f), new(.15f, .3f, .15f)));
     internal static readonly Shape Box = new(new Extent(new(-.4f, 0, -.3f), new(.4f, .8f, .3f)));
 
-    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true, bool counts = false, bool told = true, Func<Cottage, Gear>? gear = null, IReadOnlyList<PackFilter>? filters = null, bool keepsFilter = false)
+    internal Cottage(Barriers? barriers = null, ClosedWays? ways = null, IOwnerRules? owners = null, bool drops = true, bool counts = false, bool told = true, Func<Cottage, Gear>? gear = null, IReadOnlyList<PackFilter>? filters = null, bool keepsFilter = false, IReadOnlyList<History>? histories = null)
     {
         Ways = ways ?? new ClosedWays();
         Barriers = barriers ?? Village.Barriers;
         Things = new Things(Village.Store, Village, Warned.Add) { Floor = new WalkGround(Barriers), Makes = (kind, thing) => Made(kind, thing) };
         People = new People(Village.Roster, new BodySize(.9f, .3f), who => Names.GetValueOrDefault(who, $"{who}"));
-        Larder = new Larder(this, counts, told);
+        Larder = new Larder(this, counts, told, histories);
         if (owners is not null) Ownership = new Ownership(Things, Village.Ledger, Larder.Marks, owners);
         Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { JoinsWithin = .5f, Ownership = Ownership };
         if (!drops) Contents = new Contents(Things, Village.Ledger, Village.Roster, Larder.Containers, Larder) { Drop = null };

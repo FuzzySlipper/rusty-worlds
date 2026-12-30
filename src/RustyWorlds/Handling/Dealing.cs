@@ -151,22 +151,29 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
         List<OnItsWay> onTheirWay = [];
         // By their numbers, for one and the same part may be in it twice.
         for (int i = 0; i < deal.Parts.Count; i++)
-            if (deal.Parts[i] is { AsFarAsItFits: false, From.IsNobody: false } && Leaves(deal.Parts[i], i, edit, open, onTheirWay) is Refused no) return No(no, out why);
+            if (Says(deal.Parts[i]) is { AsFarAsItFits: false, From.IsNobody: false } && Leaves(deal.Parts[i], i, edit, open, onTheirWay) is Refused no) return No(no, out why);
         for (int i = 0; i < deal.Parts.Count; i++)
-            if (!deal.Parts[i].AsFarAsItFits && Arrives(deal.Parts[i], i, edit, open, onTheirWay, trial, hands, usedUp, laid) is Refused no) return No(no, out why);
+            if (!Says(deal.Parts[i]).AsFarAsItFits && Arrives(deal.Parts[i], i, edit, open, onTheirWay, trial, hands, usedUp, laid) is Refused no) return No(no, out why);
         foreach (Goes part in deal.Parts)
             if (part.AsFarAsItFits)
             {
-                Refused? rest = GoesAsFar(part, edit, open, trial, hands, usedUp, laid);
+                Refused? rest = GoesAsFar(Says(part), edit, open, trial, hands, usedUp, laid);
                 if (edit.Refusal != ContainerStop.None) return No(rest ?? new(edit.Refusal, part), out why);
                 why ??= rest;
             }
+        edit.Cause = deal.Cause;
         deal.Also?.Invoke(edit);
         if (edit.Refusal != ContainerStop.None) return No(new(edit.Refusal), out why);
         // Something may have been given another weight, or more may have gone in than was seen to here.
         foreach (Open one in open) if (!edit.IsWithin(one.Container)) return No(new(ContainerStop.Limit, At: one.Who), out why);
         // Where nothing at all goes nothing has happened.
         return hands.Count > 0 || No(why ?? new(ContainerStop.SourceShort, deal.Parts[0]), out why);
+
+        Goes Says(Goes part)
+        {
+            edit.Cause = part.Cause ?? deal.Cause;
+            return part;
+        }
 
         static bool No(Refused no, out Refused? why)
         {

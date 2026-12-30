@@ -7,8 +7,9 @@ namespace RustyWorlds.Containers;
 /// <param name="One">The single item, or null for so many of a stack.</param>
 /// <param name="Quantity">How many.</param>
 /// <param name="Details">Where its details come from.</param>
+/// <param name="Name">What it is followed as, or null (<see cref="Histories"/>).</param>
 /// <param name="Mark">How it was marked.</param>
-internal readonly record struct Lifted(InventoryStack Stack, ItemState? One, ulong Quantity, DetailsSource Details, Mark Mark);
+internal readonly record struct Lifted(InventoryStack Stack, ItemState? One, ulong Quantity, DetailsSource Details, Mark Mark, string? Name = null);
 
 /// <summary>What a container can be asked during an edit.</summary>
 internal enum Question { Takes, StackLimit, Limit, LetsGoStack, LetsGoOne }

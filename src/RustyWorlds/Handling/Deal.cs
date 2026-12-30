@@ -95,6 +95,9 @@ public sealed class Goes
     /// <summary>Whether it is only brought there and stays whose it was, as what a carter unloads is.</summary>
     public bool StaysTheirs { get; init; }
 
+    /// <summary>What a history says of this part, if anything in it is followed. Left out, it is what the whole deal says (<see cref="Deal.Cause"/>).</summary>
+    public Cause? Cause { get; init; }
+
     /// <summary>What is said when there isn't as much of it as this needs, such as "You haven't enough coins."</summary>
     public string? WhenShort { get; init; }
 }
@@ -127,6 +130,12 @@ public sealed class Deal(params Goes[] parts)
     /// somebody only looks and when it is done.
     /// </summary>
     public Func<string?>? Asks { get; init; }
+
+    /// <summary>
+    /// What a history says of it, if anything in it is followed (<see cref="Histories"/>): that it was sold, and by whom. Left out, it
+    /// says only that it went from here to there, or was used up.
+    /// </summary>
+    public Cause? Cause { get; init; }
 
     /// <summary>
     /// What else changes with it or not at all, such as what somebody wears or what a thing weighs now. It is called for a trial
