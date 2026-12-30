@@ -202,7 +202,7 @@ It could go otherwise, and nobody has to write any of that down:
 
 ## A trial in steps
 
-All in Crossroads. Each is a short branch, reviewed, playable by typing, and worth having if nothing follows it.
+All in Crossroads. Each is a short branch, reviewed, playable by typing, and worth having if nothing follows it. Their tasks are #13212 to #13216, in this order.
 
 1. **The keeper's venison, unchanged.** It moves onto the shared part and has to come out the same at every moment. A developer can ask what it waits for and what would settle it, and make that come true by typing. Quests that hung in Dagger are the reason for having that from the first day.
 2. **The flour wagon,** with a real cause. The wagon comes along the trail, a tree can lie across it, and the baker asks because she has noticed. This is the one for Patch to play.

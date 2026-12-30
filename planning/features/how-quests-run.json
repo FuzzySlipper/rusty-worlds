@@ -37,8 +37,10 @@
       "what-the-game-remembers-about-people"
     ],
     "tasks": [
-      13130
+      13130,
+      13211
     ],
-    "notes": "The clock, knowledge and people can supply events. Worlds has no quest runner that keeps steps, reserved roles and deadlines."
+    "notes": "The clock, knowledge and people can supply events. Worlds has no quest runner that keeps steps, reserved roles and deadlines.",
+    "design": "docs/quests.md"
   }
 }

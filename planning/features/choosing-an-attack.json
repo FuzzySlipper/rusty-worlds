@@ -30,12 +30,15 @@
   "compare": "Wandering's creatures are told apart by one strong habit each, so weighing options would suit only a few, such as the common ruin opponent. Hunters that break off when hurt would change the open country most.",
   "worlds": {
     "plan": "planned",
-    "reason": "Scoring a list of moves, holding to a choice and deciding to run are separate from what the moves are. Each game would list its own moves and set how brave each creature is. It should wait until more of Dagger's enemies use it.",
+    "reason": "Scoring a list of moves, holding to a choice and deciding to run are separate from what the moves are. Each game would list its own moves and set how brave each creature is.",
     "startFrom": "dagger",
     "needs": [
       "pursuit-moves"
     ],
-    "design": "docs/fighting.md",
-    "notes": "Pressure and MeleeCircle decide who gets a turn. The decision to flee, shoot, cast or choose a particular attack remains in each mind."
+    "design": "docs/minds.md",
+    "notes": "Pressure and MeleeCircle decide who gets a turn. The decision to flee, shoot, cast or choose a particular attack remains in each mind.",
+    "tasks": [
+      13202
+    ]
   }
 }

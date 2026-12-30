@@ -39,8 +39,10 @@
       "books-and-notes"
     ],
     "tasks": [
-      13130
+      13130,
+      13211
     ],
-    "notes": "The journal and conversations are available. Offering work, tracking its stages and settling it still need the quest system."
+    "notes": "The journal and conversations are available. Offering work, tracking its stages and settling it still need the quest system.",
+    "design": "docs/quests.md"
   }
 }
