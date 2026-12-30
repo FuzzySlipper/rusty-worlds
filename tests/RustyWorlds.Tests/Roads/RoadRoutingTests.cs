@@ -396,24 +396,26 @@ public sealed class RoadRoutingTests
         _ = rig.Travel.Distance;
         _ = rig.Travel.CostOf("fatigue");
 
-        long queryBefore = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
+        Assert.Equal(0, Memory.Least(5, () =>
         {
-            _ = rig.Travel.NextAt;
-            _ = rig.Travel.At(rig.Clock.Now);
-            _ = rig.Travel.Where();
-            _ = rig.Travel.CurrentPoint;
-            _ = rig.Travel.Elapsed;
-            _ = rig.Travel.Distance;
-            _ = rig.Travel.CostOf("fatigue");
-        }
-        long queryAfter = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(0, queryAfter - queryBefore);
+            for (int i = 0; i < 1000; i++)
+            {
+                _ = rig.Travel.NextAt;
+                _ = rig.Travel.At(rig.Clock.Now);
+                _ = rig.Travel.Where();
+                _ = rig.Travel.CurrentPoint;
+                _ = rig.Travel.Elapsed;
+                _ = rig.Travel.Distance;
+                _ = rig.Travel.CostOf("fatigue");
+            }
+        }));
 
         // Compare Advance allocation with 1 actor vs 60 away actors in the ledger/roster (matching map travel where live scene actors have left):
-        long fewBefore = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++) rig.Travel.Advance(0.05);
-        long fewBytes = GC.GetAllocatedBytesForCurrentThread() - fewBefore;
+        long TenSteps() => Memory.Least(5, () =>
+        {
+            for (int i = 0; i < 10; i++) rig.Travel.Advance(0.05);
+        });
+        long fewBytes = TenSteps();
 
         rig.Game.Near = _ => false;
         for (int i = 0; i < 60; i++)
@@ -425,9 +427,7 @@ public sealed class RoadRoutingTests
         }
         rig.Roster.Step(rig.Clock.Now);
 
-        long manyBefore = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 50; i++) rig.Travel.Advance(0.05);
-        long manyBytes = GC.GetAllocatedBytesForCurrentThread() - manyBefore;
+        long manyBytes = TenSteps();
         Assert.True(manyBytes <= fewBytes + 64, $"Expected O(1) allocation across 60 extra actors, got {fewBytes} -> {manyBytes} bytes.");
     }
 

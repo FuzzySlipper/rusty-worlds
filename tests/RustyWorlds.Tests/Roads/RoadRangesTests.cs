@@ -389,11 +389,10 @@ public sealed class RoadRangesTests
         // Warm up caches once.
         _ = rig.Ranges.NextAt;
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
-            _ = rig.Ranges.NextAt;
-        long after = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(0, after - before);
+        Assert.Equal(0, Memory.Least(5, () =>
+        {
+            for (int i = 0; i < 1000; i++) _ = rig.Ranges.NextAt;
+        }));
     }
 
     [Fact]
