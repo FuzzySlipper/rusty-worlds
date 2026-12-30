@@ -141,8 +141,9 @@ On 2026-12-30, all as suggested, with two things of his own:
 - **Whatever goes on is one entry** with a moment of its own: a repair, a fire in one room, a shot in the air, a spark on its way. When its moment has come, the entry goes on to a later one or is over. That is why a shot counts once, whatever is saved and loaded.
 - **Work belongs to the make of the part it was begun on.** Whenever a part is gone, or is made anew, that is another make, and work on the old one is lost. A shot meets whatever stands there when it lands.
 - **The word "fire" doesn't occur in it.** Its tests have two houses that burn and a town wall that is shot at and mended, with the same few parts.
+- **What is near is asked as you go and for every save,** how far it is and what it has done that nobody has told yet. A door whose last cubes burn in the very step in which you leave is gone, and stays gone.
 
-**Not yet proven:** the handover, with a real fire near you. It is in the code, and so far only a stand-in has used it.
+**The handover has been used with a real fire,** in Crossroads' two houses. That scene waits for an Engine that can write a fire down, and lands after it. On that Engine a house burns on in about as many places as before, after a short walk away and after a save, also in the first second after a bomb. If one house is near and the other is far, a spark crosses between them once, whichever way it goes. **What isn't shown yet** is that far away as many houses burn down as near you.
 
 **A shut door doesn't choke a fire yet.** The Engine can do that, with the air of the rooms. In the trial a fire burns as it does in the open, because then the same fire burns the same way each time, and the far rule can be measured against it.
 
