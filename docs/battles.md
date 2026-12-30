@@ -1,6 +1,6 @@
 # A battle, from inside
 
-**A proposal for Patch (#13225). Nothing here is built or decided.** The page tells one battle the way he would live it, says what that asks for, and ends with [nine questions for him](#nine-questions-for-patch). The design comes after his answers and [three small trials](#three-trials-before-the-design).
+**Patch answered the nine questions on 2026-12-30 (#13225).** [What he decided](#what-patch-has-decided) stands further down, and the page has been changed to go with it. Nothing here is built. The full design comes after [three small trials](#three-trials-before-the-design).
 
 **The idea:** two sides fight over something, with or without you. You are one person in it. You have a place, a few people beside you and never a view of the whole. Everything else is there to make that half hour true, and what you do in it counts for what one person can do.
 
@@ -55,12 +55,13 @@ Nobody wrote any of these endings. They follow from who was where, with what, an
 ## What makes it a battle, and not a big fight
 
 - **You have a place in it.** It is a stretch of wall, a few people and something to hold. That is all you have to understand.
+- **There is smoke, and far too much of it.** One volley of 130 muskets hides a line ninety metres off for three quarters of a minute, by the Engine's own smoke. After a few of them you see your own row, some flashes, and now and then a gap. That is what it was like, it hides who isn't drawn, and it blinds the other side as well.
 - **There is waiting.** You have time to be afraid, to talk, and to see them come.
 - **You know little, and all of it could be seen or heard.** You go by flags, by drums, by which side the shooting comes from, and by who is running which way.
 - **It turns.** Whole companies stop, waver and run, and one that runs takes others along.
 - **It leaves something behind,** and you meet it again.
 
-**What you never see:** a map with arrows, a bar for each army, numbers over heads, "Victory". If you want to know how it goes, you ask whoever stands beside you, and they tell you what they believe.
+**What you never see:** a map with arrows, numbers over heads, "Victory". If you want to know how it goes, you ask whoever stands beside you, and they tell you what they believe. A game may show a few words on the screen: which sides are here, [whom they take you for](#whose-coat-you-wear), and roughly how it stands, as far as somebody in your place could know.
 
 ## Where one person counts
 
@@ -74,6 +75,16 @@ You are one of 390. If you strike down five, five are missing, and that alone tu
 | **News** | That they are at the ford, told in time or never |
 | **Heart** | You stay when the others look round, or you are the first to run |
 
+**How much it counts depends on how things stood:**
+
+| Before you came | What you can do |
+| --- | --- |
+| **Even** | You tip it. With you, your side mostly wins |
+| **Your side is much weaker** | Usually it loses. One great deed can turn it: their officer falls, or their guns are silenced |
+| **Hopeless** | It is lost whatever you do, and being there is still worth it. You cover those who get away, bring out the wounded, save the flag, or stay when nobody would have blamed you for going |
+
+**So winning isn't the only thing that is counted.** How many got away, what was saved, and who saw you there are results too. People remember who stood with them on a lost day.
+
 Your side has those places too, and the other side's people go for them. Worlds only has to make them real. What is worth doing at them follows by itself, and nobody has to write it as a task for you.
 
 ## What may be faked, and what never
@@ -83,7 +94,8 @@ Your side has those places too, and the other side's people go for them. Worlds 
 - Each step, each shot and each blow of those who are too far off for you to have a hand in it. There a company fires, and so many fall.
 - Who exactly in the back row you are looking at, until you come near.
 - Most of what you hear: a hundred muskets are a few good sounds in the right place.
-- The far rows themselves. They may be [pictures of soldiers](#many-soldiers-at-once) and not soldiers.
+- The far rows themselves, and those who wait at the camp. They may be [pictures of soldiers](#many-soldiers-at-once) and not soldiers.
+- Whoever you couldn't see anyway, behind smoke, behind others or behind you. They are still there, still fight, and are the same ones when the smoke parts.
 
 **Never faked, because you would notice sooner or later:**
 
@@ -95,18 +107,71 @@ Your side has those places too, and the other side's people go for them. Worlds 
 
 These are the rules that [small fights far away](far-fights.md) already keep. They held with a gun, a wagon and up to three people. A battle hasn't been tried.
 
-## How many
+## Companies
 
-**A first guess: 200 to 400 in view, and about 30 around you who really fight.** Each soldier moves between these rings and stays the same one:
+**A company is a counter with a strength, and its strength is its soldiers.** Forty people who can fight are a strength of forty. That is all the battle works with while nobody looks: companies wear each other down, lose heart, run out of powder, and are pulled back.
 
-| | How many | What they are |
+- **When you see the company, you see its strength:** that many people who march, load and fall.
+- **What you do goes straight back.** If you strike down five, the counter goes down by five. There is no second sum.
+- **It has more than strength:** a place, an order, heart, powder, whoever leads it, and how tired it is.
+- **Kinds differ in a few numbers:** foot, guns, riders later, a big beast as a company of one.
+
+An army is then some of these counters and somebody who leads them. Fifteen companies of forty on each side are 1,200 people, and for the game they are thirty things that decide.
+
+## The front and the reserve
+
+In most games half of all people are dead after three minutes. **Here only part of an army fights at any time, and the rest waits where you can see it.**
+
+- **The front has so many places,** because the ground is only so wide: four or five companies on each side in a field, one or two at a bridge.
+- **The reserve stands at the edge of the field,** by its side's camp, in rows, like the stands of a stadium. You see its flags and its fires from everywhere.
+- **A company goes back** when it has lost a third, or its heart, or its powder. A rested one marches in for it. So the numbers at the front stay about the same, and it takes its time.
+- **The rows get shorter.** Whoever marches in is missing over there. That is how you can tell who is running out, without any number.
+- **The camp is a real place.** If you go there, the rows become people. You can rest, fetch powder, look for somebody, or be somewhere you shouldn't.
+
+**A battle can take days.** In the evening, or when both have had enough, they pull back to their camps. At night people fetch the dead and the wounded, talk, and desert. The lightly wounded are back in the morning, and wagons bring powder and people, if they get through. The next day begins with what is left.
+
+**A siege has the same parts, only laid out differently:**
+
+| | At the front | In reserve |
 | --- | --- | --- |
-| **Around you,** to about 25 metres | up to 30 | People with [a mind of their own](minds.md), real blows, a name |
-| **In sight,** to about 150 metres | 100 to 200 | Bodies that stand, march, load, fire and fall as their company does. If you shoot one, he is hit |
-| **Beyond** | the rest | Rows, flags, flashes and smoke, drawn cheaply |
-| **Out of sight** | as many as the war sends | Numbers and moments on the clock, no bodies |
+| **Two trenches** | Guns that shoot at each other, and a few who watch and shoot from cover. Hardly anybody moves by day | Nearly everybody. For days nothing happens but noise |
+| **The assault** | One breach or one gate, and the few companies that fit through it | The attacker holds companies back for when it goes well. The defender has his on the other walls, because the next attack may come there |
+| **A sortie** | A few people at night, against one gun | Whoever is woken by it |
 
-A company is about thirty to eighty people with one place, one order, one heart and one store of powder. An army is a few companies and somebody who leads them. So a battle of this size is about ten things that decide, and not four hundred.
+It is a little like a game, and that is all right. There is also a good reason for it: no leader puts in all he has while he doesn't know where the other will come.
+
+## What is drawn
+
+**A first guess stays: 200 to 400 whom you could see, about 30 around you who really fight, and the reserves as far rows.** What gets the effort is decided by what matters, and not by distance alone:
+
+1. **Whoever can harm you, or you them,** now or in a moment.
+2. **Whoever matters for the battle:** a gun and its crew on the hill, even at 400 metres, an officer, a flag, a runner.
+3. **Whomever you look at or aim at,** and whoever you know.
+4. **Whoever does something you can make out:** a row that fires, a company that runs.
+5. **The rest,** as far as there is time for them.
+
+**Whoever you can't see needn't be drawn,** even ten metres away. The Engine can say how much is seen through the smoke between two points. In the thick of a fight the few in front of you are enough, and behind them there is smoke, noise and flashes. Three rules keep that honest:
+
+- Nobody appears or vanishes in plain sight. They come out of smoke, or from behind something.
+- Whoever isn't drawn goes on being a body or a number in the battle, and can be hit.
+- What the smoke hides from you, it hides from them too.
+
+## Whose coat you wear
+
+**What somebody wears can say whose it is.** A coat, a cap or a sash belongs to a side, as part of what the thing is. It is no more than that in the game's data, and a game says how much each piece counts.
+
+| You wear | People who don't know you |
+| --- | --- |
+| **Nothing of either side** | Ask first who you are, and warn you before they shoot |
+| **One piece** | Are unsure, look twice, and call out |
+| **All of it** | Take you for one of them, or for one of the others, from as far as they can make it out |
+
+- **What they have seen you do counts for more.** Shoot at them once in their own coat, and those who saw it know. The rest learn of it only when they are told.
+- **Whoever knows your face knows you,** in whatever coat.
+- **The coat holds for everybody.** A soldier in the wrong one is shot at by his own side, too, and in the smoke it takes longer to make it out.
+- **You may be told how it stands:** "The Crown's men take you for one of theirs: the coat." A game can show that beside the side's name.
+
+This is useful without any battle, for guards at a gate or a thief in a livery. So it can be built by itself, on what people [notice](noticing.md) already.
 
 ## Who leads
 
@@ -121,7 +186,7 @@ A company is about thirty to eighty people with one place, one order, one heart 
 | Part | What it settles | Where it belongs |
 | --- | --- | --- |
 | **The war** | Why there is a battle here, who comes, and what the end changes | Each game |
-| **The battle** | Companies with a place, an order, heart and powder, and two who lead. It runs with or without you | Worlds |
+| **The battle** | Companies with a strength, a place, an order, heart and powder, the front and the reserve, and two who lead. It runs with or without you | Worlds |
 | **Around you** | Who becomes a person, who is a body, and how what you do gets back into the battle | Worlds |
 | **The picture** | Many soldiers, far rows, smoke, noise, what is left on the field | The Engine, and Worlds puts it together |
 | **You and yours** | Your place, your people, short orders, what you are told | Worlds, with each game's own rules and words |
@@ -135,6 +200,7 @@ A company is about thirty to eighty people with one place, one order, one heart 
 | **Fights without you** | One gun, one wagon, up to three people who fight, near and far, with saving at any moment | Many. What one battle costs, and whether near and far come out equally fair |
 | **Minds** | A list of what somebody could do, and choosing from it. Reasons are being built | [Heart and fighting together](minds.md), steps 3 and 4. The thirty around you need both |
 | **Companies on the march** | The Engine's crowds keep ranks and files and get round walls | Turning, forming a line, closing a gap, breaking |
+| **Coats** | Chaos has uniforms to look at, and people know sides and faces | Nothing asks what somebody wears. The page on noticing left disguise until something needs it |
 | **Smoke, flashes and guns** | The Engine shows two lines of 120 firing, with smoke that hangs for minutes and can be asked how much one sees through it | Nobody decides there when to fire. A game would |
 | **News** | People see, hear, tell each other and remember | Orders that are carried and can be lost |
 | **War** | Dagger's powers wage wars on a board, without battles. Chaos has a long draft of its own | Something that turns "war here" into "these people, on this day, at this bridge" |
@@ -143,7 +209,7 @@ A company is about thirty to eighty people with one place, one order, one heart 
 
 The Engine's market demo keeps 60 pictures a second with 2,400 walkers on a strong graphics card. Our soldiers are finer: about 3,100 triangles each at their simplest, with clothes and a face. How many of them we can show hasn't been measured, and a browser manages fewer than a desktop.
 
-For far trees the Engine draws flat pictures in place of the tree. **For people there is no such thing yet.** If the first trial shows that we need it, that is the Engine's share of this work, with rows of figures that march and fire as pictures.
+For far trees the Engine draws flat pictures in place of the tree. **For people there is no such thing yet.** Now that reserves stand in view all the time, we will most likely need it: rows of figures that stand, march and fire, as pictures or very simple shapes, which become soldiers as you come near. That is the Engine's share of this work, and the first trial says what it has to do.
 
 Chaos also has fine ground only to 80 metres around you, and its rifles reach 76. That fits the ring in which people have to be real.
 
@@ -159,25 +225,23 @@ Two lords fall out over a ford. You have been hired, or you are passing by.
 
 Wandering gets none of this. It has no powers at war, and that is meant to be so.
 
-## Nine questions for Patch
+## What Patch has decided
 
-**1. How big?** *Suggested: 200 to 400 in view, and 30 around you who really fight.* Fewer feels like a brawl, and more costs a lot and adds little from where you stand. A war can send more, who are then behind the hill.
+On 2026-12-30:
 
-**2. Can you turn a battle?** *Suggested: yes, at the few places where one person is enough, and never by strength alone.* Sometimes there is no such place left, and it is lost whatever you do. You can always still change who gets away.
+1. **How big:** 200 to 400 in view and about 30 around you who really fight, in an absurd amount of smoke. What is drawn goes by what matters: a gun crew on the hill yes, somebody ten metres off in the middle of a melee not always. Each side has [a camp and reserves](#the-front-and-the-reserve) in plain sight, who come in as others fall. So the pace is slow, and a battle can last days. Sieges and trenches work the same way.
+2. **Turning it:** you tip the balance, and seldom more. Even sides: you make the difference. Much weaker: only by a great deed. Hopeless: you can only lose with them, and that has to be worth something. Winning isn't the only measure.
+3. **It doesn't wait for you.** It begins when its people are there, and you hear of it early enough to come.
+4. **When you fall, in Chaos:** you wake up later, and where depends on who held the ground. Your own side carries you to a tent. The other takes you prisoner and keeps what you had. If nobody held it, you wake up where you lay, with empty pockets. Dagger keeps its own way of dying.
+5. **You don't have to choose a side,** and [what you wear](#whose-coat-you-wear) speaks for you. That goes into the data of things, and people respond to it. The screen may say whom they take you for.
+6. **How much you lead:** up to about eight people who follow you, and five short orders on the radial: with me, stay here, over there, at them, get back. They have hearts of their own and may refuse. You can ask an officer to do something with his company, and he decides. You never move companies yourself.
+7. **How long, and how fast:** 20 to 40 minutes for a piece of it, and one second for you is one second for everybody while you are in it.
+8. **How hard:** no volley and no cannonball hits you unannounced, and no stray bullet at all. You are one of many, and a lucky one. If you stand upright in front of a line that is about to fire, you are hit. Each game can set it harder.
+9. **What is left behind:** all that matters. The dead lie there until somebody fetches them, the wounded call and can be carried, weapons and powder can be picked up, and broken walls stay broken until they are mended. No more blood than in the rest of the game.
 
-**3. Does it wait for you?** *Suggested: no. It begins when its people are there.* You hear of it early enough to come: from the newspaper, from wagons on the road, from people who leave. If you come late, you come late. A game could still hold one battle back for a quest.
+**And companies are counters with a strength,** which wear each other down. When you see one, its strength is so many people. That is [how the page has it now](#companies).
 
-**4. What happens when you fall?** *Suggested for Chaos: you wake up later, and where depends on who held the ground.* Your own side carries you to a tent. The other side takes you prisoner, and keeps what you had. If nobody held it, you wake up where you lay, with empty pockets. Dagger keeps its own way of dying.
-
-**5. Do you have to choose a side?** *Suggested: no.* You can watch, help the wounded, or rob the baggage. People judge you by what they see you do and what you wear. Whoever hasn't seen you do anything calls out before shooting at you.
-
-**6. How much do you lead?** *Suggested: up to about eight people who follow you, and five short orders on the radial: with me, stay here, over there, at them, get back.* They have hearts of their own and may refuse. You can ask an officer to do something with his company, and he decides. You never move companies yourself.
-
-**7. How long, and how fast?** *Suggested: 20 to 40 minutes, and one second for you is one second for everybody while you are in it.* Otherwise marching, loading and running don't fit together. A siege is then several such pieces over several days, with time between them.
-
-**8. How hard is it on you?** *Suggested: no volley and no cannonball hits you unannounced.* You hear the order, see them level, or see the flash, and have time to get down. Stray shots go past you, near enough to be felt. If you stand upright in front of a line that is about to fire, you are hit. Each game can set it harder.
-
-**9. What is left behind?** *Suggested: all that matters.* The dead lie there until somebody fetches them. The wounded call, and you can carry them. Weapons and powder can be picked up. Broken walls stay broken until they are mended. No more blood than in the rest of the game.
+**Taken for granted here, until he says otherwise:** one point of strength is one soldier, so that whoever you strike down is really missing. And the words on the screen are each game's choice.
 
 ## Three trials before the design
 
@@ -185,20 +249,23 @@ They can run side by side, and each answers one question that the design depends
 
 | Trial | What it is | What we learn |
 | --- | --- | --- |
-| **The picture** | Two lines of our own soldiers in a field that load, fire, march and fall. 100, 200, 400, 800. On a desktop and in the browser | How many we can show, and whether we need far soldiers as pictures |
-| **The battle as text** | This bridge with its companies, its guns and the two who lead, without any picture. You read what happened, and can take part by typing | Whether they do sensible things, whether it reads like a battle, and whether it ends differently for good reasons |
-| **In and out** | Ten against ten, and you walk in, do something, walk off and come back | Whether it stays the same battle, and whether near and far come out equally fair |
+| **The picture** | Two lines of our own soldiers in a field that load, fire, march and fall, in as much smoke as they make. A gun on the hill, and rows of reserves at the edge. 100, 200, 400, 800 soldiers. On a desktop and in the browser | How many we can show, how much the smoke spares us, whether anybody is seen to appear, and what the far rows have to be |
+| **The battle as text** | Companies as counters, with a front, a reserve and two who lead, without any picture. You read what happened, and can take part by typing. The bridge first, then a field with fifteen companies on each side, over two days | Whether they do sensible things, whether the pace is right, and whether you tip it as much as you should. For that the same battle is fought some hundred times, even, weak and hopeless, with you and without you |
+| **In and out** | Ten against ten, and you walk in, do something, walk off and come back. More march in from a reserve | Whether it stays the same battle, whether near and far come out equally fair, and whether a counter and its people always agree |
+
+**Beside them: [the coat](#whose-coat-you-wear).** It needs none of the trials and is of use at once.
 
 **Then the design,** with a short page for each part and this one over them.
 
 **Then in pieces that can be played,** each in Crossroads before a game gets it:
 
-1. **One company holds a bridge,** and you are in it. Another attacks it.
-2. **Two lines in a field,** with guns and smoke, and the hill to watch from.
+1. **One company holds a bridge,** and you are in it. Another attacks it, and each has one in reserve.
+2. **Two lines in a field,** with guns, smoke, camps and rows of reserves, and the hill to watch from.
 3. **Leaders, runners and the ford:** the whole battle of this page.
 4. **Your own people** and the five orders.
-5. **What is left behind,** and what people tell of it.
-6. **In Chaos: a war that sends them.** This comes last. Until then a battle is laid out by hand.
+5. **The evening and the next day,** what is left behind, and what people tell of it.
+6. **A siege,** with trenches, a breach and an assault.
+7. **In Chaos: a war that sends them.** This comes last. Until then a battle is laid out by hand.
 
 **Riders and monsters come after step 3.** Nobody can fight from the saddle in any of our games yet. A big beast is easier, because it is a company of one.
 
