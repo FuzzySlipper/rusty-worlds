@@ -116,7 +116,7 @@ export interface WordsConsole {
   setUnlocked(unlocked: boolean): void;
   /**
    * Whether a screen lies where the log is, such as a pack or a journal. The resting log is out of sight until it is gone, and then shows
-   * what came meanwhile. The line in which one types stays, for whoever opened it wants it over the screen. Leave a conversation out: what
+   * what came meanwhile. The line in which one types stays, for somebody has just opened it. Leave a conversation out: what
    * is said in it stands in the log.
    */
   setCovered(covered: boolean): void;
