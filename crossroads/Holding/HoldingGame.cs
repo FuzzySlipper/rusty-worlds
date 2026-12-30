@@ -7,6 +7,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Holding;
+using RustyWorlds.Moving;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 using ActorHands = RustyWorlds.Actors.Hands;
@@ -15,6 +16,12 @@ namespace Crossroads.Holding;
 
 /// <summary>Brief visual tracer streak for a fast shot so even a quick impact across the room reads clearly.</summary>
 internal readonly record struct ShotTracer(Vector3 From, Vector3 To, double Since, bool Cold);
+
+/// <summary>An in-flight melee swing whose contact outcome (crate, wall or air) has not resolved yet, keeping the exact strike direction recorded at Begin.</summary>
+internal sealed record PendingMelee(ulong Deed, string Name, ActorHands Hands, float Reach, bool Heavy, float AimX, float AimY, float AimZ)
+{
+    internal Vector3 Aim => new(AimX, AimY, AimZ);
+}
 
 /// <summary>What a save keeps of the hands scene: Worlds states beside the game's own ammo and paused reload.</summary>
 internal sealed record HoldingSave(
@@ -35,7 +42,8 @@ internal sealed record HoldingSave(
     int Swaps,
     bool GuardHeld,
     double Now,
-    bool DummyActive = false);
+    bool DummyActive = false,
+    PendingMelee? PendingMelee = null);
 
 /// <summary>Health kept in the ledger for each actor in the hands scene.</summary>
 internal sealed record HoldingKept(double? Health = null);
@@ -69,6 +77,12 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal static readonly Vector3 TargetStart = new(-0.85f, 0, 0.95f);
     /// <summary>Far post 5.0 m straight ahead for rifle shots and left-hand bolts.</summary>
     internal static readonly Vector3 FarTargetStart = new(0, 0, -2.5f);
+    /// <summary>Loose wooden training crate on the clear west side for comparing loose-prop vs solid-wall hit feel.</summary>
+    internal static readonly Vector3 LooseCrateCentre = new(-3.05f, 0.35f, 1.55f);
+    internal static readonly Vector3 LooseCrateSize = new(0.70f, 0.70f, 0.70f);
+    /// <summary>Solid stone obstruction pillar at the north end of the east walking lane.</summary>
+    internal static readonly Vector3 ObstructionCentre = new(3.4f, 1.4f, -5.65f);
+    internal static readonly Vector3 ObstructionSize = new(2.0f, 2.8f, 0.9f);
 
     private static readonly StatId MaxHealth = StatId.Parse("max-health");
     private static readonly TrackId HealthTrack = TrackId.Parse("health");
@@ -114,6 +128,9 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     private Vector3? eyes, gazeEyes;
     private bool guardHeld;
     private float stepStart, stepSeconds, dummyWait;
+    private PendingMelee? pendingMelee;
+    private bool bodySteppedThisTick;
+    private MoveStep lastBodyStep = new() { Grounded = true };
 
     internal HoldingGame(ISpatialService spatial, SpatialSession session, HoldingSave? saved = null)
     {
@@ -126,6 +143,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         Harm = new Harm(ledger, Roster, this);
         Strikes = new Strikes(ledger, Roster, Harm, Barriers, this) { Log = new(NameOf) };
         Hands = new HeldHands(SpecOf);
+        // One trial scene begins with small gait & blow feel (hitstop stays at 0 until opted in via slider).
+        Motion = new BodyMotion(amounts: MotionAmounts.Gentle);
 
         Player = ledger.Know(ActorOrigin.Named("player"));
         Target = ledger.Know(ActorOrigin.Named("post"));
@@ -174,6 +193,12 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             guardHeld = saved.GuardHeld;
             DummyActive = saved.DummyActive;
             Now = saved.Now;
+            if (saved.PendingMelee is PendingMelee savedMelee)
+            {
+                HandState right = PlayerDoing.Of(ActorHands.Right);
+                if (right.Attack?.Deed == savedMelee.Deed && right.Is is DoingIs.Warning or DoingIs.Committed or DoingIs.Strike)
+                    pendingMelee = savedMelee;
+            }
         }
     }
 
@@ -192,6 +217,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal Harm Harm { get; }
     internal Strikes Strikes { get; }
     internal HeldHands Hands { get; }
+    internal BodyMotion Motion { get; }
+    internal bool Aiming { get; set; }
     internal ActorId Player { get; }
     internal ActorId Target { get; }
     internal ActorId FarTarget { get; }
@@ -230,6 +257,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal double DryClickAt { get; private set; } = -100;
     internal double GuardCaughtAt { get; private set; } = -100;
     internal double WardAbsorbedAt { get; private set; } = -100;
+    internal double CrateHitAt { get; private set; } = -100;
     internal int Sounded { get; private set; }
     internal IReadOnlyList<Flash> Flashes => flashes;
     internal IReadOnlyList<ShotTracer> Tracers => tracers;
@@ -306,10 +334,17 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             Staff => StaffSwing,
             _ => Punch,
         };
-        if (!Strikes.Begin(Player, deed, aim: aim))
+        Vector3 strikeAim = aim.LengthSquared() > 1e-6f ? Vector3.Normalize(aim) : -Vector3.UnitZ;
+        if (!Strikes.Begin(Player, deed, aim: strikeAim))
             return new(RefusalKind.NotReady, "You cannot strike right now.");
         if (item == Rifle) RifleLoaded = false;
-        else Sound("swing");
+        else
+        {
+            Sound("swing");
+            HandState right = PlayerDoing.Of(ActorHands.Right);
+            if (right.Attack is Attack attack && attack.Speed <= 0f)
+                pendingMelee = new(attack.Deed, attack.Name, attack.Hands, attack.Reach, attack.Heavy, strikeAim.X, strikeAim.Y, strikeAim.Z);
+        }
         return null;
     }
 
@@ -436,10 +471,30 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         if (ReloadElapsed > 0f && !RifleLoaded) ReloadPaused = true;
     }
 
+    /// <summary>Feeds the resolved <see cref="OnFoot"/> step into <see cref="Motion"/> so gait and landing stay strictly driven by deliberate movement.</summary>
+    internal void StepBody(in MoveStep move, float seconds, float walkSpeed, float sprintSpeed)
+    {
+        lastBodyStep = move;
+        bodySteppedThisTick = true;
+        ActionCalm calm = ActionCalm.From(Hands, PlayerDoing, aiming: Aiming ? 1f : 0f, crouched: move.Stance == CharacterStance.Crouched);
+        Motion.Step(in move, walkSpeed, sprintSpeed, seconds, in calm);
+    }
+
+    internal void CutMotion() => Motion.Cut();
+
     internal void Step(float seconds, Vector3 playerFeet)
     {
         if (seconds <= 0f) return;
         Roster.Walk(Player, playerFeet, Facing.Yaw(aim));
+
+        if (!bodySteppedThisTick)
+        {
+            // Direct unit-test calls to game.Step without Stage.Step still advance blow springs & breath cleanly at rest.
+            MoveStep atRest = new() { Grounded = true };
+            ActionCalm calm = ActionCalm.From(Hands, PlayerDoing, aiming: Aiming ? 1f : 0f);
+            Motion.Step(in atRest, 4.5f, 7.2f, seconds, in calm);
+        }
+        bodySteppedThisTick = false;
 
         // 1. Step HeldHands BEFORE Strikes.Step so active action phases bound lowering & work identically in short and long steps.
         HeldStep heldStep = Hands.Step(seconds, PlayerDoing);
@@ -503,6 +558,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         GuardHands guardHands = PlayerDoing.IsFree(ActorHands.Right) ? GuardHands.Free : GuardHands.Taken;
         PlayerDoing.Guards(seconds, new GuardNow { Values = guardValues, Breath = 100, Hands = guardHands });
         Strikes.Step(seconds);
+        ResolvePendingMeleeOutcome();
         Now += seconds;
         stepSeconds = 0f;
 
@@ -529,7 +585,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         Swaps,
         guardHeld,
         Now,
-        DummyActive);
+        DummyActive,
+        pendingMelee);
 
     // IActorMaker / IRosterRules / IHarmRules / IStrikeRules
     public void Make(ActorId who, Actor actor, ActorOrigin origin, HoldingKept? kept, string? notes)
@@ -584,7 +641,14 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             contacts.Add((attack.Name, releaseAt));
             LastContactAt = releaseAt;
             if (attack.Speed > 0f)
+            {
                 shotVisualOrigins[attack.Deed] = CurrentVisualOrigin(attack.Name == Bolt);
+                Motion.Trigger(new BlowCue(
+                    BlowOutcome.Fired,
+                    attack.Name == Bolt ? ActorHands.Left : ActorHands.Both,
+                    -Vector3.UnitZ,
+                    Weight: attack.Name == RifleShot ? 1.25f : 0.75f));
+            }
             if (attack.Name == RifleShot)
             {
                 MuzzleFlashAt = Now;
@@ -599,10 +663,13 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         why = null;
         if (met == Player)
         {
+            Vector3 fromTarget = Roster.StandingOf(Player).Middle - Roster.StandingOf(who).Middle;
+            Vector3 localDir = ToCameraLocal(fromTarget);
             if (playerGuard.Does is GuardIs.Up or GuardIs.Rising)
             {
                 GuardCaughtAt = Now;
                 flashes.Add(new(Roster.StandingOf(Player).Middle + aim * 0.55f, 0.45f, Now, Cold: false));
+                Motion.Trigger(new BlowCue(BlowOutcome.Blocked, ActorHands.Right, localDir, Weight: 1.0f));
                 Sound("guard-stop");
                 TellStatus("Your guard stopped the dummy's blow.");
                 return null;
@@ -611,10 +678,12 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             {
                 WardAbsorbedAt = Now;
                 flashes.Add(new(Roster.StandingOf(Player).Middle + aim * 0.6f, 0.65f, Now, Cold: true));
+                Motion.Trigger(new BlowCue(BlowOutcome.Blocked, ActorHands.Left, localDir, Weight: 0.9f));
                 Sound("ward-stop");
                 TellStatus("Your ward absorbed the dummy's blow.");
                 return null;
             }
+            Motion.Trigger(new BlowCue(BlowOutcome.Hurt, ActorHands.None, localDir, Weight: 1.2f));
             Sound("hit");
             TellStatus("Dummy struck you — hold right-click to guard or press V for ward.");
             return new(1, attack.Name, who);
@@ -626,6 +695,12 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             float contactAt = RealMomentOf(attack);
             contacts.Add((attack.Name, contactAt));
             LastContactAt = contactAt;
+            pendingMelee = null;
+            Motion.Trigger(new BlowCue(
+                BlowOutcome.HitFlesh,
+                attack.Hands,
+                MeleeLocalDir(attack.Name),
+                Weight: attack.Heavy ? 1.45f : attack.Name == Punch ? 0.65f : 0.85f));
         }
         string label = LabelOf(attack.Name);
         LastHitBy = label;
@@ -692,5 +767,102 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     {
         float overshoot = MathF.Max(0f, PlayerDoing.Of(attack.Hands).Into - attack.WindUp);
         return MathF.Max(stepStart, stepStart + stepSeconds - overshoot);
+    }
+
+    private void ResolvePendingMeleeOutcome()
+    {
+        if (pendingMelee is not { } melee) return;
+        HandState handState = PlayerDoing.Of(ActorHands.Right);
+        bool sameDeed = handState.Attack?.Deed == melee.Deed;
+
+        // Still winding up before contact: wait for Strikes to reach the active Strike window.
+        if (sameDeed && handState.Is is DoingIs.Warning or DoingIs.Committed)
+            return;
+
+        // Interrupted before contact (flinch, stagger or down): drop without emitting a swing outcome.
+        if (!sameDeed && handState.Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down)
+        {
+            pendingMelee = null;
+            return;
+        }
+
+        Vector3 eyePos = gazeEyes ?? (Roster.StandingOf(Player).Feet + Vector3.UnitY * 1.62f);
+        Vector3 strikeForward = melee.Aim.LengthSquared() > 1e-6f ? Vector3.Normalize(melee.Aim) : -Vector3.UnitZ;
+        Vector3 localDir = MeleeLocalDir(melee.Name);
+        float weight = melee.Heavy ? 1.35f : melee.Name == Punch ? 0.65f : 0.85f;
+
+        // Check prop and solid-wall contact right at the active Strike window (and on coarse-step jump into Recovery/Free)
+        // strictly along the direction recorded when Strikes.Begin started the deed.
+        if (RayHitsBox(eyePos, strikeForward, melee.Reach, LooseCrateCentre, LooseCrateSize, out float crateDist))
+        {
+            pendingMelee = null;
+            CrateHitAt = Now;
+            flashes.Add(new(eyePos + strikeForward * crateDist, 0.35f, Now, Cold: false));
+            Motion.Trigger(new BlowCue(BlowOutcome.HitLoose, melee.Hands, localDir, Weight: weight));
+            TellStatus($"Loose crate struck by {LabelOf(melee.Name)}.");
+            return;
+        }
+        if (Barriers.Stops(Reaching.Blow, eyePos, eyePos + strikeForward * melee.Reach))
+        {
+            pendingMelee = null;
+            Motion.Trigger(new BlowCue(BlowOutcome.HitSolid, melee.Hands, localDir, Weight: weight));
+            TellStatus($"Solid wall struck by {LabelOf(melee.Name)}.");
+            return;
+        }
+
+        // Still inside the active Strike window with no contact yet: wait until Strike ends before calling it SwingAir.
+        if (sameDeed && handState.Is == DoingIs.Strike)
+            return;
+
+        pendingMelee = null;
+        Motion.Trigger(new BlowCue(BlowOutcome.SwingAir, melee.Hands, localDir, Weight: weight));
+    }
+
+    private Vector3 ToCameraLocal(Vector3 worldDir)
+    {
+        if (worldDir.LengthSquared() <= 1e-6f) return -Vector3.UnitZ;
+        Vector3 d = Vector3.Normalize(worldDir);
+        Vector3 f = aim.LengthSquared() > 1e-6f ? Vector3.Normalize(aim) : -Vector3.UnitZ;
+        Vector3 rawRight = Vector3.Cross(f, Vector3.UnitY);
+        Vector3 r = rawRight.LengthSquared() > 1e-6f ? Vector3.Normalize(rawRight) : Vector3.UnitX;
+        Vector3 u = Vector3.Cross(r, f);
+        return new Vector3(Vector3.Dot(d, r), Vector3.Dot(d, u), -Vector3.Dot(d, f));
+    }
+
+    private static Vector3 MeleeLocalDir(string deed) => deed switch
+    {
+        StaffSwing => Vector3.Normalize(new(-0.7f, -0.7f, -0.2f)),
+        Punch => -Vector3.UnitZ,
+        _ => Vector3.Normalize(new(-1f, -0.15f, -0.2f)),
+    };
+
+    private static bool RayHitsBox(Vector3 origin, Vector3 dir, float maxDist, Vector3 centre, Vector3 size, out float dist)
+    {
+        dist = 0f;
+        Vector3 half = size * 0.5f;
+        Vector3 min = centre - half, max = centre + half;
+        float tMin = 0f, tMax = maxDist;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = axis == 0 ? origin.X : axis == 1 ? origin.Y : origin.Z;
+            float d = axis == 0 ? dir.X : axis == 1 ? dir.Y : dir.Z;
+            float lo = axis == 0 ? min.X : axis == 1 ? min.Y : min.Z;
+            float hi = axis == 0 ? max.X : axis == 1 ? max.Y : max.Z;
+            if (MathF.Abs(d) < 1e-6f)
+            {
+                if (o < lo || o > hi) return false;
+            }
+            else
+            {
+                float inv = 1f / d;
+                float t1 = (lo - o) * inv, t2 = (hi - o) * inv;
+                if (t1 > t2) (t1, t2) = (t2, t1);
+                tMin = MathF.Max(tMin, t1);
+                tMax = MathF.Min(tMax, t2);
+                if (tMin > tMax) return false;
+            }
+        }
+        dist = tMin;
+        return tMin <= maxDist && tMax >= 0f;
     }
 }

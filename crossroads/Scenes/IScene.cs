@@ -58,6 +58,12 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Receives the authoritative settled <see cref="SwimStep"/> right after the body steps in water.</summary>
     void SteppedWater(in SwimStep step) { }
 
+    /// <summary>Receives the authoritative settled <see cref="MoveStep"/> right after the body steps on foot.</summary>
+    void SteppedBody(in MoveStep step, float seconds) { }
+
+    /// <summary>Notifies the scene of an explicit camera cut (teleport, flight return or set-down) so visual motion resets without jumping.</summary>
+    void ViewCut() { }
+
     /// <summary>Saved water state to restore onto the player's <see cref="InWater"/> when a saved scene begins, or null.</summary>
     WaterSaveState? SavedWater => null;
 

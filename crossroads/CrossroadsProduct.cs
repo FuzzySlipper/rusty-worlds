@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.Causeway;
 using Crossroads.Cubes;
+using Crossroads.Holding;
 using Crossroads.Island;
 using Crossroads.FieldOfWar;
 using Crossroads.Player;
@@ -46,6 +47,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly Timings timings;
     private readonly Following following;
     private readonly ViewDebugModule viewDebug;
+    private readonly FeelDebugModule feelDebug;
     private readonly Pages pages;
     private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
     private readonly Func<bool> step;
@@ -79,6 +81,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
         stage.Following = following = new Following(stage.View, () => stage.Scene.Followed, overlays);
         viewDebug = new ViewDebugModule(() => stage);
+        feelDebug = new FeelDebugModule(() => stage);
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -93,6 +96,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal Overlays Overlays => overlays;
     internal Timings Timings => timings;
     internal ViewDebugModule ViewDebug => viewDebug;
+    internal FeelDebugModule FeelDebug => feelDebug;
 
     /// <summary>All the words that the page was sent the last time, one after the other, for a test.</summary>
     internal string Sent => System.Text.Encoding.UTF8.GetString(values.Utf8);
@@ -264,6 +268,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new PointingDebugModule(() => stage));
         registrar.Register(new FlyingDebugModule(stage.View));
         registrar.Register(viewDebug);
+        registrar.Register(feelDebug);
         registrar.Register(new FollowDebugModule(following));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new IslandDebugModule(() => stage));

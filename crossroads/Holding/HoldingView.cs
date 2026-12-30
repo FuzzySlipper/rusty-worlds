@@ -35,7 +35,41 @@ internal static class HoldingView
 
     private static readonly Vector3
         RightElbow = new(0.46f, -0.76f, -0.14f),
-        LeftElbow = new(-0.46f, -0.76f, -0.14f);
+        LeftElbow = new(-0.46f, -0.76f, -0.14f),
+        RightPivot = new(0.24f, -0.24f, -0.44f),
+        LeftPivot = new(-0.24f, -0.24f, -0.46f);
+
+    /// <summary>Camera-space viewmodel writer applying a per-hand <see cref="HandOffset"/> without mutating simulation state.</summary>
+    private readonly struct HandBrush(BoxWorld world, in HandOffset offset, Vector3 pivot)
+    {
+        private const float DegToRad = MathF.PI / 180f;
+        private readonly bool active = offset != HandOffset.None;
+        private readonly Vector3 shift = offset.Position;
+        private readonly Quaternion turn = offset == HandOffset.None
+            ? Quaternion.Identity
+            : Quaternion.CreateFromYawPitchRoll(offset.Rotation.Y * DegToRad, offset.Rotation.X * DegToRad, offset.Rotation.Z * DegToRad);
+
+        internal Vector3 Point(Vector3 local) => active ? pivot + Vector3.Transform(local - pivot, turn) + shift : local;
+
+        internal void Box(ref ulong id, Box box, Quaternion rot)
+        {
+            if (!active)
+            {
+                world.Draw(id++, box, rot, RenderLayer.Viewmodel);
+                return;
+            }
+            world.Draw(id++, box with { Centre = Point(box.Centre) }, turn * rot, RenderLayer.Viewmodel);
+        }
+
+        internal void Segment(ref ulong id, Vector3 elbow, Vector3 wrist, float thick, Color color)
+        {
+            Vector3 from = active ? elbow + shift * 0.35f : elbow;
+            Vector3 to = Point(wrist);
+            Vector3 along = to - from;
+            float len = MathF.Max(0.02f, along.Length());
+            world.Draw(id++, new Box((from + to) * 0.5f, new(thick, thick, len), color), AlongCamera(along), RenderLayer.Viewmodel);
+        }
+    }
 
     /// <summary>Draws the player's hands and held items as boxes on <see cref="RenderLayer.Viewmodel"/>.</summary>
     internal static ulong Draw(
@@ -49,11 +83,15 @@ internal static class HoldingView
         double muzzleFlashAt = -100,
         double dryClickAt = -100,
         double guardCaughtAt = -100,
-        ulong firstId = 100)
+        ulong firstId = 100,
+        HandOffset rightMotion = default,
+        HandOffset leftMotion = default)
     {
         leftArms = 0;
         if (hidden) return firstId;
         ulong id = firstId;
+        HandBrush rightBrush = new(world, in rightMotion, RightPivot);
+        HandBrush leftBrush = new(world, in leftMotion, LeftPivot);
         HeldSample right = hands.Sample(ActorHands.Right, doing);
         HeldSample left = hands.Sample(ActorHands.Left, doing);
         // When the rifle's support hand is returning during left-hand bolt recovery, DrawRifle owns the single left arm.
@@ -63,17 +101,17 @@ internal static class HoldingView
         if (right.Visible)
         {
             bool showBareLeft = right.IsEmpty && !left.Visible && !leftBusyWithSpell;
-            id = DrawRight(world, id, in right, doing, reloadProgress, showBareLeft, now, muzzleFlashAt, dryClickAt, guardCaughtAt, ref leftArms);
+            id = DrawRight(in rightBrush, in leftBrush, id, in right, doing, reloadProgress, showBareLeft, now, muzzleFlashAt, dryClickAt, guardCaughtAt, ref leftArms);
         }
         // Single left-arm pose: casting or holding a ward takes over the left arm and returns cleanly to the lantern afterward.
         if (leftBusyWithSpell)
         {
-            id = DrawLeftSpell(world, id, doing, now);
+            id = DrawLeftSpell(in leftBrush, id, doing, now);
             leftArms++;
         }
         else if (left.Visible && left.Shown == HoldingGame.Lantern)
         {
-            id = DrawLantern(world, id, in left, now);
+            id = DrawLantern(in leftBrush, id, in left, now);
             leftArms++;
         }
         return id;
@@ -88,7 +126,8 @@ internal static class HoldingView
     }
 
     private static ulong DrawRight(
-        BoxWorld world,
+        in HandBrush rightBrush,
+        in HandBrush leftBrush,
         ulong id,
         in HeldSample sample,
         Doing doing,
@@ -107,15 +146,15 @@ internal static class HoldingView
         switch (sample.Shown)
         {
             case HoldingGame.Blade:
-                return DrawBlade(world, id, doing, lower, guard, caught);
+                return DrawBlade(in rightBrush, id, doing, lower, guard, caught);
             case HoldingGame.Staff:
                 leftArms++;
-                return DrawStaff(world, id, doing, lower, guard, caught, now);
+                return DrawStaff(in rightBrush, id, doing, lower, guard, caught, now);
             case HoldingGame.Rifle:
-                return DrawRifle(world, id, in sample, doing, reloadProgress, lower, guard, caught, now, muzzleFlashAt, dryClickAt, ref leftArms);
+                return DrawRifle(in rightBrush, id, in sample, doing, reloadProgress, lower, guard, caught, now, muzzleFlashAt, dryClickAt, ref leftArms);
             default:
                 if (showBareLeft) leftArms++;
-                return DrawEmptyHands(world, id, doing, lower, guard, caught, showBareLeft);
+                return DrawEmptyHands(in rightBrush, in leftBrush, id, doing, lower, guard, caught, showBareLeft);
         }
     }
 
@@ -123,7 +162,7 @@ internal static class HoldingView
     /// 1. Blade: upright and slightly inward from the right fist (matching <see cref="RingLook.Hand"/>), cutting across
     /// on <see cref="Doing"/> phases and sheathing down-right toward the hip when changing.
     /// </summary>
-    private static ulong DrawBlade(BoxWorld world, ulong id, Doing doing, float lower, float guard, float caught)
+    private static ulong DrawBlade(in HandBrush brush, ulong id, Doing doing, float lower, float guard, float caught)
     {
         // Rest: fist at lower-right, blade standing upright and angled slightly inward toward center-top.
         Vector3 restHand = new(0.27f, -0.32f, -0.44f);
@@ -180,17 +219,17 @@ internal static class HoldingView
 
         // Forearm & fist (kept strictly ahead of near clip plane so sleeve never splinters during wind-up or cut).
         Vector3 wrist = hand - dir * 0.03f;
-        id = Segment(world, id, RightElbow, wrist, 0.084f, Sleeve);
-        world.Draw(id++, new Box(hand, new(0.085f, 0.085f, 0.095f), Skin), rot, RenderLayer.Viewmodel);
+        brush.Segment(ref id, RightElbow, wrist, 0.084f, Sleeve);
+        brush.Box(ref id, new Box(hand, new(0.085f, 0.085f, 0.095f), Skin), rot);
 
         // Hilt, pommel, brass crossguard, tapered steel blade.
-        id = Segment(world, id, hand - dir * 0.14f, hand + dir * 0.09f, 0.042f, Wood);
-        world.Draw(id++, new Box(hand - dir * 0.15f, new(0.055f, 0.055f, 0.045f), Brass), rot, RenderLayer.Viewmodel);
-        world.Draw(id++, new Box(hand + dir * 0.10f, new(0.18f, 0.032f, 0.036f), Brass), rot, RenderLayer.Viewmodel);
-        world.Draw(id++, new Box(hand + dir * 0.42f, new(0.046f, 0.014f, 0.62f), activeStrike ? BrightSteel : Steel) { Shines = activeStrike }, rot, RenderLayer.Viewmodel);
-        world.Draw(id++, new Box(hand + dir * 0.77f, new(0.028f, 0.011f, 0.12f), activeStrike ? BrightSteel : Steel) { Shines = activeStrike }, rot, RenderLayer.Viewmodel);
+        brush.Segment(ref id, hand - dir * 0.14f, hand + dir * 0.09f, 0.042f, Wood);
+        brush.Box(ref id, new Box(hand - dir * 0.15f, new(0.055f, 0.055f, 0.045f), Brass), rot);
+        brush.Box(ref id, new Box(hand + dir * 0.10f, new(0.18f, 0.032f, 0.036f), Brass), rot);
+        brush.Box(ref id, new Box(hand + dir * 0.42f, new(0.046f, 0.014f, 0.62f), activeStrike ? BrightSteel : Steel) { Shines = activeStrike }, rot);
+        brush.Box(ref id, new Box(hand + dir * 0.77f, new(0.028f, 0.011f, 0.12f), activeStrike ? BrightSteel : Steel) { Shines = activeStrike }, rot);
         if (activeStrike)
-            world.Draw(id++, new Box(hand + dir * 0.50f + crossAxis * 0.06f, new(0.10f, 0.010f, 0.58f), BrightSteel) { Shines = true }, rot, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(hand + dir * 0.50f + crossAxis * 0.06f, new(0.10f, 0.010f, 0.58f), BrightSteel) { Shines = true }, rot);
         return id;
     }
 
@@ -198,7 +237,7 @@ internal static class HoldingView
     /// 2. Staff: upright diagonally across the body with both hands gripping the wooden shaft, swinging in a heavy
     /// two-handed blow on <see cref="Doing"/> phases and slinging slowly across-down when changing.
     /// </summary>
-    private static ulong DrawStaff(BoxWorld world, ulong id, Doing doing, float lower, float guard, float caught, double now)
+    private static ulong DrawStaff(in HandBrush brush, ulong id, Doing doing, float lower, float guard, float caught, double now)
     {
         // Rest: upright diagonal on the right half so the center aim point and 5 m far post stay completely unobstructed.
         Vector3 restCenter = new(0.24f, -0.17f, -0.50f);
@@ -256,22 +295,22 @@ internal static class HoldingView
         Vector3 leftHand = center - dir * 0.14f;
 
         // Shaft, brass collar, and glowing amber head crystal.
-        id = Segment(world, id, butt, head, 0.044f, Wood);
-        world.Draw(id++, new Box(head - dir * 0.06f, new(0.066f, 0.066f, 0.045f), Brass), rot, RenderLayer.Viewmodel);
+        brush.Box(ref id, new Box((butt + head) * 0.5f, new(0.044f, 0.044f, Vector3.Distance(butt, head)), Wood), AlongCamera(head - butt));
+        brush.Box(ref id, new Box(head - dir * 0.06f, new(0.066f, 0.066f, 0.045f), Brass), rot);
         float spin = (float)(now % 100) * 1.6f;
         Quaternion gemRot = rot * Quaternion.CreateFromYawPitchRoll(spin, spin * 0.5f, 0.4f);
-        world.Draw(id++, new Box(head + dir * 0.03f, new(0.095f, 0.095f, 0.095f), Amber) { Shines = true }, gemRot, RenderLayer.Viewmodel);
-        world.Draw(id++, new Box(head + dir * 0.03f, new(0.075f, 0.075f, 0.075f), Flame) { Shines = true }, rot, RenderLayer.Viewmodel);
+        brush.Box(ref id, new Box(head + dir * 0.03f, new(0.095f, 0.095f, 0.095f), Amber) { Shines = true }, gemRot);
+        brush.Box(ref id, new Box(head + dir * 0.03f, new(0.075f, 0.075f, 0.075f), Flame) { Shines = true }, rot);
         if (activeStrike)
-            world.Draw(id++, new Box(head + dir * 0.06f, new(0.14f, 0.14f, 0.14f), Flame) { Shines = true }, gemRot, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(head + dir * 0.06f, new(0.14f, 0.14f, 0.14f), Flame) { Shines = true }, gemRot);
 
-        // Both hands and both forearms gripping the shaft (right elbow wide right, left elbow low so center stays open).
+        // Both hands and both forearms gripping the shaft follow the same two-handed weapon motion.
         Vector3 staffRightElbow = new(0.54f, -0.78f, -0.14f);
         Vector3 staffLeftElbow = new(-0.32f, -0.82f, -0.14f);
-        id = Segment(world, id, staffRightElbow, rightHand, 0.084f, Sleeve);
-        world.Draw(id++, new Box(rightHand, new(0.085f, 0.085f, 0.092f), Skin), rot, RenderLayer.Viewmodel);
-        id = Segment(world, id, staffLeftElbow, leftHand, 0.084f, Sleeve);
-        world.Draw(id++, new Box(leftHand, new(0.085f, 0.085f, 0.092f), Skin), rot, RenderLayer.Viewmodel);
+        brush.Segment(ref id, staffRightElbow, rightHand, 0.084f, Sleeve);
+        brush.Box(ref id, new Box(rightHand, new(0.085f, 0.085f, 0.092f), Skin), rot);
+        brush.Segment(ref id, staffLeftElbow, leftHand, 0.084f, Sleeve);
+        brush.Box(ref id, new Box(leftHand, new(0.085f, 0.085f, 0.092f), Skin), rot);
         return id;
     }
 
@@ -281,7 +320,7 @@ internal static class HoldingView
     /// and a heavy muzzle-down shoulder sling path when changing.
     /// </summary>
     private static ulong DrawRifle(
-        BoxWorld world,
+        in HandBrush brush,
         ulong id,
         in HeldSample sample,
         Doing doing,
@@ -363,26 +402,26 @@ internal static class HoldingView
 
         Quaternion rot = Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll);
 
-        void Part(Vector3 local, Vector3 size, Color color, bool shines = false)
+        void Part(in HandBrush b, Vector3 local, Vector3 size, Color color, bool shines = false)
         {
             Vector3 at = origin + Vector3.Transform(local, rot);
-            world.Draw(id++, new Box(at, size, color) { Shines = shines }, rot, RenderLayer.Viewmodel);
+            b.Box(ref id, new Box(at, size, color) { Shines = shines }, rot);
         }
 
         // Stock, wooden fore-end, steel receiver, long blued barrel, brass band, and front sight.
-        Part(new(0f, -0.035f, 0.14f), new(0.052f, 0.095f, 0.34f), Wood);
-        Part(new(0f, -0.012f, -0.18f), new(0.048f, 0.052f, 0.34f), DarkWood);
-        Part(new(0f, 0.014f, -0.04f), new(0.054f, 0.056f, 0.16f), Blued);
-        Part(new(0f, 0.032f, -0.34f), new(0.032f, 0.032f, 0.64f), Blued);
-        Part(new(0f, 0.018f, -0.34f), new(0.054f, 0.052f, 0.032f), Brass);
-        Part(new(0f, 0.058f, -0.62f), new(0.012f, 0.026f, 0.018f), Brass);
+        Part(in brush, new(0f, -0.035f, 0.14f), new(0.052f, 0.095f, 0.34f), Wood);
+        Part(in brush, new(0f, -0.012f, -0.18f), new(0.048f, 0.052f, 0.34f), DarkWood);
+        Part(in brush, new(0f, 0.014f, -0.04f), new(0.054f, 0.056f, 0.16f), Blued);
+        Part(in brush, new(0f, 0.032f, -0.34f), new(0.032f, 0.032f, 0.64f), Blued);
+        Part(in brush, new(0f, 0.018f, -0.34f), new(0.054f, 0.052f, 0.032f), Brass);
+        Part(in brush, new(0f, 0.058f, -0.62f), new(0.012f, 0.026f, 0.018f), Brass);
 
         // Right grip hand and forearm.
         Vector3 rightGrip = origin + Vector3.Transform(new Vector3(0.01f, -0.045f, 0.04f), rot);
-        id = Segment(world, id, RightElbow, rightGrip, 0.085f, Sleeve);
-        world.Draw(id++, new Box(rightGrip, new(0.082f, 0.082f, 0.095f), Skin), rot, RenderLayer.Viewmodel);
+        brush.Segment(ref id, RightElbow, rightGrip, 0.085f, Sleeve);
+        brush.Box(ref id, new Box(rightGrip, new(0.082f, 0.082f, 0.095f), Skin), rot);
 
-        // Left support hand on the fore-end (moves to breech during reload, leaves for left spells, returns on SupportShare).
+        // Left support hand on the fore-end follows the exact same right-hand rifle motion so supporting grip never detaches.
         if (sample.Support is SupportState.OnItem or SupportState.Returning)
         {
             float share = (sample.Support == SupportState.OnItem ? 1f : sample.SupportShare) * (1f - Math.Clamp(lower * 1.4f, 0f, 1f));
@@ -400,8 +439,8 @@ internal static class HoldingView
                 Vector3 foreWorld = origin + Vector3.Transform(foreLocal, rot);
                 Vector3 away = new(-0.36f, -0.64f, -0.22f);
                 Vector3 supportHand = Vector3.Lerp(away, foreWorld, share);
-                world.Draw(id++, new Box(supportHand, new(0.082f, 0.078f, 0.092f), Skin), rot, RenderLayer.Viewmodel);
-                id = Segment(world, id, LeftElbow, supportHand, 0.084f, Sleeve);
+                brush.Box(ref id, new Box(supportHand, new(0.082f, 0.078f, 0.092f), Skin), rot);
+                brush.Segment(ref id, LeftElbow, supportHand, 0.084f, Sleeve);
                 leftArms++;
             }
         }
@@ -414,17 +453,17 @@ internal static class HoldingView
             float s = 1f - (float)(sinceShot / HoldingGame.MuzzleFlashDuration);
             float core = 0.11f + 0.12f * s;
             Quaternion star = rot * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.78f);
-            world.Draw(id++, new Box(muzzle, new(core * 2.4f, core * 0.60f, core * 0.60f), MuzzleBright) { Shines = true }, rot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(muzzle, new(core * 0.60f, core * 2.4f, core * 0.60f), MuzzleBright) { Shines = true }, rot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(muzzle + Vector3.Transform(new Vector3(0, 0, -0.07f), rot), new(core * 1.25f, core * 1.25f, core * 1.8f), Flame) { Shines = true }, star, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(muzzle, new(core * 2.4f, core * 0.60f, core * 0.60f), MuzzleBright) { Shines = true }, rot);
+            brush.Box(ref id, new Box(muzzle, new(core * 0.60f, core * 2.4f, core * 0.60f), MuzzleBright) { Shines = true }, rot);
+            brush.Box(ref id, new Box(muzzle + Vector3.Transform(new Vector3(0, 0, -0.07f), rot), new(core * 1.25f, core * 1.25f, core * 1.8f), Flame) { Shines = true }, star);
         }
         else if (sinceShot is >= HoldingGame.MuzzleFlashDuration and < HoldingGame.MuzzleSmokeDuration)
         {
             float t = (float)((sinceShot - HoldingGame.MuzzleFlashDuration) / (HoldingGame.MuzzleSmokeDuration - HoldingGame.MuzzleFlashDuration));
             float puff = 0.07f * (1f + 1.2f * t) * (1f - 0.65f * t);
             Vector3 drift = new(0.03f * t, 0.11f * t, -0.10f * t);
-            world.Draw(id++, new Box(muzzle + drift, new(puff, puff, puff), Smoke), Quaternion.CreateFromYawPitchRoll(t * 2f, t, 0), RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(muzzle + drift * 1.55f + new Vector3(-0.03f, 0.04f, 0), new(puff * 0.75f, puff * 0.75f, puff * 0.75f), Smoke), Quaternion.CreateFromYawPitchRoll(-t * 1.4f, t * 0.8f, 0), RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(muzzle + drift, new(puff, puff, puff), Smoke), Quaternion.CreateFromYawPitchRoll(t * 2f, t, 0));
+            brush.Box(ref id, new Box(muzzle + drift * 1.55f + new Vector3(-0.03f, 0.04f, 0), new(puff * 0.75f, puff * 0.75f, puff * 0.75f), Smoke), Quaternion.CreateFromYawPitchRoll(-t * 1.4f, t * 0.8f, 0));
         }
         return id;
     }
@@ -433,7 +472,7 @@ internal static class HoldingView
     /// 4. Empty hand: palm, thumb, and fingers (fist at rest/punch, open reaching palm in guard, matching
     /// <see cref="RingLook.Hand"/>'s empty-hand style), driving straight forward on a punch.
     /// </summary>
-    private static ulong DrawEmptyHands(BoxWorld world, ulong id, Doing doing, float lower, float guard, float caught, bool showBareLeft)
+    private static ulong DrawEmptyHands(in HandBrush rightBrush, in HandBrush leftBrush, ulong id, Doing doing, float lower, float guard, float caught, bool showBareLeft)
     {
         Vector3 restHand = new(0.24f, -0.20f, -0.44f);
         Vector3 guardHand = new Vector3(0.14f, -0.13f, -0.46f) + new Vector3(0, -0.04f, 0.12f) * caught;
@@ -470,7 +509,7 @@ internal static class HoldingView
         if (lower > 0f)
             hand = Vector3.Lerp(hand, new(0.30f, -0.78f, -0.28f), lower);
 
-        id = DrawHandLimb(world, id, RightElbow, hand, dir, isRight: true, openPalm);
+        id = DrawHandLimb(in rightBrush, id, RightElbow, hand, dir, isRight: true, openPalm);
 
         if (showBareLeft)
         {
@@ -479,50 +518,50 @@ internal static class HoldingView
             Vector3 leftHand = Vector3.Lerp(leftRest, leftGuard, guard);
             if (lower > 0f) leftHand = Vector3.Lerp(leftHand, new(-0.30f, -0.80f, -0.28f), lower);
             Vector3 leftDir = Vector3.Normalize(new(0.18f, guard > 0.35f ? 0.72f : 0.45f, -0.82f));
-            id = DrawHandLimb(world, id, LeftElbow, leftHand, leftDir, isRight: false, openPalm);
+            id = DrawHandLimb(in leftBrush, id, LeftElbow, leftHand, leftDir, isRight: false, openPalm);
         }
         return id;
     }
 
-    private static ulong DrawHandLimb(BoxWorld world, ulong id, Vector3 elbow, Vector3 hand, Vector3 dir, bool isRight, bool openPalm)
+    private static ulong DrawHandLimb(in HandBrush brush, ulong id, Vector3 elbow, Vector3 hand, Vector3 dir, bool isRight, bool openPalm)
     {
         Quaternion rot = AlongCamera(dir);
         float side = isRight ? -1f : 1f; // inner thumb side points toward center
-        id = Segment(world, id, elbow, hand - dir * 0.04f, 0.084f, Sleeve);
+        brush.Segment(ref id, elbow, hand - dir * 0.04f, 0.084f, Sleeve);
         if (openPalm)
         {
             // Open reaching palm + separated thumb + fingers.
-            world.Draw(id++, new Box(hand + dir * 0.02f, new(0.095f, 0.032f, 0.11f), Skin), rot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(hand + Vector3.Transform(new Vector3(0f, 0.004f, -0.095f), rot), new(0.084f, 0.024f, 0.085f), Skin), rot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(hand + Vector3.Transform(new Vector3(side * 0.058f, -0.004f, -0.03f), rot), new(0.028f, 0.026f, 0.068f), Skin), rot, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(hand + dir * 0.02f, new(0.095f, 0.032f, 0.11f), Skin), rot);
+            brush.Box(ref id, new Box(hand + Vector3.Transform(new Vector3(0f, 0.004f, -0.095f), rot), new(0.084f, 0.024f, 0.085f), Skin), rot);
+            brush.Box(ref id, new Box(hand + Vector3.Transform(new Vector3(side * 0.058f, -0.004f, -0.03f), rot), new(0.028f, 0.026f, 0.068f), Skin), rot);
         }
         else
         {
             // Clenched fist: palm/knuckles block + curled thumb across the side.
-            world.Draw(id++, new Box(hand, new(0.092f, 0.086f, 0.096f), Skin), rot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(hand + Vector3.Transform(new Vector3(side * 0.048f, 0.018f, -0.026f), rot), new(0.030f, 0.036f, 0.062f), Skin), rot, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(hand, new(0.092f, 0.086f, 0.096f), Skin), rot);
+            brush.Box(ref id, new Box(hand + Vector3.Transform(new Vector3(side * 0.048f, 0.018f, -0.026f), rot), new(0.030f, 0.036f, 0.062f), Skin), rot);
         }
         return id;
     }
 
-    private static ulong DrawLantern(BoxWorld world, ulong id, in HeldSample sample, double now)
+    private static ulong DrawLantern(in HandBrush brush, ulong id, in HeldSample sample, double now)
     {
         float lower = sample.LoweredEased;
         float sway = MathF.Sin((float)(now % 100) * 2.4f) * 0.03f * (1f - lower);
         Vector3 hand = Vector3.Lerp(new(-0.28f, -0.24f, -0.46f), new(-0.42f, -0.82f, -0.24f), lower);
         Quaternion rot = Quaternion.CreateFromYawPitchRoll(0.18f * lower, -0.55f * lower, sway);
 
-        id = Segment(world, id, LeftElbow, hand, 0.084f, Sleeve);
-        world.Draw(id++, new Box(hand, new(0.082f, 0.080f, 0.090f), Skin), rot, RenderLayer.Viewmodel);
+        brush.Segment(ref id, LeftElbow, hand, 0.084f, Sleeve);
+        brush.Box(ref id, new Box(hand, new(0.082f, 0.080f, 0.090f), Skin), rot);
 
         Vector3 body = hand + Vector3.Transform(new Vector3(0f, 0.12f, -0.05f), rot);
-        world.Draw(id++, new Box(body + new Vector3(0, 0.075f, 0), new(0.12f, 0.022f, 0.12f), Brass), rot, RenderLayer.Viewmodel);
-        world.Draw(id++, new Box(body + new Vector3(0, -0.075f, 0), new(0.12f, 0.022f, 0.12f), Brass), rot, RenderLayer.Viewmodel);
+        brush.Box(ref id, new Box(body + new Vector3(0, 0.075f, 0), new(0.12f, 0.022f, 0.12f), Brass), rot);
+        brush.Box(ref id, new Box(body + new Vector3(0, -0.075f, 0), new(0.12f, 0.022f, 0.12f), Brass), rot);
         foreach (float sx in (ReadOnlySpan<float>)[-0.05f, 0.05f])
             foreach (float sz in (ReadOnlySpan<float>)[-0.05f, 0.05f])
-                world.Draw(id++, new Box(body + new Vector3(sx, 0, sz), new(0.014f, 0.14f, 0.014f), Brass), rot, RenderLayer.Viewmodel);
+                brush.Box(ref id, new Box(body + new Vector3(sx, 0, sz), new(0.014f, 0.14f, 0.014f), Brass), rot);
         float flicker = 0.92f + 0.12f * MathF.Sin((float)(now % 100) * 9f);
-        world.Draw(id++, new Box(body, new(0.064f * flicker, 0.086f * flicker, 0.064f * flicker), Flame) { Shines = true }, rot, RenderLayer.Viewmodel);
+        brush.Box(ref id, new Box(body, new(0.064f * flicker, 0.086f * flicker, 0.064f * flicker), Flame) { Shines = true }, rot);
         return id;
     }
 
@@ -530,7 +569,7 @@ internal static class HoldingView
     /// Draws left-hand bolt (gathering orb during wind-up, thrusting forward at release, and staying smoothly in view through
     /// recovery) and left-hand ward (visible shimmering ward ring &amp; core held up in front of the left palm while ready).
     /// </summary>
-    private static ulong DrawLeftSpell(BoxWorld world, ulong id, Doing doing, double now)
+    private static ulong DrawLeftSpell(in HandBrush brush, ulong id, Doing doing, double now)
     {
         HandState left = doing.Of(ActorHands.Left);
         bool isWard = left.Ready?.Name == HoldingGame.Ward || left.Attack?.Name == HoldingGame.Ward;
@@ -540,7 +579,7 @@ internal static class HoldingView
             float up = left.Ready is not null ? 1f : Ease(Math.Clamp(left.Over, 0f, 1f));
             Vector3 hand = Vector3.Lerp(new(-0.34f, -0.62f, -0.34f), new(-0.24f, -0.15f, -0.46f), up);
             Vector3 dir = Vector3.Normalize(new(0.20f, 0.72f, -0.66f));
-            id = DrawHandLimb(world, id, LeftElbow, hand, dir, isRight: false, openPalm: true);
+            id = DrawHandLimb(in brush, id, LeftElbow, hand, dir, isRight: false, openPalm: true);
 
             // Visible glowing ward frame (four shining pale-blue bars + pulsing cyan core hovering ahead of the left palm).
             float t = (float)(now % 100);
@@ -548,12 +587,12 @@ internal static class HoldingView
             Vector3 wardCenter = hand + new Vector3(0.04f, 0.09f, -0.10f);
             Quaternion wardRot = Quaternion.CreateFromYawPitchRoll(0.18f, 0f, t * 0.9f);
             float ring = 0.12f * pulse;
-            world.Draw(id++, new Box(wardCenter + Vector3.Transform(new Vector3(0, ring, 0), wardRot), new(ring * 1.9f, 0.018f, 0.018f), SpellPale) { Shines = true }, wardRot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(wardCenter + Vector3.Transform(new Vector3(0, -ring, 0), wardRot), new(ring * 1.9f, 0.018f, 0.018f), SpellPale) { Shines = true }, wardRot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(wardCenter + Vector3.Transform(new Vector3(ring, 0, 0), wardRot), new(0.018f, ring * 1.9f, 0.018f), SpellPale) { Shines = true }, wardRot, RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(wardCenter + Vector3.Transform(new Vector3(-ring, 0, 0), wardRot), new(0.018f, ring * 1.9f, 0.018f), SpellPale) { Shines = true }, wardRot, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(wardCenter + Vector3.Transform(new Vector3(0, ring, 0), wardRot), new(ring * 1.9f, 0.018f, 0.018f), SpellPale) { Shines = true }, wardRot);
+            brush.Box(ref id, new Box(wardCenter + Vector3.Transform(new Vector3(0, -ring, 0), wardRot), new(ring * 1.9f, 0.018f, 0.018f), SpellPale) { Shines = true }, wardRot);
+            brush.Box(ref id, new Box(wardCenter + Vector3.Transform(new Vector3(ring, 0, 0), wardRot), new(0.018f, ring * 1.9f, 0.018f), SpellPale) { Shines = true }, wardRot);
+            brush.Box(ref id, new Box(wardCenter + Vector3.Transform(new Vector3(-ring, 0, 0), wardRot), new(0.018f, ring * 1.9f, 0.018f), SpellPale) { Shines = true }, wardRot);
             Quaternion innerRot = Quaternion.CreateFromYawPitchRoll(t * 2.2f, t * 1.4f, 0.5f);
-            world.Draw(id++, new Box(wardCenter, new Vector3(0.075f * pulse), SpellBlue) { Shines = true }, innerRot, RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(wardCenter, new Vector3(0.075f * pulse), SpellBlue) { Shines = true }, innerRot);
             return id;
         }
 
@@ -589,23 +628,15 @@ internal static class HoldingView
         }
 
         Vector3 castDir = Vector3.Normalize(new(0.16f, 0.40f, -0.90f));
-        id = DrawHandLimb(world, id, LeftElbow, castHand, castDir, isRight: false, openPalm: true);
+        id = DrawHandLimb(in brush, id, LeftElbow, castHand, castDir, isRight: false, openPalm: true);
         if (orbScale > 0.02f)
         {
             float spin = (float)(now % 100) * 8f;
             float size = 0.078f * orbScale;
             Vector3 orbAt = castHand + new Vector3(0.02f, 0.06f, -0.08f);
-            world.Draw(id++, new Box(orbAt, new Vector3(size), SpellBlue) { Shines = true }, Quaternion.CreateFromYawPitchRoll(spin, spin * 0.7f, 0), RenderLayer.Viewmodel);
-            world.Draw(id++, new Box(orbAt, new Vector3(size * 0.88f), SpellPale) { Shines = true }, Quaternion.CreateFromYawPitchRoll(spin + 0.8f, spin * 0.7f + 0.8f, 0.6f), RenderLayer.Viewmodel);
+            brush.Box(ref id, new Box(orbAt, new Vector3(size), SpellBlue) { Shines = true }, Quaternion.CreateFromYawPitchRoll(spin, spin * 0.7f, 0));
+            brush.Box(ref id, new Box(orbAt, new Vector3(size * 0.88f), SpellPale) { Shines = true }, Quaternion.CreateFromYawPitchRoll(spin + 0.8f, spin * 0.7f + 0.8f, 0.6f));
         }
-        return id;
-    }
-
-    private static ulong Segment(BoxWorld world, ulong id, Vector3 from, Vector3 to, float thick, Color color)
-    {
-        Vector3 along = to - from;
-        float len = MathF.Max(0.02f, along.Length());
-        world.Draw(id++, new Box((from + to) * 0.5f, new(thick, thick, len), color), AlongCamera(along), RenderLayer.Viewmodel);
         return id;
     }
 

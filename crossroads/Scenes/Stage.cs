@@ -844,7 +844,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             return;
         }
         bool flightChanged = View.IsUp != flew;
+        bool cutFromFlight = flew && !View.IsUp;
         (opened, flew) = (Opened, View.IsUp);
+        if (cutFromFlight) Scene.ViewCut();
         held = default;
         // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
         if (Quick is { IsOpen: true })
@@ -982,6 +984,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             toScene: toScene, toSpot: toSpot, closedVolumes: Scene.ClosedVolumes);
         if (Player.Size != size) Scene.Reshape(Player.Size);
         Scene.SteppedWater(Player.LastSwim);
+        if (Player.LastRecovery is { Moved: true }) Scene.ViewCut();
+        Scene.SteppedBody(Player.LastStep, seconds);
         float went = Vector3.Distance(was, Player.Feet);
         using (everyone.Time())
         {
@@ -1197,7 +1201,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             View.MoveOrigin(by);
         }, (feet, yaw) =>
         {
-            if (Scene == scene) SetDown(feet, yaw);
+            if (Scene == scene)
+            {
+                SetDown(feet, yaw);
+                scene.ViewCut();
+            }
             // They are still on their way, and stand there when they arrive.
             else player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
             if (scene.LooksAt is Vector3 point) player.LookAt(point);

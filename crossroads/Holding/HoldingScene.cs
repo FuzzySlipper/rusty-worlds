@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Player;
 using Crossroads.Ring;
 using Crossroads.Saving;
 using Crossroads.Scenes;
@@ -10,6 +11,7 @@ using Rusty.Engine.Input;
 using RustyWorlds.Actors;
 using RustyWorlds.Developing;
 using RustyWorlds.Holding;
+using RustyWorlds.Moving;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Walking;
@@ -38,7 +40,11 @@ internal sealed class HoldingScene : IScene
         BulletBright = new(1f, .92f, .54f, 1),
         BoltStreak = new(.56f, .86f, 1f, 1),
         DummyArm = new(.58f, .38f, .22f, 1),
-        DummyTip = new(.84f, .32f, .20f, 1);
+        DummyTip = new(.84f, .32f, .20f, 1),
+        Stone = new(.44f, .46f, .48f, 1),
+        StepStone = new(.56f, .54f, .50f, 1),
+        CrateWood = new(.58f, .42f, .24f, 1),
+        LaneCurb = new(.40f, .38f, .34f, 1);
 
     private static readonly Box[] RoomBoxes =
     [
@@ -47,6 +53,15 @@ internal sealed class HoldingScene : IScene
         new(new(HalfSize + Thickness / 2, WallHeight / 2, 0), new(Thickness, WallHeight, 2 * HalfSize), Wall),
         new(new(0, WallHeight / 2, -HalfSize - Thickness / 2), new(2 * (HalfSize + Thickness), WallHeight, Thickness), Wall),
         new(new(0, WallHeight / 2, HalfSize + Thickness / 2), new(2 * (HalfSize + Thickness), WallHeight, Thickness), Wall),
+        // East walking/sprinting lane curb + solid north obstruction pillar (clear of spawn and both training posts).
+        new(new(2.05f, 0.04f, -0.4f), new(0.16f, 0.08f, 9.6f), LaneCurb),
+        new(HoldingGame.ObstructionCentre, HoldingGame.ObstructionSize, Stone),
+        // Walkable 3-step stairs (0.28 m rise each) up to a 0.84 m landing ledge on the far east side.
+        new(new(5.45f, 0.14f, 3.0f), new(1.9f, 0.28f, 0.80f), StepStone),
+        new(new(5.45f, 0.28f, 2.2f), new(1.9f, 0.56f, 0.80f), StepStone),
+        new(new(5.45f, 0.42f, 0.5f), new(1.9f, 0.84f, 2.60f), StepStone),
+        // Loose training crate on the clear west side (separate lighter hit feedback from the solid wall).
+        new(HoldingGame.LooseCrateCentre, HoldingGame.LooseCrateSize, CrateWood),
     ];
 
     private readonly BoxWorld world;
@@ -60,6 +75,8 @@ internal sealed class HoldingScene : IScene
     {
         world = making.World(RoomBoxes, new Vector3(0, WallHeight - .5f, 0));
         game = new HoldingGame(making.Engine.Spatial, Session, saved);
+        Standing start = game.Roster.StandingOf(game.Player);
+        (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180f / MathF.PI);
         Ground = new WalkGround(game.Barriers);
         grid = world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
         making.Play.Takes(Changing, () => game.Hands.IsChanging, canAct: true);
@@ -67,6 +84,7 @@ internal sealed class HoldingScene : IScene
         making.Play.Takes(Priming, () => game.Hands.IsWorking, canAct: true);
         making.Play.Takes(Flies, () => game.Strikes.Shots.Length > 0, canAct: true);
         making.Play.Takes("your guard", () => game.PlayerGuard.WantsTime, canAct: true);
+        making.Play.Changes("impact catch", () => game.Motion.HitstopRate);
     }
 
     internal static Func<Making, IScene> From(string text)
@@ -87,16 +105,23 @@ internal sealed class HoldingScene : IScene
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid;
-    public Vector3 PlayerFeet => HoldingGame.PlayerStart;
-    public float PlayerYawDegrees => 0;
+    public Vector3 PlayerFeet { get; }
+    public float PlayerYawDegrees { get; }
     public string Place => Scenes.Keys.HandsPlace;
     public string PlayersPlace => HoldingGame.PlaceName;
     public string PlaceAt(Vector3 feet) => HoldingGame.PlaceName;
     public StrikeLog? Blows => game.Strikes.Log;
 
+    private const float WalkSpeed = 4.5f, SprintSpeed = 7.2f, CrouchedSpeed = 2.4f;
+
+    public PlayerTuning Body(PlayerTuning usual) => usual with { SprintSpeed = SprintSpeed, CrouchedSpeed = CrouchedSpeed };
+    public ViewOffset ViewOffset => game.Motion.ViewOffset;
+
     public void Look(Vector3 forward) => game.Look(forward);
     public void Look(in Gaze gaze, Vector3 feet) => game.Look(in gaze);
     public void SeenFrom(Vector3? eyes) => game.SeenFrom(eyes);
+    public void SteppedBody(in MoveStep step, float seconds) => game.StepBody(in step, seconds, WalkSpeed, SprintSpeed);
+    public void ViewCut() => game.CutMotion();
     public void Step(float seconds, Vector3 playerFeet) => game.Step(seconds, playerFeet);
 
     public IReadOnlyList<Key> Keys { get; } =
@@ -174,26 +199,58 @@ internal sealed class HoldingScene : IScene
         actions.Add(new("dummy", "Have the near post slowly strike back so guard and ward have a live use.", _ => game.ToggleDummy()));
     }
 
-    public IReadOnlyList<DeveloperPage> Pages => pages ??= [new("hands", "Hands and held items", page =>
-    {
-        HeldSample right = game.Hands.Sample(ActorHands.Right, game.PlayerDoing);
-        HeldSample left = game.Hands.Sample(ActorHands.Left, game.PlayerDoing);
-        page.Under("Right hand");
-        page.Choice("Held prop", right.Requested ?? "empty",
-            new[] { HoldingGame.Blade, HoldingGame.Rifle, HoldingGame.Staff, "empty" }
-                .Select(name => (name, PageLines.Command("words.do", $"equip {name}"))));
-        page.Switch("Stowed", right.IsStowed, "words.do sheathe", "words.do sheathe");
-        page.Switch("Hide first-person view", game.HideView, "words.do hide-hands", "words.do hide-hands");
-        page.Says($"Shown: {right.Shown ?? "empty"} · Phase: {right.Phase} · Lowered: {right.Lowered:0.00} · Support: {right.Support} ({right.SupportShare:0.00})");
-        page.Under("Left hand");
-        page.Switch("Off-hand lantern", left.Requested == HoldingGame.Lantern, "words.do lantern", "words.do lantern");
-        page.Says($"Shown: {left.Shown ?? "empty"} · Phase: {left.Phase} · Yielded: {left.IsYielded}");
-        page.Under("Targets and rifle prime");
-        page.Switch("Dummy strikes back", game.DummyActive, "words.do dummy", "words.do dummy");
-        string lastHit = game.LastHitBy is string by ? $" (last: {by})" : "";
-        page.Says(string.Create(CultureInfo.InvariantCulture,
-            $"Loaded: {game.RifleLoaded} · Reserve: {game.ReserveRounds} · Progress: {game.ReloadProgress * 100:0}% · Spends: {game.TotalSpends} · Hits: {game.TotalHits}{lastHit}"));
-    })];
+    public IReadOnlyList<DeveloperPage> Pages => pages ??=
+    [
+        new("hands", "Hands and held items", page =>
+        {
+            HeldSample right = game.Hands.Sample(ActorHands.Right, game.PlayerDoing);
+            HeldSample left = game.Hands.Sample(ActorHands.Left, game.PlayerDoing);
+            page.Under("Right hand");
+            page.Choice("Held prop", right.Requested ?? "empty",
+                new[] { HoldingGame.Blade, HoldingGame.Rifle, HoldingGame.Staff, "empty" }
+                    .Select(name => (name, PageLines.Command("words.do", $"equip {name}"))));
+            page.Switch("Stowed", right.IsStowed, "words.do sheathe", "words.do sheathe");
+            page.Switch("Hide first-person view", game.HideView, "words.do hide-hands", "words.do hide-hands");
+            page.Says($"Shown: {right.Shown ?? "empty"} · Phase: {right.Phase} · Lowered: {right.Lowered:0.00} · Support: {right.Support} ({right.SupportShare:0.00})");
+            page.Under("Left hand");
+            page.Switch("Off-hand lantern", left.Requested == HoldingGame.Lantern, "words.do lantern", "words.do lantern");
+            page.Says($"Shown: {left.Shown ?? "empty"} · Phase: {left.Phase} · Yielded: {left.IsYielded}");
+            page.Under("Targets and rifle prime");
+            page.Switch("Dummy strikes back", game.DummyActive, "words.do dummy", "words.do dummy");
+            string lastHit = game.LastHitBy is string by ? $" (last: {by})" : "";
+            page.Says(string.Create(CultureInfo.InvariantCulture,
+                $"Loaded: {game.RifleLoaded} · Reserve: {game.ReserveRounds} · Progress: {game.ReloadProgress * 100:0}% · Spends: {game.TotalSpends} · Hits: {game.TotalHits}{lastHit}"));
+        }),
+        new("feel", "Hands & view feel", page =>
+        {
+            BodyMotion m = game.Motion;
+            MotionAmounts a = m.Amounts;
+            page.Says("Tune each gait, landing, breath, blow and impact-catch amount independently down to 0. Only this scene opts in; all zero matches before bit-for-bit. Gaze, aim and contact never change.");
+            page.Under("Presets & stance trials");
+            page.Button("Begin small (default)", "feel.preset gentle", "Gentle starting feel with impact catch at 0.");
+            page.Button("All zero (off)", "feel.preset off", "Sets every slider to 0 — identical to before.");
+            page.Button("Stronger trial", "feel.preset strong", "Higher amplitudes including brief impact catch.");
+            page.Switch("Aim steady", game.Aiming, "feel.aim on", "feel.aim off", "Calms hand and eye motion while aiming without changing gaze.");
+            page.Under("Gait & landing");
+            page.Slider("Eye bob", "feel.amount eye {value}", a.EyeBob, 0, 1, 0.05);
+            page.Slider("Hand walk sway", "feel.amount hand {value}", a.HandSway, 0, 1, 0.05);
+            page.Slider("Landing dip", "feel.amount land {value}", a.LandingDip, 0, 1, 0.05);
+            page.Slider("Idle breath", "feel.amount breath {value}", a.IdleBreath, 0, 1, 0.05);
+            page.Under("Blows & shots");
+            page.Slider("View blow jolt", "feel.amount view-blow {value}", a.ViewBlow, 0, 1, 0.05);
+            page.Slider("Hand blow jolt", "feel.amount hand-blow {value}", a.HandBlow, 0, 1, 0.05);
+            page.Slider("Impact hitstop catch", "feel.amount hitstop {value}", a.HitstopScale, 0, 1, 0.05);
+            HandOffset r = m.RightHand;
+            HandOffset l = m.LeftHand;
+            ViewOffset v = m.ViewOffset;
+            string lastCue = m.LastCue is { } c ? $"{c.Outcome} ({c.Hand}, w={c.Weight:0.00})" : "none";
+            page.Under("Live readout");
+            page.Says(string.Create(CultureInfo.InvariantCulture,
+                $"Gait: {m.GaitDistance:0.00} m · Landings: {m.LandingCount} · Cues: {m.CueCount} ({lastCue}) · Rate: {m.HitstopRate:0.00}x"));
+            page.Says(string.Create(CultureInfo.InvariantCulture,
+                $"Eye: ({v.LocalPosition.X:+0.000;-0.000;0.000}, {v.LocalPosition.Y:+0.000;-0.000;0.000}) roll {v.RollDegrees:+0.00;-0.00;0.00}° · Right: ({r.Position.X:+0.000;-0.000;0.000}, {r.Position.Y:+0.000;-0.000;0.000}) · Left: ({l.Position.X:+0.000;-0.000;0.000}, {l.Position.Y:+0.000;-0.000;0.000})"));
+        }),
+    ];
 
     public string Panel
     {
@@ -260,7 +317,9 @@ internal sealed class HoldingScene : IScene
             game.MuzzleFlashAt,
             game.DryClickAt,
             game.GuardCaughtAt,
-            firstId: Math.Max(id + 16, 200UL));
+            firstId: Math.Max(id + 16, 200UL),
+            rightMotion: game.Motion.RightHand,
+            leftMotion: game.Motion.LeftHand);
         DrawnLeftArms = leftArms;
 
         world.Publish();
@@ -437,6 +496,20 @@ internal sealed class HoldingScene : IScene
             ["dummyActive"] = game.DummyActive,
             ["lastContactAt"] = Math.Round(game.LastContactAt, 4),
             ["hideView"] = game.HideView,
+            ["motion"] = new JsonObject
+            {
+                ["gaitDistance"] = Math.Round(game.Motion.GaitDistance, 4),
+                ["landingCount"] = game.Motion.LandingCount,
+                ["cueCount"] = game.Motion.CueCount,
+                ["lastOutcome"] = game.Motion.LastCue?.Outcome.ToString() ?? "none",
+                ["lastHand"] = game.Motion.LastCue?.Hand.ToString() ?? "None",
+                ["hitstopRate"] = Math.Round(game.Motion.HitstopRate, 3),
+                ["eyeOffsetY"] = Math.Round(game.Motion.ViewOffset.LocalPosition.Y, 4),
+                ["rightHandX"] = Math.Round(game.Motion.RightHand.Position.X, 4),
+                ["rightHandY"] = Math.Round(game.Motion.RightHand.Position.Y, 4),
+                ["leftHandX"] = Math.Round(game.Motion.LeftHand.Position.X, 4),
+                ["leftHandY"] = Math.Round(game.Motion.LeftHand.Position.Y, 4),
+            },
         };
     }
 
