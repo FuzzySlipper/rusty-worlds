@@ -32,8 +32,8 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     internal const string Field = "the field";
 
     // From where on they run, and how much faster, how near two bodies come, how often they look round, how soon they see a blow coming, and how well they face somebody they
-    // strike at. And how long the player lies, and how many hits they bear.
-    private const float RunsFrom = 6, Runs = 1.7f, Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f, YouLie = 8, YouBear = 10;
+    // strike at. And how long the player lies.
+    private const float RunsFrom = 6, Runs = 1.7f, Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f, YouLie = 8;
 
     /// <summary>How fast they give ground, as a share of how fast they walk.</summary>
     private const float GivesGround = .3f;
@@ -110,8 +110,35 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     internal bool YouAreUp => Ledger.FateIfKnown(Player) == Fate.Alive;
     internal void YouAre(Vector3 feet, float yaw) => Roster.Walk(Player, feet, yaw);
 
-    /// <summary>You strike, straight ahead or at somebody.</summary>
-    internal bool YouStrike(Vector3? aim = null) => YouAreUp && Strikes.Begin(Player, yours.Name, aim);
+    internal double YourHealth => Roster.TryGet(Player, out Actor? actor) ? HealthOf(actor).Current : 0;
+    internal const int YouBear = 10;
+    internal Breath YourBreath { get; } = new();
+
+    /// <summary>How much breath you have, as a share.</summary>
+    internal float YouBreathe => YourBreath.Left(ring.Breath) / ring.Breath.Most;
+    internal Doing YourDoing => Roster.TryGet(Player, out Actor? actor) ? actor.Get<Doing>() : throw new InvalidOperationException("The player is always here.");
+
+    /// <summary>You strike the way you look, at whoever is there.</summary>
+    internal bool YouStrike(Vector3 looking) => YouAreUp && Strikes.Begin(Player, yours.Name, looking, Strikes.Ahead(Player, yours, looking));
+
+    /// <summary>You raise your guard, or let it go.</summary>
+    internal void YouGuard(bool up)
+    {
+        if (up) YourDoing.Guard!.Press();
+        else YourDoing.Guard!.Release();
+    }
+
+    private GuardNow YourGuard(Doing doing) => new() { Values = ring.Guard, Breath = YourBreath.Left(ring.Breath), Hands = doing.IsUnderWay ? GuardHands.Taken : GuardHands.Free };
+
+    private void YouGoOn(float seconds)
+    {
+        Doing doing = YourDoing;
+        bool was = doing.Guard!.IsUp;
+        GuardStep step = doing.Guards(seconds, YourGuard(doing));
+        if (step.Spends > 0) YourBreath.Spend(step.Spends, ring.Breath);
+        else if (!was) YourBreath.Rests(seconds, ring.Breath);
+        if (!YouAreUp && now - YouDownSince >= YouLie) harm.Heal(Player, YouBear, "rest");
+    }
 
     /// <summary>Somebody near is struck down at one blow, for a count of what that does.</summary>
     internal void StrikeDown(One one)
@@ -123,9 +150,10 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     // Who is here.
 
     /// <summary>The player comes, and whoever a save has near.</summary>
-    internal void Begins(Vector3 player, IReadOnlyList<NearState>? saved, StrikesState? strikes, PressureState? pressure, double youDownSince)
+    internal void Begins(Vector3 player, IReadOnlyList<NearState>? saved, StrikesState? strikes, PressureState? pressure, double youDownSince, BreathSave yourBreath)
     {
         YouDownSince = youDownSince;
+        YourBreath.Restore(yourBreath);
         if (saved is null)
         {
             Puts(Player, new Spot(Field, player));
@@ -159,6 +187,11 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         Roster.Step(Roster.Now);
         return (Flat(own.Feet), own.Yaw, borne);
     }
+
+    /// <summary>What a person is at, for whoever draws them.</summary>
+    internal (Standing Stands, Doing Doing, double Health) Of(One one) => Roster.TryGet(ids[one.Index], out Actor? actor) ? (Roster.StandingOf(ids[one.Index]), actor.Get<Doing>(), HealthOf(actor).Current) : throw new ArgumentException($"{one.Name} is no person.", nameof(one));
+    internal FoeValues Sword => sword;
+    internal YourValues Yours => ring.Yours;
 
     internal Vector2 FeetOf(One one) => Flat(Roster.StandingOf(ids[one.Index]).Feet);
 
@@ -200,7 +233,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         Strikes.Step(seconds);
         // Whoever was struck is pushed, and whoever is at a blow is moved by it (Comes).
         foreach (ActorId who in Roster.Awake) if (Up(who) is { } one && !one.Doing.IsUnderWay) Moves(who, one.Doing.Goes());
-        if (!YouAreUp && now - YouDownSince >= YouLie) harm.Heal(Player, YouBear, "rest");
+        YouGoOn(seconds);
         Clears();
     }
 
@@ -355,12 +388,13 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
 
     public void Guards(ref Impact<BlowAt> hit, Actor actor, Doing struck)
     {
-        if (!actor.TryGet(out Soldier? mind)) return;
+        Soldier? mind = hit.Of.Met == Player ? null : actor.Get<Soldier>();
+        Breath own = mind?.Breath ?? YourBreath;
         Standing met = Roster.StandingOf(hit.Of.Met), by = Roster.StandingOf(hit.Of.By);
-        GuardNow how = GuardOf(mind, struck);
+        GuardNow how = mind is null ? YourGuard(struck) : GuardOf(mind, struck);
         GuardedBlow blow = struck.Guard!.Meets(how, Guard.Off(met.Feet, Facing.Forward(met.Yaw), by.Feet), costs: hit.Of.By == Player ? sword.Guard.Costs : costs[hit.Of.With.Name]);
         struck.Guard!.Takes(how, ref blow);
-        if (blow.Spends > 0) mind.Breath.Spend(blow.Spends, breath);
+        if (blow.Spends > 0) own.Spend(blow.Spends, mind is null ? ring.Breath : breath);
         hit.Stops = blow.Stops;
         Counts = blow.Stops > 0 ? Counts with { Guarded = Counts.Guarded + 1 } : Counts with { Hit = Counts.Hit + 1 };
         if (blow.Stops > 0) hit.Why = "guarded";

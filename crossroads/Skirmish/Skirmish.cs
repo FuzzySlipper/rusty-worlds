@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Battles;
+using Crossroads.Ring;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Time;
@@ -26,7 +27,7 @@ internal sealed record SkirmishRules
 
 /// <summary>Everything a save has of the battle, in one part.</summary>
 /// <param name="Near">Who is a person, in the order in which they are asked. It doesn't follow from where they stand.</param>
-internal sealed record SkirmishSave(ClockState Clock, int Round, IReadOnlyList<CompanyState> Companies, IReadOnlyList<OneState> Ones, IReadOnlyList<NearState> Near, LedgerState<Nothing, Nothing> People, StrikesState Strikes, Vector2 Centre, double YouDownSince, PressureState? Pressure);
+internal sealed record SkirmishSave(ClockState Clock, int Round, IReadOnlyList<CompanyState> Companies, IReadOnlyList<OneState> Ones, IReadOnlyList<NearState> Near, LedgerState<Nothing, Nothing> People, StrikesState Strikes, Vector2 Centre, double YouDownSince, PressureState? Pressure, BreathSave YourBreath, ulong Seed, bool SeesYou);
 
 internal sealed record Nothing;
 
@@ -81,7 +82,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
             new Due("rounds", () => Winner is null ? (round + 1) * FarRule.Round : null, _ => Rounds()),
             new AtAStop("everyone", _ => People.Roster.Place()),
         ], saved?.Clock ?? new ClockState(0));
-        People.Begins(player, saved?.Near, saved?.Strikes, saved?.Pressure, saved?.YouDownSince ?? 0);
+        People.Begins(player, saved?.Near, saved?.Strikes, saved?.Pressure, saved?.YouDownSince ?? 0, saved?.YourBreath ?? new(0, 100));
         foreach (NearState one in saved?.Near ?? []) if (one.One >= 0) (all[one.One].IsNear, all[one.One].Leaves) = (true, one.Leaves);
         if (saved is null) See();
     }
@@ -98,6 +99,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
         ] : [],
     ];
 
+    internal SkirmishRules Rules => rules;
     internal IReadOnlyList<Company> Companies { get; }
     internal IReadOnlyList<One> All => all;
     internal Clock Clock { get; }
@@ -109,7 +111,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
     internal SkirmishSave Save()
     {
         IReadOnlyList<NearState> near = People.Save();
-        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player));
+        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou);
     }
 
     // Time.

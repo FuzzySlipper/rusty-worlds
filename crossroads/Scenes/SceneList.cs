@@ -13,6 +13,7 @@ using Crossroads.Island;
 using Crossroads.Market;
 using Crossroads.Parish;
 using Crossroads.Ring;
+using Crossroads.Skirmish;
 using Crossroads.Street;
 using Crossroads.Village;
 using Crossroads.Wagon;
@@ -62,6 +63,7 @@ internal static class SceneList
         ("battle-field", "A battle in a field, in words, with fifteen companies of forty on each side, over two days with a night between.", making => new BattleScene(making, field: true)),
         ("field-of-war", "Two lines of soldiers that load, fire by volley, march, waver and fall, a 40-man melee on the flank, a 12-pounder gun and crew on a hill 400 m off, camps with rows of reserves, and powder smoke.", making => new FieldOfWarScene(making)),
         ("breach", "A wall across a road, a gun that fires at it, and a messenger and a wagon that wait before it. The first shot lets the messenger through and the second the wagon. Then two masons close it in some days. Walk off round the hedge, or rest: all of it goes on.", making => new BreachScene(making)),
+        ("skirmish", "Ten against ten in the open, and ten more behind each who march in when a third of the first are down. You are one of the blue. Near you they are people who fight, and far away the same soldiers are only counted. Walk in, strike somebody down, leave and come back: it goes on without you, with just those who are left.", making => new SkirmishScene(making)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
@@ -101,11 +103,12 @@ internal static class SceneList
         "field" => FieldScene.From(text),
         "gate" => GateScene.From(text),
         "breach" => BreachScene.From(text),
+        "skirmish" => SkirmishScene.From(text),
         "battle-bridge" or "battle-field" => BattleScene.From(text, field: name == "battle-field"),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach";
+    internal static bool IsSaved(string name) => name is "village" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach";
 
     internal static bool Has(string name) => Maker(name) is not null;
 
