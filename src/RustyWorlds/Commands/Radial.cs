@@ -443,7 +443,9 @@ public static class Radial
                 }
                 else
                 {
-                    all.Add(RingLine.To(BuildContainerAmountRing($"Take {label.ToLowerInvariant()}", thing, name, search, wouldRefuse), label));
+                    string[] targetKeys = new string[lot.Stacks];
+                    for (int i = 0; i < lot.Stacks; i++) targetKeys[i] = lot.At(i).Key;
+                    all.Add(RingLine.To(BuildContainerAmountRing($"Take {LowerFirst(label)}", thing, targetKeys, search, wouldRefuse), label));
                 }
             }
             if (canTakeAll)
@@ -467,14 +469,14 @@ public static class Radial
         { IsEmpty = "There is nothing here to take." };
     }
 
-    private static Ring BuildContainerAmountRing(string title, string thing, string name, Search search, Func<string, string, Refusal?>? wouldRefuse)
+    private static Ring BuildContainerAmountRing(string title, string thing, string[] targetKeys, Search search, Func<string, string, Refusal?>? wouldRefuse)
     {
         return new Ring(title, () =>
         {
             List<(string Name, string Label, Lot Lot, bool Minded)> items = search.TakeOptions(thing, out _, out _);
-            int idx = items.FindIndex(one => string.Equals(one.Name, name, StringComparison.OrdinalIgnoreCase));
+            int idx = items.FindIndex(one => MatchesTarget(one.Lot, targetKeys));
             if (idx < 0) return [null, null, null, null];
-            (_, _, Lot lot, bool minded) = items[idx];
+            (string currentName, _, Lot lot, bool minded) = items[idx];
             ulong count = lot.Count;
             RingLine?[] lines = new RingLine?[4];
 
@@ -484,20 +486,33 @@ public static class Radial
             if (count > 1) lines[2] = MakeAmount($"All ({count})", count);
             double start = Math.Max(1, (double)half);
             lines[3] = RingLine.PickNumber("Number…", new NumberPrompt(
-                title, "take", name, "how many", 1, count, start, Whole: true,
+                title, "take", currentName, "how many", 1, count, start, Whole: true,
                 Minded: _ => minded,
-                Run: value => search.TakeFrom(thing, name, lot, (ulong)Math.Round(value))));
+                Run: value => search.TakeFrom(thing, currentName, lot, (ulong)Math.Round(value))));
             return lines;
 
-            RingLine MakeAmount(string words, ulong many) => new(words, new Asked("take", name, many))
+            RingLine MakeAmount(string words, ulong many) => new(words, new Asked("take", currentName, many))
             {
                 Minded = minded,
                 WhyNot = () => TakeWhyNot(thing, search, wouldRefuse, lot, many),
-                Run = () => search.TakeFrom(thing, name, lot, many),
+                Run = () => search.TakeFrom(thing, currentName, lot, many),
             };
         })
         { IsEmpty = "It isn't there any more." };
     }
+
+    private static bool MatchesTarget(in Lot now, string[] targetKeys)
+    {
+        for (int i = 0; i < now.Stacks; i++)
+        {
+            string key = now.At(i).Key;
+            for (int j = 0; j < targetKeys.Length; j++)
+                if (key == targetKeys[j]) return true;
+        }
+        return false;
+    }
+
+    private static string LowerFirst(string text) => text.Length > 0 && char.IsUpper(text[0]) ? char.ToLowerInvariant(text[0]) + text[1..] : text;
 
     private static Refusal? TakeWhyNot(string thing, Search search, Func<string, string, Refusal?>? wouldRefuse, Lot? lot, ulong? many) =>
         wouldRefuse?.Invoke(thing, "search") is { Kind: RefusalKind.QuestionWaiting } held ? held : search.WouldRefuseTake(thing, lot, many);

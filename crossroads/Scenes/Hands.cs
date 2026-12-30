@@ -192,7 +192,7 @@ internal sealed class Hands
     /// <summary>Called when the unified radial closes so we forget that we reported the previous showing.</summary>
     internal void ClearShowing() => reportedShowing = false;
 
-    private void SyncShowing()
+    internal void SyncShowing()
     {
         if (Key.Showing is string thing)
         {

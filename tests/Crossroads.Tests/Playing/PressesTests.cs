@@ -211,7 +211,7 @@ public sealed class PressesTests
         Assert.Null(stage.Ask(new("deal", "keeper")));
         window.Update(5);
         Assert.Null(stage.Presses.Drawing);
-        Assert.Equal("That came to nothing, because what you look into took the keys.", stage.Refused?.Why);
+        Assert.Equal("That came to nothing, because the command ring took the keys.", stage.Refused?.Why);
         window.Send(Edge(PointerButton.Primary, InputEdge.Released));
         window.Update(60);
         Assert.Empty(Blows(product));
@@ -250,7 +250,7 @@ public sealed class PressesTests
         {
             Tap(window, key);
             window.Update(2);
-            Assert.Equal("The keys belong to what you look into now.", stage.Refused?.Why);
+            Assert.Equal("The keys belong to the command ring now.", stage.Refused?.Why);
         }
         // Numbers 1–9 belong to the numbered use menu and never leak to the hotbar (even past the end of the list).
         Tap(window, KeyboardControl.Digit9);

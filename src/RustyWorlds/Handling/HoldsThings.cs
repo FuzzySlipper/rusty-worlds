@@ -158,7 +158,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
         }
     }
 
-    /// <summary>Identical stacks merged into one summed lot for any container (used by radial Take menus).</summary>
+    /// <summary>Identical stacks (same item, marks, owner, condition, and kept state) merged into one summed lot for radial Take menus.</summary>
     internal IReadOnlyList<Lot> Merged
     {
         get
@@ -166,7 +166,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
             List<Lot> all = Of(Container);
             if (mergedAt != readAt)
             {
-                contents.Merge(this, all, merged);
+                contents.MergeAlike(this, all, merged);
                 mergedAt = readAt;
             }
             return merged;
@@ -204,7 +204,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>The lot as it is now, if it is still there.</summary>
     internal bool TryFind(in Lot lot, out Lot now)
     {
-        IReadOnlyList<Lot> its = container is null ? [] : lot.Together is null ? Of(container) : Person is not null ? Lines : Merged;
+        IReadOnlyList<Lot> its = container is null ? [] : lot.StrictMerge ? Merged : lot.Together is null ? Of(container) : Lines;
         for (int i = 0; i < its.Count; i++)
             if (its[i].Is(lot))
             {

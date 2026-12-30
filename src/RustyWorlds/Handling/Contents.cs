@@ -155,18 +155,11 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal void Line(HoldsThings its, List<Lot> lots, List<Lot> into)
     {
         into.Clear();
-        if (its.Person is not ActorId)
+        if (its.Person is not ActorId who)
         {
             into.AddRange(lots);
             return;
         }
-        Merge(its, lots, into);
-    }
-
-    /// <summary>Merges identical stacks of the same item into one lot with their sum (for packs and radial Take menus).</summary>
-    internal void Merge(HoldsThings its, IReadOnlyList<Lot> lots, List<Lot> into)
-    {
-        into.Clear();
         List<List<Lot>> grouped = [];
         foreach (Lot lot in lots)
         {
@@ -178,13 +171,45 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
             if (line.Count == 1) into.Add(line[0]);
             else
             {
-                Lot[] all = its.Person is ActorId who
-                    ? [.. InOrder(its.Container, line, lot => Rank(who, lot, null))]
-                    : [.. InOrder(its.Container, line, static _ => 0)];
+                Lot[] all = [.. InOrder(its.Container, line, lot => Rank(who, lot, null))];
                 into.Add(all[0] with { Count = all.Aggregate(0ul, (sum, lot) => sum + lot.Count), Together = all });
             }
         }
     }
+
+    /// <summary>
+    /// Merges stacks in a container into one summed lot only when item kind, marks, resolved owner, condition/details
+    /// (<see cref="ItemContainers.AreAlike"/>), and kept state all match, so radial Take never mixes free and minded
+    /// or differently conditioned stacks.
+    /// </summary>
+    internal void MergeAlike(HoldsThings its, IReadOnlyList<Lot> lots, List<Lot> into)
+    {
+        into.Clear();
+        List<List<Lot>> grouped = [];
+        foreach (Lot lot in lots)
+        {
+            if (lot.Stack is not null && grouped.Find(line => SameStack(its, line[0], lot)) is List<Lot> line) line.Add(lot);
+            else grouped.Add([lot]);
+        }
+        foreach (List<Lot> line in grouped)
+        {
+            if (line.Count == 1) into.Add(line[0]);
+            else
+            {
+                Lot[] all = [.. InOrder(its.Container, line, static _ => 0)];
+                into.Add(all[0] with { Count = all.Aggregate(0ul, (sum, lot) => sum + lot.Count), Together = all, StrictMerge = true });
+            }
+        }
+    }
+
+    private bool SameStack(HoldsThings its, in Lot one, in Lot other) =>
+        one.Stack is not null
+        && other.Stack is not null
+        && one.Item == other.Item
+        && Its(one) == Its(other)
+        && (Ownership is null || Ownership.Now(Ownership.Of(one)) == Ownership.Now(Ownership.Of(other)))
+        && containers.AreAlike(new(one.In, one.Stack), new(other.In, other.Stack))
+        && LetsGo(its.Container, one) == LetsGo(its.Container, other);
 
     /// <summary>What somebody carries things in, or null when they have nothing of the kind.</summary>
     public static HoldsThings? PackOf(Actor who) => who is not null && who.TryGet(out HoldsThings? pack) ? pack : null;

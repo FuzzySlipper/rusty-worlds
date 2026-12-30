@@ -2,7 +2,9 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using Rusty.Engine;
+using RustyWorlds.Actors;
 using RustyWorlds.Commands;
+using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
@@ -329,5 +331,186 @@ public sealed class RadialTests
         Assert.True(page.Do(ring, null, Asks(new { act = "number-confirm", value = 7, held = true }), out refused));
         Assert.Null(refused);
         Assert.Equal([new Asked("take", "grain", 7)], did);
+    }
+
+    private sealed class SimpleOwners(Dictionary<ActorId, string> names) : IOwnerRules
+    {
+        public Owner Around(string thing, in Spot began) => Owner.Nobody;
+        public Leave May(in Asking asking, Verb verb, in Owner owner) => Leave.No;
+        public bool IsOf(ActorId who, string group) => false;
+        public Owner? After(in Owner gone) => Owner.Nobody;
+        public string Says(in Owner owner) => owner.Person is ActorId who && names.TryGetValue(who, out string? name) ? $"{name}'s" : owner.ToString();
+    }
+
+    [Fact]
+    public void Radial_take_merges_only_when_owner_marks_and_condition_all_match()
+    {
+        Dictionary<ActorId, string> ownerNames = [];
+        Cottage cottage = new(owners: new SimpleOwners(ownerNames));
+        cottage.Larder.PackFor(cottage.Player, carries: 100);
+        ActorId mara = cottage.Put("keeper", new(4, 0, 0), "Mara");
+        ownerNames[mara] = "Mara";
+        Dictionary<string, int> places = new() { ["search"] = 1, ["take"] = 3 };
+
+        CommandRing OpenTake(string targetId, Vector3 lookAt)
+        {
+            cottage.Key.Close();
+            cottage.Key.Update(false, 0.05f);
+            Assert.Equal(targetId, cottage.At(lookAt));
+            cottage.Key.Update(true, 0.05f);
+            cottage.Key.Update(true, 0.5f);
+            Ring usesRing = Radial.OfUses("Target", cottage.Key, out _, places, search: cottage.Search);
+            CommandRing radial = new(usesRing, a => cottage.Ask(a), a => cottage.Actions.WouldRefuse(a));
+            radial.Open(usesRing);
+            Assert.Equal("Take", radial.Shown()[3]?.Words);
+            Assert.True(radial.Point(3, "Take"));
+            Assert.Null(radial.Choose());
+            return radial;
+        }
+
+        // 1. Chest with 10+10 identical free apples AND 10 of Mara's apples:
+        //    only the two identical free stacks merge (20); Mara's 10 stay separate with Minded=true.
+        HoldsThings mixed = new(cottage.Contents)
+        {
+            Look = Larder.Look,
+            IsList = true,
+            Fills = filling =>
+            {
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10);
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10);
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10, mark: new Mark(Owner.Of(mara)));
+            },
+        };
+        cottage.Add("mixed-chest", new(0, 0, -1.5f), mixed);
+        cottage.Step();
+        CommandRing ring = OpenTake("mixed-chest", new(0, 0.5f, -1.5f));
+
+        Assert.Equal(["Apple", "Apple (Mara's)", "All"], ring.Shown().Select(one => one?.Words));
+        Assert.True(ring.Shown()[2]!.Value.Minded); // "All" includes Mara's apples -> minded!
+
+        // Mara's apples (slot 1): every amount slice (and Number…) requires a hold (Minded=true).
+        Assert.True(ring.Point(1, "Apple (Mara's)"));
+        Assert.Null(ring.Choose());
+        Assert.Equal("Take apple (Mara's)", ring.Title);
+        Assert.Equal(["1", "Half (5)", "All (10)", "Number…"], ring.Shown().Select(one => one?.Words));
+        Assert.True(ring.Shown()[0]!.Value.Minded);
+        Assert.True(ring.Shown()[1]!.Value.Minded);
+        Assert.True(ring.Shown()[2]!.Value.Minded);
+        // Unheld confirm on Mara's All (10) is refused and moves nothing!
+        Assert.True(ring.Point(2, "All (10)"));
+        Assert.Equal(ring.HoldForIt, ring.Choose(held: false)?.Why);
+        Assert.Equal(30ul, mixed.Lots.Aggregate(0ul, (sum, lot) => sum + lot.Count));
+        // Unheld confirm on Mara's Number… picker is also refused!
+        Assert.True(ring.Point(3, "Number…"));
+        Assert.Null(ring.Choose());
+        Assert.Equal(ring.HoldForIt, ring.ConfirmNumber(held: false)?.Why);
+        Assert.Equal(30ul, mixed.Lots.Aggregate(0ul, (sum, lot) => sum + lot.Count));
+        ring.Back(); // Leave Number… back to Take apple (Mara's)
+
+        // Step back to Take › and open the free merged Apple (slot 0 -> All 20, Minded=false).
+        ring.Back();
+        Assert.True(ring.Point(0, "Apple"));
+        Assert.Null(ring.Choose());
+        Assert.Equal(["1", "Half (10)", "All (20)", "Number…"], ring.Shown().Select(one => one?.Words));
+        Assert.False(ring.Shown()[2]!.Value.Minded);
+        Assert.True(ring.Point(2, "All (20)"));
+        Assert.Null(ring.Choose()); // Takes ONLY the 20 free apples without hold!
+        Assert.Equal(10ul, mixed.Lots.Aggregate(0ul, (sum, lot) => sum + lot.Count));
+        Assert.Equal(Owner.Of(mara), cottage.Ownership!.Of(mixed.Lots[0])); // Mara's 10 untouched!
+
+        // 2. Same owner (Mara), different marks (Mara's unmarked vs Mara's lent to player) stay separate:
+        //    in an unowned chest, taking Mara's unmarked stack is minded while retrieving the player's lent stack is not.
+        HoldsThings marksChest = new(cottage.Contents)
+        {
+            Look = Larder.Look,
+            IsList = true,
+            Fills = filling =>
+            {
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10, mark: new Mark(Owner.Of(mara)));
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10, mark: new Mark(Owner.Of(mara), Leave.Lent, cottage.Player));
+            },
+        };
+        cottage.Add("marks-chest", new(1.5f, 0, 0), marksChest);
+        cottage.Step();
+        CommandRing marksRing = OpenTake("marks-chest", new(1.5f, 0.5f, 0));
+        Assert.Equal(["Apple (Mara's)", "Apple (Mara's) 2", "All"], marksRing.Shown().Select(one => one?.Words));
+        Assert.True(marksRing.Shown()[2]!.Value.Minded);
+        // First stack (unmarked Mara's) is minded (10); second stack (lent to player) is not minded (10).
+        Assert.True(marksRing.Point(0, "Apple (Mara's)"));
+        Assert.Null(marksRing.Choose());
+        Assert.Equal(["1", "Half (5)", "All (10)", "Number…"], marksRing.Shown().Select(one => one?.Words));
+        Assert.True(marksRing.Shown()[2]!.Value.Minded);
+        marksRing.Back();
+        Assert.True(marksRing.Point(1, "Apple (Mara's) 2"));
+        Assert.Null(marksRing.Choose());
+        Assert.Equal(["1", "Half (5)", "All (10)", "Number…"], marksRing.Shown().Select(one => one?.Words));
+        Assert.False(marksRing.Shown()[2]!.Value.Minded);
+
+        // 3. Same owner/marks, different condition/details (ItemDetails<string> Makers) stay separate.
+        HoldsThings condChest = new(cottage.Contents)
+        {
+            Look = Larder.Look,
+            IsList = true,
+            Fills = filling =>
+            {
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10, by: "fresh");
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 10, by: "bruised");
+            },
+        };
+        cottage.Add("cond-chest", new(-1.5f, 0, 0), condChest);
+        cottage.Step();
+        CommandRing condRing = OpenTake("cond-chest", new(-1.5f, 0.5f, 0));
+        Assert.Equal(["Apple", "Apple 2", "All"], condRing.Shown().Select(one => one?.Words));
+        Assert.True(condRing.Point(0, "Apple"));
+        Assert.Null(condRing.Choose());
+        Assert.Equal(["1", "Half (5)", "All (10)", "Number…"], condRing.Shown().Select(one => one?.Words));
+        Assert.True(condRing.Point(2, "All (10)"));
+        Assert.Null(condRing.Choose()); // Takes only the 10 fresh apples, leaving the 10 bruised apples behind!
+        Assert.Equal(10ul, condChest.Lots.Aggregate(0ul, (sum, lot) => sum + lot.Count));
+
+        // 4. Dead person's pack with 10+10 own free apples + 10 stolen from Mara:
+        //    Merged keeps Mara's separate, and TryFind uses Merged (not Lines) so taking All (20) never takes Mara's!
+        ActorId bandit = cottage.Put("keeper", new(0, 0, 1.5f), "Bandit");
+        Larder.Pack banditPack = cottage.Larder.PackFor(bandit, carries: 100);
+        cottage.Larder.Put(banditPack, Larder.Apple, 10);
+        cottage.Larder.Put(banditPack, Larder.Apple, 10);
+        cottage.Larder.Put(banditPack, Larder.Apple, 10, mark: new Mark(Owner.Of(mara), Leave.No));
+        cottage.Village.Harm.Hurt(bandit, Blow.Everything("a fall"));
+        cottage.Step();
+        CommandRing bodyRing = OpenTake("Bandit", new(0, 0.2f, 1.5f));
+        Assert.Equal(["Apple", "Apple (Mara's)", "All"], bodyRing.Shown().Select(one => one?.Words));
+        Assert.True(bodyRing.Shown()[2]!.Value.Minded);
+        Assert.True(bodyRing.Point(0, "Apple"));
+        Assert.Null(bodyRing.Choose());
+        Assert.Equal(["1", "Half (10)", "All (20)", "Number…"], bodyRing.Shown().Select(one => one?.Words));
+        Assert.False(bodyRing.Shown()[2]!.Value.Minded);
+        Assert.True(bodyRing.Point(2, "All (20)"));
+        Assert.Null(bodyRing.Choose()); // Takes ONLY the 20 free apples -> Mara's 10 stay behind untouched!
+        Assert.Equal(10ul, banditPack.Its!.Lots.Aggregate(0ul, (sum, lot) => sum + lot.Count));
+        Assert.Equal(Owner.Of(mara), cottage.Ownership!.Of(banditPack.Its!.Lots[0]));
+
+        // 5. Rule 9: if the free stack vanishes while its amount ring is open, it does NOT shift onto Mara's stack.
+        HoldsThings shiftChest = new(cottage.Contents)
+        {
+            Look = Larder.Look,
+            IsList = true,
+            Fills = filling =>
+            {
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 5);
+                cottage.Larder.Put(filling.Edit, filling.Container, Larder.Apple, 5, mark: new Mark(Owner.Of(mara)));
+            },
+        };
+        cottage.Add("shift-chest", new(0, 0, -2.5f), shiftChest);
+        cottage.Step();
+        cottage.Walk(cottage.Player, new(0, 0, -1.0f));
+        CommandRing shiftRing = OpenTake("shift-chest", new(0, 0.5f, -2.5f));
+        Assert.Equal(["Apple", "Apple (Mara's)", "All"], shiftRing.Shown().Select(one => one?.Words));
+        Assert.True(shiftRing.Point(0, "Apple"));
+        Assert.Null(shiftRing.Choose()); // Open amount ring on FREE Apple
+        Assert.Equal(["1", "Half (2)", "All (5)", "Number…"], shiftRing.Shown().Select(one => one?.Words));
+        // Free stack disappears, leaving only Mara's 5 apples!
+        Lot freeLot = shiftChest.Lots.First(lot => cottage.Ownership!.Of(lot).IsNobody);
+        Assert.True(cottage.Contents.Change("shift-chest", (edit, container) => edit.UseStack(container, freeLot.Stack!, 5)));
+        Assert.All(shiftRing.Shown(), line => Assert.Null(line)); // Empty — never shifts to Mara's!
     }
 }

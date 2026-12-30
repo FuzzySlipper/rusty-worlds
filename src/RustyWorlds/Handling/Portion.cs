@@ -48,6 +48,10 @@ public readonly record struct Lot
 
     /// <summary>The stacks of a line that has several.</summary>
     internal IReadOnlyList<Lot>? Together { get; init; }
+
+    /// <summary>True when <see cref="Together"/> came from <see cref="HoldsThings.Merged"/> (strict owner, marks, and condition match) rather than <see cref="HoldsThings.Lines"/>.</summary>
+    internal bool StrictMerge { get; init; }
+
     internal int Stacks => Together?.Count ?? 1;
     internal IReadOnlyList<Lot> Each => Together ?? [this];
     internal Lot At(int stack) => Together is null ? this : Together[stack];

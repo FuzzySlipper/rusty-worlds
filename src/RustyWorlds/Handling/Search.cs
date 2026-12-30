@@ -678,6 +678,7 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             byCall[baseCall] = byCall.TryGetValue(baseCall, out int count) ? count + 1 : 1;
         }
         List<string> usedNames = new(merged.Count);
+        List<string> usedLabels = new(merged.Count);
         foreach (Lot lot in merged)
         {
             uses.Of(who, usable, asked, new Portion(lot, lot.Count));
@@ -688,16 +689,28 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
                 string name = baseCall;
                 for (int n = 2; usedNames.Exists(one => one.Equals(name, StringComparison.OrdinalIgnoreCase)); n++) name = $"{baseCall}-{n}";
                 usedNames.Add(name);
+                string baseLabel = Commands.Radial.Humanize(baseCall);
                 string label;
                 if (byCall[baseCall] == 1)
                 {
-                    label = Commands.Radial.Humanize(baseCall);
+                    label = baseLabel;
                 }
                 else
                 {
                     string more = contents.Rules.More(lot).Trim().TrimStart(',').Trim();
-                    label = more.Length > 0 ? $"{Commands.Radial.Humanize(baseCall)} ({more})" : Commands.Radial.Humanize(name);
+                    string? whose = contents.Ownership?.Says(who, lot);
+                    string qualifier = (more.Length > 0, !string.IsNullOrEmpty(whose)) switch
+                    {
+                        (true, true) => $"{more}, {whose}",
+                        (true, false) => more,
+                        (false, true) => whose!,
+                        _ => "",
+                    };
+                    string candidate = qualifier.Length > 0 ? $"{baseLabel} ({qualifier})" : baseLabel;
+                    label = candidate;
+                    for (int n = 2; usedLabels.Exists(one => one.Equals(label, StringComparison.OrdinalIgnoreCase)); n++) label = $"{candidate} {n}";
                 }
+                usedLabels.Add(label);
                 result.Add((name, label, lot, use.Minded));
                 break;
             }

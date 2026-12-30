@@ -815,6 +815,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// </summary>
     private void HandOver()
     {
+        Hands?.SyncShowing();
         Quick?.Sync();
         if (Opened == opened && View.IsUp == flew)
         {
