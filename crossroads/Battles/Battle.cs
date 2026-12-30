@@ -96,7 +96,7 @@ internal readonly record struct Line(double At, string Kind, int Side, string Wh
 /// <param name="Wants">The company that asks to be relieved, or null.</param>
 /// <param name="Says">In words.</param>
 /// <param name="Units">How strong each of their own companies there was.</param>
-internal readonly record struct Report(string Stretch, double Seen, int Holder, int Own, int Others, string? Wants, string Says, (string Name, int Strength)[] Units);
+internal readonly record struct Report(string Stretch, double Seen, int Holder, int Own, int Others, string? Wants, string Says, (string Name, int Strength)[] Units, bool Barred = false);
 
 /// <summary>Somebody runs with news or with an order.</summary>
 internal sealed record Runner(int Id, int Side, double Left, double Arrives, Vector2 From, Vector2 To, Report? News, Command? Order);
@@ -114,6 +114,9 @@ internal sealed class Mind(int side)
 
     /// <summary>What they last told each company to do.</summary>
     internal Dictionary<string, Command> Told { get; } = [];
+
+    /// <summary>Where nobody gets through any more, as far as they have heard.</summary>
+    internal HashSet<string> Barred { get; } = [];
 
     /// <summary>Who has asked to be relieved, as far as they have heard.</summary>
     internal HashSet<string> Asked { get; } = [];

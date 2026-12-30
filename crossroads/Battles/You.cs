@@ -165,7 +165,7 @@ internal sealed class You(Battle battle, YourPart part)
             Deed.Runner => Place == "their road" ? null : "No runner of theirs comes by here.",
             Deed.Tell => Place == "your leader" ? null : "Whoever leads your side isn't here.",
             Deed.Wall => Place == battle.Ground.Wall ? battle.Closed == Place ? "It is down already." : battle.HolderOf(Place) != 0 ? "They have it." : null : "There is no wall here that would fall.",
-            _ => battle.LyingAt(0) > Brought && battle.Ground.Has(Place) ? null : "Nobody lies here whom you could carry.",
+            _ => battle.LyingAt(Place) > 0 ? null : "Nobody lies here whom you could carry.",
         };
     }
 

@@ -35,7 +35,8 @@ internal sealed record Stretch(string Name, Vector2 Spot, Vector2[] From, int Ro
 /// <param name="GivesUpAt">What share of its people it will lose, as far as whoever leads it knows, before it goes home.</param>
 /// <param name="Day">What share it will lose in one day before it attacks no more until the next.</param>
 /// <param name="Second">How much of that resolve is left in whoever leads after the first one has fallen.</param>
-internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1, float Second = .65f);
+/// <param name="Leaves">What it leaves for its other idea because it can't keep both, or null when it only tries that as well.</param>
+internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1, float Second = .65f, string? Leaves = null);
 
 /// <summary>A gun, which stands where it stands and fires at one stretch.</summary>
 internal sealed record GunGround(string Name, int Side, Vector2 At, string Target, int Shots);
@@ -90,8 +91,8 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
             new("the lane", new(-75, 120), [new(-90, 60), new(-60, 200)], Room: 1, Abreast: 5, Cover: .4f, Holder: 0, After: [null, "the ford"], Matters: 1.4f, Behind: "the bridge", Hidden: true),
         ],
         [
-            new("keep the bridge until the evening", [], null, .6f),
-            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .45f : Resolve(odds, .38f), Second: odds is Odds.Weak ? .375f : .5f),
+            new("keep the bridge until the evening", [], "the lane", .6f, Leaves: "the ford"),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .48f : Resolve(odds, .36f), Second: odds is Odds.Weak ? .39f : .52f),
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
@@ -126,7 +127,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
             ],
             [new("the gun by the barn", 0, new(-190, -120), "the farm", 60), new("the gun on the road", 0, new(-190, 0), "the road", 60), new("the left gun", 1, new(190, -120), "the farm", 60), new("the right gun", 1, new(190, 0), "the road", 60)],
             new(0, new(-260, 330), "the farm", 2400), [3000, 3000])
-        { Days = 2, Pace = 2.5, Late = 0, Between = 3300 };
+        { Wall = "the hedge", Days = 2, Pace = 2.5, Late = 0, Between = 3300 };
     }
 
     private static IEnumerable<Begins> Crown(int companies)

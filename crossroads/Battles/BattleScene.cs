@@ -47,6 +47,9 @@ internal sealed class BattleScene : IScene
     private Battle battle;
     private int noticed;
     private string? chosen, came;
+
+    /// <summary>What somebody has just said to the player, or that nothing happens. It stays on the page until there is something newer.</summary>
+    private string? answer;
     private Action<Vector3, float>? moves;
     private DeveloperPage[]? pages;
 
@@ -121,6 +124,7 @@ internal sealed class BattleScene : IScene
     private void Told(string? was)
     {
         IReadOnlyList<Noticed> all = battle.You.Noticed;
+        if (noticed < all.Count) answer = null;
         for (; noticed < all.Count; noticed++) happenings.Add(new(0, all[noticed].At, "battle") { Who = "player", Why = all[noticed].Says });
         if (battle.You.Place is string place && place != was) moves?.Invoke(Stands, MathF.PI / 2);
     }
@@ -191,7 +195,7 @@ internal sealed class BattleScene : IScene
             Choices = () => Deeds.Select(Word),
             Refuses = asked => Over ?? (battle.You.Doing is not null ? new(RefusalKind.NotReady, "You are at something.") : Which(asked.To) is Deed deed ? No(battle.You.WhyNot(deed)) : No("There is nothing here that one person could turn.")),
         });
-        actions.Add(new("ask", "Ask whoever stands beside you how it goes. They tell you what they believe.", _ => came = battle.Asked()) { Refuses = _ => Over });
+        actions.Add(new("ask", "Ask whoever stands beside you how it goes. They tell you what they believe.", _ => answer = came = battle.Asked()) { Refuses = _ => Over });
         actions.Add(new("pass", "Let time go by until you notice something, ten minutes at most, or so many minutes.", asked => Pass(asked.Much)) { Much = new("minutes", .1, 720), Refuses = _ => battle.Won is not null ? Over : null });
         actions.Add(new("battle", "Fight it again: even, weak or hopeless, with a number for how it falls out. Leave it. Or, when it is over, read what was so (story, with a number for which part).", Battles)
         {
@@ -229,7 +233,7 @@ internal sealed class BattleScene : IScene
             while (battle.NextAt is double next && next <= from + PassesAtMost && battle.You.Noticed.Count == had) Passes(next);
             if (battle.You.Noticed.Count == had) Passes(from + PassesAtMost);
         }
-        came = battle.You.Noticed.Count > had ? null : battle.You.Left ? "You hear it for a while yet." : $"{(battle.Now - from) / 60:0} minutes go by, and nothing happens near you.";
+        answer = came = battle.You.Noticed.Count > had ? null : battle.You.Left ? "You hear it for a while yet." : $"{(battle.Now - from) / 60:0} minutes go by, and nothing happens near you.";
     }
 
     private void Battles(Asked asked)
@@ -278,8 +282,9 @@ internal sealed class BattleScene : IScene
         if (you.Noticed.Count <= 1) lines = $"{Tells()}\n{lines}";
         if (battle.Won is int won) return $"{head}\n{lines}\n{Ends(won)}";
         if (you.Left) return $"{head}\n{lines}\n{key(Scenes.Keys.BattlePass, " lets time go by")}";
+        if (answer is not null) lines += $"\n{answer}";
         string can = Which(null) is Deed deed && you.Doing is null ? key(Scenes.Keys.BattleDeed, $" {InWords(deed)}  ") : "";
-        return $"{head}\n{lines}\n{key(Scenes.Keys.BattleChoose, " where to: ")}{chosen ?? "not chosen"}  {(chosen is null ? "" : key(Scenes.Keys.BattleWalk, " walk there  "))}{(you.Place is string here && battle.Ground.Has(here) ? key(Scenes.Keys.BattleRow, you.Fights ? " step out of the row  " : " stand in the row  ") : "")}{can}{key(Scenes.Keys.BattleAsk, " ask  ")}{key(Scenes.Keys.BattlePass, " until something happens")}";
+        return $"{head}\n{lines}\n{key(Scenes.Keys.BattleChoose, " where to: ")}{(chosen == you.Place ? null : chosen) ?? "not chosen"}  {(chosen is null || chosen == you.Place ? "" : key(Scenes.Keys.BattleWalk, " walk there  "))}{(you.Place is string here && battle.Ground.Has(here) ? key(Scenes.Keys.BattleRow, you.Fights ? " step out of the row  " : " stand in the row  ") : "")}{can}{key(Scenes.Keys.BattleAsk, " ask  ")}{key(Scenes.Keys.BattlePass, " until something happens")}";
     }
 
     private static string InWords(Deed deed) => deed switch

@@ -33,7 +33,12 @@ internal sealed partial class Battle
         return unit.Company.Falls(number, Chance() < .4f ? Gone.Dead : Gone.BadlyHurt, Now);
     }
 
-    internal int LyingAt(int side) => units.Where(unit => unit.Side == side).Sum(unit => unit.Company.Fallen.Count(one => one.How is Gone.BadlyHurt));
+    private int BadlyHurt(int side) => units.Where(unit => unit.Side == side).Sum(unit => unit.Company.Fallen.Count(one => one.How is Gone.BadlyHurt));
+
+    private readonly Dictionary<string, int> lying = [];
+
+    /// <summary>How many of the player's side lie badly hurt at a place, and nobody has carried them out yet. By the morning somebody has.</summary>
+    internal int LyingAt(string place) => lying.GetValueOrDefault(place);
 
     /// <summary>What the player can make out from the others' road of who goes where.</summary>
     internal Report GoingTo(string stretch) => Looks(0, stretch, null, "somebody has seen where they go", exact: true) with
@@ -99,6 +104,7 @@ internal sealed partial class Battle
                 foreach (Report report in You.Seen)
                 {
                     Hears(minds[0], report);
+                    if (report.Barred) says.Add($"nobody gets through {report.Stretch} any more");
                     if (report.Others > 0) says.Add($"about {report.Others} of them at {report.Stretch}");
                 }
                 minds[0].Looks = Math.Min(minds[0].Looks, Now + 5);
@@ -110,6 +116,7 @@ internal sealed partial class Battle
                 Tell("deed", 0, place, $"The player brings down the wall. Nobody gets through {place} any more.");
                 return "It leans, and then it comes down all at once. Nobody gets through there any more.";
             default:
+                lying[place]--;
                 foreach (Unit unit in At(place, 0)) unit.Company.Heartens(.02f);
                 Tell("deed", 0, place, "The player carries out somebody who is badly hurt.");
                 return "You lay them down where the others lie. They hold on to your sleeve for a moment.";
@@ -141,7 +148,7 @@ internal sealed partial class Battle
         Left[] left = new Left[2];
         foreach (int side in (int[])[0, 1])
         {
-            int stand = StrengthOf(side), dead = units.Where(unit => unit.Side == side).Sum(unit => unit.Company.Fallen.Count(one => one.How is Gone.Dead)), badly = LyingAt(side);
+            int stand = StrengthOf(side), dead = units.Where(unit => unit.Side == side).Sum(unit => unit.Company.Fallen.Count(one => one.How is Gone.Dead)), badly = BadlyHurt(side);
             bool lost = Won == 1 - side;
             float caught = !lost ? 0 : side == 1 ? .1f : .3f;
             int brought = lost ? (int)(badly * .35f) : badly;

@@ -6,17 +6,21 @@ internal sealed partial class Battle
     /// <summary>Which day it is, from 1.</summary>
     internal int Day { get; private set; } = 1;
 
+    /// <summary>When the day began, or begins if it is night.</summary>
+    private double morning;
+
     /// <summary>
     /// Both pull back to their camps. By the morning the lightly hurt are back in the rows, and most of those who had run. Some of those who have no heart left go
     /// in the dark, and wagons have brought powder. Nobody stays out on the field, so in the morning it belongs to nobody.
     /// </summary>
     private void Night()
     {
-        double morning = evening - Ground.Evening + 86400 + Ground.Begin % 86400;
+        morning = evening - Ground.Evening + 86400 + Ground.Begin % 86400;
         Tell("end", -1, "", $"It gets dark. Both go back to their camps, {StrengthOf(0)} here and {StrengthOf(1)} there.");
         runners.Clear();
         smoke.Clear();
         apart.Clear();
+        lying.Clear();
         foreach (Stretch one in Ground.Stretches) holder[one.Name] = one.Holder;
         int[] back = new int[2], gone = new int[2];
         foreach (Unit unit in units)

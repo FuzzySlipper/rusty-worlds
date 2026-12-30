@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Crossroads.Battles;
+using Crossroads.Tests.Scenes;
 using static Crossroads.Battles.BattleGround;
 
 namespace Crossroads.Tests.Battles;
@@ -92,7 +92,7 @@ public sealed class BattleTests
     {
         for (ulong seed = 1; seed <= 20; seed++)
         {
-            Battle battle = Fought(Bridge(Odds.Weak), seed, Player("the lane"));
+            Battle battle = Fought(Bridge(Odds.Weak), seed, Player("the wall"));
             double fell = battle.Story.First(line => line.Kind == "deed").At;
             Assert.DoesNotContain(battle.Story, line => line.At > fell && line.Side == 1 && line.Where == "the lane" && line.Says.Contains(" have the lane"));
         }
@@ -109,6 +109,106 @@ public sealed class BattleTests
         Assert.NotEmpty(early);
         Assert.All(early, one => Assert.Matches("^There is (shooting|shouting) from the (bridge|ford)\\.$", one.Says));
         Assert.DoesNotContain(battle.You.Noticed, one => one.Says.Contains("decides"));
+    }
+
+    /// <summary>Whoever is told at night what the player saw thinks about it in the morning, and sends nobody out in the dark.</summary>
+    [Fact]
+    public void Nobody_sets_out_at_night_whatever_the_player_tells()
+    {
+        Battle battle = new(BattleGround.Field(Odds.Even), 2);
+        battle.You.Comes();
+        while (battle.Day == 1) battle.RunTo(battle.Now + 60);
+        battle.You.Goes("your leader");
+        battle.RunTo(battle.Now + 1200);
+        Assert.Null(battle.You.Does(Deed.Tell));
+        double morning = 86400 + battle.Ground.Begin;
+        battle.RunTo(morning - 1);
+        Assert.Contains(battle.Story, line => line.At > battle.Ground.Evening && line.Kind == "deed");
+        Assert.DoesNotContain(battle.Story, line => line.At > battle.Ground.Evening && line.Kind is "decides" or "order" && line.At > battle.Ground.Evening);
+        Assert.All(battle.Units, unit => Assert.True(unit.Stage is Stage.Camp or Stage.Away, $"{unit.Name} {unit.Stage}"));
+        battle.RunTo(morning + 1200);
+        Assert.Contains(battle.Story, line => line.At > morning && line.Kind == "decides" && line.Side == 0);
+    }
+
+    /// <summary>The others' leader takes the way for open until a runner says otherwise, and that takes him the way from there.</summary>
+    [Fact]
+    public void Whoever_leads_learns_only_from_a_runner_that_a_way_is_closed()
+    {
+        int learned = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            Battle battle = new(Bridge(Odds.Weak), seed);
+            battle.You.Comes("the lane");
+            Assert.Null(battle.You.Does(Deed.Wall));
+            while (battle.Closed is null) battle.RunTo(battle.Now + 10);
+            Assert.DoesNotContain("the lane", battle.Minds[1].Barred);
+            while (battle.NextAt is double next)
+            {
+                battle.Happen(next);
+                if (!battle.Minds[1].Barred.Contains("the lane")) continue;
+                double found = battle.Story.First(line => line.Says.Contains("find no way through at the lane")).At;
+                Assert.InRange(battle.Now - found, 20, 1800);
+                learned++;
+                break;
+            }
+        }
+        Assert.InRange(learned, 5, 20);
+    }
+
+    /// <summary>The town can't keep the ford for ever, and has a second plan. Whoever leads it takes it up for a reason they were told of, and not always.</summary>
+    [Fact]
+    public void The_town_leaves_the_ford_for_the_lane_when_too_many_come()
+    {
+        Line[] left = [.. Enumerable.Range(1, 40).SelectMany(seed => Fought(Bridge(Odds.Even), (ulong)seed).Story.Where(line => line.Side == 0 && line.Says.Contains("decides to leave the ford and hold the lane")))];
+        Assert.InRange(left.Length, 8, 38);
+        Assert.All(left, line => Assert.Contains("how many more they are", line.Why));
+    }
+
+    /// <summary>Whoever is made up to do a deed does it in both battles, or the counts would tell of something that never happened.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Every_made_up_player_does_their_deeds(bool field)
+    {
+        foreach (MadeUp player in MadeUp.All)
+            if (player.Deeds is { } deeds)
+            {
+                Battle battle = Fought(Of(field), 1, player);
+                Assert.All(deeds, one => Assert.Contains(one.Deed, battle.You.Done));
+            }
+    }
+
+    /// <summary>Whoever plays with keys has only the page, so what they are told has to be there.</summary>
+    [Fact]
+    public void The_page_says_what_somebody_answered_until_something_happens() => Loaded.Play("battle-bridge", stage =>
+    {
+        string Page() => stage.Scene.Notice((key, says) => says)!;
+        Assert.DoesNotContain("carry somebody out", Page());
+        Assert.Null(stage.Ask(new("whither")));
+        Assert.Contains("walk there", Page());
+        Assert.Null(stage.Ask(new("walk")));
+        Assert.Null(stage.Ask(new("pass")));
+        Assert.DoesNotContain("walk there", Page());
+        Assert.Null(stage.Ask(new("ask")));
+        string said = stage.Scene.CameOf("ask")!;
+        Assert.Contains(said, Page());
+        Assert.Null(stage.Ask(new("pass")));
+        Assert.DoesNotContain(said, Page());
+    });
+
+    [Fact]
+    public void Somebody_can_be_carried_out_only_from_where_they_fell()
+    {
+        Battle battle = new(Bridge(Odds.Even), 1);
+        battle.You.Comes("the lane");
+        battle.RunTo(battle.Now + 1200);
+        Assert.True(battle.LyingAt("the bridge") > 0);
+        Assert.NotNull(battle.You.WhyNot(Deed.Wounded));
+        battle.You.Goes("the bridge");
+        battle.RunTo(battle.Now + 200);
+        int lie = battle.LyingAt("the bridge");
+        Assert.Null(battle.You.Does(Deed.Wounded));
+        while (battle.You.Doing is not null) battle.RunTo(battle.Now + 1);
+        Assert.Equal(1, battle.You.Brought);
+        Assert.True(battle.LyingAt("the bridge") >= lie - 1);
     }
 
     /// <summary>At night both go back. The lightly hurt are there again in the morning, and the dead aren't.</summary>

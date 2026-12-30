@@ -106,6 +106,7 @@ internal sealed partial class Battle
         if (unit.At == Closed && !holds)
         {
             Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} find no way through at {unit.At}, and go back.");
+            Sends(unit, null, $"a wall lies across {unit.At}, and nobody comes past it");
             GoesBack(unit);
             return;
         }
@@ -194,7 +195,8 @@ internal sealed partial class Battle
     {
         int? led = unit.Company.Leader;
         float heart = unit.Company.Heart;
-        foreach (Hit hit in who) unit.Company.Falls(hit.Number, hit.How, Now);
+        foreach (Hit hit in who)
+            if (unit.Company.Falls(hit.Number, hit.How, Now) && unit.Side == 0 && hit.How is Gone.BadlyHurt) lying[unit.At] = LyingAt(unit.At) + 1;
         You.StandsWith(unit, heart - unit.Company.Heart);
         if (led is not null && unit.Company.Leader is null) Tell("fight", unit.Side, unit.At, $"Whoever leads {unit.Name} falls.", seen: Ours(unit) ? $"Whoever leads {unit.Name} is down." : SightAt(unit.At) > .5f ? "Over there somebody with a sash goes down, and they look round for orders." : null);
     }

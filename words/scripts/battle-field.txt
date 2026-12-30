@@ -12,6 +12,9 @@ reload
 pass 3
 ask
 expect came The farm?
+# Told at night, whoever leads thinks about it in the morning.
+deed tell
+pass 1
 walk farm
 pass 720
 pass 720
