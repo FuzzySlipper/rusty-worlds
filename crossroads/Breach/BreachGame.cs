@@ -45,7 +45,7 @@ internal sealed record BreachStock(int Stones, int Shots, int Grain = 0, int Sen
 internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActorMaker<object, object>, IRosterRules, IHarmRules
 {
     internal const string Shot = "shot", Mends = "mends", Player = "player", Gunner = "gunner", Driver = "driver", Messenger = "messenger", Cart = "wagon";
-    internal const string Fires = "fires", Silent = "silent", Struck = "struck", Opens = "opens", Closes = "closes", Mended = "mended", Lost = "lost", Leaves = "leaves", Waits = "waits", Goes = "goes through", Arrives = "arrives", Lays = "lays", Dies = "dies";
+    internal const string Fires = "fires", Silent = "silent", Struck = "struck", Opens = "opens", Closes = "closes", Mended = "mended", Lost = "lost", Leaves = "leaves", Waits = "waits", Goes = "goes through", Arrives = "arrives", Begin = "begin", Dies = "dies";
     internal static readonly string[] Masons = ["mason-1", "mason-2"];
 
     internal const double Hour = 3600, Day = 24 * Hour, Begins = 8 * Hour;
@@ -60,7 +60,7 @@ internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActor
     internal const int Load = 14;
 
     /// <summary>How far off the player the ground is there, and people on it with it.</summary>
-    internal const float Near = 50;
+    internal const float Near = 64;
     private static readonly BodySize Person = new(.3f, 1.75f);
 
     private readonly OngoingKind mends, shot;
@@ -133,6 +133,7 @@ internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActor
 
     internal Sites Sites { get; }
     internal Clock Clock { get; }
+    internal Ledger Ledger => ledger;
     internal Roster Roster { get; }
     internal Harm Harm { get; }
     internal Journeys Journeys { get; }
@@ -230,6 +231,7 @@ internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActor
                 if (part.Left != Left.Whole)
                 {
                     Sites.Begin(mends, part, at, Next(at));
+                    Tell(Begin, at, part.Name);
                     return;
                 }
     }
@@ -246,7 +248,6 @@ internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActor
             return;
         }
         Stock = Stock with { Stones = Stock.Stones - 1 };
-        Tell(Lays, at, one.Part.Name);
         if (one.Much + 1 < Courses)
         {
             one.GoesOn(Next(at), one.Much + 1);
@@ -314,7 +315,8 @@ internal sealed class BreachGame : ISiteRules, ITimeRules, IJourneyRules, IActor
     {
         bool may = Is(Part(BreachMap.Stretch), journey.Name == Cart ? BreachMap.Wagon : BreachMap.Person);
         if (may) Stock = Stock with { Through = Stock.Through + 1 };
-        Tell(may ? Goes : Waits, moment, journey.Name);
+        // Whoever waits there is asked again after each shot, and has said so already.
+        if (may || Happenings.Last.LastOrDefault(one => one.Who == journey.Name)?.What != Waits) Tell(may ? Goes : Waits, moment, journey.Name);
         return may;
     }
 

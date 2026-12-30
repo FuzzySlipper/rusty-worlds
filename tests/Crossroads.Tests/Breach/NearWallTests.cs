@@ -107,7 +107,7 @@ public sealed class NearWallTests
         {
             session = host.Engine.Spatial.CreateSession(new SpatialSessionConfig(BreachMap.Cube, 16, VoxelSurfaceMode.GreedyCubes));
             Game = new BreachGame();
-            Wall = new NearWall(host.Engine, session, Game, loads);
+            Wall = new NearWall(Game, loads, (edits, _) => host.Engine.Voxel.ApplyEdits(new(session, edits)));
             Game.WallIsThere = () => Wall.IsHere;
             ground = new WalkGround(new RustyWorlds.Between.Barriers(host.Engine.Spatial, session));
         }

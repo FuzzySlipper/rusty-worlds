@@ -38,11 +38,11 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Flour = "flour", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands", WaterPlace = "water", FieldPlace = "field", BattlePlace = "battle", Gate = "gate", FieldOfWar = "field-of-war";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Flour = "flour", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands", WaterPlace = "water", FieldPlace = "field", BattlePlace = "battle", Gate = "gate", FieldOfWar = "field-of-war", Breach = "breach";
     internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", OnMap = "map", OnJournal = "journal", Lettering = "letters", Talking = "talking", InFlight = "in flight", Stands = "stands";
 
     /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Flour, Ring, Night, Downpour, Barrels, Market, HandsPlace, WaterPlace, FieldPlace, Gate, BattlePlace, FieldOfWar, InFlight];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Flour, Ring, Night, Downpour, Barrels, Market, HandsPlace, WaterPlace, FieldPlace, Gate, BattlePlace, FieldOfWar, Breach, InFlight];
     private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Flour, Night, Downpour, Gate], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering, Talking];
 
     /// <summary>How many places the hotbar has.</summary>
@@ -61,7 +61,7 @@ internal static class Keys
         Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Island, Wagon, Downpour, Barrels] },
         Throw = new("throw", "Throw (one with a fuse: hold to light it, let go to throw it)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Barrels, Market] },
         Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring, HandsPlace] },
-        Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon, Note, Flour, Downpour] },
+        Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon, Note, Flour, Downpour, Breach] },
 
         UseChosen = new("use-chosen", "Do what is chosen", KeyboardControl.Digit0, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "Hotbar", Sets = things },
         PreviousPlace = new("previous-place", "The place before", WheelDirection.Up, ControllerButton.Button14) { Group = "Hotbar", Sets = things },
@@ -129,6 +129,10 @@ internal static class Keys
         NextHeld = new("next-held", "Switch to the next prop in your right hand", KeyboardControl.KeyX, ControllerButton.Button15) { Group = "Hands", Sets = [HandsPlace] },
         OffHand = new("off-hand", "Hold or put away the off-hand lantern", KeyboardControl.KeyZ, ControllerButton.Button3) { Group = "Hands", Sets = [HandsPlace] },
 
+        FireGun = new("fire-gun", "Have the gun fire at what you point at", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "The breach", Sets = [Breach] },
+        CallWagon = new("call-wagon", "Have the next wagon set out", KeyboardControl.KeyX, ControllerButton.Button3) { Group = "The breach", Sets = [Breach] },
+        BringStone = new("bring-stone", "Bring the masons stone", KeyboardControl.KeyV, ControllerButton.Button2) { Group = "The breach", Sets = [Breach] },
+
         FieldMode = new("field-mode", "Switch travel mode (walker or wagon)", KeyboardControl.KeyX, ControllerButton.Button15) { Group = "Field travel", Sets = [FieldPlace] },
         FieldGoal = new("field-goal", "Cycle open-ground destination", KeyboardControl.KeyZ, ControllerButton.Button3) { Group = "Field travel", Sets = [FieldPlace] },
         FieldGate = new("field-gate", "Toggle the stone bridge gate", KeyboardControl.KeyV, ControllerButton.Button2) { Group = "Field travel", Sets = [FieldPlace] },
@@ -170,6 +174,7 @@ internal static class Keys
         Recall, Anchor, Journey, Unstick, PutDown,
         CastBolt, CastFireball, ReadyFireball, KeepBeam, KeepShield, WhatCounted, ThatWasWrong,
         ReadyWard, Prime, NextHeld, OffHand,
+        FireGun, CallWagon, BringStone,
         FieldMode, FieldGoal, FieldGate, FieldGo, FieldStepDown,
         BattleChoose, BattleWalk, BattleRow, BattleDeed, BattleAsk, BattlePass,
         Fly, FlyFaster, FlySlower, FlyLevel, SetDown,

@@ -390,6 +390,7 @@ public sealed class KeysAndWordsTests
                 "wide" => new(action.Name, Much: 6),
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
+                "aim" when scene == "breach" => new(action.Name, "stretch"),
                 "policy" when scene == "water" => new(action.Name, "immediate"),
                 _ => new(action.Name),
             };
@@ -421,6 +422,8 @@ public sealed class KeysAndWordsTests
                     Assert.Null(stage.Ask(new("search", by)));
                     Settle();
                     break;
+                // The first wagon has arrived by then.
+                case "wagon" when scene == "breach": Assert.Null(stage.Ask(new("rest", Much: 1))); Settle(); break;
                 // What they threw has had all of them go off.
                 case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
                 // Nobody waits a minute while somebody burns.

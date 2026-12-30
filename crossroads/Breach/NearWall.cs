@@ -7,11 +7,10 @@ namespace Crossroads.Breach;
 /// The cubes of the wall while the player is near. They take a few updates to load, and what is loaded is the wall as it was when that began. Before anybody can see or
 /// touch it, whatever has become of its parts since is made so. So a result that comes late never puts the old wall back.
 /// </summary>
-/// <param name="engine">The Engine.</param>
-/// <param name="session">Where the cubes stand.</param>
 /// <param name="game">What has the parts.</param>
 /// <param name="loads">How many updates it takes. None, and it is there at once.</param>
-internal sealed class NearWall(IEngineContext engine, SpatialSession session, BreachGame game, int loads)
+/// <param name="edits">Sets and clears cubes, and is told of the part that was hit if somebody can see it.</param>
+internal sealed class NearWall(BreachGame game, int loads, Action<VoxelEdit[], SitePart?> edits)
 {
     // The parts, in the order of the plans, and what each looks like now.
     private readonly SitePart[] parts = [.. game.Sites.All.SelectMany(site => site.Parts)];
@@ -20,10 +19,6 @@ internal sealed class NearWall(IEngineContext engine, SpatialSession session, Br
 
     internal bool IsHere => shown is not null;
     internal bool IsLoading => asked is not null;
-
-    /// <summary>Told which cubes are about to go, while they are still there, and which have come.</summary>
-    internal Action<SitePart, VoxelAddress[]>? Breaks { get; init; }
-    internal Action? Changed { get; init; }
 
     /// <summary>Between two steps of play. It comes, it goes, or it is made like its parts are.</summary>
     internal void Step(bool near)
@@ -57,21 +52,16 @@ internal sealed class NearWall(IEngineContext engine, SpatialSession session, Br
             if (part.Left == was) continue;
             BreachMap.Built[] its = [.. BreachMap.Cubes.Where(cube => cube.Part == part.Name)];
             VoxelAddress[] goes = [.. its.Where(cube => BreachMap.Stands(cube, was) && !BreachMap.Stands(cube, part.Left)).Select(AddressOf)];
-            if (seen && goes.Length > 0) Breaks?.Invoke(part, goes);
             shown[i] = part.Left;
             // What the masons have put there looks newer than the rest.
             Edit([.. goes.Select(at => new VoxelEdit(0, VoxelEditKind.Clear, at, 0)),
-                .. its.Where(cube => !BreachMap.Stands(cube, was) && BreachMap.Stands(cube, part.Left)).Select(cube => new VoxelEdit(0, VoxelEditKind.Set, AddressOf(cube), (uint)(cube.Of == Of.Stone ? Of.New : cube.Of)))]);
+                .. its.Where(cube => !BreachMap.Stands(cube, was) && BreachMap.Stands(cube, part.Left)).Select(cube => new VoxelEdit(0, VoxelEditKind.Set, AddressOf(cube), (uint)(cube.Of == Of.Stone ? Of.New : cube.Of)))], seen && goes.Length > 0 ? part : null);
         }
     }
 
     private bool StandsNow(BreachMap.Built cube) => cube.Part is null || BreachMap.Stands(cube, shown![Array.FindIndex(parts, part => part.Name == cube.Part)]);
 
-    private void Edit(IEnumerable<VoxelEdit> edits)
-    {
-        engine.Voxel.ApplyEdits(new(session, edits.ToArray()));
-        Changed?.Invoke();
-    }
+    private void Edit(IEnumerable<VoxelEdit> all, SitePart? hit = null) => edits([.. all], hit);
 
     private static VoxelAddress AddressOf(BreachMap.Built cube) => new(cube.X, cube.Y, cube.Z);
 }
