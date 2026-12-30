@@ -260,7 +260,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             : eyePos + right * 0.21f + up * -0.17f + forward * 0.92f;
     }
 
-    internal Refusal? CanStrike()
+    /// <summary>Side-effect-free check for whether the right hand can pull the trigger or swing right now (a ready empty rifle may still dry-fire click).</summary>
+    internal Refusal? CanAttemptStrike()
     {
         string? item = Hands.ReadyOf(ActorHands.Right);
         if (Hands.Sample(ActorHands.Right, PlayerDoing).Phase != HeldPhase.Ready)
@@ -268,23 +269,27 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         ActorHands needs = item is Rifle or Staff ? ActorHands.Both : ActorHands.Right;
         if (!Hands.CanAct(ActorHands.Right, PlayerDoing, needs))
             return new(RefusalKind.NotReady, "Your hands are not free yet.");
-        if (item == Rifle && !RifleLoaded)
+        return null;
+    }
+
+    internal Refusal? CanStrike()
+    {
+        if (CanAttemptStrike() is Refusal no) return no;
+        if (Hands.ReadyOf(ActorHands.Right) == Rifle && !RifleLoaded)
             return new(RefusalKind.AgainstTheRules, "empty, F loads it");
         return null;
     }
 
     internal Refusal? BeginStrike()
     {
+        if (CanAttemptStrike() is Refusal no) return no;
         string? item = Hands.ReadyOf(ActorHands.Right);
-        if (CanStrike() is Refusal no)
+        if (item == Rifle && !RifleLoaded)
         {
-            if (item == Rifle && !RifleLoaded && Hands.Sample(ActorHands.Right, PlayerDoing).Phase == HeldPhase.Ready)
-            {
-                DryClickAt = Now;
-                TellStatus("Rifle empty, F loads it.");
-                Sound("click");
-            }
-            return no;
+            DryClickAt = Now;
+            TellStatus("Rifle empty, F loads it.");
+            Sound("click");
+            return new(RefusalKind.AgainstTheRules, "empty, F loads it");
         }
         if (Hands.IsWorking) PauseReload();
         string deed = item switch

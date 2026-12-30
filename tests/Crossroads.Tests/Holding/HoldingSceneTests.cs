@@ -369,11 +369,82 @@ public sealed class HoldingSceneTests
             Assert.Equal("rifle shot", game.LastHitBy);
             Assert.Contains("struck by rifle shot", stage.Notice);
 
-            // 3. Pulling trigger on empty rifle clicks and tells "empty, F loads it".
+            // 3. Pulling trigger on empty rifle through real player input (stage.Press) clicks, sets DryClickAt, tells "empty, F loads it", and fires no new shot.
+            //    Availability queries (WouldRefuse) remain side-effect free.
             int soundedBefore = game.Sounded;
-            Assert.NotNull(game.BeginStrike());
+            double clickBefore = game.DryClickAt;
+            _ = stage.Actions.WouldRefuse(new("strike"));
+            Assert.Equal(soundedBefore, game.Sounded);
+            Assert.Equal(clickBefore, game.DryClickAt);
+
+            Assert.True(stage.Press(new ActionEvent(Keys.Strike, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.Strike, ActionEdge.Released)));
+            stage.Step(default, Tick);
             Assert.True(game.Sounded > soundedBefore);
+            Assert.Contains("click", game.Events);
+            Assert.True(game.DryClickAt > clickBefore);
             Assert.Contains("empty, F loads it", stage.Notice);
+            Assert.Equal(0, game.Strikes.Shots.Length);
+            Assert.Equal(2, game.TotalHits);
+        });
+
+    [Fact]
+    public void Casting_with_lantern_or_rifle_draws_at_most_one_left_arm() =>
+        Loaded.Play("hands", stage =>
+        {
+            HoldingScene scene = (HoldingScene)stage.Scene;
+            HoldingGame game = scene.Game;
+
+            // Equip lantern with blade out, then cast bolt (1) and ready ward (V): never draw two left arms at once.
+            Assert.True(stage.Press(new ActionEvent(Keys.OffHand, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.OffHand, ActionEdge.Released)));
+            for (int i = 0; i < 20; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                Assert.InRange(scene.DrawnLeftArms, 0, 1);
+            }
+            Assert.Equal(HoldingGame.Lantern, game.Hands.ReadyOf(Hands.Left));
+
+            Assert.True(stage.Press(new ActionEvent(Keys.CastBolt, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.CastBolt, ActionEdge.Released)));
+            for (int i = 0; i < 45; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                Assert.Equal(1, scene.DrawnLeftArms);
+            }
+
+            Assert.True(stage.Press(new ActionEvent(Keys.ReadyWard, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.ReadyWard, ActionEdge.Released)));
+            for (int i = 0; i < 20; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                Assert.Equal(1, scene.DrawnLeftArms);
+            }
+            Assert.Equal(HoldingGame.Ward, game.PlayerDoing.Of(Hands.Left).Ready?.Name);
+
+            // Drop ward and lantern, switch to rifle, cast bolt: still at most one left arm across wind-up and support return.
+            Assert.True(stage.Press(new ActionEvent(Keys.ReadyWard, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.ReadyWard, ActionEdge.Released)));
+            Assert.True(stage.Press(new ActionEvent(Keys.OffHand, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.OffHand, ActionEdge.Released)));
+            Assert.Null(stage.Ask(new("equip", HoldingGame.Rifle)));
+            for (int i = 0; i < 45; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                Assert.InRange(scene.DrawnLeftArms, 0, 1);
+            }
+            Assert.True(stage.Press(new ActionEvent(Keys.CastBolt, ActionEdge.Pressed)));
+            Assert.True(stage.Press(new ActionEvent(Keys.CastBolt, ActionEdge.Released)));
+            for (int i = 0; i < 45; i++)
+            {
+                stage.Step(default, Tick);
+                scene.Publish();
+                Assert.InRange(scene.DrawnLeftArms, 0, 1);
+            }
         });
 
     [Fact]

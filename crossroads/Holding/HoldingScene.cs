@@ -79,8 +79,10 @@ internal sealed class HoldingScene : IScene
     internal HoldingGame Game => game;
     /// <summary>How many live shots (<see cref="Strikes.Shots"/>) were drawn on the latest <see cref="Publish"/>.</summary>
     internal int DrawnShots { get; private set; }
-    /// <summary>How many impact flashes were drawn on the latest <see cref="Publish"/>.</summary>
+    /// <summary>How many impact flashes emitted geometry on the latest <see cref="Publish"/>.</summary>
     internal int DrawnFlashes { get; private set; }
+    /// <summary>How many left-hand viewmodel arms were drawn on the latest <see cref="Publish"/> (at most 1).</summary>
+    internal int DrawnLeftArms { get; private set; }
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
@@ -112,7 +114,7 @@ internal sealed class HoldingScene : IScene
         actions.Add(new("strike", "Strike, fire or punch with what is ready in your right hand.", _ => game.BeginStrike())
         {
             Takes = Acting,
-            Refuses = _ => game.CanStrike(),
+            Refuses = _ => game.CanAttemptStrike(),
         });
         actions.Add(new("guard", "Raise or lower your right-hand guard. 'guard' is a tap, 'guard up' holds it until 'guard down'.", asked =>
         {
@@ -217,16 +219,17 @@ internal sealed class HoldingScene : IScene
         id = DrawPost(id, game.Roster.StandingOf(game.FarTarget).Feet, game.FarPostHitAt, game.FarPostHitCold, game.FarPostHitWay, nearDummy: false);
 
         // 2. Live shots under way in Strikes.Shots (bolts via SpellLook.Flying, rifle bullets as bright streaks).
-        // Visually blend from the palm/muzzle onto the true Strikes path over the first 2 m; hit rules stay unchanged.
+        // Visually blend from the palm/muzzle onto the true Strikes path; count only shots that actually emit geometry.
         int liveShots = 0;
         foreach (ref readonly RustyWorlds.Actors.Shot shot in game.Strikes.Shots)
         {
-            liveShots++;
+            ulong before = id;
             RustyWorlds.Actors.Shot visual = VisualShot(in shot);
             if (shot.Attack.Name == HoldingGame.Bolt)
                 id = SpellLook.Flying(world, in visual, id, game.Now);
             else
                 id = DrawBullet(id, in visual);
+            if (id > before) liveShots++;
         }
         DrawnShots = liveShots;
 
@@ -237,9 +240,10 @@ internal sealed class HoldingScene : IScene
         int drawnFlashes = 0;
         foreach (Flash flash in game.Flashes)
         {
+            ulong before = id;
             float along = Math.Clamp((float)((game.Now - flash.Since) / HoldingGame.FlashDuration), 0f, 1f);
             id = flash.Draw(world, id, along);
-            drawnFlashes++;
+            if (id > before) drawnFlashes++;
         }
         DrawnFlashes = drawnFlashes;
 
@@ -250,11 +254,13 @@ internal sealed class HoldingScene : IScene
             game.PlayerDoing,
             game.ReloadProgress,
             game.HideView,
+            out int leftArms,
             game.Now,
             game.MuzzleFlashAt,
             game.DryClickAt,
             game.GuardCaughtAt,
             firstId: Math.Max(id + 16, 200UL));
+        DrawnLeftArms = leftArms;
 
         world.Publish();
     }
@@ -314,14 +320,14 @@ internal sealed class HoldingScene : IScene
 
     private RustyWorlds.Actors.Shot VisualShot(in RustyWorlds.Actors.Shot shot)
     {
-        const float JoinOver = 2.0f;
+        float joinOver = shot.Attack.Name == HoldingGame.RifleShot ? 4.6f : 2.0f;
         Vector3 trueStart = shot.At - shot.Way * shot.Gone;
         Vector3 offset = game.VisualOriginOf(in shot) - trueStart;
         if (offset.LengthSquared() < 1e-6f) return shot;
 
-        static float Weight(float gone)
+        float Weight(float gone)
         {
-            float t = Math.Clamp(1f - gone / JoinOver, 0f, 1f);
+            float t = Math.Clamp(1f - gone / joinOver, 0f, 1f);
             return t * t * (3f - 2f * t);
         }
 

@@ -44,27 +44,38 @@ internal static class HoldingView
         Doing doing,
         float reloadProgress,
         bool hidden,
+        out int leftArms,
         double now = 0,
         double muzzleFlashAt = -100,
         double dryClickAt = -100,
         double guardCaughtAt = -100,
         ulong firstId = 100)
     {
+        leftArms = 0;
         if (hidden) return firstId;
         ulong id = firstId;
         HeldSample right = hands.Sample(ActorHands.Right, doing);
         HeldSample left = hands.Sample(ActorHands.Left, doing);
-        bool leftBusyWithSpell = LeftSpellActive(doing);
+        // When the rifle's support hand is returning during left-hand bolt recovery, DrawRifle owns the single left arm.
+        bool rifleReturningSupport = right.Visible && right.Shown == HoldingGame.Rifle && right.Support == SupportState.Returning;
+        bool leftBusyWithSpell = LeftSpellActive(doing) && !rifleReturningSupport;
 
         if (right.Visible)
         {
             bool showBareLeft = right.IsEmpty && !left.Visible && !leftBusyWithSpell;
-            id = DrawRight(world, id, in right, doing, reloadProgress, showBareLeft, now, muzzleFlashAt, dryClickAt, guardCaughtAt);
+            id = DrawRight(world, id, in right, doing, reloadProgress, showBareLeft, now, muzzleFlashAt, dryClickAt, guardCaughtAt, ref leftArms);
         }
-        if (left.Visible && left.Shown == HoldingGame.Lantern)
-            id = DrawLantern(world, id, in left, now);
+        // Single left-arm pose: casting or holding a ward takes over the left arm and returns cleanly to the lantern afterward.
         if (leftBusyWithSpell)
+        {
             id = DrawLeftSpell(world, id, doing, now);
+            leftArms++;
+        }
+        else if (left.Visible && left.Shown == HoldingGame.Lantern)
+        {
+            id = DrawLantern(world, id, in left, now);
+            leftArms++;
+        }
         return id;
     }
 
@@ -86,19 +97,26 @@ internal static class HoldingView
         double now,
         double muzzleFlashAt,
         double dryClickAt,
-        double guardCaughtAt)
+        double guardCaughtAt,
+        ref int leftArms)
     {
         float guard = doing.Guard is Guard g ? g.Height : 0f;
         float caught = now - guardCaughtAt is >= 0 and < 0.20 ? MathF.Sin(MathF.PI * (float)((now - guardCaughtAt) / 0.20)) : 0f;
         float lower = sample.LoweredEased;
 
-        return sample.Shown switch
+        switch (sample.Shown)
         {
-            HoldingGame.Blade => DrawBlade(world, id, doing, lower, guard, caught),
-            HoldingGame.Staff => DrawStaff(world, id, doing, lower, guard, caught, now),
-            HoldingGame.Rifle => DrawRifle(world, id, in sample, doing, reloadProgress, lower, guard, caught, now, muzzleFlashAt, dryClickAt),
-            _ => DrawEmptyHands(world, id, doing, lower, guard, caught, showBareLeft),
-        };
+            case HoldingGame.Blade:
+                return DrawBlade(world, id, doing, lower, guard, caught);
+            case HoldingGame.Staff:
+                leftArms++;
+                return DrawStaff(world, id, doing, lower, guard, caught, now);
+            case HoldingGame.Rifle:
+                return DrawRifle(world, id, in sample, doing, reloadProgress, lower, guard, caught, now, muzzleFlashAt, dryClickAt, ref leftArms);
+            default:
+                if (showBareLeft) leftArms++;
+                return DrawEmptyHands(world, id, doing, lower, guard, caught, showBareLeft);
+        }
     }
 
     /// <summary>
@@ -273,7 +291,8 @@ internal static class HoldingView
         float caught,
         double now,
         double muzzleFlashAt,
-        double dryClickAt)
+        double dryClickAt,
+        ref int leftArms)
     {
         Vector3 origin = new(0.21f, -0.22f, -0.36f);
         float yaw = 0.04f, pitch = 0.01f, roll = 0f;
@@ -383,6 +402,7 @@ internal static class HoldingView
                 Vector3 supportHand = Vector3.Lerp(away, foreWorld, share);
                 world.Draw(id++, new Box(supportHand, new(0.082f, 0.078f, 0.092f), Skin), rot, RenderLayer.Viewmodel);
                 id = Segment(world, id, LeftElbow, supportHand, 0.084f, Sleeve);
+                leftArms++;
             }
         }
 
