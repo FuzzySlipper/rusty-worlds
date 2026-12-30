@@ -355,7 +355,7 @@ public sealed class FieldNetwork : IDisposable
             foreach (Road fieldRoad in generated)
             {
                 localRoads.Add(fieldRoad);
-                connectors.Add(new GeneratedConnector(fieldRoad, aRoad, bRoad, aIsStart, bIsGoal));
+                connectors.Add(new GeneratedConnector(tag, fieldRoad, aGround, aRoad, bGround, bRoad, aIsStart, bIsGoal));
             }
             return true;
         }
@@ -471,6 +471,63 @@ public sealed class FieldNetwork : IDisposable
         RoadNetwork combined = new(localRoads, junctionBuilder.Build());
         FieldPolicyAdapter adapter = new(ground, policy);
         RouteChoices choices = combined.Routes(queryStart.Value, queryGoal.Value, startTime, adapter, maxRoutes);
+
+        // If W2a pricing refused a scheduled FieldCrossing after accounting for preceding legs or mid-leg speed changes,
+        // retry the affected field connectors with those refused crossings excluded so open alternate crossings are offered.
+        if (ground.Crossings.Count > 0 && choices.Refusals.Count > 0)
+        {
+            HashSet<string> knownCrossingNames = new(ground.Crossings.Select(c => c.Name), StringComparer.Ordinal);
+            HashSet<string> retriedExclusions = new(StringComparer.Ordinal);
+            HashSet<string> seenRoadNames = new(localRoads.Select(r => r.Name), StringComparer.Ordinal);
+            int maxRetries = ground.Crossings.Count;
+
+            for (int retry = 0; retry < maxRetries; retry++)
+            {
+                List<string> newlyRefusedCrossings = [];
+                foreach (RouteRefusal refusal in choices.Refusals)
+                    if (knownCrossingNames.Contains(refusal.Where) && retriedExclusions.Add(refusal.Where))
+                        newlyRefusedCrossings.Add(refusal.Where);
+                if (newlyRefusedCrossings.Count == 0) break;
+
+                bool addedAlternate = false;
+                int existingCount = connectors.Count;
+                for (int i = 0; i < existingCount; i++)
+                {
+                    GeneratedConnector conn = connectors[i];
+                    bool carriesRefused = false;
+                    for (int g = 0; g < conn.FieldRoad.Gates.Count; g++)
+                        if (retriedExclusions.Contains(conn.FieldRoad.Gates[g].Name)) { carriesRefused = true; break; }
+                    if (!carriesRefused) continue;
+
+                    CoarseEngineGrid.FieldPathResult alt = grid.FindPath(conn.FromGround, conn.ToGround, policy, retriedExclusions);
+                    if (!alt.Reached || alt.Points.Count < 2) continue;
+
+                    Vector3[] pts = [.. alt.Points];
+                    if (conn.FromRoad is OnRoad ra) pts[0] = ra.At().Feet;
+                    if (conn.ToRoad is OnRoad rb) pts[^1] = rb.At().Feet;
+                    if (Road.Flat(pts[0], pts[^1]) <= TravelMath.SameMetres && pts.Length == 2) continue;
+
+                    string altName = FieldRoad.MakeName(conn.Tag, pts, alt.Gates);
+                    if (!seenRoadNames.Add(altName)) continue;
+
+                    Road altRoad = new(altName, ground.Place, pts, alt.Gates);
+                    localRoads.Add(altRoad);
+                    connectors.Add(conn with { FieldRoad = altRoad });
+
+                    OnRoad altStart = new(altRoad, 0);
+                    OnRoad altEnd = new(altRoad, altRoad.Length);
+                    if (conn.FromRoad is OnRoad fra) junctionBuilder.Link(new OnRoad(fra.Road, fra.Metres), altStart);
+                    else if (conn.FromIsStart) junctionBuilder.Link(queryStart.Value, altStart);
+                    if (conn.ToRoad is OnRoad trb) junctionBuilder.Link(new OnRoad(trb.Road, trb.Metres), altEnd);
+                    else if (conn.ToIsGoal) junctionBuilder.Link(queryGoal.Value, altEnd);
+                    addedAlternate = true;
+                }
+
+                if (!addedAlternate) break;
+                combined = new RoadNetwork(localRoads, junctionBuilder.Build());
+                choices = combined.Routes(queryStart.Value, queryGoal.Value, startTime, adapter, maxRoutes);
+            }
+        }
 
         if (choices.HasRoute)
             return choices;
@@ -650,23 +707,15 @@ public sealed class FieldNetwork : IDisposable
         IFieldRoutePolicy policy,
         Dictionary<string, FieldCrossing> crossingsByName)
     {
+        // Use exact W2a piecewise leg simulation so mid-leg condition boundaries (rain, mud, terrain changes)
+        // compute exact arrival moments at every scheduled FieldCrossing gate.
         FieldPolicyAdapter adapter = new(ground, policy);
-        double moment = startTime;
-        double along = 0;
-
-        for (int i = 0; i < fieldRoad.Gates.Count; i++)
+        RouteLeg leg = new(fieldRoad, 0, fieldRoad.Length, RoadDirection.Forward);
+        if (!TravelMath.SimulateLeg(leg, startTime, startPassed: 0, adapter, out _, out RouteRefusal? refusal, out _)
+            && refusal is RouteRefusal r
+            && crossingsByName.ContainsKey(r.Where))
         {
-            Gate gate = fieldRoad.Gates[i];
-            if (!crossingsByName.TryGetValue(gate.Name, out FieldCrossing? crossing)) continue;
-
-            if (gate.Metres > along + TravelMath.SameMetres)
-            {
-                TravelCondition cond = adapter.ExpectedConditionAt(fieldRoad, RoadDirection.Forward, along, moment);
-                moment += (gate.Metres - along) / Math.Max(0.1, cond.Speed);
-                along = gate.Metres;
-            }
-            if (!policy.KnownMayCross(crossing, moment, out _))
-                return crossing.Name;
+            return r.Where;
         }
         return null;
     }
@@ -706,13 +755,19 @@ public sealed class FieldNetwork : IDisposable
             });
 
             List<double> acceptedMetres = [];
-            int failedAttempts = 0;
+            int wrongCompAttempts = 0;
+            int sameCompFailures = 0;
             for (int i = 0; i < list.Count && acceptedMetres.Count < maxPerRoad; i++)
             {
                 RoadJoinCandidate cand = list[i];
-                // Skip wrong-bank components in O(1) unless within short direct-step range on the same bank.
-                if (!anchorComponents.Contains(cand.Component) && Road.Flat(anchorFeet, cand.Ground.Feet) > shortDirectLimit)
-                    continue;
+                bool inSameComponent = anchorComponents.Contains(cand.Component);
+                // Skip wrong-bank components in O(1) unless within short direct-step range on the same bank,
+                // and cap wrong-bank short probes independently so they never suppress reachable same-component joins.
+                if (!inSameComponent)
+                {
+                    if (Road.Flat(anchorFeet, cand.Ground.Feet) > shortDirectLimit || wrongCompAttempts >= 4)
+                        continue;
+                }
 
                 bool tooClose = false;
                 for (int k = 0; k < acceptedMetres.Count; k++)
@@ -723,7 +778,11 @@ public sealed class FieldNetwork : IDisposable
                 {
                     acceptedMetres.Add(cand.Position.Metres);
                 }
-                else if (++failedAttempts >= 4)
+                else if (!inSameComponent)
+                {
+                    wrongCompAttempts++;
+                }
+                else if (++sameCompFailures >= 4)
                 {
                     break;
                 }
@@ -896,8 +955,11 @@ public sealed class FieldNetwork : IDisposable
         bool IsLandmark);
 
     private readonly record struct GeneratedConnector(
+        string Tag,
         Road FieldRoad,
+        GroundPoint FromGround,
         OnRoad? FromRoad,
+        GroundPoint ToGround,
         OnRoad? ToRoad,
         bool FromIsStart,
         bool ToIsGoal);

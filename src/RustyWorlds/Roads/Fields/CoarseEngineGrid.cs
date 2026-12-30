@@ -153,10 +153,12 @@ internal sealed class CoarseEngineGrid : IDisposable
             throw new ArgumentOutOfRangeException(nameof(maxCells), $"maxCells must be at least 1, not {maxCells}.");
         if (Matches(policy)) return true;
 
-        // Fast localized update when the caller marked a specific changed region after building this mode.
+        // Fast localized update when the caller marked a specific changed region after building this mode
+        // AND the policy revision is unchanged (policy changes can alter global surface/area permissions anywhere).
         if (IsBuilt
             && dirtyRegions.Count > 0
             && ground.Revision == dirtyTargetGroundRev
+            && PolicyRevision == policy.PolicyRevision
             && string.Equals(ModeKey, policy.ModeKey, StringComparison.Ordinal))
         {
             ApplyDirtyRegions(policy, queryTime);
@@ -934,20 +936,22 @@ internal sealed class CoarseEngineGrid : IDisposable
     }
 
     /// <summary>
-    /// Inserts strictly collinear XZ intermediate vertices wherever ground elevation on <paramref name="layer"/>
-    /// deviates from linear interpolation between <paramref name="a"/> and <paramref name="b"/> by more than
-    /// <paramref name="maxDeviation"/>. Preserves exact flat Euclidean distance while keeping <see cref="Road.At(double)"/>
-    /// on the real terrain surface across hills and valleys.
+    /// Samples ground elevation along the straight XZ chord between <paramref name="a"/> and <paramref name="b"/> at
+    /// full <see cref="IOpenGround.LocalCheckStep"/> resolution (with no sample-count cap that could skip hills on long
+    /// chords) and inserts strictly collinear XZ vertices via Douglas-Peucker simplification wherever ground Y deviates
+    /// from linear interpolation by more than <paramref name="maxDeviation"/>. Preserves exact flat Euclidean distance
+    /// while keeping <see cref="Road.At(double)"/> on the real terrain surface across hills and valleys of any length.
     /// </summary>
     private void AppendElevationProfileSegment(List<Vector3> into, List<int> intoLayers, Vector3 a, Vector3 b, int layer, double maxDeviation, int depth)
     {
         double segFlat = Road.Flat(a, b);
-        if (depth >= 8 || segFlat <= Math.Max(0.5, ground.LocalCheckStep * 1.5)) return;
+        double step = Math.Max(0.25, ground.LocalCheckStep);
+        if (segFlat <= step * 1.25) return;
 
-        int samples = Math.Clamp((int)Math.Ceiling(segFlat / Math.Max(0.5, ground.LocalCheckStep)), 2, 32);
-        double bestErr = maxDeviation;
-        Vector3 bestPt = default;
-        bool found = false;
+        int samples = Math.Max(2, (int)Math.Ceiling(segFlat / step));
+        float[] heights = new float[samples + 1];
+        heights[0] = a.Y;
+        heights[samples] = b.Y;
         SurfaceBuffer buf = default;
 
         for (int i = 1; i < samples; i++)
@@ -958,21 +962,54 @@ internal sealed class CoarseEngineGrid : IDisposable
             float lerpY = (float)(a.Y + ((double)b.Y - a.Y) * t);
             int count = ground.SurfacesAt(x, z, buf);
             ReadOnlySpan<GroundSurface> span = buf;
-            if (!TryPickTransitionSurface(span[..count], layer, layer, lerpY, out GroundSurface surface)) continue;
-            double err = Math.Abs(surface.Elevation - lerpY);
+            heights[i] = TryPickTransitionSurface(span[..count], layer, layer, lerpY, out GroundSurface surface)
+                ? surface.Elevation
+                : lerpY;
+        }
+
+        SimplifyElevationProfile(into, intoLayers, a, b, layer, heights, samples, lo: 0, hi: samples, maxDeviation);
+    }
+
+    private static void SimplifyElevationProfile(
+        List<Vector3> into,
+        List<int> intoLayers,
+        Vector3 a,
+        Vector3 b,
+        int layer,
+        float[] heights,
+        int totalSamples,
+        int lo,
+        int hi,
+        double maxDeviation)
+    {
+        if (hi - lo <= 1) return;
+
+        double bestErr = maxDeviation;
+        int bestIdx = -1;
+        double yLo = heights[lo];
+        double yHi = heights[hi];
+        double span = hi - lo;
+
+        for (int i = lo + 1; i < hi; i++)
+        {
+            double interpY = yLo + (yHi - yLo) * ((i - lo) / span);
+            double err = Math.Abs(heights[i] - interpY);
             if (err > bestErr)
             {
                 bestErr = err;
-                bestPt = new Vector3(x, surface.Elevation, z);
-                found = true;
+                bestIdx = i;
             }
         }
 
-        if (!found) return;
-        AppendElevationProfileSegment(into, intoLayers, a, bestPt, layer, maxDeviation, depth + 1);
-        into.Add(bestPt);
+        if (bestIdx < 0) return;
+
+        SimplifyElevationProfile(into, intoLayers, a, b, layer, heights, totalSamples, lo, bestIdx, maxDeviation);
+        double t = (double)bestIdx / totalSamples;
+        float x = (float)(a.X + ((double)b.X - a.X) * t);
+        float z = (float)(a.Z + ((double)b.Z - a.Z) * t);
+        into.Add(new Vector3(x, heights[bestIdx], z));
         intoLayers.Add(layer);
-        AppendElevationProfileSegment(into, intoLayers, bestPt, b, layer, maxDeviation, depth + 1);
+        SimplifyElevationProfile(into, intoLayers, a, b, layer, heights, totalSamples, bestIdx, hi, maxDeviation);
     }
 
     /// <summary>

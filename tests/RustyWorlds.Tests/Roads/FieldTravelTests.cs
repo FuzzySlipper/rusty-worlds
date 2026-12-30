@@ -418,6 +418,37 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
             RouteChoices afternoonDirect = twoNet.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 120.0, scheduled);
             Assert.True(afternoonDirect.HasRoute, afternoonDirect.WhyNot);
             Assert.Contains(afternoonDirect.Best!.Legs[0].Leg.Road.Gates, g => g.Name == "drawbridge");
+
+            // 6. R13148-7: Speed change (rain at t=1 s) slows approach so drawbridge closing at t=7.5 s is missed at ~8.19 s;
+            //    exact W2a passage timing must still generate and pick the open permanent-ford alternate!
+            SimplePolicy rainBeforeClosure = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                PolicyRev = 2,
+                RainStartsAt = 1.0,
+                ScheduledCrossingOpen = (c, moment) => c.Name != "drawbridge" || moment <= 7.5,
+            };
+            RouteChoices slowedToFord = twoNet.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 0.0, rainBeforeClosure);
+            Assert.True(slowedToFord.HasRoute, slowedToFord.WhyNot);
+            Assert.Contains(slowedToFord.Best!.Legs[0].Leg.Road.Gates, g => g.Name == "permanent-ford");
+
+            // 7. R13148-7 (preceding road leg): road starts on a causeway over water (z in [0..6]) so the traveller MUST ride
+            //    the road 12 m (6 s) to the shore at (6, 0, 8), then cross the field arriving at drawbridge at t = 12.75 s > 9.0 s
+            //    (whereas a direct field leg from (6, 0, 8) at t = 0 arrives at 6.75 s <= 9.0 s); retry-on-refusal finds permanent-ford!
+            SimpleGround causewayGround = new(
+                min: new(0, 0), max: new(44, 28), cellSize: 4.0,
+                isWater: (x, z) => (x >= 21.0 && x <= 23.0) || (x <= 12.0 && z <= 6.0),
+                crossings: [drawbridge, ford]);
+            Road westCauseway = new("west-causeway", Place, [new(6, 0, 0), new(6, 0, 12)]);
+            RoadNetwork westRoads = new([westCauseway], places: [new RoadPlace("causeway-start", new(westCauseway, 0))]);
+            SimplePolicy roadDelayedClosure = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                PolicyRev = 3,
+                ScheduledCrossingOpen = (c, moment) => c.Name != "drawbridge" || moment <= 9.0,
+            };
+            using FieldNetwork mixedTwoNet = new(engine.Spatial, causewayGround, westRoads);
+            RouteChoices delayedToFord = mixedTwoNet.Routes(TravelPoint.Place("causeway-start"), TravelPoint.Field(east), startTime: 0.0, roadDelayedClosure);
+            Assert.True(delayedToFord.HasRoute, delayedToFord.WhyNot);
+            Assert.Contains(delayedToFord.Best!.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "permanent-ford"));
         });
     }
 
@@ -477,13 +508,15 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
 
             using FieldNetwork field = new(engine.Spatial, ground, roads);
 
-            // Start on west bank at (10, 0, 10): the two geometrically nearest marks on river-road are (18, 0, 10) and
-            // (18, 0, 14) — BOTH across the river on the wrong bank! Planner must skip them and join upstream at (10, 0, 42).
-            Spot westStart = new(Place, new(10, 0, 10), Quaternion.Identity);
-            RouteChoices route = field.Routes(TravelPoint.Field(westStart), TravelPoint.Place("east-end"), 0, policy);
-            Assert.True(route.HasRoute, route.WhyNot);
-            Assert.Contains(route.Best!.Legs, l => FieldRoad.IsFieldRoad(l.Leg.Road));
-            Assert.Contains(route.Best.Legs, l => l.Leg.Road.Name == "river-road");
+            // Start on west bank at (10, 0, 10) AND at (12, 0, 22) where 5 wrong-bank marks at x=18 (z=14..30) are all within 10 m
+            // (short-direct range!): failing wrong-bank short probes must never suppress the upstream same-component join at (10, 0, 42).
+            foreach (Spot westStart in new[] { new Spot(Place, new(10, 0, 10), Quaternion.Identity), new Spot(Place, new(12, 0, 22), Quaternion.Identity) })
+            {
+                RouteChoices route = field.Routes(TravelPoint.Field(westStart), TravelPoint.Place("east-end"), 0, policy);
+                Assert.True(route.HasRoute, $"Failed from {westStart.Feet}: {route.WhyNot}");
+                Assert.Contains(route.Best!.Legs, l => FieldRoad.IsFieldRoad(l.Leg.Road));
+                Assert.Contains(route.Best.Legs, l => l.Leg.Road.Name == "river-road");
+            }
         });
     }
 
@@ -521,6 +554,25 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
             RouteChoices fromCrest = field.Routes(TravelPoint.FromTravel(harness.Travel), TravelPoint.Field(east), harness.Clock.Now, policy);
             Assert.True(fromCrest.HasRoute, fromCrest.WhyNot);
             Assert.Equal(10.0, fromCrest.Best!.Distance, 3);
+
+            // R13148-10: Long 640 m chord (x=8..648) with a 16 m-wide gentle hill centered at x=318:
+            // height = max(0, 2 - 0.25 * |x - 318|). Elevation profile must sample at local resolution so the crest never disappears!
+            static float LongHill(double x, double _) => MathF.Max(0f, 2f - 0.25f * MathF.Abs((float)x - 318f));
+            SimpleGround longGround = new(min: new(0, 0), max: new(660, 16), cellSize: 8.0, elevation: LongHill);
+            using FieldNetwork longNet = new(engine.Spatial, longGround);
+            Spot longWest = new(Place, new(8, 0, 8), Quaternion.Identity);
+            Spot longEast = new(Place, new(648, 0, 8), Quaternion.Identity);
+            RoutePreview longRoute = longNet.BestRoute(TravelPoint.Field(longWest), TravelPoint.Field(longEast), 0, policy)!;
+            Assert.NotNull(longRoute);
+            Assert.Equal(640.0, longRoute.Distance, 3);
+
+            Spot crestSpot = longRoute.Legs[0].Leg.Road.At(310.0);
+            Assert.InRange(crestSpot.Feet.X, 317.8f, 318.2f);
+            Assert.InRange(crestSpot.Feet.Y, 1.8f, 2.2f);
+
+            RouteChoices fromLongCrest = longNet.Routes(TravelPoint.Field(crestSpot), TravelPoint.Field(longEast), 0, policy);
+            Assert.True(fromLongCrest.HasRoute, fromLongCrest.WhyNot);
+            Assert.Equal(330.0, fromLongCrest.Best!.Distance, 3);
         });
     }
 
@@ -803,6 +855,29 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
             output.WriteLine($"128x128 incremental build: {steps} steps, total={totalPrepareMs:F2} ms, avgStep={totalPrepareMs / steps:F2} ms, maxStep={maxStepMs:F2} ms; localized InvalidateRegion rebuild={localRebuildMs:F2} ms, query={queryAfterLocalMs:F2} ms");
             Assert.True(localRebuildMs < totalPrepareMs * 0.5,
                 $"Localized InvalidateRegion rebuild ({localRebuildMs:F2} ms) should be much faster than full build ({totalPrepareMs:F2} ms).");
+
+            // 3. R13148-9: If PolicyRevision changes after InvalidateRegion (for example prohibiting mud across a full-width
+            //    strip far outside the invalidated patch), regional reuse must NOT stamp stale permissions as current.
+            SimpleGround mudBandGround = new(
+                min: new(0, 0), max: new(64, 32), cellSize: 4.0,
+                isMud: (x, _) => x >= 28.0 && x <= 36.0);
+            SimplePolicy mudAllowed = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6) { PolicyRev = 1, ForbidMud = false };
+            SimplePolicy mudForbidden = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6) { PolicyRev = 2, ForbidMud = true };
+
+            using FieldNetwork reusedNet = new(engine.Spatial, mudBandGround);
+            using FieldNetwork freshNet = new(engine.Spatial, mudBandGround);
+            Spot a = new(Place, new(8, 0, 16), Quaternion.Identity);
+            Spot b = new(Place, new(56, 0, 16), Quaternion.Identity);
+
+            reusedNet.Prepare(mudAllowed, 0);
+            Assert.True(reusedNet.Routes(TravelPoint.Field(a), TravelPoint.Field(b), 0, mudAllowed).HasRoute);
+
+            // Invalidate an unrelated corner patch, then query with a new PolicyRevision that prohibits mud everywhere.
+            reusedNet.InvalidateRegion(new(0, 0), new(8, 8));
+            RouteChoices afterPolicyBump = reusedNet.Routes(TravelPoint.Field(a), TravelPoint.Field(b), 0, mudForbidden);
+            RouteChoices freshResult = freshNet.Routes(TravelPoint.Field(a), TravelPoint.Field(b), 0, mudForbidden);
+            Assert.Equal(freshResult.HasRoute, afterPolicyBump.HasRoute);
+            Assert.False(afterPolicyBump.HasRoute);
         });
     }
 
@@ -880,6 +955,7 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
         public double? RainStartsAt { get; init; }
         public double MaxStepUpValue { get; init; } = 0.6;
         public double MaxDropValue { get; init; } = 0.6;
+        public bool ForbidMud { get; init; }
         public ulong PolicyRev { get; init; }
 
         public string ModeKey => modeKey;
@@ -887,6 +963,22 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
         public double BodyWidth => bodyWidth;
         public double MaxStepUp => MaxStepUpValue;
         public double MaxDrop => MaxDropValue;
+
+        public bool MayCrossSurface(in GroundSurface surface, out string? whyNot)
+        {
+            if (ForbidMud && surface.Kind == "mud")
+            {
+                whyNot = "mud is prohibited";
+                return false;
+            }
+            if (!surface.Passable)
+            {
+                whyNot = string.IsNullOrWhiteSpace(surface.WhyNot) ? $"{surface.Kind} is impassable" : surface.WhyNot;
+                return false;
+            }
+            whyNot = null;
+            return true;
+        }
 
         public bool MayUseField(out string? whyNot)
         {
