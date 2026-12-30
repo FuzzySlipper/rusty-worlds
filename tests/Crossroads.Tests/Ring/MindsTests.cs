@@ -101,6 +101,27 @@ public sealed class MindsTests
     }
 
     [Fact]
+    public void Nobody_stays_behind_a_guard_that_stops_nothing()
+    {
+        // Fists stop hardly any blow of a sword.
+        RingValues values = Minds(RingValues.Fists, tactical: true);
+        int blows = 0;
+        for (uint seed = 1; seed <= 5; seed++)
+        {
+            RingFight fight = Fight(values, seed * 2654435761);
+            for (int i = 0; i < 1800; i++)
+            {
+                if (i % 63 == 0) fight.Strike(hard: false);
+                Vector3 feet = Vector3.Normalize(fight.Foes[0].Feet with { Y = 0 }) * (fight.Foes[0].Feet.Length() - 1.8f);
+                fight.Step(Seconds, feet, feet + Vector3.UnitY * 1.65f, Vector3.Normalize(fight.Foes[0].Middle - feet - Vector3.UnitY * 1.65f));
+                if (fight.Happened.Exists(static one => one.What == "draws back")) blows++;
+            }
+        }
+        // Two and a half minutes.
+        Assert.True(blows > 10, $"He struck {blows} times.");
+    }
+
+    [Fact]
     public void Your_arm_means_nothing_to_the_big_beast()
     {
         FoeValues he = Minds(RingValues.Giant).Foe;
@@ -315,7 +336,7 @@ public sealed class MindsTests
     private static float Of(FoeValues he, YourBody you, params string[] names) => ByReasons.For(he.Kind)!.First(act => names.Contains(act.Name)).Weighs(Now(he, you) with { Far = 2 }).Number;
 
     // In reach, in front of him, and he may strike at once.
-    private static Faced Now(FoeValues he, YourBody you) => new(he, you, he.Threatens, 0, null, 0, false, false, null, false, 0, 0, false, true, true, true, true);
+    private static Faced Now(FoeValues he, YourBody you) => new(he, you, he.Threatens, 0, null, 0, false, false, null, false, 0, 0, 0, false, true, true, true, true);
 
     private static RingValues Minds(string who, bool tactical = false)
     {

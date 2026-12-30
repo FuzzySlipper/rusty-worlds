@@ -602,7 +602,7 @@ The second step of [how enemies think](minds.md) (#13204). It is there for Patch
 
 | | Sees it after | What he does about it |
 |---|---|---|
-| **Soldier** | 0.30 s | Goes round your guard, or strikes from above. Guards or steps back from a hard blow. Thrusts when you step in. Strikes while your arm comes back. Keeps his guard up when you strike again and again |
+| **Soldier** | 0.30 s | Goes round your guard, or strikes from above. Guards or steps back from a hard blow. Thrusts when you step in. Strikes while your arm comes back. Keeps his guard up when you strike again and again, unless blows have just got through it |
 | **Rat** | 0.20 s | Darts back from your arm, twice at most, and then comes anyway. Bites while your arm comes back. Never guards |
 | **Mage** | 0.35 s | Goes back when you come, and casts all the same if that doesn't help. The beam against your guard, if you could walk out of it. The bolt when you come nearer, the fireball when you stand still far away |
 | **Giant** | 0.50 s | Stamps in front of it, sweeps at its side, and runs at you from afar. Your arm means nothing to it. It stands in for a big animal, which the ring doesn't have |

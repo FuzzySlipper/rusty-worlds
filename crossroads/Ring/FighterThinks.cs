@@ -38,6 +38,11 @@ internal sealed partial class Fighter
     // How many blows of yours he has seen lately. It fades.
     private float blowsOfYours;
 
+    // How many blows lately got through to him although his guard was up. It fades as well.
+    private float failed;
+
+    private void GuardFails() => failed = MathF.Min(3, failed + 1);
+
     /// <summary>Whether he answers to what you do. One who shoots goes by the dice as before.</summary>
     private bool Thinks => fight.Values.Minds && !Kind.Shoots;
 
@@ -97,6 +102,7 @@ internal sealed partial class Fighter
         reasons?.Step(seconds);
         if (Is is not (DoingIs.Free or DoingIs.Guard)) thought = false;
         blowsOfYours = MathF.Max(0, blowsOfYours - Forgets * seconds);
+        failed = MathF.Max(0, failed - Forgets * seconds);
         YourArm was = sight.Seen.Arm;
         watches = Stands && !Turned(Behind) && fight.Free(Middle, fight.YourMiddle);
         if (!watches || !sight.Looks(YouShow(), seconds, Mine.Thinks.Sees)) return;
@@ -194,7 +200,7 @@ internal sealed partial class Fighter
             else if (!fight.Pressure.HasTurn(Threat, HisTimes().HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) why = "it is not his turn";
         }
         return new(Mine, you, far, off, why, late, fresh, false, !Kind.Guards ? "he has none" : OwnGuard.IsUp ? "it is on its way" : OwnGuard.Out && breath.Left(HisBreath) < As.Values.Again ? "he is out of breath" : As.Forbids,
-            MathF.Abs(Guard.Off(fight.You, fight.Looks, Feet)) > fight.Values.Guard.Covers, fooled, Math.Clamp(blowsOfYours - 1, 0, 1), fight.Values.Tactical, bolt, fireball, beam,
+            MathF.Abs(Guard.Off(fight.You, fight.Looks, Feet)) > fight.Values.Guard.Covers, fooled, Math.Clamp(blowsOfYours - 1, 0, 1), failed, fight.Values.Tactical, bolt, fireball, beam,
             // As fast as his beam turns after you.
             fight.Values.KeptOf(Casting.Beam).Turns * far < RingValues.Cameras[fight.Values.Camera].Speed);
 
@@ -234,18 +240,18 @@ internal sealed partial class Fighter
     }
 
     /// <summary>What a save keeps of how he thinks, or null if the switch was never on.</summary>
-    private ThinksSave? Thought => reasons is null ? null : new(sight.Save(), reasons.State, leftReasons?.State, fresh, might, thought, borrowed, coming, fooled, blowsOfYours, watches);
+    private ThinksSave? Thought => reasons is null ? null : new(sight.Save(), reasons.State, leftReasons?.State, fresh, might, thought, borrowed, coming, fooled, blowsOfYours, watches, failed);
 
     private void Restore(ThinksSave saved)
     {
         sight.Restore(saved.Sight);
         Reasons.State = saved.Reasons;
         if (saved.LeftHand is not null) LeftReasons.State = saved.LeftHand;
-        (fresh, might, thought, borrowed, coming, fooled, blowsOfYours, watches) = (saved.Fresh, saved.Might, saved.Thought, saved.Borrowed, saved.Coming, saved.Fooled, saved.BlowsOfYours, saved.Watches);
+        (fresh, might, thought, borrowed, coming, fooled, blowsOfYours, watches, failed) = (saved.Fresh, saved.Might, saved.Thought, saved.Borrowed, saved.Coming, saved.Fooled, saved.BlowsOfYours, saved.Watches, saved.Failed);
     }
 
     private Chooser<Faced> LeftReasons => leftReasons ??= new(ByReasons.LeftHand, HowHeChooses, dice);
 }
 
 /// <summary>What a save keeps of how an enemy thinks who answers to what you do.</summary>
-internal sealed record ThinksSave(SightSave Sight, ChoosingState Reasons, ChoosingState? LeftHand, bool Fresh, bool Might, bool Thought, float Borrowed, float Coming, int Fooled, float BlowsOfYours, bool Watches);
+internal sealed record ThinksSave(SightSave Sight, ChoosingState Reasons, ChoosingState? LeftHand, bool Fresh, bool Might, bool Thought, float Borrowed, float Coming, int Fooled, float BlowsOfYours, bool Watches, float Failed);

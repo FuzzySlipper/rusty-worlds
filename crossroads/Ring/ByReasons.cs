@@ -24,10 +24,11 @@ internal enum Does { None, Watch, Back, Round, Charge, Guard, Lower }
 /// <param name="Beside">Whether he stands where your guard doesn't cover you.</param>
 /// <param name="Fooled">How often he went back from an arm of yours since his last blow.</param>
 /// <param name="Again">How much you strike one blow after the other, as he has seen it: from 0, once at most, to 1.</param>
+/// <param name="Failed">How many of your blows got through his guard lately.</param>
 /// <param name="Patient">Whether he waits for a good moment.</param>
 /// <param name="FireballTurn">Whether a fireball that he began now would have the turn. The others alike.</param>
 /// <param name="WayOut">Whether you could walk out of the line of his beam from where you are.</param>
-internal readonly record struct Faced(FoeValues He, YourBody You, float Far, float Off, string? WhyNot, float Late, bool Fresh, bool Guarding, string? NoGuard, bool Beside, int Fooled, float Again, bool Patient,
+internal readonly record struct Faced(FoeValues He, YourBody You, float Far, float Off, string? WhyNot, float Late, bool Fresh, bool Guarding, string? NoGuard, bool Beside, int Fooled, float Again, float Failed, bool Patient,
     bool BoltTurn, bool FireballTurn, bool BeamTurn, bool WayOut)
 {
     /// <summary>Whether you leave yourself open, as far as he has seen.</summary>
@@ -83,10 +84,10 @@ internal static class ByReasons
                 .And(Seen(now, now.You.Feet == YourFeet.GoRound, -20), "you would be past it"),
             _ => static (in Faced now) => Struck(now).And(Seen(now, now.You.Feet == YourFeet.GoRound, 20), "you go round him, into it").And(Seen(now, now.You.Feet == YourFeet.GoBack, -20), "you go out of its reach"),
         })),
-        new(Guard, static (in Faced now) => now.Guarding ? Worth.Of(30, "it is up").And(Seen(now, Armed(now), 40), "your arm is back").And(Seen(now, true, 90 * now.Again * now.He.Guard.Against), "you strike again and again") : now.NoGuard is string why ? Worth.Cannot(why)
+        new(Guard, static (in Faced now) => now.Guarding ? Worth.Of(30, "it is up").And(Seen(now, Armed(now), 40), "your arm is back").And(Seen(now, true, 90 * now.Again * now.He.Guard.Against), "you strike again and again").And(NoHelp(now), "it hasn't helped him") : now.NoGuard is string why ? Worth.Cannot(why)
             // How often he does so between two blows, and against yours, stays with the sliders that he has had all along.
             : Worth.Of(now.Fresh ? MathF.Round((now.Patient ? 45 : 85) * now.He.Guard.Often) : 0, "he rests behind it").And(Seen(now, Armed(now), 100 * now.He.Guard.Against), "your arm is back")
-                .And(Seen(now, true, 160 * now.Again * now.He.Guard.Against), "you strike again and again"), Does: Does.Guard),
+                .And(Seen(now, true, 160 * now.Again * now.He.Guard.Against), "you strike again and again").And(NoHelp(now), "it hasn't helped him"), Does: Does.Guard),
         new(Lower, static (in Faced now) => !now.Guarding ? GuardIsDown : Worth.Of(5, "it tires him").And(Seen(now, now.You.Arm == YourArm.ComesBack, 50), "your arm is still coming back").And(Seen(now, true, -40 * now.Again), "the next blow is coming"), Does: Does.Lower),
         new(Back, static (in Faced now) => now.Guarding ? GuardIsUp : Worth.Of(6, "he can always").And(Seen(now, now.You.Arm == YourArm.BackHard, 35), "your arm is back for a hard blow").And(Seen(now, now.You.Arm == YourArm.Back, 20), "your arm is back"),
             Does: Does.Back) { AtLeast = .5f },
@@ -139,6 +140,8 @@ internal static class ByReasons
     /// <summary>What a blow or a spell is worth before it matters which: he may, he has waited, and you leave yourself open.</summary>
     private static Worth Struck(in Faced now, float first = 35) => Worth.Of(first, Turn).And(MathF.Round(Math.Clamp(12 * now.Late, 0, 25)), "he has waited for it")
         .And(Seen(now, now.You.Arm == YourArm.ComesBack, 30), "your arm is still coming back").And(Seen(now, now.You.Away, 25), "you are turned away");
+
+    private static float NoHelp(in Faced now) => MathF.Round(-35 * now.Failed);
 
     private static bool Armed(in Faced now) => now.You.Arm is YourArm.Back or YourArm.BackHard;
 

@@ -419,9 +419,14 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
         FoeGuard his = Values.Guard;
         GuardNow now = How();
         blow = OwnGuard.Meets(now, Guard.Off(Feet, Ahead, fight.You), of.Hard ? his.CostsHard : his.Costs);
-        if (blow.Usual == GuardMet.Down) return Guarded.Down;
+        if (blow.Usual == GuardMet.Down)
+        {
+            if (OwnGuard.IsUp) GuardFails();
+            return Guarded.Down;
+        }
         WeaponArm drawn = ArmDrawn();
         Guarded guarded = fight.Rules.Settles(OwnGuard, now, ref blow, ref of, breath, HisBreath);
+        if (guarded is not (Guarded.Stopped or Guarded.Aside)) GuardFails();
         if (guarded is Guarded.Stopped or Guarded.Broke) fight.Stops.Add(new(0, Number, of.Blow, of.Hard, blow.Tired, blow.Up, blow.Costs, blow.Breaks, of.OpensFor));
         // He is driven back a little, and it is seen that the blow went no further.
         if (blow.Stops > 0) (Thrown, SinceStruck) = (-Ahead, 0);
@@ -866,7 +871,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     /// <summary>The next throw of the dice, from 0 to 1.</summary>
     private float Dice() => dice.Next();
 
-    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice.State}{(Kind.Casts ? $" {spell} {lay:R}" : IsSpellsword ? $" {boltWait:R} {SpellDoing.Is} {SpellDoing.Into:R}" : "")}{(Thinks ? $" {Moving} {SeenOfYou} {reasons?.For:R} {fooled} {borrowed:R} {blowsOfYours:R}" : "")}";
+    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice.State}{(Kind.Casts ? $" {spell} {lay:R}" : IsSpellsword ? $" {boltWait:R} {SpellDoing.Is} {SpellDoing.Into:R}" : "")}{(Thinks ? $" {Moving} {SeenOfYou} {reasons?.For:R} {fooled} {borrowed:R} {blowsOfYours:R} {failed:R}" : "")}";
 
     internal FighterSave Save() => new(
         number, behind, dice.State, mine.Name, Feet, Yaw, doing.State,
