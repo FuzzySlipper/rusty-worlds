@@ -31,6 +31,7 @@ internal sealed record PlayerTuning
     internal float Gravity { get; init; } = 20;
     internal float PointerRadiansPerUnit { get; init; } = .002f;
     internal float FieldOfViewDegrees { get; init; } = 75;
+    internal float HandFieldOfViewDegrees { get; init; }
 
     internal MoveTuning ToMoveTuning() => new()
     {
@@ -43,5 +44,14 @@ internal sealed record PlayerTuning
         CrouchedEyeBelowTop = EyeBelowTop,
         StrideLength = StrideLength,
         KeepSprintWhenStopped = KeepSprintWhenStopped,
+    };
+
+    internal ViewTuning ToViewTuning(float drawnTo = 120f) => new()
+    {
+        StandingEyeBelowTop = EyeBelowTop,
+        CrouchedEyeBelowTop = EyeBelowTop,
+        WorldFovDegrees = FieldOfViewDegrees,
+        HandFovDegrees = HandFieldOfViewDegrees,
+        FarPlane = drawnTo,
     };
 }

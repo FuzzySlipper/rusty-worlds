@@ -249,6 +249,9 @@ internal sealed class FieldScene : IScene
             "words.do \"field gate-shut\"", "words.do \"field gate-open\"");
         page.Switch("Footbridge washed out (known)", game.Setup.ActualFootbridgeOut && game.Setup.KnowsFootbridgeOut,
             "words.do \"field bridge-out\"", "words.do \"field bridge-ok\"");
+        page.Under("Map view (camera cut)");
+        page.Button("Cut to valley map view", "fly.over 40 -8 55 0 -63", "Cuts cleanly to an overhead map view of the valley.");
+        page.Button("Cut back to ground", "fly.back", "Cuts cleanly back to the player's eyes, preserving facing.");
         page.Under("Preview & Trip (developer figures)");
         page.Says(game.DeveloperPreviewSummary());
         Spot at = game.Travel.Where();

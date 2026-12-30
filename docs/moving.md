@@ -111,3 +111,42 @@ The Engine keeps owning swimming sweeps, buoyancy, water drag and immersion (`Ch
 ### Trying it in Crossroads
 
 Start the `water` scene (`scripts/play.sh here water` or the Crossroads browser page): walk down the terraced bank (`WASD`) to wade and swim, compare the still west pool against the flowing east channel, hold `C` to dive under the stone arch and `Space` to rise, let the 15-second air gauge run out, and switch between gradual, immediate and no drowning harm (plus Protected and Water Breathing) on the developer menu's **Water & air** page.
+
+## First-person view (`FirstPersonView`)
+
+The Engine owns the camera handle, interpolation, field-of-view/sensitivity/inversion/camera-motion options (`FpsInput` and `IPlayerOptionsService`) and rendering. Worlds does not wrap `Camera` or `ICameraViewService`: `FirstPersonView` computes one authoritative `Gaze` and builds the `CameraDescriptor` and `CameraSampleRequest` a game passes directly to `engine.CameraView.UpdateCameraSample`.
+
+### Core guarantees
+
+- **One gaze for everything that aims:** `EyesFromFeet` / `EyesFromCentre` and `GazeAt` derive the eyes from the resolved stance (`OnFoot`), stairs, swimming/diving (`InWater`) and penetration recovery (`BodyRecovery`). Pointing, use prompts, strikes, shots, spells, throwing and held-object carrying all read `Gaze` — never the drawn camera pose.
+- **Bounded visual motion that keeps the crosshair honest:** purely visual motion (`ViewOffset`: eye-local metres plus pitch/yaw/roll degrees) is scaled by Engine `FpsInput.CameraMotion` (`0` = steady eyes, bit-for-bit identical to `Gaze`), bounded by `ViewTuning.MaxVisualOffsetMetres` (`0.05` m default), `MaxVisualAngleDegrees` (`0.25°` radial default, so the centre crosshair stays on a 0.30 m target at arm's length and at 30 m) and `MaxVisualRollDegrees` (`3°` default), and shrunk automatically against solid walls/low ceilings (`ViewClearance.Barriers`, `Reaching.Look` with `VisualClearanceMargin = 0.08` m) and the water surface (`ViewClearance.WaterSurfaceY`) so visual motion never clips the eye into geometry or across the water surface.
+- **Host-time look vs. world-time show:** `ApplyLook` runs on host time via `FpsInput.IntegrateLook` (respecting Engine sensitivity and inversion even on a zero-step redraw in a held/paused world, and applying `ViewTuning.AimTurnScale` while zoomed). `Advance(worldSeconds)` runs on world time only, and `Sample(..., worldHeld: true)` holds the visual offset still so a waiting world never sways while you look around.
+- **Separate world and held-item lenses (`ViewLens` and `ViewFraming`):** `Lens(FpsInput)` resolves `WorldFovDegrees` (from Engine `FpsInput.FieldOfView(WorldFovDegrees)` plus tangent-space `AimWorldScale` narrowing) separately from `HandFovDegrees` (`CameraDescriptor.ViewmodelFovYDegrees`: `0` follows world, fixed degrees such as Chaos's `55.1°` against `75°` world default, or aimed transition via `AimHandFovDegrees`). `ViewFraming` gives pure frustum half-extents at hand depth while hand placement stays in the game.
+- **Explicit discontinuity cuts (`Cut()`):** `Sample` emits `Cut = 1` only when explicitly told (`Place`, `MoveOrigin`, penetration recovery, `Cut()`) or when entering/leaving `FlyingView` (one path back to the ground, preserving facing). Stairs, crouching, swimming/diving, shoves and fast falls never trigger a cut.
+
+### Game inputs and defaults (`ViewTuning`)
+
+| Input | Default | What it sets |
+| --- | --- | --- |
+| `StandingEyeBelowTop` / `CrouchedEyeBelowTop` | `0.15` m | Eye offset below capsule top for each resolved stance |
+| `WorldFovDegrees` | `75°` | Default world vertical FOV when the player hasn't changed the Engine option |
+| `HandFovDegrees` | `0°` | Fixed held-item vertical FOV (`0` follows world; Chaos uses `55.1°`) |
+| `NearPlane` / `FarPlane` | `0.05` / `120` m | Perspective clip planes (overridable per place via `FarPlaneOverride`) |
+| `SampleDelaySeconds` | `1/60` s | Presentation delay for ground `CameraInterpolation.Position` samples |
+| `MaxVisualOffsetMetres` | `0.05` m | Maximum purely visual eye displacement (`0` for strictly steady eyes) |
+| `MaxVisualAngleDegrees` | `0.25°` | Maximum radial purely visual pitch/yaw deflection (`0` keeps gaze direction exact) |
+| `MaxVisualRollDegrees` | `3°` | Maximum purely visual roll around the sight axis |
+| `VisualClearanceMargin` | `0.08` m | Minimum clearance kept from walls, low ceilings and water surface |
+| `AimWorldScale` | `1` | Tangent half-width world zoom scale at full aim (`< 1` narrows like Wandering) |
+| `AimHandFovDegrees` | `0°` | Held-item FOV at full aim (`0` keeps `HandFovDegrees` or unzoomed world FOV) |
+| `AimTransitionSeconds` | `0.15` s | World-time aim zoom transition duration (`0` snaps immediately) |
+| `AimTurnScale` | `1` | Look turning speed multiplier at full aim |
+
+### Checks and trying it in Crossroads
+
+```bash
+dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQualifiedName~FirstPersonViewTests"
+dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD --filter "FullyQualifiedName~PlayerViewTests|FullyQualifiedName~PlayerTests|FullyQualifiedName~PlayerRecoveryTests"
+```
+
+In Crossroads (`hands` and `field`): open **Developer -> View & lenses** to compare the `75°` / `55.1°` Chaos lens pair across narrow (`55°`) and wide (`100°`) world lenses and toggle the play-time visual eye-motion demo on/off against Engine **Options -> Camera motion**; in `field`, use **Developer -> Open-ground travel -> Map view (camera cut)** (or `fly.over` / `fly.back`) to cut between the valley map view and the ground while preserving facing.

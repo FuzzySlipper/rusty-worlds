@@ -111,7 +111,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     private readonly Dictionary<ulong, Vector3> shotVisualOrigins = [];
     private readonly Queue<string> events = new();
     private Vector3 aim = -Vector3.UnitZ;
-    private Vector3? eyes;
+    private Vector3? eyes, gazeEyes;
     private bool guardHeld;
     private float stepStart, stepSeconds, dummyWait;
 
@@ -242,6 +242,12 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         if (forward.LengthSquared() > 1e-6f) aim = Vector3.Normalize(forward);
     }
 
+    internal void Look(in Gaze gaze)
+    {
+        gazeEyes = gaze.Eyes;
+        Look(gaze.Forward);
+    }
+
     internal void SeenFrom(Vector3? eyePosition) => eyes = eyePosition;
 
     /// <summary>Visual world-space muzzle or left-palm origin for <paramref name="shot"/> so shots leave the weapon/hand and join the true path within 2 m.</summary>
@@ -250,7 +256,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     private Vector3 CurrentVisualOrigin(bool isBolt)
     {
-        Vector3 eyePos = eyes ?? (Roster.StandingOf(Player).Feet + Vector3.UnitY * 1.62f);
+        Vector3 eyePos = eyes ?? gazeEyes ?? (Roster.StandingOf(Player).Feet + Vector3.UnitY * 1.62f);
         Vector3 forward = aim.LengthSquared() > 1e-6f ? Vector3.Normalize(aim) : -Vector3.UnitZ;
         Vector3 rawRight = Vector3.Cross(forward, Vector3.UnitY);
         Vector3 right = rawRight.LengthSquared() > 1e-6f ? Vector3.Normalize(rawRight) : Vector3.UnitX;

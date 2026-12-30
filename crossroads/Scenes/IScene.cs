@@ -70,6 +70,12 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>The size and feel of the player's body here, for a scene that has a body of its own.</summary>
     PlayerTuning Body(PlayerTuning usual) => usual;
 
+    /// <summary>Optional fixed held-item vertical field of view in degrees (e.g. Chaos 55.1°), or null to use <see cref="PlayerTuning.HandFieldOfViewDegrees"/>.</summary>
+    float? HandFieldOfViewDegrees => null;
+
+    /// <summary>Optional purely visual eye offset for the current frame (scaled by Engine camera motion; never alters <see cref="Gaze"/>).</summary>
+    ViewOffset ViewOffset => ViewOffset.None;
+
     /// <summary>Changes whenever scene collision edits change outside doors, so body recovery retries at once.</summary>
     ulong GroundRevision => 0;
 

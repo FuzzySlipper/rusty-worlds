@@ -18,6 +18,7 @@ using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Maps;
+using RustyWorlds.Moving;
 using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
@@ -44,6 +45,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly Overlays overlays;
     private readonly Timings timings;
     private readonly Following following;
+    private readonly ViewDebugModule viewDebug;
     private readonly Pages pages;
     private static readonly Part keys = new("keys"), drawing = new("drawing"), showing = new("the page");
     private readonly Func<bool> step;
@@ -76,6 +78,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         overlays = new Overlays(engine.Graphics);
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
         stage.Following = following = new Following(stage.View, () => stage.Scene.Followed, overlays);
+        viewDebug = new ViewDebugModule(() => stage);
         step = () => stage.Step(stepSeconds);
         stream = engine.Ui.OpenStream(new UiStreamRequest("crossroads", "crossroads.room.v1"));
         projection = new UiProjectionPublisher(engine.Ui, stream);
@@ -89,6 +92,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     internal TextLog TextLog => textLog;
     internal Overlays Overlays => overlays;
     internal Timings Timings => timings;
+    internal ViewDebugModule ViewDebug => viewDebug;
 
     /// <summary>All the words that the page was sent the last time, one after the other, for a test.</summary>
     internal string Sent => System.Text.Encoding.UTF8.GetString(values.Utf8);
@@ -259,6 +263,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new TimeDebugModule(() => stage, Observe));
         registrar.Register(new PointingDebugModule(() => stage));
         registrar.Register(new FlyingDebugModule(stage.View));
+        registrar.Register(viewDebug);
         registrar.Register(new FollowDebugModule(following));
         registrar.Register(new PlantsDebugModule(() => stage));
         registrar.Register(new IslandDebugModule(() => stage));
@@ -292,6 +297,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             EveryGamesPages.People(() => stage.Scene.Inspector, views: true),
             EveryGamesPages.Follow(following),
             EveryGamesPages.JumpingAbout(() => jumps, stage.View),
+            ViewPage(),
             EveryGamesPages.Slow(timings, page => page.Button("Keep the world for 300 ms", "scene.dawdle 300", "Something in the next step takes that long, and is found.")),
         ];
         DeveloperPage[] blows = [EveryGamesPages.Blows(() => stage.Scene.Blows)];
@@ -416,7 +422,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         stage.Look();
         using (drawing.Time())
         {
-            stage.Player.Publish(worldSeconds, stage.View);
+            stage.Player.View.HandFovOverride = viewDebug.HandFovOverride ?? stage.Scene.HandFieldOfViewDegrees;
+            stage.Player.View.WorldFovOverride = viewDebug.WorldFovOverride;
+            stage.Player.VisualOffset = viewDebug.MotionDemo ? viewDebug.DemoOffset(stage.Played) : stage.Scene.ViewOffset;
+            ViewClearance clearance = new(stage.Scene.Ground.Barriers, stage.Scene.WaterUnder(stage.Player.Eyes));
+            stage.Player.Publish(worldSeconds, stage.View, in clearance, worldHeld: !stage.Play.Goes);
             stage.Scene.Publish();
             DrawOver(steps);
         }
@@ -456,6 +466,41 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             // Somebody may have opened the console from outside, and the page shows it then.
             ("typing", values.Boolean(console.IsOpen))));
     }
+
+    private DeveloperPage ViewPage() => new("view", "View & lenses", page =>
+    {
+        PlayerBody player = stage.Player;
+        FirstPersonView view = player.View;
+        ViewLens lens = view.Lens(player.Input);
+        ViewFraming framing = lens.Framing(0.55f, 16f / 9f);
+        string handNow = viewDebug.HandFovOverride is null ? "Scene default"
+            : viewDebug.HandFovOverride == 0f ? "Follow world (0°)"
+            : $"{viewDebug.HandFovOverride:0.#}°";
+        string worldNow = viewDebug.WorldFovOverride is null ? "Player option" : $"{viewDebug.WorldFovOverride:0.#}°";
+        page.Under("World and held-item lenses");
+        page.Choice("Hand lens", handNow,
+        [
+            ("Scene default", "view.hand-lens default"),
+            ("Follow world (0°)", "view.hand-lens 0"),
+            ("Chaos fixed (55.1°)", "view.hand-lens 55.1"),
+        ]);
+        page.Choice("World FOV", worldNow,
+        [
+            ("Player option", "view.world-fov default"),
+            ("Narrow (55°)", "view.world-fov 55"),
+            ("Chaos default (75°)", "view.world-fov 75"),
+            ("Wide (100°)", "view.world-fov 100"),
+        ]);
+        page.Under("Purely visual eye motion");
+        page.Switch("Visual eye motion demo", viewDebug.MotionDemo, "view.motion-demo on", "view.motion-demo off",
+            "Bounded visual motion scaled by Engine Camera Motion; never alters Gaze.");
+        page.Under("Live readout");
+        Gaze gaze = player.Gaze;
+        CameraPose drawn = view.LastDrawnPose;
+        page.Says($"World FOV: {lens.WorldFovDegrees:0.#}° · Hand lens: {(lens.HandFovDegrees > 0 ? $"{lens.HandFovDegrees:0.#}° (fixed)" : $"{lens.EffectiveHandFovDegrees:0.#}° (follows world)")} · Engine Camera Motion: {player.Input.CameraMotion:0.##}");
+        page.Says($"Hand frustum at 0.55 m (16:9): ±{framing.HalfWidth:0.000} m × ±{framing.HalfHeight:0.000} m (world: ±{framing.WorldHalfWidth:0.000} m × ±{framing.WorldHalfHeight:0.000} m)");
+        page.Says($"Gaze eyes: ({gaze.Eyes.X:0.000}, {gaze.Eyes.Y:0.000}, {gaze.Eyes.Z:0.000}) · Drawn eyes: ({drawn.Position.X:0.000}, {drawn.Position.Y:0.000}, {drawn.Position.Z:0.000}) · Roll: {view.LastRollDegrees:0.00}°");
+    });
 
     /// <summary>Draws what a developer has switched on, about the player, or about the ground under the view while that flies.</summary>
     private void DrawOver(int steps)

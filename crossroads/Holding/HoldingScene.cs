@@ -95,6 +95,7 @@ internal sealed class HoldingScene : IScene
     public StrikeLog? Blows => game.Strikes.Log;
 
     public void Look(Vector3 forward) => game.Look(forward);
+    public void Look(in Gaze gaze, Vector3 feet) => game.Look(in gaze);
     public void SeenFrom(Vector3? eyes) => game.SeenFrom(eyes);
     public void Step(float seconds, Vector3 playerFeet) => game.Step(seconds, playerFeet);
 
