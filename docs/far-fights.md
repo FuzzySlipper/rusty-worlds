@@ -229,21 +229,37 @@ The far rule is off by 6 in 100 at most in how long it takes. The first one fall
 
 Each soldier has a heart, by [Worlds' courage](minds-in-code.md) and one rule for near and far. They lose it one by one, for their wounds and for every one of theirs whom they see fall or run. Whoever's heart breaks runs to a place behind their row, and fights again if they find it there.
 
+**Somebody who stands in a row is steadier than somebody alone.** They have little heart of their own, and each of up to four beside them gives a good deal. With four of theirs beside them they feel only half of their own wounds. And they waver for eight seconds at least before they run: they keep a step further off and strike less often. These are values of the kind of person (`SoldiersHeart`) and not a rule about battles. Raiders, and a man alone in the ring, go by their own.
+
+This is how soldiers do, from 100 battles of each kind in each way:
+
 | | How long, all people | All counted | Of the losers | Of the winners |
 | --- | --- | --- | --- | --- |
-| **Ten against ten** | 28 s | 26 s | 1.8 fell, 8.2 ran | 0.9 fell, 0.9 ran |
-| **Against eight** | 24 s | 22 s | 1.7 fell, 6.4 ran | 0.5 fell, 0.3 ran |
-| **Against six** | 20 s | 18 s | 1.6 fell, 4.4 ran | 0.2 fell, 0.0 ran |
-| **Against thirteen** | 23 s | 21 s | 1.7 fell, 8.3 ran | 0.5 fell, 0.2 ran |
-| **With a reserve each** | 112 s | 107 s | 3.6 fell, 10.8 ran | 2.6 fell, 3.7 ran |
+| **Ten against ten** | 39 s | 38 s | 5.1 fell, 4.9 ran | 2.8 fell, 0.9 ran |
+| **Against eight** | 33 s | 32 s | 5.0 fell, 3.1 ran | 1.1 fell, 0.2 ran |
+| **Against six** | 27 s | 25 s | 4.1 fell, 1.9 ran | 0.3 fell, 0.0 ran |
+| **Against thirteen** | 33 s | 32 s | 6.4 fell, 3.6 ran | 1.3 fell, 0.2 ran |
+| **With a reserve each** | 126 s | 120 s | 8.8 fell, 5.1 ran | 5.7 fell, 1.1 ran |
 
-- **It is over in about half the time.** For some seventeen seconds everybody is only wounded. Then the first one falls, somebody runs, and ten seconds later one side is gone.
-- **When a side breaks, one or two of its ten lie there.** All others have run. Without hearts all ten would lie there.
-- **Hardly anybody comes back.** Whoever has run needs about fourteen seconds to get away and find heart, and by then it is over. With a reserve it is 0.4 of the forty in a battle.
-- **Three of the best make all the difference.** With the three struck down, thirteen run from ten, and ten win 96 to 98 times in 100 instead of 26 to 29.
-- **Counted, it is over up to a tenth sooner** than among people.
+Who fell and who ran is from the battles among people.
 
-Whether soldiers should hold out longer is for whoever makes the battle. It hangs mostly on two numbers of the company, which the [battle in words](battles.md) uses too: what each loss takes from the others, and what the leader's takes.
+- **The first one runs when three or four of ten lie there.** Counted it is 3.9 and among people 3.3.
+- **They run one after another.** From the first to the last it takes nearly ten seconds among people, and seven and a half when they are counted. Seldom do two run in the same second.
+- **They don't give way from one end.** We had hoped for that. But once they begin to run, only six or seven are left, and those stand all over the field.
+- **You can tip it, and you don't decide it.** Ten never win against thirteen. If you strike down the three best of those after twelve seconds, ten win 72 times in 100 when you stay and 75 when you leave, and 72 when all are people.
+- **Hardly anybody comes back.** Whoever has run needs some fourteen seconds to get away and find heart. With a reserve it is 0.3 of the forty in a battle.
+
+**One dial says how steady they are,** from a mob at 0 over soldiers in the middle to old soldiers at 1. In the scene it goes from 0 to 100, as a slider on its developer page and as `steady 80` in words. This is ten against ten and against thirteen, among people:
+
+| | A mob | Soldiers | Old soldiers |
+| --- | --- | --- | --- |
+| **How many lie there when the first one runs** | 1.5 | 3.3 | 5.0 |
+| **How long ten against ten takes** | 28 s | 39 s | 46 s |
+| **Of the losers** | 2.1 fell, 7.9 ran | 5.1 fell, 4.9 ran | 7.3 fell, 2.7 ran |
+| **Ten win against thirteen** | 5 in 100 | 0 in 100 | 0 in 100 |
+| **And with the three best struck down** | 84 in 100 | 72 in 100 | 44 in 100 |
+
+The less steady they are, the more it matters what you do. Counted, old soldiers hold out a little too well: the first one runs when six lie there and not five, and it is over three seconds sooner.
 
 ### The rules that came of it
 
