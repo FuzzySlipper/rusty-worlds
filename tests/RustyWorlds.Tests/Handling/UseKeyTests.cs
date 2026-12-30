@@ -109,7 +109,14 @@ public sealed class UseKeyTests
         Assert.Null(Up());
         Assert.Empty(game.Told);
         Assert.Equal(("chest", 1), (game.Key.Showing, game.Key.Chosen));
+        // Moving away and releasing on the same step also cancels silently without executing or emitting HoldForIt.
+        Assert.Null(Down(5));
+        game.Key.Move(-1);
+        Assert.Null(Up());
+        Assert.Empty(game.Told);
+        Assert.Equal(("chest", 0), (game.Key.Showing, game.Key.Chosen));
         // A fresh hold on line 1 executes line 1.
+        game.Key.Move(1);
         Assert.Null(Down(25));
         Assert.Equal(["player kick chest: Done"], game.Told);
     }

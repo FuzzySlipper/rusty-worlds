@@ -28,10 +28,8 @@ internal sealed class Hands
     private readonly ViewHelp view;
     private readonly PlayerControls controls;
     private readonly HeldWay way;
-    // Whether the key for things, mouse choose, controller A/Space confirm, or a number key (1–9) is held.
-    private bool held, chooses, confirms;
-    private int heldNumber = -1;
-    private bool AnyDown => held || chooses || confirms || heldNumber >= 0;
+    // The single action (Use, Choose, PickUp, or a number key 1–9) that owns the current UseKey press/hold, or null when none does.
+    private InputAction? heldAction;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
@@ -104,55 +102,67 @@ internal sealed class Hands
     {
         refused = null;
         bool down = one.Edge == ActionEdge.Pressed;
-        if (one.Action == Keys.Use) held = down;
-        else if (one.Action == Keys.Choose) chooses = down;
-        else if (one.Action == Keys.PickUp && (Key.Showing is not null || confirms)) confirms = down;
-        else if (Array.IndexOf(Keys.Numbers, one.Action) is >= 0 and int index && (Key.Showing is not null || heldNumber == index))
+        if (one.Action == Keys.Use
+            || one.Action == Keys.Choose
+            || one.Action == Keys.PickUp && (Key.Showing is not null || heldAction == Keys.PickUp))
         {
-            if (!down)
-            {
-                if (heldNumber != index) return true;
-                heldNumber = -1;
-                if (one.Edge == ActionEdge.Dropped && !AnyDown) Key.LetGo();
-                else refused = Key.Update(AnyDown, 0);
-                return true;
-            }
+            return Confirm(one, down, ref refused);
+        }
+        if (Array.IndexOf(Keys.Numbers, one.Action) is >= 0 and int index && (Key.Showing is not null || heldAction == one.Action))
+        {
+            if (!down) return Confirm(one, false, ref refused);
             if (index >= Key.Shown.Count) return true;
-            // Start a fresh press/hold on this exact line so prior hold time can never transfer across choices.
+            if (heldAction == one.Action) return true;
+            // Start a fresh press/hold on this exact line so prior hold time or another held key can never transfer across choices.
             Key.LetGo();
             if (Key.Chosen != index) Key.Move(index - Key.Chosen);
-            heldNumber = index;
+            heldAction = one.Action;
             refused = Key.Update(true, 0);
             return true;
         }
-        else if (WayOf(one.Action) is (int right, int below) toward)
+        if (WayOf(one.Action) is (int right, int below) toward)
         {
             if (!down) way.Release(right, below);
             else if (IsOpen) way.Press(right, below);
             return down && IsOpen;
         }
-        else return down && IsOpen && Moves(one.Action, ref refused);
+        return down && IsOpen && Moves(one.Action, ref refused);
+    }
+
+    private bool Confirm(ActionEvent one, bool down, ref Refusal? refused)
+    {
+        if (down)
+        {
+            if (heldAction == one.Action) return true;
+            // A newly pressed confirmation input takes ownership with a fresh press/hold; an earlier held opener cannot carry it on.
+            if (heldAction is not null) Key.LetGo();
+            heldAction = one.Action;
+            refused = Key.Update(true, 0);
+            return true;
+        }
+        if (heldAction != one.Action) return true;
+        heldAction = null;
         // One that is taken from them does nothing, as a click does nothing more in the list that it closes.
-        if (one.Edge == ActionEdge.Dropped && !AnyDown) Key.LetGo();
-        else refused = Key.Update(AnyDown, 0);
+        if (one.Edge == ActionEdge.Dropped) Key.LetGo();
+        else refused = Key.Update(false, 0);
         return true;
     }
 
     /// <summary>Whether they hold a key for using things or confirming a minded choice in the list.</summary>
-    internal bool IsHeld => AnyDown;
+    internal bool IsHeld => heldAction is not null;
 
     /// <summary>Told at every update, since a key that is held shows the list after a while or confirms a minded choice.</summary>
     internal Refusal? Hold(float seconds)
     {
         if (IsOpen) way.Step(seconds);
         else way.Stop();
-        return Key.Update(AnyDown, seconds);
+        return Key.Update(heldAction is not null, seconds);
     }
 
     /// <summary>Forgets what is held, because the keys belong to something else.</summary>
     internal void LetGo()
     {
-        (held, chooses, confirms, heldNumber) = (false, false, false, -1);
+        heldAction = null;
         way.Stop();
         Key.LetGo();
     }

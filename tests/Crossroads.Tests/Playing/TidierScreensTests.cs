@@ -533,12 +533,34 @@ public sealed class TidierScreensTests
         stage.Player.LookAt(Crossroads.Street.StreetMap.Chest.Centre);
         window.Update(2);
 
-        // Tap E on the neighbour's chest -> minded first action opens the use list rather than opening the chest.
-        TapKey(window, KeyboardControl.KeyE);
-        window.Update(2);
+        // Hold E to open the list, keep E down, tap and release Digit1, then wait > 350 ms with E still down:
+        // the tapped digit must cancel on its own release and never let the held opener E complete the minded action.
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Pressed });
+        for (int i = 0; i < 30; i++) window.Send();
         Assert.Equal("chest", stage.Hands!.Key.Showing);
         Assert.True(stage.Hands.Key.Shown[0].Minded);
         Assert.False(stage.Hands.Search!.IsOpen);
+
+        TapKey(window, KeyboardControl.Digit1);
+        for (int i = 0; i < 40; i++) window.Send();
+        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
+        Assert.DoesNotContain(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
+
+        // Same while E stays down: tapping Space (PickUp) and waiting > 350 ms leaves the list open and chest untouched.
+        TapKey(window, KeyboardControl.Space);
+        for (int i = 0; i < 40; i++) window.Send();
+        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
+        Assert.DoesNotContain(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
+
+        // Releasing the menu-opening E afterwards keeps the list open with no action.
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
+        window.Update(2);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
 
         // Single tap of E in the open list leaves chest untouched and says HoldForIt.
         TapKey(window, KeyboardControl.KeyE);
@@ -570,13 +592,37 @@ public sealed class TidierScreensTests
         Assert.Contains(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
         Assert.Null(stage.Hands.Key.Showing);
 
-        // Reopen list and hold Digit1 >= HoldFor to actually open the chest.
-        TapKey(window, KeyboardControl.KeyE);
+        // Controller: hold X (Button2) to open the list, keep X down, tap A (Button0), and wait > 350 ms:
+        // list remains open and chest untouched until an actual confirmation hold of A completes it.
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Pressed });
+        for (int i = 0; i < 30; i++) window.Send();
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        TapButton(window, ControllerButton.Button0);
+        for (int i = 0; i < 40; i++) window.Send();
+        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
+
+        // Actual confirmation hold of controller A (Button0) while X stays down opens the chest.
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button0, Edge = InputEdge.Pressed });
+        for (int i = 0; i < 30; i++) window.Send();
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button0, Edge = InputEdge.Released });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Released });
         window.Update(2);
+        Assert.True(stage.Hands.Search.IsOpen);
+        Assert.Equal("chest", stage.Hands.Search.Showing);
+
+        // Close chest, reopen list by holding E, and verify an actual hold of Digit1 while E stays down also opens it.
+        TapKey(window, KeyboardControl.Escape);
+        window.Update(2);
+        Assert.False(stage.Hands.Search.IsOpen);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Pressed });
+        for (int i = 0; i < 30; i++) window.Send();
         Assert.Equal("chest", stage.Hands.Key.Showing);
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit1, Edge = InputEdge.Pressed });
         for (int i = 0; i < 30; i++) window.Send();
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit1, Edge = InputEdge.Released });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
         window.Update(2);
         Assert.True(stage.Hands.Search.IsOpen);
         Assert.Equal("chest", stage.Hands.Search.Showing);

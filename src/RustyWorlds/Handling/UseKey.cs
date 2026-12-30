@@ -191,7 +191,10 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     /// <summary>Goes up or down the list, and round at its ends.</summary>
     public void Move(int by)
     {
-        if (shown.Count > 0) Chosen = ((Chosen + by) % shown.Count + shown.Count) % shown.Count;
+        if (shown.Count == 0) return;
+        int next = ((Chosen + by) % shown.Count + shown.Count) % shown.Count;
+        if (next != Chosen) listHolding = null;
+        Chosen = next;
     }
 
     /// <summary>
