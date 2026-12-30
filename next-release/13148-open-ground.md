@@ -6,6 +6,7 @@
 
 - Nothing changes for existing road-only trips.
 - Until the Engine exposes directed edges on `Spatial.ReplaceNavigation` (rusty-engine #13209), steep asymmetric drops on coarse open ground are refused in both directions (`"too steep to come down"`).
+- Known and not fixed yet: on a trip over open ground, when a footbridge open by the hour (`ScheduledCrossingOpen`) shuts before the traveller can reach it, no route may be found although a road bridge further along would lead there. The fix comes with the next release.
 
 ## What is new
 
