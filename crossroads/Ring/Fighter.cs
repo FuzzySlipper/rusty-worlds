@@ -268,6 +268,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         if (!fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, Casting.Bolt), -boltWait, Values.BoltWaits + Values.WaitsLonger / 2, fight.Coming())) return;
         bool unseen = fight.Unseen(this);
         if (Chooses(LeftHand, After.HisWait).Spell is not string bolt || !casting.Begins(this, bolt)) return;
+        WhyWithHisLeftHand = Because(LeftHand);
         boltWait = MathF.Max(0, Mine.BoltWaits + Mine.WaitsLonger * Dice());
         fight.Tell(unseen ? "casts behind" : "casts", this);
     }
@@ -314,6 +315,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         if (!threatens || threw || blocked || sd.IsActing || (Kind.Casts && Is != DoingIs.Free) || fight.Unseen(this)) return false;
         threw = true;
         if (Chooses(Kind.Casts ? Mind : LeftHand, After.YourSpell).Spell is not string shield || !casting.Begins(this, shield)) return false;
+        if (Kind.Casts) whyHeActs = Because(Mind);
+        else WhyWithHisLeftHand = Because(LeftHand);
         fight.Tell("raises his shield", this);
         return true;
     }
@@ -327,11 +330,11 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
     private void Begins()
     {
         // The dice are thrown once for each spell, however long he waits for his turn.
-        spell ??= Chooses(Mind, After.HisWait).Spell!;
+        if (spell is null) (spell, whyTheSpell) = (Chooses(Mind, After.HisWait).Spell!, Because(Mind));
         if (fight.Casting is not Casting casting || !fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, spell), -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
         bool unseen = fight.Unseen(this);
         if (!casting.Begins(this, spell)) return;
-        spell = null;
+        (spell, whyHeActs, whyTheSpell) = (null, whyTheSpell, null);
         fight.Tell(unseen ? "casts behind" : "casts", this);
     }
 
@@ -352,6 +355,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         longer = 0;
         // And whether he raises his guard in it, and when.
         raisesAt = Chooses(Mind, After.ADeed).Name == ByTheDice.Guard ? wait * (.3f + .6f * Dice()) : -1;
+        whyHeWaits = Because(Mind);
     }
 
     /// <summary>Something has happened, and he chooses what he does about it.</summary>
@@ -364,9 +368,16 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         return (Deed)with.Chosen!;
     }
 
-    /// <summary>Why he does what he does, for whoever follows him.</summary>
-    internal string? Why => mind?.Why();
-    internal string? WhyWithHisLeftHand => leftHand?.Why();
+    // What he has decided is often done later, and he may decide something else meanwhile. So each thing keeps its own reason, but only while somebody follows him.
+    private string? Because(Chooser<Situation> with) => Explains ? with.Why() : null;
+    private string? whyHeWaits, whyHeAnswers, whyTheSpell, whyHeActs;
+
+    /// <summary>Whether somebody follows him and wants to know why. It changes nothing that he does.</summary>
+    internal bool Explains { get; set; }
+
+    /// <summary>Why he does what he does now, or waits, for whoever follows him. Null if nobody did when he decided it.</summary>
+    internal string? Why => Is != DoingIs.Free ? whyHeActs : whyHeWaits is string waits && raisesAt >= 0 ? $"the guard comes in this wait, {waits}" : whyHeWaits;
+    internal string? WhyWithHisLeftHand { get; private set; }
 
     /// <summary>You have begun a blow. While he is free he may answer it with his guard, and one that is up stays up for it.</summary>
     internal void SeesYourBlow()
@@ -375,7 +386,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         if (!Kind.Guards || fight.Unseen(this)) return;
         float takes = fight.Yours.Warning;
         if (OwnGuard.IsUp) keepsUp = MathF.Max(keepsUp, (GuardIs == GuardIs.Up ? Into : 0) + takes + .1f);
-        else if (Is == DoingIs.Free && Vector3.Distance(Feet, fight.You) < fight.Values.Yours.Reach + .5f && Chooses(Mind, After.YourBlow).Name == ByTheDice.Guard) answersIn = MathF.Max(0, MathF.Min(.1f, takes - his.Rises));
+        else if (Is == DoingIs.Free && Vector3.Distance(Feet, fight.You) < fight.Values.Yours.Reach + .5f && Chooses(Mind, After.YourBlow).Name == ByTheDice.Guard) (answersIn, whyHeAnswers) = (MathF.Max(0, MathF.Min(.1f, takes - his.Rises)), Because(Mind));
     }
 
     /// <summary>What his guard does to a blow of yours that meets him. It holds from as far up as yours does, and only in front of him.</summary>
@@ -459,6 +470,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         wait -= seconds;
         if (answersIn >= 0 && (answersIn -= seconds) <= 0)
         {
+            whyHeActs = whyHeAnswers;
             RaisesGuard(MathF.Max(Values.Guard.Lasts, fight.Yours.Warning));
             return;
         }
@@ -471,6 +483,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         if (MathF.Abs(wants) > Near) Move(way * Math.Clamp(wants, -pace, pace));
         if (raisesAt >= 0 && wait <= raisesAt)
         {
+            whyHeActs = whyHeWaits;
             RaisesGuard(Values.Guard.Lasts);
             return;
         }
@@ -499,6 +512,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint see
         // One who has only one blow has always thrown for it all the same, and his fights are to stay what they were.
         if (Kind.Blows.Length == 1 && fight.Only is null) Dice();
         Blow blow = Chooses(Mind, After.HisWait).Blow!.Value;
+        whyHeActs = Because(Mind);
         if (fight.Values.Varies)
         {
             BlowCurve plain = his.Curves[blow];

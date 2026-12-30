@@ -158,16 +158,21 @@ public sealed class Chooser<T> : IExplains
             worths[i] = list[i].Weighs(in moment);
             if (worths[i].IsPossible) best = MathF.Max(best, worths[i].Number);
         }
-        // Nobody drops what they are at for nothing, nor for something that is only a little better.
-        if (!happened && chosen >= 0 && worths[chosen] is { IsPossible: true, Number: > 0 } own && (lasted < list[chosen].AtLeast - Now || own.Number * values.Clearly >= best))
+        float least = values.Nearly * best, over = float.NegativeInfinity;
+        // Nobody drops what they are at for nothing, nor for something that is only a little better. So then only what is clearly better is in the draw.
+        if (!happened && chosen >= 0 && worths[chosen] is { IsPossible: true, Number: > 0 } own)
         {
-            last = (true, false, true, null);
-            return false;
+            over = own.Number * values.Clearly;
+            if (lasted < list[chosen].AtLeast - Now || over >= best)
+            {
+                last = (true, false, true, null);
+                return false;
+            }
         }
         (int among, int first, float all) = (0, -1, 0);
         for (int i = 0; i < list.Count; i++)
         {
-            if (!Near(i, best)) continue;
+            if (!MayTake(i, least, over)) continue;
             among++;
             if (first < 0) first = i;
             all += MathF.Max(0, worths[i].Number);
@@ -184,7 +189,7 @@ public sealed class Chooser<T> : IExplains
                 float at = threw.Value * all, upTo = 0;
                 for (int i = first; i < list.Count; i++)
                 {
-                    if (!Near(i, best)) continue;
+                    if (!MayTake(i, least, over)) continue;
                     float worth = MathF.Max(0, worths[i].Number);
                     if (worth > 0) takes = i;
                     if (at < (upTo += worth)) break;
@@ -197,7 +202,7 @@ public sealed class Chooser<T> : IExplains
         return true;
     }
 
-    private bool Near(int which, float best) => worths[which].IsPossible && worths[which].Number >= values.Nearly * best;
+    private bool MayTake(int which, float least, float over) => worths[which].IsPossible && worths[which].Number >= least && worths[which].Number > over;
 
     /// <summary>What a choice was worth at the last look, by its place on the list.</summary>
     public Worth WorthOf(int which) => worths[which];

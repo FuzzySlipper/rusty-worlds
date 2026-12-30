@@ -2,7 +2,10 @@ using System.Numerics;
 using System.Text.Json;
 using Crossroads.Ring;
 using Crossroads.Saving;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using RustyWorlds.Actors;
+using RustyWorlds.Developing;
 using Blow = Crossroads.Ring.Blow;
 
 namespace Crossroads.Tests.Ring;
@@ -115,8 +118,74 @@ public sealed class ChoicesTests
     {
         RingFight fight = new(Values(RingValues.Sword), null, 3);
         fight.Begin(new(0, 0, -fight.Values.Foe.Threatens), default);
+        fight.Foes[0].Explains = true;
         for (int i = 0; i < 600 && fight.Foes[0].UnderWay is null; i++) fight.Step(Seconds, default, Vector3.UnitY * 1.6f, -Vector3.UnitZ);
         Assert.Matches(@"^1: one blow is as good as another \(the dice said 0\.\d\d\); before strike .*; couldn't raise the guard, keep the distance \(his wait is over\)$", fight.Foes[0].Why);
+    }
+
+    /// <summary>
+    /// He settles on a spell, has to wait for his turn, and says no to his shield meanwhile. When he casts it the reason is that of the spell, and not of the shield.
+    /// </summary>
+    [Fact]
+    public void A_mage_who_had_to_wait_says_why_he_took_that_spell() => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        scene.Values.Reset();
+        scene.Values.Choose(RingValues.Mage);
+        Slide(scene.Values, RingValues.Mage, "shieldOften", 0);
+        // One blow at once, and a giant whose club takes long to come down.
+        scene.Values.JoinedBy(RingValues.Giant);
+        scene.Values.Joined(RingValues.InFront);
+        Slide(scene.Values, RingValues.Ring, "atOnce", 1);
+        Slide(scene.Values, RingValues.Giant, "warning", 2);
+        RingFight fight = new(scene.Values, scene.Ground.Barriers, 3) { Rules = EmptyHands.Rules };
+        fight.Begin(new(0, 0, -fight.Values.Foe.Threatens), default);
+        List<FollowedDecision> told = [];
+        RingFollowed followed = new(fight, static number => $"{number}", static () => -Vector3.UnitZ);
+        followed.Tells(1, told.Add);
+        Fighter mage = fight.Foes[0];
+        void Goes()
+        {
+            fight.Step(Seconds, default, Vector3.UnitY * 1.6f, Vector3.Normalize(mage.Feet with { Y = 0 }));
+            followed.Step();
+        }
+        // Until he has settled on one, may not begin it while the giant's club comes down, and has to say no to his shield because a bolt of yours is on its way.
+        string? settled = null;
+        for (int i = 0; i < 6000 && settled is null; i++)
+        {
+            Goes();
+            if (mage.Save().Spell is not string means || !mage.Threat.WantsTurn || fight.Casting!.Cast(Casting.Bolt, fight.Looks) is not null) continue;
+            uint dice = mage.Save().Dice;
+            Goes();
+            if (mage.Save() is var now && now.Spell == means && now.Dice != dice) settled = means;
+        }
+        Assert.NotNull(settled);
+        told.Clear();
+        for (int i = 0; i < 400 && !told.Exists(static one => one.Does.StartsWith("cast")); i++) Goes();
+        FollowedDecision cast = told.First(static one => one.Does.StartsWith("cast"));
+        Assert.Equal($"cast the {settled}", cast.Does);
+        Assert.Matches(@"^0\.\d+: he does so in that share of the times \(the dice said 0\.\d\d\); before cast the .*; couldn't raise the shield \(it stops no blow\), keep the distance \(his wait is over\)$", cast.Why);
+    });
+
+    /// <summary>He has settled on a guard for later, and says no to one against your blow meanwhile. The guard that comes has its own reason.</summary>
+    [Fact]
+    public void A_guard_that_comes_later_has_its_own_reason()
+    {
+        RingValues values = Values(RingValues.Sword);
+        Slide(values, RingValues.Sword, "guard.often", 1);
+        Slide(values, RingValues.Sword, "guard.against", 0);
+        Slide(values, RingValues.Sword, "waits", 5);
+        RingFight fight = new(values, null, 3);
+        fight.Begin(new(0, 0, -values.Foe.Threatens), default);
+        Fighter he = fight.Foes[0];
+        he.Explains = true;
+        for (int i = 0; i < 900 && he.Save().RaisesAt < 0; i++) fight.Step(Seconds, default, Vector3.UnitY * 1.6f, -Vector3.UnitZ);
+        Assert.StartsWith("the guard comes in this wait, 1: he does so", he.Why);
+        uint dice = he.Save().Dice;
+        Assert.True(fight.Strike(hard: false));
+        Assert.NotEqual(dice, he.Save().Dice);
+        for (int i = 0; i < 600 && he.Is != DoingIs.Guard; i++) fight.Step(Seconds, new(0, 0, 3), new(0, 1.6f, 3), -Vector3.UnitZ);
+        Assert.StartsWith("1: he does so in that share of the times", he.Why);
     }
 
     private static RingValues Values(string who)

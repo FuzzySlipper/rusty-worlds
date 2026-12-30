@@ -118,6 +118,28 @@ public sealed class ChooserTests
         Assert.Equal("first", one.Chosen.Name);
     }
 
+    /// <summary>When nothing has happened, something only a little better isn't taken either because something else is much better. When something has, both may be.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_what_is_clearly_better_is_in_the_draw_when_nothing_has_happened(bool happened)
+    {
+        HashSet<string> taken = [];
+        for (uint seed = 0; seed < 100; seed++)
+        {
+            bool others = false;
+            Choice<Foe> Other(string name, float worth) => new(name, (in Foe _) => others ? Worth.Of(worth, "now") : Worth.Cannot("not yet"));
+            Chooser<Foe> one = new([Worthy("own", 100), Other("a little better", 105), Other("clearly better", 130), Other("clearly too", 126)], new(), new(seed * 2654435761));
+            one.Look(default);
+            others = true;
+            one.Step(.33f);
+            if (happened) one.Happens();
+            one.Look(default);
+            taken.Add(one.Chosen!.Name);
+        }
+        Assert.Equal(happened ? ["a little better", "clearly better", "clearly too"] : ["clearly better", "clearly too"], taken.Order());
+    }
+
     [Fact]
     public void They_keep_to_it_for_as_long_as_it_takes_unless_it_cant_be_done_any_more()
     {
