@@ -177,6 +177,23 @@ public sealed record RecoveryReport(
     int RejectedBarrier,
     int RejectedByGame);
 
+/// <summary>
+/// An axis-aligned scene-space volume of ground that recently closed over a body (such as a voxel terrain refill).
+/// Supplying the closed volume lets <see cref="BodyRecovery"/> tell the refill apart from pre-existing walls and
+/// ceilings that touch or merge seamlessly with it, enabling barrier-safe recovery even for a stationary or freshly
+/// loaded body without waiving wall or ceiling protection.
+/// </summary>
+public readonly record struct ClosedVolume(Vector3 Min, Vector3 Max)
+{
+    internal bool Contains(Vector3 point, float tolerance)
+    {
+        Vector3 lo = Vector3.Min(Min, Max), hi = Vector3.Max(Min, Max);
+        return point.X >= lo.X - tolerance && point.X <= hi.X + tolerance
+            && point.Y >= lo.Y - tolerance && point.Y <= hi.Y + tolerance
+            && point.Z >= lo.Z - tolerance && point.Z <= hi.Z + tolerance;
+    }
+}
+
 /// <summary>The result of <see cref="BodyRecovery.Recover"/>.</summary>
 /// <param name="Outcome">What recovery decided.</param>
 /// <param name="Spot">The chosen spot in place coordinates when moved, or null when held/ignored/waiting.</param>
@@ -307,6 +324,7 @@ public sealed class BodyRecovery
     private const float InteriorProbeRadius = .02f;
     private const float InteriorProbeStep = .1f;
     private const float SeamMargin = .03f;
+    private const float ClosedVolumeTolerance = .02f;
     private const float WideExitPad = .05f;
     private const float VelocityEpsilonSq = 1e-8f;
     private const int TrailCapacity = 16;
@@ -438,7 +456,8 @@ public sealed class BodyRecovery
         bool collidersPending = false,
         EngineCallException? failure = null,
         float elapsedSeconds = 0f,
-        ulong groundRevision = 0)
+        ulong groundRevision = 0,
+        ReadOnlyMemory<ClosedVolume> closedVolumes = default)
     {
         ArgumentNullException.ThrowIfNull(ground);
         ArgumentNullException.ThrowIfNull(toScene);
@@ -509,7 +528,9 @@ public sealed class BodyRecovery
 
         // Track the best permitted candidate across all bounded sources.
         // Normal (non-wide) exits pick nearest with Remembered winning ties; wide-solid exits prefer Remembered,
-        // then Above within the same solid, then sideways Nearby only when AllowWideSidewaysExit is enabled.
+        // then Above within the same solid, then sideways Nearby (barrier-safe within closedVolumes, or when AllowWideSidewaysExit is enabled).
+        bool hasClosedVolumes = !closedVolumes.IsEmpty;
+        bool allowWideSideways = hasClosedVolumes || rules.AllowWideSidewaysExit;
         Candidate? best = null;
         int tried = 0, rejOverlap = 0, rejFloor = 0, rejBarrier = 0, rejGame = 0, rejWideSideways = 0;
 
@@ -536,7 +557,7 @@ public sealed class BodyRecovery
             bool wideExit = false;
             if (!rules.AllowCrossingBarriers)
             {
-                BarrierCheck barrier = CheckBarrier(ground, body, currentScene, feetScene, obstacles, obstacleColliders, contactSkin, rules.StepUp, allowWideSolid);
+                BarrierCheck barrier = CheckBarrier(ground, body, currentScene, feetScene, obstacles, obstacleColliders, contactSkin, rules.StepUp, allowWideSolid, closedVolumes);
                 if (barrier == BarrierCheck.Blocked)
                 {
                     rejBarrier++;
@@ -585,7 +606,7 @@ public sealed class BodyRecovery
             TryCandidate(remScene, RecoverySource.Remembered, remembered.Turn, rules.MaxFloorDrop, allowWideSolid: true);
 
         // 2. Nearby horizontal rings around current position.
-        // Wide sideways exits through an engulfing solid are only permitted when AllowWideSidewaysExit is enabled.
+        // Wide sideways exits are allowed within caller-supplied closedVolumes (barrier-safe) or when AllowWideSidewaysExit is enabled.
         if (rules.NearbyRings > 0 && rules.NearbyBearings > 0 && rules.MaxNearbyDistance > 0f)
         {
             for (int ring = 1; ring <= rules.NearbyRings; ring++)
@@ -595,7 +616,7 @@ public sealed class BodyRecovery
                 {
                     (float sin, float cos) = MathF.SinCos(bearing * MathF.Tau / rules.NearbyBearings);
                     Vector3 offset = new(sin * radius, 0f, -cos * radius);
-                    TryCandidate(currentScene + offset, RecoverySource.Nearby, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: rules.AllowWideSidewaysExit);
+                    TryCandidate(currentScene + offset, RecoverySource.Nearby, attempted.Turn, rules.MaxFloorDrop, allowWideSolid: allowWideSideways);
                 }
             }
         }
@@ -617,9 +638,9 @@ public sealed class BodyRecovery
             }
         }
 
-        // 4. Optional wide sideways exit probing outward through the continuous engulfing solid when opted in
-        // and neither a normal exit nor a remembered/upward exit was found.
-        if (rules.AllowWideSidewaysExit && best is null && rules.NearbyBearings > 0 && rules.MaxRememberedDistance > rules.MaxNearbyDistance)
+        // 4. Wide sideways exit probing outward through the continuous engulfing solid when closedVolumes bound
+        // the refill (barrier-safe) or when AllowWideSidewaysExit is explicitly enabled, and no remembered/upward exit fit.
+        if (allowWideSideways && best is null && rules.NearbyBearings > 0 && rules.MaxRememberedDistance > rules.MaxNearbyDistance)
         {
             float halfH = body.Height * .5f;
             float lift = MathF.Max(contactSkin, .005f);
@@ -628,7 +649,7 @@ public sealed class BodyRecovery
             {
                 (float sin, float cos) = MathF.SinCos(bearing * MathF.Tau / rules.NearbyBearings);
                 Vector3 dir = new(sin, 0f, -cos);
-                if (FindWideSolidExitDistance(ground, probeOrigin, dir, rules.MaxRememberedDistance, obstacleColliders) is float exitDist)
+                if (FindWideSolidExitDistance(ground, probeOrigin, dir, rules.MaxRememberedDistance, obstacleColliders, closedVolumes) is float exitDist)
                 {
                     float reach = exitDist + body.Radius + lift + WideExitPad;
                     if (reach <= rules.MaxRememberedDistance + body.Radius + WideExitPad)
@@ -653,7 +674,7 @@ public sealed class BodyRecovery
             return new RecoveryResult(RecoveryOutcome.Recovered, chosen.Spot, adjusted, report, FirstNotice: false, Searched: true);
         }
 
-        string wideNote = rejWideSideways > 0 || (!rules.AllowWideSidewaysExit && IsDeeplyEngulfed(ground, currentScene, body, contactSkin, obstacleColliders))
+        string wideNote = !hasClosedVolumes && (rejWideSideways > 0 || (!rules.AllowWideSidewaysExit && IsDeeplyEngulfed(ground, currentScene, body, contactSkin, obstacleColliders)))
             ? " Sideways exit through a wide engulfing solid is off by default (no clear remembered trail or upward exit)."
             : "";
         string heldReason = string.Create(CultureInfo.InvariantCulture,
@@ -772,7 +793,8 @@ public sealed class BodyRecovery
         ReadOnlyMemory<SpatialEntityCollider> obstacleColliders,
         float contactSkin,
         float stepUp,
-        bool allowWideSolid)
+        bool allowWideSolid,
+        ReadOnlyMemory<ClosedVolume> closedVolumes)
     {
         float halfH = body.Height * .5f;
         float lift = MathF.Max(contactSkin, .005f);
@@ -821,12 +843,19 @@ public sealed class BodyRecovery
 
         if (!hit.Present) return BarrierCheck.Clear;
         if (hit.StartSolid) return BarrierCheck.Blocked;
+
+        // When the game supplies the closed/refilled volume(s), any outer face lying outside those volumes belongs to a
+        // pre-existing wall or ceiling — even when thin enough to lie within body.Radius of the start axis.
+        if (!closedVolumes.IsEmpty && !IsWithinClosedVolumes(hit.Point, closedVolumes))
+            return BarrierCheck.Blocked;
+
         if (DistanceToVerticalSegment(hit.Point, startBottom, startTop) <= allowedFromStart)
             return BarrierCheck.Clear;
 
         // 3. The outer face hit is further than the body's own radius from the start axis.
-        // Only treat it as the same wide engulfing solid when ALL three hold: solid all the way, same collider, no seam.
-        if (!IsSameEngulfingSolid(ground, hit, startBottom, startTop, combined))
+        // Only treat it as the same wide engulfing solid when ALL hold: solid all the way, same collider, no seam,
+        // and (when supplied) every interior sample lies within the closed volume(s).
+        if (!IsSameEngulfingSolid(ground, hit, startBottom, startTop, combined, closedVolumes))
             return BarrierCheck.Blocked;
 
         return allowWideSolid ? BarrierCheck.WideSolidExit : BarrierCheck.WideSolidDisallowed;
@@ -835,17 +864,25 @@ public sealed class BodyRecovery
     /// <summary>
     /// Verifies that <paramref name="outerHit"/> is the outer exit face of the single solid holding the starting axis:
     /// (1) continuously solid all the way from the start axis to just inside the outer face (no air gap),
-    /// (2) the same collider throughout (same <see cref="SpatialHitKind"/> and static mesh instance), and
-    /// (3) no internal seam face strictly before the outer face. If any of the three is in doubt, returns false.
+    /// (2) the same collider throughout (same <see cref="SpatialHitKind"/> and static mesh instance),
+    /// (3) no internal seam face strictly before the outer face, and
+    /// (4) when <paramref name="closedVolumes"/> is non-empty, every point along the interior and <paramref name="outerHit"/>
+    /// lies within the closed volume(s) so pre-existing touching walls and ceilings are never crossed.
+    /// If any check is in doubt, returns false.
     /// </summary>
     private static bool IsSameEngulfingSolid(
         WalkGround ground,
         in SpatialHit outerHit,
         Vector3 startBottom,
         Vector3 startTop,
-        ReadOnlyMemory<SpatialEntityCollider> combined)
+        ReadOnlyMemory<SpatialEntityCollider> combined,
+        ReadOnlyMemory<ClosedVolume> closedVolumes)
     {
         if (outerHit.Kind is not (SpatialHitKind.Voxel or SpatialHitKind.StaticMesh))
+            return false;
+
+        bool bounded = !closedVolumes.IsEmpty;
+        if (bounded && !IsWithinClosedVolumes(outerHit.Point, closedVolumes))
             return false;
 
         Vector3 startPoint = new(startBottom.X, Math.Clamp(outerHit.Point.Y, startBottom.Y, startTop.Y), startBottom.Z);
@@ -854,7 +891,9 @@ public sealed class BodyRecovery
         if (dist <= 1e-4f) return true;
         Vector3 dir = delta / dist;
 
-        // 1 & 2. Solid all the way and same collider from startPoint to just inside outerHit.Point.
+        // 1 & 2. Solid all the way, same collider, and within closedVolumes (when supplied) from startPoint to outerHit.Point.
+        if (bounded && !IsWithinClosedVolumes(startPoint, closedVolumes))
+            return false;
         SpatialHit startSample = ProbeSolid(ground, startPoint, combined);
         if (!SameCollider(startSample, outerHit))
             return false;
@@ -864,11 +903,17 @@ public sealed class BodyRecovery
         {
             for (float along = InteriorProbeStep; along < end; along += InteriorProbeStep)
             {
-                SpatialHit sample = ProbeSolid(ground, startPoint + dir * along, combined);
+                Vector3 p = startPoint + dir * along;
+                if (bounded && !IsWithinClosedVolumes(p, closedVolumes))
+                    return false;
+                SpatialHit sample = ProbeSolid(ground, p, combined);
                 if (!SameCollider(sample, outerHit))
                     return false;
             }
-            SpatialHit nearExit = ProbeSolid(ground, startPoint + dir * end, combined);
+            Vector3 nearExitPoint = startPoint + dir * end;
+            if (bounded && !IsWithinClosedVolumes(nearExitPoint, closedVolumes))
+                return false;
+            SpatialHit nearExit = ProbeSolid(ground, nearExitPoint, combined);
             if (!SameCollider(nearExit, outerHit))
                 return false;
         }
@@ -892,6 +937,13 @@ public sealed class BodyRecovery
         return true;
     }
 
+    private static bool IsWithinClosedVolumes(Vector3 point, ReadOnlyMemory<ClosedVolume> closedVolumes)
+    {
+        foreach (ref readonly ClosedVolume volume in closedVolumes.Span)
+            if (volume.Contains(point, ClosedVolumeTolerance)) return true;
+        return false;
+    }
+
     private static bool IsDeeplyEngulfed(
         WalkGround ground,
         Vector3 currentFeet,
@@ -912,8 +964,13 @@ public sealed class BodyRecovery
         Vector3 origin,
         Vector3 dir,
         float maxDistance,
-        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders)
+        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders,
+        ReadOnlyMemory<ClosedVolume> closedVolumes)
     {
+        bool bounded = !closedVolumes.IsEmpty;
+        if (bounded && !IsWithinClosedVolumes(origin, closedVolumes))
+            return null;
+
         Vector3 end = origin + dir * maxDistance;
         Vector3 reach = new(InteriorProbeRadius);
         ReadOnlyMemory<SpatialEntityCollider> combined = SpotRoom.MergeColliders(
@@ -926,7 +983,10 @@ public sealed class BodyRecovery
         float lastSolid = 0f;
         for (float along = InteriorProbeStep; along <= maxDistance; along += InteriorProbeStep)
         {
-            SpatialHit sample = ProbeSolid(ground, origin + dir * along, combined);
+            Vector3 p = origin + dir * along;
+            if (bounded && !IsWithinClosedVolumes(p, closedVolumes))
+                return lastSolid + InteriorProbeStep * .5f;
+            SpatialHit sample = ProbeSolid(ground, p, combined);
             if (!sample.Present)
                 return lastSolid + InteriorProbeStep * .5f;
             if (!SameCollider(sample, startSample))

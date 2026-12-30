@@ -87,6 +87,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     private Autosave? autosave;
     private Action<string>? before;
     private ClosedGround? closedGround;
+    private readonly ClosedVolume[] closedVolumeBuffer = new ClosedVolume[1];
     private ulong groundRevision;
 
     private sealed record ClosedGround(float Width, VoxelAddress[] Cells, Vector3 Min, Vector3 Max);
@@ -214,6 +215,15 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     public WalkGrid? Grid => ground.Here?.Grid;
     public PlayerTuning Body(PlayerTuning usual) => usual with { RecoveryRules = (usual.RecoveryRules ?? new RecoveryRules()) with { Places = this } };
     public ulong GroundRevision => groundRevision;
+    public ReadOnlyMemory<ClosedVolume> ClosedVolumes
+    {
+        get
+        {
+            if (closedGround is not { } mound) return default;
+            closedVolumeBuffer[0] = new ClosedVolume(mound.Min, mound.Max);
+            return closedVolumeBuffer;
+        }
+    }
 
     public Vector3? RecoveryScene(in Spot spot) =>
         grounds.GroundAt(spot) == RustyWorlds.Actors.Ground.Ready ? Roster.InScene(spot.Place, spot.Feet) : null;

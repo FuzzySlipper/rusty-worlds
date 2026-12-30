@@ -555,7 +555,7 @@ public sealed class BodyRecoveryTests
             CharacterStance stance = crouched ? CharacterStance.Crouched : CharacterStance.Standing;
             CharacterControllerConfig config = Config(engine);
             WalkGround ground = new(new Barriers(engine.Spatial, session));
-            BodyRecovery recovery = new(new RecoveryRules { AllowWideSidewaysExit = true });
+            BodyRecovery recovery = new(); // Default rules: no wall protection waived!
 
             AdmitVoxelFloor(engine, session, size: 16, voxelSize: 0.25);
             SetVoxelBox(engine, session, new(0f, ceilingY, 0f), new(16f, ceilingY + .5f, 16f), voxelSize: 0.25);
@@ -563,14 +563,17 @@ public sealed class BodyRecoveryTests
             // Player only stood at (8, 0, 8) before the wide refill closed over them.
             recovery.NoteHealthy(new Spot(Room, new(centreX, 0f, centreZ), 0f), body, stance, grounded: true);
             float half = width * .5f;
-            SetVoxelBox(engine, session, new(centreX - half, 0f, centreZ - half), new(centreX + half, refillHeight, centreZ + half), voxelSize: 0.25);
+            Vector3 refillMin = new(centreX - half, 0f, centreZ - half);
+            Vector3 refillMax = new(centreX + half, refillHeight, centreZ + half);
+            SetVoxelBox(engine, session, refillMin, refillMax, voxelSize: 0.25);
+            ClosedVolume[] closed = [new(refillMin, refillMax)];
 
             Spot stuck = new(Room, new(centreX, 0f, centreZ), 0f);
             CharacterMotion motion = MotionAt(config, stuck.Feet, stance);
             EngineCallException failure = AssertUnresolvedPenetration(engine, session, config, stuck.Feet, motion);
 
             RecoveryResult result = recovery.Recover(ground, stuck, motion, body, config.Shape.ContactSkin,
-                static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure);
+                static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, closedVolumes: closed);
 
             Assert.True(result.Moved, $"width={width} crouched={crouched}: {result.Report.Reason}");
             Assert.Equal(RecoveryOutcome.Recovered, result.Outcome);
@@ -866,18 +869,29 @@ public sealed class BodyRecoveryTests
         // Pre-existing voxel wall at z = [5.5, 6.0], with open floor behind it at z < 5.5.
         SetVoxelBox(engine, session, new(7f, 0f, 5.5f), new(9f, 3.5f, wallFrontZ), voxelSize: 0.25);
         // Refill closes over z = [6.0, 14.0] merging seamlessly with the voxel wall; no outside trail exists.
-        SetVoxelBox(engine, session, new(7f, 0f, wallFrontZ), new(9f, 2.5f, 14f), voxelSize: 0.25);
+        Vector3 refillMin = new(7f, 0f, wallFrontZ), refillMax = new(9f, 2.5f, 14f);
+        SetVoxelBox(engine, session, refillMin, refillMax, voxelSize: 0.25);
+        ClosedVolume[] closed = [new(refillMin, refillMax)];
 
         Spot stuck = new(Room, new(centreX, 0f, wallFrontZ + .125f), 0f);
         CharacterMotion motion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
         EngineCallException failure = AssertUnresolvedPenetration(engine, session, config, stuck.Feet, motion);
 
-        RecoveryResult held = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+        // 1. Without closedVolumes, default rules hold safely instead of guessing sideways through an unknown solid.
+        RecoveryResult heldUnknown = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
             static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldUnknown.Outcome);
+        Assert.False(heldUnknown.Moved);
+        Assert.Contains("wide engulfing solid", heldUnknown.Report.Reason);
 
-        Assert.Equal(RecoveryOutcome.HeldNoCandidate, held.Outcome);
-        Assert.False(held.Moved);
-        Assert.Contains("wide engulfing solid", held.Report.Reason);
+        // 2. With closedVolumes supplied (the exact same default policy that frees stationary bodies on open floor),
+        // the touching merged voxel wall lies outside closedVolumes and is still never crossed!
+        BodyRecovery withVolume = new();
+        RecoveryResult heldBounded = withVolume.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 2, closedVolumes: closed);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldBounded.Outcome);
+        Assert.False(heldBounded.Moved);
+        Assert.True(heldBounded.Report.RejectedBarrier > 0);
     });
 
     [Fact]
@@ -887,9 +901,11 @@ public sealed class BodyRecoveryTests
         CharacterControllerConfig config = Config(engine);
         WalkGround ground = new(new Barriers(engine.Spatial, session));
 
-        // 1. Open sky above a 2 m wide, 1.5 m tall voxel refill: default rules recover straight up (Above).
+        // 1. Open sky above a 2 m wide, 2 m tall voxel refill: recovers straight up (Above) both with and without closedVolumes.
         AdmitVoxelFloor(engine, session, size: 16, voxelSize: 0.25);
-        SetVoxelBox(engine, session, new(7f, 0f, 7f), new(9f, 1.5f, 9f), voxelSize: 0.25);
+        Vector3 refillMin = new(7f, 0f, 7f), refillMax = new(9f, 2f, 9f);
+        SetVoxelBox(engine, session, refillMin, refillMax, voxelSize: 0.25);
+        ClosedVolume[] closed = [new(refillMin, refillMax)];
 
         Spot stuck = new(Room, new(centreX, 0f, centreZ), 0f);
         CharacterMotion motion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
@@ -897,17 +913,84 @@ public sealed class BodyRecoveryTests
 
         BodyRecovery openRecovery = new();
         RecoveryResult above = openRecovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
-            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure);
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, closedVolumes: closed);
         Assert.Equal(RecoveryOutcome.Recovered, above.Outcome);
         Assert.Equal(RecoverySource.Above, above.Report.Source);
-        Assert.InRange(above.Spot!.Value.Feet.Y, 1.48f, 1.55f);
+        Assert.InRange(above.Spot!.Value.Feet.Y, 1.98f, 2.05f);
         StepOnce(engine, session, config, above.Spot.Value.Feet, above.Motion);
 
-        // 2. Add a static-mesh ceiling touching the refill at y = 1.5..2.0 (open sky above 2.0): must NOT clip through ceiling.
-        ReplaceStaticSolids(engine, session, new Solid(new(5f, 1.5f, 5f), new(11f, 2.0f, 11f)));
-        BodyRecovery roofedRecovery = new();
-        RecoveryResult held = roofedRecovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+        // 2. Touching pre-existing static-mesh ceiling at y = 2.0..2.5 (open sky above 2.5): never crossed even without closedVolumes.
+        ReplaceStaticSolids(engine, session, new Solid(new(5f, 2f, 5f), new(11f, 2.5f, 11f)));
+        BodyRecovery staticRoofed = new();
+        RecoveryResult heldStatic = staticRoofed.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
             static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 2);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldStatic.Outcome);
+        Assert.False(heldStatic.Moved);
+        Assert.True(heldStatic.Report.RejectedBarrier > 0);
+
+        // 3. Touching pre-existing VOXEL ceiling at y = 2.0..2.5 (merged seamlessly with the y = 0..2.0 voxel refill,
+        // open sky above 2.5, horizontal sides sealed): with closedVolumes bounding the refill, never lands on the roof!
+        ReplaceStaticSolids(engine, session);
+        SetVoxelBox(engine, session, new(5f, 2f, 5f), new(11f, 2.5f, 11f), voxelSize: 0.25);
+        SetVoxelBox(engine, session, new(5f, 0f, 5f), new(7f, 2f, 11f), voxelSize: 0.25);
+        SetVoxelBox(engine, session, new(9f, 0f, 5f), new(11f, 2f, 11f), voxelSize: 0.25);
+        SetVoxelBox(engine, session, new(7f, 0f, 5f), new(9f, 2f, 7f), voxelSize: 0.25);
+        SetVoxelBox(engine, session, new(7f, 0f, 9f), new(9f, 2f, 11f), voxelSize: 0.25);
+
+        BodyRecovery voxelRoofed = new();
+        RecoveryResult heldVoxelRoof = voxelRoofed.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 3, closedVolumes: closed);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, heldVoxelRoof.Outcome);
+        Assert.False(heldVoxelRoof.Moved);
+        Assert.True(heldVoxelRoof.Report.RejectedBarrier > 0);
+    });
+
+    [Fact]
+    public void Remembered_destination_across_touching_wall_after_walking_around_it_is_rejected() => RunVoxels(0.25, (engine, session) =>
+    {
+        CharacterControllerConfig config = Config(engine);
+        WalkGround ground = new(new Barriers(engine.Spatial, session));
+
+        AdmitVoxelFloor(engine, session, size: 16, voxelSize: 0.25);
+        ReplaceStaticSolids(engine, session, new Solid(new(0f, 3.5f, 0f), new(16f, 4f, 16f)));
+        // Pre-existing voxel wall at z = [5.5, 6.0], x = [4, 9] with an open passage around its east end (x > 9).
+        SetVoxelBox(engine, session, new(4f, 0f, 5.5f), new(9f, 3.5f, 6f), voxelSize: 0.25);
+
+        // Player walks from north of the wall (8, 0, 5.0) east around the end (10, 0, 5.0 -> 10, 0, 7.0) and west to (8, 0, 6.25).
+        BodyRecovery recovery = new();
+        for (float x = 8f; x <= 10f + 1e-4f; x += .25f)
+            recovery.NoteHealthy(new Spot(Room, new(x, 0f, 5f), 0f), Standing, CharacterStance.Standing, grounded: true);
+        for (float z = 5f; z <= 7f + 1e-4f; z += .25f)
+            recovery.NoteHealthy(new Spot(Room, new(10f, 0f, z), 0f), Standing, CharacterStance.Standing, grounded: true);
+        for (float x = 10f; x >= 8f - 1e-4f; x -= .25f)
+            recovery.NoteHealthy(new Spot(Room, new(x, 0f, 6.25f), 0f), Standing, CharacterStance.Standing, grounded: true);
+
+        // 2 m voxel refill closes touching the south face of the wall: [7, 9] x [0, 2.5] x [6.0, 8.0].
+        // Note: (8, 0, 5.0) on the far side of the wall is ONLY 1.25 m away (closer than walking back to x >= 9.35 at 1.35+ m).
+        Vector3 refillMin = new(7f, 0f, 6f), refillMax = new(9f, 2.5f, 8f);
+        SetVoxelBox(engine, session, refillMin, refillMax, voxelSize: 0.25);
+        ClosedVolume[] closed = [new(refillMin, refillMax)];
+
+        Spot stuck = new(Room, new(8f, 0f, 6.25f), 0f);
+        CharacterMotion motion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
+        EngineCallException failure = AssertUnresolvedPenetration(engine, session, config, stuck.Feet, motion);
+
+        // 1. Must NOT return straight through the wall to (8, 0, 5.0); must stay on the south side (z >= 6.0).
+        RecoveryResult result = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, closedVolumes: closed);
+        Assert.Equal(RecoveryOutcome.Recovered, result.Outcome);
+        Assert.True(result.Spot!.Value.Feet.Z >= 6f, $"Crossed touching wall back to north side: {result.Spot.Value.Feet}");
+        Assert.True(result.Report.RejectedBarrier > 0);
+        StepOnce(engine, session, config, result.Spot.Value.Feet, result.Motion);
+
+        // 2. If the south/east room is also sealed by pre-existing walls so ONLY the north side across the wall is free,
+        // the remembered trail north of the wall MUST be rejected and recovery holds.
+        SetVoxelBox(engine, session, new(6f, 0f, 6f), new(7f, 3.5f, 9f), voxelSize: 0.25);
+        SetVoxelBox(engine, session, new(9f, 0f, 6f), new(11f, 3.5f, 9f), voxelSize: 0.25);
+        SetVoxelBox(engine, session, new(7f, 0f, 8f), new(9f, 3.5f, 9f), voxelSize: 0.25);
+
+        RecoveryResult held = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 2, closedVolumes: closed);
         Assert.Equal(RecoveryOutcome.HeldNoCandidate, held.Outcome);
         Assert.False(held.Moved);
         Assert.True(held.Report.RejectedBarrier > 0);
@@ -933,27 +1016,39 @@ public sealed class BodyRecoveryTests
         // Ground closes widely over z = [7, 9] while the body is at z = 8: recovers to LastSound at z = 10.5.
         BodyRecovery loaded = new();
         loaded.Restore(saved);
-        SetVoxelBox(engine, session, new(7f, 0f, 7f), new(9f, 2.5f, 9f), voxelSize: 0.25);
+        Vector3 refillMin = new(7f, 0f, 7f), refillMax = new(9f, 2.5f, 9f);
+        SetVoxelBox(engine, session, refillMin, refillMax, voxelSize: 0.25);
+        ClosedVolume[] closed = [new(refillMin, refillMax)];
 
         Spot stuck = new(Room, new(centreX, 0f, 8f), 0f);
         CharacterMotion motion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
         EngineCallException failure = AssertUnresolvedPenetration(engine, session, config, stuck.Feet, motion);
 
         RecoveryResult freed = loaded.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
-            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure);
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, closedVolumes: closed);
         Assert.Equal(RecoveryOutcome.Recovered, freed.Outcome);
         Assert.Equal(RecoverySource.Remembered, freed.Report.Source);
         Assert.InRange(freed.Spot!.Value.Feet.Z, 10.45f, 10.55f);
 
-        // If saved right where the 2 m refill closes (LastSound buried, ceiling above), reloaded 1-spot trail holds safely.
+        // Save right where the 2 m refill closes (LastSound buried, open floor outside under a 3.5 m roof), then reload:
+        // 1. With closedVolumes supplied, default recovery frees the reloaded body cleanly onto open floor outside the refill.
         BodyRecovery buriedSave = new();
         for (float z = 12f; z >= 8f - 1e-4f; z -= .25f)
             buriedSave.NoteHealthy(new Spot(Room, new(centreX, 0f, z), 0f), Standing, CharacterStance.Standing, grounded: true);
-        BodyRecovery reloadedBuried = new();
-        reloadedBuried.Restore(buriedSave.Read());
+        BodyRecovery reloadedBounded = new();
+        reloadedBounded.Restore(buriedSave.Read());
 
-        RecoveryResult held = reloadedBuried.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
-            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 2);
+        RecoveryResult freedBounded = reloadedBounded.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 2, closedVolumes: closed);
+        Assert.Equal(RecoveryOutcome.Recovered, freedBounded.Outcome);
+        Assert.True(freedBounded.Moved);
+        StepOnce(engine, session, config, freedBounded.Spot!.Value.Feet, freedBounded.Motion);
+
+        // 2. Without closedVolumes (refill bounds unknown), the 1-spot trail holds safely instead of guessing sideways.
+        BodyRecovery reloadedUnknown = new();
+        reloadedUnknown.Restore(buriedSave.Read());
+        RecoveryResult held = reloadedUnknown.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure, groundRevision: 3);
         Assert.Equal(RecoveryOutcome.HeldNoCandidate, held.Outcome);
         Assert.False(held.Moved);
     });
@@ -1074,6 +1169,13 @@ public sealed class BodyRecoveryTests
 
     private static void ReplaceStaticSolids(IEngineContext engine, SpatialSession session, params Solid[] solids)
     {
+        if (solids.Length == 0)
+        {
+            engine.Spatial.ReplaceCollision(new CollisionReplaceRequest(session,
+                ReadOnlyMemory<StaticMeshAsset>.Empty, ReadOnlyMemory<Vector3>.Empty, ReadOnlyMemory<Triangle>.Empty,
+                ReadOnlyMemory<StaticMeshInstance>.Empty));
+            return;
+        }
         List<Vector3> vertices = [];
         List<Triangle> triangles = [];
         int[][] faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];

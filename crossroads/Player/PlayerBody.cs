@@ -168,7 +168,8 @@ internal sealed class PlayerBody : IDisposable
         (CharacterMovementRequest Swims, Vector3 Carries) water = default, SurfaceGrip grip = default,
         Vector3 shove = default, Vector3 impulse = default, WalkGround? ground = null, string place = "",
         bool collidersPending = false, ulong groundRevision = 0, WaterFact waterFact = default, float? verticalIntent = null,
-        Func<Spot, Vector3>? toScene = null, Func<Vector3, Spot>? toSpot = null)
+        Func<Spot, Vector3>? toScene = null, Func<Vector3, Spot>? toSpot = null,
+        ReadOnlyMemory<ClosedVolume> closedVolumes = default)
     {
         bool useInWater = waterFact.Present || inWater.Swimming;
         SwimPlan swimPlan = default;
@@ -215,7 +216,7 @@ internal sealed class PlayerBody : IDisposable
             Spot current = sceneToSpot(Feet);
             RecoveryResult result = recovery.Recover(ground, current, before, Size, walking.Shape.ContactSkin,
                 spotToScene, sceneToSpot,
-                obstacles, collidersPending, failure, seconds, groundRevision);
+                obstacles, collidersPending, failure, seconds, groundRevision, closedVolumes);
             LastRecovery = result;
             if (result.Moved && result.Spot is Spot recovered)
             {

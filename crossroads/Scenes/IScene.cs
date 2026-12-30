@@ -73,6 +73,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Changes whenever scene collision edits change outside doors, so body recovery retries at once.</summary>
     ulong GroundRevision => 0;
 
+    /// <summary>Recent scene-space volumes of ground that closed over the player (if any), for barrier-safe recovery.</summary>
+    ReadOnlyMemory<RustyWorlds.Places.ClosedVolume> ClosedVolumes => default;
+
     /// <summary>Converts between a place-coordinate <see cref="Spot"/> and scene feet for a scene with connected places; null uses the scene's single origin offset.</summary>
     Vector3? RecoveryScene(in Spot spot) => null;
     Spot? RecoverySpot(Vector3 sceneFeet, float yawRadians) => null;

@@ -947,7 +947,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             : null;
         using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place,
             collidersPending: Scene.Loads, groundRevision: Scene.GroundRevision, waterFact: Scene.WaterAt(was), verticalIntent: Scene.SwimVertical,
-            toScene: toScene, toSpot: toSpot);
+            toScene: toScene, toSpot: toSpot, closedVolumes: Scene.ClosedVolumes);
         if (Player.Size != size) Scene.Reshape(Player.Size);
         Scene.SteppedWater(Player.LastSwim);
         float went = Vector3.Distance(was, Player.Feet);
