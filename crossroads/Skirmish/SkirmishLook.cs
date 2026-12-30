@@ -47,7 +47,7 @@ internal sealed class SkirmishLook(Skirmish battle, BoxWorld world, Bodies bodie
                 seen[one.Index] = null;
                 continue;
             }
-            bool runs = one.Fled is not null, wavers = one.Heart.Is == Heart.Wavering;
+            bool runs = one.Fled is not null, wavers = one.Wavers;
             (Fighting does, WeaponArm arm, float yaw, bool walks) = one.IsNear ? Of(battle.People.Of(one)) : Counted(one, at, passed, now);
             walks |= runs && does.Move == Move.Ready && Vector2.Distance(at, seen[one.Index] ?? at) > .001f;
             // Whoever has just become a person or a number is where they were seen last, and walks on from there.

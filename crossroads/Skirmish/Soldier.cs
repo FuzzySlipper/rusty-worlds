@@ -12,9 +12,9 @@ namespace Crossroads.Skirmish;
 /// <param name="Lies">Where they fell, once they have.</param>
 /// <param name="Ready">When they may strike again, on the battle's clock.</param>
 /// <param name="Fled">Where they are, once they have run.</param>
-/// <param name="Heart">Their heart, or null if nobody has asked for it.</param>
+/// <param name="Heart">Their heart, also while they can't lose it.</param>
 /// <param name="Since">Since when they are a number again, on the battle's clock.</param>
-internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready, Vector2? Fled, CourageState? Heart, double Since);
+internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready, Vector2? Fled, CourageState Heart, double Since);
 
 /// <summary>
 /// One soldier of a company, wherever they are. They are a number, or a person near the player, or they have fallen, and always exactly one of the three. Whoever has run is a number
@@ -35,6 +35,10 @@ internal sealed class One(Company of, int number, int index, CourageValues lines
     /// <summary>Where they are, once they have run, and null while they are with their company. A company that marches doesn't take them along.</summary>
     internal Vector2? Fled { get; set; }
     internal Courage Heart { get; } = new(lines);
+
+    /// <summary>Whether they can lose heart now. While they can't, it stays as it was, and they fight as if they had never wavered.</summary>
+    internal bool HasHeart { get; set; }
+    internal bool Wavers => HasHeart && Heart.Is == RustyWorlds.Actors.Heart.Wavering;
 
     /// <summary>When they may strike again, on the battle's clock. A person has that in mind (<see cref="Soldier.Waits"/>), and it goes along both ways.</summary>
     internal double Ready { get; set; }

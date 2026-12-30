@@ -33,6 +33,9 @@ internal sealed record SkirmishSave(ClockState Clock, int Round, IReadOnlyList<C
 {
     /// <summary>Whether they can lose heart, how often they have been asked, and how many have run and come back.</summary>
     public bool Hearts { get; init; }
+
+    /// <summary>Who has won, or "nobody". Null while they still fight.</summary>
+    public string? Winner { get; init; }
     public int Asked { get; init; }
     public Lost Lost { get; init; }
 }
@@ -86,7 +89,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         for (int i = 0; i < (saved is null ? 0 : all.Length); i++)
         {
             all[i].Fled = saved!.Ones[i].Fled;
-            if (saved.Ones[i].Heart is CourageState heart) all[i].Heart.State = heart;
+            all[i].Heart.State = saved.Ones[i].Heart;
         }
         round = saved?.Round ?? 0;
         centre = loads = saved?.Centre ?? new(player.X, player.Z);
@@ -106,6 +109,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         if (saved is null) foreach (One one in all) one.Ready = People.AtFirst(one);
         People.Begins(player, saved?.Near, saved?.Strikes, saved?.Pressure, saved?.YouDownSince ?? 0, saved?.YourBreath ?? new(0, 100));
         foreach (NearState one in saved?.Near ?? []) if (one.One >= 0) (all[one.One].IsNear, all[one.One].Leaves) = (true, one.Leaves);
+        Winner = saved?.Winner;
         (Hearts, asked, Lost) = (saved?.Hearts ?? rules.Hearts, saved?.Asked ?? 0, saved?.Lost ?? default);
         if (saved is null) See();
     }
@@ -134,7 +138,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     internal SkirmishSave Save()
     {
         IReadOnlyList<NearState> near = People.Save();
-        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, Hearts ? one.Heart.State : null, one.Since))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Asked = asked, Lost = Lost };
+        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, one.Heart.State, one.Since))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Winner = Winner, Asked = asked, Lost = Lost };
     }
 
     // Time.
@@ -296,6 +300,8 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     /// </summary>
     private void See()
     {
+        // Time may have passed at once since their last step, and whoever becomes a person now counts from this moment.
+        People.IsAt(Clock.Now);
         Rank();
         int room = rules.Room;
         foreach (One one in all)

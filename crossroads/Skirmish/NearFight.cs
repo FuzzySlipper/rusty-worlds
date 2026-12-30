@@ -257,6 +257,9 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     private static Vector2 Flat(Vector3 feet) => new(feet.X, feet.Z);
     private Track HealthOf(Actor actor) => actor.Get<StatsComponent>().GetTrack(Health);
 
+    /// <summary>What time it is, for whoever becomes a person before the next step.</summary>
+    internal void IsAt(double clock) => now = clock;
+
     /// <summary>One step of everybody who is near.</summary>
     internal void Step(double clock, float seconds)
     {
@@ -316,7 +319,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         if (far < .01f) return;
         (float yaw, float off) = doing.Lunging.Between(own.Yaw, Facing.Yaw(to, own.Yaw), sword.Turning, seconds);
         // They come as fast as they walk. They give ground slowly, and none at all behind their guard: whoever stepped back as fast as a blow comes in would never be met.
-        float wants = far - sword.Threatens - (mind.One.Heart.Is == Heart.Wavering && mind.Waits > 0 ? ShiesBy : 0), pace = Pace * (far > RunsFrom ? Runs : 1) * seconds;
+        float wants = far - sword.Threatens - (mind.One.Wavers && mind.Waits > 0 ? ShiesBy : 0), pace = Pace * (far > RunsFrom ? Runs : 1) * seconds;
         Roster.Walk(who, own.Feet, yaw);
         if (MathF.Abs(wants) > .05f) Moves(who, to / far * Math.Clamp(wants, doing.Guard!.IsUp ? 0 : -pace * GivesGround, pace));
         doing.Rest = MathF.Abs(wants) > .05f ? Stance.Walking : Stance.Standing;
@@ -341,7 +344,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     private void Rests(Soldier mind)
     {
         mind.Struck = false;
-        mind.Waits = (sword.Waits + sword.WaitsLonger * mind.Dice.Next()) * (mind.One.Heart.Is == Heart.Wavering ? ShiesFor : 1);
+        mind.Waits = (sword.Waits + sword.WaitsLonger * mind.Dice.Next()) * (mind.One.Wavers ? ShiesFor : 1);
         mind.RaisesAt = mind.Dice.Next() < sword.Guard.Often ? mind.Waits * mind.Dice.Next() : -1;
     }
 

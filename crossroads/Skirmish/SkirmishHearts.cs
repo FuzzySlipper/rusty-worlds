@@ -33,6 +33,7 @@ internal sealed partial class Skirmish
             // What was before it was on is not asked for again.
             if (value && !field) asked = (int)Math.Floor(Clock.Now / Asked);
             field = value;
+            foreach (One one in all) one.HasHeart = value;
         }
     }
 

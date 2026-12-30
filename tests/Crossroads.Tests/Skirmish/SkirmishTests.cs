@@ -81,6 +81,69 @@ public sealed class SkirmishTests
         Assert.Equal(Fallen(plain), Fallen(saved));
     });
 
+    /// <summary>A battle that is over stays over in a save, whoever has won and also if nobody has.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_battle_that_is_over_is_over_in_a_save_too(bool hearts) => Field(barriers =>
+    {
+        SkirmishRules rules = new() { Seed = 2, SeesYou = false, Hearts = hearts };
+        Battle plain = new(barriers, Battle.TenAndTen(reserves: false), rules, Away);
+        while (plain.Winner is null) plain.Step(.1, Away);
+        plain.Rest(60, .1, Away);
+        while (!plain.Pass()) { }
+        SkirmishSave save = plain.Save();
+        Battle saved = Loaded(barriers, rules, save), nobodys = Loaded(barriers, rules, save with { Winner = "nobody" });
+        Assert.Equal((plain.Winner, "nobody"), (saved.Winner, nobodys.Winner));
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(Everything(plain), Everything(saved));
+            foreach (Battle one in (Battle[])[plain, saved, nobodys]) one.Step(.1, Away);
+        }
+        Assert.Equal("nobody", nobodys.Winner);
+        Assert.Equal((save.Round, save.Asked), (saved.Save().Round, saved.Save().Asked));
+    });
+
+    /// <summary>Whoever is a person again after a minute that passed at once waits for what they have left to wait, and not for that minute once more.</summary>
+    [Fact]
+    public void After_a_minute_at_once_nobody_near_you_waits_for_it_again() => Field(barriers =>
+    {
+        Battle battle = new(barriers, Battle.TenAndTen(), new() { Seed = 4, SeesYou = false }, There);
+        battle.Rest(60, Fought.Step, There);
+        while (!battle.Pass()) { }
+        NearState[] near = [.. battle.Save().Near.Where(one => one.One >= 0)];
+        Assert.NotEmpty(near);
+        foreach (NearState one in near)
+            Assert.True(one.Mind!.Value.Waits <= Math.Max(battle.All[one.One].Ready - battle.Clock.Now, 0) + .001, $"{battle.All[one.One].Name} waits {one.Mind!.Value.Waits:0.0} s and has {battle.All[one.One].Ready - battle.Clock.Now:0.0} s left.");
+    });
+
+    /// <summary>Hearts that are switched off for a while in the middle of it rest, in a save too, and nobody holds back meanwhile because they wavered before.</summary>
+    [Fact]
+    public void Hearts_switched_off_and_on_again_go_on_exactly_in_a_save() => Field(barriers =>
+    {
+        SkirmishRules rules = new() { Seed = 3, SeesYou = false, Hearts = true };
+        Battle plain = new(barriers, Battle.TenAndTen(), rules, There), saved = new(barriers, Battle.TenAndTen(), rules, There);
+        double off = 0;
+        for (int i = 0; i < 60 * 60; i++)
+        {
+            if (off == 0 && plain.All.Count(one => one.Wavers) >= 3)
+            {
+                (plain.Hearts, saved.Hearts, off) = (false, false, plain.Clock.Now);
+                Assert.DoesNotContain(plain.All, one => one.Wavers);
+            }
+            if (off > 0 && !plain.Hearts && plain.Clock.Now > off + 6) (plain.Hearts, saved.Hearts) = (true, true);
+            plain.Step(Fought.Step, There);
+            saved.Step(Fought.Step, There);
+            saved = Loaded(barriers, rules, saved.Save());
+            if (i % 20 == 0) Assert.Equal(Everything(plain), Everything(saved));
+        }
+        Assert.True(off > 0 && plain.Hearts && plain.Lost.Ran > 0);
+        Assert.Equal(Fallen(plain), Fallen(saved));
+    });
+
+    private static Battle Loaded(Barriers barriers, SkirmishRules rules, SkirmishSave save) =>
+        new(barriers, Battle.TenAndTen(), rules, There, JsonSerializer.Deserialize<SkirmishSave>(JsonSerializer.Serialize(save, AsJson.Whole), AsJson.Whole));
+
     /// <summary>All of a save, but for what nobody goes by: how long somebody has been doing nothing, and when they committed themselves to a blow that is over.</summary>
     private static string Everything(Battle battle)
     {

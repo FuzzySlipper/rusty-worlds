@@ -71,7 +71,7 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
             }
             moves(one, feet[one.Index] + (goes > 0 ? to / to.Length() * goes : Vector2.Zero), MathF.Atan2(to.X, -to.Y));
             if (far > Reaches || all[one.At].IsNear || one.Ready >= round * Round) continue;
-            one.Ready = Math.Max(one.Ready, (round - 1) * Round) + values.Every + values.Longer * Throw(one, round, 2) + (one.Heart.Is == Heart.Wavering ? values.Shies : 0);
+            one.Ready = Math.Max(one.Ready, (round - 1) * Round) + values.Every + values.Longer * Throw(one, round, 2) + (one.Wavers ? values.Shies : 0);
             if (Throw(one, round, 0) < MathF.Max((mutual ? values.Hits : values.Aside) - values.Crowds * (at[one.At] - 1), values.Least)) hits.Add(one.At);
         }
         foreach (int one in hits) if (all[one].Stands) hit(all[one], Throw(all[one], round, 1));
