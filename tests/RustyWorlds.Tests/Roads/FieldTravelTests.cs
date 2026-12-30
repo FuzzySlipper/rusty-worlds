@@ -517,6 +517,41 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
                 Assert.Contains(route.Best!.Legs, l => FieldRoad.IsFieldRoad(l.Leg.Road));
                 Assert.Contains(route.Best.Legs, l => l.Leg.Road.Name == "river-road");
             }
+
+            // R13148-11: Add a 1 m footbridge from (10, 0, 22) to (18, 0, 22) marked washed out via KnownClosedCrossings
+            // (no FieldArea, so the cached grid intentionally connects the banks). Starting at (12, 0, 22), the nearest
+            // east-bank marks all cross the refused footbridge — planner must keep scanning for a usable join at z=42,
+            // route over river-road's road bridge, and avoid the washed-out footbridge gate!
+            FieldCrossing washedOut = new("washed-footbridge", new(10, 0, 22), new(18, 0, 22), width: 1.0);
+            SimpleGround groundWithClosedCrossing = new(
+                min: new(0, 0), max: new(32, 56), cellSize: 4.0,
+                isWater: (x, _) => x >= 14.0 && x <= 16.0,
+                crossings: [washedOut]);
+            SimplePolicy closedBridgePolicy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                KnownClosedCrossings = ["washed-footbridge"],
+            };
+            using FieldNetwork fieldWithClosed = new(engine.Spatial, groundWithClosedCrossing, roads);
+            RouteChoices viaRoadBridge = fieldWithClosed.Routes(
+                TravelPoint.Field(new Spot(Place, new(12, 0, 22), Quaternion.Identity)),
+                TravelPoint.Place("east-end"),
+                0,
+                closedBridgePolicy);
+            Assert.True(viaRoadBridge.HasRoute, viaRoadBridge.WhyNot);
+            Assert.Contains(viaRoadBridge.Best!.Legs, l => l.Leg.Road.Name == "river-road");
+            Assert.DoesNotContain(viaRoadBridge.Best.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "washed-footbridge"));
+
+            // Same in reverse (from west-bank road end to an east-bank off-road spot past the washed-out footbridge).
+            RoadNetwork reverseRoads = new([loopingRoad], places: [new RoadPlace("west-end", new(loopingRoad, loopingRoad.Length))]);
+            using FieldNetwork reverseNet = new(engine.Spatial, groundWithClosedCrossing, reverseRoads);
+            RouteChoices reverseViaBridge = reverseNet.Routes(
+                TravelPoint.Place("west-end"),
+                TravelPoint.Field(new Spot(Place, new(20, 0, 22), Quaternion.Identity)),
+                0,
+                closedBridgePolicy);
+            Assert.True(reverseViaBridge.HasRoute, reverseViaBridge.WhyNot);
+            Assert.Contains(reverseViaBridge.Best!.Legs, l => l.Leg.Road.Name == "river-road");
+            Assert.DoesNotContain(reverseViaBridge.Best.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "washed-footbridge"));
         });
     }
 

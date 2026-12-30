@@ -264,7 +264,7 @@ public sealed class FieldNetwork : IDisposable
             List<RouteRefusal> directRefusals = [];
             AddFieldLegsWithCrossingFallbacks(
                 grid, "direct", fromGround!.Value, aRoad: null, toGround!.Value, bRoad: null,
-                startTime, policy, directRoads, directRefusals, out bool zeroLength);
+                startTime, policy, directRoads, directRefusals, out bool zeroLength, out _);
 
             if (zeroLength)
             {
@@ -335,7 +335,8 @@ public sealed class FieldNetwork : IDisposable
             bool aIsStart,
             in GroundPoint bGround,
             OnRoad? bRoad,
-            bool bIsGoal)
+            bool bIsGoal,
+            bool keepRefusedOnly = true)
         {
             if (aRoad is OnRoad ar && bRoad is OnRoad br && ar.Road == br.Road && Math.Abs(ar.Metres - br.Metres) <= SameJoinMetres)
                 return false;
@@ -349,15 +350,16 @@ public sealed class FieldNetwork : IDisposable
             List<Road> generated = [];
             AddFieldLegsWithCrossingFallbacks(
                 grid, tag, aGround, aRoad, bGround, bRoad,
-                startTime, policy, generated, extraRefusals, out _);
+                startTime, policy, generated, extraRefusals, out _, out bool hasUnrefusedLeg);
 
             if (generated.Count == 0) return false;
+            if (!hasUnrefusedLeg && !keepRefusedOnly) return false;
             foreach (Road fieldRoad in generated)
             {
                 localRoads.Add(fieldRoad);
                 connectors.Add(new GeneratedConnector(tag, fieldRoad, aGround, aRoad, bGround, bRoad, aIsStart, bIsGoal));
             }
-            return true;
+            return hasUnrefusedLeg;
         }
 
         // 6a. Direct field leg from start -> goal (when both can step onto open ground).
@@ -365,12 +367,13 @@ public sealed class FieldNetwork : IDisposable
             TryAddConnector("direct", fg, fromRoad, aIsStart: fromRoad is null, tg, toRoad, bIsGoal: toRoad is null);
 
         // 6b. Field entry legs from start to reachable road joins: filter wrong-bank components in O(1) and continue
-        //     along each road until up to 2 genuinely reachable joins succeed (so nearest wrong-bank marks never starve upstream joins).
+        //     along each road until up to 2 genuinely passable joins succeed (so wrong-bank marks or marks reachable only
+        //     across a known-closed crossing never starve an upstream road bridge).
         if (fromGround is GroundPoint fgEntry)
         {
             HashSet<int> fromComponents = ComponentsOf(grid, fgEntry, policy);
             AddBestRoadJoins(roadJoins, fgEntry, fromComponents, maxPerRoad: 2,
-                join => TryAddConnector("join", fgEntry, fromRoad, aIsStart: fromRoad is null, join.Ground, join.Position, bIsGoal: false));
+                (join, keepRefusedOnly) => TryAddConnector("join", fgEntry, fromRoad, aIsStart: fromRoad is null, join.Ground, join.Position, bIsGoal: false, keepRefusedOnly));
         }
 
         // 6c. Field exit legs from reachable road leaves to goal.
@@ -378,7 +381,7 @@ public sealed class FieldNetwork : IDisposable
         {
             HashSet<int> toComponents = ComponentsOf(grid, tgExit, policy);
             AddBestRoadJoins(roadJoins, tgExit, toComponents, maxPerRoad: 2,
-                leave => TryAddConnector("leave", leave.Ground, leave.Position, aIsStart: false, tgExit, toRoad, bIsGoal: toRoad is null));
+                (leave, keepRefusedOnly) => TryAddConnector("leave", leave.Ground, leave.Position, aIsStart: false, tgExit, toRoad, bIsGoal: toRoad is null, keepRefusedOnly));
         }
 
         // 6d. Cross-branch field connectors between distinct permanent roads (e.g., leaving the road at a fork or
@@ -654,9 +657,11 @@ public sealed class FieldNetwork : IDisposable
         IFieldRoutePolicy policy,
         List<Road> targetRoads,
         List<RouteRefusal> refusals,
-        out bool zeroLength)
+        out bool zeroLength,
+        out bool hasUnrefusedLeg)
     {
         zeroLength = false;
+        hasUnrefusedLeg = false;
         Dictionary<string, FieldCrossing>? crossingsByName = null;
         HashSet<string>? excluded = null;
         int maxAttempts = Math.Max(1, ground.Crossings.Count + 1);
@@ -671,7 +676,11 @@ public sealed class FieldNetwork : IDisposable
             }
             if (path.Points.Count < 2)
             {
-                if (attempt == 0) zeroLength = true;
+                if (attempt == 0)
+                {
+                    zeroLength = true;
+                    hasUnrefusedLeg = true;
+                }
                 break;
             }
 
@@ -680,7 +689,11 @@ public sealed class FieldNetwork : IDisposable
             if (bRoad is OnRoad rb) pts[^1] = rb.At().Feet;
             if (Road.Flat(pts[0], pts[^1]) <= TravelMath.SameMetres && pts.Length == 2)
             {
-                if (attempt == 0) zeroLength = true;
+                if (attempt == 0)
+                {
+                    zeroLength = true;
+                    hasUnrefusedLeg = true;
+                }
                 break;
             }
 
@@ -690,11 +703,19 @@ public sealed class FieldNetwork : IDisposable
             // Keep this leg in the graph so RoadNetwork evaluates KnownMayPass at the exact arrival moment (e.g., opening
             // after startTime). If a crossing gate on this leg is closed at the direct-arrival estimate, ALSO search with
             // that crossing excluded so an open alternate crossing is offered alongside it.
-            if (path.Gates.Count == 0 || ground.Crossings.Count == 0) break;
+            if (path.Gates.Count == 0 || ground.Crossings.Count == 0)
+            {
+                hasUnrefusedLeg = true;
+                break;
+            }
 
             crossingsByName ??= ground.Crossings.ToDictionary(c => c.Name, StringComparer.Ordinal);
             string? closedCrossingName = FindClosedCrossingAtDirectArrival(fieldRoad, startTime, policy, crossingsByName);
-            if (closedCrossingName is null) break;
+            if (closedCrossingName is null)
+            {
+                hasUnrefusedLeg = true;
+                break;
+            }
 
             excluded ??= new HashSet<string>(StringComparer.Ordinal);
             if (!excluded.Add(closedCrossingName)) break;
@@ -734,7 +755,7 @@ public sealed class FieldNetwork : IDisposable
         in GroundPoint anchor,
         HashSet<int> anchorComponents,
         int maxPerRoad,
-        Func<RoadJoinCandidate, bool> tryAdd)
+        Func<RoadJoinCandidate, bool, bool> tryAdd)
     {
         Dictionary<Road, List<RoadJoinCandidate>> byRoad = [];
         foreach (RoadJoinCandidate c in all)
@@ -756,7 +777,7 @@ public sealed class FieldNetwork : IDisposable
 
             List<double> acceptedMetres = [];
             int wrongCompAttempts = 0;
-            int sameCompFailures = 0;
+            int refusedScheduledKept = 0;
             for (int i = 0; i < list.Count && acceptedMetres.Count < maxPerRoad; i++)
             {
                 RoadJoinCandidate cand = list[i];
@@ -774,7 +795,11 @@ public sealed class FieldNetwork : IDisposable
                     if (Math.Abs(cand.Position.Metres - acceptedMetres[k]) < 2.0) { tooClose = true; break; }
                 if (tooClose) continue;
 
-                if (tryAdd(cand))
+                // Keep up to 2 refused-only scheduled crossing connectors (in case a later arrival opens that crossing),
+                // but keep scanning until up to maxPerRoad genuinely passable joins succeed so a washed-out crossing
+                // never crowds out an upstream road bridge!
+                bool keepRefusedOnly = refusedScheduledKept < maxPerRoad;
+                if (tryAdd(cand, keepRefusedOnly))
                 {
                     acceptedMetres.Add(cand.Position.Metres);
                 }
@@ -782,9 +807,9 @@ public sealed class FieldNetwork : IDisposable
                 {
                     wrongCompAttempts++;
                 }
-                else if (++sameCompFailures >= 4)
+                else if (keepRefusedOnly)
                 {
-                    break;
+                    refusedScheduledKept++;
                 }
             }
         }
