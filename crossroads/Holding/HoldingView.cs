@@ -34,8 +34,8 @@ internal static class HoldingView
         SpellPale = new(.78f, .92f, 1f, 1);
 
     private static readonly Vector3
-        RightElbow = new(0.42f, -0.74f, 0.08f),
-        LeftElbow = new(-0.42f, -0.74f, 0.08f);
+        RightElbow = new(0.46f, -0.76f, -0.14f),
+        LeftElbow = new(-0.46f, -0.76f, -0.14f);
 
     /// <summary>Draws the player's hands and held items as boxes on <see cref="RenderLayer.Viewmodel"/>.</summary>
     internal static ulong Draw(
@@ -121,9 +121,9 @@ internal static class HoldingView
         bool activeStrike = false;
         if (HeldTimeline.TryPhaseTiming(doing, ActorHands.Right, out PhaseTiming timing, out float elapsed, out MotionPhase phase))
         {
-            Vector3 backHand = new(0.44f, -0.06f, -0.36f);
-            Vector3 backDir = Vector3.Normalize(new(0.42f, 0.76f, -0.48f));
-            Vector3 cutHand = new(-0.18f, -0.24f, -0.58f);
+            Vector3 backHand = new(0.36f, -0.10f, -0.46f);
+            Vector3 backDir = Vector3.Normalize(new(0.32f, 0.80f, -0.50f));
+            Vector3 cutHand = new(-0.16f, -0.24f, -0.58f);
             Vector3 cutDir = Vector3.Normalize(new(-0.88f, -0.18f, -0.44f));
 
             if (phase == MotionPhase.Windup)
@@ -160,8 +160,9 @@ internal static class HoldingView
         Vector3 rawCross = Vector3.Cross(dir, Vector3.UnitZ);
         Vector3 crossAxis = Vector3.Normalize(rawCross.LengthSquared() > 1e-4f ? rawCross : Vector3.UnitX);
 
-        // Forearm & fist (matching RingLook.Hand).
-        id = Segment(world, id, RightElbow, hand, 0.088f, Sleeve);
+        // Forearm & fist (kept strictly ahead of near clip plane so sleeve never splinters during wind-up or cut).
+        Vector3 wrist = hand - dir * 0.03f;
+        id = Segment(world, id, RightElbow, wrist, 0.084f, Sleeve);
         world.Draw(id++, new Box(hand, new(0.085f, 0.085f, 0.095f), Skin), rot, RenderLayer.Viewmodel);
 
         // Hilt, pommel, brass crossguard, tapered steel blade.
@@ -181,9 +182,9 @@ internal static class HoldingView
     /// </summary>
     private static ulong DrawStaff(BoxWorld world, ulong id, Doing doing, float lower, float guard, float caught, double now)
     {
-        // Rest: upright diagonal across the lower-right/center, keeping center crosshair clear and both hands in frame.
-        Vector3 restCenter = new(0.08f, -0.05f, -0.50f);
-        Vector3 restDir = Vector3.Normalize(new(0.40f, 0.90f, -0.16f));
+        // Rest: upright diagonal on the right half so the center aim point and 5 m far post stay completely unobstructed.
+        Vector3 restCenter = new(0.24f, -0.17f, -0.50f);
+        Vector3 restDir = Vector3.Normalize(new(0.18f, 0.96f, -0.18f));
 
         // Guard: braced more horizontally across the center.
         Vector3 guardCenter = new Vector3(0.0f, -0.10f, -0.46f) + new Vector3(0, -0.04f, 0.11f) * caught;
@@ -231,10 +232,10 @@ internal static class HoldingView
         }
 
         Quaternion rot = AlongCamera(dir);
-        Vector3 butt = center - dir * 0.48f;
-        Vector3 head = center + dir * 0.50f;
-        Vector3 rightHand = center + dir * 0.13f;
-        Vector3 leftHand = center - dir * 0.13f;
+        Vector3 butt = center - dir * 0.46f;
+        Vector3 head = center + dir * 0.48f;
+        Vector3 rightHand = center + dir * 0.11f;
+        Vector3 leftHand = center - dir * 0.14f;
 
         // Shaft, brass collar, and glowing amber head crystal.
         id = Segment(world, id, butt, head, 0.044f, Wood);
@@ -246,10 +247,12 @@ internal static class HoldingView
         if (activeStrike)
             world.Draw(id++, new Box(head + dir * 0.06f, new(0.14f, 0.14f, 0.14f), Flame) { Shines = true }, gemRot, RenderLayer.Viewmodel);
 
-        // Both hands and both forearms gripping the shaft.
-        id = Segment(world, id, RightElbow, rightHand, 0.088f, Sleeve);
+        // Both hands and both forearms gripping the shaft (right elbow wide right, left elbow low so center stays open).
+        Vector3 staffRightElbow = new(0.54f, -0.78f, -0.14f);
+        Vector3 staffLeftElbow = new(-0.32f, -0.82f, -0.14f);
+        id = Segment(world, id, staffRightElbow, rightHand, 0.084f, Sleeve);
         world.Draw(id++, new Box(rightHand, new(0.085f, 0.085f, 0.092f), Skin), rot, RenderLayer.Viewmodel);
-        id = Segment(world, id, LeftElbow, leftHand, 0.088f, Sleeve);
+        id = Segment(world, id, staffLeftElbow, leftHand, 0.084f, Sleeve);
         world.Draw(id++, new Box(leftHand, new(0.085f, 0.085f, 0.092f), Skin), rot, RenderLayer.Viewmodel);
         return id;
     }

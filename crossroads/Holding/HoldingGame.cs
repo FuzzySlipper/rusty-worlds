@@ -59,7 +59,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal const double FlashDuration = 0.70;
     internal const double TracerDuration = 0.12;
     internal const double PostJoltDuration = 0.30;
-    internal const double NoticeDuration = 4.0;
+    internal const double NoticeDuration = 3.0;
     internal const double MuzzleFlashDuration = 0.11;
     internal const double MuzzleSmokeDuration = 0.52;
     private const float DummyPeriod = 2.40f;
@@ -108,8 +108,10 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     private readonly List<(string Deed, float At)> contacts = [];
     private readonly List<Flash> flashes = [];
     private readonly List<ShotTracer> tracers = [];
+    private readonly Dictionary<ulong, Vector3> shotVisualOrigins = [];
     private readonly Queue<string> events = new();
     private Vector3 aim = -Vector3.UnitZ;
+    private Vector3? eyes;
     private bool guardHeld;
     private float stepStart, stepSeconds, dummyWait;
 
@@ -238,6 +240,24 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal void Look(Vector3 forward)
     {
         if (forward.LengthSquared() > 1e-6f) aim = Vector3.Normalize(forward);
+    }
+
+    internal void SeenFrom(Vector3? eyePosition) => eyes = eyePosition;
+
+    /// <summary>Visual world-space muzzle or left-palm origin for <paramref name="shot"/> so shots leave the weapon/hand and join the true path within 2 m.</summary>
+    internal Vector3 VisualOriginOf(in RustyWorlds.Actors.Shot shot) =>
+        shotVisualOrigins.TryGetValue(shot.Attack.Deed, out Vector3 origin) ? origin : shot.At - shot.Way * shot.Gone;
+
+    private Vector3 CurrentVisualOrigin(bool isBolt)
+    {
+        Vector3 eyePos = eyes ?? (Roster.StandingOf(Player).Feet + Vector3.UnitY * 1.62f);
+        Vector3 forward = aim.LengthSquared() > 1e-6f ? Vector3.Normalize(aim) : -Vector3.UnitZ;
+        Vector3 rawRight = Vector3.Cross(forward, Vector3.UnitY);
+        Vector3 right = rawRight.LengthSquared() > 1e-6f ? Vector3.Normalize(rawRight) : Vector3.UnitX;
+        Vector3 up = Vector3.Cross(right, forward);
+        return isBolt
+            ? eyePos + right * -0.17f + up * -0.09f + forward * 0.62f
+            : eyePos + right * 0.21f + up * -0.17f + forward * 0.92f;
     }
 
     internal Refusal? CanStrike()
@@ -411,7 +431,11 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
         // 1. Step HeldHands BEFORE Strikes.Step so active action phases bound lowering & work identically in short and long steps.
         HeldStep heldStep = Hands.Step(seconds, PlayerDoing);
-        if (heldStep.Right.Swapped) Swaps++;
+        if (heldStep.Right.Swapped)
+        {
+            Swaps++;
+            StatusLine = null;
+        }
         if (heldStep.Left.Swapped) Swaps++;
         if (heldStep.Right.Interrupted && ReloadElapsed > 0f && !RifleLoaded) ReloadPaused = true;
 
@@ -545,6 +569,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
             float releaseAt = RealMomentOf(attack);
             contacts.Add((attack.Name, releaseAt));
             LastContactAt = releaseAt;
+            if (attack.Speed > 0f)
+                shotVisualOrigins[attack.Deed] = CurrentVisualOrigin(attack.Name == Bolt);
             if (attack.Name == RifleShot)
             {
                 MuzzleFlashAt = Now;
@@ -617,7 +643,9 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     public void Ended(in ShotEnd end)
     {
         bool cold = end.Shot.Attack.Name == Bolt;
-        Vector3 start = end.Shot.At - end.Shot.Way * end.Shot.Gone;
+        Vector3 start = shotVisualOrigins.Remove(end.Shot.Attack.Deed, out Vector3 visual)
+            ? visual
+            : end.Shot.At - end.Shot.Way * end.Shot.Gone;
         tracers.Add(new(start, end.Shot.At, Now, cold));
         flashes.Add(new(end.Shot.At, cold ? 0.95f : 0.65f, Now, Cold: cold));
         if (end.On == EndedOn.Somebody)

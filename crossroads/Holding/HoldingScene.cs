@@ -93,6 +93,7 @@ internal sealed class HoldingScene : IScene
     public StrikeLog? Blows => game.Strikes.Log;
 
     public void Look(Vector3 forward) => game.Look(forward);
+    public void SeenFrom(Vector3? eyes) => game.SeenFrom(eyes);
     public void Step(float seconds, Vector3 playerFeet) => game.Step(seconds, playerFeet);
 
     public IReadOnlyList<Key> Keys { get; } =
@@ -216,14 +217,16 @@ internal sealed class HoldingScene : IScene
         id = DrawPost(id, game.Roster.StandingOf(game.FarTarget).Feet, game.FarPostHitAt, game.FarPostHitCold, game.FarPostHitWay, nearDummy: false);
 
         // 2. Live shots under way in Strikes.Shots (bolts via SpellLook.Flying, rifle bullets as bright streaks).
+        // Visually blend from the palm/muzzle onto the true Strikes path over the first 2 m; hit rules stay unchanged.
         int liveShots = 0;
         foreach (ref readonly RustyWorlds.Actors.Shot shot in game.Strikes.Shots)
         {
             liveShots++;
+            RustyWorlds.Actors.Shot visual = VisualShot(in shot);
             if (shot.Attack.Name == HoldingGame.Bolt)
-                id = SpellLook.Flying(world, in shot, id, game.Now);
+                id = SpellLook.Flying(world, in visual, id, game.Now);
             else
-                id = DrawBullet(id, in shot);
+                id = DrawBullet(id, in visual);
         }
         DrawnShots = liveShots;
 
@@ -307,6 +310,27 @@ internal sealed class HoldingScene : IScene
                 shines: dummy.Is is DoingIs.Committed or DoingIs.Strike, extra: armRot);
         }
         return id;
+    }
+
+    private RustyWorlds.Actors.Shot VisualShot(in RustyWorlds.Actors.Shot shot)
+    {
+        const float JoinOver = 2.0f;
+        Vector3 trueStart = shot.At - shot.Way * shot.Gone;
+        Vector3 offset = game.VisualOriginOf(in shot) - trueStart;
+        if (offset.LengthSquared() < 1e-6f) return shot;
+
+        static float Weight(float gone)
+        {
+            float t = Math.Clamp(1f - gone / JoinOver, 0f, 1f);
+            return t * t * (3f - 2f * t);
+        }
+
+        Vector3 drawnAt = shot.At + offset * Weight(shot.Gone);
+        float prevGone = MathF.Max(0f, shot.Gone - 0.15f);
+        Vector3 prevAt = (trueStart + shot.Way * prevGone) + offset * Weight(prevGone);
+        Vector3 tangent = drawnAt - prevAt;
+        Vector3 way = tangent.LengthSquared() > 1e-6f ? Vector3.Normalize(tangent) : shot.Way;
+        return shot with { At = drawnAt, Way = way };
     }
 
     private ulong DrawBullet(ulong id, in RustyWorlds.Actors.Shot shot)
