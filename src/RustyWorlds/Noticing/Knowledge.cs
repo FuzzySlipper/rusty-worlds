@@ -169,6 +169,51 @@ public sealed class Knowledge(IKnowingRules rules)
         return all;
     }
 
+    /// <summary>What somebody knows about one matter at this moment, as far as it hasn't faded, appended into <paramref name="into"/>.</summary>
+    public void OfMatter(string holder, string matter, double at, List<Learned> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        if (!holders.TryGetValue(holder, out List<Entry>? its)) return;
+        ReadOnlySpan<Entry> entries = CollectionsMarshal.AsSpan(its);
+        for (int i = 0; i < entries.Length; i++)
+        {
+            Entry one = entries[i];
+            if (!string.Equals(one.Learned.Account.Matter, matter, StringComparison.Ordinal)) continue;
+            if (Faded(holder, one.Whole, at) is Learned still) into.Add(still);
+        }
+    }
+
+    internal delegate void MatterVisitor<TState>(ref TState state, Learned learned, double accountAt, double freshAt, double fadedGiveOrTake, Sure fadedSure);
+
+    /// <summary>Visits every unfaded entry <paramref name="holder"/> holds on <paramref name="matter"/> without allocating.</summary>
+    internal void ForMatter<TState>(string holder, string matter, double at, ref TState state, MatterVisitor<TState> visit)
+    {
+        if (!holders.TryGetValue(holder, out List<Entry>? its)) return;
+        ReadOnlySpan<Entry> entries = CollectionsMarshal.AsSpan(its);
+        for (int i = 0; i < entries.Length; i++)
+        {
+            Entry one = entries[i];
+            Account was = one.Learned.Account;
+            if (!string.Equals(was.Matter, matter, StringComparison.Ordinal)) continue;
+            double lasts = rules.Lasts(holder, one.Learned), age = Math.Max(0, at - one.Fresh);
+            if (age >= lasts) continue;
+            double share = double.IsPositiveInfinity(lasts) ? 0 : age / lasts;
+            double off = Math.Max(was.GiveOrTake, age * share);
+            Sure sure = share < .5 || was.Sure == Sure.Hardly ? was.Sure : share < .9 ? was.Sure - 1 : Sure.Hardly;
+            visit(ref state, one.Learned, one.At, one.Fresh, off, sure);
+        }
+    }
+
+    /// <summary>Returns the faded form of one known entry by account number, or null when gone.</summary>
+    internal Learned? FadedByNumber(string holder, long number, double at)
+    {
+        if (!holders.TryGetValue(holder, out List<Entry>? its)) return null;
+        ReadOnlySpan<Entry> entries = CollectionsMarshal.AsSpan(its);
+        for (int i = 0; i < entries.Length; i++)
+            if (entries[i].Learned.Account.Number == number) return Faded(holder, entries[i].Whole, at);
+        return null;
+    }
+
     /// <summary>
     /// What somebody takes to be so. If there is anything they are certain of, they leave aside what they hardly believe. Of the rest the
     /// one counts that tells of the latest time, whenever they came to hear of it. Of the same time it is the one they are surest of, and

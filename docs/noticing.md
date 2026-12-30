@@ -430,11 +430,20 @@ What this page has to show there is that the factor's **reason** is right, and n
 - **[Talk of the Town](https://cdn.aaai.org/ojs/12825/12825-52-16341-1-2-20201228.pdf)** has townspeople who observe, tell, misremember and lie, and keeps for each belief the evidence and how strong it still is. **Taken:** evidence, sources and fading. **Not taken:** memories that change by chance. Black hair turns red there, and nobody can find out why.
 - **[Shadows of Doubt](https://colepowered.com/shadows-of-doubt-devblog-8-simulating-a-city/)** planned for its citizens to remember whom they saw and where, less exactly as time goes by, until it is gone. **Taken,** for a day.
 
+## Whose coat you wear
+
+What somebody wears can belong to a side, with each piece counting for as much as the game's data says (`Uniforms`, `IUniformRules`). Whoever looks makes out what they can from distance, light and smoke — full uniform, partial or mixed, plain clothes, or unclear — and remembers it in `Knowledge` with a source and an age.
+
+- **Changing before their eyes fools nobody.** Whoever sees clothes change within `SawChangeWithin` (or saw somebody clearly up close within `CloseFaceMetres` and `RemembersCloseFor`) remembers it in `Knowledge`, and can tell others.
+- **Whoever knows a face knows them in any coat,** whether by the game's rule (`KnowsFace`) or recorded in `Knowledge` (`RecognizeFace`).
+- **What they saw somebody do counts for more.** An intentional hostile deed (`WitnessedDeed` / `DeedAccount` with `intended: true`) records whom was struck (`Who = victimSide`), not an invented side for the doer, and turns that side and its friends against the doer (`AgainstDeed`) even in their own coat or with a known face. A stray blow (`intended: false`) does not make a traitor. Personal peace or grudges in `Ledger.Holds` still come before deeds in `Sides.Of`, and deeds fade by `IKnowingRules.Lasts` like anything else.
+- **Not everybody is known by clothes.** `Sides.TakenFor` may return `null` (controlled by `JudgesByClothes` / `JudgedByClothes`), falling back to true `Side` for creatures, turrets or the player.
+- **Stateless queries for companies:** `Uniforms.DressOf`, `Uniforms.Clarity` and `Uniforms.ReadFromHere` work without `Knowledge`, so a company of soldiers can ask once.
+
 ## Left out
 
 - What anybody does about what they know, and how word travels: the People page.
 - Choosing an attack, packs and herds.
-- Disguise. A uniform shows what it shows, and whoever knows your face knows you. More than that needs a use first.
 - Reading faces, and guessing what another person knows.
 - Following a trail for miles by smell.
 
