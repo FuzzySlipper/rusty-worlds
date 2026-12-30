@@ -186,6 +186,13 @@ public interface IStrikeRules
     /// <summary>Whether it goes past someone without touching them, as it does past a friend.</summary>
     bool Spares(ActorId who, ActorId met);
 
+    /// <summary>
+    /// Optional authoritative launch origin in scene coordinates (such as a first-person player's <see cref="Playing.Gaze.Eyes"/>)
+    /// so shots and melee checks resolve along the exact centre gaze line while visual muzzle/palm tracers blend onto it.
+    /// Null (default) uses <c>own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts)</c>.
+    /// </summary>
+    Vector3? OriginOf(ActorId who, Attack attack, in Standing own) => null;
+
     /// <summary>Adds whatever that is nobody could be struck about here.</summary>
     void Breakables(string place, Vector3 at, float reach, List<Breakable> into) { }
 
@@ -501,7 +508,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (longer > 1 && attack.Lunge is null) attack = attack with { Deed = deed, WindUp = attack.WindUp * longer };
         else if (attack.Deed != deed) attack = attack with { Deed = deed };
         bool isAimed = aim is not null;
-        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(attack, own);
+        if (aim is null && at is ActorId target && roster.PresenceOf(target) != Presence.Away) aim = StandingOf(target).Middle - StartOf(who, attack, own);
         lane = doing.Begin(attack, TimesOf(attack, at, longer), at, aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : Walking.Facing.Forward(own.Yaw), step);
         if (attack.Lunge is not null) doing.Lunging.Place = own.Place;
         if (attack.Cast is not null) lane.IsAimed = isAimed;
@@ -632,7 +639,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (way.LengthSquared() < .000001f || roster.PresenceOf(who) == Presence.Away) return null;
         way = Vector2.Normalize(way);
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         roster.Near(own.Place, from, Around(attack), near);
         ActorId? ahead = null;
         (float least, float nearest) = (float.MaxValue, float.MaxValue);
@@ -670,7 +677,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         if (way.LengthSquared() < .000001f || roster.PresenceOf(who) == Presence.Away) return;
         way = Vector3.Normalize(way);
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         float least = MathF.Cos(MathF.Min(beside, MathF.PI));
         roster.Near(own.Place, from, Around(attack), near);
         foreach (ref readonly Standing met in near.All)
@@ -751,7 +758,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
         ArgumentNullException.ThrowIfNull(attack);
         ArgumentNullException.ThrowIfNull(met);
         Standing own = StandingOf(who);
-        roster.Near(own.Place, StartOf(attack, own), Around(attack), near);
+        roster.Near(own.Place, StartOf(who, attack, own), Around(attack), near);
         Striker by = new(own.Feet, Facing.Yaw(aim, own.Yaw), attack.Lunge?.Leaps ?? 0);
         while (MeetsNext(own, attack, aim, at, met, null, by) is ActorId next) met.Add(next);
     }
@@ -760,7 +767,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     {
         Attack attack = lane.Making!;
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         roster.Near(own.Place, from, attack.Reach, near);
         Nearly? nearly = Note(own, doing, lane);
         nearly?.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(lane.Aim) * attack.Reach));
@@ -795,7 +802,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private ActorId? MeetsNext(in Standing own, Attack attack, Vector3 aim, ActorId? at, List<ActorId> already, Nearly? nearly, in Striker by = default, float into = 1)
     {
         if (already.Count >= attack.Most) return null;
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(own.Who, attack, own);
         int best = -1;
         float nearest = float.MaxValue;
         for (int i = 0; i < near.Count; i++)
@@ -855,7 +862,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
             if (lane.At is ActorId meant && pressed.TryGetValue(meant, out Pressed? after)) after.Of(who).Shoots();
             return;
         }
-        shots.Add(new Shot(who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), lane.Aim, 0) { Nearly = Note(own, doing, lane), Whom = lane.At, Spared = lane.Settled ?? Spared.No });
+        shots.Add(new Shot(who, attack, own.Place, roster.InPlace(own.Place, StartOf(who, attack, own)), lane.Aim, 0) { Nearly = Note(own, doing, lane), Whom = lane.At, Spared = lane.Settled ?? Spared.No });
         if (lane.At is ActorId at && pressed.TryGetValue(at, out Pressed? on)) on.Of(who).Shoots();
         if (lane.Nearly is Nearly nearly) NoteLoosed(nearly, own, lane);
     }
@@ -1125,6 +1132,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     }
 
     private Standing StandingOf(ActorId who) => roster.StandingOf(who);
+    private Vector3 StartOf(ActorId who, Attack attack, in Standing own) => rules.OriginOf(who, attack, in own) ?? StartOf(attack, own);
     internal static Vector3 StartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
 
     /// <summary>How far along a line it comes to the skin of somebody, from 0 to 1, or null when it goes by. A body is round, and as thick a shot as this touches it sooner.</summary>

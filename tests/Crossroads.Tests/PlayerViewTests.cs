@@ -10,6 +10,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Moving;
 using RustyWorlds.Playing;
@@ -71,12 +72,22 @@ public sealed class PlayerViewTests
             Assert.True(Vector2.Dot(gazeXZ, velXZ) > 0.99f, $"Throw direction diverged from Gaze: {velXZ} vs {gazeXZ}");
         });
 
-        // 2. Hands: Rifle shot, left-hand bolt spell and blade strike resolve identically with visual motion OFF vs ON.
-        (int offHits, Gaze offGaze) = ShootHands(motionDemo: false);
-        (int onHits, Gaze onGaze) = ShootHands(motionDemo: true);
-        Assert.Equal(offGaze, onGaze);
-        Assert.Equal(offHits, onHits);
-        Assert.True(onHits >= 2, $"Expected rifle + bolt hits on far target post, got {onHits}");
+        // 2. Hands: Centre ray, rifle shot and left-hand bolt resolve identically from Gaze.Eyes — including aiming low
+        //    on the 5 m far post (FarTargetStart + UnitY * 0.45), where launching from chest/hip height would hit the floor!
+        foreach (bool motionDemo in (bool[])[false, true])
+        {
+            var low = ShootHandsAt(HoldingGame.FarTargetStart + Vector3.UnitY * 0.45f, motionDemo, crouched: false);
+            Assert.Equal((2, "far-post", "far-post"), (low.Hits, low.RifleTarget, low.BoltTarget));
+
+            var crouched = ShootHandsAt(HoldingGame.FarTargetStart + Vector3.UnitY * 0.85f, motionDemo, crouched: true);
+            Assert.Equal((2, "far-post", "far-post"), (crouched.Hits, crouched.RifleTarget, crouched.BoltTarget));
+        }
+        var offMid = ShootHandsAt(HoldingGame.FarTargetStart + Vector3.UnitY * 1.15f, motionDemo: false, crouched: false);
+        var onMid = ShootHandsAt(HoldingGame.FarTargetStart + Vector3.UnitY * 1.15f, motionDemo: true, crouched: false);
+        Assert.Equal(offMid.Gaze, onMid.Gaze);
+        Assert.Equal(offMid.Hits, onMid.Hits);
+        Assert.Equal("far-post", onMid.RifleTarget);
+        Assert.Equal("far-post", onMid.BoltTarget);
     }
 
     [Fact]
@@ -224,32 +235,43 @@ public sealed class PlayerViewTests
         Assert.Equal((byte)0, sample.Cut);
     });
 
-    private static (int Hits, Gaze Gaze) ShootHands(bool motionDemo)
+    private static (int Hits, Gaze Gaze, string? RifleTarget, string? BoltTarget) ShootHandsAt(Vector3 targetPoint, bool motionDemo, bool crouched)
     {
         int hits = 0;
         Gaze gaze = default;
+        string? rifleTarget = null, boltTarget = null;
         Loaded.InTheWindow("hands", (product, window) =>
         {
             Stage stage = product.Stage;
             HoldingGame game = ((HoldingScene)stage.Scene).Game;
             stage.Play.Waits = false;
             if (motionDemo) product.ViewDebug.SetMotionDemo("on");
-            window.Update(4);
+            if (crouched) stage.Player.Crouch(true);
+            window.Update(8);
 
-            // Aim straight at the far target post (5 m ahead) with rifle and left-hand bolt.
-            Vector3 targetPoint = HoldingGame.FarTargetStart + Vector3.UnitY * 1.15f;
+            // Verify centre ray from authoritative Gaze.Eyes clears the floor/walls all the way to the target point on the post.
             stage.Player.LookAt(targetPoint);
             window.Update(4);
             Assert.Null(stage.Ask(new("equip", HoldingGame.Rifle)));
             window.Update(50);
             gaze = stage.Player.Gaze;
+            Assert.False(stage.Scene.Ground.Barriers.Stops(Reaching.Look, gaze.Eyes, targetPoint));
 
+            // Rifle shot must strike the exact target under the centre ray (not the floor!).
+            int hitsBeforeRifle = game.TotalHits;
             Assert.Null(stage.Ask(new("strike")));
             window.Update(50);
+            Assert.Equal(hitsBeforeRifle + 1, game.TotalHits);
+            rifleTarget = game.LastHitTarget;
+
+            // Left-hand bolt must also strike the exact target under the centre ray (not the floor!).
+            int hitsBeforeBolt = game.TotalHits;
             Assert.Null(stage.Ask(new("bolt")));
             window.Update(55);
+            Assert.Equal(hitsBeforeBolt + 1, game.TotalHits);
+            boltTarget = game.LastHitTarget;
             hits = game.TotalHits;
         });
-        return (hits, gaze);
+        return (hits, gaze, rifleTarget, boltTarget);
     }
 }

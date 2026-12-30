@@ -219,6 +219,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
     internal string? StatusLine { get; private set; }
     internal double StatusAt { get; private set; } = -100;
     internal string? LastHitBy { get; private set; }
+    internal string? LastHitTarget { get; private set; }
     internal double NearPostHitAt { get; private set; } = -100;
     internal bool NearPostHitCold { get; private set; }
     internal Vector3 NearPostHitWay { get; private set; } = -Vector3.UnitZ;
@@ -573,6 +574,8 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
 
     public bool Spares(ActorId by, ActorId met) => by == met || (by != Player && met != Player);
 
+    public Vector3? OriginOf(ActorId who, Attack attack, in Standing own) => who == Player ? gazeEyes : null;
+
     public bool LetsGo(ActorId who, Actor actor, Attack attack)
     {
         if (who == Player)
@@ -626,6 +629,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         }
         string label = LabelOf(attack.Name);
         LastHitBy = label;
+        LastHitTarget = NameOf(met);
         bool cold = attack.Name == Bolt;
         Standing hit = Roster.StandingOf(met);
         Vector3 way = Vector3.Normalize(hit.Middle - Roster.StandingOf(who).Middle);

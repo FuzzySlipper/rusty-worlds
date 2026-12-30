@@ -150,3 +150,9 @@ dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD 
 ```
 
 In Crossroads (`hands` and `field`): open **Developer -> View & lenses** to compare the `75°` / `55.1°` Chaos lens pair across narrow (`55°`) and wide (`100°`) world lenses and toggle the play-time visual eye-motion demo on/off against Engine **Options -> Camera motion**; in `field`, use **Developer -> Open-ground travel -> Map view (camera cut)** (or `fly.over` / `fly.back`) to cut between the valley map view and the ground while preserving facing.
+
+Matched captures from the same standing gaze in `hands` (`75°` world lens, fixed `55.1°` Chaos hand lens, aimed at the 5 m far post — purely visual eye motion OFF vs ON, crosshair stays on target while the horizon rolls and sways):
+
+| Visual eye motion OFF (`view.motion-demo off`) | Visual eye motion ON (`view.motion-demo on`) |
+| --- | --- |
+| ![Crossroads hands with visual eye motion off](moving-motion-off.png) | ![Crossroads hands with visual eye motion on](moving-motion-on.png) |
