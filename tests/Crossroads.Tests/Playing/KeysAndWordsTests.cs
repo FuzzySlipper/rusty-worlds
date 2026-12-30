@@ -56,7 +56,7 @@ public sealed class KeysAndWordsTests
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
-        if (scene != "wagon") left = [.. left.Except(["travel", "route"])];
+        if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
@@ -143,7 +143,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", "meeting", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -356,6 +356,7 @@ public sealed class KeysAndWordsTests
                 "drop" or "put" when (scene == "wagon" || OnTheCauseway(scene)) => new(action.Name, "beans"),
                 "travel" when scene == "wagon" => new("travel", "forward"),
                 "route" when scene == "wagon" => new("route", "to-store"),
+                "meeting" when scene == "wagon" => new("meeting", "watch"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),

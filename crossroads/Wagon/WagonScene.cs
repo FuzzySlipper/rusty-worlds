@@ -609,13 +609,17 @@ internal sealed class WagonScene : IScene
                 ["steppingDown"] = Game.Travel.IsSteppingDown,
                 ["lastLanding"] = Game.Travel.LastLanding?.How.ToString(),
             },
-            ["meeting"] = Game.Meetings.Offer is not { } offer ? null : new JsonObject
+            ["meeting"] = Game.Meetings.Offer is { } offer ? new JsonObject
             {
                 ["phase"] = Game.Meetings.Phase.ToString(),
                 ["other"] = offer.OtherId,
                 ["at"] = Math.Round(offer.At, 3),
                 ["forced"] = offer.Forced,
-            },
+            } : Game.MeetingSetup.Enabled ? new JsonObject
+            {
+                ["mode"] = Game.MeetingSetup.Mode.ToString(),
+                ["range"] = Game.MeetingSetup.Range,
+            } : null,
             ["fight"] = Game.Fight is null ? null : AsJson.Seen(Game.Fight.Now),
             ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, AsJson.Whole),
             ["timesAsFast"] = Game.Rain is null ? null : hurries ? Hurries : 1,
