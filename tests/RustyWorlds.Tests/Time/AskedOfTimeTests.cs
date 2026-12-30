@@ -41,6 +41,7 @@ public sealed partial class AskedOfTimeTests
         ("crossroads/Field/FieldScene.cs", "private Refusal? RefuseWhenPaused() => play.HeldBy is string why && why != \"travelling\" ? new Refusal(RefusalKind.QuestionWaiting,", "refuses open-ground travel while something else holds the world"),
         ("crossroads/Towns/TownLife.cs", "string? ITimeRules.HeldBy => play?.HeldBy;", "hands it to the clock"),
         ("crossroads/Border/BorderFight.cs", "string? ITimeRules.HeldBy", "tells the clock that the ground isn't ready, in a trial without play time of its own"),
+        ("crossroads/Skirmish/Skirmish.cs", "string? ITimeRules.HeldBy", "tells the clock that the ground isn't ready, in a trial without play time of its own"),
     ];
 
     [Fact]
