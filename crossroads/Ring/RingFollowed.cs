@@ -6,7 +6,7 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Ring;
 
-/// <summary>The enemies in the ring, to be followed by a developer. They are in no roster and have no mind to ask, so what they are at says what they have decided.</summary>
+/// <summary>The enemies in the ring, to be followed by a developer. They are in no roster, so what they are at says what they have decided, and their choosers say why.</summary>
 internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func<Vector3> looks) : IFollowed
 {
     /// <summary>How far he may be from where he likes to stand before he wants to get there, in metres.</summary>
@@ -58,7 +58,7 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         (DoingIs, Blow?, bool, string?) now = (does, does == DoingIs.Warning ? foe.UnderWay?.Blow : null, foe.Threat.WantsTurn, leftSpell);
         if (now == was) return;
         was = now;
-        tells(new(Now, Says(now), Why(now)));
+        tells(new(Now, Says(now), Why(now, foe)));
     }
 
     private Fighter? Called(ulong who)
@@ -82,5 +82,11 @@ internal sealed class RingFollowed(RingFight fight, Func<int, string> name, Func
         return now.Spell is string spell ? $"{main} (left: {spell})" : main;
     }
 
-    private static string? Why((DoingIs Does, Blow? With, bool Waits, string? Spell) now) => now.Waits ? "it is not their turn to hurt you yet" : null;
+    private static string? Why((DoingIs Does, Blow? With, bool Waits, string? Spell) now, Fighter foe)
+    {
+        if (now.Waits) return "it is not their turn to hurt you yet";
+        // Nobody chooses to flinch.
+        string? why = now.Does is DoingIs.Free or DoingIs.Warning or DoingIs.Guard or DoingIs.Keeping ? foe.Why : null;
+        return now.Spell is not null && foe.WhyWithHisLeftHand is string left ? $"{(why is null ? "" : $"{why}; ")}left hand: {left}" : why;
+    }
 }

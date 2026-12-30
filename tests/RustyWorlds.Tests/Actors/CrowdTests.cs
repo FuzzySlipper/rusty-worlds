@@ -19,15 +19,16 @@ public sealed class CrowdTests
     private const double None = 4;
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_hundred_awake_among_a_thousand_asleep_step_without_new_memory(bool pressure) => Bed.Run([], bed =>
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_hundred_awake_among_a_thousand_asleep_step_without_new_memory(bool pressure, bool chooses) => Bed.Run([], bed =>
     {
         PressureValues? values = pressure ? new() { Pause = 2, AtOnce = 2, Knows = 5, UnknownLast = true, FirstMisses = true } : null;
         bed.Grid(1, new(-19, -2, -19), new(19, 4, 19));
         Asked asked = Asked.Of(bed.Engine.Spatial);
         // Two alike, one that notes what it asks the Engine and one that asks it directly.
-        Crowd recorded = new(bed, asked.Service, Awake, Asleep, values), direct = new(bed, bed.Engine.Spatial, Awake, Asleep, values);
+        Crowd recorded = new(bed, asked.Service, Awake, Asleep, values, chooses), direct = new(bed, bed.Engine.Spatial, Awake, Asleep, values, chooses);
         for (int i = 0; i < 150; i++)
         {
             recorded.Step(Seconds);
@@ -69,11 +70,11 @@ public sealed class CrowdTests
         string? file = Environment.GetEnvironmentVariable("RUSTY_WORLDS_TIMING");
         int warm = file is null ? 5 : 600, steps = file is null ? 5 : 1200;
         List<string> lines = [];
-        foreach ((int awake, int asleep) in ((int, int)[])[(Awake, 0), (Awake, Asleep), (0, Asleep)])
+        foreach ((int awake, int asleep, bool chooses) in ((int, int, bool)[])[(Awake, 0, false), (Awake, 0, true), (Awake, Asleep, false), (0, Asleep, false)])
             Bed.Run([], bed =>
             {
                 bed.Grid(1, new(-19, -2, -19), new(19, 4, 19));
-                Crowd crowd = new(bed, bed.Engine.Spatial, awake, asleep);
+                Crowd crowd = new(bed, bed.Engine.Spatial, awake, asleep, chooses: chooses);
                 for (int i = 0; i < warm; i++) crowd.Step(Seconds);
                 double[] took = new double[steps];
                 for (int i = 0; i < steps; i++)
@@ -83,9 +84,9 @@ public sealed class CrowdTests
                     took[i] = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
                 }
                 Array.Sort(took);
-                lines.Add(string.Create(CultureInfo.InvariantCulture, $"{awake} awake, {asleep} asleep: median {took[steps / 2]:0.000} ms, 95th {took[steps * 95 / 100]:0.000} ms, most {took[^1]:0.000} ms"));
+                lines.Add(string.Create(CultureInfo.InvariantCulture, $"{awake} awake{(chooses ? " who choose from a list" : "")}, {asleep} asleep: median {took[steps / 2]:0.000} ms, 95th {took[steps * 95 / 100]:0.000} ms, most {took[^1]:0.000} ms"));
             });
-        Assert.Equal(3, lines.Count);
+        Assert.Equal(4, lines.Count);
         if (file is not null) File.WriteAllLines(file, lines);
     }
 }

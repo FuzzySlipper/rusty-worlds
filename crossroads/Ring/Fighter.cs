@@ -14,8 +14,8 @@ namespace Crossroads.Ring;
 /// <param name="fight">The fight he is in, which knows where you are and whose turn it is.</param>
 /// <param name="number">1 for the first one.</param>
 /// <param name="behind">Whether he goes for your back.</param>
-/// <param name="dice">What his dice begin with, so that the same fight goes the same way.</param>
-internal sealed class Fighter(RingFight fight, int number, bool behind, uint dice, string? kind = null)
+/// <param name="seed">What his dice begin with, so that the same fight goes the same way.</param>
+internal sealed class Fighter(RingFight fight, int number, bool behind, uint seed, string? kind = null)
 {
     /// <summary>How far he may be from where he wants to threaten from, and how far off his facing you may be when he begins a blow, in metres and radians.</summary>
     private const float Near = .12f, Faces = .6f;
@@ -28,6 +28,13 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
 
     /// <summary>How near he lets another of them come, in metres from one middle to the other.</summary>
     private const float Room = 1.5f;
+
+    // Everything he decides goes through here: what is on his list and what it is worth is the ring's (ByTheDice), and how he chooses is Worlds'. A spellsword's left hand chooses for itself.
+    private readonly Dice dice = new(seed);
+    private Chooser<Situation> Mind => mind ??= new(ByTheDice.For(Kind), ByTheDice.Values, dice);
+    private Chooser<Situation>? mind;
+    private Chooser<Situation> LeftHand => leftHand ??= new(ByTheDice.LeftHand, ByTheDice.Values, dice);
+    private Chooser<Situation>? leftHand;
 
     private float wait = 1 + .6f * number;
     private Seen? now;
@@ -53,7 +60,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     /// <summary>The same one in the same place, who has done nothing yet.</summary>
     internal Fighter Anew()
     {
-        Fighter one = new(fight, number, behind, dice);
+        Fighter one = new(fight, number, behind, dice.State);
         one.Stand(Feet, Yaw);
         return one;
     }
@@ -176,6 +183,8 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     internal void Step(float seconds)
     {
         if (Is != DoingIs.Free) Threat.LetsGo();
+        mind?.Step(seconds);
+        leftHand?.Step(seconds);
         SinceStruck += seconds;
         blending = MathF.Max(0, blending - seconds);
         if (Kind.Casts)
@@ -258,7 +267,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (MathF.Abs(off) > Faces) return;
         if (!fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, Casting.Bolt), -boltWait, Values.BoltWaits + Values.WaitsLonger / 2, fight.Coming())) return;
         bool unseen = fight.Unseen(this);
-        if (!casting.Begins(this, Casting.Bolt)) return;
+        if (Chooses(LeftHand, After.HisWait).Spell is not string bolt || !casting.Begins(this, bolt)) return;
         boltWait = MathF.Max(0, Mine.BoltWaits + Mine.WaitsLonger * Dice());
         fight.Tell(unseen ? "casts behind" : "casts", this);
     }
@@ -304,7 +313,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (!threatens) threw = false;
         if (!threatens || threw || blocked || sd.IsActing || (Kind.Casts && Is != DoingIs.Free) || fight.Unseen(this)) return false;
         threw = true;
-        if (Dice() >= Mine.ShieldOften || !casting.Begins(this, Casting.Shield)) return false;
+        if (Chooses(Kind.Casts ? Mind : LeftHand, After.YourSpell).Spell is not string shield || !casting.Begins(this, shield)) return false;
         fight.Tell("raises his shield", this);
         return true;
     }
@@ -318,7 +327,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private void Begins()
     {
         // The dice are thrown once for each spell, however long he waits for his turn.
-        spell ??= Dice() is var dice && dice < Mine.LongOften ? Casting.Fireball : dice < Mine.LongOften + Mine.BeamOften ? Casting.Beam : Casting.Bolt;
+        spell ??= Chooses(Mind, After.HisWait).Spell!;
         if (fight.Casting is not Casting casting || !fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, spell), -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
         bool unseen = fight.Unseen(this);
         if (!casting.Begins(this, spell)) return;
@@ -342,8 +351,22 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         wait = MathF.Max(0, Mine.Waits + Mine.WaitsLonger * Dice() - longer);
         longer = 0;
         // And whether he raises his guard in it, and when.
-        raisesAt = Kind.Guards && Dice() < Mine.Guard.Often ? wait * (.3f + .6f * Dice()) : -1;
+        raisesAt = Chooses(Mind, After.ADeed).Name == ByTheDice.Guard ? wait * (.3f + .6f * Dice()) : -1;
     }
+
+    /// <summary>Something has happened, and he chooses what he does about it.</summary>
+    private Deed Chooses(Chooser<Situation> with, After after)
+    {
+        // A slider may have made another kind of him.
+        if (with == mind) with.List = ByTheDice.For(Mine.Kind);
+        with.Happens();
+        with.Look(new(Mine, after, fight.Only is Blow only && Mine.Kind.Blows.Contains(only) ? only : null));
+        return (Deed)with.Chosen!;
+    }
+
+    /// <summary>Why he does what he does, for whoever follows him.</summary>
+    internal string? Why => mind?.Why();
+    internal string? WhyWithHisLeftHand => leftHand?.Why();
 
     /// <summary>You have begun a blow. While he is free he may answer it with his guard, and one that is up stays up for it.</summary>
     internal void SeesYourBlow()
@@ -352,7 +375,7 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (!Kind.Guards || fight.Unseen(this)) return;
         float takes = fight.Yours.Warning;
         if (OwnGuard.IsUp) keepsUp = MathF.Max(keepsUp, (GuardIs == GuardIs.Up ? Into : 0) + takes + .1f);
-        else if (Is == DoingIs.Free && Vector3.Distance(Feet, fight.You) < fight.Values.Yours.Reach + .5f && Dice() < his.Against) answersIn = MathF.Max(0, MathF.Min(.1f, takes - his.Rises));
+        else if (Is == DoingIs.Free && Vector3.Distance(Feet, fight.You) < fight.Values.Yours.Reach + .5f && Chooses(Mind, After.YourBlow).Name == ByTheDice.Guard) answersIn = MathF.Max(0, MathF.Min(.1f, takes - his.Rises));
     }
 
     /// <summary>What his guard does to a blow of yours that meets him. It holds from as far up as yours does, and only in front of him.</summary>
@@ -473,7 +496,9 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
         if (unseen) his = his with { Warning = his.Warning * fight.Values.Pressure.FromBehind };
         if (!Kind.Shoots && !fight.Pressure.HasTurn(Threat, his.HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) return;
         longer = his.Warning - Mine.Warning;
-        Blow blow = fight.Only is { } only && Kind.Blows.Contains(only) ? only : Kind.Blows[Math.Min(Kind.Blows.Length - 1, (int)(Dice() * Kind.Blows.Length))];
+        // One who has only one blow has always thrown for it all the same, and his fights are to stay what they were.
+        if (Kind.Blows.Length == 1 && fight.Only is null) Dice();
+        Blow blow = Chooses(Mind, After.HisWait).Blow!.Value;
         if (fight.Values.Varies)
         {
             BlowCurve plain = his.Curves[blow];
@@ -782,16 +807,12 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
     private static Vector2 Flat(Vector3 at) => new(at.X, at.Z);
 
     /// <summary>The next throw of the dice, from 0 to 1.</summary>
-    private float Dice()
-    {
-        dice = dice * 1664525 + 1013904223;
-        return (dice >> 8) / (float)(1 << 24);
-    }
+    private float Dice() => dice.Next();
 
-    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice}{(Kind.Casts ? $" {spell} {lay:R}" : IsSpellsword ? $" {boltWait:R} {SpellDoing.Is} {SpellDoing.Into:R}" : "")}";
+    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice.State}{(Kind.Casts ? $" {spell} {lay:R}" : IsSpellsword ? $" {boltWait:R} {SpellDoing.Is} {SpellDoing.Into:R}" : "")}";
 
     internal FighterSave Save() => new(
-        number, behind, dice, mine.Name, Feet, Yaw, doing.State,
+        number, behind, dice.State, mine.Name, Feet, Yaw, doing.State,
         now is not null || doing.Lunging.Rise > 0 || doing.Lunging.Spin != 0 ? doing.Lunging.Save() : null,
         OwnGuard.State, Threat.State, breath.Save(),
         wait, Bore, raisesAt, keepsUp, answersIn, wasFree, lay, longer, shoots, spell, safe, threw,
@@ -800,12 +821,14 @@ internal sealed class Fighter(RingFight fight, int number, bool behind, uint dic
             now.Number, now.Blow, now.Foe.Name, now.Values.ToJsonString(), now.Started, now.Committed,
             now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning, now.Curve,
             now.Came, now.Ended, now.Ahead, now.Aside),
-        boltWait);
+        boltWait, mind?.State, leftHand?.State);
 
     internal void Restore(FighterSave saved)
     {
-        (dice, Feet, Yaw, wait, Bore, raisesAt, keepsUp, answersIn, wasFree, lay, longer, shoots, spell, safe, threw, boltWait) =
+        (dice.State, Feet, Yaw, wait, Bore, raisesAt, keepsUp, answersIn, wasFree, lay, longer, shoots, spell, safe, threw, boltWait) =
             (saved.Dice, saved.Feet, saved.Yaw, saved.Wait, saved.Bore, saved.RaisesAt, saved.KeepsUp, saved.AnswersIn, saved.WasFree, saved.Lay, saved.Longer, saved.Shoots, saved.Spell, saved.Safe, saved.Threw, saved.BoltWait);
+        if (saved.Mind is not null) Mind.State = saved.Mind;
+        if (saved.LeftHand is not null) LeftHand.State = saved.LeftHand;
         met = saved.Met is MetSave m ? (m.Blade, m.Ahead, m.Aside, m.At) : null;
         OwnGuard.State = saved.Guard;
         doing.State = saved.Doing;
@@ -836,4 +859,4 @@ internal readonly record struct MetSave(bool Blade, float Ahead, float Aside, do
 internal sealed record UnderWayBlowSave(int Number, Blow Blow, string FoeKind, string ValuesJson, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, BlowCurve Curve, Came Came, double Ended, float Ahead, float Aside);
 
 /// <summary>What a save keeps of one enemy in the ring.</summary>
-internal sealed record FighterSave(int Number, bool Behind, uint Dice, string Kind, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay, float BoltWait = 1.4f);
+internal sealed record FighterSave(int Number, bool Behind, uint Dice, string Kind, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay, float BoltWait = 1.4f, ChoosingState? Mind = null, ChoosingState? LeftHand = null);

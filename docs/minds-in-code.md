@@ -1,12 +1,12 @@
 # How enemies think, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](minds.md#what-patch-has-decided), stands on [the page about minds](minds.md). He agreed to that page on 2026-12-29 (#13201). Nothing here is built yet, unless it says that it exists today. The names are suggestions and may change in the building.
+For whoever builds it. What it is for the player, and [what Patch has decided](minds.md#what-patch-has-decided), stands on [the page about minds](minds.md). He agreed to that page on 2026-12-29 (#13201). **Built so far** is the choice itself: `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203). Where something else isn't built yet, its names are suggestions.
 
 ## What is there already, and what becomes of it
 
 | | Today | With this |
 | --- | --- | --- |
-| `Minds`, `IMind`, `Wish` | Asks everybody awake at each step. A mind chooses and never acts | Stay. A new `Chooser` is one more `IMind`. Asked at a step in which nothing is due, it gives its last wish again |
+| `Minds`, `IMind`, `Wish` | Asks everybody awake at each step. A mind chooses and never acts | Stay. A `ChoosingMind` is one more `IMind`, round a `Chooser`. Asked at a step in which nothing is due, it wants the same still |
 | `Minds.Follow`, `IExplains` | Keeps thirty decisions with a reason | Stay, and get the whole list with what each was worth |
 | `Pursuit`, `Fleeing` | Carry out hold, chase, retreat, strafe, flee and search | Stay. The game still turns a choice into a `PursuitOrder` in `IMindRules.Carry` |
 | `Strikes`, `Doing`, `Lunge` | Time and carry out a blow, a cast or a shot | Stay. They are asked what is possible now, and go on refusing what isn't |
@@ -22,27 +22,25 @@ For whoever builds it. What it is for the player, and [what Patch has decided](m
 **A choice** is a line on the game's list.
 
 ```csharp
-public sealed record Choice<T>(string Name, Func<T, Worth> Weighs)
-{
-    /// <summary>Which hands it takes. A list is asked for each hand that is free.</summary>
-    public Hands Hands { get; init; }
-
-    /// <summary>Which attack it begins, if any. Worlds asks Strikes and Pressure whether it could begin now.</summary>
-    public string? Attack { get; init; }
-
-    /// <summary>How long it is kept up at least, unless something happens to them.</summary>
-    public float AtLeast { get; init; }
-
-    /// <summary>How many of a group it takes, such as one who fetches help.</summary>
-    public int? Takes { get; init; }
-}
+Choice<Moment>[] list =
+[
+    new("strike from above", (in Moment now) => now.Far > 2 ? Worth.Cannot("too far") : Worth.Of(40, "in reach").And(now.Guarded ? 20 : 0, "a guard is up")),
+    new("raise the guard", (in Moment now) => now.ArmBack ? Worth.Of(50, "their arm is back") : Worth.Cannot("nothing comes")),
+    new("keep the distance", (in Moment now) => Worth.Of(10, "it can always be done")) { AtLeast = .5f },
+];
+Chooser<Moment> chooser = new(list, new ChooserValues { Nearly = .8f, Clearly = 1.25f, Every = .33f, Answers = .3f }, new Dice(seed));
 ```
 
+A game may give its own choices more to say by a record that inherits from `Choice<T>`, as the ring does with which blow it is. Still to come are which attack a choice begins, so that Worlds asks `Strikes` and `Pressure` itself whether it could begin now, and how many of a group it takes.
+
+- **Whoever has a roster** puts a `ChoosingMind` round it. **Whoever has none,** as the ring, calls `Step`, `Happens`, `Sees`, `Ends` and `Look` themselves.
+- **A hand that acts by itself** has a chooser of its own, with the same dice as the other.
+
 - **`Worth` is a number and up to a few reasons,** each a name and its share. It is a plain value with room for a fixed number, so a look makes no new memory.
-- **`T` is the game's own view of the moment,** filled once for a look and used again for the next person. Worlds fills in what it knows: the foe as this one knows them, distance, clear line, what the foe's body shows and since when, turn, place, part in the group, courage.
-- **The chooser** takes the choices that are possible, keeps those within a margin of the best, and draws once among them by their worth. With one and the same worth for all, that is the ring's flat draw. The number and order of draws have to match the ring's for the first step of the trial.
+- **`T` is the game's own view of the moment,** a small value made once for a look. It is to have what Worlds knows: the foe as this one knows them, distance, clear line, what the foe's body shows and since when, turn, place, part in the group, courage.
+- **The chooser** takes the choices that are possible, keeps those within a margin of the best, and draws once among them by their worth. With one and the same worth for all, that is a flat draw. If only one is left there is no draw. When nothing has happened, only something clearly better takes the place of what they are at.
 - **Dice belong to the person and to the decision.** They are a saved stream. Dagger's are keyed by the step today, so how many steps there are changes what is chosen. Chaos' aren't saved.
-- **What happened** arrives through `IMind.Told`. News that somebody has to see for themselves is held back for as long as their kind needs, as a moment. A look is due at the earliest of those moments, at the end of a deed, and otherwise at the beat.
+- **What happened** arrives through `IMind.Told`, or from the game. What somebody has to see for themselves is held back for as long as their kind needs (`Answers`), as a moment. A look is due at the earliest of those moments, at the end of a deed, and otherwise at the beat.
 - **If one step is longer than the time to the next look,** the looks in it are taken one after another at their moments. Where people stand between two steps is known only as exactly as walking knows it.
 
 **Courage** is a function of the game's list of reasons, asked at a look. What can't be read from the world is kept: whom they saw fall or run in this fight, whether they know that the leader fell, how often they have broken, since when they have been safe.
@@ -66,14 +64,14 @@ A pair has one line on the clock with its next moment, as [the trial of the bord
 - **The aim** is under 0.1 milliseconds a step for a hundred, the group included, and no new memory. Walking stays the greater part.
 - **A volley doesn't make everybody think in one step,** because each needs their own moment to see it.
 
-All of that is reckoned and not measured.
+**Measured for the choice alone,** on 2026-12-29: a hundred with ten choices of five reasons each take 0.005 milliseconds a step at three looks a second, and 0.08 if everybody looks at every step. They use no new memory. `Crowd` in the tests, a hundred who walk and fight, takes as long with a list as without one. What a game asks to fill in `T` comes on top of that. The rest is reckoned.
 
 ## Checks
 
-- **The ring:** its 168 seeded fights of a minute each, with the list in place of the dice, before and after. They have to be equal at every step. They are from before the mage, so he needs some of his own.
-- **Blows:** the 800 seeded fights through `Strikes` in the test game, before and after. They show that nothing underneath has changed, and say nothing about who chose what.
+- **The ring:** its 168 seeded fights of a minute each, with the list in place of the dice, before and after. They have to be equal at every step. They are from before the mage, so he and the spellsword have 108 of their own. All are equal with the list (#13203).
+- **Blows:** the 800 seeded fights through `Strikes` in the test game, before and after. They show that nothing underneath has changed, and say nothing about who chose what. Equal with #13203.
 - **Walking:** the 64 recorded fights of #13087, which are 32 seeds in an open room and 32 at a door, before and after the group stands in front of the circle. They have to be equal for whoever doesn't take the group.
-- **Time:** the same fight in steps of a sixtieth, a thirtieth and unequal ones, with a world that stops now and then, and with a save after every step.
+- **Time:** the same fight in steps of a sixtieth, a thirtieth and unequal ones, with a world that stops now and then, and with a save after every step. What is chosen, and when, is the same in all of them. In the ring a stop changes nothing at all. A step of another length moves feet by a last digit, as it did before there was a list, and now and then a blow then meets or misses. A save still loses a little of a mage or a spellsword who has fallen or flinched, which has nothing to do with what they choose.
 - **Knowledge:** somebody behind a wall behaves the same whether you stand still or walk away.
 - **To and fro:** nobody changes a choice more than a few times a second, and nobody walks to and fro between two places.
 - **Cost:** a hundred who fight each other, with the memory counted, against [the aim](#what-it-should-cost).

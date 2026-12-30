@@ -54,8 +54,43 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
         }
     }
 
-    internal Crowd(Bed bed, ISpatialService spatial, int awake, int asleep, PressureValues? pressure = null)
+    /// <summary>What the same ones go by when they choose from a list: the nearest foe, how far away and whether anything is between.</summary>
+    private readonly record struct Nearest(ActorId? Who, Vector3 Feet, float Far, bool Clear);
+
+    private static readonly Worth Nobody = Worth.Cannot("nobody is there"), Covered = Worth.Cannot("something is between"), OutOfReach = Worth.Cannot("out of reach"), Free = Worth.Cannot("there is somebody to fight");
+
+    /// <summary>Ten things to weigh, as many as somebody in a game may have. The last six are never the best and are there to be weighed.</summary>
+    private static readonly Choice<Nearest>[] close = Listed(archer: false), far = Listed(archer: true);
+
+    private static Choice<Nearest>[] Listed(bool archer) =>
+    [
+        new("cut", static (in Nearest foe) => foe.Who is null ? Nobody : !foe.Clear ? Covered : foe.Far > Cut.Reach ? OutOfReach : Worth.Of(60, "in reach").And(10 * (Cut.Reach - foe.Far), "close")),
+        new("shoot", (in Nearest foe) => foe.Who is null ? Nobody : !archer ? OutOfReach : !foe.Clear ? Covered : Worth.Of(foe.Far > 3 ? 90 : 5, "a clear shot")),
+        new("chase", static (in Nearest foe) => foe.Who is null ? Nobody : Worth.Of(30, "a foe is there").And(foe.Far > Cut.Reach ? 20 : 0, "too far to strike")),
+        new("wander", static (in Nearest foe) => foe.Who is null ? Worth.Of(1, "nobody is there") : Free),
+        .. Enumerable.Range(0, 6).Select(static i => new Choice<Nearest>($"idle {i}", (in Nearest foe) => Worth.Of(i, "it can always be done").And(foe.Far > i ? .2f : .1f, "how far it is").And(foe.Clear ? .1f : 0, "it is clear"))),
+    ];
+
+    private static ChoosingMind<Nearest> Chooses(bool archer, uint dice) => new(new(archer ? far : close, new() { Every = .33f }, new(dice)), static knowing =>
     {
+        for (int i = 0; i < knowing.Others.Count; i++)
+        {
+            Seen other = knowing.Others[i];
+            if (other.Feeling == Attitude.Hostile && other.Fate == Fate.Alive) return new(other.Who, other.Feet, Vector3.Distance(other.Feet, knowing.Here.Feet), other.Clear);
+        }
+        return default;
+    }, static (choice, knowing) =>
+    {
+        if (choice.Name == "wander" || knowing.Others.Count == 0) return new Wish(Way.To, Vector3.Zero);
+        Seen other = knowing.Others[0];
+        return choice.Name == "shoot" ? new Wish(Do: "shoot", At: other.Who) : new Wish(Way.After, other.Feet, Do: choice.Name == "cut" ? "cut" : null, At: other.Who);
+    });
+
+    private readonly bool chooses;
+
+    internal Crowd(Bed bed, ISpatialService spatial, int awake, int asleep, PressureValues? pressure = null, bool chooses = false)
+    {
+        this.chooses = chooses;
         this.pressure = pressure;
         (this.spatial, session, ground) = (spatial, bed.Session, new WalkGround(new Barriers(spatial, bed.Session)));
         Wayfinder ways = new(ground, new WalkRules { KeepApart = new BodiesApart(about, new()), Backoff = new(8, 256) });
@@ -118,7 +153,8 @@ internal sealed class Crowd : IActorMaker<Crowd.Nothing, Crowd.Nothing>, IRoster
         actor.Add(new Side(origin.Name));
         actor.Add(new Doing());
         actor.Add(new Stride());
-        actor.Add<IMind>(new Fighter(archer: origin.Seed % 10 < 2));
+        bool archer = origin.Seed % 10 < 2;
+        actor.Add<IMind>(chooses ? Chooses(archer, (uint)origin.Seed + 1) : new Fighter(archer));
     }
 
     public Nothing? Read(ActorId who, Actor actor, ActorOrigin origin) => null;

@@ -32,7 +32,7 @@ seen, played and tested without loading any of them.
 - [docs/bodies.md](docs/bodies.md): how a person's body, clothes and motions get from Asset Studio into a game, with Crossroads as the example.
 - [docs/towns.md](docs/towns.md): what a town says about itself, whoever made it, and making up new towns from blocks. Agreed, and to be tried in Crossroads.
 - [docs/noticing.md](docs/noticing.md): how anybody comes to notice something, and what they then know of it, near you and far away. What its trial needs is built.
-- [docs/minds.md](docs/minds.md): how enemies choose what to do, lose heart and fight together, near you and without you. Agreed, and not built yet.
+- [docs/minds.md](docs/minds.md): how enemies choose what to do, lose heart and fight together, near you and without you. Agreed. The choice itself is built (`Chooser`), and the ring in Crossroads uses it. The rest isn't built yet.
 - [docs/minds-in-code.md](docs/minds-in-code.md): what that builds on, what a save needs and which fixes must not be lost.
 - [docs/goods.md](docs/goods.md): trading, prices and money, stores that fill and empty, wearing things and wearing them out, and what is promised. Patch agreed to it on 2026-12-27, and it is being built in Crossroads.
 - [docs/quests.md](docs/quests.md): what somebody wants and you said you would see to, how it is asked, settled and let go again, and how a thing is followed until its end. Agreed, and not built yet.
