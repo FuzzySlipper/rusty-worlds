@@ -47,8 +47,9 @@ internal sealed partial class Battle
         foreach (Mind mind in minds)
         {
             mind.Asked.Clear();
+            mind.Due.Clear();
             mind.Failed.Clear();
-            (mind.Enough, mind.Tries, mind.OnlyAt, mind.KeepsBusyAgain, mind.Stopped) = (false, 0, null, 0, 0);
+            (mind.Enough, mind.Tries, mind.OnlyAt, mind.KeepsBusyAgain, mind.Unheeded) = (false, 0, null, 0, 0);
             mind.AttacksAgain = 0;
             (mind.Heard, mind.NobodyUntil, mind.Looks) = (morning, 0, morning + 30 + 120 * Throw());
             foreach (Unit unit in units.Where(unit => unit.Side == mind.Side)) (mind.Told[unit.Name], mind.Strong[unit.Name]) = (new(unit.Name, "wait", ""), unit.Company.Strength);

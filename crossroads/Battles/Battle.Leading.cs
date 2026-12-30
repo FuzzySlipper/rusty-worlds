@@ -34,7 +34,7 @@ internal sealed partial class Battle
         if (where == "") return;
         Vector2 from = unit.Company.Where(Now), to = Ground.Sides[unit.Side].Lookout;
         double arrives = Now + 5 + Vector2.Distance(from, to) / RunsWithNews;
-        if (Throw() < RunnerLost || IsStopped(unit.Side))
+        if (IsLost(unit.Side))
         {
             Tell("news", unit.Side, where, $"A runner sets out with \"{says}\", and never gets there.");
             return;
@@ -42,17 +42,13 @@ internal sealed partial class Battle
         runners.Add(new(runnerIds++, unit.Side, Now, arrives, from, to, Looks(unit.Side, where, wants, says), null));
     }
 
-    /// <summary>How much of a leader's resolve goes with every runner whom the player has stopped today, up to so many: nobody does what they say, and nobody tells them why.</summary>
-    private const float PerStopped = .02f;
-    private const int StoppedAtMost = 10;
+    /// <summary>How much of a leader's resolve goes with every order of today that came to nothing, up to so many, and how long after a runner should have been there they expect a company to be gone.</summary>
+    private const float PerUnheeded = .025f;
+    private const int UnheededAtMost = 10;
+    private const double GetsUp = 20;
 
-    /// <summary>Whether the player stops this side's runner. Whoever sent him doesn't know it, but in time they notice that nobody comes.</summary>
-    private bool IsStopped(int side)
-    {
-        if (side == 0 || Now >= You.StopsRunnersUntil) return false;
-        minds[side].Stopped++;
-        return true;
-    }
+    /// <summary>Whether this runner doesn't get there. Whoever sent him doesn't know it, nor who was to blame.</summary>
+    private bool IsLost(int side) => Throw() < RunnerLost || side != 0 && Now < You.StopsRunnersUntil;
 
     /// <summary>What somebody of a side makes out at a stretch just now. In smoke they guess how many the others are.</summary>
     internal Report Looks(int side, string where, string? wants, string says, bool exact = false)
@@ -187,12 +183,14 @@ internal sealed partial class Battle
         mind.Told[order.Unit] = order;
         mind.Asked.Remove(order.Unit);
         Vector2 from = Ground.Sides[mind.Side].Lookout, to = unit.Company.Where(Now);
-        if (Throw() < RunnerLost || IsStopped(mind.Side))
+        double arrives = Now + 5 + Vector2.Distance(from, to) / RunsWithNews;
+        mind.Due[order.Unit] = arrives + GetsUp;
+        if (IsLost(mind.Side))
         {
             Tell("news", mind.Side, order.Where, $"The runner with the order for {order.Unit} never gets there.");
             return;
         }
-        runners.Add(new(runnerIds++, mind.Side, Now, Now + 5 + Vector2.Distance(from, to) / RunsWithNews, from, to, null, order));
+        runners.Add(new(runnerIds++, mind.Side, Now, arrives, from, to, null, order));
     }
 
     private void SeesForThemselves(Mind mind)
@@ -204,8 +202,10 @@ internal sealed partial class Battle
         {
             if (unit.Side != mind.Side || unit.Stage is not Stage.Camp) continue;
             mind.Strong[unit.Name] = unit.Company.Strength;
-            // Somebody who never got their order is still standing there.
-            if (mind.Told.TryGetValue(unit.Name, out Command told) && told.Where != "" && !runners.Exists(runner => runner.Order is Command order && order.Unit == unit.Name)) mind.Told[unit.Name] = new(unit.Name, "wait", "");
+            // Until the runner should have been there, they take it that he is on his way. Whoever still stands in the camp after that never got the order.
+            if (!mind.Told.TryGetValue(unit.Name, out Command told) || told.Where == "" || Now < mind.Due.GetValueOrDefault(unit.Name)) continue;
+            mind.Told[unit.Name] = new(unit.Name, "wait", "");
+            mind.Unheeded++;
         }
     }
 
@@ -308,9 +308,9 @@ internal sealed partial class Battle
         // Nobody goes home from what they came for while they have it.
         string? has = plan.Attacks.FirstOrDefault(name => mind.Knows[name].Holder == side);
         bool silent = Now - mind.Heard > 720 * Ground.Pace && Ground.Stretches.Any(one => mind.Told.Values.Any(order => order.Where == one.Name));
-        float most = plan.GivesUpAt * (1 - plan.Thrown * Math.Min(thrownBack, 8)) * (1 - PerStopped * Math.Min(mind.Stopped, StoppedAtMost)) * mind.Resolve * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
+        float most = plan.GivesUpAt * (1 - plan.Thrown * Math.Min(thrownBack, 8)) * (1 - PerUnheeded * Math.Min(mind.Unheeded, UnheededAtMost)) * mind.Resolve * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
         ideas.Add(new("give it up and go home", lost < most && (has is not null || lost < most / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot(has is null ? "it hasn't cost enough for that" : $"they have {has}")
-            : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(2 * Math.Min(mind.Stopped, StoppedAtMost), "nobody does what they say, and nobody comes").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
+            : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(2 * Math.Min(mind.Unheeded, UnheededAtMost), "nobody does what they say").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
         return ideas;
     }
 

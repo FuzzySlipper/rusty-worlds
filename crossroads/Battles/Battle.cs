@@ -171,8 +171,9 @@ internal sealed class Mind(int side)
     internal float Resolve { get; set; } = 1;
     internal bool GivesUp { get; set; }
 
-    /// <summary>How many of their runners the player has stopped today.</summary>
-    internal int Stopped { get; set; }
+    /// <summary>By when each company should have set out that they sent an order to, and how many orders of today came to nothing, as far as they have seen.</summary>
+    internal Dictionary<string, double> Due { get; } = [];
+    internal int Unheeded { get; set; }
 
     /// <summary>How bold they are, about 1.</summary>
     internal float Bold { get; set; } = 1;

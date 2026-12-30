@@ -364,25 +364,61 @@ public sealed class BattleTests
         Assert.True(ran > 5 && back > 0, $"{ran} ran and {back} went out again");
     }
 
-    /// <summary>A leader whose runners don't get through grows unsure, and it says so. It never costs the player's side more than it brings.</summary>
-    [Theory, InlineData(false), InlineData(true)]
-    public void Stopping_their_runners_makes_their_leader_unsure(bool field)
+    /// <summary>
+    /// A leader whose runner is stopped doesn't know it. Until he should have been there they take the order for given, and only when the company still stands in the camp after that do they see
+    /// that it came to nothing, and grow unsure. Of a report that never came they learn nothing at all.
+    /// </summary>
+    [Fact]
+    public void A_leader_learns_only_in_time_that_an_order_came_to_nothing()
     {
-        int alone = 0, along = 0, stopped = 0;
+        int orders = 0, reports = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            Battle battle = new(Bridge(Odds.Even), seed);
+            Mind mind = battle.Minds[1];
+            battle.RunTo(battle.Now + 300);
+            battle.You.Comes("their road");
+            Assert.Null(battle.You.Does(Deed.Runner));
+            battle.RunTo(battle.Now + 30);
+            int told = battle.Story.Count;
+            Dictionary<string, double> sent = [];
+            while (battle.NextAt is double next && next < battle.You.StopsRunnersUntil)
+            {
+                int unheeded = mind.Unheeded;
+                battle.Happen(next);
+                Line[] news = [.. battle.Story.Skip(told)];
+                told = battle.Story.Count;
+                // What they have just noticed belongs to orders that should have arrived long ago.
+                int late = sent.Count(one => one.Value <= next);
+                Assert.InRange(mind.Unheeded - unheeded, 0, late);
+                if (mind.Unheeded > unheeded) foreach (string name in sent.Where(one => one.Value <= next).Select(one => one.Key).ToArray()) sent.Remove(name);
+                foreach (Line line in news.Where(line => line.Side == 1 && line.Says.Contains("never gets there")))
+                {
+                    if (line.Says.StartsWith("A runner sets out")) { reports++; continue; }
+                    orders++;
+                    string name = battle.Units.First(unit => line.Says.Contains($"order for {unit.Name} ")).Name;
+                    Assert.True(mind.Due[name] > next + 20, $"{seed}: {name} should have gone by {mind.Due[name] - next} seconds");
+                    Assert.NotEqual("", mind.Told[name].Where);
+                    sent[name] = mind.Due[name];
+                }
+            }
+        }
+        Assert.True(orders > 20 && reports > 20, $"{orders} orders and {reports} reports");
+    }
+
+    /// <summary>To stop their runners is worth something, and by itself it doesn't harm the player's side.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Stopping_their_runners_helps(bool field)
+    {
+        int alone = 0, only = 0, along = 0;
         for (ulong seed = 1; seed <= 100; seed++)
         {
             if (Fought(Of(field), seed).Won == 0) alone++;
-            Battle battle = Fought(Of(field), seed, Player("the runners"));
-            if (battle.Won == 0) along++;
-            double lies = battle.Story.First(line => line.Kind == "deed").At;
-            int count = battle.Story.Count(line => line.Side == 1 && line.At >= lies && line.At < lies + 1200 * battle.Ground.Pace && line.Says.Contains("never gets there"));
-            // Now and then one doesn't get there anyway, and those that the player stopped are counted.
-            if (battle.Day == 1) Assert.InRange(battle.Minds[1].Stopped, 0, count);
-            if (battle.Minds[1].Stopped > 0) stopped++;
-            Assert.Equal(0, battle.Minds[0].Stopped);
+            if (Fought(Of(field), seed, Player("the runners") with { Fights = false }).Won == 0) only++;
+            if (Fought(Of(field), seed, Player("the runners")).Won == 0) along++;
         }
-        Assert.True(stopped > 20, $"only {stopped} times");
         Assert.True(along > alone + 5, $"{along} with it and {alone} without");
+        Assert.True(only > alone - 15, $"{only} with nothing else and {alone} without");
     }
 
     /// <summary>Where it is hopeless he can still stand with those who go last, and then some more get away.</summary>
