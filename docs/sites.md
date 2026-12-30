@@ -143,7 +143,31 @@ On 2026-12-30, all as suggested, with two things of his own:
 - **The word "fire" doesn't occur in it.** Its tests have two houses that burn and a town wall that is shot at and mended, with the same few parts.
 - **What is near is asked as you go and for every save,** how far it is and what it has done that nobody has told yet. A door whose last cubes burn in the very step in which you leave is gone, and stays gone.
 
-**The handover has been used with a real fire,** in Crossroads' two houses. That scene waits for an Engine that can write a fire down, and lands after it. On that Engine a house burns on in about as many places as before, after a short walk away and after a save, also in the first second after a bomb. If one house is near and the other is far, a spark crosses between them once, whichever way it goes. **What isn't shown yet** is that far away as many houses burn down as near you.
+**The two houses burn on while nobody is there (#13253).** That is Crossroads' scene `houses`. Near you the Engine burns them cube by cube. When you go, what burns, how hot it is and what it has left goes onto the list, and when you come back the Engine takes it up from there. All of it also goes into a save.
+
+- **You can leave at any moment,** also in the first second after a bomb. A short walk away, or a save, leaves a house burning in about as many places as before.
+- **A spark that crosses from the near house to the far one is counted once,** whichever way it goes.
+- **The letter burns with the drawer it lies in,** and its history says where and when. If a neighbour has carried it next door, it burns there or not at all.
+- **Neighbours fetch water** and throw it where it burns, near by bucket and far by the list.
+- **Without the Engine's fire,** as in some browsers, the list burns the houses even beside you, and the scene says so.
+
+**About as many houses are lost near and far.** `FireCounts` burned 96 houses in the Engine with nobody helping, set the far rule by one half of them and compared it with the other:
+
+| Lit in | Near, over after | Far, over after |
+| --- | --- | --- |
+| **The front room** | 517 s | 533 s |
+| **The back room** | 518 s | 545 s |
+| **Upstairs at the back** | 988 s | 560 s |
+
+The last one is the worst. Near you such a fire smoulders on upstairs for a long time, and the list is through with it too soon. With two neighbours it is over after 433 s near and 287 s far if the front room was lit, so far away their buckets help a little too much.
+
+**A fire that burns slower is another fire, and not the same one in slow motion.** Two minutes for timber are for playing, and in Chaos a house takes an hour. So 24 houses burned with everything lasting ten times as long:
+
+- **The next room caught at the same second as before,** and only the burning down took longer, about four times. What spreads a fire is its heat, and that is there at once.
+- **A fire upstairs at the back took both houses, 8 times out of 8.** At the usual speed it stayed upstairs, 32 times out of 32.
+- **The far rule can't follow that yet.** It counts spreading and burning down on one clock. Set anew for these fires, it was still through after 875 s where the Engine took 1,488 s. Chaos needs two numbers there, one for how fast a fire goes on to the next room and one for how long a room stands. `Sites` has room for that, as two entries.
+
+**What the scene doesn't do:** a burning piece that falls doesn't set light to what it falls on, the fire doesn't hurt you, and the neighbours never sleep. A house that burned far away can have a few cubes hanging in the air, and they fall when you come near.
 
 **The gun and the wall need nothing more (#13254).** That is Crossroads' scene `breach`. A shot is one kind and the masons' next course another, the road asks the wall whether a wagon gets through, and `Sites` stayed as the fire had left it. Nothing there is finer near you, so nothing is handed over: the wall in cubes only shows how its parts are.
 

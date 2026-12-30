@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Text.Json;
+using Crossroads.Houses;
+using Crossroads.Saving;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Testing;
+using RustyWorlds.Lasting;
+using Xunit.Abstractions;
+
+namespace Crossroads.Tests.Houses;
+
+/// <summary>The two houses with the Engine's own fire, without a picture.</summary>
+public sealed class NearFireTests(ITestOutputHelper writes)
+{
+    private static readonly Vector3 There = Blaze.There, Away = new(0, 0, 200);
+
+    /// <summary>The left house has burnt for a while. The player goes away for some seconds and comes back, or saves and loads, and finds about as much of it on fire as they left.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void It_burns_on_as_it_was_after_a_short_walk_away_and_after_a_save(bool saves)
+    {
+        using Blaze blaze = new();
+        blaze.Torch(0, HouseMap.Front);
+        blaze.Play(100, There);
+        int[] was = blaze.Burning(0);
+        writes.WriteLine($"{blaze.Spent.Elapsed.TotalSeconds:0.0} s for {blaze.Game.Clock.Now:0} s of play. As they go {string.Join(' ', was)} burn");
+        Assert.True(was.Sum() > 100);
+        if (saves) blaze.SaveAndLoad(There);
+        else
+        {
+            blaze.Play(3, Away);
+            Assert.Equal([0, 0], blaze.Game.Sites.All.Select(site => site.IsNear ? 1 : 0));
+        }
+        blaze.Play(1, There);
+        int[] now = blaze.Burning(0);
+        writes.WriteLine($"and as they are back {string.Join(' ', now)}");
+        Assert.InRange(now.Sum(), was.Sum() * .7, was.Sum() * 1.4);
+        for (int i = 0; i < was.Length; i++) Assert.True(was[i] < 5 || now[i] > 0, $"{HouseMap.Parts[i].Name} has gone out");
+    }
+
+    /// <summary>A bomb has made a hole near the player. In the first second after it they save and load, or are gone. The hole is there, what is left of the wall burns, and it burns down.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_saves_or_is_gone_in_the_first_second_after_the_bomb_finds_what_it_did(bool saves)
+    {
+        using Blaze blaze = new();
+        blaze.Play(1, There);
+        SitePart front = blaze.Part(1, HouseMap.Front);
+        blaze.Do(() => blaze.Game.Bomb(front));
+        blaze.Play(HousesGame.Fuse + .5, There);
+        Assert.Equal(Left.Through, front.Left);
+        if (saves) blaze.SaveAndLoad(There);
+        blaze.Play(1, Away);
+        front = blaze.Part(1, HouseMap.Front);
+        Assert.Equal((Left.Through, true), (front.Left, blaze.Burns(front)));
+        blaze.Play(4, There);
+        Assert.True(blaze.Burns(front));
+        blaze.Do(() => blaze.Game.Pass(900));
+        Assert.Equal(Left.Gone, front.Left);
+    }
+
+    /// <summary>Where the Engine has no fire, as in some browsers, the scene begins, says so, and burns by the list with the player beside it.</summary>
+    [Fact]
+    public void Without_the_Engines_fire_the_list_burns_the_house_and_the_scene_says_so()
+    {
+        using EngineTestHost host = EngineTestHost.Create(new());
+        host.Call(engine =>
+        {
+            using HousesScene scene = new(new Making(engine, new()), withoutFire: true);
+            Assert.Contains("There is no fire here", scene.Notice((_, _) => ""), StringComparison.Ordinal);
+            SitePart front = scene.Game.SiteOf(0).Part(HouseMap.Front);
+            scene.Game.Neighbours.Help = false;
+            scene.Game.Light(front);
+            for (int i = 0; i < 6000 && front.Left != Left.Gone; i++)
+            {
+                scene.Step(.1f, There);
+                scene.Publish();
+            }
+            Assert.Equal(Left.Gone, front.Left);
+        });
+    }
+}
+
+/// <summary>The houses, the fire and the time, step by step.</summary>
+internal sealed class Blaze : IDisposable
+{
+    internal static readonly Vector3 There = new(0, 0, 11);
+    private const double Step = .1;
+    private readonly EngineTestHost host = EngineTestHost.Create(new());
+    private readonly SpatialSession drawn;
+    private readonly FarFire? far;
+    private readonly ulong seed;
+    private readonly int neighbours;
+    private readonly float slower;
+
+    internal Blaze(ulong seed = 1, FarFire? far = null, int neighbours = 0, float slower = 1)
+    {
+        (this.seed, this.far, this.neighbours, this.slower) = (seed, far, neighbours, slower);
+        drawn = host.Call(engine => engine.Spatial.CreateSession(new SpatialSessionConfig(HouseMap.Cube, 16, VoxelSurfaceMode.GreedyCubes)));
+        (Fire, Game) = Begin(null);
+    }
+
+    internal NearFire Fire { get; private set; }
+    internal HousesGame Game { get; private set; }
+
+    /// <summary>What the machine has needed so far.</summary>
+    internal Stopwatch Spent { get; } = Stopwatch.StartNew();
+
+    internal SitePart Part(int house, string part) => Game.SiteOf(house).Part(part);
+    internal bool Burns(SitePart part) => host.Call(_ => Game.Burns(part));
+    internal void Do(Action does) => host.Call(_ => does());
+
+    internal int[] Burning(int house)
+    {
+        int[] cubes = new int[HouseMap.Parts.Length];
+        foreach (int cube in Fire.Burning(Game.Houses[house])) cubes[HouseMap.Built[cube].Part]++;
+        return cubes;
+    }
+
+    /// <summary>A torch is held to a part from outside, at the height of a chest.</summary>
+    internal void Torch(int house, string part)
+    {
+        Play(Step, new(0, 0, 11));
+        Vector3 from = HouseMap.Middle(house, HouseMap.Wide / 2 + 3, 0, part.EndsWith("back", StringComparison.Ordinal) ? -4 : HouseMap.Deep + 3) with { Y = part.StartsWith("upper", StringComparison.Ordinal) ? 4.6f : 1.6f };
+        int which = Array.FindIndex(HouseMap.Parts, one => one.Name == part);
+        int cube = Enumerable.Range(0, HouseMap.Built.Length).Where(cube => HouseMap.Built[cube] is var (of, its) && of != Of.Nothing && its == which).MinBy(cube => Vector3.Distance(NearFire.Middle(house, cube), from));
+        host.Call(_ => Fire.Holds(Game.Houses[house], which, NearFire.Middle(house, cube)));
+    }
+
+    internal void Play(double seconds, Vector3 feet)
+    {
+        for (int i = 0; i < (int)Math.Round(seconds / Step); i++)
+        {
+            host.Update((uint)Math.Round(Step * 60), (_, _) =>
+            {
+                Fire.Tells(Step);
+                Game.Step(Step, feet);
+                Fire.Follows();
+            });
+            while (host.Update(0, (_, _) => Fire.Read().PendingSeconds > 0)) Thread.Yield();
+        }
+    }
+
+    internal void SaveAndLoad(Vector3 feet)
+    {
+        string text = host.Call(_ => JsonSerializer.Serialize(Game.Save(feet, 0), AsJson.Whole));
+        host.Call(_ => Fire.Dispose());
+        (Fire, Game) = Begin(JsonSerializer.Deserialize<HousesSave>(text, AsJson.Whole));
+    }
+
+    private (NearFire, HousesGame) Begin(HousesSave? saved) => host.Call(engine =>
+    {
+        NearFire fire = new(engine, drawn, seed, slower);
+        HousesGame game = new(fire, far, seed, saved, neighbours);
+        game.Shows = (house, cube, now) => fire.Changes(house.Number, cube, now);
+        fire.Became = (house, cube, now) => game.Became(game.Houses[house], cube, now);
+        return (fire, game);
+    });
+
+    public void Dispose()
+    {
+        host.Call(_ =>
+        {
+            Fire.Dispose();
+            drawn.Dispose();
+        });
+        host.Dispose();
+    }
+}

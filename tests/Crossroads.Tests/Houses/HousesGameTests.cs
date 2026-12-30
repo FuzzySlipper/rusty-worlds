@@ -1,0 +1,323 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json;
+using Crossroads.Houses;
+using Crossroads.Saving;
+using RustyWorlds.Lasting;
+
+namespace Crossroads.Tests.Houses;
+
+/// <summary>The two houses while nobody is near, and with a stand-in for the fire that burns near the player.</summary>
+public sealed class HousesGameTests
+{
+    private static readonly Vector3 There = new(0, 0, 4), Away = new(0, 0, 200);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void A_house_burns_down_far_away_the_same_in_one_piece_in_six_and_with_a_save_between(int neighbours)
+    {
+        string[] first = Burn(1, saves: false), six = Burn(6, saves: false), saved = Burn(6, saves: true);
+        Assert.Equal(neighbours > 0, first.Any(line => line.Contains(" out ", StringComparison.Ordinal)));
+        if (neighbours == 0) Assert.Contains(first, line => line.EndsWith("burnt left's roof back", StringComparison.Ordinal));
+        Assert.Equal(first, six);
+        Assert.Equal(first, saved);
+
+        string[] Burn(int pieces, bool saves)
+        {
+            HousesGame game = new(neighbours: neighbours);
+            game.Light(game.SiteOf(0).Part(HouseMap.Back));
+            List<string> told = [];
+            for (int i = 0; i < pieces; i++)
+            {
+                long before = game.Happenings.Count;
+                game.Pass(1800d / pieces);
+                List<RustyWorlds.Playing.Happening> since = [];
+                game.Happenings.Since(before, since);
+                told.AddRange(since.Select(one => string.Create(CultureInfo.InvariantCulture, $"{one.At:0.0000} {one.What} {one.With}")));
+                if (saves) game = new(saved: Again(game.Save(Away, 0)), neighbours: neighbours);
+            }
+            return [.. told, .. game.Houses.Select(house => house.Written()), $"{game.Letter} {game.LetterSince:0.0000}"];
+        }
+    }
+
+    [Fact]
+    public void The_list_and_the_cubes_say_the_same_of_every_part_whenever_one_looks()
+    {
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            HousesGame game = new(far: new(Beside: .2, Down: .2, Over: .3), seed: seed);
+            game.Bomb(game.SiteOf(1).Part(HouseMap.Front));
+            for (int i = 0; i < 60; i++)
+            {
+                game.Pass(20);
+                foreach (Site site in game.Sites.All)
+                    foreach (SitePart part in site.Parts)
+                    {
+                        Assert.Equal(part.Left, game.Houses[site == game.Sites.All[0] ? 0 : 1].StateOf(HousesGame.PartOf(part)));
+                        Assert.True(part.Left == Left.Gone || part.IsHeld, $"{part} stands on nothing");
+                    }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_letter_is_lost_at_the_moment_its_drawer_goes_unless_somebody_has_it()
+    {
+        HousesGame game = new();
+        game.Light(game.SiteOf(0).Part(HouseMap.UpperBack));
+        game.Pass(1800);
+        Assert.True(game.Letter == LetterIs.Burnt, $"{game.Letter} at {game.LetterSince}: {string.Join("; ", game.Happenings.Last.Select(one => $"{one.At:0} {one.What} {one.With}"))}");
+        Assert.InRange(game.LetterSince, 1, 1799);
+        Assert.False(game.TakeLetter());
+
+        game = new();
+        Assert.True(game.TakeLetter());
+        game.Light(game.SiteOf(0).Part(HouseMap.UpperBack));
+        game.Pass(1800);
+        Assert.Equal(LetterIs.WithYou, game.Letter);
+
+        // What holds the drawer up is blown away twice, and nothing has burnt there.
+        game = new();
+        game.Bomb(game.SiteOf(0).Part(HouseMap.Back));
+        game.Bomb(game.SiteOf(0).Part(HouseMap.Back));
+        game.Pass(4);
+        Assert.Equal((LetterIs.Broken, HousesGame.Fuse), (game.Letter, game.LetterSince));
+    }
+
+    /// <summary>The roof of the left house burns, and the way up is free. The weaver brings the letter next door, and there it burns when the fire has come over, and not before.</summary>
+    [Fact]
+    public void A_neighbour_brings_the_letter_next_door_and_it_burns_where_it_is_then()
+    {
+        // Water does nothing here, and the fire goes over late.
+        HousesGame game = new(far: new(Douses: 0, DousesLater: 0, Down: 0, Over: 0), neighbours: 2);
+        game.Light(game.SiteOf(0).Part(HouseMap.RoofBack));
+        // By now they are inside, on the stair.
+        game.Pass(100);
+        Assert.Equal((LetterIs.InItsDrawer, 0), (game.Letter, game.LetterIn));
+        Assert.Equal([0], game.Neighbours.Seen().Select(one => one.Who));
+        game = new(far: game.Far, saved: Again(game.Save(Away, 0)), neighbours: 2);
+        game.Pass(60);
+        Assert.Equal((LetterIs.InItsDrawer, 1), (game.Letter, game.LetterIn));
+        Assert.Equal(["brought left's upper back weaver", "hidden right's upper back "], Told(game).Where(one => one.What is HousesGame.Brought or HousesGame.Hidden).Select(one => $"{one.What} {one.With} {one.By}"));
+        game.Pass(1800);
+        Assert.Equal(LetterIs.InItsDrawer, game.Letter);
+
+        // Now the way up burns, or they would bring it back.
+        game.Light(game.SiteOf(1).Part(HouseMap.Stair));
+        double lit = game.Clock.Now;
+        game.Pass(1800);
+        Assert.Equal((LetterIs.Burnt, 1), (game.Letter, game.LetterIn));
+        Assert.InRange(game.LetterSince, lit + 10, lit + 1800);
+        Assert.Equal("right's upper back", Told(game).Single(one => one.What == HousesGame.Lost).With);
+    }
+
+    [Fact]
+    public void Nobody_goes_up_for_the_letter_when_the_way_burns()
+    {
+        HousesGame game = new(neighbours: 2);
+        game.Light(game.SiteOf(0).Part(HouseMap.Stair));
+        game.Pass(140);
+        Assert.Equal((LetterIs.InItsDrawer, 0), (game.Letter, game.LetterIn));
+    }
+
+    /// <summary>Near the player their buckets go over the fire itself, and far away the list says what they do. Coming and going doesn't lose an errand or double it.</summary>
+    [Fact]
+    public void Neighbours_go_on_with_their_errands_while_the_player_comes_and_goes()
+    {
+        StandIn near = new();
+        HousesGame game = new(near, neighbours: 2);
+        game.Step(.1, There);
+        game.Light(game.SiteOf(0).Part(HouseMap.Stair));
+        Vector3[] were = [.. game.Neighbours.Seen().Select(one => one.Feet)];
+        for (int i = 0; i < 1200; i++)
+        {
+            game.Step(.1, i / 100 % 2 == 0 ? There : Away);
+            Assert.Equal([0, 1], game.Neighbours.Seen().Select(one => one.Who));
+            Vector3[] are = [.. game.Neighbours.Seen().Select(one => one.Feet)];
+            for (int who = 0; who < 2; who++) Assert.True(Vector3.Distance(were[who], are[who]) < .5f, $"the {Neighbours.Names[who]} jumps from {were[who]} to {are[who]} at {game.Clock.Now:0.0}");
+            were = are;
+            foreach (int who in (int[])[0, 1]) Assert.True(game.Sites.Ongoing.Count(one => game.Neighbours.Kinds.Contains(one.Kind) && one.Much == who) <= 1);
+        }
+        Assert.NotEmpty(near.Poured);
+        Assert.Equal(near.Poured.Count, Told(game).Count(one => one.What == HousesGame.Water));
+    }
+
+    [Fact]
+    public void A_bomb_goes_off_and_lights_what_is_left_wherever_the_player_is_by_then()
+    {
+        StandIn near = new();
+        HousesGame game = new(near);
+        SitePart front = game.SiteOf(0).Part(HouseMap.Front);
+        game.Step(.1, There);
+        Assert.True(front.Site.IsNear);
+        game.Bomb(front);
+        for (int i = 0; i < 40; i++) game.Step(.1, There);
+        Assert.Equal(Left.Through, front.Left);
+        Assert.True(game.Burns(front));
+        Assert.Equal(1, near.Lit);
+
+        // Away before it goes off, and nothing is lost in between.
+        near = new();
+        game = new(near);
+        front = game.SiteOf(0).Part(HouseMap.Front);
+        game.Step(.1, There);
+        game.Bomb(front);
+        for (int i = 0; i < 40; i++) game.Step(.1, Away);
+        Assert.False(front.Site.IsNear);
+        Assert.Equal((Left.Through, true, 0), (front.Left, game.Burns(front), near.Lit));
+    }
+
+    [Fact]
+    public void What_burns_near_you_goes_on_when_you_leave_and_is_taken_up_again_when_you_come()
+    {
+        StandIn near = new();
+        // How far a loss of a quarter is along depends on how the pieces are cut, so this has its own.
+        FarFire pieces = new(First: .08);
+        HousesGame game = new(near, pieces);
+        SitePart stair = game.SiteOf(0).Part(HouseMap.Stair);
+        game.Step(.1, There);
+        game.Light(stair);
+        near.Eat(game, 0, HousesGame.PartOf(stair), .27);
+        game.Step(.1, There);
+        Assert.Equal(Left.Damaged, stair.Left);
+
+        // Saving beside it changes nothing.
+        string saved = JsonSerializer.Serialize(game.Save(There, 0), AsJson.Whole);
+        Assert.Equal(saved, JsonSerializer.Serialize(game.Save(There, 0), AsJson.Whole));
+        Assert.Empty(game.Sites.Ongoing);
+
+        game.Step(.1, Away);
+        Ongoing goesOn = Assert.Single(game.Sites.Ongoing);
+        Assert.Equal(("burns", 2), (goesOn.What, goesOn.Times));
+        game.Step(.1, There);
+        Assert.Empty(game.Sites.Ongoing);
+        Assert.True(near.Came.Single(one => one.Part == HousesGame.PartOf(stair)).Much > .3);
+
+        // Loaded far away, it goes on from the same.
+        HousesGame loaded = new(new StandIn(), pieces, saved: JsonSerializer.Deserialize<HousesSave>(saved, AsJson.Whole));
+        Assert.Equal(2, Assert.Single(loaded.Sites.Ongoing).Times);
+        loaded.Pass(600);
+        Assert.Equal(Left.Gone, loaded.SiteOf(0).Part(HouseMap.Stair).Left);
+    }
+
+    /// <summary>The player stands where one house is near and the other is far. A spark goes from one to the other, a save has it in the air, and it lands once. A second one changes nothing.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_spark_goes_over_the_border_between_the_houses_once(bool fromNear)
+    {
+        Vector3 between = new(fromNear ? -48 : 48, 0, -5);
+        FarFire sure = new(Over: 1, Many: 1, Up: 0, Beside: 0, Down: 0);
+        StandIn near = new();
+        HousesGame game = new(near, sure);
+        SitePart from = game.SiteOf(0).Part(HouseMap.UpperBack);
+        game.Step(.1, between);
+        Assert.Equal((fromNear, !fromNear), (game.SiteOf(0).IsNear, game.SiteOf(1).IsNear));
+        game.Light(from);
+        Until(() => game.Sites.Ongoing.Any(one => one.What == "spark"));
+        Assert.False(game.Burns(To()));
+
+        HousesSave inTheAir = Again(game.Save(between, 0));
+        near = new();
+        game = new(near, sure, saved: inTheAir);
+        game.Step(.1, between);
+        Until(() => game.Burns(To()));
+        // The house it came from is taken up again after the load where it was near.
+        int lit = near.Lit;
+        Assert.Equal(fromNear ? 0 : 1, lit);
+        for (int i = 0; i < 600; i++) game.Step(.1, between);
+        Assert.Equal(lit, near.Lit);
+        Assert.Single(Told(game), one => one.What == HousesGame.Caught && one.With == To().ToString());
+
+        SitePart To() => game.SiteOf(1).Part(HouseMap.UpperBack);
+        void Until(Func<bool> so)
+        {
+            for (int i = 0; !so(); i++)
+            {
+                Assert.True(i < 3000);
+                game.Step(.1, between);
+            }
+        }
+    }
+
+    private static List<RustyWorlds.Playing.Happening> Told(HousesGame game)
+    {
+        List<RustyWorlds.Playing.Happening> all = [];
+        game.Happenings.Since(0, all);
+        return all;
+    }
+
+    [Fact]
+    public void When_a_wall_has_burnt_near_you_all_that_rests_on_it_falls_and_is_told_before_it_goes()
+    {
+        StandIn near = new();
+        HousesGame game = new(near);
+        List<string> falls = [];
+        game.Falls = (house, part) =>
+        {
+            Assert.True(house.Missing(part) < House.Falls);
+            falls.Add(HouseMap.Parts[part].Name);
+        };
+        game.Step(.1, There);
+        near.Eat(game, 0, 0, .7);
+        game.Step(.1, There);
+        game.Step(.1, There);
+        Assert.Equal([HouseMap.Door, HouseMap.UpperFront, HouseMap.RoofFront], falls);
+        Assert.Equal(Left.Whole, game.SiteOf(0).Part(HouseMap.UpperBack).Left);
+    }
+
+    private static HousesSave Again(HousesSave save) => JsonSerializer.Deserialize<HousesSave>(JsonSerializer.Serialize(save, AsJson.Whole), AsJson.Whole)!;
+
+    /// <summary>A fire near the player that burns what the test says.</summary>
+    private sealed class StandIn : INearFire
+    {
+        private readonly HashSet<(int House, int Part)> burning = [];
+        internal int Lit { get; private set; }
+        internal IReadOnlyList<(int Part, double Much)> Came { get; private set; } = [];
+
+        internal void Eat(HousesGame game, int house, int part, double share)
+        {
+            burning.Add((house, part));
+            for (int i = 0; i < HouseMap.Built.Length && game.Houses[house].Missing(part) < share; i++)
+                if (HouseMap.Built[i] is var (of, its) && of != Of.Nothing && its == part) game.Became(game.Houses[house], i, Of.Nothing);
+        }
+
+        internal FireKept? Kept { get; private set; }
+
+        /// <summary>What the fire has done that it only tells when it is written down.</summary>
+        internal Action? Untold { get; set; }
+
+        public FireKept? Keeps(House house)
+        {
+            Untold?.Invoke();
+            Untold = null;
+            int[] cubes = new int[HouseMap.Parts.Length];
+            Burning(house, cubes);
+            return cubes.Any(one => one > 0) ? new([(byte)house.Number], cubes) : null;
+        }
+
+        public void Comes(House house, IReadOnlyList<(int Part, double Much)> now, FireKept? kept)
+        {
+            if (house.Number == 0) Kept = kept;
+            if (house.Number == 0) Came = now;
+            foreach ((int part, _) in now) burning.Add((house.Number, part));
+        }
+
+        public void Lights(House house, int part, double much)
+        {
+            Lit++;
+            burning.Add((house.Number, part));
+        }
+
+        public void Burning(House house, Span<int> cubes)
+        {
+            for (int i = 0; i < cubes.Length; i++) cubes[i] = burning.Contains((house.Number, i)) ? 1 : 0;
+        }
+
+        internal List<(int House, int Part)> Poured { get; } = [];
+        public void Pours(House house, int part, Vector3 from) => Poured.Add((house.Number, part));
+
+        public void Leaves(House house) => burning.RemoveWhere(one => one.House == house.Number);
+    }
+}

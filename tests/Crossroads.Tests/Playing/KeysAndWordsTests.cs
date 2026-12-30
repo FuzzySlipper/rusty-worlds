@@ -74,6 +74,7 @@ public sealed class KeysAndWordsTests
         if (scene != "water") left = [.. left.Except(InTheWater)];
         if (scene != "field") left = [.. left.Except(["field"])];
         if (scene != "gate") left = [.. left.Except(["gate"])];
+        if (scene != "houses") left = [.. left.Except(["neighbours"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
         if (scene != "street") left = [.. left.Except(["release", "stealing"])];
         Assert.Empty(asked.Except(listed));
@@ -395,6 +396,7 @@ public sealed class KeysAndWordsTests
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
                 "aim" when scene == "breach" => new(action.Name, "stretch"),
+                "light" or "douse" or "bomb" when scene == "houses" => new(action.Name, "left-front"),
                 "policy" when scene == "water" => new(action.Name, "immediate"),
                 "stealing" when scene == "street" => new(action.Name, "policy"),
                 _ => new(action.Name),
@@ -413,7 +415,7 @@ public sealed class KeysAndWordsTests
                 InTheShop(action.Name);
                 asked = WithGear(action.Name) ?? asked;
             }
-            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "island" ? null : scene == "houses" ? action.Name switch { "light" or "douse" or "bomb" or "deal" => "left-door", _ => null } : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -437,6 +439,8 @@ public sealed class KeysAndWordsTests
                     break;
                 // The first wagon has arrived by then.
                 case "wagon" when scene == "breach": Assert.Null(stage.Ask(new("rest", Much: 1))); Settle(); break;
+                // The letter lies upstairs.
+                case "take" when scene == "houses": Assert.Null(stage.Ask(new("go", "letter"))); Settle(); break;
                 // What they threw has had all of them go off.
                 case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
                 // Nobody waits a minute while somebody burns.

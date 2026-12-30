@@ -1,0 +1,26 @@
+# Two houses. Get the letter out of the left one, set it alight and rest: it burns on while nobody looks, and in the end there is only a stump of it.
+start houses
+neighbours
+go letter
+take
+expect told You have the letter
+go left-door
+light left-front
+wait 1
+expect told front room of the left house is on fire
+rest 20
+expect told front room of the left house is gone
+restart
+neighbours
+# The same with the letter left where it is.
+go left-door
+light left-front
+rest 20
+expect told The letter is lost
+restart
+# With the neighbours: they are there with water before the door has burnt through.
+go left-door
+light left-door
+wait 1
+rest 5
+expect told The fire in the door of the left house is out
