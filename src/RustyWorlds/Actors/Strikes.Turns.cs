@@ -305,7 +305,7 @@ public sealed partial class Strikes
             return false;
         }
         lane.Settled = settled.Why;
-        Vector3 from = StartOf(attack, own), going = rules.GoingOf(at, actor), then = met.Feet + going * comes;
+        Vector3 from = StartOf(who, attack, own), going = rules.GoingOf(at, actor), then = met.Feet + going * comes;
         Vector3? aim = settled.Why != Spared.No ? Wide(who, doing, attack, own, met, from, then, going) : lane.IsAimed ? null : then + (met.Middle - met.Feet);
         if (aim is Vector3 to && (to - from).LengthSquared() > 1e-6f) lane.Aim = Vector3.Normalize(to - from);
         return true;

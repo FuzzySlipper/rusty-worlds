@@ -329,7 +329,7 @@ public sealed partial class Strikes
                         if (at < 0) at = turns.Count;
                         turns.Insert(at, one.Up!.Turn);
                         ups.Insert(at, (doing, lane, up));
-                        keptUp.Insert(at, new(one.Who, attack, own.Place, roster.InPlace(own.Place, StartOf(attack, own)), lane.Aim, one.Up!.Far) { Who = up.At, For = up.For, Beats = up.Beats });
+                        keptUp.Insert(at, new(one.Who, attack, own.Place, roster.InPlace(own.Place, StartOf(one.Who, attack, own)), lane.Aim, one.Up!.Far) { Who = up.At, For = up.For, Beats = up.Beats });
                         Shows(one.Who, lane, attack, attack.Cast!, up);
                     }
                 }

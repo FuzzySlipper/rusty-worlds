@@ -75,7 +75,7 @@ public sealed partial class Strikes
         ArgumentNullException.ThrowIfNull(attack);
         if (attack.Cast is not Cast cast || Pointed(aim) is not Vector3 way || roster.PresenceOf(who) == Presence.Away) return null;
         Standing own = StandingOf(who);
-        return GroundAhead(attack, cast, StartOf(attack, own), way) is Vector3 on ? new Spot(own.Place, roster.InPlace(own.Place, on)) : null;
+        return GroundAhead(attack, cast, StartOf(who, attack, own), way) is Vector3 on ? new Spot(own.Place, roster.InPlace(own.Place, on)) : null;
     }
 
     private static Vector3? Pointed(Vector3? aim) => aim is Vector3 way && way.LengthSquared() > .000001f ? Vector3.Normalize(way) : null;
@@ -167,7 +167,7 @@ public sealed partial class Strikes
         Standing own = StandingOf(who);
         if (Here(whom, own.Place) is Standing met)
         {
-            Vector3 way = (cast.To == CastTo.Spot ? met.Feet : met.Middle) - StartOf(attack, own);
+            Vector3 way = (cast.To == CastTo.Spot ? met.Feet : met.Middle) - StartOf(who, attack, own);
             if (whom != who && way.LengthSquared() > .000001f) lane.Aim = Vector3.Normalize(way);
             if (cast.To == CastTo.Spot) lane.Spot = new Spot(own.Place, roster.InPlace(own.Place, met.Feet));
         }
@@ -183,7 +183,7 @@ public sealed partial class Strikes
             return;
         }
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         Nearly? nearly = Note(own, doing, lane);
         CastAt goes = new(who, attack, new Spot(own.Place, roster.InPlace(own.Place, own.Feet), own.Yaw), cast.To == CastTo.Oneself ? who : null);
         Standing met = own;

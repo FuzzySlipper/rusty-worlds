@@ -247,6 +247,9 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
 
     /// <summary>What has been cast, and why somebody can't.</summary>
     internal List<CastAt> Cast { get; } = [];
+    internal Func<ActorId, Attack, Standing, Vector3?>? Origin { get; set; }
+    Vector3? IStrikeRules.OriginOf(ActorId who, Attack attack, in Standing own) => Origin?.Invoke(who, attack, own);
+
     internal Func<ActorId, string?> Breaking { get; set; } = _ => null;
     void IStrikeRules.Casts(in CastAt cast) => Cast.Add(cast);
 

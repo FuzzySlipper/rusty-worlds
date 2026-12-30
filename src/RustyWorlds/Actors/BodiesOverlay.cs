@@ -68,21 +68,21 @@ public sealed class BodiesOverlay(Roster roster, Strikes? strikes = null, float 
             Draw(on, one, doing, lane, lunge);
             return;
         }
-        Vector3 from = Strikes.StartOf(attack, one), way = lane.Aim;
+        Vector3 from = strikes is not null ? strikes.StartOf(one.Who, attack, one) : Strikes.DefaultStartOf(attack, one), way = lane.Aim;
         Color ink = lane.IntoTotal < attack.WindUp ? Ink.Coming : lane.Is == DoingIs.Keeping || lane.IntoTotal < attack.WindUp + MathF.Max(attack.Lasts, Glimpse) ? Ink.Refused : Ink.Quiet;
         if (attack.Speed > 0)
         {
             on.Line(from, from + way * attack.Reach, ink);
             return;
         }
-        if (attack.Cast is Cast cast) Draw(on, one, lane, attack, cast, ink);
+        if (attack.Cast is Cast cast) Draw(on, one, lane, attack, cast, from, ink);
         else Swing(on, from, Facing.Yaw(way, one.Yaw), attack.Reach, attack.HalfArc, ink);
     }
 
     /// <summary>How far a cast reaches, and the spot that it goes to once that is settled.</summary>
-    private void Draw(Drawing on, in Standing one, Doing.HandLane lane, Attack attack, Cast cast, Color ink)
+    private void Draw(Drawing on, in Standing one, Doing.HandLane lane, Attack attack, Cast cast, Vector3 from, Color ink)
     {
-        if (cast.To == CastTo.Line) on.Line(Strikes.StartOf(attack, one), Strikes.StartOf(attack, one) + lane.Aim * attack.Reach, ink);
+        if (cast.To == CastTo.Line) on.Line(from, from + lane.Aim * attack.Reach, ink);
         if (cast.To is CastTo.Somebody or CastTo.Spot) on.Circle(one.Feet, attack.Reach, ink, one.Yaw, MathF.PI);
         if (cast.To == CastTo.Around) on.Circle(one.Feet, cast.Bursts!.With.Reach, ink, one.Yaw, MathF.PI);
         if (lane.Spot is Spot spot && cast.To == CastTo.Spot) on.Circle(roster.InScene(spot.Place, spot.Feet), cast.Bursts?.With.Reach ?? .5f, ink, 0, MathF.PI);

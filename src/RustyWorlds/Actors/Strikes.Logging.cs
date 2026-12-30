@@ -116,7 +116,7 @@ public sealed partial class Strikes
         if (lane.Nearly is not null) return lane.Nearly;
         Attack attack = lane.Making!;
         Nearly nearly = new(lane.At) { Comes = attack.Lunge is not null };
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(own.Who, attack, own);
         nearly.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from + Flat(lane.Aim) * attack.Reach));
         if (lane.At is ActorId at && Here(at, own.Place) is Standing met)
         {
@@ -171,7 +171,7 @@ public sealed partial class Strikes
     {
         if (lane.At is not ActorId at || Here(at, own.Place) is not Standing met) return;
         Attack attack = lane.Making!;
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(own.Who, attack, own);
         if (met.From(from) <= attack.Reach && Past(from, lane.Aim, met.Feet, met.Body, attack.Girth, out _, out _) <= 0) (nearly.First, nearly.WouldHaveMet) = (roster.InPlace(own.Place, met.Feet), true);
         nearly.Goes(own.Place, roster.InPlace(own.Place, from), roster.InPlace(own.Place, from));
     }

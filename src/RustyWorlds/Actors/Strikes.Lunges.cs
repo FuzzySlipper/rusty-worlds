@@ -147,7 +147,7 @@ public sealed partial class Strikes
     private void Strike(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Lunge lunge, bool last)
     {
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         Lunging lunging = doing.Lunging;
         Striker by = new(own.Feet, own.Yaw, lunging.Rise);
         uint count = doing.Count;

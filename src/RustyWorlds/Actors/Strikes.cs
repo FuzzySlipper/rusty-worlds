@@ -1132,8 +1132,8 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     }
 
     private Standing StandingOf(ActorId who) => roster.StandingOf(who);
-    private Vector3 StartOf(ActorId who, Attack attack, in Standing own) => rules.OriginOf(who, attack, in own) ?? StartOf(attack, own);
-    internal static Vector3 StartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
+    internal Vector3 StartOf(ActorId who, Attack attack, in Standing own) => rules.OriginOf(who, attack, in own) ?? DefaultStartOf(attack, in own);
+    internal static Vector3 DefaultStartOf(Attack attack, in Standing own) => own.Feet + Vector3.UnitY * (own.Body.Height * attack.Starts);
 
     /// <summary>How far along a line it comes to the skin of somebody, from 0 to 1, or null when it goes by. A body is round, and as thick a shot as this touches it sooner.</summary>
     private static float? Enters(Vector3 from, Vector3 to, Vector3 feet, BodySize body, float girth)

@@ -19,7 +19,7 @@ public sealed partial class Strikes
     private void Begins(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Cast cast, Keeping keeps)
     {
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         Nearly? nearly = Note(own, doing, lane);
         ActorId? at = cast.To switch { CastTo.Oneself => who, CastTo.Somebody => lane.At ?? Ahead(who, attack, lane.Aim), _ => lane.At };
         string? why = cast.To == CastTo.Somebody ? WhyNobody(who, at, attack, cast, own, from, nearly, out _) : null;
@@ -87,14 +87,14 @@ public sealed partial class Strikes
     {
         if (cast.To != CastTo.Somebody) return null;
         Standing own = StandingOf(who);
-        return WhyNobody(who, up.At, attack, cast, own, StartOf(attack, own), null, out _);
+        return WhyNobody(who, up.At, attack, cast, own, StartOf(who, attack, own), null, out _);
     }
 
     /// <summary>A beam goes after where they look, or after whoever it is meant for, as fast as it can turn.</summary>
     private void TurnsBeam(ActorId who, Doing.HandLane lane, Attack attack, Cast cast, Upheld up, float most)
     {
         if (cast.To != CastTo.Line || most <= 0) return;
-        if (!lane.IsAimed && up.At is ActorId at && StandingOf(who) is var own && Here(at, own.Place) is Standing met && Pointed(met.Middle - StartOf(attack, own)) is Vector3 to) up.Wants = to;
+        if (!lane.IsAimed && up.At is ActorId at && StandingOf(who) is var own && Here(at, own.Place) is Standing met && Pointed(met.Middle - StartOf(who, attack, own)) is Vector3 to) up.Wants = to;
         float off = MathF.Acos(Math.Clamp(Vector3.Dot(lane.Aim, up.Wants), -1, 1));
         if (off <= most)
         {
@@ -111,7 +111,7 @@ public sealed partial class Strikes
     private void Acts(ActorId who, Doing doing, Doing.HandLane lane, Attack attack, Cast cast, Upheld up)
     {
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own);
+        Vector3 from = StartOf(who, attack, own);
         Nearly? nearly = lane.Nearly;
         int beat = up.Beats++;
         Meeting? meets = null;
@@ -149,7 +149,7 @@ public sealed partial class Strikes
     {
         int i = IndexOf(up);
         Standing own = StandingOf(who);
-        Vector3 from = StartOf(attack, own), way = lane.Aim;
+        Vector3 from = StartOf(who, attack, own), way = lane.Aim;
         // One who has gone leaves it as far as it went.
         float far = keptUp[i].Far;
         ActorId? whom = up.At;

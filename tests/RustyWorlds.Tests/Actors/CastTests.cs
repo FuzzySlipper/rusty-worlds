@@ -604,4 +604,75 @@ public sealed class CastTests
             for (int i = 0; i < 100; i++) mage.Game.Strikes.Step(Seconds);
         }));
     }
+
+    /// <summary>
+    /// When a game overrides <see cref="IStrikeRules.OriginOf"/> (for instance, authoritative gaze eyes),
+    /// cast selection (<see cref="Strikes.Ahead"/>), cast release (<see cref="CastTo.Somebody"/>), kept-up casts
+    /// (<see cref="Keeping"/>) and ground spot previews (<see cref="Strikes.SpotOf"/>) all use that same origin.
+    /// </summary>
+    [Fact]
+    public void OriginOf_governs_cast_selection_release_keeping_and_spot_over_low_cover()
+    {
+        Attack beamSomebody = new("tether", 8, .3f, .2f)
+        {
+            Cast = new(CastTo.Somebody) { Harms = false, Keeps = new(.25f) { Longest = 1f } },
+        };
+        Attack shockFar = Shocks with { Reach = 8 };
+
+        // 1. With OriginOf at eye height (1.65 m) over a 1.1 m waist-high barrier: Ahead, instant CastTo.Somebody,
+        //    kept-up CastTo.Somebody and SpotOf all see cleanly over the cover.
+        Mage eyeMage = new();
+        eyeMage.Game.Attacks["shocks"] = shockFar;
+        eyeMage.Game.Attacks["tether"] = beamSomebody;
+        eyeMage.Game.Walls.Add((new(-20, -1, -20), new(20, 0, 20)));
+        eyeMage.Game.Walls.Add((new(-2, 0, -2.2f), new(2, 1.1f, -1.8f)));
+        ActorId foe = BlastTests.Put(eyeMage.Game, 0, -4);
+        eyeMage.Game.Origin = (who, _, own) => who == eyeMage.Who ? own.Feet + Vector3.UnitY * 1.65f : null;
+
+        Vector3 eyeOrigin = new(0, 1.65f, 0);
+        Vector3 foeMid = eyeMage.Game.Roster.StandingOf(foe).Middle;
+        Vector3 aimAtFoe = Vector3.Normalize(foeMid - eyeOrigin);
+
+        Assert.Equal(foe, eyeMage.Game.Strikes.Ahead(eyeMage.Who, shockFar, aimAtFoe));
+        Assert.True(eyeMage.Begins("shocks", aimAtFoe));
+        eyeMage.Goes(1f);
+        Assert.Equal(foe, Assert.Single(eyeMage.Game.Cast).Who);
+        Assert.Empty(eyeMage.Whys(NewsKind.Missed));
+
+        // Kept-up CastTo.Somebody begins, records OriginOf as its start, and stays upheld across beats over the cover.
+        Assert.True(eyeMage.Begins("tether", aimAtFoe));
+        eyeMage.Goes(.7f);
+        Assert.Single(eyeMage.Game.Strikes.KeptUp.ToArray());
+        Assert.Equal(1.65f, eyeMage.Game.Strikes.KeptUp[0].From.Y, 3);
+        Assert.True(eyeMage.Game.Cast.Count(c => c.With.Name == "tether" && c.Who == foe) >= 2);
+        Assert.Empty(eyeMage.Whys(NewsKind.Missed));
+
+        // SpotOf aims from OriginOf (1.65 m) over the 1.1 m barrier onto the ground at z = -7.
+        Vector3 aimAtFloor = Vector3.Normalize(new Vector3(0, 0, -7) - eyeOrigin);
+        Spot? spotFromEyes = eyeMage.Game.Strikes.SpotOf(eyeMage.Who, Oil, aimAtFloor);
+        Assert.NotNull(spotFromEyes);
+        Assert.InRange(spotFromEyes!.Value.Feet.Z, -7.2f, -6.8f);
+
+        // 2. Without OriginOf (default chest height 0.9 m): Ahead, CastTo.Somebody, kept-up cast and SpotOf
+        //    all agree that the 1.1 m barrier blocks line of sight from chest height.
+        Mage chestMage = new();
+        chestMage.Game.Attacks["shocks"] = shockFar;
+        chestMage.Game.Attacks["tether"] = beamSomebody;
+        chestMage.Game.Walls.Add((new(-20, -1, -20), new(20, 0, 20)));
+        chestMage.Game.Walls.Add((new(-2, 0, -2.2f), new(2, 1.1f, -1.8f)));
+        ActorId blockedFoe = BlastTests.Put(chestMage.Game, 0, -4);
+
+        Assert.Null(chestMage.Game.Strikes.Ahead(chestMage.Who, shockFar, aimAtFoe));
+        Assert.True(chestMage.Begins("shocks", aimAtFoe, at: blockedFoe));
+        chestMage.Goes(1f);
+        Assert.Empty(chestMage.Game.Cast);
+        Assert.Contains(WhyMissed.Between, chestMage.Whys(NewsKind.Missed));
+
+        Assert.True(chestMage.Begins("tether", aimAtFoe, at: blockedFoe));
+        chestMage.Goes(.7f);
+        Assert.Empty(chestMage.Game.Strikes.KeptUp.ToArray());
+
+        Spot? spotFromChest = chestMage.Game.Strikes.SpotOf(chestMage.Who, Oil, aimAtFloor);
+        Assert.True(spotFromChest is null || spotFromChest.Value.Feet.Z > -2.5f);
+    }
 }
