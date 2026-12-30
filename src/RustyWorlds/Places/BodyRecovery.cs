@@ -59,7 +59,8 @@ internal static class SpotRoom
         double halfSegment = Math.Max(0d, (body.Height * .5d) - radius);
         float lift = MathF.Max(contactSkin, .005f);
         Vector3 centre = feetScene + Vector3.UnitY * (body.Height * .5f + lift);
-        ReadOnlyMemory<SpatialEntityCollider> combined = MergeColliders(ground, centre, radius, (float)halfSegment, obstacles);
+        Vector3 reach = new(radius, radius + (float)halfSegment, radius);
+        ReadOnlyMemory<SpatialEntityCollider> combined = MergeColliders(ground, centre - reach, centre + reach, obstacles);
         return !ground.Barriers.Spatial.OverlapCapsule(new SpatialCapsuleQueryRequest(
             ground.Barriers.Session,
             centre,
@@ -111,15 +112,13 @@ internal static class SpotRoom
         return (min, max);
     }
 
-    private static ReadOnlyMemory<SpatialEntityCollider> MergeColliders(
+    internal static ReadOnlyMemory<SpatialEntityCollider> MergeColliders(
         WalkGround ground,
-        Vector3 centre,
-        float radius,
-        float halfSegment,
+        Vector3 min,
+        Vector3 max,
         ReadOnlyMemory<SpatialEntityCollider> obstacles)
     {
-        Vector3 reach = new(radius, radius + halfSegment, radius);
-        ReadOnlyMemory<SpatialEntityCollider> doors = ground.Barriers.Doors?.Near(centre - reach, centre + reach) ?? default;
+        ReadOnlyMemory<SpatialEntityCollider> doors = ground.Barriers.Doors?.Near(min, max) ?? default;
         if (doors.IsEmpty) return obstacles;
         if (obstacles.IsEmpty) return doors;
         SpatialEntityCollider[] merged = new SpatialEntityCollider[doors.Length + obstacles.Length];
@@ -289,7 +288,8 @@ public sealed class BodyRecovery
     public const string PenetrationCode = "unresolved-character-controller-penetration";
 
     private const float TieTolerance = .02f;
-    private const float HeadProbeInset = .05f;
+    private const float SweepGrazing = .005f;
+    private const float StartExitTolerance = .005f;
     private const float VelocityEpsilonSq = 1e-8f;
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
@@ -391,8 +391,10 @@ public sealed class BodyRecovery
 
     /// <summary>
     /// Makes one bounded recovery decision after an Engine step refusal.
-    /// Never moves anyone when <paramref name="failure"/> is not unresolved penetration, when <paramref name="collidersPending"/>
-    /// is true, or when <see cref="RecoveryRules.RefusesRecovery"/> forbids it.
+    /// Requires <paramref name="failure"/> to match <see cref="IsUnresolvedPenetration"/>; when <paramref name="failure"/>
+    /// is null or an unrelated Engine failure, returns <see cref="RecoveryOutcome.Ignored"/> without searching, invoking
+    /// <see cref="RecoveryRules.Fallback"/>, or modifying position or motion.
+    /// Never moves anyone when <paramref name="collidersPending"/> is true or when <see cref="RecoveryRules.RefusesRecovery"/> forbids it.
     /// Among permitted safe candidates, the nearest wins and the remembered spot wins ties.
     /// </summary>
     public RecoveryResult Recover(
@@ -414,7 +416,15 @@ public sealed class BodyRecovery
         ArgumentNullException.ThrowIfNull(toSpot);
 
         CharacterStance stance = motion.Stance;
-        if (failure is not null && !IsUnresolvedPenetration(failure))
+        if (failure is null)
+        {
+            RecoveryReport missing = new("none", current, body, stance, RecoveryOutcome.Ignored, RecoverySource.None,
+                null, "No Engine unresolved-penetration failure was supplied.", 0, 0, 0, 0, 0);
+            lastReport = missing;
+            return new RecoveryResult(RecoveryOutcome.Ignored, null, motion, missing, FirstNotice: false, Searched: false);
+        }
+
+        if (!IsUnresolvedPenetration(failure))
         {
             string condition = $"{failure.Service}.{failure.Operation}";
             RecoveryReport ignored = new(condition, current, body, stance, RecoveryOutcome.Ignored, RecoverySource.None,
@@ -423,7 +433,7 @@ public sealed class BodyRecovery
             return new RecoveryResult(RecoveryOutcome.Ignored, null, motion, ignored, FirstNotice: false, Searched: false);
         }
 
-        string initiating = failure is not null ? $"{PenetrationCode}: {failure.Message}" : PenetrationCode;
+        string initiating = $"{PenetrationCode}: {failure.Message}";
 
         if (collidersPending)
         {
@@ -492,7 +502,7 @@ public sealed class BodyRecovery
                 return;
             }
 
-            if (!rules.AllowCrossingBarriers && CrossesBarrier(ground, body, currentScene, feetScene, obstacles, contactSkin))
+            if (!rules.AllowCrossingBarriers && CrossesBarrier(ground, body, currentScene, feetScene, obstacles, obstacleColliders, contactSkin, rules.StepUp))
             {
                 rejBarrier++;
                 return;
@@ -610,67 +620,79 @@ public sealed class BodyRecovery
         Vector3 currentFeet,
         Vector3 candidateFeet,
         ReadOnlyMemory<CharacterObstacle> obstacles,
-        float contactSkin)
+        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders,
+        float contactSkin,
+        float stepUp)
     {
         float halfH = body.Height * .5f;
-        Vector3 fromCentre = currentFeet + Vector3.UnitY * (halfH + contactSkin);
-        Vector3 toCentre = candidateFeet + Vector3.UnitY * (halfH + contactSkin);
+        float lift = MathF.Max(contactSkin, .005f);
+        Vector3 fromCentre = currentFeet + Vector3.UnitY * (halfH + lift);
+        Vector3 toCentre = candidateFeet + Vector3.UnitY * (halfH + lift);
 
         // 1. Never cross any call-local obstacle (such as a shut door) or shut door registered on WalkGround,
-        // even when currentCentre starts inside a terrain edit right beside that door.
+        // even when currentCentre starts right beside that door.
         if (CrossesAnyObstacle(fromCentre, toCentre, obstacles) || CrossesAnyDoor(ground, fromCentre, toCentre))
             return true;
 
-        // 2. Raycast from current centre to candidate centre against world collision, stepping past faces
-        // already inside the engulfed capsule's own radius/half-height so the engulfing block can be exited
-        // while any separate wall, ceiling or floor slab beyond it is still rejected.
-        if (HitsBarrierBeyondBody(ground, body, contactSkin, fromCentre, toCentre)) return true;
+        // 2. Sweep the current body's full capsule backwards from the proven-clear destination toward the engulfed start.
+        // Because the sweep starts in clear space, any separate barrier along the path (wall, crouch-only lintel,
+        // narrow gap, ceiling or floor slab) is hit before the engulfing geometry overlapping the starting capsule.
+        float halfSegment = MathF.Max(0f, halfH - body.Radius);
+        float sweepRadius = MathF.Max(.01f, body.Radius - SweepGrazing);
+        Vector3 startBottom = fromCentre - Vector3.UnitY * halfSegment;
+        Vector3 startTop = fromCentre + Vector3.UnitY * halfSegment;
+        float allowedFromStart = body.Radius + lift + StartExitTolerance;
 
-        // 3. For upward candidates, also check from near the top of the current head to the candidate centre so a
-        // body whose feet are engulfed by a low block cannot clip through a ceiling into an upper floor.
-        if (candidateFeet.Y > currentFeet.Y + .05f)
-        {
-            Vector3 fromHead = currentFeet + Vector3.UnitY * MathF.Max(halfH, body.Height - HeadProbeInset);
-            if (HitsBarrierBeyondBody(ground, new BodySize(body.Radius, HeadProbeInset * 2f), contactSkin, fromHead, toCentre))
-                return true;
-        }
+        float dy = candidateFeet.Y - currentFeet.Y;
+        float horizDistSq = (candidateFeet.X - currentFeet.X) * (candidateFeet.X - currentFeet.X)
+            + (candidateFeet.Z - currentFeet.Z) * (candidateFeet.Z - currentFeet.Z);
+        Vector3 sweepTarget = dy > .02f && dy <= stepUp && horizDistSq > 1e-4f
+            ? fromCentre with { Y = toCentre.Y }
+            : fromCentre;
 
-        return false;
+        return SweepHitsBarrierOutsideStart(
+            ground, toCentre, sweepTarget, halfSegment, sweepRadius, startBottom, startTop, allowedFromStart, obstacleColliders);
     }
 
-    private static bool HitsBarrierBeyondBody(WalkGround ground, BodySize body, float contactSkin, Vector3 from, Vector3 to)
+    private static bool SweepHitsBarrierOutsideStart(
+        WalkGround ground,
+        Vector3 from,
+        Vector3 to,
+        float halfSegment,
+        float radius,
+        Vector3 startBottom,
+        Vector3 startTop,
+        float allowedFromStart,
+        ReadOnlyMemory<SpatialEntityCollider> obstacleColliders)
     {
         Vector3 way = to - from;
-        float total = way.Length();
-        if (total <= 1e-4f) return false;
-        Vector3 dir = way / total;
+        if (way.LengthSquared() <= 1e-8f) return false;
 
-        // How far the body's own capsule extends along dir: hits within this reach belong to the engulfing obstacle itself.
-        float horiz = MathF.Sqrt(dir.X * dir.X + dir.Z * dir.Z);
-        float radius = body.Radius + contactSkin;
-        float halfH = body.Height * .5f + contactSkin;
-        float bodyReach = MathF.Sqrt(horiz * horiz * radius * radius + dir.Y * dir.Y * halfH * halfH);
+        Vector3 reach = new(radius, radius + halfSegment, radius);
+        Vector3 min = Vector3.Min(from, to) - reach;
+        Vector3 max = Vector3.Max(from, to) + reach;
+        ReadOnlyMemory<SpatialEntityCollider> combined = SpotRoom.MergeColliders(ground, min, max, obstacleColliders);
 
-        float travelled = 0f;
-        for (int pass = 0; pass < 4 && travelled < total - 1e-3f; pass++)
-        {
-            float remaining = total - travelled;
-            SpatialHit hit = ground.Barriers.Spatial.CastRay(new SpatialRaycastRequest(
-                ground.Barriers.Session,
-                from + dir * travelled,
-                dir,
-                remaining,
-                Anything,
-                ReadOnlyMemory<SpatialEntityCollider>.Empty,
-                ReadOnlyMemory<ulong>.Empty,
-                ReadOnlyMemory<SpatialEntityCollider>.Empty));
-            if (!hit.Present) return false;
-            if (hit.StartSolid) return false;
-            float hitAt = travelled + (float)hit.Distance;
-            if (hitAt > bodyReach + .01f) return true;
-            travelled = hitAt + .005f;
-        }
-        return false;
+        SpatialHit hit = ground.Barriers.Spatial.CastCapsule(new SpatialCapsuleQueryRequest(
+            ground.Barriers.Session,
+            from,
+            halfSegment,
+            radius,
+            way,
+            0d,
+            Anything,
+            combined,
+            ReadOnlyMemory<ulong>.Empty));
+
+        if (!hit.Present) return false;
+        if (hit.StartSolid) return true;
+        return DistanceToVerticalSegment(hit.Point, startBottom, startTop) > allowedFromStart;
+    }
+
+    private static float DistanceToVerticalSegment(Vector3 point, Vector3 bottom, Vector3 top)
+    {
+        float clampedY = Math.Clamp(point.Y, bottom.Y, top.Y);
+        return Vector3.Distance(point, new Vector3(bottom.X, clampedY, bottom.Z));
     }
 
     private static bool CrossesAnyObstacle(Vector3 from, Vector3 to, ReadOnlyMemory<CharacterObstacle> obstacles)

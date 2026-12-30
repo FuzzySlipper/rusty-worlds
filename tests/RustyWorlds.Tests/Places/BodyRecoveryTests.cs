@@ -376,6 +376,104 @@ public sealed class BodyRecoveryTests
         Assert.Equal(RecoverySource.Nearby, recovered.Report.Source);
     });
 
+    [Fact]
+    public void Omitted_engine_failure_ignores_recovery_and_never_moves_or_falls_back() => Bed.Run([], bed =>
+    {
+        Asked asked = Asked.Of(bed.Engine.Spatial);
+        WalkGround ground = new(new Barriers(asked.Service, bed.Session));
+        CharacterControllerConfig config = Config(bed.Engine);
+        bool fallbackCalled = false;
+        BodyRecovery recovery = new(new RecoveryRules
+        {
+            Fallback = _ =>
+            {
+                fallbackCalled = true;
+                return new Spot(Room, new(5f, 0f, 5f), 0f);
+            },
+        });
+
+        Spot healthy = new(Room, Vector3.Zero, .3f);
+        CharacterMotion motion = MotionAt(config, healthy.Feet, CharacterStance.Standing,
+            controlledVelocity: new(1.5f, 0f, -2f), coyoteRemaining: .08f);
+
+        asked.Clear();
+        RecoveryResult result = recovery.Recover(ground, healthy, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f));
+
+        Assert.Equal(RecoveryOutcome.Ignored, result.Outcome);
+        Assert.False(result.Moved);
+        Assert.Null(result.Spot);
+        Assert.False(result.Searched);
+        Assert.False(result.FirstNotice);
+        Assert.Equal(motion, result.Motion);
+        Assert.False(fallbackCalled);
+        Assert.Empty(asked.Rays);
+    });
+
+    [Fact]
+    public void Standing_body_cannot_recover_through_a_crouch_only_opening_while_crouched_body_can() => Bed.Run([], bed =>
+    {
+        // Corridor along Z with side walls at x = ±0.5, a back wall at z = -0.5, a ceiling at y = 2.0 (blocking Above),
+        // an engulfing block at (0, 0, 0), and a crouch-only lintel across the passage at z = 0.45..0.55, y = 1.35..2.5.
+        // The only clear landing within reach is past the lintel at z = 0.9375.
+        bed.Lay(
+            new Solid(new(-6f, -1f, -6f), new(6f, 0f, 6f)),
+            new Solid(new(-3f, 0f, -3f), new(-.5f, 2.5f, 3f)),
+            new Solid(new(.5f, 0f, -3f), new(3f, 2.5f, 3f)),
+            new Solid(new(-.5f, 0f, -3f), new(.5f, 2.5f, -.5f)),
+            new Solid(new(-3f, 2.0f, -3f), new(3f, 2.5f, 3f)),
+            new Solid(new(-.5f, 1.35f, .45f), new(.5f, 2.5f, .55f)),
+            EngulfingBlock(Vector3.Zero, height: 1.35f));
+
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        CharacterControllerConfig config = Config(bed.Engine);
+        Spot stuck = new(Room, Vector3.Zero, 0f);
+
+        // 1. Standing (1.8 m) body cannot pass under the 1.35 m lintel: must hold instead of crossing to z = 0.9375.
+        BodyRecovery standingRecovery = new();
+        CharacterMotion standingMotion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
+        EngineCallException standingFailure = AssertUnresolvedPenetration(bed.Engine, bed.Session, config, stuck.Feet, standingMotion);
+        RecoveryResult held = standingRecovery.Recover(ground, stuck, standingMotion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: standingFailure);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, held.Outcome);
+        Assert.False(held.Moved);
+        Assert.True(held.Report.RejectedBarrier > 0);
+
+        // 2. If room also exists on the near side (-Z), the standing body stays on the near side rather than crossing the lintel.
+        bed.Lay(
+            new Solid(new(-6f, -1f, -6f), new(6f, 0f, 6f)),
+            new Solid(new(-3f, 0f, -3f), new(-.5f, 2.5f, 3f)),
+            new Solid(new(.5f, 0f, -3f), new(3f, 2.5f, 3f)),
+            new Solid(new(-3f, 2.0f, -3f), new(3f, 2.5f, 3f)),
+            new Solid(new(-.5f, 1.35f, .45f), new(.5f, 2.5f, .55f)),
+            EngulfingBlock(Vector3.Zero, height: 1.35f));
+        standingRecovery.Invalidate();
+        EngineCallException nearSideFailure = AssertUnresolvedPenetration(bed.Engine, bed.Session, config, stuck.Feet, standingMotion);
+        RecoveryResult nearSide = standingRecovery.Recover(ground, stuck, standingMotion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: nearSideFailure);
+        Assert.Equal(RecoveryOutcome.Recovered, nearSide.Outcome);
+        Assert.True(nearSide.Spot!.Value.Feet.Z < 0f, $"Standing body crossed lintel to {nearSide.Spot.Value.Feet}");
+        Assert.True(nearSide.Report.RejectedBarrier > 0);
+
+        // 3. Crouched (1.1 m) body in the first (closed-back) fixture CAN pass under the 1.35 m lintel.
+        bed.Lay(
+            new Solid(new(-6f, -1f, -6f), new(6f, 0f, 6f)),
+            new Solid(new(-3f, 0f, -3f), new(-.5f, 2.5f, 3f)),
+            new Solid(new(.5f, 0f, -3f), new(3f, 2.5f, 3f)),
+            new Solid(new(-.5f, 0f, -3f), new(.5f, 2.5f, -.5f)),
+            new Solid(new(-3f, 2.0f, -3f), new(3f, 2.5f, 3f)),
+            new Solid(new(-.5f, 1.35f, .45f), new(.5f, 2.5f, .55f)),
+            EngulfingBlock(Vector3.Zero, height: 1.35f));
+        BodyRecovery crouchedRecovery = new();
+        CharacterMotion crouchedMotion = MotionAt(config, stuck.Feet, CharacterStance.Crouched);
+        EngineCallException crouchedFailure = AssertUnresolvedPenetration(bed.Engine, bed.Session, config, stuck.Feet, crouchedMotion);
+        RecoveryResult passed = crouchedRecovery.Recover(ground, stuck, crouchedMotion, Crouched, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: crouchedFailure);
+        Assert.Equal(RecoveryOutcome.Recovered, passed.Outcome);
+        Assert.True(passed.Spot!.Value.Feet.Z > .55f, $"Expected crouched body to recover past lintel, got {passed.Spot.Value.Feet}");
+        StepOnce(bed.Engine, bed.Session, config, passed.Spot.Value.Feet, passed.Motion);
+    });
+
     /// <summary>A narrow solid pillar cutting through all four sides of a 0.3 m capsule so Engine recovery cannot step it free.</summary>
     private static Solid EngulfingBlock(Vector3 feet, float height) =>
         new(new(feet.X - .2f, feet.Y, feet.Z - .2f), new(feet.X + .2f, feet.Y + height, feet.Z + .2f));
