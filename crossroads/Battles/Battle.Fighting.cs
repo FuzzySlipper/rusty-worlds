@@ -147,6 +147,9 @@ internal sealed partial class Battle
     /// <summary>Whether the others have got round behind them.</summary>
     private bool HasThemBehind(Unit unit) => Array.Exists(Ground.Stretches, one => one.Behind == unit.At && one.Holder == unit.Side && holder[one.Name] == 1 - unit.Side);
 
+    /// <summary>So few are left of them that they are no company any more, whoever stands with them.</summary>
+    private static bool IsSpent(Company company) => company.Strength * 5 <= company.Full;
+
     /// <returns>True if they don't stay where they are.</returns>
     private bool BreaksOrGoes(Unit unit, Unit? enemy)
     {
@@ -154,6 +157,12 @@ internal sealed partial class Battle
         if (company.Strength == 0 || company.Heart < Breaks * You.Holds(unit))
         {
             Runs(unit);
+            return true;
+        }
+        if (IsSpent(company))
+        {
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} leave {unit.At}: {company.Strength} of {company.Full} are left, and they can't hold anything.", seen: Ours(unit) ? $"There are too few of {unit.Name} left. They go back." : "The last of them go back.");
+            GoesBack(unit);
             return true;
         }
         if (unit.Asked is null && enemy is not null && (company.Strength <= unit.CameWith * 2 / 3 || company.Heart < .4f))
@@ -255,8 +264,8 @@ internal sealed partial class Battle
         You.InTheRound(unit.At);
         other.Company.Heartens(-.01f);
         int worse = unit.Began - unit.Company.Strength - (other.Began - other.Company.Strength);
-        bool goes = worse >= Stands(unit) || unit.Company.Heart < Breaks || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0,
-            breaks = -worse >= Stands(other) || other.Company.Heart < Breaks * You.Holds(other) || other.Company.Strength == 0;
+        bool goes = worse >= Stands(unit) || unit.Company.Heart < Breaks || Now - unit.Since > BlowsAtMost || IsSpent(unit.Company),
+            breaks = -worse >= Stands(other) || other.Company.Heart < Breaks * You.Holds(other) || IsSpent(other.Company);
         if (goes || breaks) apart[unit.At] = Now + Apart * Ground.Pace * (.8 + .4 * Throw());
         if (breaks)
         {

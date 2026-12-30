@@ -96,6 +96,7 @@ internal static class SceneList
         "water" => WaterScene.From(text),
         "field" => FieldScene.From(text),
         "gate" => GateScene.From(text),
+        "battle-bridge" or "battle-field" => BattleScene.From(text, field: name == "battle-field"),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 

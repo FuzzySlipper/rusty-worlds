@@ -230,8 +230,14 @@ internal sealed class You(Battle battle, YourPart part)
         if (lost > 0) unit.Company.Heartens(lost * part.Heart);
     }
 
-    /// <summary>How little heart a company needs to stay, against what it needs elsewhere: somebody beside them doesn't run. Whoever has stood beside them once keeps half of that.</summary>
-    internal float Holds(Unit unit) => unit.Side != 0 || Left ? 1 : Fights && !IsDown && unit.At == Place ? 1 - part.Heart : beside.Contains(unit.Name) ? 1 - part.Heart / 2 : 1;
+    /// <summary>How little heart a company needs to stay, against what it needs elsewhere: somebody beside them doesn't run. Whoever has stood beside them once keeps half of that. It
+    /// holds nobody to the last one: when more than half of them are down it counts for less and less, and for nothing with a quarter left.</summary>
+    internal float Holds(Unit unit)
+    {
+        if (unit.Side != 0 || Left) return 1;
+        float all = Fights && !IsDown && unit.At == Place ? 1 : beside.Contains(unit.Name) ? .5f : 0;
+        return 1 - part.Heart * all * Math.Clamp(4f * unit.Company.Strength / unit.Company.Full - 1, 0, 1);
+    }
 
     /// <summary>A round of close fighting goes by where they stand.</summary>
     internal void InTheRound(string where)

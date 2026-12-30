@@ -194,6 +194,17 @@ public sealed class BattleTests
         Assert.DoesNotContain(said, Page());
     });
 
+    /// <summary>Somebody who doesn't run can hold a company, but not to the last one.</summary>
+    [Fact]
+    public void No_company_stands_until_nobody_is_left()
+    {
+        for (ulong seed = 1; seed <= 30; seed++)
+        {
+            Battle battle = Fought(Bridge(Odds.Hopeless), seed, Player("fights along"));
+            Assert.All(battle.Units, unit => Assert.True(unit.Company.Strength > 0, $"{unit.Name} in {seed}"));
+        }
+    }
+
     [Fact]
     public void Somebody_can_be_carried_out_only_from_where_they_fell()
     {
