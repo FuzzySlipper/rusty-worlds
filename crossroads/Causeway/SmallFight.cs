@@ -218,17 +218,6 @@ internal sealed class SmallFight(WagonGame game, CausewayStart start, FightSave?
     /// <summary>Whether the clerk may pass the checkpoint or the gate, which is asked for the wagon in the same way.</summary>
     internal bool MayPassCheckpoint => Now.CheckpointOpens is null;
 
-    /// <summary>The clerk, or anybody else on a way of their own, is stopped by the player in the way and by nothing else, and goes on when they have gone.</summary>
-    internal Rolled Walk(Journey walks, double from, double to)
-    {
-        Spot next = walks.SpotAt(to);
-        Standing you = game.Roster.StandingOf(game.Player);
-        if (Vector2.Distance(Flat(next.Feet), Flat(you.Feet)) < you.Body.Radius * 2 && Vector2.Distance(Flat(next.Feet), Flat(you.Feet)) < Vector2.Distance(Flat(walks.SpotAt(from).Feet), Flat(you.Feet)))
-            return Rolled.StoppedBy(game.NameOf(game.Player), from);
-        game.Roster.Walk(walks.People[0], game.OnTheFloor(next.Feet), next.Yaw);
-        return Rolled.There;
-    }
-
     internal void Arrived(double at)
     {
         Now = Now with { OnTheBoard = Now.Counted };

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Causeway;
+using Crossroads.Flour;
 using Crossroads.Island;
 using Crossroads.Parish;
 using Crossroads.Player;
@@ -31,7 +32,9 @@ public sealed class KeysAndWordsTests
     /// <summary>What there is to ask and to switch in the street at night.</summary>
     private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"],
         AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"],
-        InTheHands = ["equip", "sheathe", "hide-hands", "dummy"], InTheWater = ["policy", "dive", "surface", "water-breathing", "protect", "revive"];
+        InTheHands = ["equip", "sheathe", "hide-hands", "dummy"], InTheWater = ["policy", "dive", "surface", "water-breathing", "protect", "revive"],
+        // What is at the wagon, far from the yard, and what one says to somebody only once they have said something: that has tests of its own.
+        AwayFromTheBaker = ["take", "put", "shut", "open", "shove", "clear", "promise", "refuse", "later", "give-back", "it-is-here", "pay", "who-cleared"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
@@ -358,7 +361,7 @@ public sealed class KeysAndWordsTests
                 "drop" or "eat" or "put" when scene is "street" or "island" => new(action.Name, "bread"),
                 "buy" or "take" when scene == "island" => new(action.Name, "torch", 1),
                 "sell" or "offer" when scene == "island" => new(action.Name, "bread", 1),
-                "drop" or "put" when (scene == "wagon" || OnTheCauseway(scene)) => new(action.Name, "beans"),
+                "drop" or "put" when (scene is "wagon" or "flour" || OnTheCauseway(scene)) => new(action.Name, "beans"),
                 "travel" when scene == "wagon" => new("travel", "forward"),
                 "route" when scene == "wagon" => new("route", "to-store"),
                 "meeting" when scene == "wagon" => new("meeting", "watch"),
@@ -384,6 +387,7 @@ public sealed class KeysAndWordsTests
             if (action.Name is "fire" or "raise" or "sorry" or "ask" or "who-told" && scene == "island") continue;
             // What one does with the things of the street is tried by day.
             if (scene == "night" && !AtNight.Contains(action.Name)) continue;
+            if (scene == "flour" && AwayFromTheBaker.Contains(action.Name)) continue;
             // Under the rules in which anyone can die nobody lies there beaten.
             // By the table there is no storm that anybody could push.
             if (asked == default || scene == "village-mortal" && action.Name == "aid" || scene == "downpour-by-day" && action.Name == "push") continue;
@@ -393,7 +397,7 @@ public sealed class KeysAndWordsTests
                 InTheShop(action.Name);
                 asked = WithGear(action.Name) ?? asked;
             }
-            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -536,7 +540,7 @@ public sealed class KeysAndWordsTests
             Settle();
         }
 
-        string InThePack() => scene is "street" or "island" ? "bread" : (scene == "wagon" || OnTheCauseway(scene)) ? "beans" : "bandage";
+        string InThePack() => scene is "street" or "island" ? "bread" : (scene is "wagon" or "flour" || OnTheCauseway(scene)) ? "beans" : "bandage";
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)

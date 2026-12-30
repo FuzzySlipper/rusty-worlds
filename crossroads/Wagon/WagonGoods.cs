@@ -10,7 +10,7 @@ namespace Crossroads.Wagon;
 /// <summary>What there is to carry on the road: the wagon's grain, the player's beans, logs, and shots for a gun. All of it is weighed.</summary>
 internal sealed class WagonGoods(Action<string> warn) : IContentRules
 {
-    internal static readonly ItemDefinition Grain = Of("grain", 40, 1), Beans = Of("beans", 40, 1), Log = Of("log", 1, 6), Shot = Of("shot", 40, 4);
+    internal static readonly ItemDefinition Grain = Of("grain", 40, 1), Beans = Of("beans", 40, 1), Log = Of("log", 1, 6), Shot = Of("shot", 40, 4), Flour = Of("flour", 40, 1);
 
     /// <summary>How much the store has room for, which is just what the wagon brings. The player can put something else there first.</summary>
     internal const ulong Room = 14;
@@ -23,7 +23,7 @@ internal sealed class WagonGoods(Action<string> warn) : IContentRules
 
     internal static ulong Weighs(ItemDefinitionId item) => item == Log.Id ? 6ul : item == Shot.Id ? 4ul : 1ul;
 
-    internal ItemContainers Containers { get; } = new(new InventoryStore(), id => id == Grain.Id ? Grain : id == Beans.Id ? Beans : id == Log.Id ? Log : id == Shot.Id ? Shot : throw new ArgumentException($"There is no '{id.Value}' on the road."));
+    internal ItemContainers Containers { get; } = new(new InventoryStore(), id => id == Grain.Id ? Grain : id == Flour.Id ? Flour : id == Beans.Id ? Beans : id == Log.Id ? Log : id == Shot.Id ? Shot : throw new ArgumentException($"There is no '{id.Value}' on the road."));
 
     internal Container Pack(EntityId owner, string written)
     {
@@ -41,7 +41,7 @@ internal sealed class WagonGoods(Action<string> warn) : IContentRules
         return all.Length == 0 ? "nothing" : all;
     }
 
-    Container IContentRules.Make(EntityId owner, string thing) => new Weighed(owner, thing == WagonMap.Store ? Room : ulong.MaxValue);
+    Container IContentRules.Make(EntityId owner, string thing) => new Weighed(owner, thing is WagonMap.Store or Crossroads.Flour.FlourMap.Bin ? Room : ulong.MaxValue);
 
     public string Write(Container container) => string.Join(';', Containers.Read(container).Stacks.Select(stack => string.Create(CultureInfo.InvariantCulture, $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity}")));
 

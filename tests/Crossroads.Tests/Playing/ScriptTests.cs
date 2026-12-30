@@ -104,6 +104,13 @@ public sealed class ScriptTests
     [Fact]
     public void The_keepers_venison_goes_as_its_script_expects() => Play(Script("venison"), marks: false);
 
+    /// <summary>The flour that hasn't come: with the road cleared, with a no, and with three sacks carried.</summary>
+    [Theory]
+    [InlineData("flour")]
+    [InlineData("flour-no")]
+    [InlineData("flour-sacks")]
+    public void The_flour_wagon_goes_as_its_script_expects(string name) => Play(Script(name), marks: false);
+
     /// <summary>A guard and the player out of breath in turn, and a journey that tires.</summary>
     [Fact]
     public void Breath_goes_as_its_script_expects() => Play(Script("breath"), marks: false);

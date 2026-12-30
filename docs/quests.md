@@ -1,6 +1,6 @@
 # Quests
 
-Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. The first step of [the trial](#a-trial-in-steps) is built, in Crossroads (#13212), and the rest isn't yet. No game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
+Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. The first two steps of [the trial](#a-trial-in-steps) are built, in Crossroads (#13212, #13213), and the rest isn't yet. No game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
 
 **The idea:** a quest is something somebody wants, and that you said you would see to. Whether it is so is asked of the world, and whether they know it is asked of them. So Worlds needs no story machine. It needs a list of open matters, what each is waiting for, and an end for every one.
 
@@ -205,7 +205,13 @@ It could go otherwise, and nobody has to write any of that down:
 All in Crossroads. Each is a short branch, reviewed, playable by typing, and worth having if nothing follows it. Their tasks are #13212 to #13216, in this order.
 
 1. **The keeper's venison, unchanged. Built.** It stands on the shared part and comes out the same at every moment. A developer asks with `quests.why venison` what it waits for and what would settle it, and has that come true with `quests.make`. Quests that hung in Dagger are the reason for having that from the first day.
-2. **The flour wagon,** with a real cause. The wagon comes along the trail, a tree can lie across it, and the baker asks because she has noticed. This is the one for Patch to play.
+2. **The flour wagon,** with a real cause. **Built, for Patch to play:** the scene `flour`. The wagon comes along the road, a tree can lie across it, and the baker asks because she has noticed.
+   - It is a place of its own, with a bakery and a smithy at the end of the wagon's road, and not yet the village on the island. You come in at ten to ten on the first day, a few steps from the baker. An hour of the day takes two minutes, and resting has hours pass at once.
+   - On the first morning the tree always lies there. After that one may come down in any night, and you can lay a log across the road yourself.
+   - She bakes at half past eight the next morning with what there is. If you have given her your word and would rest past that, you are told first.
+   - After a no the smith sets out at noon. If you go all the same and are at the tree together, whoever is done first has cleared it, and both of you are named. She pays only for a word that you gave and kept.
+   - If you gave your word and slept, she doesn't ask you again for a good while. Her brother goes at noon then, as he does from the second time on whenever nobody has said yes.
+   - By typing: `words/scripts/flour.txt`, `flour-no.txt` and `flour-sacks.txt`.
 3. **What became of it.** A few things in Crossroads are followed. They are sold, given, stolen, put down, forgotten in a chest, burnt and cleared away. By typing, a developer asks what became of the one with this name, and gets the whole history or only the last line. It needs no quest, so it can also be done first.
 4. **The letter:** loss and handing on. Somebody has moved, a house burns, whoever asked dies, somebody else takes it up. The letter itself is followed.
 5. **A written quest in Dagger's manner,** with a limit, a foe, a rescued merchant and two ways to end. [The second page](quests-in-code.md#a-real-script-in-the-new-form) has the real one it goes by.

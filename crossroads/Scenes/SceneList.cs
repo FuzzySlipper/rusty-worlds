@@ -51,6 +51,8 @@ internal static class SceneList
         ("hands", "A small room with a target post to try switching hands and held items on the real action timeline: a blade, a rifle with a support hand and a two-stage prime, a two-handed staff, an empty hand, an off-hand lantern, a right-hand guard, and left-hand spells. You can save partway and hide the first-person view.", making => new HoldingScene(making)),
         ("water", "A river basin with a gentle bank to wade in from, a still pool beside a flowing current, a submerged stone arch to dive under (hold C to dive, Space to rise), and 15 seconds of air with switchable drowning policies.", making => new WaterScene(making)),
         ("field", "A valley with a road fork, meadow, river, narrow footbridge, stone bridge over an underpass, and east-bank branch.", making => new FieldScene(making)),
+        ("flour", "A bakery at the end of a road, on a morning when the flour hasn't come. The baker asks whoever is there. The wagon stands where nobody can see it, behind a tree that came down in the night. Clear the road, carry the sacks, say no, or sleep: she bakes at half past eight tomorrow with what there is. If you say no, her brother goes at noon.",
+            making => new WagonScene(making, flour: true)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>

@@ -1,0 +1,23 @@
+# The flour wagon without you. You say no, and at noon the baker's brother leaves the forge and clears the road himself. Nobody has
+# anything for you, and nobody holds it against you.
+start flour
+go baker
+what-is-wrong baker
+refuse baker
+expect told My brother goes at noon
+expect not told Thank you
+go smith
+wagon smith
+expect told a crack, and something heavy coming down
+rest 2
+wait 4
+# Noon passes, and he goes. An hour later the road is free.
+expect hour over 11.8
+expect not told The wagon goes on
+rest 1
+rest 1
+expect sacks 14
+expect not told Come, I have something
+go baker
+who-cleared baker
+expect told The smith did. My brother told me so

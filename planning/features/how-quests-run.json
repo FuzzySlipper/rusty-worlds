@@ -39,9 +39,11 @@
     "tasks": [
       13130,
       13211,
-      13212
+      13212,
+      13213
     ],
-    "notes": "The clock, knowledge and people can supply events. Worlds runs a quest's waits, limits and ends (13212), and Crossroads has one on it. People, places and things set aside for a quest, and asking and settling, are still missing.",
-    "design": "docs/quests.md"
+    "notes": "The clock, knowledge and people can supply events. A quest's waits, limits and ends are in 0.1.113-dev (13212). Asking the player, their answer, and who knows that it is done came later (13213). Crossroads has a quest on each. People and places set aside for a quest, and what becomes of its things, are still missing.",
+    "design": "docs/quests.md",
+    "release": "0.1.113-dev"
   }
 }
