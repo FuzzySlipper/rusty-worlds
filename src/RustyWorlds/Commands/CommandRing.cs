@@ -40,7 +40,7 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
     private int? defaultSlot;
     private Action? onClose;
     private (Ring Ring, int Slot, string Words, float Held)? confirming;
-    private (NumberPrompt Prompt, double Value, string Typed, bool Confirming, float Held)? picking;
+    private (NumberPrompt Prompt, double? Value, string? Typed, bool Confirming, float Held)? picking;
 
     /// <summary>How far a stick is pushed to point, and how far back it comes before it can point anew, as in <see cref="Pressing.HeldWay"/>.</summary>
     public float Pushed { get; init; } = .6f;
@@ -235,8 +235,9 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
         {
             if (slot is not null) return null;
             if (ValidateNumber(pick.Prompt, pick.Value) is Refusal bad) return bad;
-            if (pick.Prompt.Run is null && wouldRefuse(new(pick.Prompt.Action, pick.Prompt.Choice, pick.Value)) is Refusal why && why.Kind != RefusalKind.NotReady) return why;
-            if (!IsNumberMinded(pick.Prompt, pick.Value)) return ConfirmNumber(held: false);
+            double chosen = pick.Value!.Value;
+            if (pick.Prompt.Run is null && wouldRefuse(new(pick.Prompt.Action, pick.Prompt.Choice, chosen)) is Refusal why && why.Kind != RefusalKind.NotReady) return why;
+            if (!IsNumberMinded(pick.Prompt, chosen)) return ConfirmNumber(held: false);
             picking = pick with { Confirming = true, Held = 0 };
             return null;
         }
@@ -303,16 +304,27 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
     public void StepNumber(int delta)
     {
         if (!IsOpen || picking is not { } p || delta == 0) return;
-        double next = ClampNumber(p.Prompt, p.Value + delta);
-        picking = p with { Value = next, Typed = "", Confirming = false, Held = 0 };
+        double next = p.Value is double current && double.IsFinite(current)
+            ? ClampNumber(p.Prompt, current + delta)
+            : ClampNumber(p.Prompt, p.Prompt.Start);
+        picking = p with { Value = next, Typed = null, Confirming = false, Held = 0 };
     }
 
-    /// <summary>Sets the inline "Number…" picker's live value (from keyboard typing or UI input).</summary>
-    public void SetNumber(double value, string? typed = null)
+    /// <summary>
+    /// Sets the inline "Number…" picker's live value (from keyboard typing or UI input) without clamping,
+    /// so the displayed text matches what <see cref="ConfirmNumber"/> validates and executes. Pass null (or NaN) when cleared or non-numeric.
+    /// </summary>
+    public void SetNumber(double? value, string? typed = null)
     {
         if (!IsOpen || picking is not { } p) return;
-        double clamped = double.IsFinite(value) ? ClampNumber(p.Prompt, value) : p.Value;
-        picking = p with { Value = clamped, Typed = typed ?? "", Confirming = false, Held = 0 };
+        double? next = value is double v && double.IsFinite(v) ? v : null;
+        picking = p with
+        {
+            Value = next,
+            Typed = typed ?? (next is double finite ? Radial.FormatNumber(finite) : ""),
+            Confirming = false,
+            Held = 0,
+        };
     }
 
     /// <summary>Confirms the inline "Number…" picker (requiring <paramref name="held"/> when minded).</summary>
@@ -320,12 +332,13 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
     {
         if (!IsOpen || picking is not { } p) return null;
         if (ValidateNumber(p.Prompt, p.Value) is Refusal bad) return bad;
-        Asked asked = new(p.Prompt.Action, p.Prompt.Choice, p.Value);
+        double chosen = p.Value!.Value;
+        Asked asked = new(p.Prompt.Action, p.Prompt.Choice, chosen);
         if (p.Prompt.Run is null && wouldRefuse(asked) is Refusal why && why.Kind != RefusalKind.NotReady) return why;
-        if (IsNumberMinded(p.Prompt, p.Value) && !held) return new Refusal(RefusalKind.AgainstTheRules, HoldForIt);
+        if (IsNumberMinded(p.Prompt, chosen) && !held) return new Refusal(RefusalKind.AgainstTheRules, HoldForIt);
         if (p.Prompt.Run is { } run)
         {
-            Refusal? refused = run(p.Value);
+            Refusal? refused = run(chosen);
             if (refused is null) Close();
             return refused;
         }
@@ -355,7 +368,7 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
         }
         if (line.NumberPicker is NumberPrompt prompt)
         {
-            picking = (prompt, prompt.Start, "", false, 0f);
+            picking = (prompt, prompt.Start, null, false, 0f);
             return null;
         }
         if (line.Minded && !held) return new Refusal(RefusalKind.AgainstTheRules, HoldForIt);
@@ -402,8 +415,8 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
         : line.Opens is Ring sub ? (sub.Lines.All(static one => one is null) ? new(RefusalKind.AgainstTheRules, sub.IsEmpty) : null)
         : null;
 
-    private static bool IsNumberMinded(NumberPrompt prompt, double value) =>
-        prompt.Minded?.Invoke(new Asked(prompt.Action, prompt.Choice, value)) == true;
+    private static bool IsNumberMinded(NumberPrompt prompt, double? value) =>
+        prompt.Minded?.Invoke(new Asked(prompt.Action, prompt.Choice, value is double v && double.IsFinite(v) ? v : prompt.Start)) == true;
 
     private static double ClampNumber(NumberPrompt prompt, double value)
     {
@@ -413,13 +426,18 @@ public sealed class CommandRing(Ring first, Action<Asked> press, Func<Asked, Ref
         return v;
     }
 
-    private static Refusal? ValidateNumber(NumberPrompt prompt, double value)
+    private static Refusal? ValidateNumber(NumberPrompt prompt, double? value)
     {
-        if (!double.IsFinite(value) || value < prompt.Least || value > prompt.Most)
+        string unit = string.IsNullOrWhiteSpace(prompt.Unit) || prompt.Unit == "how many" ? "" : $" {prompt.Unit}";
+        if (value is not double v || !double.IsFinite(v))
+            return new(RefusalKind.NoSuchCommand, double.IsFinite(prompt.Most)
+                ? $"Enter a number from {Radial.FormatNumber(prompt.Least)} to {Radial.FormatNumber(prompt.Most)}{unit}."
+                : $"Enter a number of at least {Radial.FormatNumber(prompt.Least)}{unit}.");
+        if (v < prompt.Least || v > prompt.Most)
             return new(RefusalKind.AgainstTheRules, double.IsFinite(prompt.Most)
-                ? $"It takes from {Radial.FormatNumber(prompt.Least)} to {Radial.FormatNumber(prompt.Most)} {prompt.Unit}."
-                : $"It takes at least {Radial.FormatNumber(prompt.Least)}.");
-        if (prompt.Whole && value != Math.Floor(value))
+                ? $"It takes from {Radial.FormatNumber(prompt.Least)} to {Radial.FormatNumber(prompt.Most)}{unit}."
+                : $"It takes at least {Radial.FormatNumber(prompt.Least)}{unit}.");
+        if (prompt.Whole && v != Math.Floor(v))
             return new(RefusalKind.NoSuchCommand, "Say a whole number of them.");
         return null;
     }

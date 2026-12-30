@@ -65,10 +65,10 @@ public sealed class CommandsPage
                 ("unit", values.String(pick.Unit)),
                 ("least", values.Number(pick.Least)),
                 ("most", double.IsFinite(pick.Most) ? values.Number(pick.Most) : values.Null()),
-                ("value", values.Number(pick.Value)),
+                ("value", pick.Value is double v && double.IsFinite(v) ? values.Number(v) : values.Null()),
                 ("whole", values.Boolean(pick.Whole)),
                 ("minded", values.Boolean(pick.Minded)),
-                ("typed", values.String(pick.Typed)),
+                ("typed", pick.Typed is string raw ? values.String(raw) : values.Null()),
                 ("types", values.Boolean(types)));
         return values.Object(
             ("title", values.String(ring.Title)),
@@ -118,10 +118,10 @@ public sealed class CommandsPage
                 ring.StepNumber(asked.Step);
                 return null;
             case "number-set":
-                if (asked.Value is double v) ring.SetNumber(v, asked.Typed);
+                ring.SetNumber(asked.Value, asked.Typed ?? "");
                 return null;
             case "number-confirm":
-                if (asked.Value is double chosen) ring.SetNumber(chosen, asked.Typed);
+                if (asked.Value is not null || asked.Typed is not null) ring.SetNumber(asked.Value, asked.Typed);
                 return ring.ConfirmNumber(held: asked.Held);
             default: throw new JsonException($"The page of the ring asked for '{asked.Act}'.");
         }

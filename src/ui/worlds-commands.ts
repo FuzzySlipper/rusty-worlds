@@ -4,10 +4,10 @@ export interface CommandsNumberFacts {
   readonly unit: string;
   readonly least: number;
   readonly most: number | null;
-  readonly value: number;
+  readonly value: number | null;
   readonly whole: boolean;
   readonly minded: boolean;
-  readonly typed: string;
+  readonly typed: string | null;
   /** True when the player is on a keyboard and the input should take focus; false on a controller. */
   readonly types: boolean;
 }
@@ -49,8 +49,8 @@ export interface CommandsRequest {
   readonly words?: string | null;
   readonly held?: boolean;
   readonly step?: number;
-  readonly value?: number;
-  readonly typed?: string;
+  readonly value?: number | null;
+  readonly typed?: string | null;
 }
 
 export interface CommandsOptions {
@@ -177,7 +177,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   let heldTimer = 0;
   let keyHolding: { readonly line: number; readonly meant: string; spoiled: boolean; fired: boolean } | null = null;
   let keyHeldTimer = 0;
-  let numHolding: { readonly since: number; fired: boolean; readonly viaKey: boolean } | null = null;
+  let numHolding: { readonly since: number; fired: boolean; readonly viaKey: boolean; readonly pointer?: number } | null = null;
   let numHeldTimer = 0;
 
   const nowMs = (): number => view?.performance?.now?.() ?? 0;
@@ -211,19 +211,38 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   };
 
   const clearNumHold = (): void => {
+    const was = numHolding;
     numHolding = null;
     okBtn.classList.remove('holding');
     view?.clearTimeout?.(numHeldTimer);
     numHeldTimer = 0;
+    if (was?.pointer !== undefined && okBtn.hasPointerCapture?.(was.pointer)) okBtn.releasePointerCapture(was.pointer);
   };
 
-  const currentNumberValue = (): number => {
-    const raw = amountInput.value.trim();
-    if (raw !== '') {
-      const parsed = Number(raw);
-      if (Number.isFinite(parsed)) return parsed;
-    }
-    return facts?.number?.value ?? 0;
+  const isInsideOk = (x: number, y: number): boolean => {
+    const box = okBtn.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) return true;
+    return x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
+  };
+
+  const parseNumberInput = (): { readonly value: number | null; readonly typed: string } => {
+    const typed = amountInput.value;
+    const raw = typed.trim();
+    if (raw === '') return { value: null, typed };
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? { value: parsed, typed } : { value: null, typed };
+  };
+
+  const isValidNumberInput = (num: CommandsNumberFacts, value: number | null): value is number => {
+    if (value === null || !Number.isFinite(value)) return false;
+    if (value < num.least) return false;
+    if (num.most !== null && value > num.most) return false;
+    if (num.whole && !Number.isInteger(value)) return false;
+    return true;
+  };
+
+  const cancelNumHoldForPointer = (pointerId: number): void => {
+    if (numHolding && !numHolding.viaKey && numHolding.pointer === pointerId) clearNumHold();
   };
 
   const rest = (at: typeof last): void => {
@@ -267,49 +286,76 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   };
 
   // Picker controls stop propagation so interacting with the centre number picker never triggers outer ring clicks.
+  // Any pointerup/pointercancel landing on the picker background cancels an active minded OK hold before stopping propagation.
   const stopPicker = (event: Event): void => event.stopPropagation();
+  const stopPickerEnd = (event: Event): void => {
+    cancelNumHoldForPointer((event as PointerEvent).pointerId);
+    event.stopPropagation();
+  };
   picker.addEventListener('pointerdown', stopPicker);
-  picker.addEventListener('pointerup', stopPicker);
+  picker.addEventListener('pointerup', stopPickerEnd);
+  picker.addEventListener('pointercancel', stopPickerEnd);
   picker.addEventListener('pointermove', stopPicker);
   minusBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
-  minusBtn.addEventListener('click', (e) => { e.stopPropagation(); options.ask({ act: 'number-step', step: -1 }); });
+  minusBtn.addEventListener('click', (e) => { e.stopPropagation(); clearNumHold(); options.ask({ act: 'number-step', step: -1 }); });
   plusBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
-  plusBtn.addEventListener('click', (e) => { e.stopPropagation(); options.ask({ act: 'number-step', step: 1 }); });
+  plusBtn.addEventListener('click', (e) => { e.stopPropagation(); clearNumHold(); options.ask({ act: 'number-step', step: 1 }); });
   cancelBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
   cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); clearNumHold(); options.ask({ act: 'back' }); });
   okBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.button !== 0) return;
     const num = facts?.number;
     if (!num) return;
-    if (!num.minded) {
-      options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: false });
+    const { value, typed } = parseNumberInput();
+    if (!num.minded || !isValidNumberInput(num, value)) {
+      clearNumHold();
+      options.ask({ act: 'number-confirm', value, typed, held: false });
       return;
     }
     clearNumHold();
-    numHolding = { since: nowMs(), fired: false, viaKey: false };
+    numHolding = { since: nowMs(), fired: false, viaKey: false, pointer: e.pointerId };
+    okBtn.setPointerCapture?.(e.pointerId);
     okBtn.classList.toggle('holding', true);
     numHeldTimer = view?.setTimeout?.(() => {
-      if (!numHolding || numHolding.fired) return;
+      if (!numHolding || numHolding.fired || numHolding.viaKey) return;
       numHolding.fired = true;
-      okBtn.classList.remove('holding');
-      options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: true });
+      const current = parseNumberInput();
+      clearNumHold();
+      options.ask({ act: 'number-confirm', value: current.value, typed: current.typed, held: true });
     }, HELD_AFTER) ?? 0;
+  });
+  okBtn.addEventListener('pointermove', (e) => {
+    e.stopPropagation();
+    if (!numHolding || numHolding.viaKey || numHolding.pointer !== e.pointerId) return;
+    if (!isInsideOk(e.clientX, e.clientY)) clearNumHold();
   });
   okBtn.addEventListener('pointerup', (e) => {
     e.stopPropagation();
-    if (!numHolding || numHolding.viaKey) return;
+    if (!numHolding || numHolding.viaKey || numHolding.pointer !== e.pointerId) return;
     const was = numHolding;
+    const insideOk = isInsideOk(e.clientX, e.clientY);
     clearNumHold();
-    if (was.fired) return;
+    if (was.fired || !insideOk) return;
+    const { value, typed } = parseNumberInput();
     const held = nowMs() - was.since >= HELD_AFTER;
-    options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held });
+    options.ask({ act: 'number-confirm', value, typed, held });
   });
-  okBtn.addEventListener('pointercancel', () => clearNumHold());
+  okBtn.addEventListener('pointercancel', (e) => {
+    e.stopPropagation();
+    cancelNumHoldForPointer(e.pointerId);
+  });
+  okBtn.addEventListener('lostpointercapture', (e) => {
+    cancelNumHoldForPointer((e as PointerEvent).pointerId);
+  });
   amountInput.addEventListener('input', () => {
-    const raw = amountInput.value;
-    const parsed = Number(raw.trim());
-    if (raw.trim() !== '' && Number.isFinite(parsed)) options.ask({ act: 'number-set', value: parsed, typed: raw });
+    clearNumHold();
+    const { value, typed } = parseNumberInput();
+    options.ask({ act: 'number-set', value, typed });
+  });
+  amountInput.addEventListener('blur', () => {
+    if (numHolding?.viaKey) clearNumHold();
   });
   amountInput.addEventListener('keydown', (event) => {
     const num = facts?.number;
@@ -324,12 +370,14 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     if (event.key === 'ArrowUp' || event.key === '+') {
       event.preventDefault();
       event.stopPropagation();
+      clearNumHold();
       options.ask({ act: 'number-step', step: 1 });
       return;
     }
     if (event.key === 'ArrowDown' || event.key === '-') {
       event.preventDefault();
       event.stopPropagation();
+      clearNumHold();
       options.ask({ act: 'number-step', step: -1 });
       return;
     }
@@ -337,18 +385,21 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
-      if (!num.minded) {
-        options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: false });
+      const { value, typed } = parseNumberInput();
+      if (!num.minded || !isValidNumberInput(num, value)) {
+        clearNumHold();
+        options.ask({ act: 'number-confirm', value, typed, held: false });
         return;
       }
       clearNumHold();
       numHolding = { since: nowMs(), fired: false, viaKey: true };
       okBtn.classList.toggle('holding', true);
       numHeldTimer = view?.setTimeout?.(() => {
-        if (!numHolding || numHolding.fired) return;
+        if (!numHolding || numHolding.fired || !numHolding.viaKey) return;
         numHolding.fired = true;
-        okBtn.classList.remove('holding');
-        options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: true });
+        const current = parseNumberInput();
+        clearNumHold();
+        options.ask({ act: 'number-confirm', value: current.value, typed: current.typed, held: true });
       }, HELD_AFTER) ?? 0;
     }
   });
@@ -357,7 +408,8 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     const was = numHolding;
     clearNumHold();
     if (was.fired) return;
-    options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: false });
+    const { value, typed } = parseNumberInput();
+    options.ask({ act: 'number-confirm', value, typed, held: false });
   });
 
   // The buttons that went down here. Whoever holds a key to point with the mouse would lose that key if the game's page heard of what
@@ -444,6 +496,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     if (line !== null && line !== told) askFor('point', line);
   };
   const onUp = (event: PointerEvent): void => {
+    cancelNumHoldForPointer(event.pointerId);
     if (mine.delete(event.button)) event.stopPropagation();
     else {
       if (!opens(event.button)) return;
@@ -525,7 +578,10 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   element.addEventListener('contextmenu', onMenu);
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', onKeyUp, true);
+  const onWindowPointerEnd = (event: Event): void => cancelNumHoldForPointer((event as PointerEvent).pointerId);
   view?.addEventListener('blur', cancel);
+  view?.addEventListener('pointerup', onWindowPointerEnd);
+  view?.addEventListener('pointercancel', onWindowPointerEnd);
 
   const set = (part: HTMLElement, text: string): void => {
     if (part.textContent !== text) part.textContent = text;
@@ -569,8 +625,8 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       back.hidden = num !== null;
       if (num !== null) {
         set(range, num.most !== null ? `${num.least}–${num.most} ${num.unit}` : `min ${num.least} ${num.unit}`);
-        const shownVal = num.typed !== '' ? num.typed : String(num.value);
-        if (amountInput.value !== shownVal && (!typing || num.typed === '')) amountInput.value = shownVal;
+        const shownVal = num.typed !== null ? num.typed : (num.value !== null ? String(num.value) : '');
+        if (amountInput.value !== shownVal && (!typing || num.typed === null)) amountInput.value = shownVal;
         set(okBtn, num.minded ? `! ${labels.minded}` : labels.ok);
         okBtn.classList.toggle('minded', num.minded);
         setTyping(num.types);
@@ -631,6 +687,8 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('keyup', onKeyUp, true);
       view?.removeEventListener('blur', cancel);
+      view?.removeEventListener('pointerup', onWindowPointerEnd);
+      view?.removeEventListener('pointercancel', onWindowPointerEnd);
       element.remove();
     },
   };

@@ -513,4 +513,95 @@ public sealed class RadialTests
         Assert.True(cottage.Contents.Change("shift-chest", (edit, container) => edit.UseStack(container, freeLot.Stack!, 5)));
         Assert.All(shiftRing.Shown(), line => Assert.Null(line)); // Empty — never shifts to Mara's!
     }
+
+    [Fact]
+    public void Number_picker_rejects_empty_and_out_of_range_edits_and_confirms_exact_displayed_amount()
+    {
+        List<Asked> did = [];
+        Cottage cottage = new();
+        Actions actions = cottage.Actions;
+        actions.Add(new("take", "Take apples.", a => did.Add(a))
+        {
+            On = ActsOn.AChoice,
+            NeedsOne = true,
+            Choices = () => ["apple"],
+            Much = new("how many", 1) { Available = _ => 20 },
+            Radial = new("Cargo"),
+        });
+
+        Ring root = Radial.OfActions("Commands", actions);
+        CommandRing ring = new(root, a => actions.Ask(a), a => actions.WouldRefuse(a));
+        CommandsPage page = new();
+        ring.Open();
+
+        // Commands -> Cargo (slot 0) -> Apple (slot 0) -> Number… (slot 3).
+        Assert.True(page.Do(ring, null, Asks(new { act = "choose", line = 0, words = "Cargo" }), out Refusal? refused));
+        Assert.Null(refused);
+        Assert.True(page.Do(ring, null, Asks(new { act = "choose", line = 0, words = "Apple" }), out refused));
+        Assert.Null(refused);
+        Assert.True(page.Do(ring, null, Asks(new { act = "choose", line = 3, words = "Number…" }), out refused));
+        Assert.Null(refused);
+        Assert.Equal(10, ring.Picking!.Value);
+        Assert.Null(ring.Picking.Typed);
+
+        // 1. Type 7, then clear to blank ("") and press Enter: refused, nothing taken, displayed stays blank!
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-set", value = 7, typed = "7" }), out refused));
+        Assert.Null(refused);
+        Assert.Equal(7, ring.Picking!.Value);
+        Assert.Equal("7", ring.Picking.Typed);
+
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-set", value = (double?)null, typed = "" }), out refused));
+        Assert.Null(refused);
+        Assert.Null(ring.Picking!.Value);
+        Assert.Equal("", ring.Picking.Typed);
+
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-confirm", value = (double?)null, typed = "", held = false }), out refused));
+        Assert.NotNull(refused);
+        Assert.Equal(RefusalKind.NoSuchCommand, refused!.Kind);
+        Assert.Empty(did);
+        Assert.NotNull(ring.Picking);
+        Assert.Null(ring.Picking!.Value);
+        Assert.Equal("", ring.Picking.Typed);
+
+        // 2. Typing 0 does NOT clamp to 1: displays 0, refuses confirmation, takes nothing!
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-set", value = 0, typed = "0" }), out refused));
+        Assert.Null(refused);
+        Assert.Equal(0, ring.Picking!.Value);
+        Assert.Equal("0", ring.Picking.Typed);
+
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-confirm", value = 0, typed = "0", held = false }), out refused));
+        Assert.NotNull(refused);
+        Assert.Equal(RefusalKind.AgainstTheRules, refused!.Kind);
+        Assert.Empty(did);
+        Assert.NotNull(ring.Picking);
+        Assert.Equal(0, ring.Picking!.Value);
+
+        // 3. Typing 25 (above 20) does NOT clamp to 20: refuses confirmation, takes nothing!
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-confirm", value = 25, typed = "25", held = false }), out refused));
+        Assert.NotNull(refused);
+        Assert.Equal(RefusalKind.AgainstTheRules, refused!.Kind);
+        Assert.Empty(did);
+        Assert.Equal(25, ring.Picking!.Value);
+
+        // 4. Typing a fractional number (2.5) on a whole-number pile is refused!
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-confirm", value = 2.5, typed = "2.5", held = false }), out refused));
+        Assert.NotNull(refused);
+        Assert.Equal(RefusalKind.NoSuchCommand, refused!.Kind);
+        Assert.Empty(did);
+
+        // 5. Stepping after blank recovers cleanly to Start (10) with Typed = null.
+        ring.SetNumber(null, "");
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-step", step = 1 }), out refused));
+        Assert.Null(refused);
+        Assert.Equal(10, ring.Picking!.Value);
+        Assert.Null(ring.Picking.Typed);
+
+        // 6. Valid typed amount (6) confirms and executes exact amount 6!
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-set", value = 6, typed = "6" }), out refused));
+        Assert.Null(refused);
+        Assert.True(page.Do(ring, null, Asks(new { act = "number-confirm", value = 6, typed = "6", held = false }), out refused));
+        Assert.Null(refused);
+        Assert.Equal([new Asked("take", "apple", 6)], did);
+        Assert.False(ring.IsOpen);
+    }
 }

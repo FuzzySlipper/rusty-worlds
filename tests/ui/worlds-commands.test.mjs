@@ -197,13 +197,13 @@ test('inline Number… picker takes keyboard focus when typing, steps and confir
   const numFacts = (more = {}) => facts({
     title: 'Take grain',
     hasBack: true,
-    number: { title: 'Take grain', unit: 'how many', least: 1, most: 14, value: 7, whole: true, minded: false, typed: '', types: true, ...more },
+    number: { title: 'Take grain', unit: 'how many', least: 1, most: 20, value: 10, whole: true, minded: false, typed: null, types: true, ...more },
   });
 
   commands.show(numFacts());
   assert.deepEqual(typingChanges, [true]);
   const input = commands.element.find('amount-input')[0];
-  assert.equal(input.value, '7');
+  assert.equal(input.value, '10');
   assert.equal(input.focused, true);
 
   // Plus/minus buttons step; Escape steps back to amounts.
@@ -211,7 +211,43 @@ test('inline Number… picker takes keyboard focus when typing, steps and confir
   commands.element.find('minus')[0].send('click');
   assert.deepEqual(asked.splice(0), [{ act: 'number-step', step: 1 }, { act: 'number-step', step: -1 }]);
 
-  // Typing a number and pressing Enter confirms it.
+  // Typing 7, clearing the field, and pressing Enter never falls back to 7 and keeps the field blank.
+  input.value = '7';
+  input.send('input');
+  commands.show(numFacts({ value: 7, typed: '7' }));
+  input.value = '';
+  input.send('input');
+  commands.show(numFacts({ value: null, typed: '' }));
+  assert.equal(input.value, '');
+  input.send('keydown', { key: 'Enter', repeat: false });
+  assert.deepEqual(asked.splice(0), [
+    { act: 'number-set', value: 7, typed: '7' },
+    { act: 'number-set', value: null, typed: '' },
+    { act: 'number-confirm', value: null, typed: '', held: false },
+  ]);
+
+  // Typing out-of-range 0 or 25 sends the exact unclamped value and keeps the displayed text untouched.
+  input.value = '0';
+  input.send('input');
+  commands.show(numFacts({ value: 0, typed: '0' }));
+  assert.equal(input.value, '0');
+  input.send('keydown', { key: 'Enter', repeat: false });
+  assert.deepEqual(asked.splice(0), [
+    { act: 'number-set', value: 0, typed: '0' },
+    { act: 'number-confirm', value: 0, typed: '0', held: false },
+  ]);
+
+  input.value = '25';
+  input.send('input');
+  commands.show(numFacts({ value: 25, typed: '25' }));
+  assert.equal(input.value, '25');
+  commands.element.find('ok')[0].send('pointerdown', { button: 0, pointerId: 1 });
+  assert.deepEqual(asked.splice(0), [
+    { act: 'number-set', value: 25, typed: '25' },
+    { act: 'number-confirm', value: 25, typed: '25', held: false },
+  ]);
+
+  // Valid typed amount confirms the exact displayed quantity.
   input.value = '6';
   input.send('input');
   input.send('keydown', { key: 'Enter', repeat: false });
@@ -232,4 +268,95 @@ test('inline Number… picker takes keyboard focus when typing, steps and confir
   // Closing the ring cleans up cleanly.
   commands.show(null);
   assert.equal(commands.element.hidden, true);
+});
+
+test('minded Number… OK captures pointer, cancels on early outside release/cancel/lost capture, and fires once on sustained hold', () => {
+  const around = page(), asked = [];
+  let now = 1000, nextId = 1;
+  const timers = new Map();
+  around.window.performance = { now: () => now };
+  around.window.setTimeout = (fn, ms) => { const id = nextId++; timers.set(id, { fn, at: now + ms }); return id; };
+  around.window.clearTimeout = (id) => timers.delete(id);
+  const advance = (ms) => {
+    now += ms;
+    for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn(); }
+  };
+
+  const commands = mountCommands(around.root, { ask: (req) => asked.push(req) });
+  const mindedNum = (more = {}) => facts({
+    title: 'Take apple',
+    hasBack: true,
+    number: { title: 'Take apple', unit: 'how many', least: 1, most: 10, value: 5, whole: true, minded: true, typed: null, types: true, ...more },
+  });
+
+  commands.show(mindedNum());
+  const picker = commands.element.find('amount-picker')[0];
+  const ok = commands.element.find('ok')[0];
+  const input = commands.element.find('amount-input')[0];
+  ok.box = { left: 460, top: 520, width: 60, height: 28 };
+
+  // 1. Press minded OK -> captures pointer; drag onto adjacent picker background & release before 350 ms -> NEVER sends held: true!
+  ok.send('pointerdown', { button: 0, pointerId: 7, clientX: 490, clientY: 534 });
+  assert.equal(ok.captured, 7);
+  assert.ok(ok.classList.contains('holding'));
+  advance(100);
+  picker.send('pointerup', { button: 0, pointerId: 7, clientX: 420, clientY: 534 });
+  assert.equal(ok.captured, null);
+  assert.ok(!ok.classList.contains('holding'));
+  advance(400);
+  assert.deepEqual(asked.splice(0), []);
+
+  // 2. Captured pointermove/pointerup outside OK rect before 350 ms cancels immediately and never fires held: true.
+  ok.send('pointerdown', { button: 0, pointerId: 8, clientX: 490, clientY: 534 });
+  assert.equal(ok.captured, 8);
+  advance(100);
+  ok.send('pointermove', { button: 0, pointerId: 8, clientX: 420, clientY: 534 });
+  assert.equal(ok.captured, null);
+  ok.send('pointerup', { button: 0, pointerId: 8, clientX: 420, clientY: 534 });
+  advance(400);
+  assert.deepEqual(asked.splice(0), []);
+
+  // 3. pointercancel and lostpointercapture both cancel before threshold and never fire held: true.
+  ok.send('pointerdown', { button: 0, pointerId: 9, clientX: 490, clientY: 534 });
+  advance(100);
+  ok.send('pointercancel', { pointerId: 9 });
+  assert.equal(ok.captured, null);
+  advance(400);
+  assert.deepEqual(asked.splice(0), []);
+
+  ok.send('pointerdown', { button: 0, pointerId: 10, clientX: 490, clientY: 534 });
+  advance(100);
+  ok.send('lostpointercapture', { pointerId: 10 });
+  assert.ok(!ok.classList.contains('holding'));
+  advance(400);
+  assert.deepEqual(asked.splice(0), []);
+
+  // 4. Short click released inside OK (< 350 ms) sends held: false only (never held: true).
+  ok.send('pointerdown', { button: 0, pointerId: 11, clientX: 490, clientY: 534 });
+  advance(100);
+  ok.send('pointerup', { button: 0, pointerId: 11, clientX: 490, clientY: 534 });
+  advance(400);
+  assert.deepEqual(asked.splice(0), [{ act: 'number-confirm', value: 5, typed: '5', held: false }]);
+
+  // 5. Invalid typed value (0 or blank) refuses immediately without starting a hold.
+  input.value = '0';
+  input.send('input');
+  asked.splice(0);
+  ok.send('pointerdown', { button: 0, pointerId: 12, clientX: 490, clientY: 534 });
+  assert.equal(ok.captured, null);
+  assert.deepEqual(asked.splice(0), [{ act: 'number-confirm', value: 0, typed: '0', held: false }]);
+
+  // 6. Sustained press inside OK for >= 350 ms fires held: true ONCE, and subsequent pointerup does not fire again.
+  input.value = '5';
+  input.send('input');
+  asked.splice(0);
+  ok.send('pointerdown', { button: 0, pointerId: 13, clientX: 490, clientY: 534 });
+  assert.equal(ok.captured, 13);
+  advance(360);
+  assert.deepEqual(asked.splice(0), [{ act: 'number-confirm', value: 5, typed: '5', held: true }]);
+  assert.equal(ok.captured, null);
+  ok.send('pointerup', { button: 0, pointerId: 13, clientX: 490, clientY: 534 });
+  assert.deepEqual(asked.splice(0), []);
+
+  commands.dispose();
 });

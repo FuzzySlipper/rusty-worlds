@@ -27,10 +27,10 @@ public sealed record NumberPick(
     string Unit,
     double Least,
     double Most,
-    double Value,
+    double? Value,
     bool Whole,
     bool Minded,
-    string Typed);
+    string? Typed);
 
 /// <summary>One line of a ring: something from the list of actions, just as it would be typed, another ring, or a number picker.</summary>
 /// <param name="Words">What stands there.</param>
