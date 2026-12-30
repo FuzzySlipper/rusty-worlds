@@ -64,7 +64,7 @@ public sealed class StealingInTheStreetTests
         RustyWorlds.Commands.Ring shelfRing = Radial.OfUses("Shelf", stage.Hands.Key, out _, new Dictionary<string, int> { ["search"] = 1, ["take"] = 3 }, search: stage.Hands.Search);
         RingLine shelfSteal = Assert.Single(shelfRing.Lines.OfType<RingLine>(), l => l.Words == "Steal");
         Assert.NotNull(shelfSteal.Opens);
-        Assert.Contains(shelfSteal.Opens!.Lines.OfType<RingLine>(), l => l.Words == "Steal all" && l.Minded);
+        Assert.Contains(shelfSteal.Opens!.Lines.OfType<RingLine>(), l => l.Words == "All" && l.Minded);
         stage.Hands.Key.Close();
 
         // 2c. Mixed container (player-owned weightless ring + shop's 14 bread inside stall):

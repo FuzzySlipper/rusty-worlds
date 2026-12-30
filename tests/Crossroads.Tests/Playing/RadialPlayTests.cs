@@ -366,8 +366,8 @@ public sealed class RadialPlayTests
         for (int i = 0; i < 30; i++) window.Send();
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
         Assert.True(ring.IsOpen);
-        TapKey(window, KeyboardControl.Digit4); // Take
-        Assert.Equal("Take", ring.Title);
+        TapKey(window, KeyboardControl.Digit4); // Steal
+        Assert.Equal("Steal", ring.Title);
         Assert.Equal(["Apple"], ring.Shown().Where(one => one is not null).Select(one => one!.Value.Words));
         TapKey(window, KeyboardControl.Digit1); // Apple
         Assert.Equal(["1", "Half (10)", "All (20)", "Number…"], ring.Shown().Select(one => one?.Words));
@@ -397,8 +397,8 @@ public sealed class RadialPlayTests
         Assert.Equal(ring.HoldForIt, stage.Refused?.Why);
         Assert.DoesNotContain(product.TextLog.Read(), one => one.Text == ring.HoldForIt);
 
-        // 3. Open the chest (two asks: warning then open) -> Take lists all three distinct items + All,
-        //    and minded Number… reports Verb="Take" and "Hold Enter: confirm." in the help line.
+        // 3. Open the chest (two asks: warning then open) -> Steal lists all three distinct items + All,
+        //    and minded Number… reports Verb="Take", Title="Steal apple", and "Hold Enter: confirm." in the help line.
         TapKey(window, KeyboardControl.Escape);
         Assert.Null(stage.Ask(new("open", "chest")));
         Assert.Null(stage.Ask(new("open", "chest")));
@@ -408,12 +408,13 @@ public sealed class RadialPlayTests
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Pressed });
         for (int i = 0; i < 30; i++) window.Send();
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
-        TapKey(window, KeyboardControl.Digit4); // Take
+        TapKey(window, KeyboardControl.Digit4); // Steal
         Assert.Equal(["Apple", "Bread", "Coin", "All"], ring.Shown().Where(one => one is not null).Select(one => one!.Value.Words));
         TapKey(window, KeyboardControl.Digit1); // Apple -> amounts
         TapKey(window, KeyboardControl.Digit4); // Number…
         Assert.NotNull(ring.Picking);
         Assert.Equal("Take", ring.Picking!.Verb);
+        Assert.Equal("Steal apple", ring.Picking.Title);
         Assert.True(ring.Picking.Minded);
         Assert.Contains("Hold Enter: confirm.", stage.Quick.KeysHelp);
     });

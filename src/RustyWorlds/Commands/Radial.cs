@@ -436,7 +436,9 @@ public static class Radial
                 {
                     Lot captured = lot;
                     string capturedName = name;
-                    string lineLabel = verbLabel != "Take" ? $"{verbLabel} {LowerFirst(label)}" : label;
+                    string lineLabel = verbLabel != "Take" && !string.Equals(verbLabel, heading, StringComparison.Ordinal)
+                        ? $"{verbLabel} {LowerFirst(label)}"
+                        : label;
                     all.Add(new RingLine(lineLabel, new Asked("take", capturedName, 1))
                     {
                         Minded = minded,
@@ -456,7 +458,9 @@ public static class Radial
             }
             if (canTakeAll)
             {
-                string allLabel = takeAllVerbLabel != "Take" ? $"{takeAllVerbLabel} all" : "All";
+                string allLabel = takeAllVerbLabel != "Take" && !string.Equals(takeAllVerbLabel, heading, StringComparison.Ordinal)
+                    ? $"{takeAllVerbLabel} all"
+                    : "All";
                 all.Add(new RingLine(allLabel, new Asked("take", Search.All))
                 {
                     Minded = takeAllMinded,
