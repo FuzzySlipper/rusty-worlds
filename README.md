@@ -110,6 +110,15 @@ build needs the .NET workload `wasm-tools`, and takes minutes and many cores.
 Asset Studio's tab Crossroads builds it and shows it, with a button for each
 scene.
 
+```bash
+scripts/every-scene-starts.mjs http://localhost:8080/
+```
+
+starts every scene on it once and fails if one doesn't start. Do that after every
+build of the page: it is a trimmed build, and what is missing in it no other check
+sees. It takes under a minute on a graphics card, needs Playwright, and says how to
+tell it where that is.
+
 `scene.start` and `scene.reset`, which those buttons send, show the loading
 screen there until the scene is drawn. Everywhere else they have the scene at
 once, for whatever tool asks.
