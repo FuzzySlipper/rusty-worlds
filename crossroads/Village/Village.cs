@@ -602,6 +602,23 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         return true;
     }
 
+    /// <summary>Whether the player has so many of a thing, and somebody keeps the stall who can take them.</summary>
+    internal bool CanDeliver(string item, ulong many)
+    {
+        if (Posts.Holder(StallPost) is null) return false;
+        using Visit giver = Roster.Visit(Player);
+        return packs.Count(giver.Actor.Get<Container>(), item) >= many;
+    }
+
+    /// <summary>For a developer: sees to it that the player has as many of a thing as they are to hand over. Why nobody can take them, or null.</summary>
+    internal string? HaveDelivery(string item, ulong many)
+    {
+        if (Posts.Holder(StallPost) is null) return "Nobody keeps the stall, so nobody can take it.";
+        using Visit giver = Roster.Visit(Player);
+        packs.FillUp(giver.Actor.Get<Container>(), item, many);
+        return null;
+    }
+
     /// <summary>Early in the morning whoever keeps the stall has apples again.</summary>
     internal void Restock()
     {

@@ -77,8 +77,8 @@ internal static class VillageWords
         string pack = village.PackOf(village.Player).ToString();
         facts.Add(new Fact("pack", pack, pack == "nothing" ? "you carry your sword and bow, and nothing else" : $"you carry your sword and bow, and {pack}"));
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
-        if (hours.Dealings.ErrandUntil is double errand)
-            facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{Dealings.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {Dealings.Pays} coins"));
+        if (hours.Venison?.Until(KeepersVenison.Noon) is double errand)
+            facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{KeepersVenison.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {KeepersVenison.Pays} coins"));
         if (hours.Clock.Passage is { } waits) facts.Add(new Fact("broken-off", waits.Doing, $"'rest' takes you back to your {waits.Doing}"));
 
         void State(string name, bool so, string more = "") => facts.Add(new Fact(name, so, so ? $"you are {name}{more}" : ""));
@@ -123,8 +123,8 @@ internal static class VillageWords
         ["stock"] = _ => "There are fresh apples at the stall.",
         ["errand"] = one => one.Why switch
         {
-            "asked" => $"{(one.By is null or Sight.Someone ? "You are asked" : $"{one.By} asks you")} for {Dealings.Wanted} {one.With} by noon of {VillageFacts.TimeOf(one.Much!.Value).Split(',')[0]}. Come to the stall with it, and you get {Dealings.Pays} coins.",
-            "kept" => $"You hand over the {one.With} at the stall, and get {Dealings.Pays} coins.",
+            "asked" => $"{(one.By is null or Sight.Someone ? "You are asked" : $"{one.By} asks you")} for {KeepersVenison.Wanted} {one.With} by noon of {VillageFacts.TimeOf(one.Much!.Value).Split(',')[0]}. Come to the stall with it, and you get {KeepersVenison.Pays} coins.",
+            "kept" => $"You hand over the {one.With} at the stall, and get {KeepersVenison.Pays} coins.",
             _ => $"It is too late now for the {one.With} that was wanted at the stall.",
         },
         ["rent"] = one => one.Much is double until ? $"The room at the inn is yours until {VillageFacts.TimeOf(until)}." : "Your room at the inn is no longer paid for.",

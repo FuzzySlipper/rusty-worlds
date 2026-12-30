@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using RustyWorlds.Actors;
 using RustyWorlds.Living;
 using RustyWorlds.Playing;
+using RustyWorlds.Questing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Village;
@@ -24,7 +25,7 @@ internal static class VillageFacts
             ["groundWet"] = Round(village.Hours.Ground.At(now)),
             ["you"] = You(village),
             ["rest"] = Rest(village.Hours.Clock),
-            ["dealings"] = Of(village.Hours.Dealings, now),
+            ["dealings"] = Of(village.Hours.Dealings, village.Hours.Venison, now),
             ["said"] = village.Outcome,
             ["happened"] = new JsonArray([.. village.Happenings.Select(one => Told(one))]),
             ["raiders"] = village.Raiders.Count,
@@ -62,11 +63,11 @@ internal static class VillageFacts
     }
 
     /// <summary>What the player has going with others.</summary>
-    private static JsonObject Of(Dealings dealings, double now) => new()
+    private static JsonObject Of(Dealings dealings, Quest? venison, double now) => new()
     {
         ["roomForHours"] = dealings.RoomUntil is double room ? Round((room - now) / Hours.Hour) : null,
-        ["errand"] = dealings.ErrandUntil is not null ? $"bring {Dealings.Wanted} venison to the stall" : dealings.Kept switch { true => "done", false => "too late", _ => null },
-        ["errandForHours"] = dealings.ErrandUntil is double until ? Round((until - now) / Hours.Hour) : null,
+        ["errand"] = venison?.Until(KeepersVenison.Noon) is not null ? $"bring {KeepersVenison.Wanted} venison to the stall" : venison?.End switch { KeepersVenison.Kept => "done", KeepersVenison.TooLate => "too late", _ => null },
+        ["errandForHours"] = venison?.Until(KeepersVenison.Noon) is double until ? Round((until - now) / Hours.Hour) : null,
         ["kilometres"] = dealings.Road is { } road ? Round(road.At(now)) : null,
         ["ofKilometres"] = dealings.Road is null ? null : 2 * Dealings.ToTown,
         ["goodNights"] = dealings.Nights,

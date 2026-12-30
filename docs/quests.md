@@ -1,6 +1,6 @@
 # Quests
 
-Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. Nothing here is built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
+Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. The first step of [the trial](#a-trial-in-steps) is built, in Crossroads (#13212), and the rest isn't yet. No game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
 
 **The idea:** a quest is something somebody wants, and that you said you would see to. Whether it is so is asked of the world, and whether they know it is asked of them. So Worlds needs no story machine. It needs a list of open matters, what each is waiting for, and an end for every one.
 
@@ -22,7 +22,7 @@ Most of it exists. People [know things, tell each other, feel something about yo
 | **Dagger** | More than 200 written quests, with a runner and a save of their own | If somebody a quest needs dies, it isn't told, and waits until its time is up. Too late, failed and done without pay are kept as one and the same. Of the 240 time limits whose own step ends the quest, 220 do it [without a word](quests-in-code.md#how-daggers-figures-were-counted) |
 | **Wandering** | No quests. Its people can be sent on errands, and floods and storms happen | Nobody can ask you for anything |
 | **Chaos** | A factor who waits for a receipt, and decides on what he knows. If it doesn't come, he says that he is "sending a rider to inquire" | The rider is only words. Nobody rides, and nobody can ask you to |
-| **Crossroads** | One errand in the village: two pieces of venison for the keeper by noon | It is written by hand, with a deadline and a save of its own |
+| **Crossroads** | One errand in the village: two pieces of venison for the keeper by noon | It was written by hand, with a deadline and a save of its own. Now it is the first on the shared part |
 
 **There are two kinds of quest, and one way to run them.** Dagger's are written by hand. In Wandering and Chaos they would grow out of what is so: the store is empty, so the storekeeper asks. In both, somebody wants something, and it comes about or it doesn't.
 
@@ -204,7 +204,7 @@ It could go otherwise, and nobody has to write any of that down:
 
 All in Crossroads. Each is a short branch, reviewed, playable by typing, and worth having if nothing follows it. Their tasks are #13212 to #13216, in this order.
 
-1. **The keeper's venison, unchanged.** It moves onto the shared part and has to come out the same at every moment. A developer can ask what it waits for and what would settle it, and make that come true by typing. Quests that hung in Dagger are the reason for having that from the first day.
+1. **The keeper's venison, unchanged. Built.** It stands on the shared part and comes out the same at every moment. A developer asks with `quests.why venison` what it waits for and what would settle it, and has that come true with `quests.make`. Quests that hung in Dagger are the reason for having that from the first day.
 2. **The flour wagon,** with a real cause. The wagon comes along the trail, a tree can lie across it, and the baker asks because she has noticed. This is the one for Patch to play.
 3. **What became of it.** A few things in Crossroads are followed. They are sold, given, stolen, put down, forgotten in a chest, burnt and cleared away. By typing, a developer asks what became of the one with this name, and gets the whole history or only the last line. It needs no quest, so it can also be done first.
 4. **The letter:** loss and handing on. Somebody has moved, a house burns, whoever asked dies, somebody else takes it up. The letter itself is followed.
@@ -241,7 +241,7 @@ On 2026-12-30, all as it was suggested here, with one thing added to the fourth:
 
 ## What it should cost
 
-Next to nothing. A matter that waits isn't asked at every step, but when something has happened that it waits for. All limits together are one line on the clock. That is reckoned, and the first step of the trial measures it with a thousand open matters.
+Next to nothing. A matter that waits isn't asked at every step, but when something has happened that it waits for. All limits together are one line on the clock. With a thousand open matters a step in which nothing is told takes [less than a microsecond](quests-in-code.md#checks), and no new memory.
 
 A followed thing costs one look whenever it changes hands, and nothing while it lies somewhere. In a save a full history takes about two kilobytes. That is reckoned too.
 

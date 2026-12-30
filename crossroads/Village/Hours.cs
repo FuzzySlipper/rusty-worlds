@@ -2,12 +2,13 @@ using System.Numerics;
 using RustyWorlds.Developing;
 using RustyWorlds.Actors;
 using RustyWorlds.Living;
+using RustyWorlds.Questing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Village;
 
 /// <summary>Everything a save has of the village's time, but for what it does to bodies, which goes with each of them.</summary>
-internal sealed record HoursSave(ClockState Clock, double WeatherTold, bool NoFood, Vector3 LaidAt, Dealings Dealings);
+internal sealed record HoursSave(ClockState Clock, double WeatherTold, bool NoFood, Vector3 LaidAt, Dealings Dealings, QuestsState? Quests);
 
 /// <summary>How wet the ground was at this time.</summary>
 internal sealed record GroundSave(double At, Level Wet);
@@ -15,7 +16,7 @@ internal sealed record GroundSave(double At, Level Wet);
 /// <summary>
 /// The village's time: its one clock, everything that follows it (<see cref="List"/>), and what the hours do to the player.
 /// They get hungry, wet and cold (<see cref="Needs"/>), and at night on the moor a wolf may come. A room is paid for by the
-/// day, an errand has its deadline, the way to the town takes a day there and back, and whoever gives themselves up to the
+/// day, the keeper wants venison by a certain noon (<see cref="KeepersVenison"/>), the way to the town takes a day there and back, and whoever gives themselves up to the
 /// guard spends a month in a cell.
 /// </summary>
 internal sealed class Hours : ITimeRules
@@ -39,10 +40,13 @@ internal sealed class Hours : ITimeRules
     internal Hours(Village village, double start, HoursSave? saved, GroundSave? ground)
     {
         this.village = village;
-        saved ??= new(new ClockState(start), start, false, default, new Dealings());
+        saved ??= new(new ClockState(start), start, false, default, new Dealings(), null);
         (weatherTold, NoFood, LaidAt, Dealings) = (saved.WeatherTold, saved.NoFood, saved.LaidAt, saved.Dealings);
         Ground = ground?.Wet ?? new(0, start);
         soaks = new Steady("ground", stretch => Ground = Ground.Pass(stretch, (Sky.Raining(stretch.From) ? .3 : VillageMap.Night(stretch.From) ? -.05 : -.15) / Hour)) { From = ground?.At ?? double.NaN };
+        Quests = new Quests([KeepersVenison.Kind(village, this)], village.Warned.Add);
+        if (saved.Quests is QuestsState quests) Quests.Restore(quests);
+        else Quests.Take(KeepersVenison.Name, start);
         Clock = new Clock(this, List(), saved.Clock) { Pace = Village.Pace };
     }
 
@@ -59,6 +63,10 @@ internal sealed class Hours : ITimeRules
     private string? prowls;
 
     internal Dealings Dealings { get; private set; }
+
+    /// <summary>What others want of the player.</summary>
+    internal Quests Quests { get; }
+    internal Quest? Venison => Quests.All.FirstOrDefault(static quest => quest.Kind.Name == KeepersVenison.Name);
 
     /// <summary>Whether the player is on the way to the town or in it, and it goes on by itself while they watch.</summary>
     internal bool OnTheWay => Dealings.Road is not null && Clock.Passage is not null && Clock.StoppedBy is null;
@@ -107,7 +115,7 @@ internal sealed class Hours : ITimeRules
             if (slept) Clock.Interrupt("rent", "The room is no longer yours.");
         }),
         // Before anyone looks whether it is done: what comes at the deadline comes too late.
-        new Due("the errand's deadline", () => Dealings.ErrandUntil, _ => EndErrand(kept: false)),
+        new Due("what quests wait for", () => Quests.NextAt, Quests.SettleAt),
         new Due("the town", () => Dealings.BeenInTown ? null : Dealings.Road?.Reaches(Dealings.ToTown, Now, RoadRate(Now)), _ => Arrive()),
         new Due("home", () => Dealings.Road?.Reaches(2 * Dealings.ToTown, Now, RoadRate(Now)), _ =>
         {
@@ -118,13 +126,17 @@ internal sealed class Hours : ITimeRules
         new Every("a storyteller at the inn", VillageMap.Day, _ => TellStory(), 23 * Hour),
         new Every("a wolf in the night", Hour, Prowl),
         new Every("morning", VillageMap.Day, _ => Asleep(until: null)?.Finish(), VillageMap.Morning * Hour),
-        new LooksAgain("the errand", _ => LookAtErrand()),
+        new LooksAgain("quests", Quests.Look),
         new AtAStop("people", _ => village.Look()),
         new AtAStop("why", Stopped),
         new AtTheEnd("what came of it", Ended),
     ];
 
     private Vector3 Feet => village.Roster.StandingOf(village.Player).Feet;
+
+    /// <summary>Whether the player is about in the village by day, and at nothing that takes hours.</summary>
+    internal bool IsAbout => Clock.Doing is null && !VillageMap.Night(Now) && VillageMap.PlaceAt(Feet) == VillageMap.Village;
+    internal bool AtTheStall => VillageMap.AtTheStall(Feet);
     private bool InTheRoom => Dealings.RoomUntil is not null && VillageMap.AtTheInn(Feet);
 
     /// <summary>Whether the rain is kept off the player: in a room that is theirs, under the awning, at a lesson, or in the cell.</summary>
@@ -193,31 +205,6 @@ internal sealed class Hours : ITimeRules
         if (!InTheRoom || Clock.Doing != Sleep) return;
         village.Tell("story", village.Player, why: "begins");
         Clock.Begin(Story, Hour);
-    }
-
-    /// <summary>
-    /// The keeper asks for venison once the player has slept well and is about in the village by day, and takes it when they
-    /// come to the stall with it. Neither has a moment of its own.
-    /// </summary>
-    private bool LookAtErrand()
-    {
-        if (Clock.Doing is not null || VillageMap.Night(Now) || VillageMap.PlaceAt(Feet) != VillageMap.Village) return false;
-        if (!Dealings.Asked && Dealings.Nights > 0)
-        {
-            // By noon of the day after tomorrow.
-            Dealings = Dealings with { Asked = true, ErrandUntil = (Math.Floor(Now / VillageMap.Day) + 2) * VillageMap.Day + 12 * Hour };
-            village.Tell("errand", village.Player, village.NameOf(village.Keeper), "venison", "asked", Dealings.ErrandUntil);
-            return true;
-        }
-        if (Dealings.ErrandUntil is null || !VillageMap.AtTheStall(Feet) || !village.Deliver("venison", Dealings.Wanted, Dealings.Pays)) return false;
-        EndErrand(kept: true);
-        return true;
-    }
-
-    private void EndErrand(bool kept)
-    {
-        Dealings = Dealings with { ErrandUntil = null, Kept = kept };
-        village.Tell("errand", village.Player, with: "venison", why: kept ? "kept" : "too late");
     }
 
     // What the player can do with their time.
@@ -345,7 +332,7 @@ internal sealed class Hours : ITimeRules
         else Clock.Interrupt("you", how);
     }
 
-    internal HoursSave Save() => new(Clock.Read(), weatherTold, NoFood, LaidAt, Dealings);
+    internal HoursSave Save() => new(Clock.Read(), weatherTold, NoFood, LaidAt, Dealings, Quests.Read());
     internal GroundSave SaveGround() => new(soaks.Reached, Ground);
 
     private Passing LieDown(string doing, double? length, double piece = double.PositiveInfinity)

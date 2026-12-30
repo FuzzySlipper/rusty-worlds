@@ -130,20 +130,20 @@ public sealed class DealingsTests
         Hours hours = village.Hours;
         play.Go(VillageMap.Stall);
         play.Rest(9);
-        play.Until(() => hours.Dealings.Asked, 700, "the keeper asks");
+        play.Until(() => hours.Venison!.Has(KeepersVenison.Asks), 700, "the keeper asks");
         // By noon of the day after tomorrow, whenever it was asked.
-        Assert.Equal(84 * Hour, hours.Dealings.ErrandUntil);
+        Assert.Equal(84 * Hour, hours.Venison!.Until(KeepersVenison.Noon));
 
         play.Go(new Vector3(-6, 0, -14));
         ActorId deer = village.Roster.Here.First(who => village.Ledger.OriginOf(who).Kind == OriginKind.Born);
         village.Harm.Hurt(deer, Blow.Everything("bow", village.Player));
         village.Search(deer);
         play.Go(VillagePlay.Street);
-        Assert.Null(hours.Dealings.Kept);
+        Assert.Null(hours.Venison.End);
         ulong coins = Count(play, village.Player, "coin");
         if (!inTime) while (hours.Now < 84 * Hour) play.Rest(6);
         play.Walk(new Vector3(6, 0, 19), new Vector3(6, 0, 16));
-        Assert.Equal(inTime, hours.Dealings.Kept);
+        Assert.Equal(inTime ? KeepersVenison.Kept : KeepersVenison.TooLate, hours.Venison.End);
         Assert.Equal(coins + (inTime ? 5UL : 0), Count(play, village.Player, "coin"));
         Assert.Equal(inTime ? 0UL : 2, Count(play, village.Player, "venison"));
         Assert.Single(village.Happenings, one => one.What == "errand" && one.Why == (inTime ? "kept" : "too late"));

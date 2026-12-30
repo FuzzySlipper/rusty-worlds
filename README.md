@@ -35,7 +35,7 @@ seen, played and tested without loading any of them.
 - [docs/minds.md](docs/minds.md): how enemies choose what to do, lose heart and fight together, near you and without you. Agreed. The choice itself is built (`Chooser`), and the ring in Crossroads uses it. The rest isn't built yet.
 - [docs/minds-in-code.md](docs/minds-in-code.md): what that builds on, what a save needs and which fixes must not be lost.
 - [docs/goods.md](docs/goods.md): trading, prices and money, stores that fill and empty, wearing things and wearing them out, and what is promised. Patch agreed to it on 2026-12-27, and it is being built in Crossroads.
-- [docs/quests.md](docs/quests.md): what somebody wants and you said you would see to, how it is asked, settled and let go again, and how a thing is followed until its end. Agreed, and not built yet.
+- [docs/quests.md](docs/quests.md): what somebody wants and you said you would see to, how it is asked, settled and let go again, and how a thing is followed until its end. Agreed. A matter that runs its course is built, and the rest isn't yet.
 - [docs/quests-in-code.md](docs/quests-in-code.md): what that builds on, one of Dagger's scripts in the new form, by which ways a thing can leave the world today, and which fixes must not be lost.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/travel.md](docs/travel.md): the player's own road trip alongside the clock, with the record and step-down placement contract, on trial in Crossroads.

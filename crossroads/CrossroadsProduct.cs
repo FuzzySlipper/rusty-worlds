@@ -271,6 +271,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new SlowDebugModule(timings));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
         registrar.Register(new BlowsDebugModule(() => stage.Scene.Blows));
+        registrar.Register(new QuestsDebugModule(() => stage.Scene.Wanted?.Quests, () => stage.Scene.Wanted!.Value.Clock, Village.VillageFacts.TimeOf, stage.Meddling));
         DeveloperPage[] menu =
         [
             EveryGamesPages.Starts(SceneList.All.Select(scene => (scene.Name, scene.Says)), () => stage.Name, name => $"words.do \"start {name}\"", "words.do restart", first: page =>

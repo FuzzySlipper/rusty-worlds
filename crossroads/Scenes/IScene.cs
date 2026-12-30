@@ -15,6 +15,7 @@ using RustyWorlds.Maps;
 using RustyWorlds.Moving;
 using RustyWorlds.Reading;
 using RustyWorlds.Playing;
+using RustyWorlds.Questing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
 using RustyWorlds.Time;
@@ -273,6 +274,9 @@ internal interface IScene : ISightRules, IDisposable
     BodySize? BodyOf(ActorId who) => null;
 
     Minds? Minds => null;
+
+    /// <summary>What others want of the player here, and the clock that goes by, for a developer who asks after it. Null where nobody wants anything.</summary>
+    (Quests Quests, Clock Clock)? Wanted => null;
 
     /// <summary>Where the last blows and shots are kept with why they missed, for a developer who switches that on. Null where nobody strikes.</summary>
     StrikeLog? Blows => null;

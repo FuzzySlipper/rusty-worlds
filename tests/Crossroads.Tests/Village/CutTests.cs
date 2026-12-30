@@ -3,6 +3,7 @@ using System.Numerics;
 using Crossroads.Village;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
+using RustyWorlds.Questing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
@@ -56,13 +57,13 @@ public sealed class CutTests
         play.Village.Take(play.Village.Keeper, "apple", 2);
         play.Village.Hours.HireRoom();
         VillageSave evening = play.Village.Save();
-        evening = With(evening, evening.People.Hours with { Dealings = evening.People.Hours.Dealings with { RoomUntil = 26.5 * Hour, Asked = true, ErrandUntil = 36 * Hour } });
+        evening = With(evening, evening.People.Hours with { Dealings = evening.People.Hours.Dealings with { RoomUntil = 26.5 * Hour }, Quests = Asked(until: 36 * Hour) });
         List<Moment> whole = Live(play, evening, AtTheInn, _ => double.PositiveInfinity, _ => false);
         string all = string.Join('\n', whole.Select(moment => moment.Told));
         foreach (string part in (string[])["storyteller", "story is over", "no longer paid for", "fresh apples", "It is too late now for the venison", "come to the town", "the town is over, after 3 hours", "begins to rain", "eat an apple", "home again"])
             Assert.Contains(part, all);
         Dealings came = play.Village.Hours.Dealings;
-        Assert.Equal((1, 2, 2, false), (came.Nights, came.Lessons, came.Journeys, came.Kept));
+        Assert.Equal((1, 2, 2, KeepersVenison.TooLate), (came.Nights, came.Lessons, came.Journeys, play.Village.Hours.Venison?.End));
         CutAtRandom(play, evening, AtTheInn, whole, seeds: 8);
     }, hour: 21);
 
@@ -132,6 +133,12 @@ public sealed class CutTests
         return village.Save();
     }
 
+    /// <summary>The keeper has asked for her venison at some time before, and wants it by then.</summary>
+    private static QuestsState Asked(double until) => new(1, [new($"{KeepersVenison.Name}, 1", KeepersVenison.Name, 0)
+    {
+        Came = [new(KeepersVenison.Asks, 0)], Waits = [new(KeepersVenison.Brought, 0, false)], Limits = [new(KeepersVenison.Noon, until, 0)],
+    }]);
+
     private static VillageSave With(VillageSave save, HoursSave hours) => save with { People = save.People with { Hours = hours } };
 
     /// <summary>What happened at a moment, or how things stood at one.</summary>
@@ -195,7 +202,7 @@ public sealed class CutTests
         [
             ("ground", hours.Ground.At(hours.Now)), ("wet", play.Amount(Needs.Wet)), ("chill", play.Amount(Needs.Chill)), ("cold", village.Is(village.Player, Needs.Cold) ? 1 : 0), ("fed", play.Amount(Needs.Food)), ("starving", village.Is(village.Player, Needs.Starving) ? 1 : 0),
             ("poisoned for", village.PoisonedFor(village.Player) ?? 0), ("player's health", village.HealthOf(village.Player)),
-            ("road", hours.Dealings.Road?.At(hours.Now) ?? 0), ("room", hours.Dealings.RoomUntil ?? 0), ("errand", hours.Dealings.ErrandUntil ?? 0),
+            ("road", hours.Dealings.Road?.At(hours.Now) ?? 0), ("room", hours.Dealings.RoomUntil ?? 0), ("errand", hours.Venison?.Until(KeepersVenison.Noon) ?? 0),
             ("good nights", hours.Dealings.Nights), ("lessons", hours.Dealings.Lessons), ("journeys", hours.Dealings.Journeys),
             ("coins", Count(village.Player, "coin")), ("apples", Count(village.Player, "apple")), ("the stall's apples", Count(village.Keeper, "apple")),
             .. People.Select(who => ($"{who}'s health", village.HealthOf(village.Of(who)))), .. People.Select(who => ($"{who}'s fate", (double)village.Ledger.FateOf(village.Of(who)))),

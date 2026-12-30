@@ -1,6 +1,6 @@
 # Quests, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). Nothing here is built yet, unless it says that it exists today. The names are suggestions and may change in the building.
+For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). [The first piece](#built-a-matter-that-runs-its-course) is built (#13212). Of the rest nothing is, unless it says that it exists today, and its names may change in the building.
 
 ## What is there already, and what a quest does with it
 
@@ -18,7 +18,7 @@ For whoever builds it. What it is for the player, and [what Patch has decided](q
 | `Journeys`, `RoadMeetings` | Who is on the road, and meeting them | Whoever is sent goes on one |
 | `IFollowsItems` | Hears where every single thing goes that leaves a container. `WearsOut` and `Lights` use it | [Following a thing](#following-a-thing) hears by it too, once it says more than today |
 | `Journal` | Texts under headings, with an `IJournalRules` that finds them | The game writes the quest's page from what the player knows |
-| The errand in `crossroads/Village` | A `Due` for its deadline, a `LooksAgain` for the rest, three fields in the save | Goes. It is the first step of the trial |
+| The errand in `crossroads/Village` | Had a `Due` for its deadline, a `LooksAgain` for the rest and three fields in the save | Is a quest now, and comes out as it did |
 
 New are one list of open quests, who or what is held for them, and the histories of what is followed.
 
@@ -26,31 +26,77 @@ New are one list of open quests, who or what is held for them, and the histories
 
 **A kind** is what the game writes, by hand or in a loop over its own data. **A quest** is one of them under way.
 
+### Built: a matter that runs its course
+
+It is in `src/RustyWorlds/Questing`, with the keeper's venison in `crossroads/Village/KeepersVenison.cs` as the one that uses it. In short:
+
 ```csharp
-public sealed record QuestKind(string Name, IReadOnlyList<Part> Parts, IReadOnlyList<Wait> Waits)
+public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnlyList<Wait> Waits)
 {
-    public IReadOnlyList<Limit> Limits { get; init; } = [];
-
-    /// <summary>Why it can't begin here and now, or null. Asked before anybody offers it.</summary>
-    public Func<Finding, string?>? Lacks { get; init; }
+    public IReadOnlyList<Limit> Limits { get; init; }
 }
 
-/// <summary>Something that is waited for, and what comes of it.</summary>
-public sealed record Wait(string Name, Func<Quest, bool> IsSo, Action<Quest> Then)
+/// <summary>What waits and limits have in common: what becomes of the quest, by name, and what the game does then.</summary>
+public abstract record QuestStep
 {
-    /// <summary>Whether it is waited for from the start, or only once something opens it.</summary>
+    public string Name { get; init; }
+    public IReadOnlyList<string> Opens { get; init; }   // waits that begin
+    public IReadOnlyList<string> Starts { get; init; }  // limits that begin to run
+    public string? Ends { get; init; }                  // the end it comes to
+    public Action<Quest>? Then { get; init; }
+}
+
+public sealed record Wait(string name, Func<Quest, bool> isSo, Action<Quest>? then) : QuestStep
+{
     public bool AtFirst { get; init; } = true;
-
-    /// <summary>Whether it stops being so when it no longer is, and may come about again. Otherwise once is for good.</summary>
-    public bool Follows { get; init; }
-
-    /// <summary>What has to have happened for a look to be worth it, by the game's names. Empty: anything.</summary>
-    public IReadOnlyList<string> On { get; init; } = [];
+    public IReadOnlyList<string> On { get; init; }      // what has to be told for it to be asked again; empty: at every look
+    public string Needs { get; init; }                  // what it takes, in words for a developer
+    public Func<Quest, string?>? Brings { get; init; }  // has the world be so, when a developer makes it come about
 }
 
-/// <summary>A moment, whose time it is counted in, and why there is one at all. The reason is told to the player.</summary>
-public sealed record Limit(string Name, Func<Quest, double> Until, Counts Counts, string Why);
+public sealed record Limit(string name, Func<Quest, double> until, string why) : QuestStep;
+```
 
+```csharp
+new QuestKind("the keeper's venison", ["kept", "too late"],
+[
+    new("she asks", _ => hours.IsAbout && nights > 0, _ => tell("asked")) { Opens = ["it is brought"], Starts = ["noon"] },
+    new("it is brought", _ => hours.AtTheStall && canDeliver, _ => { deliver(); tell("kept"); }) { AtFirst = false, Ends = "kept" },
+])
+{
+    Limits = [new("noon", _ => noonOfTheDayAfterTomorrow, "she cooks it then") { Ends = "too late", Then = _ => tell("too late") }],
+};
+```
+
+- **What becomes of a quest stands beside `Then`, and not in it.** `Check` can't look into code. So `Then` is only what the game does, and nothing in it can end a quest.
+- **All of that is written down first, in one go.** Then comes `Then`, which already sees the new limit or the end. If `Then` breaks, the quest stands as written down and goes no further. If a limit can't be worked out, nothing is written down.
+- **What a limit leads to stands on the limit.** So it comes at its place among what is due at that moment, before anybody looks.
+- **An end that depends on something** is two waits.
+- **`Quests` owns them all:** `Take`, `Tell`, `Look`, `NextAt`, `SettleAt`, `Why`, `Make`, `Read`, `Restore`. A quest's name is its kind and a number, "flour, 12", and is never used again.
+
+```csharp
+// On the clock's list. The game says where it stands among what is due at the same moment.
+new Due("what quests wait for", () => quests.NextAt, quests.SettleAt),
+new LooksAgain("quests", quests.Look),
+
+// Wherever the game says already what has happened. Outside of the clock's own time it has the clock look, too.
+quests.Tell("goods moved");
+clock.Look();
+```
+
+**By typing,** in every game that registers `QuestsDebugModule`: `quests.list`, `quests.why venison`, and `quests.make venison "it is brought"`. They say and do what is so, and not what the player knows. After the last the game doesn't save itself any more.
+
+### Still to come
+
+| | With which step of the trial |
+| --- | --- |
+| `Follows`, a wait that stops being so. `Shut`, and stopping a limit | The first quest that needs it |
+| `Counts`, whether a limit goes by the hours or by seconds of play. Telling with a thing: `Tell("goods moved", bin)` | 2 |
+| `Offer`, `GiveBack`, `IsKnown`, and `IQuestRules` with what the asker gets and what follows once they know | 2 |
+| `Part`, `Lacks`, `Let`, and what becomes of a quest when a part is lost | 4 |
+| Asking the game about a quest whose kind has changed. Until then it is left out with a warning, and the save keeps it | 4 |
+
+```csharp
 /// <summary>Somebody, somewhere or something it needs: who fits, how it is held, and what becomes of it afterwards.</summary>
 public sealed record Part(string Name, Func<Finding, string?> Finds, Afterwards Afterwards)
 {
@@ -59,28 +105,17 @@ public sealed record Part(string Name, Func<Finding, string?> Finds, Afterwards 
 }
 ```
 
-- **`Quest` is what `Then` is given.** It can `Open` and `Shut` a wait, ask whether one `Has` come about, `Start` and `Stop` a limit, `Let` a part go, and `End` with the name of an end. Everything else it does through the game's own objects.
-- **`Quests` owns them all:** `Offer`, `Take`, `GiveBack`, `Tell`, `Look`, `NextAt`, `SettleAt`, `Lost`, `HeldFor`, `Why`, `Read`, `Restore`. Each quest has a name of its own that is never used again, such as "flour, 12", because knowledge and errands go by it.
-- **`IQuestRules`** is what the game is asked: what becomes of a quest when a part is lost (`Loss.Another`, `Loss.Opens`, `Loss.Over`, with `Over` if it says nothing), what the asker gets, and what follows once they know.
-
-```csharp
-// On the clock's list. The game says where it stands among what is due at the same moment.
-new Due("what quests wait for", () => quests.NextAt, quests.SettleAt),
-new LooksAgain("quests", quests.Look),
-
-// Wherever the game says already what has happened:
-quests.Tell("goods moved", bin);
-```
+`IQuestRules` is what the game is asked: what becomes of a quest when a part is lost (`Loss.Another`, `Loss.Opens`, `Loss.Over`, with `Over` if it says nothing), what the asker gets, and what follows once they know.
 
 ### Rules it keeps
 
-1. **A look goes through the open waits in their order,** and starts again when one has come about, until nothing more does. A round that never ends is a fault with the quest's name in it, and stops that quest only.
+1. **A look goes through the open waits in their order until one has come about.** Then the clock lets happen whatever is due at that moment and has it look again, until nothing more comes. So something else that is due may come in between two steps of one quest. The errand did so before, and the order is the same however the time is cut. A round that never ends is a fault with the quest's name in it, and stops that quest only: a thousand steps of one quest at one moment, with those of any quest that it has taken at that moment.
 2. **What follows is marked as done before it is carried out,** so a save or a fault in the middle never has it done twice.
 3. **Time that passes inside of a step** (a lesson, a ride) lets limits fall due, but they are dealt with when the step is over.
 4. **A question to the player holds back that quest,** and no other. Its limits wait for the answer. Whether hours may pass meanwhile is the game's, by `Clock`'s rules.
 5. **Ending is one act:** the end is written down, every part goes back with its `Afterwards`, errands end by `SetOut.EndFor`, claims on places and things go. If something can't be given back just now, because its place isn't loaded or a door is blocked, that is kept as still to do, and the quest is over all the same.
 6. **Done and known are two facts** of one quest. What follows from the second is asked for once, when `Knowledge.GoesBy` of whoever asked says so.
-7. **Nothing is asked in a step in which nothing was told.**
+7. **Nothing is asked in a step in which nothing was told.** What nobody tells, such as daylight, is asked when the clock looks, which it does only when something has happened.
 
 ### What a save needs
 
@@ -88,7 +123,7 @@ For each quest: its name and kind, which waits are open and which have come abou
 
 ### Finding what can never come
 
-`QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit without anything that follows, a kind with no way to an end, a part that nothing says how to give back. Dagger's lead asked for the second.
+`QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit that nothing starts or from which nothing follows, a kind with no way to an end, an end that is named and that nothing leads to, and one that isn't named. Dagger's lead asked for the second. Once there are parts, it finds one that nothing says how to give back, too. Whether something that is waited for can ever be so it can't tell.
 
 ## Following a thing
 
@@ -185,7 +220,7 @@ _S.18_       when _qtime_ or … _S.17_ … · end quest
 _spawnGiants_ create foe _giantFriends_ every 3 minutes 6 times with 50% success
 ```
 
-If somebody wrote it anew for Worlds, it would be this. `guild`, `caves`, `foes`, `says` and the like are the game's.
+If somebody wrote it anew for Worlds, it would be this. It was written before the first piece was built, so it opens and ends in `Then` what now stands beside it. `guild`, `caves`, `foes`, `says` and the like are the game's.
 
 ```csharp
 new QuestKind("giant killing",
@@ -227,7 +262,7 @@ new QuestKind("giant killing",
 | A task with a trigger | A wait. `when`, weather and standing are read again on every pass, so they are waits with `Follows` |
 | `variable`, `start task`, `setvar` | A wait that only `Open` brings about |
 | `clear`, `unset` | `Shut`, and it may come about again, or never |
-| The order of tasks in the file | The order of the waits. Dagger goes through once in a pass, so it takes the rule "one round and no more" in place of the first above |
+| The order of tasks in the file | The order of the waits. Dagger goes through all of them once in a pass, without anything else in between. Here the clock comes in after each. Whether a script counts on that is for the fifth step to find out |
 | `end quest`, with two more passes afterwards | `End` after the round. Steps that had begun, and a last question, come to their end first (#8420) |
 | Actions that never run twice, such as pay | What is marked as done stays marked when a wait is shut |
 | `Clock` | A limit that counts world time. Its length is worked out as today |
@@ -238,14 +273,14 @@ This was read and thought through for one script, and not tried. The fifth step 
 
 ## Checks
 
-- **The venison** before and after: every moment at which it is asked, taken or lost, and the whole save beside it.
+- **The venison** before and after: every moment at which it is asked, taken or lost, and the whole save beside it. Done for 150 stretches of days made up at random, each in one go and cut in three ways with saves and loads: 600 runs, the same to the last digit.
 - **Time:** each quest in one go, by the hour, by the minute and cut at random, with a save and a load after every step. The same waits come about at the same moments in the same order.
 - **Giving back:** for every end, and for a quest that breaks in the middle, nobody and nothing is held any more, and everybody goes where the day has them.
 - **Loss:** each part of each quest in Crossroads is lost once in every state it can be in. It always comes to an end that the game has named.
 - **Not knowing:** what `quests` prints never says anything that isn't in the player's record. One run with the flour in the bin, and one without, print the same until somebody tells.
 - **Following:** each row of [the table](#every-way-out-today) once, with a single thing and with a piece of a stack, awake and asleep, and with a save before and after. The history always ends with the right word, and the net has caught nothing. For one that is taken past it on purpose, it has.
 - **Length:** a thing that changes hands a thousand times still has its first line, its last nineteen, and the right number between them.
-- **Cost:** a thousand open quests, with nothing told in a step, and with one thing told that a hundred of them wait for. Nothing new in memory for the first. And a pack of a hundred things that nobody follows, moved with and without `Histories`.
+- **Cost:** a thousand open quests, with nothing told in a step, and with one thing told that a hundred of them wait for. Neither takes new memory. Measured on 2026-12-30 on a busy machine: a step takes about half a microsecond in all, and telling one thing with the look after it about 40. And a pack of a hundred things that nobody follows, moved with and without `Histories`.
 
 ## Fixes that must not be lost
 

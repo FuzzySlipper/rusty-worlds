@@ -56,10 +56,10 @@ public sealed class TellingTests
         play.Village.Hours.HireRoom();
         play.Rest(8);
         play.Go(VillageMap.Stall);
-        play.Until(() => play.Village.Hours.Dealings.Asked, 700, "the keeper asks");
+        play.Until(() => play.Village.Hours.Venison!.Has(KeepersVenison.Asks), 700, "the keeper asks");
         ActorId deer = Hunted(play);
         play.Go(VillageMap.Stall);
-        play.Until(() => play.Village.Hours.Dealings.Kept == true, 700, "the venison is taken");
+        play.Until(() => play.Village.Hours.Venison!.End == KeepersVenison.Kept, 700, "the venison is taken");
         play.Go(VillageMap.Gateway);
         Assert.Equal(Passing.Over, play.Village.Hours.SetOut());
         play.Village.Hours.SetOut(0);

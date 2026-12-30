@@ -96,6 +96,10 @@ public sealed class ScriptTests
     [Fact]
     public void Venom_goes_as_its_script_expects() => Play(Script("venom"), marks: false);
 
+    /// <summary>What the keeper asks for after a good night, shot on the moor and brought to her stall.</summary>
+    [Fact]
+    public void The_keepers_venison_goes_as_its_script_expects() => Play(Script("venison"), marks: false);
+
     /// <summary>A guard and the player out of breath in turn, and a journey that tires.</summary>
     [Fact]
     public void Breath_goes_as_its_script_expects() => Play(Script("breath"), marks: false);

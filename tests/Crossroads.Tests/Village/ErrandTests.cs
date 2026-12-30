@@ -8,6 +8,7 @@ using Crossroads.Saving;
 using Crossroads.Village;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
+using RustyWorlds.Questing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Village;
@@ -53,6 +54,37 @@ public sealed class ErrandTests
     }
 
     /// <summary>
+    /// The player waits at the stall with the venison while nobody keeps it, and then the keeper is back. Nothing says so, and the
+    /// first moment that has anybody look is the noon by which it was wanted. What is due comes first, so it is too late.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_comes_at_the_noon_itself_comes_too_late(bool loaded) => VillagePlay.Run(homely: true, play =>
+    {
+        Hours hours = play.Village.Hours;
+        foreach (string wolf in (string[])["wolf-1", "wolf-2"]) play.Village.Harm.Hurt(play.Village.Of(wolf), Blow.Everything("a fall"));
+        play.Go(AtTheStall);
+        play.Rest(9);
+        play.Step();
+        Assert.Contains(play.Village.Happenings, one => one.What == "errand" && one.Why == "asked");
+        play.Rest(84 - hours.Now / Hour - .1);
+        play.Go(AtTheStall);
+        foreach (string who in (string[])["keeper", "cousin"]) play.Village.TakeAway(play.Village.Of(who), "a visit");
+        play.Until(() => play.Village.Posts.Holder(Crossroads.Village.Village.StallPost) is null, 60, "nobody keeps the stall");
+        ActorId deer = play.Village.Roster.Here.First(who => play.Village.Ledger.OriginOf(who).Kind == OriginKind.Born);
+        Assert.True(play.Village.Take(deer, "venison", 2));
+        play.Step();
+        play.Village.LetGo(play.Village.Keeper);
+        play.Until(() => play.Village.Posts.Holder(Crossroads.Village.Village.StallPost) is not null, 60, "she is back");
+        Assert.True(hours.Now < 84 * Hour - 60);
+        if (loaded) play.SaveAndLoad();
+        play.Until(() => play.Village.Hours.Now >= 84 * Hour, 1200, "noon");
+        Assert.Equal(["asked", "too late"], play.Village.Happenings.Where(one => one.What == "errand").Select(one => one.Why));
+        Assert.Equal(84 * Hour, play.Village.Happenings.Last(one => one.What == "errand").At);
+    }, hour: 22);
+
+    /// <summary>
     /// Whether the keeper may fall in these days, and wolves are about. Her cousin takes the stall over when the village is next looked
     /// at, and a wolf hunts from where it stands then, so a save makes a difference. These are only for holding one build against another.
     /// </summary>
@@ -93,7 +125,7 @@ public sealed class ErrandTests
         }
 
         /// <summary>How the errand stands: whether it was asked for, by when it is wanted, and whether it was kept.</summary>
-        private (bool Asked, double? Until, bool? Kept) Errand => play.Village.Hours.Dealings is var dealings ? (dealings.Asked, dealings.ErrandUntil, dealings.Kept) : default;
+        private (bool Asked, double? Until, bool? Kept) Errand => play.Village.Hours.Venison is Quest quest ? (quest.Has(KeepersVenison.Asks), quest.Until(KeepersVenison.Noon), quest.End is string end ? end == KeepersVenison.Kept : null) : default;
 
         private void Do(int what, int many, double share)
         {
@@ -222,8 +254,7 @@ public sealed class ErrandTests
         private string Save()
         {
             JsonNode save = JsonNode.Parse(JsonSerializer.Serialize(play.Village.Save(), AsJson.Whole))!;
-            JsonObject dealings = save["People"]!["Hours"]!["Dealings"]!.AsObject();
-            foreach (string field in (string[])["Asked", "ErrandUntil", "Kept"]) dealings.Remove(field);
+            save["People"]!["Hours"]!.AsObject().Remove("Quests");
             return save.ToJsonString();
         }
     }

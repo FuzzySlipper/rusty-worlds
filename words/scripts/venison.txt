@@ -1,0 +1,26 @@
+# The keeper's venison. After a good night she asks for two pieces by noon of the day after tomorrow. They come from a deer on the
+# moor that an arrow and the wolves have brought down, and she takes them once you are back at the stall with them.
+start village
+rest 6
+expect told asks you for 2 venison by noon of day 3
+expect errand 45
+go gateway
+go north 15
+go deer-4
+shoot deer-4
+wait 2
+go deer-4
+strike wolf-2
+strike wolf-2
+strike wolf-2
+expect told wolf-2 dies
+go deer-5
+strike deer-5
+expect told deer-5 dies
+search deer-5
+take all
+expect pack 3 bandage, 2 venison
+go gateway
+go keeper
+expect told You hand over the venison at the stall, and get 5 coins
+expect pack 3 bandage, 5 coin

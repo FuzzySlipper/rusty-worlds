@@ -13,6 +13,7 @@ using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Playing;
+using RustyWorlds.Questing;
 using RustyWorlds.Saving;
 using RustyWorlds.Pressing;
 using RustyWorlds.Time;
@@ -70,6 +71,7 @@ internal sealed class VillageScene : IScene
     public Inspector? Inspector => Village.Inspector;
     public StrikeLog? Blows => Village.Strikes.Log;
     public Minds? Minds => Village.Minds;
+    public (Quests, Clock)? Wanted => (Village.Hours.Quests, Village.Hours.Clock);
     public string PlaceAt(Vector3 feet) => VillageMap.PlaceAt(feet);
     public HourCame PassTo(double hour) => Village.Hours.PassTo(hour);
     public BodySize? BodyOf(ActorId who) => Village.BodyOf(Village.Ledger.OriginOf(who));

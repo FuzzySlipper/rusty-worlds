@@ -320,6 +320,16 @@ senses player: knows, last at 0.0 0.0 2.0. It was seen from 3 m, distance × 27.
 
 It can't say why somebody finds no way to where they want to go. The overlay `ways` shows that.
 
+### What quests wait for
+
+| You type | What it does |
+| --- | --- |
+| `quests.list` | Names every quest there has been, with what it waits for or how it ended |
+| `quests.why venison` | Where one stands: what it waits for and since when, what it would take, its limits with their reason, and what has come about. A part of its name will do |
+| `quests.make venison "it is brought"` | Has something come about that it waits for, or one of its limits be past now. What the game needs for it is brought along, or it says why it can't. From then on [the game doesn't save itself](#jumping-about) |
+
+It says what is so, and not what the player knows. A game registers `QuestsDebugModule`, and [the page about quests](quests-in-code.md) has the rest.
+
 ### Adding lines
 
 Anything that knows more about people can add its own, by `IExplains`. In Worlds that is done by what somebody decides, their posts, whatever is at work in their body, their journey, what they have taken in (`WhatTheySense`), and what they know (`WhatTheyKnow`). A mind of the game that is an `IExplains` is asked too, for its reasons. The rest a game gives like this:
