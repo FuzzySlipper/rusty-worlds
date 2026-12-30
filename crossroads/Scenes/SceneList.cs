@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Crossroads.Barrels;
 using Crossroads.Causeway;
+using Crossroads.Checks;
 using Crossroads.Containers;
 using Crossroads.Holding;
 using Crossroads.Island;
@@ -48,6 +49,9 @@ internal static class SceneList
         ("hands", "A small room with a target post to try switching hands and held items on the real action timeline: a blade, a rifle with a support hand and a two-stage prime, a two-handed staff, an empty hand, an off-hand lantern, a right-hand guard, and left-hand spells. You can save partway and hide the first-person view.", making => new HoldingScene(making)),
     ];
 
+    /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
+    internal static readonly (string Name, string Says, Func<Making, IScene> Make)[] ForChecks = DrawnScene.All;
+
     private static CausewayStart Rains(Storm storm) => new(Storm: storm);
 
     private const string Rain = "The causeway on the morning of the gun, with a storm that comes over the horizon. Behind the depot the road forks, and two carts set out from there, one before the rain and one after it. The people go in when it gets too hard for them, and lightning strikes the old tree in the field. At half past ten a scout looks in the sunshine for the marks of the first. You can push the storm away, have time go faster, and ask everybody.";
@@ -82,7 +86,9 @@ internal static class SceneList
 
     internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands";
 
-    internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
+    internal static bool Has(string name) => Maker(name) is not null;
+
+    internal static Func<Making, IScene>? Maker(string name) => Array.Find([.. All, .. ForChecks], scene => scene.Name == name).Make;
 
     /// <summary>What the scene list says of how a scene is played.</summary>
     internal static string Says(string name) => Array.Find(All, scene => scene.Name == name).Says ?? "";

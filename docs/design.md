@@ -192,7 +192,7 @@ Worlds source as well, because the packaged one was built for another Engine.
 | --- | --- | --- |
 | The case at hand | While working | One named test or scene |
 | Default check | Every push, on GitHub's machines | Build, all quick tests, UI tests, and a build of Crossroads from the package rather than the source. Under five minutes, no game data |
-| Rendered check | Every push, not waited for | Simple facts about a few frames of Crossroads through `rusty dev`, because builds and logic tests can pass while something is drawn backwards |
+| Rendered check, `scripts/drawn.py` | Every push, not waited for | Simple facts about a few frames of Crossroads through `rusty dev`, because builds and logic tests can pass while something is drawn backwards |
 | Roll-down | Each version move | Each game builds and runs its few named cases for the systems it uses |
 | The game's full run | On that game's own schedule | Whatever the named cases missed |
 

@@ -1,0 +1,53 @@
+name: drawn
+
+# Whether anything in Crossroads is drawn the wrong way round, by a few pictures (scripts/drawn.py). Builds and tests can
+# all pass while an Engine version draws something backwards. Nobody waits for it: reviews and releases go by `check`.
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drawn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Mesa's software Vulkan driver stands in for a graphics card.
+      - name: Get what draws
+        run: sudo apt-get update -q && sudo apt-get install -q -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libasound2t64
+
+      # Worlds' source takes a newer Engine before Crossroads does, and that is the one to look at.
+      - name: Get rusty and the Engine that Worlds pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin=$(sed -nE 's|.*<RustyEnginePackageVersion>(.*)</RustyEnginePackageVersion>.*|\1|p' Directory.Build.props)
+          sed -i -E "s|(<RustyEnginePackageVersion>).*(</RustyEnginePackageVersion>)|\1$pin\2|" crossroads/Directory.Build.props
+          scripts/get-rusty.sh "$pin"
+          "$HOME/.local/bin/rusty" install --project crossroads
+
+      - name: Look at the pictures
+        run: PATH="$HOME/.local/bin:$PATH" WorldsSource="$PWD" scripts/drawn.py --keep pictures
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
+          if-no-files-found: ignore

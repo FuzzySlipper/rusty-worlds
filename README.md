@@ -167,6 +167,21 @@ dotnet test tests/RustyWorlds.Tests --filter <name>
 WorldsSource="$PWD" dotnet test tests/Crossroads.Tests --filter <name>
 ```
 
+```bash
+WorldsSource="$PWD" scripts/drawn.py
+```
+
+looks whether anything is drawn the wrong way round, which no other test sees. It
+starts Crossroads, takes a few pictures of
+[a scene made for it](crossroads/Checks/DrawnScene.cs), in perspective and
+without it, and compares simple facts: what is near hides what is far, a shader
+knows where the camera is, a picture isn't mirrored, and what glows stays bright
+in the dark while what is only lit doesn't. Then it has each of them be wrong
+once and says whether it noticed. It takes seconds once Crossroads is built,
+needs Python 3, and draws in software, so it leaves the graphics card alone;
+`--card` uses that. `--keep <folder>` leaves the pictures there. GitHub runs it
+on every push as `drawn`, and nobody has to wait for it.
+
 `scripts/pack.sh` makes a package under a name of its own and prints the
 settings that make a game's build use it.
 

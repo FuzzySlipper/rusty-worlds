@@ -1096,7 +1096,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         input.Dispose();
     }
 
-    private static Func<Making, IScene> MakerOf(string name) => Array.Find(SceneList.All, entry => entry.Name == name).Make ?? throw Unknown(name);
+    private static Func<Making, IScene> MakerOf(string name) => SceneList.Maker(name) ?? throw Unknown(name);
 
     /// <summary>How long a press that came too early is kept, in seconds of play. One that is later still in coming nobody means any more.</summary>
     internal const double Early = .3;
