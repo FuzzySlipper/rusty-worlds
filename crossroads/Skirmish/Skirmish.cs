@@ -62,6 +62,9 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     private readonly float[] ranks;
     private readonly FarRule far;
     private readonly Func<One, bool> fights;
+    private readonly Func<One, int> near;
+    // How many are at each of them. It is added up anew whenever it is asked for, so that a save needn't have it.
+    private readonly int[] crowd, numbers;
     private readonly Func<One, Vector2> where;
     private readonly Action<One, Vector2, float> moves;
     private readonly Action<One, float> hit;
@@ -75,8 +78,8 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         CourageValues lines = new RingValues().Lines;
         Companies = [.. (saved?.Companies ?? companies).Select(one => new Company(one))];
         all = [.. Companies.SelectMany(of => Enumerable.Range(1, of.Full).Select(number => (of, number))).Select((one, index) => new One(one.of, one.number, index, lines))];
-        (order, ranks) = (new int[all.Length], new float[all.Length]);
-        (fights, where, moves, hit) = (Fights, FeetOf, Stand, Hit);
+        (order, ranks, crowd, numbers) = (new int[all.Length], new float[all.Length], new int[all.Length], new int[all.Length]);
+        (fights, near, where, moves, hit) = (Fights, one => crowd[one.Index], FeetOf, Stand, Hit);
         far = new FarRule(all, rules.Seed, rules.Far);
         if (saved is null) foreach (One one in all) (one.Off, one.Yaw) = (SlotOf(one), one.Of.Facing);
         else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies, all[i].Ready) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies, saved.Ones[i].Ready);
@@ -155,6 +158,10 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         if (centre == loads && Vector2.Distance(centre, at) > 1) (loads, loaded) = (at, 0);
         if (centre != loads && loaded++ >= rules.Loads) centre = loads;
         if (!Clock.Step(seconds)) return false;
+        Array.Clear(crowd);
+        People.CountsAt(crowd);
+        Array.Clear(numbers);
+        foreach (One one in all) if (one is { IsNear: false, At: >= 0, Stands: true }) numbers[one.At]++;
         People.Step(Clock.Now, (float)seconds);
         Judges();
         See();
@@ -186,7 +193,9 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     private void Rounds()
     {
         round++;
-        far.Goes(round, People.Pace, fights, where, moves, hit);
+        Array.Clear(crowd);
+        People.CountsAt(crowd);
+        far.Goes(round, People.Pace, fights, near, where, moves, hit);
         Judges();
     }
 
@@ -288,7 +297,10 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         foreach (One one in all)
         {
             if (!one.IsNear) continue;
+            // They begin nothing more, but they stay with whom they had, also as a number.
+            bool left = one.Leaves;
             one.Leaves = !Wanted(one);
+            if (one.Leaves != left) one.At = one.Leaves ? People.AtWhom(one) : -1;
             if (one.Leaves && !People.IsBusy(one)) Goes(one);
             else room--;
         }
@@ -347,7 +359,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
 
     private bool MeetsAPerson(One one)
     {
-        if (!Fights(one) || one.At >= 0) return false;
+        if (!Fights(one) || one.At >= 0 && !all[one.At].IsNear) return false;
         foreach (One other in all) if (other.IsNear && other.Stands && other.Of.Side != one.Of.Side && Vector2.DistanceSquared(FeetOf(other), FeetOf(one)) < 9) return true;
         return false;
     }
@@ -356,14 +368,30 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
 
     bool INearRules.SeesYou => rules.SeesYou;
     bool INearRules.Fights(One one) => Fights(one) && !ends;
+    int INearRules.NumbersAt(One one) => numbers[one.Index];
+
+    (int Who, float Far) INearRules.NearestFar(One one, int already)
+    {
+        (int best, float least) = (-1, float.PositiveInfinity);
+        Vector2 own = FeetOf(one);
+        foreach (One other in all)
+        {
+            if (other.IsNear || !other.Stands || other.Of.Side == one.Of.Side || !Fights(other)) continue;
+            float much = Vector2.Distance(own, FeetOf(other)) + 3 * (crowd[other.Index] + numbers[other.Index] - (already == other.Index ? 1 : 0)) - (already == other.Index ? 1 : 0);
+            if (much < least) (best, least) = (other.Index, much);
+        }
+        return (best, least);
+    }
+
     bool INearRules.Runs(One one) => one.Fled is not null;
     void INearRules.Fell(One one, Vector2 feet, float how) => Falls(one, feet, how);
 
     /// <summary>Whoever marches keeps to their place in the row. Whoever has nobody to fight near them goes where somebody is, also where there are only numbers.</summary>
-    Vector2? INearRules.GoesTo(One one)
+    Vector2? INearRules.GoesTo(One one, int toward)
     {
         if (one.Fled is not null) return Gathering(one);
         if (!Fights(one)) return one.Of.March is null && one.Of.Order.Does != IsBack ? null : one.Of.Where(Clock.Now) + SlotOf(one);
+        if (toward >= 0 && all[toward].Stands && Fights(all[toward])) return FeetOf(all[toward]);
         (Vector2? best, float least) = (null, float.PositiveInfinity);
         Vector2 own = FeetOf(one);
         foreach (One other in all)

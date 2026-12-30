@@ -58,7 +58,7 @@ internal sealed record NearState(int One, Spot Stands, double Health, DoingState
     public bool Leaves { get; init; }
 }
 
-internal readonly record struct MindState(uint Dice, BreathSave Breath, ActorId? At, float Looks, float Waits, bool Struck, float RaisesAt, float AnswersIn, float KeepsUp);
+internal readonly record struct MindState(uint Dice, BreathSave Breath, ActorId? At, float Looks, float Waits, bool Struck, float RaisesAt, float AnswersIn, float KeepsUp, int Toward);
 
 /// <summary>What one soldier who is a person has in mind and what they have left. It is a part of theirs, beside their <see cref="Doing"/>.</summary>
 internal sealed class Soldier(One one, uint dice)
@@ -71,6 +71,9 @@ internal sealed class Soldier(One one, uint dice)
     internal ActorId? At { get; set; }
     internal float Looks { get; set; }
 
+    /// <summary>The number they walk up to while nobody who is a person is nearer, by their place in the list of all, or -1.</summary>
+    internal int Toward { get; set; } = -1;
+
     /// <summary>In how long they may strike again, and whether a blow of theirs is still to be waited after.</summary>
     internal float Waits { get; set; }
     internal bool Struck { get; set; }
@@ -82,10 +85,10 @@ internal sealed class Soldier(One one, uint dice)
 
     internal MindState State
     {
-        get => new(Dice.State, Breath.Save(), At, Looks, Waits, Struck, RaisesAt, AnswersIn, KeepsUp);
+        get => new(Dice.State, Breath.Save(), At, Looks, Waits, Struck, RaisesAt, AnswersIn, KeepsUp, Toward);
         set
         {
-            (Dice.State, At, Looks, Waits, Struck, RaisesAt, AnswersIn, KeepsUp) = (value.Dice, value.At, value.Looks, value.Waits, value.Struck, value.RaisesAt, value.AnswersIn, value.KeepsUp);
+            (Dice.State, At, Looks, Waits, Struck, RaisesAt, AnswersIn, KeepsUp, Toward) = (value.Dice, value.At, value.Looks, value.Waits, value.Struck, value.RaisesAt, value.AnswersIn, value.KeepsUp, value.Toward);
             Breath.Restore(value.Breath);
         }
     }

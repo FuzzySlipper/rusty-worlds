@@ -61,13 +61,13 @@ public sealed class SkirmishTests
 
     /// <summary>A save at every step changes nothing: the same fall, at the same moments.</summary>
     [Theory]
-    [InlineData("in and out", true, false)]
-    [InlineData("in and out", true, true)]
-    [InlineData("at the edge", false, false)]
-    [InlineData("at the edge", false, true)]
-    public void A_save_at_every_step_goes_on_exactly(string how, bool seesYou, bool hearts) => Field(barriers =>
+    [InlineData("in and out", true, false, 1)]
+    [InlineData("in and out", true, true, 3)]
+    [InlineData("at the edge", false, false, 5)]
+    [InlineData("at the edge", false, true, 5)]
+    public void A_save_at_every_step_goes_on_exactly(string how, bool seesYou, bool hearts, ulong seed) => Field(barriers =>
     {
-        SkirmishRules rules = new() { Seed = 5, SeesYou = seesYou, Hearts = hearts };
+        SkirmishRules rules = new() { Seed = seed, SeesYou = seesYou, Hearts = hearts };
         Battle plain = new(barriers, Battle.TenAndTen(), rules, Walk(how, 0)), saved = new(barriers, Battle.TenAndTen(), rules, Walk(how, 0));
         for (int i = 0; i < 60 * 70; i++)
         {

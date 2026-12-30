@@ -38,10 +38,11 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
     /// <summary>One round of everybody who is only a number. All whose time has come strike at once, so nobody has the better of it for being asked first.</summary>
     /// <param name="round">Which round it is since the battle's beginning. It ends now.</param>
     /// <param name="fights">Whether somebody's company is at the front.</param>
+    /// <param name="near">How many people near the player are at somebody.</param>
     /// <param name="where">Where somebody stands now, whether they are a number or a person.</param>
     /// <param name="moves">Has a number stand somewhere else.</param>
     /// <param name="hit">Somebody has been hit, in the order of the list.</param>
-    internal void Goes(int round, float pace, Func<One, bool> fights, Func<One, Vector2> where, Action<One, Vector2, float> moves, Action<One, float> hit)
+    internal void Goes(int round, float pace, Func<One, bool> fights, Func<One, int> near, Func<One, Vector2> where, Action<One, Vector2, float> moves, Action<One, float> hit)
     {
         hits.Clear();
         Array.Clear(at);
@@ -50,19 +51,18 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
         foreach (One one in all)
         {
             if (!Takes(one, fights)) continue;
-            (int whom, bool strikes) = Seeks(one, round, fights);
+            int whom = Seeks(one, round, fights, near);
             if (one.At >= 0) at[one.At]--;
-            one.At = strikes ? whom : -1;
+            one.At = whom;
             if (one.At >= 0) at[one.At]++;
         }
         foreach (One one in all)
         {
             if (!Takes(one, fights)) continue;
-            int whom = one.At >= 0 ? one.At : Nearest(one, fights);
-            if (whom < 0) continue;
-            Vector2 to = feet[whom] - feet[one.Index];
+            if (one.At < 0) continue;
+            Vector2 to = feet[one.At] - feet[one.Index];
             float far = to.Length();
-            bool mutual = one.At >= 0 && all[one.At].At == one.Index;
+            bool mutual = all[one.At].At == one.Index;
             float goes = 0;
             if (far > Reaches)
             {
@@ -71,7 +71,7 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
                 far -= mutual ? 2 * goes : goes;
             }
             moves(one, feet[one.Index] + (goes > 0 ? to / to.Length() * goes : Vector2.Zero), MathF.Atan2(to.X, -to.Y));
-            if (far > Reaches || one.At < 0 || one.Ready >= round * Round) continue;
+            if (far > Reaches || all[one.At].IsNear || one.Ready >= round * Round) continue;
             one.Ready = Math.Max(one.Ready, (round - 1) * Round) + values.Every + values.Longer * Throw(one, round, 2) + (one.Heart.Is == Heart.Wavering ? values.Shies : 0);
             if (Throw(one, round, 0) < MathF.Max((mutual ? values.Hits : values.Aside) - values.Crowds * (at[one.At] - 1), values.Least)) hits.Add(one.At);
         }
@@ -88,25 +88,18 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
     private static bool Takes(One one, Func<One, bool> fights) => one.Stands && !one.IsNear && fights(one);
 
     /// <summary>The nearest number of the others, and rather one with fewer at them.</summary>
-    private (int Whom, bool Strikes) Seeks(One one, int round, Func<One, bool> fights)
+    private int Seeks(One one, int round, Func<One, bool> fights, Func<One, int> near)
     {
         (int best, float least) = (-1, float.PositiveInfinity);
         foreach (One other in all)
         {
-            if (other.Of.Side == one.Of.Side || !Takes(other, fights)) continue;
-            int others = at[other.Index] - (one.At == other.Index ? 1 : 0);
+            // A person can't be struck from here, but whoever is nearest is gone for. Then they are a person too as soon as they are there. If only numbers counted, all would go
+            // for the few who are, when the end of a row is far from the player or they have just walked off.
+            if (other.Of.Side == one.Of.Side || !other.Stands || !fights(other)) continue;
+            int others = at[other.Index] + near(other) - (one.At == other.Index ? 1 : 0);
             float much = Vector2.Distance(feet[one.Index], feet[other.Index]) + 3 * others - (one.At == other.Index ? 1 : 0) + values.Shifts * Of(Wear.Mix(dice[one.Index] ^ dice[other.Index]) + (ulong)(uint)round);
             if (much < least) (best, least) = (other.Index, much);
         }
-        return (best, best >= 0);
-    }
-
-    /// <summary>The nearest of the others who fights at all, for whoever has only people left to go to.</summary>
-    private int Nearest(One one, Func<One, bool> fights)
-    {
-        (int best, float least) = (-1, float.PositiveInfinity);
-        foreach (One other in all)
-            if (other.Of.Side != one.Of.Side && other.Stands && fights(other) && Vector2.Distance(feet[one.Index], feet[other.Index]) is float far && far < least) (best, least) = (other.Index, far);
         return best;
     }
 

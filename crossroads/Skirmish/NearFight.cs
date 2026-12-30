@@ -19,7 +19,14 @@ internal interface INearRules
     bool Fights(One one);
 
     /// <summary>Where somebody goes who has nobody to fight near them, or null for nowhere.</summary>
-    Vector2? GoesTo(One one);
+    /// <param name="toward">The number they have chosen to walk up to, or -1.</param>
+    Vector2? GoesTo(One one, int toward);
+
+    /// <summary>How far off the nearest is who is only a number, counted as they count it themselves: farther for each who is at that one already.</summary>
+    (int Who, float Far) NearestFar(One one, int already);
+
+    /// <summary>How many who are only numbers are at somebody.</summary>
+    int NumbersAt(One one);
 
     /// <summary>Whether they have lost heart and run. Then nobody but the player strikes at them.</summary>
     bool Runs(One one);
@@ -220,6 +227,15 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         return false;
     }
 
+    /// <summary>Whom they are at, by that one's place in the list of all, or -1 for nobody or the player.</summary>
+    internal int AtWhom(One one) => Up(ids[one.Index]) is { Mind.At: ActorId other } && other != Player ? ones[other].Index : -1;
+
+    /// <summary>Adds up how many people are at each soldier, by their place in the list of all.</summary>
+    internal void CountsAt(int[] into)
+    {
+        foreach (ActorId who in Roster.Awake) if (Up(who) is { } one && (one.Mind.At is ActorId other ? other == Player ? -1 : ones[other].Index : one.Mind.Toward) is >= 0 and int at) into[at]++;
+    }
+
     /// <summary>Whether they are at somebody who is near too.</summary>
     internal bool HasSomebody(One one) => Up(ids[one.Index]) is { Mind.At: not null };
 
@@ -278,7 +294,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         if (mind.Struck) Rests(mind);
         mind.Waits -= seconds;
         bool fights = rules.Fights(mind.One) && !mind.One.Leaves;
-        if (!fights) mind.At = null;
+        if (!fights) (mind.At, mind.Toward) = (null, -1);
         else if ((mind.Looks -= seconds) <= 0 || mind.At is ActorId old && !IsFor(mind.One, old)) LooksRound(who, mind);
         Standing own = Roster.StandingOf(who);
         if (mind.At is not ActorId other)
@@ -338,7 +354,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     private void GoesOn(ActorId who, Soldier mind, Doing doing, in Standing own, float seconds)
     {
         doing.Rest = Stance.Standing;
-        if (rules.GoesTo(mind.One) is not Vector2 there) return;
+        if (rules.GoesTo(mind.One, mind.Toward) is not Vector2 there) return;
         Vector3 to = new Vector3(there.X, 0, there.Y) - own.Feet with { Y = 0 };
         float far = to.Length(), near = rules.Fights(mind.One) ? sword.Threatens : .1f;
         if (far <= near) return;
@@ -357,11 +373,15 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         foreach (ActorId other in Roster.Awake)
         {
             if (!IsFor(mind.One, other)) continue;
-            int others = at[IndexOf(other)] - (mind.At == other ? 1 : 0);
+            int others = at[IndexOf(other)] - (mind.At == other ? 1 : 0) + (other == Player ? 0 : rules.NumbersAt(ones[other]));
             float much = Vector3.Distance(feet, Roster.StandingOf(other).Feet) + 3 * others - (mind.At == other ? 1 : 0);
             if (much < least) (best, least) = (other, much);
         }
         if (mind.At is ActorId old) at[IndexOf(old)]--;
+        // Whoever is nearer but only a number is walked up to (GoesTo), and is a person by then.
+        (int number, float far) = rules.NearestFar(mind.One, mind.Toward);
+        mind.Toward = far < least ? number : -1;
+        if (mind.Toward >= 0) best = null;
         mind.At = best;
         if (best is ActorId now) at[IndexOf(now)]++;
     }

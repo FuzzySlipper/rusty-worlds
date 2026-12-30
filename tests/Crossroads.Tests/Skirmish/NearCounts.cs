@@ -14,7 +14,7 @@ namespace Crossroads.Tests.Skirmish;
 /// </summary>
 public sealed class NearCounts(ITestOutputHelper says)
 {
-    /// <summary>Only the ways that have this in their name (SKIRMISH_WAY), or all.</summary>
+    /// <summary>Only the ways that have one of these in their name (SKIRMISH_WAY, with | between them), or all.</summary>
     private static readonly string only = Environment.GetEnvironmentVariable("SKIRMISH_WAY") ?? "";
 
     internal static readonly int Fights = int.Parse(Environment.GetEnvironmentVariable("SKIRMISH_FIGHTS") ?? "2", CultureInfo.InvariantCulture);
@@ -47,7 +47,7 @@ public sealed class NearCounts(ITestOutputHelper says)
         Barriers barriers = new(engine.Spatial, session);
         foreach (string way in red > blue || Fights < 20 && !reserves && red == blue ? [.. ways, .. struck] : ways)
         {
-            if (!way.Contains(only, StringComparison.Ordinal)) continue;
+            if (only.Length > 0 && !only.Split('|').Any(way.Contains)) continue;
             Stopwatch watch = Stopwatch.StartNew();
             Fought[] all = [.. Enumerable.Range(1, Fights).Select(seed => Play(barriers, way, (ulong)seed, blue, red, reserves, hearts))];
             double steps = all.Sum(one => one.Over) / Fought.Step;
