@@ -55,6 +55,11 @@ export function mountEscape(root: HTMLElement, options: EscapeOptions): MountedE
   const view = document.defaultView;
   // Once Escape has closed one layer, repeats of the same held press do nothing until it comes up.
   let handledHeld = false;
+  // Closing the last screen via Escape re-requests pointer lock; Chromium can immediately drop that
+  // freshly acquired lock while the same Escape press is still settling. Swallow that one bounce so
+  // the options menu never pops up on the Escape that just closed a game screen.
+  let suppressLockUntil = 0;
+  const now = (): number => view?.performance?.now?.() ?? Date.now();
 
   const stepBack = (): boolean => {
     for (const layer of options.layers) if (layer.back()) return true;
@@ -71,7 +76,11 @@ export function mountEscape(root: HTMLElement, options: EscapeOptions): MountedE
       return;
     }
     handledHeld = stepBack();
-    if (!handledHeld) return;
+    if (!handledHeld) {
+      suppressLockUntil = 0;
+      return;
+    }
+    suppressLockUntil = now() + 400;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -82,6 +91,7 @@ export function mountEscape(root: HTMLElement, options: EscapeOptions): MountedE
 
   const onBlur = (): void => {
     handledHeld = false;
+    suppressLockUntil = 0;
   };
 
   // In a browser, pressing Escape while pointer-locked exits pointer lock without firing keydown.
@@ -90,7 +100,14 @@ export function mountEscape(root: HTMLElement, options: EscapeOptions): MountedE
     if (document.pointerLockElement != null || options.paused?.() === true) return;
     const ui = options.ui;
     if (ui === undefined || !ui.active() || ui.interactionMode() !== 'gameplay' || ui.cursorMode() !== 'pointer-lock') return;
-    if (stepBack()) event.stopImmediatePropagation();
+    if (stepBack()) {
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (handledHeld || now() < suppressLockUntil) {
+      suppressLockUntil = 0;
+      event.stopImmediatePropagation();
+    }
   };
 
   document.addEventListener('keydown', onKeyDown, true);

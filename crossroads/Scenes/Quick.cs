@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Commands;
 using RustyWorlds.Handling;
@@ -13,10 +14,11 @@ namespace Crossroads.Scenes;
 using Ring = RustyWorlds.Commands.Ring;
 
 /// <summary>
-/// What the player reaches quickly: the ring of commands, and in a scene with a hotbar the ring of their own behind it, and filling both
-/// that and the hotbar. While one of the two is open it has the keys, also over an open pack.
-/// <para>The first ring is Crossroads' own, with two directions for what the scene has to add. It stays as it is, so that the same is
-/// always found in the same direction, and what a scene hasn't got leaves its direction empty.</para>
+/// What the player reaches quickly: the unified radial (commands on Q, declared action headings, open-question prompts, and
+/// thing/person uses when holding E), plus in a scene with a hotbar the ring of their own behind it, and filling both that
+/// and the hotbar. While one of the two is open it has the keys, also over an open pack.
+/// <para>The first ring keeps its fixed directions so a hand always finds the same there: declared headings and scene shortcuts
+/// take the scene places (with overflow under "More"), and what a scene lacks leaves its direction empty.</para>
 /// </summary>
 internal sealed class Quick
 {
@@ -28,39 +30,100 @@ internal sealed class Quick
 
     private readonly PlayerControls controls;
     private readonly HeldWay way;
+    private readonly Hands? hands;
+    private readonly Talking? talking;
+    // The action that opened the radial by holding (Q, E, or Choose), and the single action confirming a minded entry.
+    private InputAction? opener, confirmAction;
 
-    /// <param name="bar">The hotbar, in a scene that has one.</param>
-    /// <param name="own">What lies on the ring of their own, to begin with or as a save has it.</param>
-    /// <param name="scene">What the scene adds to the first ring, two lines at most.</param>
-    /// <param name="search">What they have open, from which something can be laid on the hotbar.</param>
-    /// <param name="press">Asks for something as the press of a key does. What was open has given the keys back by then.</param>
-    /// <param name="wouldRefuse">Why something wouldn't be done once the ring has closed.</param>
-    /// <param name="call">What a request or a pile is called.</param>
-    /// <param name="controls">The player's keys.</param>
-    internal Quick(Hotbar? bar, HotbarState? own, IReadOnlyList<RingLine> scene, Search? search, Action<Asked> press, Func<Asked, Refusal?> wouldRefuse, Func<Asked?, Lot?, string> call, PlayerControls controls)
+    internal Quick(
+        Hotbar? bar,
+        HotbarState? own,
+        IReadOnlyList<RingLine> scene,
+        Actions actions,
+        Hands? hands,
+        Action<Asked> press,
+        Func<Asked, Refusal?> wouldRefuse,
+        Func<Asked?, Lot?, string> call,
+        PlayerControls controls,
+        Func<RadialPrompt?>? prompt = null,
+        Talking? talking = null)
     {
         this.controls = controls;
+        this.hands = hands;
+        this.talking = talking;
+        Search? search = hands?.Search;
         Bar = bar;
         if (bar is not null)
         {
             Own = new(OwnPlaces, press, wouldRefuse, own) { Pack = bar.Pack };
             Fills = new(new("the hotbar", bar), new("your own commands", Own)) { Search = search, Call = call, Picture = Pictures.Of };
         }
-        Ring more = new("More",
-            new RingLine("Wait until something happens", new("wait", "news")),
-            RingLine.To(new("Another scene", [.. SceneList.All.Select(one => new RingLine(one.Name, new("start", one.Name)))])),
-            new RingLine("Text log", new("log")),
-            new RingLine("Start this one again", new("restart")));
-        Ring first = new("Commands",
-            search is null ? null : new RingLine("Your pack", new("pack")),
-            scene.ElementAtOrDefault(0),
-            Own is null ? null : RingLine.To(Ring.Of("Your own", Own, asked => call(asked, asked is { Do: PackPlaces.Name, Much: double place } ? bar!.Pack?.At((int)place) : null))),
-            bar is null ? null : new RingLine("Fill the hotbar", new(FillAction)),
-            new RingLine("Pause", new("pause")),
-            new RingLine("World waits or runs", new("world")),
-            RingLine.To(more),
-            scene.ElementAtOrDefault(1));
-        Commands = new(first, press, wouldRefuse);
+
+        // Declared headings from Actions (via PlayerAction.Radial) plus legacy IScene.OnTheRing entries fill the two scene
+        // slots (1 and 7) on the root ring; any extra headings overflow into "More".
+        List<RadialSlot> sceneSlots = [.. Radial.Headings(actions)];
+        foreach (RingLine line in scene) sceneSlots.Add(new RadialSlot(null, () => line));
+
+        // If a scene has containers and didn't already place "take" under a heading of its own, offer "Take" in a free scene slot
+        // (or under "More") while a container is open, without shifting any fixed direction.
+        bool takeInHeading = actions.All.Any(a => a.Name == "take" && a.Radial is not null)
+            || hands?.Words.Radial is not null;
+        if (search is not null && !takeInHeading)
+        {
+            sceneSlots.Add(new RadialSlot(null, () =>
+                search.IsOpen && search.Inside.Count > 0 && actions.Find("take") is PlayerAction take
+                    ? Radial.ActionLine(take, "Take")
+                    : null));
+        }
+
+        List<RadialSlot> moreSlots =
+        [
+            new(null, () => new RingLine("Wait until something happens", new("wait", "news"))),
+            new(null, () => RingLine.To(new("Another scene", [.. SceneList.All.Select(one => new RingLine(one.Name, new("start", one.Name)))]))),
+            new(null, () => new RingLine("Text log", new("log"))),
+            new(null, () => new RingLine("Start this one again", new("restart"))),
+        ];
+        for (int i = 2; i < sceneSlots.Count; i++) moreSlots.Add(sceneSlots[i]);
+        Ring more = Radial.Paged("More", moreSlots);
+
+        RadialSlot? firstScene = sceneSlots.Count > 0 ? sceneSlots[0] : null;
+        RadialSlot? secondScene = sceneSlots.Count > 1 ? sceneSlots[1] : null;
+        RingLine? packLine = search is null ? null : new RingLine("Your pack", new("pack"));
+        RingLine? ownLine = Own is null ? null : RingLine.To(Ring.Of("Your own", Own, asked => call(asked, asked is { Do: PackPlaces.Name, Much: double place } ? bar!.Pack?.At((int)place) : null)));
+        RingLine? fillLine = bar is null ? null : new RingLine("Fill the hotbar", new(FillAction));
+        RingLine pauseLine = new("Pause", new("pause"));
+        RingLine worldLine = new("World waits or runs", new("world"));
+        RingLine moreLine = RingLine.To(more);
+
+        Ring first = Radial.Paged("Commands",
+        [
+            new(0, () => packLine),
+            new(1, () => firstScene?.Build()),
+            new(2, () => ownLine),
+            new(3, () => fillLine),
+            new(4, () => pauseLine),
+            new(5, () => worldLine),
+            new(6, () => moreLine),
+            new(7, () => secondScene?.Build()),
+        ], minPlaces: Ring.Places);
+
+        Commands = new(first, press, wouldRefuse)
+        {
+            Prompt = prompt,
+            OnPoint = tag =>
+            {
+                if (this.hands is { Key: { Showing: not null } key } && tag is >= 0 and int idx && idx < key.Shown.Count && idx != key.Chosen)
+                    key.Move(idx - key.Chosen);
+            },
+        };
+        if (hands is not null)
+        {
+            hands.OnShowUse = OpenUse;
+            hands.OnCloseUse = () =>
+            {
+                if (Commands.IsTransient) Commands.Close();
+            };
+        }
         way = new HeldWay(Go);
     }
 
@@ -81,19 +144,69 @@ internal sealed class Quick
     /// <summary>The same as one of the places that have keys of their own.</summary>
     internal string? Place => IsFilled ? Keys.Filling : Commands.IsOpen ? Keys.Ringed : null;
 
+    /// <summary>Which mouse buttons currently act as the opener of the radial (for letting go over the page).</summary>
+    internal IEnumerable<PointerButton> OpenButtons =>
+        opener == Keys.Choose ? KeyHelp.Buttons(controls, Keys.Choose)
+        : opener == Keys.Use ? KeyHelp.Buttons(controls, Keys.Use)
+        : KeyHelp.Buttons(controls, Keys.Commands);
+
+    /// <summary>Opens the unified radial on a thing or person's uses from <see cref="Hands.Key"/>.</summary>
+    internal void OpenUse(string thing, InputAction? openedBy)
+    {
+        if (hands is null || hands.Key.Showing != thing) return;
+        // Conversation topics belong only in the numbered talk list (not duplicated onto the person's radial).
+        Func<Use, bool>? include = talking is not null && hands.IsPerson(thing) ? use => !talking.HasTopic(thing, use.Verb.Name) : null;
+        Ring useRing = Radial.OfUses(hands.ListTitle(thing), hands.Key, out int? defaultSlot, Hands.VerbPlaces, (about, verb) => hands.Words.WouldRefuse(about, verb), hands.Search, include);
+        opener = openedBy;
+        confirmAction = null;
+        Commands.Open(useRing, held: openedBy is not null, defaultSlot: defaultSlot, onClose: () =>
+        {
+            hands.ClearShowing();
+            hands.Key.Close();
+        });
+    }
+
+    /// <summary>Closes a transient use radial immediately if <see cref="Hands.Key"/> was closed externally.</summary>
+    internal void Sync()
+    {
+        if (Commands.IsTransient && hands?.Key.Showing is null)
+        {
+            (opener, confirmAction) = (null, null);
+            Commands.Close();
+        }
+    }
+
     /// <summary>
     /// One of the player's actions began or ended. True when it is for the ring or the filling, and then for nothing else. Why nothing
     /// came of it, if anything speaks against it, is in <paramref name="refused"/>.
     /// </summary>
     internal bool Press(ActionEvent one, out Refusal? refused)
     {
+        Sync();
         refused = null;
         bool down = one.Edge == ActionEdge.Pressed;
         if (one.Action == Keys.Commands)
         {
-            if (down) Commands.Press();
-            else if (one.Edge == ActionEdge.Dropped) Commands.Lose();
-            else refused = Commands.LetGo();
+            if (down)
+            {
+                confirmAction = null;
+                if (Commands.IsOpen)
+                {
+                    opener = null;
+                    Commands.Back();
+                }
+                else
+                {
+                    opener = Keys.Commands;
+                    Commands.Open(held: true);
+                }
+            }
+            else if (opener == Keys.Commands)
+            {
+                opener = null;
+                if (one.Edge == ActionEdge.Dropped) Commands.Lose();
+                else refused = Commands.LetGo();
+            }
             return true;
         }
         if (one.Action == Keys.ToHotbar)
@@ -108,9 +221,25 @@ internal sealed class Quick
             else if (IsOpen) way.Press(right, below);
             return down && IsOpen;
         }
+        // Releasing the key that opened the radial by holding (such as E on a thing/person) chooses what they pointed at
+        // (unless minded!) or leaves the radial open if nothing was pointed at.
+        if (!down && Commands.IsOpen && opener is not null && one.Action == opener)
+        {
+            opener = null;
+            if (one.Edge == ActionEdge.Dropped) Commands.Lose();
+            else refused = Commands.LetGo();
+            return true;
+        }
+        // Releasing the single confirmation input that started a minded hold cancels/refuses it immediately,
+        // regardless of whether an opener key (E or Q) is still physically held down.
+        if (!down && confirmAction is not null && one.Action == confirmAction)
+        {
+            confirmAction = null;
+            if (Commands.IsOpen) refused = Commands.EndConfirm(dropped: one.Edge == ActionEdge.Dropped);
+            return true;
+        }
         if (!IsOpen) return false;
-        // What was held for a blow ends as ever. The key for things would do something with what lies beneath.
-        if (!down) return one.Action == Keys.Use || one.Action == Keys.Choose;
+        if (!down) return one.Action == Keys.Use || one.Action == Keys.Choose || one.Action == Keys.PickUp || Array.IndexOf(Keys.Numbers, one.Action) >= 0;
         if (Fills is { IsOpen: true })
         {
             if (one.Action == Keys.PickUp) refused = Fills.PickUp();
@@ -118,36 +247,67 @@ internal sealed class Quick
             else if (one.Action == Keys.OtherSide) Fills.Go(0, 1);
             else if (one.Action == Keys.Close) Fills.Back();
             else return false;
+            return true;
         }
-        else if (one.Action == Keys.Use || one.Action == Keys.Choose) refused = Commands.Choose();
-        else if (one.Action == Keys.RingBack) Commands.Back();
-        else return false;
-        return true;
+        if (one.Action == Keys.Use || one.Action == Keys.Choose || one.Action == Keys.PickUp)
+        {
+            opener = null;
+            confirmAction = one.Action;
+            refused = Commands.StartConfirm();
+            if (!Commands.IsConfirming) confirmAction = null;
+            return true;
+        }
+        if (Array.IndexOf(Keys.Numbers, one.Action) is >= 0 and int index)
+        {
+            if (Commands.Picking is not null) return true;
+            opener = null;
+            confirmAction = one.Action;
+            refused = Commands.StartConfirm(index);
+            if (!Commands.IsConfirming) confirmAction = null;
+            return true;
+        }
+        if (one.Action == Keys.RingBack)
+        {
+            opener = null;
+            confirmAction = null;
+            Commands.Back();
+            return true;
+        }
+        return false;
     }
 
-    /// <summary>The stick for walking points on the ring, and goes along the rows while they are filled.</summary>
+    /// <summary>The stick for walking points on the ring, and steps along rows or amounts while filling or picking a number.</summary>
     internal void Push(Vector2 by)
     {
-        Commands.Push(IsFilled ? default : by);
-        way.Push(by, IsFilled);
+        bool steps = IsFilled || Commands.Picking is not null;
+        Commands.Push(steps ? default : by);
+        way.Push(by, steps);
     }
 
-    /// <summary>Told at every update, since a key that is held goes on.</summary>
-    internal void Hold(float seconds)
+    /// <summary>Told at every update, since a held key repeats or advances a minded hold confirmation.</summary>
+    internal Refusal? Hold(float seconds)
     {
+        Sync();
         if (IsOpen) way.Step(seconds);
         else way.Stop();
+        if (!Commands.IsOpen) (opener, confirmAction) = (null, null);
+        if (confirmAction is null || !Commands.IsOpen) return null;
+        Refusal? refused = Commands.StepConfirm(seconds);
+        if (!Commands.IsConfirming) confirmAction = null;
+        return refused;
     }
 
     /// <summary>Forgets what is held, because the keys belong to something else. Whoever still held the ring open has chosen nothing.</summary>
     internal void LetGo()
     {
+        (opener, confirmAction) = (null, null);
         way.Stop();
         Commands.Lose();
     }
 
     internal void Close()
     {
+        (opener, confirmAction) = (null, null);
         Fills?.Close();
         Commands.Close();
         way.Stop();
@@ -156,6 +316,7 @@ internal sealed class Quick
     private void Go(int right, int down, bool goesOn)
     {
         if (Fills is { IsOpen: true }) Fills.Go(right, down, goesOn);
+        else if (Commands.Picking is not null) Commands.StepNumber(right != 0 ? right : -down);
         else Commands.Go(right != 0 ? right : down);
     }
 
@@ -170,9 +331,16 @@ internal sealed class Quick
                 all.Append($"{Name(Keys.ToLeft)}, {Name(Keys.ToRight)}: another place. {Name(Keys.OtherSide)}: the other row. ");
                 return all.Append(Fills.Carried is null ? $"{Name(Keys.PickUp)}: pick it up. {Name(Keys.TakeOff)}: take it off. {Name(Keys.Close)}: done." : $"{Name(Keys.PickUp)}: put it here. {Name(Keys.Close)}: let go.").ToString();
             }
-            if (controls.OnController) all.Append("Point with the stick. ");
-            else all.Append($"Point with the mouse. {Name(Keys.ToRight)}, {Name(Keys.ToLeft)}: round. ");
-            return all.Append($"{Name(Keys.Use)}: do it. {(Fills is null ? "" : $"{Name(Keys.ToHotbar)}: put it on the hotbar. ")}{Name(Keys.RingBack)}: back.").ToString();
+            if (Commands.Picking is not null)
+            {
+                if (controls.OnController)
+                    return $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: amount. {Name(Keys.PickUp)} or {Name(Keys.Use)}: confirm. {Name(Keys.RingBack)}: back.";
+                return $"Type a number or {Name(Keys.LineUp)}/{Name(Keys.LineDown)}: amount. Enter: confirm. Esc: back.";
+            }
+            if (controls.OnController) all.Append($"Point with the stick. {Name(Keys.PickUp)} or {Name(Keys.Use)}: do it. ");
+            else all.Append($"Point with the mouse, 1–8, or {Name(Keys.ToRight)}/{Name(Keys.ToLeft)}: choose. {Name(Keys.Use)}, {Name(Keys.PickUp)} or Enter: do it. ");
+            if (Fills is not null && !Commands.IsTransient) all.Append($"{Name(Keys.ToHotbar)}: put it on the hotbar. ");
+            return all.Append($"{(controls.OnController ? Name(Keys.RingBack) : "Esc")}: {(Commands.HasBack ? "back" : "close")}.").ToString();
 
             string Name(InputAction action) => KeyHelp.Name(controls, action) is { Length: > 0 } key ? key : "no key";
         }

@@ -663,6 +663,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the player calls the key for something and then what it does, or nothing when they have taken every key from it.</summary>
     internal string Says(InputAction action, string does) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key + does : "";
 
+    /// <summary>Short prompt under the crosshair: an open question waiting on the radial (naming its key), or what the player points at.</summary>
+    internal string PromptText => Scene.RadialPrompt is { } prompt
+        ? $"{KeyHelp.Name(Controls, Scenes.Keys.Commands)}: {prompt.Text}"
+        : Hands?.Shown ?? "";
+
     /// <summary>Persistent status of the scene now playing (or flight details while flying). Dialogue, happenings and refusals go to the lower-left text panel.</summary>
     internal string Notice => View.IsUp && (comesDown is not null || !Scene.Loads) ? Flight : Scene.Notice(Says);
 
@@ -750,13 +755,13 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             return true;
         }
         bool open = Opened is not null, heard = keysOf is null;
-        if (!pages.Pack.Do(heard ? Hands?.Search : null, input, out Refusal? refused) && !pages.Use.Do(heard ? Hands?.Key : null, input, out refused)
+        if (!pages.Pack.Do(heard ? Hands?.Search : null, input, out Refusal? refused)
             && !pages.Talk.Do(heard ? Talking?.View : null, input, out refused)
             && !pages.Commands.Do(heard ? Quick?.Commands : null, Quick?.Fills, input, out refused)
             && !pages.Hotbar.Do(heard ? Quick?.Fills : null, input, out refused) && !pages.Map.Do(heard ? Map : null, input, out refused)
             && !pages.Journal.Do(heard ? Notebook?.View : null, input, out refused)) return false;
         if (refused is null) Refused = null;
-        if (Hands is not null) Used(refused, open);
+        if (Hands is not null || Quick is not null) Used(refused, open);
         HandOver();
         return true;
     }
@@ -769,11 +774,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which line they are on in what is open, on each of the screens.</summary>
-    private (string?, int?, int, int, int?, int?, bool?, int?, int?, string?, int) Line =>
-        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.ChosenWorn, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Talking?.View.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
+    private (string?, int?, double?, int, int, int?, int?, bool?, int?, int?, string?, int) Line =>
+        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Commands.Picking?.Value, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.ChosenWorn, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Talking?.View.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
 
     /// <summary>Whoever goes on to another line, with a stick or a key that is held, isn't told any more why the last one didn't work.</summary>
-    private void Moved((string?, int?, int, int, int?, int?, bool?, int?, int?, string?, int) from)
+    private void Moved((string?, int?, double?, int, int, int?, int?, bool?, int?, int?, string?, int) from)
     {
         if (opened is not null && Line != from) Refused = null;
     }
@@ -785,17 +790,23 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Map?.Step(seconds);
         if (Notebook?.Hold(seconds) is Refusal last) (outcome, asked, Refused) = (null, null, last);
         Talking?.Hold(seconds);
-        if (Hands is null) return Talking is { IsOpen: true };
         bool open = Opened is not null;
         var line = Line;
-        Quick?.Hold(seconds);
+        Refusal? quickRefused = Quick?.Hold(seconds);
+        if (Hands is null)
+        {
+            Moved(line);
+            if (quickRefused is not null) Used(quickRefused, open);
+            HandOver();
+            return open || Talking is { IsOpen: true } || Quick is { IsOpen: true };
+        }
         Refusal? refused = Hands.Hold(seconds);
         Moved(line);
-        Used(refused, open);
+        Used(quickRefused ?? refused, open);
         // Why it couldn't be done is about what they pointed at, and goes when they turn away from that.
         if (refusedAt is var (why, at) && Refused == why && at != Hands.Pointing.At?.Id) (Refused, refusedAt) = (null, null);
         HandOver();
-        return open || Hands.IsHeld;
+        return open || Hands.IsHeld || Quick is { IsOpen: true };
     }
 
     /// <summary>
@@ -804,6 +815,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// </summary>
     private void HandOver()
     {
+        Quick?.Sync();
         if (Opened == opened && View.IsUp == flew)
         {
             Controls.Live(Place);
@@ -841,7 +853,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         if (refused is not null) refusedAt = (refused, Hands?.Pointing.At?.Id);
         // The words under the mark go by where they point, and what was refused before is no longer worth saying once a list opens.
-        if (refused is not null || Hands?.Key.Showing is not null && !wasOpen) (outcome, asked, Refused) = (null, null, refused);
+        if (refused is not null || (Hands?.Key.Showing is not null || Quick?.Commands.IsOpen == true) && !wasOpen) (outcome, asked, Refused) = (null, null, refused);
     }
 
     /// <summary>The keys belong to something else from now on. What was held ends, and what was only pressed too early is forgotten.</summary>
@@ -1157,6 +1169,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         };
         scene.Hears(presses);
         play.Takes(Presses.DrawingBack, () => presses.Drawing is not null, canAct: true);
+        Talking? talking = TalkingOf(scene, play);
         if (scene.Usable is not { } usable)
         {
             actions.Add(new("deal", "Shows everything you can do with someone or something.", asked =>
@@ -1173,7 +1186,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         play.Screen(Hands.Looking, () => hands.IsLooking, () => BehindLooking);
         player.Helped = (by, seconds, walks) => hands.Turn(player, Help, by, seconds, walks);
         Hotbar? hotbar = scene.Hotbar is HotbarState lies ? new(Scenes.Keys.Places, presses.Press, actions.WouldRefuse, lies) { Pack = hands.Places, OfThePack = scene.OfThePack } : null;
-        Quick quick = Ringing(hotbar, hands.Search);
+        Quick quick = Ringing(hotbar, hands);
         if (quick is { Fills: { } fills, Own: { } own })
         {
             play.Screen(Quick.Filling, () => fills.IsOpen, () => BehindCommands);
@@ -1187,14 +1200,14 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         }
         return Whole(hands, quick, [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
 
-        Quick Ringing(Hotbar? hotbar, Search? search)
+        Quick Ringing(Hotbar? hotbar, Hands? hands)
         {
-            Quick quick = new(hotbar, scene.OwnCommands, scene.OnTheRing, search, press: chosen =>
+            Quick quick = new(hotbar, scene.OwnCommands, scene.OnTheRing, actions, hands, press: chosen =>
             {
                 // The ring has closed, and what it asks for is pressed as if it had never been there.
                 HandOver();
                 presses.Press(chosen);
-            }, asked => play.Without(Quick.TheRing, () => actions.WouldRefuse(asked)), Call, Controls);
+            }, asked => play.Without(Quick.TheRing, () => actions.WouldRefuse(asked)), Call, Controls, () => scene.RadialPrompt, talking);
             play.Screen(Quick.TheRing, () => quick.Commands.IsOpen, () => BehindCommands);
             return quick;
         }
@@ -1202,7 +1215,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Set Whole(Hands? hands, Quick? quick, Key[] keys)
         {
             MapView? map = MapOf(scene, play, actions);
-            return new(name, scene, player, play, sight, actions, presses, hands, TalkingOf(scene, play), quick, map, map is null ? null : new Compass(map.Book), JournalOf(scene, play, actions), keys);
+            return new(name, scene, player, play, sight, actions, presses, hands, talking, quick, map, map is null ? null : new Compass(map.Book), JournalOf(scene, play, actions), keys);
         }
     }
 

@@ -48,7 +48,7 @@ There are two kinds of screen. What tells them apart is who knows which line you
 
 | | Screens about things in the world | Pages |
 | --- | --- | --- |
-| Which | The pack and what lies beside it, the list that the use key shows (`UsePage`), conversations (`TalkView` / `TalkPage`), the hotbar, the ring, maps | The options menu, the title, the pause, questions, typing a name, and the screens that stay with a game: character, spells, crafting, journal |
+| Which | The pack and what lies beside it, conversations (`TalkView` / `TalkPage`), the hotbar, the command ring (for both `Q` and holding `E`), maps | The options menu, the title, the pause, questions, typing a name, and the screens that stay with a game: character, spells, crafting, journal |
 | Who knows the line you are on | The game | The page |
 | Keys | Yours. You change them in the options menu, like all others | Fixed: the arrows, Enter and Escape, or the cross, the left stick, A and B |
 | Who does the moving round | Worlds | The Engine, with a part that its options menu uses too |
@@ -211,13 +211,17 @@ What a place on it can hold is on the page about [actions](actions.md#the-hotbar
 
 ## The command ring
 
-- **You point in a direction,** with the mouse or a stick, and needn't hit anything small. Keys go round it.
-- **A tap opens it and it stays.** Or you hold the key, point, and let go. The press that opened it doesn't close it, and a mouse lying still doesn't overrule the stick.
-- **What can't be done now is dim, and the middle says why.**
-- **A line can open another ring,** and Back returns to the first.
-- **What is on it is the game's,** and every line is something from the list of actions. The first ring stays as the game made it, so that your hand always finds the same thing in the same direction.
+One 8-place radial (`CommandRing`, `Radial`, `CommandsPage`, `worlds-commands.ts`) covers both what you can do here (`Q`) and what you can do with the thing or person you point at (holding `E`).
+
+- **You point in a direction,** with the mouse or a stick, and needn't hit anything small. Number keys `1`–`8`, arrows, and the controller cross also choose on the same ring, and while it is open the mouse points without turning the view.
+- **One movement for `Q` and `E`:** hold, point, and let go to act. Tapping `Q` leaves it open; holding `E` and letting go without pointing also leaves it open. The press that opened it doesn't close it, and a mouse lying still doesn't overrule the stick.
+- **What somebody would mind is never done by letting go.** Minded actions carry a `! Hold` note and require holding the slice (or pressing and holding the confirm key/button) for 350 ms, with rule-9 verification that the label still matches what you saw.
+- **Declared places never shift.** Slot order, `"More"` (at the eighth place whenever more than eight are declared), and promoting a single-entry heading to the root depend only on declaration, never on what happens to be usable right now. An inapplicable line leaves its direction empty; a usable line that is currently refused stays dim and the middle says why.
+- **Holding `E` uses a verb-to-place table** supplied by the game (`Radial.OfUses`), so familiar verbs stay in the same directions on every thing or person and unlisted verbs fill free slots in declared order. Open containers also gain a `Take ›` sub-ring in the `take` slot without extra scene code.
+- **Choices and amounts build themselves** from `PlayerAction.Choices` and `Amount` (`Radial.OfAmounts`): four fixed cardinal places (`1`, `Half`, `All`, `Number…`), omitting any duplicate (such as `Half` when half is `1`). `"Number…"` opens an inline picker starting at half, and `Escape` / controller `B` steps back one layer at a time.
+- **An open question jumps straight to its heading.** When a scene sets `RadialPrompt(Heading, Text)`, the crosshair prompt names the radial key and opening the ring lands on that heading's choices (as on the road in Crossroads when a wagon meets you).
 - **Lines of your own go on a second ring** that opens from the first. It has up to eight, and you fill it like the hotbar.
-- **In Crossroads** Q opens it, or pushing in the left stick, or the side button of the mouse. The same key goes one step back. Straight up is your pack, and straight down the pause. "More", to the left, leads to waiting until something happens, to starting the scene again and to another scene. Every scene has the ring, and what a scene lacks leaves its direction empty. Backspace goes back or closes on every screen about things in the world, so Q never closes anything else.
+- **In Crossroads** `Q` opens it (or pushing in the left stick, or the side button of the mouse), and holding `E` (or controller `X`) opens it on the thing or person in front of you. `Escape`, `Backspace`, or controller `B` steps back one layer at a time and then closes. In `wagon`, `Q` jumps straight to `Meeting` when a wagon meets you, and holding `E` on a halted wagon or a chest lets you look inside or take a chosen amount directly from the radial.
 
 ## Compass and maps
 
@@ -256,13 +260,13 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 - **The books, how a page looks and what a quest writes** stay in the game.
 - **You can try it in Crossroads,** in the street, which you choose in the [developer menu](developer-tools.md#the-menu). A book lies on the table in the inn, and two notices hang on the board beside the gate. E, X on a controller, or a click reads what you point at. J opens your journal, there and in the parish, or "Your journal" on the command ring. N writes a note and E changes one. With a controller you choose one letter after another, and so you can with the mouse.
 
-## Talking, the use menu, and the text panel
+## Talking and the text panel
 
-- **Holding the use key opens an interactive numbered menu** (`UsePage` + `worlds-use.ts`), rather than a static text block under the crosshair. Every line can be chosen by clicking, pressing `1`–`9`, moving with arrows/D-pad and pressing Enter/E/A, or closing with Escape/B. Actions that somebody would mind require holding the click or key, and rule 9 checks that the label still matches what was shown.
+- **Holding the use key opens [the command ring](#the-command-ring),** while talking stays a numbered topic list so questions and answers remain easy to scan together.
 - **Talking keeps questions together and never overwrites earlier answers** (`TalkView` + `TalkPage` + `worlds-talk.ts`). Questions stay in a fixed order across answers so nothing jumps under your hand; asked lines carry a `✓` mark, and disabled follow-ups stay reachable and say why. You can pick a question by clicking, pressing `1`–`9`, arrows + Enter/E/Space, or controller D-pad/stick + A/X. Behind it, the world does whatever one line in `PlayTime` (`BehindTalking`) says.
 - **Speech and earlier answers flow into the one lower-left text panel** (`TextLog` + `WordsPage` + `words-console.ts`), alongside what happened, deeds, refusals, notices and typed commands — without needing `--live-debug`. While talking, `PageUp`/`PageDown`, mouse wheel, or controller `LT`/`RT` scroll back through earlier replies to compare them. See [the line in the window](playing-in-words.md#the-line-in-the-window).
 - **Help stays off the picture.** Crossroads shows no footer of key hints over the scene; only the short crosshair prompt stays. The first page of the [developer menu](developer-tools.md#the-menu) carries a live "How to play now" panel showing only what holds for the current scene, device and camera mode, and the lower-left text panel opens with one short line naming the key for it.
-- **You can try it in Crossroads,** in the island's village (tap E on a villager to open their topics, or hold E for the numbered use menu) and in `note` (ask the factor, read the board, and ask the storekeeper to see every answer kept in order in the lower-left panel).
+- **You can try it in Crossroads,** in the island's village (tap `E` on a villager to open their topics, hold `E` for the radial, or hold `E` on the shelter chest to take a chosen amount) and in `note` (ask the factor, read the board, and ask the storekeeper to see every answer kept in order in the lower-left panel).
 
 ## Easier to see and to read
 
@@ -439,7 +443,7 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
 | Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts`, `src/ui/worlds-escape.ts` |
-| Text panel and talking | — | — | `src/RustyWorlds/Playing/TextLog.cs`, `src/RustyWorlds.Presentation/WordsPage.cs`, `src/RustyWorlds/Conversing/TalkView.cs`, `src/RustyWorlds.Presentation/TalkPage.cs`, `src/RustyWorlds.Presentation/UsePage.cs`, `src/ui/worlds-talk.ts`, `src/ui/worlds-use.ts` |
+| Text panel and talking | — | — | `src/RustyWorlds/Playing/TextLog.cs`, `src/RustyWorlds.Presentation/WordsPage.cs`, `src/RustyWorlds/Conversing/TalkView.cs`, `src/RustyWorlds.Presentation/TalkPage.cs`, `src/ui/worlds-talk.ts` |
 | Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts` on `@rusty-engine/screen-navigation`, `redraw.ts`, `select-list.ts` | `src/RustyWorlds/Handling/UseKey.cs`, `Search.cs`; the stick and held keys in `src/RustyWorlds/Pressing/HeldWay.cs`. Engine: `render/packages/screen-navigation` |
 | What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `src/CraftSurvive.Game/GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
 | Options | `settings.ts`, `controls.ts`, `video.ts` | The Engine's menu, in `main.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | The Engine's menu, in `crossroads/ui/main.ts`. Engine: `render/packages/options-menu` |
@@ -447,7 +451,7 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 | The pack's places | `src/WorldRpg.Kit/Inventory/InventoryGridLayout.cs`, `inventory.ts` | `src/CraftSurvive.Game/Modules/Inventory/InventorySlots.cs`, `slots.ts` | `src/RustyWorlds/Handling/PackLayout.cs`, `PackOrder.cs`; `src/RustyWorlds/Containers/` |
 | Two sides | `transfer.ts`, `loot.ts` | `transfer.ts` | `src/RustyWorlds/Handling/Search.cs`, `Gear.cs`, `src/RustyWorlds.Presentation/PackPage.cs`, `src/ui/worlds-pack.ts` |
 | Hotbar | None | `hotbar.ts`, `slots.ts`; `src/CraftSurvive.Game/Modules/Actions/PlayerActionModule.cs`, `src/CraftSurvive.Game/Modules/Actions/HotbarCodec.cs` | `src/RustyWorlds/Hotbars/`, `src/RustyWorlds.Presentation/HotbarPage.cs`, `src/ui/worlds-hotbar.ts`, `crossroads/Scenes/Quick.cs` |
-| Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/`, `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
+| Ring | `radial.ts` | `command-radial.ts`, and `radial.ts` for formulas | `src/RustyWorlds/Commands/` (`CommandRing.cs`, `Ring.cs`, `Radial.cs`), `src/RustyWorlds.Presentation/CommandsPage.cs`, `src/ui/worlds-commands.ts`, `crossroads/Scenes/Quick.cs` |
 | Compass | `hud.ts` | `compass.ts` | `src/RustyWorlds/Maps/Compass.cs`, `src/RustyWorlds.Presentation/CompassPage.cs`, `src/ui/worlds-compass.ts` |
 | Maps | `maps.ts`, `atlas.ts`, `world-map.ts`; `src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallDungeonDiscovery.cs` | `map.ts`, `world.ts` | `src/RustyWorlds/Maps/`, `src/RustyWorlds.Presentation/MapPage.cs`, `src/ui/worlds-map.ts`, `crossroads/Parish/ParishMaps.cs`; for the letters `src/RustyWorlds/Playing/SeenGround.cs` |
 | Loading | `loading.ts`; `src/WorldRpg.Kit/Presentation/LoadingScreen.cs` | `loading.ts` | `src/RustyWorlds/Loading/`, `src/RustyWorlds.Presentation/LoadingPage.cs`, `src/ui/worlds-loading.ts` |

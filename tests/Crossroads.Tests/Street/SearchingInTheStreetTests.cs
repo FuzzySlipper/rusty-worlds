@@ -166,7 +166,7 @@ public sealed partial class StreetTests
         stage.Player.Place(AtTraveller with { Y = .02f }, 0);
         stage.Step(default, Step);
         stage.Player.LookAt(StreetMap.Lies + Vector3.UnitY * .15f);
-        Assert.Equal("E: Search", Point(stage).Shown);
+        Assert.Equal("E: Search (hold for more)", Point(stage).Shown);
         Assert.Equal(RefusalKind.AgainstTheRules, street.Uses.Begin(street.Player, "traveller", "talk")?.Kind);
         Assert.Null(Tap(hands));
         Assert.Equal("coin 14, ring 1", Lines(hands.Search.Inside));

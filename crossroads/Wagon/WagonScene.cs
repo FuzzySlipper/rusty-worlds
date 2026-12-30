@@ -116,7 +116,10 @@ internal sealed class WagonScene : IScene
     public HotbarState Hotbar { get => hotbar?.Save() ?? field; }
     public HotbarState? OwnCommands { get => own?.Save() ?? field; }
     public void Opens(Hotbar hotbar, Hotbar ownCommands) => (this.hotbar, own) = (hotbar, ownCommands);
-    public IReadOnlyList<RingLine> OnTheRing => [new("Rest", new("rest", Much: LiesFor)), Game.Note is null ? new("Shoot", new("shoot")) : new("Who knows of it", new("follow"))];
+    public RadialPrompt? RadialPrompt => Game.Meetings.Offer is not null ? new RadialPrompt("Meeting", "Meet the wagon or pass") : null;
+    public RadialPlace? UseRadial(Verb verb) => verb.Name == "take"
+        ? new RadialPlace("Wagon", Place: 1, Words: "Take") { When = _ => Game.Search is { IsOpen: true } search && search.Inside.Count > 0 }
+        : null;
     public bool Loads => Game.WaitsForGround || Game.Travel.HoldsLoading;
     public bool Keeps(string underWay) => underWay is "your attack" or "your arrow";
     public void Meanwhile() => Game.Meanwhile();
@@ -191,12 +194,13 @@ internal sealed class WagonScene : IScene
     public void Offer(Actions actions)
     {
         // Nobody is hurt on the morning of the note.
-        if (Game.Note is not null) actions.Add(new("follow", "Shows who knows what of the store, and from whom.", _ => Game.Tell("followed", Game.NameOf(Game.Player), why: string.Join('\n', Game.Note.Followed()))));
+        if (Game.Note is not null) actions.Add(new("follow", "Shows who knows what of the store, and from whom.", _ => Game.Tell("followed", Game.NameOf(Game.Player), why: string.Join('\n', Game.Note.Followed()))) { Radial = new("Wagon", Place: 3, Words: "Who knows of it") });
         else actions.Add(Attack("strike", "Strikes with your sword, at someone or straight ahead. Two strokes kill.", WagonGame.Sword));
-        if (Game.Note is null) actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. Whoever it hits dies of it a while later.", WagonGame.Bow));
+        if (Game.Note is null) actions.Add(Attack("shoot", "Shoots an arrow, at someone or straight ahead. Whoever it hits dies of it a while later.", WagonGame.Bow, new("Wagon", Place: 3, Words: "Shoot")));
         actions.Add(new("rest", $"Lies down for so many seconds, which pass at once. Without a number it is {(Game.Rain is null ? "half a minute" : "five minutes")}.", asked => Game.Rest(asked.Much ?? LiesFor))
         {
             Much = new("seconds", 1, 600),
+            Radial = new("Wagon", Place: 2, Words: "Rest"),
             // An arrow in the air would wait for a step of play, and the hours wouldn't.
             Refuses = _ => Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : Game.ArrowFlies ? new(RefusalKind.NotReady, "Your arrow is still in the air.") : StillAtIt,
         });
@@ -212,6 +216,23 @@ internal sealed class WagonScene : IScene
                 Choices = () => ["forward", "back", "go", "halt", "wait", "resume", "reverse", "playback", "step-down"],
                 Much = new("units", 0, 600),
                 Refuses = RefuseTravel,
+                Radial = new("Wagon", Place: 0, Words: "Travel")
+                {
+                    When = asked => asked.To is null || (Game.Travel.IsActive ? asked.To is not ("forward" or "back") : asked.To is "forward" or "back"),
+                    ChoiceWords = choice => choice switch
+                    {
+                        "forward" => "Set out forward",
+                        "back" => "Set out back",
+                        "go" => "Travel on",
+                        "halt" => "Halt travel",
+                        "wait" => "Wait on road",
+                        "resume" => "Resume travel",
+                        "reverse" => "Turn back",
+                        "playback" => "Playback speed",
+                        "step-down" => "Step down",
+                        _ => Radial.Humanize(choice),
+                    },
+                },
             });
             actions.Add(new("route", "Plans or follows multi-leg routes on the wagon road network: walker, wagon, rain <seconds>, deck-shut, deck-open, preview-store, preview-overlook, preview-start, to-store [choice], to-overlook [choice], or to-start [choice].", DoRoute)
             {
@@ -223,15 +244,33 @@ internal sealed class WagonScene : IScene
                 Much = new("value", 0, 600),
                 Refuses = RefuseRoute,
             });
-            actions.Add(new("meeting", "Handles road meetings on the wagon road: watch [range], ambush [range], off, meet, pass, halt-wagon, go-wagon, or status.", DoMeeting)
+            actions.Add(new("meeting", "Handles road meetings on the wagon road: meet, pass, watch [range], halt-wagon, go-wagon, ambush [range], off, or status.", DoMeeting)
             {
                 Plain = true,
                 WhileHeld = true,
                 On = ActsOn.AChoice,
                 NeedsOne = true,
-                Choices = () => ["watch", "ambush", "off", "meet", "pass", "halt-wagon", "go-wagon", "status"],
+                Choices = () => ["meet", "pass", "watch", "halt-wagon", "go-wagon", "ambush", "off", "status"],
                 Much = new("metres", 0, 40),
                 Refuses = RefuseMeeting,
+                Radial = new("Meeting")
+                {
+                    When = asked => asked.To is null || (Game.Meetings.Offer is not null
+                        ? asked.To is "meet" or "pass"
+                        : asked.To is not ("meet" or "pass")),
+                    ChoiceWords = choice => choice switch
+                    {
+                        "meet" => "Meet it",
+                        "pass" => "Pass",
+                        "watch" => "Watch for wagon",
+                        "halt-wagon" => "Halt wagon",
+                        "go-wagon" => "Let wagon go",
+                        "ambush" => "Ambush on sight",
+                        "off" => "Pass all",
+                        "status" => "Meeting status",
+                        _ => Radial.Humanize(choice),
+                    },
+                },
             });
         }
 
@@ -246,13 +285,14 @@ internal sealed class WagonScene : IScene
             actions.Add(new("push", "Has somebody push the storm away to the north, or stop.", _ => came = rain.Push()) { Plain = true, Refuses = _ => rain.CantPush is string why ? new(RefusalKind.AgainstTheRules, why) : null });
         }
 
-        PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, asked => Game.Attack(deed, asked.Id is string id ? Game.Called(id) : null))
+        PlayerAction Attack(string deed, string says, Attack with, RadialPlace? radial = null) => new(deed, says, asked => Game.Attack(deed, asked.Id is string id ? Game.Called(id) : null))
         {
             On = ActsOn.WhatIsSeen,
             Fits = thing => Game.Called(thing.Id) is ActorId who && Game.Ledger.FateOf(who) != Fate.Dead,
             Unfit = thing => thing.Kind == ThingKind.Someone ? $"{thing.Name} is dead already." : null,
             Reach = with.Reach,
             Takes = "your attack",
+            Radial = radial,
             Refuses = _ => Held is string down ? new(RefusalKind.AgainstTheRules, down) : StillAtIt ?? (Game.Attacking ? new(RefusalKind.NotReady, "You are still at your last attack.") : null),
         };
     }

@@ -412,18 +412,20 @@ public sealed class TidierScreensTests
                 window.Update(2);
                 Assert.Equal(personName, stage.Hands!.Pointing.At?.Id);
 
-                // Hold Use key -> opens interactive use menu in projection (`useMenu`) with numbered lines.
+                // Hold Use key -> opens the unified radial (`commands`) with numbered verb-table slices (`1` = Talk).
                 window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Pressed });
                 for (int i = 0; i < 40; i++) window.Send();
                 window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
                 Assert.Equal(personName, stage.Hands.Key.Showing);
-                Assert.Contains("useMenu", product.Sent);
+                Assert.True(stage.Quick!.Commands.IsOpen);
+                Assert.Contains("commands", product.Sent);
                 Assert.Contains("Talk", product.Sent);
 
-                // Pressing number 1 in the use menu picks "Talk", which closes the use menu and opens the conversation screen.
+                // Pressing number 1 on the radial picks "Talk" (fixed verb slot 0), closing the radial and opening the conversation list.
                 TapKey(window, KeyboardControl.Digit1);
                 window.Update(2);
                 Assert.Null(stage.Hands.Key.Showing);
+                Assert.False(stage.Quick.Commands.IsOpen);
                 Assert.NotNull(stage.Talking);
                 Assert.True(stage.Talking.IsOpen);
                 Assert.Equal(personName, stage.Talking.View.Who);
@@ -496,17 +498,14 @@ public sealed class TidierScreensTests
                 window.Update(1);
                 Assert.False(stage.Talking.IsOpen);
 
-                // Controller: hold X (Button2) to open the use menu, move with D-pad, and confirm with A (Button0).
+                // Controller: hold X (Button2) to open the radial on a villager — conversation topics stay in the talk list,
+                // so only Talk sits on the radial (slot 0), and confirming with A (Button0) opens TalkView.
                 window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Pressed });
                 for (int i = 0; i < 40; i++) window.Send();
                 window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Released });
                 Assert.Equal(personName, stage.Hands.Key.Showing);
-                TapButton(window, ControllerButton.Button13);
-                window.Update(1);
-                Assert.Equal(1, stage.Hands.Key.Chosen);
-                TapButton(window, ControllerButton.Button12);
-                window.Update(1);
-                Assert.Equal(0, stage.Hands.Key.Chosen);
+                Assert.Equal(["Talk"], stage.Quick!.Commands.Shown().Where(one => one is not null).Select(one => one!.Value.Words));
+                Assert.Equal(0, stage.Quick.Commands.Pointed);
                 TapButton(window, ControllerButton.Button0);
                 window.Update(2);
                 Assert.Null(stage.Hands.Key.Showing);
@@ -533,53 +532,56 @@ public sealed class TidierScreensTests
         stage.Player.LookAt(Crossroads.Street.StreetMap.Chest.Centre);
         window.Update(2);
 
-        // Hold E to open the list, keep E down, tap and release Digit1, then wait > 350 ms with E still down:
+        // Hold E to open the radial on the neighbour's chest ("Open" sits at fixed verb slot 2 -> Digit3),
+        // keep E down, tap and release Digit3, then wait > 350 ms with E still down:
         // the tapped digit must cancel on its own release and never let the held opener E complete the minded action.
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Pressed });
         for (int i = 0; i < 30; i++) window.Send();
         Assert.Equal("chest", stage.Hands!.Key.Showing);
+        Assert.True(stage.Quick!.Commands.IsOpen);
+        Assert.Equal(2, stage.Quick.Commands.Pointed);
         Assert.True(stage.Hands.Key.Shown[0].Minded);
         Assert.False(stage.Hands.Search!.IsOpen);
 
-        TapKey(window, KeyboardControl.Digit1);
+        TapKey(window, KeyboardControl.Digit3);
         for (int i = 0; i < 40; i++) window.Send();
-        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal(stage.Quick.Commands.HoldForIt, stage.Refused?.Why);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
         Assert.DoesNotContain(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
 
-        // Same while E stays down: tapping Space (PickUp) and waiting > 350 ms leaves the list open and chest untouched.
+        // Same while E stays down: tapping Space (PickUp) and waiting > 350 ms leaves the radial open and chest untouched.
         TapKey(window, KeyboardControl.Space);
         for (int i = 0; i < 40; i++) window.Send();
-        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal(stage.Quick.Commands.HoldForIt, stage.Refused?.Why);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
         Assert.DoesNotContain(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
 
-        // Releasing the menu-opening E afterwards keeps the list open with no action.
+        // Releasing the menu-opening E afterwards keeps the radial open with no action.
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
         window.Update(2);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
 
-        // Single tap of E in the open list leaves chest untouched and says HoldForIt.
+        // Single tap of E in the open radial leaves chest untouched and says HoldForIt.
         TapKey(window, KeyboardControl.KeyE);
         window.Update(2);
-        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal(stage.Quick.Commands.HoldForIt, stage.Refused?.Why);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
 
-        // Single tap of Digit1 in the open list leaves chest untouched and says HoldForIt.
-        TapKey(window, KeyboardControl.Digit1);
+        // Single tap of Digit3 in the open radial leaves chest untouched and says HoldForIt.
+        TapKey(window, KeyboardControl.Digit3);
         window.Update(2);
-        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal(stage.Quick.Commands.HoldForIt, stage.Refused?.Why);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
 
-        // Single tap of controller A (Button0) in the open list leaves chest untouched and says HoldForIt.
+        // Single tap of controller A (Button0) in the open radial leaves chest untouched and says HoldForIt.
         TapButton(window, ControllerButton.Button0);
         window.Update(2);
-        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal(stage.Quick.Commands.HoldForIt, stage.Refused?.Why);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
 
@@ -592,14 +594,14 @@ public sealed class TidierScreensTests
         Assert.Contains(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
         Assert.Null(stage.Hands.Key.Showing);
 
-        // Controller: hold X (Button2) to open the list, keep X down, tap A (Button0), and wait > 350 ms:
-        // list remains open and chest untouched until an actual confirmation hold of A completes it.
+        // Controller: hold X (Button2) to open the radial, keep X down, tap A (Button0), and wait > 350 ms:
+        // radial remains open and chest untouched until an actual confirmation hold of A completes it.
         window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Pressed });
         for (int i = 0; i < 30; i++) window.Send();
         Assert.Equal("chest", stage.Hands.Key.Showing);
         TapButton(window, ControllerButton.Button0);
         for (int i = 0; i < 40; i++) window.Send();
-        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal(stage.Quick.Commands.HoldForIt, stage.Refused?.Why);
         Assert.Equal("chest", stage.Hands.Key.Showing);
         Assert.False(stage.Hands.Search.IsOpen);
 
@@ -612,16 +614,17 @@ public sealed class TidierScreensTests
         Assert.True(stage.Hands.Search.IsOpen);
         Assert.Equal("chest", stage.Hands.Search.Showing);
 
-        // Close chest, reopen list by holding E, and verify an actual hold of Digit1 while E stays down also opens it.
+        // Close chest, reopen radial by holding E (chest is open now: "Look inside" at slot 1 -> Digit2, "Shut" at slot 2 -> Digit3),
+        // and verify an actual hold of Digit2 while E stays down re-opens Search on the chest.
         TapKey(window, KeyboardControl.Escape);
         window.Update(2);
         Assert.False(stage.Hands.Search.IsOpen);
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Pressed });
         for (int i = 0; i < 30; i++) window.Send();
         Assert.Equal("chest", stage.Hands.Key.Showing);
-        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit1, Edge = InputEdge.Pressed });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit2, Edge = InputEdge.Pressed });
         for (int i = 0; i < 30; i++) window.Send();
-        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit1, Edge = InputEdge.Released });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit2, Edge = InputEdge.Released });
         window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.KeyE, Edge = InputEdge.Released });
         window.Update(2);
         Assert.True(stage.Hands.Search.IsOpen);

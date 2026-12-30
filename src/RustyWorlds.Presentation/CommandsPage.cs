@@ -8,8 +8,9 @@ using RustyWorlds.Playing;
 namespace RustyWorlds.Presentation;
 
 /// <summary>
-/// The facts that <c>ui/worlds-commands.ts</c> draws of the ring of commands (<see cref="CommandRing"/>), and what the player does there
-/// with the pointer. The page works out only in which direction the pointer is. What a line does, and why it can't, comes from the game.
+/// The facts that <c>ui/worlds-commands.ts</c> draws of the unified radial (<see cref="CommandRing"/>) — both commands on Q and
+/// uses when holding E on a thing or person — and what the player does there with the pointer or keyboard. The page works out only
+/// in which direction the pointer is (and hold timing for minded clicks/Enter). What a line does, and why it can't, comes from the game.
 /// <para>The game declares the request in its project: <c>&lt;RustyEngineProductInputIntent Include="worlds.commands"
 /// Value="payload:worlds.commands.v1" /&gt;</c>.</para>
 /// </summary>
@@ -24,17 +25,51 @@ public sealed class CommandsPage
     /// <param name="said">What has to be said to them in the middle, such as why nothing came of the last thing they did. Left out, it is why the line they point at can't be done.</param>
     /// <param name="keys">What the keys do, by the names they have now.</param>
     /// <param name="opens">The mouse buttons that open the ring. The page hears of the mouse in the game's place while the ring is there, and says when one of them comes up.</param>
-    public uint Write(UiValueBuilder values, CommandRing? ring, string said = "", string keys = "", IEnumerable<PointerButton>? opens = null)
+    /// <param name="numberLabel">Short key label for slice 1–8 (defaults to "1".."8").</param>
+    /// <param name="types">Whether an open "Number…" picker should take keyboard focus (false while using a controller).</param>
+    public uint Write(
+        UiValueBuilder values,
+        CommandRing? ring,
+        string said = "",
+        string keys = "",
+        IEnumerable<PointerButton>? opens = null,
+        Func<int, string>? numberLabel = null,
+        bool types = true)
     {
         ArgumentNullException.ThrowIfNull(values);
         if (ring is not { IsOpen: true }) return values.Null();
         IReadOnlyList<ShownLine?> shown = ring.Shown();
+        int? holding = ring.HoldingLine;
         uint[] lines = new uint[shown.Count];
         for (int i = 0; i < lines.Length; i++)
-            lines[i] = shown[i] is ShownLine line
-                ? values.Object(("words", values.String(line.Words)), ("whyNot", values.String(line.WhyNot ?? "")), ("opens", values.Boolean(line.Opens)), ("key", line.Asks is Asked asks ? values.String(asks.ToString()) : values.Null()))
-                : values.Null();
+        {
+            if (shown[i] is not ShownLine line)
+            {
+                lines[i] = values.Null();
+                continue;
+            }
+            string label = i < Ring.Places ? (numberLabel?.Invoke(i + 1) ?? $"{i + 1}") : "";
+            lines[i] = values.Object(
+                ("words", values.String(line.Words)),
+                ("whyNot", values.String(line.WhyNot ?? "")),
+                ("opens", values.Boolean(line.Opens)),
+                ("key", line.CanDrag && line.Asks is Asked asks ? values.String(asks.ToString()) : values.Null()),
+                ("label", values.String(label)),
+                ("minded", values.Boolean(line.Minded)),
+                ("holding", values.Boolean(holding == i)));
+        }
         string middle = said.Length > 0 ? said : ring.Pointed is int at && at < shown.Count ? shown[at]?.WhyNot ?? "" : "";
+        uint number = ring.Picking is not { } pick ? values.Null()
+            : values.Object(
+                ("title", values.String(pick.Title)),
+                ("unit", values.String(pick.Unit)),
+                ("least", values.Number(pick.Least)),
+                ("most", double.IsFinite(pick.Most) ? values.Number(pick.Most) : values.Null()),
+                ("value", values.Number(pick.Value)),
+                ("whole", values.Boolean(pick.Whole)),
+                ("minded", values.Boolean(pick.Minded)),
+                ("typed", values.String(pick.Typed)),
+                ("types", values.Boolean(types)));
         return values.Object(
             ("title", values.String(ring.Title)),
             ("hasBack", values.Boolean(ring.HasBack)),
@@ -42,7 +77,8 @@ public sealed class CommandsPage
             ("pointed", values.Number(ring.Pointed ?? -1)),
             ("said", values.String(middle)),
             ("keys", values.String(keys)),
-            ("buttons", values.Array([.. (opens ?? []).Select(InTheBrowser).OfType<int>().Select(button => values.Number(button))])));
+            ("buttons", values.Array([.. (opens ?? []).Select(InTheBrowser).OfType<int>().Select(button => values.Number(button))])),
+            ("number", number));
     }
 
     private static int? InTheBrowser(PointerButton button) => button switch
@@ -77,17 +113,30 @@ public sealed class CommandsPage
             case "let-go": return ring.LetGo();
             case "point" or "choose" or "take":
                 if (!ring.Point(asked.Line, asked.Words)) return new(RefusalKind.Changed, "It isn't there any more.");
-                return asked.Act == "choose" ? ring.Choose() : asked.Act == "take" && arranging is not null ? arranging.Take(ring.Line) : null;
+                return asked.Act == "choose" ? ring.Choose(held: asked.Held) : asked.Act == "take" && arranging is not null ? arranging.Take(ring.Line) : null;
+            case "number-step":
+                ring.StepNumber(asked.Step);
+                return null;
+            case "number-set":
+                if (asked.Value is double v) ring.SetNumber(v, asked.Typed);
+                return null;
+            case "number-confirm":
+                if (asked.Value is double chosen) ring.SetNumber(chosen, asked.Typed);
+                return ring.ConfirmNumber(held: asked.Held);
             default: throw new JsonException($"The page of the ring asked for '{asked.Act}'.");
         }
     }
 }
 
 /// <summary>What the page asks for.</summary>
-/// <param name="Act">"point", "choose" or "take" for the line it names, or "back", "close" and "let-go", which is that the button came up that opened the ring.</param>
+/// <param name="Act">"point", "choose" or "take" for the line it names; "back", "close" or "let-go"; or "number-step", "number-set", "number-confirm" for the inline number picker.</param>
 /// <param name="Line">Which one, counted from 0 clockwise from the top.</param>
 /// <param name="Words">What the page showed there, or null for nothing.</param>
-internal sealed record CommandsRequest(string Act, int Line = -1, string? Words = null);
+/// <param name="Held">Whether the button/key was held down for a minded action.</param>
+/// <param name="Step">Delta for "number-step".</param>
+/// <param name="Value">Numeric value for "number-set" / "number-confirm".</param>
+/// <param name="Typed">Raw typed text for "number-set" / "number-confirm".</param>
+internal sealed record CommandsRequest(string Act, int Line = -1, string? Words = null, bool Held = false, int Step = 0, double? Value = null, string? Typed = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(CommandsRequest))]

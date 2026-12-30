@@ -156,3 +156,31 @@ test('controller button-1 steps back, and paused suppresses Escape, pointerlockc
   assert.equal(steps, 2);
   esc.dispose();
 });
+
+test('pointerlockchange bounce right after Escape closes the last screen does not open the options menu', () => {
+  let time = 1000;
+  const { root, document, ui, fireDoc, docListeners } = harness();
+  document.defaultView.performance = { now: () => time };
+  let packOpen = true;
+  let optionsOpened = 0;
+  const esc = mountEscape(root, {
+    layers: [{ back: () => { if (!packOpen) return false; packOpen = false; return true; } }],
+    ui,
+  });
+  docListeners.get('pointerlockchange').push(() => { optionsOpened++; });
+
+  // Escape closes pack; immediately afterwards Chromium drops the freshly re-acquired pointer lock.
+  assert.deepEqual(fireDoc('keydown', { key: 'Escape' }), { prevented: true, stoppedImmediate: true });
+  assert.equal(packOpen, false);
+  time += 30;
+  fireDoc('keyup', { key: 'Escape' });
+  time += 20;
+  const bounce = fireDoc('pointerlockchange');
+  assert.deepEqual([bounce.stoppedImmediate, optionsOpened], [true, 0]);
+
+  // A subsequent real Escape or pointerlockchange after the bounce reaches the options menu.
+  time += 50;
+  const realDrop = fireDoc('pointerlockchange');
+  assert.deepEqual([realDrop.stoppedImmediate, optionsOpened], [false, 1]);
+  esc.dispose();
+});

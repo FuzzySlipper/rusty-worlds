@@ -70,7 +70,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             Log(says);
             console.Warn(stands ? $"{says} \"go on\" goes on all the same." : says);
         };
-        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage(), new WordsPage(), new UsePage(), new TalkPage());
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage(), new WordsPage(), new TalkPage());
         stage.ScrollLog = pages.Words.Scroll;
         overlays = new Overlays(engine.Graphics);
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
@@ -174,7 +174,9 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             if (!ReferenceEquals(refused, lastRefused))
             {
                 lastRefused = refused;
-                textLog.Add(TextKind.Refusal, refused.Why);
+                // While the radial is open showing its own hold-to-confirm hint, keep it in the ring rather than repeating it in the log.
+                if (stage.Quick is not { Commands.IsOpen: true } q || refused.Why != q.Commands.HoldForIt)
+                    textLog.Add(TextKind.Refusal, refused.Why);
             }
         }
         else
@@ -398,9 +400,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     /// a click or a key, and a drawing that the page asks for once isn't lost with everything else it says meanwhile. It asks when it is shown
     /// that again.
     /// </summary>
-    internal (Search? Open, UseKey? Use, TalkView? Talk, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
+    internal (Search? Open, TalkView? Talk, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
         : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } && stage.Talking is not { IsOpen: true } ? search : null,
-           stage.Hands is { Key.Showing: not null } && stage.Talking is not { IsOpen: true } ? stage.Hands.Key : null,
            stage.Talking is { IsOpen: true } talking ? talking.View : null,
            stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
 
@@ -417,12 +418,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         }
         using Timing timing = showing.Time();
         values.Clear();
-        (Search? open, UseKey? use, TalkView? talk, Quick? quick, MapView? map, JournalView? journal) = OnPage;
+        (Search? open, TalkView? talk, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.
         string why = stage.Refused?.Why ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
         // The compass is put away with a screen open, which has its own lines up there.
-        bool covered = map is not null || journal is not null || rings || fills || use is not null || talk is not null || stage.Hands is { IsOpen: true };
+        bool covered = map is not null || journal is not null || rings || fills || talk is not null || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -431,22 +432,21 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the short prompt under the crosshair is for the rest.
-            ("use", values.String(stage.View.IsUp || open is not null || use is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.Hands?.Shown ?? "")),
-            ("useMenu", pages.Use.Write(values, use, use?.Showing is string thing ? stage.Hands!.ListTitle(thing) : "", (about, verb) => stage.Hands!.Words.WouldRefuse(about, verb), n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", use is null ? "" : why, use is null ? "" : stage.Hands!.ListKeysHelp)),
+            ("use", values.String(stage.View.IsUp || open is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.PromptText)),
             ("talk", pages.Talk.Write(values, talk, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", talk is null ? "" : why, talk is null ? "" : stage.Talking!.KeysHelp)),
             ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
-            ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
-            // Its places are there to be filled over the pack and the ring as well.
-            ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null || rings, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
+            ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? quick!.OpenButtons : null, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", types: !stage.Controls.OnController)),
+            // Show the hotbar tray over the pack or once the player opens filling (B / "Fill the hotbar" / dragging), not cluttering Q over the text log.
+            ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
             ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("words", pages.Words.Write(values, textLog, console, hidden: stage.Loading is { IsOpen: true } && !console.IsOpen)),
             ("open", values.Boolean(covered)),
-            // While its places are there to be filled, or a numbered list/conversation uses 1–9, this row isn't shown.
-            ("hotbar", console.IsOpen || stage.View.IsUp || use is not null || talk is not null || quick?.Fills is not null && (open is not null || rings || fills) ? values.Null() : pages.Row.Write(values, stage)),
+            // While its places are there to be filled, or the radial/conversation uses 1–8, this row isn't shown.
+            ("hotbar", console.IsOpen || stage.View.IsUp || rings || talk is not null || quick?.Fills is not null && (open is not null || fills) ? values.Null() : pages.Row.Write(values, stage)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
             ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
             // Somebody may have opened the console from outside, and the page shows it then.
@@ -468,7 +468,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>
-    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal, WordsPage Words, UsePage Use, TalkPage Talk);
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal, WordsPage Words, TalkPage Talk);
 
     private DebugCommandResult Observe()
     {

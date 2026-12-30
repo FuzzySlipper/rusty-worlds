@@ -118,6 +118,12 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What the scene has to add to the ring of commands, two lines at most.</summary>
     IReadOnlyList<RingLine> OnTheRing => [];
 
+    /// <summary>An open question waiting on a heading of the radial (such as a road meeting offer), or null when none waits.</summary>
+    RadialPrompt? RadialPrompt => null;
+
+    /// <summary>Optional radial placement for container verbs (such as "take") learned from things in this scene.</summary>
+    RadialPlace? UseRadial(Verb verb) => null;
+
     /// <summary>How long a press is kept here that came before the player was ready for it, in seconds of play.</summary>
     double KeepsFor(Asked asked) => Stage.Early;
 

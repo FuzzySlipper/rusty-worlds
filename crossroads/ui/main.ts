@@ -17,7 +17,6 @@ import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
 import { LOADING_CONTRACT, LOADING_INTENT, type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
 import { type JournalFacts, JOURNAL_CONTRACT, JOURNAL_INTENT, mountJournal } from './worlds/worlds-journal.js';
-import { mountUse, USE_CONTRACT, USE_INTENT, type UseFacts } from './worlds/worlds-use.js';
 import { mountTalk, TALK_CONTRACT, TALK_INTENT, type TalkFacts } from './worlds/worlds-talk.js';
 import { mountEscape, type EscapeLayer } from './worlds/worlds-escape.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
@@ -241,38 +240,48 @@ const STYLE = `
   .worlds-loading .done { height: 100%; background: #d8a657; border-radius: 3px; }
   .worlds-loading .moving .done { width: 30%; animation: worlds-loading 1.2s ease-in-out infinite alternate; }
   @keyframes worlds-loading { from { transform: translateX(0); } to { transform: translateX(233%); } }
-  .worlds-commands { background: rgb(8 12 16 / .35); }
-  .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; }
-  .worlds-commands .line { width: max-content; min-width: 5em; max-width: 8.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
-  .worlds-commands .line.empty { width: .5em; height: .5em; padding: 0; border-radius: 50%; }
+  .worlds-commands { background: rgb(8 12 16 / .35); z-index: 2; }
+  .worlds-commands .ring { position: absolute; left: 50%; top: calc(50% - 5em); transform: translate(-50%, -50%); width: min(66vh, 90vw); height: min(66vh, 90vw); max-height: calc(100vh - 13em); max-width: calc(100vh - 13em); border-radius: 50%; background: rgb(16 22 28 / .93); border: 1px solid #3b444c; pointer-events: auto; }
+  .worlds-hotbar[hidden] ~ .worlds-commands .ring { top: 50%; max-height: calc(100vh - 7em); max-width: calc(100vh - 7em); }
+  .worlds-commands .ring.picking .line { opacity: .28; pointer-events: none; }
+  .worlds-commands .line { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: max-content; min-width: 5.5em; max-width: 9.5em; padding: 5px 8px; box-sizing: border-box; text-align: center; background: #232b32; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+  .worlds-commands .line .number { display: inline-block; min-width: 1.35em; padding: 0 4px; font-size: .78em; font-weight: 700; color: #f0c987; background: rgb(16 22 28 / .85); border: 1px solid #4a545d; border-radius: 3px; line-height: 1.25; }
+  .worlds-commands .line .note { color: #e8b9a0; font-size: .78em; font-weight: 600; line-height: 1.2; }
+  .worlds-commands .line.empty { min-width: 0; width: .5em; height: .5em; padding: 0; border-radius: 50%; }
   .worlds-commands .line.opens .text::after { content: " ›"; }
   .worlds-commands .line.cannot { color: #a9a69d; opacity: .7; }
+  .worlds-commands .line.minded .text { color: #e8b9a0; }
   .worlds-commands .line.chosen { border-color: #d8a657; opacity: 1; }
-  .worlds-commands .middle { width: 34%; text-align: center; }
-  .worlds-commands .title { margin: 0; font-size: 1.1em; }
-  .worlds-commands .said { min-height: 2.8em; margin: 0; color: #e8b9a0; font-size: .9em; }
+  .worlds-commands .line.holding { background: #6b4a2a; border-color: #f0c987; }
+  .worlds-commands .middle { width: 38%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .worlds-commands .title { margin: 0; font-size: 1.1em; color: #f0c987; }
+  .worlds-commands .said { min-height: 1.4em; margin: 0; color: #e8b9a0; font-size: .88em; }
+  .worlds-commands .said:empty { min-height: 0; }
   .worlds-commands .back { color: #a9a69d; font-size: .85em; }
-  .worlds-commands .keys { position: absolute; top: 10px; left: 31%; right: 31%; margin: 0; text-align: center; color: #d5d1c6; }
-  .worlds-use { display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .28); cursor: default; z-index: 2; }
-  .worlds-use[hidden], .worlds-use [hidden], .worlds-talk[hidden], .worlds-talk [hidden] { display: none !important; }
-  .worlds-use .panel { display: flex; flex-direction: column; gap: 8px; width: min(28em, 92vw); box-sizing: border-box; padding: 12px 14px; background: rgb(16 22 28 / .95); border: 1px solid #3b444c; border-radius: 6px; }
-  .worlds-use .head, .worlds-talk .head { display: flex; align-items: center; gap: 8px; }
-  .worlds-use .title, .worlds-talk .title { flex: 1; margin: 0; font-size: 1.08em; color: #f0c987; }
-  .worlds-use .button, .worlds-talk .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; font-size: .9em; }
-  .worlds-use .button:hover, .worlds-talk .button:hover { border-color: #d8a657; }
-  .worlds-use .lines, .worlds-talk .topics { display: flex; flex-direction: column; gap: 5px; }
-  .worlds-use .line, .worlds-talk .topic { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: baseline; padding: 6px 9px; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
-  .worlds-use .line:hover, .worlds-talk .topic:hover { background: #2c353e; }
-  .worlds-use .line.chosen, .worlds-talk .topic.chosen { border-color: #d8a657; background: #2d343b; }
-  .worlds-use .line.cannot, .worlds-talk .topic.cannot { opacity: .62; }
-  .worlds-use .line.cannot.chosen, .worlds-talk .topic.cannot.chosen { opacity: .92; }
-  .worlds-use .line.minded .text { color: #e8b9a0; }
-  .worlds-use .line.holding { background: #6b4a2a; }
-  .worlds-use .number, .worlds-talk .number { min-width: 1.5em; text-align: center; padding: 0 4px; font-size: .85em; font-weight: 700; color: #f0c987; background: rgb(16 22 28 / .85); border: 1px solid #4a545d; border-radius: 3px; }
-  .worlds-use .note { grid-column: 2 / -1; color: #e8b9a0; font-size: .85em; }
-  .worlds-use .said, .worlds-talk .said { min-height: 1.3em; margin: 0; color: #e8b9a0; font-size: .92em; }
-  .worlds-use .said:empty, .worlds-talk .said:empty { display: none; }
-  .worlds-use .keys, .worlds-talk .keys { margin: 0; color: #a9a69d; font-size: .84em; }
+  .worlds-commands .amount-picker { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 2px; }
+  .worlds-commands .amount-range { color: #a9a69d; font-size: .82em; }
+  .worlds-commands .amount-row, .worlds-commands .amount-acts { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .worlds-commands .amount-input { width: 4.5em; padding: 3px 6px; text-align: center; font: inherit; font-weight: 600; color: #14191d; background: #f2eee4; border: 2px solid #d8a657; border-radius: 4px; }
+  .worlds-commands .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; font-size: .9em; }
+  .worlds-commands .button:hover { border-color: #d8a657; }
+  .worlds-commands .button.minded { color: #e8b9a0; }
+  .worlds-commands .button.holding { background: #6b4a2a; border-color: #f0c987; }
+  .worlds-commands .keys { position: absolute; top: 10px; left: 22%; right: 22%; margin: 0; text-align: center; color: #d5d1c6; font-size: .9em; }
+  .worlds-talk[hidden], .worlds-talk [hidden] { display: none !important; }
+  .worlds-talk .head { display: flex; align-items: center; gap: 8px; }
+  .worlds-talk .title { flex: 1; margin: 0; font-size: 1.08em; color: #f0c987; }
+  .worlds-talk .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; font-size: .9em; }
+  .worlds-talk .button:hover { border-color: #d8a657; }
+  .worlds-talk .topics { display: flex; flex-direction: column; gap: 5px; }
+  .worlds-talk .topic { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: baseline; padding: 6px 9px; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .worlds-talk .topic:hover { background: #2c353e; }
+  .worlds-talk .topic.chosen { border-color: #d8a657; background: #2d343b; }
+  .worlds-talk .topic.cannot { opacity: .62; }
+  .worlds-talk .topic.cannot.chosen { opacity: .92; }
+  .worlds-talk .number { min-width: 1.5em; text-align: center; padding: 0 4px; font-size: .85em; font-weight: 700; color: #f0c987; background: rgb(16 22 28 / .85); border: 1px solid #4a545d; border-radius: 3px; }
+  .worlds-talk .said { min-height: 1.3em; margin: 0; color: #e8b9a0; font-size: .92em; }
+  .worlds-talk .said:empty { display: none; }
+  .worlds-talk .keys { margin: 0; color: #a9a69d; font-size: .84em; }
   /* Conversation topics sit beside the lower-left text panel so earlier answers remain visible and scrollable. */
   .worlds-talk { position: fixed; left: calc(clamp(22rem, 36vw, 38rem) + 32px); bottom: 16px; width: min(29rem, calc(100vw - clamp(22rem, 36vw, 38rem) - 48px)); max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 12px 14px; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(16 22 28 / .94); border: 1px solid #3b444c; border-left: 3px solid #d8a657; border-radius: 6px; cursor: default; z-index: 2; }
   @media (max-width: 900px) {
@@ -296,8 +305,6 @@ interface CrossroadsFacts {
   /** That the game is saved, and what for, or that it couldn't be. Mostly ''. */
   readonly saving: string;
   readonly use: string;
-  /** The clickable/numbered menu for a person or thing (hold E), or null when closed. */
-  readonly useMenu: UseFacts | null;
   /** An open conversation's questions beside the lower-left text panel, or null when closed. */
   readonly talk: TalkFacts | null;
   /** The pack and what is open beside it, or null when neither is. */
@@ -423,13 +430,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => context.intents?.claim(PACK_INTENT, { kind: 'product-payload', contract: PACK_CONTRACT, data: { ...data } }),
     opened: opened('menu'),
   });
-  const commands = mountCommands(root, {
-    ask: (data) => context.intents?.claim(COMMANDS_INTENT, { kind: 'product-payload', contract: COMMANDS_CONTRACT, data: { ...data } }),
-    opened: opened('commands'),
-    onto: filling,
-    letGo: () => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { act: 'let-go' } }),
-  });
-  const compass = mountCompass(panel, { label: 'What lies where' });
   // What is typed on the page is no key of the game.
   const types = (typing: boolean): void => {
     if (typing) context.ui.setInteractionMode('interface');
@@ -438,6 +438,15 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       context.ui.focusGameplay();
     }
   };
+  const commands = mountCommands(root, {
+    ask: (data) => context.intents?.claim(COMMANDS_INTENT, { kind: 'product-payload', contract: COMMANDS_CONTRACT, data: { ...data } }),
+    opened: opened('commands'),
+    types,
+    busy: () => menu.isOpen() || typing.hasKeys() || developer.hasKeys(),
+    onto: filling,
+    letGo: () => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { act: 'let-go' } }),
+  });
+  const compass = mountCompass(panel, { label: 'What lies where' });
   const map = mountMap(root, {
     ask: (data) => context.intents?.claim(MAP_INTENT, { kind: 'product-payload', contract: MAP_CONTRACT, data: { ...data } }),
     opened: opened('map'),
@@ -447,11 +456,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => context.intents?.claim(JOURNAL_INTENT, { kind: 'product-payload', contract: JOURNAL_CONTRACT, data: { ...data } }),
     opened: opened('journal'),
     types,
-  });
-  const useMenu = mountUse(root, {
-    ask: (data) => context.intents?.claim(USE_INTENT, { kind: 'product-payload', contract: USE_CONTRACT, data: { ...data } }),
-    opened: opened('use'),
-    busy: () => menu.isOpen() || typing.hasKeys() || developer.hasKeys(),
   });
   const talk = mountTalk(root, {
     ask: (data) => context.intents?.claim(TALK_INTENT, { kind: 'product-payload', contract: TALK_CONTRACT, data: { ...data } }),
@@ -515,7 +519,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     filling,
     commands,
     talk,
-    useMenu,
     tabbed,
     pack,
     { back: () => ring.backLook() },
@@ -542,7 +545,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       filling.show(null);
       map.show(null);
       journal.show(null);
-      useMenu.show(null);
       talk.show(null);
       loading.show(null);
       typing.show(null);
@@ -562,7 +564,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
-    useMenu.show(facts.useMenu);
     talk.show(facts.talk);
     pack.show(facts.packInMenu ? null : facts.pack);
     tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
@@ -617,7 +618,6 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       filling.dispose();
       map.dispose();
       journal.dispose();
-      useMenu.dispose();
       talk.dispose();
       loading.dispose();
       compass.dispose();

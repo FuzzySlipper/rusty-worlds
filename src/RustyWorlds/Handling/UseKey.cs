@@ -171,7 +171,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         if (pointing.Offered.Count == 0) return uses.Nothing(who, at);
         Named first = pointing.Named(0);
         minded = pointing.Offered[0].Minded;
-        if (pointing.Offered.Count == 1 && !minded) return Do(first);
+        if (pointing.Offered.Count == 1 && !minded && Search?.HasTakeOptions(at.Id) != true) return Do(first);
         (waiting, held) = (first, 0);
         return null;
     }

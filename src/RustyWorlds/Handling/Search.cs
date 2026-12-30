@@ -38,8 +38,9 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     // Which lot the chosen line is, and whether somebody else has taken it from under their hand.
     private Lot? meant;
     private bool lost;
-    // While the key asks for a line by its name, which the other side may have too, and another place of the same side.
+    // While the key or radial asks for a line by its name, which the other side may have too, and another place of the same side.
     private Named? pointed;
+    private string? pointedName;
     // What would hand over what they carry, wherever on the other side they put it.
     private Use? across;
     // What they have picked up, how many of it, and from which side.
@@ -623,6 +624,11 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>The names for which something can be done with what is before them, as whoever types says them.</summary>
     internal IEnumerable<string> Names(Verb verb)
     {
+        if (pointed is Named told && told.Verb.Name == verb.Name && pointedName is string direct)
+        {
+            yield return direct;
+            yield break;
+        }
         Refresh();
         bool any = false;
         foreach (SearchLine line in inside.Lines.Concat(own.Lines).ToArray())
@@ -632,6 +638,117 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
                 yield return line.Name;
             }
         if (any && Showing is not null && (verb.Name == contents.Take.Verb.Name || verb.Name == contents.Put.Verb.Name)) yield return All;
+    }
+
+    /// <summary>How many of a named pile can be handled by this verb right now, or null when no finite count applies (such as "all").</summary>
+    internal double? Available(Verb verb, string? name)
+    {
+        if (name is null || IsAll(name)) return null;
+        Refresh();
+        return Find(verb, name, null) is Named { What.Of: Lot lot } ? lot.Count : null;
+    }
+
+    /// <summary>Whether doing this verb to a named pile (and optional count) would be minded by somebody.</summary>
+    internal bool IsMinded(Verb verb, string? name, double? much)
+    {
+        if (name is null) return false;
+        Refresh();
+        return Find(verb, name, much) is Named { Minded: true };
+    }
+
+    /// <summary>True when <paramref name="thing"/> is an open container with at least one pile that can be taken via the radial.</summary>
+    public bool HasTakeOptions(string thing) => TakeOptions(thing, out _, out _).Count > 0;
+
+    /// <summary>
+    /// Piles that can be taken directly from an open container <paramref name="thing"/> (e.g. via the unified radial when
+    /// holding Use on a wagon or open chest). Identical stacks are merged into one entry with their sum; distinct items sharing a
+    /// base name are labelled with what sets them apart. Empty when <paramref name="thing"/> is shut, not a container, or empty.
+    /// </summary>
+    internal List<(string Name, string Label, Lot Lot, bool Minded)> TakeOptions(string thing, out bool canTakeAll, out bool takeAllMinded)
+    {
+        (canTakeAll, takeAllMinded) = (false, false);
+        List<(string Name, string Label, Lot Lot, bool Minded)> result = [];
+        if (!uses.TryGet(thing, out Usable usable) || !usable.Actor.TryGet(out HoldsThings? its) || its.Look is null) return result;
+        if (uses.AskingOf(who, usable) is not Asking asking || its.Shut(asking) is not null) return result;
+        IReadOnlyList<Lot> merged = its.Merged;
+        Dictionary<string, int> byCall = new(StringComparer.OrdinalIgnoreCase);
+        foreach (Lot lot in merged)
+        {
+            string baseCall = contents.Rules.Call(lot);
+            byCall[baseCall] = byCall.TryGetValue(baseCall, out int count) ? count + 1 : 1;
+        }
+        List<string> usedNames = new(merged.Count);
+        foreach (Lot lot in merged)
+        {
+            uses.Of(who, usable, asked, new Portion(lot, lot.Count));
+            foreach (Use use in asked)
+            {
+                if (use.Verb.Name != contents.Take.Verb.Name) continue;
+                string baseCall = contents.Rules.Call(lot);
+                string name = baseCall;
+                for (int n = 2; usedNames.Exists(one => one.Equals(name, StringComparison.OrdinalIgnoreCase)); n++) name = $"{baseCall}-{n}";
+                usedNames.Add(name);
+                string label;
+                if (byCall[baseCall] == 1)
+                {
+                    label = Commands.Radial.Humanize(baseCall);
+                }
+                else
+                {
+                    string more = contents.Rules.More(lot).Trim().TrimStart(',').Trim();
+                    label = more.Length > 0 ? $"{Commands.Radial.Humanize(baseCall)} ({more})" : Commands.Radial.Humanize(name);
+                }
+                result.Add((name, label, lot, use.Minded));
+                break;
+            }
+        }
+        if (result.Count > 1)
+        {
+            uses.Of(who, usable, asked, Portion.Everything);
+            foreach (Use use in asked)
+            {
+                if (use.Verb.Name != contents.Take.Verb.Name) continue;
+                (canTakeAll, takeAllMinded) = (true, use.Minded);
+                break;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Why taking <paramref name="many"/> of <paramref name="lot"/> (or everything when null) from <paramref name="thing"/> would be refused now, or null.</summary>
+    internal Refusal? WouldRefuseTake(string thing, Lot? lot, ulong? many)
+    {
+        if (!uses.TryGet(thing, out Usable usable)) return new(RefusalKind.Changed, "It isn't there any more.");
+        Portion portion = lot is Lot pile ? new(pile, many ?? pile.Count) : Portion.Everything;
+        uses.Of(who, usable, asked, portion);
+        foreach (Use use in asked)
+        {
+            if (use.Verb.Name != contents.Take.Verb.Name) continue;
+            return uses.WouldRefuse(who, new Named(thing, usable.Actor.Entity, use.Verb, use.Words, use.Minded) { What = portion });
+        }
+        return new(RefusalKind.Changed, "It isn't there any more.");
+    }
+
+    /// <summary>Takes <paramref name="many"/> of <paramref name="lot"/> (or everything when <paramref name="lot"/> is null) from <paramref name="thing"/> through the game's action path.</summary>
+    internal Refusal? TakeFrom(string thing, string name, Lot? lot, ulong? many)
+    {
+        if (!uses.TryGet(thing, out Usable usable)) return new(RefusalKind.Changed, "It isn't there any more.");
+        Portion portion = lot is Lot pile ? new(pile, many ?? pile.Count) : Portion.Everything;
+        uses.Of(who, usable, asked, portion);
+        Use? found = null;
+        foreach (Use use in asked) if (use.Verb.Name == contents.Take.Verb.Name) { found = use; break; }
+        if (found is not Use take) return new(RefusalKind.Changed, "It isn't there any more.");
+        string targetName = lot is null ? All : name;
+        pointed = new Named(thing, usable.Actor.Entity, take.Verb, take.Words, take.Minded) { What = portion };
+        pointedName = targetName;
+        try
+        {
+            return ask(new Asked(take.Verb.Name, targetName, lot is null ? null : (double?)portion.Many));
+        }
+        finally
+        {
+            (pointed, pointedName) = (null, null);
+        }
     }
 
     /// <summary>What somebody means who says a verb, a name and a number, as it stands now. Null when that can't be done with any such thing here.</summary>
@@ -655,7 +772,11 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
             return null;
         }
 
-        Lot? Now(in Lot was) => own.FindWorn(was) is >= 0 and int worn ? own.Worn[worn].Line?.Lot : own.Find(was) is >= 0 and int mine ? own.Places[mine]?.Lot : inside.Find(was) is >= 0 and int there ? inside.Places[there]?.Lot : null;
+        Lot? Now(in Lot was) => own.FindWorn(was) is >= 0 and int worn ? own.Worn[worn].Line?.Lot
+            : own.Find(was) is >= 0 and int mine ? own.Places[mine]?.Lot
+            : inside.Find(was) is >= 0 and int there ? inside.Places[there]?.Lot
+            : pointedName is not null && uses.TryGet(told.Thing, out Usable container) && container.Actor.TryGet(out HoldsThings? its) && its.TryFind(was, out Lot fresh) ? fresh
+            : null;
         bool Same(in SearchLine line) => line.Name.Equals(name, StringComparison.OrdinalIgnoreCase);
         Portion Some(in SearchLine line) => new(line.Lot, much is double number ? (ulong)number : verb.OneAtATime ? 1 : line.Lot.Count);
         Named? Offers(string? about, in Portion some)

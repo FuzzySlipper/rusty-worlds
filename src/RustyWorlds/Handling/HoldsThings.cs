@@ -134,8 +134,8 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     internal bool Seen { get; private set; }
 
     // What is in the container, as of this state of the store. The store copies whatever it is asked for, and this is asked at every step.
-    private readonly List<Lot> lots = [], lines = [];
-    private (ulong, ulong)? readAt, linedAt;
+    private readonly List<Lot> lots = [], lines = [], merged = [];
+    private (ulong, ulong)? readAt, linedAt, mergedAt;
 
     /// <summary>What it holds now, one line for each stack and each single item. Asked for the first time, what that is gets decided. The same list is filled again when something has changed.</summary>
     public IReadOnlyList<Lot> Lots => Of(Container);
@@ -155,6 +155,21 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
                 linedAt = readAt;
             }
             return lines;
+        }
+    }
+
+    /// <summary>Identical stacks merged into one summed lot for any container (used by radial Take menus).</summary>
+    internal IReadOnlyList<Lot> Merged
+    {
+        get
+        {
+            List<Lot> all = Of(Container);
+            if (mergedAt != readAt)
+            {
+                contents.Merge(this, all, merged);
+                mergedAt = readAt;
+            }
+            return merged;
         }
     }
 
@@ -189,7 +204,7 @@ public sealed class HoldsThings : IOffersUses, IBringsUses, IKeeps, IShows, ISta
     /// <summary>The lot as it is now, if it is still there.</summary>
     internal bool TryFind(in Lot lot, out Lot now)
     {
-        IReadOnlyList<Lot> its = container is null ? [] : lot.Together is null ? Of(container) : Lines;
+        IReadOnlyList<Lot> its = container is null ? [] : lot.Together is null ? Of(container) : Person is not null ? Lines : Merged;
         for (int i = 0; i < its.Count; i++)
             if (its[i].Is(lot))
             {

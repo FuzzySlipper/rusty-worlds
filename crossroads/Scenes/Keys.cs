@@ -82,7 +82,7 @@ internal static class Keys
         LineDown = new("line-down", "The line below", KeyboardControl.ArrowDown, ControllerButton.Button13) { SecondKey = PointerButton.Secondary, Group = "With something open", Sets = gone },
         ToLeft = new("to-left", "To the left", KeyboardControl.ArrowLeft, ControllerButton.Button14) { Group = "With something open", Sets = [Open, Ringed, Filling, OnMap, OnJournal, Lettering] },
         ToRight = new("to-right", "To the right", KeyboardControl.ArrowRight, ControllerButton.Button15) { Group = "With something open", Sets = [Open, Ringed, Filling, OnMap, OnJournal, Lettering] },
-        PickUp = new("pick-up", "Pick it up, put it down, put a mark, or read it", KeyboardControl.Space, ControllerButton.Button0) { Group = "With something open", Sets = [List, Open, Filling, OnMap, OnJournal, Lettering, Talking] },
+        PickUp = new("pick-up", "Pick it up, put it down, put a mark, or read it", KeyboardControl.Space, ControllerButton.Button0) { Group = "With something open", Sets = [Ringed, Open, Filling, OnMap, OnJournal, Lettering, Talking] },
         PickHalf = new("pick-half", "Pick up half of it", KeyboardControl.KeyH, ControllerButton.Button4) { Group = "With something open", Sets = [Open] },
         Fewer = new("fewer", "Fewer, further off, or a note up", KeyboardControl.Minus, ControllerButton.Button6) { Group = "With something open", Sets = [Open, OnMap, OnJournal, Talking] },
         More = new("more", "More, nearer, or a note down", KeyboardControl.Equal, ControllerButton.Button7) { Group = "With something open", Sets = [Open, OnMap, OnJournal, Talking] },
@@ -140,9 +140,9 @@ internal static class Keys
         Type = new("type", "Play by typing", KeyboardControl.Slash) { Group = "Scenes" },
         Developer = new("developer", "Developer menu", KeyboardControl.Backquote) { Group = "Scenes" };
 
-    /// <summary>The places of the hotbar, on the number keys (also choose numbered lines in a use list or conversation).</summary>
+    /// <summary>The places of the hotbar, on the number keys (also choose numbered slices on the radial or lines in conversation).</summary>
     internal static readonly InputAction[] Numbers =
-        [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = [.. things, List, Talking] })];
+        [.. Enumerable.Range(1, Places).Select(place => new InputAction($"place-{place}", $"Place {place}", KeyboardControl.Digit1 + (uint)(place - 1)) { Group = "Hotbar", Sets = [.. things, Ringed, Talking] })];
 
 
     /// <summary>All of them, in the order in which the menu has them.</summary>

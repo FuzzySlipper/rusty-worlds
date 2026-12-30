@@ -11,15 +11,38 @@ using RustyWorlds.Time;
 namespace Crossroads.Scenes;
 
 /// <summary>
-/// What the player uses things with, in a scene that has any: where they point, the one key (<see cref="Keys.Use"/>), and the list
-/// it shows. While that is open, the keys for what is open go through it (<see cref="Keys.LineDown"/>), do the chosen line and
-/// close it.
+/// What the player uses things with, in a scene that has any: where they point, the one key (<see cref="Keys.Use"/>), and what
+/// holding it opens on the unified radial (<see cref="Quick.Commands"/>).
 /// <para>With a chest open it is the same. There are fewer and more besides, something else to do with it, such as taking
 /// everything, and the other side, which is their own pack. What somebody would mind is done by holding the key, and not by a
 /// tap.</para>
 /// </summary>
 internal sealed class Hands
 {
+    /// <summary>
+    /// Crossroads' verb table for the unified radial when holding Use on a thing or person: talk, search, open/shut, take,
+    /// shove/kick/knock, read and pick always sit in the same clock direction across every scene. Unlisted verbs fill free slots
+    /// in declared order.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, int> VerbPlaces = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["talk"] = 0,
+        ["ask"] = 0,
+        ["search"] = 1,
+        ["open"] = 2,
+        ["shut"] = 2,
+        ["take"] = 3,
+        ["put"] = 4,
+        ["shove"] = 4,
+        ["kick"] = 4,
+        ["knock"] = 4,
+        ["read"] = 5,
+        ["prices"] = 5,
+        ["pick"] = 6,
+        ["cut"] = 6,
+        ["disable"] = 6,
+    };
+
     private readonly Uses uses;
     private readonly ActorId who;
     private readonly Sight sight;
@@ -28,8 +51,9 @@ internal sealed class Hands
     private readonly ViewHelp view;
     private readonly PlayerControls controls;
     private readonly HeldWay way;
-    // The single action (Use, Choose, PickUp, or a number key 1–9) that owns the current UseKey press/hold, or null when none does.
+    // The single action (Use or Choose) that owns the current UseKey press/hold, or null when none does.
     private InputAction? heldAction;
+    private bool reportedShowing;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
@@ -39,7 +63,11 @@ internal sealed class Hands
         view = new ViewHelp(Pointing) { Foes = scene.Foes };
         way = new HeldWay(Go);
         Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
-        Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
+        Words = new UseActions(actions, sight, uses, Key, who, Search)
+        {
+            Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey),
+            Radial = scene.UseRadial,
+        };
         Key.WouldRefuse = (thing, verb) => Words.WouldRefuse(thing, verb);
 
         if (scene.PackHasPlaces) Places = new PackPlaces(actions, Words, uses, who);
@@ -65,6 +93,12 @@ internal sealed class Hands
     internal UseKey Key { get; }
     internal UseActions Words { get; }
 
+    /// <summary>Notified when holding or tapping Use opens a thing/person's uses on the unified radial (with the held opener action, or null).</summary>
+    internal Action<string, InputAction?>? OnShowUse { get; set; }
+
+    /// <summary>Notified when an open thing/person's uses close (for example because the player walked away or the thing vanished).</summary>
+    internal Action? OnCloseUse { get; set; }
+
     /// <summary>The places of the player's pack, in a scene where it has some.</summary>
     internal PackPlaces? Places { get; }
 
@@ -74,7 +108,7 @@ internal sealed class Hands
     internal bool IsPerson(string thing) => uses.TryGet(thing, out Usable its) && its.Person is not null;
 
     /// <summary>What they have open, of the places that have keys of their own, or null when nothing is.</summary>
-    internal string? Place => Key.Showing is not null ? Keys.List : Search is { IsOpen: true } ? Keys.Open : null;
+    internal string? Place => Key.Showing is not null ? Keys.Ringed : Search is { IsOpen: true } ? Keys.Open : null;
 
     /// <summary>
     /// How far the view turns when the player turned it so far, with as much help as their device gets, or as they asked for. Only
@@ -102,22 +136,10 @@ internal sealed class Hands
     {
         refused = null;
         bool down = one.Edge == ActionEdge.Pressed;
-        if (one.Action == Keys.Use
-            || one.Action == Keys.Choose
-            || one.Action == Keys.PickUp && (Key.Showing is not null || heldAction == Keys.PickUp))
+        if (one.Action == Keys.Use || one.Action == Keys.Choose)
         {
-            return Confirm(one, down, ref refused);
-        }
-        if (Array.IndexOf(Keys.Numbers, one.Action) is >= 0 and int index && (Key.Showing is not null || heldAction == one.Action))
-        {
-            if (!down) return Confirm(one, false, ref refused);
-            if (index >= Key.Shown.Count) return true;
-            if (heldAction == one.Action) return true;
-            // Start a fresh press/hold on this exact line so prior hold time or another held key can never transfer across choices.
-            Key.LetGo();
-            if (Key.Chosen != index) Key.Move(index - Key.Chosen);
-            heldAction = one.Action;
-            refused = Key.Update(true, 0);
+            Confirm(one, down, ref refused);
+            SyncShowing();
             return true;
         }
         if (WayOf(one.Action) is (int right, int below) toward)
@@ -129,34 +151,34 @@ internal sealed class Hands
         return down && IsOpen && Moves(one.Action, ref refused);
     }
 
-    private bool Confirm(ActionEvent one, bool down, ref Refusal? refused)
+    private void Confirm(ActionEvent one, bool down, ref Refusal? refused)
     {
         if (down)
         {
-            if (heldAction == one.Action) return true;
-            // A newly pressed confirmation input takes ownership with a fresh press/hold; an earlier held opener cannot carry it on.
+            if (heldAction == one.Action) return;
             if (heldAction is not null) Key.LetGo();
             heldAction = one.Action;
             refused = Key.Update(true, 0);
-            return true;
+            return;
         }
-        if (heldAction != one.Action) return true;
+        if (heldAction != one.Action) return;
         heldAction = null;
         // One that is taken from them does nothing, as a click does nothing more in the list that it closes.
         if (one.Edge == ActionEdge.Dropped) Key.LetGo();
         else refused = Key.Update(false, 0);
-        return true;
     }
 
-    /// <summary>Whether they hold a key for using things or confirming a minded choice in the list.</summary>
+    /// <summary>Whether they hold a key for using things.</summary>
     internal bool IsHeld => heldAction is not null;
 
-    /// <summary>Told at every update, since a key that is held shows the list after a while or confirms a minded choice.</summary>
+    /// <summary>Told at every update, since a key that is held shows the radial after a while or confirms a minded choice in a chest.</summary>
     internal Refusal? Hold(float seconds)
     {
-        if (IsOpen) way.Step(seconds);
+        if (IsOpen && Key.Showing is null) way.Step(seconds);
         else way.Stop();
-        return Key.Update(heldAction is not null, seconds);
+        Refusal? refused = Key.Showing is not null ? Key.Update(false, 0) : Key.Update(heldAction is not null, seconds);
+        SyncShowing();
+        return refused;
     }
 
     /// <summary>Forgets what is held, because the keys belong to something else.</summary>
@@ -167,16 +189,39 @@ internal sealed class Hands
         Key.LetGo();
     }
 
+    /// <summary>Called when the unified radial closes so we forget that we reported the previous showing.</summary>
+    internal void ClearShowing() => reportedShowing = false;
+
+    private void SyncShowing()
+    {
+        if (Key.Showing is string thing)
+        {
+            if (reportedShowing) return;
+            reportedShowing = true;
+            InputAction? opener = heldAction;
+            if (opener is not null)
+            {
+                heldAction = null;
+                Key.LetGo();
+            }
+            OnShowUse?.Invoke(thing, opener);
+        }
+        else if (reportedShowing)
+        {
+            reportedShowing = false;
+            OnCloseUse?.Invoke();
+        }
+    }
+
     /// <summary>The stick for walking does with what is open what the cross does at first.</summary>
-    internal void Push(Vector2 by, bool isCovered) => way.Push(by, IsOpen && !isCovered);
+    internal void Push(Vector2 by, bool isCovered) => way.Push(by, IsOpen && Key.Showing is null && !isCovered);
 
     internal static (int Right, int Down)? WayOf(InputAction action) => action == Keys.LineUp ? (0, -1) : action == Keys.LineDown ? (0, 1) : action == Keys.ToLeft ? (-1, 0) : action == Keys.ToRight ? (1, 0) : null;
 
-    /// <summary>One further through the list or what is open. Whoever holds the key stops at the end of the list.</summary>
+    /// <summary>One further through what is open. Whoever holds the key stops at the end of the list.</summary>
     private void Go(int right, int down, bool goesOn)
     {
         if (Key.Showing is null) Search?.Go(right, down, goesOn);
-        else if (down != 0 && !(goesOn && (Key.Chosen + down < 0 || Key.Chosen + down >= Key.Shown.Count))) Key.Move(down);
     }
 
     /// <summary>What the other keys do with what is open. False for one that means nothing there.</summary>
@@ -187,6 +232,7 @@ internal sealed class Hands
             if (action == Keys.Close)
             {
                 Key.Close();
+                SyncShowing();
                 return true;
             }
             return false;
@@ -292,16 +338,17 @@ internal sealed class Hands
         return all.Append($"{Name(Keys.Close)}: close.").ToString();
     }
 
-    /// <summary>What stands as the title of the use menu for a thing or person.</summary>
-    internal string ListTitle(string thing) => scene.Titled(thing) ?? (thing.Length > 0 ? char.ToUpperInvariant(thing[0]) + thing[1..] : "");
+    /// <summary>What stands as the title of the radial for a thing or person.</summary>
+    internal string ListTitle(string thing)
+    {
+        if (scene.Titled(thing) is { Length: > 0 } titled) return titled;
+        string name = thing;
+        foreach (Sighting one in sight.Known) if (one.Thing.Id == thing && one.Thing.Name.Length > 0) { name = one.Thing.Name; break; }
+        if (name == thing && name.LastIndexOfAny(['/', '.']) is >= 0 and int sep && sep + 1 < name.Length) name = name[(sep + 1)..];
+        return name.Length > 0 ? char.ToUpperInvariant(name[0]) + name[1..] : "";
+    }
 
-    /// <summary>What the keys do in the use menu, by the names they have now.</summary>
-    internal string ListKeysHelp => Key.Showing is null ? ""
-        : controls.OnController
-            ? $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.PickUp)} or {Name(Keys.Use)}: do it. {Name(Keys.Close)}: close."
-            : $"1–{Math.Min(9, Key.Shown.Count)} or click: do it. {Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Use)}, {Name(Keys.PickUp)} or Enter: do it. Esc: close.";
-
-    /// <summary>What is shown under the mark: the list, or what the key would do now and why it can't.</summary>
+    /// <summary>What is shown under the mark: the list in words, or what the key would do now and why it can't.</summary>
     internal string Shown
     {
         get
@@ -324,7 +371,7 @@ internal sealed class Hands
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
             if (Words.WouldRefuse(pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";
-            return $"{Name(Keys.Use)}: {first.Words}{(Pointing.Offered.Count > 1 || first.Minded ? " (hold for more)" : "")}";
+            return $"{Name(Keys.Use)}: {first.Words}{(Pointing.Offered.Count > 1 || first.Minded || Search?.HasTakeOptions(pointed.Id) == true ? " (hold for more)" : "")}";
         }
     }
 }

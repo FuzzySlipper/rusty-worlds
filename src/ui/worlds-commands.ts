@@ -1,3 +1,17 @@
+/** What `RustyWorlds.Presentation.CommandsPage` publishes for an open "Number…" picker, or null. */
+export interface CommandsNumberFacts {
+  readonly title: string;
+  readonly unit: string;
+  readonly least: number;
+  readonly most: number | null;
+  readonly value: number;
+  readonly whole: boolean;
+  readonly minded: boolean;
+  readonly typed: string;
+  /** True when the player is on a keyboard and the input should take focus; false on a controller. */
+  readonly types: boolean;
+}
+
 /** What `RustyWorlds.Presentation.CommandsPage` publishes, or null while the ring is closed. */
 export interface CommandsFacts {
   readonly title: string;
@@ -10,21 +24,33 @@ export interface CommandsFacts {
   readonly keys: string;
   /** The buttons of the mouse that open the ring, as the browser numbers them. */
   readonly buttons: readonly number[];
+  /** Live state of an open inline "Number…" picker in the centre, or null. */
+  readonly number?: CommandsNumberFacts | null;
 }
 
 export interface CommandLineFacts {
   readonly words: string;
   readonly whyNot: string;
   readonly opens: boolean;
-  /** What it asks for, or null when it opens another ring. */
+  /** What it asks for (draggable onto a hotbar), or null when it opens another ring or is a transient thing use. */
   readonly key: string | null;
+  /** Short key badge (such as "1".."8") for direct number selection, or "". */
+  readonly label?: string;
+  /** Whether somebody would mind doing this (requires holding 350 ms to confirm). */
+  readonly minded?: boolean;
+  /** Whether a keyboard or controller confirmation key is currently holding this slice. */
+  readonly holding?: boolean;
 }
 
 /** What is asked of the game. It says what the page showed in the direction that is meant. */
 export interface CommandsRequest {
-  readonly act: 'point' | 'choose' | 'take' | 'back' | 'close' | 'let-go';
+  readonly act: 'point' | 'choose' | 'take' | 'back' | 'close' | 'let-go' | 'number-step' | 'number-set' | 'number-confirm';
   readonly line?: number;
   readonly words?: string | null;
+  readonly held?: boolean;
+  readonly step?: number;
+  readonly value?: number;
+  readonly typed?: string;
 }
 
 export interface CommandsOptions {
@@ -32,6 +58,10 @@ export interface CommandsOptions {
   readonly ask: (request: CommandsRequest) => void;
   /** Told when the ring opens and closes, for the pointer and the keys, as with the pack: it is free while the ring is there. */
   readonly opened?: (open: boolean) => void;
+  /** Told when the inline "Number…" input takes and gives back keyboard focus (same contract as `mountMap` / `mountJournal`). */
+  readonly types?: (typing: boolean) => void;
+  /** True while a higher modal (options menu, typing line, developer menu) has the keyboard. */
+  readonly busy?: () => boolean;
   /** Where a line can be dragged to: the page of the hotbar. Left out, none can. */
   readonly onto?: { over(x: number, y: number): void; drop(x: number, y: number, carries: string): boolean };
   /** Told when a line that was dragged is let go of anywhere else. */
@@ -42,6 +72,8 @@ export interface CommandsOptions {
 export interface CommandsLabels {
   readonly back: string;
   readonly close: string;
+  readonly minded: string;
+  readonly ok: string;
 }
 
 export const COMMANDS_INTENT = 'worlds.commands';
@@ -53,22 +85,25 @@ const MEANS_IT = 4;
 const DRAGS_AFTER = 6;
 /** How much of the ring, from its middle, points nowhere. */
 const MIDDLE = .3;
+/** How long a button or Enter is held for what somebody would mind, in milliseconds, as with the key and pack. */
+const HELD_AFTER = 350;
 
 /**
- * Draws the ring of commands and tells the game in which direction the pointer is. Nothing small has to be hit: a click anywhere in a
- * direction chooses what is there, and one in the middle goes back. Until the pointer has come into the ring its direction is taken
- * from where it was when the ring opened, so that a short push of the mouse is enough.
+ * Draws the unified radial for commands (Q) and thing/person uses (hold E), tells the game in which direction the pointer is,
+ * enforces hold-to-confirm on minded slices, and hosts the inline "Number…" picker in the centre. Nothing small has to be hit:
+ * a click anywhere in a direction chooses what is there, and one in the middle goes back.
  *
- * It has no look of its own beyond where things stand. The game styles these classes: `worlds-commands`, `ring`, `line` with
- * `chosen`, `cannot`, `opens` and `empty`, `middle`, `title`, `said`, `back`, `keys`, `in-hand`.
+ * It has no look of its own beyond where things stand. The game styles these classes: `worlds-commands`, `ring` (with `picking`),
+ * `line` with `chosen`, `cannot`, `opens`, `empty`, `minded`, `holding`, `number` (badge), `text`, `note`, `middle`, `title`,
+ * `said`, `back`, `keys`, `in-hand`, and `amount-picker` (`amount-range`, `amount-row`, `amount-input`, `amount-acts`, `button`).
  *
- * No element takes the focus, as with the pack.
+ * No element takes the focus except the inline number input while typing on a keyboard.
  */
 export function mountCommands(root: HTMLElement, options: CommandsOptions): { readonly element: HTMLElement; show(facts: CommandsFacts | null): void; back(): boolean; dispose(): void } {
   const document = root.ownerDocument;
   const view = document.defaultView;
-  const labels: CommandsLabels = { back: 'Back', close: 'Close', ...options.labels };
-  const make = (kind: string, className: string, parent?: HTMLElement): HTMLElement => {
+  const labels: CommandsLabels = { back: 'Back', close: 'Close', minded: 'Hold', ok: 'OK', ...options.labels };
+  const make = <K extends keyof HTMLElementTagNameMap>(kind: K, className: string, parent?: HTMLElement): HTMLElementTagNameMap[K] => {
     const element = document.createElement(kind);
     element.className = className;
     parent?.append(element);
@@ -80,21 +115,45 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   element.hidden = true;
   Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
   const ring = make('div', 'ring', element);
+  ring.style.pointerEvents = 'auto';
   const middle = make('div', 'middle', ring);
   Object.assign(middle.style, { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' });
   const title = make('h2', 'title', middle);
   const said = make('p', 'said', middle);
   said.setAttribute('role', 'status');
   const back = make('span', 'back', middle);
+
+  // Inline "Number…" picker in the centre of the ring (hidden when facts.number is null).
+  const picker = make('div', 'amount-picker', middle);
+  picker.hidden = true;
+  const range = make('span', 'amount-range', picker);
+  const amountRow = make('div', 'amount-row', picker);
+  const minusBtn = make('div', 'button minus', amountRow);
+  minusBtn.setAttribute('role', 'button');
+  minusBtn.textContent = '−';
+  const amountInput = make('input', 'amount-input', amountRow);
+  amountInput.setAttribute('inputmode', 'numeric');
+  const plusBtn = make('div', 'button plus', amountRow);
+  plusBtn.setAttribute('role', 'button');
+  plusBtn.textContent = '+';
+  const amountActs = make('div', 'amount-acts', picker);
+  const okBtn = make('div', 'button ok', amountActs);
+  okBtn.setAttribute('role', 'button');
+  okBtn.textContent = labels.ok;
+  const cancelBtn = make('div', 'button cancel', amountActs);
+  cancelBtn.setAttribute('role', 'button');
+  cancelBtn.textContent = labels.back;
+
   const keys = make('p', 'keys', element);
   const inHand = make('div', 'in-hand', element);
   inHand.hidden = true;
   Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
   root.append(element);
 
-  interface Line { readonly element: HTMLElement; readonly text: HTMLElement }
+  interface Line { readonly element: HTMLElement; readonly badge: HTMLElement; readonly text: HTMLElement; readonly note: HTMLElement }
   const lines: Line[] = [];
   let facts: CommandsFacts | null = null;
+  let typing = false;
   // Where the mouse was when it last meant nothing, whether it has moved on purpose since, and whether it has been in the ring.
   let from: { readonly x: number; readonly y: number } | null = null;
   let means = false;
@@ -102,7 +161,70 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   let last: { readonly x: number; readonly y: number } | null = null;
   // Which line the page has asked for last. When the game says another, somebody used the stick or the keys.
   let told = -1;
-  let pressed: { readonly pointer: number; readonly line: number | null; readonly x: number; readonly y: number; readonly of: string; drags: boolean } | null = null;
+  let pressed: {
+    readonly pointer: number;
+    readonly line: number | null;
+    readonly x: number;
+    readonly y: number;
+    readonly of: string;
+    readonly minded: boolean;
+    readonly meant: string | null;
+    readonly since: number;
+    spoiled: boolean;
+    drags: boolean;
+    fired: boolean;
+  } | null = null;
+  let heldTimer = 0;
+  let keyHolding: { readonly line: number; readonly meant: string; spoiled: boolean; fired: boolean } | null = null;
+  let keyHeldTimer = 0;
+  let numHolding: { readonly since: number; fired: boolean; readonly viaKey: boolean } | null = null;
+  let numHeldTimer = 0;
+
+  const nowMs = (): number => view?.performance?.now?.() ?? 0;
+
+  const snapshotOf = (index: number | null): string | null => {
+    if (index === null || !facts) return null;
+    const item = facts.lines[index];
+    if (!item) return null;
+    return JSON.stringify({ title: facts.title, line: index, words: item.words, minded: item.minded === true, whyNot: item.whyNot, opens: item.opens });
+  };
+
+  const setTyping = (on: boolean): void => {
+    if (typing === on) return;
+    typing = on;
+    if (on) amountInput.focus();
+    else amountInput.blur();
+    options.types?.(on);
+  };
+
+  const clearMouseHold = (): void => {
+    if (pressed?.line !== null && pressed?.line !== undefined) lines[pressed.line]?.element.classList.remove('holding');
+    view?.clearTimeout?.(heldTimer);
+    heldTimer = 0;
+  };
+
+  const clearKeyHold = (): void => {
+    if (keyHolding !== null) lines[keyHolding.line]?.element.classList.remove('holding');
+    keyHolding = null;
+    view?.clearTimeout?.(keyHeldTimer);
+    keyHeldTimer = 0;
+  };
+
+  const clearNumHold = (): void => {
+    numHolding = null;
+    okBtn.classList.remove('holding');
+    view?.clearTimeout?.(numHeldTimer);
+    numHeldTimer = 0;
+  };
+
+  const currentNumberValue = (): number => {
+    const raw = amountInput.value.trim();
+    if (raw !== '') {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return facts?.number?.value ?? 0;
+  };
 
   const rest = (at: typeof last): void => {
     from = at;
@@ -121,11 +243,15 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     const turn = Math.atan2(right, -down) / (2 * Math.PI);
     return count === 0 ? null : Math.round((turn + 1) * count) % count;
   };
-  const askFor = (act: 'point' | 'choose' | 'take', line: number): void => {
+  const askFor = (act: 'point' | 'choose' | 'take', line: number, held?: boolean): void => {
     told = line;
-    options.ask({ act, line, words: facts?.lines[line]?.words ?? null });
+    const req: CommandsRequest = held === undefined
+      ? { act, line, words: facts?.lines[line]?.words ?? null }
+      : { act, line, words: facts?.lines[line]?.words ?? null, held };
+    options.ask(req);
   };
   const release = (): typeof pressed => {
+    clearMouseHold();
     const was = pressed;
     pressed = null;
     inHand.hidden = true;
@@ -133,10 +259,106 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     return was;
   };
   const cancel = (): void => {
+    clearKeyHold();
+    clearNumHold();
     if (!release()?.drags) return;
     options.onto?.over(-1, -1);
     options.letGo?.();
   };
+
+  // Picker controls stop propagation so interacting with the centre number picker never triggers outer ring clicks.
+  const stopPicker = (event: Event): void => event.stopPropagation();
+  picker.addEventListener('pointerdown', stopPicker);
+  picker.addEventListener('pointerup', stopPicker);
+  picker.addEventListener('pointermove', stopPicker);
+  minusBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+  minusBtn.addEventListener('click', (e) => { e.stopPropagation(); options.ask({ act: 'number-step', step: -1 }); });
+  plusBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+  plusBtn.addEventListener('click', (e) => { e.stopPropagation(); options.ask({ act: 'number-step', step: 1 }); });
+  cancelBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+  cancelBtn.addEventListener('click', (e) => { e.stopPropagation(); clearNumHold(); options.ask({ act: 'back' }); });
+  okBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const num = facts?.number;
+    if (!num) return;
+    if (!num.minded) {
+      options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: false });
+      return;
+    }
+    clearNumHold();
+    numHolding = { since: nowMs(), fired: false, viaKey: false };
+    okBtn.classList.toggle('holding', true);
+    numHeldTimer = view?.setTimeout?.(() => {
+      if (!numHolding || numHolding.fired) return;
+      numHolding.fired = true;
+      okBtn.classList.remove('holding');
+      options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: true });
+    }, HELD_AFTER) ?? 0;
+  });
+  okBtn.addEventListener('pointerup', (e) => {
+    e.stopPropagation();
+    if (!numHolding || numHolding.viaKey) return;
+    const was = numHolding;
+    clearNumHold();
+    if (was.fired) return;
+    const held = nowMs() - was.since >= HELD_AFTER;
+    options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held });
+  });
+  okBtn.addEventListener('pointercancel', () => clearNumHold());
+  amountInput.addEventListener('input', () => {
+    const raw = amountInput.value;
+    const parsed = Number(raw.trim());
+    if (raw.trim() !== '' && Number.isFinite(parsed)) options.ask({ act: 'number-set', value: parsed, typed: raw });
+  });
+  amountInput.addEventListener('keydown', (event) => {
+    const num = facts?.number;
+    if (!num) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      clearNumHold();
+      options.ask({ act: 'back' });
+      return;
+    }
+    if (event.key === 'ArrowUp' || event.key === '+') {
+      event.preventDefault();
+      event.stopPropagation();
+      options.ask({ act: 'number-step', step: 1 });
+      return;
+    }
+    if (event.key === 'ArrowDown' || event.key === '-') {
+      event.preventDefault();
+      event.stopPropagation();
+      options.ask({ act: 'number-step', step: -1 });
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) return;
+      if (!num.minded) {
+        options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: false });
+        return;
+      }
+      clearNumHold();
+      numHolding = { since: nowMs(), fired: false, viaKey: true };
+      okBtn.classList.toggle('holding', true);
+      numHeldTimer = view?.setTimeout?.(() => {
+        if (!numHolding || numHolding.fired) return;
+        numHolding.fired = true;
+        okBtn.classList.remove('holding');
+        options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: true });
+      }, HELD_AFTER) ?? 0;
+    }
+  });
+  amountInput.addEventListener('keyup', (event) => {
+    if (event.key !== 'Enter' || !numHolding || !numHolding.viaKey) return;
+    const was = numHolding;
+    clearNumHold();
+    if (was.fired) return;
+    options.ask({ act: 'number-confirm', value: currentNumberValue(), typed: amountInput.value, held: false });
+  });
 
   // The buttons that went down here. Whoever holds a key to point with the mouse would lose that key if the game's page heard of what
   // the mouse does on the ring, so it hears only of the end of a button that it had before.
@@ -150,11 +372,45 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     if (pressed) return;
     if (event.button === 2 || (event.button !== 0 && opens(event.button))) options.ask({ act: 'back' });
     if (event.button !== 0) return;
+    if (facts?.number) {
+      if (event.target === element) options.ask({ act: 'back' });
+      return;
+    }
     const on = lines.findIndex((line) => {
       for (let one = event.target as HTMLElement | null; one && one !== element; one = one.parentElement) if (one === line.element) return true;
       return false;
     });
-    pressed = { pointer: event.pointerId, line: on >= 0 ? on : toward(event.clientX, event.clientY), x: event.clientX, y: event.clientY, of: on >= 0 ? facts?.lines[on]?.key ?? '' : '', drags: false };
+    const lineIndex = on >= 0 ? on : toward(event.clientX, event.clientY);
+    const target = lineIndex !== null ? facts?.lines[lineIndex] ?? null : null;
+    const minded = target?.minded === true && target.whyNot === '';
+    pressed = {
+      pointer: event.pointerId,
+      line: lineIndex,
+      x: event.clientX,
+      y: event.clientY,
+      of: on >= 0 ? target?.key ?? '' : '',
+      minded,
+      meant: snapshotOf(lineIndex),
+      since: nowMs(),
+      spoiled: false,
+      drags: false,
+      fired: false,
+    };
+    if (minded && lineIndex !== null) {
+      lines[lineIndex]?.element.classList.toggle('holding', true);
+      view?.clearTimeout?.(heldTimer);
+      heldTimer = view?.setTimeout?.(() => {
+        if (!pressed || pressed.fired || pressed.spoiled || pressed.drags || pressed.line !== lineIndex) return;
+        if (snapshotOf(lineIndex) !== pressed.meant) {
+          pressed.spoiled = true;
+          lines[lineIndex]?.element.classList.remove('holding');
+          return;
+        }
+        pressed.fired = true;
+        lines[lineIndex]?.element.classList.remove('holding');
+        askFor('choose', lineIndex, true);
+      }, HELD_AFTER) ?? 0;
+    }
     element.setPointerCapture?.(event.pointerId);
   };
   const onMove = (event: PointerEvent): void => {
@@ -169,6 +425,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       }
       if (!pressed.drags) {
         if (pressed.of === '' || pressed.line === null || !options.onto || Math.hypot(now.x - pressed.x, now.y - pressed.y) < DRAGS_AFTER) return;
+        clearMouseHold();
         pressed.drags = true;
         askFor('take', pressed.line);
         inHand.textContent = facts?.lines[pressed.line]?.words ?? '';
@@ -179,6 +436,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       options.onto?.over(now.x, now.y);
       return;
     }
+    if (facts?.number) return;
     if (!from) rest(now);
     if (!means && Math.hypot(now.x - from!.x, now.y - from!.y) < MEANS_IT) return;
     means = true;
@@ -197,8 +455,61 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     const was = release()!;
     if (was.drags) {
       if (!options.onto?.drop(event.clientX, event.clientY, was.of)) options.letGo?.();
-    } else if (was.line === null) options.ask({ act: 'back' });
-    else askFor('choose', was.line);
+    } else if (was.line === null) {
+      options.ask({ act: 'back' });
+    } else if (was.spoiled || was.fired) {
+      return;
+    } else if (was.minded) {
+      const held = nowMs() - was.since >= HELD_AFTER;
+      askFor('choose', was.line, held);
+    } else {
+      askFor('choose', was.line);
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (facts === null || facts.number || event.defaultPrevented || options.busy?.() === true) return;
+    const tag = (event.target as { readonly tagName?: string } | null)?.tagName?.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (event.key !== 'Enter') return;
+    if (event.repeat) {
+      if (keyHolding !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
+    const index = facts.pointed;
+    if (index < 0 || index >= facts.lines.length) return;
+    const target = facts.lines[index];
+    const meant = snapshotOf(index);
+    if (!target || meant === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!target.minded || target.whyNot !== '') {
+      askFor('choose', index);
+      return;
+    }
+    clearKeyHold();
+    keyHolding = { line: index, meant, spoiled: false, fired: false };
+    lines[index]?.element.classList.toggle('holding', true);
+    keyHeldTimer = view?.setTimeout?.(() => {
+      if (keyHolding === null || keyHolding.spoiled || keyHolding.fired) return;
+      if (facts === null || facts.pointed !== keyHolding.line || snapshotOf(keyHolding.line) !== keyHolding.meant) {
+        keyHolding.spoiled = true;
+        lines[keyHolding.line]?.element.classList.remove('holding');
+        return;
+      }
+      keyHolding.fired = true;
+      lines[keyHolding.line]?.element.classList.remove('holding');
+      askFor('choose', keyHolding.line, true);
+    }, HELD_AFTER) ?? 0;
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (event.key !== 'Enter' || keyHolding === null) return;
+    const was = keyHolding;
+    clearKeyHold();
+    if (was.fired || was.spoiled || facts === null || facts.pointed !== was.line || snapshotOf(was.line) !== was.meant) return;
+    askFor('choose', was.line, false);
   };
   const onMenu = (event: Event): void => event.preventDefault();
   element.addEventListener('pointerdown', onDown);
@@ -212,6 +523,8 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     if (pressed && (event as PointerEvent).pointerId === pressed.pointer) cancel();
   });
   element.addEventListener('contextmenu', onMenu);
+  document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('keyup', onKeyUp, true);
   view?.addEventListener('blur', cancel);
 
   const set = (part: HTMLElement, text: string): void => {
@@ -225,6 +538,9 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       if (!now) {
         if (was) {
           release();
+          clearKeyHold();
+          clearNumHold();
+          setTyping(false);
           mine.clear();
           element.hidden = true;
           from = last = null;
@@ -233,10 +549,34 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         }
         return;
       }
+      if (pressed !== null && pressed.meant !== null && snapshotOf(pressed.line) !== pressed.meant) {
+        pressed.spoiled = true;
+        clearMouseHold();
+      }
+      if (keyHolding !== null && (now.pointed !== keyHolding.line || snapshotOf(keyHolding.line) !== keyHolding.meant)) {
+        keyHolding.spoiled = true;
+        lines[keyHolding.line]?.element.classList.remove('holding');
+        view?.clearTimeout?.(keyHeldTimer);
+      }
       // Another ring has nothing pointed at yet, and a stick has moved on from where the mouse lies.
       if (was && (was.title !== now.title || (now.pointed !== was.pointed && now.pointed !== told))) {
         told = now.pointed;
         rest(last);
+      }
+      const num = now.number ?? null;
+      ring.classList.toggle('picking', num !== null);
+      picker.hidden = num === null;
+      back.hidden = num !== null;
+      if (num !== null) {
+        set(range, num.most !== null ? `${num.least}–${num.most} ${num.unit}` : `min ${num.least} ${num.unit}`);
+        const shownVal = num.typed !== '' ? num.typed : String(num.value);
+        if (amountInput.value !== shownVal && (!typing || num.typed === '')) amountInput.value = shownVal;
+        set(okBtn, num.minded ? `! ${labels.minded}` : labels.ok);
+        okBtn.classList.toggle('minded', num.minded);
+        setTyping(num.types);
+      } else {
+        clearNumHold();
+        setTyping(false);
       }
       set(title, now.title);
       set(said, now.said);
@@ -248,16 +588,30 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         if (!line) {
           const whole = make('div', 'line', ring);
           whole.setAttribute('role', 'option');
-          line = { element: whole, text: make('span', 'text', whole) };
+          const badge = make('span', 'number', whole);
+          const text = make('span', 'text', whole);
+          const note = make('span', 'note', whole);
+          line = { element: whole, badge, text, note };
           lines.push(line);
         }
         const turn = (index / now.lines.length) * 2 * Math.PI;
         Object.assign(line.element.style, { position: 'absolute', left: `${50 + 40 * Math.sin(turn)}%`, top: `${50 - 40 * Math.cos(turn)}%`, transform: 'translate(-50%, -50%)' });
+        const badgeText = its?.label ?? '';
+        set(line.badge, badgeText);
+        line.badge.hidden = its === null || badgeText === '';
         set(line.text, its?.words ?? '');
+        const noteText = its !== null && its.minded === true && its.whyNot === '' ? `! ${labels.minded}` : '';
+        set(line.note, noteText);
+        line.note.hidden = noteText === '';
         line.element.classList.toggle('chosen', index === now.pointed);
         line.element.classList.toggle('cannot', its !== null && its.whyNot !== '');
         line.element.classList.toggle('opens', its?.opens === true);
         line.element.classList.toggle('empty', its === null);
+        line.element.classList.toggle('minded', its?.minded === true);
+        const holdingNow = its?.holding === true
+          || (pressed !== null && pressed.minded && !pressed.spoiled && !pressed.drags && pressed.line === index)
+          || (keyHolding !== null && !keyHolding.spoiled && !keyHolding.fired && keyHolding.line === index);
+        line.element.classList.toggle('holding', holdingNow);
         line.element.setAttribute('aria-selected', String(index === now.pointed));
       });
       if (!was) {
@@ -272,7 +626,10 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       return true;
     },
     dispose() {
-      release();
+      cancel();
+      setTyping(false);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keyup', onKeyUp, true);
       view?.removeEventListener('blur', cancel);
       element.remove();
     },

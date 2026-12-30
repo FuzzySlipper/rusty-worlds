@@ -127,3 +127,109 @@ test('the lines stay the same elements while it is drawn anew, and say what the 
   commands.show(null);
   assert.deepEqual([opened, commands.element.hidden], [[true, false], true]);
 });
+
+test('minded slices show badges and Hold note, enforce 350 ms hold on click and Enter, and spoil on rule-9 change', () => {
+  let now = 1000;
+  let nextTimer = 1;
+  const timers = new Map();
+  const around = page(), asked = [];
+  around.window.performance = { now: () => now };
+  around.window.setTimeout = (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, at: now + ms }); return id; };
+  around.window.clearTimeout = (id) => timers.delete(id);
+  const advance = (ms) => {
+    now += ms;
+    for (const [id, item] of [...timers]) if (item.at <= now) { timers.delete(id); item.fn(); }
+  };
+
+  const commands = mountCommands(around.root, { ask: (req) => asked.push(req) });
+  commands.element.find('ring')[0].box = { left: 300, top: 300, width: 400, height: 400 };
+  const mindedFacts = (more = {}) => facts({
+    title: 'Chest',
+    lines: [line('Open', { label: '1', minded: true, key: null }), line('Kick', { label: '2', minded: false, key: null })],
+    pointed: 0,
+    ...more,
+  });
+
+  commands.show(mindedFacts());
+  const openLine = commands.element.find('line')[0];
+  assert.equal(openLine.find('number')[0].textContent, '1');
+  assert.equal(openLine.find('note')[0].textContent, '! Hold');
+  assert.ok(openLine.classList.contains('minded'));
+
+  // Quick click sends held: false.
+  openLine.send('pointerdown', { clientX: 500, clientY: 340, button: 0 });
+  assert.ok(openLine.classList.contains('holding'));
+  now += 100;
+  commands.element.send('pointerup', { clientX: 500, clientY: 340, button: 0 });
+  assert.deepEqual(asked.splice(0), [{ act: 'choose', line: 0, words: 'Open', held: false }]);
+
+  // Held click >= 350 ms sends held: true.
+  openLine.send('pointerdown', { clientX: 500, clientY: 340, button: 0 });
+  now += 400;
+  commands.element.send('pointerup', { clientX: 500, clientY: 340, button: 0 });
+  assert.deepEqual(asked.splice(0), [{ act: 'choose', line: 0, words: 'Open', held: true }]);
+
+  // Rule-9 change mid-hold spoils the click.
+  openLine.send('pointerdown', { clientX: 500, clientY: 340, button: 0 });
+  commands.show(mindedFacts({ lines: [line('Shut', { label: '1', minded: true, key: null }), line('Kick', { label: '2', key: null })] }));
+  now += 400;
+  commands.element.send('pointerup', { clientX: 500, clientY: 340, button: 0 });
+  assert.deepEqual(asked.splice(0), []);
+
+  // Enter tap sends held: false; Enter hold >= 350 ms sends held: true.
+  commands.show(mindedFacts());
+  around.document.listeners.keydown({ key: 'Enter', repeat: false, defaultPrevented: false, target: null, preventDefault() {}, stopPropagation() {} });
+  assert.ok(openLine.classList.contains('holding'));
+  advance(100);
+  around.document.listeners.keyup({ key: 'Enter' });
+  assert.deepEqual(asked.splice(0), [{ act: 'choose', line: 0, words: 'Open', held: false }]);
+
+  around.document.listeners.keydown({ key: 'Enter', repeat: false, defaultPrevented: false, target: null, preventDefault() {}, stopPropagation() {} });
+  advance(360);
+  assert.deepEqual(asked.splice(0), [{ act: 'choose', line: 0, words: 'Open', held: true }]);
+  around.document.listeners.keyup({ key: 'Enter' });
+  assert.deepEqual(asked.splice(0), []);
+});
+
+test('inline Number… picker takes keyboard focus when typing, steps and confirms, and stays unfocused on controller', () => {
+  const around = page(), asked = [], typingChanges = [];
+  const commands = mountCommands(around.root, { ask: (req) => asked.push(req), types: (on) => typingChanges.push(on) });
+  const numFacts = (more = {}) => facts({
+    title: 'Take grain',
+    hasBack: true,
+    number: { title: 'Take grain', unit: 'how many', least: 1, most: 14, value: 7, whole: true, minded: false, typed: '', types: true, ...more },
+  });
+
+  commands.show(numFacts());
+  assert.deepEqual(typingChanges, [true]);
+  const input = commands.element.find('amount-input')[0];
+  assert.equal(input.value, '7');
+  assert.equal(input.focused, true);
+
+  // Plus/minus buttons step; Escape steps back to amounts.
+  commands.element.find('plus')[0].send('click');
+  commands.element.find('minus')[0].send('click');
+  assert.deepEqual(asked.splice(0), [{ act: 'number-step', step: 1 }, { act: 'number-step', step: -1 }]);
+
+  // Typing a number and pressing Enter confirms it.
+  input.value = '6';
+  input.send('input');
+  input.send('keydown', { key: 'Enter', repeat: false });
+  assert.deepEqual(asked.splice(0), [
+    { act: 'number-set', value: 6, typed: '6' },
+    { act: 'number-confirm', value: 6, typed: '6', held: false },
+  ]);
+
+  // Escape in the input sends back (returning to the amounts ring).
+  input.send('keydown', { key: 'Escape' });
+  assert.deepEqual(asked.splice(0), [{ act: 'back' }]);
+
+  // Controller mode (`types: false`) leaves focus alone and releases typing mode.
+  commands.show(numFacts({ types: false }));
+  assert.deepEqual(typingChanges, [true, false]);
+  assert.equal(input.focused, false);
+
+  // Closing the ring cleans up cleanly.
+  commands.show(null);
+  assert.equal(commands.element.hidden, true);
+});

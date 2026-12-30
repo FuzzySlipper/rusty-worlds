@@ -155,23 +155,32 @@ public sealed class Contents(Things things, Ledger ledger, Roster roster, ItemCo
     internal void Line(HoldsThings its, List<Lot> lots, List<Lot> into)
     {
         into.Clear();
-        if (its.Person is not ActorId who)
+        if (its.Person is not ActorId)
         {
             into.AddRange(lots);
             return;
         }
-        List<List<Lot>> lines = [];
+        Merge(its, lots, into);
+    }
+
+    /// <summary>Merges identical stacks of the same item into one lot with their sum (for packs and radial Take menus).</summary>
+    internal void Merge(HoldsThings its, IReadOnlyList<Lot> lots, List<Lot> into)
+    {
+        into.Clear();
+        List<List<Lot>> grouped = [];
         foreach (Lot lot in lots)
         {
-            if (lot.Stack is not null && lines.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.IsOneLine(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
-            else lines.Add([lot]);
+            if (lot.Stack is not null && grouped.Find(line => line[0].Stack is not null && line[0].Item == lot.Item && containers.IsOneLine(new(lot.In, line[0].Stack!), new(lot.In, lot.Stack))) is List<Lot> line) line.Add(lot);
+            else grouped.Add([lot]);
         }
-        foreach (List<Lot> line in lines)
+        foreach (List<Lot> line in grouped)
         {
             if (line.Count == 1) into.Add(line[0]);
             else
             {
-                Lot[] all = [.. InOrder(its.Container, line, lot => Rank(who, lot, null))];
+                Lot[] all = its.Person is ActorId who
+                    ? [.. InOrder(its.Container, line, lot => Rank(who, lot, null))]
+                    : [.. InOrder(its.Container, line, static _ => 0)];
                 into.Add(all[0] with { Count = all.Aggregate(0ul, (sum, lot) => sum + lot.Count), Together = all });
             }
         }

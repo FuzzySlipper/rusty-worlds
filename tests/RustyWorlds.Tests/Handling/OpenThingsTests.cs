@@ -41,6 +41,7 @@ public sealed class OpenThingsTests
         Assert.False(Search.IsOpen);
         game.At(new(0, .5f, -1));
         Assert.Null(game.Key.Update(true, .02f));
+        Assert.Null(game.Key.Update(false, .02f));
         Assert.Equal(("chest", "apple 3, hammer 1", "coin 2"), (Search.Showing, Inside, Own));
         Search.Close();
         Assert.Null(Type("search chest"));
@@ -227,10 +228,8 @@ public sealed class OpenThingsTests
         game.Add("lever", new(0, 0, -1.2f), new Tells(Tells.One("pull")));
         Assert.Equal("bag", game.At(new(0, .5f, -1)));
         Assert.Null(game.Key.Update(true, .02f));
-        Assert.True(Search.IsOpen);
-        for (int i = 0; i < 30; i++) Assert.Null(game.Key.Update(true, .02f));
-        Assert.Equal("coin 2", larder.In(pack));
         Assert.Null(game.Key.Update(false, .02f));
+        Assert.True(Search.IsOpen);
         Assert.Null(game.Key.Update(true, .02f));
         Assert.Equal(("apple 3, coin 2", false), (larder.In(pack), Search.IsOpen));
         game.Step();

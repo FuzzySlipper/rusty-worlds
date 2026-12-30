@@ -70,6 +70,9 @@ public sealed class UseActions
     public Func<string?>? HeldFromPack { get; init; }
     internal string? HeldForTheirOwn => (HeldFromPack ?? Held)?.Invoke();
 
+    /// <summary>Optional radial placement for portion verbs (such as "take" or "put") learned from containers. Null puts none on the radial by itself.</summary>
+    public Func<Verb, RadialPlace?>? Radial { get; init; }
+
     /// <summary>
     /// Why the player can't do this with a thing now, or null when they can: the answer that the key and a typed word would get,
     /// for the words that are shown.
@@ -142,7 +145,11 @@ public sealed class UseActions
         : new(verb.Name, verb.Says, asked => Begin(asked, verb, search))
         {
             On = ActsOn.WhatIsSeen, Nearest = true, Takes = verb.Takes, Fits = thing => Has(thing.Id, verb), Refuses = asked => Refuses(asked, verb, search), WhileHeld = true,
-            Choices = () => search.Names(verb), Much = new("how many", 1), Unknown = word => $"There is no '{word}' here to {verb.Name}.",
+            Choices = () => search.Names(verb),
+            Much = new("how many", 1) { Available = choice => search.Available(verb, choice) },
+            Minded = asked => search.IsMinded(verb, asked.To, asked.Much),
+            Radial = Radial?.Invoke(verb),
+            Unknown = word => $"There is no '{word}' here to {verb.Name}.",
         };
 
     /// <summary>A name without an identity is one of what they have open or carry.</summary>

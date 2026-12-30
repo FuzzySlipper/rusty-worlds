@@ -56,7 +56,33 @@ public enum ActsOn
 }
 
 /// <summary>How much of something an action takes: its unit, the least of it, and the most, if there is any.</summary>
-public sealed record Amount(string Unit, double Least, double Most = double.PositiveInfinity);
+public sealed record Amount(string Unit, double Least, double Most = double.PositiveInfinity)
+{
+    /// <summary>
+    /// Optional current upper bound for a given choice (such as how many sacks of grain lie in an open wagon), so the radial's
+    /// amount ring knows what Half and All mean right now. Null falls back to <see cref="Most"/>.
+    /// </summary>
+    public Func<string?, double?>? Available { get; init; }
+}
+
+/// <summary>
+/// Where an action belongs on the command ring (<see cref="Commands.Ring"/>), without the scene building a ring of its own.
+/// Places depend only on what is declared: an entry keeps its direction and leaves it empty when it doesn't apply.
+/// </summary>
+/// <param name="Heading">The heading it sits under (such as "Wagon" or "Meeting"). A heading with one declared entry shows that entry itself.</param>
+/// <param name="Place">Fixed 0-based direction clockwise from top within its heading, or null for declared order.</param>
+/// <param name="Words">Short label on the ring when the action's own name doesn't do, or null to format from its name.</param>
+public sealed record RadialPlace(string Heading, int? Place = null, string? Words = null)
+{
+    /// <summary>
+    /// Optional check for when an entry or choice shouldn't appear at all (leaving its declared direction empty rather than dimmed).
+    /// Null means it stays in its direction, dimmed with <see cref="PlayerAction.Refuses"/> when it can't be done now.
+    /// </summary>
+    public Func<Asked, bool>? When { get; init; }
+
+    /// <summary>Optional display label for one choice of an <see cref="ActsOn.AChoice"/> or portion action when the raw word doesn't do.</summary>
+    public Func<string, string>? ChoiceWords { get; init; }
+}
 
 /// <summary>One thing the player can do, once for everything that can ask for it.</summary>
 /// <param name="name">Its name in one word, as the game's screens have it.</param>
@@ -113,6 +139,12 @@ public sealed class PlayerAction(string name, string says, Action<Asked> does)
 
     /// <summary>Why it can't be done now, or null. It changes nothing.</summary>
     public Func<Asked, Refusal?>? Refuses { get; init; }
+
+    /// <summary>Whether somebody would mind doing this (requiring a hold on the radial). Null means nobody minds.</summary>
+    public Func<Asked, bool>? Minded { get; init; }
+
+    /// <summary>Where this action belongs on the command ring, or null when it doesn't appear there by itself.</summary>
+    public RadialPlace? Radial { get; init; }
 
     /// <summary>How it is asked for: "strike [who]", "rest [hours]", "hold &lt;forward|back&gt; &lt;seconds&gt;".</summary>
     public string Form
