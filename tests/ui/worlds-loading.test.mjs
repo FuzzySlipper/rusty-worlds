@@ -117,3 +117,22 @@ test('nobody is locked out when that picture never comes', (context) => {
   assert.deepEqual([loading.element.hidden, said], [true, [true, false]]);
   loading.dispose();
 });
+
+test('whoever makes room for it does so until the last picture has come', async () => {
+  const { root } = page();
+  const said = [], pictures = [], settled = () => new Promise(setImmediate);
+  const loading = mountLoading(root, { ...nothing, covers: (there) => said.push(there) });
+  const facts = { title: 'To the parish', says: 'The first picture is drawn', share: null, trouble: null, key: '' };
+  loading.show(facts);
+  loading.show(facts);
+  assert.deepEqual(said, [true]);
+  loading.show(null, () => new Promise((done) => pictures.push(done)));
+  await settled();
+  assert.deepEqual([said, loading.element.hidden], [[true], false]);
+  pictures[0]();
+  await settled();
+  assert.deepEqual([said, loading.element.hidden], [[true, false], true]);
+  loading.show(null);
+  loading.dispose();
+  assert.deepEqual(said, [true, false]);
+});

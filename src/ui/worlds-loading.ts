@@ -20,6 +20,8 @@ export interface LoadingOptions {
   readonly ask: (request: { readonly act: 'go-on' }) => void;
   /** Whether there is something to press now, for which the pointer has to be free. */
   readonly opened: (open: boolean) => void;
+  /** Whether the screen is there, until the last picture has come. What rests on the page, such as the text log, makes room as long. */
+  readonly covers?: (there: boolean) => void;
   /** What stands on the button. */
   readonly goOn?: string;
   /** What the player reads when the last picture doesn't come for so many seconds, though the game says that it is drawn. */
@@ -80,6 +82,11 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
     else options.ask({ act: 'go-on' });
   };
   goOn.addEventListener('click', goesOn);
+  const isThere = (there: boolean): void => {
+    if (element.hidden !== there) return;
+    element.hidden = !there;
+    options.covers?.(there);
+  };
   let stands = false;
   // What is done to the screen is done by nobody else.
   const kept = ['pointerdown', 'pointerup', 'click', 'dblclick', 'contextmenu', 'wheel'];
@@ -123,7 +130,7 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
     awaited = false;
     clearInterval(timer);
     isStuck(null);
-    element.hidden = true;
+    isThere(false);
   }
 
   /** The game is there, and its picture is on the way. */
@@ -152,7 +159,7 @@ export function mountLoading(root: HTMLElement, options: LoadingOptions): Mounte
         return;
       }
       if (awaited) goes();
-      element.hidden = false;
+      isThere(true);
       isStuck(facts.trouble);
       named(facts.key);
       if (title.textContent !== facts.title) title.textContent = facts.title;

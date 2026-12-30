@@ -405,9 +405,11 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   // The keys stay with the game, and only the pointer is free while any of these is there.
   const shown = new Set<string>();
   let free = false;
+  // What is said while one talks stands in the log, and the topics lie beside it. Everything else needs the room.
+  let loads = false;
+  const cover = (): void => typing.setCovered(loads || [...shown].some((name) => name !== 'talk'));
   const follow = (): void => {
-    // What is said while one talks stands in the log, and the topics lie beside it. Everything else needs the room.
-    typing.setCovered([...shown].some((name) => name !== 'talk'));
+    cover();
     if (free === shown.size > 0) return;
     free = shown.size > 0;
     typing.setUnlocked(free);
@@ -471,6 +473,11 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const loading = mountLoading(root, {
     ask: (data) => context.intents?.claim(LOADING_INTENT, { kind: 'product-payload', contract: LOADING_CONTRACT, data: { ...data } }),
     opened: opened('loading'),
+    // It goes only with the first picture, when nothing has to be said any more.
+    covers: (there) => {
+      loads = there;
+      cover();
+    },
   });
   // Mounted before the options menu so Escape and pointer-lock release close whatever is open on top first.
   const escapeLayers: EscapeLayer[] = [];
