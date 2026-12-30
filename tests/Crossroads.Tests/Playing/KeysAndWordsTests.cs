@@ -61,8 +61,8 @@ public sealed class KeysAndWordsTests
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
-        // Over the battle it marks who is a person, and whether they can lose heart is on its page.
-        if (scene == "skirmish") left = [.. left, "marks", "hearts"];
+        // Over the battle it marks who is a person. Whether they can lose heart, and how steady they are, is on its page.
+        if (scene == "skirmish") left = [.. left, "marks", "hearts", "steady"];
         if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
@@ -390,6 +390,8 @@ public sealed class KeysAndWordsTests
                 "knows" or "why-not" => new(action.Name, "watchman"),
                 "set-off" => new(action.Name, "barrel-1"),
                 "wide" => new(action.Name, Much: 6),
+                // They are soldiers from the start, which is 50.
+                "steady" => new(action.Name, Much: 80),
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
                 "aim" when scene == "breach" => new(action.Name, "stretch"),

@@ -67,8 +67,9 @@ public sealed class SkirmishTests
     [InlineData("at the edge", false, true, 5)]
     public void A_save_at_every_step_goes_on_exactly(string how, bool seesYou, bool hearts, ulong seed) => Field(barriers =>
     {
-        SkirmishRules rules = new() { Seed = seed, SeesYou = seesYou, Hearts = hearts };
-        Battle plain = new(barriers, Battle.TenAndTen(), rules, Walk(how, 0)), saved = new(barriers, Battle.TenAndTen(), rules, Walk(how, 0));
+        // One of them is a mob. That is in the save too, so whoever loads it needn't say it again.
+        SkirmishRules rules = new() { Seed = seed, SeesYou = seesYou, Hearts = hearts }, first = rules with { Soldiers = SoldiersHeart.Of(seed == 3 ? 0 : .5f) };
+        Battle plain = new(barriers, Battle.TenAndTen(), first, Walk(how, 0)), saved = new(barriers, Battle.TenAndTen(), first, Walk(how, 0));
         for (int i = 0; i < 60 * 70; i++)
         {
             plain.Step(Fought.Step, Walk(how, plain.Clock.Now));
@@ -143,6 +144,21 @@ public sealed class SkirmishTests
 
     private static Battle Loaded(Barriers barriers, SkirmishRules rules, SkirmishSave save) =>
         new(barriers, Battle.TenAndTen(), rules, There, JsonSerializer.Deserialize<SkirmishSave>(JsonSerializer.Serialize(save, AsJson.Whole), AsJson.Whole));
+
+    /// <summary>The steadier they are, the more of them lie there before the first one runs, and the longer it takes. And they never all run at once.</summary>
+    [Fact]
+    public void The_steadier_they_are_the_longer_they_stand() => Field(barriers =>
+    {
+        double lay = -1, over = 0;
+        foreach (float steady in (float[])[0, .5f, 1])
+        {
+            Fought[] all = [.. Enumerable.Range(1, 40).Select(seed => Fought.Of(barriers, Battle.TenAndTen(reserves: false), new() { Seed = (ulong)seed, Shows = Shows.Nobody, SeesYou = false, Hearts = true, Soldiers = SoldiersHeart.Of(steady) }))];
+            (int Lay, double At, double Took)[] routs = [.. all.Where(one => one.Rout is not null).Select(one => one.Rout!.Value)];
+            Assert.True(routs.Average(one => one.Lay) > lay + 1 && all.Average(one => one.Over) > over + 2, $"At {steady} {routs.Average(one => one.Lay):0.0} lay there and it was over after {all.Average(one => one.Over):0} s.");
+            Assert.True(routs.Average(one => one.Took) > 2, $"At {steady} all ran within {routs.Average(one => one.Took):0.0} s.");
+            (lay, over) = (routs.Average(one => one.Lay), all.Average(one => one.Over));
+        }
+    });
 
     /// <summary>All of a save, but for what nobody goes by: how long somebody has been doing nothing, and when they committed themselves to a blow that is over.</summary>
     private static string Everything(Battle battle)
