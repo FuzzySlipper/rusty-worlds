@@ -6,17 +6,17 @@
 
 ## Why
 
-**In Chaos a fire stops when you turn your back.** A shop near the harbour burned in 887 places. At 160 metres from it, nothing burned any more. Six hours later the holes were there, and the fire was gone. Waiting beside it doesn't help either: six hours passed in one go, and as much had burned as before.
+**In Chaos a fire stops when you leave the district.** A shop near the harbour burned in 887 places. As soon as somebody was 160 metres outside the harbour's edge, nothing burned any more. Six hours later the holes were there, and the fire was gone. Waiting beside it doesn't help either: in a second try six hours passed in one go, and as much had burned as before.
 
 That is not a mistake somebody made there. The Engine burns real cubes, and it can only do so where the cubes are loaded, and second by second. So something has to go on when it can't.
 
 ## A shop burns
 
-You throw a fireball at a shop at the harbour, at half past nine in the evening.
+You throw a fireball at a shop at the harbour, at half past nine in the evening. The first quarter of a minute is as it was measured, and the hours after it are made up.
 
 | When | What happens | Who does it |
 | --- | --- | --- |
-| **21:30:00** | The front is blown open. For two seconds nothing burns yet, but it glows | The Engine, near you |
+| **21:30:00** | The front is blown open. For two seconds nothing burns yet, but it is hot | The Engine, near you |
 | **21:30:16** | The fire has reached the back of the ground floor and is at the roof | The Engine |
 | **21:31** | You run. At the end of the street you look back and see flames in both windows | The Engine |
 | **21:32** | You are gone. What is burning, how far it has got and what is hot is written down | The handover |
@@ -92,14 +92,14 @@ Rain keeps the roof for a while and doesn't put out what burns inside. Nobody kn
 
 ## Things, people and roads
 
-- **What lies in a burning part burns when the part does.** It is the thing itself, with its name and its history. So a letter that somebody asked you for is known to be [burnt, and where](quests.md). What counts is where it is at that moment: a neighbour may have carried it to the next house, and it burns there, or not at all.
-- **People inside** are asked at the moment their part catches fire, and mostly get out. Those who sleep, are wounded or are cut off may not. A game decides that, and whoever it protects gets out.
+- **What lies in a burning part burns when the fire has reached it,** which is later than the moment the room catches. It is the thing itself, with its name and its history. So a letter that somebody asked you for is known to be [burnt, and where](quests.md). What counts is where it is at that moment: a neighbour may have carried it to the next house, and it burns there, or not at all.
+- **People inside** are asked at the moment their part catches fire, and mostly get out. Those who sleep, are wounded or are cut off may not. A game decides that, and whoever it protects doesn't die of it.
 - **People outside** see it, hear of it and [tell of it](people.md), the same as of anything else. Some fetch water, some run, some steal.
 - **A road** goes through a part or it doesn't. A bridge that burns stops the [wagon](journeys.md) at the right end of it.
 
 ## Battles
 
-**The shot belongs to the battle until it lands. From then on the site says what it did.** The battle asks "can one get through?" and is told when that changes. So a breach in a [siege](battles.md#the-front-and-the-reserve) is the same thing as a burnt door, and what a siege leaves behind is there for the rest of the game.
+**The shot belongs to the battle, and the site says what it did where it hits.** If it goes through the door and on into the back wall, those are two hits of one shot, and each counts once. The battle asks "can one get through?" and is told when that changes. So a breach in a [siege](battles.md#the-front-and-the-reserve) is the same thing as a burnt door, and what a siege leaves behind is there for the rest of the game.
 
 The three trials of the battles go on without this. The first piece that needs it is the siege, which comes late.
 
@@ -114,7 +114,7 @@ The three trials of the battles go on without this. The first piece that needs i
 
 1. **How far may a fire go while you aren't there?** I'd let it take the next house if that is near and the wind is right, and then the one after that. Wind, rain, gaps, stone walls and people with buckets stop it. So a single house is usual, a street is rare, and a whole quarter burns only if nobody is left to fight it. Each game can set a limit. In Chaos I'd set none.
 2. **Do people do something about it by themselves?** I'd say yes. Neighbours put out a fire if they are awake, alive and not in the middle of a battle. A town at war burns worse than one at peace, and nobody has to write that down anywhere.
-3. **May people die in it who you never saw?** In Chaos I'd say yes, but seldom: most get out, and you hear of the others. In Wandering nobody dies in a fire by chance, as Patch decided for townsfolk. Whoever is protected gets out everywhere.
+3. **May people die in it who you never saw?** In Chaos I'd say yes, but seldom: most get out, and you hear of the others. In Wandering nobody dies in a fire by chance, as Patch decided for townsfolk. Whoever is protected doesn't die of it, in any game.
 4. **Does everything inside burn, also what is yours?** I'd say yes, what can burn. Metal stays and lies in the ashes. If you keep your things in a house, that is a risk. You hear of it as of anything else, from whoever tells you: smoke on the hill, a neighbour, or a late letter. A game can also tell you at once.
 5. **Is it built up again?** I'd say yes, as long as people live there: a gate in days, a roof in a week or two, a house in a month, and you see it going on. What nobody needs stays a ruin.
 6. **In the browser fire can't spread cube by cube yet.** I'd let the far rule run near you there as well. A room catches, burns and falls in, in steps you can see, with flames and smoke but without the fine creeping. It is right about what is left, and only coarser to look at. The alternative is that the Engine learns it there first, which is a larger piece of work.
