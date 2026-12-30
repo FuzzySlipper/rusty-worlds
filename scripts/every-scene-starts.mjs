@@ -15,6 +15,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+// Longer than the 30 seconds after which the loading screen itself says what is wrong.
 const PATIENCE = 45_000, LOOKS = 250, GOES = 1_500;
 
 function stop(why) {
@@ -69,16 +70,23 @@ async function start({ page, faults, ask }, scene) {
     faults.length = 0;
     const answer = await ask(`scene.start ${scene}`);
     if (answer.includes('There is no scene')) return `There is no scene '${scene}' on this page.`;
-    // It has started when it is the one that is played and goes on for a while without a word.
+    // It has started when it is the one that is played, nothing covers it any more, and it goes on for a while without a word. The game says that it
+    // plays the scene before its first picture is there, and until then the loading screen lies over the page.
     for (let waited = 0, since = null; ; waited += LOOKS) {
         await page.waitForTimeout(LOOKS);
-        const refused = /That came to nothing[^\n]*/.exec(await page.evaluate(() => document.body.innerText));
+        const { text, loads, trouble } = await page.evaluate(() => {
+            const cover = document.querySelector('.worlds-loading'), stuck = cover?.querySelector('.trouble');
+            const loads = cover?.checkVisibility() ? cover.querySelector('.says')?.textContent || 'loading' : null;
+            return { text: document.body.innerText, loads, trouble: loads !== null && stuck?.checkVisibility() ? stuck.textContent : null };
+        });
+        const refused = /That came to nothing[^\n]*/.exec(text);
         if (refused) return refused[0];
+        if (trouble) return `It stands still at "${loads}". ${trouble}`;
         if (faults.length > 0) return faults[0];
-        const plays = listed.exec(await ask('scene.list'))?.[2] === scene;
+        const plays = loads === null && listed.exec(await ask('scene.list'))?.[2] === scene;
         since = plays ? since ?? waited : null;
         if (since !== null && waited - since >= GOES) return null;
-        if (waited >= PATIENCE) return `It hasn't come within ${PATIENCE / 1000} seconds.`;
+        if (waited >= PATIENCE) return `It hasn't come within ${PATIENCE / 1000} seconds${loads === null ? '' : `, and the loading screen still says "${loads}"`}.`;
     }
 }
 

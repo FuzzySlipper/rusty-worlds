@@ -116,7 +116,7 @@ scripts/every-scene-starts.mjs http://localhost:8080/
 
 starts every scene on it once and fails if one doesn't start. Do that after every
 build of the page: it is a trimmed build, and what is missing in it no other check
-sees. It takes under a minute on a graphics card, needs Playwright, and says how to
+sees. It takes about a minute on a graphics card, needs Playwright, and says how to
 tell it where that is.
 
 `scene.start` and `scene.reset`, which those buttons send, show the loading
