@@ -1,0 +1,4 @@
+## What looks, behaves or costs differently
+
+- `Aware` can be read back by JSON that is generated in the game, so what `Noticing.Read()` and `RoadSightings.Read()` give can be saved as it is, without a record of the game's own in between. Before, `System.Text.Json` threw at its first property. It has a public constructor for that. What is written is the same, so older saves still load (#13259).
+- Two games in one process, as in tests that run beside each other, can both be timed. Each counts all of its own calls to the Engine and none of the other's, and a listener of the game's own gets its place back when the last of them has ended its update (#13292). The Engine itself still refuses a call that one thread makes just while it tells the listener of another's. Until that is mended there, a test that switches the timing on needs to run with no other beside it.

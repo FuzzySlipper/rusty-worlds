@@ -40,30 +40,36 @@ public sealed class Aware
     // Times are sums of eighths, and an hour of them isn't exact to the last digit.
     private const double Nearly = 1e-6;
 
+    /// <summary>As it was saved. JSON that is generated in the game can only read back what is public, and nothing else here can be set from outside.</summary>
+    [JsonConstructor]
+    public Aware(string of = "", Awareness how = Awareness.Unaware, double sum = 0, double enough = 1, double since = 0, Vector3 where = default,
+        double looked = 0, float brought = 0, double seen = 0, long number = 0, Reason? why = null) =>
+        (Of, How, Sum, Enough, Since, Where, Looked, Brought, Seen, Number, Why) = (of, how, sum, enough, since, where, looked, brought, seen, number, why);
+
     /// <summary>Which thing it is, by its <see cref="Playing.Thing.Id"/>.</summary>
-    [JsonInclude] public string Of { get; internal set; } = "";
-    [JsonInclude] public Awareness How { get; internal set; }
+    public string Of { get; internal set; }
+    public Awareness How { get; internal set; }
 
     /// <summary>How much has come in, and how much is enough for them this time.</summary>
-    [JsonInclude] public double Sum { get; internal set; }
-    [JsonInclude] public double Enough { get; internal set; } = 1;
+    public double Sum { get; internal set; }
+    public double Enough { get; internal set; }
 
     /// <summary>Since when they have been uneasy.</summary>
-    [JsonInclude] public double Since { get; internal set; }
+    public double Since { get; internal set; }
 
     /// <summary>Where it was when it last reached them, in the scene's coordinates.</summary>
-    [JsonInclude] public Vector3 Where { get; internal set; }
+    public Vector3 Where { get; internal set; }
 
     /// <summary>When they last looked, what that brought in a second, and when they last saw it.</summary>
-    [JsonInclude] public double Looked { get; internal set; }
-    [JsonInclude] public float Brought { get; internal set; }
-    [JsonInclude] public double Seen { get; internal set; }
+    public double Looked { get; internal set; }
+    public float Brought { get; internal set; }
+    public double Seen { get; internal set; }
 
     /// <summary>The number of what they know of it, once they do.</summary>
-    [JsonInclude] public long Number { get; internal set; }
+    public long Number { get; internal set; }
 
     /// <summary>What made them uneasy, or had them know.</summary>
-    [JsonInclude] public Reason? Why { get; internal set; }
+    public Reason? Why { get; internal set; }
 
     /// <summary>How near they are to knowing, from 0 to 1.</summary>
     [JsonIgnore] public float Share => How == Awareness.Knows ? 1 : (float)Math.Min(1, Sum / Enough);

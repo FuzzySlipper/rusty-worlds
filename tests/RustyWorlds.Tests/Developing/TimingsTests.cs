@@ -334,6 +334,112 @@ public sealed class TimingsTests
         }
     }
 
+    /// <summary>Two games in one program, as when tests run beside each other. Each is timed on a thread of its own, and the place of the listener is one for both.</summary>
+    [Fact]
+    public void Two_games_that_are_timed_at_once_each_count_their_own_calls_and_all_of_them()
+    {
+        Counts own = new();
+        EngineCalls.Listener = own;
+        try
+        {
+            // While the first game's own listener is being told, the second is timed from beginning to end.
+            Timings one = On(), other = On();
+            own.Meanwhile = () => Beside(() => Update(other, () => Asks("Audio", "Play", 1)));
+            Update(one, () =>
+            {
+                Asks("Spatial", "CastRay", 1);
+                // That one has ended, and this is still told.
+                Asks("Spatial", "CastRay", 1);
+            });
+            Assert.Equal(("Engine: Spatial.CastRay", 2), CallsOf(one));
+            Assert.Equal(("Engine: Audio.Play", 1), CallsOf(other));
+            Assert.Equal(3, own.Told);
+            Assert.Same(own, EngineCalls.Listener);
+
+            // The first to begin is the first to end.
+            using ManualResetEventSlim begun = new(), ended = new();
+            Timings first = On(), last = On();
+            Thread beside = new(() => Update(last, () =>
+            {
+                begun.Set();
+                ended.Wait(TimeSpan.FromSeconds(30));
+                Asks("Audio", "Play", 1);
+            }));
+            Update(first, () =>
+            {
+                beside.Start();
+                Assert.True(begun.Wait(TimeSpan.FromSeconds(30)));
+            });
+            Assert.NotSame(own, EngineCalls.Listener);
+            ended.Set();
+            beside.Join();
+            Assert.Equal(("Engine: Audio.Play", 1), CallsOf(last));
+            Assert.Empty(first.Parts());
+            Assert.Same(own, EngineCalls.Listener);
+        }
+        finally
+        {
+            EngineCalls.Listener = null;
+        }
+
+        static void Beside(Action does)
+        {
+            Thread beside = new(() => does());
+            beside.Start();
+            beside.Join();
+        }
+
+        static (string, int) CallsOf(Timings timings)
+        {
+            TimedPart part = Assert.Single(timings.Slowest().SelectMany(slow => slow.Parts));
+            return (part.Path[^1], part.Calls);
+        }
+    }
+
+    [Fact]
+    public void Two_games_that_begin_and_end_as_they_please_lose_no_call()
+    {
+        const int updates = 5000;
+        Counts own = new();
+        EngineCalls.Listener = own;
+        try
+        {
+            Timings[] games = [new(), new()];
+            Thread[] threads = [.. games.Select(game => new Thread(() =>
+            {
+                game.Switch(true);
+                for (int i = 0; i < updates; i++) using (game.Begin(Facts((ulong)i, Step))) for (int call = 0; call < 3; call++) Asks("Spatial", "CastRay", call);
+            }))];
+            foreach (Thread thread in threads) thread.Start();
+            foreach (Thread thread in threads) thread.Join();
+            Assert.All(games, game => Assert.Equal(updates, Assert.Single(game.Parts()).Updates));
+            Assert.All(games, game => Assert.All(game.Slowest(), slow => Assert.Equal(3, Assert.Single(slow.Parts).Calls)));
+            Assert.Equal(updates * 3 * 2, own.Told);
+            Assert.Same(own, EngineCalls.Listener);
+        }
+        finally
+        {
+            EngineCalls.Listener = null;
+        }
+    }
+
+    private sealed class Counts : IEngineCallListener
+    {
+        private int told;
+
+        internal int Told => told;
+
+        /// <summary>What happens the next time it is told, before it is done with that.</summary>
+        internal Action? Meanwhile { get; set; }
+
+        public void Called(string service, string operation, long began, long ended)
+        {
+            Interlocked.Increment(ref told);
+            (Action? does, Meanwhile) = (Meanwhile, null);
+            does?.Invoke();
+        }
+    }
+
     [Fact]
     public void New_memory_and_the_clearing_up_of_it_are_told_with_the_part_they_fell_into()
     {

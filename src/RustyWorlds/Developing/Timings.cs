@@ -364,26 +364,40 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
 
     /// <summary>
     /// Hears of each call to the Engine while an update is timed. The Engine tells only one, so it takes the place of the game's own, hands on to
-    /// that what it hears, and gives the place back when the update is over.
+    /// that what it hears, and gives the place back when the update is over. The place is one for the whole program, so of several games that are
+    /// timed at once, each on a thread of its own, the first to begin takes it and the last to end gives it back.
     /// </summary>
     private sealed class EngineListener : IEngineCallListener
     {
         private static readonly EngineListener only = new();
-        private static IEngineCallListener? games;
+        private static readonly Lock changing = new();
+        private static volatile IEngineCallListener? games;
+        private static int timed;
+
+        // A call is told on the thread that made it, so what another game's listener does meanwhile is nothing to this one.
+        [ThreadStatic]
         private static bool telling;
 
         internal static void Listens()
         {
-            if (EngineCalls.Listener == only) return;
-            games = EngineCalls.Listener;
-            EngineCalls.Listener = only;
+            lock (changing)
+            {
+                timed++;
+                if (EngineCalls.Listener == only) return;
+                games = EngineCalls.Listener;
+                EngineCalls.Listener = only;
+            }
         }
 
         internal static void ListensNoMore()
         {
-            // The game may have set another meanwhile, and that one stays.
-            if (EngineCalls.Listener == only) EngineCalls.Listener = games;
-            games = null;
+            lock (changing)
+            {
+                if (--timed > 0) return;
+                // The game may have set another meanwhile, and that one stays.
+                if (EngineCalls.Listener == only) EngineCalls.Listener = games;
+                games = null;
+            }
         }
 
         public void Called(string service, string operation, long began, long ended)

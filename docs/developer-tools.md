@@ -512,7 +512,9 @@ In Crossroads that is five lines, and one for each part of its own.
 
 **A game with a listener of its own** (`EngineCalls.Listener`) keeps it. The Engine tells only one, so in each timed update the timing takes its place, hands on every call to it, and gives the place back at the end. Between updates, and while the timing is off, nothing is changed. If the game sets another during an update, that one stays, and both are told from the next update on.
 
-**In tests** the listener is one for the whole program, and the Engine refuses a call that another thread makes just while it tells of one. So a test that switches the timing on runs with no other beside it, as `SlowTests` does.
+**Two games in one program**, each on a thread of its own, can be timed at once, and each counts its own calls only. The place of the listener is one for both, so the first to begin takes it and the last to end gives it back. A listener of a game's own is told of the calls of both, as it is without the timing.
+
+**In tests** the Engine still refuses a call that another thread makes just while it tells of one. So a test that switches the timing on runs with no other beside it, as `SlowTests` does.
 
 ### What each game would delete
 
