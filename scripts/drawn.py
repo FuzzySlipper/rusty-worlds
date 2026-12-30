@@ -17,8 +17,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GAME = ROOT / "crossroads"
 SOFTWARE = sorted(pathlib.Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json"))
 WIDE, HIGH = 960, 480
-# How long a picture may take until everything in it is there: shaders are made while the game goes on.
-PATIENCE = 20
+# How many seconds a picture may take until everything in it is there, for shaders are made while the game goes on, and
+# how many all of them together. The first that is wrong ends the check, which so takes under a minute either way.
+PATIENCE, AT_MOST = 20, 40
 VIEWS = ("perspective", "orthographic")
 
 # What is wrong on purpose, whether it is wrong in the light or in the dark, and the only fact that may then fail.
@@ -138,14 +139,17 @@ def main():
     asked.add_argument("--keep", type=pathlib.Path, metavar="FOLDER")
     asked = asked.parse_args()
     if asked.keep: asked.keep.mkdir(parents=True, exist_ok=True)
-    failed = False
     began = time.monotonic()
     with Game(asked.card) as game:
         ready = time.monotonic()
 
+        def ends(failed):
+            print(f"{time.monotonic() - ready:.0f} seconds, after {ready - began:.0f} to build and start.")
+            sys.exit(failed)
+
         def see(scene, holds):
             """Takes pictures of a scene until one is as it should be, or patience ends. Returns the last, and what is wrong in it."""
-            at, until = game.start(scene), time.monotonic() + PATIENCE
+            at, until = game.start(scene), min(time.monotonic() + PATIENCE, ready + AT_MOST)
             while True:
                 pixels = game.picture()
                 seen = spots(pixels, at)
@@ -157,13 +161,12 @@ def main():
 
         # In the light first, for which the dark doesn't count yet.
         by_light = lambda found: [one for one in found if one[0] not in (fact for place, fact in BROKEN.values() if place == "dark")]
-        light, _ = see("drawn", lambda seen: (by_light(wrong(seen, seen)), None))
-        dark, found = see("drawn-dark", lambda seen: (wrong(light, seen),) * 2)
+        light, found = see("drawn", lambda seen: (by_light(wrong(seen, seen)),) * 2)
         print(f"Drawn by {game.adapter}.")
-        for fact, view, seen in found:
-            failed = True
-            print(f"WRONG, {view}: {fact}. Seen: {seen}")
-        if not found: print("All is the right way round, in perspective and without it.")
+        if not found: dark, found = see("drawn-dark", lambda seen: (wrong(light, seen),) * 2)
+        for fact, view, seen in found: print(f"WRONG, {view}: {fact}. Seen: {seen}")
+        if found: ends(True)
+        print("All is the right way round, in perspective and without it.")
 
         for scene, (place, fact) in BROKEN.items():
             wanted = {(fact, view) for view in VIEWS}
@@ -172,10 +175,9 @@ def main():
                 return {(one, view) for one, view, _ in found} != wanted, found
             _, found = see(scene, misses)
             noticed = {(one, view) for one, view, _ in found} == wanted
-            failed |= not noticed
             print(f"{scene}: {'noticed' if noticed else f'NOT NOTICED as it should be. Found: {found}'}")
-    print(f"{time.monotonic() - ready:.0f} seconds, after {ready - began:.0f} to build and start.")
-    sys.exit(failed)
+            if not noticed: ends(True)
+        ends(False)
 
 
 if __name__ == "__main__":
