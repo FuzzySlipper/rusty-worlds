@@ -501,7 +501,7 @@ internal sealed class RingScene : IScene
         bodies.SeenFrom = seenFrom ?? eyes;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played);
         if (Values.Courage) id = RingLook.Gate(world, id, Values.GateIsOpen);
-        foreach (Shot shot in Fight.Shots) id = RingLook.Flying(world, shot, id);
+        for (int i = 0; i < Fight.Shots.Count; i++) id = RingLook.Flying(world, Fight.Shots[i], id);
         if (Fight.Spells is { } spells)
         {
             foreach (ref readonly RustyWorlds.Actors.Shot spell in spells.Flying) id = SpellLook.Flying(world, spell, id, played);

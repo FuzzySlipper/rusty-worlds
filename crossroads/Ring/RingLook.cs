@@ -127,7 +127,7 @@ internal static class RingLook
         {
             // Two limbs that bend back as he draws, the string, and the arrow while he has one on it.
             Vector3 across = Vector3.Normalize(Vector3.Cross(Vector3.Cross(arm.Blade, Vector3.UnitY), arm.Blade));
-            foreach (float side in (ReadOnlySpan<float>)[1, -1])
+            for (int side = 1; side >= -1; side -= 2)
             {
                 Vector3 end = arm.Hand + across * (side * (.72f - .1f * draws)) - arm.Blade * (.14f + .12f * draws);
                 Limb(arm.Hand, end, .04f, Wood);
@@ -194,7 +194,7 @@ internal static class RingLook
     internal static ulong Gate(BoxWorld world, ulong id, bool open)
     {
         const float half = .95f, high = 2.3f, wall = -10;
-        foreach (float side in (ReadOnlySpan<float>)[-1, 1])
+        for (int side = -1; side <= 1; side += 2)
         {
             Part(new(side * (half + .1f), high / 2, wall + .08f), new(.2f, high, .2f), Wood);
             // A leaf of it, across its half of the way or back along the wall.

@@ -248,6 +248,53 @@ public sealed class HeartsTests(ITestOutputHelper says)
         if (gate) Assert.True(seen.Contains(Bout.Out) || seen.Contains(Bout.Kneels));
     });
 
+    /// <summary>Whoever wavers, runs, kneels and goes leaves nothing behind for the garbage collector, neither in the fight nor in the picture.</summary>
+    [Fact]
+    public void A_lost_heart_makes_no_garbage() => Memory.None(() =>
+    {
+        long left = 0;
+        HashSet<Bout> counted = [];
+        Loaded.Play("ring", stage =>
+        {
+            RingScene scene = (RingScene)stage.Scene;
+            scene.Values.Reset();
+            Assert.True(scene.Values.Choose(RingValues.Archer));
+            scene.Values.Switch(RingValues.WithHearts, true);
+            scene.Values.Switch(RingValues.OpenGate, false);
+            int round = 0;
+            Fighter was = scene.Fight.Foes[0];
+            Vector3 feet = new(0, 0, 3);
+            for (int i = 0; i < 60 * 400 && round < 6; i++)
+            {
+                Fighter he = scene.Fight.Foes[0];
+                if (he != was)
+                {
+                    (was, round) = (he, round + 1);
+                    // In every other fight he can get out.
+                    scene.Values.Switch(RingValues.OpenGate, round % 2 == 1);
+                }
+                Vector3 to = (he.Feet - feet) with { Y = 0 };
+                // He goes only once you are gone. Beyond 18 m he would get his plainer body, which takes some room once.
+                if (he.Bout == Bout.Kneels && he.BoutFor > 3) feet = -he.Feet / 2;
+                else if (to.Length() > Reach && he.Bout is Bout.Fights or Bout.Runs) feet += Vector3.Normalize(to) * (3.5f * Seconds);
+                scene.Look(Vector3.Normalize(he.Middle - feet - Vector3.UnitY * 1.65f));
+                bool strikes = he.Stands && he.Bout == Bout.Fights && to.Length() < Reach + .3f && !scene.Fight.Yours.Strikes;
+                if (strikes) scene.Fight.Strike(hard: false);
+                bool quiet = he.Bout != Bout.Fights;
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                scene.Step(Seconds, feet);
+                scene.Publish();
+                long took = GC.GetAllocatedBytesForCurrentThread() - before;
+                // The first two have all of it in them once. What happens is written down, and may take room.
+                if (round < 2 || !quiet || scene.Fight.Happened.Count > 0) continue;
+                left += took;
+                counted.Add(he.Bout);
+            }
+        });
+        Assert.Superset(new HashSet<Bout> { Bout.Runs, Bout.Kneels, Bout.Leaves }, counted);
+        return left;
+    });
+
     /// <summary>With another who kneels he is alone, and he saw it, so he has less heart. Whoever has a wall between them didn't.</summary>
     [Fact]
     public void They_lose_heart_only_from_what_they_saw() => Loaded.Play("ring", stage =>
