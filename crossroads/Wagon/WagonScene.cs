@@ -162,7 +162,7 @@ internal sealed class WagonScene : IScene
         $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{(Game.Travel.IsActive ? $"{WagonWords.TravelOf(Game)} " : "")}{(Game.Meetings.Offer is not null ? $"{WagonWords.MeetingOf(Game)} " : "")}{(Game.Fight is null ? WagonWords.KnownOf(Game) : WagonWords.Of(Game))} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}.";
 
     public string Help(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Help(Game, key) : Game.Note is not null ? NoteWords.Help(key) :
-        $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}".Trim();
+        $"{(Game.Fight is null ? "The wagon takes grain along the road to a store behind a gate in a minute, whether or not you watch. Once it rounds the bend out of sight, the page keeps only what you last saw, read on the roadside post, or found of its tracks. You can take from it, stand in its way or put a log there, shove it off its road, shut the gate before it, and strike or shoot whoever leads it. " : "")}{key(Scenes.Keys.Use, $" uses what you point at: the wagon, a log, the lever by the gate, the store{(Game.Fight is null ? ", the roadside post" : "")}. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}".Trim();
 
     public void Look(Vector3 forward) => looking = forward;
     public void Reshape(BodySize player) => Game.Reshape(player);
@@ -544,7 +544,7 @@ internal sealed class WagonScene : IScene
         Game.HappenedSince(number, happenings);
         // Each keeps its number, and is nothing that anybody notices.
         for (int i = 0; i < happenings.Count; i++)
-            if (Game.Missed(happenings[i])) happenings[i] = new(happenings[i].Number, happenings[i].At, "missed") { Who = "" };
+            if (Game.Missed(happenings[i]) || Game.Unseen(happenings[i])) happenings[i] = new(happenings[i].Number, happenings[i].At, "missed") { Who = "" };
     }
     public string Say(Happening known) => WagonWords.Say(known);
     public long Happened => Game.Happened;

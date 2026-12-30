@@ -84,6 +84,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>Saved W4b knowledge, traces, and sighting-watch states. Null when unused.</summary>
     public WagonSightingsSave? Sightings { get; init; }
+
+    /// <summary>Happening numbers that occurred out of the player's sight and are hidden from ordinary player logs.</summary>
+    public long[]? Unseen { get; init; }
 }
 
 /// <summary>Saved road-meeting watch settings for the Crossroads wagon scene.</summary>
@@ -180,6 +183,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     // While the player lay hurt they saw and heard nothing. The first thing that happened then, and the last.
     private (long From, long To) missed;
+    private readonly HashSet<long> unseen = [];
     private ulong step;
 
     // What the player asked for since the last step. Which way they look by then is the way it goes.
@@ -208,6 +212,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         (Play, Pace, this.guards, this.gate) = (play, pace, guards, saved?.Gate ?? gate);
         travelSetup = saved?.TravelSetup ?? new TravelSetup();
         meetingSetup = saved?.MeetingSetup ?? new MeetingSetup();
+        if (saved?.Unseen is { Length: > 0 } savedUnseen)
+            foreach (long number in savedUnseen) unseen.Add(number);
         SightingSetup sightingSetup = saved?.SightingSetup ?? new SightingSetup(Enabled: sightings && causeway is null);
         Sighting = new WagonSightings(this, sightingSetup, saved?.Sightings);
         Shut = new ShutDoors(closed);
@@ -616,6 +622,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         MeetingSetup = meetingSetup.Enabled ? meetingSetup : null,
         SightingSetup = Sighting.Setup.Enabled ? Sighting.Setup : null,
         Sightings = Sighting.Save(Clock.Now),
+        Unseen = unseen.Count > 0 ? [.. unseen] : null,
     };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
@@ -719,6 +726,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     /// <summary>Whether something happened while the player lay hurt, so that nobody tells them of it. They have to find what came of it.</summary>
     internal bool Missed(Happening one) => one.Number >= missed.From && one.Number <= missed.To;
+
+    /// <summary>Whether something happened out of the player's sight on plain wagon, so ordinary player logs do not leak it.</summary>
+    internal bool Unseen(Happening one) => unseen.Contains(one.Number);
 
     // Ground that comes and goes.
 
@@ -1002,6 +1012,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (has > 0) Contents.Change(WagonMap.Store, (edit, its) => went = edit.Add(its, WagonGoods.Grain.Id, has, WhenFull.MoveWhatFits).Added);
         if (went > 0) Contents.Change(WagonMap.Wagon, (edit, its) => edit.Use(its, WagonGoods.Grain.Id, went));
         Happening arrived = Tell("arrived", WagonMap.Wagon, much: went, of: has, at: moment);
+        if (Fight is null && Sighting.Setup.Enabled && !Sighting.CanPlayerSee(journey.SpotAt(journey.Road.Length), moment))
+            unseen.Add(arrived.Number);
         Note?.Delivered(arrived);
     }
 
@@ -1014,7 +1026,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             return;
         }
         Stands(journey, journey.At(moment));
-        Tell("ended", WagonMap.Wagon, at: moment);
+        Happening ended = Tell("ended", WagonMap.Wagon, at: moment);
+        if (Fight is null && Sighting.Setup.Enabled && !Sighting.CanPlayerSee(stands, moment))
+            unseen.Add(ended.Number);
     }
 
     /// <summary>Whoever goes along keeps their place behind the wagon, and whoever takes the reins walks up to where those are.</summary>

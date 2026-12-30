@@ -126,9 +126,9 @@ public readonly record struct SightingCheck(
     /// <summary>Nothing reached the observer (blocked by terrain, cover, stealth, distance, or facing).</summary>
     public static SightingCheck None => default;
 
-    /// <summary>Clearly sensed immediately at <paramref name="observedAt"/> (reaches <see cref="Awareness.Knows"/> on this look when <see cref="Taking.Warns"/> is 0).</summary>
+    /// <summary>Clearly sensed immediately (reaches <see cref="Awareness.Knows"/> on this look when <see cref="Taking.Warns"/> is 0), with optional <paramref name="observedAt"/>.</summary>
     public static SightingCheck Clear(
-        Spot observedAt,
+        Spot? observedAt = null,
         How how = How.Saw,
         Sure sure = Sure.Certain,
         string what = "spotted",
@@ -289,7 +289,11 @@ public sealed record SightingWatchState(
     Aware? Aware = null,
     How? LiveHow = null,
     string? LiveWhat = null,
-    bool EverSpotted = false);
+    bool EverSpotted = false,
+    Sure? LiveSure = null,
+    float LiveWithin = 0,
+    double LiveGiveOrTake = 0,
+    bool LiveHasSpot = false);
 
 /// <summary>
 /// Terrain-dependent road sightings built on <see cref="RoadRanges"/> (W3), <see cref="Noticing"/> (<see cref="Aware"/> /
@@ -318,6 +322,10 @@ public sealed class RoadSightings : IExplains
         public Aware? Aware;
         public How? LiveHow;
         public string? LiveWhat;
+        public Sure? LiveSure;
+        public float LiveWithin;
+        public double LiveGiveOrTake;
+        public bool LiveHasSpot;
         public bool EverSpotted;
     }
 
@@ -456,19 +464,49 @@ public sealed class RoadSightings : IExplains
         if (float.IsPositiveInfinity(brings))
         {
             long warnTicks = taking.Warns <= 0 ? 0 : (long)Math.Ceiling(Math.Max(0, taking.Warns - nearly) / checkEvery);
+            while (warnTicks * checkEvery < taking.Warns - nearly) warnTicks++;
             return (1 + warnTicks) * checkEvery;
         }
 
-        double net = (double)brings - taking.Fades;
-        if (net <= 0) return double.PositiveInfinity;
+        // Match Aware.Look's exact float subtraction (Math.Min(Brought, brings) - by.Fades) and non-epsilon alarm tests.
+        float netFloat = brings - taking.Fades;
+        if (!(brings > taking.Fades) || !(netFloat > 0f)) return double.PositiveInfinity;
 
-        double perTick = net * checkEvery;
-        long sumTicks = Math.Max(1, (long)Math.Ceiling(Math.Max(0, enough - nearly) / perTick));
+        double net = netFloat;
+        double step = net * checkEvery;
+        if (!(step > 0)) return double.PositiveInfinity;
+
+        long sumTicks = Math.Max(1, (long)Math.Ceiling(Math.Max(0, enough - nearly) / step));
         double alarmThreshold = Math.Min(enough * 0.5, Math.Max(0, enough - net));
-        long alarmTicks = alarmThreshold <= nearly ? 0 : (long)Math.Ceiling(Math.Max(0, alarmThreshold - nearly) / perTick);
+        long alarmTicks = alarmThreshold <= 0 ? 0 : (long)Math.Ceiling(alarmThreshold / step);
         long afterAlarmTicks = taking.Warns <= 0 ? 0 : (long)Math.Ceiling(Math.Max(0, taking.Warns - nearly) / checkEvery);
+        while (afterAlarmTicks * checkEvery < taking.Warns - nearly) afterAlarmTicks++;
+
+        long estimatedAfterFirst = Math.Max(sumTicks, alarmTicks + afterAlarmTicks);
+        if (estimatedAfterFirst <= 100_000)
+        {
+            // Simulate Aware.Look directly from worst-case post-blocked state (Brought = 0, Sum = 0, Unaware)
+            // so iterative accumulation and non-epsilon alarm comparisons match Aware.Look bit-for-bit.
+            Aware probe = new() { Enough = enough, Looked = 0, Brought = 0, How = Awareness.Unaware };
+            long limit = estimatedAfterFirst + 8;
+            for (long tick = 1; tick <= limit; tick++)
+            {
+                probe.Look(tick * checkEvery, brings, taking);
+                if (probe.How == Awareness.Knows)
+                    return tick * checkEvery;
+            }
+        }
+
+        while (AlarmShort(alarmTicks)) alarmTicks++;
+        while (Math.Min(enough, sumTicks * step) < enough - nearly) sumTicks++;
         long neededAfterFirstLook = Math.Max(sumTicks, alarmTicks + afterAlarmTicks);
         return (1 + neededAfterFirstLook) * checkEvery;
+
+        bool AlarmShort(long ticks)
+        {
+            double s = Math.Min(enough, ticks * step);
+            return !(s * 2 >= enough || enough - s <= net);
+        }
     }
 
     /// <summary>
@@ -740,7 +778,11 @@ public sealed class RoadSightings : IExplains
                 copy,
                 entry.LiveHow,
                 entry.LiveWhat,
-                entry.EverSpotted));
+                entry.EverSpotted,
+                entry.LiveSure,
+                entry.LiveWithin,
+                entry.LiveGiveOrTake,
+                entry.LiveHasSpot));
         }
         foreach (SightingWatchState pending in pendingStates.Values)
             saved.Add(pending);
@@ -844,6 +886,9 @@ public sealed class RoadSightings : IExplains
 
         bool nowInSight = aware.How == Awareness.Knows;
         string what = string.IsNullOrWhiteSpace(check.What) ? "spotted" : check.What;
+        float within = MathF.Max(0, check.Within);
+        double giveOrTake = Math.Max(0, check.GiveOrTake);
+        bool hasSpot = check.ObservedAt is not null;
 
         if (nowInSight)
         {
@@ -855,24 +900,17 @@ public sealed class RoadSightings : IExplains
                 aware.Number = learned.Account.Number;
                 entry.InSight = true;
                 entry.EverSpotted = true;
-                entry.LiveHow = check.How;
-                entry.LiveWhat = what;
+                SetLiveQuality(entry, check.How, what, check.Sure, within, giveOrTake, hasSpot);
                 SightingRecord record = ToRecord(entry.Watch.ObserverHolder, learned, moment);
                 Emit(new SightingEvent(SightingEventKind.Spotted, entry.Watch.ObserverHolder, entry.Watch.Matter, moment, entry.Watch.Id, record, check.Why, reacquired));
             }
-            else if (entry.LiveHow != check.How || !string.Equals(entry.LiveWhat, what, StringComparison.Ordinal))
+            else if (!SameLiveQuality(entry, check.How, what, check.Sure, within, giveOrTake, hasSpot)
+                || !knowledge.Keeps(entry.Watch.ObserverHolder, aware.Number, moment, check.ObservedAt))
             {
                 Account account = MakeAccount(entry.Watch.Matter, what, check, moment);
                 Learned learned = knowledge.Learns(entry.Watch.ObserverHolder, account, check.How, moment);
                 aware.Number = learned.Account.Number;
-                entry.LiveHow = check.How;
-                entry.LiveWhat = what;
-            }
-            else if (!knowledge.Keeps(entry.Watch.ObserverHolder, aware.Number, moment, check.ObservedAt))
-            {
-                Account account = MakeAccount(entry.Watch.Matter, what, check, moment);
-                Learned learned = knowledge.Learns(entry.Watch.ObserverHolder, account, check.How, moment);
-                aware.Number = learned.Account.Number;
+                SetLiveQuality(entry, check.How, what, check.Sure, within, giveOrTake, hasSpot);
             }
             return;
         }
@@ -880,8 +918,7 @@ public sealed class RoadSightings : IExplains
         if (wasInSight)
         {
             entry.InSight = false;
-            entry.LiveHow = null;
-            entry.LiveWhat = null;
+            ClearLiveQuality(entry);
             SightingRecord? frozen = FindRecord(entry.Watch.ObserverHolder, entry.Watch.Matter, aware.Number, moment);
             Emit(new SightingEvent(SightingEventKind.LostSight, entry.Watch.ObserverHolder, entry.Watch.Matter, moment, entry.Watch.Id, frozen));
             return;
@@ -896,8 +933,7 @@ public sealed class RoadSightings : IExplains
         bool wasInSight = entry.InSight;
         long? frozenAccount = entry.Aware?.Number;
         entry.InSight = false;
-        entry.LiveHow = null;
-        entry.LiveWhat = null;
+        ClearLiveQuality(entry);
 
         if (entry.Aware is { } aware)
         {
@@ -1042,6 +1078,34 @@ public sealed class RoadSightings : IExplains
         : string.Equals(ev.Second.Id, subjectId, StringComparison.Ordinal) ? ev.Second.Spot
         : null;
 
+    private static void SetLiveQuality(WatchEntry entry, How how, string what, Sure sure, float within, double giveOrTake, bool hasSpot)
+    {
+        entry.LiveHow = how;
+        entry.LiveWhat = what;
+        entry.LiveSure = sure;
+        entry.LiveWithin = within;
+        entry.LiveGiveOrTake = giveOrTake;
+        entry.LiveHasSpot = hasSpot;
+    }
+
+    private static bool SameLiveQuality(WatchEntry entry, How how, string what, Sure sure, float within, double giveOrTake, bool hasSpot) =>
+        entry.LiveHow == how
+        && string.Equals(entry.LiveWhat, what, StringComparison.Ordinal)
+        && entry.LiveSure == sure
+        && entry.LiveWithin == within
+        && entry.LiveGiveOrTake == giveOrTake
+        && entry.LiveHasSpot == hasSpot;
+
+    private static void ClearLiveQuality(WatchEntry entry)
+    {
+        entry.LiveHow = null;
+        entry.LiveWhat = null;
+        entry.LiveSure = null;
+        entry.LiveWithin = 0;
+        entry.LiveGiveOrTake = 0;
+        entry.LiveHasSpot = false;
+    }
+
     private static void ResetEntry(WatchEntry entry)
     {
         entry.InRange = false;
@@ -1049,8 +1113,7 @@ public sealed class RoadSightings : IExplains
         entry.LastCheckedAt = null;
         entry.PendingEntryAt = null;
         entry.Aware = null;
-        entry.LiveHow = null;
-        entry.LiveWhat = null;
+        ClearLiveQuality(entry);
         entry.EverSpotted = false;
     }
 
@@ -1061,8 +1124,16 @@ public sealed class RoadSightings : IExplains
         entry.LastCheckedAt = state.LastCheckedAt;
         entry.PendingEntryAt = state.InRange ? state.PendingEntryAt : null;
         entry.Aware = state.Aware?.Copy();
-        entry.LiveHow = entry.InSight ? state.LiveHow : null;
-        entry.LiveWhat = entry.InSight ? state.LiveWhat : null;
+        if (entry.InSight)
+        {
+            entry.LiveHow = state.LiveHow;
+            entry.LiveWhat = state.LiveWhat;
+            entry.LiveSure = state.LiveSure;
+            entry.LiveWithin = state.LiveWithin;
+            entry.LiveGiveOrTake = state.LiveGiveOrTake;
+            entry.LiveHasSpot = state.LiveHasSpot;
+        }
+        else ClearLiveQuality(entry);
         entry.EverSpotted = state.EverSpotted;
     }
 }

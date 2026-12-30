@@ -737,4 +737,172 @@ public sealed class RoadSightingsTests(Xunit.Abstractions.ITestOutputHelper outp
         Assert.Single(roundTripped!);
         Assert.True(roundTripped[0].InSight);
     }
+
+    [Fact]
+    public void GuaranteedNoticeWindow_matches_aware_float_arithmetic_and_non_epsilon_alarm_boundary()
+    {
+        // Boundary case from float subtraction (0.25f - 0.2f == 0.049999997f):
+        // At t=10 first look sets Brought=0.25f (Sum=0); at t=20 Sum=0.4999999701976776 (< 0.5, no epsilon on alarm);
+        // at t=30 Sum=0.9999999403953552 -> Alarm(30) starts Warns=10; at t=40 Knows fires!
+        const double checkEvery = 10.0;
+        const float brings = 0.25f;
+        Taking taking = new() { Fades = 0.2f, Warns = 10f, Follows = 0f, Chance = 0f };
+
+        double bound = RoadSightings.GuaranteedNoticeWindow(checkEvery, brings, enough: 1.0, taking);
+        Assert.Equal(40.0, bound);
+
+        // Visibility [1, 32] (31 s <= 40 s): alarm begins at t=30, spotting does NOT happen by t=32.
+        (List<SightingEvent> shortEvents, SightingSummary shortSummary) = RunBoundary(openAt: 1, closeAt: 32, runUntil: 35);
+        Assert.Contains(shortEvents, e => e.Kind == SightingEventKind.Uneasy && e.At == 30);
+        Assert.DoesNotContain(shortEvents, e => e.Kind == SightingEventKind.Spotted);
+        Assert.Null(shortSummary.Goes);
+
+        // Visibility [1, 41.1] (40.1 s > 40 s bound): hits t=10, 20, 30 (Uneasy), 40 (Knows / Spotted).
+        (List<SightingEvent> fullEvents, SightingSummary fullSummary) = RunBoundary(openAt: 1, closeAt: 41.1, runUntil: 45);
+        Assert.Contains(fullEvents, e => e.Kind == SightingEventKind.Uneasy && e.At == 30);
+        Assert.Contains(fullEvents, e => e.Kind == SightingEventKind.Spotted && e.At == 40);
+        Assert.NotNull(fullSummary.Goes);
+        Assert.Equal(40, fullSummary.Goes!.EventAt);
+        Assert.Equal(40, fullSummary.Goes.LearnedAt);
+
+        (List<SightingEvent>, SightingSummary) RunBoundary(double openAt, double closeAt, double runUntil)
+        {
+            RoadSubject observer = RoadSubject.Standing("scout", new Spot(Place, Vector3.Zero));
+            RoadSubject target = RoadSubject.Standing("wagon", new Spot(Place, new(10, 0, 0)));
+            TestRangeRules rangeRules = new();
+            TestSightingRules sightRules = new()
+            {
+                OnBy = _ => taking,
+                OnCheck = (_, at, _, tgt) => at >= openAt && at <= closeAt ? SightingCheck.AtRate(brings, tgt) : SightingCheck.None,
+            };
+            Knowledge knowledge = new(new TestKnowingRules(0f));
+            Clock clock = null!;
+            RoadRanges ranges = null!;
+            RoadSightings sightings = null!;
+            clock = new Clock(new NoOpTimeRules(),
+            [
+                new Due("ranges", () => ranges.NextAt, at => ranges.SettleAt(at)),
+                new Due("sightings", () => sightings.NextAt, at => sightings.SettleAt(at)),
+            ], 0);
+            ranges = new RoadRanges(clock, rangeRules);
+            sightings = new RoadSightings(clock, knowledge, sightRules);
+            rangeRules.Sightings = sightings;
+
+            ranges.Watch(new RangeWatch("r", observer, target, range: 30, kind: "sighting"));
+            sightings.Watch(new SightingWatch("s", "r", observer, target, checkEvery: checkEvery));
+
+            clock.Begin("boundary", runUntil);
+            clock.Pass();
+            return (sightRules.Events, sightings.Best("scout", "wagon", runUntil));
+        }
+    }
+
+    [Fact]
+    public void Continued_observation_updates_confidence_uncertainty_and_locationless_checks_without_redating_old_spot()
+    {
+        Spot spotA = new(Place, new(10, 0, 0));
+        Spot spotB = new(Place, new(16, 0, 0));
+        Spot spotC = new(Place, new(22, 0, 0));
+
+        SightingCheck CheckAt(double at) => at switch
+        {
+            <= 10 => SightingCheck.Clear(spotA, How.Heard, Sure.Certain, what: "heard", within: 0f),
+            <= 20 => SightingCheck.Clear(spotB, How.Heard, Sure.Hardly, what: "heard", within: 20f),
+            <= 30 => SightingCheck.Clear(null, How.Heard, Sure.Hardly, what: "heard", within: 20f),
+            _ => SightingCheck.Clear(spotC, How.Heard, Sure.Fairly, what: "heard", within: 5f),
+        };
+
+        RoadSubject observer = RoadSubject.Standing("listener", new Spot(Place, Vector3.Zero));
+        RoadSubject target = RoadSubject.Standing("wagon", spotA);
+        TestRangeRules rangeRules = new();
+        TestSightingRules sightRules = new()
+        {
+            OnCheck = (_, at, _, _) => CheckAt(at),
+        };
+        Knowledge knowledge = new(new TestKnowingRules(0f));
+        Clock clock = null!;
+        RoadRanges ranges = null!;
+        RoadSightings sightings = null!;
+        clock = new Clock(new NoOpTimeRules(),
+        [
+            new Due("ranges", () => ranges.NextAt, at => ranges.SettleAt(at)),
+            new Due("sightings", () => sightings.NextAt, at => sightings.SettleAt(at)),
+        ], 0);
+        ranges = new RoadRanges(clock, rangeRules);
+        sightings = new RoadSightings(clock, knowledge, sightRules);
+        rangeRules.Sightings = sightings;
+
+        ranges.Watch(new RangeWatch("r", observer, target, range: 30, kind: "sighting"));
+        sightings.Watch(new SightingWatch("s", "r", observer, target, checkEvery: 10));
+
+        // 1. First heard clearly at t=0 (and refreshed at t=10): Certain at spotA, Within 0.
+        clock.Begin("tick-10", 10);
+        clock.Pass();
+        SightingRecord at10 = sightings.Best("listener", "wagon", 10).Goes!;
+        Assert.Equal(SightingKind.Live, at10.Kind);
+        Assert.Equal(0, at10.LearnedAt);
+        Assert.Equal(10, at10.EventAt);
+        Assert.Equal(Sure.Certain, at10.Sure);
+        Assert.Equal(spotA, at10.Where);
+        Assert.Equal(0f, at10.Within);
+
+        // 2. Same sense & label at t=20 degrades to Hardly at spotB with Within 20:
+        // must update confidence & uncertainty while preserving original LearnedAt (0).
+        clock.Begin("tick-20", 10);
+        clock.Pass();
+        SightingRecord at20 = sightings.Best("listener", "wagon", 20).Goes!;
+        Assert.Equal(SightingKind.Live, at20.Kind);
+        Assert.Equal(0, at20.LearnedAt);
+        Assert.Equal(20, at20.EventAt);
+        Assert.Equal(Sure.Hardly, at20.Sure);
+        Assert.Equal(spotB, at20.Where);
+        Assert.Equal(20f, at20.Within);
+
+        // 3. Save/reload at t=25 before a locationless sound at t=30:
+        // locationless observation must NOT re-date spotB to t=30; Where becomes null and LearnedAt stays 0.
+        clock.Begin("tick-25", 5);
+        clock.Pass();
+        string savedClock = JsonSerializer.Serialize(clock.Read());
+        string savedKnowledge = JsonSerializer.Serialize(knowledge.Read(clock.Now));
+        string savedRanges = JsonSerializer.Serialize(ranges.Read());
+        string savedSightings = JsonSerializer.Serialize(sightings.Read());
+
+        rangeRules = new TestRangeRules();
+        sightRules = new TestSightingRules { OnCheck = (_, at, _, _) => CheckAt(at) };
+        knowledge = new Knowledge(new TestKnowingRules(0f));
+        knowledge.Restore(JsonSerializer.Deserialize<KnowledgeState>(savedKnowledge)!);
+        clock = new Clock(new NoOpTimeRules(),
+        [
+            new Due("ranges", () => ranges.NextAt, at => ranges.SettleAt(at)),
+            new Due("sightings", () => sightings.NextAt, at => sightings.SettleAt(at)),
+        ], JsonSerializer.Deserialize<ClockState>(savedClock)!);
+        ranges = new RoadRanges(clock, rangeRules);
+        sightings = new RoadSightings(clock, knowledge, sightRules);
+        rangeRules.Sightings = sightings;
+        ranges.Restore(JsonSerializer.Deserialize<List<RangePairState>>(savedRanges));
+        sightings.Restore(JsonSerializer.Deserialize<List<SightingWatchState>>(savedSightings));
+        ranges.Watch(new RangeWatch("r", observer, target, range: 30, kind: "sighting"));
+        sightings.Watch(new SightingWatch("s", "r", observer, target, checkEvery: 10));
+
+        clock.Begin("tick-30", 5);
+        clock.Pass();
+        SightingRecord at30 = sightings.Best("listener", "wagon", 30).Goes!;
+        Assert.Equal(SightingKind.Live, at30.Kind);
+        Assert.Equal(0, at30.LearnedAt);
+        Assert.Equal(30, at30.EventAt);
+        Assert.Equal(Sure.Hardly, at30.Sure);
+        Assert.Null(at30.Where);
+        Assert.Equal(20f, at30.Within);
+
+        // 4. Subsequent located sound at t=40 restores a fresh spotC with Fairly & Within 5, still preserving LearnedAt 0.
+        clock.Begin("tick-40", 10);
+        clock.Pass();
+        SightingRecord at40 = sightings.Best("listener", "wagon", 40).Goes!;
+        Assert.Equal(SightingKind.Live, at40.Kind);
+        Assert.Equal(0, at40.LearnedAt);
+        Assert.Equal(40, at40.EventAt);
+        Assert.Equal(Sure.Fairly, at40.Sure);
+        Assert.Equal(spotC, at40.Where);
+        Assert.Equal(5f, at40.Within);
+    }
 }

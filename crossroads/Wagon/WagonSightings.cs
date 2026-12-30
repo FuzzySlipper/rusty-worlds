@@ -350,12 +350,13 @@ internal sealed class WagonSightings : ISightingRules
         string trailWithin = withinText.Length > 0 ? $", {withinText}" : "";
         string sure = best.Sure switch { Sure.Certain => "certain", Sure.Fairly => "fairly sure", _ => "hardly sure" };
 
+        string age = AgeText(now - best.EventAt);
         return best.Kind switch
         {
             SightingKind.Live => $"You see the wagon{heading}.",
-            SightingKind.LastSeen => $"Last saw the wagon at {ClockText(best.EventAt)}{heading}{within}.",
-            SightingKind.Trail => $"Found wagon tracks from {ClockText(best.EventAt)}{heading} (found at {ClockText(best.LearnedAt)}{trailWithin}).",
-            SightingKind.Report => $"Old report from {best.Began} ({ClockText(best.EventAt)}, {(best.How == How.Read ? "read" : "heard")} at {ClockText(best.LearnedAt)}): wagon{heading}, {sure}{within}.",
+            SightingKind.LastSeen => $"Last saw the wagon {age} ({ClockText(best.EventAt)}){heading}{within}.",
+            SightingKind.Trail => $"Found wagon tracks from {age} ({ClockText(best.EventAt)}){heading} (found at {ClockText(best.LearnedAt)}{trailWithin}).",
+            SightingKind.Report => $"Old report from {best.Began} ({age}, {ClockText(best.EventAt)}, {(best.How == How.Read ? "read" : "heard")} at {ClockText(best.LearnedAt)}): wagon{heading}, {sure}{within}.",
             _ => "No word of the wagon.",
         };
     }
@@ -395,6 +396,41 @@ internal sealed class WagonSightings : ISightingRules
         return span.TotalHours >= 1
             ? span.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
             : span.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+    }
+
+    internal static string AgeText(double seconds)
+    {
+        long whole = (long)Math.Max(0, Math.Round(seconds));
+        if (whole < 1) return "just now";
+        if (whole < 60) return string.Create(CultureInfo.InvariantCulture, $"{whole} s ago");
+        long mins = whole / 60, remS = whole % 60;
+        if (mins < 60) return remS == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{mins} m ago")
+            : string.Create(CultureInfo.InvariantCulture, $"{mins} m {remS} s ago");
+        long hrs = mins / 60, remM = mins % 60;
+        return remM == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{hrs} h ago")
+            : string.Create(CultureInfo.InvariantCulture, $"{hrs} h {remM} m ago");
+    }
+
+    /// <summary>Whether the player can currently see <paramref name="target"/> at <paramref name="moment"/>.</summary>
+    internal bool CanPlayerSee(in Spot target, double moment)
+    {
+        if (!setup.Enabled) return true;
+        Spot observer = game.Travel.IsActive && RoadSubject.Of("player", game.Travel).Describe(moment) is { IsPresent: true } onRoad
+            ? onRoad.SpotAt(moment)
+            : game.Roster.StandingOf(game.Player) is var stood
+                ? new Spot(WagonMap.Place, stood.Feet, stood.Yaw)
+                : default;
+        if (FlatDistance(observer.Feet, target.Feet) > setup.Range) return false;
+        SightingWatch? watch = null;
+        foreach (SightingWatch w in Tracker.Watches)
+            if (string.Equals(w.Id, PlayerSeesWagonWatch, StringComparison.Ordinal)) { watch = w; break; }
+        if (watch is not null && CheckOverride is not null)
+            return CheckOverride(watch, moment, observer, target).Brings > 0;
+        Vector3 eyes = observer.Feet with { Y = MathF.Max(0, observer.Feet.Y) + 1.55f };
+        Vector3 middle = target.Feet with { Y = MathF.Max(0, target.Feet.Y) + 0.9f };
+        return !game.Walkable.Barriers.Stops(Reaching.Look, eyes, middle);
     }
 
     // ISightingRules

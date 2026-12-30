@@ -8,6 +8,7 @@ using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
 using RustyWorlds.Roads;
 using RustyWorlds.Time;
 
@@ -58,6 +59,7 @@ public sealed class RoadSightingsProofTests
             Assert.True(report.Within >= 1.4f * 20f - 0.5f);
 
             string playerLine = WagonWords.KnownOf(game);
+            Assert.Contains("20 s ago", playerLine);
             Assert.Contains("00:15", playerLine);
             Assert.Contains("00:35", playerLine);
             Assert.Contains("east", playerLine);
@@ -195,7 +197,7 @@ public sealed class RoadSightingsProofTests
             Assert.Equal("east", WagonSightings.HeadingName(lost.Where.Value.Yaw));
 
             string words = WagonWords.KnownOf(game);
-            Assert.Contains("Last saw the wagon at 00:10 heading east", words);
+            Assert.Contains("Last saw the wagon 25 s ago (00:10) heading east", words);
             Assert.DoesNotContain("49", words);
             Assert.DoesNotContain("north", words);
         });
@@ -410,7 +412,7 @@ public sealed class RoadSightingsProofTests
             scene.Here(facts);
             string hereText = string.Join(" | ", facts.Select(f => $"{f.Name}={f.Value}:{f.Words}"));
 
-            Assert.Contains("Last saw the wagon at 00:10 heading east", notice);
+            Assert.Contains("Last saw the wagon 25 s ago (00:10) heading east", notice);
             Assert.DoesNotContain("49 of 84", notice);
             Assert.DoesNotContain("north", notice);
             Assert.Contains("wagon=lastseen:", hereText);
@@ -449,6 +451,70 @@ public sealed class RoadSightingsProofTests
             });
             return captured;
         }
+    }
+
+    [Fact]
+    public void Player_text_log_filters_hidden_wagon_arrival_while_retaining_simulation_event_and_logging_visible_arrival()
+    {
+        // 1. Stay at start of plain wagon with the console closed past t = 60 s arrival:
+        // simulation retains the real arrival, while TextLog, HappenedSince (even after reload), Notice, and Here never leak it!
+        Crossroads.Tests.Scenes.Loaded.InTheWindow("wagon", (product, window) =>
+        {
+            Assert.False(product.Console.IsOpen);
+            WagonScene scene = (WagonScene)product.Stage.Scene;
+            WagonGame game = scene.Game;
+            product.Stage.Play.Waits = false;
+            window.Send();
+            window.Uneven = () => 60; // 1 s of real play per update
+            window.Update(66);
+
+            Assert.True(game.Clock.Now >= 65);
+            Happening arrived = Assert.Single(game.Happenings, h => h.What == "arrived");
+            Assert.Equal(14ul, arrived.Much);
+            Assert.Equal(14ul, arrived.Of);
+
+            var lines = product.TextLog.Read();
+            Assert.Contains(lines, l => l.Text.Contains("You lose sight of the wagon.", StringComparison.Ordinal));
+            Assert.DoesNotContain(lines, l => l.Text.Contains("at the store", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(lines, l => l.Text.Contains("14 grain", StringComparison.OrdinalIgnoreCase));
+
+            string notice = scene.Notice((_, text) => text);
+            Assert.Contains("(00:10) heading east", notice);
+            Assert.DoesNotContain("store", notice, StringComparison.OrdinalIgnoreCase);
+
+            List<RustyWorlds.Playing.Fact> facts = [];
+            scene.Here(facts);
+            Assert.Contains(facts, f => f.Name == "wagon" && Equals(f.Value, "lastseen"));
+
+            List<Happening> seen = [];
+            scene.HappenedSince(0, seen);
+            Assert.DoesNotContain(seen, h => h.What == "arrived");
+            Assert.Contains(seen, h => h.Number == arrived.Number && h.What == "missed");
+
+            // Saving and reloading preserves Unseen filtering on HappenedSince too.
+            string json = JsonSerializer.Serialize(game.Save(), AsJson.Whole);
+            WagonSave restoredSave = JsonSerializer.Deserialize<WagonSave>(json, AsJson.Whole)!;
+            Assert.NotNull(restoredSave.Unseen);
+            Assert.Contains(arrived.Number, restoredSave.Unseen!);
+        });
+
+        // 2. Standing in the yard watching the store with console closed DOES log the visible arrival!
+        Crossroads.Tests.Scenes.Loaded.InTheWindow("wagon", (product, window) =>
+        {
+            Assert.False(product.Console.IsOpen);
+            WagonScene scene = (WagonScene)product.Stage.Scene;
+            WagonGame game = scene.Game;
+            // Stand inside the yard to the side of the road (36, 0, -25.5), 20 m from the store with a clear view.
+            product.Stage.Player.Place(new Vector3(36, 0, -25.5f), 90, onFloor: true);
+            product.Stage.Play.Waits = false;
+            window.Send();
+            window.Uneven = () => 60;
+            window.Update(66);
+
+            Assert.True(game.Clock.Now >= 65);
+            var lines = product.TextLog.Read();
+            Assert.Contains(lines, l => l.Text.Contains("The wagon is at the store, and its 14 grain is in there.", StringComparison.Ordinal));
+        });
     }
 
     private static void StepFor(WagonGame game, double seconds)
