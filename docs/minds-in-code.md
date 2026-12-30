@@ -1,6 +1,6 @@
 # How enemies think, in code
 
-For whoever builds it. What it is for the player, and everything still to be decided, stands on [the page about minds](minds.md). Like that page this is a proposal (#13201). The names are suggestions, and nothing here exists yet unless it says so.
+For whoever builds it. What it is for the player, and [what Patch has decided](minds.md#what-patch-has-decided), stands on [the page about minds](minds.md). He agreed to that page on 2026-12-29 (#13201). Nothing here is built yet, unless it says that it exists today. The names are suggestions and may change in the building.
 
 ## What is there already, and what becomes of it
 
@@ -102,4 +102,3 @@ Each becomes a test before a game switches. [Blows](fighting-in-code.md#fixes-th
 | Whoever circles breaks off to strike when you come within reach | Wandering #10986 |
 | A call for help can be cut short by a blow, and comes again only after a while | Wandering #10962 |
 | A blow that a stagger broke off doesn't land after all | Wandering #13109 |
-

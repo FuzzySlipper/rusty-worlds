@@ -1,6 +1,6 @@
 # How enemies think and fight together
 
-A proposal (#13201). Nothing here is built, and no game changes because of it. [Six questions](#questions-for-patch) at the end are for Patch. How it would be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
+Patch agreed to this on 2026-12-29 (#13201). [What he decided](#what-patch-has-decided) stands further down. Nothing here is built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
 
 **The idea:** everybody has a short list of what they could do now. They take what is worth most to them, stay with it, and look again when something has happened. Courage and company don't decide anything themselves. They only change what each choice is worth. So there is one system, and not one for fighting, one for packs and one for running away.
 
@@ -107,15 +107,15 @@ What people [feel about each other](people.md) for days is one share of it, and 
 He runs where he has somewhere to go: home, to his friends, or just away, trying other directions if the first is shut. Then one of three things happens:
 
 - **He is cornered.** Then he yields, if his kind does, or turns and fights without wavering again.
-- **He gets away and finds his heart again.** He has to be clearly above the line and to have rested some seconds. Then he may [come back](#questions-for-patch), once.
+- **He gets away and finds his heart again.** He has to be clearly above the line and to have rested some seconds. Then he may come back, [once](#what-patch-has-decided).
 - **He is gone.** He leaves you alone for as long as the game says, unless you strike him.
 
 ### Yielding
 
-He drops what he holds, kneels, and everybody can see it. From then on:
+Only people do it, and seldom, and it [can be trusted](#what-patch-has-decided). He drops what he holds, kneels, and everybody can see it. From then on:
 
 - **Nobody picks him as a foe,** your companion included. Your own blow goes past him unless you aim at him, as it does with townspeople.
-- **He is out of this fight.** Struck again, he runs, or fights if he can't.
+- **He is out of this fight** and strikes nobody. Only if he is struck again does he run, or fight if he can't.
 - **A blast or a stray shot can still hurt him.** Whether he dies of it is settled where it is for everybody, on the way [from the hit to the wound](fighting.md#from-the-hit-to-the-wound). Yielding makes nobody immortal.
 - **Whoever is protected stays protected,** whether they yield or not. In Wandering a townsperson goes down and dies only by a deliberate act.
 - **What you may do with him is the game's:** let him go, disarm, bind, rob, question or kill him, and what people think of you for it. Worlds says who yielded, to whom and when.
@@ -137,6 +137,8 @@ He drops what he holds, kneels, and everybody can see it. From then on:
 **One agreement about places and turns.** The few places close to you, the ring outside them, how many may strike at once and the pause after a hit all stay. New is only that they are asked together. Whoever gets a turn has a place to use it from, and whoever goes round gets a free place at your side and not the nearest one. Dagger and the ring stand on both pieces, so it is said below [what must stay the same](#a-trial-in-steps).
 
 **The leader** is somebody the game names, or nobody. When he falls, those who know it lose heart. For a second or two nobody gets anything new to do. Then a deputy takes over, or they go on without anybody covering or fetching help.
+
+**They call their plans aloud,** and [what they call is true](#what-patch-has-decided). That is how the others learn of it, and it warns you too.
 
 **They don't hit their own.** Blades go past their own side, as decided. Whoever shoots waits while a friend is in the line, and after about a second looks for another. A mage doesn't burst a fireball where his friends stand.
 
@@ -229,6 +231,17 @@ Each game sets this, beside [what the fighting page has](fighting.md#each-game-c
 
 **What no setting changes:** they know only what they have noticed, they need time to see it, and they pay for what they do. Harder never means that they cheat.
 
+## What Patch has decided
+
+On 2026-12-29, all as it was suggested here:
+
+1. **People may yield, and you can trust it.** It happens seldom, only people do it, and nobody who has yielded stabs you in the back. If that happened once, you would never spare anybody again. It also changes whom a blow touches: yours goes past somebody who has yielded unless you aim at them, as it does with townspeople today, and your companion lets them be.
+2. **They call their plans aloud, and what they call is always true.** "Round the side!" tells his friends and warns you, so it is fair without looking kind. The words are each game's, and animals only have a howl.
+3. **A companion really takes some of them off you.** Whoever goes for him isn't at you, and doesn't use up your enemies' turns. With a companion a fight then gets easier, and a game that doesn't want that sends more.
+4. **Most raiders break when their leader and one more are down,** soldiers later, and a few never. Then many fights end with somebody running.
+5. **Those who ran come back once at most,** with others if they find some, and never out of nowhere. You hear or see them come.
+6. **They don't learn your habits within a fight,** at least for now. They already answer to what you do at the moment, and more would soon feel unfair.
+
 ## What it should cost
 
 Less than today, because nobody is asked at every step any more. **The aim:** for a hundred in a fight, choosing and the group together take under 0.1 milliseconds a step, less than a hundredth of a picture's time. Far away it costs nothing until the next moment. That is [reckoned](minds-in-code.md#what-it-should-cost), and the first step of the trial measures it.
@@ -255,11 +268,11 @@ All in Crossroads. Each is a short branch and can be played by itself.
 
 **A save keeps** what somebody is doing, when he looks next, his dice, what he saw in this fight, his part in the group, and who ran or yielded. So loading changes nobody's mind.
 
-**What each game would change,** if it wants to. It can take the choice without courage, and both without the group.
+**What each game would change** is still open. Each needs Patch's own yes, and can take the choice without courage, and both without the group.
 
-- **Dagger:** the three who weigh things get the shared list and keep their numbers. After them its lead would take a human fighter with a sword, such as the city watch. Everybody else keeps the original's pattern, and rats may do so for good. Taking any of it needs Patch's own yes.
+- **Dagger:** the three who weigh things get the shared list and keep their numbers. After them its lead would take a human fighter with a sword, such as the city watch. Everybody else keeps the original's pattern, and rats may do so for good.
 - **Wandering:** packs choose together and lose heart. Its lead would begin with the drift-runner of the snow, then the hounds and rats of the caves. What was built in the ruins never loses heart. If some of it withdraws, that is what it does, and not fear.
-- **Chaos:** the soldier with the sabre and the mage get lists in place of their dice. For its groups the planner suggests that a rival's side gives the purpose, such as "hold the bridge until the wagon is across", and that the group decides how, and whether it breaks. Whoever yielded is a prisoner only once somebody has him in custody. That is still open for Patch.
+- **Chaos:** the soldier with the sabre and the mage get lists in place of their dice. For its groups the planner suggests that a rival's side gives the purpose, such as "hold the bridge until the wagon is across", and that the group decides how, and whether it breaks. Whoever yielded is a prisoner only once somebody has him in custody.
 
 ## What is left out
 
@@ -269,15 +282,4 @@ All in Crossroads. Each is a short branch and can be played by itself.
 - **Talking with somebody who has yielded,** ransom, trials and prisons.
 - **What animals do when nobody fights.**
 - **Hiring companions,** paying them, and whether they want to come.
-- **Enemies who learn over days** how you fight.
-
-## Questions for Patch
-
-The first three change what gets built.
-
-1. **May people yield, and can you trust it?** I suggest yes to both. It happens seldom, only people do it, and nobody who has yielded stabs you in the back. If that happened once, you would never spare anybody again. This also changes whom a blow touches: yours goes past somebody who has yielded unless you aim at them, as it does with townspeople today, and your companion lets them be.
-2. **Do they call their plans aloud?** I suggest yes, and that it is always true. "Round the side!" tells his friends and warns you, so it is fair without looking kind. The words are each game's, and animals only have a howl.
-3. **Does a companion really take some of them off you?** I suggest yes: whoever goes for him isn't at you, and doesn't use up your enemies' turns. With a companion a fight then gets easier, and a game that doesn't want that sends more.
-4. **How soon do they lose heart?** I suggest that most raiders break when their leader and one more are down, soldiers later, and a few never. Then many fights end with somebody running.
-5. **Do those who ran come back?** I suggest once, with others if they find some, and never out of nowhere. You hear or see them come.
-6. **Do they learn your habits within a fight,** such as that you always guard? I suggest not now. They already answer to what you do at the moment, and more would soon feel unfair.
+- **Enemies who learn how you fight,** within a fight or over days.
