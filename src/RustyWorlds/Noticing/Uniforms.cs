@@ -463,7 +463,7 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
                 {
                     if (!string.Equals(scan.OwnCloseSide, nowUniformSide, StringComparison.Ordinal))
                     {
-                        if (scan.HasOwnChangedClose && string.Equals(scan.OwnChangedCloseSide, scan.OwnCloseSide, StringComparison.Ordinal) && scan.OwnChangedCloseSure == seen.Sure)
+                        if (scan.HasOwnChangedClose && string.Equals(scan.OwnChangedCloseSide, scan.OwnCloseSide, StringComparison.Ordinal) && scan.OwnChangedCloseSure >= seen.Sure)
                             knowledge.Keeps(watcher, scan.OwnChangedCloseNumber, at, where);
                         else
                             knowledge.Learns(watcher, new Account(matter, WhatChangedClose) { Who = scan.OwnCloseSide, By = subject, At = at, Where = where, Sure = seen.Sure }, How.Reasoned, at);
@@ -940,7 +940,7 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
 
         if (what == WhatChangedClose)
         {
-            if (learned.Own && (!s.HasOwnChangedClose || freshAt > s.OwnChangedCloseFresh))
+            if (learned.How < How.Read && (!s.HasOwnChangedClose || freshAt > s.OwnChangedCloseFresh))
             {
                 s.HasOwnChangedClose = true;
                 s.OwnChangedCloseNumber = acc.Number;
@@ -1242,7 +1242,7 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
         Sure aSure, bool aOwn, double aAt, double aSince, long aNum,
         Sure bSure, bool bOwn, double bAt, double bSince, long bNum)
     {
-        int cmp = aSure.CompareTo(bSure);
+        int cmp = ((int)aSure).CompareTo((int)bSure);
         if (cmp != 0) return cmp;
         cmp = aOwn.CompareTo(bOwn);
         if (cmp != 0) return cmp;

@@ -435,6 +435,15 @@ public sealed class UniformsTests
         TakenAs g2 = uniforms.TakenFor("guard-2", "player", 25.0);
         Assert.Equal((TakenKind.Unsure, (string?)null, TakenReason.SeenCloseBefore), (g2.Kind, g2.Side, g2.Reason));
         Assert.Equal(How.Reasoned, g2.Learned!.How);
+        long changeNumber = g2.Learned.Account.Number;
+
+        // Repeated observations after close-face recognition refresh via Keeps (same account number, 0 allocations)
+        uniforms.Observe("guard-2", "player", metres: 5f, at: 25.1);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) uniforms.Observe("guard-2", "player", metres: 5f, at: 25.2 + i * 0.05);
+        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        TakenAs g2Still = uniforms.TakenFor("guard-2", "player", 30.15);
+        Assert.Equal((TakenKind.Unsure, TakenReason.SeenCloseBefore, changeNumber), (g2Still.Kind, g2Still.Reason, g2Still.Learned!.Account.Number));
 
         // Once RemembersCloseFor and ChangedLasts have passed, guard-2 no longer remembers and accepts the uniform
         uniforms.Observe("guard-2", "player", metres: 5f, at: 300.0);
@@ -650,20 +659,53 @@ public sealed class UniformsTests
         Assert.Contains(inspectedPlayer.Lines, line => line.About == About.Is && line.Line.Contains("The Watch: coat, cap and sash"));
     }
 
+    [Fact]
+    public void Taken_for_keeps_backing_source_and_age_when_a_forgotten_account_is_told_again()
+    {
+        (Wardrobe wardrobe, Knowledge knowledge, TestKnowingRules knowing, TestUniformRules rules, Uniforms uniforms) = MakeRig();
+        knowing.UniformLasts = 100;
+        rules.TrueSides["guard-1"] = "watch";
+        rules.TrueSides["guard-2"] = "watch";
+        wardrobe.Dress("player", Larder.Coat, Larder.Ring, Larder.Sword);
+        Talk talk = new(new PlainTalkRules(), knowledge, (_, _, _) => { });
+
+        // Guard-1 sees player's Watch coat at t=0 and tells guard-2 at t=10
+        uniforms.Observe("guard-1", "player", metres: 8f, at: 0.0);
+        talk.Tell("guard-1", "guard-2", 10.0);
+        Assert.Equal("guard-1", uniforms.TakenFor("guard-2", "player", 10.0).Learned!.From);
+
+        // Guard-1 keeps seeing the coat via Keeps (same Account.Number) while guard-2's first copy expires (> 100 s)
+        uniforms.Observe("guard-1", "player", metres: 8f, at: 60.0);
+        uniforms.Observe("guard-1", "player", metres: 8f, at: 130.0);
+        Assert.Equal(TakenKind.Unknown, uniforms.TakenFor("guard-2", "player", 130.0).Kind);
+
+        // Guard-1 tells guard-2 again at t=130 without any save/cleanup in between: Hears appends a live entry with the same Number
+        talk.Tell("guard-1", "guard-2", 130.0);
+        TakenAs retold = uniforms.TakenFor("guard-2", "player", 130.0);
+        Assert.Equal((TakenKind.Side, "watch", TakenReason.Clothes, Sure.Fairly), (retold.Kind, retold.Side, retold.Reason, retold.Sure));
+        Assert.NotNull(retold.Learned);
+        Assert.Equal(("guard-1", "guard-1", 130.0, How.Told), (retold.Learned!.From, retold.Learned.Account.Began, retold.Learned.Since, retold.Learned.How));
+    }
+
     // --- 8. Zero per-call allocations in Sides.Of, SideFor, and steady-state Observe (Lead Point 6) ---
 
     [Fact]
     public void Hot_paths_allocate_zero_bytes_per_call()
     {
-        (Wardrobe wardrobe, _, _, TestUniformRules rules, Uniforms uniforms) = MakeRig();
+        (Wardrobe wardrobe, Knowledge knowledge, _, TestUniformRules rules, Uniforms uniforms) = MakeRig();
         double now = 10.0;
         (_, _, Sides sides, Dictionary<string, ActorId> ids, _) = MakeSidesRig(uniforms, rules, () => now,
-            ("guard-1", "watch"), ("guard-2", "watch"), ("player", null), ("wolf", "wolf"));
+            ("guard-1", "watch"), ("guard-2", "watch"), ("guard-3", "watch"), ("player", null), ("wolf", "wolf"));
         rules.NotJudgedByClothes.Add("wolf");
-        wardrobe.Dress("player", Larder.Coat, Larder.Sword, Larder.Ring);
+        wardrobe.Dress("player", Larder.Coat, Larder.Ring, Larder.Sword);
 
-        // Warm up caches (MatterOf, Wearing.Of, initial Observe, initial deed)
+        // Warm up caches (MatterOf, Wearing.Of, initial Observe, overlapping told sighting, initial deed)
         uniforms.Observe("guard-1", "player", metres: 8f, at: now);
+        uniforms.Observe("guard-3", "player", metres: 8f, at: now);
+        // Overlapping account at the same moment forces CompareQuality on both ClearPick slots every resolution
+        Talk talk = new(new PlainTalkRules(), knowledge, (_, _, _) => { });
+        talk.Tell("guard-3", "guard-1", now);
+
         uniforms.Observe("guard-2", "player", metres: 2.5f, at: now);
         uniforms.WitnessedDeed("guard-2", "player", "watch", at: now, intended: true);
         _ = sides.Of(ids["guard-1"], ids["player"]);

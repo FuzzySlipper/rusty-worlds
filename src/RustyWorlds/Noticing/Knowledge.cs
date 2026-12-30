@@ -210,7 +210,7 @@ public sealed class Knowledge(IKnowingRules rules)
         if (!holders.TryGetValue(holder, out List<Entry>? its)) return null;
         ReadOnlySpan<Entry> entries = CollectionsMarshal.AsSpan(its);
         for (int i = 0; i < entries.Length; i++)
-            if (entries[i].Learned.Account.Number == number) return Faded(holder, entries[i].Whole, at);
+            if (entries[i].Learned.Account.Number == number && Faded(holder, entries[i].Whole, at) is Learned still) return still;
         return null;
     }
 
