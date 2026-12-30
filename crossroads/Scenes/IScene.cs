@@ -12,6 +12,7 @@ using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Maps;
+using RustyWorlds.Moving;
 using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
@@ -46,6 +47,18 @@ internal interface IScene : ISightRules, IDisposable
     /// It is asked before each step.
     /// </summary>
     (CharacterMovementRequest Swims, Vector3 Carries) Water(Vector3 feet) => default;
+
+    /// <summary>Structured water facts at the player's feet for shared <see cref="InWater"/> handling, or <see cref="WaterFact.Dry"/>.</summary>
+    WaterFact WaterAt(Vector3 feet) => WaterFact.Dry;
+
+    /// <summary>Optional explicit vertical swim intent (-1 dive, +1 rise) from words or scripts; null reads held Jump/Crouch keys.</summary>
+    float? SwimVertical => null;
+
+    /// <summary>Receives the authoritative settled <see cref="SwimStep"/> right after the body steps in water.</summary>
+    void SteppedWater(in SwimStep step) { }
+
+    /// <summary>Saved water state to restore onto the player's <see cref="InWater"/> when a saved scene begins, or null.</summary>
+    WaterSaveState? SavedWater => null;
 
     /// <summary>How far off anything is drawn, in metres. A scene with hills in it says more.</summary>
     float DrawnTo => 120;

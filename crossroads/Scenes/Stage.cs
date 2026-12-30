@@ -15,6 +15,7 @@ using RustyWorlds.Handling;
 using RustyWorlds.Hotbars;
 using RustyWorlds.Loading;
 using RustyWorlds.Maps;
+using RustyWorlds.Moving;
 using RustyWorlds.Reading;
 using RustyWorlds.Playing;
 using RustyWorlds.Presentation;
@@ -591,6 +592,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             // With these the view goes up and down for as long as they are held, and the player neither jumps nor crouches.
             if (one.Action == input.Jump || one.Action == input.Crouch) return false;
         }
+        // While swimming, holding Jump rises and holding Crouch dives, so neither jumps nor toggles land crouch.
+        if (Player.Swims && (one.Action == input.Jump || one.Action == input.Crouch)) return false;
         if (one.Action == Scenes.Keys.PreviousPlace || one.Action == Scenes.Keys.NextPlace)
         {
             if (Hotbar is null) return false;
@@ -934,8 +937,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (pace < 1) frame = frame with { Movement = frame.Movement * pace };
         Vector3 was = Player.Feet;
         BodySize size = Player.Size;
-        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place, collidersPending: Scene.Loads);
+        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place, collidersPending: Scene.Loads, waterFact: Scene.WaterAt(was), verticalIntent: Scene.SwimVertical);
         if (Player.Size != size) Scene.Reshape(Player.Size);
+        Scene.SteppedWater(Player.LastSwim);
         float went = Vector3.Distance(was, Player.Feet);
         using (everyone.Time())
         {
@@ -1131,6 +1135,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, IScene scene, PlayerBody player, PlayTime play)
     {
         player.Place(scene.PlayerFeet, scene.PlayerYawDegrees, crouched: scene.PlayerCrouches);
+        if (scene.SavedWater is WaterSaveState savedWater) player.RestoreWater(savedWater);
         if (scene.Inspector is { } inspector) inspector.Looks = () => player.Forward;
         play.Holds(PauseKey, () => Paused, alsoByHand: false);
         Pace.Governs(play);

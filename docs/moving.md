@@ -72,8 +72,8 @@ A game owns one `OnFoot(MoveTuning, IMoveRules?)` per body and runs each step in
 Run the named unit and Crossroads proofs over the real Engine:
 
 ```bash
-dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQualifiedName~OnFoot"
-dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD --filter "FullyQualifiedName~PlayerTests|FullyQualifiedName~WalkingSceneTests"
+dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQualifiedName~OnFoot|FullyQualifiedName~InWater"
+dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD --filter "FullyQualifiedName~PlayerTests|FullyQualifiedName~WalkingSceneTests|FullyQualifiedName~WaterSceneTests"
 ```
 
 To try walking, crouching and wall stops interactively in Crossroads:
@@ -81,3 +81,33 @@ To try walking, crouching and wall stops interactively in Crossroads:
 ```bash
 scripts/play.sh here room
 ```
+
+## Wading, swimming, currents and air (`InWater` and `Airway`)
+
+The Engine keeps owning swimming sweeps, buoyancy, water drag and immersion (`CharacterMovementRequest` with `CharacterMovementMode.Swimming`). Worlds connects the game's water facts, river currents and oxygen/drowning rules without wrapping `ProposeCharacterStep` or adding parallel timers.
+
+### Two boundaries and a clean exit
+
+- **Swimming boundary (calm rest level):** `InWater.Prepare` decides `Dry` vs. `Wading` vs. `Swimming` from calm `WaterFact.Surface - WaterFact.Bed > SwimTuning.WadeDepth` (`1.2` m default), ignoring ice (`OnIce`) and caves beneath rivers (`UnderBed`), so passing wave troughs never jitter someone off their feet. While swimming, `OnFoot` steps aside (`aside: true`) and earns zero footsteps.
+- **Airway boundary (live surface with slack):** `InWater.Settle` checks mouth height (`feet.Y + body.Height - AirwayBelowTop`, default `0.22` m below capsule top) against `WaterFact.LiveSurface` (`WaveSurface ?? Surface`) with two-sided hysteresis (`AirwaySlack = 0.06` m): airways submerge below `surface - AirwaySlack` and clear again above `surface + AirwaySlack`, preventing air flicker at the surface. Crouching under shallow water can submerge airways even while wading.
+- **Current ramp and single carry handoff:** moving water (`|Current| > StillWaterSpeed`) builds exposure (`CurrentGraceSeconds = 1` s at `CurrentGraceShare = 0.2`, then smoothstep over `CurrentRampSeconds = 2.5` s; drains at `CurrentRecoverRate = 2`× outside moving water; set grace and ramp to `0` for immediate wave carry as on Crossroads' island). Current is applied once as `ExternalVelocity`, and `StrokeInCurrent` (or `ISwimRules.StrokeInCurrent`) scales the swimmer's stroke as current takes hold. Stepping onto a bank transfers the last water carry once into `ControlledVelocity` and clears `ExternalVelocity`. Dry steps take a zero-allocation fast path that leaves `CharacterMotion` untouched.
+
+### Air and drowning over `RustyWorlds.Living`
+
+`Airway` wires `SwimStep.AirwaysSubmerged` into existing `Bodies`, `Condition`, `GaugeKind`, `GaugeMark`, `Harm` and `Clock` paths:
+
+| Input (`AirRules`) | Default | What it sets |
+| --- | --- | --- |
+| `Air` / `Depleted` | required | The game's oxygen `GaugeKind` and zero mark (never assumed to be named `"breath"`, which Chaos uses for exertion) |
+| `DrainRate` / `RecoverRate` | `1` / `4` per clock unit | Air lost while submerged (`0` = unlimited) and regained above water |
+| `InstantRefill` | `false` | `true` refills immediately on surfacing (Dagger style); `false` recovers at `RecoverRate` (Wandering style) |
+| `NeedsAir` | `null` (always `true`) | Return `false` for ghosts, amphibious species or water-breathing spells (ending underwater starts from full air) |
+| `Consequence` / `ConsequenceOf` | `AirConsequence.None` | `None`, `Gradual(EffectKind)` (periodic drowning effect ended with `Ending.CauseGone` on surfacing), or `Immediate(cause)` (`Blow.Everything` through `Harm` so protected actors go `Down` and live) |
+| `MayAdvanceUnseen` | refuses while submerged | Refuses unseen fast-forward with `"You can't pass time while under water."` unless the game permits it |
+
+- **Real boundary & save invariance:** `WaterSaveState` and `AirwayState` preserve current exposure and submerged state across pause, save/reload and pending colliders; because all draining, recovery and drowning harm run on `Bodies` and `Clock`, saving before depletion and advancing in one long stretch matches short steps for remaining air, harm times and fate without firing a second pulse.
+- **`AirRead.Showing`:** `true` only while air is draining or recovering, so the HUD stays quiet when dry and full.
+
+### Trying it in Crossroads
+
+Start the `water` scene (`scripts/play.sh here water` or the Crossroads browser page): walk down the terraced bank (`WASD`) to wade and swim, compare the still west pool against the flowing east channel, hold `C` to dive under the stone arch and `Space` to rise, let the 15-second air gauge run out, and switch between gradual, immediate and no drowning harm (plus Protected and Water Breathing) on the developer menu's **Water & air** page.

@@ -24,6 +24,7 @@ internal sealed class PlayerBody : IDisposable
     private readonly PlayerTuning tuning;
     private readonly CharacterControllerConfig walking;
     private readonly OnFoot onFoot;
+    private readonly InWater inWater;
     private readonly BodyRecovery recovery;
     private readonly FpsInput input;
     private readonly Camera camera;
@@ -45,6 +46,7 @@ internal sealed class PlayerBody : IDisposable
         this.tuning = tuning;
         this.input = input;
         onFoot = new OnFoot(tuning.ToMoveTuning(), tuning.MoveRules);
+        inWater = new InWater(tuning.SwimTuning, tuning.SwimRules);
         recovery = new BodyRecovery(tuning.RecoveryRules);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         walking = standard with
@@ -100,10 +102,12 @@ internal sealed class PlayerBody : IDisposable
     internal LookState Looks => look;
     internal bool Crouched => motion.Stance == CharacterStance.Crouched;
 
-    /// <summary>The shared on-foot movement policy, bounded penetration recovery and the facts of the last resolved step.</summary>
+    /// <summary>The shared on-foot movement policy, swimming policy, bounded penetration recovery and the facts of the last resolved step.</summary>
     internal OnFoot OnFoot => onFoot;
+    internal InWater InWater => inWater;
     internal BodyRecovery Recovery => recovery;
     internal MoveStep LastStep { get; private set; }
+    internal SwimStep LastSwim { get; private set; }
     internal RecoveryResult? LastRecovery { get; private set; }
     internal bool StandWaits => onFoot.StandWaits;
 
@@ -163,21 +167,43 @@ internal sealed class PlayerBody : IDisposable
     internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default,
         (CharacterMovementRequest Swims, Vector3 Carries) water = default, SurfaceGrip grip = default,
         Vector3 shove = default, Vector3 impulse = default, WalkGround? ground = null, string place = "",
-        bool collidersPending = false, ulong groundRevision = 0)
+        bool collidersPending = false, ulong groundRevision = 0, WaterFact waterFact = default, float? verticalIntent = null)
     {
-        bool swam = Swims;
-        Swims = water.Swims.Mode == CharacterMovementMode.Swimming;
-        // What the last wave gave is theirs, and they lose it as they come to stand.
-        if (swam && !Swims) motion = motion with { ControlledVelocity = motion.ControlledVelocity + motion.ExternalVelocity, ExternalVelocity = Vector3.Zero };
-        CharacterMotion before = motion;
+        bool useInWater = waterFact.Present || inWater.Swimming;
+        SwimPlan swimPlan = default;
+        CharacterMovementRequest movement;
+        Vector3 carries;
+        CharacterMotion before;
+
+        if (useInWater)
+        {
+            float vertical = verticalIntent ?? ((frame.JumpHeld ? 1f : 0f) - (frame.CrouchHeld ? 1f : 0f));
+            swimPlan = inWater.Prepare(waterFact, Feet, Size, vertical, seconds, motion);
+            Swims = swimPlan.Swimming;
+            before = swimPlan.Motion;
+            movement = swimPlan.Movement;
+            carries = swimPlan.Swimming ? swimPlan.Carries : water.Carries;
+        }
+        else
+        {
+            bool swam = Swims;
+            Swims = water.Swims.Mode == CharacterMovementMode.Swimming;
+            // What the last wave gave is theirs, and they lose it as they come to stand.
+            if (swam && !Swims) motion = motion with { ControlledVelocity = motion.ControlledVelocity + motion.ExternalVelocity, ExternalVelocity = Vector3.Zero };
+            before = motion;
+            movement = water.Swims;
+            carries = water.Carries;
+            if (inWater.CurrentExposure > 0f) inWater.Prepare(WaterFact.Dry, Feet, Size, 0f, seconds, before);
+        }
+
         MovePlan plan = onFoot.Prepare(walking, before, frame.Movement, grip, seconds, shove, impulse, aside: Swims);
-        Vector3 externalVelocity = Swims || plan.ExternalVelocity == Vector3.Zero ? water.Carries : plan.ExternalVelocity + water.Carries;
+        Vector3 externalVelocity = Swims || plan.ExternalVelocity == Vector3.Zero ? carries : plan.ExternalVelocity + carries;
         CharacterStepReceipt moved;
         try
         {
             moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, before, default,
                 obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, plan.Config,
-                new CharacterControllerCommand(water.Swims, plan.Wish, look.YawRadians, jumpPending, frame.JumpHeld, plan.CrouchRequested,
+                new CharacterControllerCommand(movement, plan.Wish, look.YawRadians, jumpPending, frame.JumpHeld, plan.CrouchRequested,
                     externalVelocity, plan.ExternalImpulse, seconds, ++commandSequence)));
         }
         catch (EngineCallException failure) when (ground is not null && BodyRecovery.IsUnresolvedPenetration(failure))
@@ -202,6 +228,15 @@ internal sealed class PlayerBody : IDisposable
         LastStep = onFoot.Settle(plan, before, moved, seconds);
         Position = moved.Transform.Translation;
         motion = LastStep.Motion;
+        if (useInWater)
+        {
+            LastSwim = inWater.Settle(swimPlan, moved, LastStep.Body);
+            Swims = LastSwim.Swimming;
+        }
+        else
+        {
+            LastSwim = default;
+        }
         if (ground is not null)
             recovery.NoteHealthy(new Spot(place, Feet - originOffset, look.YawRadians), Size, motion.Stance, motion.Grounded, !collidersPending);
     }
@@ -212,6 +247,7 @@ internal sealed class PlayerBody : IDisposable
         (Position, motion, cut) = (Position + by, motion.Rebased(by), true);
         originOffset += by;
         onFoot.MoveOrigin(by);
+        inWater.MoveOrigin(by);
     }
 
     /// <summary>
@@ -232,6 +268,8 @@ internal sealed class PlayerBody : IDisposable
             Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
         look = new LookState(yawDegrees * MathF.PI / 180, 0);
         onFoot.Place(stance, standWaits);
+        inWater.Place();
+        LastSwim = default;
         recovery.Invalidate();
         LastRecovery = null;
         ReleaseInput();
@@ -239,6 +277,12 @@ internal sealed class PlayerBody : IDisposable
     }
 
     internal OnFootState ReadOnFoot() => onFoot.Read();
+    internal WaterSaveState ReadWater() => inWater.Read();
+    internal void RestoreWater(WaterSaveState state)
+    {
+        inWater.Restore(state);
+        Swims = inWater.Swimming;
+    }
     internal RecoveryState ReadRecovery() => recovery.Read();
     internal void RestoreRecovery(RecoveryState state) => recovery.Restore(state);
 

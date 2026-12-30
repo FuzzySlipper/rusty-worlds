@@ -17,6 +17,7 @@ using RustyWorlds.Conversing;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
+using RustyWorlds.Moving;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
 using RustyWorlds.Towns;
@@ -395,25 +396,55 @@ internal sealed class IslandScene : IScene
         else gear.Struck(0, "You strike, and hit nothing.");
     }
 
-    /// <summary>
-    /// One wades as deep as to the chest and swims from there on, with the head above the water. The Engine floats the body in a box
-    /// of water, and one that has sunk no deeper than that stands on the bottom again. Whether one swims goes by how deep the water is when
-    /// it lies still, so that no wave takes one off one's feet. Whoever swims in the sea goes up and down with the waves that are drawn.
-    /// </summary>
-    public (CharacterMovementRequest Swims, Vector3 Carries) Water(Vector3 feet)
+    /// <summary>Island swimming tuning: matches calm wading depth and applies sea-wave orbital carry immediately.</summary>
+    public PlayerTuning Body(PlayerTuning usual) => usual with
     {
-        const float speed = 2.6f, pickUp = 9, drag = 2.5f, sinksTo = .8f, wide = 2, highestWave = 4, chest = 1.2f;
-        swims = false;
-        if (Land is not IslandLand land) return default;
+        SwimTuning = new SwimTuning
+        {
+            WadeDepth = IslandLand.Wades,
+            Speed = 2.6f,
+            Acceleration = 9f,
+            Drag = 2.5f,
+            GravityScale = 1f,
+            Buoyancy = 1f / .8f,
+            DiveBuoyancy = 1f / .8f,
+            CurrentGraceSeconds = 0f,
+            CurrentGraceShare = 1f,
+            CurrentRampSeconds = 0f,
+            StillWaterSpeed = 0f,
+            MaxAboveSurface = 4f,
+        },
+    };
+
+    /// <summary>
+    /// One wades as deep as to the chest and swims from there on, with the head above the water. Shared <see cref="InWater"/>
+    /// decides wading vs swimming against the calm rest surface so waves never take someone off their feet, while the float
+    /// box and orbital carry ride the sea waves that are drawn.
+    /// </summary>
+    public WaterFact WaterAt(Vector3 feet)
+    {
+        const float wide = 2, highestWave = 4, chest = 1.2f;
+        if (Land is not IslandLand land) return WaterFact.Dry;
         (double height, double level) = land.Stands(feet.X, feet.Z);
-        if (level - height <= IslandLand.Wades || feet.Y >= level + highestWave) return default;
-        (float surface, Vector3 carries) = ((float)level, Vector3.Zero);
-        if (ground!.Sea?.At(feet + chest * Vector3.UnitY) is { Wet: true } wave)
-            (surface, carries) = (float.Lerp(surface, wave.Surface, wave.Share), wave.Velocity * wave.Share);
-        swims = feet.Y < Math.Max(surface, (float)level);
-        return !swims ? default : (new CharacterMovementRequest(CharacterMovementMode.Swimming, 0, speed, pickUp, drag,
-            new(feet.X - wide, feet.Y - 50, feet.Z - wide), new(feet.X + wide, surface, feet.Z + wide), GravityScale: 1, Buoyancy: 1 / sinksTo, ClimbReach: 0), carries);
+        if (level - height <= 0 || feet.Y >= level + highestWave) return WaterFact.Dry;
+        float rest = (float)level;
+        float? waveSurface = null;
+        Vector3 carries = Vector3.Zero;
+        if (level - height > IslandLand.Wades && ground!.Sea?.At(feet + chest * Vector3.UnitY) is { Wet: true } wave)
+            (waveSurface, carries) = (float.Lerp(rest, wave.Surface, wave.Share), wave.Velocity * wave.Share);
+        return new WaterFact
+        {
+            Present = true,
+            Surface = rest,
+            Bed = (float)height,
+            WaveSurface = waveSurface,
+            Current = carries,
+            Extent = wide,
+            BelowFeet = 50f,
+        };
     }
+
+    public void SteppedWater(in SwimStep step) => swims = step.Swimming;
 
     /// <summary>Which river, lake, coast and tree are the nearest from here.</summary>
     private void LookRound(IslandLand land)

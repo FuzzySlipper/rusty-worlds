@@ -12,6 +12,7 @@ using Crossroads.Street;
 using Crossroads.Village;
 using Crossroads.Wagon;
 using Crossroads.Walking;
+using Crossroads.Water;
 using Rusty.Engine;
 using RustyWorlds.Time;
 
@@ -47,6 +48,7 @@ internal static class SceneList
         ("barrels", "The street with four barrels of powder in it, and people who stand about: in the open, behind a wall, and round a corner. Shoot at a barrel, or throw a flask with a fuse. The page says how much of the blast reached whom.", making => new BarrelsScene(making)),
         ("market", "The street on market day, with a lane between two rows of stalls. After a few seconds a lamp falls over there and its oil burns, and twelve people have to get past. Shut the way round with handcarts, throw a jar of burning oil, or walk among them in a ring of fire. You can save in the middle of it.", making => new MarketScene(making)),
         ("hands", "A small room with a target post to try switching hands and held items on the real action timeline: a blade, a rifle with a support hand and a two-stage prime, a two-handed staff, an empty hand, an off-hand lantern, a right-hand guard, and left-hand spells. You can save partway and hide the first-person view.", making => new HoldingScene(making)),
+        ("water", "A river basin with a gentle bank to wade in from, a still pool beside a flowing current, a submerged stone arch to dive under (hold C to dive, Space to rise), and 15 seconds of air with switchable drowning policies.", making => new WaterScene(making)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
@@ -81,10 +83,11 @@ internal static class SceneList
         "market" => MarketScene.From(text),
         "ring" => RingScene.From(text),
         "hands" => HoldingScene.From(text),
+        "water" => WaterScene.From(text),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

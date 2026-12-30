@@ -1,0 +1,17 @@
+# Wading down the bank, swimming, diving under the stone arch, surfacing, and switching drowning policies.
+start water
+expect water dry
+hold forward 3
+expect water swimming
+dive on
+hold forward 4
+expect water submerged
+dive off
+surface on
+wait 2
+expect water swimming
+surface off
+policy immediate
+expect policy immediate
+reload
+expect policy immediate
