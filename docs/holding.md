@@ -71,6 +71,20 @@ Call `BeginWork(hand, needsHands, regripSeconds, delaySeconds)` to start or resu
 - `SpriteFrame(timing, elapsed, frameCount, contactFrame)` maps real phases onto a 2D sprite strip with `contactFrame` landing on contact.
 - For drawing and putting away weapon-led models, call Engine `HeldTimelines.Transition` directly.
 
+## Gait, landing and blow feedback (`BodyMotion`)
+
+`BodyMotion` (`RustyWorlds.Holding`) feeds `OnFoot`'s resolved deliberate grounded travel (`MoveStep.Travelled`, `Speed`, `Grounded`) and single landing event (`MoveStep.Landed`, `LandingSpeed`) directly into Engine `HeadBob` and `HeldSway`, and layers bounded per-hand blow jolts (`BlowCue`, `BlowOutcome`) and optional impact hitstop (`PlayTime.Changes`) on top without ever touching `Gaze`, strike geometry, use rays or player position.
+
+### Game inputs and defaults
+
+- **`MotionAmounts`:** seven independent channels in `[0, 1]`, all defaulting to `0` (`MotionAmounts.None` — exact `ViewOffset.None`, `HandOffset.None`, `HitstopRate = 1.0`): `EyeBob`, `HandSway`, `LandingDip`, `IdleBreath`, `ViewBlow`, `HandBlow`, `HitstopScale`. `MotionAmounts.Gentle` supplies a small starting preset with `HitstopScale = 0`.
+- **`BodyMotionTuning`:** passes Engine `HeadBobTuning`, `SwayTuning`, `WalkLoops` and separate `IdleLoops` directly to Engine tools, plus calming shares for aiming, swinging, using/reloading, guarding, supporting grips, held casts and crouching, and hard caps on hand and view shifts/angles. Default landing threshold is `HeadBob.Landing.Softest = 2.4 m/s`: climbing or descending stairs/slopes while staying grounded emits zero landing events, shallow step-downs below `Softest` stay calm, and steeper drops trigger one shared eye and grip dip.
+- **Engine `FpsInput.CameraMotion`:** `FirstPersonView` scales all view motion (`BodyMotion.ViewOffset`: eye bob, landing dip and view blow jolts) by `FpsInput.CameraMotion`, so setting `CameraMotion = 0` holds the view completely still while `RightHand` and `LeftHand` keep their own independent amounts.
+- **`ActionCalm`:** plain gameplay facts (`Aiming`, `RightActing`, `LeftActing`, `Using`, `SupportOnItem`, `LeftHeldCast`, `Guarding`, `Crouched`) so a game can adopt `BodyMotion` without replacing its weapon poses. `ActionCalm.From(HeldHands, Doing, ...)` populates it automatically for games using `HeldHands`.
+- **`BlowCue` / `BlowOutcome`:** one-shot resolved outcomes (`SwingAir`, `HitFlesh`, `HitSolid`, `HitLoose`, `Blocked`, `Parried`, `Hurt`, `Fired`) tagged with `Hands` (`Right`, `Left`, `Both`, or `None` for incoming hits), camera-local direction and weight. Right and left hands respond independently; a supporting grip on a right-hand item moves with the right hand.
+- **No false strides or replays:** pushing into a wall, shoves, swimming, moving platforms/supports and origin moves contribute `0` gait; zero-step held frames, skipped drawing, hidden hands, cuts (`Cut()`) and save reloads never advance phase or replay a blow.
+- **Optional impact catch:** wire `play.Changes("impact catch", () => motion.HitstopRate)`. When `HitstopScale == 0`, `HitstopRate` is always `1.0` and world timing is untouched.
+
 ## Try it in Crossroads
 
 Start scene `hands` (`crossroads/Holding/`):
@@ -79,7 +93,15 @@ Start scene `hands` (`crossroads/Holding/`):
 cd crossroads && rusty dev --live-debug
 ```
 
-Then run `start hands` (or pick **hands** from the developer menu). `HoldingView.cs` is an optional read-only presentation adapter example drawing simple props on `RenderLayer.Viewmodel`; `hide-hands` hides the viewmodel without changing gameplay.
+Then run `start hands` (or pick **hands** from the developer menu). Only `hands` opts into the live feel trial (starting small with **Developer -> Hands & view feel** sliders for every channel, plus an **All zero (off)** button that matches before bit-for-bit); every other scene including `ring` remains off / unchanged. Walk and sprint along the east corridor into the solid north pillar, climb the 3-step east platform and step off to feel the single landing dip, strike the near post, loose west crate and solid pillar with blade/staff/rifle/bolt, and enable **Dummy strikes back** to compare right-hand guard, left-hand ward and unblocked hits. `HoldingView.cs` is an optional read-only presentation adapter drawing simple props on `RenderLayer.Viewmodel`; `hide-hands` hides the viewmodel without changing gameplay.
+
+### Live trial & matched feel-off vs feel-on captures (`hands`)
+
+| All zero (off) — blade contact, zero hand/view recoil | Stronger trial — hitstop catch, hand & view blow jolt, crosshair still pinned on 5 m post |
+| --- | --- |
+| ![Crossroads hands blade strike with all feel channels at zero](holding-feel-off.png) | ![Crossroads hands blade strike with Stronger trial active and crosshair unchanged](holding-feel-on.png) |
+
+![Developer Hands and view feel sliders starting small in Crossroads hands](holding-feel-panel.png)
 
 Named checks:
 

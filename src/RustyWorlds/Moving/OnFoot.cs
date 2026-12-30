@@ -87,6 +87,12 @@ public readonly record struct MoveStep
 
     /// <summary>Whole strides earned on the ground from deliberate travel this step; pushing into a solid wall earns zero.</summary>
     public int StepsEarned { get; init; }
+
+    /// <summary>Whether the body transitioned from airborne to grounded on foot during this step (once per landing; false while swimming).</summary>
+    public bool Landed { get; init; }
+
+    /// <summary>Downward impact speed in metres a second on the landing step, or 0 on every non-landing step.</summary>
+    public float LandingSpeed { get; init; }
 }
 
 /// <summary>What a save keeps of <see cref="OnFoot"/>: the stance and whether standing up is waiting for room. Running is not saved.</summary>
@@ -508,6 +514,15 @@ public sealed class OnFoot
         Vector3 feet = position - Vector3.UnitY * (height / 2f);
         Vector3 eyes = position + Vector3.UnitY * (height / 2f - eyeBelow);
 
+        bool landed = !plan.SteppingAside && !before.Grounded && receipt.Motion.Grounded;
+        float landingSpeed = 0f;
+        if (landed)
+        {
+            float preDown = MathF.Max(0f, -(before.ControlledVelocity.Y + before.ExternalVelocity.Y));
+            float stepDown = MathF.Max(0f, -receipt.Displacement.Y / seconds);
+            landingSpeed = MathF.Max(preDown, stepDown);
+        }
+
         return new MoveStep
         {
             Motion = settledMotion,
@@ -534,6 +549,8 @@ public sealed class OnFoot
             CarriedDisplacement = new Vector3(carriedPlanar.X, 0f, carriedPlanar.Y),
             Carried = carried,
             StepsEarned = stepsEarned,
+            Landed = landed,
+            LandingSpeed = landingSpeed,
         };
     }
 
