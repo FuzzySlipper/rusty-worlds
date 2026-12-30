@@ -270,6 +270,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new PaceDebugModule(stage.Pace, () => stage.Play));
         registrar.Register(new SlowDebugModule(timings));
         registrar.Register(new InspectDebugModule(() => stage.Scene.Inspector, () => stage.Scene.Minds));
+        registrar.Register(new HistoryDebugModule(() => stage.Scene.Contents?.Histories, at => stage.Scene.Said(at)));
         registrar.Register(new BlowsDebugModule(() => stage.Scene.Blows));
         registrar.Register(new QuestsDebugModule(() => stage.Scene.Wanted?.Quests, () => stage.Scene.Wanted!.Value.Clock, Village.VillageFacts.TimeOf, stage.Meddling));
         DeveloperPage[] menu =

@@ -2,10 +2,12 @@ using RustyWorlds.Reading;
 
 namespace Crossroads.Street;
 
-/// <summary>What there is to read in the street: a book in the inn and two notices on the board.</summary>
-internal sealed class StreetTexts : IJournalRules
+/// <summary>What there is to read in the street: a book in the inn, two notices on the board, and what the well has told.</summary>
+/// <param name="told">What the well has said so far, by the name the journal has for it.</param>
+internal sealed class StreetTexts(Func<string, Text?> told) : IJournalRules
 {
     private const string Notices = "Notices", Books = "Books";
+    internal const string FromTheWell = "From the well";
 
     internal static readonly Text
         Gate = new("gate-notice", "About the gate", "Keep the gate down. There is a fox about.") { Under = Notices },
@@ -46,6 +48,6 @@ internal sealed class StreetTexts : IJournalRules
 
     private static readonly Text[] all = [Gate, Bag, Tides];
 
-    public Text? Find(string id) => Array.Find(all, one => one.Id == id);
-    public IReadOnlyList<string> Headings { get; } = [Notices, Books];
+    public Text? Find(string id) => Array.Find(all, one => one.Id == id) ?? told(id);
+    public IReadOnlyList<string> Headings { get; } = [Notices, Books, FromTheWell];
 }

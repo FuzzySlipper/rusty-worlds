@@ -17,13 +17,14 @@ namespace Crossroads.Containers;
 /// <param name="tally">Counts what comes into the scene and what leaves it, if anybody wants to know.</param>
 /// <param name="food">Up to which day food is good, in a scene where it goes off.</param>
 /// <param name="wear">How worn single things are, in a scene where people wear and hold them. What is worn takes no place in the pack then.</param>
+/// <param name="histories">What becomes of whatever is followed, in a scene where anything is.</param>
 /// <param name="lights">The lights, in a scene where they burn down.</param>
-internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks, Func<ItemDefinitionId, ItemDefinition> of, ulong carries, Action<string> warn, Tally? tally = null, GoesOff? food = null, WearsOut? wear = null, Lights? lights = null) : IContentRules
+internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks, Func<ItemDefinitionId, ItemDefinition> of, ulong carries, Action<string> warn, Tally? tally = null, GoesOff? food = null, WearsOut? wear = null, Lights? lights = null, Histories? histories = null) : IContentRules
 {
     /// <summary>What becomes of anything that is put down.</summary>
     internal const string Bag = "bag";
 
-    internal ItemContainers Containers { get; } = new(new InventoryStore(), of, food, marks, tally, [.. new IFollowsItems?[] { wear, lights }.OfType<IFollowsItems>()]);
+    internal ItemContainers Containers { get; } = new(new InventoryStore(), of, food, marks, tally, [.. new IFollowsItems?[] { wear, lights }.OfType<IFollowsItems>()]) { Histories = histories };
 
     /// <summary>What else there is to say of something, for whoever types.</summary>
     internal Func<Lot, string>? Says { get; set; }
@@ -91,13 +92,15 @@ internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks
     }
 
     // What a save has of it: each stack with its name, what it is, how many, whose and until which day it is good, and each single thing with a star. One that is worn or not as new has
-    // more: in which places it is worn, how much of it is used up, and for a light whether it is lit, how long it burns and since when, and until when it is dark.
+    // more: in which places it is worn, how much of it is used up, and for a light whether it is lit, how long it burns and since when, and until when it is dark. What is followed has its name at the very end, after an exclamation mark.
 
     public string Write(Container container)
     {
         ContainerContents contents = Containers.Read(container);
-        return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{whose.Write(marks.Of(new StackPlace(container.Owner, stack.Id)))}{(food?.GoodUntil(new(container.Owner, stack.Id)) is long day ? $",{day}" : "")}")
-            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value},1,{whose.Write(marks.Of(item.Entity))}{Known(contents, item.Entity)}")));
+        return string.Join(';', contents.Stacks.Select(stack => $"{stack.Id.Value},{stack.Definition.Value},{stack.Quantity},{whose.Write(marks.Of(new StackPlace(container.Owner, stack.Id)))}{(food?.GoodUntil(new(container.Owner, stack.Id)) is long day ? $",{day}" : "")}{Called(histories?.NameOf(new StackPlace(container.Owner, stack.Id)))}")
+            .Concat(contents.UniqueItems.Select(item => $"*,{item.Definition.Id.Value},1,{whose.Write(marks.Of(item.Entity))}{Known(contents, item.Entity)}{Called(histories?.NameOf(item.Entity))}")));
+
+        static string Called(string? name) => name is null ? "" : $"!{name}";
     }
 
     private string Known(ContainerContents contents, EntityId item)
@@ -112,7 +115,8 @@ internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks
 
     public void Read(Container container, string written)
     {
-        string[][] rows = [.. written.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(row => row.Split(','))];
+        string[][] named = [.. written.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(row => row.Split('!', 2))];
+        string[][] rows = [.. named.Select(row => row[0].Split(','))];
         string[][] single = [.. rows.Where(row => row[0] == "*")];
         ItemState[] ones = [.. single.Select(One)];
         Containers.Restore(container, new(
@@ -127,10 +131,18 @@ internal class Belongings(EntityStore entities, Ownership whose, ItemMarks marks
             if (single[i].Length > 6 && single[i][6].Split(' ') is [string lit, .. string[] times] && times.Select(time => double.Parse(time, CultureInfo.InvariantCulture)).ToArray() is [double left, double since, double dark])
                 lights?.Set(container, ones[i].Entity, ones[i].Definition.Id, new(lit == "1", left, since, dark));
         }
-        foreach (string[] row in rows)
+        int next = 0;
+        for (int i = 0; i < rows.Length; i++)
         {
-            if (row[0] == "*") continue;
+            string[] row = rows[i];
+            string? name = named[i].Length > 1 ? named[i][1] : null;
+            if (row[0] == "*")
+            {
+                histories?.Set(ones[next++].Entity, name);
+                continue;
+            }
             StackPlace stack = new(container.Owner, InventoryStackId.Parse(row[0]));
+            histories?.Set(stack, name);
             marks.Set(stack, whose.ReadMark(row[3]));
             if (row.Length > 4) food?.Set(stack, long.Parse(row[4], CultureInfo.InvariantCulture));
         }

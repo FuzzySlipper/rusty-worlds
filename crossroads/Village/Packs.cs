@@ -110,10 +110,8 @@ internal sealed class Packs : IContentRules
     /// <summary>Lets go of the pack of someone whose parts are.</summary>
     internal void Close(Container pack)
     {
-        using ContainerEdit edit = containers.Edit();
-        foreach (EntityId tool in edit.Empty(pack)) marks.Remove(tool);
-        edit.Remove(pack);
-        edit.Publish();
+        // Nothing is used up by that: they come back with it.
+        foreach (EntityId tool in containers.Retire(pack)) marks.Remove(tool);
     }
 
     private static ItemDefinition Of(ItemDefinitionId id) => id == Hammer.Id ? Hammer : id == Venison.Id ? Venison : id == Bandage.Id ? Bandage : id == Venom.Id ? Venom : Goods.Of(id);

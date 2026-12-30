@@ -83,6 +83,7 @@ internal sealed class StreetScene : IScene
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
     public Contents? Contents => Street.Contents;
+    public string Said(double at) => Street.Tales.When(at);
     public void Opens(Search search) => Street.Search = search;
 
     // The first row of the pack lies on the hotbar, as Wandering has it. After that come a thing by its name and an action.
@@ -110,7 +111,7 @@ internal sealed class StreetScene : IScene
     public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}.{(Street.Waiting.Length > 0 ? $" {Street.Waiting}" : "")}";
     public string Help(Func<InputAction, string, string> key) => Night is not null
         ? $"{(Street.HasBread(Street.Player) ? "Back to your straw with the loaf, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}".Trim()
-        : $"{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}".Trim();
+        : $"{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")} What lies about in the street goes into the box at the inn each morning.".Trim();
     private string NightNotice(Night night) => string.Concat(
         $"{StreetWords.Time(Street.Hours.Hour)}{(night.Rain ? ", and it rains" : "")}. ",
         !night.IsNight ? "It is morning. " : Street.HasBread(Street.Player) ? "You have a loaf. " : "The bell has rung, and nobody may be out. ",
@@ -199,10 +200,10 @@ internal sealed class StreetScene : IScene
         feet = playerFeet;
         Street.Step(seconds, playerFeet, Facing.Yaw(looking));
         // The hours until morning go by at once. Everybody goes through them in steps all the same, and hears and sees what there is.
-        if (Night is { Sleeps: true })
+        if (Street.Asleep)
         {
             long from = Street.Happened;
-            while (Night.Sleeps) Street.Step(.1f, playerFeet, Facing.Yaw(looking));
+            while (Street.Asleep) Street.Step(.1f, playerFeet, Facing.Yaw(looking));
             slept = (from, Street.Happened);
         }
         foreach (ActorId who in Street.Roster.Here) legs.Step(who, Street.Roster.StandingOf(who).Feet, seconds);
@@ -283,6 +284,7 @@ internal sealed class StreetScene : IScene
         if (Street.Shelf.IsEmpty != true) Draw("goods", StreetMap.Shelf);
         Lid("chest", StreetMap.Chest);
         Lid("barrel", StreetMap.Barrel);
+        Lid(StreetTales.Box, StreetMap.InnBox, "chest");
         if (Street.Things.TryGet("hatch", out Usable hatch)) Draw(hatch.Actor.Get<Openable>().Shut ? "hatch" : "hatch_open", StreetMap.Hatch with { Color = !hatch.Actor.Get<Openable>().Shut ? StreetMap.Dark : StreetMap.Timber });
         foreach (ActorId who in Street.Roster.Here)
         {
@@ -327,10 +329,10 @@ internal sealed class StreetScene : IScene
         }
 
         // Open, a lid stands up at the back, and it is dark inside.
-        void Lid(string thing, Box box)
+        void Lid(string thing, Box box, string? model = null)
         {
             bool open = Street.Things.TryGet(thing, out Actor? its) && !its.Get<Openable>().Shut;
-            if (world.Show(thing, StreetMap.FootOf(box), 0, new Turn("lid", open ? -1.85f : 0))) return;
+            if (world.Show(model ?? thing, StreetMap.FootOf(box), 0, new Turn("lid", open ? -1.85f : 0))) return;
             float top = box.Centre.Y + box.Size.Y / 2;
             if (open) Draw(null, new Box(box.Centre with { Y = top + .01f }, new(box.Size.X - .1f, .02f, box.Size.Z - .1f), StreetMap.Dark));
             Draw(null, open ? new Box(new(box.Centre.X, top + box.Size.Z / 2, box.Centre.Z - box.Size.Z / 2), new(box.Size.X, box.Size.Z, .05f), StreetMap.Timber)

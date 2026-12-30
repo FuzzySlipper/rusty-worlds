@@ -51,6 +51,7 @@ internal static class StreetMap
     // What is used and doesn't move is solid.
     internal static readonly Box Chest = Solid(new(9.4f, 0, -4.2f), new(10.4f, .55f, -3.6f), Timber), Barrel = Solid(new(-5.2f, 0, 1.7f), new(-4.5f, .9f, 2.4f), Timber),
         Well = Solid(new(1.6f, 0, .9f), new(2.8f, .8f, 2.1f), Stone), Bed = Solid(new(-10.6f, 0, 4.4f), new(-8.6f, .5f, 5.4f), Linen), Table = Solid(new(6.4f, 0, .5f), new(7.2f, .8f, 1.1f), Timber),
+        InnBox = Solid(new(-9.6f, 0, 8.5f), new(-8.6f, .55f, 9.1f), Timber),
         InnTable = Solid(new(-7.6f, 0, 8.5f), new(-6.6f, .8f, 9.2f), Timber);
 
     // And what isn't.
@@ -116,12 +117,12 @@ internal static class StreetMap
         Solid(new(-5.8f, 0, 4), new(-5.5f, High, 6), Plaster),
         Solid(new(-5.8f, 0, 7.3f), new(-5.5f, High, 9.5f), Plaster),
         Solid(new(-5.8f, GateHigh, 6), new(-5.5f, High, 7.3f), Plaster),
-        Chest, Barrel, Well, Bed, Table, InnTable,
+        Chest, Barrel, Well, Bed, Table, InnTable, InnBox,
     ];
 
     /// <summary>
     /// What stands in place of these boxes while the street is drawn in small cubes (<c>models/street.json</c>). A town wall goes metre by metre, with
-    /// its face to the street where the box has it, and two of them run on past the corners. The chest and the barrel aren't here, because they open.
+    /// its face to the street where the box has it, and two of them run on past the corners. The chest, the barrel and the box at the inn aren't here, because they open.
     /// </summary>
     internal static readonly Fixture[] InCubes =
     [

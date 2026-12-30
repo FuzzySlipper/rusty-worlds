@@ -105,20 +105,24 @@ internal sealed class Writing(string words, ActorId player) : IComesFirst, IKeep
 /// <summary>The bed at the inn, to lie on and to look behind.</summary>
 /// <param name="hides">Whether there is still something behind it that nobody has found.</param>
 /// <param name="find">Finds it.</param>
-internal sealed class Bed(Func<bool> hides, Action<Asking> find) : IOffersUses
+/// <param name="player">Who plays. Nobody else sleeps the hours away.</param>
+/// <param name="sleep">Has the player sleep until the shop opens. Null at night, when they have a bed of their own.</param>
+internal sealed class Bed(Func<bool> hides, Action<Asking> find, ActorId player, Action? sleep) : IOffersUses
 {
-    private static readonly Verb Lies = new("lie", "Lies down on it for a little while.") { Takes = Verb.AtIt }, Searches = new("search", "Looks what is behind it.");
-    public IReadOnlyList<Verb> Verbs { get; } = [Lies, Searches];
+    private static readonly Verb Lies = new("lie", "Lies down on it for a little while.") { Takes = Verb.AtIt }, Searches = new("search", "Looks what is behind it."), Sleeps = new("sleep", "Sleeps in it until the shop opens.");
+    public IReadOnlyList<Verb> Verbs { get; } = sleep is null ? [Lies, Searches] : [Lies, Searches, Sleeps];
 
     public void Offer(in Asking asking, List<Use> uses)
     {
         uses.Add(new(Lies, "Lie down") { Takes = 3 });
         if (hides()) uses.Add(new(Searches, "Look behind it"));
+        if (sleep is not null && asking.Who == player) uses.Add(new(Sleeps, "Sleep until morning"));
     }
 
     public string? Do(in Asking asking, Verb verb)
     {
         if (verb == Searches) find(asking);
+        if (verb == Sleeps) sleep!();
         return null;
     }
 }

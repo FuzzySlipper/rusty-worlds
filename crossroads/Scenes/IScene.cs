@@ -209,6 +209,9 @@ internal interface IScene : ISightRules, IDisposable
     Contents? Contents => null;
     void Opens(Search search) { }
 
+    /// <summary>A time of the scene's clock in words, for a developer who asks what has become of something.</summary>
+    string Said(double at) => FormattableString.Invariant($"{at:0.0} s");
+
     /// <summary>The places for what the player wears, in a scene where they wear anything, and what stands beside them.</summary>
     Gear? Gear => null;
     IReadOnlyList<string> Wears => [];

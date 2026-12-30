@@ -541,7 +541,7 @@ public sealed class KeysAndWordsTests
             Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
             foreach (ActorId who in street.Roster.Here) if (street.Roster.TryGet(who, out Actor? actor) && actor.Has<IMind>()) actor.Remove<IMind>();
             street.Roster.Walk(street.Of("neighbour"), new(9, 0, 8), 0);
-            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" => "well", "read" => "board", "lie" => "bed", "take" => "bag", "put" or "search" => "barrel", "talk" => "keeper", "ask" or "give" => "neighbour", "feed" => "fox", _ => null };
+            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" or "ask-ring" or "ask-key" => "well", "read" => "board", "lie" or "sleep" => "bed", "take" => "bag", "put" or "search" => "barrel", "talk" => "keeper", "ask" or "give" => "neighbour", "feed" => "fox", _ => null };
             // They come to each from where they began.
             if (by is not null) stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
             switch (verb)

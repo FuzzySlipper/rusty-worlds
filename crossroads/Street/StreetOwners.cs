@@ -125,7 +125,7 @@ internal sealed class Trades(Street street, ActorId? at = null) : IOffersUses
         bool ends = keeper == street.Of("cousin");
         deal = verb == Buy.Verb
             ? new(new Goes("shelf", with, what) { Ends = ends }, new Goes(with, keeper, Wares.Coin.Id, ForGoods * what.Many) { WhenShort = NotEnough })
-            : new(new Goes(with, "shelf", what) { Ends = ends }, new Goes(keeper, with, Wares.Coin.Id, ForARing) { WhenShort = "They can't pay for it." });
+            : new(new Goes(with, "shelf", what) { Ends = ends }, new Goes(keeper, with, Wares.Coin.Id, ForARing) { WhenShort = "They can't pay for it." }) { Cause = new(StreetTales.Sold, with) };
         deals.Add((verb, keeper, with, what), deal);
         return deal;
     }

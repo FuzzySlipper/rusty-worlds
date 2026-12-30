@@ -155,6 +155,9 @@ public sealed class Contents
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
 
+    /// <summary>What has become of whatever is followed, or null in a game that follows nothing.</summary>
+    public Histories? Histories => containers.Histories;
+
     /// <summary>
     /// Changes with everything that any container holds, with whose that is, with what else is known of it
     /// (<see cref="IFollowsItems.Revision"/>), and with the day where something can go off by then (<see cref="IItemDetails.Turns"/>). Whatever is worked out from that, such as a price, holds until then.

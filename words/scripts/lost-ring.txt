@@ -1,0 +1,41 @@
+# What has become of the ring, told by the well: from the table in the house to whoever takes it, down onto the street, into the box at the inn
+# in the morning, and gone the morning after. And all of it is so again after a save.
+start street
+go well
+ask-ring well
+expect told on the table in the house, and nobody has touched it
+go house-door
+open house-door
+wait 1
+go chest
+go ring
+take ring
+expect told You take the ring (1 ring)
+go inn-door
+drop ring
+expect told You put down 1 ring
+go well
+ask-ring well
+expect told you took it, and it wasn't yours to take
+expect told It lies by the inn's door now
+reload
+go inn-door
+open inn-door
+wait 1
+go bed
+sleep bed
+expect told You lie down on the bed and sleep
+go well
+ask-ring well
+expect told the keeper put it into the box at the inn. It is in the box at the inn now
+reload
+go bed
+sleep bed
+go well
+ask-ring well
+expect told it was taken away with what lay about. Nobody will see it again
+reload
+ask-ring well
+expect told Nobody will see it again
+journal well-ring
+expect came Nobody will see it again
