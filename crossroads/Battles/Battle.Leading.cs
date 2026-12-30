@@ -13,12 +13,15 @@ internal sealed partial class Battle
     internal const float RunnerLost = .04f;
 
     /// <summary>One of the things somebody who leads could do now.</summary>
-    private sealed class Idea(string says, Worth worth, Command[] orders, string? then = null)
+    private sealed class Idea(string says, Worth worth, Command[] orders, string? then = null, string? relieves = null)
     {
         internal string Says { get; } = says;
         internal Worth Worth { get; } = worth;
         internal Command[] Orders { get; } = orders;
         internal string? Then { get; } = then;
+
+        /// <summary>Whoever has asked to be relieved, and will be by this.</summary>
+        internal string? Relieves { get; } = relieves;
     }
 
     /// <summary>Somebody runs to whoever leads this company's side, and tells them how it is there.</summary>
@@ -88,6 +91,8 @@ internal sealed partial class Battle
         unit.Attacks = order.Does == "attack";
         if (order.Does == "go back")
         {
+            if (unit.Stage is Stage.Camp || holder[unit.At] == unit.Side) return;
+            Tell("order", unit.Side, unit.At, $"{Capital(unit.Name)} go back from {unit.At}, as they were told.", seen: Ours(unit) ? $"{Capital(unit.Name)} are called back." : "They go back over there, in good order.");
             GoesBack(unit);
             return;
         }
@@ -103,7 +108,7 @@ internal sealed partial class Battle
     private void Decide(Mind mind)
     {
         int side = mind.Side;
-        mind.Looks = Now + 55 + 35 * Throw();
+        mind.Looks = Now + (55 + 35 * Throw()) * Ground.Pace;
         if (Now < mind.NobodyUntil)
         {
             mind.Looks = mind.NobodyUntil;
@@ -119,8 +124,11 @@ internal sealed partial class Battle
             string why = string.Join("; ", ideas.Where(other => other != idea && other.Worth.IsPossible).OrderByDescending(other => other.Worth.Number).Take(2).Select(other => $"{other.Says} {other.Worth}"));
             Tell("decides", side, "", $"{Capital(Ground.Sides[side].Name)}'s leader decides to {idea.Says}.", $"{idea.Worth}{(why == "" ? "" : $" (before {why})")}. They know: {Knowledge(mind)}");
             if (idea.Then == "other idea") mind.OtherIdea = true;
+            if (idea.Then == "enough") mind.Enough = true;
             if (idea.Then == "go home") { Ends(1 - side, $"{Capital(Ground.Sides[side].Name)} gives up and goes."); mind.GivesUp = true; return; }
             foreach (Command order in idea.Orders) Orders(mind, order);
+            if (idea.Relieves is not null) mind.Asked.Remove(idea.Relieves);
+            if (idea.Then == "attack") mind.AttacksAgain = Now + Ground.Between;
         }
     }
 
@@ -200,9 +208,9 @@ internal sealed partial class Battle
             if (tired is not null)
             {
                 string says = $"send {next?.Name ?? "somebody"} to {one.Name} in place of {tired}";
-                ideas.Add(new(says, next is null ? Worth.Cannot("nobody is fit to go") : told.Count - 1 > mind.Asked.Count(told.Contains) + one.Room ? Worth.Cannot("enough are there") : ours || wanted || had
+                ideas.Add(new(says, next is null ? Worth.Cannot("nobody is fit to go") : mind.Enough && !ours ? Worth.Cannot("it is enough for today") : told.Count - 1 > mind.Asked.Count(told.Contains) + one.Room ? Worth.Cannot("enough are there") : ours || wanted || had
                     ? Worth.Of(60, "they have asked for it").And(12 * one.Matters, "the place matters").And(ours ? 10 : 0, "it is ours")
-                    : Worth.Cannot("it isn't worth it any more"), next is null ? [] : [new(next.Name, ours ? "hold" : "attack", one.Name)]));
+                    : Worth.Cannot("it isn't worth it any more"), next is null ? [] : [new(next.Name, ours ? "hold" : "attack", one.Name)], relieves: tired));
             }
             if (ours)
             {
@@ -219,13 +227,13 @@ internal sealed partial class Battle
                 int need = Math.Max(known.Others, 20);
                 List<Unit> go = fit.GetRange(0, Math.Min(fit.Count, Math.Max(0, one.Room - told.Count + 1)));
                 int with = go.Sum(unit => unit.Company.Strength) + coming;
-                ideas.Add(new($"{(had ? "take back" : "take")} {one.Name} with {string.Join(" and ", go.Select(unit => unit.Name))}", one.Name == Closed ? Worth.Cannot("nobody gets through there any more") : after is not null && mind.Knows[after].Holder != side ? Worth.Cannot($"{after} comes first")
+                ideas.Add(new($"{(had ? "take back" : "take")} {one.Name} with {string.Join(" and ", go.Select(unit => unit.Name))}", one.Name == Closed ? Worth.Cannot("nobody gets through there any more") : mind.Enough && !had ? Worth.Cannot("it is enough for today") : !had && Now < mind.AttacksAgain ? Worth.Cannot("one thing after another") : after is not null && mind.Knows[after].Holder != side ? Worth.Cannot($"{after} comes first")
                     : go.Count == 0 ? Worth.Cannot(told.Count > one.Room ? "enough are there" : "nobody is fit to go")
                     : with < need * .6f ? Worth.Cannot("they are too few for it")
                     : Worth.Of(40 * mind.Bold, "how bold they are").And(16 * one.Matters, "the place matters").And(Math.Clamp((with - need) / 3f, -20, 20), "how many more we would be")
                         .And(-10 * Math.Min(3, mind.Failed.GetValueOrDefault(one.Name)), "it has failed before").And(had ? 12 : 0, "it was ours").And(-40 * lost, "what it has cost us")
-                        .And(Now - mind.Heard > 720 ? -30 : 0, "nobody has told them anything for so long").And((float)Math.Clamp((Now - mind.Heard) / 60 - 25, 0, 40), "the day is going by"),
-                    [.. go.Select(unit => new Command(unit.Name, "attack", one.Name))]));
+                        .And(Now - mind.Heard > 720 * Ground.Pace ? -30 : 0, "nobody has told them anything for so long").And((float)Math.Clamp((Now - mind.Heard) / 60 - 25, 0, 40), "the day is going by"),
+                    [.. go.Select(unit => new Command(unit.Name, "attack", one.Name))], had ? null : "attack"));
             }
         }
         if (plan.OtherIdea is string other && !mind.OtherIdea)
@@ -235,11 +243,18 @@ internal sealed partial class Battle
             ideas.Add(new($"try it another way as well, by {other}", fit.Count == 0 ? Worth.Cannot("nobody is fit to go") : failed == 0 && begun < 15 ? Worth.Cannot("the first way hasn't failed yet")
                 : Worth.Of(30 * mind.Bold, "how bold they are").And(25 * Math.Min(failed, 3), "the first way has failed").And((float)Math.Min(40, begun), "how long it has gone on"), [], "other idea"));
         }
+        if (!mind.Enough && plan.Day < 1)
+        {
+            // Those who stand before something that isn't theirs come back, and whoever has something stays there until the evening.
+            Command[] back = [.. mind.Told.Values.Where(order => order.Where != "" && mind.Knows[order.Where].Holder != side).Select(order => new Command(order.Unit, "go back", order.Where))];
+            float today = lost - mind.LostBefore;
+            ideas.Add(new("leave it at that for today, and only keep what they have", today < plan.Day ? Worth.Cannot("the day hasn't cost enough for that") : Worth.Of(70, "it is enough for one day").And(200 * (today - plan.Day), "even more than that"), back, "enough"));
+        }
         int thrownBack = mind.Failed.Values.Sum();
         // Nobody goes home from what they came for while they have it.
         string? has = plan.Attacks.FirstOrDefault(name => mind.Knows[name].Holder == side);
-        bool silent = Now - mind.Heard > 720 && Ground.Stretches.Any(one => mind.Told.Values.Any(order => order.Where == one.Name));
-        float most = plan.GivesUpAt * (mind.Fell ? .66f : 1) * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
+        bool silent = Now - mind.Heard > 720 * Ground.Pace && Ground.Stretches.Any(one => mind.Told.Values.Any(order => order.Where == one.Name));
+        float most = plan.GivesUpAt * (mind.Fell ? .7f : 1) * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
         ideas.Add(new("give it up and go home", lost < most && (has is not null || lost < most / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot(has is null ? "it hasn't cost enough for that" : $"they have {has}")
             : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
         return ideas;

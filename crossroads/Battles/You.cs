@@ -207,7 +207,7 @@ internal sealed class You(Battle battle, YourPart part)
         Notice(battle.Comes(now.Deed, Place!));
         if (now.Deed is Deed.Runner) StopsRunnersUntil = battle.Now + 1200;
         if (now.Deed is Deed.Wounded) Brought++;
-        if (now.Deed is Deed.Powder) (Place, at) = ("the bridge", Places.First(one => one.Name == "the bridge").At);
+        if (now.Deed is Deed.Powder) (Place, at) = (battle.Ground.Cart!.For, Places.First(one => one.Name == battle.Ground.Cart.For).At);
     }
 
     /// <summary>What they have seen with their own eyes, for whoever they tell.</summary>
@@ -228,8 +228,8 @@ internal sealed class You(Battle battle, YourPart part)
         if (lost > 0) unit.Company.Heartens(lost * part.Heart);
     }
 
-    /// <summary>How little heart a company needs to stay, against what it needs elsewhere: somebody beside them doesn't run.</summary>
-    internal float Holds(Unit unit) => Fights && !IsDown && unit.Side == 0 && unit.At == Place ? 1 - part.Heart : 1;
+    /// <summary>How little heart a company needs to stay, against what it needs elsewhere: somebody beside them doesn't run. Whoever has stood beside them once keeps half of that.</summary>
+    internal float Holds(Unit unit) => unit.Side != 0 || Left ? 1 : Fights && !IsDown && unit.At == Place ? 1 - part.Heart : beside.Contains(unit.Name) ? 1 - part.Heart / 2 : 1;
 
     /// <summary>A round of close fighting goes by where they stand.</summary>
     internal void InTheRound(string where)
@@ -263,13 +263,45 @@ internal sealed class You(Battle battle, YourPart part)
         Notice("Your legs give way. Somebody drags you off by the collar. When you know where you are again, it is the camp.");
     }
 
+    private string? lastVolley;
+    private double volleys;
+
+    /// <summary>One volley after another that nobody falls to is told once in a while, and not each time. Two companies that come up together are one crowd.</summary>
+    private bool IsMoreOfTheSame(in Line line)
+    {
+        if (line.Kind is not "volley") return noticed.Count > 0 && noticed[^1] == new Noticed(battle.Now, line.Seen!);
+        bool tells = line.Seen!.Contains("falls", StringComparison.Ordinal) && !line.Seen.Contains("whether", StringComparison.Ordinal) && !line.Seen.Contains("Nobody", StringComparison.Ordinal) || line.Seen.Contains("fall.", StringComparison.Ordinal)
+            || line.Seen.Contains("goes down", StringComparison.Ordinal) || line.Seen.Contains("go down", StringComparison.Ordinal) || line.Seen.Contains("goes through", StringComparison.Ordinal);
+        if (tells || line.Seen != lastVolley && battle.Now - volleys > 45 || battle.Now - volleys > 180)
+        {
+            (lastVolley, volleys) = (line.Seen, battle.Now);
+            return false;
+        }
+        return true;
+    }
+
+    internal void SeesTheEnd(string says)
+    {
+        if (!Left) Notice(says);
+        (way, doing) = (null, null);
+    }
+
+    /// <summary>The night goes by, in the camp.</summary>
+    internal void Sleeps(string says)
+    {
+        if (Left) return;
+        (way, doing, Fights, Hurt, DownUntil) = (null, null, false, Math.Min(Hurt, 1), 0);
+        (Place, at) = ("the camp", battle.Ground.Sides[0].Camp);
+        Notice(says);
+    }
+
     /// <summary>Something happened. They notice it if they could see or hear it from where they are.</summary>
     internal void Notices(in Line line)
     {
         if (Left || Place is null || line.Kind is "end") return;
         if (line.Where != "" && line.Where == Place)
         {
-            if (line.Kind is not "news" && line.Seen is not null) Notice(line.Seen);
+            if (line.Kind is not "news" && line.Seen is not null && !IsMoreOfTheSame(line)) Notice(line.Seen);
             seen[Place] = battle.Looks(0, Place, null, "somebody has seen it and says so", exact: true);
             return;
         }

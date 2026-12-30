@@ -33,13 +33,15 @@ internal sealed record Stretch(string Name, Vector2 Spot, Vector2[] From, int Ro
 /// <param name="Attacks">Which stretches it wants to take, the most wanted first. Whatever it has it keeps if it can.</param>
 /// <param name="OtherIdea">What it tries when that fails, or null.</param>
 /// <param name="GivesUpAt">What share of its people it will lose, as far as whoever leads it knows, before it goes home.</param>
-internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt);
+/// <param name="Day">What share it will lose in one day before it attacks no more until the next.</param>
+internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1);
 
 /// <summary>A gun, which stands where it stands and fires at one stretch.</summary>
 internal sealed record GunGround(string Name, int Side, Vector2 At, string Target, int Shots);
 
 /// <summary>Something with powder in it that belongs to a side and stands somewhere, because it hasn't got there.</summary>
-internal sealed record PowderCart(int Side, Vector2 At, string Where, int Shots);
+/// <param name="For">The stretch where they wait for it.</param>
+internal sealed record PowderCart(int Side, Vector2 At, string For, int Shots);
 
 /// <summary>A company as it stands at the beginning.</summary>
 /// <param name="Where">At which stretch, or "" in the camp.</param>
@@ -52,6 +54,15 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
     internal double Begin { get; init; } = 7 * 3600;
     internal double Evening { get; init; } = 19 * 3600;
 
+    /// <summary>How many times as long everything takes its time here as at the bridge: loading, waiting for the moment to run at them, thinking it over.</summary>
+    internal double Pace { get; init; } = 1;
+
+    /// <summary>How long whoever leads waits after sending people to take something before they send others to take something else, in seconds.</summary>
+    internal double Between { get; init; }
+
+    /// <summary>How much later whoever leads the second side begins, in seconds.</summary>
+    internal double Late { get; init; } = 120;
+
     /// <summary>How many days it may last.</summary>
     internal int Days { get; init; } = 1;
 
@@ -59,6 +70,8 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
     internal (string Stretch, int Side, double For)? Decides { get; init; }
 
     internal Stretch Of(string name) => Array.Find(Stretches, one => one.Name == name) ?? throw new ArgumentException($"There is no {name} in {Name}.", nameof(name));
+    /// <summary>The stretch that matters most.</summary>
+    internal Stretch Main => Stretches.MaxBy(one => one.Matters)!;
     internal bool Has(string name) => Array.Exists(Stretches, one => one.Name == name);
 
     /// <summary>Which stretch can be closed for good by whoever brings its wall down, or null.</summary>
@@ -77,15 +90,43 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [
             new("keep the bridge until the evening", [], null, .6f),
-            new("take the bridge and keep it whole", ["the bridge"], "the ford", .34f),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", Resolve(odds, .34f)),
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
             .. Crown(odds switch { Odds.Even => 5, Odds.Weak => 8, _ => 15 }),
         ],
         [new("the gun by the mill", 0, new(-60, -90), "the bridge", 30), new("the left gun", 1, new(230, -70), "the bridge", 40), new("the right gun", 1, new(230, 30), "the bridge", 40)],
-        new(0, new(-78, 150), "the lane", 900), [300, 6000])
+        new(0, new(-78, 150), "the bridge", 900), [300, 6000])
     { Decides = ("the bridge", 1, 900), Wall = "the lane" };
+
+    /// <summary>What the Crown will lose before it goes home. When it has come with so many that it can't fail, it won't be put off by much.</summary>
+    private static float Resolve(Odds odds, float usual) => odds is Odds.Hopeless ? Math.Min(.8f, usual * 1.7f) : usual;
+
+    /// <summary>An open field with fifteen companies of forty on each side when they are even, for two days. Nobody has anything of it when it begins.</summary>
+    internal static BattleGround Field(Odds odds)
+    {
+        string[] names = ["the town guard", "Hanna's people", "the millers", "the boatmen", "the smiths", "the carters", "the bakers", "the upper street", "the lower street", "the quarrymen", "the woodcutters", "the tanners", "the students", "the old guard", "the farmhands"];
+        int town = odds switch { Odds.Even => 15, Odds.Weak => 10, _ => 6 };
+        BattlePlan both = new("have the farm and the road by the second evening", ["the farm", "the road", "the mound"], "the brook", .5f, Day: .2f);
+        return new("the field",
+            [new("the town", new(-380, 0), new(-200, 50)), new("the Crown", new(380, 0), new(200, -50))],
+            [
+                new("the mound", new(0, -240), [new(-80, -240), new(80, -240)], Room: 1, Abreast: 20, Cover: .3f, Holder: -1, After: [null, null], Matters: 1.2f),
+                new("the farm", new(0, -110), [new(-70, -110), new(70, -110)], Room: 2, Abreast: 12, Cover: .5f, Holder: -1, After: [null, null], Matters: 2),
+                new("the road", new(0, 20), [new(-80, 20), new(80, 20)], Room: 1, Abreast: 20, Cover: .2f, Holder: -1, After: [null, null], Matters: 1.5f),
+                new("the hedge", new(-40, 140), [new(-60, 140), new(60, 140)], Room: 1, Abreast: 20, Cover: .35f, Holder: 0, After: [null, null], Hidden: true),
+                new("the brook", new(40, 260), [new(-60, 260), new(70, 260)], Room: 1, Abreast: 20, Cover: .35f, Holder: 1, After: [null, null], Hidden: true),
+            ],
+            [both, both with { OtherIdea = "the hedge", GivesUpAt = Resolve(odds, .5f) }],
+            [
+                .. names.Take(town).Select((name, i) => new Begins(name, 0, 40, i == 0 ? "the hedge" : "", 14)),
+                .. Crown(15).Select((one, i) => one with { Full = 40, Volleys = 14, Where = i == 0 ? "the brook" : "" }),
+            ],
+            [new("the gun by the barn", 0, new(-190, -120), "the farm", 60), new("the gun on the road", 0, new(-190, 0), "the road", 60), new("the left gun", 1, new(190, -120), "the farm", 60), new("the right gun", 1, new(190, 0), "the road", 60)],
+            new(0, new(-260, 330), "the farm", 2400), [3000, 3000])
+        { Days = 2, Pace = 2.5, Late = 0, Between = 3300 };
+    }
 
     private static IEnumerable<Begins> Crown(int companies)
     {

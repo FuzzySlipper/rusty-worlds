@@ -51,7 +51,8 @@ internal sealed partial class Battle
         unit.Company.Halts(Now);
         unit.Company.Tires(.05f);
         Stretch stretch = Ground.Of(unit.At);
-        if (At(unit.At, unit.Side).Count(other => other.Fights) >= stretch.Room && !TakesOver(unit))
+        bool full = At(unit.At, unit.Side).Count(other => other.Fights) >= stretch.Room, relieved = full && TakesOver(unit);
+        if (full && !relieved)
         {
             unit.Stage = Stage.Behind;
             unit.Next = Now + 30;
@@ -59,7 +60,7 @@ internal sealed partial class Battle
             Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} stand ready behind {Behind(unit.At)}.", seen: Ours(unit) ? $"{Capital(unit.Name)} come up behind you and wait. It does the others good." : "More of them come up over there, and wait.");
             return;
         }
-        ToTheFront(unit);
+        ToTheFront(unit, quietly: relieved);
     }
 
     private static string Behind(string stretch) => $"those at {stretch}";
@@ -74,7 +75,7 @@ internal sealed partial class Battle
         return true;
     }
 
-    private void ToTheFront(Unit unit)
+    private void ToTheFront(Unit unit, bool quietly = false)
     {
         Stretch stretch = Ground.Of(unit.At);
         bool first = Fighting(unit.At, unit.Side) == 0;
@@ -82,7 +83,7 @@ internal sealed partial class Battle
         unit.Company.Halts(Now);
         (unit.Stage, unit.CameAt, unit.CameWith, unit.Asked) = (Stage.Front, Now, unit.Company.Strength, null);
         unit.Next = Now + 8 + 10 * Throw();
-        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, come up at {unit.At}.", seen: Ours(unit) ? $"{Capital(unit.Name)} take their place in the row." : $"They come up over there, {Many(unit)}.");
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, come up at {unit.At}.", seen: quietly ? null : Ours(unit) ? $"{Capital(unit.Name)} take their place in the row." : $"They come up over there, {Many(unit)}.");
         if (first) foreach (Unit other in At(unit.At, 1 - unit.Side)) if (other.Fights) { Sends(other, null, $"{unit.Name} stand before us at {unit.At}"); break; }
     }
 
@@ -90,7 +91,8 @@ internal sealed partial class Battle
     {
         Stretch stretch = Ground.Of(unit.At);
         unit.Company.Heartens(.01f);
-        if (At(unit.At, unit.Side).Count(other => other.Fights) < stretch.Room || TakesOver(unit)) ToTheFront(unit);
+        bool room = At(unit.At, unit.Side).Count(other => other.Fights) < stretch.Room;
+        if (room || TakesOver(unit)) ToTheFront(unit, quietly: !room);
         else unit.Next = Now + 30;
     }
 
@@ -120,7 +122,7 @@ internal sealed partial class Battle
             unit.Next = Now + 20;
             return;
         }
-        if (!holds && unit.Attacks && !At(unit.At, unit.Side).Any(other => other.Stage is Stage.Charges or Stage.Blows) && holder[unit.At] >= 0 && company.Heart > .5f && Now - unit.CameAt > 150 && Shaken(unit, enemy))
+        if (!holds && unit.Attacks && !At(unit.At, unit.Side).Any(other => other.Stage is Stage.Charges or Stage.Blows) && company.Heart > .5f && (holder[unit.At] < 0 ? Now - unit.CameAt > 60 + 120 * Throw() : Now - unit.CameAt > 150 * Ground.Pace && Shaken(unit, enemy)))
         {
             Charge(unit, stretch);
             return;
@@ -135,11 +137,11 @@ internal sealed partial class Battle
             Asks(unit, "we have no powder left");
         }
         if (HasThemBehind(unit)) company.Heartens(-.05f);
-        unit.Next = Now + Loads + LoadsTired * company.Tired + 10 * Throw() + (company.Leader is null ? 10 : 0);
+        unit.Next = Now + (Loads + LoadsTired * company.Tired + 10 * Throw() + (company.Leader is null ? 10 : 0)) * Ground.Pace;
     }
 
     /// <summary>Whether this is the moment to run at them: they have lost heart or people, or can't shoot, or it has gone on long enough.</summary>
-    private bool Shaken(Unit unit, Unit enemy) => enemy.Company.Heart < .55f || enemy.Company.Powder < enemy.Company.Strength || HasThemBehind(enemy) || Now - unit.CameAt > 420 + 240 * Throw();
+    private bool Shaken(Unit unit, Unit enemy) => enemy.Company.Heart < .55f || enemy.Company.Powder < enemy.Company.Strength || HasThemBehind(enemy) || Now - unit.CameAt > (420 + 240 * Throw()) * Ground.Pace;
 
     /// <summary>Whether the others have got round behind them.</summary>
     private bool HasThemBehind(Unit unit) => Array.Exists(Ground.Stretches, one => one.Behind == unit.At && one.Holder == unit.Side && holder[one.Name] == 1 - unit.Side);
@@ -156,7 +158,7 @@ internal sealed partial class Battle
         if (unit.Asked is null && enemy is not null && (company.Strength <= unit.CameWith * 2 / 3 || company.Heart < .4f))
             Asks(unit, company.Heart < .4f ? "they are losing heart" : "a third of us are down");
         // Those who came for something go back by themselves when they have had enough. Whoever holds something stays until somebody comes for them.
-        if (unit.Asked is double asked && holder[unit.At] != unit.Side && Now - asked > 120)
+        if (unit.Asked is double asked && holder[unit.At] != unit.Side && Now - asked > 120 * Ground.Pace)
         {
             Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} go back from {unit.At} with {company.Strength} of {company.Full}.", seen: Ours(unit) ? $"{Capital(unit.Name)} go back." : "Some of them go back.");
             GoesBack(unit);

@@ -78,7 +78,7 @@ internal sealed partial class Battle
             case Deed.Powder:
             {
                 int shots = Ground.Cart!.Shots;
-                foreach (Unit unit in At("the bridge", 0).Where(unit => unit.Deployed))
+                foreach (Unit unit in At(Ground.Cart.For, 0).Where(unit => unit.Deployed))
                 {
                     int gets = Math.Min(shots, Math.Max(0, unit.Company.Strength * 14 - unit.Company.Powder));
                     unit.Company.Gets(gets);
@@ -87,11 +87,11 @@ internal sealed partial class Battle
                     shots -= gets;
                 }
                 store[0] += shots;
-                Tell("deed", 0, "the bridge", $"The player brings the powder cart to the bridge. {shots} shots are left over for the camp.");
-                return "You bring the cart up to the bridge. They tear open the kegs with their hands, and somebody laughs.";
+                Tell("deed", 0, Ground.Cart.For, $"The player brings the powder cart to {Ground.Cart.For}. {shots} shots are left over for the camp.");
+                return $"You bring the cart up to {Ground.Cart.For}. They tear open the kegs with their hands, and somebody laughs.";
             }
             case Deed.Runner:
-                Tell("deed", 0, "", "The player lies in wait on the Crown's road. No runner gets through there for twenty minutes.");
+                Tell("deed", 0, "", "The player lies in wait on the others' road. No runner gets through there for twenty minutes.");
                 return "One comes, and doesn't get past you. If you stay near, no other will for a while. What he knew, you know now: who goes where.";
             case Deed.Tell:
             {
@@ -158,6 +158,15 @@ internal sealed partial class Battle
         }
         return left;
     }
+
+    /// <summary>What whoever is there sees when it ends.</summary>
+    private string SeesTheEnd(int won) => You.Place is null ? "The noise dies down." : won switch
+    {
+        0 => "Over there a drum begins that you haven't heard before. They go back, all of them, and somebody beside you sits down on the ground.",
+        1 when StrengthOf(0) * 3 < BeganWith(0) => "Nobody gives an order. Those who are left turn round, one after another, and go.",
+        1 => "\"Back! Everybody back!\" It is your own side that calls it.",
+        _ => "It gets too dark to see whom one shoots at. Both go back to where they came from.",
+    };
 
     private int StoppedGuns => guns.Count(gun => gun.Ground.Side == 1 && gun.Silent);
 }

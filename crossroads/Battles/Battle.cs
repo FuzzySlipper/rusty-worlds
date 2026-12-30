@@ -117,6 +117,13 @@ internal sealed class Mind(int side)
     internal HashSet<string> Asked { get; } = [];
     internal double Looks { get; set; }
 
+    /// <summary>What share of their own was gone when the day began, and whether they have said that it is enough for today.</summary>
+    internal float LostBefore { get; set; }
+    internal bool Enough { get; set; }
+
+    /// <summary>Before that they begin no other attack.</summary>
+    internal double AttacksAgain { get; set; }
+
     /// <summary>When the last runner got to them.</summary>
     internal double Heard { get; set; }
 
@@ -163,7 +170,7 @@ internal sealed partial class Battle
     private readonly List<int> mine = [], theirs = [];
     private readonly List<Hit> hits = [];
     private int dice, runnerIds;
-    private double heldSince;
+    private double heldSince, evening;
 
     internal sealed class Gun(GunGround ground)
     {
@@ -179,6 +186,7 @@ internal sealed partial class Battle
         You = new(this, part ?? new());
         this.seed = seed;
         Now = ground.Begin;
+        evening = ground.Begin - TimeOfDay(ground.Begin) + ground.Evening;
         store = [.. ground.StoreShots];
         foreach (Stretch one in ground.Stretches) holder[one.Name] = one.Holder;
         foreach (Begins one in ground.Companies)
@@ -194,7 +202,7 @@ internal sealed partial class Battle
         {
             mind.Heard = Now;
             mind.Bold = .85f + .3f * Throw();
-            mind.Looks = Now + 20 + 40 * Throw() + (mind.Side == 1 ? 120 : 0);
+            mind.Looks = Now + 20 + 40 * Throw() + (mind.Side == 1 ? ground.Late : 0);
             // They know their own ground and whom they put there.
             foreach (Unit unit in units.Where(unit => unit.Side == mind.Side)) (mind.Told[unit.Name], mind.Strong[unit.Name]) = (new(unit.Name, unit.At == "" ? "wait" : "hold", unit.At), unit.Company.Strength);
             foreach (Stretch one in ground.Stretches)
@@ -253,7 +261,7 @@ internal sealed partial class Battle
         get
         {
             if (Won is not null) return null;
-            double next = Ground.Begin - TimeOfDay(Ground.Begin) + Ground.Evening;
+            double next = evening;
             foreach (Unit unit in units) next = Math.Min(next, unit.Next);
             foreach (Gun gun in guns) if (!gun.Silent && gun.Shots > 0) next = Math.Min(next, gun.Next);
             foreach (Runner runner in runners) next = Math.Min(next, runner.Arrives);
@@ -286,13 +294,18 @@ internal sealed partial class Battle
         // As long as the others still fight for it, it isn't decided.
         if (Ground.Decides is { } fought && Fighting(fought.Stretch, 1 - fought.Side) > 0) heldSince = at;
         if (Ground.Decides is { } decides && holder[decides.Stretch] == decides.Side && at >= heldSince + decides.For) Ends(decides.Side, $"{Capital(Ground.Sides[decides.Side].Name)} has had {decides.Stretch} for {decides.For / 60:0} minutes, and it stays that way.");
-        else if (TimeOfDay(at) >= Ground.Evening) Ends(Ground.Decides is { } still ? 1 - still.Side : -1, "It gets dark.");
+        else if (at >= evening)
+        {
+            if (Day < Ground.Days) Night(); else Ends(Ground.Decides is { } still ? 1 - still.Side : HasMore(), "It gets dark.");
+        }
     }
 
     /// <summary>Fights it to the end, or until then.</summary>
     internal void RunTo(double until = double.PositiveInfinity)
     {
         while (NextAt is double next && next <= until) Happen(next);
+        // The time that went by without anything happening.
+        if (Won is null && double.IsFinite(until) && until > Now) Now = until;
     }
 
     private void Ends(int won, string says)
@@ -300,6 +313,7 @@ internal sealed partial class Battle
         Won = won;
         EndedAt = Now;
         After = Afterwards();
+        You.SeesTheEnd(SeesTheEnd(won));
         Tell("end", won, "", $"{says} {(won < 0 ? "Neither side has won." : $"{Capital(Ground.Sides[won].Name)} has won.")}");
     }
 
@@ -307,7 +321,7 @@ internal sealed partial class Battle
     private IEnumerable<Unit> At(string stretch, int side) => units.Where(unit => unit.Side == side && unit.At == stretch);
     private int Fighting(string stretch, int side) => At(stretch, side).Where(unit => unit.Fights).Sum(unit => unit.Company.Strength);
 
-    private static string Hour(double at) => TimeSpan.FromSeconds(TimeOfDay(at)).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
+    internal static string Hour(double at) => TimeSpan.FromSeconds(TimeOfDay(at)).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
 
     /// <summary>The whole of it to read, with what each side's leader knew and why they did what they did.</summary>
     internal string AsStory() => string.Join('\n', story.Select(line => $"{Hour(line.At)} {line.Says}{(line.Why is null ? "" : $"\n           why: {line.Why}")}"));

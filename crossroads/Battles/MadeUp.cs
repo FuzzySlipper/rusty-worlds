@@ -15,7 +15,7 @@ internal sealed record MadeUp(string Name, bool Fights = true, (Deed Deed, strin
         new("stands about", Fights: false), new("fights along"), new("walks away in the middle", Leaves: true),
         new("their leader falls", Deeds: [(Deed.Officer, "their hill")]), new("both guns", Deeds: [(Deed.Gun, "the left gun"), (Deed.Gun, "the right gun")]),
         new("the powder", Deeds: [(Deed.Powder, "the powder cart")]), new("the runners", Deeds: [(Deed.Runner, "their road"), (Deed.Tell, "your leader")]),
-        new("the lane", Deeds: [(Deed.Wall, "the lane")]), new("the wounded", Deeds: [(Deed.Wounded, "the bridge"), (Deed.Wounded, "the bridge"), (Deed.Wounded, "the bridge")]),
+        new("the lane", Deeds: [(Deed.Wall, "the lane")]), new("the wounded", Deeds: [(Deed.Wounded, ""), (Deed.Wounded, ""), (Deed.Wounded, "")]),
     ];
 
     /// <summary>Plays a whole battle. They look round every half minute.</summary>
@@ -24,7 +24,8 @@ internal sealed record MadeUp(string Name, bool Fights = true, (Deed Deed, strin
         You you = battle.You;
         double begin = battle.Now;
         int done = 0;
-        you.Comes("the bridge");
+        string main = battle.Ground.Main.Name;
+        you.Comes(main);
         for (double at = begin + 30; battle.Won is null; at += 30)
         {
             battle.RunTo(at);
@@ -34,10 +35,10 @@ internal sealed record MadeUp(string Name, bool Fights = true, (Deed Deed, strin
             {
                 (Deed deed, string where) = deeds[done];
                 if (you.Place != where && (deed != Deed.Wounded || you.Place is null || !battle.Ground.Has(you.Place))) { you.Goes(where); continue; }
-                if (you.Does(deed) is null || deed != Deed.Wounded) done++;
+                if (deed == Deed.Tell && you.WhyNot(deed) is not null || you.Does(deed) is null || deed != Deed.Wounded) done++;
                 continue;
             }
-            string? there = Array.Find(battle.Ground.Stretches, one => battle.Units.Any(unit => unit.Side == 0 && unit.At == one.Name && unit.Fights) && battle.Units.Any(unit => unit.Side == 1 && unit.At == one.Name && unit.Fights))?.Name;
+            string? there = Array.Find([.. battle.Ground.Stretches.OrderByDescending(one => one.Matters)], one => battle.Units.Any(unit => unit.Side == 0 && unit.At == one.Name && unit.Fights) && battle.Units.Any(unit => unit.Side == 1 && unit.At == one.Name && unit.Fights))?.Name;
             if (there is not null && there != you.Place) { you.Goes(there); continue; }
             if (Fights && !you.Fights && you.Place is not null && battle.Ground.Has(you.Place)) you.FightsAlong(true);
         }
