@@ -195,6 +195,8 @@ internal sealed partial class Battle
         fit.Sort((a, b) => b.Company.Strength.CompareTo(a.Company.Strength));
         Unit? next = fit.Count > 0 ? fit[0] : null;
         float lost = LostAsKnown(mind);
+        // On the last day nobody leaves it at that who would go home without what they came for, and the later it gets, the more they dare.
+        bool lastChance = Day == Ground.Days && Ground.Stretches.Sum(one => mind.Knows[one.Name].Holder == side ? one.Matters : mind.Knows[one.Name].Holder == 1 - side ? -one.Matters : 0) < 1;
 
         foreach (Stretch one in Ground.Stretches)
         {
@@ -232,7 +234,8 @@ internal sealed partial class Battle
                     : with < need * .6f ? Worth.Cannot("they are too few for it")
                     : Worth.Of(40 * mind.Bold, "how bold they are").And(16 * one.Matters, "the place matters").And(Math.Clamp((with - need) / 3f, -20, 20), "how many more we would be")
                         .And(-10 * Math.Min(3, mind.Failed.GetValueOrDefault(one.Name)), "it has failed before").And(had ? 12 : 0, "it was ours").And(-40 * lost, "what it has cost us")
-                        .And(Now - mind.Heard > 720 * Ground.Pace ? -30 : 0, "nobody has told them anything for so long").And((float)Math.Clamp((Now - mind.Heard) / 60 - 25, 0, 40), "the day is going by"),
+                        .And(Now - mind.Heard > 720 * Ground.Pace ? -30 : 0, "nobody has told them anything for so long").And((float)Math.Clamp((Now - mind.Heard) / 60 - 25, 0, 40), "the day is going by")
+                        .And(lastChance ? (float)Math.Clamp((Now - evening + Ground.Evening - Ground.Begin) / 600 - 12, 0, 30) : 0, "there is no other day"),
                     [.. go.Select(unit => new Command(unit.Name, "attack", one.Name))], had ? null : "attack"));
             }
         }
@@ -248,7 +251,7 @@ internal sealed partial class Battle
             // Those who stand before something that isn't theirs come back, and whoever has something stays there until the evening.
             Command[] back = [.. mind.Told.Values.Where(order => order.Where != "" && mind.Knows[order.Where].Holder != side).Select(order => new Command(order.Unit, "go back", order.Where))];
             float today = lost - mind.LostBefore;
-            ideas.Add(new("leave it at that for today, and only keep what they have", today < plan.Day ? Worth.Cannot("the day hasn't cost enough for that") : Worth.Of(70, "it is enough for one day").And(200 * (today - plan.Day), "even more than that"), back, "enough"));
+            ideas.Add(new("leave it at that for today, and only keep what they have", today < plan.Day ? Worth.Cannot("the day hasn't cost enough for that") : lastChance ? Worth.Cannot("there is no other day") : Worth.Of(70, "it is enough for one day").And(200 * (today - plan.Day), "even more than that"), back, "enough"));
         }
         int thrownBack = mind.Failed.Values.Sum();
         // Nobody goes home from what they came for while they have it.

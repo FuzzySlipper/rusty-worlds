@@ -91,7 +91,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [
             new("keep the bridge until the evening", [], null, .6f),
-            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .45f : Resolve(odds, .38f), Second: .4f),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .45f : Resolve(odds, .38f), Second: .375f),
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
@@ -102,14 +102,14 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
     { Decides = ("the bridge", 1, 900), Wall = "the lane" };
 
     /// <summary>What the Crown will lose before it goes home. When it has come with so many that it can't fail, it won't be put off by much.</summary>
-    private static float Resolve(Odds odds, float usual) => odds is Odds.Hopeless ? Math.Min(.8f, usual * 1.7f) : usual;
+    private static float Resolve(Odds odds, float usual) => odds is Odds.Hopeless ? .95f : usual;
 
     /// <summary>An open field with fifteen companies of forty on each side when they are even, for two days. Nobody has anything of it when it begins.</summary>
     internal static BattleGround Field(Odds odds)
     {
         string[] names = ["the town guard", "Hanna's people", "the millers", "the boatmen", "the smiths", "the carters", "the bakers", "the upper street", "the lower street", "the quarrymen", "the woodcutters", "the tanners", "the students", "the old guard", "the farmhands"];
         int town = odds switch { Odds.Even => 15, Odds.Weak => 10, _ => 6 };
-        BattlePlan both = new("have the farm and the road by the second evening", ["the farm", "the road", "the mound"], "the brook", .5f, Day: .2f);
+        BattlePlan both = new("have the farm and the road by the second evening", ["the farm", "the road", "the mound"], "the brook", .5f, Day: .2f, Second: .75f);
         return new("the field",
             [new("the town", new(-380, 0), new(-200, 50)), new("the Crown", new(380, 0), new(200, -50))],
             [
@@ -119,7 +119,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
                 new("the hedge", new(-40, 140), [new(-60, 140), new(60, 140)], Room: 1, Abreast: 20, Cover: .35f, Holder: 0, After: [null, null], Hidden: true),
                 new("the brook", new(40, 260), [new(-60, 260), new(70, 260)], Room: 1, Abreast: 20, Cover: .35f, Holder: 1, After: [null, null], Hidden: true),
             ],
-            [both, both with { OtherIdea = "the hedge", GivesUpAt = Resolve(odds, .5f) }],
+            [both, both with { OtherIdea = "the hedge", GivesUpAt = odds is Odds.Weak ? .57f : Resolve(odds, .5f) }],
             [
                 .. names.Take(town).Select((name, i) => new Begins(name, 0, 40, i == 0 ? "the hedge" : "", 14)),
                 .. Crown(15).Select((one, i) => one with { Full = 40, Volleys = 14, Where = i == 0 ? "the brook" : "" }),
