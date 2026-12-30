@@ -317,7 +317,8 @@ public sealed record CarriedObjectState(
     bool ThrowImpactReported = false,
     float ImpactCooldown = 0f,
     Spot? LiftedFrom = null,
-    float ThrowGrace = 0f);
+    float ThrowGrace = 0f,
+    string? LastImpactTarget = null);
 
 /// <summary>Plain-value save state for <see cref="Carrying"/>.</summary>
 public sealed record CarryState(ulong NextImpactId, IReadOnlyList<CarriedObjectState> Objects);

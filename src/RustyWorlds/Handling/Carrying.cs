@@ -26,10 +26,13 @@ public sealed class Carrying : IDisposable
     private const float HorizontalTouchMargin = 0.03f;
     private const float MoveSyncEpsilon = 0.002f;
     private const float ThrowSelfGraceSeconds = 0.25f;
+    private const string EnvTargetKey = "env";
 
     private sealed class Entry
     {
         internal required string Id;
+        internal required string TargetKey;
+        internal bool Removed;
         internal CarryPhase Phase;
         internal Spot Spot;
         internal Vector3 Centre;
@@ -51,12 +54,14 @@ public sealed class Carrying : IDisposable
         internal float LagSeconds;
         internal bool ThrowImpactReported;
         internal float ImpactCooldown;
-        internal ulong LastImpactTargetKey;
+        internal string? LastImpactTarget;
         internal Vector3 HoldTarget;
         internal Vector3 PrevCentre;
         internal bool WakePending;
         internal bool ResetPending;
     }
+
+    private readonly record struct PendingImpact(Entry Entry, CarryImpact Impact, bool Transitioned);
 
     private readonly IDynamicsService dynamics;
     private readonly Barriers barriers;
@@ -74,11 +79,12 @@ public sealed class Carrying : IDisposable
     // Reusable step buffers so steady-state updates allocate nothing per actor.
     private DynamicsAction[] actionBuffer = new DynamicsAction[16];
     private DynamicsBody[] bodyBuffer = new DynamicsBody[16];
-    private int[] bodyEntryBuffer = new int[16];
+    private Entry[] simEntryBuffer = new Entry[16];
     private DynamicsBodyFact[] factBuffer = new DynamicsBodyFact[16];
     private DynamicsContact[] contactBuffer = new DynamicsContact[32];
     private readonly SpatialContact[] sweepBuffer = new SpatialContact[4];
     private readonly List<int> wakeQueue = [];
+    private readonly List<PendingImpact> pendingImpacts = [];
     private readonly Nearby nearbyActors = new();
 
     private DynamicsWorld? world;
@@ -199,6 +205,7 @@ public sealed class Carrying : IDisposable
         Entry entry = new()
         {
             Id = id,
+            TargetKey = $"obj:{id}",
             Phase = settled ? CarryPhase.Settled : CarryPhase.Settling,
             Spot = normalized,
             Centre = centre,
@@ -222,6 +229,7 @@ public sealed class Carrying : IDisposable
     {
         if (!byId.TryGetValue(id, out int idx)) return false;
         Entry removed = entries[idx];
+        removed.Removed = true;
         Vector3 oldCentre = removed.Centre;
         Vector3 oldHalf = removed.Half;
         ActorId? carrier = removed.Phase == CarryPhase.Held ? removed.Carrier : null;
@@ -300,8 +308,12 @@ public sealed class Carrying : IDisposable
     }
 
     /// <summary>Checks why <paramref name="carrier"/> cannot lift <paramref name="id"/> right now, or null if allowed.</summary>
-    public string? WouldRefuseLift(ActorId carrier, string id, in CarryHand hand)
+    public string? WouldRefuseLift(ActorId carrier, string id, in CarryHand hand) =>
+        WouldRefuseLift(carrier, id, hand, out _);
+
+    private string? WouldRefuseLift(ActorId carrier, string id, in CarryHand hand, out Hands chosen)
     {
+        chosen = Hands.None;
         if (!TryFind(id, out Entry? e)) return "That cannot be carried.";
         if (!hand.Alive || hand.Interrupted) return "You can't lift that right now.";
         if (e.Phase == CarryPhase.Held)
@@ -312,12 +324,8 @@ public sealed class Carrying : IDisposable
         e.Half = ClampHalf(e.Spec.HalfExtents);
         e.Mass = MathF.Max(e.Spec.Mass, tuning.MinimumMass);
 
-        Hands resolved = ResolveHands(carrier, e.Spec.TakesHands);
-        if (resolved == Hands.None)
-            return e.Spec.TakesHands == Hands.Both ? "You need both hands free to lift it." : "Your hands are full.";
-
-        if (!rules.HandsAvailable(carrier, resolved))
-            return e.Spec.TakesHands == Hands.Both ? "You need both hands free to lift it." : "Your hands are busy.";
+        chosen = ResolveAvailableHands(carrier, e.Spec.TakesHands, out string? handWhy);
+        if (chosen == Hands.None) return handWhy;
 
         Vector3 sceneCentre = e.Body is not null ? e.Centre : FootToCentre(ScenePoint(e.Spot), e.Rotation, e.Half);
         Vector3 nearest = NearestPointOnBox(sceneCentre, e.Rotation, e.Half, hand.Eye);
@@ -348,15 +356,24 @@ public sealed class Carrying : IDisposable
         Track(thing.Id, spot);
     }
 
+    /// <summary>Marks a newly dropped carryable from <see cref="Things.Put"/> as settling so it falls under Dynamics.</summary>
+    internal void BeginFall(string id)
+    {
+        if (!TryFind(id, out Entry? e) || e.Phase != CarryPhase.Settled) return;
+        e.Phase = CarryPhase.Settling;
+        e.SupportId = null;
+        e.WakePending = true;
+        dirty = true;
+    }
+
     /// <summary>Lifts <paramref name="id"/> into <paramref name="hand"/> without placing it in a pack.</summary>
     public CarryResult Lift(string id, in CarryHand hand)
     {
-        if (WouldRefuseLift(hand.Carrier, id, hand) is string why)
+        if (WouldRefuseLift(hand.Carrier, id, hand, out Hands chosen) is string why)
             return CarryResult.Refused(why, id);
 
         Entry e = entries[byId[id]];
         CarryPhase from = e.Phase;
-        Hands chosen = ResolveHands(hand.Carrier, e.Spec.TakesHands);
         Vector3 oldCentre = e.Centre;
         Vector3 oldHalf = e.Half;
 
@@ -450,7 +467,7 @@ public sealed class Carrying : IDisposable
             return CarryResult.Refused(why, e.Id);
 
         Vector3 aim = NormalizeOrForward(hand.Forward, hand.Yaw);
-        Vector3 safeStart = SafeReleaseCentre(hand, e);
+        Vector3 safeStart = SafeReleaseCentre(hand, e, allowPullToHand: true);
         e.Spec = rules.SpecOf(e.Id);
         e.Mass = MathF.Max(e.Spec.Mass, tuning.MinimumMass);
 
@@ -475,7 +492,7 @@ public sealed class Carrying : IDisposable
         e.ThrowImpactReported = false;
         e.LiftedFrom = null;
         e.ImpactCooldown = 0f;
-        e.LastImpactTargetKey = 0;
+        e.LastImpactTarget = null;
         e.Centre = safeStart;
         e.PrevCentre = safeStart;
         e.LinearVelocity = velocity;
@@ -640,27 +657,36 @@ public sealed class Carrying : IDisposable
         int simCount = 0;
         bool anyAwake = false;
 
-        // 1. Reconcile residency, unloaded ground, interruptions and held drives.
+        // 1a. Check carrier interruptions and newly closed barriers before driving held bodies (reverse order safe against callback removal).
+        for (int i = entries.Count - 1; i >= 0; i--)
+        {
+            if (i >= entries.Count) continue;
+            Entry e = entries[i];
+            if (e.Phase != CarryPhase.Held || e.Carrier is not ActorId carrierId) continue;
+            int hIdx = FindHand(hands, carrierId);
+            if (hIdx < 0) continue;
+            CarryHand hand = hands[hIdx];
+            if (!hand.Alive || hand.Interrupted)
+            {
+                ReleaseInternal(e, hand, CarryLostReason.Interrupted, "You lost your grip.");
+            }
+            else if (places.GroundAt(e.Spot) == Ground.Ready && IsBlockedByBarrier(hand.Eye, e.Centre, e.Centre, e.Id))
+            {
+                ReleaseInternal(e, hand, CarryLostReason.Blocked, "Something came between you and what you carried.");
+            }
+        }
+
+        // 1b. Reconcile residency, unloaded ground, cooldowns and held drives.
         for (int i = 0; i < entries.Count; i++)
         {
             Entry e = entries[i];
             if (e.ImpactCooldown > 0f && seconds > 0f)
+            {
                 e.ImpactCooldown = MathF.Max(0f, e.ImpactCooldown - seconds);
+                if (e.ImpactCooldown <= 0f) e.LastImpactTarget = null;
+            }
             if (e.ThrowGrace > 0f && seconds > 0f)
                 e.ThrowGrace = MathF.Max(0f, e.ThrowGrace - seconds);
-
-            if (e.Phase == CarryPhase.Held && e.Carrier is ActorId carrierId)
-            {
-                int hIdx = FindHand(hands, carrierId);
-                if (hIdx >= 0)
-                {
-                    CarryHand hand = hands[hIdx];
-                    if (!hand.Alive || hand.Interrupted)
-                    {
-                        ReleaseInternal(e, hand, CarryLostReason.Interrupted, "You lost your grip.");
-                    }
-                }
-            }
 
             Ground ground = places.GroundAt(e.Spot);
             if (ground != Ground.Ready)
@@ -698,7 +724,7 @@ public sealed class Carrying : IDisposable
             e.PrevCentre = e.Centre;
             EnsureSimCapacity(simCount + 1);
             bodyBuffer[simCount] = e.Body;
-            bodyEntryBuffer[simCount] = i;
+            simEntryBuffer[simCount] = e;
             simCount++;
 
             if (e.Phase == CarryPhase.Held && e.Carrier is ActorId holderId)
@@ -758,9 +784,12 @@ public sealed class Carrying : IDisposable
         ReadOnlySpan<DynamicsContact> contacts = worldRes.Contacts.Span;
 
         // 4. Update transforms, enforce shut doors, check actor hits, lost reach/fall, settle resting objects.
+        // Callbacks that can break/remove objects (OnImpact / BlowOf / Harm) are deferred until after solver consumption.
+        pendingImpacts.Clear();
         for (int s = 0; s < simCount; s++)
         {
-            Entry e = entries[bodyEntryBuffer[s]];
+            Entry e = simEntryBuffer[s];
+            if (e.Removed || e.Body is null) continue;
             DynamicsReadout ro = steppedFacts[s].Readout;
             Vector3 nextCentre = ro.Transform.Translation;
             Quaternion nextRot = ro.Transform.Rotation.LengthSquared() > 1e-6f ? Quaternion.Normalize(ro.Transform.Rotation) : Quaternion.Identity;
@@ -845,7 +874,7 @@ public sealed class Carrying : IDisposable
                 float speedEst = MathF.Max(e.LinearVelocity.Length(), Vector3.Distance(e.PrevCentre, nextCentre) / MathF.Max(seconds, 1e-4f));
                 float impMag = e.Mass * speedEst;
                 Vector3 n = doorContact.Normal.LengthSquared() > 0.25f ? Vector3.Normalize(doorContact.Normal) : Vector3.UnitY;
-                ReportImpactIfSignificant(e, other: null, hitActor: null, environment: true, doorContact.Point, n, n * impMag, impMag, speedEst, doorContact.Entity | (1ul << 62));
+                ReportImpactIfSignificant(e, other: null, hitActor: null, environment: true, doorContact.Point, n, n * impMag, impMag, speedEst, $"door:{doorContact.Entity}");
             }
 
             // Check held reach/barrier breaks.
@@ -913,6 +942,34 @@ public sealed class Carrying : IDisposable
                 }
             }
         }
+
+        // 5. Flush deferred impact callbacks now that all solver facts and contacts have been consumed safely.
+        FlushPendingImpacts();
+    }
+
+    private void FlushPendingImpacts()
+    {
+        if (pendingImpacts.Count == 0) return;
+        try
+        {
+            for (int i = 0; i < pendingImpacts.Count; i++)
+            {
+                PendingImpact pending = pendingImpacts[i];
+                CarryImpact impact = pending.Impact;
+                if (impact.HitActor is ActorId struck && harm is not null && rules.BlowOf(impact) is Blow blow)
+                {
+                    Blow attributed = blow.By is null && impact.ThrownBy is not null ? blow with { By = impact.ThrownBy } : blow;
+                    harm.Hurt(struck, attributed);
+                }
+                rules.OnImpact(impact);
+                if (pending.Transitioned && !pending.Entry.Removed)
+                    rules.OnStateChanged(pending.Entry.Id, CarryPhase.Airborne, CarryPhase.Settling, PoseOf(pending.Entry));
+            }
+        }
+        finally
+        {
+            pendingImpacts.Clear();
+        }
     }
 
     /// <summary>Captures complete plain-value state for a save across Settled, Held, Airborne and Settling phases.</summary>
@@ -938,7 +995,8 @@ public sealed class Carrying : IDisposable
                 e.ThrowImpactReported,
                 e.ImpactCooldown,
                 e.LiftedFrom,
-                e.ThrowGrace);
+                e.ThrowGrace,
+                e.ImpactCooldown > 0f ? e.LastImpactTarget : null);
         }
         Array.Sort(list, static (a, b) => string.CompareOrdinal(a.Id, b.Id));
         return new CarryState(nextImpactId, list);
@@ -966,6 +1024,7 @@ public sealed class Carrying : IDisposable
             Entry e = new()
             {
                 Id = s.Id,
+                TargetKey = $"obj:{s.Id}",
                 Phase = s.Phase,
                 Spot = s.Spot,
                 Centre = centre,
@@ -986,6 +1045,7 @@ public sealed class Carrying : IDisposable
                 ReachedHold = s.ReachedHold,
                 ThrowImpactReported = s.ThrowImpactReported,
                 ImpactCooldown = MathF.Max(0f, s.ImpactCooldown),
+                LastImpactTarget = s.ImpactCooldown > 0f ? s.LastImpactTarget : null,
                 WakePending = s.Phase != CarryPhase.Settled,
             };
             byId[e.Id] = entries.Count;
@@ -1048,18 +1108,18 @@ public sealed class Carrying : IDisposable
 
         if (!float.IsFinite(bestT)) return;
 
-        float impMag = e.Mass * speed;
-        Vector3 impulseVec = dir * impMag;
-        ulong actorKey = bestActor.Who.Value | (1ul << 61);
-        ReportImpactIfSignificant(e, other: null, hitActor: bestActor.Who, environment: false, bestPoint, bestNormal, impulseVec, impMag, speed, actorKey);
-
-        // Bounce/deflect the crate off the struck actor.
+        // Bounce/deflect the crate off the struck actor before queueing the impact callback so the body is never touched after removal.
         nextCentre = bestPoint + bestNormal * SurfaceSkin;
         float into = Vector3.Dot(nextVel, bestNormal);
         float rest = e.Spec.Restitution >= 0f ? e.Spec.Restitution : tuning.Restitution;
         if (into < 0f) nextVel -= (1f + rest) * into * bestNormal;
         nextVel *= 0.45f;
         dynamics.Reset(new DynamicsResetRequest(e.Body!, new Transform(nextCentre, nextRot, Vector3.One), nextVel, nextSpin, false));
+
+        float impMag = e.Mass * speed;
+        Vector3 impulseVec = dir * impMag;
+        string actorKey = $"actor:{bestActor.Who.Value}";
+        ReportImpactIfSignificant(e, other: null, hitActor: bestActor.Who, environment: false, bestPoint, bestNormal, impulseVec, impMag, speed, actorKey);
     }
 
     private void ProcessBodyContacts(Entry e, ReadOnlySpan<DynamicsContact> contacts)
@@ -1074,12 +1134,19 @@ public sealed class Carrying : IDisposable
             if (!isFirst && !isSecond) continue;
 
             Entry? other = null;
-            ulong otherKey = 1ul; // static environment
+            string otherKey = EnvTargetKey;
             if (!c.Environment)
             {
                 ulong otherHandle = isFirst ? c.Second.Value : c.First.Value;
-                otherKey = otherHandle;
-                if (byBodyHandle.TryGetValue(otherHandle, out int oIdx)) other = entries[oIdx];
+                if (byBodyHandle.TryGetValue(otherHandle, out int oIdx))
+                {
+                    other = entries[oIdx];
+                    otherKey = other.TargetKey;
+                }
+                else
+                {
+                    otherKey = $"body:{otherHandle}";
+                }
             }
 
             Vector3 impulse = isFirst ? c.Impulse : -c.Impulse;
@@ -1099,15 +1166,15 @@ public sealed class Carrying : IDisposable
         Vector3 impulse,
         float impulseMagnitude,
         float impactSpeed,
-        ulong targetKey)
+        string targetKey)
     {
         if (impulseMagnitude < tuning.MinImpactImpulse || impactSpeed < tuning.MinImpactSpeed) return;
         if (e.Phase == CarryPhase.Airborne && e.ThrowImpactReported) return;
-        if (e.ImpactCooldown > 0f && e.LastImpactTargetKey == targetKey) return;
+        if (e.ImpactCooldown > 0f && string.Equals(e.LastImpactTarget, targetKey, StringComparison.Ordinal)) return;
 
         CarryPhase impactPhase = e.Phase;
         e.ImpactCooldown = tuning.ImpactCooldownSeconds;
-        e.LastImpactTargetKey = targetKey;
+        e.LastImpactTarget = targetKey;
 
         bool transitioned = false;
         if (e.Phase == CarryPhase.Airborne)
@@ -1132,14 +1199,7 @@ public sealed class Carrying : IDisposable
             impactSpeed,
             e.ThrownBy);
 
-        if (hitActor is ActorId struck && harm is not null && rules.BlowOf(impact) is Blow blow)
-        {
-            Blow attributed = blow.By is null && impact.ThrownBy is not null ? blow with { By = impact.ThrownBy } : blow;
-            harm.Hurt(struck, attributed);
-        }
-
-        rules.OnImpact(impact);
-        if (transitioned) rules.OnStateChanged(e.Id, CarryPhase.Airborne, CarryPhase.Settling, PoseOf(e));
+        pendingImpacts.Add(new PendingImpact(e, impact, transitioned));
     }
 
     private void DriveHeld(Entry e, in CarryHand hand, float seconds, ref int actionCount)
@@ -1217,18 +1277,47 @@ public sealed class Carrying : IDisposable
         return end;
     }
 
-    private Vector3 SafeReleaseCentre(in CarryHand hand, Entry e)
+    private Vector3 SafeReleaseCentre(in CarryHand hand, Entry e, bool allowPullToHand)
     {
         Vector3 current = e.Centre;
-        if (IsBlockedByBarrier(hand.Eye, current, current, e.Id))
-            return SafeHoldPoint(hand, e);
-
         SpatialContactResult ov = barriers.Spatial.OverlapContacts(
             SpatialContactQueryRequest.Overlap(barriers.Session, SpatialShape.Box(e.Half),
                 new SpatialPose(current, e.Rotation),
                 entities: barriers.Doors?.Colliders ?? default, maxContacts: 1),
             sweepBuffer);
-        return ov.Contacts.Length == 0 ? current : SafeHoldPoint(hand, e);
+        if (ov.Contacts.Length == 0) return current;
+
+        if (allowPullToHand && !IsBlockedByBarrier(hand.Eye, current, current, e.Id))
+            return SafeHoldPoint(hand, e);
+
+        // Push clear locally on the object's own side so losing sight behind a shut door never teleports across it.
+        Vector3 awayFromCarrier = current - hand.Eye;
+        Vector3 candidate = current;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            SpatialContact hit = ov.Contacts.Span[0];
+            Vector3 n = hit.Normal.LengthSquared() > 0.25f ? Vector3.Normalize(hit.Normal) : NormalizeOrForward(awayFromCarrier, 0f);
+            if (!allowPullToHand && Vector3.Dot(n, awayFromCarrier) < 0f) n = -n;
+            float push = MathF.Max((float)hit.PenetrationDepth, 0f) + SurfaceSkin;
+            candidate += n * push;
+            ov = barriers.Spatial.OverlapContacts(
+                SpatialContactQueryRequest.Overlap(barriers.Session, SpatialShape.Box(e.Half),
+                    new SpatialPose(candidate, e.Rotation),
+                    entities: barriers.Doors?.Colliders ?? default, maxContacts: 1),
+                sweepBuffer);
+            if (ov.Contacts.Length == 0) return candidate;
+        }
+
+        if (Vector3.DistanceSquared(e.PrevCentre, current) > 1e-6f && !barriers.Stops(Reaching.Hand, current, e.PrevCentre))
+        {
+            SpatialContactResult prevOv = barriers.Spatial.OverlapContacts(
+                SpatialContactQueryRequest.Overlap(barriers.Session, SpatialShape.Box(e.Half),
+                    new SpatialPose(e.PrevCentre, e.Rotation),
+                    entities: barriers.Doors?.Colliders ?? default, maxContacts: 1),
+                sweepBuffer);
+            if (prevOv.Contacts.Length == 0) return e.PrevCentre;
+        }
+        return candidate;
     }
 
     private bool TryFindPlacement(in CarryHand hand, Entry e, out Vector3 centre, out Quaternion rot, out string? supportId)
@@ -1387,7 +1476,8 @@ public sealed class Carrying : IDisposable
         ActorId? prevCarrier = e.Carrier;
         Spot? liftedFrom = e.LiftedFrom;
         CarryPhase from = e.Phase;
-        Vector3 releaseCentre = hand is CarryHand h ? SafeReleaseCentre(h, e) : e.Centre;
+        bool allowPullToHand = notifyLost is not (CarryLostReason.Blocked or CarryLostReason.LostReach);
+        Vector3 releaseCentre = hand is CarryHand h ? SafeReleaseCentre(h, e, allowPullToHand) : e.Centre;
         Vector3 vel = e.LinearVelocity;
         float speed = vel.Length();
         if (speed > tuning.MaxReleaseSpeed) vel *= tuning.MaxReleaseSpeed / speed;
@@ -1483,14 +1573,46 @@ public sealed class Carrying : IDisposable
         rules.OnStateChanged(e.Id, CarryPhase.Settled, CarryPhase.Settling, PoseOf(e));
     }
 
-    private Hands ResolveHands(ActorId carrier, Hands takes)
+    private Hands ResolveAvailableHands(ActorId carrier, Hands takes, out string? whyNot)
     {
         Hands busy = OccupiedHands(carrier);
-        if (takes == Hands.Both) return busy == Hands.None ? Hands.Both : Hands.None;
-        if (takes == Hands.Right) return (busy & Hands.Right) == 0 ? Hands.Right : Hands.None;
-        if (takes == Hands.Left) return (busy & Hands.Left) == 0 ? Hands.Left : Hands.None;
-        if ((busy & Hands.Right) == 0) return Hands.Right;
-        if ((busy & Hands.Left) == 0) return Hands.Left;
+        if (takes == Hands.Both)
+        {
+            if (busy != Hands.None || !rules.HandsAvailable(carrier, Hands.Both))
+            {
+                whyNot = "You need both hands free to lift it.";
+                return Hands.None;
+            }
+            whyNot = null;
+            return Hands.Both;
+        }
+        if (takes == Hands.Right || takes == Hands.Left)
+        {
+            if ((busy & takes) != 0)
+            {
+                whyNot = "Your hands are full.";
+                return Hands.None;
+            }
+            if (!rules.HandsAvailable(carrier, takes))
+            {
+                whyNot = "Your hands are busy.";
+                return Hands.None;
+            }
+            whyNot = null;
+            return takes;
+        }
+        // Hands.None: either single hand may carry; check both carried occupancy and game availability.
+        if ((busy & Hands.Right) == 0 && rules.HandsAvailable(carrier, Hands.Right))
+        {
+            whyNot = null;
+            return Hands.Right;
+        }
+        if ((busy & Hands.Left) == 0 && rules.HandsAvailable(carrier, Hands.Left))
+        {
+            whyNot = null;
+            return Hands.Left;
+        }
+        whyNot = busy == Hands.Both ? "Your hands are full." : "Your hands are busy.";
         return Hands.None;
     }
 
@@ -1571,7 +1693,7 @@ public sealed class Carrying : IDisposable
     private void SyncThingsPose(Entry e)
     {
         if (things is null) return;
-        things.SyncCarriedPose(e.Id, e.Spot, held: e.Phase == CarryPhase.Held);
+        things.SyncCarriedPose(e.Id, e.Spot, held: e.Phase == CarryPhase.Held, settled: e.Phase == CarryPhase.Settled);
     }
 
     private bool IsBlockedByBarrier(Vector3 eye, Vector3 nearest, Vector3 centre, string selfId)
@@ -1642,7 +1764,7 @@ public sealed class Carrying : IDisposable
         if (needed <= bodyBuffer.Length) return;
         int next = Math.Max(needed, bodyBuffer.Length * 2);
         Array.Resize(ref bodyBuffer, next);
-        Array.Resize(ref bodyEntryBuffer, next);
+        Array.Resize(ref simEntryBuffer, next);
         Array.Resize(ref factBuffer, next);
     }
 

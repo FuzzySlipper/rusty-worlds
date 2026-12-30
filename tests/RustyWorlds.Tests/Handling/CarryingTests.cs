@@ -35,6 +35,7 @@ public sealed class CarryingTests
         internal Func<ActorId, string, CarryAction, string?>? ActPolicy { get; set; }
         internal Func<ActorId, Hands, bool>? HandsPolicy { get; set; }
         internal Func<CarryImpact, Blow?>? BlowPolicy { get; set; }
+        internal Action<CarryImpact>? ImpactHook { get; set; }
         internal List<CarryImpact> Impacts { get; } = [];
         internal List<(ActorId Carrier, string Id, CarryLostReason Reason)> Lost { get; } = [];
         internal List<(string Id, CarryPhase From, CarryPhase To)> Transitions { get; } = [];
@@ -54,7 +55,11 @@ public sealed class CarryingTests
 
         public Blow? BlowOf(in CarryImpact impact) => BlowPolicy?.Invoke(impact);
 
-        public void OnImpact(in CarryImpact impact) => Impacts.Add(impact);
+        public void OnImpact(in CarryImpact impact)
+        {
+            Impacts.Add(impact);
+            ImpactHook?.Invoke(impact);
+        }
 
         public void OnCarried(ActorId carrier, string id, in Spot liftedFrom, in Spot now) =>
             CarriedMoves.Add((carrier, id, liftedFrom, now));
@@ -299,6 +304,7 @@ public sealed class CarryingTests
             TestCarryRules rules = new();
             rules.Specs["jar-a"] = new CarrySpec(new(0.12f, 0.15f, 0.12f), 1.5f, Hands.Right);
             rules.Specs["jar-b"] = new CarrySpec(new(0.12f, 0.15f, 0.12f), 1.5f, Hands.Left);
+            rules.Specs["jar-either"] = new CarrySpec(new(0.12f, 0.15f, 0.12f), 1.5f, Hands.None);
             rules.Specs["barrel"] = new CarrySpec(new(0.28f, 0.35f, 0.28f), 12f, Hands.Both);
 
             // Compose with HeldHands: right hand holds a pistol while left hand is free.
@@ -315,10 +321,17 @@ public sealed class CarryingTests
             ActorId player = new(1);
             carrying.Track("jar-a", new Spot("hall", new(0, 0, -1f)));
             carrying.Track("jar-b", new Spot("hall", new(0.5f, 0, -1f)));
+            carrying.Track("jar-either", new Spot("hall", new(0.25f, 0, -1f)));
             carrying.Track("barrel", new Spot("hall", new(-0.6f, 0, -1f)));
 
             CarryHand hand = Hand(player, new(0, 0, 0.2f), -Vector3.UnitZ);
             StepMany(carrying, hand, 4);
+
+            // Right hand holds pistol -> either-hand jar (TakesHands = Hands.None) falls back to the free left hand!
+            Assert.True(carrying.Lift("jar-either", hand).Succeeded);
+            Assert.Equal(Hands.Left, carrying.OccupiedHands(player));
+            Assert.Equal("pistol", heldHands.ShownOf(Hands.Right));
+            Assert.True(carrying.Release(hand, "jar-either").Succeeded);
 
             // Right hand holds pistol -> cannot lift right-hand jar or two-handed barrel, CAN lift left-hand jar!
             Assert.False(carrying.Lift("jar-a", hand).Succeeded);
@@ -693,6 +706,239 @@ public sealed class CarryingTests
             Assert.Equal(Hands.Both, carrying.OccupiedHands(player));
             Assert.False(carrying.Throw(medic).Succeeded);
             Assert.True(carrying.PutDown(Hand(player, new(-4, 0, 1.1f), Vector3.Normalize(new(0, -0.7f, -1)))).Succeeded);
+        });
+    }
+
+    [Fact]
+    public void Removing_thrown_object_in_OnImpact_keeps_surviving_objects_and_actor_hits_valid()
+    {
+        Solid[] walls = [new(new(-6, 0, -4.2f), new(6, 3, -4.0f))];
+        Bed.Run(walls, bed =>
+        {
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+            Cottage game = new(barriers: barriers, owners: new FixedOwnerRules());
+            TestCarryRules rules = new();
+            rules.Specs["fragile"] = new CarrySpec(new(0.20f, 0.20f, 0.20f), 4f, Hands.Both);
+            rules.Specs["survivor"] = new CarrySpec(new(0.22f, 0.22f, 0.22f), 5f, Hands.Both);
+            rules.Specs["fragile-actor"] = new CarrySpec(new(0.20f, 0.20f, 0.20f), 5f, Hands.Both);
+
+            using Carrying carrying = new(bed.Engine.Dynamics, barriers, game.Village, rules, things: game.Things, roster: game.Village.Roster, harm: game.Village.Harm);
+
+            // 1. Two nearby carryables: fragile hits wall and OnImpact removes it via Things.Remove while survivor keeps stepping.
+            Assert.True(game.Things.Add("fragile", new Spot(Hamlet.Gate, new(0, 0, -1.0f)), new Shape(new Extent(new(-0.20f, 0, -0.20f), new(0.20f, 0.40f, 0.20f))),
+                t => t.Give(new Loose()).Give(new Carryable(carrying, who => Hand(who, new(0, 0, 0.2f), -Vector3.UnitZ)))));
+            Assert.True(game.Things.Add("survivor", new Spot(Hamlet.Gate, new(1.2f, 0, -1.0f)), new Shape(new Extent(new(-0.22f, 0, -0.22f), new(0.22f, 0.44f, 0.22f))),
+                t => t.Give(new Loose()).Give(new Carryable(carrying, who => Hand(who, new(0, 0, 0.2f), -Vector3.UnitZ)))));
+
+            rules.ImpactHook = impact =>
+            {
+                if (impact.Id == "fragile") game.Things.Remove("fragile");
+                if (impact.Id == "fragile-actor" && impact.HitActor is not null) carrying.Remove("fragile-actor");
+            };
+
+            CarryHand hand = Hand(game.Player, new(0, 0, 0.2f), -Vector3.UnitZ);
+            StepMany(carrying, hand, 4);
+            Assert.True(carrying.TryGetPose("survivor", out CarryPose survivorBefore));
+            Assert.True(carrying.Lift("fragile", hand).Succeeded);
+            StepMany(carrying, hand, 12);
+            Assert.True(carrying.Throw(hand).Succeeded);
+            StepMany(carrying, hand, 90);
+
+            Assert.False(carrying.Contains("fragile"));
+            Assert.True(carrying.TryGetPose("survivor", out CarryPose survivorAfter));
+            Assert.Equal(CarryPhase.Settled, survivorAfter.Phase);
+            Assert.Equal(survivorBefore.Spot.Feet.X, survivorAfter.Spot.Feet.X, 0.05f);
+            Assert.Equal(survivorBefore.Spot.Feet.Z, survivorAfter.Spot.Feet.Z, 0.05f);
+
+            // 2. Removing a thrown object inside OnImpact when hitting an actor must not touch a disposed body.
+            ActorId target = game.Village.Roster.Make(ActorOrigin.Made("keeper", seed: 77), new Spot(Hamlet.Gate, new(3f, 0, -1.5f)));
+            game.Village.Roster.Step(0);
+            carrying.Track("fragile-actor", new Spot(Hamlet.Gate, new(3f, 0, 0.6f)));
+            CarryHand thrower = Hand(game.Player, new(3f, 0, 1.8f), Vector3.Normalize(new(0, -0.1f, -1)));
+            StepMany(carrying, thrower, 4);
+            Assert.True(carrying.Lift("fragile-actor", thrower).Succeeded);
+            StepMany(carrying, thrower, 10);
+            Assert.True(carrying.Throw(thrower).Succeeded);
+            StepMany(carrying, thrower, 60);
+
+            Assert.False(carrying.Contains("fragile-actor"));
+            Assert.Contains(rules.Impacts, i => i.Id == "fragile-actor" && i.HitActor == target);
+        });
+    }
+
+    [Fact]
+    public void Shutting_door_between_carrier_and_held_object_releases_on_objects_side_without_teleporting()
+    {
+        // Wall at Z = 2.0 with a 1.2 m open doorway (X in [-0.6, 0.6]) that shuts while the crate is held through it.
+        Solid[] walls =
+        [
+            new(new(-6, 0, 1.9f), new(-0.6f, 3, 2.1f)),
+            new(new(0.6f, 0, 1.9f), new(6, 3, 2.1f)),
+        ];
+        Bed.Run(walls, bed =>
+        {
+            RoomPlaces places = new();
+            SimpleDoors ways = new();
+            ShutDoors shutDoors = new(ways);
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session, shutDoors);
+            TestCarryRules rules = new();
+            rules.Specs["crate"] = new CarrySpec(new(0.22f, 0.22f, 0.22f), 5f, Hands.Both, HoldDistance: 1.4f);
+            using Carrying carrying = new(bed.Engine.Dynamics, barriers, places, rules);
+            ActorId player = new(1);
+
+            carrying.Track("crate", new Spot("hall", new(0, 0, 2.6f)));
+            CarryHand acrossDoorway = Hand(player, new(0, 0, 1.2f), Vector3.UnitZ);
+            StepMany(carrying, acrossDoorway, 4);
+            Assert.True(carrying.Lift("crate", acrossDoorway).Succeeded);
+            StepMany(carrying, acrossDoorway, 25);
+
+            Assert.True(carrying.TryGetPose("crate", out CarryPose heldBeyondDoor));
+            Assert.True(heldBeyondDoor.Centre.Z > 2.25f, $"Expected crate held past open doorway: {heldBeyondDoor.Centre}");
+
+            // Shut the door at Z = 2.0 between carrier (Z = 1.2) and crate (Z > 2.25).
+            ways.Add(new Door(9002, new(-0.65f, 0f, 1.93f), new(0.65f, 2.4f, 2.07f), Shut: true));
+            StepMany(carrying, acrossDoorway, 30);
+
+            Assert.Null(carrying.CarriedBy(player));
+            Assert.Single(rules.Lost);
+            Assert.Equal(CarryLostReason.Blocked, rules.Lost[0].Reason);
+            Assert.True(carrying.TryGetPose("crate", out CarryPose released));
+            Assert.True(released.Centre.Z > 2.07f, $"Crate teleported through shut door to carrier side: {released.Centre}");
+        });
+    }
+
+    [Fact]
+    public void Dropped_loose_carryable_from_Things_Put_falls_and_settles_while_resting_save_stays_asleep()
+    {
+        Bed.Run([], bed =>
+        {
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+            Cottage game = new(barriers: barriers, owners: new FixedOwnerRules());
+            TestCarryRules rules = new();
+            using Carrying carrying = new(bed.Engine.Dynamics, barriers, game.Village, rules, things: game.Things);
+            game.Made = (_, thing) =>
+            {
+                thing.Give(new Loose()).Give(new Carryable(carrying, who => Hand(who, new(0, 0, 2), -Vector3.UnitZ)));
+                return new Shape(new Extent(new(-0.22f, 0, -0.22f), new(0.22f, 0.44f, 0.22f)));
+            };
+
+            string droppedId = game.Things.Put("crate", new Spot(Hamlet.Gate, new(0, 1.6f, -1.0f)));
+            Assert.True(carrying.TryGetPose(droppedId, out CarryPose initial));
+            Assert.Equal(CarryPhase.Settling, initial.Phase);
+
+            CarryHand watcher = Hand(game.Player, new(0, 0, 2f), -Vector3.UnitZ);
+            StepMany(carrying, watcher, 150);
+
+            Assert.True(carrying.TryGetPose(droppedId, out CarryPose landed));
+            Assert.Equal(CarryPhase.Settled, landed.Phase);
+            Assert.InRange(landed.Foot.Y, -0.05f, 0.06f);
+            Assert.InRange(game.Things.WhereIs(droppedId)!.Value.Feet.Y, -0.05f, 0.06f);
+
+            // Save resting Things state and reload into a fresh Things + Carrying: resting save stays asleep!
+            ThingsState savedThings = game.Things.Read();
+            Cottage reloaded = new(barriers: barriers, owners: new FixedOwnerRules());
+            using Carrying reloadedCarrying = new(bed.Engine.Dynamics, barriers, reloaded.Village, new TestCarryRules(), things: reloaded.Things);
+            reloaded.Made = (_, thing) =>
+            {
+                thing.Give(new Loose()).Give(new Carryable(reloadedCarrying, who => Hand(who, new(0, 0, 2), -Vector3.UnitZ)));
+                return new Shape(new Extent(new(-0.22f, 0, -0.22f), new(0.22f, 0.44f, 0.22f)));
+            };
+            reloaded.Things.Restore(savedThings);
+            reloaded.Things.Step(Dt);
+            Assert.True(reloadedCarrying.TryGetPose(droppedId, out CarryPose restored));
+            Assert.Equal(CarryPhase.Settled, restored.Phase);
+            Assert.True(restored.Sleeping);
+        });
+    }
+
+    [Fact]
+    public void Save_and_restore_during_impact_cooldown_preserves_target_and_matches_uninterrupted_impacts()
+    {
+        Bed.Run([], bed =>
+        {
+            RoomPlaces places = new();
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+            CarryTuning bounceTuning = new()
+            {
+                MinImpactImpulse = 2f,
+                MinImpactSpeed = 0.8f,
+                ImpactCooldownSeconds = 1.2f,
+                Restitution = 0.72f,
+            };
+            CarrySpec bouncy = new(new(0.20f, 0.20f, 0.20f), 5f, Hands.Both, Restitution: 0.72f);
+            ActorId player = new(1);
+            CarryHand watcher = Hand(player, new(0, 0, 3), -Vector3.UnitZ);
+
+            // 1. Uninterrupted run: drop a bouncy crate from Y = 1.2 m so it bounces and hits the floor again within the 1.2 s cooldown.
+            TestCarryRules uninterruptedRules = new();
+            uninterruptedRules.Specs["ball"] = bouncy;
+            int firstHitStep = -1;
+            using (Carrying uninterrupted = new(bed.Engine.Dynamics, barriers, places, uninterruptedRules, bounceTuning))
+            {
+                uninterrupted.Track("ball", new Spot("hall", new(0, 1.2f, -1f)), settled: false);
+                for (int s = 0; s < 150; s++)
+                {
+                    uninterrupted.Step(Dt, watcher);
+                    if (firstHitStep < 0 && uninterruptedRules.Impacts.Count > 0) firstHitStep = s;
+                }
+            }
+            Assert.True(firstHitStep >= 0, "Expected first floor bounce impact.");
+            int expectedCount = uninterruptedRules.Impacts.Count;
+
+            // 2. Interrupted run: save immediately after first floor impact, restore into fresh Carrying, and finish the remaining steps.
+            TestCarryRules preSaveRules = new();
+            preSaveRules.Specs["ball"] = bouncy;
+            string savedJson;
+            using (Carrying firstHalf = new(bed.Engine.Dynamics, barriers, places, preSaveRules, bounceTuning))
+            {
+                firstHalf.Track("ball", new Spot("hall", new(0, 1.2f, -1f)), settled: false);
+                for (int s = 0; s <= firstHitStep; s++) firstHalf.Step(Dt, watcher);
+                Assert.Single(preSaveRules.Impacts);
+                CarryState snapshot = firstHalf.Read();
+                Assert.Equal("env", Assert.Single(snapshot.Objects).LastImpactTarget);
+                savedJson = JsonSerializer.Serialize(snapshot, Json);
+            }
+
+            TestCarryRules postRestoreRules = new();
+            postRestoreRules.Specs["ball"] = bouncy;
+            using (Carrying secondHalf = new(bed.Engine.Dynamics, barriers, places, postRestoreRules, bounceTuning))
+            {
+                secondHalf.Restore(JsonSerializer.Deserialize<CarryState>(savedJson, Json)!);
+                for (int s = firstHitStep + 1; s < 150; s++) secondHalf.Step(Dt, watcher);
+            }
+            Assert.Equal(expectedCount, preSaveRules.Impacts.Count + postRestoreRules.Impacts.Count);
+
+            // 3. Also verify object-to-object impact target identity survives body handle recreation across Restore.
+            TestCarryRules objRulesA = new();
+            objRulesA.Specs["mover"] = bouncy;
+            objRulesA.Specs["bumper"] = new CarrySpec(new(0.25f, 0.25f, 0.25f), 25f, Hands.Both, Restitution: 0.72f);
+            string objJson;
+            int hitStepObj = -1;
+            using (Carrying cA = new(bed.Engine.Dynamics, barriers, places, objRulesA, bounceTuning))
+            {
+                cA.Track("bumper", new Spot("hall", new(0, 0, -1f)));
+                cA.Track("mover", new Spot("hall", new(0, 1.6f, -1f)), settled: false);
+                for (int s = 0; s < 60 && hitStepObj < 0; s++)
+                {
+                    cA.Step(Dt, watcher);
+                    if (objRulesA.Impacts.Any(i => i.Id == "mover" && i.OtherId == "bumper")) hitStepObj = s;
+                }
+                Assert.True(hitStepObj >= 0, "Expected mover to hit bumper.");
+                CarryState snap = cA.Read();
+                CarriedObjectState moverState = snap.Objects.Single(o => o.Id == "mover");
+                Assert.Equal("obj:bumper", moverState.LastImpactTarget);
+                objJson = JsonSerializer.Serialize(snap, Json);
+            }
+
+            TestCarryRules objRulesB = new();
+            objRulesB.Specs["mover"] = bouncy;
+            objRulesB.Specs["bumper"] = new CarrySpec(new(0.25f, 0.25f, 0.25f), 25f, Hands.Both, Restitution: 0.72f);
+            using (Carrying cB = new(bed.Engine.Dynamics, barriers, places, objRulesB, bounceTuning))
+            {
+                cB.Restore(JsonSerializer.Deserialize<CarryState>(objJson, Json)!);
+                for (int s = 0; s < 40; s++) cB.Step(Dt, watcher);
+                Assert.DoesNotContain(objRulesB.Impacts, i => i.Id == "mover" && i.OtherId == "bumper");
+            }
         });
     }
 

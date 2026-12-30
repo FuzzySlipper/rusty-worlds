@@ -241,6 +241,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         }
         // Whatever lay still somewhere lies there again, though what it lies on may come only after it.
         if (was?.At is null || was.Falls) falling?.Begin(one);
+        if (was is { Falls: true } && one.Actor.Has<Carryable>() && one.Actor.Has<Loose>()) Carrying?.BeginFall(one.Id);
         one.Settles = one.Falls && was?.At is null;
         one.On = was?.On;
         return true;
@@ -513,13 +514,13 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     internal bool MoveInScene(string id, Vector3 at) => here.TryGetValue(id, out One? one) && Move(id, one.At with { Feet = at - places.SceneOffset(one.At.Place) });
 
     /// <summary>Updates a carryable thing's pose directly from <see cref="Carrying"/> without triggering kinematic falling.</summary>
-    internal void SyncCarriedPose(string id, in Spot at, bool held)
+    internal void SyncCarriedPose(string id, in Spot at, bool held, bool settled = true)
     {
         if (!here.TryGetValue(id, out One? one))
         {
             if (kept.TryGetValue(id, out ThingState? state) && !state.Gone)
             {
-                kept[id] = state with { At = at, Falls = false, On = null };
+                kept[id] = state with { At = at, Falls = !held && !settled, On = null };
                 KeptChanges++;
             }
             return;
@@ -527,13 +528,14 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         Spot normalized = places.Innermost(at);
         if (!held && places.GroundAt(normalized) == Ground.Elsewhere)
         {
-            (one.At, one.Falls, one.Settles, one.On) = (normalized, false, false, null);
+            (one.At, one.Falls, one.Settles, one.On) = (normalized, !settled, false, null);
             Leave(id);
             return;
         }
         if (places.GroundAt(normalized) != Ground.Ready)
         {
             one.At = normalized;
+            one.Falls = !held && !settled;
             return;
         }
         Placed placed = InScene(normalized, one.Placed.Shape) with { Own = one.Placed.Own };
@@ -547,7 +549,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         }
         Extent before = one.Placed.Bounds;
         Exit(one);
-        (one.At, one.Placed, one.Falls, one.Settles, one.On) = (normalized, placed, false, false, null);
+        (one.At, one.Placed, one.Falls, one.Settles, one.On) = (normalized, placed, !held && !settled, false, null);
         Enter(one);
         if (!held && before != placed.Bounds) Disturb(before);
     }
