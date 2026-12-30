@@ -371,7 +371,7 @@ public sealed class BattleTests
     [Fact]
     public void A_leader_learns_only_in_time_that_an_order_came_to_nothing()
     {
-        int orders = 0, reports = 0;
+        int orders = 0, reports = 0, noticed = 0;
         for (ulong seed = 1; seed <= 20; seed++)
         {
             Battle battle = new(Bridge(Odds.Even), seed);
@@ -391,6 +391,7 @@ public sealed class BattleTests
                 // What they have just noticed belongs to orders that should have arrived long ago.
                 int late = sent.Count(one => one.Value <= next);
                 Assert.InRange(mind.Unheeded - unheeded, 0, late);
+                noticed += mind.Unheeded - unheeded;
                 if (mind.Unheeded > unheeded) foreach (string name in sent.Where(one => one.Value <= next).Select(one => one.Key).ToArray()) sent.Remove(name);
                 foreach (Line line in news.Where(line => line.Side == 1 && line.Says.Contains("never gets there")))
                 {
@@ -403,7 +404,7 @@ public sealed class BattleTests
                 }
             }
         }
-        Assert.True(orders > 20 && reports > 20, $"{orders} orders and {reports} reports");
+        Assert.True(orders > 20 && reports > 20 && noticed > 10, $"{orders} orders and {reports} reports lost, {noticed} orders noticed");
     }
 
     /// <summary>To stop their runners is worth something, and by itself it doesn't harm the player's side.</summary>
