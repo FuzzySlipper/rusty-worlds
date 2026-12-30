@@ -160,9 +160,34 @@ ranges.Watch(new RangeWatch("player:wagon:sight", player, wagon, range: 16, kind
 ranges.Watch(new RangeWatch("player:wagon:contact", player, wagon, range: 4, kind: "contact"));
 ```
 
+## Stepping into live road meetings (#13143)
+
+W4a turns pairwise contact from W3 (`RoadRanges`) into an optional choice (`MeetingPhase.Offered`) and step-down landing (`MeetingPhase.Landing`) without introducing a second mode for wagons or parties on foot: **the journey still leads, near and far** ([journeys](journeys.md)).
+
+### Offer, landing, and room for both before anyone moves
+
+- **`RoadMeetings` (`IMeetingRules`):** receives `RangeEvent`s via `ContactEntered` / `ContactExited` (ignoring non-player pairs and contacts while on foot). The game decides `MeetingDecision.Pass`, `MeetingDecision.Offer`, or `MeetingDecision.MeetNow` (such as an ambush). `Offer` and `MeetNow` stop `RoadTravel` at the exact contact moment with zero extra time elapsed.
+- **Going on means pass:** calling `RoadTravel.Resume`, `Reverse`, `Reroute`, or `Wait` (or `RoadMeetings.Pass`) clears an open offer and notifies `IMeetingRules.Passed`. Because `RoadRanges` keeps `InRange == true` across saves and immediate resumes, no second offer is invented within the same contact.
+- **`Journeys.CouldCome(Journey)` and `ICrossingRules.AlsoFits`:** when stepping down into a meeting, `Crossings` checks `ICrossingRules.AlsoFits(trip, taken)` once ground is ready and the player's own spot is found (on the player's approach side via `RoadMeetings.IsOnApproachSide`). `RoadMeetings.AlsoFits(trip)` calls `Journeys.CouldCome(one)` — the exact same read-only ground and room check `Journeys.Step(0)` uses — without moving anyone. If either the player or the journey's driver has no room, `Crossings` fails with `TripOutcome.NoRoom` (naming who lacked room), nobody moves, and the paused trip and open offer stay intact for retry or reload. Guards without room come later as today.
+- **One hand places each actor:** `Crossings` moves only the player; `ITravelRules.SteppedDown` calls `Journeys.Step(0)` at the same moment so the journey brings its driver, wagon, and guards into play. On foot there is no "in a meeting" state: the wagon rolls on unless stopped (`InTheWay` or `Journeys.SetSpeed(one, 0)`), and cargo stays in the wagon's own container.
+- **One place to refuse setting out or going on:** `ITravelRules.RefusesToGo(bool settingOut)` (default `null`) is asked by `RoadTravel.SetOut` (`settingOut: true`) and by `Resume` / `Reverse` / `Reroute` / `Wait` (`settingOut: false`). It serves committed threats under way (blows or shots in `Strikes`), unresolved forced ambushes (`RoadMeetings.WhyNotGo`), and game travel restrictions alike.
+- **Minimal save state:** `RoadMeetings.Read()` saves only an open `MeetingOffer?` (null when none is open or on foot). Everything else — the in-flight landing, active range intervals, journey, ledger, cargo, and `Strikes` — stays saved where it lives.
+
+```csharp
+// Wire contact events from IRangeRules into RoadMeetings:
+void IRangeRules.Entered(RangeEvent entered) => meetings.ContactEntered(entered);
+void IRangeRules.Exited(RangeEvent exited) => meetings.ContactExited(exited);
+
+// Check room for the met journey's driver in ICrossingRules.AlsoFits before moving anyone:
+ActorId? ICrossingRules.AlsoFits(Trip trip, IReadOnlyList<Arrival> taken) => meetings.AlsoFits(trip);
+
+// Refuse leaving live play while a threat is under way, or escaping an unresolved ambush:
+string? ITravelRules.RefusesToGo(bool settingOut) => settingOut ? ThreatUnderWay() : meetings.WhyNotGo;
+```
+
 ## Crossroads proof and what comes later
 
-Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`):
+Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `RoadMeetings`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadMeetingsProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`, `words/scripts/wagon-meeting.txt`):
 
 - Setting out both ways and midway along the 84 m bent road, halting, waiting, reversing, and stepping down midway while keeping the same player and carried grain.
 - Gate at 56 m open, shut at the exact due moment, and opening at the exact due moment, in both directions.
@@ -171,5 +196,6 @@ Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, a
 - Matching position, clock, cargo, and single arrival across a long advance, small pieces, two playback speeds at fixed world pace (`Pace = 30`), and saves in motion and at a stop.
 - A fork at 28 m with two existing ways to the store (`the road to the store` with a closable 56 m deck and walker-only `the footpath`) plus `the ridge lane` to `overlook`, with rain starting partway down a leg: forecast and outcome agree under good information across cuts/saves; an unknown break matches the intact preview until discovery, after which a walker detours and a wagon with no legal way waits; a wrong weather forecast does not leak actual rain into the preview; changing destination and reloading at the fork preserve remaining legs, elapsed time, and costs.
 - Pairwise range detection (#13141): player and wagon from opposite ends at sighting and contact ranges, an overtaker passing both, two parties meeting while the player waits elsewhere, crossing on different levels and opposite banks rejected by `MayMeet`, and a gate closing before, at, or just after a predicted meeting — identical across long jumps past both ends, short advances, playback speeds, and saves before, during, and after contact.
+- Road meetings (#13143): stepping down to meet the wagon from the opposite end (fast and slow ground, and words-only in `words/scripts/wagon-meeting.txt`), taking 6 of 14 sacks and parting so the remaining 8 arrive once with no invented second meeting; standing beside the rolling wagon so it arrives at the exact untouched moment (at pace 1 and pace 30); stopping it for ten minutes so it arrives exactly ten minutes later; occupied approach fallback on the approach side; blocked player or driver (`Journeys.CouldCome`) failing with `NoRoom` before anyone moves while a blocked guard joins later; saves at choice, mid-load, mid-meeting, and after parting; and committed blows or flying shots in `Strikes` refusing map travel and preserving exact timing across save/reload.
 
-Open-country search belongs to W2b (#13148), stepping into live road meetings belongs to W4a (#13143), and terrain-dependent sightings to W4b (#13149).
+Open-country search belongs to W2b (#13148), and terrain-dependent sightings to W4b (#13149).

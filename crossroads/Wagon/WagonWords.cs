@@ -66,6 +66,10 @@ internal static class WagonWords
         return $"Routes to {destination}: " + string.Join(" | ", choices.Options.Select((opt, idx) => $"{idx + 1}) {opt.Describe()}"));
     }
 
+    internal static string MeetingOf(WagonGame game) => game.Meetings.Offer is not { } offer
+        ? "No meeting offer is open."
+        : string.Create(CultureInfo.InvariantCulture, $"{offer.Why} ({game.Meetings.Phase.ToString().ToLowerInvariant()} at {Math.Round(offer.At, 3):0.###} s).");
+
     private static string The(string who) => $"the {who.Split('#')[0]}";
 
     internal static string Say(Happening one)
@@ -83,6 +87,10 @@ internal static class WagonWords
             "travel-arrived" => string.Create(CultureInfo.InvariantCulture, $"You arrive at {one.Much:0.##} m on {one.Who}."),
             "travel-stepped-down" => "You step down onto the road.",
             "travel-landing-failed" => $"You cannot step down here: {one.Why}.",
+            "meeting-offered" => one.Why ?? $"You meet the {one.Who} on the road.",
+            "meeting-passed" => $"You pass the {one.Who} on the road.",
+            "meeting-met" => $"You step down to meet the {one.Who}.",
+            "meeting-failed" => $"You cannot meet the {one.Who} here: {one.Why}.",
             "arrived" => one.Much < one.Of ? $"The wagon is at the store. {one.Much} of its {one.Of} grain fit in, and the rest stays on it." : $"The wagon is at the store, and its {one.Of} grain is in there.",
             "ended" => "Nobody leads the wagon any more. It stays where it is.",
             "reins" => $"{who} takes over the reins.",

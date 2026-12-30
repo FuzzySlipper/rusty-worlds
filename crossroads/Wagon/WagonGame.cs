@@ -72,7 +72,16 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 
     /// <summary>Active pairwise range intervals saved alongside the clock. Null when no watches are registered.</summary>
     public IReadOnlyList<RangePairState>? Ranges { get; init; }
+
+    /// <summary>An open road-meeting offer awaiting a choice (or landing), saved alongside Travel. Null when none is open or on foot.</summary>
+    public MeetingOffer? Meeting { get; init; }
+
+    /// <summary>Saved W4a road-meeting watch configuration for the wagon scene. Null when unused.</summary>
+    public MeetingSetup? MeetingSetup { get; init; }
 }
+
+/// <summary>Saved road-meeting watch settings for the Crossroads wagon scene.</summary>
+internal readonly record struct MeetingSetup(bool Enabled = false, MeetingDecisionKind Mode = MeetingDecisionKind.Offer, double Range = 4);
 
 /// <summary>
 /// A wagon with fourteen sacks of grain, a driver and two guards on a bent road of 84 metres, with a gate at 56 and the store at its
@@ -81,9 +90,9 @@ internal sealed record WagonSave(LedgerState<Kept, string> People, ThingsState T
 /// it is, a driver walks in front of a wagon that can be stopped, robbed and shoved.</para>
 /// <para>The causeway is the same road with a small fight beside it (<see cref="SmallFight"/>), which has lines of its own on the clock's list.</para>
 /// </summary>
-internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITravelRules, IRangeRules, ICrossingRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
+internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJourneyRules, ITravelRules, IRangeRules, IMeetingRules, ICrossingRules, ITimeRules, IHarmRules, IStrikeRules, IUseRules
 {
-    internal const string Sleep = "lying down", LiesHurt = "lying hurt";
+    internal const string Sleep = "lying down", LiesHurt = "lying hurt", WagonMeetingWatch = "wagon:meeting";
 
     /// <summary>How far a gun is heard, and what its shot does, in metres.</summary>
     private const float Loud = 150;
@@ -141,9 +150,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     private readonly int guards, gateway;
     private GateTimes gate;
     private TravelSetup travelSetup;
+    private MeetingSetup meetingSetup;
     private readonly List<TravelCost> travelCostsReported = [];
     private readonly Dictionary<string, Road> extraRoads = new(StringComparer.Ordinal);
     private readonly List<RangeEvent> rangeEvents = [];
+    private Spot? landingPlayerSpot;
 
     // The middle of the ground that is there, and of the ground that is to be there, which takes so many updates to load.
     private Vector3 centre, loads;
@@ -190,6 +201,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         if (causeway?.Storm is Storm storm) Rain = new Downpour(this, engine.Weather, storm, saved?.Rain, saved?.Clock.Now ?? plan.Begins);
         (Play, Pace, this.guards, this.gate) = (play, pace, guards, saved?.Gate ?? gate);
         travelSetup = saved?.TravelSetup ?? new TravelSetup();
+        meetingSetup = saved?.MeetingSetup ?? new MeetingSetup();
         Shut = new ShutDoors(closed);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         grid = new WalkGrid(engine.Spatial, session, engine.Spatial.DefaultCollisionNavigationConfig() with
@@ -227,7 +239,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         clearSpots = new ClearSpots(Atlas, Roster, Walkable)
         {
             Within = 1.5f,
-            Accepts = (who, spot) => IsFree(who, spot.Feet, Person.Radius) && !InShutGate(spot.Feet),
+            Accepts = (who, spot) => IsFree(who, spot.Feet, Person.Radius)
+                && !InShutGate(spot.Feet)
+                && (Meetings?.IsLanding != true || (Meetings.IsOnApproachSide(spot) && ClearOfComingWagon(spot.Feet, Person.Radius))),
         };
         Crossings = new Crossings(Player, Atlas, Roster, Edges, this);
         // Whoever comes to the gate at the very moment it is shut finds it shut, and at the moment it is opened they find it open.
@@ -270,6 +284,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         ], saved?.Clock ?? new ClockState(plan.Begins)) { Pace = pace };
         Travel = new RoadTravel(Player, Roster, Clock, Crossings, this, Journeys);
         Ranges = new RoadRanges(Clock, this);
+        Meetings = new RoadMeetings(Travel, Clock, this, Journeys);
         if (saved is not null) Journeys.Restore(saved.Journeys, RoadNamed);
 
         Spot start = Ledger.WhereaboutsOf(Player)?.Spot ?? new Spot(WagonMap.Place, plan.PlayerStart, plan.PlayerYaw);
@@ -281,12 +296,15 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         {
             Travel.Restore(saved.Travel, RoadNamed);
             Ranges.Restore(saved.Ranges);
+            Meetings.Restore(saved.Meeting);
         }
+        if (meetingSetup.Enabled) EnsureWagonMeetingWatch();
         Furnish();
         if (saved is null) Begin();
         else Uses.Owe(Player, saved.Owed);
         if (!Travel.IsActive)
         {
+            Things.ComeAll();
             Journeys.Step(0);
             See();
             Roster.Step(Roster.Now);
@@ -380,8 +398,34 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal Journeys Journeys { get; }
     internal RoadTravel Travel { get; }
     internal RoadRanges Ranges { get; }
+    internal RoadMeetings Meetings { get; }
     internal IReadOnlyList<RangeEvent> RangeEvents => rangeEvents;
     internal Func<RangeWatch, double, Spot, Spot, bool>? RangeMayMeet { get; set; }
+    internal Func<RangeEvent, MeetingDecision>? MeetingPolicy { get; set; }
+    internal MeetingSetup MeetingSetup => meetingSetup;
+
+    /// <summary>Enables or disables automatic road-meeting detection between the travelling player and the wagon.</summary>
+    internal void ConfigureMeetings(MeetingDecisionKind mode, double range = 4, bool enabled = true)
+    {
+        bool sameRange = Math.Abs(meetingSetup.Range - range) < 1e-9;
+        meetingSetup = new MeetingSetup(enabled, mode, range);
+        if (!enabled)
+        {
+            Ranges.Unwatch(WagonMeetingWatch);
+            return;
+        }
+        if (!sameRange) Ranges.Unwatch(WagonMeetingWatch);
+        EnsureWagonMeetingWatch();
+    }
+
+    private void EnsureWagonMeetingWatch()
+    {
+        foreach (RangeWatch existing in Ranges.Watches)
+            if (existing.Id == WagonMeetingWatch) return;
+        RoadSubject player = RoadSubject.Of("player", Travel);
+        RoadSubject wagon = RoadSubject.Of("wagon", Journeys, WagonMap.Wagon);
+        Ranges.Watch(new RangeWatch(WagonMeetingWatch, player, wagon, meetingSetup.Range, kind: "contact"));
+    }
     internal Clock Clock { get; }
     internal PlayTime Play { get; }
     internal Road Road => plan.Road;
@@ -437,9 +481,9 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         RoutePreview picked = choices.Options[choice];
         if (picked.Legs.Count == 0) return $"You are already at {destination}.";
         travelSetup = travelSetup with { Enabled = true };
-        if (Travel.IsActive) Travel.Reroute(picked, resume: resume, destination: destination);
-        else Travel.SetOut(picked, paused: paused, destination: destination);
-        return null;
+        return Travel.IsActive
+            ? Travel.Reroute(picked, resume: resume, destination: destination)
+            : Travel.SetOut(picked, paused: paused, destination: destination);
     }
 
     /// <summary>The single authoritative answer to where the player is: from the trip record while travelling, or from the body on foot.</summary>
@@ -515,7 +559,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     /// <summary>Who answers a developer who asks about anybody of the road.</summary>
     internal Inspector Inspector => field ??= new(Roster, Ledger, NameOf, CausewayWords.Hour, () => Player,
-        [Journeys, Travel, .. Note is { } note ? new IExplains[] { new WhatTheyKnow(note.Knowledge, NameOf), note } : [],
+        [Journeys, Travel, Meetings, .. Note is { } note ? new IExplains[] { new WhatTheyKnow(note.Knowledge, NameOf), note } : [],
             new Explains(of =>
             {
                 if ((of.Actor?.TryGet(out Wound? wound) == true ? wound.Kills : Ledger.KeptOf(of.Who)?.Dies) is double at && Ledger.FateOf(of.Who) == Fate.Alive) of.Add(About.Next, $"they die of their wound at {of.Time(at)}");
@@ -550,6 +594,8 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Strikes = Strikes.Save(),
         TravelSetup = travelSetup == new TravelSetup() ? null : travelSetup,
         Ranges = Ranges.Watches.Count > 0 ? Ranges.Read() : null,
+        Meeting = Meetings.Read(),
+        MeetingSetup = meetingSetup.Enabled ? meetingSetup : null,
     };
 
     /// <summary>What there is of the moment and is in no save: where everyone stands, and what they are at.</summary>
@@ -724,7 +770,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         {
             double along = one.At(Roster.Now);
             // The driver leads the wagon, and there has to be room for both, just where they are.
-            if (place == 0) return InTheWay(one, along) is null && !IsInTheShutGate(one, along) && GroundAt(Behind(one, along, Trace)) == Ground.Ready ? near with { Feet = OnTheFloor(near.Feet) } : null;
+            if (place == 0)
+            {
+                Spot stand = near with { Feet = OnTheFloor(near.Feet) };
+                return Walkable.Fits(body, stand.Feet) && InTheWay(one, along) is null && !IsInTheShutGate(one, along) && GroundAt(Behind(one, along, Trace)) == Ground.Ready ? stand : null;
+            }
             Spot march = Behind(one, along, FirstGuard + (place - 1) * NextGuard);
             return RoomAbout(who, march, body, rings: 1, wide: .5f);
         }
@@ -872,8 +922,10 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         Slab way = new(feet + Facing.Forward(yaw) * ((Ahead - Heels) / 2), yaw, WagonMap.CartSize.X / 2, (Ahead + Heels) / 2);
         Roster.Near(WagonMap.Place, feet, 3, about);
         foreach (ref readonly Standing other in about.All)
-            // The clerk has a way of their own beside this one.
-            if (other.Fate == Fate.Alive && Place(one, other.Who) < 0 && NameOf(other.Who) != CausewayMap.Clerk && way.Meets(Slab.Of(other.Feet, other.Body.Radius, 0))) return NameOf(other.Who);
+            // The clerk has a way of their own beside this one. While travelling, the player's abandoned body is not at the meeting.
+            if (other.Fate == Fate.Alive && !(Travel.IsActive && other.Who == Player) && Place(one, other.Who) < 0 && NameOf(other.Who) != CausewayMap.Clerk && way.Meets(Slab.Of(other.Feet, other.Body.Radius, 0))) return NameOf(other.Who);
+        if (Travel.IsActive && landingPlayerSpot is Spot landingSpot && Ledger.FateOf(Player) == Fate.Alive && way.Meets(Slab.Of(landingSpot.Feet, Person.Radius, 0)))
+            return NameOf(Player);
         foreach (string lies in Things.Lying)
             if (Things.TryGet(lies, out Usable thing) && way.Meets(Slab.Of(thing.Placed))) return lies;
         return null;
@@ -881,6 +933,11 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     private string? Beneath(in Spot wagon)
     {
+        if (Travel.IsActive)
+        {
+            if (landingPlayerSpot is not Spot landingSpot) return null;
+            return new Slab(wagon.Feet, wagon.Yaw, WagonMap.CartSize.X / 2 - Brushes, WagonMap.CartSize.Z / 2 - Brushes).Meets(Slab.Of(landingSpot.Feet, Person.Radius, 0)) ? NameOf(Player) : null;
+        }
         Standing player = Roster.StandingOf(Player);
         return new Slab(wagon.Feet, wagon.Yaw, WagonMap.CartSize.X / 2 - Brushes, WagonMap.CartSize.Z / 2 - Brushes).Meets(Slab.Of(player.Feet, player.Body.Radius, 0)) ? NameOf(Player) : null;
     }
@@ -1024,6 +1081,41 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     private bool InShutGate(Vector3 feet) => gate.Shut && MathF.Abs(feet.X - WagonMap.GateX) < .5f && MathF.Abs(feet.Z + 28) < 1.5f;
 
+    /// <summary>Whether a player meeting landing spot stands clear of the coming wagon's driver and cart footprints.</summary>
+    private bool ClearOfComingWagon(Vector3 feet, float radius)
+    {
+        if (Way is not { InPlay: false } one) return true;
+        double along = one.At(Clock.Now);
+        Spot driver = one.SpotAt(along);
+        Slab driverSlab = new(driver.Feet + Facing.Forward(driver.Yaw) * ((Ahead - Heels) / 2), driver.Yaw, WagonMap.CartSize.X / 2, (Ahead + Heels) / 2);
+        Spot cart = Behind(one, along, Trace);
+        Slab cartSlab = new(cart.Feet, cart.Yaw, WagonMap.CartSize.X / 2, WagonMap.CartSize.Z / 2);
+        Slab person = Slab.Of(feet, radius, 0);
+        return !driverSlab.Meets(person) && !cartSlab.Meets(person);
+    }
+
+    /// <summary>Whether any committed blow or shot in play prevents leaving onto the map.</summary>
+    internal string? ThreatUnderWay()
+    {
+        if (Fight?.Now.BlowFalls is not null) return "A blow is about to fall.";
+        if (Strikes.Shots.Length > 0) return "An arrow is in the air.";
+        if (asked is not null) return "You are still at your last attack.";
+        foreach (ActorId who in Roster.Awake)
+        {
+            if (!Roster.TryGet(who, out Actor? actor) || !actor.TryGet(out Doing? doing)) continue;
+            if (who == Player && doing.IsActing) return "You are still at your last attack.";
+            if (who != Player && (IsThreatHand(doing.Of(RustyWorlds.Actors.Hands.Right)) || IsThreatHand(doing.Of(RustyWorlds.Actors.Hands.Left)) || IsThreatHand(doing.Of(RustyWorlds.Actors.Hands.None))))
+                return "A blow is under way.";
+        }
+        return null;
+
+        bool IsThreatHand(in HandState hand) =>
+            hand.Is is DoingIs.Warning or DoingIs.Committed or DoingIs.Strike
+            && (hand.At is null || hand.At == Player);
+    }
+
+    string? ITravelRules.RefusesToGo(bool settingOut) => settingOut ? ThreatUnderWay() : Meetings.WhyNotGo;
+
     bool ITravelRules.MayPass(RoadCourse course, Gate gate, double moment) => !this.gate.Shut;
 
     void ITravelRules.LeftScene(RoadCourse course)
@@ -1065,13 +1157,13 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
 
     void ITravelRules.SteppedDown(in Spot landed)
     {
-        MovesPlayer?.Invoke(landed.Feet, landed.Yaw);
+        Things.ComeAll();
         See();
         Journeys.Step(0);
         Roster.Step(Clock.Now);
         WorkTheGate();
         Doorways.Step(1);
-        Things.ComeAll();
+        MovesPlayer?.Invoke(landed.Feet, landed.Yaw);
         Tell("travel-stepped-down", WagonMap.Place, at: Clock.Now);
     }
 
@@ -1080,8 +1172,33 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     bool IRangeRules.MayMeet(RangeWatch watch, double moment, in Spot first, in Spot second) =>
         RangeMayMeet is null || RangeMayMeet(watch, moment, first, second);
 
-    void IRangeRules.Entered(RangeEvent entered) => rangeEvents.Add(entered);
-    void IRangeRules.Exited(RangeEvent exited) => rangeEvents.Add(exited);
+    void IRangeRules.Entered(RangeEvent entered)
+    {
+        rangeEvents.Add(entered);
+        Meetings.ContactEntered(entered);
+    }
+
+    void IRangeRules.Exited(RangeEvent exited)
+    {
+        rangeEvents.Add(exited);
+        Meetings.ContactExited(exited);
+    }
+
+    MeetingDecision IMeetingRules.OnContact(RangeEvent entered)
+    {
+        if (MeetingPolicy is not null) return MeetingPolicy(entered);
+        if (!meetingSetup.Enabled || meetingSetup.Mode == MeetingDecisionKind.Pass || !string.Equals(entered.Kind, "contact", StringComparison.Ordinal))
+            return MeetingDecision.Pass;
+        string other = entered.First.Actor == Player ? entered.Second.Id : entered.First.Id;
+        return meetingSetup.Mode == MeetingDecisionKind.MeetNow
+            ? MeetingDecision.MeetNow($"Ambushed by the {other}!")
+            : MeetingDecision.Offer($"You meet the {other} on the road.");
+    }
+
+    void IMeetingRules.Offered(MeetingOffer offer) => Tell("meeting-offered", offer.OtherId, why: offer.Why, at: offer.At);
+    void IMeetingRules.Passed(MeetingOffer offer) => Tell("meeting-passed", offer.OtherId, at: Clock.Now);
+    void IMeetingRules.Met(MeetingOffer offer, in Spot landed) => Tell("meeting-met", offer.OtherId, at: Clock.Now);
+    void IMeetingRules.LandingFailed(MeetingOffer offer, in TripEnd end) => Tell("meeting-failed", offer.OtherId, why: end.Why ?? end.How.ToString(), at: Clock.Now);
 
     string? ICrossingRules.Refuses(Trip trip) => Ledger.FateOf(Player) == Fate.Down ? "You are down." : null;
 
@@ -1096,15 +1213,32 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     Spot? ICrossingRules.Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) =>
         clearSpots.Near(who.Who, near, who.Body, taken);
 
+    ActorId? ICrossingRules.AlsoFits(Trip trip, IReadOnlyList<Arrival> taken)
+    {
+        landingPlayerSpot = taken[0].At;
+        try { return Meetings.AlsoFits(trip); }
+        finally { landingPlayerSpot = null; }
+    }
+
     Spot ICrossingRules.Settles(in Traveller who, in Spot found) => clearSpots.OnFloor(found);
+
+    private void PrepareLandingGround() => Things.ComeAll();
 
     private sealed class LandingReady(WagonGame game, LandingGround one, int loadSteps) : IGetsReady
     {
+        private bool prepared;
+
         public Readiness Look()
         {
             if (game.landing != one) return Readiness.Never("Replaced.");
             if (!one.Ready && ++one.Loaded >= loadSteps) one.Ready = true;
-            return one.Ready ? Readiness.Ready : Readiness.NotYet;
+            if (!one.Ready) return Readiness.NotYet;
+            if (!prepared)
+            {
+                prepared = true;
+                game.PrepareLandingGround();
+            }
+            return Readiness.Ready;
         }
 
         public void Arrived()
@@ -1116,6 +1250,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         public void LetGo()
         {
             if (game.landing == one) game.landing = null;
+            game.Things.ComeAll();
         }
     }
 
@@ -1251,7 +1386,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
     {
         refusal = null;
-        return who != Player ? null : deed switch { "strike" => Sword, "shoot" => Bow, _ => null };
+        return deed switch { "strike" => Sword, "shoot" => Bow, _ => null };
     }
 
     public void Began(ActorId who, Actor actor, Attack attack) => met = null;

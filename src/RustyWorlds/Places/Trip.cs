@@ -185,6 +185,13 @@ public interface ICrossingRules
     Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken);
 
     /// <summary>
+    /// Optional extra room check run once ground is ready and spots have been found for the player and their party, before anyone
+    /// is moved. Return whoever has no room (for instance a journey's driver checked via <see cref="Roads.Journeys.CouldCome"/>)
+    /// to fail the trip with <see cref="TripOutcome.NoRoom"/> without moving anyone, or null when everyone fits.
+    /// </summary>
+    ActorId? AlsoFits(Trip trip, IReadOnlyList<Arrival> taken) => null;
+
+    /// <summary>
     /// The spot that was found, with the feet exactly on its floor (<see cref="ClearSpots.OnFloor"/>). It is asked once the scene's
     /// origin has moved there, because a floor hundreds of kilometres off is only known to a few centimetres. Nobody can be refused
     /// any more.

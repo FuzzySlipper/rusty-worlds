@@ -16,6 +16,16 @@ public interface ITravelRules
     string StepDownWhy => "step-down";
 
     /// <summary>
+    /// Why the player may not set out onto the road or go on along it right now, in the game's words, or null when they may.
+    /// Asked before setting out (<see cref="RoadTravel.SetOut(Road, RoadDirection, double, double?, bool, double, int?)"/> and
+    /// its overloads) and before going on (<see cref="RoadTravel.Resume()"/>, <see cref="RoadTravel.Reverse"/>,
+    /// <see cref="RoadTravel.Reroute(IReadOnlyList{RouteLeg}, bool?, string?)"/>, and <see cref="RoadTravel.Wait"/>).
+    /// Serves threats under way (such as a blow or shot in flight), ambushes, and game travel rules alike. Defaults to null.
+    /// </summary>
+    /// <param name="settingOut">True when leaving live play to set out on a trip; false when already travelling and going on.</param>
+    string? RefusesToGo(bool settingOut) => null;
+
+    /// <summary>
     /// Whether the traveller may pass this gate at <paramref name="moment"/>. If false, the trip stops at the gate in
     /// <see cref="TravelPhase.Blocked"/> and interrupts the passage once everything due at <paramref name="moment"/> has happened.
     /// </summary>

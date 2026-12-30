@@ -156,7 +156,7 @@ internal sealed class WagonScene : IScene
         Landing.Under(Ground, body, eyes, Stage.Deepest, steepest) is var at && at.Stop == LandingStop.None && !Game.IsFree(Game.Player, at.Feet, body.Radius) ? at with { Stop = LandingStop.NoRoom } : at;
 
     public string Notice(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Notice(Game) : Game.Note is not null ? NoteWords.Notice(Game) :
-        $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{(Game.Travel.IsActive ? $"{WagonWords.TravelOf(Game)} " : "")}{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}.";
+        $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{(Game.Travel.IsActive ? $"{WagonWords.TravelOf(Game)} " : "")}{(Game.Meetings.Offer is not null ? $"{WagonWords.MeetingOf(Game)} " : "")}{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}.";
 
     public string Help(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Help(Game, key) : Game.Note is not null ? NoteWords.Help(key) :
         $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}".Trim();
@@ -223,6 +223,16 @@ internal sealed class WagonScene : IScene
                 Much = new("value", 0, 600),
                 Refuses = RefuseRoute,
             });
+            actions.Add(new("meeting", "Handles road meetings on the wagon road: watch [range], ambush [range], off, meet, pass, halt-wagon, go-wagon, or status.", DoMeeting)
+            {
+                Plain = true,
+                WhileHeld = true,
+                On = ActsOn.AChoice,
+                NeedsOne = true,
+                Choices = () => ["watch", "ambush", "off", "meet", "pass", "halt-wagon", "go-wagon", "status"],
+                Much = new("metres", 0, 40),
+                Refuses = RefuseMeeting,
+            });
         }
 
         if (Game.Rain is Downpour rain)
@@ -254,7 +264,7 @@ internal sealed class WagonScene : IScene
     {
         "push" or "lightning" => came,
         "hurry" => hurries ? $"Time goes {Hurries} times as fast." : "Time goes as it does.",
-        "travel" => steppedDownAsked ? TravelStepDownOutcome() : came,
+        "travel" or "meeting" => steppedDownAsked ? TravelStepDownOutcome() : came,
         "route" => came,
         _ => null,
     };
@@ -266,8 +276,7 @@ internal sealed class WagonScene : IScene
         if (mode is "forward" or "back")
         {
             if (Game.Travel.IsActive) return new(RefusalKind.AgainstTheRules, "You are already travelling.");
-            if (Game.Attacking) return new(RefusalKind.NotReady, "You are still at your last attack.");
-            if (Game.ArrowFlies) return new(RefusalKind.NotReady, "Your arrow is still in the air.");
+            if (Game.Travel.WhyNotGo() is string refused) return new(RefusalKind.NotReady, refused);
             if (StillAtIt is Refusal busy) return busy;
             if (asked.Much is double start && (start < 0 || start > Game.Road.Length))
                 return new(RefusalKind.AgainstTheRules, $"Start metres must be between 0 and {Game.Road.Length:0}.");
@@ -275,6 +284,8 @@ internal sealed class WagonScene : IScene
         }
         if (!Game.Travel.IsActive) return new(RefusalKind.AgainstTheRules, "You are not travelling.");
         if (Game.Travel.IsSteppingDown && mode != "step-down") return new(RefusalKind.NotReady, "You are stepping down.");
+        if (mode is "resume" or "reverse" or "wait" && Game.Travel.WhyNotGo() is string blocked)
+            return new(RefusalKind.AgainstTheRules, blocked);
         if (mode == "wait" && asked.Much is <= 0) return new(RefusalKind.AgainstTheRules, "Say how many seconds to wait.");
         if (mode == "resume" && Game.Travel.HasArrived) return new(RefusalKind.AgainstTheRules, "You have arrived. Reverse or step down.");
         return null;
@@ -288,12 +299,12 @@ internal sealed class WagonScene : IScene
         {
             case "forward" or "back":
                 RoadDirection direction = asked.To == "forward" ? RoadDirection.Forward : RoadDirection.Backward;
-                travel.SetOut(Game.Road, direction, WagonGame.Speed / Game.Pace, asked.Much);
-                came = WagonWords.TravelOf(Game);
+                came = travel.SetOut(Game.Road, direction, WagonGame.Speed / Game.Pace, asked.Much) ?? WagonWords.TravelOf(Game);
                 break;
             case "go":
                 TravelStep advanced = travel.Advance((asked.Much ?? 60) * Game.Pace);
-                came = $"{WagonWords.TravelOf(Game)} ({advanced.Outcome}, +{Math.Round(advanced.Elapsed, 3)} s).";
+                string extra = Game.Meetings.Offer is not null ? $" {WagonWords.MeetingOf(Game)}" : "";
+                came = $"{WagonWords.TravelOf(Game)} ({advanced.Outcome}, +{Math.Round(advanced.Elapsed, 3)} s).{extra}";
                 break;
             case "halt":
                 travel.Halt("halted");
@@ -301,17 +312,19 @@ internal sealed class WagonScene : IScene
                 break;
             case "wait":
                 double wait = (asked.Much ?? 10) * Game.Pace;
-                travel.Wait(wait);
+                if (travel.Wait(wait) is string waitRefused)
+                {
+                    came = waitRefused;
+                    break;
+                }
                 TravelStep waited = travel.Advance(wait);
                 came = $"{WagonWords.TravelOf(Game)} (waited {Math.Round(waited.Elapsed, 3)} s).";
                 break;
             case "resume":
-                travel.Resume();
-                came = WagonWords.TravelOf(Game);
+                came = travel.Resume(out string? resumeRefused) ? WagonWords.TravelOf(Game) : resumeRefused ?? WagonWords.TravelOf(Game);
                 break;
             case "reverse":
-                travel.Reverse();
-                came = WagonWords.TravelOf(Game);
+                came = travel.Reverse() ?? WagonWords.TravelOf(Game);
                 break;
             case "playback":
                 travel.Playback = asked.Much ?? 1;
@@ -343,14 +356,64 @@ internal sealed class WagonScene : IScene
         if (cmd is "to-store" or "to-overlook" or "to-start")
         {
             if (Game.Travel.IsSteppingDown) return new(RefusalKind.NotReady, "You are stepping down.");
-            if (!Game.Travel.IsActive)
-            {
-                if (Game.Attacking) return new(RefusalKind.NotReady, "You are still at your last attack.");
-                if (Game.ArrowFlies) return new(RefusalKind.NotReady, "Your arrow is still in the air.");
-                if (StillAtIt is Refusal busy) return busy;
-            }
+            if (Game.Travel.WhyNotGo() is string refused) return new(RefusalKind.NotReady, refused);
+            if (!Game.Travel.IsActive && StillAtIt is Refusal busy) return busy;
         }
         return null;
+    }
+
+    private Refusal? RefuseMeeting(Asked asked)
+    {
+        if (Game.Play.HeldBy is string why && why != "travelling") return new(RefusalKind.QuestionWaiting, $"The world is held by {why}.");
+        string cmd = asked.To!;
+        if (cmd is "meet" or "pass")
+        {
+            if (Game.Meetings.Offer is null) return new(RefusalKind.AgainstTheRules, "No meeting offer is open.");
+            if (cmd == "pass" && Game.Meetings.IsLanding) return new(RefusalKind.NotReady, "You are stepping down.");
+        }
+        if (cmd is "halt-wagon" or "go-wagon" && Game.Way is null)
+            return new(RefusalKind.AgainstTheRules, "There is no wagon on the road.");
+        return null;
+    }
+
+    private void DoMeeting(Asked asked)
+    {
+        steppedDownAsked = false;
+        switch (asked.To)
+        {
+            case "watch":
+                Game.ConfigureMeetings(MeetingDecisionKind.Offer, asked.Much is > 0 ? asked.Much.Value : 4, enabled: true);
+                came = "Watching for meetings on the road.";
+                break;
+            case "ambush":
+                Game.ConfigureMeetings(MeetingDecisionKind.MeetNow, asked.Much is > 0 ? asked.Much.Value : 4, enabled: true);
+                came = "Road contacts will step down immediately.";
+                break;
+            case "off":
+                Game.ConfigureMeetings(MeetingDecisionKind.Pass, enabled: false);
+                came = "Road contacts will pass without stopping.";
+                break;
+            case "meet":
+                steppedDownAsked = true;
+                string? refused = Game.Meetings.Meet();
+                if (refused is not null) came = $"Could not meet: {refused}";
+                break;
+            case "pass":
+                Game.Meetings.Pass();
+                came = "You pass without stepping down.";
+                break;
+            case "halt-wagon":
+                Game.Journeys.SetSpeed(Game.Way!, 0);
+                came = "The wagon halts.";
+                break;
+            case "go-wagon":
+                Game.Journeys.SetSpeed(Game.Way!, WagonGame.Speed / Game.Pace);
+                came = "The wagon goes on.";
+                break;
+            case "status":
+                came = WagonWords.MeetingOf(Game);
+                break;
+        }
     }
 
     private void DoRoute(Asked asked)
@@ -420,6 +483,7 @@ internal sealed class WagonScene : IScene
         // Of what is far away the player knows only what they see.
         else CausewayWords.Here(Game, facts);
         if (Game.Travel.IsActive) facts.Add(new Fact("travel", (int)Math.Round(Game.Travel.Metres!.Value), WagonWords.TravelOf(Game).TrimEnd('.')));
+        if (Game.Meetings.Offer is not null) facts.Add(new Fact("meeting", Game.Meetings.Offer.OtherId, WagonWords.MeetingOf(Game).TrimEnd('.')));
         if (Game.Rain is Downpour rain) DownpourWords.Here(rain, Game.Clock.Now, facts);
         if (Held is not null) facts.Add(new Fact("down", true, "you are down"));
     }
@@ -544,6 +608,13 @@ internal sealed class WagonScene : IScene
                 ["held"] = Game.Travel.Held is { } travelHeld ? $"{travelHeld.Kind} {travelHeld.By}" : null,
                 ["steppingDown"] = Game.Travel.IsSteppingDown,
                 ["lastLanding"] = Game.Travel.LastLanding?.How.ToString(),
+            },
+            ["meeting"] = Game.Meetings.Offer is not { } offer ? null : new JsonObject
+            {
+                ["phase"] = Game.Meetings.Phase.ToString(),
+                ["other"] = offer.OtherId,
+                ["at"] = Math.Round(offer.At, 3),
+                ["forced"] = offer.Forced,
             },
             ["fight"] = Game.Fight is null ? null : AsJson.Seen(Game.Fight.Now),
             ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, AsJson.Whole),

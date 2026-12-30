@@ -261,7 +261,7 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
         foreach (Traveller one in along)
             if (RoomFor(one, stands) is Spot at) taken.Add(new Arrival(one, at));
             else if (one.MustFit) return one.Who;
-        return null;
+        return rules.AlsoFits(trip, taken);
     }
 
     /// <summary>Where the game has someone stand, as the innermost place there has it. Ground that isn't ready is no room.</summary>

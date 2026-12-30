@@ -454,6 +454,19 @@ public sealed class Roster
 
     internal bool IsReady(in Spot spot) => rules.GroundAt(spot) == Ground.Ready;
 
+    /// <summary>
+    /// Whether someone could stand at <paramref name="at"/> right now by the same ground and room check as coming into play,
+    /// without changing any state.
+    /// </summary>
+    internal bool HasRoom(ActorId who, in Spot at)
+    {
+        if (!IsReady(at) || !ledger.Knows(who)) return false;
+        Line line = ledger.Line(who);
+        if (line.Over) return false;
+        if (line.Fate == Fate.Dead) return true;
+        return rules.Room(who, at, SizeOf(who)) is Spot stand && IsReady(stand);
+    }
+
     /// <summary>Gives someone here another body, with their feet where they were.</summary>
     public void Reshape(ActorId who, Body body)
     {

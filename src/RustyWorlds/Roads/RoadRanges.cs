@@ -86,10 +86,10 @@ public readonly record struct RoadMotion
     /// <summary>Builds an immutable event snapshot for <paramref name="subject"/> at <paramref name="moment"/>.</summary>
     internal RangeSubjectSnapshot Snapshot(RoadSubject subject, double moment, Spot? fallbackSpot = null)
     {
-        if (!IsPresent) return new RangeSubjectSnapshot(subject.Id, subject.Actor, fallbackSpot ?? default, null);
-        if (!IsMoving) return new RangeSubjectSnapshot(subject.Id, subject.Actor, Stationary, null);
+        if (!IsPresent) return new RangeSubjectSnapshot(subject.Id, subject.Actor, fallbackSpot ?? default, null) { JourneyName = subject.JourneyName };
+        if (!IsMoving) return new RangeSubjectSnapshot(subject.Id, subject.Actor, Stationary, null) { JourneyName = subject.JourneyName };
         double metres = Course.At(moment);
-        return new RangeSubjectSnapshot(subject.Id, subject.Actor, Course.SpotAt(metres), Course.Direction, Course.Road.Name, metres);
+        return new RangeSubjectSnapshot(subject.Id, subject.Actor, Course.SpotAt(metres), Course.Direction, Course.Road.Name, metres) { JourneyName = subject.JourneyName };
     }
 }
 
@@ -100,11 +100,11 @@ public sealed class RoadSubject
 {
     private readonly Func<double, RoadMotion> describe;
 
-    private RoadSubject(string id, ActorId? actor, Func<double, RoadMotion> describe)
+    private RoadSubject(string id, ActorId? actor, Func<double, RoadMotion> describe, string? journeyName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(describe);
-        (Id, Actor, this.describe) = (id, actor, describe);
+        (Id, Actor, this.describe, JourneyName) = (id, actor, describe, journeyName);
     }
 
     /// <summary>Stable caller-supplied identity preserved across saves.</summary>
@@ -112,6 +112,9 @@ public sealed class RoadSubject
 
     /// <summary>Optional actor identity associated with this traveller.</summary>
     public ActorId? Actor { get; }
+
+    /// <summary>Optional <see cref="Journeys"/> name when created via <see cref="Of(string, Journeys, string, ActorId?)"/>.</summary>
+    internal string? JourneyName { get; }
 
     /// <summary>Reads this traveller's current piecewise motion from <paramref name="moment"/>.</summary>
     public RoadMotion Describe(double moment) => describe(moment);
@@ -135,7 +138,7 @@ public sealed class RoadSubject
     {
         ArgumentNullException.ThrowIfNull(journeys);
         ArgumentException.ThrowIfNullOrWhiteSpace(journeyName);
-        return new RoadSubject(id, actor, moment => journeys.TryGet(journeyName, out Journey? one) ? one.MotionAt(moment) : RoadMotion.Absent);
+        return new RoadSubject(id, actor, moment => journeys.TryGet(journeyName, out Journey? one) ? one.MotionAt(moment) : RoadMotion.Absent, journeyName);
     }
 
     /// <summary>Tracks a fixed stationary spot (for instance a camp, watchpoint, or halted party).</summary>
@@ -242,7 +245,11 @@ public readonly record struct RangeSubjectSnapshot(
     Spot Spot,
     RoadDirection? Direction,
     string? RoadName = null,
-    double? Metres = null);
+    double? Metres = null)
+{
+    /// <summary>Optional <see cref="Journeys"/> name when the subject tracks a named road journey.</summary>
+    public string? JourneyName { get; init; }
+}
 
 /// <summary>One reported entry or exit transition for a watched pair.</summary>
 public sealed record RangeEvent(

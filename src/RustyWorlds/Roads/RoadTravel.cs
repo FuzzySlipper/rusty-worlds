@@ -186,8 +186,18 @@ public sealed class RoadTravel(
     private bool advancing;
     private DeferredRequest? deferred;
 
+    internal Action? OnGoingOn { get; set; }
+    internal Action<TravelLanding, Spot>? OnSteppedDown { get; set; }
+    internal Action<TravelLanding, TripEnd>? OnLandingFailed { get; set; }
+
     /// <summary>Whose travel this tracks.</summary>
     public ActorId Player => player;
+
+    /// <summary>
+    /// Why the player may not set out (when on foot) or go on along the road (when travelling) right now, according to
+    /// <see cref="ITravelRules.RefusesToGo"/>, or null when nothing refuses.
+    /// </summary>
+    public string? WhyNotGo() => rules.RefusesToGo(settingOut: active is null);
 
     /// <summary>Whether a player road trip record exists (including while paused, blocked, arrived, or stepping down).</summary>
     public bool IsActive => active is not null;
@@ -438,8 +448,9 @@ public sealed class RoadTravel(
     /// Begins a road trip at either end or midway along <paramref name="road"/> in <paramref name="direction"/>.
     /// Puts live wagons back on their roads first and notifies <see cref="ITravelRules.LeftScene"/>.
     /// The player remains present in the roster with the same identity and belongings.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused setting out (leaving everything unchanged), or null when started.
     /// </summary>
-    public void SetOut(
+    public string? SetOut(
         Road road,
         RoadDirection direction,
         double speed,
@@ -456,14 +467,15 @@ public sealed class RoadTravel(
         if (!double.IsFinite(metres) || metres < 0 || metres > road.Length)
             throw new ArgumentOutOfRangeException(nameof(startMetres), $"Start metres {metres} lies outside '{road.Name}' (0..{road.Length}).");
         double end = direction == RoadDirection.Forward ? road.Length : 0;
-        BeginTrip([new RouteLeg(road, metres, end, direction)], speed, paused, playback, passed, destination: null);
+        return BeginTrip([new RouteLeg(road, metres, end, direction)], speed, paused, playback, passed, destination: null);
     }
 
     /// <summary>
     /// Begins a multi-leg road trip following <paramref name="legs"/>. Uses <see cref="ITravelRules.ActualConditionAt"/> when
     /// implemented, or falls back to <paramref name="speed"/>.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused setting out (leaving everything unchanged), or null when started.
     /// </summary>
-    public void SetOut(
+    public string? SetOut(
         IReadOnlyList<RouteLeg> legs,
         double? speed = null,
         bool paused = false,
@@ -474,14 +486,15 @@ public sealed class RoadTravel(
         ArgumentNullException.ThrowIfNull(legs);
         if (speed is double s) CheckTravelSpeed(s);
         CheckPlayback(playback);
-        BeginTrip(legs, speed, paused, playback, passed, destination);
+        return BeginTrip(legs, speed, paused, playback, passed, destination);
     }
 
     /// <summary>
     /// Begins a multi-leg road trip following a <see cref="RoutePreview"/> produced by <see cref="RoadNetwork.Routes(OnRoad, OnRoad, double, IRoutePolicy, int)"/>.
     /// Actual movement always consults <see cref="ITravelRules.MayPass"/> and <see cref="ITravelRules.ActualConditionAt"/>.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused setting out (leaving everything unchanged), or null when started.
     /// </summary>
-    public void SetOut(
+    public string? SetOut(
         RoutePreview route,
         bool paused = false,
         double playback = 1,
@@ -493,7 +506,7 @@ public sealed class RoadTravel(
             throw new ArgumentException("Cannot set out on an empty route; the traveller is already at the destination.", nameof(route));
         CheckPlayback(playback);
         double? fallback = route.Legs[0].Slices.Count > 0 ? route.Legs[0].Slices[0].Speed : null;
-        BeginTrip(route.RouteLegs, fallback, paused, playback, passed, destination);
+        return BeginTrip(route.RouteLegs, fallback, paused, playback, passed, destination);
     }
 
     /// <summary>
@@ -724,8 +737,9 @@ public sealed class RoadTravel(
     /// Waits in place on the road: subsequent <see cref="Advance"/> or <see cref="Step"/> calls advance the world clock only
     /// without moving the traveller. Pass a finite positive <paramref name="duration"/> for a bounded wait, or null to wait
     /// until halted, resumed, reversed, rerouted, stepped down, or interrupted.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused going on (leaving everything unchanged), or null when waiting.
     /// </summary>
-    public void Wait(double? duration = null)
+    public string? Wait(double? duration = null)
     {
         RequireActive();
         RefuseWhileLanding("wait");
@@ -734,10 +748,11 @@ public sealed class RoadTravel(
         if (advancing)
         {
             QueueDeferred(new DeferredRequest(RequestKind.Wait, Duration: duration));
-            return;
+            return null;
         }
+        if (rules.RefusesToGo(settingOut: false) is string why) return why;
         SettleNow();
-        if (active is null || pendingLanding is not null) return;
+        if (active is null || pendingLanding is not null) return null;
         if (phase == TravelPhase.Moving)
         {
             double here = active.Course.At(clock.Now);
@@ -757,23 +772,49 @@ public sealed class RoadTravel(
         active.SliceSince = clock.Now;
         ApplyWaitingCondition(clock.Now);
         passage = clock.Begin(rules.WaitingDoing, duration);
+        OnGoingOn?.Invoke();
+        return null;
     }
 
     /// <summary>
     /// Resumes moving along the remaining route. Returns false if already at the destination end
-    /// (<see cref="TravelPhase.Arrived"/>), where the player must reverse, reroute, or step down.
+    /// (<see cref="TravelPhase.Arrived"/>), where the player must reverse, reroute, or step down,
+    /// or if <see cref="ITravelRules.RefusesToGo"/> refuses going on.
     /// </summary>
-    public bool Resume()
+    public bool Resume() => Resume(out _);
+
+    /// <summary>
+    /// Resumes moving along the remaining route, setting <paramref name="refusal"/> when <see cref="ITravelRules.RefusesToGo"/>
+    /// refuses going on.
+    /// </summary>
+    public bool Resume(out string? refusal)
     {
         RequireActive();
         RefuseWhileLanding("resume");
         if (advancing) throw new InvalidOperationException("Cannot resume while road travel is already advancing.");
-        if (phase == TravelPhase.Arrived || arrived) return false;
-        if (phase == TravelPhase.Moving) return true;
+        if (phase == TravelPhase.Arrived || arrived)
+        {
+            refusal = null;
+            return false;
+        }
+        if (phase == TravelPhase.Moving)
+        {
+            refusal = null;
+            return true;
+        }
+        if (rules.RefusesToGo(settingOut: false) is string why)
+        {
+            refusal = why;
+            return false;
+        }
         if (phase == TravelPhase.Waiting)
         {
             SettleNow();
-            if (active is null || pendingLanding is not null) return false;
+            if (active is null || pendingLanding is not null)
+            {
+                refusal = null;
+                return false;
+            }
             CommitWaitingSlice(clock.Now);
             ClosePassage();
             waitUntil = null;
@@ -785,6 +826,8 @@ public sealed class RoadTravel(
         ApplyMovingCondition(active.Course.Metres, clock.Now, notify: false);
         phase = TravelPhase.Moving;
         EnsurePassage();
+        OnGoingOn?.Invoke();
+        refusal = null;
         return true;
     }
 
@@ -792,18 +835,20 @@ public sealed class RoadTravel(
     /// Turns around to face and travel the opposite way along the current road, preserving which side of every gate the traveller
     /// stands on, as well as elapsed time and costs already incurred. By default (<paramref name="resume"/> = null), keeps moving
     /// if already moving and stays paused otherwise.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused going on (leaving everything unchanged), or null on success.
     /// </summary>
-    public void Reverse(bool? resume = null)
+    public string? Reverse(bool? resume = null)
     {
         RequireActive();
         RefuseWhileLanding("reverse");
         if (advancing)
         {
             QueueDeferred(new DeferredRequest(RequestKind.Reverse, Resume: resume ?? (phase == TravelPhase.Moving)));
-            return;
+            return null;
         }
+        if (rules.RefusesToGo(settingOut: false) is string why) return why;
         SettleNow();
-        if (active is null || pendingLanding is not null) return;
+        if (active is null || pendingLanding is not null) return null;
         bool wasMoving = phase == TravelPhase.Moving;
         if (wasMoving) CommitMovingSlice(active.Course.At(clock.Now), clock.Now);
         else if (phase == TravelPhase.Waiting)
@@ -834,26 +879,30 @@ public sealed class RoadTravel(
             phase = TravelPhase.Paused;
             passage?.Wait();
         }
+        OnGoingOn?.Invoke();
+        return null;
     }
 
     /// <summary>
     /// Replaces the remaining route from the traveller's current spot (for example choosing another way at a fork,
     /// changing destination, or detouring after discovering a closed gate) without resetting elapsed time, distance,
     /// or costs already incurred.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused going on (leaving everything unchanged), or null on success.
     /// </summary>
-    public void Reroute(RoutePreview route, bool? resume = null, string? destination = null)
+    public string? Reroute(RoutePreview route, bool? resume = null, string? destination = null)
     {
         ArgumentNullException.ThrowIfNull(route);
         if (route.Legs.Count == 0)
             throw new ArgumentException("Cannot reroute onto an empty route.", nameof(route));
-        Reroute(route.RouteLegs, resume, destination);
+        return Reroute(route.RouteLegs, resume, destination);
     }
 
     /// <summary>
     /// Replaces the remaining legs from the traveller's current spot without resetting elapsed time, distance,
     /// or costs already incurred.
+    /// Returns why <see cref="ITravelRules.RefusesToGo"/> refused going on (leaving everything unchanged), or null on success.
     /// </summary>
-    public void Reroute(IReadOnlyList<RouteLeg> remaining, bool? resume = null, string? destination = null)
+    public string? Reroute(IReadOnlyList<RouteLeg> remaining, bool? resume = null, string? destination = null)
     {
         ArgumentNullException.ThrowIfNull(remaining);
         if (remaining.Count == 0)
@@ -864,10 +913,11 @@ public sealed class RoadTravel(
         if (advancing)
         {
             QueueDeferred(new DeferredRequest(RequestKind.Reroute, Resume: resume ?? (phase == TravelPhase.Moving), Legs: [.. remaining], Destination: destination));
-            return;
+            return null;
         }
+        if (rules.RefusesToGo(settingOut: false) is string why) return why;
         SettleNow();
-        if (active is null || pendingLanding is not null) return;
+        if (active is null || pendingLanding is not null) return null;
 
         bool wasMoving = phase == TravelPhase.Moving;
         double now = clock.Now;
@@ -924,6 +974,8 @@ public sealed class RoadTravel(
             phase = TravelPhase.Paused;
             passage?.Wait();
         }
+        OnGoingOn?.Invoke();
+        return null;
     }
 
     /// <summary>
@@ -1119,7 +1171,7 @@ public sealed class RoadTravel(
         };
     }
 
-    private void BeginTrip(
+    private string? BeginTrip(
         IReadOnlyList<RouteLeg> legs,
         double? fallbackSpeed,
         bool paused,
@@ -1142,6 +1194,8 @@ public sealed class RoadTravel(
             ?? throw new InvalidOperationException("Supply a positive travel speed or implement ITravelRules.ActualConditionAt.");
         CheckTravelSpeed(speed);
 
+        if (rules.RefusesToGo(settingOut: true) is string refused) return refused;
+
         journeys?.BackToTheRoad();
         RoadCourse course = new(first.Road, first.FromMetres, now, speed, gateCount, first.Direction, first.ToMetres);
         active = new Active(course, [.. legs], 0, destination);
@@ -1159,6 +1213,7 @@ public sealed class RoadTravel(
 
         passage = paused ? null : clock.Begin(rules.MovingDoing, length: null);
         rules.LeftScene(course);
+        return null;
     }
 
     private void ApplyMovingCondition(double atMetres, double atMoment, bool notify)
@@ -1306,6 +1361,7 @@ public sealed class RoadTravel(
             pendingLanding = null;
             lastLanding = new TripEnd(TripOutcome.Refused, refused);
             rules.LandingFailed(lastLanding.Value);
+            OnLandingFailed?.Invoke(landing, lastLanding.Value);
         }
         return refused;
     }
@@ -1318,12 +1374,15 @@ public sealed class RoadTravel(
         {
             lastLanding = end;
             rules.LandingFailed(end);
+            OnLandingFailed?.Invoke(landing, end);
             return;
         }
         Passage? closing = passage;
         (active, passage, held, pending, waitUntil, lastLanding, arrived, deferred) = (null, null, null, null, null, null, false, null);
         closing?.GiveUp();
-        rules.SteppedDown(roster.Where(player)!.Value);
+        Spot landed = roster.Where(player)!.Value;
+        rules.SteppedDown(landed);
+        OnSteppedDown?.Invoke(landing, landed);
     }
 
     private double? RemainingWait() => passage?.Left ?? (waitUntil is double until ? Math.Max(0, until - clock.Now) : null);

@@ -78,6 +78,19 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     /// <summary>Where the journey has whoever holds its reins at a moment, or null when they hold none.</summary>
     public Spot? Where(ActorId who, double moment) => drivers.TryGetValue(who, out Journey? one) ? one.SpotAt(one.At(moment)) : null;
 
+    /// <summary>
+    /// Whether this journey's driver has ready ground and room to come into play right now, by the same check
+    /// <see cref="Step"/> uses when bringing a journey into play, without changing any state.
+    /// </summary>
+    public bool CouldCome(Journey one)
+    {
+        ArgumentNullException.ThrowIfNull(one);
+        if (one.Over || one.People.Count == 0) return false;
+        if (one.InPlay) return true;
+        Spot spot = one.SpotAt(one.At(roster.Now));
+        return roster.HasRoom(one.People[0], spot);
+    }
+
     /// <summary>Somebody sets out now, from the beginning of a road.</summary>
     /// <param name="name">The game's word for it, which no other that is under way has.</param>
     /// <param name="road">The way there.</param>
@@ -177,8 +190,14 @@ public sealed class Journeys(Ledger ledger, Roster roster, IJourneyRules rules) 
     public void BackToTheRoad()
     {
         foreach (Journey one in all.ToArray())
-            if (!one.InPlay) SeeWhetherItStays(one);
+        {
+            if (!one.InPlay)
+            {
+                one.Again = 0;
+                SeeWhetherItStays(one);
+            }
             else if (SeeWhoIsLeft(one)) Leave(one);
+        }
         roster.Step(roster.Now);
     }
 
