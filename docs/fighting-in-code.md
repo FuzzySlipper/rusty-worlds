@@ -304,7 +304,7 @@ if (shot.Why != Spared.No) aim = WideShot.PastTheEar(met.At, way, WideShot.Side(
 - **`Hurt` begins the pause,** with the share of their health that a blow or a shot took. What hurts without one, such as a fall or a poison, isn't for it.
 - **`Settles` is asked as the shooter commits himself.** From too near he goes on aiming and it is asked again. A first shot may hit once he has aimed for twice as long as he needs.
 - **`WideShot` says where a shot goes that isn't meant to hit:** into the ground ahead of them where they see it, or past their ear. Then it flies like any other.
-- **A save keeps** `Pressure.Left` and the `State` of each threat: since when they are known about, and whether their first shot is used up.
+- **A save keeps** `Pressure.Left` and the `State` of each threat: since when they are known about, whether their first shot is used up, and whether they wait for their turn and for how long already. So loading changes nothing about who strikes next.
 - **Time is what the game gives `Step`,** so in a world that waits standing still uses up no pause.
 - **Not built:** a volley of which more than one ball may hit, a longer pause for whoever shoots from far away or badly, and shots from the far hill.
 

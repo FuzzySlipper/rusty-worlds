@@ -156,6 +156,21 @@ public sealed class PressureTests
         Assert.Equal((2.5f, 1.5f, true, false), (loaded.Left, again.SinceKnown, again.HasShot, again.WantsTurn));
     }
 
+    /// <summary>Whoever waits for their turn goes on waiting, for as long as they have already. Otherwise somebody else would come first after loading, and whoever nobody knows about would let the others go first all over again.</summary>
+    [Fact]
+    public void A_save_keeps_who_waits_for_their_turn_and_for_how_long()
+    {
+        Threat waits = Known();
+        waits.WantsTurn = true;
+        pressure.Step(.75f);
+        Pressure loaded = new(Loose);
+        Threat again = loaded.Adds();
+        again.State = waits.State;
+        Assert.Equal((true, .75f, .75f), (again.WantsTurn, again.Waited, again.SinceAsked));
+        loaded.Step(.25f);
+        Assert.Equal(1f, again.Waited);
+    }
+
     /// <summary>Whoever has gone counts for nobody any more, and their first shot is one again when they come back.</summary>
     [Fact]
     public void Whoever_is_dropped_keeps_nobody_waiting()

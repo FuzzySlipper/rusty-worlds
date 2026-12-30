@@ -70,6 +70,11 @@ public readonly record struct ThreatState()
 {
     public float SinceKnown { get; init; } = Doing.Long;
     public bool HasShot { get; init; }
+
+    /// <summary>Whether they wait for their turn, for how long already, and how long ago they last asked for it, in seconds. An older save has none of it, and then nobody waits yet.</summary>
+    public bool WantsTurn { get; init; }
+    public float Waited { get; init; }
+    public float SinceAsked { get; init; }
 }
 
 /// <summary>One who is after somebody, as that somebody's <see cref="Pressure"/> has them. Whoever is after two people is one of these for each.</summary>
@@ -105,8 +110,8 @@ public sealed class Threat
 
     public ThreatState State
     {
-        get => new() { SinceKnown = SinceKnown, HasShot = HasShot };
-        set => (SinceKnown, HasShot) = (value.SinceKnown, value.HasShot);
+        get => new() { SinceKnown = SinceKnown, HasShot = HasShot, WantsTurn = WantsTurn, Waited = Waited, SinceAsked = SinceAsked };
+        set => (SinceKnown, HasShot, WantsTurn, Waited, SinceAsked) = (value.SinceKnown, value.HasShot, value.WantsTurn, value.Waited, value.SinceAsked);
     }
 }
 
