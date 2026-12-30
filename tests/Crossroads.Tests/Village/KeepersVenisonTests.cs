@@ -23,7 +23,7 @@ public sealed class KeepersVenisonTests
         Assert.False(types.Make("venison", "it is brought").Succeeded);
         Assert.False(meddling.Happened);
 
-        Assert.Equal($"the keeper's venison, 1: waits for it is brought, noon {Meddling.Says}", types.Make("venison", "she asks").Message);
+        Assert.Equal($"the keeper's venison, 1: waits for it is brought, noon. {Meddling.Says}", types.Make("venison", "she asks").Message);
         Assert.Equal("keeper asks you for 2 venison by noon of day 3. Come to the stall with it, and you get 5 coins.", VillageWords.Say(play.Village.Happenings[^1]));
         Assert.Contains("  'noon' comes day 3, 12:00, and runs since day 1, 09:00: she cooks it then", types.Why("keeper").Message);
         Assert.Equal("the keeper's venison, 1: kept", types.Make("venison", "it is brought").Message);
@@ -39,7 +39,7 @@ public sealed class KeepersVenisonTests
     {
         QuestsDebugModule types = Types(play, new Meddling());
         types.Make("venison", "she asks");
-        Assert.Equal("the keeper's venison, 1: too late", types.Make("venison", "noon").Message);
+        Assert.Equal("the keeper's venison, 1: too late.", types.Make("venison", "noon").Message);
         play.SaveAndLoad();
         Assert.Equal("the keeper's venison, 1: too late", types.List().Message);
         play.Rest(24);
