@@ -76,14 +76,15 @@ internal sealed class StreetTales(Street street, StreetTime time, IReadOnlyList<
     /// <summary>What has become of it, from the first to the last, and where it is.</summary>
     private string Say(string about)
     {
-        if (street.Goods.Containers.Histories!.Of(about) is not History its) return $"The {about} lies where it always lay, {(about == Ring ? "on the table in the house" : "on my edge")}, and nobody has touched it.";
+        // It is followed from the first time that somebody looks at it, and until it is moved there is nothing more to tell.
+        if (street.Goods.Containers.Histories!.Of(about) is not { Ever: > 1 } its) return $"The {about} lies where it always lay, {(about == Ring ? "on the table in the house" : "on my edge")}, and nobody has touched it.";
         List<string> says = [$"The {about} lay {(about == Ring ? "on the table in the house" : "on my edge")}."];
         int day = 0;
         for (int i = 1; i < its.Lines.Count; i++)
         {
             if (i == 1 && its.Missing > 0)
             {
-                says.Add($"Then it went from hand to hand, {its.Missing} times.");
+                says.Add(its.Missing == 1 ? "Then it changed hands once." : $"Then it changed hands {its.Missing} times.");
                 day = 0;
             }
             Happened line = its.Lines[i];

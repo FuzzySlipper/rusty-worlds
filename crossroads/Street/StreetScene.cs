@@ -203,6 +203,9 @@ internal sealed class StreetScene : IScene
         if (Street.Asleep)
         {
             long from = Street.Happened;
+            // A night has more in it than the street remembers, and what they did last before it would be gone with that.
+            dozing.Clear();
+            Street.HappenedSince(slept.To, dozing);
             while (Street.Asleep) Street.Step(.1f, playerFeet, Facing.Yaw(looking));
             slept = (from, Street.Happened);
         }
@@ -242,12 +245,15 @@ internal sealed class StreetScene : IScene
 
     public void HappenedSince(long number, List<Happening> happenings)
     {
-        Street.HappenedSince(number, happenings);
+        foreach (Happening one in dozing) if (one.Number > number) happenings.Add(one);
+        Street.HappenedSince(Math.Max(number, slept.From), happenings);
         // Nobody hears in their sleep what the others do.
         happenings.RemoveAll(one => one.Number > slept.From && one.Number <= slept.To);
     }
 
     private (long From, long To) slept;
+    /// <summary>What happened before they slept, for as long as somebody may still ask for it.</summary>
+    private readonly List<Happening> dozing = [];
     public string Say(Happening known) => StreetWords.Say(known);
     public long Happened => Street.Happened;
 

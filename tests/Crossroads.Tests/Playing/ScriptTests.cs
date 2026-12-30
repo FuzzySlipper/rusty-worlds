@@ -49,6 +49,10 @@ public sealed class ScriptTests
     [Fact]
     public void A_shot_that_comes_down_far_away_goes_as_its_script_expects() => Play(Script("causeway-far"), marks: false);
 
+    /// <summary>A ring that is taken, put down in the street, cleared away in the morning and gone the day after, and what the well tells of it each time.</summary>
+    [Fact]
+    public void What_became_of_the_lost_ring_goes_as_its_script_expects() => Play(Script("lost-ring"), marks: false);
+
     /// <summary>The clerk's note with the bell's rope cut. With the bells it is the scene's own script.</summary>
     [Fact]
     public void With_the_rope_cut_the_clerks_note_goes_as_its_script_expects() => Play(Script("note-cut"), marks: false);

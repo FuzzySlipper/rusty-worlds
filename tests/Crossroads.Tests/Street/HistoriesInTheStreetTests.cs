@@ -7,6 +7,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Handling;
+using RustyWorlds.Playing;
 
 namespace Crossroads.Tests.Street;
 
@@ -20,8 +21,16 @@ public sealed partial class StreetTests
     {
         Crossroads.Street.Street street = Fresh(stage);
         Assert.Equal("The ring lies where it always lay, on the table in the house, and nobody has touched it.", Well(stage, "ring"));
+        // Looked at it is followed, and still nobody has touched it.
+        stage.Player.Place(new(7.6f, .05f, .8f), 0);
+        Wait(stage, .3f);
+        stage.Player.LookAt(Middle(street, "ring"));
+        stage.Hands!.Pointing.Look(stage.Player.Gaze);
+        Assert.StartsWith("E: Take the ring", stage.Hands.Shown);
+        Assert.Single(stage.Scene.Contents!.Histories!.Of("ring")!.Lines);
+        Assert.EndsWith("and nobody has touched it.", Well(stage, "ring"));
         Take(stage, "ring", new(7.6f, 0, .8f));
-        Assert.Equal($"{OnTheTable}On day 1 at 9:00 you took it, and it wasn't yours to take. You have it.", Well(stage, "ring"));
+        Assert.Equal($"{OnTheTable}On day 1 at 9:01 you took it, and it wasn't yours to take. You have it.", Well(stage, "ring"));
         stage.Reload();
         street = Still(stage);
         Stand(stage, "shutter");
@@ -113,8 +122,14 @@ public sealed partial class StreetTests
     private static void Sleep(Stage stage)
     {
         Stand(stage, "bed");
+        long before = stage.Scene.Happened;
         Assert.Null(stage.Ask(new("sleep", "bed")));
         Wait(stage, .1f);
+        // They are told that they slept, however much happened meanwhile, and nothing of that.
+        List<Happening> told = [];
+        stage.Scene.HappenedSince(before, told);
+        Assert.Equal("You lie down on the bed and sleep.", stage.Scene.Say(told[0]));
+        Assert.True(told.Count < 5, string.Join(' ', told.Select(stage.Scene.Say)));
     }
 
     /// <summary>What the well says, without the words around it.</summary>
