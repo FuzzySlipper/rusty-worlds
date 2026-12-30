@@ -161,12 +161,12 @@ public sealed class PressureTests
     public void A_save_keeps_who_waits_for_their_turn_and_for_how_long()
     {
         Threat waits = Known();
-        waits.WantsTurn = true;
+        Assert.False(pressure.HasTurn(waits, .8f, 0, 2, [new Coming(Known(), .8f, false)]));
         pressure.Step(.75f);
         Pressure loaded = new(Loose);
         Threat again = loaded.Adds();
         again.State = waits.State;
-        Assert.Equal((true, .75f, .75f), (again.WantsTurn, again.Waited, again.SinceAsked));
+        Assert.Equal((true, .75f, .75f), (again.WantsTurn, again.Waited, again.State.SinceAsked));
         loaded.Step(.25f);
         Assert.Equal(1f, again.Waited);
     }
