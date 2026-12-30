@@ -124,7 +124,7 @@ internal static class WagonMap
         Solid(new(22.8f, 3, -6.2f), new(25.2f, 5, -3.8f), Hedge),
     ];
 
-    internal static readonly Box[] Boxes = [.. Land(Min, Max), .. AlongTheRoad];
+    internal static readonly Box[] Boxes = [.. Land(Min, Max), .. AlongTheRoad, WagonSightings.BendHedge, WagonSightings.DispatchBox];
 
     private static Vector3 At(float x, float z) => new(x, -.15f, z);
     private static Shape Standing(Vector3 size) => new(new Extent(new(-size.X / 2, 0, -size.Z / 2), new(size.X / 2, size.Y, size.Z / 2)));

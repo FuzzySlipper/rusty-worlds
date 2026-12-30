@@ -70,6 +70,9 @@ internal static class WagonWords
         ? "No meeting offer is open."
         : string.Create(CultureInfo.InvariantCulture, $"{offer.Why} ({game.Meetings.Phase.ToString().ToLowerInvariant()} at {Math.Round(offer.At, 3):0.###} s).");
 
+    /// <summary>Player-safe wagon summary: never reveals hidden live metres when out of sight or travelling.</summary>
+    internal static string KnownOf(WagonGame game) => game.Sighting.PlayerWagonLine(game.Clock.Now);
+
     private static string The(string who) => $"the {who.Split('#')[0]}";
 
     internal static string Say(Happening one)
@@ -91,6 +94,7 @@ internal static class WagonWords
             "meeting-passed" => $"You pass the {one.Who} on the road.",
             "meeting-met" => $"You step down to meet the {one.Who}.",
             "meeting-failed" => $"You cannot meet the {one.Who} here: {one.Why}.",
+            "sighting-spotted" or "sighting-lost" or "sighting-tracks" or "sighting-report" or "sighting-uneasy" => one.Why ?? $"Sighting update for {one.Who}.",
             "arrived" => one.Much < one.Of ? $"The wagon is at the store. {one.Much} of its {one.Of} grain fit in, and the rest stays on it." : $"The wagon is at the store, and its {one.Of} grain is in there.",
             "ended" => "Nobody leads the wagon any more. It stays where it is.",
             "reins" => $"{who} takes over the reins.",

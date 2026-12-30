@@ -185,9 +185,40 @@ ActorId? ICrossingRules.AlsoFits(Trip trip, IReadOnlyList<Arrival> taken) => mee
 string? ITravelRules.RefusesToGo(bool settingOut) => settingOut ? ThreatUnderWay() : meetings.WhyNotGo;
 ```
 
+## Terrain-dependent road sightings, reports, and tracks (#13149)
+
+W4b builds on W3 (`RoadRanges`), `Noticing` (`Aware` / `Taking`), `Knowledge`, `Traces`, and the one `Clock` so a game can tell a **live sighting**, a **stale last-seen spot**, **old news (dated dispatch)**, and a **trail (tracks)** apart without imposing any map display, without `LooksAgain`, without all-pairs scanning, and without requiring the scene to be resident.
+
+### Selected directed watches and anchored checks
+
+- **`SightingWatch(Id, RangeWatchId, Observer, Target, CheckEvery, Matter?, ObserverHolder?)`:** attaches a directed observer-to-target watch to a longer-range geometric `RangeWatch` in `RoadRanges`. One geometric watch can drive `A -> B`, `B -> A`, or both under different ground, visibility, weather, sound, or stealth rules, allowing asymmetric discovery well before physical contact.
+- **Explicit `CheckEvery` (no hidden default):** every watch states its own world-clock sampling interval in seconds (for example `10 s` of world time in Crossroads). Checks run only while the pair is inside its geometric `RangeWatch` interval — at geometric entry `t_enter` and at world-clock anchored multiples `k * CheckEvery`. Because both depend only on world time (never frame or slice cuts), arbitrary playback speeds and mid-sighting saves hit the exact same samples.
+- **Two bounds, kept apart:**
+  1. **Look bound (`CheckEvery`):** any continuous visible window strictly longer than `N` seconds is guaranteed to contain at least one anchored sample. At `N = 10 s`, that is **15 m** at walking speed (`1.5 m/s`) or **14 m** at wagon speed (`1.4 m/s`) against a stationary observer, and **28–30 m** of combined motion when two travellers approach head-on. When a single clear look suffices (`SightingCheck.Clear` with `Taking.Warns == 0`), this also guarantees spotting. Briefer glimpses shorter than `CheckEvery` may fall strictly between adjacent anchored ticks (`k * CheckEvery`, `(k + 1) * CheckEvery`) and go unnoticed.
+  2. **Gradual noticing bound (`RoadSightings.GuaranteedNoticeWindow`):** when a watch uses gradual `Noticing` accumulation (finite `Brings > Taking.Fades` and/or `Taking.Warns > 0`), a window longer than `CheckEvery` guarantees a look (and may raise `Uneasy`), **not** `Awareness.Knows`. Reaching `Knows` requires a continuous visible window strictly longer than `RoadSightings.GuaranteedNoticeWindow(checkEvery, brings, enough, taking)` (accounting for the worst-case wait for the first anchored look plus consecutive ticks to reach `Enough` and `Taking.Warns`).
+
+### No second memory, strict loss of sight, and silent ranges
+
+- **`Knowledge` is the single memory:** every direct sighting (`How.Saw` / `How.Heard`), found track (`How.Found`), and secondhand dispatch (`How.Read` / `How.Told`) lives in `Knowledge`, keeping event time (`Account.At`), learning time (`Learned.Since`), source (`How`, `Began`, `From`), confidence (`Sure`), and last observed location (`Where`, `Within`) separate. `RoadSightings.Best` and `KnownBy` construct read-only `SightingRecord`s (`SightingKind.Live`, `LastSeen`, `Trail`, `Report`) straight from `Knowledge` so each game decides how to mark, list, or render sightings.
+- **Loss of sight stops fresh updates everywhere:** the instant `ISightingRules.Check` returns `SightingCheck.None` (behind cover or stealthed) or `RangeExited` fires, `IsInSight` becomes `false`, `Knowledge.Keeps` stops immediately, `SightingRecord.Kind` flips `Live -> LastSeen`, and `EventAt` / `Where` stay frozen while `Within` widens naturally through `Knowledge`. Ordinary player HUD and words output must read from `SightingRecord` / `Knowledge`, never live hidden journey metres.
+- **The range never gives away a hidden party:** entering or leaving geometric range while unnoticed raises no events, no warnings, no clock stops, and no arrival changes. `ISightingRules.React` chooses `Note`, `Warn`, or `Interrupt` (via `Clock.Interrupt`) only when something is actually noticed, lost, found, or reported, and an `Uneasy` warning names nothing not yet known.
+- **Dated dispatches and empty-road tracks:** `ReceiveReport` wraps `Knowledge.Hears` so a late report describes a past spot and time without disclosing where a moving party is now (and never overrides a newer direct sighting in `Knowledge.GoesBy`). `CheckTraces` and `TraceWatch` inspect `Traces` at geometric arrival without polling; tracks record when (`Trace.At`) and which way (`Trace.Where.Yaw`) from the trace itself and never where the party is now, while washed-out traces leave a lost trail.
+- **Measured cost (24 hours, 10 watched pairs, `CheckEvery = 10 s`):** on a full 86,400 s day of walking (`1.5 m/s`), 5 far out-of-range pairs cost **0** checks and 5 crossing caravans (300 m range) take **107 checks** in ~16 ms (~13 KB total). In the worst case where all 10 hidden pairs move continuously side-by-side inside range for 24 straight hours, **86,410 checks** complete in ~380 ms (~4.4 µs/check, 0 B/check steady state).
+
+```csharp
+// On the clock's list, right after ranges:
+new Due("ranges", () => ranges?.NextAt, at => ranges!.SettleAt(at)),
+new Due("sightings", () => sightings?.NextAt, at => sightings!.SettleAt(at)),
+
+// One long-range geometric watch can serve asymmetric directed sighting watches:
+ranges.Watch(new RangeWatch("player:wagon:sight", player, wagon, range: 30, kind: "sighting", exitRange: 32));
+sightings.Watch(new SightingWatch("player->wagon", "player:wagon:sight", player, wagon, checkEvery: 10, matter: "wagon", observerHolder: "player"));
+sightings.Watch(new SightingWatch("driver->player", "player:wagon:sight", wagon, player, checkEvery: 10, matter: "player", observerHolder: "driver"));
+```
+
 ## Crossroads proof and what comes later
 
-Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `RoadMeetings`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadMeetingsProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`, `words/scripts/wagon-meeting.txt`):
+Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `RoadMeetings`, `RoadSightings`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadMeetingsProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadSightingsProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`, `words/scripts/wagon-meeting.txt`, `words/scripts/wagon-sightings.txt`):
 
 - Setting out both ways and midway along the 84 m bent road, halting, waiting, reversing, and stepping down midway while keeping the same player and carried grain.
 - Gate at 56 m open, shut at the exact due moment, and opening at the exact due moment, in both directions.
@@ -198,4 +229,6 @@ Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `
 - Pairwise range detection (#13141): player and wagon from opposite ends at sighting and contact ranges, an overtaker passing both, two parties meeting while the player waits elsewhere, crossing on different levels and opposite banks rejected by `MayMeet`, and a gate closing before, at, or just after a predicted meeting — identical across long jumps past both ends, short advances, playback speeds, and saves before, during, and after contact.
 - Road meetings (#13143): stepping down to meet the wagon from the opposite end (fast and slow ground, and words-only in `words/scripts/wagon-meeting.txt`), taking 6 of 14 sacks and parting so the remaining 8 arrive once with no invented second meeting; standing beside the rolling wagon so it arrives at the exact untouched moment (at pace 1 and pace 30); stopping it for ten minutes so it arrives exactly ten minutes later; occupied approach fallback on the approach side; blocked player or driver (`Journeys.CouldCome`) failing with `NoRoom` before anyone moves while a blocked guard joins later; saves at choice, mid-load, mid-meeting, and after parting; and committed blows or flying shots in `Strikes` refusing map travel and preserving exact timing across save/reload.
 
-Open-country search belongs to W2b (#13148), and terrain-dependent sightings to W4b (#13149).
+- Road sightings (#13149): dated scout dispatch read after the wagon rounded the bend and turned north (past event time vs learning time, source, confidence, frozen eastbound spot); sightline gap longer than `CheckEvery = 10 s` spotting identically across `Playback = 1`, `Playback = 8`, long jumps, short steps, and mid-sighting saves vs a 6 s glimpse missing; disappearance behind the bend hedgerow freezing `Knowledge` and player words with zero live metres leaked; empty road with wheel tracks at the bend naming when and which way (north) while washed-out tracks leave a lost trail; asymmetric spotting before physical contact; and a hidden party inside sighting range leaving stops, happenings, and words identical to none being there.
+
+Open-country search belongs to W2b (#13148).

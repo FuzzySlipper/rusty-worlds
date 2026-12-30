@@ -626,7 +626,7 @@ public sealed class KeysAndWordsTests
                 "disable" => (CausewayMap.Gun, CausewayMap.Hill),
                 "ask" => ("factor", CausewayMap.Depot.Feet with { Z = 4 }),
                 "cut" => (NoteMap.Bell, new(58.9f, 0, -23.25f)),
-                "read" => (CausewayMap.Board, CausewayMap.Depot.Feet with { Z = 4 }),
+                "read" => scene == "wagon" ? (WagonSightings.Dispatch, WagonSightings.DispatchNear) : (CausewayMap.Board, CausewayMap.Depot.Feet with { Z = 4 }),
                 _ => ((string?)null, default),
             };
             if (by is not null) stage.Player.Place(near with { Y = near.Y + .05f }, 0);
