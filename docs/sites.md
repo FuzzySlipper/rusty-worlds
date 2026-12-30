@@ -1,6 +1,6 @@
 # What goes on where you aren't
 
-**A proposal for Patch (#13250), nothing of it is built.** He asked for it on 2026-12-30: a house that burns should go on burning when you walk away, and the same thing underneath should also carry gunfire, sieges, floods, tearing down, building and mending. [Six questions](#six-questions-for-patch) stand further down.
+**Patch agreed to it on 2026-12-30 (#13250), and [what he decided](#what-patch-has-decided) stands further down. Nothing is built yet; a [trial](#the-trial) comes first.** A house that burns should go on burning when you walk away, and the same thing underneath should also carry gunfire, sieges, floods, tearing down, building and mending.
 
 **The idea:** a house, a gate, a bridge or a river bank is a **site** with a few **parts**. What happens to a part is written down, with the moment at which it goes on. Near you it happens cube by cube. Far away it happens part by part. There is only ever one of the two.
 
@@ -58,12 +58,11 @@ If this works with the same few parts, the system isn't one for fires. That is w
 
 **Near you the Engine decides, cube by cube. Far away the list on the clock decides, part by part. Never both.** That is the rule which [the far fight](far-fights.md) could do without, since a gun does the same near and far. A spreading fire doesn't. The far fight's page said so then: its ground "has to say who decides, and what is left has to be written down when you go".
 
-**There are four moments at which one takes over from the other,** and all four are the same step:
+**There are three moments at which one takes over from the other,** and all three are the same step:
 
 - You go away, or come near.
 - Hours pass at once: you sleep, wait, or travel on the map.
 - A saved game is loaded. Saving by itself changes nothing: the fire before you burns on as if you hadn't.
-- The Engine can't do it here at all, as fire in a browser today.
 
 **What is handed over:** which parts burn and how far they have got, what is hot and doesn't burn yet, and what still glows and may start something. A bomb that landed one second ago counts too. Nothing is thrown again, and no blast happens twice.
 
@@ -94,7 +93,7 @@ Rain keeps the roof for a while and doesn't put out what burns inside. Nobody kn
 
 - **What lies in a burning part burns when the fire has reached it,** which is later than the moment the room catches. It is the thing itself, with its name and its history. So a letter that somebody asked you for is known to be [burnt, and where](quests.md). What counts is where it is at that moment: a neighbour may have carried it to the next house, and it burns there, or not at all.
 - **People inside** are asked at the moment their part catches fire, and mostly get out. Those who sleep, are wounded or are cut off may not. A game decides that, and whoever it protects doesn't die of it.
-- **People outside** see it, hear of it and [tell of it](people.md), the same as of anything else. Some fetch water, some run, some steal.
+- **People outside** see it, hear of it and [tell of it](people.md), the same as of anything else. Some fetch water, some run, some steal. For some it is their work: Chaos will have firemen. They come from somewhere, so how far they have to go counts, and so does whether anybody told them. Far away the list asks how many are there and since when, and near you they are people with buckets and pumps.
 - **A road** goes through a part or it doesn't. A bridge that burns stops the [wagon](journeys.md) at the right end of it.
 
 ## Battles
@@ -110,16 +109,18 @@ The three trials of the battles go on without this. The first piece that needs i
 - **If a part is finished at the very moment a shot lands,** it is finished first, and then hit.
 - **Some places stay ruins,** because nobody is left to pay for them.
 
-## Six questions for Patch
+## What Patch has decided
 
-1. **How far may a fire go while you aren't there?** I'd let it take the next house if that is near and the wind is right, and then the one after that. Wind, rain, gaps, stone walls and people with buckets stop it. So a single house is usual, a street is rare, and a whole quarter burns only if nobody is left to fight it. Each game can set a limit. In Chaos I'd set none.
-2. **Do people do something about it by themselves?** I'd say yes. Neighbours put out a fire if they are awake, alive and not in the middle of a battle. A town at war burns worse than one at peace, and nobody has to write that down anywhere.
-3. **May people die in it who you never saw?** In Chaos I'd say yes, but seldom: most get out, and you hear of the others. In Wandering nobody dies in a fire by chance, as Patch decided for townsfolk. Whoever is protected doesn't die of it, in any game.
-4. **Does everything inside burn, also what is yours?** I'd say yes, what can burn. Metal stays and lies in the ashes. If you keep your things in a house, that is a risk. You hear of it as of anything else, from whoever tells you: smoke on the hill, a neighbour, or a late letter. A game can also tell you at once.
-5. **Is it built up again?** I'd say yes, as long as people live there: a gate in days, a roof in a week or two, a house in a month, and you see it going on. What nobody needs stays a ruin.
-6. **In the browser fire can't spread cube by cube yet.** I'd let the far rule run near you there as well. A room catches, burns and falls in, in steps you can see, with flames and smoke but without the fine creeping. It is right about what is left, and only coarser to look at. The alternative is that the Engine learns it there first, which is a larger piece of work.
+On 2026-12-30, all as suggested, with two things of his own:
 
-**And one yes for the Engine:** may it learn to [write down a fire and go on with it](#who-does-what)? I'd say yes, because otherwise a fire beside you is new after every loading.
+1. **How far a fire may go while you aren't there:** to the next house if that is near and the wind is right, and on to the one after. Wind, rain, gaps, stone walls and people stop it. A game can set a limit, and **Chaos has none, "since thats the fun of it there".**
+2. **People do something about it by themselves,** if they are awake, alive and not in the middle of a battle. **Chaos also gets firemen,** people whose work it is, so that not everything burns down while you are away.
+3. **People you never saw may die in it, in Chaos,** but seldom: most get out, and you hear of the others. In Wandering nobody dies in a fire by chance. Whoever is protected doesn't die of it, in any game.
+4. **What can burn burns, also what is yours.** Metal stays and lies in the ashes. You hear of it as of anything else, from whoever tells you: smoke on the hill, a neighbour, or a late letter. A game can also tell you at once.
+5. **It is built up again** as long as people live there: a gate in days, a roof in a week or two, a house in a month, and you see it going on. What nobody needs stays a ruin.
+6. **The desktop comes first.** The browser is for trying things out, and nothing here gets more complicated for its sake. If the Engine's fire runs there in a clean and simple way, good. If not, fire doesn't spread there, and the rest works.
+
+**The Engine learns to write down a fire and go on with it** (rusty-engine #13252). Patch told its lead to go ahead.
 
 ## The trial
 
@@ -148,7 +149,7 @@ In Crossroads, in this order. Each is worth having by itself.
 | **To stop without losing the last cubes** | Possible, if a game asks in the right order. Chaos loses a few today |
 | **To have the holes there before anybody sees the house** | Possible and cheap: take the cubes out first, and then make the house once |
 
-**So one piece is missing in the Engine:** reading and putting back what each cube of a fire is at. Its lead calls it a contained piece of a few hours, and new, so it needs [Patch's word](#six-questions-for-patch). It would go on closely and not exactly the same. Without it the first trial can begin all the same, with the fire lit anew.
+**So one piece is missing in the Engine:** reading and putting back what each cube of a fire is at. Its lead calls it a contained piece of a few hours, and Patch has [said yes to it](#what-patch-has-decided). It will go on closely and not exactly the same. The first trial begins before that is there, with the fire lit anew.
 
 **What is there already** is most of the rest: the clock's list and how [a gun, a shot and a burning store](far-fights.md) go on without you, wagons that wait for a gate, things that are followed until their end, stores, weather at any place and hour, and people who tell each other.
 

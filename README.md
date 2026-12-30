@@ -41,7 +41,7 @@ seen, played and tested without loading any of them.
 - [docs/journeys.md](docs/journeys.md): a wagon that travels on whether or not anybody watches, on trial in Crossroads.
 - [docs/travel.md](docs/travel.md): the player's own road trip alongside the clock, with the record and step-down placement contract, on trial in Crossroads.
 - [docs/far-fights.md](docs/far-fights.md): a small fight that goes on without you, on trial in Crossroads, and what that shows for a game with distant battles.
-- [docs/sites.md](docs/sites.md): a fire, a broken gate or a repair that goes on while you are away, and what you find when you come back. A proposal with questions for Patch, nothing is built.
+- [docs/sites.md](docs/sites.md): a fire, a broken gate or a repair that goes on while you are away, and what you find when you come back. Agreed, and to be tried in Crossroads.
 - [docs/weather.md](docs/weather.md): which weather comes when and where, seeing it coming, and what it does to everybody out in it.
 - [docs/effects.md](docs/effects.md): how effects wear off, and what hours that pass do to a body, on trial in Crossroads.
 - [docs/saving.md](docs/saving.md): when a game saves by itself, and in which slot, on trial in Crossroads.
