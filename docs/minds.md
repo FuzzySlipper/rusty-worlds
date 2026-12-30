@@ -1,6 +1,6 @@
 # How enemies think and fight together
 
-Patch agreed to this on 2026-12-29 (#13201). [What he decided](#what-patch-has-decided) stands further down. The list and the choice are built (#13203), and the enemies in Crossroads' ring use them to do exactly what they did before. Nothing else here is built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
+Patch agreed to this on 2026-12-29 (#13201). [What he decided](#what-patch-has-decided) stands further down. The list and the choice are built (#13203), and the enemies in Crossroads' ring use them to do exactly what they did before. With a switch in the ring they [answer to what you do](fighting.md#enemies-who-answer-in-the-ring) (#13204), for Patch to try. Nothing else here is built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
 
 **The idea:** everybody has a short list of what they could do now. They take what is worth most to them, stay with it, and look again when something has happened. Courage and company don't decide anything themselves. They only change what each choice is worth. So there is one system, and not one for fighting, one for packs and one for running away.
 

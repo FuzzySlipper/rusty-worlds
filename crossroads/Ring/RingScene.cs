@@ -389,7 +389,7 @@ internal sealed class RingScene : IScene
     {
         get
         {
-            if (!Values.States || flown) return "";
+            if (!Values.States && !(Values.Reasons && Values.Minds) || flown) return "";
             Vector3 ahead = Vector3.Normalize(looking), right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY)), up = Vector3.Cross(right, ahead);
             float half = MathF.Tan(Mine.FieldOfViewDegrees * MathF.PI / 360);
             List<string> all = [];
@@ -399,7 +399,7 @@ internal sealed class RingScene : IScene
                 float far = Vector3.Dot(to, ahead);
                 if (far < .1f) continue;
                 (string state, float over) = foe.State;
-                all.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{state} {over * 100:0} {Vector3.Dot(to, right) / far / half:0.###} {Vector3.Dot(to, up) / far / half:0.###}"));
+                all.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{(Values.States ? state : "-")} {over * 100:0} {Vector3.Dot(to, right) / far / half:0.###} {Vector3.Dot(to, up) / far / half:0.###}{(Values.Reasons && foe.OverHead is { Length: > 0 } why ? $"\t{why}" : "")}"));
             }
             return string.Join('|', all);
         }

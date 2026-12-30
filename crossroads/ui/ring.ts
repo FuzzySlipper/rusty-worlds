@@ -123,6 +123,9 @@ const STYLE = `
   .ring__unseen i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
   .ring__unseen i::before { content: ''; position: absolute; left: -44px; top: -41vh; width: 88px; height: 16px; border-radius: 50% 50% 0 0; background: #e8542f; }
   .ring__state { position: absolute; transform: translate(-50%, -100%); min-width: 76px; padding: 1px 8px 3px; text-align: center; font-size: 15px; background: rgb(20 22 26 / 80%); border-radius: 4px; }
+  .ring__state small { display: block; width: max-content; max-width: 340px; margin: 0 auto; font-size: 13px; line-height: 1.25; white-space: pre-line; color: #dcd6c8; }
+  .ring__state small:first-line { font-size: 16px; font-weight: 600; color: #fff; }
+  .ring__state small:empty, .ring__state.quiet span, .ring__state.quiet i { display: none; }
   .ring__state i { display: block; height: 3px; background: #d8a657; transform-origin: left; }
   .ring__you { position: absolute; left: 50%; bottom: 34%; transform: translateX(-50%); width: 170px; margin: 0; text-align: center; font-size: 14px; text-shadow: 0 1px 2px #000; }
   .ring__you i { display: block; height: 5px; margin-bottom: 3px; --fresh: color-mix(in srgb, #dcd6c8 var(--tired, 0%), #4fd487); background: linear-gradient(90deg, var(--fresh) var(--breath), rgb(20 22 26 / 80%) 0); border-radius: 3px; }
@@ -535,23 +538,28 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     );
   };
 
-  // What each of them is doing, over his head, or at the edge of the picture if that is above it.
+  // What each of them is doing and why, over his head, or at the edge of the picture if that is above it.
   const showStates = (all: string): void => {
     const each = all === '' ? [] : all.split('|');
     while (states.children.length > each.length) states.lastElementChild?.remove();
     each.forEach((one, i) => {
-      const [word = '', over = '0', right = '0', up = '0'] = one.split(' ');
+      const [now = '', why = ''] = one.split('\t');
+      const [word = '', over = '0', right = '0', up = '0'] = now.split(' ');
       let label = states.children[i] as HTMLElement | undefined;
       if (label === undefined) {
         label = make('div', 'ring__state');
-        label.append(make('span', ''), document.createElement('i'));
+        label.append(make('span', ''), document.createElement('small'), document.createElement('i'));
         states.append(label);
       }
-      const half = ring.clientHeight / 2;
-      label.style.left = `${Math.min(ring.clientWidth - 50, Math.max(50, ring.clientWidth / 2 + Number(right) * half))}px`;
-      label.style.top = `${Math.max(40, half - Number(up) * half)}px`;
+      label.hidden = word === '-' && why === '';
+      label.classList.toggle('quiet', word === '-');
       (label.firstElementChild as HTMLElement).textContent = word.replace('-', ' ');
+      (label.children[1] as HTMLElement).textContent = why;
       (label.lastElementChild as HTMLElement).style.transform = `scaleX(${Number(over) / 100})`;
+      // Whole in the picture, and below the lines at the top if it is tall.
+      const half = ring.clientHeight / 2, wide = label.offsetWidth / 2 + 6, tall = label.offsetHeight;
+      label.style.left = `${Math.min(ring.clientWidth - wide, Math.max(wide, ring.clientWidth / 2 + Number(right) * half))}px`;
+      label.style.top = `${Math.max(why === '' ? 40 : 150 + tall, half - Number(up) * half)}px`;
     });
   };
 

@@ -68,7 +68,7 @@ A pair has one line on the clock with its next moment, as [the trial of the bord
 
 ## Checks
 
-- **The ring:** its 168 seeded fights of a minute each, with the list in place of the dice, before and after. They have to be equal at every step. They are from before the mage, so he and the spellsword have 108 of their own. All are equal with the list (#13203).
+- **The ring:** its 168 seeded fights of a minute each, with the list in place of the dice, before and after. They have to be equal at every step. They are from before the mage, so he and the spellsword have 108 of their own. All are equal with the list (#13203), and with the switch for answering off (#13204).
 - **Blows:** the 800 seeded fights through `Strikes` in the test game, before and after. They show that nothing underneath has changed, and say nothing about who chose what. Equal with #13203.
 - **Walking:** the 64 recorded fights of #13087, which are 32 seeds in an open room and 32 at a door, before and after the group stands in front of the circle. They have to be equal for whoever doesn't take the group.
 - **Time:** the same fight in steps of a sixtieth, a thirtieth and unequal ones, with a world that stops now and then, and with a save after every step. What is chosen, and when, is the same in all of them. In the ring a stop changes nothing at all. A step of another length moves feet by a last digit, as it did before there was a list, and now and then a blow then meets or misses. A save still loses a little of a mage or a spellsword who has fallen or flinched, which has nothing to do with what they choose.

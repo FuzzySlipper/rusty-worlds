@@ -8,7 +8,7 @@ namespace Crossroads.Ring;
 /// <summary>The sliders of the ring for the Engine's own panel, and what is saved under a name. All of it can be asked for from a tool as well.</summary>
 internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
 {
-    private const string None = "none", Own = "own";
+    private const string None = "none", Own = "own", Off = "off", On = "on", Adventurous = "adventurous", Tactical = "tactical";
 
     private RingScene? Ring => stage().Scene as RingScene;
     private static DebugCommandResult NotThere => DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "This is for the scene ring: scene.start ring.");
@@ -20,7 +20,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
     internal TunablesPage Sliders()
     {
         if (Ring is not { Values: var values } ring) return new("The ring", []) { Notice = "Start the scene ring first." };
-        IEnumerable<Dial> now = RingValues.All.Where(dial => dial.Owner == values.Who || !RingValues.Everybody.Contains(dial.Owner));
+        IEnumerable<Dial> now = RingValues.All.Where(dial => (dial.Owner == values.Who || !RingValues.Everybody.Contains(dial.Owner)) && !RingValues.Chosen(dial));
         FoeValues foe = values.Foe;
         return new("The ring",
             [.. now.GroupBy(dial => dial.Group).Select((group, i) => new TunableGroup($"group-{i}", group.Key, [.. group.Select(dial =>
@@ -28,7 +28,11 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
         {
             Choosers =
             [
+                // These four belong together, for whoever tries out enemies that answer.
+                new(RingValues.Answering, "They answer to what you do", values.Minds ? On : Off, [Off, On]),
+                new(RingValues.OverHeads, "Reasons over his head", values.Reasons ? On : Off, [Off, On]),
                 new("enemy", "Enemy", values.Who, RingValues.Everybody),
+                new("fights", "He fights", values.Tactical ? Tactical : Adventurous, [Adventurous, Tactical]),
                 new("second", "A second one", values.Second, RingValues.Seconds),
                 new("other", "That one is", values.Other, RingValues.Others),
                 new("third", "A third one", values.Third, RingValues.Seconds),
@@ -43,9 +47,18 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 new("camera", "Eyes and pace", values.Camera, [.. RingValues.Cameras.Keys]),
                 new("values", "Load values", None, [None, "first guesses", .. ring.Store.Named.Select(one => one.Key)]),
             ],
-            Notice = foe.Holds > foe.Hold + .001f ? $"His arm stays back for {foe.Holds:0.00} s, and not {foe.Hold:0.00}, or you would have less than {foe.Leaves:0.00} s to get away." : "",
+            Notice = string.Join(' ', ((string[])[values.Minds ? LookFor(foe) : "", foe.Holds > foe.Hold + .001f ? $"His arm stays back for {foe.Holds:0.00} s, and not {foe.Hold:0.00}, or you would have less than {foe.Leaves:0.00} s to get away." : ""]).Where(static one => one.Length > 0)),
         };
     }
+
+    /// <summary>What to look for in an enemy who answers to what you do.</summary>
+    private static string LookFor(FoeValues foe) => foe.Kind.Shoots ? "One who shoots doesn't answer to you yet." : foe.Kind.Name switch
+    {
+        RingValues.Rat => "Look for: it goes back when you draw back your arm, but not every time, and bites while your arm comes back.",
+        RingValues.Mage => "Look for: a beam against your guard, which you can step out of, a quick bolt when you come nearer, and a fireball when you stand still far away.",
+        RingValues.Giant => "It stands in for a big animal. Look for: it stamps when you stand in front of it, sweeps when you are at its side, and runs at you from afar. Your arm means nothing to it.",
+        _ => "Look for: he goes round your guard, meets a hard blow with his guard or a step back, thrusts when you step in, and strikes while your arm comes back.",
+    } + $" He needs {foe.Thinks.Sees:0.00} s to see what you do.";
 
     /// <summary>One of the choices above the sliders. Returns why not, or null.</summary>
     internal string? Choose(string what, string value)
@@ -53,6 +66,14 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
         if (Ring is not { Values: var values } ring) return "This is for the scene ring.";
         switch (what)
         {
+            case RingValues.Answering or RingValues.OverHeads:
+                if (value is not (On or Off)) return $"It is {On} or {Off}, and not '{value}'.";
+                values.Switch(what, value == On);
+                return null;
+            case "fights":
+                if (value is not (Adventurous or Tactical)) return $"Nobody fights in the way '{value}'.";
+                values.Switch(RingValues.InATacticalWay, value == Tactical);
+                return null;
             case "enemy": return values.Choose(value) ? null : $"There is no enemy '{value}'.";
             case "second": return values.Joined(value) ? null : $"There is no place '{value}'.";
             case "other": return values.JoinedBy(value) ? null : $"There is no enemy '{value}'.";

@@ -592,6 +592,28 @@ It began as a place to try things. What has held there moves to Worlds piece by 
 
 **Two hands at once in the ring.** A switch on the panel (`Two hands at once`) lets you try independent hands against the old one-thing-at-a-time rule. When it is on, your sword and sword guard take your right hand, your bolt and magic shield take your left, and the fireball and beam take both — so you can swing during a bolt or while keeping a shield up, while a fireball, a beam or a parry opening still holds both hands. The `spellsword` enemy fights by the same rules: sword in the right hand, bolt and shield in the left.
 
+### Enemies who answer, in the ring
+
+The second step of [how enemies think](minds.md) (#13204). It is there for Patch to judge: is it better, or only busier? To begin with it is off, and then every fight is as it was, blow for blow.
+
+**Above the sliders,** in this order: `They answer to what you do`, `Reasons over his head`, the enemy, and whether `He fights` in the adventurous or the tactical way. A line under them says what to look for.
+
+**What he goes by is your body, and never your keys:** your guard, your arm, whether the blow you hold is a hard one, whether your arm is still coming back, where you walk, whether you are turned away or at a spell, and how far away you are. He sees each only once it has been so for a while. What is over sooner he never saw, and behind his back he sees nothing.
+
+| | Sees it after | What he does about it |
+|---|---|---|
+| **Soldier** | 0.30 s | Goes round your guard, or strikes from above. Guards or steps back from a hard blow. Thrusts when you step in. Strikes while your arm comes back. Keeps his guard up when you strike again and again |
+| **Rat** | 0.20 s | Darts back from your arm, twice at most, and then comes anyway. Bites while your arm comes back. Never guards |
+| **Mage** | 0.35 s | Goes back when you come, and casts all the same if that doesn't help. The beam against your guard, if you could walk out of it. The bolt when you come nearer, the fireball when you stand still far away |
+| **Giant** | 0.50 s | Stamps in front of it, sweeps at its side, and runs at you from afar. Your arm means nothing to it. It stands in for a big animal, which the ring doesn't have |
+
+- **A light blow is too quick for a man to see coming** in the adventurous way. Against one who only strikes light blows he has the guard he holds already, and his own blow while your arm comes back.
+- **Tactical** multiplies the time to see by 0.7 and leaves less to chance. He also waits up to 1.2 seconds for you to leave yourself open, and guards less often without a reason.
+- **Nothing is certain.** What is best is only likelier, so that he can't be read like a table.
+- **What doesn't change:** how a blow goes and how long it takes, whose turn it is, and the longer warning from behind you. If he uses an opening before his wait is over, the next wait is longer by as much.
+- **Sliders for each kind:** how long he needs to see, how much is left to chance, and how much what you do counts.
+- **Archer and gunner** still go by the dice.
+
 ### The guard in the ring
 
 It is the guard of Worlds, for you and for him. The ring brings the numbers, the breath, the poses, what is in your hands and your own swing. The switches for Dagger's faults are the ring's too.

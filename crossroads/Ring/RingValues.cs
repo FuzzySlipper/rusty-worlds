@@ -117,6 +117,9 @@ internal sealed record FoeValues
     internal float BoltWaits { get; init; }
     internal float? Weight { get; init; }
 
+    /// <summary>How he thinks when he answers to what you do.</summary>
+    internal Thinks Thinks { get; init; }
+
     /// <summary>
     /// The times of his blow. His arm stays back for longer than he would like where you would have too little time. What is aimed at you counts at the hit point
     /// alone, and everything else from when it begins to grow.
@@ -196,7 +199,7 @@ internal sealed class RingValues
     internal static readonly string[] InHand = [WithSword, Empty];
     internal static readonly IReadOnlyDictionary<string, Counts> Ways = new Dictionary<string, Counts> { ["as-the-page"] = Counts.Curve, ["only-comes-in"] = Counts.ComesIn, ["only-reaches"] = Counts.ReachesFurther, ["dark-messiah"] = Counts.AimedAtYou };
 
-    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. Of(Spellsword, .5f, .25f, .12f, .55f, 1.2f), .. OfASpellsword, .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
+    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. Of(Spellsword, .5f, .25f, .12f, .55f, 1.2f), .. OfASpellsword, .. OfAMind(Sword, .3f, .45f), .. OfAMind(Axe, .35f, .45f), .. OfAMind(Fists, .3f, .5f), .. OfAMind(Rat, .2f, .6f), .. OfAMind(Giant, .5f, .35f), .. OfAMind(Mage, .35f, .45f), .. OfAMind(Spellsword, .3f, .45f), .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
 
     /// <summary>Whose guard you have: as the page has it, the same with the flat cost it had before, or as Dagger's is today in everything.</summary>
     internal const string AsThePage = "as-the-page", AsBefore = "as-before", AsDagger = "as-dagger-today";
@@ -402,7 +405,38 @@ internal sealed class RingValues
         new(Ring, "states", "The ring", "Show over his head what he is doing", 0, 0, 1, 1),
         new(Ring, "blends", "The ring", "What is drawn catches up with that within, s", .08f, 0, .3f, .01f),
         new(Ring, "twoHands", "The ring", "Two hands at once (off: one thing at a time)", 1, 0, 1, 1),
+        // These three are chosen above the sliders, where whoever tries them sees them together.
+        new(Ring, Answering, "The ring", "Each answers to what you do", 0, 0, 1, 1),
+        new(Ring, OverHeads, "The ring", "Why he does it stands over his head", 0, 0, 1, 1),
+        new(Ring, InATacticalWay, "The ring", "They see sooner, leave less to chance and wait for a good moment", 0, 0, 1, 1),
     ];
+
+    internal const string Answering = "minds", OverHeads = "reasons", InATacticalWay = "tactical";
+
+    /// <summary>Whether they answer to what you do, whether their reasons stand over their heads, and whether they fight in the tactical way and not in the adventurous one.</summary>
+    internal bool Minds => now["ring.minds"] >= .5f;
+    internal bool Reasons => now["ring.reasons"] >= .5f;
+    internal bool Tactical => now["ring.tactical"] >= .5f;
+
+    /// <summary>Whether it is one of those three, which are chosen above the sliders and are no sliders.</summary>
+    internal static bool Chosen(Dial dial) => dial.Owner == Ring && dial.Name is (Answering or OverHeads or InATacticalWay);
+
+    /// <summary>Switches one of those three on or off.</summary>
+    internal void Switch(string name, bool on) => Set(All.First(dial => dial.Owner == Ring && dial.Name == name), on ? 1 : 0);
+
+    /// <summary>
+    /// How somebody thinks, by his sliders and by which of the two ways it is. In the adventurous one the sliders count as they are: a man then sees a hard blow of yours just in time for his guard,
+    /// and a light one too late.
+    /// </summary>
+    private Thinks ThinksOf(string who) => new(this[who, "mind.sees"] * (Tactical ? .7f : 1), this[who, "mind.chance"] * (Tactical ? .7f : 1), this[who, "mind.much"] * (Tactical ? 1.15f : 1));
+
+    private static IEnumerable<Dial> OfAMind(string who, float sees, float chance)
+    {
+        const string Mind = "How he answers to what you do";
+        yield return new(who, "mind.sees", Mind, "Needs so long to see what you do, s", sees, 0, 1.5f, .01f);
+        yield return new(who, "mind.chance", Mind, "Left to chance: 0 is always the best, 1 anything", chance, 0, 1, .05f);
+        yield return new(who, "mind.much", Mind, "How much what you do counts", 1, 0, 3, .1f);
+    }
 
     /// <summary>
     /// The least time there may be between his commitment and the first moment at which the smear can meet you: a quarter of a second to see
@@ -636,7 +670,7 @@ internal sealed class RingValues
 
     private FoeValues Caster(string who) => new()
     {
-        Name = who, Curves = new Dictionary<Blow, BlowCurve>(), Costs = new Dictionary<Blow, float>(), Threatens = this[who, "threatens"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
+        Name = who, Thinks = ThinksOf(who), Curves = new Dictionary<Blow, BlowCurve>(), Costs = new Dictionary<Blow, float>(), Threatens = this[who, "threatens"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
         FlinchStops = Is("flinchStops", who), LongOften = this[who, "longOften"], BeamOften = this[who, "beamOften"], ShieldOften = this[who, "shieldOften"], Weight = this[who, "weight"], Turning = new(this[who, "turnsInWarning"], 1, this[who, "turnsBetween"], .15f),
     };
 
@@ -651,7 +685,7 @@ internal sealed class RingValues
 
     private FoeValues Plain(string who) => new()
     {
-        Name = who,
+        Name = who, Thinks = ThinksOf(who),
         Curves = Kind.All[who].Blows.ToDictionary(blow => blow, blow => new BlowCurve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"])
         {
             From = Swing.From(blow), GrowsFrom = this[who, "growsFrom"], ToSide = Swing.SideOf(blow) == 0 ? this[who, $"{Words.Of(blow).Name}.toSide"] : 0,
