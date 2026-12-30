@@ -59,7 +59,8 @@ jobs:
           # The Engine puts a header of its own before the picture, which grows now and then. So the cut is where the PNG begins.
           begins=$(LC_ALL=C grep -aobP '\x89PNG\r' frame | head -n 1 | cut -d : -f 1) || true
           [ -z "$begins" ] || tail -c +$((begins + 1)) frame > room.png
-          { [ -s room.png ] && tail -c 8 room.png | grep -aq IEND; } || { echo "::error::The Engine's answer has no whole picture in it."; exit 1; }
+          # Every PNG ends with these eight bytes.
+          { [ -s room.png ] && tail -c 8 room.png | cmp -s - <(printf 'IEND\xae\x42\x60\x82'); } || { echo "::error::The Engine's answer has no whole picture in it."; exit 1; }
           ~/.local/bin/rusty dev stop --project rusty-worlds/crossroads/Crossroads.csproj
 
       - uses: actions/upload-artifact@v4
