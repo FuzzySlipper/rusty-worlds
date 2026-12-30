@@ -392,8 +392,8 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         game.Clock.Look();
     }
 
-    private static bool IsBesideTheBin(Journey journey) => journey.Name == BakerWalks && journey.Road.Name is var way && (way == FlourMap.FromTheGate.Name || way == FlourMap.ToTheCounter.Name)
-        && Vector3.Distance(journey.SpotAt(journey.Body).Feet, FlourMap.Counter.Feet) < SeesTheBin;
+    // Whichever way she walks there, nothing stands between her and the bin.
+    private static bool IsBesideTheBin(Journey journey) => journey.Name == BakerWalks && Vector3.Distance(journey.SpotAt(journey.Body).Feet, FlourMap.Counter.Feet) < SeesTheBin;
 
     /// <summary>One of the two fell on the way.</summary>
     internal bool Ended(Journey journey) => journey.Name is BakerWalks or SmithWalks;
@@ -554,7 +554,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         foreach (Learned one in Knowledge.Of(FlourMap.Carter, at)) if (one.Account.Matter == tree && one.Account.What == Cleared) HearsFrom(FlourMap.Carter, one.Account, at);
     }
 
-    /// <summary>She stands at the counter, beside the bin, or on her way there with the player before her, and sees what is in it.</summary>
+    /// <summary>She stands at the counter, beside the bin, or near it on her way with the player before her, and sees what is in it.</summary>
     private void Sees(double at)
     {
         if (now.BakerAt == AtTheCounter || game.Journeys.All.Any(one => IsBesideTheBin(one) && game.WaitsForYou(one))) LearnsIt(How.Saw, at);

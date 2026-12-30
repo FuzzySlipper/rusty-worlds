@@ -436,14 +436,17 @@ public sealed class FlourTests(ITestOutputHelper writes)
         Assert.Equal(FlourMorning.AtTheCounter, play.Flour.Now.BakerAt);
     }, cuts: 0);
 
-    /// <summary>The wagon comes only when she has asked already. She sees the sacks being put into the bin from where she stands, and doesn't ask again.</summary>
-    [Fact]
-    public void Held_up_beside_the_bin_she_sees_what_comes_into_it_later() => FlourPlay.Run(play =>
+    /// <summary>The wagon comes only when she has asked already. She sees the sacks being put into the bin from where she stands, and doesn't ask again. It is the same on her way out to the gate and on her way back.</summary>
+    [Theory]
+    [InlineData(10.1, FlourMorning.AtTheCounter)]
+    [InlineData(10.5, FlourMorning.AtTheGate)]
+    public void Held_up_beside_the_bin_she_sees_what_comes_into_it_later(double cleared, string from) => FlourPlay.Run(play =>
     {
         play.Go(FlourPlay.AtTheCounter);
         play.Say("baker", FlourAsking.Wrong);
         play.Say("baker", FlourAsking.Yes);
-        play.To(1, 10.5);
+        play.To(1, cleared);
+        Assert.Equal(from, play.Flour.Now.BakerAt);
         play.Go(FlourPlay.AtTheTree);
         play.Do(FlourMap.Tree, "clear");
         Vector3 between = new(49.2f, 0, -25.65f);
