@@ -1,0 +1,282 @@
+using System.Numerics;
+
+namespace Crossroads.Battles;
+
+/// <summary>How much of what the player does counts. The counts turn one of them off to see what the other gives.</summary>
+/// <param name="Heart">What share of the heart that those beside them would lose they keep, because somebody there doesn't run.</param>
+/// <param name="Arm">How likely the player strikes somebody down in a round of close fighting.</param>
+internal sealed record YourPart(float Heart = .5f, float Arm = .1f);
+
+/// <summary>What the player can do beside walking and fighting along.</summary>
+internal enum Deed
+{
+    /// <summary>Strike down whoever leads: the other side, on their hill, or the company that has come to blows where they stand.</summary>
+    Officer,
+
+    /// <summary>Put a gun out of action.</summary>
+    Gun,
+
+    /// <summary>Bring the powder to those who fight.</summary>
+    Powder,
+
+    /// <summary>Lie in wait where the others' runners pass.</summary>
+    Runner,
+
+    /// <summary>Tell whoever leads your side what you have seen.</summary>
+    Tell,
+
+    /// <summary>Bring the wall down, so that nobody gets through any more.</summary>
+    Wall,
+
+    /// <summary>Carry somebody out who is badly hurt.</summary>
+    Wounded,
+}
+
+/// <summary>Something the player noticed, as they would say it.</summary>
+internal readonly record struct Noticed(double At, string Says);
+
+/// <summary>
+/// The player in a battle. They are one of many. They strike down somebody now and then, and count most by not running, and at the few places where one person is enough.
+/// They know what they see and hear where they stand, and nothing else.
+/// </summary>
+internal sealed class You(Battle battle, YourPart part)
+{
+    /// <summary>How fast they walk across the field, in metres a second.</summary>
+    internal const double Walks = 2;
+
+    /// <summary>So many hits, and they are down.</summary>
+    internal const int Bears = 3;
+
+    private readonly List<Noticed> noticed = [];
+    private readonly Dictionary<string, double> heard = [];
+    private readonly HashSet<string> beside = [];
+    private readonly Dictionary<string, Report> seen = [];
+    private Vector2 at;
+    private (Vector2 To, double Left, double Arrives, string Place)? way;
+    private (Deed Deed, double Done)? doing;
+
+    /// <summary>Everything they noticed.</summary>
+    internal IReadOnlyList<Noticed> Noticed => noticed;
+
+    /// <summary>Where they are, or null while they are not in it: before they came, on their way, or after they left.</summary>
+    internal string? Place { get; private set; }
+
+    /// <summary>Whether they fight along with those where they stand, and don't only watch.</summary>
+    internal bool Fights { get; private set; }
+    internal int Hurt { get; private set; }
+    internal double DownUntil { get; private set; }
+    internal bool Left { get; private set; }
+    internal bool IsDown => battle.Now < DownUntil;
+
+    /// <summary>What they are at, and where they are going, or null.</summary>
+    internal Deed? Doing => doing?.Deed;
+    internal string? GoesTo => way?.Place;
+
+    /// <summary>How many they struck down themselves, whom they brought out, and what else they did that counts.</summary>
+    internal int Struck { get; private set; }
+    internal int Brought { get; private set; }
+    internal List<Deed> Done { get; } = [];
+    internal double StopsRunnersUntil { get; private set; }
+
+    /// <summary>The companies that fought beside them, and so would know them again.</summary>
+    internal IReadOnlyCollection<string> Beside => beside;
+
+    internal double Next => Math.Min(IsDown ? DownUntil : double.PositiveInfinity, Math.Min(way?.Arrives ?? double.PositiveInfinity, doing?.Done ?? double.PositiveInfinity));
+
+    /// <summary>Everywhere they can go, with where that is.</summary>
+    internal IEnumerable<(string Name, Vector2 At)> Places
+    {
+        get
+        {
+            BattleGround ground = battle.Ground;
+            yield return ("the camp", ground.Sides[0].Camp);
+            foreach (Stretch one in ground.Stretches) yield return (one.Name, battle.HolderOf(one.Name) == 0 ? one.Spot : one.From[0]);
+            yield return ("your leader", ground.Sides[0].Lookout);
+            yield return ("their hill", ground.Sides[1].Lookout);
+            foreach (GunGround gun in ground.Guns) if (gun.Side == 1) yield return (gun.Name, gun.At);
+            yield return ("their road", Vector2.Lerp(ground.Sides[1].Lookout, ground.Sides[1].Camp, .4f));
+            if (ground.Cart is not null && !Done.Contains(Deed.Powder)) yield return ("the powder cart", ground.Cart.At);
+        }
+    }
+
+    internal bool IsAmongThem(string place) => place is "their hill" or "their road" || battle.Ground.Guns.Any(gun => gun.Side == 1 && gun.Name == place);
+
+    private void Notice(string says) => noticed.Add(new(battle.Now, says));
+
+    /// <summary>They come, or come back.</summary>
+    internal void Comes(string place = "the camp")
+    {
+        (Left, Place, at) = (false, place, Places.First(one => one.Name == place).At);
+        Notice($"You are at {place}.");
+        LooksRound();
+    }
+
+    /// <summary>They set out for somewhere. Whatever they were at is broken off.</summary>
+    /// <returns>Null, or why they can't.</returns>
+    internal string? Goes(string place)
+    {
+        if (Left) return "You have left.";
+        if (IsDown) return "You are lying down, and can't.";
+        (string Name, Vector2 At) to = Places.FirstOrDefault(one => one.Name == place);
+        if (to.Name is null) return $"There is no {place} here.";
+        if (place == Place) return "You are there already.";
+        Vector2 from = Where;
+        (Place, Fights, doing) = (null, false, null);
+        // Nobody walks through the fight. Among the others one goes a long way round, by the reeds.
+        double metres = Vector2.Distance(from, to.At) + (IsAmongThem(place) ? 420 : 0);
+        at = from;
+        way = (to.At, battle.Now, battle.Now + metres / Walks, place);
+        Notice($"You set out for {place}{(IsAmongThem(place) ? ", a long way round, through the reeds" : "")}.");
+        return null;
+    }
+
+    private Vector2 Where => way is not { } on ? at : Vector2.Lerp(at, on.To, (float)Math.Clamp((battle.Now - on.Left) / Math.Max(1, on.Arrives - on.Left), 0, 1));
+
+    /// <summary>They take a place in the row, or step out of it and watch.</summary>
+    internal string? FightsAlong(bool fights)
+    {
+        if (Place is null || !battle.Ground.Has(Place)) return "There is no row here to stand in.";
+        if (IsDown) return "You are lying down, and can't.";
+        Fights = fights;
+        Notice(fights ? "You take a place in the row." : "You step out of the row, and watch.");
+        return null;
+    }
+
+    /// <summary>They leave, whenever they like.</summary>
+    internal void Leaves()
+    {
+        Notice("You go. Behind you it goes on.");
+        (Left, Place, Fights, way, doing) = (true, null, false, null, null);
+    }
+
+    /// <summary>Why this can't be done where they are, or null if it can.</summary>
+    internal string? WhyNot(Deed deed)
+    {
+        if (Left || Place is null) return "Not on the way.";
+        if (IsDown) return "You are lying down, and can't.";
+        return deed switch
+        {
+            Deed.Officer => Place == "their hill" ? battle.Minds[1].Fell ? "Whoever led them has fallen already." : null
+                : battle.Ground.Has(Place) && Fights && battle.Units.Any(unit => unit.Side == 1 && unit.At == Place && unit.Stage is Stage.Blows && unit.Company.Leader is not null) ? null : "Nobody who leads them is within reach.",
+            Deed.Gun => battle.Guns.Any(gun => gun.Ground.Name == Place && !gun.Silent) ? null : "There is no gun of theirs here.",
+            Deed.Powder => Place == "the powder cart" ? null : "There is no powder here.",
+            Deed.Runner => Place == "their road" ? null : "No runner of theirs comes by here.",
+            Deed.Tell => Place == "your leader" ? null : "Whoever leads your side isn't here.",
+            Deed.Wall => Place == battle.Ground.Wall ? battle.Closed == Place ? "It is down already." : battle.HolderOf(Place) != 0 ? "They have it." : null : "There is no wall here that would fall.",
+            _ => battle.LyingAt(0) > Brought && battle.Ground.Has(Place) ? null : "Nobody lies here whom you could carry.",
+        };
+    }
+
+    /// <summary>They begin with it. It takes its time, and going away breaks it off.</summary>
+    internal string? Does(Deed deed)
+    {
+        if (WhyNot(deed) is string why) return why;
+        double takes = deed switch { Deed.Officer => Place == "their hill" ? 60 : 6, Deed.Gun => 90, Deed.Powder => 200, Deed.Runner => 30, Deed.Tell => 20, Deed.Wall => 240, _ => 150 };
+        doing = (deed, battle.Now + takes);
+        Notice(deed switch
+        {
+            Deed.Officer => "You look for the one with the sash.",
+            Deed.Gun => "You wait until they step back from it, and go to it.",
+            Deed.Powder => "You take the reins of the cart.",
+            Deed.Runner => "You lie down beside the road.",
+            Deed.Tell => "You tell what you have seen.",
+            Deed.Wall => "You put a beam under the wall, and pull.",
+            _ => "You take somebody under the arms who can't walk.",
+        });
+        return null;
+    }
+
+    internal void Act()
+    {
+        if (DownUntil > 0 && battle.Now >= DownUntil)
+        {
+            (DownUntil, Hurt) = (0, 1);
+            Notice("You can stand again. Somebody has bound it up.");
+        }
+        if (way is { } on && battle.Now >= on.Arrives)
+        {
+            (at, Place, way) = (on.To, on.Place, null);
+            Notice($"You are at {Place}.");
+            LooksRound();
+        }
+        if (doing is not { } now || battle.Now < now.Done) return;
+        doing = null;
+        // It may have become impossible meanwhile.
+        if (now.Deed != Deed.Powder && WhyNot(now.Deed) is string why) { Notice($"It comes to nothing. {why}"); return; }
+        Done.Add(now.Deed);
+        Notice(battle.Comes(now.Deed, Place!));
+        if (now.Deed is Deed.Runner) StopsRunnersUntil = battle.Now + 1200;
+        if (now.Deed is Deed.Wounded) Brought++;
+        if (now.Deed is Deed.Powder) (Place, at) = ("the bridge", Places.First(one => one.Name == "the bridge").At);
+    }
+
+    /// <summary>What they have seen with their own eyes, for whoever they tell.</summary>
+    internal IEnumerable<Report> Seen => seen.Values;
+
+    private void LooksRound()
+    {
+        if (Place is null) return;
+        if (!battle.Ground.Has(Place)) { if (Place == "their road") foreach (Stretch one in battle.Ground.Stretches) seen[one.Name] = battle.GoingTo(one.Name); return; }
+        seen[Place] = battle.Looks(0, Place, null, "somebody has seen it and says so", exact: true);
+    }
+
+    /// <summary>Somebody beside them falls, and those who are left lose less heart by it, because one of them doesn't run.</summary>
+    internal void StandsWith(Unit unit, float lost)
+    {
+        if (!Fights || unit.Side != 0 || unit.At != Place) return;
+        beside.Add(unit.Name);
+        if (lost > 0) unit.Company.Heartens(lost * part.Heart);
+    }
+
+    /// <summary>A round of close fighting goes by where they stand.</summary>
+    internal void InTheRound(string where)
+    {
+        if (!Fights || Place != where || IsDown) return;
+        if (battle.Chance() < part.Arm && battle.Units.FirstOrDefault(unit => unit.Side == 1 && unit.At == where && unit.Stage is Stage.Blows && unit.Company.Strength > 0) is Unit against) Strikes(against, "You strike one of them down.");
+        if (battle.Chance() < .008f) IsHit("Somebody's blade gets you.");
+    }
+
+    /// <summary>A company fires where they stand.</summary>
+    internal void InTheVolley(Unit by, Unit on)
+    {
+        if (!Fights || IsDown || by.At != Place) return;
+        if (by.Side == 0) { if (part.Arm > 0 && battle.Chance() < .04f) Strikes(on, null); }
+        else if (battle.Chance() < .012f) IsHit("Something strikes you like a fist. You are bleeding.");
+    }
+
+    private void Strikes(Unit against, string? says)
+    {
+        if (!battle.OneFalls(against)) return;
+        Struck++;
+        if (says is not null) Notice(says);
+    }
+
+    private void IsHit(string says)
+    {
+        Notice(says);
+        if (++Hurt < Bears) return;
+        (DownUntil, Fights, doing, way) = (battle.Now + 900, false, null, null);
+        (Place, at) = ("the camp", battle.Ground.Sides[0].Camp);
+        Notice("Your legs give way. Somebody drags you off by the collar. When you know where you are again, it is the camp.");
+    }
+
+    /// <summary>Something happened. They notice it if they could see or hear it from where they are.</summary>
+    internal void Notices(in Line line)
+    {
+        if (Left || Place is null || line.Kind is "end") return;
+        if (line.Where != "" && line.Where == Place)
+        {
+            if (line.Kind is not "news" && line.Seen is not null) Notice(line.Seen);
+            seen[Place] = battle.Looks(0, Place, null, "somebody has seen it and says so", exact: true);
+            return;
+        }
+        // Whoever leads speaks aloud, and whoever stands beside them hears it.
+        if (Place == "your leader" && line.Side == 0 && line.Kind is "news" or "decides") { if (line.Side == 0 && !line.Says.Contains("never gets there", StringComparison.Ordinal)) Notice(line.Says); return; }
+        if (Place == "the camp" && line.Seen is not null && line.Side == 0 && line.Kind is "order" || Place == "the camp" && line.Where == "" && line.Seen is not null) { Notice(line.Seen!); return; }
+        if (line.Where == "" || line.Kind is not ("volley" or "fight") || line.Seen is null) return;
+        // Far off they only hear that there is something, and from where.
+        if (heard.TryGetValue(line.Where, out double last) && battle.Now - last < 240) return;
+        heard[line.Where] = battle.Now;
+        Notice(line.Kind == "volley" ? $"There is shooting from {line.Where}." : $"There is shouting from {line.Where}.");
+    }
+}

@@ -28,7 +28,7 @@ internal sealed partial class Battle
         if (where == "") return;
         Vector2 from = unit.Company.Where(Now), to = Ground.Sides[unit.Side].Lookout;
         double arrives = Now + 5 + Vector2.Distance(from, to) / RunsWithNews;
-        if (Throw() < RunnerLost)
+        if (Throw() < RunnerLost || unit.Side != 0 && Now < You.StopsRunnersUntil)
         {
             Tell("news", unit.Side, where, $"A runner sets out with \"{says}\", and never gets there.");
             return;
@@ -37,10 +37,10 @@ internal sealed partial class Battle
     }
 
     /// <summary>What somebody of a side makes out at a stretch just now. In smoke they guess how many the others are.</summary>
-    private Report Looks(int side, string where, string? wants, string says)
+    internal Report Looks(int side, string where, string? wants, string says, bool exact = false)
     {
         int others = Fighting(where, 1 - side), own = 0;
-        float off = 1 + (Throw() - .5f) * (1.1f - SightAt(where));
+        float off = exact ? 1 : 1 + (Throw() - .5f) * (1.1f - SightAt(where));
         List<(string, int)> there = [];
         foreach (Unit unit in At(where, side))
         {
@@ -64,7 +64,7 @@ internal sealed partial class Battle
 
     private string Ago(double at) => Now - at < 100 ? $"{Now - at:0} seconds" : $"{(Now - at) / 60:0} minutes";
 
-    private static void Hears(Mind mind, Report news)
+    internal static void Hears(Mind mind, Report news)
     {
         if (mind.Knows.TryGetValue(news.Stretch, out Report known) && known.Seen > news.Seen) return;
         mind.Knows[news.Stretch] = news;
@@ -96,7 +96,7 @@ internal sealed partial class Battle
         (unit.At, unit.Stage, unit.Asked) = (order.Where, Stage.Comes, null);
         unit.Next = Now + 15 + Vector2.Distance(from, to) / (Marches * (1 - .25 * unit.Company.Tired));
         unit.Company.SetsOut(to, Now, unit.Next);
-        Tell("order", unit.Side, order.Where, $"{Capital(unit.Name)} set out for {order.Where}{(unit.Attacks ? " to take it" : "")}, {unit.Company.Strength} strong.");
+        Tell("order", unit.Side, order.Where, $"{Capital(unit.Name)} set out for {order.Where}{(unit.Attacks ? " to take it" : "")}, {unit.Company.Strength} strong.", seen: unit.Side == 0 ? $"{Capital(unit.Name)} get up and march off, towards {order.Where}." : null);
     }
 
     private void Decide(Mind mind)
@@ -141,7 +141,7 @@ internal sealed partial class Battle
         mind.Told[order.Unit] = order;
         mind.Asked.Remove(order.Unit);
         Vector2 from = Ground.Sides[mind.Side].Lookout, to = unit.Company.Where(Now);
-        if (Throw() < RunnerLost)
+        if (Throw() < RunnerLost || mind.Side != 0 && Now < You.StopsRunnersUntil)
         {
             Tell("news", mind.Side, order.Where, $"The runner with the order for {order.Unit} never gets there.");
             return;
@@ -218,7 +218,7 @@ internal sealed partial class Battle
                 int need = Math.Max(known.Others, 20);
                 List<Unit> go = fit.GetRange(0, Math.Min(fit.Count, Math.Max(0, one.Room - told.Count + 1)));
                 int with = go.Sum(unit => unit.Company.Strength) + coming;
-                ideas.Add(new($"{(had ? "take back" : "take")} {one.Name} with {string.Join(" and ", go.Select(unit => unit.Name))}", after is not null && mind.Knows[after].Holder != side ? Worth.Cannot($"{after} comes first")
+                ideas.Add(new($"{(had ? "take back" : "take")} {one.Name} with {string.Join(" and ", go.Select(unit => unit.Name))}", one.Name == Closed ? Worth.Cannot("nobody gets through there any more") : after is not null && mind.Knows[after].Holder != side ? Worth.Cannot($"{after} comes first")
                     : go.Count == 0 ? Worth.Cannot(told.Count > one.Room ? "enough are there" : "nobody is fit to go")
                     : with < need * .6f ? Worth.Cannot("they are too few for it")
                     : Worth.Of(40 * mind.Bold, "how bold they are").And(16 * one.Matters, "the place matters").And(Math.Clamp((with - need) / 3f, -20, 20), "how many more we would be")
@@ -234,7 +234,10 @@ internal sealed partial class Battle
                 : Worth.Of(30 * mind.Bold, "how bold they are").And(25 * Math.Min(failed, 3), "the first way has failed").And((float)Math.Min(30, begun / 2), "how long it has gone on"), [], "other idea"));
         }
         int thrownBack = mind.Failed.Values.Sum();
-        ideas.Add(new("give it up and go home", lost < plan.GivesUpAt && (lost < plan.GivesUpAt / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot("it hasn't cost enough for that")
+        // Nobody goes home from what they came for while they have it.
+        string? has = plan.Attacks.FirstOrDefault(name => mind.Knows[name].Holder == side);
+        float most = plan.GivesUpAt * (mind.Fell ? .75f : 1) * (has is null ? 1 : 1.4f);
+        ideas.Add(new("give it up and go home", lost < most && (has is not null || lost < most / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot(has is null ? "it hasn't cost enough for that" : $"they have {has}")
             : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
         return ideas;
     }

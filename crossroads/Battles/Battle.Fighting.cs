@@ -56,7 +56,7 @@ internal sealed partial class Battle
             unit.Stage = Stage.Behind;
             unit.Next = Now + 30;
             foreach (Unit other in At(unit.At, unit.Side)) if (other.Fights) other.Company.Heartens(.05f);
-            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} stand ready behind {Behind(unit.At)}.");
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} stand ready behind {Behind(unit.At)}.", seen: Ours(unit) ? $"{Capital(unit.Name)} come up behind you and wait. It does the others good." : "More of them come up over there, and wait.");
             return;
         }
         ToTheFront(unit);
@@ -69,7 +69,7 @@ internal sealed partial class Battle
     {
         Unit? worst = At(unit.At, unit.Side).Where(other => other.Stage is Stage.Front && other.Asked is not null).MinBy(other => other.Asked);
         if (worst is null) return false;
-        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} take the place of {worst.Name} at {unit.At}, who go back with {worst.Company.Strength} of {worst.Company.Full}.");
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} take the place of {worst.Name} at {unit.At}, who go back with {worst.Company.Strength} of {worst.Company.Full}.", seen: Ours(unit) ? $"{Capital(unit.Name)} come up in your row, and {worst.Name} go back." : "Over there others come forward, and those who were there go back.");
         GoesBack(worst);
         return true;
     }
@@ -82,7 +82,7 @@ internal sealed partial class Battle
         unit.Company.Halts(Now);
         (unit.Stage, unit.CameAt, unit.CameWith, unit.Asked) = (Stage.Front, Now, unit.Company.Strength, null);
         unit.Next = Now + 8 + 10 * Throw();
-        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, come up at {unit.At}.");
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, come up at {unit.At}.", seen: Ours(unit) ? $"{Capital(unit.Name)} take their place in the row." : $"They come up over there, {Many(unit)}.");
         if (first) foreach (Unit other in At(unit.At, 1 - unit.Side)) if (other.Fights) { Sends(other, null, $"{unit.Name} stand before us at {unit.At}"); break; }
     }
 
@@ -101,6 +101,12 @@ internal sealed partial class Battle
         if (company.Leader is null) Deputy(unit);
         Unit? enemy = At(unit.At, 1 - unit.Side).Where(other => other.Fights && other.Stage is not Stage.Blows).OrderByDescending(other => other.Company.Strength).FirstOrDefault();
         bool holds = holder[unit.At] == unit.Side;
+        if (unit.At == Closed && !holds)
+        {
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} find no way through at {unit.At}, and go back.");
+            GoesBack(unit);
+            return;
+        }
         if (BreaksOrGoes(unit, enemy)) return;
 
         // Nobody is on the spot: whoever is to take it walks in.
@@ -125,7 +131,7 @@ internal sealed partial class Battle
         }
         else if (unit.Asked is null)
         {
-            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} have no powder left at {unit.At}.");
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} have no powder left at {unit.At}.", seen: Ours(unit) ? $"\"No powder!\" somebody of {unit.Name} calls. They shoulder their muskets and stay." : null);
             Asks(unit, "we have no powder left");
         }
         if (HasThemBehind(unit)) company.Heartens(-.05f);
@@ -152,7 +158,7 @@ internal sealed partial class Battle
         // Those who came for something go back by themselves when they have had enough. Whoever holds something stays until somebody comes for them.
         if (unit.Asked is double asked && holder[unit.At] != unit.Side && Now - asked > 120)
         {
-            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} go back from {unit.At} with {company.Strength} of {company.Full}.");
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} go back from {unit.At} with {company.Strength} of {company.Full}.", seen: Ours(unit) ? $"{Capital(unit.Name)} go back." : "Some of them go back.");
             GoesBack(unit);
             return true;
         }
@@ -175,17 +181,20 @@ internal sealed partial class Battle
         float ragged = (company.Leader is null ? .3f : 0) + (company.Heart < Wavers ? .4f : 0);
         Between between = new(Fight.Volley, metres, holder[unit.At] == enemy.Side ? Ground.Of(unit.At).Cover : .1f, SightAt(unit.At), Ragged: ragged);
         Wear.WhoFalls(seed, (company, mine), (enemy.Company, theirs), between, unit.Turn++, hits);
+        You.InTheVolley(unit, enemy);
         Smokes(unit.At, fired / 45d);
         company.Tires(.012f);
         Fall(enemy, hits);
-        Tell("volley", unit.Side, unit.At, $"{Capital(unit.Name)} fire at {unit.At}: {fired} shots, {hits.Count} of {enemy.Name} fall.");
+        Tell("volley", unit.Side, unit.At, $"{Capital(unit.Name)} fire at {unit.At}: {fired} shots, {hits.Count} of {enemy.Name} fall.", seen: SeesVolley(unit, enemy, hits.Count));
     }
 
     private void Fall(Unit unit, List<Hit> who)
     {
         int? led = unit.Company.Leader;
+        float heart = unit.Company.Heart;
         foreach (Hit hit in who) unit.Company.Falls(hit.Number, hit.How, Now);
-        if (led is not null && unit.Company.Leader is null) Tell("fight", unit.Side, unit.At, $"Whoever leads {unit.Name} falls.");
+        You.StandsWith(unit, heart - unit.Company.Heart);
+        if (led is not null && unit.Company.Leader is null) Tell("fight", unit.Side, unit.At, $"Whoever leads {unit.Name} falls.", seen: Ours(unit) ? $"Whoever leads {unit.Name} is down." : SightAt(unit.At) > .5f ? "Over there somebody with a sash goes down, and they look round for orders." : null);
     }
 
     private void Charge(Unit unit, Stretch stretch)
@@ -194,7 +203,7 @@ internal sealed partial class Battle
         unit.Since = Now;
         unit.Next = Now + stretch.Metres(unit.Side) / Charges;
         unit.Company.SetsOut(stretch.Spot, Now, unit.Next);
-        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, go for {unit.At}.");
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, go for {unit.At}.", seen: Ours(unit) ? $"{Capital(unit.Name)} get up and run at them." : $"They come! {Capital(Many(unit))} of them, at a run.");
         foreach (Unit other in At(unit.At, 1 - unit.Side)) if (other.Fights) { Sends(other, null, $"{unit.Name} come at us at {unit.At}"); break; }
     }
 
@@ -218,7 +227,7 @@ internal sealed partial class Battle
         (unit.Stage, meets.Stage, unit.Since, meets.Since) = (Stage.Blows, Stage.Blows, Now, Now);
         unit.Next = Now + Wear.Round;
         meets.Next = double.PositiveInfinity;
-        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} and {meets.Name} come to blows at {unit.At}.");
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} and {meets.Name} come to blows at {unit.At}.", seen: $"They are upon {(Ours(unit) ? "each other" : meets.Name)}. It goes man against man.");
     }
 
     /// <summary>A round, which whoever came keeps the time of. Both strike in it, and whoever falls has struck.</summary>
@@ -238,18 +247,19 @@ internal sealed partial class Battle
         unit.Company.Tires(.006f);
         other.Company.Tires(.006f);
         unit.Company.Heartens(-.005f);
+        You.InTheRound(unit.At);
         other.Company.Heartens(-.003f);
         bool goes = unit.Company.Heart < Wavers || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0, breaks = other.Company.Heart < Breaks + .05f || other.Company.Strength == 0;
         if (breaks)
         {
-            Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} break before {unit.Name}, with {other.Company.Strength} left.");
+            Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} break before {unit.Name}, with {other.Company.Strength} left.", seen: Ours(other) ? $"{Capital(other.Name)} can't stand it any longer. They give way." : "They give way!");
             Runs(other);
             unit.Stage = Stage.Charges;
             unit.Next = Now + 2;
         }
         else if (goes)
         {
-            Tell("fight", other.Side, unit.At, $"{Capital(unit.Name)} are thrown back from {unit.At}, with {unit.Company.Strength} left.");
+            Tell("fight", other.Side, unit.At, $"{Capital(unit.Name)} are thrown back from {unit.At}, with {unit.Company.Strength} left.", seen: Ours(other) ? $"They turn round and go back. {Capital(other.Name)} still stand." : $"{Capital(unit.Name)} don't get through and come back.");
             other.Stage = Stage.Front;
             other.Next = Now + 15;
             other.Company.Heartens(.12f);
@@ -270,11 +280,11 @@ internal sealed partial class Battle
         unit.Company.Heartens(.15f);
         unit.Company.Order = new("hold", stretch.Name, Now);
         unit.Next = Now + 25;
-        Tell("fight", unit.Side, stretch.Name, $"{Capital(unit.Name)} have {stretch.Name}, with {unit.Company.Strength} of {unit.Company.Full}.");
+        Tell("fight", unit.Side, stretch.Name, $"{Capital(unit.Name)} have {stretch.Name}, with {unit.Company.Strength} of {unit.Company.Full}.", seen: Ours(unit) ? $"{Capital(unit.Name)} have {stretch.Name}!" : $"They have {stretch.Name}.");
         if (had == 1 - unit.Side)
         {
             // Those of the others who see it take it to heart, and most of all the ones who have them behind them now.
-            foreach (Unit other in units) if (other.Side == had && other.Deployed) other.Company.Heartens(other.At == stretch.Behind ? -.2f : -.06f);
+            foreach (Unit other in units) if (other.Side == had && other.Deployed && (other.At == stretch.Behind || other.At == stretch.Name)) other.Company.Heartens(other.At == stretch.Behind ? -.2f : -.06f);
             foreach (Unit other in At(stretch.Name, had)) if (other.Stage is Stage.Behind or Stage.Front) { other.Company.SetsOut(stretch.From[had], Now, Now + 20); other.Stage = Stage.Comes; other.Next = Now + 20; }
         }
         Sends(unit, null, $"{unit.Name} have {stretch.Name}");
@@ -290,7 +300,7 @@ internal sealed partial class Battle
         // Some don't stop at the camp.
         int gone = 0;
         foreach (int number in mine) if (number != company.Leader && Throw() < .2f && company.Falls(number, Gone.Ran, Now)) gone++;
-        if (company.Strength > 0) Tell("fight", unit.Side, at, $"{Capital(unit.Name)} run from {at}: {company.Strength} of {company.Full}, and {gone} more are nowhere to be seen.");
+        if (company.Strength > 0) Tell("fight", unit.Side, at, $"{Capital(unit.Name)} run from {at}: {company.Strength} of {company.Full}, and {gone} more {(gone == 1 ? "is" : "are")} nowhere to be seen.", seen: Ours(unit) ? $"{Capital(unit.Name)} run. Somebody throws away his musket." : "They run!");
         foreach (Unit other in units) if (other != unit && other.Side == unit.Side && other.At == at && other.Deployed) other.Company.Heartens(-.1f);
         foreach (Unit other in At(at, 1 - unit.Side)) if (other.Fights) other.Company.Heartens(.06f);
         Sends(unit, null, $"{unit.Name} have run from {at}");
@@ -316,7 +326,7 @@ internal sealed partial class Battle
         // In its camp whoever leads the side sees it with their own eyes, or hears of it soon.
         minds[unit.Side].Asked.Remove(unit.Name);
         minds[unit.Side].Told[unit.Name] = new(unit.Name, "wait", "");
-        Tell("fight", unit.Side, "", $"{Capital(unit.Name)} are back in the camp, {unit.Company.Strength} of {unit.Company.Full}.");
+        Tell("fight", unit.Side, "", $"{Capital(unit.Name)} are back in the camp, {unit.Company.Strength} of {unit.Company.Full}.", seen: Ours(unit) ? $"{Capital(unit.Name)} come back, {Many(unit)}. They sit down where they stand." : null);
     }
 
     private void Fires(Gun gun)
@@ -340,6 +350,6 @@ internal sealed partial class Battle
         }
         Fall(target, hits);
         target.Company.Heartens(-.015f);
-        Tell("volley", gun.Ground.Side, at, $"{Capital(gun.Ground.Name)} fires at {at}: {falls} of {target.Name} fall.");
+        Tell("volley", gun.Ground.Side, at, $"{Capital(gun.Ground.Name)} fires at {at}: {falls} of {target.Name} fall.", seen: gun.Ground.Side == 0 ? "Your gun fires." : falls > 0 ? $"A ball goes through {target.Name}." : "A ball strikes the wall and sings away.");
     }
 }

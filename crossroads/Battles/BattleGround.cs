@@ -61,6 +61,9 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
     internal Stretch Of(string name) => Array.Find(Stretches, one => one.Name == name) ?? throw new ArgumentException($"There is no {name} in {Name}.", nameof(name));
     internal bool Has(string name) => Array.Exists(Stretches, one => one.Name == name);
 
+    /// <summary>Which stretch can be closed for good by whoever brings its wall down, or null.</summary>
+    internal string? Wall { get; init; }
+
     /// <summary>How things stand between the sides before anybody else comes.</summary>
     internal enum Odds { Even, Weak, Hopeless }
 
@@ -82,7 +85,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [new("the gun by the mill", 0, new(-60, -90), "the bridge", 30), new("the left gun", 1, new(230, -70), "the bridge", 40), new("the right gun", 1, new(230, 30), "the bridge", 40)],
         new(0, new(-78, 150), "the lane", 900), [300, 6000])
-    { Decides = ("the bridge", 1, 900) };
+    { Decides = ("the bridge", 1, 900), Wall = "the lane" };
 
     private static IEnumerable<Begins> Crown(int companies)
     {

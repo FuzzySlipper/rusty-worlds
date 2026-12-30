@@ -68,6 +68,14 @@ internal sealed class Unit(Company company, int side)
     internal bool Deployed => Fights || Stage is Stage.Behind or Stage.Comes;
 }
 
+/// <summary>What is left of a side when it is over.</summary>
+/// <param name="Away">How many got away, or stand there if they have won.</param>
+/// <param name="Taken">How many the others caught.</param>
+/// <param name="Dead">How many are dead.</param>
+/// <param name="Brought">How many of the badly hurt were brought out.</param>
+/// <param name="Lying">How many of them still lie there.</param>
+internal readonly record struct Left(int Away, int Taken, int Dead, int Brought, int Lying);
+
 /// <summary>A line of the whole story, for whoever reads it afterwards.</summary>
 /// <param name="At">When.</param>
 /// <param name="Kind">What sort of thing it is: decides, news, order, fight, end.</param>
@@ -75,7 +83,8 @@ internal sealed class Unit(Company company, int side)
 /// <param name="Where">At which stretch, or "".</param>
 /// <param name="Says">In words.</param>
 /// <param name="Why">What whoever decided knew then, and why they did it, or null.</param>
-internal readonly record struct Line(double At, string Kind, int Side, string Where, string Says, string? Why = null);
+/// <param name="Seen">What somebody of the first side who stands there sees of it, or null for nothing.</param>
+internal readonly record struct Line(double At, string Kind, int Side, string Where, string Says, string? Why = null, string? Seen = null);
 
 /// <summary>What somebody saw at a stretch, as it reaches whoever leads their side.</summary>
 /// <param name="Seen">When it was so.</param>
@@ -161,9 +170,10 @@ internal sealed partial class Battle
         internal bool Silent { get; set; }
     }
 
-    internal Battle(BattleGround ground, ulong seed)
+    internal Battle(BattleGround ground, ulong seed, YourPart? part = null)
     {
         Ground = ground;
+        You = new(this, part ?? new());
         this.seed = seed;
         Now = ground.Begin;
         store = [.. ground.StoreShots];
@@ -190,6 +200,8 @@ internal sealed partial class Battle
             Tell("decides", side, "", $"{Capital(ground.Sides[side].Name)} means to {ground.Plans[side].Wants}.");
     }
 
+    /// <summary>The player in it.</summary>
+    internal You You { get; }
     internal BattleGround Ground { get; }
     internal double Now { get; private set; }
     internal IReadOnlyList<Unit> Units => units;
@@ -201,6 +213,9 @@ internal sealed partial class Battle
     /// <summary>Who has won: 0, 1, or -1 when neither has, and null while they fight.</summary>
     internal int? Won { get; private set; }
     internal double EndedAt { get; private set; }
+
+    /// <summary>What is left of the sides, or null while they fight.</summary>
+    internal Left[]? After { get; private set; }
 
     internal int HolderOf(string stretch) => holder[stretch];
     internal int StrengthOf(int side) => units.Where(unit => unit.Side == side).Sum(unit => unit.Company.Strength);
@@ -218,7 +233,12 @@ internal sealed partial class Battle
 
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
-    private void Tell(string kind, int side, string where, string says, string? why = null) => story.Add(new(Now, kind, side, where, says, why));
+    private void Tell(string kind, int side, string where, string says, string? why = null, string? seen = null)
+    {
+        Line line = new(Now, kind, side, where, says, why, seen);
+        story.Add(line);
+        You.Notices(line);
+    }
 
     /// <summary>Where a side stands at a stretch: on the spot if it has it, and otherwise where it comes at it from.</summary>
     private Vector2 SpotOf(Stretch stretch, int side) => holder[stretch.Name] == side ? stretch.Spot : stretch.From[side];
@@ -234,6 +254,7 @@ internal sealed partial class Battle
             foreach (Gun gun in guns) if (!gun.Silent && gun.Shots > 0) next = Math.Min(next, gun.Next);
             foreach (Runner runner in runners) next = Math.Min(next, runner.Arrives);
             foreach (Mind mind in minds) next = Math.Min(next, mind.Looks);
+            next = Math.Min(next, You.Next);
             if (Ground.Decides is { } decides && holder[decides.Stretch] == decides.Side) next = Math.Min(next, heldSince + decides.For);
             return Math.Max(next, Now);
         }
@@ -255,6 +276,7 @@ internal sealed partial class Battle
             runners.RemoveAt(i);
             Arrives(runner);
         }
+        if (Won is null && You.Next <= at) You.Act();
         foreach (Mind mind in minds) if (Won is null && mind.Looks <= at) Decide(mind);
         if (Won is not null) return;
         // As long as the others still fight for it, it isn't decided.
@@ -273,6 +295,7 @@ internal sealed partial class Battle
     {
         Won = won;
         EndedAt = Now;
+        After = Afterwards();
         Tell("end", won, "", $"{says} {(won < 0 ? "Neither side has won." : $"{Capital(Ground.Sides[won].Name)} has won.")}");
     }
 
