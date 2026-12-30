@@ -151,21 +151,28 @@ On 2026-12-30, all as suggested, with two things of his own:
 - **Neighbours fetch water** and throw it where it burns, near by bucket and far by the list.
 - **Without the Engine's fire,** as in some browsers, the list burns the houses even beside you, and the scene says so.
 
-**About as many houses are lost near and far.** `FireCounts` burned 96 houses in the Engine with nobody helping, set the far rule by one half of them and compared it with the other:
+**About as many houses are lost near and far,** at any pace. `FireCounts` burned 96 houses in the Engine with nobody helping, and 24 more whose timber lasts ten times as long. It set the far rule by one half of them and compared it with the other. Of each house as many parts were lost as near you, to within one in a hundred. This is after how many seconds it was over:
 
-| Lit in | Near, over after | Far, over after |
-| --- | --- | --- |
-| **The front room** | 517 s | 533 s |
-| **The back room** | 518 s | 545 s |
-| **Upstairs at the back** | 988 s | 560 s |
+| Lit in | Near | Far | Slow timber, near | Slow timber, far |
+| --- | --- | --- | --- | --- |
+| **The front room** | 518 | 494 | 1,486 | 1,622 |
+| **The back room** | 517 | 501 | 1,495 | 1,626 |
+| **Upstairs at the back** | 988 | 992 | 1,730 | 1,841 |
 
-The last one is the worst. Near you such a fire smoulders on upstairs for a long time, and the list is through with it too soon. With two neighbours it is over after 433 s near and 287 s far if the front room was lit, so far away their buckets help a little too much.
+**A fire that burns slower is another fire, and not the same one in slow motion.** Two minutes for a beam are for playing, and in Chaos a house takes an hour. Whoever only makes the timber last longer gets this:
 
-**A fire that burns slower is another fire, and not the same one in slow motion.** Two minutes for timber are for playing, and in Chaos a house takes an hour. So 24 houses burned with everything lasting ten times as long:
+- **The next room catches at the same second as before,** and only the burning down takes longer. What spreads a fire is its heat, and that is there at once.
+- **More is lost.** A fire upstairs at the back took both houses, 8 times out of 8. At the usual pace it stayed upstairs, 32 times out of 32, because the roof was gone before the rest was hot enough.
 
-- **The next room caught at the same second as before,** and only the burning down took longer, about four times. What spreads a fire is its heat, and that is there at once.
-- **A fire upstairs at the back took both houses, 8 times out of 8.** At the usual speed it stayed upstairs, 32 times out of 32.
-- **The far rule can't follow that yet.** It counts spreading and burning down on one clock. Set anew for these fires, it was still through after 875 s where the Engine took 1,488 s. Chaos needs two numbers there, one for how fast a fire goes on to the next room and one for how long a room stands. `Sites` has room for that, as two entries.
+**So there are two numbers, in `FirePace`,** and the near fire and the far one both go by them:
+
+- **`Burns`** is how many times as long timber and thatch last.
+- **`Catches`** is how many times as long it takes until the next thing catches. In the Engine that is more heat for its skin, and a slower creep.
+- **For slow motion, turn both.** With both at ten the same parts burned as at the usual pace, and it took about nine times as long: 4,509 s near and 4,817 s far from the front room.
+
+At a pace it wasn't set by, with timber that lasts four times as long, the far rule was up to 18% too slow. Upstairs at the back it spared 14 in 100 parts there of which near you none was left.
+
+**With people who put it out, near and far are less alike.** What a bucket does near you depends on what else burns: before the house blazes it nearly always helps, and after that hardly ever, least of all under a burning roof. The far rule goes by that. With two neighbours at work it still differs from the real fire by up to 31 parts in 100, and a slow fire is over after 1,500 to 1,600 s where near you it takes 2,200 to 2,400 s. A game that builds on firemen has to look at that again with its own houses.
 
 **What the scene doesn't do:** a burning piece that falls doesn't set light to what it falls on, the fire doesn't hurt you, and the neighbours never sleep. A house that burned far away can have a few cubes hanging in the air, and they fall when you come near.
 

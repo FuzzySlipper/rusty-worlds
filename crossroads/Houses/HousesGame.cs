@@ -68,9 +68,9 @@ internal sealed record FirePace(double Burns = 1, double Catches = 1);
 /// <param name="Over">How long it takes on the whole until the same part of the other house catches. Only a house that blazes is hot enough.</param>
 /// <param name="Many">How many parts of a house have to be well alight for it to blaze.</param>
 /// <param name="Well">How long a part has to have burnt to be well alight.</param>
-/// <param name="Douses">How likely it is that a bucket puts a part out of which less than a fifth has burnt.</param>
-/// <param name="DousesLater">How likely it is after that.</param>
-internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .48, double DousesLater = .17)
+/// <param name="Douses">How likely it is that a bucket puts a part out in a house that doesn't blaze.</param>
+/// <param name="DousesBlaze">The same in one that does. What lies under a burning roof can't be put out at all.</param>
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .98, double DousesBlaze = .009)
 {
     /// <summary>How often it is looked at how far a part has burnt, in seconds.</summary>
     internal const double Looks = 5;
@@ -242,11 +242,18 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         // A fire that lasts an hour far away would else be told of in hundreds of buckets.
         if (part.Site.IsNear) Tell(Water, part, moment, who);
         if (part.Site.IsNear) near!.Pours(HouseOf(part.Site), PartOf(part), HouseMap.Middle(HouseOf(part.Site).Number, HouseMap.Wide / 2, 5, part.Name is HouseMap.Back or HouseMap.UpperBack ? -12 : HouseMap.Deep + 11));
-        else if (Sites.Find(part, burns) is Ongoing fire && Throw(one, 3) < (fire.Much < FarFire.Blackens ? Far.Douses : Far.DousesLater))
+        else if (Sites.Find(part, burns) is Ongoing fire && Throw(one, 3) < (Blazes(part.Site, moment) ? Far.DousesBlaze : Far.Douses) && !IsUnderFire(part))
         {
             Sites.End(fire);
             Tell(Out, part, moment);
         }
+    }
+
+    private bool IsUnderFire(SitePart part)
+    {
+        int over = HouseMap.FloorOf(PartOf(part)) + 1;
+        foreach (SitePart other in part.SpreadsTo) if (over == 2 && HouseMap.FloorOf(PartOf(other)) == over && Burns(other)) return true;
+        return false;
     }
 
     /// <summary>How much of a part has burnt, near and far.</summary>

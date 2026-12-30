@@ -90,7 +90,7 @@ public sealed class HousesGameTests
     public void A_neighbour_brings_the_letter_next_door_and_it_burns_where_it_is_then()
     {
         // Water does nothing here, and the fire goes over late.
-        HousesGame game = new(far: new(Douses: 0, DousesLater: 0, Down: 0, Over: 0), neighbours: 2);
+        HousesGame game = new(far: new(Douses: 0, DousesBlaze: 0, Down: 1e6, Over: 1e6), neighbours: 2);
         game.Light(game.SiteOf(0).Part(HouseMap.RoofBack));
         // By now they are inside, on the stair.
         game.Pass(100);
