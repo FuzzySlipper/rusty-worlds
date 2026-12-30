@@ -62,8 +62,7 @@ internal sealed class ContainersScene : IScene
     public Vector3 PlayerFeet => new(0, 0, 3);
     public float PlayerYawDegrees => 0;
     public string Place => Scenes.Keys.Containers;
-    public string Notice(Func<InputAction, string, string> key) =>
-        holdings.Outcome.Length > 0 ? $"{lies}\n{holdings.Outcome}" : lies;
+    public string Notice(Func<InputAction, string, string> key) => lies;
 
     public string Help(Func<InputAction, string, string> key) =>
         near == holdings.Chest ? $"{key(Scenes.Keys.Take, " takes the next stack for a coin each. ")}{key(Scenes.Keys.Stow, " puts in two apples.")}".Trim()

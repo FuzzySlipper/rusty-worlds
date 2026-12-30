@@ -386,7 +386,8 @@ public sealed partial class StreetTests
         street.Roster.Walk(street.Of("keeper"), new(3, 0, 5), 0);
         Assert.Null(street.Uses.Begin(street.Of("keeper"), "bell", "ring"));
         Assert.Equal("The keeper rings the bell.", street.Outcome);
-        Assert.Contains("You ring the bell.", stage.Notice);
+        Assert.Contains("You ring the bell.", street.ForThePlayer);
+        Assert.DoesNotContain("You ring the bell.", stage.Notice);
         Assert.Equal(4, bell.Rang);
     });
 
@@ -412,7 +413,12 @@ public sealed partial class StreetTests
         Open();
         Press(with switch { "keys" => Key(KeyboardControl.ArrowDown, InputEdge.Pressed), "mouse" => Mouse(PointerButton.Secondary, InputEdge.Pressed), _ => Pad(ControllerButton.Button13, InputEdge.Pressed) });
         Assert.StartsWith("   Open\n> Kick it (the shop's), which somebody would mind\n", product.Stage.Hands.Shown);
-        Press(with == "mouse" ? Mouse(PointerButton.Primary, InputEdge.Pressed) : use);
+        // Kick it is minded: a single tap refuses with HoldForIt and leaves the barrel untouched; holding executes it.
+        ProductInputEvent confirm = with == "mouse" ? Mouse(PointerButton.Primary, InputEdge.Pressed) : with == "controller" ? Pad(ControllerButton.Button0, InputEdge.Pressed) : use;
+        Press(confirm);
+        Assert.Equal("barrel", product.Stage.Hands.Key.Showing);
+        Assert.Equal(product.Stage.Hands.Key.HoldForIt, product.Stage.Refused?.Why);
+        Press(confirm, hold: 30);
         Assert.Null(product.Stage.Hands.Key.Showing);
         Assert.Equal("You kick the barrel.", street.Outcome);
         Assert.False(IsOpen(street, "barrel"));
@@ -425,9 +431,10 @@ public sealed partial class StreetTests
             Assert.Equal("barrel", product.Stage.Hands!.Key.Showing);
         }
 
-        void Press(ProductInputEvent key)
+        void Press(ProductInputEvent key, int hold = 0)
         {
             window.Send(key);
+            if (hold > 0) window.Update(hold);
             window.Send(key with { Edge = InputEdge.Released });
         }
     });

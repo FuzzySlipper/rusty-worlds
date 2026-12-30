@@ -28,15 +28,19 @@ public sealed partial class StreetTests
         Crossroads.Street.Street street = Fresh(product.Stage);
         Search search = product.Stage.Hands!.Search!;
         Look(StreetMap.AtChest, StreetMap.Chest.Centre);
-        // The first press shows that the neighbour would mind. Whoever goes on reads what is painted on it, and after that it opens.
+        // The first press shows that the neighbour would mind. A tap in the list leaves it untouched; holding reads what is painted on it, and holding again opens it.
         Use();
         Use();
-        Assert.Contains("Hands off", product.Stage.Notice);
+        Assert.Equal(product.Stage.Hands!.Key.HoldForIt, product.Stage.Refused?.Why);
+        Assert.Equal("chest", product.Stage.Hands.Key.Showing);
+        Use(held: true);
+        Assert.DoesNotContain("Hands off", product.Stage.Notice);
+        Assert.Contains(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
         Assert.Null(product.Stage.Hands!.Key.Showing);
         Use();
         Assert.StartsWith("> Open (the neighbour's), which somebody would mind\n", product.Stage.Hands!.Shown);
         Assert.Null(search.Showing);
-        Use();
+        Use(held: true);
         Assert.Equal(("chest", "apple 6, bread 2, coin 8"), (search.Showing, Lines(search.Inside)));
         // The words name what they have in their hands.
         (string does, string another) = with == "controller" ? ("X", "Y") : ("E or Left mouse", "F");
@@ -91,7 +95,7 @@ public sealed partial class StreetTests
             window.Update(1);
         }
 
-        void Use() => Press(with == "controller" ? Pad(ControllerButton.Button2, default) : Key(KeyboardControl.KeyE, default));
+        void Use(bool held = false) => Press(with == "controller" ? Pad(ControllerButton.Button2, default) : Key(KeyboardControl.KeyE, default), held ? 30 : 0);
         void Do(bool held = true) => Press(with switch { "keys" => Key(KeyboardControl.KeyE, default), "mouse" => Mouse(PointerButton.Primary, default), _ => Pad(ControllerButton.Button2, default) }, held ? 30 : 0);
         void Next() => Press(with switch { "keys" => Key(KeyboardControl.ArrowRight, default), "mouse" => Page(new { act = "choose", own = false, place = 1, key = search.Inside[1].Lot.Key }), _ => Pad(ControllerButton.Button15, default) });
 

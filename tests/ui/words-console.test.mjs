@@ -451,3 +451,60 @@ test('unified panel expands without --live-debug, completes suggestions, recalls
   assert.equal(modes.at(-1), 'gameplay');
   words.dispose();
 });
+
+test('passive log keeps following new multiline answers after quiet mode shrinks its viewport, while respecting manual scrollback', async () => {
+  const { words, section, happened, facts } = unifiedPage({ quietMs: 25 });
+  const latestBtn = section.find('worlds-words__peek')[0].children[1];
+
+  // Overflowing passive log at 9.5rem (~152px), pinned to the bottom.
+  happened.scrollHeight = 500;
+  happened.clientHeight = 152;
+  happened.scrollTop = 348;
+  words.show(facts({
+    last: 5,
+    entries: Array.from({ length: 5 }, (_, i) => ({ number: i + 1, kind: 'speech', text: `Earlier line ${i + 1}.`, speaker: 'Factor', wrong: false })),
+  }));
+  assert.equal(happened.scrollTop, 500);
+  assert.equal(latestBtn.hidden, true);
+
+  // Quiet period hits and CSS shrinks viewport to 4.5rem (~72px) without browser moving scrollTop to the new bottom.
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(section.classList.contains('quiet'), true);
+  happened.clientHeight = 72;
+  happened.scrollTop = 348; // 500 - 348 - 72 = 80 >= 8, so naive isAtEnd() would be false!
+
+  // A long multiline answer arrives after idle: must wake, follow to the new bottom, and NOT set unreadBelow / scrolled.
+  happened.scrollHeight = 640;
+  words.show(facts({
+    last: 6,
+    entries: [{ number: 6, kind: 'speech', text: 'Line one of a long answer.\nLine two of the answer.\nLine three of the answer.', speaker: 'Storekeeper', wrong: false }],
+  }));
+  assert.equal(section.classList.contains('quiet'), false);
+  assert.equal(section.classList.contains('scrolled'), false);
+  assert.equal(happened.scrollTop, 640);
+  assert.equal(latestBtn.hidden, true);
+
+  // Viewport grows back to 152px and fires transitionend: still pinned to bottom.
+  happened.clientHeight = 152;
+  happened.send('transitionend');
+  assert.equal(happened.scrollTop, 640);
+
+  // Intentional manual scrollback (clientHeight unchanged) stops auto-follow and shows unread indicator on new entries.
+  happened.scrollTop = 100;
+  happened.send('scroll');
+  assert.equal(section.classList.contains('scrolled'), true);
+  happened.scrollHeight = 720;
+  words.show(facts({
+    last: 7,
+    entries: [{ number: 7, kind: 'speech', text: 'Another line while reading history.', speaker: 'Clerk', wrong: false }],
+  }));
+  assert.equal(happened.scrollTop, 100);
+  assert.equal(latestBtn.hidden, false);
+
+  // Clicking Latest resumes bottom-following.
+  latestBtn.send('click');
+  assert.equal(happened.scrollTop, 720);
+  assert.equal(section.classList.contains('scrolled'), false);
+  assert.equal(latestBtn.hidden, true);
+  words.dispose();
+});

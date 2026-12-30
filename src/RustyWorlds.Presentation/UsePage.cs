@@ -93,7 +93,7 @@ public sealed class UsePage
                     refused = new(RefusalKind.Changed, "It isn't as it was any more.");
                     return true;
                 }
-                if (key.Shown[index].Minded && !asked.Held)
+                if (key.Shown[index].Minded && !asked.Held && key.WouldRefuse?.Invoke(thing, key.Shown[index].Verb.Name) is null)
                 {
                     refused = new(RefusalKind.AgainstTheRules, HoldForIt);
                     return true;

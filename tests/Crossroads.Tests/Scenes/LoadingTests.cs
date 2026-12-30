@@ -41,7 +41,8 @@ public sealed class LoadingTests
             Assert.Same(journal, stage.Notebook);
             Assert.Equal((step, stood, written, played), (step, Window.All(stage), street.Written(), stage.Played));
             Assert.Contains("you are still in the street", stage.Refused!.Why);
-            Assert.Contains("you are still in the street", stage.Notice);
+            Assert.DoesNotContain("you are still in the street", stage.Notice);
+            Assert.Contains(product.TextLog.Read(), one => one.Kind == RustyWorlds.Playing.TextKind.Refusal && one.Text.Contains("you are still in the street", StringComparison.Ordinal));
             // They walk on, and can save. Behind them is a wall.
             KeyboardControl walks = step == Stage.FailsOnGround ? KeyboardControl.KeyS : KeyboardControl.KeyW;
             float x = player.Feet.X, z = player.Feet.Z;

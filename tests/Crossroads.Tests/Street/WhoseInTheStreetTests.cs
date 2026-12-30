@@ -23,10 +23,12 @@ public sealed partial class StreetTests
         Crossroads.Street.Street street = Fresh(stage);
         StandAt(stage, AtTable, StreetMap.Ring.Centre);
         Assert.Equal("E: Take the ring (the neighbour's) (hold for more)", Point(stage).Shown);
-        // A slip of the finger takes nothing.
+        // A slip of the finger takes nothing; even in the list a tap leaves it untouched, and holding takes it.
         Assert.Null(Tap(stage.Hands!));
         Assert.Equal(("ring", "nothing"), (stage.Hands!.Key.Showing, street.Carries(street.Player)));
-        Assert.Null(Tap(stage.Hands));
+        Assert.Equal(stage.Hands.Key.HoldForIt, Tap(stage.Hands)?.Why);
+        Assert.Equal(("ring", "nothing"), (stage.Hands.Key.Showing, street.Carries(street.Player)));
+        Assert.Null(Hold(stage.Hands));
         Assert.Equal(("1 ring", "You take the ring (1 ring)."), (street.Carries(street.Player), street.ForThePlayer));
         Again("ring (not yours)", "house No");
 

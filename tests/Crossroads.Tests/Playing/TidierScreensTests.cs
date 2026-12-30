@@ -295,7 +295,7 @@ public sealed class TidierScreensTests
         Assert.Null(stage.Ask(new("read", "board")));
         window.Update(1);
 
-        // Earlier answers stay in the log in chronological order; nothing overwrites them.
+        // Earlier answers stay in the log in chronological order; nothing overwrites them, and upper-left HUD Notice does NOT duplicate them.
         TextEntry[] speeches = [.. product.TextLog.Read().Where(one => one.Kind == TextKind.Speech)];
         Assert.Contains(speeches, one => one.Text.Contains("heard nothing from the store yet", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(speeches, one => one.Text.Contains("heard the bell ring twice", StringComparison.OrdinalIgnoreCase));
@@ -304,6 +304,20 @@ public sealed class TidierScreensTests
         int secondFactor = Array.FindIndex(speeches, one => one.Text.Contains("bell ring twice", StringComparison.OrdinalIgnoreCase));
         int boardRead = Array.FindIndex(speeches, one => one.Text.Contains("In the store at 09:25:00", StringComparison.OrdinalIgnoreCase));
         Assert.True(firstFactor >= 0 && firstFactor < secondFactor && secondFactor < boardRead);
+
+        // Persistent scene status remains in upper-left Notice without duplicating dialogue or refusals.
+        string noteNotice = stage.Notice;
+        Assert.Contains("It is ", noteNotice);
+        Assert.Contains("The gate is open.", noteNotice);
+        Assert.DoesNotContain("heard the bell ring twice", noteNotice, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("In the store at 09:25:00", noteNotice, StringComparison.OrdinalIgnoreCase);
+
+        // A refusal enters TextLog as TextKind.Refusal and is NOT duplicated into upper-left Notice.
+        Refusal? tooFar = stage.Ask(new("ask", "storekeeper"));
+        Assert.NotNull(tooFar);
+        window.Update(1);
+        Assert.DoesNotContain(tooFar.Why, stage.Notice);
+        Assert.Contains(product.TextLog.Read(), one => one.Kind == TextKind.Refusal && one.Text == tooFar.Why);
 
         // Developer lines are omitted by default.
         Assert.False(product.TextLog.Shows(TextKind.Developer));
@@ -416,9 +430,11 @@ public sealed class TidierScreensTests
                 Assert.Equal(Talking.TheTalking, stage.Opened);
                 Assert.Contains("talk", product.Sent);
 
-                // Greeting entered the lower-left text log as Speech.
-                int speechAfterGreeting = product.TextLog.Read().Count(one => one.Kind == TextKind.Speech);
+                // Greeting entered the lower-left text log as Speech, and is NOT duplicated in upper-left Notice.
+                TextEntry[] greetingSpeeches = [.. product.TextLog.Read().Where(one => one.Kind == TextKind.Speech)];
+                int speechAfterGreeting = greetingSpeeches.Length;
                 Assert.True(speechAfterGreeting >= 1);
+                Assert.DoesNotContain(greetingSpeeches[^1].Text, stage.Notice);
 
                 // Topic order stays stable: topic 0 is "ask" ("What do you know of the shot?"), topic 1 is "who-told" (initially disabled).
                 string[] beforeIds = [.. stage.Talking.View.Topics.Select(t => t.Id)];
@@ -479,9 +495,92 @@ public sealed class TidierScreensTests
                 TapKey(window, KeyboardControl.Escape);
                 window.Update(1);
                 Assert.False(stage.Talking.IsOpen);
+
+                // Controller: hold X (Button2) to open the use menu, move with D-pad, and confirm with A (Button0).
+                window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Pressed });
+                for (int i = 0; i < 40; i++) window.Send();
+                window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button2, Edge = InputEdge.Released });
+                Assert.Equal(personName, stage.Hands.Key.Showing);
+                TapButton(window, ControllerButton.Button13);
+                window.Update(1);
+                Assert.Equal(1, stage.Hands.Key.Chosen);
+                TapButton(window, ControllerButton.Button12);
+                window.Update(1);
+                Assert.Equal(0, stage.Hands.Key.Chosen);
+                TapButton(window, ControllerButton.Button0);
+                window.Update(2);
+                Assert.Null(stage.Hands.Key.Showing);
+                Assert.True(stage.Talking.IsOpen);
+                TapButton(window, ControllerButton.Button1);
+                window.Update(1);
+                Assert.False(stage.Talking.IsOpen);
             }
         });
     }
+
+    /// <summary>
+    /// On a minded action in the numbered use menu (such as opening the neighbour's chest in street), a single tap of E, a number key (1–9),
+    /// or controller A (Button0) refuses with HoldForIt and leaves the item untouched; moving selection mid-hold spoils the hold; and a real
+    /// hold on the same choice executes it.
+    /// </summary>
+    [Fact]
+    public void Minded_use_in_list_requires_real_hold_across_keys_numbers_and_controller_A() => Loaded.InTheWindow("street", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Play.Waits = false;
+        stage.Player.Place(Crossroads.Street.StreetMap.AtChest with { Y = .02f }, 0);
+        window.Update(20);
+        stage.Player.LookAt(Crossroads.Street.StreetMap.Chest.Centre);
+        window.Update(2);
+
+        // Tap E on the neighbour's chest -> minded first action opens the use list rather than opening the chest.
+        TapKey(window, KeyboardControl.KeyE);
+        window.Update(2);
+        Assert.Equal("chest", stage.Hands!.Key.Showing);
+        Assert.True(stage.Hands.Key.Shown[0].Minded);
+        Assert.False(stage.Hands.Search!.IsOpen);
+
+        // Single tap of E in the open list leaves chest untouched and says HoldForIt.
+        TapKey(window, KeyboardControl.KeyE);
+        window.Update(2);
+        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
+
+        // Single tap of Digit1 in the open list leaves chest untouched and says HoldForIt.
+        TapKey(window, KeyboardControl.Digit1);
+        window.Update(2);
+        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
+
+        // Single tap of controller A (Button0) in the open list leaves chest untouched and says HoldForIt.
+        TapButton(window, ControllerButton.Button0);
+        window.Update(2);
+        Assert.Equal(stage.Hands.Key.HoldForIt, stage.Refused?.Why);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        Assert.False(stage.Hands.Search.IsOpen);
+
+        // Holding controller A (Button0) >= HoldFor executes the minded action (reading the painted warning into TextLog, NOT HUD Notice).
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button0, Edge = InputEdge.Pressed });
+        for (int i = 0; i < 30; i++) window.Send();
+        window.Send(new ProductInputEvent { Kind = InputEventKind.ControllerButton, ControllerButton = ControllerButton.Button0, Edge = InputEdge.Released });
+        window.Update(2);
+        Assert.DoesNotContain("Hands off", stage.Notice);
+        Assert.Contains(product.TextLog.Read(), one => one.Text.Contains("Hands off", StringComparison.Ordinal));
+        Assert.Null(stage.Hands.Key.Showing);
+
+        // Reopen list and hold Digit1 >= HoldFor to actually open the chest.
+        TapKey(window, KeyboardControl.KeyE);
+        window.Update(2);
+        Assert.Equal("chest", stage.Hands.Key.Showing);
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit1, Edge = InputEdge.Pressed });
+        for (int i = 0; i < 30; i++) window.Send();
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Digit1, Edge = InputEdge.Released });
+        window.Update(2);
+        Assert.True(stage.Hands.Search.IsOpen);
+        Assert.Equal("chest", stage.Hands.Search.Showing);
+    });
 
     private sealed class Commands : IDebugCommandModuleRegistrar
     {

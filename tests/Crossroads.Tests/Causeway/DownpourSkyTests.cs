@@ -266,7 +266,8 @@ public sealed class DownpourSkyTests
         }
         window.Update(20);
         Assert.True(told.Sounds > sounds);
-        Assert.Contains("splits it", product.Stage.Scene.Notice((_, text) => text));
+        Assert.DoesNotContain("splits it", product.Stage.Notice);
+        Assert.Contains(product.TextLog.Read(), one => one.Text.Contains("splits it", StringComparison.Ordinal));
     });
 
     /// <summary>What happened before is as if one had been there from the beginning.</summary>

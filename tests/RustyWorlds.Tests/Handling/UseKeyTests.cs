@@ -83,9 +83,35 @@ public sealed class UseKeyTests
         Assert.Null(Up());
         Assert.Empty(game.Told);
         Assert.Equal("chest", game.Key.Showing);
-        Assert.Null(Down());
+        // A tap inside the list refuses with HoldForIt and leaves the item untouched.
+        Assert.Null(Down(2));
+        Assert.Equal(game.Key.HoldForIt, Up()?.Why);
+        Assert.Empty(game.Told);
+        Assert.Equal("chest", game.Key.Showing);
+        // Holding for HoldFor executes it.
+        Assert.Null(Down(25));
         Assert.Equal(["player open chest: Done"], game.Told);
         Assert.True(game.All[0].Minded);
+    }
+
+    [Fact]
+    public void Holding_a_minded_line_in_the_list_cancels_when_selection_moves_or_the_list_changes()
+    {
+        game.Add("chest", new(0, 0, -1), new Lid { ToOpen = new(Lid.Opens, "Steal") { Minded = true } }, new Tells(Tells.One("kick") with { Minded = true }));
+        game.At(Chest);
+        Down(30);
+        Up();
+        Assert.Equal("chest", game.Key.Showing);
+        // Start holding line 0, then move to line 1 before HoldFor elapses: hold is spoiled and executes neither.
+        Assert.Null(Down(10));
+        game.Key.Move(1);
+        Assert.Null(Down(30));
+        Assert.Null(Up());
+        Assert.Empty(game.Told);
+        Assert.Equal(("chest", 1), (game.Key.Showing, game.Key.Chosen));
+        // A fresh hold on line 1 executes line 1.
+        Assert.Null(Down(25));
+        Assert.Equal(["player kick chest: Done"], game.Told);
     }
 
     /// <summary>A drifting boat, or a moving view: they get what the words said when the key went down.</summary>
@@ -297,11 +323,14 @@ public sealed class UseKeyTests
         Assert.Equal((RefusalKind.Changed, "It isn't as it was. Somebody would mind that now."), (refusal!.Kind, refusal.Why));
         Assert.Empty(game.Told);
         Up();
-        // They see it now, and may still choose it.
+        // They see it now, and must hold to take it.
         game.At(Chest);
         if (!held) { Down(3); Up(); }
         Assert.Equal(("loaf", true), (game.Key.Showing, game.Key.Shown[0].Minded));
-        Assert.Null(Down());
+        Assert.Null(Down(2));
+        Assert.Equal(game.Key.HoldForIt, Up()?.Why);
+        Assert.Empty(game.Told);
+        Assert.Null(Down(25));
         Assert.Equal(["player take loaf: Done"], game.Told);
     }
 

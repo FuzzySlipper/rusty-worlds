@@ -96,13 +96,12 @@ internal sealed class NoteWords : IKnowingRules
         _ => null,
     };
 
-    /// <summary>What the page says all the time: the hour, the gate, and what happened last.</summary>
-    internal static string Notice(Wagon.WagonGame game, string last)
+    /// <summary>Persistent scene status: the hour, the gate, and whether the factor has decided. Dialogue and events go to the lower-left text panel.</summary>
+    internal static string Notice(Wagon.WagonGame game)
     {
         string hour = CausewayWords.Hour(Math.Floor(game.Clock.Now)), next = game.GateShut ? $"The gate opens at {CausewayWords.Hour(CausewayMap.At(9, 28))}." : "The gate is open.";
         string factor = game.Note!.Order is FactorsOrder order ? $"The factor has decided: the second wagon {(order.Sends ? "goes" : "stays here")}." : $"The factor decides at {CausewayWords.Hour(NoteMap.Decides)}.";
-        // The page draws several spaces as one, and how far a line is set in says from whom they have it.
-        return last.Length > 0 ? $"It is {hour}. {next} {factor}\n{last.Replace("  ", "\u00a0\u00a0")}" : $"It is {hour}. {next} {factor}";
+        return $"It is {hour}. {next} {factor}";
     }
 
     /// <summary>What one can do on the morning of the note, shown in the developer menu.</summary>

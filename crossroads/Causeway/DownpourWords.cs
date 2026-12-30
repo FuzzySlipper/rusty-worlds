@@ -116,9 +116,8 @@ internal sealed class DownpourWords : IKnowingRules
 
     private static string Minute(double at) => CausewayWords.Hour(Math.Floor(at / 60) * 60)[..5];
 
-    /// <summary>What the page says all the time: how things stand and what happened last.</summary>
-    internal static string Notice(Wagon.WagonGame game, string last) =>
-        last.Length > 0 ? $"{Stands(game)}\n{last}" : Stands(game);
+    /// <summary>Persistent scene status: how things stand right now. Dialogue and weather events go to the lower-left text panel.</summary>
+    internal static string Notice(Wagon.WagonGame game) => Stands(game);
 
     /// <summary>What one can do on the morning of the downpour, shown in the developer menu.</summary>
     internal static string Help(Wagon.WagonGame game, Func<InputAction, string, string> key) =>

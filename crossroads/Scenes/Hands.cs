@@ -28,8 +28,10 @@ internal sealed class Hands
     private readonly ViewHelp view;
     private readonly PlayerControls controls;
     private readonly HeldWay way;
-    // Whether the key for things is held, and the one that does what is chosen.
-    private bool held, chooses;
+    // Whether the key for things, mouse choose, controller A/Space confirm, or a number key (1–9) is held.
+    private bool held, chooses, confirms;
+    private int heldNumber = -1;
+    private bool AnyDown => held || chooses || confirms || heldNumber >= 0;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
@@ -40,6 +42,7 @@ internal sealed class Hands
         way = new HeldWay(Go);
         Key = new UseKey(uses, Pointing, who, ask) { Search = Search };
         Words = new UseActions(actions, sight, uses, Key, who, Search) { Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey) };
+        Key.WouldRefuse = (thing, verb) => Words.WouldRefuse(thing, verb);
 
         if (scene.PackHasPlaces) Places = new PackPlaces(actions, Words, uses, who);
         if (Search is not null) _ = new PackOrder(actions, Words, scene.Contents!, Search);
@@ -103,6 +106,25 @@ internal sealed class Hands
         bool down = one.Edge == ActionEdge.Pressed;
         if (one.Action == Keys.Use) held = down;
         else if (one.Action == Keys.Choose) chooses = down;
+        else if (one.Action == Keys.PickUp && (Key.Showing is not null || confirms)) confirms = down;
+        else if (Array.IndexOf(Keys.Numbers, one.Action) is >= 0 and int index && (Key.Showing is not null || heldNumber == index))
+        {
+            if (!down)
+            {
+                if (heldNumber != index) return true;
+                heldNumber = -1;
+                if (one.Edge == ActionEdge.Dropped && !AnyDown) Key.LetGo();
+                else refused = Key.Update(AnyDown, 0);
+                return true;
+            }
+            if (index >= Key.Shown.Count) return true;
+            // Start a fresh press/hold on this exact line so prior hold time can never transfer across choices.
+            Key.LetGo();
+            if (Key.Chosen != index) Key.Move(index - Key.Chosen);
+            heldNumber = index;
+            refused = Key.Update(true, 0);
+            return true;
+        }
         else if (WayOf(one.Action) is (int right, int below) toward)
         {
             if (!down) way.Release(right, below);
@@ -111,26 +133,26 @@ internal sealed class Hands
         }
         else return down && IsOpen && Moves(one.Action, ref refused);
         // One that is taken from them does nothing, as a click does nothing more in the list that it closes.
-        if (one.Edge == ActionEdge.Dropped && !held && !chooses) Key.LetGo();
-        else refused = Key.Update(held || chooses, 0);
+        if (one.Edge == ActionEdge.Dropped && !AnyDown) Key.LetGo();
+        else refused = Key.Update(AnyDown, 0);
         return true;
     }
 
-    /// <summary>Whether they hold the key for using things.</summary>
-    internal bool IsHeld => held;
+    /// <summary>Whether they hold a key for using things or confirming a minded choice in the list.</summary>
+    internal bool IsHeld => AnyDown;
 
-    /// <summary>Told at every update, since a key that is held shows the list after a while.</summary>
+    /// <summary>Told at every update, since a key that is held shows the list after a while or confirms a minded choice.</summary>
     internal Refusal? Hold(float seconds)
     {
         if (IsOpen) way.Step(seconds);
         else way.Stop();
-        return Key.Update(held || chooses, seconds);
+        return Key.Update(AnyDown, seconds);
     }
 
     /// <summary>Forgets what is held, because the keys belong to something else.</summary>
     internal void LetGo()
     {
-        (held, chooses) = (false, false);
+        (held, chooses, confirms, heldNumber) = (false, false, false, -1);
         way.Stop();
         Key.LetGo();
     }
@@ -155,11 +177,6 @@ internal sealed class Hands
             if (action == Keys.Close)
             {
                 Key.Close();
-                return true;
-            }
-            if (Array.IndexOf(Keys.Numbers, action) is >= 0 and int index)
-            {
-                if (index < Key.Shown.Count) refused = Key.Choose(index);
                 return true;
             }
             return false;
@@ -271,8 +288,8 @@ internal sealed class Hands
     /// <summary>What the keys do in the use menu, by the names they have now.</summary>
     internal string ListKeysHelp => Key.Showing is null ? ""
         : controls.OnController
-            ? $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Use)}: do it. {Name(Keys.Close)}: close."
-            : $"1–{Math.Min(9, Key.Shown.Count)} or click: do it. {Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Use)} or Enter: do it. Esc: close.";
+            ? $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.PickUp)} or {Name(Keys.Use)}: do it. {Name(Keys.Close)}: close."
+            : $"1–{Math.Min(9, Key.Shown.Count)} or click: do it. {Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Use)}, {Name(Keys.PickUp)} or Enter: do it. Esc: close.";
 
     /// <summary>What is shown under the mark: the list, or what the key would do now and why it can't.</summary>
     internal string Shown

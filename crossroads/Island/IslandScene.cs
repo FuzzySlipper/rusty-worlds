@@ -682,7 +682,7 @@ internal sealed class IslandScene : IScene
         Here(facts);
         string about = string.Join(", ", facts.Where(fact => fact.Words.Length > 0).Select(fact => fact.Words));
         string near = string.Join(", ", nearest.Where(one => one.At is not null).Select(one => $"{one.Name} {Far(Off(one.At!.Value))} {Bearing.WindOf(Facing.Yaw(one.At.Value - feet))}"));
-        return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}.{(life.Heard is string heard ? $"\n{heard}" : "")}";
+        return $"{char.ToUpperInvariant(about[0])}{about[1..]}. {near}.";
     }
 
     private static string Far(float metres) => metres < 1000 ? FormattableString.Invariant($"{metres:0} m") : FormattableString.Invariant($"{metres / 1000:0.0} km");

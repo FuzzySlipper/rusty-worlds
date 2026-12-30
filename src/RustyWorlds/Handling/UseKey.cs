@@ -25,8 +25,9 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     private EntityId made;
     private Named? waiting;
     private bool down, minded;
-    // What they are holding the key for in what they have open.
+    // What they are holding the key for in what they have open (a pack/chest or the use list).
     private (Lot? Lot, int? Onto, EquipmentSlotId? Worn, Asked Asked, Use Use)? holding;
+    private (string Thing, EntityId Made, int Line, Verb Verb, string Words)? listHolding;
     private float held;
 
     /// <summary>How long the key is held until the list shows, in seconds on the player's own clock.</summary>
@@ -37,6 +38,9 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
 
     /// <summary>What the player has open, in a game where things hold things. As long as it is, the key does what is chosen there.</summary>
     public Search? Search { get; init; }
+
+    /// <summary>Why a use of a thing would already be refused right now (such as a pause holding the world), so a tap reports that reason instead of asking to hold.</summary>
+    public Func<string, string, Refusal?>? WouldRefuse { get; set; }
 
     /// <summary>The thing whose uses are shown now, by <see cref="Thing.Id"/>, or null when no list is.</summary>
     public string? Showing { get; private set; }
@@ -65,13 +69,20 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
         if (Showing is null && Search is { IsOpen: true } open)
         {
             waiting = null;
+            listHolding = null;
             return InOpen(open, pressed, released, seconds);
         }
         holding = null;
+        if (Showing is string openThing)
+        {
+            waiting = null;
+            return InList(openThing, pressed, released, seconds);
+        }
+        listHolding = null;
         if (pressed)
         {
             waiting = null;
-            return Showing is null ? Press() : Choose(Chosen);
+            return Press();
         }
         if (waiting is not Named meant) return null;
         if (released)
@@ -89,7 +100,45 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     /// Forgets that the key was down, because the keys belong to something else for a while, such as a line to type in. What
     /// they were about to do isn't done then. A list stays.
     /// </summary>
-    public void LetGo() => (down, waiting, holding) = (false, null, null);
+    public void LetGo() => (down, waiting, holding, listHolding) = (false, null, null, null);
+
+    private Refusal? InList(string about, bool pressed, bool released, float seconds)
+    {
+        if (pressed)
+        {
+            listHolding = null;
+            if (Chosen < 0 || Chosen >= shown.Count) return Choose(Chosen);
+            Use line = shown[Chosen];
+            if (!line.Minded || line.WhyNot is not null || WouldRefuse?.Invoke(about, line.Verb.Name) is not null) return Choose(Chosen);
+            Named named = new(about, made, line.Verb, line.Words, line.Minded);
+            if (uses.Changed(who, named) is Refusal changed)
+            {
+                if (changed.Kind == RefusalKind.Changed) Show(about);
+                return changed;
+            }
+            (listHolding, held) = ((about, made, Chosen, line.Verb, line.Words), 0);
+            return null;
+        }
+        if (listHolding is not { } heldLine) return null;
+        if (released)
+        {
+            listHolding = null;
+            return new Refusal(RefusalKind.AgainstTheRules, HoldForIt);
+        }
+        // Selection moved or the item/list changed while holding: cancel so a hold only applies to the exact choice it began on.
+        if (about != heldLine.Thing || made != heldLine.Made || Chosen != heldLine.Line || heldLine.Line >= shown.Count
+            || shown[heldLine.Line].Verb != heldLine.Verb || shown[heldLine.Line].Words != heldLine.Words || !shown[heldLine.Line].Minded)
+        {
+            listHolding = null;
+            return null;
+        }
+        if ((held += seconds) >= HoldFor)
+        {
+            listHolding = null;
+            return Choose(heldLine.Line);
+        }
+        return null;
+    }
 
     private Refusal? InOpen(Search open, bool pressed, bool released, float seconds)
     {
@@ -165,7 +214,7 @@ public sealed class UseKey(Uses uses, Pointing pointing, ActorId who, Func<Asked
     public void Close()
     {
         shown.Clear();
-        (Showing, Chosen) = (null, 0);
+        (Showing, Chosen, listHolding) = (null, 0, null);
     }
 
     private Refusal? Do(in Named named) => uses.Changed(who, named) ?? ask(new Asked(named.Verb.Name) { Id = named.Thing });

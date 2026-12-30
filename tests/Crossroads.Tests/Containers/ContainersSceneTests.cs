@@ -32,7 +32,10 @@ public sealed class ContainersSceneTests
             Assert.Null(stage.Ask(new("take")));
             stage.Scene.Publish();
             Assert.Equal(outcome, Fact(stage, "outcome"));
-            Assert.Contains(outcome, stage.Notice);
+            Assert.DoesNotContain(outcome, stage.Notice);
+            List<RustyWorlds.Playing.Happening> news = [];
+            stage.Scene.HappenedSince(0, news);
+            Assert.NotEmpty(news);
 
             stage.Reset();
             Assert.Equal("", Fact(stage, "outcome"));

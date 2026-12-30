@@ -663,8 +663,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the player calls the key for something and then what it does, or nothing when they have taken every key from it.</summary>
     internal string Says(InputAction action, string does) => KeyHelp.Name(Controls, action) is { Length: > 0 } key ? key + does : "";
 
-    /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
-    internal string Notice => View.IsUp && (comesDown is not null || !Scene.Loads) ? Flight : Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
+    /// <summary>Persistent status of the scene now playing (or flight details while flying). Dialogue, happenings and refusals go to the lower-left text panel.</summary>
+    internal string Notice => View.IsUp && (comesDown is not null || !Scene.Loads) ? Flight : Scene.Notice(Says);
 
     /// <summary>How this scene is played and what its own keys do, shown on the first page of the developer menu rather than over the picture.</summary>
     internal string SceneHelp => Scene.Help(Says).Trim();

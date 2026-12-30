@@ -246,7 +246,7 @@ public sealed class PressesTests
         Assert.Null(stage.Ask(new("deal", "keeper")));
         window.Update(5);
         Vector3 stood = stage.Player.Feet;
-        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyJ, KeyboardControl.KeyK, KeyboardControl.Digit0, KeyboardControl.Space])
+        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyJ, KeyboardControl.KeyK, KeyboardControl.Digit0, KeyboardControl.KeyW])
         {
             Tap(window, key);
             window.Update(2);

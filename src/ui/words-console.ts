@@ -220,6 +220,9 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
   let kept = MOST_ENTRIES;
   let offerSeq = 0;
   let lastScrollSeq = 0;
+  // Tracks whether the player is following live text at the bottom; survives quiet-mode and expand/collapse height changes.
+  let following = true;
+  let lastClientHeight = 0;
   let unreadBelow = false;
   let hovered = false;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
@@ -263,7 +266,8 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
   const peek = element('div', 'worlds-words__peek');
   peek.hidden = true;
   const latestBtn = button('↓ Latest', () => {
-    happened.scrollTop = happened.scrollHeight;
+    following = true;
+    pinToBottom();
     setScrolled(false);
   });
   latestBtn.hidden = true;
@@ -332,6 +336,12 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
 
   const isAtEnd = (): boolean => happened.scrollHeight - happened.scrollTop - happened.clientHeight < 8;
 
+  const pinToBottom = (): void => {
+    happened.scrollTop = happened.scrollHeight;
+    lastClientHeight = happened.clientHeight;
+    unreadBelow = false;
+  };
+
   const setScrolled = (back: boolean): void => {
     if (!back) unreadBelow = false;
     section.classList.toggle('scrolled', back);
@@ -349,19 +359,26 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
 
   const wake = (): void => {
     section.classList.remove('quiet');
+    if (following) pinToBottom();
     clearTimeout(quietTimer);
-    if (!expanded && quietMs > 0 && !hovered && isAtEnd() && !unreadBelow) {
+    if (!expanded && quietMs > 0 && !hovered && following && !unreadBelow) {
       quietTimer = setTimeout(() => {
-        if (!disposed && !expanded && !hovered && isAtEnd() && !unreadBelow) section.classList.add('quiet');
+        if (!disposed && !expanded && !hovered && following && !unreadBelow) {
+          section.classList.add('quiet');
+          pinToBottom();
+        }
       }, quietMs);
     }
   };
 
   const armQuiet = (): void => {
     clearTimeout(quietTimer);
-    if (!expanded && quietMs > 0 && !hovered && isAtEnd() && !unreadBelow) {
+    if (!expanded && quietMs > 0 && !hovered && following && !unreadBelow) {
       quietTimer = setTimeout(() => {
-        if (!disposed && !expanded && !hovered && isAtEnd() && !unreadBelow) section.classList.add('quiet');
+        if (!disposed && !expanded && !hovered && following && !unreadBelow) {
+          section.classList.add('quiet');
+          pinToBottom();
+        }
       }, quietMs);
     }
   };
@@ -376,14 +393,16 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
 
   const appendEntry = (entry: WordsPanelEntry): void => {
     if (omitted.has(entry.kind) || entry.text.length === 0) return;
-    const atEnd = isAtEnd();
+    const stick = following || isAtEnd();
     happened.append(renderEntry(document, entry));
     while (happened.childElementCount > kept) happened.firstElementChild?.remove();
     markAge();
     section.hidden = false;
-    if (atEnd) {
-      happened.scrollTop = happened.scrollHeight;
-      unreadBelow = false;
+    if (stick) {
+      following = true;
+      section.classList.remove('quiet');
+      pinToBottom();
+      section.classList.remove('scrolled');
     } else {
       unreadBelow = true;
     }
@@ -497,6 +516,7 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
       section.hidden = false;
       clearTimeout(quietTimer);
       section.classList.remove('quiet');
+      if (following) pinToBottom();
       here = true;
       if (notifyGame) ask({ act: 'open' });
       takeKeys();
@@ -510,6 +530,7 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
       if (notifyGame) ask({ act: 'close' });
       if (hadKeys) options.focusGame(false);
       if (happened.childElementCount === 0) section.hidden = true;
+      if (following) pinToBottom();
       armQuiet();
     }
   };
@@ -532,15 +553,39 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
   const scrollByLines = (lines: number): void => {
     if (lines === 0) return;
     happened.scrollTop = Math.max(0, Math.min(happened.scrollHeight, happened.scrollTop + lines * SCROLL_PX_PER_LINE));
-    setScrolled(!isAtEnd());
+    lastClientHeight = happened.clientHeight;
+    following = isAtEnd();
+    setScrolled(!following);
     wake();
   };
 
   // Listeners.
-  happened.addEventListener('scroll', () => setScrolled(!isAtEnd()));
+  happened.addEventListener('scroll', () => {
+    if (happened.clientHeight !== lastClientHeight) {
+      lastClientHeight = happened.clientHeight;
+      if (following) {
+        pinToBottom();
+        return;
+      }
+    }
+    following = isAtEnd();
+    setScrolled(!following);
+  });
+  happened.addEventListener('transitionend', () => {
+    lastClientHeight = happened.clientHeight;
+    if (following) pinToBottom();
+  });
+  const resizeObserver = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(() => {
+      lastClientHeight = happened.clientHeight;
+      if (following) pinToBottom();
+    })
+    : null;
+  if (resizeObserver !== null && typeof happened.getBoundingClientRect === 'function') resizeObserver.observe(happened);
   section.addEventListener('pointerenter', () => {
     hovered = true;
     section.classList.remove('quiet');
+    if (following) pinToBottom();
     clearTimeout(quietTimer);
   });
   section.addEventListener('pointerleave', () => {
@@ -664,7 +709,9 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
         generation = facts.generation;
         lastSeen = 0;
         happened.replaceChildren();
+        following = true;
         unreadBelow = false;
+        section.classList.remove('scrolled');
       }
       let newest = lastSeen;
       for (const entry of facts.entries) {
@@ -740,6 +787,7 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
       disposed = true;
       clearTimeout(quietTimer);
       clearInterval(stickTimer);
+      resizeObserver?.disconnect();
       unsubscribeInput?.();
       document.removeEventListener('pointerdown', onPointerDown, true);
       if (expanded) setExpanded(false, false);

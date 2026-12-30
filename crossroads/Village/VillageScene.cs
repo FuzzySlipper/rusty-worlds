@@ -91,7 +91,7 @@ internal sealed class VillageScene : IScene
             Village.Is(Village.Player, Needs.Winded) ? ", out of breath" : Village.AmountOf(Village.Player, Needs.Stamina) is < 1 and double stamina ? $", {stamina:0%} stamina" : "");
         if (hours.LockedUp) state += $". Locked up for {hours.Clock.Passage!.Left / VillageMap.Day:0} more days";
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
-        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}.{(Village.Outcome.Length > 0 ? $" {Village.Outcome}" : "")}";
+        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}.";
     }
 
     public string Help(Func<InputAction, string, string> key)

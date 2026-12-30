@@ -5,10 +5,24 @@ import { page } from './part.mjs';
 
 function menu(options = {}) {
   const around = page(), asked = [], opened = [];
-  let now = 1000;
+  let now = 1000, nextId = 1;
+  const timers = new Map();
   around.window.performance = { now: () => now };
-  around.window.setTimeout = () => 1;
-  around.window.clearTimeout = () => {};
+  around.window.setTimeout = (fn, ms) => {
+    const id = nextId++;
+    timers.set(id, { fn, at: now + (ms ?? 0) });
+    return id;
+  };
+  around.window.clearTimeout = (id) => { timers.delete(id); };
+  const advance = (ms) => {
+    now += ms;
+    for (const [id, entry] of [...timers]) {
+      if (entry.at <= now) {
+        timers.delete(id);
+        entry.fn();
+      }
+    }
+  };
   const use = mountUse(around.root, {
     ask: (req) => asked.push(req),
     opened: (open) => opened.push(open),
@@ -18,7 +32,7 @@ function menu(options = {}) {
     ...around,
     use,
     opened,
-    advance: (ms) => { now += ms; },
+    advance,
     take: () => asked.splice(0),
     lines: () => use.element.find('line'),
   };
@@ -102,23 +116,65 @@ test('minded actions require holding, and rule-9 change mid-hold spoils the pres
   use.dispose();
 });
 
-test('rows keep the same DOM nodes across redraws and Enter chooses the highlighted line', () => {
+test('rows keep the same DOM nodes across redraws and Enter enforces hold on minded actions', () => {
   let busy = false;
-  const { document, use, lines, take } = menu({ busy: () => busy });
+  const { document, window, use, lines, advance, take } = menu({ busy: () => busy });
   use.show(sample());
   const before = [...lines()];
-  use.show(sample({ chosen: 1 }));
+  use.show(sample({ chosen: 0 }));
   assert.deepEqual(lines(), before);
-  assert.equal(lines()[1].classList.contains('chosen'), true);
+  assert.equal(lines()[0].classList.contains('chosen'), true);
 
-  // Enter chooses the highlighted line unless busy.
-  let prevented = false;
-  document.listeners.keydown({ key: 'Enter', repeat: false, defaultPrevented: false, target: use.element, preventDefault: () => { prevented = true; }, stopPropagation() {} });
-  assert.equal(prevented, true);
+  const down = (more = {}) => {
+    let prevented = false;
+    document.listeners.keydown({ key: 'Enter', repeat: false, defaultPrevented: false, target: use.element, preventDefault: () => { prevented = true; }, stopPropagation() {}, ...more });
+    return prevented;
+  };
+  const up = () => document.listeners.keyup({ key: 'Enter', target: use.element });
+
+  // Unminded line executes on tap (held: false) immediately on keydown.
+  assert.equal(down(), true);
+  assert.deepEqual(take(), [{ act: 'choose', thing: 'chest', line: 0, verb: 'open', words: 'Open', held: false }]);
+  up();
+
+  // Minded line: a single Enter tap sends held: false on keyup (refused by UsePage), NEVER held: true on keydown.
+  use.show(sample({ chosen: 1 }));
+  assert.equal(down(), true);
+  assert.deepEqual(take(), []);
+  assert.equal(lines()[1].classList.contains('holding'), true);
+  advance(100);
+  up();
+  assert.equal(lines()[1].classList.contains('holding'), false);
+  assert.deepEqual(take(), [{ act: 'choose', thing: 'chest', line: 1, verb: 'steal', words: 'Take coin', held: false }]);
+
+  // Minded line: holding Enter for 350ms without changing choice sends held: true, and keyup sends nothing more.
+  down();
+  down({ repeat: true });
+  advance(400);
   assert.deepEqual(take(), [{ act: 'choose', thing: 'chest', line: 1, verb: 'steal', words: 'Take coin', held: true }]);
+  up();
+  assert.deepEqual(take(), []);
+
+  // Moving selection while holding Enter spoils the hold so nothing is sent.
+  down();
+  advance(150);
+  use.show(sample({ chosen: 0 }));
+  advance(300);
+  up();
+  assert.deepEqual(take(), []);
+
+  // Window blur cancels an in-progress Enter hold.
+  use.show(sample({ chosen: 1 }));
+  down();
+  window.listeners.blur();
+  advance(400);
+  up();
+  assert.deepEqual(take(), []);
 
   busy = true;
-  document.listeners.keydown({ key: 'Enter', repeat: false, defaultPrevented: false, target: use.element, preventDefault() {}, stopPropagation() {} });
+  down();
+  advance(400);
+  up();
   assert.deepEqual(take(), []);
   use.dispose();
 });
