@@ -172,7 +172,14 @@ On 2026-12-30, all as suggested, with two things of his own:
 
 At a pace it wasn't set by, with timber that lasts four times as long, the far rule was up to 18% too slow. Upstairs at the back it spared 14 in 100 parts there of which near you none was left.
 
-**With people who put it out, near and far are less alike.** What a bucket does near you depends on what else burns: before the house blazes it nearly always helps, and after that hardly ever, least of all under a burning roof. The far rule goes by that. With two neighbours at work it still differs from the real fire by up to 31 parts in 100, and a slow fire is over after 1,500 to 1,600 s where near you it takes 2,200 to 2,400 s. A game that builds on firemen has to look at that again with its own houses.
+**With people who put it out, near and far are less alike.** With two neighbours at work the far rule still differs from the real fire by up to 31 parts in 100, and a slow fire is over after 1,500 to 1,600 s where near you it takes 2,200 to 2,400 s. That is too far off for a game with firemen. What we know of it:
+
+- **The same near and far:** when they see it (75 s after the first flame, the second 15 s later), where they stand, how they go and how long a bucket takes. It is one entry on the list for each errand. They go to what has burnt least and never to the roof, which is too high.
+- **How far a part has burnt isn't measured alike.** Near you it is what is black or missing, and far away it is the time it has burned. So they may choose another part.
+- **A bucket does something else.** Near you it wets 1.1 m about the burning cube nearest to them, and the rest of the room goes on burning. Far away it puts out the whole part or nothing, by chance.
+- **What is out catches again differently.** Near you from whatever is still hot beside it, once it is dry. Far away only after as long as the first time.
+- **What the real fire showed:** a room on the ground floor that was lit first was always saved, since they come before the house blazes. Upstairs was always lost with slow timber, where the roof over it burned for about eight minutes. At the usual pace two out of three rooms up there were saved. With slow timber they saved the ground floor of the first house every time and nothing of the second. Why they do so little there hasn't been looked into.
+- **The far rule** has one chance for a house that doesn't blaze (98 in 100), one for a house that does (1 in 100), and none under a burning roof. That was much nearer than going by how far the part has burnt. A bucket that only sets a part back a little hasn't been tried.
 
 **What the scene doesn't do:** a burning piece that falls doesn't set light to what it falls on, the fire doesn't hurt you, and the neighbours never sleep. A house that burned far away can have a few cubes hanging in the air, and they fall when you come near.
 
