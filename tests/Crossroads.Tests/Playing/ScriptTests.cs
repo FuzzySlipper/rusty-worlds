@@ -111,6 +111,10 @@ public sealed class ScriptTests
     [InlineData("flour-sacks")]
     public void The_flour_wagon_goes_as_its_script_expects(string name) => Play(Script(name), marks: false);
 
+    /// <summary>Ten against ten: walking in, striking, loading in the middle of it, and leaving them to it.</summary>
+    [Fact]
+    public void Ten_against_ten_goes_as_its_script_expects() => Play(Script("skirmish"), marks: false);
+
     /// <summary>A guard and the player out of breath in turn, and a journey that tires.</summary>
     [Fact]
     public void Breath_goes_as_its_script_expects() => Play(Script("breath"), marks: false);

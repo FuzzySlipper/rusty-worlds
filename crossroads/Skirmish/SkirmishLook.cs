@@ -47,7 +47,9 @@ internal sealed class SkirmishLook(Skirmish battle, BoxWorld world, Bodies bodie
                 seen[one.Index] = null;
                 continue;
             }
+            bool runs = one.Fled is not null, wavers = one.Heart.Is == Heart.Wavering;
             (Fighting does, WeaponArm arm, float yaw, bool walks) = one.IsNear ? Of(battle.People.Of(one)) : Counted(one, at, passed, now);
+            walks |= runs && does.Move == Move.Ready && Vector2.Distance(at, seen[one.Index] ?? at) > .001f;
             // Whoever has just become a person or a number is where they were seen last, and walks on from there.
             Vector2 shown = one.IsNear ? at : seen[one.Index]!.Value;
             if (one.IsNear) seen[one.Index] = at;
@@ -55,7 +57,10 @@ internal sealed class SkirmishLook(Skirmish battle, BoxWorld world, Bodies bodie
             does = does with { Right = new(arm.Hand, arm.Blade) };
             Quaternion turned = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw);
             Vector3 InTheField(Vector3 of) => feet + Vector3.Transform(new(of.X, of.Y, -of.Z), turned);
-            bool body = walks ? bodies.Show(FirstBody + (ulong)one.Index, who, Move.Walk, feet, yaw, now) : bodies.Show(FirstBody + (ulong)one.Index, who, does, feet, yaw, now);
+            // Whoever runs looks back now and then, and whoever wavers shies away between two blows.
+            if (wavers && does.Move == Move.Ready) does = does with { Move = Move.Shies };
+            Move goes = !runs ? Move.Walk : (now + one.Index * .7) % 2.4 > 1.7 ? Move.RunsLooking : Move.Run;
+            bool body = walks ? bodies.Show(FirstBody + (ulong)one.Index, who, goes, feet, yaw, now) : bodies.Show(FirstBody + (ulong)one.Index, who, does, feet, yaw, now);
             if (!body) world.Draw(id++, new Box(feet + Vector3.UnitY * .87f, new(.45f, 1.75f, .45f), coat), yaw);
             else world.Draw(id++, new Box(feet + Vector3.UnitY * 1.18f, new(.46f, .3f, .32f), coat), yaw);
             if (!walks) id = Sword(id, InTheField(arm.Hand), InTheField(arm.Hand + arm.Blade));

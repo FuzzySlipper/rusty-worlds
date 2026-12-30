@@ -23,7 +23,7 @@ namespace Crossroads.Skirmish;
 /// </summary>
 internal sealed class SkirmishScene : IScene
 {
-    private const string Strikes = "strike", Guards = "guard", Rests = "rest", Marks = "marks", Another = "another", YourBlow = "your blow", YourGuard = "your guard";
+    private const string Strikes = "strike", Guards = "guard", Rests = "rest", Marks = "marks", Hearts = "hearts", YourBlow = "your blow", YourGuard = "your guard";
     private const double Minute = 60, Step60 = 1d / 60;
     private static readonly Color Grass = new(.33f, .43f, .22f, 1), Stone = new(.47f, .46f, .43f, 1);
 
@@ -41,7 +41,7 @@ internal sealed class SkirmishScene : IScene
         world = making.World(Field);
         bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
         Ground = new WalkGround(new Barriers(making.Engine.Spatial, Session));
-        Battle = new Skirmish(Ground.Barriers, Skirmish.TenAndTen(), new() { Seed = saved?.Seed ?? seed, SeesYou = saved?.SeesYou ?? true }, PlayerFeet, saved);
+        Battle = new Skirmish(Ground.Barriers, Skirmish.TenAndTen(), new() { Seed = saved?.Seed ?? seed, SeesYou = saved?.SeesYou ?? true, Hearts = true }, PlayerFeet, saved);
         grid = world.WaysOf(1, 1f);
         grid.Derive(new(-60, -1, -80), new(60, 3, 80));
         look = new SkirmishLook(Battle, world, bodies);
@@ -113,6 +113,7 @@ internal sealed class SkirmishScene : IScene
             Battle.Rest(Minute, Step60, feet);
             while (!Battle.Pass()) { }
         }));
+        actions.Add(new(Hearts, "Says whether they can lose heart. Without it they fight to the last.", _ => Battle.Hearts = !Battle.Hearts));
         actions.Add(new(Marks, "Shows over everybody's head whether they are a person now (yellow) or only counted (grey), or no longer.", _ => look.Marks = !look.Marks));
     }
 
@@ -126,6 +127,7 @@ internal sealed class SkirmishScene : IScene
         }
         page.Under("To look at it");
         page.Switch("Mark who is a person and who is counted", look.Marks, "words.do marks", "words.do marks", "Yellow is a person who fights with real blows. Grey is a number.");
+        page.Switch("They can lose heart", Battle.Hearts, "words.do hearts", "words.do hearts", "Without it they fight to the last.");
         page.Button("A minute passes", "words.do rest", "Everybody is only counted for that long.");
         page.Button("All as it was", "words.do restart", "The same battle from the beginning.");
     })];
@@ -137,7 +139,8 @@ internal sealed class SkirmishScene : IScene
     {
         string you = Battle.People.YouAreUp ? $"{Battle.People.YourHealth:0} of {NearFight.YouBear} health, {Battle.People.YouBreathe * 100:0}% breath" : "down";
         string end = Battle.Winner is string side ? $"\n{(side == "nobody" ? "Nobody is" : side == "blue" ? "Your people are" : "The red are")} left on the field." : "";
-        return $"You: {you}.\nBlue: {Said("blue")}. Red: {Said("red")}.{end}";
+        string ran = Battle.Lost.Ran == 0 ? "" : $"\n{Battle.Lost.Ran} have run{(Battle.Lost.Back == 0 ? "" : $", and {Battle.Lost.Back} of them came back")}.";
+        return $"You: {you}.\nBlue: {Said("blue")}. Red: {Said("red")}.{ran}{end}";
     }
 
     private string Said(string side) => string.Join(", ", Battle.Companies.Where(one => one.Side == side).Select(one => $"{one.Strength} {(one.Strength == 0 ? "left" : Doing(one).Replace("fights", "fight").Replace("waits", "wait").Replace("comes", "come").Replace("goes", "go").Replace("rests", "rest"))}"));
@@ -161,7 +164,7 @@ internal sealed class SkirmishScene : IScene
 
     public JsonObject? Observe()
     {
-        JsonObject seen = new() { ["now"] = Battle.Clock.Now, ["winner"] = Battle.Winner, ["marks"] = look.Marks, ["you"] = $"{Battle.People.YourHealth:0.##} {Battle.People.YouAreUp}", ["near"] = Battle.All.Count(one => one.IsNear), ["counted"] = Battle.All.Count(one => one.Stands && !one.IsNear), ["fallen"] = Battle.All.Count(one => !one.Stands) };
+        JsonObject seen = new() { ["now"] = Battle.Clock.Now, ["winner"] = Battle.Winner, ["marks"] = look.Marks, ["hearts"] = Battle.Hearts, ["ran"] = Battle.Lost.Ran, ["back"] = Battle.Lost.Back, ["you"] = $"{Battle.People.YourHealth:0.##} {Battle.People.YouAreUp}", ["near"] = Battle.All.Count(one => one.IsNear), ["counted"] = Battle.All.Count(one => one.Stands && !one.IsNear), ["fallen"] = Battle.All.Count(one => !one.Stands) };
         foreach (Company one in Battle.Companies) seen[one.Name] = string.Create(CultureInfo.InvariantCulture, $"{one.Strength} {one.Order.Does} {one.Where(Battle.Clock.Now)}");
         return seen;
     }
@@ -172,6 +175,8 @@ internal sealed class SkirmishScene : IScene
 
     public void Describe(string id, List<Fact> facts)
     {
+        foreach (One one in Battle.All)
+            if (one.IsNear && one.Name == id && Battle.Hearts && one.Heart.Why() is string why) facts.Add(new Fact("heart", one.Heart.Is.ToString(), $"their heart: {why}"));
         foreach (One one in Battle.All)
             if (one.IsNear && one.Name == id) facts.Add(new Fact("health", Battle.People.Of(one).Health, $"{Battle.People.Of(one).Health:0} of {Battle.People.Bears} hits left"));
     }

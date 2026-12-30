@@ -61,8 +61,8 @@ public sealed class KeysAndWordsTests
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
-        // Over the battle it marks who is a person.
-        if (scene == "skirmish") left = [.. left, "marks"];
+        // Over the battle it marks who is a person, and whether they can lose heart is on its page.
+        if (scene == "skirmish") left = [.. left, "marks", "hearts"];
         if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
@@ -419,9 +419,10 @@ public sealed class KeysAndWordsTests
             // At its edge nobody is near enough to be somebody.
             if (stage.Scene is Crossroads.Skirmish.SkirmishScene && action.Name == "deal")
             {
-                stage.Player.Place(new(0, 0, 16), 0);
+                stage.Player.Place(new(0, 0, 14), 0);
                 Assert.Null(stage.Ask(new("wait", Much: .5)));
                 Settle();
+                stage.Sight.Look(stage.Player.Gaze, stage.Played);
             }
             switch (action.Name)
             {
