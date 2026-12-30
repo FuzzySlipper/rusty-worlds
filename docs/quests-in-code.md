@@ -123,7 +123,7 @@ For each quest: its name and kind, which waits are open and which have come abou
 
 ### Finding what can never come
 
-`QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit that nothing starts or from which nothing follows, a kind with no way to an end, an end that is named and that nothing leads to, and one that isn't named. Dagger's lead asked for the second. Once there are parts, it finds one that nothing says how to give back, too. Whether something that is waited for can ever be so it can't tell.
+`QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit that nothing starts or from which nothing follows, a step with which the quest is over and that still opens or starts something, a kind with no way to an end, an end that is named and that nothing leads to, and one that isn't named. Dagger's lead asked for the second. Once there are parts, it finds one that nothing says how to give back, too. Whether something that is waited for can ever be so it can't tell.
 
 ## Following a thing
 

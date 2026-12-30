@@ -135,13 +135,15 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
             foreach (string opens in step.Opens) if (WaitOf(opens) is null) Fault($"has no wait '{opens}' for '{step.Name}' to open");
             foreach (string starts in step.Starts) if (LimitOf(starts) is null) Fault($"has no limit '{starts}' for '{step.Name}' to start");
             if (step.Ends is string end && !Ends.Contains(end)) Fault($"comes to '{end}' with '{step.Name}', and that isn't among its ends");
+            if (step.Ends is not null && step.Opens.Count + step.Starts.Count > 0) Fault($"is over with '{step.Name}', and nothing that this opens or starts can come");
         }
 
-        // Whatever a step that can come leads to can come too.
+        // Whatever a step that can come leads to can come too, unless the quest is over with it.
         HashSet<QuestStep> comes = [.. Waits.Where(static wait => wait.AtFirst)];
         Queue<QuestStep> left = new(comes);
         while (left.TryDequeue(out QuestStep? step))
         {
+            if (step.Ends is not null) continue;
             foreach (string opens in step.Opens) if (WaitOf(opens) is Wait wait && comes.Add(wait)) left.Enqueue(wait);
             foreach (string starts in step.Starts) if (LimitOf(starts) is Limit limit && comes.Add(limit)) left.Enqueue(limit);
         }
