@@ -27,6 +27,9 @@ public sealed class Site
     /// <summary>Whether it is near the player, so that what is finer there decides about what goes on (<see cref="OngoingKind.FinerNear"/>).</summary>
     public bool IsNear { get; internal set; }
 
+    /// <summary>What was handed over as it came near.</summary>
+    internal IReadOnlyList<Ongoing> Taken { get; set; } = [];
+
     public SitePart Part(string name)
     {
         foreach (SitePart part in Parts)

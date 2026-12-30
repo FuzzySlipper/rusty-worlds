@@ -234,6 +234,68 @@ public sealed class SitesTests
         Assert.Equal(["0 left's door Gone", "0 a person gets through left's door"], loaded.Told);
     }
 
+    /// <summary>Two fires are due at one moment. One of them is handed over and back, or is in a save from while it was near, and still it is the first.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_was_begun_first_stays_the_first_when_it_was_near_for_a_while(bool saves)
+    {
+        Shore there = Both(), away = Both();
+        there.Sites.Come(there.Of("left"));
+        // This one is new, and was begun after both.
+        there.Near.Add(new("stair", "burns", 0, 20));
+        if (saves) there = new(there);
+        else there.Sites.Leave(there.Of("left"));
+        away.Light("left", "stair");
+        Assert.Equal(["left's front 1", "right's front 2", "left's stair 3"], there.Sites.Ongoing.Select(one => $"{one.Part} {one.Number}"));
+        there.Pass(3 * Hour);
+        away.Pass(3 * Hour);
+        Assert.Equal(["20 burns in left's front", "20 burns in right's front"], there.Told.Take(2));
+        Assert.Equal(away.Told, there.Told);
+
+        static Shore Both()
+        {
+            Shore shore = new();
+            shore.Light("left", "front");
+            shore.Light("right", "front");
+            return shore;
+        }
+    }
+
+    /// <summary>What went out near the player and was lit again is another fire, also on the same part.</summary>
+    [Fact]
+    public void What_begins_anew_near_the_player_gets_a_number_of_its_own()
+    {
+        Shore shore = new();
+        shore.Light("left", "front");
+        shore.Sites.Come(shore.Of("left"));
+        shore.Clock.Step(5);
+        shore.Near[0] = shore.Near[0] with { Since = 5, Next = 25 };
+        shore.Sites.Leave(shore.Of("left"));
+        Assert.Equal(2, Assert.Single(shore.Sites.Ongoing).Number);
+    }
+
+    /// <summary>The walk is being built again when the foot of the wall is shot away under it. A new foot doesn't bring that work back, and a shot in the air still lands.</summary>
+    [Fact]
+    public void Work_on_what_is_gone_is_lost_when_what_would_hold_it_falls()
+    {
+        Shore shore = new();
+        shore.Sites.Set(shore.At("wall", "walk"), Left.Gone, 0);
+        shore.Told.Clear();
+        shore.Mend("wall", "walk", 100);
+        shore.Fires("wall", "walk", 95);
+        shore.Clock.Step(10);
+        shore.Sites.Set(shore.At("wall", "foot"), Left.Gone, 10);
+        Assert.Equal(["shot"], shore.Sites.Ongoing.Select(one => one.What));
+        Assert.Equal(1, shore.Told.Count(said => said.Contains("wall's", StringComparison.Ordinal) && said.EndsWith("Gone", StringComparison.Ordinal)));
+        shore.Mend("wall", "foot", 10);
+        shore.Pass(150);
+        Assert.Equal((Left.Whole, Left.Gone), (shore.At("wall", "foot").Left, shore.At("wall", "walk").Left));
+        shore.Mend("wall", "walk", 10);
+        shore.Pass(20);
+        Assert.Equal(Left.Whole, shore.At("wall", "walk").Left);
+    }
+
     /// <summary>The last cubes of the door burnt in the very step in which the player goes, or in which a save is written.</summary>
     [Fact]
     public void What_near_you_tells_only_when_it_is_asked_counts_as_you_go_and_in_the_save()

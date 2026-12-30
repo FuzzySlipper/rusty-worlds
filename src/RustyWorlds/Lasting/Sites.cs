@@ -136,12 +136,16 @@ public sealed class Sites
             for (int i = ongoing.Count - 1; i >= 0; i--)
                 if (ongoing[i] is { Kind.MeetsWhatIsThere: false } one && one.Part == part) End(one);
         }
-        if (left == was) return true;
-        part.Left = left;
-        rules.Changed(part, was, moment);
+        if (left != was)
+        {
+            part.Left = left;
+            rules.Changed(part, was, moment);
+        }
+        // Also what is only half built again up there comes down, and work on it is lost.
         if (left == Left.Gone)
             foreach (SitePart other in part.Site.Parts)
-                if (other.Left != Left.Gone && other.RestsOn.Contains(part)) Set(other, Left.Gone, moment);
+                if (other.RestsOn.Contains(part)) Set(other, Left.Gone, moment);
+        if (left == was) return true;
         for (int i = 0; i < part.Said.Length; i++)
         {
             bool now = rules.Is(part, part.Plan.Asked[i]);
@@ -159,7 +163,7 @@ public sealed class Sites
         {
             Ongoing first = ongoing[0];
             foreach (Ongoing one in ongoing)
-                if ((one.Next, one.Order, one.Number).CompareTo((first.Next, first.Order, first.Number)) < 0) first = one;
+                if ((one.Next, one.Order, one.Since, one.Number).CompareTo((first.Next, first.Order, first.Since, first.Number)) < 0) first = one;
             double at = first.Next;
             first.Kind.Happen(first, at);
             if (!first.Over && first.Next == at) End(first);
@@ -173,6 +177,7 @@ public sealed class Sites
         if (site.IsNear) return;
         Ongoing[] taken = [.. ongoing.Where(one => one.Kind.FinerNear && one.Part.Site == site)];
         foreach (Ongoing one in taken) End(one);
+        site.Taken = taken;
         site.IsNear = true;
         near?.Takes(site, taken);
     }
@@ -184,7 +189,9 @@ public sealed class Sites
         if (!site.IsNear) return;
         IReadOnlyList<NearState> states = near?.Reads(site) ?? [];
         site.IsNear = false;
-        foreach (NearState state in states) Put(Of(state, site, ++numbers), site);
+        foreach (OngoingState state in Of(states, site, ref numbers)) Put(state, site);
+        site.Taken = [];
+        InOrder();
         near?.Leaves(site);
     }
 
@@ -194,9 +201,14 @@ public sealed class Sites
         // First of all, because what is near may tell of something that isn't on the list yet.
         IReadOnlyList<NearState>[] near = [.. all.Select(site => site.IsNear ? this.near?.Reads(site) ?? [] : [])];
         long given = numbers;
-        SiteState[] states = [.. all.Select((site, i) => new SiteState(site.Name,
-            [.. site.Parts.Where(part => part.Left != Left.Whole || part.Make > 0).Select(part => new PartState(part.Name, part.Left, part.Make))],
-            [.. ongoing.Where(one => one.Part.Site == site).Select(one => one.Read()), .. near[i].Select(state => Of(state, site, ++given))]))];
+        SiteState[] states = new SiteState[all.Count];
+        for (int i = 0; i < states.Length; i++)
+        {
+            Site site = all[i];
+            states[i] = new(site.Name,
+                [.. site.Parts.Where(part => part.Left != Left.Whole || part.Make > 0).Select(part => new PartState(part.Name, part.Left, part.Make))],
+                [.. ongoing.Where(one => one.Part.Site == site).Select(one => one.Read()), .. Of(near[i], site, ref given)]);
+        }
         return new(given, states);
     }
 
@@ -217,13 +229,28 @@ public sealed class Sites
             }
             foreach (OngoingState one in state.Ongoing) Put(one, site);
         }
-        // Of two that go on at the same moment, the one that was begun first is the first, whatever site it is at.
-        ongoing.Sort((one, other) => one.Number.CompareTo(other.Number));
+        InOrder();
     }
+
+    /// <summary>What was begun first is the first, whatever site it is at.</summary>
+    private void InOrder() => ongoing.Sort((one, other) => (one.Since, one.Number).CompareTo((other.Since, other.Number)));
 
     internal void Reckon() => reckoned = false;
 
-    private static OngoingState Of(NearState state, Site site, long number) => new(number, state.What, state.Part, site.Part(state.Part).Make, state.Since, state.Next, state.Much, state.Times);
+    /// <summary>What goes on near the player, as the list has it. What was on the list before the site came near and still goes on keeps its number, and whatever is new gets one.</summary>
+    private static OngoingState[] Of(IReadOnlyList<NearState> states, Site site, ref long given)
+    {
+        OngoingState[] all = new OngoingState[states.Count];
+        List<Ongoing> before = [.. site.Taken];
+        for (int i = 0; i < all.Length; i++)
+        {
+            NearState state = states[i];
+            int make = site.Part(state.Part).Make, same = before.FindIndex(one => one.Part.Name == state.Part && one.What == state.What && one.Make == make && one.Since == state.Since);
+            all[i] = new(same < 0 ? ++given : before[same].Number, state.What, state.Part, make, state.Since, state.Next, state.Much, state.Times);
+            if (same >= 0) before.RemoveAt(same);
+        }
+        return all;
+    }
 
     private Ongoing Put(OngoingState state, Site site)
     {

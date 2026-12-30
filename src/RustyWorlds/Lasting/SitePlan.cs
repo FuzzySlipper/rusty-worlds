@@ -73,7 +73,7 @@ public interface INearSites
 /// <summary>How far something near the player has come.</summary>
 /// <param name="Part">The part it goes on with.</param>
 /// <param name="What">Its kind.</param>
-/// <param name="Since">Since when.</param>
+/// <param name="Since">Since when. For what was on the list as the site came near it is what the list said: by that it is known to be the same.</param>
 /// <param name="Next">When it would go on with nobody near.</param>
 /// <param name="Much">The game's own number for how far it has come.</param>
 /// <param name="Times">How often it has gone on.</param>
