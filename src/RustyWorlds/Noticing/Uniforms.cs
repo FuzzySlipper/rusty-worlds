@@ -434,11 +434,13 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
         }
 
         // 1. Plain-sight change detection: only against a previous clear own observation within SawChangeWithin.
+        bool hasSawChange = scan.HasOwnChangedSaw;
         if (rules.SawChangeWithin > 0
             && scan.HasPrevOwnClear
             && at - scan.PrevOwnClearFresh <= rules.SawChangeWithin
             && (scan.PrevOwnClearRead != seen.Read || !string.Equals(scan.PrevOwnClearSide, seen.Side, StringComparison.Ordinal)))
         {
+            hasSawChange = true;
             if (scan.HasOwnChangedSaw)
             {
                 // Preserve who they were before they started changing clothes so further swaps cannot overwrite it.
@@ -461,14 +463,14 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
             {
                 if (clarity >= rules.FaceClarity)
                 {
-                    if (!string.Equals(scan.OwnCloseSide, nowUniformSide, StringComparison.Ordinal))
+                    if (!hasSawChange && !string.Equals(scan.OwnCloseSide, nowUniformSide, StringComparison.Ordinal))
                     {
                         if (scan.HasOwnChangedClose && string.Equals(scan.OwnChangedCloseSide, scan.OwnCloseSide, StringComparison.Ordinal) && scan.OwnChangedCloseSure >= seen.Sure)
                             knowledge.Keeps(watcher, scan.OwnChangedCloseNumber, at, where);
                         else
                             knowledge.Learns(watcher, new Account(matter, WhatChangedClose) { Who = scan.OwnCloseSide, By = subject, At = at, Where = where, Sure = seen.Sure }, How.Reasoned, at);
                     }
-                    else if (metres <= rules.CloseFaceMetres)
+                    else if (metres <= rules.CloseFaceMetres && string.Equals(scan.OwnCloseSide, nowUniformSide, StringComparison.Ordinal))
                     {
                         knowledge.Keeps(watcher, scan.OwnCloseNumber, at, where);
                     }
@@ -788,11 +790,14 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
         }
 
         // 3. Saw change / closely seen recently as somebody else beats a newly donned coat until it fades.
+        // A side the watcher is friendly to is not kept once they have seen clothes change (shedding a friendly uniform makes them wonder).
         if (state.HasChanged)
         {
             TakenReason reason = state.ChangedIsSaw ? TakenReason.SawChange : TakenReason.SeenCloseBefore;
-            return state.ChangedSide is string prevSide
-                ? new(TakenKind.Side, prevSide, reason, null, state.ChangedSure, state.ChangedNumber)
+            bool keepPrev = state.ChangedSide is string prev
+                && (state.WatcherSide is null || rules.Between(state.WatcherSide, prev) != Attitude.Friendly);
+            return keepPrev
+                ? new(TakenKind.Side, state.ChangedSide, reason, null, state.ChangedSure, state.ChangedNumber)
                 : new(TakenKind.Unsure, null, reason, null, state.ChangedSure, state.ChangedNumber);
         }
 

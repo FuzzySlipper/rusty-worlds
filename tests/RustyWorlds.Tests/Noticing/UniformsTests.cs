@@ -803,4 +803,84 @@ public sealed class UniformsTests
         Assert.Contains(knowledge.Of("guard-1", now), l => Uniforms.IsChanged(l.Account));
         Assert.DoesNotContain(knowledge.Of("guard-3", now), l => Uniforms.IsChanged(l.Account));
     }
+
+    // --- 10. Shedding a friendly uniform in plain sight (#13258) ---
+
+    [Fact]
+    public void Shedding_friendly_uniform_makes_watcher_wonder_even_if_put_back_on_until_faded_while_known_face_and_raider_behave_right()
+    {
+        (Wardrobe wardrobe, Knowledge knowledge, TestKnowingRules knowing, TestUniformRules rules, Uniforms uniforms) = MakeRig();
+        knowing.ChangedLasts = 120;
+        knowing.UniformLasts = 600;
+        double now = 10.0;
+        (_, _, Sides sides, Dictionary<string, ActorId> ids, _) = MakeSidesRig(uniforms, rules, () => now,
+            ("guard-1", "watch"), ("guard-2", "watch"), ("guard-3", "watch"), ("player", null), ("watchman-known", "watch"), ("raider-1", "raider"));
+
+        // 1. Player wears full Watch uniform in front of guard-1 (close up, <= CloseFaceMetres = 4 m), then takes off cap -> guard-1 wonders (SawChange, Neutral).
+        wardrobe.Dress("player", Larder.Coat, Larder.Sword, Larder.Ring);
+        uniforms.Observe("guard-1", "player", metres: 2.0f, at: now);
+        Assert.Equal(Attitude.Friendly, sides.Of(ids["guard-1"], ids["player"]));
+
+        now = 11.0;
+        wardrobe.Dress("player", Larder.Coat, Larder.Ring); // cap removed -> partial Watch (0.8 < 1.0)
+        uniforms.Observe("guard-1", "player", metres: 2.0f, at: now);
+        TakenAs wondered = uniforms.TakenFor("guard-1", "player", now);
+        Assert.Equal((TakenKind.Unsure, (string?)null, TakenReason.SawChange, Sure.Certain), (wondered.Kind, wondered.Side, wondered.Reason, wondered.Sure));
+        Assert.Equal(Attitude.Neutral, sides.Of(ids["guard-1"], ids["player"]));
+
+        // Put the cap BACK ON right before guard-1's eyes: full uniform does NOT wash away the wondering while remembered.
+        now = 12.0;
+        wardrobe.Dress("player", Larder.Coat, Larder.Sword, Larder.Ring);
+        uniforms.Observe("guard-1", "player", metres: 2.0f, at: now);
+        TakenAs stillWonders = uniforms.TakenFor("guard-1", "player", now);
+        Assert.Equal((TakenKind.Unsure, (string?)null, TakenReason.SawChange, Sure.Certain), (stillWonders.Kind, stillWonders.Side, stillWonders.Reason, stillWonders.Sure));
+        Assert.Equal(Attitude.Neutral, sides.Of(ids["guard-1"], ids["player"]));
+
+        // 5. Guard-1 tells guard-2 via Talk.Tell -> guard-2 wonders too, less surely (Fairly), with source & age; seeing full uniform does not erase it.
+        Talk talk = new(new PlainTalkRules(), knowledge, (_, _, _) => { });
+        now = 15.0;
+        talk.Tell("guard-1", "guard-2", now);
+        uniforms.Observe("guard-2", "player", metres: 5.0f, at: now + 1);
+        TakenAs toldWonders = uniforms.TakenFor("guard-2", "player", now + 1);
+        Assert.Equal((TakenKind.Unsure, (string?)null, TakenReason.SawChange, Sure.Fairly), (toldWonders.Kind, toldWonders.Side, toldWonders.Reason, toldWonders.Sure));
+        Assert.Equal(("guard-1", How.Told), (toldWonders.Learned!.From, toldWonders.Learned.How));
+        Assert.Equal(Attitude.Neutral, sides.Of(ids["guard-2"], ids["player"]));
+
+        // 3. Somebody whose face guard-1 knows (both static KnowsFace and Knowledge.RecognizeFace) takes the cap off -> no wondering!
+        rules.KnownFaces.Add(("guard-1", "watchman-known"));
+        wardrobe.Dress("watchman-known", Larder.Coat, Larder.Sword, Larder.Ring);
+        uniforms.Observe("guard-1", "watchman-known", metres: 2.0f, at: 20.0);
+        wardrobe.Dress("watchman-known", Larder.Coat, Larder.Ring);
+        uniforms.Observe("guard-1", "watchman-known", metres: 2.0f, at: 21.0);
+        TakenAs knownStatic = uniforms.TakenFor("guard-1", "watchman-known", 21.0);
+        Assert.Equal((TakenKind.Side, "watch", TakenReason.KnownFace), (knownStatic.Kind, knownStatic.Side, knownStatic.Reason));
+        Assert.Equal(Attitude.Friendly, sides.Of(ids["guard-1"], ids["watchman-known"]));
+
+        uniforms.RecognizeFace("guard-3", "watchman-known", at: 20.0);
+        wardrobe.Dress("watchman-known", Larder.Coat, Larder.Sword, Larder.Ring);
+        uniforms.Observe("guard-3", "watchman-known", metres: 2.0f, at: 20.5);
+        wardrobe.Dress("watchman-known", Larder.Coat, Larder.Ring);
+        uniforms.Observe("guard-3", "watchman-known", metres: 2.0f, at: 21.0);
+        TakenAs knownRecorded = uniforms.TakenFor("guard-3", "watchman-known", 21.0);
+        Assert.Equal((TakenKind.Side, "watch", TakenReason.KnownFace), (knownRecorded.Kind, knownRecorded.Side, knownRecorded.Reason));
+        Assert.Equal(Attitude.Friendly, sides.Of(ids["guard-3"], ids["watchman-known"]));
+
+        // 4. A raider puts on the Watch coat before guard-3's eyes -> stays a raider (Hostile), as before.
+        wardrobe.Dress("raider-1", Larder.Cloak, Larder.Lantern);
+        uniforms.Observe("guard-3", "raider-1", metres: 5.0f, at: 25.0);
+        wardrobe.Dress("raider-1", Larder.Coat, Larder.Sword, Larder.Ring);
+        uniforms.Observe("guard-3", "raider-1", metres: 5.0f, at: 26.0);
+        now = 26.0;
+        TakenAs raider = uniforms.TakenFor("guard-3", "raider-1", now);
+        Assert.Equal((TakenKind.Side, "raider", TakenReason.SawChange), (raider.Kind, raider.Side, raider.Reason));
+        Assert.Equal(Attitude.Hostile, sides.Of(ids["guard-3"], ids["raider-1"]));
+
+        // 2. After ChangeLasts (120 s) fades, guard-1's wondering expires and clothes count again!
+        now = 150.0;
+        wardrobe.Dress("player", Larder.Coat, Larder.Sword, Larder.Ring);
+        uniforms.Observe("guard-1", "player", metres: 5.0f, at: now);
+        TakenAs faded = uniforms.TakenFor("guard-1", "player", now);
+        Assert.Equal((TakenKind.Side, "watch", TakenReason.Clothes, Sure.Certain), (faded.Kind, faded.Side, faded.Reason, faded.Sure));
+        Assert.Equal(Attitude.Friendly, sides.Of(ids["guard-1"], ids["player"]));
+    }
 }
