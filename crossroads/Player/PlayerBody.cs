@@ -2,6 +2,7 @@ using System.Numerics;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Flying;
+using RustyWorlds.Moving;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -9,23 +10,23 @@ namespace Crossroads.Player;
 
 /// <summary>
 /// The first-person body and camera: the Engine reads the controls, turns the view and moves the capsule one admitted
-/// step at a time; this class keeps where the body is and which way it looks.
+/// step at a time; <see cref="OnFoot"/> decides speeds, surface grip, stance requests and real deliberate travel;
+/// this class keeps where the body is and which way it looks.
 /// Look runs on host time, so turning keeps its speed while the world holds.
-/// Provenance: rusty-fptester <c>PlayerController</c>, trimmed to walking, swimming, looking, jumping and crouching. Its
-/// sprint, head bob, body events, moving supports and recovery from being stuck stay there until a scene needs them.
 /// </summary>
 internal sealed class PlayerBody : IDisposable
 {
     private readonly IEngineContext engine;
     private readonly SpatialSession session;
     private readonly PlayerTuning tuning;
-    private readonly CharacterControllerConfig walking, crouching;
+    private readonly CharacterControllerConfig walking;
+    private readonly OnFoot onFoot;
     private readonly FpsInput input;
     private readonly Camera camera;
     private CharacterMotion motion;
     private LookState look;
     private ulong commandSequence;
-    private bool jumpPending, crouches, bends;
+    private bool jumpPending;
     private bool cut, apart;
     private readonly float drawnTo;
 
@@ -38,6 +39,7 @@ internal sealed class PlayerBody : IDisposable
         this.session = session;
         this.tuning = tuning;
         this.input = input;
+        onFoot = new OnFoot(tuning.ToMoveTuning(), tuning.MoveRules);
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         walking = standard with
         {
@@ -47,8 +49,6 @@ internal sealed class PlayerBody : IDisposable
             Vertical = standard.Vertical with { Gravity = tuning.Gravity, JumpSpeed = tuning.JumpSpeed },
         };
         engine.Spatial.ValidateCharacterControllerConfig(walking);
-        float slow = tuning.CrouchedSpeed ?? tuning.Speed;
-        crouching = walking with { Ground = walking.Ground with { ForwardSpeed = slow, BackwardSpeed = slow, StrafeSpeed = slow } };
         Place(Vector3.Zero, 0);
         camera = engine.CameraView.CreateCamera(Descriptor(new CameraPose(Eyes, PitchDegrees, YawDegrees)));
     }
@@ -94,21 +94,26 @@ internal sealed class PlayerBody : IDisposable
     internal LookState Looks => look;
     internal bool Crouched => motion.Stance == CharacterStance.Crouched;
 
+    /// <summary>The shared on-foot movement policy and the facts of the last resolved step.</summary>
+    internal OnFoot OnFoot => onFoot;
+    internal MoveStep LastStep { get; private set; }
+    internal bool StandWaits => onFoot.StandWaits;
+
     /// <summary>The room the body takes as it is now, and what it takes upright.</summary>
     internal BodySize Size => new(tuning.Radius, Crouched ? tuning.CrouchedHeight : tuning.Height);
     internal BodySize Upright => new(tuning.Radius, tuning.Height);
 
-    /// <summary>Whether it was asked to crouch or stand up, and is about to.</summary>
-    internal bool Bending => bends;
+    /// <summary>Whether it was asked to crouch or stand up, and is about to. Waiting for headroom under a low roof does not keep the world running.</summary>
+    internal bool Bending => onFoot.AboutTo;
 
     /// <summary>Whether something was asked of the body that begins at its next step: a jump, a crouch or standing up.</summary>
-    internal bool AboutTo => jumpPending || bends;
+    internal bool AboutTo => jumpPending || onFoot.AboutTo;
 
     /// <summary>Whether the body has yet to come to rest across the floor. A swimmer whom only the waves move is at rest.</summary>
     internal bool Moving => Across(motion.ControlledVelocity) || !Swims && Across(motion.ExternalVelocity);
 
     /// <summary>Everything there is to the body and the view, to the last digit.</summary>
-    internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {motion.Stance} {crouches} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
+    internal string Everything => $"{Position} {motion.ControlledVelocity} {motion.ExternalVelocity} {motion.Grounded} {motion.Stance} {onFoot.WantsCrouch} {jumpPending} {look.YawRadians:R} {look.PitchRadians:R}";
 
     /// <summary>Whether it is off the floor, or about to leave it for a jump that was asked for. Stuck between steep faces it hangs still, and can jump from there.</summary>
     internal bool InTheAir => jumpPending || !motion.Grounded && !motion.Wedged && !Swims;
@@ -147,23 +152,33 @@ internal sealed class PlayerBody : IDisposable
     }
 
     /// <summary>One admitted step of the body, in the water that it swims in and that takes it along, if any.</summary>
-    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default, (CharacterMovementRequest Swims, Vector3 Carries) water = default)
+    internal void Step(FpsInputFrame frame, float seconds, ReadOnlyMemory<CharacterObstacle> obstacles = default,
+        (CharacterMovementRequest Swims, Vector3 Carries) water = default, SurfaceGrip grip = default,
+        Vector3 shove = default, Vector3 impulse = default)
     {
         bool swam = Swims;
         Swims = water.Swims.Mode == CharacterMovementMode.Swimming;
         // What the last wave gave is theirs, and they lose it as they come to stand.
         if (swam && !Swims) motion = motion with { ControlledVelocity = motion.ControlledVelocity + motion.ExternalVelocity, ExternalVelocity = Vector3.Zero };
-        CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, motion, default,
-            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, Crouched ? crouching : walking,
-            new CharacterControllerCommand(water.Swims, frame.Movement, look.YawRadians, jumpPending, frame.JumpHeld, crouches,
-                water.Carries, Vector3.Zero, seconds, ++commandSequence)));
-        jumpPending = bends = false;
+        CharacterMotion before = motion;
+        MovePlan plan = onFoot.Prepare(walking, before, frame.Movement, grip, seconds, shove, impulse, aside: Swims);
+        Vector3 externalVelocity = Swims ? water.Carries : plan.ExternalVelocity;
+        CharacterStepReceipt moved = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(session, Position, before, default,
+            obstacles, ReadOnlyMemory<CharacterMeshInstance>.Empty, plan.Config,
+            new CharacterControllerCommand(water.Swims, plan.Wish, look.YawRadians, jumpPending, frame.JumpHeld, plan.CrouchRequested,
+                externalVelocity, plan.ExternalImpulse, seconds, ++commandSequence)));
+        jumpPending = false;
+        LastStep = onFoot.Settle(plan, before, moved, seconds);
         Position = moved.Transform.Translation;
-        motion = moved.Motion;
+        motion = LastStep.Motion;
     }
 
     /// <summary>The scene's origin has moved. The body goes on as it went, and the view doesn't glide after it.</summary>
-    internal void MoveOrigin(Vector3 by) => (Position, motion, cut) = (Position + by, motion.Rebased(by), true);
+    internal void MoveOrigin(Vector3 by)
+    {
+        (Position, motion, cut) = (Position + by, motion.Rebased(by), true);
+        onFoot.MoveOrigin(by);
+    }
 
     /// <summary>
     /// Sets the body down at rest with its feet here. Yaw 0 faces -Z. A jump, a crouch or standing up that was asked for and hasn't
@@ -173,15 +188,31 @@ internal sealed class PlayerBody : IDisposable
     /// <param name="yawDegrees">Which way it faces.</param>
     /// <param name="onFloor">Whether they are known to be on the floor. Otherwise it falls the last little way.</param>
     /// <param name="crouched">Whether it is crouched. Null is as it is now.</param>
-    internal void Place(Vector3 feet, float yawDegrees, bool onFloor = false, bool? crouched = null)
+    /// <param name="standWaits">Whether a crouched body is waiting for headroom to stand up.</param>
+    internal void Place(Vector3 feet, float yawDegrees, bool onFloor = false, bool? crouched = null, bool standWaits = false)
     {
-        motion = motion with { Stance = crouched ?? Crouched ? CharacterStance.Crouched : CharacterStance.Standing };
+        CharacterStance stance = crouched ?? Crouched ? CharacterStance.Crouched : CharacterStance.Standing;
+        motion = motion with { Stance = stance };
         Position = feet + Vector3.UnitY * (Size.Height / 2 + walking.Shape.ContactSkin);
-        motion = new CharacterMotion(Vector3.Zero, Vector3.Zero, onFloor, motion.Stance, 0, 0, 0, false, 0,
+        motion = new CharacterMotion(Vector3.Zero, Vector3.Zero, onFloor, stance, 0, 0, 0, false, 0,
             Vector3.Zero, Vector3.Zero, Quaternion.Identity, Vector3.Zero, Position.Y, Position.Y, 0, 0);
         look = new LookState(yawDegrees * MathF.PI / 180, 0);
+        onFoot.Place(stance, standWaits);
         ReleaseInput();
         (cut, Swims) = (true, false);
+    }
+
+    internal OnFootState ReadOnFoot() => onFoot.Read();
+
+    internal void RestoreOnFoot(OnFootState state)
+    {
+        onFoot.Restore(state);
+        if (motion.Stance != state.Stance)
+        {
+            Vector3 feet = Feet;
+            motion = motion with { Stance = state.Stance };
+            Position = feet + Vector3.UnitY * (Size.Height / 2 + walking.Shape.ContactSkin);
+        }
     }
 
     internal void LookBy(double yawDegrees, double pitchDegrees)
@@ -207,14 +238,22 @@ internal sealed class PlayerBody : IDisposable
     internal void Jump() => jumpPending = true;
 
     /// <summary>Has the body crouch or stand up at the next step, with its feet where they are. Whether there is room to is asked before.</summary>
-    internal void Crouch(bool down) => (crouches, bends) = (down, down != Crouched);
+    internal void Crouch(bool down, bool fromHold = false) => onFoot.Crouch(down, fromHold);
+
+    /// <summary>Flips crouch as a switch.</summary>
+    internal void ToggleCrouch(bool waitIfBlocked = false) => onFoot.ToggleCrouch(waitIfBlocked);
+
+    /// <summary>Sets held running on or off, or flips switched running.</summary>
+    internal void Sprint(bool on) => onFoot.Sprint(on);
+    internal void ToggleSprint() => onFoot.ToggleSprint();
 
     /// <summary>Forgets held keys, and what was asked of the body but hasn't begun, so nothing stays pressed across a pause or a restart.</summary>
     internal void ReleaseInput()
     {
         LetGoOfSticks();
         input.Controls.DropAll();
-        (jumpPending, bends, crouches) = (false, false, Crouched);
+        jumpPending = false;
+        onFoot.ReleaseInput();
     }
 
     /// <summary>
