@@ -183,15 +183,18 @@ public sealed class ClerksNoteTests
         Assert.Equal(new FactorsOrder(At(9, 29), Sends: false, "there were fourteen sacks in the store at 09:25:00"), play.Game.Note.Order);
     });
 
-    /// <summary>Whoever stands in the clerk's way until the factor has decided: he has only the bells to go by.</summary>
+    /// <summary>Whoever stands in the clerk's way where it is too narrow to go round, until the factor has decided: he has only the bells to go by.</summary>
     [Fact]
     public void Without_the_note_the_bells_are_enough() => Play(play =>
     {
         play.PlayTo(At(9, 27, 50));
         play.StaysUp = true;
+        play.Narrow(new(28.97f, 0, -24));
         play.Goes = _ => new(28.97f, 0, -24);
         play.PlayTo(At(9, 29, 1));
         Assert.Null(play.Game.Fight!.Now.OnTheBoard);
+        // Whoever comes back from a save asks anew.
+        Assert.Contains(play.Game.Happenings, one => one.What == "asks to pass");
         Assert.Equal((false, "a delivery came at 09:28:20"), (play.Game.Note!.Order!.Sends, play.Game.Note.Order.Why));
     }, cuts: 1);
 

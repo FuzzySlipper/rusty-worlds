@@ -662,6 +662,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal void Step(float seconds, Vector3 playerFeet, Vector3 looking)
     {
         step++;
+        stepped = seconds;
         Roster.Walk(Player, playerFeet, Facing.Yaw(looking));
         Follow(playerFeet);
         if (WaitsForGround) return;
@@ -999,15 +1000,51 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
         return Rolled.StoppedBy(stops, clear);
     }
 
-    /// <summary>Somebody on a way of their own is stopped by the player in the way and by nothing else, and goes on when they have gone.</summary>
+    /// <summary>Somebody on a way of their own is stopped by the player in the way and by nothing else. They go round them where there is room, and ask them to move where there is none.</summary>
     private Rolled Walk(Journey walks, double from, double to)
     {
-        Vector3 next = walks.SpotAt(to).Feet, was = walks.SpotAt(from).Feet;
+        ActorId who = walks.People[0];
+        Spot next = walks.SpotAt(to);
         Standing you = Roster.StandingOf(Player);
-        if (Vector3.Distance(Flat(next), Flat(you.Feet)) < you.Body.Radius * 2 && Vector3.Distance(Flat(next), Flat(you.Feet)) < Vector3.Distance(Flat(was), Flat(you.Feet))) return Rolled.StoppedBy(NameOf(Player), from);
-        Roster.Walk(walks.People[0], OnTheFloor(next), walks.SpotAt(to).Yaw);
-        return Rolled.There;
+        // A cart has no way round anybody.
+        if (Downpour.IsCart(walks.Name))
+        {
+            float now = Vector3.Distance(Flat(next.Feet), Flat(you.Feet));
+            if (now < you.Body.Radius * 2 && now < Vector3.Distance(Flat(walks.SpotAt(from).Feet), Flat(you.Feet))) return Rolled.StoppedBy(NameOf(Player), from);
+            Roster.Walk(who, OnTheFloor(next.Feet), next.Yaw);
+            return Rolled.There;
+        }
+        GoingRound round = Round(walks);
+        Vector3 feet = Roster.StandingOf(who).Feet;
+        Past past = round.Step(ref feet, next, you.Feet, you.Body.Radius + Person.Radius, (float)(to - from), stepped, who, hasRoom ??= (one, at) => Walkable.Fits(Person, OnTheFloor(at)) && IsFree(one, at, Person.Radius));
+        if (past == Past.Goes)
+        {
+            Roster.Walk(who, OnTheFloor(feet), next.Yaw);
+            return Rolled.There;
+        }
+        if (past == Past.Asks)
+        {
+            Tell("asks to pass", NameOf(who));
+            Flour?.IsHeldUp(walks, Roster.Now);
+        }
+        return Rolled.StoppedBy(NameOf(Player), from);
     }
+
+    // Whoever goes round the player just now, or waits for them to move. A save has none of it: whoever comes back begins on their line.
+    private readonly List<(Journey Walks, GoingRound Round)> goingRound = [];
+    private double stepped;
+    private Func<ActorId, Vector3, bool>? hasRoom;
+
+    private GoingRound Round(Journey walks)
+    {
+        foreach ((Journey one, GoingRound its) in goingRound) if (one == walks) return its;
+        goingRound.RemoveAll(one => !Journeys.All.Contains(one.Walks));
+        goingRound.Add((walks, new()));
+        return goingRound[^1].Round;
+    }
+
+    /// <summary>Whether somebody on their way stands there only because the player is in it.</summary>
+    internal bool WaitsForYou(Journey walks) => walks.InPlay && Round(walks).IsHeld;
 
     /// <summary>What there is where the driver would walk, or the player where the wagon would roll, if they had come this far. Never the wagon's own people, and never the dead.</summary>
     private string? InTheWay(Journey one, double along)

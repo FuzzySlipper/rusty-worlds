@@ -4,6 +4,7 @@ using System.Text.Json;
 using Crossroads.Flour;
 using Crossroads.Saving;
 using Crossroads.Scenes;
+using Crossroads.Tests.Wagon;
 using Crossroads.Wagon;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
@@ -70,7 +71,7 @@ internal sealed class FlourPlay : IDisposable
     /// <summary>What happened when, and how it all stands. That the wagon stands is said when the player looks.</summary>
     internal string[] Trace() =>
     [
-        .. Game.Happenings.Where(one => one.What is not ("stops" or "goes on")).OrderBy(one => Math.Round(one.At, 1))
+        .. Game.Happenings.Where(one => one.What is not ("stops" or "goes on" or "asks to pass")).OrderBy(one => Math.Round(one.At, 1))
             .Select(one => string.Create(CultureInfo.InvariantCulture, $"{FlourWords.When(Math.Round(one.At, 1))} {one.What} {one.Who} by {one.By} with {one.With} {one.Much} {one.Why}")),
         .. Flour.Quests.All.SelectMany(one => Quests.Why(one, FlourWords.When)),
         .. Flour.Knowledge.Holders.Order().SelectMany(who => Flour.Knowledge.Tell(who, Now).Select(line => $"{who}: {line}")),
@@ -111,6 +112,9 @@ internal sealed class FlourPlay : IDisposable
         Game.Rest(seconds);
         Assert.Empty(Game.Warned);
     }
+
+    /// <summary>Puts something solid on both sides of a point, so that nobody gets by whoever stands there.</summary>
+    internal void Narrow(Vector3 at) => WagonPlay.Narrow(world, at);
 
     internal void Go(Vector3 feet)
     {

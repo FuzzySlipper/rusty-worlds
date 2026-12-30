@@ -110,7 +110,7 @@ internal sealed class WagonPlay : IDisposable
     }
 
     /// <summary>What happened when. What the player is told of the wagon standing isn't in it: that is said when they look.</summary>
-    internal string[] Trace() => [.. Game.Happenings.Where(one => one.What is not ("stops" or "goes on")).OrderBy(one => Math.Round(one.At, 2))
+    internal string[] Trace() => [.. Game.Happenings.Where(one => one.What is not ("stops" or "goes on" or "asks to pass")).OrderBy(one => Math.Round(one.At, 2))
         .Select(one => string.Create(CultureInfo.InvariantCulture, $"{TimeSpan.FromSeconds(Math.Round(one.At, 2))} {one.What} {one.Who} by {one.By} with {one.With} {one.Much} {one.Why}"))];
 
     /// <summary>Who watches: nobody, the player all the way, or the player on the middle leg alone. Whoever walks along keeps out of the way.</summary>
@@ -252,6 +252,15 @@ internal sealed class WagonPlay : IDisposable
 
     /// <summary>Where the wagon stands, on the ground plan.</summary>
     internal (float X, float North) Wagon => Game.Things.WhereIs(WagonMap.Wagon) is Spot at ? (MathF.Round(at.Feet.X, 2), MathF.Round(-at.Feet.Z, 2)) : throw new InvalidOperationException("It is where it began.");
+
+    /// <summary>Puts a bale of straw on both sides of a point, so that nobody gets by whoever stands there.</summary>
+    internal void Narrow(Vector3 at) => Narrow(world, at);
+
+    internal static void Narrow(BoxWorld world, Vector3 at)
+    {
+        Color straw = new(.7f, .6f, .3f, 1);
+        world.Add([.. ((Vector2[])[new(-.75f, -.75f), new(.75f, .75f), new(-.95f, 0), new(.95f, 0)]).Select(by => new Box(at + new Vector3(by.X, .6f, by.Y), new(.7f, 1.2f, .7f), straw))]);
+    }
 
     public void Dispose() => world.Dispose();
 }

@@ -83,6 +83,7 @@ internal static class WagonWords
         {
             "stops" => $"The wagon stops: {(one.By == Player ? "you are in its way" : one.By == WagonMap.Gate ? "the gate is shut" : one.By == CausewayMap.Checkpoint ? "it isn't let through at the checkpoint" : one.By is null or Sight.Someone ? "something is in its way" : $"{The(one.By)} is in its way")}.",
             "goes on" => "The wagon goes on.",
+            "asks to pass" => $"{who}: \"Let me by, would you?\"",
             "travel-set-out" => string.Create(CultureInfo.InvariantCulture, $"You set out {one.Why} from {one.Much:0.##} m along {one.Who}."),
             "travel-blocked" => $"You stop on the road: the {one.Who} is shut.",
             "travel-leg" => $"You turn onto {one.Who}{(one.Why is null ? "" : $" at the {one.Why}")}.",

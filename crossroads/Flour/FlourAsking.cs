@@ -175,7 +175,7 @@ internal sealed class FlourAsking : IConversationRules, ITalkViewRules
         }
     }
 
-    private string? Walks(string who) => game.Journeys.All.Any(one => one.Name != WagonMap.Wagon && game.NameOf(one.People[0]) == who) ? "They are on their way. Wait until they stand." : null;
+    private string? Walks(string who) => game.Journeys.All.Any(one => one.Name != WagonMap.Wagon && game.NameOf(one.People[0]) == who && !game.WaitsForYou(one)) ? "They are on their way. Wait until they stand." : null;
 
     private void Greets(string who)
     {

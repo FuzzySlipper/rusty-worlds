@@ -107,6 +107,9 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
     /// <summary>How fast the two walk, in metres for each second of play.</summary>
     private const double Walks = 1.3;
 
+    /// <summary>From how far off she sees what is in the bin, in metres, when she can't get to the counter.</summary>
+    private const float SeesTheBin = 4;
+
     /// <summary>How near one has to be to see what goes on at the tree.</summary>
     private const float SeesTheTree = 12;
     private const double Month = 30 * FlourMap.Day;
@@ -367,6 +370,8 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
             _ => (InTheHouse, FlourMap.Inside),
         };
         Set(who, place);
+        // Whoever finds the player on their very place stands beside them.
+        if (game.Called(game.NameOf(game.Of(who))) is ActorId here && !game.IsFree(here, stands.Feet, WagonGame.Person.Radius)) stands = stands with { Feet = game.Roster.StandingOf(here).Feet };
         game.Roster.Send(game.Of(who), Whereabouts.At(stands));
         if (place == AtTheTree) BeginsAtTheTree(at);
         if (place == AtTheAnvil)
@@ -377,6 +382,15 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         if (place == AtTheCounter) Sees(at);
         if (place != InTheHouse && FlourMap.HourOf(at) is >= FlourMap.Closes or < FlourMap.Rises) GoesIn(who);
         return true;
+    }
+
+    /// <summary>The player stands in somebody's way, and there is no way round. From beside the bin the baker sees all the same what is in it.</summary>
+    internal void IsHeldUp(Journey journey, double at)
+    {
+        if (journey.Name == BakerWalks && journey.Road.Name is var way && (way == FlourMap.FromTheGate.Name || way == FlourMap.ToTheCounter.Name)
+            && Vector3.Distance(journey.SpotAt(journey.Body).Feet, FlourMap.Counter.Feet) < SeesTheBin) LearnsIt(How.Saw, at);
+        // What she has seen may be what a quest waits for.
+        game.Clock.Look();
     }
 
     /// <summary>One of the two fell on the way.</summary>

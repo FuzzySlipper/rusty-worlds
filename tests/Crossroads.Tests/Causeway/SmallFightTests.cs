@@ -304,21 +304,22 @@ public sealed class SmallFightTests
         Assert.Equal((14ul, At(9, 26)), (play.Game.Fight!.Now.OnTheBoard, Math.Round(play.When("on the board"), 3)));
     }, gun: false);
 
-    /// <summary>The clerk walks from the store to the depot before the player's eyes, waits for whoever stands in the way, and is late by just that.</summary>
+    /// <summary>The clerk walks from the store to the depot before the player's eyes, waits a moment for whoever stands in the way, goes round them, and is late by just that moment.</summary>
     [Fact]
-    public void Whoever_stands_in_the_clerks_way_makes_the_note_late() => WagonPlay.OnTheCauseway(play =>
+    public void Whoever_stands_in_the_clerks_way_makes_the_note_a_moment_late() => WagonPlay.OnTheCauseway(play =>
     {
         play.StaysUp = true;
         ActorId clerk = play.Game.Of(SmallFight.Clerk);
-        play.PlayTo(At(9, 24, 50));
-        play.Goes = one => one.Now < At(9, 25, 35) ? new(29.7f, 0, -14) : new(26, 0, -14);
-        play.PlayTo(At(9, 25, 34));
-        Assert.Equal(Presence.Awake, play.Game.Roster.PresenceOf(clerk));
+        play.PlayTo(At(9, 25, 1));
+        play.Goes = _ => new(29.7f, 0, -14);
+        while (play.Game.Journeys.All.Single().Held is null) play.Step();
         Assert.Equal(new Held(Halt.InTheWay, "player"), play.Game.Journeys.All.Single().Held);
-        play.PlayTo(At(9, 26, .01));
-        Assert.Null(play.Game.Fight!.Now.OnTheBoard);
+        Assert.Equal(Presence.Awake, play.Game.Roster.PresenceOf(clerk));
+        double stopped = play.Game.Clock.Now;
+        while (play.Game.Journeys.All.Single().Held is not null) play.Step();
+        Assert.InRange(play.Game.Clock.Now - stopped, GoingRound.Patience - .1, GoingRound.Patience + .1);
         play.PlayTo(At(9, 26, 15));
-        Assert.InRange(play.When("on the board") - At(9, 26), 6, 10);
+        Assert.InRange(play.When("on the board") - At(9, 26), GoingRound.Patience - .1, GoingRound.Patience + .1);
     }, compares: false);
 
     [Fact]

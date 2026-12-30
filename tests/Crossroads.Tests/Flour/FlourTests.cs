@@ -1,9 +1,11 @@
+using System.Numerics;
 using Crossroads.Flour;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Wagon;
 using Rusty.Engine.Testing;
+using RustyWorlds.Actors;
 using RustyWorlds.Questing;
 using RustyWorlds.Roads;
 using Xunit.Abstractions;
@@ -356,4 +358,81 @@ public sealed class FlourTests(ITestOutputHelper writes)
     {
         foreach (string line in lines) writes.WriteLine(line);
     }
+
+    /// <summary>She comes back from the gate at 10:35 while the player stands somewhere on her way. She is at the counter all the same, a moment later than with nobody there.</summary>
+    [Theory]
+    [InlineData(45, -26.24f)]
+    [InlineData(47, -26f)]
+    [InlineData(49.8f, -25.1f)]
+    [InlineData(51.6f, -25.1f)]
+    [InlineData(51.2f, -25.3f)]
+    public void She_goes_round_whoever_stands_in_her_way(float x, float z)
+    {
+        double free = Back(new(58, 0, -20)), late = Back(new(x, 0, z));
+        writes.WriteLine($"{late - free:0.00} s of play later");
+        Assert.InRange(late - free, 0, GoingRound.Patience + .5);
+
+        double Back(Vector3 stands)
+        {
+            double took = 0;
+            FlourPlay.Run(play =>
+            {
+                play.Go(FlourPlay.AtTheCounter);
+                play.To(1, 10.5);
+                Assert.Equal(FlourMorning.AtTheGate, play.Flour.Now.BakerAt);
+                play.Go(stands);
+                play.Watch(1, 10 + 35 / 60d);
+                double began = play.Now;
+                Vector3? was = null;
+                while (play.Flour.Now.BakerAt != FlourMorning.AtTheCounter)
+                {
+                    play.Step();
+                    Vector3? now = play.Game.Called(FlourMap.Baker) is ActorId baker ? play.Game.Roster.StandingOf(baker).Feet : null;
+                    if (play.Flour.Now.BakerAt == FlourMorning.OnTheWay && now is Vector3 here)
+                    {
+                        Assert.True(Vector3.Distance(here with { Y = 0 }, stands) > .599f, $"she walks through the player at {now}");
+                        Assert.True(was is not Vector3 before || Vector3.Distance(here, before) < .12f, $"she jumps from {was} to {now}");
+                    }
+                    was = now;
+                    Assert.True(play.Now - began < 60 * FlourMap.Pace, $"she never comes, and stands at {now}");
+                }
+                took = (play.Now - began) / FlourMap.Pace;
+                play.Step();
+                Vector3 stood = play.Game.Roster.StandingOf(play.Game.Called(FlourMap.Baker)!.Value).Feet;
+                Assert.True(Vector3.Distance(stood with { Y = 0 }, stands) > .599f, $"she stands in the player at {stood}");
+                Assert.DoesNotContain(play.Game.Happenings, one => one.What == "asks to pass");
+                writes.WriteLine($"at the counter she stands at {was}");
+            }, cuts: 0);
+            return took;
+        }
+    }
+
+    /// <summary>In a passage as wide as she is there is no way round. She asks once, sees the flour from there, and goes on as soon as the player does.</summary>
+    [Fact]
+    public void Where_there_is_no_room_she_asks_once_and_sees_the_flour_all_the_same() => FlourPlay.Run(play =>
+    {
+        play.Go(FlourPlay.AtTheCounter);
+        play.Say("baker", FlourAsking.Wrong);
+        play.Say("baker", FlourAsking.Yes);
+        play.Go(FlourPlay.ByTheWagon);
+        play.To(1, 10.1);
+        play.Move(WagonMap.Wagon, "take", 3);
+        play.Go(FlourPlay.ByTheBin);
+        play.To(1, 10.5);
+        play.Move(FlourMap.Bin, "put", 3);
+        // Two bales stand on both sides of the player.
+        Vector3 between = new(49.2f, 0, -25.65f);
+        play.Narrow(between);
+        play.Go(between);
+        play.Watch(1, 10 + 45 / 60d);
+        Assert.Equal(FlourMorning.OnTheWay, play.Flour.Now.BakerAt);
+        Assert.Equal(FlourMap.Baker, Assert.Single(play.Game.Happenings, one => one.What == "asks to pass").Who);
+        Assert.Equal(FlourMorning.Kept, play.Quest.End);
+        // Whoever waits for the player can be spoken to.
+        play.Say("baker", FlourAsking.Pay);
+        Assert.Equal(FlourMorning.Pays, play.Flour.Coins);
+        play.Go(FlourPlay.InTheYard);
+        play.Watch(1, 10 + 50 / 60d);
+        Assert.Equal(FlourMorning.AtTheCounter, play.Flour.Now.BakerAt);
+    }, cuts: 0);
 }
