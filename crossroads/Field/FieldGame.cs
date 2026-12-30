@@ -183,7 +183,7 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
     {
         FieldMode next = setup.Mode == FieldMode.Walker ? FieldMode.Wagon : FieldMode.Walker;
         Configure(mode: next);
-        string text = $"Mode: {next} ({PreviewSummary()})";
+        string text = $"{(next == FieldMode.Wagon ? "By wagon." : "On foot.")} {PreviewSummary()}";
         Record("mode", text);
         return text;
     }
@@ -193,7 +193,7 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         int idx = Array.IndexOf(Goals, setup.Goal);
         string next = Goals[(idx + 1) % Goals.Length];
         Configure(goal: next);
-        string text = $"Goal: {next} ({PreviewSummary()})";
+        string text = PreviewSummary();
         Record("goal", text);
         return text;
     }
@@ -203,19 +203,19 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         if (!setup.ActualBridgeGateShut)
         {
             Configure(actualBridgeGateShut: true, knowsBridgeGateShut: true);
-            string msg = $"Bridge gate shut (known). {PreviewSummary()}";
+            string msg = $"The bridge gate is shut. {PreviewSummary()}";
             Record("gate", msg);
             return msg;
         }
         if (setup.KnowsBridgeGateShut)
         {
             Configure(actualBridgeGateShut: true, knowsBridgeGateShut: false);
-            string msg = $"Bridge gate shut (hidden from traveller). {PreviewSummary()}";
+            string msg = $"The bridge gate is shut ahead (hidden). {PreviewSummary()}";
             Record("gate", msg);
             return msg;
         }
         Configure(actualBridgeGateShut: false, knowsBridgeGateShut: false);
-        string openMsg = $"Bridge gate open. {PreviewSummary()}";
+        string openMsg = $"The bridge gate is open. {PreviewSummary()}";
         Record("gate", openMsg);
         return openMsg;
     }
@@ -263,19 +263,19 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
 
         RoutePreview chosen = choices.Options[choice];
         if (chosen.Legs.Count == 0)
-            return $"You are already at {goal}.";
+            return $"You are already at {GoalLabel(goal)}.";
 
         string? refused = Travel.IsActive
             ? Travel.Reroute(chosen, resume: resume, destination: goal)
             : Travel.SetOut(chosen, paused: !resume, destination: goal);
         if (refused is not null) return refused;
 
-        Record("travel-set-out", $"Set out ({setup.Mode}) for {goal}: {chosen.Describe()}");
+        Record("travel-set-out", $"Set out {(setup.Mode == FieldMode.Wagon ? "with the wagon" : "on foot")} for {GoalLabel(goal)}. {PlainRouteSummary(goal, chosen)}");
         RefreshPreview();
         return null;
     }
 
-    /// <summary>Sets out on the previewed route (if on foot) or advances 15 s along the active trip.</summary>
+    /// <summary>Sets out on the previewed route (if on foot) or advances 15 s along the active trip, stepping down onto the ground on arrival.</summary>
     internal string GoOrAdvance(double seconds = 15.0)
     {
         if (!Travel.IsActive)
@@ -286,9 +286,8 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
                 Record("failed", err);
                 return err;
             }
-            TravelStep firstStep = Travel.Advance(seconds);
-            RefreshPreview();
-            return DescribeAfterStep(firstStep);
+            Travel.Advance(seconds);
+            return FinishInteractiveStep();
         }
 
         if (Travel.Phase == TravelPhase.Blocked)
@@ -300,65 +299,171 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
                 string? rerouteErr = TravelTo(setup.Goal);
                 if (rerouteErr is null)
                 {
-                    TravelStep step = Travel.Advance(seconds);
-                    RefreshPreview();
-                    return $"Replanned around obstacle. {DescribeAfterStep(step)}";
+                    Travel.Advance(seconds);
+                    return $"Found another way. {FinishInteractiveStep()}";
                 }
             }
-            string waitMsg = $"Blocked at {Travel.Held?.By ?? "obstacle"}. {PlayerRefusal(detour)}";
+            string waitMsg = $"Stopped at {BlockedAtLabel()}. {PlayerRefusal(detour)}";
             Record("travel-wait", waitMsg);
             return waitMsg;
         }
 
         if (Travel.Phase == TravelPhase.Arrived)
-            return $"Arrived at {Travel.Destination ?? setup.Goal}. Press E (or step-down) to step onto the ground.";
+            return FinishInteractiveStep();
 
         if (Travel.Phase == TravelPhase.Paused)
             Travel.Resume();
 
-        TravelStep moved = Travel.Advance(seconds);
+        Travel.Advance(seconds);
+        return FinishInteractiveStep();
+    }
+
+    private string FinishInteractiveStep()
+    {
+        if (Travel.Phase == TravelPhase.Arrived)
+        {
+            string dest = GoalLabel(Travel.Destination ?? setup.Goal);
+            string? stepErr = StepDownQuiet();
+            RefreshPreview();
+            return stepErr ?? $"Arrived at {dest}.";
+        }
         RefreshPreview();
-        return DescribeAfterStep(moved);
+        return DescribeActiveTrip();
     }
 
     internal string StepDownNow()
     {
         if (!Travel.IsActive)
             return "You are already on foot.";
+        string? err = StepDownQuiet();
+        if (err is not null) return err;
+        RefreshPreview();
+        return "Stepped down onto the ground.";
+    }
+
+    private string? StepDownQuiet()
+    {
         string? err = Travel.StepDown();
         if (err is not null) return err;
         Meanwhile();
-        if (Travel.IsActive)
-            return Travel.LastLanding?.Why ?? "Landing is still waiting on ground.";
-        RefreshPreview();
-        Spot at = Travel.Where();
-        return string.Create(CultureInfo.InvariantCulture, $"Stepped down at ({at.Feet.X:0.0}, {at.Feet.Y:0.0}, {at.Feet.Z:0.0}).");
+        return Travel.IsActive ? Travel.LastLanding?.Why ?? "Waiting for ground to settle." : null;
     }
 
-    /// <summary>Player-facing route summary (plain English sentences; developer figures stay on the developer page).</summary>
+    /// <summary>Player-facing route summary in plain words; exact figures and leg identifiers stay on the developer page.</summary>
     internal string PreviewSummary()
     {
         RouteChoices choices = LastPreview;
-        if (!choices.HasRoute)
-            return PlayerRefusal(choices);
-        RoutePreview best = choices.Best!;
-        List<string> legNames = [];
-        foreach (RouteLegPreview l in best.Legs)
-        {
-            string label = FieldRoad.IsFieldRoad(l.Leg.Road) ? "field" : l.Leg.Road.Name;
-            if (legNames.Count == 0 || !string.Equals(legNames[^1], label, StringComparison.Ordinal))
-                legNames.Add(label);
-        }
-        string legs = string.Join(" -> ", legNames);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{best.Distance:0.#} m, {best.Duration:0.#} s [{legs}]");
+        return choices.HasRoute ? PlainRouteSummary(setup.Goal, choices.Best!) : PlayerRefusal(choices);
     }
 
-    /// <summary>Developer-facing route summary retaining exact refusal metrics and raw Worlds reasons.</summary>
+    internal string PlainRouteSummary(string goal, RoutePreview best)
+    {
+        if (best.Legs.Count == 0)
+            return $"You are already at {GoalLabel(goal)}.";
+
+        string way = PlainWay(best);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"To {GoalLabel(goal)}: {Math.Round(best.Distance):0} m, about {Math.Round(best.Duration):0} s, {way}.");
+    }
+
+    internal string DescribeActiveTrip()
+    {
+        string dest = GoalLabel(Travel.Destination ?? setup.Goal);
+        return Travel.Phase switch
+        {
+            TravelPhase.Arrived => $"Arrived at {dest}.",
+            TravelPhase.Blocked => $"Stopped at {BlockedAtLabel()}. {PreviewSummary()}",
+            _ => string.Create(CultureInfo.InvariantCulture,
+                $"On the way to {dest}: {Math.Round(Travel.Distance):0} m gone, about {Math.Round(Travel.Elapsed):0} s."),
+        };
+    }
+
+    internal string GoalLabel(string goal) => goal switch
+    {
+        FieldMap.StorePlace => "the store",
+        FieldMap.SouthBranchPlace => "the east branch",
+        "north-meadow" => "the north meadow",
+        "via-underpass" => "the store by the underpass",
+        "island" => "the island",
+        "bluff" => "the east bluff",
+        FieldMap.NorthCampPlace => "the north camp",
+        FieldMap.WestPostPlace => "the west post",
+        FieldMap.ForkPlace => "the fork",
+        FieldMap.StartPlace => "the start",
+        _ => goal,
+    };
+
+    internal string BlockedAtLabel() => Travel.Held?.By is string by ? GateLabel(by) : "the way ahead";
+
+    private static string GateLabel(string name) => name switch
+    {
+        FieldMap.BridgeGate => "the bridge gate",
+        FieldMap.Footbridge => "the footbridge",
+        _ => name,
+    };
+
+    private static string PlainWay(RoutePreview best)
+    {
+        List<string> parts = [];
+        foreach (RouteLegPreview legPreview in best.Legs)
+        {
+            RouteLeg leg = legPreview.Leg;
+            if (FieldRoad.IsFieldRoad(leg.Road))
+            {
+                AddPart("the meadow");
+                for (int g = 0; g < leg.Road.Gates.Count; g++)
+                    if (string.Equals(leg.Road.Gates[g].Name, FieldMap.Footbridge, StringComparison.Ordinal))
+                        AddPart("the footbridge");
+                if (PassesThroughUnderpass(leg))
+                    AddPart("the underpass");
+            }
+            else if (string.Equals(leg.Road.Name, FieldMap.WestRoad.Name, StringComparison.Ordinal))
+            {
+                double lo = Math.Min(leg.FromMetres, leg.ToMetres);
+                double hi = Math.Max(leg.FromMetres, leg.ToMetres);
+                if (lo < 52.0) AddPart("the west road");
+                if (hi > 52.0 && lo < 88.0) AddPart("the stone bridge");
+                if (hi > 88.0 && lo >= 88.0) AddPart("the road");
+            }
+            else
+            {
+                AddPart(leg.Road.Name);
+            }
+        }
+
+        if (parts.Count == 0) return "over the meadow";
+        string prep = parts[0] is "the west road" or "the east branch" or "the south lane" ? "along" : "over";
+        return parts.Count switch
+        {
+            1 => $"{prep} {parts[0]}",
+            2 => $"{prep} {parts[0]} and {parts[1]}",
+            _ => $"{prep} {string.Join(", ", parts.SkipLast(1))}, and {parts[^1]}",
+        };
+
+        void AddPart(string label)
+        {
+            if (!parts.Contains(label)) parts.Add(label);
+        }
+    }
+
+    private static bool PassesThroughUnderpass(RouteLeg leg)
+    {
+        int samples = Math.Max(2, (int)Math.Ceiling(leg.Distance / 2.0));
+        for (int s = 0; s <= samples; s++)
+        {
+            double along = leg.FromMetres + (leg.ToMetres - leg.FromMetres) * s / samples;
+            Vector3 feet = leg.Road.At(along, leg.Direction).Feet;
+            if (feet.X >= 47.5f && feet.X <= 56.5f && feet.Z >= -22.5f && feet.Z <= -17.5f && feet.Y < 1.5f)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Developer-facing route summary retaining exact leg identifiers, decimals, costs, and raw Worlds refusal figures.</summary>
     internal string DeveloperPreviewSummary()
     {
         RouteChoices choices = LastPreview;
-        return choices.HasRoute ? PreviewSummary() : choices.WhyNot ?? PlayerRefusal(choices);
+        return choices.HasRoute ? choices.Best!.Describe() : choices.WhyNot ?? PlayerRefusal(choices);
     }
 
     /// <summary>Turns Worlds' structured <see cref="RouteChoices.Refusals"/> values into a plain sentence for the player.</summary>
@@ -442,14 +547,14 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         else if (gate.Name == FieldMap.Footbridge && !setup.KnowsFootbridgeOut)
             Configure(knowsFootbridgeOut: true);
 
-        Record("travel-blocked", $"Stopped at {gate.Name} (now known closed).");
+        Record("travel-blocked", $"Stopped at {GateLabel(gate.Name)}.");
     }
 
     public void Arrived(RoadCourse course, double moment) =>
-        Record("travel-arrived", string.Create(CultureInfo.InvariantCulture, $"Arrived at {Travel.Destination ?? course.Road.Name} ({moment:0.##} s)."));
+        Record("travel-arrived", $"Arrived at {GoalLabel(Travel.Destination ?? course.Road.Name)}.");
 
     public void ChangedLeg(RouteLeg completed, RouteLeg next, double moment) =>
-        Record("travel-leg", $"Joined {(FieldRoad.IsFieldRoad(next.Road) ? "open ground" : next.Road.Name)}.");
+        Record("travel-leg", $"Joined {(FieldRoad.IsFieldRoad(next.Road) ? "the meadow" : next.Road.Name)}.");
 
     public TravelCondition? ActualConditionAt(Road road, RoadDirection direction, double along, double moment)
     {
@@ -463,8 +568,8 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
 
     public void SteppedDown(in Spot landed)
     {
-        MovesPlayer?.Invoke(landed.Feet, landed.Yaw * 180f / MathF.PI);
-        Record("travel-stepped-down", string.Create(CultureInfo.InvariantCulture, $"Stepped down onto ({landed.Feet.X:0.0}, {landed.Feet.Y:0.0}, {landed.Feet.Z:0.0})."));
+        MovesPlayer?.Invoke(landed.Feet, landed.Yaw);
+        Record("travel-stepped-down", "Stepped down onto the ground.");
         RefreshPreview();
     }
 
@@ -480,14 +585,6 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
     public IGetsReady MakeReady(Trip trip) => new ImmediateReady();
     public Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) => near;
     public Spot Settles(in Traveller who, in Spot found) => found;
-
-    private string DescribeAfterStep(TravelStep step)
-    {
-        Spot at = Travel.Where();
-        string leg = Travel.Course is RoadCourse c ? (FieldRoad.IsFieldRoad(c.Road) ? "field" : c.Road.Name) : "on foot";
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{Travel.Phase} on {leg} at ({at.Feet.X:0.0}, {at.Feet.Y:0.0}, {at.Feet.Z:0.0}), elapsed {Travel.Elapsed:0.#} s, dist {Travel.Distance:0.#} m.");
-    }
 
     private void Record(string what, string why) =>
         happenings.Add(new Happening(++nextHappening, Clock.Now, what) { By = "player", Why = why });

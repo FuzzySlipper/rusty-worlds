@@ -13,17 +13,19 @@ field walker
 field preview-island
 expect came No way there on foot
 field preview-branch
-expect came field
+expect came meadow
+expect came footbridge
 field go-branch
 field advance 12
-expect came Moving
+expect came On the way
 reload
 field advance 200
 expect came Arrived
 field step-down
 expect came Stepped down
 field preview-underpass
-expect came field
+expect came meadow
+expect came east branch
 field go-underpass
 field advance 200
 expect came Arrived

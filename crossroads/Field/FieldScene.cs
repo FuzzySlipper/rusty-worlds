@@ -185,42 +185,42 @@ internal sealed class FieldScene : IScene
         string cmd = asked.To!;
         switch (cmd)
         {
-            case "walker": game.Configure(mode: FieldMode.Walker); lastCame = $"Walker: {game.PreviewSummary()}"; break;
-            case "wagon": game.Configure(mode: FieldMode.Wagon); lastCame = $"Wagon: {game.PreviewSummary()}"; break;
-            case "gate-open": game.Configure(actualBridgeGateShut: false, knowsBridgeGateShut: false); lastCame = $"Bridge gate open. {game.PreviewSummary()}"; break;
-            case "gate-shut": game.Configure(actualBridgeGateShut: true, knowsBridgeGateShut: true); lastCame = $"Bridge gate shut (known). {game.PreviewSummary()}"; break;
-            case "gate-hidden": game.Configure(actualBridgeGateShut: true, knowsBridgeGateShut: false); lastCame = $"Bridge gate shut (hidden). {game.PreviewSummary()}"; break;
-            case "bridge-ok": game.Configure(actualFootbridgeOut: false, knowsFootbridgeOut: false); lastCame = $"Footbridge intact. {game.PreviewSummary()}"; break;
-            case "bridge-out": game.Configure(actualFootbridgeOut: true, knowsFootbridgeOut: true); lastCame = $"Footbridge washed out (known). {game.PreviewSummary()}"; break;
-            case "bridge-hidden": game.Configure(actualFootbridgeOut: true, knowsFootbridgeOut: false); lastCame = $"Footbridge washed out (hidden). {game.PreviewSummary()}"; break;
+            case "walker": game.Configure(mode: FieldMode.Walker); lastCame = $"On foot. {game.PreviewSummary()}"; break;
+            case "wagon": game.Configure(mode: FieldMode.Wagon); lastCame = $"By wagon. {game.PreviewSummary()}"; break;
+            case "gate-open": game.Configure(actualBridgeGateShut: false, knowsBridgeGateShut: false); lastCame = $"The bridge gate is open. {game.PreviewSummary()}"; break;
+            case "gate-shut": game.Configure(actualBridgeGateShut: true, knowsBridgeGateShut: true); lastCame = $"The bridge gate is shut. {game.PreviewSummary()}"; break;
+            case "gate-hidden": game.Configure(actualBridgeGateShut: true, knowsBridgeGateShut: false); lastCame = $"The bridge gate is shut ahead (hidden). {game.PreviewSummary()}"; break;
+            case "bridge-ok": game.Configure(actualFootbridgeOut: false, knowsFootbridgeOut: false); lastCame = $"The footbridge is intact. {game.PreviewSummary()}"; break;
+            case "bridge-out": game.Configure(actualFootbridgeOut: true, knowsFootbridgeOut: true); lastCame = $"The footbridge is out. {game.PreviewSummary()}"; break;
+            case "bridge-hidden": game.Configure(actualFootbridgeOut: true, knowsFootbridgeOut: false); lastCame = $"The footbridge is out ahead (hidden). {game.PreviewSummary()}"; break;
             case "rain":
                 double at = asked.Much ?? 10.0;
                 game.Configure(actualRainAt: at, forecastRainAt: at);
-                lastCame = string.Create(CultureInfo.InvariantCulture, $"Rain forecast & actual at {at:0.#} s. {game.PreviewSummary()}");
+                lastCame = string.Create(CultureInfo.InvariantCulture, $"Rain at {Math.Round(at):0} s. {game.PreviewSummary()}");
                 break;
             case "preview-store": game.Configure(goal: FieldMap.StorePlace); lastCame = game.PreviewSummary(); break;
             case "preview-branch": game.Configure(goal: FieldMap.SouthBranchPlace); lastCame = game.PreviewSummary(); break;
             case "preview-underpass": game.Configure(goal: "north-meadow"); lastCame = game.PreviewSummary(); break;
             case "preview-island": game.Configure(goal: "island"); lastCame = game.PreviewSummary(); break;
-            case "go-store": lastCame = game.TravelTo(FieldMap.StorePlace) ?? $"Bound for {FieldMap.StorePlace}: {game.PreviewSummary()}"; break;
-            case "go-branch": lastCame = game.TravelTo(FieldMap.SouthBranchPlace) ?? $"Bound for {FieldMap.SouthBranchPlace}: {game.PreviewSummary()}"; break;
-            case "go-underpass": lastCame = game.TravelTo("north-meadow") ?? $"Bound for north-meadow: {game.PreviewSummary()}"; break;
-            case "go-via-underpass": lastCame = game.TravelTo("via-underpass") ?? $"Bound for store via underpass: {game.PreviewSummary()}"; break;
+            case "go-store": lastCame = game.TravelTo(FieldMap.StorePlace) ?? $"Set out for {game.GoalLabel(FieldMap.StorePlace)}. {game.PreviewSummary()}"; break;
+            case "go-branch": lastCame = game.TravelTo(FieldMap.SouthBranchPlace) ?? $"Set out for {game.GoalLabel(FieldMap.SouthBranchPlace)}. {game.PreviewSummary()}"; break;
+            case "go-underpass": lastCame = game.TravelTo("north-meadow") ?? $"Set out for {game.GoalLabel("north-meadow")}. {game.PreviewSummary()}"; break;
+            case "go-via-underpass": lastCame = game.TravelTo("via-underpass") ?? $"Set out for {game.GoalLabel("via-underpass")}. {game.PreviewSummary()}"; break;
             case "advance":
                 double dt = asked.Much ?? 15.0;
                 game.Travel.Advance(dt);
                 game.RefreshPreview();
-                lastCame = string.Create(CultureInfo.InvariantCulture, $"Advanced {dt:0.#} s: {game.Travel.Phase}, elapsed {game.Travel.Elapsed:0.#} s, dist {game.Travel.Distance:0.#} m.");
+                lastCame = game.DescribeActiveTrip();
                 break;
             case "wait":
                 double wt = asked.Much ?? 10.0;
                 game.Travel.Wait(wt);
                 game.Travel.Advance(wt);
-                lastCame = string.Create(CultureInfo.InvariantCulture, $"Waited {wt:0.#} s (clock {game.Clock.Now:0.#} s).");
+                lastCame = string.Create(CultureInfo.InvariantCulture, $"Waited {Math.Round(wt):0} s.");
                 break;
             case "halt":
                 game.Travel.Halt("halted");
-                lastCame = "Halted on trip.";
+                lastCame = "Halted on the way.";
                 break;
             case "step-down":
                 lastCame = game.StepDownNow();
@@ -251,11 +251,16 @@ internal sealed class FieldScene : IScene
             "words.do \"field bridge-out\"", "words.do \"field bridge-ok\"");
         page.Under("Preview & Trip (developer figures)");
         page.Says(game.DeveloperPreviewSummary());
+        Spot at = game.Travel.Where();
         if (game.Travel.IsActive)
         {
-            Spot at = game.Travel.Where();
             page.Says(string.Create(CultureInfo.InvariantCulture,
-                $"Trip: {game.Travel.Phase} at ({at.Feet.X:0.0}, {at.Feet.Y:0.0}, {at.Feet.Z:0.0}) · elapsed {game.Travel.Elapsed:0.#} s · dist {game.Travel.Distance:0.#} m"));
+                $"Trip: {game.Travel.Phase} at ({at.Feet.X:0.0}, {at.Feet.Y:0.0}, {at.Feet.Z:0.0}) · elapsed {game.Travel.Elapsed:0.#} s · dist {game.Travel.Distance:0.#} m · fatigue {game.Travel.CostOf("fatigue"):0.##}"));
+        }
+        else
+        {
+            page.Says(string.Create(CultureInfo.InvariantCulture,
+                $"Standing at ({at.Feet.X:0.0}, {at.Feet.Y:0.0}, {at.Feet.Z:0.0}) · clock {game.Clock.Now:0.#} s"));
         }
     })];
 
@@ -302,14 +307,20 @@ internal sealed class FieldScene : IScene
 
     public string Notice(Func<InputAction, string, string> key)
     {
-        string gateText = !game.Setup.ActualBridgeGateShut ? "gate open"
-            : game.Setup.KnowsBridgeGateShut ? "gate shut"
-            : "gate shut (hidden)";
-        string tripText = game.Travel.IsActive
-            ? string.Create(CultureInfo.InvariantCulture,
-                $" · {game.Travel.Phase} ({game.Travel.Elapsed:0.#} s, {game.Travel.Distance:0.#} m, fatigue {game.Travel.CostOf("fatigue"):0.##})")
-            : "";
-        return $"{game.Setup.Mode} -> {game.Setup.Goal} ({gateText}){tripText}\n{game.PreviewSummary()}";
+        if (game.Travel.IsActive)
+        {
+            string line = game.DescribeActiveTrip();
+            string controls = game.Travel.Phase == TravelPhase.Arrived
+                ? key(Scenes.Keys.FieldStepDown, " steps down.").Trim()
+                : $"{key(Scenes.Keys.FieldGo, " goes on. ")}{key(Scenes.Keys.FieldStepDown, " steps down.")}".Trim();
+            return $"{line}\n{controls}";
+        }
+
+        string mode = game.Setup.Mode == FieldMode.Wagon ? "By wagon." : "On foot.";
+        string gate = !game.Setup.ActualBridgeGateShut ? "The bridge gate is open."
+            : game.Setup.KnowsBridgeGateShut ? "The bridge gate is shut."
+            : "The bridge gate is shut ahead (hidden).";
+        return $"{mode} {gate}\n{game.PreviewSummary()}";
     }
 
     public string Help(Func<InputAction, string, string> key) =>

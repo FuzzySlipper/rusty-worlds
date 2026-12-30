@@ -361,4 +361,49 @@ public sealed class FieldTravelProofTests
         Assert.True(Vector3.Distance(continuous.FinalPos, reloaded.FinalPos) < 1e-4f,
             string.Create(CultureInfo.InvariantCulture, $"Final position differed: continuous={continuous.FinalPos}, reloaded={reloaded.FinalPos}"));
     }
+
+    [Fact]
+    public void Interactive_field_travel_uses_plain_words_shows_travel_keys_and_stands_at_destination_on_arrival()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        using Stage stage = Loaded.Begin(host, "field");
+        host.Call(_ =>
+        {
+            FieldScene scene = (FieldScene)stage.Scene;
+            string initialNotice = scene.Notice((a, tail) => $"{a.Name}{tail}");
+            Assert.Contains("To the store:", initialNotice, StringComparison.Ordinal);
+            Assert.Contains("over the meadow and the footbridge", initialNotice, StringComparison.Ordinal);
+            Assert.DoesNotContain(FieldRoad.Prefix, initialNotice, StringComparison.Ordinal);
+            Assert.DoesNotContain("fatigue", initialNotice, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("->", initialNotice, StringComparison.Ordinal);
+            // Developer page keeps exact leg IDs and costs.
+            Assert.Contains(FieldRoad.Prefix, scene.Game.DeveloperPreviewSummary(), StringComparison.Ordinal);
+            Assert.Contains("fatigue", scene.Game.DeveloperPreviewSummary(), StringComparison.OrdinalIgnoreCase);
+
+            // First press of field-go sets out and advances 15 s: world is held while travelling, and HUD names both F and E.
+            Assert.Null(stage.Ask(new("field-go")));
+            Assert.True(scene.Game.Travel.IsActive);
+            Assert.Equal("travelling", stage.Play.HeldBy);
+            string midNotice = scene.Notice((a, tail) => $"{a.Name}{tail}");
+            Assert.Contains("On the way to the store:", midNotice, StringComparison.Ordinal);
+            Assert.Contains($"{Crossroads.Scenes.Keys.FieldGo.Name} goes on.", midNotice, StringComparison.Ordinal);
+            Assert.Contains($"{Crossroads.Scenes.Keys.FieldStepDown.Name} steps down.", midNotice, StringComparison.Ordinal);
+            // Player log must stay in plain words (never dumping field:direct-... or fatigue=...).
+            Assert.All(scene.Game.Happenings, h =>
+            {
+                string line = scene.Say(h);
+                Assert.DoesNotContain(FieldRoad.Prefix, line, StringComparison.Ordinal);
+                Assert.DoesNotContain("fatigue=", line, StringComparison.OrdinalIgnoreCase);
+            });
+
+            // Continue pressing field-go until arrival: arriving stands the player at the store and releases the world hold.
+            for (int step = 0; step < 6 && scene.Game.Travel.IsActive; step++)
+                Assert.Null(stage.Ask(new("field-go")));
+
+            Assert.False(scene.Game.Travel.IsActive);
+            Assert.Null(stage.Play.HeldBy);
+            Assert.True(Vector3.Distance(new(76, 0, -20), stage.Player.Feet) < 0.5f,
+                $"Expected player standing at the store (76, 0, -20), got {stage.Player.Feet}.");
+        });
+    }
 }
