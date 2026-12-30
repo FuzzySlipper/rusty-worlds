@@ -319,6 +319,7 @@ public sealed class RoadSightings : IExplains
         public bool InSight;
         public double? LastCheckedAt;
         public double? PendingEntryAt;
+        public double NextDue = double.PositiveInfinity;
         public Aware? Aware;
         public How? LiveHow;
         public string? LiveWhat;
@@ -349,6 +350,7 @@ public sealed class RoadSightings : IExplains
     private readonly Dictionary<string, TraceEntry> traceById = new(StringComparer.Ordinal);
     private readonly List<TraceWatch> traceWatches = [];
     private readonly List<(Trace Trace, float Left)> traceBuffer = [];
+    private int entriesVersion;
 
     public RoadSightings(Clock clock, Knowledge knowledge, ISightingRules rules, RoadTravel? travel = null, Traces? traces = null)
     {
@@ -381,9 +383,12 @@ public sealed class RoadSightings : IExplains
         WatchEntry entry = new(watch);
         if (pendingStates.Remove(watch.Id, out SightingWatchState? restored))
             ApplyState(entry, restored);
-        entries.Add(entry);
+        int insertAt = 0;
+        while (insertAt < entries.Count && string.CompareOrdinal(entries[insertAt].Watch.Id, watch.Id) < 0) insertAt++;
+        entries.Insert(insertAt, entry);
         byId[watch.Id] = entry;
         watches.Add(watch);
+        entriesVersion++;
     }
 
     /// <summary>Removes a directed sighting watch by <paramref name="watchId"/>.</summary>
@@ -392,6 +397,7 @@ public sealed class RoadSightings : IExplains
         if (!byId.Remove(watchId, out WatchEntry? entry)) return false;
         entries.Remove(entry);
         watches.Remove(entry.Watch);
+        entriesVersion++;
         return true;
     }
 
@@ -405,9 +411,12 @@ public sealed class RoadSightings : IExplains
             throw new ArgumentException($"A trace watch named '{watch.Id}' is already registered.", nameof(watch));
 
         TraceEntry entry = new(watch);
-        traceEntries.Add(entry);
+        int insertAt = 0;
+        while (insertAt < traceEntries.Count && string.CompareOrdinal(traceEntries[insertAt].Watch.Id, watch.Id) < 0) insertAt++;
+        traceEntries.Insert(insertAt, entry);
         traceById[watch.Id] = entry;
         traceWatches.Add(watch);
+        entriesVersion++;
     }
 
     /// <summary>Removes a trace watch by <paramref name="watchId"/>.</summary>
@@ -416,6 +425,7 @@ public sealed class RoadSightings : IExplains
         if (!traceById.Remove(watchId, out TraceEntry? entry)) return false;
         traceEntries.Remove(entry);
         traceWatches.Remove(entry.Watch);
+        entriesVersion++;
         return true;
     }
 
@@ -525,6 +535,7 @@ public sealed class RoadSightings : IExplains
             if (entry.InRange) continue;
             entry.InRange = true;
             entry.PendingEntryAt = entered.At;
+            UpdateNextDue(entry);
         }
 
         for (int i = 0; i < traceEntries.Count; i++)
@@ -555,13 +566,13 @@ public sealed class RoadSightings : IExplains
             bool clearedUncheckedEntry = entry.PendingEntryAt is double pending && pending >= exited.At - SameEps;
             entry.InRange = false;
             entry.PendingEntryAt = null;
+            entry.NextDue = double.PositiveInfinity;
             if (clearedUncheckedEntry) continue;
 
             bool wasInSight = entry.InSight;
             long? frozenAccount = entry.Aware?.Number;
             entry.InSight = false;
-            entry.LiveHow = null;
-            entry.LiveWhat = null;
+            ClearLiveQuality(entry);
             entry.LastCheckedAt = exited.At;
 
             if (entry.Aware is { } aware)
@@ -589,21 +600,18 @@ public sealed class RoadSightings : IExplains
     {
         get
         {
-            double? earliest = null;
+            double earliest = double.PositiveInfinity;
             for (int i = 0; i < traceEntries.Count; i++)
             {
-                if (traceEntries[i].PendingAt is double at && (earliest is null || at < earliest.Value))
+                if (traceEntries[i].PendingAt is double at && at < earliest)
                     earliest = at;
             }
             for (int i = 0; i < entries.Count; i++)
             {
-                WatchEntry entry = entries[i];
-                if (!entry.InRange) continue;
-                double next = NextDueFor(entry);
-                if (earliest is null || next < earliest.Value)
-                    earliest = next;
+                double next = entries[i].NextDue;
+                if (next < earliest) earliest = next;
             }
-            return earliest;
+            return double.IsPositiveInfinity(earliest) ? null : earliest;
         }
     }
 
@@ -614,58 +622,62 @@ public sealed class RoadSightings : IExplains
         for (int step = 0; step < guardLimit; step++)
         {
             double chosenAt = double.PositiveInfinity;
-            TraceEntry? chosenTrace = null;
-            WatchEntry? chosenWatch = null;
+            bool hasTrace = false;
 
             for (int i = 0; i < traceEntries.Count; i++)
             {
-                TraceEntry te = traceEntries[i];
-                if (te.PendingAt is not double at || at > moment) continue;
-                if (at < chosenAt || (at == chosenAt && (chosenTrace is null || string.CompareOrdinal(te.Watch.Id, chosenTrace.Watch.Id) < 0)))
+                if (traceEntries[i].PendingAt is double at && at <= moment && at <= chosenAt)
                 {
                     chosenAt = at;
-                    chosenTrace = te;
-                    chosenWatch = null;
+                    hasTrace = true;
                 }
             }
 
             for (int i = 0; i < entries.Count; i++)
             {
-                WatchEntry entry = entries[i];
-                if (!entry.InRange) continue;
-                double at = NextDueFor(entry);
-                if (at > moment) continue;
-                if (at < chosenAt
-                    || (at == chosenAt && chosenTrace is null && (chosenWatch is null || string.CompareOrdinal(entry.Watch.Id, chosenWatch.Watch.Id) < 0)))
+                double at = entries[i].NextDue;
+                if (at <= moment && at < chosenAt)
                 {
                     chosenAt = at;
-                    chosenTrace = null;
-                    chosenWatch = entry;
+                    hasTrace = false;
                 }
             }
 
-            if (chosenTrace is not null)
+            if (double.IsPositiveInfinity(chosenAt)) return;
+
+            int beforeVersion = entriesVersion;
+            if (hasTrace)
             {
-                Spot? spot = chosenTrace.PendingSpot;
-                chosenTrace.PendingAt = null;
-                chosenTrace.PendingSpot = null;
-                if (spot is not Spot atSpot)
+                for (int i = 0; i < traceEntries.Count; i++)
                 {
-                    RoadMotion m = chosenTrace.Watch.Observer.Describe(chosenAt);
-                    if (!m.IsPresent) continue;
-                    atSpot = m.SpotAt(chosenAt);
+                    TraceEntry te = traceEntries[i];
+                    if (te.PendingAt is not double at || at > chosenAt) continue;
+                    Spot? spot = te.PendingSpot;
+                    te.PendingAt = null;
+                    te.PendingSpot = null;
+                    if (spot is not Spot atSpot)
+                    {
+                        RoadMotion m = te.Watch.Observer.Describe(at);
+                        if (!m.IsPresent) continue;
+                        atSpot = m.SpotAt(at);
+                    }
+                    CheckTraces(te.Watch.ObserverHolder, atSpot, te.Watch.WithinMetres, traces!, at, te.Watch.Id);
+                    if (entriesVersion != beforeVersion) break;
                 }
-                CheckTraces(chosenTrace.Watch.ObserverHolder, atSpot, chosenTrace.Watch.WithinMetres, traces!, chosenAt, chosenTrace.Watch.Id);
                 continue;
             }
 
-            if (chosenWatch is not null)
+            // Entries are kept in ordinal Id order: settle every watch due at chosenAt in a single pass.
+            bool ran = false;
+            for (int i = 0; i < entries.Count; i++)
             {
-                Evaluate(chosenWatch, chosenAt);
-                continue;
+                WatchEntry entry = entries[i];
+                if (!entry.InRange || entry.NextDue > chosenAt) continue;
+                Evaluate(entry, chosenAt);
+                ran = true;
+                if (entriesVersion != beforeVersion) break;
             }
-
-            return;
+            if (!ran) return;
         }
         throw new InvalidOperationException($"RoadSightings.SettleAt({moment}) exceeded {guardLimit} checks.");
     }
@@ -831,6 +843,7 @@ public sealed class RoadSightings : IExplains
     {
         entry.PendingEntryAt = null;
         entry.LastCheckedAt = moment;
+        UpdateNextDue(entry);
 
         RoadMotion obsMotion = entry.Watch.Observer.Describe(moment);
         RoadMotion tgtMotion = entry.Watch.Target.Describe(moment);
@@ -1057,11 +1070,20 @@ public sealed class RoadSightings : IExplains
         return Best(observer, matter, now).Goes;
     }
 
-    private double NextDueFor(WatchEntry entry)
+    private void UpdateNextDue(WatchEntry entry)
     {
-        if (entry.PendingEntryAt is double pending) return pending;
+        if (!entry.InRange)
+        {
+            entry.NextDue = double.PositiveInfinity;
+            return;
+        }
+        if (entry.PendingEntryAt is double pending)
+        {
+            entry.NextDue = pending;
+            return;
+        }
         double anchor = entry.LastCheckedAt ?? clock.Now;
-        return NextAnchoredTickAfter(anchor, entry.Watch.CheckEvery);
+        entry.NextDue = NextAnchoredTickAfter(anchor, entry.Watch.CheckEvery);
     }
 
     private static double NextAnchoredTickAfter(double after, double stride)
@@ -1106,18 +1128,19 @@ public sealed class RoadSightings : IExplains
         entry.LiveHasSpot = false;
     }
 
-    private static void ResetEntry(WatchEntry entry)
+    private void ResetEntry(WatchEntry entry)
     {
         entry.InRange = false;
         entry.InSight = false;
         entry.LastCheckedAt = null;
         entry.PendingEntryAt = null;
+        entry.NextDue = double.PositiveInfinity;
         entry.Aware = null;
         ClearLiveQuality(entry);
         entry.EverSpotted = false;
     }
 
-    private static void ApplyState(WatchEntry entry, SightingWatchState state)
+    private void ApplyState(WatchEntry entry, SightingWatchState state)
     {
         entry.InRange = state.InRange;
         entry.InSight = state.InRange && state.InSight;
@@ -1135,5 +1158,6 @@ public sealed class RoadSightings : IExplains
         }
         else ClearLiveQuality(entry);
         entry.EverSpotted = state.EverSpotted;
+        UpdateNextDue(entry);
     }
 }

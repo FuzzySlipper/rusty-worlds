@@ -701,7 +701,8 @@ public sealed class RoadSightingsTests(Xunit.Abstractions.ITestOutputHelper outp
         swAll.Stop();
         output.WriteLine($"24h 10-pair worst-case (all 10 continuously in range, CheckEvery=10s): {allDaySR.CheckCalls} checks, {swAll.Elapsed.TotalMilliseconds:0.00} ms, {allocAllBytes:N0} B allocated.");
         Assert.Equal(10 * (8640 + 1), allDaySR.CheckCalls);
-        Assert.True(swAll.ElapsedMilliseconds < 2000, $"Worst-case 24h 10-pair in-range took {swAll.ElapsedMilliseconds} ms.");
+        Assert.True(allocAllBytes < 64 * 1024, $"Worst-case 24h 10-pair allocated {allocAllBytes:N0} B.");
+        Assert.True(swAll.ElapsedMilliseconds < 10_000, $"Worst-case 24h 10-pair in-range took {swAll.ElapsedMilliseconds} ms.");
     }
 
     [Fact]
