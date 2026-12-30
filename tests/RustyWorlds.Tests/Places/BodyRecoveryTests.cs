@@ -1012,6 +1012,49 @@ public sealed class BodyRecoveryTests
     });
 
     [Fact]
+    public void Short_corner_walk_around_wall_end_never_shortcuts_through_wall_without_bounds() => RunVoxels(0.25, (engine, session) =>
+    {
+        CharacterControllerConfig config = Config(engine);
+        WalkGround ground = new(new Barriers(engine.Spatial, session));
+
+        AdmitVoxelFloor(engine, session, size: 16, voxelSize: 0.25);
+        ReplaceStaticSolids(engine, session, new Solid(new(0f, 3.5f, 0f), new(16f, 4f, 16f)));
+        // Pre-existing voxel wall ending at x = 9, z = [5.5, 6.0].
+        SetVoxelBox(engine, session, new(4f, 0f, 5.5f), new(9f, 3.5f, 6f), voxelSize: 0.25);
+
+        // Tight corner walk clearing the wall end by ~0.375 m (all trail points within 0.625 m of x = 8.75):
+        // (8.75, 5) -> (9.375, 5) -> (9.375, 6.5) -> (8.75, 6.5).
+        BodyRecovery recovery = new();
+        Vector3[] cornerPath =
+        [
+            new(8.75f, 0f, 5f),
+            new(9.0625f, 0f, 5f),
+            new(9.375f, 0f, 5f),
+            new(9.375f, 0f, 5.5f),
+            new(9.375f, 0f, 6f),
+            new(9.375f, 0f, 6.5f),
+            new(9.0625f, 0f, 6.5f),
+            new(8.75f, 0f, 6.5f),
+        ];
+        foreach (Vector3 p in cornerPath)
+            recovery.NoteHealthy(new Spot(Room, p, 0f), Standing, CharacterStance.Standing, grounded: true);
+
+        // Wide refill x = [7, 11], z = [5.5, 9.5] merges seamlessly with the pre-existing wall; omit closedVolumes.
+        SetVoxelBox(engine, session, new(7f, 0f, 5.5f), new(11f, 2.5f, 9.5f), voxelSize: 0.25);
+
+        Spot stuck = new(Room, new(8.75f, 0f, 6.5f), 0f);
+        CharacterMotion motion = MotionAt(config, stuck.Feet, CharacterStance.Standing);
+        EngineCallException failure = AssertUnresolvedPenetration(engine, session, config, stuck.Feet, motion);
+
+        // (8.75, 5) is 1.5 m away straight through the wall, but the body never cleared (8.75, 5.75): MUST NOT cross!
+        RecoveryResult result = recovery.Recover(ground, stuck, motion, Standing, config.Shape.ContactSkin,
+            static s => s.Feet, static v => new Spot(Room, v, 0f), failure: failure);
+        Assert.Equal(RecoveryOutcome.HeldNoCandidate, result.Outcome);
+        Assert.False(result.Moved);
+        Assert.True(result.Report.RejectedBarrier > 0);
+    });
+
+    [Fact]
     public void Saved_and_loaded_recovery_acts_as_one_spot_trail_on_wide_refill() => RunVoxels(0.25, (engine, session) =>
     {
         const float centreX = 8f;

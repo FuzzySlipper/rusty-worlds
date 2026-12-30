@@ -327,9 +327,8 @@ public sealed class BodyRecovery
     private const float ClosedVolumeTolerance = .02f;
     private const float WideExitPad = .05f;
     private const float VelocityEpsilonSq = 1e-8f;
-    private const int TrailCapacity = 16;
-    private const float TrailSpacing = .5f;
-    private const float MaxTrailDetour = .75f;
+    private const int TrailCapacity = 24;
+    private const float MaxTrailSpacing = .4f;
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
     private readonly RecoveryRules rules;
@@ -397,7 +396,7 @@ public sealed class BodyRecovery
             lastSound = spot;
             lastSoundBody = body;
             lastSoundStance = stance;
-            RecordTrail(spot);
+            RecordTrail(spot, body.Radius);
         }
     }
 
@@ -591,7 +590,8 @@ public sealed class BodyRecovery
         }
 
         // 1. Recent healthy trail (newest first) across places sharing ground, plus LastSound if distinct.
-        // Without closedVolumes, only direct trail returns (not shortcuts across a wall walked around earlier) may exit a wide solid.
+        // Without closedVolumes, a wide-solid Remembered return is only allowed when the body's own recorded footprints
+        // continuously cover the straight return line (proving no pre-existing wall stood across it).
         bool triedLastSound = false;
         for (int i = trailCount - 1; i >= 0; i--)
         {
@@ -602,13 +602,16 @@ public sealed class BodyRecovery
             Vector3 trailScene = toScene(trailSpot);
             if (Vector3.Distance(currentScene, trailScene) <= rules.MaxRememberedDistance)
             {
-                bool allowWide = hasClosedVolumes || IsDirectTrailReturn(i, currentScene, trailScene, toScene);
+                bool allowWide = hasClosedVolumes || TrailCoversReturnLine(currentScene, trailScene, attempted.Place, body.Radius, toScene);
                 TryCandidate(trailScene, RecoverySource.Remembered, trailSpot.Turn, rules.MaxFloorDrop, allowWideSolid: allowWide);
             }
         }
 
         if (!triedLastSound && validRemembered is Spot remembered && rememberedScene is Vector3 remScene)
-            TryCandidate(remScene, RecoverySource.Remembered, remembered.Turn, rules.MaxFloorDrop, allowWideSolid: true);
+        {
+            bool allowWide = hasClosedVolumes || TrailCoversReturnLine(currentScene, remScene, attempted.Place, body.Radius, toScene);
+            TryCandidate(remScene, RecoverySource.Remembered, remembered.Turn, rules.MaxFloorDrop, allowWideSolid: allowWide);
+        }
 
         // 2. Nearby horizontal rings around current position.
         // Wide sideways exits are allowed within caller-supplied closedVolumes (barrier-safe) or when AllowWideSidewaysExit is enabled.
@@ -670,7 +673,7 @@ public sealed class BodyRecovery
             lastSound = chosen.Spot;
             lastSoundBody = body;
             lastSoundStance = stance;
-            RecordTrail(chosen.Spot);
+            RecordTrail(chosen.Spot, body.Radius);
             CharacterMotion adjusted = AdjustMotion(motion, currentScene, chosen.SceneFeet);
             string reason = string.Create(CultureInfo.InvariantCulture,
                 $"Moved {chosen.Distance:0.00} m to {chosen.Source} spot (tried {tried}: {rejOverlap} overlap, {rejFloor} no floor, {rejBarrier} barrier, {rejGame} refused).");
@@ -714,38 +717,64 @@ public sealed class BodyRecovery
         string.Equals(place, other, StringComparison.Ordinal) || (rules.Places?.Together(place, other) ?? false);
 
     /// <summary>
-    /// Whether the straight line from <paramref name="currentScene"/> back to <c>trail[trailIndex]</c> follows the
-    /// path the body actually walked (rather than cutting across a wall the body walked around earlier).
+    /// Whether the body's own recorded healthy footprints (each proven clear of pre-existing walls for radius
+    /// <paramref name="bodyRadius"/>) continuously cover the entire straight line from <paramref name="currentScene"/>
+    /// to <paramref name="targetScene"/>. If any stretch of the line was never inside the body's capsule (for example,
+    /// after walking around the end of a wall), returns false so recovery never cuts through an unproven barrier.
     /// </summary>
-    private bool IsDirectTrailReturn(int trailIndex, Vector3 currentScene, Vector3 targetScene, Func<Spot, Vector3> toScene)
+    private bool TrailCoversReturnLine(
+        Vector3 currentScene,
+        Vector3 targetScene,
+        string attemptedPlace,
+        float bodyRadius,
+        Func<Spot, Vector3> toScene)
     {
         Vector3 ab = targetScene - currentScene;
-        float abLenSq = ab.LengthSquared();
-        if (abLenSq <= 1e-6f) return true;
-        float maxDetourSq = MaxTrailDetour * MaxTrailDetour;
+        float length = ab.Length();
+        if (length <= bodyRadius) return true;
+        Vector3 dir = ab / length;
+        float radiusSq = bodyRadius * bodyRadius;
 
-        for (int k = trailCount - 1; k > trailIndex; k--)
+        // Current position covers [0, bodyRadius]; advance the covered frontier using recorded same-ground footprints.
+        float covered = bodyRadius;
+        while (covered < length - bodyRadius)
         {
-            Vector3 p = toScene(trail[k]);
-            float t = Math.Clamp(Vector3.Dot(p - currentScene, ab) / abLenSq, 0f, 1f);
-            Vector3 closest = currentScene + ab * t;
-            if (Vector3.DistanceSquared(p, closest) > maxDetourSq)
+            float bestEnd = covered;
+            for (int i = 0; i < trailCount; i++)
+            {
+                if (!SameGround(trail[i].Place, attemptedPlace)) continue;
+                Vector3 p = toScene(trail[i]);
+                Vector3 rel = p - currentScene;
+                float proj = Vector3.Dot(rel, dir);
+                Vector3 closest = currentScene + dir * Math.Clamp(proj, 0f, length);
+                float distSq = Vector3.DistanceSquared(p, closest);
+                if (distSq >= radiusSq) continue;
+                float halfChord = MathF.Sqrt(radiusSq - distSq);
+                float segStart = proj - halfChord;
+                float segEnd = proj + halfChord;
+                if (segStart <= covered + 1e-3f && segEnd > bestEnd)
+                    bestEnd = segEnd;
+            }
+            if (bestEnd <= covered + 1e-4f)
                 return false;
+            covered = bestEnd;
         }
         return true;
     }
 
-    private void RecordTrail(in Spot spot)
+    private void RecordTrail(in Spot spot, float bodyRadius)
     {
         if (trailCount > 0 && !SameGround(trail[trailCount - 1].Place, spot.Place))
             trailCount = 0;
 
-        float spacingSq = TrailSpacing * TrailSpacing;
+        // Space anchors below 2 * bodyRadius so consecutive recorded capsules overlap along a walked approach.
+        float spacing = MathF.Min(MaxTrailSpacing, MathF.Max(.15f, bodyRadius * 1.25f));
+        float spacingSq = spacing * spacing;
         if (trailCount > 0
             && string.Equals(trail[trailCount - 1].Place, spot.Place, StringComparison.Ordinal)
             && Vector3.DistanceSquared(trail[trailCount - 1].Feet, spot.Feet) < spacingSq)
         {
-            // Keep the most-recent anchor pinned until the body moves TrailSpacing away so small steps never drag it along.
+            // Keep the most-recent anchor pinned until the body moves spacing away so small steps never drag it along.
             return;
         }
 
