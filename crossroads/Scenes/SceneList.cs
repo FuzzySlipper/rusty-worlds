@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Crossroads.Barrels;
+using Crossroads.Battles;
 using Crossroads.Causeway;
 using Crossroads.Checks;
 using Crossroads.Containers;
@@ -55,6 +56,8 @@ internal static class SceneList
         ("flour", "A bakery at the end of a road, on a morning when the flour hasn't come. The baker asks whoever is there. The wagon stands where nobody can see it, behind a tree that came down in the night. Clear the road, carry the sacks, say no, or sleep: she bakes at half past eight tomorrow with what there is. If you say no, her brother goes at noon.",
             making => new WagonScene(making, flour: true)),
         ("gate", "A stone gateway guarded by the Watch, with uniform pieces in a chest round the corner.", making => new GateScene(making)),
+        ("battle-bridge", "A battle for a bridge, in words. Nobody is drawn: the page says what you see and hear where you are. You can stand with them, do one of the few things that turn it, or leave.", making => new BattleScene(making, field: false)),
+        ("battle-field", "A battle in a field, in words, with fifteen companies of forty on each side, over two days with a night between.", making => new BattleScene(making, field: true)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
@@ -96,7 +99,7 @@ internal static class SceneList
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate";
+    internal static bool IsSaved(string name) => name is "village" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

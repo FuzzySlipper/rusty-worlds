@@ -38,11 +38,11 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Flour = "flour", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands", WaterPlace = "water", FieldPlace = "field", Gate = "gate";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Flour = "flour", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands", WaterPlace = "water", FieldPlace = "field", BattlePlace = "battle", Gate = "gate";
     internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", OnMap = "map", OnJournal = "journal", Lettering = "letters", Talking = "talking", InFlight = "in flight", Stands = "stands";
 
     /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Flour, Ring, Night, Downpour, Barrels, Market, HandsPlace, WaterPlace, FieldPlace, Gate, InFlight];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Flour, Ring, Night, Downpour, Barrels, Market, HandsPlace, WaterPlace, FieldPlace, Gate, BattlePlace, InFlight];
     private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Flour, Night, Downpour, Gate], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering, Talking];
 
     /// <summary>How many places the hotbar has.</summary>
@@ -135,6 +135,12 @@ internal static class Keys
         FieldStepDown = new("field-step-down", "Step down onto the real ground", KeyboardControl.KeyE, ControllerButton.Button6) { Group = "Field travel", Sets = [FieldPlace] },
 
 
+        BattleChoose = new("battle-choose", "Choose where to walk", KeyboardControl.Digit1, ControllerButton.Button14) { Group = "Battle", Sets = [BattlePlace] },
+        BattleWalk = new("battle-walk", "Walk there", KeyboardControl.Digit2, ControllerButton.Button15) { Group = "Battle", Sets = [BattlePlace] },
+        BattleRow = new("battle-row", "Stand in the row, or step out", KeyboardControl.Digit3, ControllerButton.Button2) { Group = "Battle", Sets = [BattlePlace] },
+        BattleDeed = new("battle-deed", "Do what one person can do here", KeyboardControl.Digit4, ControllerButton.Button3) { Group = "Battle", Sets = [BattlePlace] },
+        BattleAsk = new("battle-ask", "Ask whoever is beside you", KeyboardControl.Digit5, ControllerButton.Button5) { Group = "Battle", Sets = [BattlePlace] },
+        BattlePass = new("battle-pass", "Until something happens", KeyboardControl.Digit6, ControllerButton.Button6) { Group = "Battle", Sets = [BattlePlace] },
 
         Fly = new("fly", "The view flies off, or comes back", KeyboardControl.Tab, ControllerButton.Button11) { Group = "Flying view", Sets = scenes },
         FlyFaster = new("fly-faster", "Faster", WheelDirection.Up, ControllerButton.Button7) { Group = "Flying view", Sets = [InFlight] },
@@ -164,6 +170,7 @@ internal static class Keys
         CastBolt, CastFireball, ReadyFireball, KeepBeam, KeepShield, WhatCounted, ThatWasWrong,
         ReadyWard, Prime, NextHeld, OffHand,
         FieldMode, FieldGoal, FieldGate, FieldGo, FieldStepDown,
+        BattleChoose, BattleWalk, BattleRow, BattleDeed, BattleAsk, BattlePass,
         Fly, FlyFaster, FlySlower, FlyLevel, SetDown,
         Restart, Type, Developer,
     ];
@@ -254,7 +261,7 @@ internal static class Keys
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
-        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "travel", "route", "meeting", "field", "gate", "flood", "close-ground", "island", "shot", "fire", "darken", "set-off", "wide", "even", "thin-walls", "they-run", "carts", "patient", "fireproof", "ring-of-fire", "minute", "equip", "sheathe", "hide-hands", "dummy", "policy", "dive", "surface", "water-breathing", "protect", "revive"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
+        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "travel", "route", "meeting", "field", "gate", "battle", "flood", "close-ground", "island", "shot", "fire", "darken", "set-off", "wide", "even", "thin-walls", "they-run", "carts", "patient", "fireproof", "ring-of-fire", "minute", "equip", "sheathe", "hide-hands", "dummy", "policy", "dive", "surface", "water-breathing", "protect", "revive"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
         .. ((string[])["knows", "why-not"]).Select(one => (one, "The developer menu shows it for everybody at once.")),
     ];
 }

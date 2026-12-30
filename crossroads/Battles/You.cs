@@ -101,13 +101,15 @@ internal sealed class You(Battle battle, YourPart part)
 
     internal bool IsAmongThem(string place) => place is "their hill" or "their road" || battle.Ground.Guns.Any(gun => gun.Side == 1 && gun.Name == place);
 
+    internal static string AreAt(string place) => place == "your leader" ? "You are with your leader." : $"You are {(place is "their hill" or "their road" ? "on" : "at")} {place}.";
+
     private void Notice(string says) => noticed.Add(new(battle.Now, says));
 
     /// <summary>They come, or come back.</summary>
     internal void Comes(string place = "the camp")
     {
         (Left, Place, at) = (false, place, Places.First(one => one.Name == place).At);
-        Notice($"You are at {place}.");
+        Notice(AreAt(place));
         LooksRound();
     }
 
@@ -196,7 +198,7 @@ internal sealed class You(Battle battle, YourPart part)
         if (way is { } on && battle.Now >= on.Arrives)
         {
             (at, Place, way) = (on.To, on.Place, null);
-            Notice($"You are at {Place}.");
+            Notice(AreAt(Place));
             LooksRound();
         }
         if (doing is not { } now || battle.Now < now.Done) return;

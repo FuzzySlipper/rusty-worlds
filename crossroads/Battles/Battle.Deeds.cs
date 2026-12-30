@@ -70,8 +70,8 @@ internal sealed partial class Battle
             {
                 Gun gun = guns.First(one => one.Ground.Name == place);
                 gun.Silent = true;
-                foreach (Unit unit in At(gun.Ground.Target, 0)) unit.Company.Heartens(.12f);
-                foreach (Unit unit in At(gun.Ground.Target, 1)) unit.Company.Heartens(-.08f);
+                foreach (Unit unit in At(gun.Ground.Target, 0)) unit.Company.Heartens(.15f);
+                foreach (Unit unit in At(gun.Ground.Target, 1)) unit.Company.Heartens(-.12f);
                 Tell("deed", 0, "", $"The player puts {place} out of action.");
                 return "You drive the nail into the touch hole. That one won't fire again today.";
             }

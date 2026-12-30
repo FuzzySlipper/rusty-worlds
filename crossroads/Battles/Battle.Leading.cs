@@ -254,7 +254,7 @@ internal sealed partial class Battle
         // Nobody goes home from what they came for while they have it.
         string? has = plan.Attacks.FirstOrDefault(name => mind.Knows[name].Holder == side);
         bool silent = Now - mind.Heard > 720 * Ground.Pace && Ground.Stretches.Any(one => mind.Told.Values.Any(order => order.Where == one.Name));
-        float most = plan.GivesUpAt * (mind.Fell ? .7f : 1) * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
+        float most = plan.GivesUpAt * (mind.Fell ? .65f : 1) * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
         ideas.Add(new("give it up and go home", lost < most && (has is not null || lost < most / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot(has is null ? "it hasn't cost enough for that" : $"they have {has}")
             : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
         return ideas;

@@ -324,5 +324,5 @@ internal sealed partial class Battle
     internal static string Hour(double at) => TimeSpan.FromSeconds(TimeOfDay(at)).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
 
     /// <summary>The whole of it to read, with what each side's leader knew and why they did what they did.</summary>
-    internal string AsStory() => string.Join('\n', story.Select(line => $"{Hour(line.At)} {line.Says}{(line.Why is null ? "" : $"\n           why: {line.Why}")}"));
+    internal string AsStory(bool volleys = true) => string.Join('\n', story.Where(line => volleys || line.Kind != "volley").Select(line => $"{Hour(line.At)} {line.Says}{(line.Why is null ? "" : $"\n           why: {line.Why}")}"));
 }
