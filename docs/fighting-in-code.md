@@ -215,6 +215,8 @@ Lunge cut = new(
 };
 ```
 
+**Between two who are both seen from outside, `ComesTo` has to be no more than `BlowCurve.Drawn`.** There the drawn blade alone decides, and the smear that reaches further is only for whoever is seen from inside. The cut above stops 1.8 m away with a blade of 1.4 m. That hits you, and passes in front of another enemy who stands still. So a fight between others needs its own copy of the lunge, `cut with { ComesTo = 1.4f }`. [Ten against ten](far-fights.md#ten-against-ten) does it that way.
+
 **With a roster** it is an attack like any other. `Strikes` has the clock, turns him, commits him and asks whom he meets. The game answers three questions in its `IStrikeRules`, and moves the body:
 
 ```csharp

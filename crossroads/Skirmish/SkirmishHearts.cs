@@ -123,7 +123,7 @@ internal sealed partial class Skirmish
     }
 
     /// <summary>Where those gather who have run: behind their own row, and out of the way of whoever marches in.</summary>
-    private static Vector2 Gathering(One one) => new(-10 + SlotOf(one).X * .7f, one.Of.Side == "blue" ? Gathers : -Gathers);
+    private Vector2 Gathering(One one) => new(-10 + SlotOf(one).X * .7f, one.Of.Side == "blue" ? Gathers : -Gathers);
 
     private bool IsNearAnEnemy(One one)
     {

@@ -48,7 +48,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 - **The same thing is written several times.** In Dagger your blows and an enemy's have separate clocks and find their target in separate ways. In Wandering your blow is a cone with a roll, and a bite only asks whether you are still close.
 - **A save forgets a blow.** Neither game keeps a swing or an arrow. Whoever saves and loads with an axe above their head has escaped it.
 - **Weight counts for half.** In Dagger only your blows push. In Wandering a maul throws a rat and an axe-beak equally far.
-- **Nobody has tried a battle that is half near you and half far away.** It has been tried with two or three people ([far fights](far-fights.md)), and Chaos needs it before anything else here.
+- **Nobody had tried a battle that is half near you and half far away,** and Chaos needs it before anything else here. By now it has been tried with two or three people, and with [ten against ten](far-fights.md#ten-against-ten).
 
 ## A blow
 
@@ -100,7 +100,7 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 
 ## What it meets
 
-**Everyone's blow has a path through the air:** a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that. Between two whom you watch from outside, the drawn blade really crosses a body. When you are struck at, or strike, that doesn't feel right, and the next parts say what counts instead.
+**Everyone's blow has a path through the air:** a cut from one side to the other, a thrust, an overhead blow, a bite in front of the jaws. Whoever stands in it is met, unless a wall or a shut door comes first. Nothing is rolled for that. Between two whom you watch from outside, the drawn blade really crosses a body. So they have to come nearer to each other than one has to come to you, or a short blade ends in the air between two others ([how near](fighting-in-code.md#how-an-enemy-comes-at-you)). When you are struck at, or strike, that doesn't feel right, and the next parts say what counts instead.
 
 - **A body is what the game says it is:** one box for a wolf, or one for each limb. It has the size you see, but the drawing itself is never asked. So a fight goes the same way with the graphics turned down, or with nothing drawn at all.
 - **Whom it goes past:** the striker's own side, always. Townspeople, unless the striker aimed at them. Nobody else. That only says whom it touches. Whether they can die of it is asked [later](#from-the-hit-to-the-wound).

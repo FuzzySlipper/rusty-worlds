@@ -70,6 +70,8 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     private readonly ActorId[] ids;
     // How many are at each of them, and at the player, who comes last.
     private readonly int[] at;
+    // Where everybody stands as the step begins. All go by that, or whoever is asked later would know where the others have gone meanwhile.
+    private readonly Standing[] stood;
     private readonly List<ActorId> fell = [];
     private readonly HashSet<ActorId> comes = [];
     private IReadOnlyList<NearState>? back;
@@ -100,7 +102,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         Steps = new HitSteps<BlowAt>();
         ids = [.. all.Select(one => Ledger.Know(ActorOrigin.Named(one.Name)))];
         foreach (One one in all) ones[ids[one.Index]] = one;
-        at = new int[all.Count + 1];
+        (at, stood) = (new int[all.Count + 1], new Standing[all.Count + 1]);
         Player = Ledger.Know(YouAreCalled);
     }
 
@@ -260,8 +262,13 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     {
         now = clock;
         Array.Clear(at);
-        foreach (ActorId who in Roster.Awake) if (Up(who) is { Mind.At: ActorId other }) at[IndexOf(other)]++;
-        foreach (ActorId who in Roster.Awake) if (Up(who) is { } one) Thinks(who, one.Mind, one.Doing, seconds);
+        foreach (ActorId who in Roster.Awake)
+        {
+            stood[IndexOf(who)] = Roster.StandingOf(who);
+            if (Up(who) is { Mind.At: ActorId other }) at[IndexOf(other)]++;
+        }
+        // In the order of the battle's list, as far away too. Whoever chooses later finds the nearest taken, so by another order they would pair off in another way.
+        foreach (ActorId who in ids) if (Up(who) is { } one) Thinks(who, one.Mind, one.Doing, seconds);
         Strikes.Step(seconds);
         // Whoever was struck is pushed, and whoever is at a blow is moved by it (Comes).
         foreach (ActorId who in Roster.Awake) if (Up(who) is { } one && !one.Doing.IsUnderWay) Moves(who, one.Doing.Goes());
@@ -303,7 +310,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
             return;
         }
 
-        Standing his = Roster.StandingOf(other);
+        Standing his = stood[IndexOf(other)];
         Vector3 to = (his.Feet - own.Feet) with { Y = 0 };
         float far = to.Length();
         if (far < .01f) return;
@@ -374,7 +381,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         {
             if (!IsFor(mind.One, other)) continue;
             int others = at[IndexOf(other)] - (mind.At == other ? 1 : 0) + (other == Player ? 0 : rules.NumbersAt(ones[other]));
-            float much = Vector3.Distance(feet, Roster.StandingOf(other).Feet) + 3 * others - (mind.At == other ? 1 : 0);
+            float much = Vector3.Distance(feet, stood[IndexOf(other)].Feet) + 3 * others - (mind.At == other ? 1 : 0);
             if (much < least) (best, least) = (other, much);
         }
         if (mind.At is ActorId old) at[IndexOf(old)]--;

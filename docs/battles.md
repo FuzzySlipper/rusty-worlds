@@ -105,7 +105,7 @@ Your side has those places too, and the other side's people go for them. Worlds 
 - **What you see far off.** A flash is a company that has fired. If it is silent, it has no powder, or nobody left.
 - **What is broken.** A hole in a wall is one for both sides, and still there next month.
 
-These are the rules that [small fights far away](far-fights.md) already keep. They held with a gun, a wagon and up to three people. A battle hasn't been tried.
+These are the rules that [small fights far away](far-fights.md) already keep. They held with a gun, a wagon and up to three people, and then with [ten against ten](far-fights.md#ten-against-ten) and a reserve.
 
 ## Companies
 

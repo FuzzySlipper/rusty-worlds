@@ -67,7 +67,7 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
             if (far > Reaches)
             {
                 // Two who go for each other share the way.
-                goes = MathF.Min(Way(far, pace), (far - Stands) / (mutual ? 2 : 1));
+                goes = MathF.Min(Way(far, pace) * (float)Math.Clamp(round - one.Since / Round, 0, 1), (far - Stands) / (mutual ? 2 : 1));
                 far -= mutual ? 2 * goes : goes;
             }
             moves(one, feet[one.Index] + (goes > 0 ? to / to.Length() * goes : Vector2.Zero), MathF.Atan2(to.X, -to.Y));
@@ -76,6 +76,22 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
             if (Throw(one, round, 0) < MathF.Max((mutual ? values.Hits : values.Aside) - values.Crowds * (at[one.At] - 1), values.Least)) hits.Add(one.At);
         }
         foreach (int one in hits) if (all[one].Stands) hit(all[one], Throw(all[one], round, 1));
+    }
+
+    /// <summary>Where a number would be by now, who is somewhere else only at the end of the round. Whoever becomes a person in between stands there, or they would lose the way since it began.</summary>
+    /// <param name="round">How many rounds are over.</param>
+    internal Vector2 Meanwhile(One one, int round, double now, float pace, Func<One, bool> fights, Func<One, Vector2> where)
+    {
+        Vector2 own = where(one);
+        if (!Takes(one, fights)) return own;
+        int whom = one.At >= 0 && all[one.At].Stands ? one.At : -1;
+        float far = whom < 0 ? float.PositiveInfinity : Vector2.Distance(own, where(all[whom]));
+        // Before the first round nobody is at anybody yet.
+        if (whom < 0) foreach (One other in all) if (other.Of.Side != one.Of.Side && other.Stands && fights(other) && Vector2.Distance(own, where(other)) is float off && off < far) (whom, far) = (other.Index, off);
+        if (whom < 0 || far <= Reaches) return own;
+        bool mutual = one.At < 0 || all[whom].At == one.Index;
+        float part = (float)Math.Clamp(now / Round - Math.Max(round, one.Since / Round), 0, 1);
+        return own + (where(all[whom]) - own) / far * MathF.Min(Way(far, pace) * part, (far - Stands) / (mutual ? 2 : 1));
     }
 
     /// <summary>How far somebody comes in a round who has so far to go: they run while it is far, and walk the rest.</summary>

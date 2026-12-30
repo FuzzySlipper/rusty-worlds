@@ -54,7 +54,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     internal const float Near = 12, Far = 16, Sight = 28;
 
     // How far apart they stand in a row, how far the front rows are from the middle, where reserves wait, and how fast a company marches.
-    private const float InARow = 1.6f, Front = 8, Behind = 55, Marches = 1.8f;
+    private const float InARow = 1.6f, OutOfLine = 1, Front = 8, Behind = 55, Marches = 1.8f;
 
     private readonly SkirmishRules rules;
     private readonly One[] all;
@@ -82,7 +82,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         (fights, near, where, moves, hit) = (Fights, one => crowd[one.Index], FeetOf, Stand, Hit);
         far = new FarRule(all, rules.Seed, rules.Far);
         if (saved is null) foreach (One one in all) (one.Off, one.Yaw) = (SlotOf(one), one.Of.Facing);
-        else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies, all[i].Ready) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies, saved.Ones[i].Ready);
+        else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies, all[i].Ready, all[i].Since) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies, saved.Ones[i].Ready, saved.Ones[i].Since);
         for (int i = 0; i < (saved is null ? 0 : all.Length); i++)
         {
             all[i].Fled = saved!.Ones[i].Fled;
@@ -134,7 +134,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     internal SkirmishSave Save()
     {
         IReadOnlyList<NearState> near = People.Save();
-        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, Hearts ? one.Heart.State : null))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Asked = asked, Lost = Lost };
+        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, Hearts ? one.Heart.State : null, one.Since))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Asked = asked, Lost = Lost };
     }
 
     // Time.
@@ -284,7 +284,11 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     /// <summary>Where they stand, whether they are a number or a person, or where they lie.</summary>
     internal Vector2 FeetOf(One one) => one.Lies ?? (one.IsNear ? People.FeetOf(one) : one.Fled ?? one.Of.Where(Clock.Now) + one.Off);
 
-    private static Vector2 SlotOf(One one) => new((one.Number - (one.Of.Full + 1) / 2f) * InARow, 0);
+    /// <summary>
+    /// Where somebody has their place in the row, from its middle. No row is quite straight. If this one were, all would meet in the same step, and then who strikes first is the
+    /// same for every pair and follows from nothing but who is asked first.
+    /// </summary>
+    private Vector2 SlotOf(One one) => new((one.Number - (one.Of.Full + 1) / 2f) * InARow, ((Wear.Mix(rules.Seed ^ Wear.Mix(Wear.Of(one.Name) + 1)) >> 40) / (float)(1 << 24) - .5f) * 2 * OutOfLine);
 
     /// <summary>
     /// Who comes near and who leaves, between two steps. A number may become a person at any time, for between two rounds nothing of theirs is under way. A person becomes a
@@ -309,7 +313,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
             if (room <= 0 || i < 0) break;
             One one = all[i];
             if (one.IsNear || !Wanted(one)) continue;
-            People.Comes(one, FeetOf(one));
+            People.Comes(one, far.Meanwhile(one, round, Clock.Now, People.Pace, fights, where));
             (one.IsNear, one.Leaves, one.At) = (true, false, -1);
             room--;
         }
@@ -319,7 +323,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     {
         (Vector2 feet, float yaw, int borne, one.Ready) = People.Goes(one);
         one.IsNear = one.Leaves = false;
-        one.Borne = borne;
+        (one.Borne, one.Since) = (borne, Clock.Now);
         Stand(one, feet, yaw);
     }
 

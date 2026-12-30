@@ -13,7 +13,8 @@ namespace Crossroads.Skirmish;
 /// <param name="Ready">When they may strike again, on the battle's clock.</param>
 /// <param name="Fled">Where they are, once they have run.</param>
 /// <param name="Heart">Their heart, or null if nobody has asked for it.</param>
-internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready, Vector2? Fled, CourageState? Heart);
+/// <param name="Since">Since when they are a number again, on the battle's clock.</param>
+internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready, Vector2? Fled, CourageState? Heart, double Since);
 
 /// <summary>
 /// One soldier of a company, wherever they are. They are a number, or a person near the player, or they have fallen, and always exactly one of the three. Whoever has run is a number
@@ -37,6 +38,9 @@ internal sealed class One(Company of, int number, int index, CourageValues lines
 
     /// <summary>When they may strike again, on the battle's clock. A person has that in mind (<see cref="Soldier.Waits"/>), and it goes along both ways.</summary>
     internal double Ready { get; set; }
+
+    /// <summary>Since when they are a number again. They go only for the rest of the round in which that was.</summary>
+    internal double Since { get; set; }
 
     /// <summary>Whether they are a person now, and whether they are to be only a number as soon as no blow of theirs or at them is under way.</summary>
     internal bool IsNear { get; set; }
