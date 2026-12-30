@@ -124,23 +124,21 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
 
     internal EntityStore Store => store;
 
-    // Who hears that something is gone for good, with whatever is in it, and what went before anybody did.
+    // Who hears that something is gone for good, with whatever is in it. And what a save had that couldn't be loaded, for a game
+    // reads its things before there is anybody to hear of it.
     private Histories? histories;
-    private List<(string Id, Cause Cause)>? unsaid;
+    private List<string>? unread;
 
-    internal void Belongs(Histories to)
+    /// <summary>Who hears of it from now on, or null when the game follows nothing.</summary>
+    internal void Belongs(Histories? to)
     {
         histories = to;
-        foreach ((string id, Cause cause) in unsaid ?? []) Ends(id, cause);
-        unsaid = null;
+        foreach (string id in unread ?? []) Ends(id, new(Became.NotLoaded));
+        unread = null;
     }
 
     /// <summary>Whatever takes a thing out of the world says here how that came, before it does.</summary>
-    private void Ends(string id, Cause cause)
-    {
-        if (histories is not null) histories.Ends(new(id, null), cause);
-        else (unsaid ??= []).Add((id, cause));
-    }
+    private void Ends(string id, Cause cause) => histories?.Ends(new(id, null), cause);
 
     /// <summary>
     /// Puts a thing here as it is when its place begins. What had become of it before a save, or before its place was left,
@@ -629,6 +627,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         kept.Clear();
         lying.Clear();
         broken.Clear();
+        unread = null;
         (putDown, askAll) = (saved.PutDown, true);
         foreach (ThingState state in saved.Changed)
         {
@@ -638,7 +637,8 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
                 if (state.At is not null) lying.Add(state.Id);
                 else
                 {
-                    Ends(state.Id, new(Became.NotLoaded));
+                    if (histories is null) (unread ??= []).Add(state.Id);
+                    else Ends(state.Id, new(Became.NotLoaded));
                     LeaveOut(state.Id, "the save doesn't say where it lies");
                     continue;
                 }

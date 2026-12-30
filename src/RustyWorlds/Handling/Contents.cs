@@ -89,11 +89,10 @@ public sealed class Contents
     public Contents(Things things, Ledger ledger, Roster roster, ItemContainers containers, IContentRules rules)
     {
         (this.things, this.ledger, this.roster, this.containers, this.rules) = (things, ledger, roster, containers, rules);
-        if (containers.Histories is not Histories histories) return;
         // Whatever holds something and goes for good says so to them.
-        histories.Belongs(this);
-        things.Belongs(histories);
-        roster.Histories = histories;
+        containers.Histories?.Belongs(this);
+        things.Belongs(containers.Histories);
+        roster.Histories = containers.Histories;
     }
 
     private static readonly Part timedAs = new("containers");
@@ -489,12 +488,15 @@ public sealed class Contents
     /// <summary>Has the game fill a container. When that goes wrong nothing is in it, and the game goes on.</summary>
     internal void Fill(HoldsThings its, Container container, double? before)
     {
+        // What was in it before is in the save already, and what comes into it now isn't as long as nobody touches it.
+        IReadOnlyList<History> had = before is null && containers.Histories is Histories histories ? histories.In(its.Holder) : [];
         try
         {
             // What is taken out when it fills up again is what nobody wants any more.
             using ContainerEdit edit = containers.Edit(new(Became.ThrownOut));
             its.Fills!(new Filling(edit, container, Now, before));
             if (!edit.Publish()) rules.Warn($"What belongs in '{its.Thing}' isn't there: {edit.Refusal}.");
+            else if (before is null && containers.Histories?.Began(its.Holder, had) == false) its.Touch();
         }
         catch (Exception wrong)
         {

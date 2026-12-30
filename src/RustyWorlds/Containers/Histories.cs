@@ -52,6 +52,8 @@ public sealed class Histories
     private readonly Dictionary<string, Piece> pieces = new(StringComparer.Ordinal);
     // Everything that isn't over, by what has it.
     private readonly Dictionary<Holder, List<string>> held = [];
+    // What was begun when a thing was first filled, and nothing has become of since.
+    private readonly HashSet<string> provisional = new(StringComparer.Ordinal);
     private Contents? contents;
     // From when a save is read until the game goes on: until then not everything is where it belongs, and nothing is missing.
     private bool loading;
@@ -129,6 +131,7 @@ public sealed class Histories
     public void Forget(string name)
     {
         if (!all.Remove(name, out History? its)) return;
+        provisional.Remove(name);
         Unname(name);
         if (its.Last.In is Holder has) Leaves(has, name);
     }
@@ -150,6 +153,7 @@ public sealed class Histories
         foreach (string name in pieces.Keys.ToArray()) Unname(name);
         all.Clear();
         held.Clear();
+        provisional.Clear();
         loading = saved is { Count: > 0 };
         foreach (History one in saved ?? [])
         {
@@ -234,13 +238,28 @@ public sealed class Histories
     /// <summary>Something has happened to it where it is.</summary>
     internal void Tells(string name, Cause cause) => Write(name, cause, all[name].Last.In, isEnd: false);
 
-    private bool IsAsAtFirst(History its) => its is { Ever: 1, Last.In: Holder holder } && contents?.IsAsAtFirst(holder) == true;
+    /// <summary>The histories of what is with somebody or in something.</summary>
+    internal IReadOnlyList<History> In(Holder holder) => held.TryGetValue(holder, out List<string>? names) ? [.. names.Select(name => all[name])] : [];
+
+    /// <summary>
+    /// A thing was filled for the first time, and whatever is followed in it and wasn't before was begun by that. False when something has become of what was: that
+    /// can't be done a second time.
+    /// </summary>
+    /// <param name="holder">The thing.</param>
+    /// <param name="had">What was followed in it before.</param>
+    internal bool Began(Holder holder, IReadOnlyList<History> had)
+    {
+        foreach (History its in In(holder)) if (its.Ever == 1 && !had.Any(one => one.Name == its.Name)) provisional.Add(its.Name);
+        return had.All(one => ReferenceEquals(Of(one.Name), one));
+    }
+
+    private bool IsAsAtFirst(History its) => provisional.Contains(its.Name) && its.Last.In is Holder holder && contents?.IsAsAtFirst(holder) == true;
 
     /// <summary>What was only looked at goes out of sight, and is as if nobody had.</summary>
     internal void NeverMind(Holder holder)
     {
         if (!held.TryGetValue(holder, out List<string>? names)) return;
-        foreach (string name in names.ToArray()) if (all[name].Ever == 1) Forget(name);
+        foreach (string name in names.ToArray()) if (provisional.Contains(name)) Forget(name);
     }
 
     /// <summary>What held things is gone for good, and they with it.</summary>
@@ -318,6 +337,7 @@ public sealed class Histories
             By = cause.By, ByName = cause.By is ActorId who ? rules.Call(new Holder(null, who)) : null, Because = cause.Because,
         };
         all[name] = Short(its with { Lines = [.. its.Lines, line] });
+        provisional.Remove(name);
         if (last?.In is Holder had && had != @in) Leaves(had, name);
         if (@in is Holder now && now != last?.In) Comes(now, name);
         if (isEnd) Unname(name);

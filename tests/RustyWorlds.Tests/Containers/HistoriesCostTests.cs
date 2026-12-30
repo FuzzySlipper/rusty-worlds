@@ -44,6 +44,26 @@ public sealed class HistoriesCostTests(ITestOutputHelper output)
         return (bytes, time);
     }
 
+    /// <summary>A game that follows nothing remembers nothing of what has gone, however much that is, and whether or not it has loaded a save.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Where_nothing_is_followed_nothing_is_kept_of_what_has_gone(bool loaded)
+    {
+        Cottage game = new(follows: false) { Made = (_, _) => Cottage.Bag };
+        if (loaded) game.Restore([new("lost", false, false, new Dictionary<string, string>()) { Kind = "bag" }]);
+        Come(2000);
+        long before = GC.GetTotalMemory(true);
+        Come(20000);
+        long more = GC.GetTotalMemory(true) - before;
+        output.WriteLine($"{more} bytes more after 20,000 things have come and gone");
+        Assert.InRange(more, long.MinValue, 100_000);
+        GC.KeepAlive(game);
+
+        void Come(int many)
+        {
+            for (int i = 0; i < many; i++) game.Things.Remove(game.Things.Put("bag", Cottage.Spot(new(0, 0, -1), 0)));
+        }
+    }
+
     [Fact]
     public void What_is_not_followed_costs_nothing_however_much_else_is()
     {

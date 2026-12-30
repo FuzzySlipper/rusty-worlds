@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
@@ -442,6 +443,55 @@ public sealed class HistoriesTests
             {
                 Larder.Put(filling, (Larder.Hammer, 1));
                 filling.Edit.Follow(filling.Container, filling.Edit.Inventory.View(filling.Container.Owner).UniqueItems[0].Entity, It, new("lay there"));
+            },
+        });
+    }
+
+    /// <summary>What was put into a chest that nobody has opened is in the save, whoever looks at it afterwards, and what comes to it by that look isn't.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void What_was_in_an_unopened_chest_before_a_look_keeps_its_history(bool throwsOut)
+    {
+        Placed();
+        Assert.True(game.Contents.Change("chest", (edit, chest) =>
+        {
+            Larder.Put(new Filling(edit, chest, 0, null), (Larder.Ring, 1));
+            Assert.True(edit.Follow(chest, edit.Inventory.View(chest.Owner).UniqueItems[0].Entity, It, new("hidden")));
+        }));
+        Again();
+        string[] names = throwsOut ? ["another", It] : [It];
+
+        // One look, and they go away and come back, and once more through a save.
+        _ = In("chest").Container;
+        Assert.Equal((2, throwsOut), (Histories.All.Count, Its.IsOver));
+        Assert.Equal(names, Histories.Read().Select(one => one.Name));
+        game.Things.Leave("chest");
+        Assert.Equal(names, Histories.All.Select(one => one.Name).Order());
+        Placed();
+        _ = In("chest").Container;
+        Again();
+        _ = In("chest").Container;
+        Assert.Equal(throwsOut ? "hidden [chest]; thrown out" : "hidden [chest]", Lines);
+        Assert.Equal(throwsOut ? ["another"] : ["another", It], In("chest").Lots.Select(lot => Larder.NameOf(lot)).Order());
+        Assert.Empty(game.Warned);
+
+        void Again()
+        {
+            (List<History> histories, IReadOnlyList<ThingState> things) = (HistoriesTests.Again(Histories.Read()), game.Changed);
+            game = Open(histories);
+            game.Restore([.. things]);
+            Placed();
+            game.Contents.Step();
+        }
+
+        void Placed() => game.Add("chest", new(0, 0, -1), new HoldsThings(game.Contents)
+        {
+            Look = Larder.Look, IsList = true,
+            Fills = filling =>
+            {
+                if (throwsOut) filling.Edit.Empty(filling.Container);
+                Larder.Put(filling, (Larder.Hammer, 1));
+                EntityId hammer = filling.Edit.Inventory.View(filling.Container.Owner).UniqueItems.First(item => item.Definition == Larder.Hammer.Id).Entity;
+                filling.Edit.Follow(filling.Container, hammer, "another", new("lay there"));
             },
         });
     }

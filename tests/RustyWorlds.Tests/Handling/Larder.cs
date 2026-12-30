@@ -29,14 +29,14 @@ internal sealed class Larder : IContentRules, IHistoryRules
     private readonly Cottage game;
     private ulong made = 1000;
 
-    internal Larder(Cottage game, bool counts, bool told, IReadOnlyList<History>? histories = null)
+    internal Larder(Cottage game, bool counts, bool told, IReadOnlyList<History>? histories = null, bool follows = true)
     {
         (this.game, Tally) = (game, new(() => Day));
         // A torch burns for five hours and a lantern for ten, and each oil is good for four.
         Lights = new Lights(() => game.Village.Roster.Now, item => item == Torch.Id ? new(5) { Becomes = Brand.Id } : item == Brand.Id ? new(5) { IsUsedUp = true, Leaves = Stub.Id }
             : item == Lantern.Id ? new(10) { Burns = Oil.Id, Each = 4 } : null) { Told = told ? BurntDown.Add : null };
         Histories = new Histories(this, histories);
-        Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null, [Wear, Lights]) { Histories = Histories };
+        Containers = new ItemContainers(Store, id => Kinds[id], Makers, Marks, counts ? Tally : null, [Wear, Lights]) { Histories = follows ? Histories : null };
     }
 
     /// <summary>What has come and gone, in a game that counts it.</summary>
