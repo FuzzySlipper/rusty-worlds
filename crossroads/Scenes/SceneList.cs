@@ -2,6 +2,7 @@ using System.Text.Json;
 using Crossroads.Barrels;
 using Crossroads.Causeway;
 using Crossroads.Containers;
+using Crossroads.Holding;
 using Crossroads.Island;
 using Crossroads.Market;
 using Crossroads.Parish;
@@ -44,6 +45,7 @@ internal static class SceneList
         ("downpour-near", $"{Rain} You come at 09:34, and the first drops fall a minute later.", making => new WagonScene(making, causeway: Rains(Storm.Comes) with { From = 9 + 34 / 60d })),
         ("barrels", "The street with four barrels of powder in it, and people who stand about: in the open, behind a wall, and round a corner. Shoot at a barrel, or throw a flask with a fuse. The page says how much of the blast reached whom.", making => new BarrelsScene(making)),
         ("market", "The street on market day, with a lane between two rows of stalls. After a few seconds a lamp falls over there and its oil burns, and twelve people have to get past. Shut the way round with handcarts, throw a jar of burning oil, or walk among them in a ring of fire. You can save in the middle of it.", making => new MarketScene(making)),
+        ("hands", "A small room with a target post to try switching hands and held items on the real action timeline: a blade, a rifle with a support hand and a two-stage prime, a two-handed staff, an empty hand, an off-hand lantern, a right-hand guard, and left-hand spells. You can save partway and hide the first-person view.", making => new HoldingScene(making)),
     ];
 
     private static CausewayStart Rains(Storm storm) => new(Storm: storm);
@@ -74,10 +76,11 @@ internal static class SceneList
         "downpour-by-day" => WagonScene.From(text, Rains(Storm.ByTheDay)),
         "market" => MarketScene.From(text),
         "ring" => RingScene.From(text),
+        "hands" => HoldingScene.From(text),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring";
+    internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
 

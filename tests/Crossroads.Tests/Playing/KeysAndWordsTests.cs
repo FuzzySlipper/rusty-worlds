@@ -30,7 +30,8 @@ public sealed class KeysAndWordsTests
 
     /// <summary>What there is to ask and to switch in the street at night.</summary>
     private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"],
-        AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"];
+        AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"],
+        InTheHands = ["equip", "sheathe", "hide-hands"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
@@ -62,6 +63,7 @@ public sealed class KeysAndWordsTests
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
         if (scene != "barrels") left = [.. left.Except(AmongTheBarrels)];
         if (scene != "market") left = [.. left.Except(OnMarketDay)];
+        if (scene != "hands") left = [.. left.Except(InTheHands)];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -406,6 +408,18 @@ public sealed class KeysAndWordsTests
                 case "minute" when stage.Scene is Crossroads.Market.MarketScene { Game: var market }: while (market.NoTime is not null) market.Step(Step, stage.Player.Feet, default); break;
                 // They have one ready from the action before.
                 case "keep" when stage.Scene is Crossroads.Ring.RingScene ring: Assert.True(ring.Fight.Spells!.PutsAway()); break;
+                // Only an empty rifle can be primed, and a ready ward has to be put away before switching to a two-handed prop.
+                case "prime" when stage.Scene is Crossroads.Holding.HoldingScene handsScene:
+                    if (handsScene.Game.PlayerDoing.Of(RustyWorlds.Actors.Hands.Left).Ready is not null) Assert.Null(stage.Ask(new("ward")));
+                    Assert.Null(stage.Ask(new("equip", Crossroads.Holding.HoldingGame.Rifle)));
+                    Settle();
+                    if (handsScene.Game.RifleLoaded) { Assert.Null(stage.Ask(new("strike"))); Settle(); }
+                    break;
+                case "equip" when stage.Scene is Crossroads.Holding.HoldingScene handsEquip:
+                    asked = new("equip", handsEquip.Game.Hands.RequestedOf(RustyWorlds.Actors.Hands.Right) == Crossroads.Holding.HoldingGame.Blade
+                        ? Crossroads.Holding.HoldingGame.Rifle
+                        : Crossroads.Holding.HoldingGame.Blade);
+                    break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;

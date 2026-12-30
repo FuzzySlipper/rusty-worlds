@@ -38,11 +38,11 @@ internal sealed record Key(InputAction Action, PlayerKey? Stands, IReadOnlyList<
 internal static class Keys
 {
     // The places. Each scene says which it is (IScene.Place), and the others are what the player has open or is about to choose.
-    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market";
+    internal const string Room = "room", Containers = "containers", Walking = "walking", Village = "village", Street = "street", Parish = "parish", Island = "island", Wagon = "wagon", Note = "note", Ring = "ring", Night = "night", Downpour = "downpour", Barrels = "barrels", Market = "market", HandsPlace = "hands";
     internal const string List = "list", Open = "open", Ringed = "commands", Filling = "filling", OnMap = "map", OnJournal = "journal", Lettering = "letters", Talking = "talking", InFlight = "in flight", Stands = "stands";
 
     /// <summary>Wherever the player walks about. A view that flies about goes by the same keys.</summary>
-    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, Barrels, Market, InFlight];
+    internal static readonly string[] Afoot = [Room, Containers, Walking, Village, Street, Parish, Island, Wagon, Note, Ring, Night, Downpour, Barrels, Market, HandsPlace, InFlight];
     private static readonly string[] scenes = Afoot, walked = [.. Afoot[..^1]], things = [Village, Street, Parish, Island, Wagon, Note, Night, Downpour], shown = [List, Open], chosen = [.. shown, Ringed], gone = [.. chosen, Filling, OnMap, OnJournal, Lettering, Talking];
 
     /// <summary>How many places the hotbar has.</summary>
@@ -56,10 +56,10 @@ internal static class Keys
         // A controller has it on the ring, since no button is free in both scenes.
         Journal = new("journal", "Your journal", KeyboardControl.KeyJ) { Group = "Things", Sets = [Street, Parish, Night] },
 
-        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Island, Wagon, Downpour, Ring] },
+        Strike = new("strike", "Strike (hold to strike hard)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Village, Island, Wagon, Downpour, Ring, HandsPlace] },
         Shoot = new("shoot", "Shoot", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Village, Parish, Island, Wagon, Downpour, Barrels] },
         Throw = new("throw", "Throw (one with a fuse: hold to light it, let go to throw it)", PointerButton.Primary, ControllerButton.Button7) { SecondKey = KeyboardControl.KeyJ, Group = "Fighting", Sets = [Barrels, Market] },
-        Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring] },
+        Guard = new("guard", "Guard", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Fighting", Sets = [Ring, HandsPlace] },
         Rest = new("rest", "Rest", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Fighting", Sets = [Village, Parish, Wagon, Note, Downpour] },
 
         UseChosen = new("use-chosen", "Do what is chosen", KeyboardControl.Digit0, ControllerButton.Button3) { SecondKey = PointerButton.Middle, Group = "Hotbar", Sets = things },
@@ -115,13 +115,18 @@ internal static class Keys
         PutDown = new("put-down", "Put something down", KeyboardControl.Comma) { Group = "Parish", Sets = [Parish] },
 
 
-        CastBolt = new("cast-bolt", "Cast the bolt", KeyboardControl.Digit1, ControllerButton.Button14) { Group = "Ring", Sets = [Ring] },
+        CastBolt = new("cast-bolt", "Cast the bolt", KeyboardControl.Digit1, ControllerButton.Button14) { Group = "Ring", Sets = [Ring, HandsPlace] },
         CastFireball = new("cast-fireball", "Cast the fireball, or let go of the one you hold", KeyboardControl.Digit2, ControllerButton.Button15) { Group = "Ring", Sets = [Ring] },
         ReadyFireball = new("ready-fireball", "Make a fireball ready and hold it", KeyboardControl.Digit3, ControllerButton.Button2) { Group = "Ring", Sets = [Ring] },
         KeepBeam = new("keep-beam", "Keep up a beam while you hold it", KeyboardControl.Digit4, ControllerButton.Button8) { Group = "Ring", Sets = [Ring] },
         KeepShield = new("keep-shield", "Keep up a shield against spells while you hold it", KeyboardControl.Digit5, ControllerButton.Button9) { Group = "Ring", Sets = [Ring] },
         WhatCounted = new("what-counted", "Look at what counted, or go on", KeyboardControl.KeyV, ControllerButton.Button3) { Group = "Ring", Sets = [Ring] },
         ThatWasWrong = new("wrong", "That was wrong", KeyboardControl.KeyX, ControllerButton.Button5) { Group = "Ring", Sets = [Ring] },
+
+        ReadyWard = new("ready-ward", "Make a left-hand ward ready, or put it away", KeyboardControl.KeyV, ControllerButton.Button2) { Group = "Hands", Sets = [HandsPlace] },
+        Prime = new("prime", "Prime the rifle in two stages, or pause", KeyboardControl.KeyF, ControllerButton.Button5) { Group = "Hands", Sets = [HandsPlace] },
+        NextHeld = new("next-held", "Switch to the next prop in your right hand", KeyboardControl.KeyX, ControllerButton.Button15) { Group = "Hands", Sets = [HandsPlace] },
+        OffHand = new("off-hand", "Hold or put away the off-hand lantern", KeyboardControl.KeyZ, ControllerButton.Button3) { Group = "Hands", Sets = [HandsPlace] },
 
 
 
@@ -151,6 +156,7 @@ internal static class Keys
         Take, Stow, Door,
         Recall, Anchor, Journey, Unstick, PutDown,
         CastBolt, CastFireball, ReadyFireball, KeepBeam, KeepShield, WhatCounted, ThatWasWrong,
+        ReadyWard, Prime, NextHeld, OffHand,
         Fly, FlyFaster, FlySlower, FlyLevel, SetDown,
         Restart, Type, Developer,
     ];
@@ -241,7 +247,7 @@ internal static class Keys
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),
         ("expect", "It is for scripts."),
-        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "travel", "route", "meeting", "flood", "island", "shot", "fire", "darken", "set-off", "wide", "even", "thin-walls", "they-run", "carts", "patient", "fireproof", "ring-of-fire", "minute"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
+        .. ((string[])["start", "heads", "why", "follow", "marks", "rain", "hurry", "push", "lightning", "travel", "route", "meeting", "flood", "island", "shot", "fire", "darken", "set-off", "wide", "even", "thin-walls", "they-run", "carts", "patient", "fireproof", "ring-of-fire", "minute", "equip", "sheathe", "hide-hands"]).Select(one => (one, "It is for trying things out. The developer menu has it.")),
         .. ((string[])["knows", "why-not"]).Select(one => (one, "The developer menu shows it for everybody at once.")),
     ];
 }

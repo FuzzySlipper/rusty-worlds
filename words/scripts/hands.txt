@@ -1,0 +1,14 @@
+# Hands and held items. Switch props, fire a left-hand bolt beside a rifle, fire and prime the rifle, save, switch to the two-handed staff, reload, and finish with an empty hand.
+start hands
+expect post
+strike
+equip rifle
+bolt
+strike
+prime
+save
+equip staff
+strike
+load mine
+equip empty
+strike

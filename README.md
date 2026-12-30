@@ -26,6 +26,7 @@ seen, played and tested without loading any of them.
 - [docs/land.md](docs/land.md): making land with rivers and lakes from a seed, a package of its own.
 - [docs/fighting.md](docs/fighting.md): a blow from its warning to the wound, the same for everyone, near you and far away. A proposal.
 - [docs/fighting-in-code.md](docs/fighting-in-code.md): where a game hooks into fighting, and what becomes of Dagger's own code for it. Part of the same proposal.
+- [docs/holding.md](docs/holding.md): switching hands and held items on the real action timeline, with support hands, regrip, leftover step time and timeline helpers.
 - [docs/casting.md](docs/casting.md): casting, blasts, places that burn for a while, and keeping a spell up.
 - [docs/people.md](docs/people.md): where people are at an hour, what they do about what they know, how word travels, and what they feel and why. Being tried in Crossroads.
 - [docs/bodies.md](docs/bodies.md): how a person's body, clothes and motions get from Asset Studio into a game, with Crossroads as the example.
