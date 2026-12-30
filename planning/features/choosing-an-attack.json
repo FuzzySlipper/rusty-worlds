@@ -36,7 +36,8 @@
       "pursuit-moves"
     ],
     "design": "docs/minds.md",
-    "notes": "Pressure and MeleeCircle decide who gets a turn. The decision to flee, shoot, cast or choose a particular attack remains in each mind.",
+    "release": "0.1.111-dev",
+    "notes": "Chooser weighs a list of the game's moves with reasons and holds to a choice; Pressure and MeleeCircle decide who gets a turn. What the moves are and what they are worth remains in each game. Deciding to run is still to come.",
     "tasks": [
       13202
     ]
