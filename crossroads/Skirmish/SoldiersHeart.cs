@@ -20,9 +20,9 @@ internal readonly record struct SoldiersHeart(float Steady, float Starts, float 
     internal const int Enough = 4;
 
     internal static readonly SoldiersHeart
-        Mob = new(0, 40, 20, 35, .3f, 4, .4f, 12, 10, 3),
-        Soldiers = new(.5f, 45, 20, 30, .5f, 5, .35f, 10, 10, 7),
-        Old = new(1, 50, 20, 25, .6f, 6, .3f, 8, 10, 8);
+        Mob = new(0, 30, 10, 35, .3f, 7, .5f, 12, 10, 3),
+        Soldiers = new(.5f, 30, 10, 30, .5f, 10, .5f, 10, 10, 8),
+        Old = new(1, 30, 10, 25, .6f, 12, .3f, 8, 10, 10);
 
     /// <summary>How steady they are, from a mob at 0 over soldiers in the middle to old soldiers at 1.</summary>
     internal static SoldiersHeart Of(float steady) => steady <= .5f ? Between(Mob, Soldiers, Math.Clamp(steady * 2, 0, 1)) : Between(Soldiers, Old, Math.Clamp(steady * 2 - 1, 0, 1));

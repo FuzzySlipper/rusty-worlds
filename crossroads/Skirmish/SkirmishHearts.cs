@@ -21,7 +21,7 @@ internal sealed partial class Skirmish
     // What it gives somebody that they have got away and nobody is after them.
     private const float Rested = 25;
 
-    // How long it takes for each metre until they have seen it. So a row gives way from one end, and not everywhere at once.
+    // How long it takes for each metre until they have seen it. Whoever is near knows it first.
     private const float Passes = .15f;
 
     private int asked;
