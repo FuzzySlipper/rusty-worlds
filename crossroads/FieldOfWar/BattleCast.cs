@@ -340,7 +340,7 @@ internal sealed class BattleCast
         }
     }
 
-    /// <summary>Immediately dispatches the next camp reserve company to march forward toward the front line.</summary>
+    /// <summary>Immediately dispatches the next camp reserve company to march forward into its own distinct formation slot behind the line.</summary>
     internal bool DispatchNextRelief()
     {
         BattleSide side = (nextReliefToggle++ & 1) == 0 ? BattleSide.Blue : BattleSide.Red;
@@ -350,8 +350,13 @@ internal sealed class BattleCast
             if (!co.IsReserve || co.Side != side || co.MarchingIn) continue;
             co.MarchingIn = true;
             co.MarchProgress = 0f;
-            float targetZ = side == BattleSide.Blue ? FieldLand.BlueLine.Y + 14f : FieldLand.RedLine.Y - 14f;
-            co.ReliefTarget = FieldLand.Point(co.Anchor.X, targetZ);
+            // Assign each of the 5 reserve companies per side a distinct, non-overlapping support slot (3 in 2nd line, 2 in 3rd line).
+            int slot = co.ReserveRowIndex;
+            float sideSign = side == BattleSide.Blue ? 1f : -1f;
+            float baseZ = side == BattleSide.Blue ? FieldLand.BlueLine.Y : FieldLand.RedLine.Y;
+            float targetX = slot < 3 ? (slot - 1) * 30f + 16f : (slot - 3) * 32f + 2f;
+            float targetZ = baseZ + sideSign * (slot < 3 ? 14f : 26f);
+            co.ReliefTarget = FieldLand.Point(targetX, targetZ);
             ReliefsDispatched++;
             return true;
         }
@@ -359,12 +364,12 @@ internal sealed class BattleCast
     }
 
     /// <summary>Advances the fixed battle timeline by <paramref name="seconds"/>.</summary>
-    internal void Step(float seconds, PowderField powder, bool emitParticles = true)
+    internal void Step(float seconds, PowderField powder, bool emitParticles = true, bool emitSmoke = true)
     {
         if (seconds <= 0f) return;
         Time += seconds;
 
-        // 1. 12-pounder gun on the 400 m hill: fires every 24 s with recoil, run-up, 1,900 g smoke plume & impact.
+        // 1. 12-pounder gun on the 400 m hill: fires every 21 s with recoil, run-up, 2,400 g smoke plume & impact.
         if (Time >= nextGunShot)
         {
             gunRounds++;
@@ -373,7 +378,7 @@ internal sealed class BattleCast
             Vector3 dir = new(MathF.Sin(GunYaw), 0.03f, -MathF.Cos(GunYaw));
             dir = Vector3.Normalize(dir);
             Vector3 muzzle = FieldLand.Point(FieldLand.GunHill.X, FieldLand.GunHill.Y, 1.08f) + dir * 1.45f;
-            powder.Fire(muzzle, dir, PowderField.GunGrams, 3.4f, light: emitParticles, particles: emitParticles, emitSmoke: true);
+            powder.Fire(muzzle, dir, emitSmoke ? PowderField.GunGrams : 0f, 3.4f, light: emitParticles, particles: emitParticles, emitSmoke: emitSmoke);
             Vector3 impact = FieldLand.Point(
                 (FieldLand.Unit(gunRounds, 1, 41) - 0.5f) * 45f,
                 FieldLand.RedLine.Y + (FieldLand.Unit(gunRounds, 2, 42) - 0.5f) * 18f);
@@ -400,7 +405,7 @@ internal sealed class BattleCast
             }
         }
 
-        // 2. Periodic reserve reliefs marching out of camps into the line.
+        // 2. Periodic reserve reliefs marching out of camps into distinct support-line slots.
         if (Time >= nextReliefAt)
         {
             DispatchNextRelief();
@@ -426,7 +431,7 @@ internal sealed class BattleCast
                 StepReserveCompany(co, seconds);
                 continue;
             }
-            StepFrontCompany(co, powder, emitParticles);
+            StepFrontCompany(co, powder, emitParticles, emitSmoke);
         }
     }
 
@@ -487,7 +492,7 @@ internal sealed class BattleCast
         }
     }
 
-    private void StepFrontCompany(Company co, PowderField powder, bool emitParticles)
+    private void StepFrontCompany(Company co, PowderField powder, bool emitParticles, bool emitSmoke)
     {
         double local = Time + co.PhaseOffset;
         int volleyIndex = (int)Math.Floor(local / VolleyCycle);
@@ -519,7 +524,7 @@ internal sealed class BattleCast
                     // Batch 1 heavy smoke cloud per SmokeSectionSize (6) muskets instead of 1 tiny puff per man so the
                     // Engine's 384-cloud cap fills the valley and melee instead of evicting clouds immediately.
                     int rankSlot = Math.Max(0, s.SlotInCompany - 2);
-                    bool emitSectionCloud = (rankSlot % SmokeSectionSize) == 0;
+                    bool emitSectionCloud = emitSmoke && (rankSlot % SmokeSectionSize) == 0;
                     int sectionMen = Math.Min(SmokeSectionSize, Math.Max(1, co.Count - 2 - (rankSlot / SmokeSectionSize) * SmokeSectionSize));
                     FireMusket(s, co, powder, emitParticles, emitSectionCloud, sectionMen);
                     anyFiredNow = true;

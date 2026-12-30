@@ -191,8 +191,8 @@ internal sealed class FieldOfWarScene : IScene
             page.Under("Actions");
             page.Button("Fire volley now", "battle.volley", "Every front company fires at once.");
             page.Button("Send reserve relief", "battle.relief", "Next reserve company marches out of camp toward the front.");
-            page.Button("Advance 60 s (smoke build-up)", "battle.advance 60", "Step the fixed timeline forward 1 minute to build smoke.");
-            page.Button("Advance 300 s (5 min smoke)", "battle.advance 300", "Step the fixed timeline forward 5 minutes.");
+            page.Button("Advance timeline 60 s", "battle.advance 60", "Jump the cast (reliefs & falls) ahead 1 minute without bursting smoke; use time.speed for real smoke build-up.");
+            page.Button("Advance timeline 300 s", "battle.advance 300", "Jump the cast ahead 5 minutes; use time.speed for real smoke build-up.");
             page.Button("Reset pop counters", "battle.reset-stats", "Zero pop-in and timing accumulators.");
         }),
     ];
@@ -231,7 +231,7 @@ internal sealed class FieldOfWarScene : IScene
         powder.Clear();
         cast.Rebuild(count);
         ResetTimings();
-        renderer?.ResetPopTracking(cast.Time);
+        renderer?.ResetPopTracking(cast.Time, graceSeconds: 0.6, forceResetDeadline: true);
         return $"Field soldiers set to {cast.FieldCount} (+ {cast.ReserveCount} camp reserves).";
     }
 
@@ -358,7 +358,11 @@ internal sealed class FieldOfWarScene : IScene
             ? $"Reserve company dispatched (total reliefs {cast.ReliefsDispatched})."
             : "All reserve companies have already marched out.";
 
-    /// <summary>Advances the deterministic battle timeline cleanly (e.g. 60 s or 600 s) so 10-minute smoke accumulation &amp; 384-cloud cap can be tested quickly.</summary>
+    /// <summary>
+    /// Advances the deterministic battle cast (relief marches, falls, volley schedule) by <paramref name="seconds"/>
+    /// WITHOUT dumping minutes of un-drifted smoke clouds into a single Engine frame. Only the final volley window
+    /// emits fresh smoke; real multi-minute smoke build-up and wind tests must run in admitted Engine time (e.g. <c>time.speed</c>).
+    /// </summary>
     internal string Advance(double seconds)
     {
         seconds = Math.Clamp(seconds, 0.5, 900.0);
@@ -367,7 +371,8 @@ internal sealed class FieldOfWarScene : IScene
         while (left > 0.001)
         {
             float step = (float)Math.Min(dt, left);
-            cast.Step(step, powder, emitParticles: left <= 2.0);
+            bool finalWindow = left <= 2.0;
+            cast.Step(step, powder, emitParticles: finalWindow, emitSmoke: finalWindow);
             powder.Step(step);
             left -= step;
         }
@@ -375,13 +380,13 @@ internal sealed class FieldOfWarScene : IScene
         renderer?.SuppressPopsBriefly(cast.Time, graceSeconds: 0.4);
         ResetTimings();
         return string.Create(CultureInfo.InvariantCulture,
-            $"Advanced {seconds:0.#} s to t={cast.Time:0.#} s (volleys={cast.TotalVolleysFired}, gunShots={cast.GunShotsFired}, reliefs={cast.ReliefsDispatched}, clouds={powder.CloudCount}, peakClouds={powder.PeakCloudCount}, hitCap={powder.HitCloudCap}, burnt={powder.BurntGrams / 1000.0:F2} kg).");
+            $"Advanced cast {seconds:0.#} s to t={cast.Time:0.#} s (volleys={cast.TotalVolleysFired}, gunShots={cast.GunShotsFired}, reliefs={cast.ReliefsDispatched}, clouds={powder.CloudCount}; use time.speed for multi-minute smoke drift).");
     }
 
     internal string ResetStats()
     {
         ResetTimings();
-        renderer?.ResetPopTracking(cast.Time, graceSeconds: 0.0);
+        renderer?.ResetPopTracking(cast.Time, graceSeconds: 0.0, forceResetDeadline: true);
         return "Timing and pop-in counters reset.";
     }
 
@@ -449,6 +454,10 @@ internal sealed class FieldOfWarScene : IScene
             ["meleeDrawn"] = renderer?.MeleeDrawn ?? 0,
             ["skinnedPlaying"] = renderer?.ActiveSkinnedPlaying ?? 0,
             ["skinnedPaused"] = renderer?.ActiveSkinnedPaused ?? 0,
+            ["liveAnimInstances"] = renderer?.LiveAnimInstances ?? 0,
+            ["animCreatedTotal"] = renderer?.AnimCreatedTotal ?? 0,
+            ["animDisposedTotal"] = renderer?.AnimDisposedTotal ?? 0,
+            ["liveFactCount"] = renderer?.LiveFactCount ?? 0,
             ["volleys"] = cast.TotalVolleysFired,
             ["gunShots"] = cast.GunShotsFired,
             ["reliefs"] = cast.ReliefsDispatched,
@@ -561,7 +570,7 @@ internal sealed class FieldOfWarDebugModule(Func<Stage> stage) : IDebugCommandMo
     [DebugCommand("battle.relief", Description = "Dispatch the next camp reserve company to march toward the front.")]
     public DebugCommandResult Relief() => Run(s => s.SendRelief());
 
-    [DebugCommand("battle.advance", Description = "Advance the fixed battle timeline by N seconds (up to 900) to accumulate smoke and test the 384-cloud cap.")]
+    [DebugCommand("battle.advance", Description = "Advance the deterministic cast (reliefs, falls, volley phase) by N seconds (up to 900) without bursting un-drifted smoke; use time.speed for real smoke buildup.")]
     public DebugCommandResult Advance(double seconds) => Run(s => s.Advance(seconds));
 
     [DebugCommand("battle.reset-stats", Description = "Reset timing and pop-in counters.")]

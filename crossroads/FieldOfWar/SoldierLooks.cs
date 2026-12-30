@@ -48,9 +48,10 @@ internal sealed class SoldierLooks : IDisposable
     private const string RedMid125File = "people/soldier-red-a-mid125.glb";
     private const string MotionsFile = "people/tall-man-motions.glb";
     private const string FightsFile = "people/tall-man-fights.glb";
+    private const string LoadFile = "people/soldier-load.glb";
 
     private readonly IEngineContext engine;
-    private readonly RenderResource motionsPack, fightsPack;
+    private readonly RenderResource motionsPack, fightsPack, loadPack;
     private readonly SkinnedAsset[,] near = new SkinnedAsset[2, 2];
     private readonly SkinnedAsset[,] mid22 = new SkinnedAsset[2, 2];
     private readonly SkinnedAsset[] mid125 = new SkinnedAsset[2];
@@ -61,6 +62,7 @@ internal sealed class SoldierLooks : IDisposable
         this.engine = engine;
         motionsPack = OpenClipPack(MotionsFile);
         fightsPack = OpenClipPack(FightsFile);
+        loadPack = OpenClipPack(LoadFile);
         for (int v = 0; v < 2; v++)
         {
             near[(int)BattleSide.Blue, v] = OpenSkinned(BlueNearFiles[v]);
@@ -73,8 +75,11 @@ internal sealed class SoldierLooks : IDisposable
         HasLoadClip = near[0, 0].HasLoad;
     }
 
-    /// <summary>True when the baked Motion Studio fight pack contains the dedicated Load clip.</summary>
+    /// <summary>True when the standalone soldier-load clip pack bound cleanly onto the soldier rigs.</summary>
     internal bool HasLoadClip { get; }
+    internal int LiveInstances { get; private set; }
+    internal int TotalCreated { get; private set; }
+    internal int TotalDisposed { get; private set; }
 
     internal SkinnedAsset AssetOf(BattleSide side, SoldierTier tier, RigMode rig, int variant)
     {
@@ -89,7 +94,12 @@ internal sealed class SoldierLooks : IDisposable
     /// <summary>Disposes any old animation instance when a soldier changes skinned mesh or drops to static/hidden.</summary>
     internal void ResetSlot(AnimatedSlot slot)
     {
-        slot.Instance?.Dispose();
+        if (slot.Instance is not null)
+        {
+            slot.Instance.Dispose();
+            LiveInstances--;
+            TotalDisposed++;
+        }
         slot.Instance = null;
         slot.Tier = SoldierTier.None;
         slot.Clip = "";
@@ -129,6 +139,8 @@ internal sealed class SoldierLooks : IDisposable
             ResetSlot(slot);
             if (!visible) return; // Don't even allocate an AnimationInstance until first shown.
             slot.Instance = engine.Animation.CreateInstance(new AnimationInstanceRequest(asset.Look, objectId));
+            LiveInstances++;
+            TotalCreated++;
             slot.Tier = tier;
             slot.Rig = rig;
             slot.Side = side;
@@ -224,6 +236,7 @@ internal sealed class SoldierLooks : IDisposable
         owned.Add(mesh);
         engine.Animation.AssociateAnimationClipPackByJointNames(new AnimationClipPackAssociationRequest(mesh, motionsPack, "crossroads/FieldOfWar/make-soldiers.mjs", "MIT"));
         engine.Animation.AssociateAnimationClipPackByJointNames(new AnimationClipPackAssociationRequest(mesh, fightsPack, "crossroads/FieldOfWar/make-soldiers.mjs", "MIT"));
+        engine.Animation.AssociateAnimationClipPackByJointNames(new AnimationClipPackAssociationRequest(mesh, loadPack, "crossroads/FieldOfWar/make-soldiers.mjs", "MIT"));
         ReadOnlySpan<AnimationClipInfo> clips = engine.Animation.ReadClips(mesh).Span;
         Appearance look = engine.Animation.CreateAnimatedMeshAppearance(new AnimatedMeshAppearanceRequest(mesh));
         owned.Add(look);

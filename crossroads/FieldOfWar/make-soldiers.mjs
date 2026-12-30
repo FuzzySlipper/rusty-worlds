@@ -334,11 +334,10 @@ try {
     const w = startWorker();
     try {
       const manRecipe = readJson(path.join(bodiesDir, 'recipes/man.json'));
-      const fightsDir = path.join(bodiesDir, 'motions/fights');
-      const clips = fs.readdirSync(fightsDir).filter(f => f.endsWith('.json')).sort().map(f => readJson(path.join(fightsDir, f)));
-      const outFights = path.join(contentDir, 'people/tall-man-fights.glb');
-      const baked = await w.ask('motion.bake', { ...manRecipe, clips, out: outFights, rig: 'mpfb-123', skeletonOnly: true });
-      console.log('people/tall-man-fights.glb:', baked.clips.map(c => c.name).join(', '), `${Math.round(fs.statSync(outFights).size / 1024)} KB`);
+      const loadClip = readJson(path.join(bodiesDir, 'motions/fights/load.motion.json'));
+      const outLoad = path.join(contentDir, 'people/soldier-load.glb');
+      const baked = await w.ask('motion.bake', { ...manRecipe, clips: [loadClip], out: outLoad, rig: 'mpfb-123', skeletonOnly: true });
+      console.log('people/soldier-load.glb:', baked.clips.map(c => c.name).join(', '), `${Math.round(fs.statSync(outLoad).size / 1024)} KB`);
     } finally {
       w.end();
     }

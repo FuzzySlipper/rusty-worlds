@@ -35,8 +35,11 @@ internal sealed class BattleRenderer : IDisposable
     private const float ShadowCutoff = 50f;
     private const float SmokeHideBelow = 0.02f, SmokeShowAbove = 0.04f;
     private const float SmokeQueryInterval = 0.20f; // 5 Hz batched ReadAlong
-    private const int BodyBlockThreshold = 3;
-    private const float BodyOcclusionMaxDist = 42f;
+    // Never body-cull anyone within 40 m (prevents close-up pops); beyond 40 m use hysteresis (hide >= 4, show <= 2).
+    private const float BodyOcclusionMinDist = 40f;
+    private const float BodyOcclusionMaxDist = 135f;
+    private const int BodyHideThreshold = 4;
+    private const int BodyShowThreshold = 2;
     private const int SamplesPerCompany = 5;
     private const int MaxSmokeLines = 256;
 
@@ -116,6 +119,10 @@ internal sealed class BattleRenderer : IDisposable
     internal int MeleeDrawn { get; private set; }
     internal int ActiveSkinnedPlaying { get; private set; }
     internal int ActiveSkinnedPaused { get; private set; }
+    internal int LiveAnimInstances => skinned.LiveInstances;
+    internal int AnimCreatedTotal => skinned.TotalCreated;
+    internal int AnimDisposedTotal => skinned.TotalDisposed;
+    internal int LiveFactCount => facts.Count;
 
     // Pop-in telemetry (lead's Addition #3): separates true plain-sight pops (T > 0.10) from normal smoke-edge reveals (0.04 < T <= 0.10).
     internal int TotalShowHideTransitions { get; private set; }
@@ -125,7 +132,7 @@ internal sealed class BattleRenderer : IDisposable
     internal int VisibleTierPops { get; private set; }
     internal IReadOnlyList<PopEvent> WorstPops => worstPops;
 
-    internal void ResetPopTracking(double now, double graceSeconds = 0.6)
+    internal void ResetPopTracking(double now, double graceSeconds = 0.6, bool forceResetDeadline = false)
     {
         TotalShowHideTransitions = 0;
         VisibleShowHidePops = 0;
@@ -133,13 +140,17 @@ internal sealed class BattleRenderer : IDisposable
         TotalTierTransitions = 0;
         VisibleTierPops = 0;
         worstPops.Clear();
-        suppressPopUntil = Math.Max(suppressPopUntil, now + graceSeconds);
+        // Reset deadline whenever a new timeline starts (e.g. SetFieldCount resets cast.Time to 0) or caller explicitly resets stats.
+        if (forceResetDeadline || suppressPopUntil > now + 5.0)
+            suppressPopUntil = now + graceSeconds;
+        else
+            suppressPopUntil = Math.Max(suppressPopUntil, now + graceSeconds);
         if (graceSeconds > 0.0) suppressNextPublish = true;
     }
 
     internal void SuppressPopsBriefly(double now, double graceSeconds = 0.5)
     {
-        suppressPopUntil = Math.Max(suppressPopUntil, now + graceSeconds);
+        suppressPopUntil = suppressPopUntil > now + 5.0 ? now + graceSeconds : Math.Max(suppressPopUntil, now + graceSeconds);
         suppressNextPublish = true;
     }
 
@@ -148,6 +159,7 @@ internal sealed class BattleRenderer : IDisposable
         for (int i = 0; i < states.Count; i++) skinned.ResetSlot(states[i].Anim);
         states.Clear();
         lastSmokeQuery = -10.0;
+        suppressPopUntil = 0.0;
         firstPublishDone = false;
         hasLastEye = false;
         suppressNextPublish = true;
@@ -232,8 +244,9 @@ internal sealed class BattleRenderer : IDisposable
             // Conservative 72° half-angle covers 16:9 horizontal frustum + margin.
             st.InFrustum = dist < 2.2f || dot > 0.30f;
             st.LookedAt = dot > 0.96f;
-            st.OccludedByBodies = false;
             st.BodyBlockers = 0;
+            if (dist < BodyOcclusionMinDist || dist >= BodyOcclusionMaxDist || !st.InFrustum || s.Act == SoldierAct.Fall)
+                st.OccludedByBodies = false;
             st.Transmittance = co.SmokeTransmittance;
 
             activeIndices.Add(i);
@@ -241,14 +254,14 @@ internal sealed class BattleRenderer : IDisposable
                 nearbyIndices.Add(i);
         }
 
-        // 3. Melee / close-rank body occlusion: count how many closer upright fighters overlap this soldier's bearing from eye.
-        if (nearbyIndices.Count > 3)
+        // 3. Distant-rank body occlusion (>= 40 m only, with hysteresis: hide at >= 4 blockers, show at <= 2).
+        if (nearbyIndices.Count > BodyHideThreshold)
         {
             for (int a = 0; a < nearbyIndices.Count; a++)
             {
                 int idxA = nearbyIndices[a];
                 DrawState stA = states[idxA];
-                if (stA.Distance < 3.4f) continue; // People right in your face are never body-occluded.
+                if (stA.Distance < BodyOcclusionMinDist) continue; // People within 40 m are never hidden behind shoulders.
                 BattleCast.Soldier sA = soldiers[idxA];
                 Vector2 dirA = new(sA.Position.X - eye.X, sA.Position.Z - eye.Z);
                 float lenA = dirA.Length();
@@ -267,16 +280,15 @@ internal sealed class BattleRenderer : IDisposable
                     float lenB = dirB.Length();
                     if (lenB < 0.1f) continue;
                     float cosAng = Vector2.Dot(dirA, dirB / lenB);
-                    // Half-width of a shoulder-to-shoulder coated soldier ~0.39 m -> angular half-width atan(0.39 / dist).
                     float halfAng = MathF.Atan2(0.39f, lenB);
                     if (cosAng > MathF.Cos(halfAng))
                     {
                         blockers++;
-                        if (blockers >= BodyBlockThreshold) break;
+                        if (blockers >= BodyHideThreshold) break;
                     }
                 }
                 stA.BodyBlockers = blockers;
-                stA.OccludedByBodies = blockers >= BodyBlockThreshold;
+                stA.OccludedByBodies = stA.OccludedByBodies ? blockers > BodyShowThreshold : blockers >= BodyHideThreshold;
             }
         }
 
@@ -293,9 +305,12 @@ internal sealed class BattleRenderer : IDisposable
             DrawState st = states[i];
             BattleCast.Company co = companies[s.CompanyId];
 
-            bool critical = s.Role is BattleRole.GunCrew or BattleRole.Officer or BattleRole.FlagBearer || (s.IsMarchingRelief && s.SlotInCompany < 2);
+            // Battle-critical field roles: 400 m gun crew + active field/melee/marching officers & flags (never idle camp reserve officers).
+            bool battleCritical = s.Role == BattleRole.GunCrew
+                || (s.Role is BattleRole.Officer or BattleRole.FlagBearer && (!s.IsReserve || co.MarchingIn));
+            bool immediateThreat = st.Distance <= 18f && st.InFrustum && s.Act != SoldierAct.Fall;
             bool smokeHidden = SmokeBodyCulling && co.SmokeHidden && s.Role != BattleRole.GunCrew;
-            bool bodyHidden = SmokeBodyCulling && st.OccludedByBodies && !critical;
+            bool bodyHidden = SmokeBodyCulling && st.OccludedByBodies && !battleCritical && !immediateThreat;
             bool behindHidden = !st.InFrustum && Budget > 0;
 
             if (smokeHidden)
@@ -310,15 +325,15 @@ internal sealed class BattleRenderer : IDisposable
             {
                 st.Priority = -1000f - st.Distance;
             }
-            else if (critical)
+            else if (immediateThreat)
             {
-                // Tier 2 (battle-critical: gun crew at 400 m, officers, flags) stays even under tight melee budgets.
-                st.Priority = 5000f + (s.Role == BattleRole.GunCrew ? 300f : 0f) - st.Distance * 0.25f;
+                // Tier 1 (docs/battles.md): whoever can harm you right now beats distant roles even on tiny contested budgets.
+                st.Priority = 6000f - st.Distance * 25f;
             }
-            else if (st.Distance <= 18f && st.InFrustum && s.Act != SoldierAct.Fall)
+            else if (battleCritical)
             {
-                // Tier 1: whoever can harm you right now in the melee / front.
-                st.Priority = 4500f - st.Distance * 25f;
+                // Tier 2 (docs/battles.md): battle-critical roles at any distance (400 m gun crew, front officers & flags).
+                st.Priority = 5000f + (s.Role == BattleRole.GunCrew ? 300f : 0f) - st.Distance * 0.25f;
             }
             else if (st.LookedAt)
             {
@@ -332,7 +347,7 @@ internal sealed class BattleRenderer : IDisposable
             }
             else
             {
-                // Tier 5: the rest (loading, standing reserves, fallen).
+                // Tier 5: the rest (loading, standing camp reserves & camp officers, fallen).
                 st.Priority = 1500f - st.Distance;
             }
         }
@@ -377,9 +392,11 @@ internal sealed class BattleRenderer : IDisposable
             DrawState st = states[i];
             BattleCast.Company co = companies[s.CompanyId];
 
-            bool critical = s.Role is BattleRole.GunCrew or BattleRole.Officer or BattleRole.FlagBearer || (s.IsMarchingRelief && s.SlotInCompany < 2);
+            bool battleCritical = s.Role == BattleRole.GunCrew
+                || (s.Role is BattleRole.Officer or BattleRole.FlagBearer && (!s.IsReserve || co.MarchingIn));
+            bool immediateThreat = st.Distance <= 18f && st.InFrustum && s.Act != SoldierAct.Fall;
             bool smokeCulled = SmokeBodyCulling && co.SmokeHidden && s.Role != BattleRole.GunCrew;
-            bool bodyCulled = SmokeBodyCulling && st.OccludedByBodies && !critical;
+            bool bodyCulled = SmokeBodyCulling && st.OccludedByBodies && !battleCritical && !immediateThreat;
             bool behindCulled = !st.InFrustum && Budget > 0;
             bool overBudget = Budget > 0 && drawnSoFar >= Budget;
 
@@ -572,8 +589,8 @@ internal sealed class BattleRenderer : IDisposable
         float heightPx = st.Distance > 0.5f ? (1.85f * 1080f) / (2f * st.Distance * MathF.Tan(55f * 0.5f * MathF.PI / 180f)) : 1080f;
         // PowderSmoke docs: "A man is made out down to about 0.05." Transitions with T > 0.10 in view without 3-body cover are genuine plain-sight pops;
         // transitions at 0.04 < T <= 0.10 are normal emergence from thinning smoke and counted separately.
-        bool inClearSight = st.InFrustum && st.Transmittance > 0.10f && st.BodyBlockers < BodyBlockThreshold;
-        bool atSmokeEdge = st.InFrustum && st.Transmittance > SmokeShowAbove && st.Transmittance <= 0.10f && st.BodyBlockers < BodyBlockThreshold;
+        bool inClearSight = st.InFrustum && st.Transmittance > 0.10f && !st.OccludedByBodies && st.BodyBlockers < BodyHideThreshold;
+        bool atSmokeEdge = st.InFrustum && st.Transmittance > SmokeShowAbove && st.Transmittance <= 0.10f && !st.OccludedByBodies && st.BodyBlockers < BodyHideThreshold;
 
         if (prevShown != nowShown)
         {
