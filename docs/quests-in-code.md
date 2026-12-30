@@ -1,6 +1,6 @@
 # Quests, in code
 
-For whoever builds it. What it is for the player, and [what it asks Patch](quests.md#what-this-asks-patch), stands on [the page about quests](quests.md). Both are a proposal (#13130). Nothing here is built, unless it says that it exists today. The names are suggestions and may change in the building.
+For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). Nothing here is built yet, unless it says that it exists today. The names are suggestions and may change in the building.
 
 ## What is there already, and what a quest does with it
 
@@ -16,10 +16,11 @@ For whoever builds it. What it is for the player, and [what it asks Patch](quest
 | `Promises` | Who owes what to whom, and when that is due | Only for pay that is kept for you. A quest's limit isn't a promise as well, or two lists would have the same moment |
 | `Ledger`, posts, `Roster` | Who is alive, who holds a post, one door in and out | Say who fits, and that somebody is lost |
 | `Journeys`, `RoadMeetings` | Who is on the road, and meeting them | Whoever is sent goes on one |
+| `IFollowsItems` | Hears where every single thing goes that leaves a container. `WearsOut` and `Lights` use it | [Following a thing](#following-a-thing) hears by it too, once it says more than today |
 | `Journal` | Texts under headings, with an `IJournalRules` that finds them | The game writes the quest's page from what the player knows |
 | The errand in `crossroads/Village` | A `Due` for its deadline, a `LooksAgain` for the rest, three fields in the save | Goes. It is the first step of the trial |
 
-New are one list of open quests, and who or what is held for them.
+New are one list of open quests, who or what is held for them, and the histories of what is followed.
 
 ## The parts
 
@@ -83,11 +84,85 @@ quests.Tell("goods moved", bin);
 
 ### What a save needs
 
-For each quest: its name and kind, which waits are open and which have come about, each limit with what it counts and its moment, each part with who or what it is and since when it is held, what was agreed on, its end and since when, whether that is known, and what is still to be given back. Restoring tells nobody anything. For a kind that the game no longer has, or that has changed, it asks the game: go on, or end it at no cost.
+For each quest: its name and kind, which waits are open and which have come about, each limit with what it counts and its moment, each part with who or what it is and since when it is held, the name under which a thing is followed, what was agreed on, its end and since when, whether that is known, and what is still to be given back. Restoring tells nobody anything. For a kind that the game no longer has, or that has changed, it asks the game: go on, or end it at no cost.
 
 ### Finding what can never come
 
 `QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit without anything that follows, a kind with no way to an end, a part that nothing says how to give back. Dagger's lead asked for the second.
+
+## Following a thing
+
+What it is for stands on [the first page](quests.md#following-a-thing). It has nothing of quests in it and goes in a file beside the containers. A quest's part says that it wants its thing followed, and hears of its end from there. That is one of the ways in which a part is lost.
+
+```csharp
+/// <summary>What has become of whatever somebody cares about, by its own name.</summary>
+public sealed class Histories(IHistoryRules rules, int keeps = 20) : IFollowsItems
+{
+    /// <summary>From now on it is written down. The name is given once and never again, such as "the smith's ring, 12".</summary>
+    public void Follow(string name, EntityId item, in Happened first);
+    public void Follow(string name, string thing, in Happened first);
+
+    /// <summary>All that is known of it, also when it no longer exists. Null for a name that was never followed.</summary>
+    public History? Of(string name);
+
+    /// <summary>It has been made into something else, and that is followed in its place.</summary>
+    public void Becomes(string name, EntityId item, in Happened how);
+}
+
+/// <summary>One line of a history.</summary>
+/// <param name="What">In the game's own word: "sold", "put down", "burnt".</param>
+/// <param name="In">Who or what has it now. Null at its end.</param>
+/// <param name="Said">Who did it, who has it and where that was, in words, for the ledger may have forgotten them by the time somebody asks.</param>
+public sealed record Happened(string What, double At, Spot? Where, ActorId? By, Holder? In, string Said);
+```
+
+- **The history goes by who or what has the thing (`Holder`), and not by the item's number.** That number is a new one every time a chest is opened again or a save is loaded, because `IContentRules.Read` makes the items anew. The game writes the name beside the item, as it writes how worn it is, and says it again when it reads. For a container that no `HoldsThings` shows, the game says whose it is.
+- **So the name isn't lost while a chest sleeps, and nobody has to open it to know that it went.** What a sleeping chest holds is only a text. When the chest is taken away, every history whose last line names it gets its end.
+- **A piece of a kind that lies in stacks** has its name with the stack, as `ItemMarks` has whose it is. Those already see to it that stacks with different marks never join. A stack with a name has one piece in it and is never joined or split.
+- **What happened is said with the change,** and not guessed afterwards: `containers.Edit(why)`, and `Why` on a `Deal`. It has the word and who did it. A change that says nothing is still written down, as "went from here to there".
+- **A net under it all.** When a container is read or written, its names are held against the histories. One that should be there and isn't ends as "lost, and nothing said how", with a warning. In a test that is a fault. It also catches whatever a game does through the Engine's own edit.
+- **It is told after the change has gone through,** so a deal that is refused, or only tried, writes nothing.
+- **Its length:** the first line and the last nineteen, and how many are missing between them. An end is always the last line. Once it has ended and no quest holds it, the first and the last five are kept. A game can forget a history by its name, and Worlds never does.
+- **Loading an older save** brings back the history that it had then.
+- **Asking** is `Of(name)` and nothing more. What a spell says is told to the player as an account in `Knowledge`, from the spell and with its hour. The history itself never goes there.
+- **By typing:** `history` lists what is followed, and `history "smith's ring"` tells all of one, with `last` for the last line only. It is a developer's command, because it says what is true.
+
+### Every way out today
+
+Read at `89083632`, in Worlds and Crossroads. **Two things are in the way in all of them.** `IFollowsItems.Left` says "to nowhere" both for what has been used up and for what was only put away until somebody looks again. And it hears of single things only, never of stacks.
+
+| How a thing goes | Where | Who hears of it today | What it would have to tell |
+| --- | --- | --- | --- |
+| **It has an end of its own** | | | |
+| Eaten, baked, paid, sold to a buyer who isn't anybody | `Goes` to `Party.Nobody`, `Contents.UseUp`, `Use`, `UseStack` and `UseUnique` of an edit | `Left`, to nowhere. The deal's `Handover` says how many of what | The word for it, and who did it |
+| Burnt down | `Lights`, by `Contents.IsUsedUp` | The game, by `Lights.Told`: which, where, when, and whether anything is left | That it has burnt, and what is left of it |
+| Worn out | `WearsOut` | Whoever used it | A line, and no end: it is broken and still there |
+| Made into something else, or taken from a heap to be worn or lit | A deal with nobody in the middle, `Wearing.PutOn` | Nobody hears that the two belong together | What it has become. The name goes along |
+| Thrown out by the shop when it fills up again | `HoldsThings.Fills`, for example bread that has gone off in Crossroads | As if it were used up | That it was thrown out, and by which shop |
+| Gone with a wagon that belongs to nobody | A `Flow` with `Portion.Everything`, as in `DailyBread` | `Flow.Told` hears how many times it was done | That the wagon took it along, and where to |
+| **What it was in goes** | | | |
+| Something put down is taken up, or is empty | `Things.Remove`, by `Contents.GoIfEmpty` | Nobody | For a thing that is followed itself: who took it. What was in it has gone elsewhere by then |
+| A chest is broken to pieces | `Breaks` with `Leaves.Nothing`, by `Things.Remove` | `Left`, to nowhere, and only if somebody had opened it. What was in it is gone with it | That it was broken, by whom, and what lay in it. A game may want it to lie on the floor instead |
+| A place begins anew | `Things.Forget`. `ParishMemory` does it for the ruin | Nobody. `Contents.Find` is there for a game that looks beforehand | Which place, for all that lay there or was in something there |
+| Another village stands there | `VillageTrade.Forget`: `ContainerEdit.Empty`, then `Things.Forget` | `Left`, to nowhere | That it went with the village |
+| A body is cleared away | `Roster.ClearBody` and `ClearOldest` | `Going` with `Parting.Cleared`, only if the body is here, and whoever is bound to them by `Ties` | Whose body it was, and where it lay |
+| Somebody is taken out of the world | `Roster.Remove`, `ForgetHerd` | `Removed`, with a reason | The same reason |
+| Somebody made on the spot finds no room to come | `Roster`, by `NoRoom` | The game, by who it was | That whoever had it never came |
+| **It is only out of sight** | | | |
+| Put away until somebody looks | `ItemContainers.Retire`, by `HoldsThings.Sleep` and whenever a place goes | `Left`, to nowhere, as if it were used up | That it was put away. No line is written |
+| The same by a game's own hand | `Packs.Close` in `crossroads/Village` empties the pack and removes it | As if all of it were used up | It has to use `Retire` |
+| Joined to others of its kind | `ContainerEdit`, wherever it places or rearranges stacks | `IItemDetails.CanJoin` is asked beforehand | Nothing. A stack with a name says no |
+| **A save** | | | |
+| Something put down whose place the save doesn't say | `Things.Restore` leaves it out | A warning | An end: "couldn't be loaded" |
+| A thing that can't be made or read any more | `Things` leaves it out, and what was kept of it stays in the save | A warning | A line for each name in it, and no end: "couldn't be loaded" |
+| Whatever the game itself doesn't write | Crossroads chooses for the islands which things a save has | Nobody | The net finds it after loading |
+| **Past everything** | | | |
+| The Engine's own edit | `ContainerEdit.Inventory`, and the store itself | Nobody | The game says it, or the net finds it |
+
+- **Not there today:** nothing in Worlds takes a thing away because it fell into water or because a house burnt. `Falling` knows of no water, only of floors and other things. In Crossroads a burnt shop's counter is away until the house stands again. If a game has a river carry things off, it says so as with every other end.
+- **A thing that turns into a number loses itself.** In `crossroads/Parish` a hammer that is taken up is removed, and a count goes up by one. Whatever is followed has to stay a thing.
+- **A place that begins anew has its things a second time,** also those that you have carried off. Only the first has the name.
+- **The three games have ways of their own.** They weren't looked at for this. Each game goes through its own before it follows anything, and the net shows which were forgotten.
 
 ## A real script in the new form
 
@@ -159,7 +234,7 @@ new QuestKind("giant killing",
 | `Person`, `Place`, `Item`, `Foe` | Parts. What fits is Dagger's own search |
 | The nearly ninety kinds of step | Stay Dagger's: conditions inside of `IsSo`, and actions inside of `Then` |
 
-This was read and thought through for one script, and not tried. The fourth step of the trial tries its like. The first thing to look for in Dagger would be scripts that lean on a task seeing what a later one did in the pass before.
+This was read and thought through for one script, and not tried. The fifth step of the trial tries its like. The first thing to look for in Dagger would be scripts that lean on a task seeing what a later one did in the pass before.
 
 ## Checks
 
@@ -168,7 +243,9 @@ This was read and thought through for one script, and not tried. The fourth step
 - **Giving back:** for every end, and for a quest that breaks in the middle, nobody and nothing is held any more, and everybody goes where the day has them.
 - **Loss:** each part of each quest in Crossroads is lost once in every state it can be in. It always comes to an end that the game has named.
 - **Not knowing:** what `quests` prints never says anything that isn't in the player's record. One run with the flour in the bin, and one without, print the same until somebody tells.
-- **Cost:** a thousand open quests, with nothing told in a step, and with one thing told that a hundred of them wait for. Nothing new in memory for the first.
+- **Following:** each row of [the table](#every-way-out-today) once, with a single thing and with a piece of a stack, awake and asleep, and with a save before and after. The history always ends with the right word, and the net has caught nothing. For one that is taken past it on purpose, it has.
+- **Length:** a thing that changes hands a thousand times still has its first line, its last nineteen, and the right number between them.
+- **Cost:** a thousand open quests, with nothing told in a step, and with one thing told that a hundred of them wait for. Nothing new in memory for the first. And a pack of a hundred things that nobody follows, moved with and without `Histories`.
 
 ## Fixes that must not be lost
 
@@ -252,4 +329,4 @@ All of them at `472627d4d`, by a small script over the files and not by hand. Wh
 
 ## Not looked at
 
-Dagger's own code for foes, guards, items put in places, and summoning was looked at only from outside. How a prison sentence passes for a quest wasn't followed to its end. Patch's posts were searched for by the word "quest".
+Dagger's own code for foes, guards, items put in places, and summoning was looked at only from outside. How a prison sentence passes for a quest wasn't followed to its end. The ways out of the world were read in the code and not tried. Patch's posts were searched for by the word "quest".

@@ -1,6 +1,6 @@
 # Quests
 
-A proposal for Patch to read (#13130). Nothing here is built, and no game changes. [What it asks him](#what-this-asks-patch) stands at the end. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
+Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. Nothing here is built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
 
 **The idea:** a quest is something somebody wants, and that you said you would see to. Whether it is so is asked of the world, and whether they know it is asked of them. So Worlds needs no story machine. It needs a list of open matters, what each is waiting for, and an end for every one.
 
@@ -13,6 +13,7 @@ Most of it exists. People [know things, tell each other, feel something about yo
 - **A time limit has a reason you can see.** She bakes at half past eight. Nothing runs out while you stand there and think.
 - **They thank you once they know.** Somebody has to see it, or tell them. That can be you.
 - **Nothing gets stuck.** If somebody dies or moves away, the matter goes another way or comes to an end, and you can find out why.
+- **Nothing that matters is lost without a trace.** You sold the ring by mistake a month ago. The game still knows what became of it, and may let you find out.
 
 ## Why
 
@@ -33,6 +34,8 @@ Most of it exists. People [know things, tell each other, feel something about yo
 | **2. Asking and settling** | Who asks, yes and no, how they learn of it, what you get | The first quest in a game that has none |
 | **3. Whom and what it needs** | People, places and things that are held for it, given back afterwards, and what happens when one is lost | Quests with more than two people in them |
 | **4. What you know of it** | The journal, marks, the words for it | You can put the game down for a month |
+
+Beside them stands [following a thing](#following-a-thing), which quests use and which works without any.
 
 ## 1. A matter that runs its course
 
@@ -118,6 +121,31 @@ A quest has parts to give out: who asks, whom the letter is for, where it lies h
 
 **A developer can ask why.** What is it waiting for, what would settle it, who is held, and since when? By typing, each of those can be made to come true, so that a quest can be tried from the middle.
 
+## Following a thing
+
+You may keep, sell or lose what you were to bring. So there has to be a way to learn what became of it. **A thing that somebody cares about can be followed. From then on Worlds writes down whatever becomes of it, until its end and beyond.** This is what it would have of a ring that you were to take to the smith's sister:
+
+| | |
+| --- | --- |
+| Tuesday 10:05, the smithy | The smith gave it to you |
+| Tuesday 14:20, the inn | You sold it to the pedlar, with a bag of odds and ends |
+| Thursday 09:10, the old mill | The pedlar put it into the chest in the cellar |
+| Sunday 12:00, the old mill | The cellar was cleared, and the chest with all that was in it. **That was the end of it** |
+
+- **The last line answers the question:** where is it now, or how did it end? Each has when, where, what happened and, if there is one, who did it: given, sold and to whom, stolen, put down, put into something, broken. If somebody has it, where they are is asked of them, and no line is written for each of their steps.
+- **Every end has a name:** used up, burnt, broken to pieces, made into something else, sunk in the river, sold out of the world, cleared away, gone with its place. A game can add its own.
+- **It can't slip out by a side door.** What was put down and is cleared away, a shop that throws out old stock, a chest that goes with its house, a body that is taken away: each has to say so. If a thing is missing all the same, that is written down as well, with where it was last. It is a fault of the program, and it doesn't look like anything else.
+- **It never becomes one with others like it.** A followed coin lies beside the other coins. Of a heap one follows a single piece. For a whole heap that belongs together, one follows the bag it is in.
+- **It is asked for by its own name,** such as "the smith's ring", also years after the quest is over, and also when the thing no longer exists.
+- **It isn't only for quests.** A quest asks for it when it hands something out. A game can do the same for your grandfather's sword, or for whatever you have given a name to. Things that nobody follows cost nothing.
+- **A history has twenty lines at most.** If there are more, the oldest go first, but for the very first one, and it says how many are missing. The last one always stays. When a thing has come to its end and nobody waits for it any more, the first line and the last five are enough.
+
+**This is what is true, and the journal is what you know.** So the two stand apart, and nothing goes from one to the other by itself. If a game has a spell that finds what is lost, you are told something by a spell, and that stands in the journal as such, with its hour. By the next morning somebody may have moved the ring.
+
+**Who may ask is each game's:** a spell, a fortune teller, a thief who knows every fence in town, or nobody. A developer always can, by typing.
+
+**A game can also be kind with it.** The pedlar offers you the ring for what he paid. Or whatever is followed isn't cleared away with its place, and lies in a lost-property office. Both are possible with this, and Worlds has neither built in.
+
 ## The hard cases
 
 | | What happens |
@@ -127,6 +155,7 @@ A quest has parts to give out: who asks, whom the letter is for, where it lies h
 | **Two quests want the same person or thing** | Whoever only has to be there to talk can be part of both. Somebody who waits at the mill can't wait at the inn, so the second finds another or isn't offered. A thing belongs to one quest at a time |
 | **You do it and never tell** | It is done. They find out by themselves, or they don't. If they do, what you were to get waits with them for as long as the game says |
 | **Whoever asked dies** | The game names who takes it up: whoever holds the post now, or kin who know of it. Otherwise it comes to nothing. What they alone knew is gone |
+| **You have sold or lost what it needs** | It stays open as long as the thing is somewhere, and whoever has it can be asked for it. If the thing has come to its end, a part is lost, and the game says which of the three answers holds |
 | **You give it up openly** | It ends there. They ask somebody else. It costs you a little, or nothing |
 | **You just let it lie** | With no limit it stays open, and all they can hold against you is that they haven't heard from you. With one, you gave your word for that hour. If it comes and nothing is done, that is a broken word from the moment they know, as with the baker's bread |
 | **It was your own doing.** You took the sacks, or felled the tree across the trail, and the baker asks you to go and look | She asks, because she doesn't know. You can say yes and put it right, and she thanks you for it. You can own up, or say no. If the carter saw you and tells her, she knows both: what you did, and that you said nothing when she asked |
@@ -135,7 +164,7 @@ A quest has parts to give out: who asks, whom the letter is for, where it lies h
 ## When hours pass, and when you save
 
 - **You sleep, travel or sit in prison.** Everything comes at its own moment and in order, whether the hours pass in one go or in pieces, and whether or not you are near.
-- **You save in the middle.** In the save are what it waits for, who and what is held, what you were told, and what has been settled. After loading nothing happens twice, and nobody asks twice.
+- **You save in the middle.** In the save are what it waits for, who and what is held, what you were told, what has been settled, and the history of whatever is followed. After loading nothing happens twice, and nobody asks twice.
 - **A new version of the game has changed the quest.** The game says what becomes of an old one. If it can't go on, it ends at no cost to you, everybody is let go, and you are told.
 
 ## How it plays out
@@ -161,6 +190,7 @@ It could go otherwise, and nobody has to write any of that down:
 
 - **Her house is empty.** Her neighbour knows that she has gone to the farm, and since when. The letter is for her and not for the house, so nothing has gone wrong.
 - **You save at the farm's gate,** and go on a month later. The journal says who told you what.
+- **You have thrown the letter away by mistake.** Its history says that it lies under the bench at the inn. Whether anybody in the game can tell you that is up to the game.
 - **If she had died,** the neighbour would have told you that, and the smith wouldn't know. You can bring him the letter and tell him, or leave that to somebody else.
 
 **An answer, and not a deed.** This one is for Chaos, and its planner suggested it. "Fourteen sacks left here at noon, and the receipt is overdue. Find out how many came in, and bring me word before the evening rations."
@@ -176,30 +206,44 @@ All in Crossroads. Each is a short branch, reviewed, playable by typing, and wor
 
 1. **The keeper's venison, unchanged.** It moves onto the shared part and has to come out the same at every moment. A developer can ask what it waits for and what would settle it, and make that come true by typing. Quests that hung in Dagger are the reason for having that from the first day.
 2. **The flour wagon,** with a real cause. The wagon comes along the trail, a tree can lie across it, and the baker asks because she has noticed. This is the one for Patch to play.
-3. **The letter:** loss and handing on. Somebody has moved, a house burns, whoever asked dies, somebody else takes it up.
-4. **A written quest in Dagger's manner,** with a limit, a foe, a rescued merchant and two ways to end. [The second page](quests-in-code.md#a-real-script-in-the-new-form) has the real one it goes by.
+3. **What became of it.** A few things in Crossroads are followed. They are sold, given, stolen, put down, forgotten in a chest, burnt and cleared away. By typing, a developer asks what became of the one with this name, and gets the whole history or only the last line. It needs no quest, so it can also be done first.
+4. **The letter:** loss and handing on. Somebody has moved, a house burns, whoever asked dies, somebody else takes it up. The letter itself is followed.
+5. **A written quest in Dagger's manner,** with a limit, a foe, a rescued merchant and two ways to end. [The second page](quests-in-code.md#a-real-script-in-the-new-form) has the real one it goes by.
 
-In each of them the hours are cut at random, a save is made after every step, and whoever is needed dies, leaves or is held up.
+In each of them the hours are cut at random, a save is made after every step, and whoever is needed dies, leaves or is held up. Patch says when it begins.
 
 ## Who owns what
 
 | | |
 | --- | --- |
 | **The Engine** | Nothing new |
-| **Worlds** | The list of open matters, watching what each waits for, limits and whose time they count, what happens once and in which order. Who and what is held, and giving it back. The way from asking to settling. What you were told. What a save needs of it, as plain values |
-| **Each game** | Every quest, script and word. Who wants what and whom they ask. What it pays, and what a broken word costs. How long is fair. How much is marked, and how the journal looks, if there is one |
+| **Worlds** | The list of open matters, watching what each waits for, limits and whose time they count, what happens once and in which order. Who and what is held, and giving it back. The way from asking to settling. What you were told. The history of whatever is followed, with every way out of the world. What a save needs of it, as plain values |
+| **Each game** | Every quest, script and word. Who wants what and whom they ask. What it pays, and what a broken word costs. How long is fair. How much is marked, and how the journal looks, if there is one. What is followed, what its lines are called in words, and who may ask |
 
 ## What each game would change
 
 The sessions that lead the games, and Chaos' planner, were asked what they would want or fear. Their answers are here with what the code shows. None of it is Patch's word, and each game needs his own yes.
 
-- **Dagger** keeps its scripts, their language and their [nearly ninety kinds of step](quests-in-code.md#how-daggers-figures-were-counted). By my reading they could run on the first and the third piece without one of them being changed, which the fourth step tries. Its lead would least like to lose that a quest can be saved in the middle of anything, and most like to be rid of how loosely people and places are held.
+- **Dagger** keeps its scripts, their language and their [nearly ninety kinds of step](quests-in-code.md#how-daggers-figures-were-counted). By my reading they could run on the first and the third piece without one of them being changed, which the fifth step tries. Its lead would least like to lose that a quest can be saved in the middle of anything, and most like to be rid of how loosely people and places are held.
 - **Wandering's** lead would want asks that fit an expedition you are planning anyway. The first might be an outpost up the river that has fallen silent: would you look in on your way? It must never become a list of chores, a bounty for so many pelts, or a town that lives only because you look after it. Whatever you leave undone, no town starves of it.
 - **Chaos** would begin with the factor's question above. The post asks, and not the man, because he can die. Three things are missing there today: telling somebody something, being paid for it, and a rider who is somebody.
+
+## What Patch has decided
+
+On 2026-12-30, all as it was suggested here, with one thing added to the fourth:
+
+1. **People may ask whenever something is so, with nobody having written it,** in Wandering and Chaos: real people, a real amount, a real cause. And few of them: one or two in a town at a time, and none if nothing is wrong.
+2. **Trouble goes on if you say no,** where it would in the world anyway. Somebody else sees to it, or it goes badly, and you can hear of it. In Wandering it never costs a town more than some worry.
+3. **It counts only once whoever asked knows of it.** You come back, somebody tells them, or they see it. For the time limit it counts when it was done.
+4. **You may keep, sell or lose what you were to bring,** and what becomes of it is kept track of. It is somebody's thing, and they will know who had it. Dagger keeps its lock, because its scripts count on that. Patch added: "4 should have hooks to keep track of that beyond normal item book keeping. Like if it ended up very frustrating I could see a game having something like a divination spell that could tell you what ever happened to quest_item_4 that you mistakenly dumped somewhere." That is [following a thing](#following-a-thing).
+5. **You can't say yet that it is done when it isn't.** It would need three things: that they can believe you, that they can find out, and what they do then. The first is there, since people can [be lied to](people.md#how-word-travels). Chaos may well want the rest.
+6. **You are shown what you were told,** marked as exactly as you were told it, and no more. Dagger keeps its journal as it is. Wandering gets no list of quests, and what people asked of you stands with what else they told you.
 
 ## What it should cost
 
 Next to nothing. A matter that waits isn't asked at every step, but when something has happened that it waits for. All limits together are one line on the clock. That is reckoned, and the first step of the trial measures it with a thousand open matters.
+
+A followed thing costs one look whenever it changes hands, and nothing while it lies somewhere. In a save a full history takes about two kilobytes. That is reckoned too.
 
 ## What is left out
 
@@ -207,12 +251,5 @@ Next to nothing. A matter that waits isn't asked at every step, but when somethi
 - **A story teller** that watches how you are doing and sends something when it is quiet.
 - **What a power plans.** What it asks of you can be a quest. How it decides is its own.
 - **A tool for writing quests.**
-
-## What this asks Patch
-
-1. **May people ask whenever something is so, with nobody having written it?** I suggest yes, in Wandering and Chaos: real people, a real amount, a real cause. And few of them: one or two in a town at a time, and none if nothing is wrong.
-2. **Does trouble go on if you say no?** I suggest yes, where it would in the world anyway. Somebody else sees to it, or it goes badly, and you can hear of it. In Wandering it never costs a town more than some worry.
-3. **Does it count only once whoever asked knows of it?** I suggest yes. You come back, somebody tells them, or they see it. For the time limit it counts when it was done.
-4. **May you keep, sell or lose what you were to bring?** I suggest yes. It is somebody's thing, and they will know who had it. Dagger keeps its lock, because its scripts count on that.
-5. **May you say that it is done when it isn't?** I suggest not yet. It would need three things: that they can believe you, that they can find out, and what they do then. The first is there, since people can [be lied to](people.md#how-word-travels). Chaos may well want the rest.
-6. **How much is shown?** I suggest: what you were told, marked as exactly as you were told it, and no more. Dagger keeps its journal as it is. Wandering gets no list of quests, and what people asked of you stands with what else they told you.
+- **A spell that finds things, buying back, and a lost-property office.** Following makes them possible. Whether there are any is each game's.
+- **Saying that it is done when it isn't.** [Not yet](#what-patch-has-decided).
