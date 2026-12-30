@@ -271,6 +271,8 @@ They can run side by side, and each answers one question that the design depends
 | **The battle as text** | Companies as counters, with a front, a reserve and two who lead, without any picture. You read what happened, and can take part by typing. The bridge first, then a field with fifteen companies on each side, over two days | Whether they do sensible things, whether the pace is right, and whether you tip it as much as you should. For that the same battle is fought some hundred times, even, weak and hopeless, with you and without you |
 | **In and out** | Ten against ten, and you walk in, do something, walk off and come back. More march in from a reserve | Whether it stays the same battle, whether near and far come out equally fair, and whether a counter and its people always agree |
 
+**In and out has been tried** ([ten against ten](far-fights.md#ten-against-ten)). It stays one battle. Near and far come out about equally, within a tenth, and a counter and its people always agreed. With hearts ten against ten is over in half a minute, and most of the losers run.
+
 **Beside them: [the coat](#whose-coat-you-wear).** It needs none of the trials and is of use at once.
 
 **Then the design,** with a short page for each part and this one over them.

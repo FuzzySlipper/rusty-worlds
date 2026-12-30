@@ -207,6 +207,64 @@ Each was also played with a save after every step, with ground that takes a seco
 - **Whether near and far are equally fair,** and what any of it costs.
 - **A shot near you is asked about once a step,** after the blows of that step.
 
+## Ten against ten
+
+This is the trial that [battles](battles.md#three-trials-before-the-design) call "in and out" (#13235). Ten blue and ten red fight in the open, and ten more stand behind each and march in once a third of the first are down. Near you they are people who fight with Worlds' blows. Far away the same soldiers are only counted. You are one of the blue. The scene is `skirmish` in Crossroads, and the code is in `crossroads/Skirmish`.
+
+**It stays one battle.** You can walk in, strike somebody down, leave, let a minute pass and come back, and it goes on with exactly those who are left, with their wounds. At every step each of the forty is a number, a person or gone, and never two of these. Nobody who fell comes back. A save at every step changes nothing, and neither does slow ground.
+
+**Near and far come out about equally.** Each kind was fought 200 times in each way, and you only watched. This is how long it lasted, in seconds, and how many of the winners fell:
+
+| | All are people | You come and go | The border runs between them | All are counted |
+| --- | --- | --- | --- | --- |
+| **Ten against ten** | 52 s, 4.5 | 50 s, 4.7 | 49 s, 4.7 | 49 s, 5.2 |
+| **Against eight** | 39 s, 1.8 | 39 s, 1.8 | 39 s, 1.9 | 37 s, 2.2 |
+| **Against six** | 30 s, 0.4 | 29 s, 0.3 | 29 s, 0.4 | 29 s, 0.5 |
+| **Against thirteen** | 37 s, 1.9 | 37 s, 2.0 | 37 s, 1.9 | 37 s, 2.0 |
+| **With a reserve each** | 142 s, 7.9 | 137 s, 8.1 | 136 s, 7.9 | 135 s, 9.0 |
+
+The far rule is off by 6 in 100 at most in how long it takes. The first one falls up to three seconds later by it, and with a reserve one more of the winners falls. What you do counts the same too. Ten never win against thirteen. If you strike down the three best of those after twelve seconds, ten win 27 times in 100 when you stay and 29 when you leave, and 26 when all are people.
+
+### With hearts
+
+Each soldier has a heart, by [Worlds' courage](minds-in-code.md) and one rule for near and far. They lose it one by one, for their wounds and for every one of theirs whom they see fall or run. Whoever's heart breaks runs to a place behind their row, and fights again if they find it there.
+
+| | How long, all people | All counted | Of the losers | Of the winners |
+| --- | --- | --- | --- | --- |
+| **Ten against ten** | 28 s | 26 s | 1.8 fell, 8.2 ran | 0.9 fell, 0.9 ran |
+| **Against eight** | 24 s | 22 s | 1.7 fell, 6.4 ran | 0.5 fell, 0.3 ran |
+| **Against six** | 20 s | 18 s | 1.6 fell, 4.4 ran | 0.2 fell, 0.0 ran |
+| **Against thirteen** | 23 s | 21 s | 1.7 fell, 8.3 ran | 0.5 fell, 0.2 ran |
+| **With a reserve each** | 112 s | 107 s | 3.6 fell, 10.8 ran | 2.6 fell, 3.7 ran |
+
+- **It is over in about half the time.** For some seventeen seconds everybody is only wounded. Then the first one falls, somebody runs, and ten seconds later one side is gone.
+- **When a side breaks, one or two of its ten lie there.** All others have run. Without hearts all ten would lie there.
+- **Hardly anybody comes back.** Whoever has run needs about fourteen seconds to get away and find heart, and by then it is over. With a reserve it is 0.4 of the forty in a battle.
+- **Three of the best make all the difference.** With the three struck down, thirteen run from ten, and ten win 96 to 98 times in 100 instead of 26 to 29.
+- **Counted, it is over up to a tenth sooner** than among people.
+
+Whether soldiers should hold out longer is for whoever makes the battle. It hangs mostly on two numbers of the company, which the [battle in words](battles.md) uses too: what each loss takes from the others, and what the leader's takes.
+
+### The rules that came of it
+
+- **Far away it is soldiers who are counted, and not a company's strength.** Each has a place, wounds, somebody they are at, and a moment from which they may strike again. A company's strength is how many of its soldiers stand. So there is nothing to work out when you come near.
+- **Whoever crosses the border takes everything along that decides what comes next.** The place and the wounds weren't enough. Everybody waits some seconds between two blows, and that wait has to go along. So has the way they have walked since the last round, because a number only moves at the end of one. Without that, whoever became a person came to the clash too late, and always on the side that was further from the player.
+- **They go for whoever is nearest, person or number.** At first people only knew people and numbers only numbers. Then all went for the few who were already on their side of the border, and those fell too soon.
+- **Nobody may be better off for being asked first.** In a step all go by where everybody stood when it began, and they choose their foes in the same order near and far.
+- **No row may be quite straight.** At first all stood in line, came at the same pace and met in the same step. Then who struck first followed from who was asked first, for all pairs alike, and no rule for far away could be right for that. With the three best of thirteen struck down, ten won 24 battles in 100 when everybody was a person, and 6 when you walked in yourself. Now each stands up to a metre out of line, and it is about the same in every way.
+- **A person becomes a number only when no blow of theirs or at them is on its way.** Until then they begin nothing new and nobody begins one at them. So that takes no longer than one blow, however many fight.
+- **The far rule is measured and not made up.** `FarFit` in the tests lets some hundred battles be fought by people, finds the numbers with which the far rule comes nearest, and tries them on other battles. Whoever changes a blow, a guard or a pace near runs it again: `SKIRMISH_FIGHTS=200 dotnet test tests/Crossroads.Tests --filter FarFit`.
+
+### What it costs
+
+A step takes a quarter to a third of a millisecond with twenty people who fight, and some thousandths of a millisecond when all are numbers. That is without drawing. How much memory it takes doesn't depend on how many there are.
+
+### What it doesn't show
+
+- **More than forty,** and shots. How many can be drawn is for [the picture](battles.md#three-trials-before-the-design).
+- **Leaders who decide.** A company goes back when a third is down, and that is all that anybody decides here.
+- **Rough ground.** The field is flat and open, and nobody has to find a way.
+
 ## What differs from the draft
 
 1. **Nobody takes the hill over.** The reasons are [above](#why-nobody-takes-the-hill-over).
