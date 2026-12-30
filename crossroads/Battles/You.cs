@@ -5,7 +5,7 @@ namespace Crossroads.Battles;
 /// <summary>How much of what the player does counts. The counts turn one of them off to see what the other gives.</summary>
 /// <param name="Heart">What share of the heart that those beside them would lose they keep, because somebody there doesn't run.</param>
 /// <param name="Arm">How likely the player strikes somebody down in a round of close fighting.</param>
-internal sealed record YourPart(float Heart = .5f, float Arm = .1f);
+internal sealed record YourPart(float Heart = .5f, float Arm = .02f);
 
 /// <summary>What the player can do beside walking and fighting along.</summary>
 internal enum Deed
@@ -228,6 +228,9 @@ internal sealed class You(Battle battle, YourPart part)
         if (lost > 0) unit.Company.Heartens(lost * part.Heart);
     }
 
+    /// <summary>How little heart a company needs to stay, against what it needs elsewhere: somebody beside them doesn't run.</summary>
+    internal float Holds(Unit unit) => Fights && !IsDown && unit.Side == 0 && unit.At == Place ? 1 - part.Heart : 1;
+
     /// <summary>A round of close fighting goes by where they stand.</summary>
     internal void InTheRound(string where)
     {
@@ -240,7 +243,7 @@ internal sealed class You(Battle battle, YourPart part)
     internal void InTheVolley(Unit by, Unit on)
     {
         if (!Fights || IsDown || by.At != Place) return;
-        if (by.Side == 0) { if (part.Arm > 0 && battle.Chance() < .04f) Strikes(on, null); }
+        if (by.Side == 0) { if (part.Arm > 0 && battle.Chance() < .02f) Strikes(on, null); }
         else if (battle.Chance() < .012f) IsHit("Something strikes you like a fist. You are bleeding.");
     }
 

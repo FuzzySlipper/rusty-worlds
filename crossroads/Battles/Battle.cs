@@ -117,6 +117,9 @@ internal sealed class Mind(int side)
     internal HashSet<string> Asked { get; } = [];
     internal double Looks { get; set; }
 
+    /// <summary>When the last runner got to them.</summary>
+    internal double Heard { get; set; }
+
     /// <summary>How strong each of their companies was when they last saw it or heard of it.</summary>
     internal Dictionary<string, int> Strong { get; } = [];
 
@@ -189,6 +192,7 @@ internal sealed partial class Battle
         minds = [new(0), new(1)];
         foreach (Mind mind in minds)
         {
+            mind.Heard = Now;
             mind.Bold = .85f + .3f * Throw();
             mind.Looks = Now + 20 + 40 * Throw() + (mind.Side == 1 ? 120 : 0);
             // They know their own ground and whom they put there.

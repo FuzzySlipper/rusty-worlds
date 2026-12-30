@@ -148,7 +148,7 @@ internal sealed partial class Battle
     private bool BreaksOrGoes(Unit unit, Unit? enemy)
     {
         Company company = unit.Company;
-        if (company.Strength == 0 || company.Heart < Breaks)
+        if (company.Strength == 0 || company.Heart < Breaks * You.Holds(unit))
         {
             Runs(unit);
             return true;
@@ -249,7 +249,7 @@ internal sealed partial class Battle
         unit.Company.Heartens(-.005f);
         You.InTheRound(unit.At);
         other.Company.Heartens(-.003f);
-        bool goes = unit.Company.Heart < Wavers || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0, breaks = other.Company.Heart < Breaks + .05f || other.Company.Strength == 0;
+        bool goes = unit.Company.Heart < Wavers || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0, breaks = other.Company.Heart < (Breaks + .05f) * You.Holds(other) || other.Company.Strength == 0;
         if (breaks)
         {
             Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} break before {unit.Name}, with {other.Company.Strength} left.", seen: Ours(other) ? $"{Capital(other.Name)} can't stand it any longer. They give way." : "They give way!");

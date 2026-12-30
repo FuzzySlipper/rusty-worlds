@@ -56,6 +56,7 @@ internal sealed partial class Battle
         {
             Mind mind = minds[runner.Side];
             Hears(mind, news);
+            mind.Heard = Now;
             Tell("news", runner.Side, news.Stretch, $"{Capital(Ground.Sides[runner.Side].Name)}'s leader hears: {news.Says}.", $"it was so {Ago(news.Seen)} ago");
             mind.Looks = Math.Min(mind.Looks, Now + 8 + 12 * Throw());
         }
@@ -222,7 +223,8 @@ internal sealed partial class Battle
                     : go.Count == 0 ? Worth.Cannot(told.Count > one.Room ? "enough are there" : "nobody is fit to go")
                     : with < need * .6f ? Worth.Cannot("they are too few for it")
                     : Worth.Of(40 * mind.Bold, "how bold they are").And(16 * one.Matters, "the place matters").And(Math.Clamp((with - need) / 3f, -20, 20), "how many more we would be")
-                        .And(-10 * Math.Min(3, mind.Failed.GetValueOrDefault(one.Name)), "it has failed before").And(had ? 12 : 0, "it was ours").And(-40 * lost, "what it has cost us"),
+                        .And(-10 * Math.Min(3, mind.Failed.GetValueOrDefault(one.Name)), "it has failed before").And(had ? 12 : 0, "it was ours").And(-40 * lost, "what it has cost us")
+                        .And(Now - mind.Heard > 720 ? -30 : 0, "nobody has told them anything for so long").And((float)Math.Clamp((Now - mind.Heard) / 60 - 25, 0, 40), "the day is going by"),
                     [.. go.Select(unit => new Command(unit.Name, "attack", one.Name))]));
             }
         }
@@ -231,12 +233,13 @@ internal sealed partial class Battle
             int failed = plan.Attacks.Sum(name => mind.Failed.GetValueOrDefault(name));
             double begun = (Now - Ground.Begin) / 60;
             ideas.Add(new($"try it another way as well, by {other}", fit.Count == 0 ? Worth.Cannot("nobody is fit to go") : failed == 0 && begun < 15 ? Worth.Cannot("the first way hasn't failed yet")
-                : Worth.Of(30 * mind.Bold, "how bold they are").And(25 * Math.Min(failed, 3), "the first way has failed").And((float)Math.Min(30, begun / 2), "how long it has gone on"), [], "other idea"));
+                : Worth.Of(30 * mind.Bold, "how bold they are").And(25 * Math.Min(failed, 3), "the first way has failed").And((float)Math.Min(40, begun), "how long it has gone on"), [], "other idea"));
         }
         int thrownBack = mind.Failed.Values.Sum();
         // Nobody goes home from what they came for while they have it.
         string? has = plan.Attacks.FirstOrDefault(name => mind.Knows[name].Holder == side);
-        float most = plan.GivesUpAt * (mind.Fell ? .75f : 1) * (has is null ? 1 : 1.4f);
+        bool silent = Now - mind.Heard > 720 && Ground.Stretches.Any(one => mind.Told.Values.Any(order => order.Where == one.Name));
+        float most = plan.GivesUpAt * (mind.Fell ? .66f : 1) * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
         ideas.Add(new("give it up and go home", lost < most && (has is not null || lost < most / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot(has is null ? "it hasn't cost enough for that" : $"they have {has}")
             : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
         return ideas;

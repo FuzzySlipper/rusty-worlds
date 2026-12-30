@@ -81,7 +81,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
-            .. Crown(odds switch { Odds.Even => 5, Odds.Weak => 8, _ => 12 }),
+            .. Crown(odds switch { Odds.Even => 5, Odds.Weak => 8, _ => 15 }),
         ],
         [new("the gun by the mill", 0, new(-60, -90), "the bridge", 30), new("the left gun", 1, new(230, -70), "the bridge", 40), new("the right gun", 1, new(230, 30), "the bridge", 40)],
         new(0, new(-78, 150), "the lane", 900), [300, 6000])
@@ -89,7 +89,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
 
     private static IEnumerable<Begins> Crown(int companies)
     {
-        string[] names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
-        for (int i = 0; i < companies; i++) yield return new($"the {names[i]}", 1, 43, "", 24);
+        string[] names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth"];
+        for (int i = 0; i < companies; i++) yield return new($"the {names[i]}", 1, 42, "", 24);
     }
 }

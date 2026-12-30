@@ -53,7 +53,7 @@ internal sealed partial class Battle
                 mind.Fell = true;
                 mind.NobodyUntil = Now + 900 + 600 * Chance();
                 mind.Bold *= .7f;
-                foreach (Unit unit in units) if (unit.Side == 1 && unit.Deployed) unit.Company.Heartens(-.12f);
+                foreach (Unit unit in units) if (unit.Side == 1 && unit.Deployed) unit.Company.Heartens(-.15f);
                 Tell("deed", 0, "", $"The player strikes down whoever leads {Ground.Sides[1].Name}. Nobody gives orders there for {(mind.NobodyUntil - Now) / 60:0} minutes.");
                 return "It is done before they understand. Then they shout for you from all sides, and you run. Nobody gives orders on that hill now.";
             }
@@ -70,8 +70,8 @@ internal sealed partial class Battle
             {
                 Gun gun = guns.First(one => one.Ground.Name == place);
                 gun.Silent = true;
-                foreach (Unit unit in At(gun.Ground.Target, 0)) unit.Company.Heartens(.1f);
-                foreach (Unit unit in At(gun.Ground.Target, 1)) unit.Company.Heartens(-.05f);
+                foreach (Unit unit in At(gun.Ground.Target, 0)) unit.Company.Heartens(.12f);
+                foreach (Unit unit in At(gun.Ground.Target, 1)) unit.Company.Heartens(-.08f);
                 Tell("deed", 0, "", $"The player puts {place} out of action.");
                 return "You drive the nail into the touch hole. That one won't fire again today.";
             }
