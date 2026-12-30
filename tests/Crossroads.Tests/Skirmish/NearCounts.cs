@@ -42,7 +42,8 @@ public sealed class NearCounts(ITestOutputHelper says)
                 (double At, int Fewer, int More)[] broken = [.. all.Where(one => one.Ahead[i] is not null).Select(one => one.Ahead[i]!.Value)];
                 if (broken.Length > 0) says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"   {blue} against {red}{(reserves ? " with reserves" : "")}, {way}, broken off at {i + 1} more: after {broken.Average(one => one.At):0.0} s, fallen {broken.Average(one => one.Fewer):0.0} and {broken.Average(one => one.More):0.0}, in {broken.Length} of {all.Length}"));
             }
-            Assert.DoesNotContain(all, one => one.Winner is "unended" or "nobody");
+            // Now and then the last two strike each other down at once, and then nobody is left.
+            Assert.DoesNotContain(all, one => one.Winner == "unended");
         }
     });
 

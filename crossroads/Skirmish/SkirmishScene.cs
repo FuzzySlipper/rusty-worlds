@@ -161,7 +161,7 @@ internal sealed class SkirmishScene : IScene
 
     public JsonObject? Observe()
     {
-        JsonObject seen = new() { ["now"] = Battle.Clock.Now, ["winner"] = Battle.Winner, ["you"] = $"{Battle.People.YourHealth:0.##} {Battle.People.YouAreUp}", ["near"] = Battle.All.Count(one => one.IsNear), ["counted"] = Battle.All.Count(one => one.Stands && !one.IsNear), ["fallen"] = Battle.All.Count(one => !one.Stands) };
+        JsonObject seen = new() { ["now"] = Battle.Clock.Now, ["winner"] = Battle.Winner, ["marks"] = look.Marks, ["you"] = $"{Battle.People.YourHealth:0.##} {Battle.People.YouAreUp}", ["near"] = Battle.All.Count(one => one.IsNear), ["counted"] = Battle.All.Count(one => one.Stands && !one.IsNear), ["fallen"] = Battle.All.Count(one => !one.Stands) };
         foreach (Company one in Battle.Companies) seen[one.Name] = string.Create(CultureInfo.InvariantCulture, $"{one.Strength} {one.Order.Does} {one.Where(Battle.Clock.Now)}");
         return seen;
     }

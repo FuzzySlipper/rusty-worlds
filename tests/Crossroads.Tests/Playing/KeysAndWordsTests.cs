@@ -61,6 +61,8 @@ public sealed class KeysAndWordsTests
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
         if (scene != "night") left = [.. left.Except(AtNight)];
+        // Over the battle it marks who is a person.
+        if (scene == "skirmish") left = [.. left, "marks"];
         if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];
         if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
         if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
