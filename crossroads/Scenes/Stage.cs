@@ -540,7 +540,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (opened is not null) frame = default;
         held = frame;
         if (frame.Movement != Vector2.Zero) CallOff();
-        Scene.Look(Player.Forward);
+        Scene.Look(Player.Gaze, Player.Feet);
     }
 
     /// <summary>
@@ -883,6 +883,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What they point at and what they have open, as it is now. Given at every update after everything has moved, and before it is shown.</summary>
     internal void Look()
     {
+        Scene.Look(Player.Gaze, Player.Feet);
         if (Scene.Held is not null && !kept)
         {
             Map?.Close();
@@ -933,7 +934,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         if (!Play.Goes) return false;
         if (StandsStill) CallOff();
         FpsInputFrame frame = StandsStill ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
-        Scene.Look(Player.Forward);
+        Scene.Look(Player.Gaze, Player.Feet);
         float pace = Scene.Pace;
         if (pace < 1) frame = frame with { Movement = frame.Movement * pace };
         Vector3 was = Player.Feet;
@@ -1214,7 +1215,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             }) { Plain = true, WhileHeld = true });
             scene.Opens(hotbar!, own);
         }
-        return Whole(hands, quick, [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
+        return Whole(hands, quick, [.. Scenes.Keys.Everywhere(input), .. scene.Keys, Scenes.Keys.ForUse(hands, player, scene), .. hands.Search is null ? (Key[])[] : [Scenes.Keys.ForPack], .. hotbar is null ? [] : Scenes.Keys.ForHotbar(hotbar)]);
 
         Quick Ringing(Hotbar? hotbar, Hands? hands)
         {

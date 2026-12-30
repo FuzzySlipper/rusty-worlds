@@ -73,6 +73,7 @@ public sealed class KeysAndWordsTests
         if (scene != "field") left = [.. left.Except(["field"])];
         if (scene != "gate") left = [.. left.Except(["gate"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
+        if (scene != "street") left = [.. left.Except(["release"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -600,11 +601,22 @@ public sealed class KeysAndWordsTests
             Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
             foreach (ActorId who in street.Roster.Here) if (street.Roster.TryGet(who, out Actor? actor) && actor.Has<IMind>()) actor.Remove<IMind>();
             street.Roster.Walk(street.Of("neighbour"), new(9, 0, 8), 0);
-            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" or "ask-ring" or "ask-key" => "well", "read" => "board", "lie" or "sleep" => "bed", "take" => "bag", "put" or "search" => "barrel", "talk" => "keeper", "ask" or "give" => "neighbour", "feed" => "fox", _ => null };
+            string? by = verb switch { "knock" or "pick" or "break" or "lock" or "unlock" or "bar" or "unbar" => "house-door", "use" or "pull" => "lever", "open" or "shut" or "kick" => "barrel", "draw" or "ask-ring" or "ask-key" => "well", "read" => "board", "lie" or "sleep" => "bed", "take" => "bag", "lift" => Crossroads.Street.Street.CrateUpperId, "put" or "search" => "barrel", "talk" => "keeper", "ask" or "give" => "neighbour", "feed" => "fox", _ => null };
             // They come to each from where they began.
             if (by is not null) stage.Player.Place(StreetMap.PlayerStart with { Y = .05f }, 0);
             switch (verb)
             {
+                case "place" or "release" or "throw":
+                    stage.Player.Place(new(-1.8f, .05f, 7.6f), 0);
+                    stage.Player.LookAt(StreetMap.CrateUpper.Centre);
+                    stage.Look();
+                    Assert.Null(stage.Ask(new("wait", Much: .2)));
+                    Settle();
+                    Assert.Null(stage.Ask(new("lift", Crossroads.Street.Street.CrateUpperId)));
+                    Settle();
+                    stage.Player.LookAt(verb == "place" ? new(0.2f, 0, 6.4f) : new(-1.8f, 1.4f, 4.0f));
+                    stage.Look();
+                    break;
                 case "open": Lid(false); break;
                 case "shut" or "search": Lid(true); break;
                 // The keeper is behind the counter, and the neighbour comes by.

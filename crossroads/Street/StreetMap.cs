@@ -62,6 +62,11 @@ internal static class StreetMap
         Ring = Solid(new(6.76f, .8f, .74f), new(6.84f, .84f, .82f), Brass),
         Shelf = Solid(new(-6.2f, 1, -3), new(-5.85f, 1.25f, -2.3f), Linen), Coins = Solid(new(-2.6f, 0, -8.7f), new(-2.4f, .06f, -8.5f), Brass);
 
+    // Loose crates outside the inn doorway: a stacked pair owned by the inn, and a heavy iron-bound crate.
+    internal static readonly Box CrateLower = Solid(new(-2.45f, 0, 6.15f), new(-1.95f, .50f, 6.65f), Timber),
+        CrateUpper = Solid(new(-2.42f, .50f, 6.18f), new(-1.98f, .94f, 6.62f), Sack),
+        HeavyCrate = Solid(new(-1.60f, 0, 6.10f), new(-.96f, .64f, 6.74f), Iron);
+
     /// <summary>The gate as it fills its opening when it is down.</summary>
     internal static readonly Box Gate = Solid(new(-1, 0, WallZ - .06f), new(1, GateHigh, WallZ + .06f), Iron);
 

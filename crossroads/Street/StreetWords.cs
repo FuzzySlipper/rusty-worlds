@@ -35,6 +35,7 @@ internal static class StreetWords
     internal static string Say(Happening one)
     {
         if (one.What == "said") return one.Why!;
+        if (one.What == "thud") return $"The {one.Who ?? "crate"} lands with a thud.";
         if (one.What is "barks" or "cries") return one.By is null or Sight.Someone ? "" : $"The {one.By} {(one.What == "barks" ? "barks" : "cries out")}.";
         (string by, string s) = one.By switch { Player => ("You", ""), null or Sight.Someone => ("Someone", "s"), string name => ($"The {name}", "s") };
         // What changed hands. Of a thing taken whole it is said what was in it.
@@ -52,6 +53,7 @@ internal static class StreetWords
         string Does(string s) => one.With switch
         {
             "take" when one.What == "done" => one.Much is null ? $"take{s} {thing} ({goods})" : $"take{s} {goods} from {thing}",
+            "lift" => $"lift{s} {thing}",
             "put" when one.What == "done" => $"put{s} {goods} into {thing}",
             "drop" when one.What == "done" => $"put{s} down {goods}",
             "eat" when one.What == "done" && one.Much is not null => $"eat{s} {goods}",

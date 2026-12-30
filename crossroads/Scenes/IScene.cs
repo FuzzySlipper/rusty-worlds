@@ -89,6 +89,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Which way the player looks, given before each step.</summary>
     void Look(Vector3 forward) { }
 
+    /// <summary>Full eye gaze and feet position, given before each step and before drawing.</summary>
+    void Look(in Gaze gaze, Vector3 feet) => Look(gaze.Forward);
+
     /// <summary>Why the player can't move or do anything, in a sentence, or null when they can.</summary>
     string? Held => null;
 
@@ -112,6 +115,9 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>What there is to use here and who the player is among those who use it, or null for a scene with nothing of the kind.</summary>
     (Uses Uses, ActorId Player)? Usable => null;
+
+    /// <summary>When a scene lets the player carry loose objects by hand, reports whether one is held and which action puts it down on Use.</summary>
+    (Func<bool> IsCarrying, string PlaceAction)? Carrying => null;
 
     /// <summary>
     /// What lies on the hotbar here, to begin with or as a save has it, or null for a scene that has none, and what lies on the ring of

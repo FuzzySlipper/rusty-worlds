@@ -119,6 +119,9 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     public WalkGround? Floor { get => falling?.Floor; init => falling = value is null ? null : new Falling(this, places, value, warn); }
     private readonly Falling? falling;
 
+    /// <summary>Optional physical carry owner wired to these things.</summary>
+    internal Carrying? Carrying { get; set; }
+
     /// <summary>Whatever was put down and isn't gone, here or in a place that isn't loaded, what has lain longest first. A game that has a limit on how many takes the first of them away.</summary>
     public IReadOnlyList<string> Lying => lying;
 
@@ -295,6 +298,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// <param name="settling">What only settles where its place has it. Whatever lies on it waits for that (<see cref="Settled"/>).</param>
     private void Disturb(in Extent where, One? settling)
     {
+        if (settling is null) Carrying?.Disturb(where);
         if (falling is null) return;
         (int X, int Z) from = SquareOf(where.Min), to = SquareOf(where.Max);
         for (int x = from.X; x <= to.X; x++)
@@ -336,6 +340,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
         // What it shared with others can't be told from the rest now, so all of it is still theirs.
         else kept[id] = new ThingState(id, Found: false, Gone: true, kept.GetValueOrDefault(id)?.Parts ?? NoParts) { BeganIn = kept.GetValueOrDefault(id)?.BeganIn };
         if (WasPutDown(id)) lying.Remove(id);
+        Carrying?.Remove(id);
         LeaveUnder(id);
         KeptChanges++;
     }
@@ -346,6 +351,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// </summary>
     internal void LeaveUnder(string id)
     {
+        Carrying?.SupportRemoved(id);
         foreach (One one in here.Values) if (one.On == id) falling?.Begin(one);
         List<string>? off = null;
         foreach (ThingState state in kept.Values) if (state.On == id) (off ??= []).Add(state.Id);
@@ -378,7 +384,7 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
 
     internal void LeaveNow(Func<Spot, bool> goes)
     {
-        foreach (One one in here.Values.Where(one => goes(one.At)).ToArray()) Leave(one.Id);
+        foreach (One one in here.Values.Where(one => goes(one.At) && !(one.Actor.TryGet(out Carryable? c) && c.IsHeld)).ToArray()) Leave(one.Id);
     }
 
     /// <summary>
@@ -506,6 +512,61 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
     /// <summary>Puts a thing that is here at another point of the scene, turned as it is. It belongs to the place it is in then.</summary>
     internal bool MoveInScene(string id, Vector3 at) => here.TryGetValue(id, out One? one) && Move(id, one.At with { Feet = at - places.SceneOffset(one.At.Place) });
 
+    /// <summary>Updates a carryable thing's pose directly from <see cref="Carrying"/> without triggering kinematic falling.</summary>
+    internal void SyncCarriedPose(string id, in Spot at, bool held)
+    {
+        if (!here.TryGetValue(id, out One? one))
+        {
+            if (kept.TryGetValue(id, out ThingState? state) && !state.Gone)
+            {
+                kept[id] = state with { At = at, Falls = false, On = null };
+                KeptChanges++;
+            }
+            return;
+        }
+        Spot normalized = places.Innermost(at);
+        if (!held && places.GroundAt(normalized) == Ground.Elsewhere)
+        {
+            (one.At, one.Falls, one.Settles, one.On) = (normalized, false, false, null);
+            Leave(id);
+            return;
+        }
+        if (places.GroundAt(normalized) != Ground.Ready)
+        {
+            one.At = normalized;
+            return;
+        }
+        Placed placed = InScene(normalized, one.Placed.Shape) with { Own = one.Placed.Own };
+        if (!placed.Sound) return;
+        float minY = ShapeMinY(one.Placed.Shape);
+        if (MathF.Abs(minY) > 1e-5f)
+        {
+            Spot adjusted = normalized with { Feet = normalized.Feet - Vector3.UnitY * minY };
+            placed = InScene(adjusted, one.Placed.Shape) with { Own = one.Placed.Own };
+            normalized = adjusted;
+        }
+        Extent before = one.Placed.Bounds;
+        Exit(one);
+        (one.At, one.Placed, one.Falls, one.Settles, one.On) = (normalized, placed, false, false, null);
+        Enter(one);
+        if (!held && before != placed.Bounds) Disturb(before);
+    }
+
+    internal static float ShapeMinY(Shape shape)
+    {
+        float min = float.PositiveInfinity;
+        foreach (ref readonly Extent box in shape.All) if (box.Min.Y < min) min = box.Min.Y;
+        return float.IsFinite(min) ? min : 0f;
+    }
+
+    /// <summary>The place-space foot spot of a thing currently in <see cref="Things"/>, accounting for centered shapes.</summary>
+    internal Spot? FootSpotOf(string id)
+    {
+        if (!here.TryGetValue(id, out One? one)) return WhereIs(id);
+        float minY = ShapeMinY(one.Placed.Shape);
+        return MathF.Abs(minY) > 1e-5f ? one.At with { Feet = one.At.Feet + Vector3.UnitY * minY } : one.At;
+    }
+
     /// <summary>Lets a thing fall this far, or lifts it out of the floor.</summary>
     internal void Sink(One one, float by)
     {
@@ -586,7 +647,9 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
                 foreach (One one in those)
                     // One that lies in several squares is taken in the first of them that is looked at.
                     if (x == Math.Max(from.X, one.From.X) && z == Math.Max(from.Z, one.From.Z)
-                        && Vector3.DistanceSquared(one.Placed.Nearest(at), at) <= reach * reach && !one.Actor.Has<Hidden>()) into.Add(one.Usable);
+                        && Vector3.DistanceSquared(one.Placed.Nearest(at), at) <= reach * reach
+                        && !one.Actor.Has<Hidden>()
+                        && !(one.Actor.TryGet(out Carryable? carried) && carried.IsHeld)) into.Add(one.Usable);
             }
     }
 

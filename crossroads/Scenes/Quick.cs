@@ -59,10 +59,11 @@ internal sealed class Quick
             Fills = new(new("the hotbar", bar), new("your own commands", Own)) { Search = search, Call = call, Picture = Pictures.Of };
         }
 
-        // Declared headings from Actions (via PlayerAction.Radial) plus legacy IScene.OnTheRing entries fill the two scene
-        // slots (1 and 7) on the root ring; any extra headings overflow into "More".
-        List<RadialSlot> sceneSlots = [.. Radial.Headings(actions)];
+        // Scene shortcuts (IScene.OnTheRing) plus declared headings from Actions (via PlayerAction.Radial) fill the two scene
+        // slots (1 and 7) on the root ring; any extra headings overflow into "More" without shifting existing directions.
+        List<RadialSlot> sceneSlots = [];
         foreach (RingLine line in scene) sceneSlots.Add(new RadialSlot(null, () => line));
+        sceneSlots.AddRange(Radial.Headings(actions));
 
         // If a scene has containers and didn't already place "take" under a heading of its own, offer "Take" in a free scene slot
         // (or under "More") while a container is open, without shifting any fixed direction.

@@ -58,7 +58,10 @@ internal sealed class StreetScene : IScene
         Spot start = Street.Roster.Where(Street.Player)!.Value;
         (PlayerFeet, PlayerYawDegrees) = (start.Feet, start.Yaw * 180 / MathF.PI);
         feet = PlayerFeet;
-        Keys = [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))];
+        Street.UpdatePlayerGaze(Eyes, looking, feet);
+        Keys = night
+            ? [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction))]
+            : [Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction)), Key.Of(Scenes.Keys.ThrowCarried, new Asked("throw"))];
         Pages = Night is Night tonight ? [NightPage(tonight)] : [cubes!.Page];
     }
 
@@ -82,6 +85,7 @@ internal sealed class StreetScene : IScene
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Street.Uses, Street.Player);
+    public (Func<bool> IsCarrying, string PlaceAction)? Carrying => Street.Carrying is null ? null : (() => Street.IsCarryingPlayer, "place");
     public Contents? Contents => Street.Contents;
     public string Said(double at) => Street.Tales.When(at);
     public void Opens(Search search) => Street.Search = search;
@@ -108,10 +112,10 @@ internal sealed class StreetScene : IScene
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";
-    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}.{(Street.Waiting.Length > 0 ? $" {Street.Waiting}" : "")}";
+    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}.{(Street.CarriedByPlayer is string held ? $" In your hands: {held}." : "")}{(Street.Waiting.Length > 0 ? $" {Street.Waiting}" : "")}";
     public string Help(Func<InputAction, string, string> key) => Night is not null
         ? $"{(Street.HasBread(Street.Player) ? "Back to your straw with the loaf, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}".Trim()
-        : $"{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")} What lies about in the street goes into the box at the inn each morning.".Trim();
+        : $"{key(Scenes.Keys.Use, " uses what you point at, lifts crates, and puts down what you carry. Hold it to see everything you can do. ")}{key(Scenes.Keys.ThrowCarried, " throws what you carry. ")}{key(Scenes.Keys.Pack, " shows what you carry.")} What lies about in the street goes into the box at the inn each morning.".Trim();
     private string NightNotice(Night night) => string.Concat(
         $"{StreetWords.Time(Street.Hours.Hour)}{(night.Rain ? ", and it rains" : "")}. ",
         !night.IsNight ? "It is morning. " : Street.HasBread(Street.Player) ? "You have a loaf. " : "The bell has rung, and nobody may be out. ",
@@ -148,6 +152,16 @@ internal sealed class StreetScene : IScene
 
     public void Offer(Actions actions)
     {
+        if (Street.Carrying is Carrying carrying)
+        {
+            _ = new CarryActions(
+                actions,
+                carrying,
+                Street.Player,
+                () => Street.HandOf(Street.Player),
+                tell: why => Street.Tell("said", Street.NameOf(Street.Player), why),
+                releaseRadial: new RadialPlace("Carry", Words: "Let go") { When = _ => Street.IsCarryingPlayer });
+        }
         if (Night is not Night night) return;
         // Whoever types it is told in any case, and the picture shows it until it is asked for again.
         actions.Add(Asks("heads", "Shows over each head how much of you they have taken in, or hides it.", () =>
@@ -188,16 +202,30 @@ internal sealed class StreetScene : IScene
         }
     }
 
-    public void Look(Vector3 forward) => looking = forward;
+    public void Look(Vector3 forward)
+    {
+        looking = forward;
+        Street.UpdatePlayerGaze(Eyes, looking, feet);
+    }
+
+    public void Look(in Gaze gaze, Vector3 playerFeet)
+    {
+        feet = playerFeet;
+        looking = gaze.Forward;
+        Street.UpdatePlayerGaze(gaze.Eyes, gaze.Forward, playerFeet);
+    }
+
     public void Reshape(BodySize player)
     {
         size = player;
         Street.Reshape(player);
+        Street.UpdatePlayerGaze(Eyes, looking, feet);
     }
 
     public void Step(float seconds, Vector3 playerFeet)
     {
         feet = playerFeet;
+        Street.UpdatePlayerGaze(Eyes, looking, feet);
         Street.Step(seconds, playerFeet, Facing.Yaw(looking));
         // The hours until morning go by at once. Everybody goes through them in steps all the same, and hears and sees what there is.
         if (Street.Asleep)
@@ -286,6 +314,18 @@ internal sealed class StreetScene : IScene
         if (Street.Things.TryGet("bag", out Usable bag)) Draw("bag", StreetMap.Bag with { Centre = bag.Placed.At });
         foreach (string lying in Street.Things.Lying) if (Street.Things.TryGet(lying, out Usable one)) Draw("bag", StreetMap.Bag with { Centre = one.Placed.At });
         if (Street.Things.TryGet("coins", out Usable coins)) Draw("coins", StreetMap.Coins with { Centre = coins.Placed.At });
+        if (Street.Carrying is Carrying carried)
+        {
+            DrawCrate(Street.CrateLowerId, StreetMap.CrateLower.Color);
+            DrawCrate(Street.CrateUpperId, StreetMap.CrateUpper.Color);
+            DrawCrate(Street.HeavyCrateId, StreetMap.HeavyCrate.Color);
+
+            void DrawCrate(string crateId, Color color)
+            {
+                if (carried.TryGetPose(crateId, out CarryPose pose))
+                    world.Draw(id++, new Box(pose.Centre, pose.HalfExtents * 2, color), pose.Rotation);
+            }
+        }
         // To draw it decides nothing: as long as nobody has looked closer, there is something on it.
         if (Street.Shelf.IsEmpty != true) Draw("goods", StreetMap.Shelf);
         Lid("chest", StreetMap.Chest);
@@ -357,6 +397,7 @@ internal sealed class StreetScene : IScene
             // With the place in which each lies.
             ["pack"] = Street.Roster.TryGet(Street.Player, out Actor? player) && Contents.PackOf(player) is HoldsThings pack ? Street.Goods.Write(pack.Container) : null,
             ["happened"] = Street.Happened,
+            ["carried"] = Street.CarriedByPlayer,
             ["outcome"] = Street.Outcome,
             ["warned"] = new JsonArray([.. Street.Warned.Select(one => (JsonNode)one)]),
         };
@@ -387,6 +428,7 @@ internal sealed class StreetScene : IScene
 
     public void Dispose()
     {
+        Street.Dispose();
         lights?.Dispose();
         world.Dispose();
     }

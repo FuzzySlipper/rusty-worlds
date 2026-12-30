@@ -32,6 +32,7 @@ internal sealed class Hands
         ["open"] = 2,
         ["shut"] = 2,
         ["take"] = 3,
+        ["lift"] = 3,
         ["put"] = 4,
         ["shove"] = 4,
         ["kick"] = 4,
@@ -51,13 +52,14 @@ internal sealed class Hands
     private readonly ViewHelp view;
     private readonly PlayerControls controls;
     private readonly HeldWay way;
+    private readonly Func<Asked, Refusal?> ask;
     // The single action (Use or Choose) that owns the current UseKey press/hold, or null when none does.
     private InputAction? heldAction;
     private bool reportedShowing;
 
     internal Hands(Uses uses, ActorId who, IScene scene, Actions actions, Sight sight, PlayTime play, PlayerControls controls, Func<Asked, Refusal?> ask)
     {
-        (this.uses, this.who, this.sight, this.scene, this.play, this.controls) = (uses, who, sight, scene, play, controls);
+        (this.uses, this.who, this.sight, this.scene, this.play, this.controls, this.ask) = (uses, who, sight, scene, play, controls, ask);
         if (scene.Contents is Contents contents) scene.Opens(Search = new Search(uses, contents, who, ask) { Gear = scene.Gear, Filters = scene.Filters });
         Pointing = new Pointing(uses, who);
         view = new ViewHelp(Pointing) { Foes = scene.Foes };
@@ -136,6 +138,11 @@ internal sealed class Hands
     {
         refused = null;
         bool down = one.Edge == ActionEdge.Pressed;
+        if (one.Action == Keys.Use && !IsOpen && scene.Carrying is { } carry && carry.IsCarrying())
+        {
+            if (down) refused = ask(new Asked(carry.PlaceAction));
+            return true;
+        }
         if (one.Action == Keys.Use || one.Action == Keys.Choose)
         {
             Confirm(one, down, ref refused);
@@ -368,6 +375,8 @@ internal sealed class Hands
             }
             if (Search is { IsOpen: true } search) return Lists(search);
             if (AtIt is string at) return at;
+            if (scene.Carrying is { } carry && carry.IsCarrying())
+                return $"{Name(Keys.Use)}: Put down. {Name(Keys.ThrowCarried)}: Throw.";
             if (Pointing.At is not Usable pointed || Pointing.Offered.Count == 0) return "";
             Use first = Pointing.Offered[0];
             if (Words.WouldRefuse(pointed.Id, first.Verb.Name) is Refusal why) return $"{first.Words}: {why.Why}";

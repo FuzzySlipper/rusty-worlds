@@ -53,6 +53,9 @@ internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState T
 
     /// <summary>What the night has besides: who has noticed what, and what they know of it.</summary>
     public NightSave? Night { get; init; }
+
+    /// <summary>Physical state of loose carryable crates (settled, held, airborne or settling).</summary>
+    public CarryState? Carrying { get; init; }
 }
 
 /// <summary>
@@ -60,7 +63,7 @@ internal sealed record StreetSave(LedgerState<Kept, Notes> People, ThingsState T
 /// barrel, a well, a bed, a board, a bag, and something hidden. Things lie in them to be taken, and a dead traveller outside
 /// the wall has some too. The player, a shopkeeper, a neighbour and a fox all use them the same way.
 /// </summary>
-internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRules, IUseRules
+internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRules, IUseRules, ICarryRules, IDisposable
 {
     private const ulong GridId = 1;
     private static readonly ulong[] Grids = [GridId];
@@ -85,9 +88,17 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     /// <summary>The world's own time in seconds.</summary>
     internal double Played => played;
     private readonly List<Lot> claimed = [];
+    private readonly List<CarryImpact> carryImpacts = [];
+    private Vector3 playerEye = StreetMap.PlayerStart + Vector3.UnitY * 1.65f;
+    private Vector3 playerForward = -Vector3.UnitZ;
+    private Vector3 playerFeet = StreetMap.PlayerStart;
     // Whether the use that is being done has told the player something itself.
     private bool said;
     private ulong step;
+
+    /// <summary>Maximum mass in kilograms the player can lift in the street.</summary>
+    internal const float MaxLiftKilograms = 25f;
+    internal const string CrateLowerId = "crate-1", CrateUpperId = "crate-2", HeavyCrateId = "heavy-crate";
 
     internal Street(IEngineContext engine, SpatialSession session, PlayTime play, StreetSave? saved = null, bool night = false)
     {
@@ -131,6 +142,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         Minds = new Minds(Ledger, Roster, this);
         People people = new(Roster, Lying, NameOf);
         Uses = new Uses(Ledger, Roster, Ground.Barriers, this, Things, people) { Ownership = Whose, Play = play };
+        if (!night) Carrying = new Carrying(engine.Dynamics, Ground.Barriers, this, this, things: Things, roster: Roster);
         Doorways = new Doorways(closed, Things, people, Ground.Barriers, StreetMap.Street);
         Hours = new StreetLocks(() => ShopKeeper, Of("neighbour"), () => time.At(played));
         locks = new Locks(Things, () => time.At(played), Hours) { Turns = (new(new("lock", "Locks it."), "Lock"), new(new("unlock", "Unlocks it."), "Unlock")) };
@@ -151,6 +163,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
             Uses.Owe(Player, saved.Owed);
         }
         Furnish();
+        if (saved?.Carrying is CarryState savedCarry && Carrying is not null) Carrying.Restore(savedCarry);
 
         static Placing Living(string who, Vector3 at) => new(ActorOrigin.Seeded(StreetMap.Street, who), new Spot(StreetMap.Street, at));
     }
@@ -203,6 +216,13 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         // The key lies on the well, and is the neighbour's all the same.
         Put("key", StreetMap.Key, thing => Alone(thing, "Take the key", StreetGoods.HouseKey, follows: StreetTales.Key).Give(new Belongs(Whose, StreetOwners.House)));
         Put("coins", StreetMap.Coins, thing => Alone(thing, "Pick up the coins", Wares.Coin, 3).Give(new Belongs(Whose, Owner.Of(Of("traveller")))).Add(new ComesByItself(Take.Name)));
+
+        if (Carrying is not null)
+        {
+            Put(CrateLowerId, StreetMap.CrateLower, thing => thing.Give(new Loose()).Give(new Carryable(Carrying, HandOf)).Give(new Belongs(Whose, StreetOwners.Inn)));
+            Put(CrateUpperId, StreetMap.CrateUpper, thing => thing.Give(new Loose()).Give(new Carryable(Carrying, HandOf)).Give(Holding((Wares.Apple, 2))).Give(new Belongs(Whose, StreetOwners.Inn)));
+            Put(HeavyCrateId, StreetMap.HeavyCrate, thing => thing.Give(new Loose(TooHeavy: true)).Give(new Carryable(Carrying, HandOf)).Give(new Belongs(Whose, StreetOwners.Town)));
+        }
 
         if (Night is Night tonight)
         {
@@ -284,6 +304,10 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     internal Minds Minds { get; }
     internal Things Things { get; }
     internal Uses Uses { get; }
+    internal Carrying? Carrying { get; }
+    internal IReadOnlyList<CarryImpact> CarryImpacts => carryImpacts;
+    internal string? CarriedByPlayer => Carrying?.CarriedBy(Player);
+    internal bool IsCarryingPlayer => CarriedByPlayer is not null;
     internal Doorways Doorways { get; }
     internal StreetLocks Hours { get; }
     internal StreetGoods Goods { get; }
@@ -392,6 +416,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     {
         Journal = Journal.Save(), Night = Night?.Save(played), Clearing = Mornings?.Save(),
         Histories = Goods.Containers.Histories!.Read() is { Count: > 0 } followed ? followed : null, Told = Tales.Told.Count > 0 ? [.. Tales.Told] : null,
+        Carrying = Carrying?.Read(),
     };
 
     /// <summary>The player crouches or stands up, and others see and strike them as tall as they are. Upright they are as tall as anyone here.</summary>
@@ -430,14 +455,25 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         }
     }
 
+    internal void UpdatePlayerGaze(Vector3 eye, Vector3 forward, Vector3 feet) => (playerEye, playerForward, playerFeet) = (eye, forward, feet);
+
+    internal CarryHand HandOf(ActorId who)
+    {
+        if (who == Player) return new CarryHand(Player, playerEye, playerForward, playerFeet, Facing.Yaw(playerForward), Ledger.FateOf(Player) == Fate.Alive);
+        Standing s = Roster.StandingOf(who);
+        return new CarryHand(who, s.Feet + Vector3.UnitY * (s.Body.Height * .9f), Facing.Forward(s.Yaw), s.Feet, s.Yaw, s.Fate == Fate.Alive);
+    }
+
     internal void Step(float seconds, Vector3 playerFeet, float playerYaw)
     {
         step++;
         played += seconds;
+        this.playerFeet = playerFeet;
         Roster.Walk(Player, playerFeet, playerYaw);
         Roster.Step(played);
         Doorways.Step(seconds);
         Things.Step(seconds);
+        Carrying?.Step(seconds, HandOf(Player), Shut.Revision);
         grid.Update();
         Minds.Step(seconds);
         Uses.Step(seconds);
@@ -702,4 +738,48 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
     }
 
     internal void Tell(string what, string who, string why) => happenings.Add(new Happening(0, played, what) { Who = who, Why = why });
+
+    // Carrying rules.
+
+    public CarrySpec SpecOf(string id) => id switch
+    {
+        CrateLowerId => new CarrySpec(StreetMap.CrateLower.Size / 2, 8f, RustyWorlds.Actors.Hands.Both, HoldDistance: 1.25f),
+        CrateUpperId => new CarrySpec(StreetMap.CrateUpper.Size / 2, 5f + ContentsWeight(id), RustyWorlds.Actors.Hands.Both, HoldDistance: 1.20f),
+        HeavyCrateId => new CarrySpec(StreetMap.HeavyCrate.Size / 2, 65f, RustyWorlds.Actors.Hands.Both, HoldDistance: 1.35f),
+        _ => new CarrySpec(new Vector3(.2f), 2f, RustyWorlds.Actors.Hands.Right),
+    };
+
+    private float ContentsWeight(string id)
+    {
+        if (!Contents.TryGet(id, out HoldsThings? holds) || holds.IsEmpty != false) return 0f;
+        ulong total = 0;
+        IReadOnlyList<Lot> lots = holds.Lots;
+        for (int i = 0; i < lots.Count; i++) total += Goods.Weighs(lots[i].Item) * lots[i].Count;
+        return total * 0.5f;
+    }
+
+    public string? WhyCannotLift(ActorId carrier, string id, in CarrySpec spec) =>
+        spec.Mass > MaxLiftKilograms ? "It is too heavy to lift." : null;
+
+    public float ThrowImpulse(ActorId carrier, string id, in CarrySpec spec) => MathF.Min(spec.Mass * 8.5f, 90f);
+
+    public void OnImpact(in CarryImpact impact)
+    {
+        carryImpacts.Add(impact);
+        happenings.Add(new Happening(0, played, "thud")
+        {
+            Who = impact.Id,
+            By = impact.ThrownBy is ActorId by ? NameOf(by) : null,
+            Sound = "a heavy thud",
+            Where = impact.Point,
+            Carries = Math.Clamp(impact.ImpulseMagnitude * 0.6f, 4f, 18f),
+        });
+    }
+
+    public void OnLostCarry(ActorId carrier, string id, CarryLostReason reason, string? message)
+    {
+        if (carrier == Player && message is not null) Tell("said", NameOf(Player), message);
+    }
+
+    public void Dispose() => Carrying?.Dispose();
 }

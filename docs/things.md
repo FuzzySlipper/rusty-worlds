@@ -193,12 +193,36 @@ Measured in a town of 500 doors and 500 chests with 100 people, on a Ryzen AI Ma
 
 With 20 things and one person, the first line is 0.001 to 0.002 ms, so a town fifty times as big hardly costs more. Only a door that begins to open or is shut again costs by the size of the town: the list of all shut doors is then made anew, about 135 KB with 500 of them. For a town in which now and then somebody uses a door that is nothing. `TownCostTests` measures it again.
 
+## Carrying and throwing loose things
+
+`Carrying`, `Carryable` and `CarryActions` in `RustyWorlds.Handling` let a player or actor lift an ordinary loose object (or any carryable subject with a stable `string` identity) without putting it in the pack, carry it through a doorway, set it down on another surface, release it or throw it.
+
+- **One phase and one owner at a time.** Each tracked subject is in exactly one `CarryPhase`: `Settled`, `Held`, `Airborne` or `Settling`. Engine `IDynamicsService` owns cuboid motion, contacts and CCD; `ISpatialService.SweepContacts` / `OverlapContacts` against walls and `Barriers.Doors` keep held, placed and thrown objects out of walls and shut doors. While `Carrying` owns a `Carryable` thing, `Things`' kinematic `Falling` defers to it.
+- **Independent hands and strength.** `CarrySpec` gives each subject its half-extents, mass, uprightness and required `Hands` (`Right`, `Left`, `Both` for big things, or `None` for any single free hand). `ICarryRules.WhyCannotLift`, `HandsAvailable`, `WhyCannotAct`, `ThrowImpulse`, `MaxThrowSpeed` and `ThrowLift` keep mass limits, hand conflicts and allowed actions in the game.
+- **Lifting isn't taking.** `Carryable` offers `"lift"` through `Uses`, `UseKey` and the radial. Whether lifting is minded stays with `IOwnerRules.May`; `LiftedFrom` and `ICarryRules.OnCarried` let a game decide where moving something aside turns into carrying it off. Contents, ownership and followed `Histories` stay with the single identity across lifts, bad landings, unloading and `CarryAcross`.
+- **Harm and impacts.** Significant contacts fire `ICarryRules.OnImpact` once per distinct contact (deduplicated across steps and saves). Impacts on actors pass through `ICarryRules.BlowOf` into `Harm.Hurt`, so protected actors remain protected and `Blow.By` names the thrower.
+- **Recoverable edge cases and unloaded floors.** Blocked hands cannot reach through walls or shut doors; a full or blocked landing refuses `PutDown` without losing the object; lost reach, blocked sight or an interrupted carrier releases once into `Settling`; an unloaded floor (`Ground != Ready`) freezes the object where it is rather than dropping it into open air. `RebaseOrigin` and plain-value `CarryState` (`Read`/`Restore`) preserve pose, velocity, carrier, hands and impact deduplication.
+
+### Try it in Crossroads
+
+Start `street`:
+
+```bash
+cd crossroads && WorldsSource="$(git rev-parse --show-toplevel)" rusty dev --live-debug
+```
+
+Step up to the stacked crates outside the inn doorway: `E` lifts a crate (hold `E` to see `Lift` and `Look inside` on the radial), `E` while holding sets it down where you look, Right-Click (`K` / `Button6`) throws it, `Q` offers `Let go`, and the iron-bound crate beside them is too heavy to lift.
+
+Named checks:
+- `dotnet test tests/RustyWorlds.Tests --filter "FullyQualifiedName~CarryingTests"`
+- `WorldsSource="$PWD" dotnet test tests/Crossroads.Tests --filter "FullyQualifiedName~CarryingInTheStreetTests"`
+
 ## Left out
 
 - **How well somebody notices.** That gets a page of its own.
 - **What a lever sets off,** one step after another. It stands on this, but the chain is a design of its own.
 - **Prices, buying and selling.** Trade uses whose it is and changes it.
-- **Carrying and throwing things, building, and fixing something to the ground,** such as a guideline. A thing you build can be made of these parts.
+- **Building, and fixing something to the ground,** such as a guideline. A thing you build can be made of these parts.
 - **Riding, and boats under way.** Getting on is a use. What comes after isn't.
 - **A whole place changed by a quest,** such as a burnt village in place of a whole one, with what lay there. That belongs to places and quests.
 

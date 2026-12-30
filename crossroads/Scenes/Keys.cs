@@ -50,6 +50,7 @@ internal static class Keys
 
     internal static readonly InputAction
         Use = new("use", "Use (hold for more)", KeyboardControl.KeyE, ControllerButton.Button2) { Group = "Things", Sets = [.. things, .. chosen, Talking, Stands] },
+        ThrowCarried = new("throw-carried", "Throw what you carry", PointerButton.Secondary, ControllerButton.Button6) { SecondKey = KeyboardControl.KeyK, Group = "Things", Sets = [Street] },
         Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = things },
 
         Map = new("map", "Your map", KeyboardControl.KeyM, ControllerButton.Button7) { Group = "Things", Sets = [Parish] },
@@ -160,7 +161,7 @@ internal static class Keys
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
     [
-        Use, Pack, Map, Journal, Strike, Shoot, Throw, Guard, Rest,
+        Use, ThrowCarried, Pack, Map, Journal, Strike, Shoot, Throw, Guard, Rest,
         .. Numbers, PreviousPlace, NextPlace, UseChosen, Commands, RingBack,
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
         Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, NextFilter, Close, ToHotbar, TakeOff, MapAway, PackAway,
@@ -196,8 +197,22 @@ internal static class Keys
         new Key(UseChosen, null, [.. Enumerable.Range(1, hotbar.Count).Select(place => hotbar[place]?.Do).OfType<string>().Distinct()], () => hotbar.Chosen is int place ? hotbar[place] : null) { OnHotbar = hotbar.Use },
     ];
 
-    /// <summary>The one for things. <see cref="Hands"/> work it, because it can be held, and ask for what it does. A tap is in words "use".</summary>
-    internal static Key ForUse(Hands hands, PlayerBody player) => new(Use, null, hands.Words.Names, () => new Asked("use", hands.At(player.Gaze)));
+    /// <summary>The one for things. <see cref="Hands"/> work it, because it can be held, and ask for what it does. A tap is in words "use", or puts down what is carried.</summary>
+    internal static Key ForUse(Hands hands, PlayerBody player, IScene scene) =>
+        new(Use, null, scene.Carrying is { } carry ? new WithExtra(hands.Words.Names, carry.PlaceAction) : hands.Words.Names,
+            () => scene.Carrying is { } c && c.IsCarrying() ? new Asked(c.PlaceAction) : new Asked("use", hands.At(player.Gaze)));
+
+    private sealed class WithExtra(IReadOnlyList<string> inner, string extra) : IReadOnlyList<string>
+    {
+        public int Count => inner.Count + 1;
+        public string this[int index] => index < inner.Count ? inner[index] : extra;
+        public IEnumerator<string> GetEnumerator()
+        {
+            foreach (string item in inner) yield return item;
+            yield return extra;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     /// <summary>The one for what they carry. With anything open it closes that.</summary>
     internal static readonly Key ForPack = Key.Of(Pack, new Asked("pack"));
@@ -257,6 +272,7 @@ internal static class Keys
         ("commands", "With keys you put it there from your pack or the ring, and see what lies there."),
         (Quick.FillAction, "It is a line of the ring."),
         ("log", "It is a line of the ring, and opens the text log and line to type in."),
+        ("release", "It is a line of the ring, and happens by itself when you let go or fall."),
         ("note", "It is typed in the console."),
         ("mark", "It is typed in the console."),
         ("within", "With keys you stop when you like."),

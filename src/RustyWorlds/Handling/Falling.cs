@@ -22,7 +22,7 @@ internal sealed class Falling(Things things, IRosterRules places, WalkGround flo
 
     internal void Begin(Things.One one)
     {
-        if (one.Falls || !one.Actor.Has<Loose>()) return;
+        if (one.Falls || !one.Actor.Has<Loose>() || one.Actor.Has<Carryable>()) return;
         (one.Falls, one.Speed, one.Left, one.On) = (true, 0, false, null);
         falling.Add(one);
     }
@@ -38,7 +38,7 @@ internal sealed class Falling(Things things, IRosterRules places, WalkGround flo
     /// <summary>Something was here and isn't any more. A thing that may have lain on it looks for something else.</summary>
     internal void Disturb(Things.One one, in Extent where)
     {
-        if (one.Falls || !one.Actor.Has<Loose>()) return;
+        if (one.Falls || !one.Actor.Has<Loose>() || one.Actor.Has<Carryable>()) return;
         Extent own = one.Placed.Bounds;
         if (own.Min.Y >= where.Min.Y + Touches && own.Min.Y <= where.Max.Y + Touches && own.Max.X > where.Min.X && own.Min.X < where.Max.X && own.Max.Z > where.Min.Z && own.Min.Z < where.Max.Z) Begin(one);
     }
