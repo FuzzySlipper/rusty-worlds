@@ -35,12 +35,12 @@ internal static class StreetWords
     internal static string Say(Happening one)
     {
         if (one.What == "said") return one.Why!;
-        if (one.What == "thud") return $"The {one.Who ?? "crate"} lands with a thud.";
+        if (one.What == "thud") return "A crate lands with a thud.";
         if (one.What is "barks" or "cries") return one.By is null or Sight.Someone ? "" : $"The {one.By} {(one.What == "barks" ? "barks" : "cries out")}.";
         (string by, string s) = one.By switch { Player => ("You", ""), null or Sight.Someone => ("Someone", "s"), string name => ($"The {name}", "s") };
         // What changed hands. Of a thing taken whole it is said what was in it.
         string goods = one.Why?.Split('|')[0] ?? "";
-        string thing = one.Who is null or Sight.Someone ? "something" : one.Who == Player ? "you" : $"the {one.Who}";
+        string thing = one.Who is null or Sight.Someone ? "something" : one.Who == Player ? "you" : $"the {NameOf(one.Who)}";
         return one.What switch
         {
             "began" => $"{by} begin{s} to {Does("")}.",
@@ -74,4 +74,11 @@ internal static class StreetWords
             _ => $"{one.With}{s} {thing}",
         };
     }
+
+    private static string NameOf(string id) => id switch
+    {
+        Street.CrateLowerId or Street.CrateUpperId => "crate",
+        Street.HeavyCrateId => "heavy crate",
+        _ => id,
+    };
 }

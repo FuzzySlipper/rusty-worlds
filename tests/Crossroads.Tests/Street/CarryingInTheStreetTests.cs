@@ -128,6 +128,7 @@ public sealed class CarryingInTheStreetTests
         stage.Player.Place(new(onCobbles.Centre.X, .02f, onCobbles.Centre.Z + 1.2f), 0, onFloor: true);
         stage.Player.LookAt(onCobbles.Centre);
         stage.Look();
+        Advance(stage, 3);
         Assert.Null(stage.Ask(new("lift", Crossroads.Street.Street.CrateUpperId)));
         Advance(stage, 15);
 
@@ -253,6 +254,55 @@ public sealed class CarryingInTheStreetTests
     {
         for (int i = 0; i < steps; i++) stage.Step(default, Step);
     }
+
+    [Fact]
+    public void Lifting_upper_crate_leaves_lower_crate_settled_and_silent_for_ten_seconds_and_fall_thuds_once() => Play(stage =>
+    {
+        Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
+        Carrying carrying = street.Carrying!;
+        Assert.True(carrying.TryGetPose(Crossroads.Street.Street.CrateLowerId, out CarryPose lowerBefore));
+
+        // Stand in front of the stack looking down at the upper crate (the exact angle a player uses), lift it, and wait 10 full seconds.
+        stage.Player.Place(new(-2.2f, .02f, 7.6f), 0, onFloor: true);
+        stage.Player.LookAt(StreetMap.CrateUpper.Centre);
+        stage.Look();
+        Advance(stage, 3);
+        long beforeLift = street.Happened;
+        Assert.Null(stage.Ask(new("lift", Crossroads.Street.Street.CrateUpperId)));
+        Assert.Equal(Crossroads.Street.Street.CrateUpperId, street.CarriedByPlayer);
+        Assert.Contains("In your hands: a crate.", stage.Notice);
+        Assert.DoesNotContain("crate-2", stage.Notice);
+        List<Happening> liftEvents = [];
+        street.HappenedSince(beforeLift, liftEvents);
+        Assert.Contains(liftEvents, h => StreetWords.Say(h) == "You lift the crate.");
+
+        long happenedAfterLift = street.Happened;
+        Advance(stage, 600); // 10 full seconds at 60 Hz while standing still holding the upper crate.
+
+        Assert.Empty(street.CarryImpacts);
+        List<Happening> duringWait = [];
+        street.HappenedSince(happenedAfterLift, duringWait);
+        Assert.DoesNotContain(duringWait, h => h.What == "thud");
+        Assert.True(carrying.TryGetPose(Crossroads.Street.Street.CrateLowerId, out CarryPose lowerAfter));
+        Assert.Equal(CarryPhase.Settled, lowerAfter.Phase);
+        Assert.True(Vector3.Distance(lowerBefore.Centre, lowerAfter.Centre) < 0.02f,
+            $"Lower crate was disturbed while holding upper crate: {lowerBefore.Centre} -> {lowerAfter.Centre}");
+
+        // Walk clear and release from chest height: the fall produces ONE landing thud using natural wording ("A crate lands with a thud.").
+        stage.Player.Place(new(0.5f, .02f, 6.0f), 0, onFloor: true);
+        stage.Player.LookAt(new(0.5f, 1.4f, 4.0f));
+        stage.Look();
+        Advance(stage, 15);
+        long beforeDrop = street.Happened;
+        Assert.Null(stage.Ask(new("release")));
+        Advance(stage, 240); // 4 seconds to fall and come fully to rest.
+        List<Happening> dropEvents = [];
+        street.HappenedSince(beforeDrop, dropEvents);
+        Happening thud = Assert.Single(dropEvents, h => h.What == "thud");
+        Assert.Equal("A crate lands with a thud.", StreetWords.Say(thud));
+        Assert.True(carrying.TryGetPose(Crossroads.Street.Street.CrateUpperId, out CarryPose upperSettled));
+        Assert.Equal(CarryPhase.Settled, upperSettled.Phase);
+    });
 
     private static void Play(Action<Stage> play) => Loaded.Play("street", play);
 

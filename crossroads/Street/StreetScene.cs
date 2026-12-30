@@ -112,7 +112,7 @@ internal sealed class StreetScene : IScene
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";
-    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}.{(Street.CarriedByPlayer is string held ? $" In your hands: {held}." : "")}{(Street.Waiting.Length > 0 ? $" {Street.Waiting}" : "")}";
+    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}.{(Street.CarriedByPlayer is not null ? " In your hands: a crate." : "")}{(Street.Waiting.Length > 0 ? $" {Street.Waiting}" : "")}";
     public string Help(Func<InputAction, string, string> key) => Night is not null
         ? $"{(Street.HasBread(Street.Player) ? "Back to your straw with the loaf, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}".Trim()
         : $"{key(Scenes.Keys.Use, " uses what you point at, lifts crates, and puts down what you carry. Hold it to see everything you can do. ")}{key(Scenes.Keys.ThrowCarried, " throws what you carry. ")}{key(Scenes.Keys.Pack, " shows what you carry.")} What lies about in the street goes into the box at the inn each morning.".Trim();

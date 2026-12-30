@@ -970,6 +970,57 @@ public sealed class CarryingTests
         });
     }
 
+    [Fact]
+    public void Lifting_upper_crate_keeps_lower_crate_settled_for_ten_seconds_and_fall_reports_once()
+    {
+        Bed.Run([], bed =>
+        {
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+            TestCarryRules rules = new();
+            rules.Specs["lower"] = new CarrySpec(new Vector3(0.25f, 0.25f, 0.25f), 8f, Hands.Both, HoldDistance: 1.25f);
+            rules.Specs["upper"] = new CarrySpec(new Vector3(0.22f, 0.22f, 0.22f), 6f, Hands.Both, HoldDistance: 1.20f);
+            RoomPlaces places = new();
+            using Carrying carrying = new(bed.Engine.Dynamics, barriers, places, rules);
+
+            carrying.Track("lower", new Spot("room", new(0f, 0f, -1.2f)));
+            carrying.Track("upper", new Spot("room", new(0f, 0.50f, -1.2f)));
+            Assert.True(carrying.TryGetPose("lower", out CarryPose lowerStart));
+
+            // Stand in front of the stack looking slightly down at the upper crate, lift it, and hold still for 10 seconds.
+            Vector3 eye = new(0f, 1.65f, 0.1f);
+            Vector3 forward = Vector3.Normalize(new Vector3(0f, 0.72f, -1.2f) - eye);
+            CarryHand hand = new(new ActorId(1), eye, forward, new(0f, 0f, 0.1f), 0f, Alive: true);
+            Assert.True(carrying.Lift("upper", hand).Succeeded);
+
+            for (int i = 0; i < 600; i++) carrying.Step(Dt, hand);
+
+            Assert.Empty(rules.Impacts);
+            Assert.True(carrying.TryGetPose("lower", out CarryPose lowerAfter));
+            Assert.True(carrying.TryGetPose("upper", out CarryPose upperAfter));
+            Assert.True(lowerAfter.Phase == CarryPhase.Settled,
+                $"lower={lowerAfter.Phase} pos={lowerAfter.Centre} vel={lowerAfter.LinearVelocity}; upper={upperAfter.Phase} pos={upperAfter.Centre} vel={upperAfter.LinearVelocity}");
+            Assert.True(Vector3.Distance(lowerStart.Centre, lowerAfter.Centre) < 0.02f,
+                $"Lower crate moved while upper crate was lifted: {lowerStart.Centre} -> {lowerAfter.Centre}");
+
+            // Walk smoothly clear and release from chest height: exactly ONE landing impact for the fall.
+            CarryHand clearHand = hand;
+            for (int i = 0; i < 45; i++)
+            {
+                float x = float.Lerp(0f, 2.5f, (i + 1) / 45f);
+                clearHand = new CarryHand(new ActorId(1), new(x, 1.65f, 0.1f), -Vector3.UnitZ, new(x, 0f, 0.1f), 0f, Alive: true);
+                carrying.Step(Dt, clearHand);
+            }
+            Assert.True(carrying.Release(clearHand).Succeeded);
+            for (int i = 0; i < 240; i++) carrying.Step(Dt, clearHand);
+
+            CarryImpact land = Assert.Single(rules.Impacts);
+            Assert.Equal("upper", land.Id);
+            Assert.True(land.Environment);
+            Assert.True(carrying.TryGetPose("upper", out CarryPose upperSettled));
+            Assert.Equal(CarryPhase.Settled, upperSettled.Phase);
+        });
+    }
+
     private sealed class FixedOwnerRules : IOwnerRules
     {
         public Owner Around(string thing, in Spot began) => Owner.Nobody;

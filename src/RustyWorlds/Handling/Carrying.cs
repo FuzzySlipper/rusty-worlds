@@ -53,10 +53,12 @@ public sealed class Carrying : IDisposable
         internal bool ReachedHold;
         internal float LagSeconds;
         internal bool ThrowImpactReported;
+        internal bool FallImpactReported;
         internal float ImpactCooldown;
         internal string? LastImpactTarget;
         internal Vector3 HoldTarget;
         internal Vector3 PrevCentre;
+        internal Vector3 PrevVelocity;
         internal bool WakePending;
         internal bool ResetPending;
     }
@@ -81,6 +83,7 @@ public sealed class Carrying : IDisposable
     private DynamicsBody[] bodyBuffer = new DynamicsBody[16];
     private Entry[] simEntryBuffer = new Entry[16];
     private DynamicsBodyFact[] factBuffer = new DynamicsBodyFact[16];
+    private DynamicsBodyFact[] worldFactBuffer = new DynamicsBodyFact[16];
     private DynamicsContact[] contactBuffer = new DynamicsContact[32];
     private readonly SpatialContact[] sweepBuffer = new SpatialContact[4];
     private readonly List<int> wakeQueue = [];
@@ -386,10 +389,22 @@ public sealed class Carrying : IDisposable
         e.ReachedHold = false;
         e.LagSeconds = 0f;
         e.ThrowImpactReported = false;
+        e.FallImpactReported = false;
         e.WakePending = true;
         e.HoldTarget = SafeHoldPoint(hand, e);
         e.LastSafeSpot = e.Spot;
         e.LiftedFrom = e.Spot;
+
+        // Lift cleanly up off any resting surface so the held object separates immediately without dragging or pushing what stood beneath it.
+        Vector3 liftedCentre = oldCentre + Vector3.UnitY * 0.05f;
+        if (IsSweepClear(oldCentre, liftedCentre, e.Rotation, e.Half) && !OverlapsOtherCarryable(e, liftedCentre, e.Rotation, e.Half))
+        {
+            e.Centre = liftedCentre;
+            e.PrevCentre = liftedCentre;
+            e.LinearVelocity = Vector3.Zero;
+            e.AngularVelocity = Vector3.Zero;
+            e.ResetPending = true;
+        }
 
         EnsureBody(e, sleeping: false);
         WakeSupportedBy(id, oldCentre, oldHalf);
@@ -424,6 +439,7 @@ public sealed class Carrying : IDisposable
         e.ReachedHold = false;
         e.LagSeconds = 0f;
         e.ThrowImpactReported = false;
+        e.FallImpactReported = false;
         e.LiftedFrom = null;
         e.SupportId = supportId;
         e.Centre = targetCentre;
@@ -490,6 +506,7 @@ public sealed class Carrying : IDisposable
         e.ReachedHold = false;
         e.LagSeconds = 0f;
         e.ThrowImpactReported = false;
+        e.FallImpactReported = false;
         e.LiftedFrom = null;
         e.ImpactCooldown = 0f;
         e.LastImpactTarget = null;
@@ -722,6 +739,7 @@ public sealed class Carrying : IDisposable
             }
 
             e.PrevCentre = e.Centre;
+            e.PrevVelocity = e.LinearVelocity;
             EnsureSimCapacity(simCount + 1);
             bodyBuffer[simCount] = e.Body;
             simEntryBuffer[simCount] = e;
@@ -769,15 +787,15 @@ public sealed class Carrying : IDisposable
             new DynamicsStepAndReadRequest(world, stepDt, substeps, actionBuffer.AsMemory(0, actionCount), bodyBuffer.AsMemory(0, simCount)),
             factBuffer.AsMemory(0, simCount));
 
-        // 3. Read solver contacts for impact reporting (reuse buffer, grow only if needed).
+        // 3. Read solver contacts for impact reporting into a dedicated buffer (never aliasing stepRes.Bodies in factBuffer).
         DynamicsWorldResult worldRes = dynamics.ReadWorld(
             new DynamicsWorldReadRequest(world),
-            factBuffer.AsMemory(0, simCount),
+            worldFactBuffer.AsMemory(0, simCount),
             contactBuffer);
         if (worldRes.Contacts.Length > contactBuffer.Length)
         {
             contactBuffer = new DynamicsContact[worldRes.Contacts.Length * 2];
-            worldRes = dynamics.ReadWorld(new DynamicsWorldReadRequest(world), factBuffer.AsMemory(0, simCount), contactBuffer);
+            worldRes = dynamics.ReadWorld(new DynamicsWorldReadRequest(world), worldFactBuffer.AsMemory(0, simCount), contactBuffer);
         }
 
         ReadOnlySpan<DynamicsBodyFact> steppedFacts = stepRes.Bodies.Span;
@@ -920,6 +938,7 @@ public sealed class Carrying : IDisposable
                     e.ThrownBy = null;
                     e.ThrowGrace = 0f;
                     e.ThrowImpactReported = false;
+                    e.FallImpactReported = false;
                     e.LinearVelocity = Vector3.Zero;
                     e.AngularVelocity = Vector3.Zero;
                     e.LastSafeSpot = e.Spot;
@@ -1149,10 +1168,13 @@ public sealed class Carrying : IDisposable
                 }
             }
 
+            if (other is { Phase: CarryPhase.Held }) continue;
+
             Vector3 impulse = isFirst ? c.Impulse : -c.Impulse;
             Vector3 normal = impulse.LengthSquared() > 1e-8f ? Vector3.Normalize(impulse) : Vector3.UnitY;
-            float speedEst = e.Mass > 0f ? c.ImpulseMagnitude / e.Mass : 0f;
-            ReportImpactIfSignificant(e, other, hitActor: null, c.Environment, c.Point, normal, impulse, c.ImpulseMagnitude, speedEst, otherKey);
+            Vector3 relVel = e.PrevVelocity - (other?.PrevVelocity ?? Vector3.Zero);
+            float approachSpeed = MathF.Abs(Vector3.Dot(relVel, normal));
+            ReportImpactIfSignificant(e, other, hitActor: null, c.Environment, c.Point, normal, impulse, c.ImpulseMagnitude, approachSpeed, otherKey);
         }
     }
 
@@ -1170,6 +1192,7 @@ public sealed class Carrying : IDisposable
     {
         if (impulseMagnitude < tuning.MinImpactImpulse || impactSpeed < tuning.MinImpactSpeed) return;
         if (e.Phase == CarryPhase.Airborne && e.ThrowImpactReported) return;
+        if (e.Phase == CarryPhase.Settling && environment && e.FallImpactReported) return;
         if (e.ImpactCooldown > 0f && string.Equals(e.LastImpactTarget, targetKey, StringComparison.Ordinal)) return;
 
         CarryPhase impactPhase = e.Phase;
@@ -1180,8 +1203,13 @@ public sealed class Carrying : IDisposable
         if (e.Phase == CarryPhase.Airborne)
         {
             e.ThrowImpactReported = true;
+            if (environment) e.FallImpactReported = true;
             e.Phase = CarryPhase.Settling;
             transitioned = true;
+        }
+        else if (e.Phase == CarryPhase.Settling && environment)
+        {
+            e.FallImpactReported = true;
         }
 
         CarryImpact impact = new(
@@ -1274,7 +1302,64 @@ public sealed class Carrying : IDisposable
             Vector3 n = hit.Normal.LengthSquared() > 0.25f ? Vector3.Normalize(hit.Normal) : -aim;
             end = Vector3.Lerp(start, end, f) + n * SurfaceSkin;
         }
+
+        // Keep held objects clear of other resting loose objects beneath them so standing still never overlaps or shoves a support crate.
+        Vector3 heldExt = RotatedHalfExtents(rot, e.Half);
+        Vector3 raised = end;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            Entry other = entries[i];
+            if (ReferenceEquals(other, e) || other.Removed || other.Phase == CarryPhase.Held) continue;
+            if (places.GroundAt(other.Spot) != Ground.Ready) continue;
+            Vector3 otherExt = RotatedHalfExtents(other.Rotation, other.Half);
+            if (MathF.Abs(raised.X - other.Centre.X) >= heldExt.X + otherExt.X + 0.04f) continue;
+            if (MathF.Abs(raised.Z - other.Centre.Z) >= heldExt.Z + otherExt.Z + 0.04f) continue;
+            float clearY = other.Centre.Y + otherExt.Y + heldExt.Y + 0.06f;
+            if (raised.Y < clearY && raised.Y + heldExt.Y > other.Centre.Y - otherExt.Y)
+                raised.Y = clearY;
+        }
+        if (raised.Y > end.Y)
+        {
+            SpatialContactResult up = barriers.Spatial.SweepContacts(
+                SpatialContactQueryRequest.Sweep(barriers.Session, SpatialShape.Box(e.Half),
+                    new SpatialPose(end, rot), new SpatialPose(raised, rot),
+                    entities: barriers.Doors?.Colliders ?? default, maxContacts: 1),
+                sweepBuffer);
+            if (up.Contacts.Length == 0) end = raised;
+            else
+            {
+                float frac = Math.Clamp((float)up.Contacts.Span[0].Fraction, 0f, 1f);
+                end = Vector3.Lerp(end, raised, frac);
+            }
+        }
         return end;
+    }
+
+    private bool IsSweepClear(Vector3 from, Vector3 to, Quaternion rot, Vector3 half)
+    {
+        SpatialContactResult sw = barriers.Spatial.SweepContacts(
+            SpatialContactQueryRequest.Sweep(barriers.Session, SpatialShape.Box(half),
+                new SpatialPose(from, rot), new SpatialPose(to, rot),
+                entities: barriers.Doors?.Colliders ?? default, maxContacts: 1),
+            sweepBuffer);
+        return sw.Contacts.Length == 0;
+    }
+
+    private bool OverlapsOtherCarryable(Entry ignore, Vector3 centre, Quaternion rot, Vector3 half)
+    {
+        Vector3 myHalf = RotatedHalfExtents(rot, half);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            Entry other = entries[i];
+            if (ReferenceEquals(other, ignore) || other.Removed || other.Phase == CarryPhase.Held) continue;
+            if (places.GroundAt(other.Spot) != Ground.Ready) continue;
+            Vector3 oHalf = RotatedHalfExtents(other.Rotation, other.Half);
+            if (MathF.Abs(centre.X - other.Centre.X) < myHalf.X + oHalf.X - 0.005f
+                && MathF.Abs(centre.Y - other.Centre.Y) < myHalf.Y + oHalf.Y - 0.005f
+                && MathF.Abs(centre.Z - other.Centre.Z) < myHalf.Z + oHalf.Z - 0.005f)
+                return true;
+        }
+        return false;
     }
 
     private Vector3 SafeReleaseCentre(in CarryHand hand, Entry e, bool allowPullToHand)
@@ -1492,6 +1577,7 @@ public sealed class Carrying : IDisposable
         e.ReachedHold = false;
         e.LagSeconds = 0f;
         e.ThrowImpactReported = false;
+        e.FallImpactReported = false;
         e.Centre = releaseCentre;
         e.PrevCentre = releaseCentre;
         e.LinearVelocity = vel;
@@ -1766,6 +1852,7 @@ public sealed class Carrying : IDisposable
         Array.Resize(ref bodyBuffer, next);
         Array.Resize(ref simEntryBuffer, next);
         Array.Resize(ref factBuffer, next);
+        Array.Resize(ref worldFactBuffer, next);
     }
 
     private static int FindHand(ReadOnlySpan<CarryHand> hands, ActorId carrier)
