@@ -58,10 +58,10 @@ internal sealed class House
     internal double Spent(int part) => Math.Min(1, .4 * (1 - (left[part] - charred[part]) / (double)built[part]) + .6 * Missing(part) / Falls);
 
     /// <summary>How far a part is of which so many cubes burn and nothing is black yet. When a quarter of it burns the first of it is about to char.</summary>
-    internal double Alight(int part, int cubes) => Math.Min(1, cubes / (built[part] * AtOnce)) / FarFire.Pieces;
+    internal double Alight(int part, int cubes) => Math.Min(1, cubes / (built[part] * AtOnce)) * FarFire.Blackens;
 
     /// <summary>How many cubes of a part burn that is so far: the same the other way round, and never more than a quarter of it.</summary>
-    internal int AlightAt(int part, double much) => (int)Math.Ceiling(Math.Min(1, much * FarFire.Pieces) * built[part] * AtOnce);
+    internal int AlightAt(int part, double much) => (int)Math.Ceiling(Math.Min(1, much / FarFire.Blackens) * built[part] * AtOnce);
 
     /// <summary>What the cubes say of a part.</summary>
     internal Left StateOf(int part) => Missing(part) switch

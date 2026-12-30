@@ -95,11 +95,11 @@ internal sealed class Blaze : IDisposable
     private readonly FarFire? far;
     private readonly ulong seed;
     private readonly int neighbours;
-    private readonly float slower;
+    private readonly FirePace? pace;
 
-    internal Blaze(ulong seed = 1, FarFire? far = null, int neighbours = 0, float slower = 1)
+    internal Blaze(ulong seed = 1, FarFire? far = null, int neighbours = 0, FirePace? pace = null)
     {
-        (this.seed, this.far, this.neighbours, this.slower) = (seed, far, neighbours, slower);
+        (this.seed, this.far, this.neighbours, this.pace) = (seed, far, neighbours, pace);
         drawn = host.Call(engine => engine.Spatial.CreateSession(new SpatialSessionConfig(HouseMap.Cube, 16, VoxelSurfaceMode.GreedyCubes)));
         (Fire, Game) = Begin(null);
     }
@@ -154,8 +154,8 @@ internal sealed class Blaze : IDisposable
 
     private (NearFire, HousesGame) Begin(HousesSave? saved) => host.Call(engine =>
     {
-        NearFire fire = new(engine, drawn, seed, slower);
-        HousesGame game = new(fire, far, seed, saved, neighbours);
+        NearFire fire = new(engine, drawn, seed, pace);
+        HousesGame game = new(fire, far, seed, saved, neighbours, pace);
         game.Shows = (house, cube, now) => fire.Changes(house.Number, cube, now);
         fire.Became = (house, cube, now) => game.Became(game.Houses[house], cube, now);
         return (fire, game);

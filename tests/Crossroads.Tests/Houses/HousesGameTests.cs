@@ -172,9 +172,7 @@ public sealed class HousesGameTests
     public void What_burns_near_you_goes_on_when_you_leave_and_is_taken_up_again_when_you_come()
     {
         StandIn near = new();
-        // How far a loss of a quarter is along depends on how the pieces are cut, so this has its own.
-        FarFire pieces = new(First: .08);
-        HousesGame game = new(near, pieces);
+        HousesGame game = new(near);
         SitePart stair = game.SiteOf(0).Part(HouseMap.Stair);
         game.Step(.1, There);
         game.Light(stair);
@@ -189,16 +187,40 @@ public sealed class HousesGameTests
 
         game.Step(.1, Away);
         Ongoing goesOn = Assert.Single(game.Sites.Ongoing);
-        Assert.Equal(("burns", 2), (goesOn.What, goesOn.Times));
+        Assert.Equal("burns", goesOn.What);
+        Assert.True(goesOn.Much > .3);
         game.Step(.1, There);
         Assert.Empty(game.Sites.Ongoing);
         Assert.True(near.Came.Single(one => one.Part == HousesGame.PartOf(stair)).Much > .3);
 
         // Loaded far away, it goes on from the same.
-        HousesGame loaded = new(new StandIn(), pieces, saved: JsonSerializer.Deserialize<HousesSave>(saved, AsJson.Whole));
-        Assert.Equal(2, Assert.Single(loaded.Sites.Ongoing).Times);
+        HousesGame loaded = new(new StandIn(), saved: JsonSerializer.Deserialize<HousesSave>(saved, AsJson.Whole));
+        Assert.Equal(goesOn.Much, Assert.Single(loaded.Sites.Ongoing).Much, .01);
         loaded.Pass(600);
         Assert.Equal(Left.Gone, loaded.SiteOf(0).Part(HouseMap.Stair).Left);
+    }
+
+    /// <summary>Timber that lasts ten times as long burns down later, and the next room catches as soon as before. Only with both numbers it is the same fire in slow motion.</summary>
+    [Fact]
+    public void What_burns_slower_spreads_as_fast_unless_that_is_slower_too()
+    {
+        (double usual, double usualGone) = Fire(new());
+        (double lasting, double lastingGone) = Fire(new(Burns: 10));
+        (double slow, double slowGone) = Fire(new(10, 10));
+        Assert.Equal(usual, lasting);
+        Assert.True(lastingGone > usualGone * 2, $"{usualGone} and {lastingGone} s");
+        // It is looked at every five seconds, whatever the pace.
+        Assert.Equal(usual * 10, slow, FarFire.Looks * 10);
+        Assert.InRange(slowGone, usualGone * 8.5, usualGone * 11.5);
+
+        static (double Next, double Gone) Fire(FirePace pace)
+        {
+            HousesGame game = new(pace: pace);
+            game.Light(game.SiteOf(0).Part(HouseMap.Front));
+            game.Pass(20_000);
+            return (When(HousesGame.Caught, HouseMap.Back), When(HousesGame.Burnt, HouseMap.Front));
+            double When(string what, string part) => Told(game).First(one => one.What == what && one.With == game.SiteOf(0).Part(part).ToString()).At;
+        }
     }
 
     /// <summary>The player stands where one house is near and the other is far. A spark goes from one to the other, a save has it in the air, and it lands once. A second one changes nothing.</summary>
@@ -208,7 +230,8 @@ public sealed class HousesGameTests
     public void A_spark_goes_over_the_border_between_the_houses_once(bool fromNear)
     {
         Vector3 between = new(fromNear ? -48 : 48, 0, -5);
-        FarFire sure = new(Over: 1, Many: 1, Up: 0, Beside: 0, Down: 0);
+        // It is hot at once and at every look, and nothing else catches.
+        FarFire sure = new(Over: FarFire.Looks, Many: 1, Well: 0, Up: 1e6, Eaves: 1e6, Beside: 1e6, Down: 1e6);
         StandIn near = new();
         HousesGame game = new(near, sure);
         SitePart from = game.SiteOf(0).Part(HouseMap.UpperBack);

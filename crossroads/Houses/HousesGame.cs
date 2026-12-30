@@ -43,26 +43,44 @@ internal interface INearFire
 }
 
 /// <summary>
-/// How a part burns while nobody is near, in five pieces. After each it may light a part beside it, and after the last it is gone. The fire that burns near you says how long that
-/// takes and how likely it is: it is up a wall in no time, needs minutes to get to the next room, and hardly ever comes down a floor.
+/// How fast the houses burn, near the player and far away. Both fires go by these two, so whoever turns one turns it for both. They are two because a fire that burns down slower
+/// doesn't go on slower: the next room catches from the heat, and that is there at once.
 /// </summary>
-/// <param name="Walls">How long the walls of a room stand, in seconds.</param>
-/// <param name="Roofs">How long half of the roof does.</param>
-/// <param name="Small">How long a stair or a door does.</param>
-/// <param name="First">How much of that is the first piece, in which only a little of it burns.</param>
-/// <param name="Up">How likely it is after a piece that what is over the part catches.</param>
-/// <param name="Beside">How likely it is, from the second piece on, that what is beside it on the same floor catches.</param>
-/// <param name="Down">How likely it is after a piece that what is under it catches.</param>
-/// <param name="Over">How likely it is, from the second piece on, that the same part of the other house catches, if the house blazes.</param>
-/// <param name="Many">How many parts of a house have to burn at once for it to blaze. Only then is it hot enough for the other house.</param>
-/// <param name="Alone">How many times as long a piece takes in a house that doesn't blaze.</param>
-/// <param name="Douses">How likely it is that a bucket puts a part out before its first piece has burnt.</param>
+/// <param name="Burns">How many times as long timber and thatch last in the fire. Two minutes for a beam are for playing.</param>
+/// <param name="Catches">How many times as long it takes until the next thing catches. With both the same it is the same fire in slow motion.</param>
+internal sealed record FirePace(double Burns = 1, double Catches = 1);
+
+/// <summary>
+/// How a part burns while nobody is near. It is gone once the fire has gone all over it and has eaten it up. The first of these takes much longer in a cold house than in one that
+/// blazes, and only the second goes by <see cref="FirePace.Burns"/>. All times are in seconds, and the fire that burns near you says how long they are: <c>FireCounts</c> in the
+/// tests sets them by it.
+/// </summary>
+/// <param name="Walls">How long the timber of a room, a stair or a door lasts.</param>
+/// <param name="Grows">How long the fire takes until it is all over that, in a house that blazes.</param>
+/// <param name="GrowsAlone">The same in a house that doesn't.</param>
+/// <param name="Roofs">How long half of the roof lasts.</param>
+/// <param name="RoofGrows">How long the fire takes until it is all over it, in a house that blazes.</param>
+/// <param name="RoofGrowsAlone">The same in a house that doesn't.</param>
+/// <param name="Up">When what is over a room catches.</param>
+/// <param name="Eaves">When the roof over a room catches.</param>
+/// <param name="Beside">When what is beside it on the same floor catches.</param>
+/// <param name="Down">How long it takes on the whole until what is under it catches. Only a house that blazes sets light to that.</param>
+/// <param name="Over">How long it takes on the whole until the same part of the other house catches. Only a house that blazes is hot enough.</param>
+/// <param name="Many">How many parts of a house have to be well alight for it to blaze.</param>
+/// <param name="Well">How long a part has to have burnt to be well alight.</param>
+/// <param name="Douses">How likely it is that a bucket puts a part out of which less than a fifth has burnt.</param>
 /// <param name="DousesLater">How likely it is after that.</param>
-/// <param name="GoesOut">How likely it is after a piece that it goes out by itself.</param>
-internal sealed record FarFire(double Walls = 100, double Roofs = 32, double Small = 200, double First = .02, double Up = .65, double Beside = .98, double Down = 0, double Over = .46, int Many = 6, double Alone = 4.5, double Douses = .48, double DousesLater = .17, double GoesOut = 0)
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .48, double DousesLater = .17)
 {
-    internal const int Pieces = 5;
-    /// <summary>How much longer or shorter than usual a piece may take.</summary>
+    /// <summary>How often it is looked at how far a part has burnt, in seconds.</summary>
+    internal const double Looks = 5;
+    /// <summary>How far a part is that has just caught.</summary>
+    internal const double Begins = .1;
+    /// <summary>How far one is when a fire near you is about to turn the first of it black. Until then it is counted by how much of it burns.</summary>
+    internal const double Blackens = .2;
+    /// <summary>How far one is when it is hurt, and when one can see through.</summary>
+    internal const double Hurts = .4, Holes = .8;
+    /// <summary>How much longer or shorter than usual a time may be.</summary>
     internal const double Either = .15;
 }
 
@@ -95,16 +113,17 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <param name="near">The fire near the player, or null where there is none. Then the list decides everywhere.</param>
     /// <param name="far">How it burns while nobody is near.</param>
     /// <param name="neighbours">How many people come with buckets when something burns.</param>
+    /// <param name="pace">How fast it burns. The fire near the player has to be given the same.</param>
     /// <param name="seed">What the throws of the far fire go by, so that a hundred fires aren't one.</param>
-    internal HousesGame(INearFire? near = null, FarFire? far = null, ulong seed = 1, HousesSave? saved = null, int neighbours = 0)
+    internal HousesGame(INearFire? near = null, FarFire? far = null, ulong seed = 1, HousesSave? saved = null, int neighbours = 0, FirePace? pace = null)
     {
-        (this.near, Far, Seed) = (near, far ?? new(), seed);
+        (this.near, Far, Seed, Pace) = (near, far ?? new(), seed, pace ?? new());
         houses = [.. HouseMap.Houses.Select((_, i) => new House(i, saved?.Cubes[i]))];
         bomb = new(TheBomb, GoesOff) { MeetsWhatIsThere = true };
         burns = new(Burning, BurnsOn) { FinerNear = true };
         reaches = new("reaches over", ReachesOver) { MeetsWhatIsThere = true };
         // Whatever stands there when it lands is what it lights.
-        spark = new("spark", (one, moment) => Light(one.Part, moment, .1)) { MeetsWhatIsThere = true };
+        spark = new("spark", (one, moment) => Light(one.Part, moment, FarFire.Begins)) { MeetsWhatIsThere = true };
         Neighbours = new(this, neighbours) { Help = saved?.NobodyHelps != true };
         Sites = new Sites(this, [bomb, burns, reaches, spark, .. Neighbours.Kinds], this);
         kept = [.. houses.Select((_, i) => saved?.Fires?[i])];
@@ -118,6 +137,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     }
 
     internal FarFire Far { get; }
+    internal FirePace Pace { get; }
     internal ulong Seed { get; }
     internal Sites Sites { get; }
     internal Clock Clock { get; }
@@ -160,7 +180,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     // What the player does.
 
     /// <summary>A part is lit, by whatever it is that lights it.</summary>
-    internal void Light(SitePart part) => Light(part, Clock.Now, .1);
+    internal void Light(SitePart part) => Light(part, Clock.Now, FarFire.Begins);
 
     private void Light(SitePart part, double moment, double much)
     {
@@ -170,7 +190,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         else
         {
             Tell(Caught, part, moment);
-            Sites.Begin(burns, part, moment, moment + Lasts(part, 0), much);
+            Sites.Begin(burns, part, moment, moment + FarFire.Looks, much);
         }
     }
 
@@ -222,7 +242,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         // A fire that lasts an hour far away would else be told of in hundreds of buckets.
         if (part.Site.IsNear) Tell(Water, part, moment, who);
         if (part.Site.IsNear) near!.Pours(HouseOf(part.Site), PartOf(part), HouseMap.Middle(HouseOf(part.Site).Number, HouseMap.Wide / 2, 5, part.Name is HouseMap.Back or HouseMap.UpperBack ? -12 : HouseMap.Deep + 11));
-        else if (Sites.Find(part, burns) is Ongoing fire && Throw(one, 3) < (fire.Times == 0 ? Far.Douses : Far.DousesLater))
+        else if (Sites.Find(part, burns) is Ongoing fire && Throw(one, 3) < (fire.Much < FarFire.Blackens ? Far.Douses : Far.DousesLater))
         {
             Sites.End(fire);
             Tell(Out, part, moment);
@@ -230,7 +250,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     }
 
     /// <summary>How much of a part has burnt, near and far.</summary>
-    internal double Spent(SitePart part) => part.Site.IsNear ? HouseOf(part.Site).Spent(PartOf(part)) : Sites.Find(part, burns)?.Times / (double)FarFire.Pieces ?? 0;
+    internal double Spent(SitePart part) => part.Site.IsNear ? HouseOf(part.Site).Spent(PartOf(part)) : Sites.Find(part, burns)?.Much ?? 0;
 
     // Time.
 
@@ -247,7 +267,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
             for (int i = 0; i < burning.Length; i++)
             {
                 // The fire near you goes from house to house by itself, if both are near. To one that isn't, sparks go by the list.
-                if (burning[i] > 0 && !OtherOf(site).IsNear && Sites.Find(site.Parts[i], reaches) is null) Sites.Begin(reaches, site.Parts[i], Clock.Now, Clock.Now + Lasts(site.Parts[i], 1));
+                if (burning[i] > 0 && !OtherOf(site).IsNear && Sites.Find(site.Parts[i], reaches) is null) Sites.Begin(reaches, site.Parts[i], Clock.Now, Clock.Now + FarFire.Looks);
                 if (burning[i] > 0 == since[house.Number, i] is not null) continue;
                 since[house.Number, i] = burning[i] > 0 ? Clock.Now : null;
                 if (site.Parts[i].Left != Left.Gone) Tell(burning[i] > 0 ? Caught : Out, site.Parts[i], Clock.Now);
@@ -303,63 +323,74 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private void BurnsOn(Ongoing one, double moment)
     {
         SitePart part = one.Part;
-        int pieces = one.Times + 1;
-        if (pieces == FarFire.Pieces)
+        bool blazes = Blazes(part.Site, moment);
+        double much = one.Much + (1 - FarFire.Begins) * FarFire.Looks / Lasts(part, blazes);
+        if (much >= 1)
         {
             Sites.Set(part, Left.Gone, moment);
             return;
         }
-        Left left = pieces switch { 1 => Left.Whole, 4 => Left.Through, _ => Left.Damaged };
+        Left left = much >= FarFire.Holes ? Left.Through : much >= FarFire.Hurts ? Left.Damaged : Left.Whole;
         if (left > part.Left) Sites.Set(part, left, moment);
         for (int i = 0; i < part.SpreadsTo.Count; i++)
         {
             SitePart other = part.SpreadsTo[i];
-            int up = HouseMap.FloorOf(PartOf(other)) - HouseMap.FloorOf(PartOf(part));
-            double likely = up > 0 ? Far.Up : up < 0 ? Far.Down : pieces > 1 ? Far.Beside : 0;
-            if (other.Left != Left.Gone && Throw(one, 10 + (ulong)i) < likely) Light(other, moment, .1);
+            if (other.Left == Left.Gone) continue;
+            int floor = HouseMap.FloorOf(PartOf(other)), up = floor - HouseMap.FloorOf(PartOf(part));
+            bool catches = up < 0 ? blazes && Within(one, Far.Down, 10 + (ulong)i) : IsDue(one, moment, up == 0 ? Far.Beside : floor == 2 ? Far.Eaves : Far.Up, (ulong)i);
+            if (catches) Light(other, moment, FarFire.Begins);
         }
         // The other house is so near that each part of it catches from the same one here.
-        if (pieces > 1) MayReachOver(one, moment);
-        if (Throw(one, 2) < Far.GoesOut)
-        {
-            Tell(Out, part, moment);
-            return;
-        }
-        one.GoesOn(moment + Lasts(part, pieces), pieces / (double)FarFire.Pieces);
+        if (blazes) MayReachOver(one, moment);
+        one.GoesOn(moment + FarFire.Looks, much);
     }
+
+    /// <summary>Whether it is so long since the part caught. If what caught then has been put out, it comes again after as long.</summary>
+    private bool IsDue(Ongoing one, double moment, double after, ulong which)
+    {
+        after *= Pace.Catches * Around(one.Part, 1 + which);
+        // Never less than nothing: at the first look the difference may come out as a hair below it.
+        return Math.Floor((moment - one.Since) / after) > Math.Floor(Math.Max(0, moment - FarFire.Looks - one.Since) / after);
+    }
+
+    /// <summary>Whether something that takes so long on the whole comes just now.</summary>
+    private bool Within(Ongoing one, double seconds, ulong which) => Throw(one, which) < FarFire.Looks / (seconds * Pace.Catches);
 
     /// <summary>A part burns near you, and the other house is far. As long as that is so, it may send a spark over as often as if both were far.</summary>
     private void ReachesOver(Ongoing one, double moment)
     {
         if (!one.Part.Site.IsNear || OtherOf(one.Part.Site).IsNear || one.Part.Left == Left.Gone || !Burns(one.Part)) return;
-        MayReachOver(one, moment);
-        one.GoesOn(moment + Lasts(one.Part, 1), 0);
+        if (Blazes(one.Part.Site, moment)) MayReachOver(one, moment);
+        one.GoesOn(moment + FarFire.Looks, 0);
     }
 
     private void MayReachOver(Ongoing one, double moment)
     {
         SitePart there = OtherOf(one.Part.Site).Part(one.Part.Name);
-        if (there.Left != Left.Gone && Blazes(one.Part.Site) && Throw(one, 1) < Far.Over) Sites.Begin(spark, there, moment, moment + Flies);
+        if (there.Left != Left.Gone && Within(one, Far.Over, 1)) Sites.Begin(spark, there, moment, moment + Flies);
     }
 
-    private bool Blazes(Site site)
+    /// <summary>Whether so many parts of a house are well alight that it is hot all over.</summary>
+    private bool Blazes(Site site, double moment)
     {
-        int many = 0;
-        for (int i = 0; i < site.Parts.Count; i++) if (Burns(site.Parts[i])) many++;
+        int many = 0, house = HouseOf(site).Number;
+        for (int i = 0; i < site.Parts.Count; i++)
+            if ((site.IsNear ? since[house, i] : Sites.Find(site.Parts[i], burns)?.Since) is double at && moment - at >= Far.Well * Pace.Catches) many++;
         return many >= Far.Many;
     }
 
     private Site OtherOf(Site site) => Sites.All[1 - HouseOf(site).Number];
 
-    /// <summary>How long a piece takes.</summary>
-    private double Lasts(SitePart part, int piece)
+    /// <summary>How long a part burns until it is gone, if the house stays as it is.</summary>
+    private double Lasts(SitePart part, bool blazes)
     {
-        int its = PartOf(part);
-        double all = HouseMap.FloorOf(its) == 2 ? Far.Roofs : part.Name is HouseMap.Door or HouseMap.Stair ? Far.Small : Far.Walls;
-        double share = piece == 0 ? Far.First : (1 - Far.First) / (FarFire.Pieces - 1);
-        if (!Blazes(part.Site)) all *= Far.Alone;
-        return all * share * (1 - FarFire.Either + 2 * FarFire.Either * Dice.Of(Seed, (ulong)HouseOf(part.Site).Number, (ulong)its, (ulong)part.Make, (ulong)piece, 0));
+        bool roof = HouseMap.FloorOf(PartOf(part)) == 2;
+        double grows = roof ? (blazes ? Far.RoofGrows : Far.RoofGrowsAlone) : blazes ? Far.Grows : Far.GrowsAlone;
+        return ((roof ? Far.Roofs : Far.Walls) * Pace.Burns + grows * Pace.Catches) * Around(part, 0);
     }
+
+    /// <summary>A little more or less than 1, and always the same for one part as it stands now.</summary>
+    private double Around(SitePart part, ulong which) => 1 - FarFire.Either + 2 * FarFire.Either * Dice.Of(Seed, (ulong)HouseOf(part.Site).Number, (ulong)PartOf(part), (ulong)part.Make, which, 0);
 
     private double Throw(Ongoing one, ulong which) => Dice.Of(Seed, (ulong)HouseOf(one.Part.Site).Number, (ulong)PartOf(one.Part), (ulong)one.Number, (ulong)one.Times, which);
 
@@ -423,8 +454,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
             if (burning[i] == 0 || site.Parts[i].Left == Left.Gone) continue;
             // How far it is, by what is black or missing. Before anything is, by how much of it burns.
             double much = Math.Max(house.Spent(i), house.Alight(i, burning[i]));
-            int piece = Math.Min(FarFire.Pieces - 1, (int)(much * FarFire.Pieces));
-            states.Add(new(site.Parts[i].Name, burns.Name, since[house.Number, i] ?? Clock.Now, Clock.Now + Lasts(site.Parts[i], piece), much, piece));
+            states.Add(new(site.Parts[i].Name, burns.Name, since[house.Number, i] ?? Clock.Now, Clock.Now + FarFire.Looks, much));
         }
         return states;
     }

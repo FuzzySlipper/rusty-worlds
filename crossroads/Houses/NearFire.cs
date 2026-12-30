@@ -31,11 +31,13 @@ internal sealed class NearFire : INearFire, IDisposable
     private readonly double[,] kindled = new double[HouseMap.Houses.Length, HouseMap.Parts.Length];
     private readonly List<(ulong Id, int House, double Left)> torches = [];
     private ulong lastTorch;
+    // How long a flame has to be held here.
+    private readonly double held;
 
     /// <param name="drawn">What the flames go round: the cubes that the player sees.</param>
     /// <param name="seed">Where the fire's chances come from.</param>
-    /// <param name="slower">How many times as long everything burns. The two minutes of timber are for playing.</param>
-    internal NearFire(IEngineContext engine, SpatialSession drawn, ulong seed = 1, float slower = 1)
+    /// <param name="pace">How fast it burns, as far away (<see cref="HousesGame.Pace"/>).</param>
+    internal NearFire(IEngineContext engine, SpatialSession drawn, ulong seed = 1, FirePace? pace = null)
     {
         this.engine = engine;
         nowhere = engine.Spatial.CreateSession(new SpatialSessionConfig(HouseMap.Cube, 16, VoxelSurfaceMode.GreedyCubes));
@@ -52,7 +54,10 @@ internal sealed class NearFire : INearFire, IDisposable
         FireMatter timber = FireMatters.Timber((uint)Of.Timber, (uint)Of.Char) with { Skin = 1_400, Sustains = 1.6f, Creeps = .015f };
         FireMatter thatch = FireMatters.Thatch((uint)Of.Thatch) with { Skin = 300, Creeps = .03f };
         FireMatter[] matters = [timber, FireMatters.Char((uint)Of.Char) with { Skin = 1_400, Sustains = 1.6f, Creeps = .015f }, thatch, timber with { MaterialSlot = AlightTimber, Skin = 40 }, thatch with { MaterialSlot = AlightThatch, Skin = 40 }];
-        engine.Fire.SetMatters(fire, [.. matters.Select(one => one with { Seconds = one.Seconds * slower })]);
+        // What takes ten times as much heat catches ten times as late, and what eats its way on at a tenth of the speed gets there ten times as late.
+        float burns = (float)(pace?.Burns ?? 1), catches = (float)(pace?.Catches ?? 1);
+        held = Held * catches;
+        engine.Fire.SetMatters(fire, [.. matters.Select(one => one with { Seconds = one.Seconds * burns, Skin = one.Skin * catches, Creeps = one.Creeps / catches })]);
         flames = new(engine, fire, new FireLook { Session = drawn, VoxelSize = HouseMap.Cube, Open = true });
     }
 
@@ -125,8 +130,8 @@ internal sealed class NearFire : INearFire, IDisposable
     /// <summary>A flame is held to a point of a house for a while.</summary>
     internal void Holds(House house, int part, Vector3 at)
     {
-        kindled[house.Number, part] = Held + 2;
-        torches.Add((++lastTorch, house.Number, Held));
+        kindled[house.Number, part] = held + 2;
+        torches.Add((++lastTorch, house.Number, held));
         engine.Fire.SetTorch(fire, lastTorch, at, Watts);
     }
 
@@ -175,7 +180,7 @@ internal sealed class NearFire : INearFire, IDisposable
         engine.Fire.SetBodies(fire, body);
         if (kept is not null) engine.Fire.RestoreBody(fire, body, kept.Bytes);
         Flare(flares);
-        foreach ((int part, _) in parts) kindled[house.Number, part] = Held;
+        foreach ((int part, _) in parts) kindled[house.Number, part] = held;
     }
 
     public void Lights(House house, int part, double much)
@@ -184,7 +189,7 @@ internal sealed class NearFire : INearFire, IDisposable
         foreach (int cube in Alight(house, part, much, flares)) Changes(house.Number, cube, house[cube] == Of.Thatch ? AlightThatch : AlightTimber);
         Follows();
         Flare(flares);
-        kindled[house.Number, part] = Held;
+        kindled[house.Number, part] = held;
     }
 
     private void Flare(List<Vector3> flares)
