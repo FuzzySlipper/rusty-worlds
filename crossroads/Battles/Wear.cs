@@ -31,8 +31,11 @@ internal static class Wear
     /// <summary>How long a round of close fighting lasts, in seconds.</summary>
     internal const double Round = 3;
 
-    /// <summary>How likely one of them brings somebody down in one round, both being fresh.</summary>
-    internal const float InClose = .016f;
+    /// <summary>
+    /// How likely one of them brings somebody down in one round. Among ten against ten people who really fight, a dozen fall in the half minute in which it is at its worst
+    /// (#13235), and that is this many for each and round.
+    /// </summary>
+    internal const float InClose = .055f;
 
     /// <summary>Who of the others falls in this company's turn.</summary>
     /// <param name="seed">The battle's number.</param>

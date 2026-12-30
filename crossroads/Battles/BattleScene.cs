@@ -98,7 +98,10 @@ internal sealed class BattleScene : IScene
     /// <summary>Where a point of the battle is on the table. The bridge lies far to one side of its ground, and the table's middle is where most happens.</summary>
     private Vector3 OnTable(Vector2 at) => new((at.X - (field ? 0 : 150)) * Scale, 0, at.Y * Scale * (field ? 1 : .8f));
 
-    private Vector3 Stands => OnTable(battle.You.Places.FirstOrDefault(one => one.Name == battle.You.Place) is { Name: not null } there ? there.At : battle.Ground.Sides[0].Camp) + new Vector3(-1.2f, 0, 0);
+    /// <summary>How far from its post somebody stands at a place, so that they can walk past it.</summary>
+    private static readonly Vector3 Beside = new(-1.2f, 0, 1.4f);
+
+    private Vector3 Stands => OnTable(battle.You.Places.FirstOrDefault(one => one.Name == battle.You.Place) is { Name: not null } there ? there.At : battle.Ground.Sides[0].Camp) + Beside;
 
     public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => moves = to;
 
@@ -153,8 +156,6 @@ internal sealed class BattleScene : IScene
     private string? Named(string? word) => word is null ? chosen : battle.You.Places.FirstOrDefault(one => Word(one.Name) == Word(word)).Name;
 
     private IEnumerable<string> PlacesToGo => battle.You.Places.Select(one => one.Name).Where(name => name != battle.You.Place);
-
-    public void Hears(RustyWorlds.Pressing.Presses presses) { }
 
     public IReadOnlyList<Key> Keys { get; } =
     [
@@ -316,7 +317,7 @@ internal sealed class BattleScene : IScene
 
     public void Publish()
     {
-        world.Draw(HereId, new Box(Stands + new Vector3(1.2f, 1.35f, 0), new(.4f, .3f, .4f), Here) { Shines = true });
+        world.Draw(HereId, new Box(Stands - Beside + new Vector3(0, 1.35f, 0), new(.4f, .3f, .4f), Here) { Shines = true });
         world.Publish();
     }
 
@@ -328,7 +329,7 @@ internal sealed class BattleScene : IScene
     public JsonObject? Observe() => new()
     {
         ["battle"] = field ? "field" : "bridge", ["odds"] = odds.ToString(), ["seed"] = seed, ["now"] = Math.Round(battle.Now, 3), ["place"] = battle.You.Place, ["inTheRow"] = battle.You.Fights, ["hurt"] = battle.You.Hurt,
-        ["won"] = battle.Won, ["ours"] = battle.StrengthOf(0), ["theirs"] = battle.StrengthOf(1), ["noticed"] = battle.You.Noticed.Count,
+        ["won"] = battle.Won, ["ours"] = battle.StrengthOf(0), ["theirs"] = battle.StrengthOf(1), ["noticed"] = battle.You.Noticed.Count, ["chosen"] = chosen, ["said"] = came,
     };
 
     public Func<Making, IScene> Kept() => From(Written(), field);

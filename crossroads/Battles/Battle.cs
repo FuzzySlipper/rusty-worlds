@@ -64,6 +64,8 @@ internal sealed class Unit(Company company, int side)
 
     /// <summary>When it began to run at them or to fight man against man.</summary>
     internal double Since { get; set; }
+    /// <summary>How many they were when they came to blows.</summary>
+    internal int Began { get; set; }
     internal bool Fights => Stage is Stage.Front or Stage.Charges or Stage.Blows;
     internal bool Deployed => Fights || Stage is Stage.Behind or Stage.Comes;
 }
@@ -162,6 +164,7 @@ internal sealed partial class Battle
     private readonly List<Unit> units = [];
     private readonly Dictionary<string, int> holder = [];
     private readonly Dictionary<string, (double Amount, double Since)> smoke = [];
+    private readonly Dictionary<string, double> apart = [];
     private readonly List<Runner> runners = [];
     private readonly List<Line> story = [];
     private readonly Mind[] minds;

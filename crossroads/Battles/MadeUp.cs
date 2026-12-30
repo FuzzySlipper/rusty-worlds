@@ -5,16 +5,17 @@ namespace Crossroads.Battles;
 /// <param name="Fights">Whether they stand in the row, or only watch.</param>
 /// <param name="Deeds">What else they do, one after another, and where: the first once they have been in it for a while.</param>
 /// <param name="Leaves">Whether they walk away in the middle.</param>
-internal sealed record MadeUp(string Name, bool Fights = true, (Deed Deed, string Where)[]? Deeds = null, bool Leaves = false)
+/// <param name="Sets">When they set about their deed, in seconds after the beginning.</param>
+internal sealed record MadeUp(string Name, bool Fights = true, (Deed Deed, string Where)[]? Deeds = null, bool Leaves = false, double Sets = 1080)
 {
-    /// <summary>When they set about their deed, and when they walk away, in seconds after the beginning.</summary>
-    internal const double Sets = 1080, Walks = 1500;
+    /// <summary>When they walk away, in seconds after the beginning.</summary>
+    internal const double Walks = 1500;
 
     internal static readonly MadeUp[] All =
     [
         new("stands about", Fights: false), new("fights along"), new("walks away in the middle", Leaves: true),
         new("their leader falls", Deeds: [(Deed.Officer, "their hill")]), new("both guns", Deeds: [(Deed.Gun, "the left gun"), (Deed.Gun, "the right gun")]),
-        new("the powder", Deeds: [(Deed.Powder, "the powder cart")]), new("the runners", Deeds: [(Deed.Runner, "their road"), (Deed.Tell, "your leader")]),
+        new("the powder", Deeds: [(Deed.Powder, "the powder cart")]), new("the runners", Deeds: [(Deed.Runner, "their road"), (Deed.Tell, "your leader")], Sets: 540),
         new("the lane", Deeds: [(Deed.Wall, "the lane")]), new("the wounded", Deeds: [(Deed.Wounded, ""), (Deed.Wounded, ""), (Deed.Wounded, "")]),
     ];
 

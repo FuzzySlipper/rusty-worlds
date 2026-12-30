@@ -16,6 +16,7 @@ internal sealed partial class Battle
         Tell("end", -1, "", $"It gets dark. Both go back to their camps, {StrengthOf(0)} here and {StrengthOf(1)} there.");
         runners.Clear();
         smoke.Clear();
+        apart.Clear();
         foreach (Stretch one in Ground.Stretches) holder[one.Name] = one.Holder;
         int[] back = new int[2], gone = new int[2];
         foreach (Unit unit in units)

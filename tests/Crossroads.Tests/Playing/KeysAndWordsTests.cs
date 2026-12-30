@@ -372,6 +372,9 @@ public sealed class KeysAndWordsTests
                 "gate" when scene == "gate" => new("gate", "face"),
                 "take" or "put" or "wear" or "take-off" when scene == "gate" => new(action.Name, "coat"),
                 "split" when scene == "gate" => default,
+                "battle" => new("battle", "even", 1),
+                "walk" when scene.StartsWith("battle-") => new("walk", "your-leader"),
+                "deed" => new("deed", "tell"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -441,6 +444,10 @@ public sealed class KeysAndWordsTests
                 case "field-step-down" when stage.Scene is Crossroads.Field.FieldScene fieldStep && !fieldStep.Game.Travel.IsActive:
                     fieldStep.Game.Configure(mode: Crossroads.Field.FieldMode.Walker, goal: Crossroads.Field.FieldMap.SouthBranchPlace);
                     Assert.Null(stage.Ask(new("field-go")));
+                    break;
+                case "row" or "deed" when stage.Scene is Crossroads.Battles.BattleScene:
+                    Assert.Null(stage.Ask(new("walk", action.Name == "deed" ? "your-leader" : scene == "battle-field" ? "farm" : "bridge")));
+                    Assert.Null(stage.Ask(new("pass", Much: 5)));
                     break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;

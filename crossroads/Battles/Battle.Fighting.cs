@@ -8,8 +8,8 @@ internal sealed partial class Battle
     /// <summary>How long loading takes a rested company, and what a tired one needs besides, in seconds.</summary>
     internal const double Loads = 52, LoadsTired = 40;
 
-    /// <summary>How long they fight man against man at most before those who came go back.</summary>
-    internal const double BlowsAtMost = 180;
+    /// <summary>How long they fight man against man at most before those who came go back, and how long both then stand apart before anybody tries again, in seconds.</summary>
+    internal const double BlowsAtMost = 45, Apart = 200;
 
     private void Act(Unit unit)
     {
@@ -122,7 +122,7 @@ internal sealed partial class Battle
             unit.Next = Now + 20;
             return;
         }
-        if (!holds && unit.Attacks && !At(unit.At, unit.Side).Any(other => other.Stage is Stage.Charges or Stage.Blows) && company.Heart > .5f && (holder[unit.At] < 0 ? Now - unit.CameAt > 60 + 120 * Throw() : Now - unit.CameAt > 150 * Ground.Pace && Shaken(unit, enemy)))
+        if (!holds && unit.Attacks && !At(unit.At, unit.Side).Any(other => other.Stage is Stage.Charges or Stage.Blows) && Now >= apart.GetValueOrDefault(unit.At) && company.Heart > .5f && (holder[unit.At] < 0 ? Now - unit.CameAt > 60 + 120 * Throw() : Now - unit.CameAt > 150 * Ground.Pace && Shaken(unit, enemy)))
         {
             Charge(unit, stretch);
             return;
@@ -227,6 +227,7 @@ internal sealed partial class Battle
         meets.Company.Heartens(-.06f);
         if (unit.Company.Heart < Breaks || unit.Company.Strength == 0) { Runs(unit); return; }
         (unit.Stage, meets.Stage, unit.Since, meets.Since) = (Stage.Blows, Stage.Blows, Now, Now);
+        (unit.Began, meets.Began) = (unit.Company.Strength, meets.Company.Strength);
         unit.Next = Now + Wear.Round;
         meets.Next = double.PositiveInfinity;
         Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} and {meets.Name} come to blows at {unit.At}.", seen: $"They are upon {(Ours(unit) ? "each other" : meets.Name)}. It goes man against man.");
@@ -246,16 +247,26 @@ internal sealed partial class Battle
         Wear.WhoFalls(seed, (other.Company, theirs), (unit.Company, mine), between, other.Turn++, hits, wornBy: other.Company.Tired, wornOn: unit.Company.Tired);
         Fall(other, onThem);
         Fall(unit, hits);
-        unit.Company.Tires(.006f);
-        other.Company.Tires(.006f);
-        unit.Company.Heartens(-.005f);
+        unit.Company.Tires(.02f);
+        other.Company.Tires(.02f);
+        unit.Company.Heartens(-.01f);
         You.InTheRound(unit.At);
-        other.Company.Heartens(-.003f);
-        bool goes = unit.Company.Heart < Wavers || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0, breaks = other.Company.Heart < (Breaks + .05f) * You.Holds(other) || other.Company.Strength == 0;
+        other.Company.Heartens(-.01f);
+        int worse = unit.Began - unit.Company.Strength - (other.Began - other.Company.Strength);
+        bool goes = worse >= Stands(unit) || unit.Company.Heart < Breaks || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0,
+            breaks = -worse >= Stands(other) || other.Company.Heart < Breaks * You.Holds(other) || other.Company.Strength == 0;
+        if (goes || breaks) apart[unit.At] = Now + Apart * Ground.Pace * (.8 + .4 * Throw());
         if (breaks)
         {
-            Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} break before {unit.Name}, with {other.Company.Strength} left.", seen: Ours(other) ? $"{Capital(other.Name)} can't stand it any longer. They give way." : "They give way!");
-            Runs(other);
+            Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} give way before {unit.Name}, with {other.Company.Strength} left.", seen: Ours(other) ? $"{Capital(other.Name)} can't stand it any longer. They give way." : "They give way!");
+            // Those who still have heart go back in good order, and the others run.
+            if (other.Company.Heart < Wavers || other.Company.Strength == 0) Runs(other);
+            else
+            {
+                Sends(other, null, $"{other.Name} had to give way at {other.At}");
+                foreach (Unit friend in At(unit.At, other.Side)) if (friend != other && friend.Deployed) friend.Company.Heartens(-.05f);
+                GoesBack(other);
+            }
             unit.Stage = Stage.Charges;
             unit.Next = Now + 2;
         }
@@ -271,6 +282,16 @@ internal sealed partial class Battle
             if (unit.Company.Heart < Breaks || unit.Company.Strength == 0) Runs(unit); else GoesBack(unit);
         }
         else unit.Next = Now + Wear.Round;
+    }
+
+    /// <summary>
+    /// How many more of them than of the others may fall in a clash before they give way: one to three or so, and more when somebody of theirs is near, when they stand behind
+    /// something, and when the player is with them and doesn't run.
+    /// </summary>
+    private float Stands(Unit unit)
+    {
+        int near = At(unit.At, unit.Side).Count(other => other != unit && (other.Stage is Stage.Front or Stage.Behind));
+        return .5f + 2.5f * unit.Company.Heart + .6f * Math.Min(near, 2) + (holder[unit.At] == unit.Side ? Ground.Of(unit.At).Cover : 0) + 4 * (1 - You.Holds(unit)) - (minds[unit.Side].Fell ? 1 : 0);
     }
 
     private void Takes(Unit unit, Stretch stretch)

@@ -34,7 +34,8 @@ internal sealed record Stretch(string Name, Vector2 Spot, Vector2[] From, int Ro
 /// <param name="OtherIdea">What it tries when that fails, or null.</param>
 /// <param name="GivesUpAt">What share of its people it will lose, as far as whoever leads it knows, before it goes home.</param>
 /// <param name="Day">What share it will lose in one day before it attacks no more until the next.</param>
-internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1);
+/// <param name="Second">How much of that resolve is left in whoever leads after the first one has fallen.</param>
+internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1, float Second = .65f);
 
 /// <summary>A gun, which stands where it stands and fires at one stretch.</summary>
 internal sealed record GunGround(string Name, int Side, Vector2 At, string Target, int Shots);
@@ -90,7 +91,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [
             new("keep the bridge until the evening", [], null, .6f),
-            new("take the bridge and keep it whole", ["the bridge"], "the ford", Resolve(odds, .34f)),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .45f : Resolve(odds, .38f), Second: .4f),
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),

@@ -5,7 +5,7 @@ namespace Crossroads.Battles;
 /// <summary>How much of what the player does counts. The counts turn one of them off to see what the other gives.</summary>
 /// <param name="Heart">What share of the heart that those beside them would lose they keep, because somebody there doesn't run.</param>
 /// <param name="Arm">How likely the player strikes somebody down in a round of close fighting.</param>
-internal sealed record YourPart(float Heart = .5f, float Arm = .02f);
+internal sealed record YourPart(float Heart = .5f, float Arm = .12f);
 
 /// <summary>What the player can do beside walking and fighting along.</summary>
 internal enum Deed

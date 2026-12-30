@@ -1,0 +1,19 @@
+# The battle in the field (#13234), over two days with a night in the camp between.
+start battle-field
+battle even 2
+walk farm
+pass
+row
+pass 720
+expect told gets dark
+walk your leader
+pass 1
+reload
+pass 3
+ask
+expect came The farm?
+walk farm
+pass 720
+pass 720
+battle story
+expect came Part 1
