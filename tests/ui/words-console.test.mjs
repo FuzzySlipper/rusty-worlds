@@ -508,3 +508,42 @@ test('passive log keeps following new multiline answers after quiet mode shrinks
   assert.equal(latestBtn.hidden, true);
   words.dispose();
 });
+
+test('an open screen covers the resting log: it keeps its place and what comes, shows both afterwards, and never hides the line', async () => {
+  const { words, section, happened, facts } = unifiedPage({ quietMs: 25 });
+  const line = (number) => ({ number, kind: 'happened', text: `Line ${number}.`, speaker: null, wrong: false });
+  const seen = () => !(section.hidden || section.classList.contains('passive') && section.classList.contains('covered'));
+  happened.scrollHeight = 500;
+  happened.clientHeight = 152;
+  words.show(facts({ last: 1, entries: [line(1)] }));
+  assert.equal(seen(), true);
+
+  words.setCovered(true);
+  assert.equal(seen(), false);
+
+  // Something comes while it is covered. That doesn't bring it back, and when the screen is gone it is as fresh as if it came then.
+  words.show(facts({ last: 2, entries: [line(2)] }));
+  assert.equal(seen(), false);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(section.classList.contains('quiet'), true);
+  words.setCovered(false);
+  assert.equal(seen(), true);
+  assert.equal(section.classList.contains('quiet'), false);
+  assert.equal(happened.children.length, 2);
+
+  // Whoever has scrolled back is still there afterwards.
+  happened.scrollTop = 100;
+  happened.send('scroll');
+  words.setCovered(true);
+  words.show(facts({ last: 3, entries: [line(3)] }));
+  words.setCovered(false);
+  assert.equal(happened.scrollTop, 100);
+
+  // The line in which one types lies over a screen, and closing it gives the screen the room again.
+  words.setCovered(true);
+  await words.toggle();
+  assert.equal(seen(), true);
+  words.back();
+  assert.equal(seen(), false);
+  words.dispose();
+});

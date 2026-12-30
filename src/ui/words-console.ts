@@ -114,6 +114,12 @@ export interface WordsConsole {
   show(facts: WordsFacts | null): void;
   /** Whether the pointer is free (for example while talking or in a screen), so the passive log can be scrolled by mouse. */
   setUnlocked(unlocked: boolean): void;
+  /**
+   * Whether a screen lies where the log is, such as a pack or a journal. The resting log is out of sight until it is gone, and then shows
+   * what came meanwhile. The line in which one types stays, for whoever opened it wants it over the screen. Leave a conversation out: what
+   * is said in it stands in the log.
+   */
+  setCovered(covered: boolean): void;
   /** Scrolls the text history by so many lines (negative scrolls up into history, positive scrolls down). */
   scroll(lines: number): void;
   /** Whether the typing line currently has keyboard focus. */
@@ -131,6 +137,8 @@ const STYLE = `
   .worlds-words.passive { background: rgb(16 20 24 / 58%); border-color: rgb(75 85 99 / 55%); pointer-events: none; }
   .worlds-words.passive.unlocked .worlds-words__happened, .worlds-words.passive.unlocked .worlds-words__peek { pointer-events: auto; }
   .worlds-words.passive.quiet { opacity: .36; }
+  /* It keeps its size and how far it is scrolled, and takes no click. */
+  .worlds-words.passive.covered, .worlds-words.passive.covered * { visibility: hidden; pointer-events: none; }
   .worlds-words.passive.quiet .worlds-words__happened { max-height: 4.5rem; }
   .worlds-words.passive:hover { opacity: 1; }
   .worlds-words__happened { flex: 0 1 auto; max-height: 16rem; min-height: 0; overflow-y: auto; margin: 0; padding: 8px 12px; list-style: none; user-select: text; cursor: text; transition: max-height .3s ease; }
@@ -772,6 +780,12 @@ function mountUnifiedPanel(root: HTMLElement, options: WordsConsoleOptions, ask:
       section.classList.toggle('unlocked', now);
       updatePeek();
     },
+    setCovered(now) {
+      if (now === section.classList.contains('covered')) return;
+      section.classList.toggle('covered', now);
+      // What came while nobody could see it is as new to them as what comes now.
+      if (!now) wake();
+    },
     scroll: scrollByLines,
     hasKeys: () => expanded && (tookKeys || section.contains(document.activeElement)),
     back() {
@@ -1087,6 +1101,7 @@ function mountLegacyConsole(root: HTMLElement, options: WordsConsoleOptions): Wo
     },
     show() {},
     setUnlocked() {},
+    setCovered() {},
     scroll(lines) {
       happened.scrollTop = Math.max(0, Math.min(happened.scrollHeight, happened.scrollTop + lines * SCROLL_PX_PER_LINE));
     },

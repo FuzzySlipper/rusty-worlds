@@ -406,6 +406,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const shown = new Set<string>();
   let free = false;
   const follow = (): void => {
+    // What is said while one talks stands in the log, and the topics lie beside it. Everything else needs the room.
+    typing.setCovered([...shown].some((name) => name !== 'talk'));
     if (free === shown.size > 0) return;
     free = shown.size > 0;
     typing.setUnlocked(free);
