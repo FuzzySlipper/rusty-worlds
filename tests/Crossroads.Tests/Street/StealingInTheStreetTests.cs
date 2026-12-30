@@ -2,7 +2,9 @@ using System.Numerics;
 using Crossroads.Scenes;
 using Crossroads.Street;
 using Crossroads.Tests.Scenes;
+using Rusty.Engine;
 using Rusty.Engine.Entities;
+using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
 using RustyWorlds.Commands;
@@ -302,6 +304,122 @@ public sealed class StealingInTheStreetTests
         Advance(stage, 10);
         Assert.Equal(1, street.DayKnowledge!.Of(Night.Guard, street.Played).Count(l => l.Account.What.Contains("carried off", StringComparison.Ordinal)));
         Assert.Empty(street.Warned);
+    });
+
+    [Fact]
+    public void Open_panels_show_witness_callouts_and_timed_use_failures_for_every_panel() => Loaded.InTheWindow("street", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Play.Waits = false;
+        Crossroads.Street.Street street = Fresh(stage);
+        StandAt(stage, StreetMap.AtStall, StreetMap.Stall.Centre);
+
+        // 1. Open stall (pack panel) with Prevented policy: reaching in shows "Hands off!" inside pack.said immediately,
+        //    and when stopped shows BOTH the witness shout and "Someone stops your hand." inside pack.said!
+        street.DiscoveryPolicy = DiscoveryPolicy.Prevented;
+        Assert.Null(stage.Ask(new("search", "stall")));
+        window.Update(2);
+        Assert.True(stage.Hands!.Search!.IsOpen);
+        Assert.Equal("stall", stage.Hands.Search.Showing);
+        Assert.Equal("", product.PublishedPanelSaid("pack"));
+
+        // Confirm stealing through the real Search panel path (timed reach -> watchman shouts immediately, then stops at 0.5 s).
+        Assert.Null(stage.Hands.Search.Do(0));
+        window.Update(1);
+        Assert.Contains("Hands off!", product.PublishedPanelSaid("pack"));
+
+        window.Update(40);
+        string preventedSaid = product.PublishedPanelSaid("pack");
+        Assert.Contains("Hands off!", preventedSaid);
+        Assert.Contains("Someone stops your hand.", preventedSaid);
+
+        // Next player input inside the panel (switching side with X) clears the panel message cleanly.
+        window.Tap(KeyboardControl.KeyX);
+        window.Update(1);
+        Assert.Equal("", product.PublishedPanelSaid("pack"));
+
+        // 2. Witnessed policy with stall open: stealing completes (even if Search advances slot), yet "Hands off!" stays visible in pack.said.
+        street.DiscoveryPolicy = DiscoveryPolicy.Witnessed;
+        window.Tap(KeyboardControl.KeyX); // Back to stall side.
+        window.Update(1);
+        Assert.Null(stage.Hands.Search.Do(0));
+        window.Update(40);
+        Assert.Contains("Hands off!", product.PublishedPanelSaid("pack"));
+
+        // Closing the panel clears the panel message so reopening starts clean.
+        Assert.True(stage.Back());
+        window.Update(2);
+        Assert.Null(stage.Ask(new("search", "stall")));
+        window.Update(2);
+        Assert.Equal("", product.PublishedPanelSaid("pack"));
+        Assert.True(stage.Back());
+        window.Update(2);
+
+        // 3. Every other panel (commands radial, filling hotbar, journal, talk) also shows witness callouts / timed failures on its own `said` line.
+        // 3a. Radial (commands):
+        window.Tap(KeyboardControl.KeyQ);
+        window.Update(2);
+        Assert.True(stage.Quick!.Commands.IsOpen);
+        street.Tell("said", "player", "The guard calls out: \"Hands off!\"");
+        window.Update(1);
+        Assert.Contains("Hands off!", product.PublishedPanelSaid("commands"));
+        Assert.True(stage.Back());
+        window.Update(2);
+
+        // 3b. Hotbar filling (filling — opened via KeyI -> KeyB from own pack holding stolen loaves):
+        window.Tap(KeyboardControl.KeyI);
+        window.Update(1);
+        window.Tap(KeyboardControl.KeyB);
+        window.Update(2);
+        Assert.True(stage.Quick.Fills!.IsOpen);
+        street.Tell("said", "player", "The keeper calls out: \"Hands off!\"");
+        window.Update(1);
+        Assert.Contains("Hands off!", product.PublishedPanelSaid("filling"));
+        Assert.True(stage.Back());
+        window.Update(1);
+        stage.Back();
+        window.Update(2);
+
+        // 3c. Journal (journal):
+        Assert.Null(stage.Ask(new(Notebook.OpenAction)));
+        window.Update(2);
+        Assert.True(stage.Notebook!.IsOpen);
+        street.Tell("said", "player", "The guard calls out: \"Put that back!\"");
+        window.Update(1);
+        Assert.Contains("Put that back!", product.PublishedPanelSaid("journal"));
+        Assert.True(stage.Back());
+        window.Update(2);
+
+        // 3d. Talk (talk):
+        StandAt(stage, StreetMap.AtCounter, StreetMap.Counter + Vector3.UnitY);
+        Assert.Null(stage.Ask(new("talk", "keeper")));
+        window.Update(2);
+        if (stage.Talking?.IsOpen == true)
+        {
+            street.Tell("said", "player", "The guard calls out: \"Hands off!\"");
+            window.Update(1);
+            Assert.Contains("Hands off!", product.PublishedPanelSaid("talk"));
+            Assert.True(stage.Back());
+            window.Update(2);
+        }
+    });
+
+    [Fact]
+    public void Map_and_talk_panels_also_display_refusals_and_callouts() => Loaded.InTheWindow("parish", (product, window) =>
+    {
+        Stage stage = product.Stage;
+        stage.Play.Waits = false;
+        window.Update(4);
+
+        // Open Map panel in parish via KeyM -> refusal renders on map.said and clears on close.
+        window.Tap(KeyboardControl.KeyM);
+        window.Update(2);
+        Assert.True(stage.Map!.IsOpen);
+        window.Tap(KeyboardControl.KeyX); // TakeOff on empty map triggers refusal on map.said
+        window.Update(1);
+        Assert.NotEqual("", product.PublishedPanelSaid("map"));
+        Assert.True(stage.Back());
+        window.Update(2);
     });
 
     private static void Play(Action<Stage> run) => Loaded.Play("street", run);

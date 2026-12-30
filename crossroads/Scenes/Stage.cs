@@ -194,6 +194,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Why what was last asked for wasn't done, or null if it was.</summary>
     internal Refusal? Refused { get; private set; }
 
+    /// <summary>Monotonic count of direct player inputs inside an open panel, so panel callouts/failures clear on the next panel action without clearing on housekeeping acks or automatic slot shifts.</summary>
+    internal int PanelActed { get; private set; }
+
     /// <summary>How long the world has gone on since the scene began, in seconds of play.</summary>
     internal double Played { get; private set; }
 
@@ -571,24 +574,32 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         bool open = Opened is not null, down = one.Edge == ActionEdge.Pressed;
         if (Notebook is not null && Notebook.Press(one, out Refusal? shut))
         {
+            if (down) PanelActed++;
             (outcome, asked, Refused) = (null, null, shut);
             return true;
         }
-        if (OnMap(one, down)) return true;
+        if (OnMap(one, down))
+        {
+            if (down) PanelActed++;
+            return true;
+        }
         if (Quick is not null && Quick.Press(one, out Refusal? no))
         {
+            if (down) PanelActed++;
             if (down && no is null && (open || Quick.IsOpen)) Refused = null;
             if (no is not null) Used(no, open);
             return true;
         }
         if (Talking is not null && Talking.Press(one, out Refusal? quiet))
         {
+            if (down) PanelActed++;
             if (down && quiet is null && (open || Talking.IsOpen)) Refused = null;
             if (quiet is not null) (outcome, asked, Refused) = (null, null, quiet);
             return true;
         }
         if (Hands is not null && Hands.Press(one, out Refusal? refused))
         {
+            if (down && open) PanelActed++;
             // Whoever goes on to something else in what is open isn't told again why the last thing didn't work.
             if (down && open && refused is null) Refused = null;
             Used(refused, open);
@@ -781,6 +792,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             && !pages.Commands.Do(heard ? Quick?.Commands : null, Quick?.Fills, input, out refused)
             && !pages.Hotbar.Do(heard ? Quick?.Fills : null, input, out refused) && !pages.Map.Do(heard ? Map : null, input, out refused)
             && !pages.Journal.Do(heard ? Notebook?.View : null, input, out refused)) return false;
+        PanelActed++;
         if (refused is null) Refused = null;
         if (Hands is not null || Quick is not null) Used(refused, open);
         HandOver();
@@ -801,7 +813,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>Whoever goes on to another line, with a stick or a key that is held, isn't told any more why the last one didn't work.</summary>
     private void Moved((string?, int?, double?, string?, int, int, int?, int?, bool?, int?, int?, string?, int) from)
     {
-        if (opened is not null && Line != from) Refused = null;
+        if (opened is not null && Line != from)
+        {
+            PanelActed++;
+            Refused = null;
+        }
     }
 
     /// <summary>The key for using things may be held, which is given at every update. True while it is, or while something is open.</summary>
@@ -845,6 +861,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         }
         bool flightChanged = View.IsUp != flew;
         bool cutFromFlight = flew && !View.IsUp;
+        if (Opened != opened) PanelActed++;
         (opened, flew) = (Opened, View.IsUp);
         if (cutFromFlight) Scene.ViewCut();
         held = default;

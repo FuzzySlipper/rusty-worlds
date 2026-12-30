@@ -40,9 +40,17 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly PlayConsole console;
     private readonly TextLog textLog = new();
     private readonly List<Happening> newHappenings = [];
+    private enum OpenPanel : byte { None, Pack, Talk, Commands, Filling, Map, Journal }
+
     private IScene? logScene;
     private long logHappened;
     private Refusal? lastRefused;
+    private OpenPanel lastOpenPanel;
+    private int lastPanelActed;
+    private string? panelShout;
+    private string? panelFailed;
+    private bool panelFailedNewer;
+    private string publishedTalkSaid = "", publishedPackSaid = "", publishedCommandsSaid = "", publishedFillingSaid = "", publishedMapSaid = "", publishedJournalSaid = "";
     private readonly Overlays overlays;
     private readonly Timings timings;
     private readonly Following following;
@@ -101,6 +109,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     /// <summary>All the words that the page was sent the last time, one after the other, for a test.</summary>
     internal string Sent => System.Text.Encoding.UTF8.GetString(values.Utf8);
 
+    /// <summary>Exact status/callout string published to the named open panel on the last frame, for tests.</summary>
+    internal string PublishedPanelSaid(string panel) => panel switch
+    {
+        "talk" => publishedTalkSaid,
+        "pack" => publishedPackSaid,
+        "commands" => publishedCommandsSaid,
+        "filling" => publishedFillingSaid,
+        "map" => publishedMapSaid,
+        "journal" => publishedJournalSaid,
+        _ => "",
+    };
+
     public void Start()
     {
         running = true;
@@ -115,6 +135,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         logScene = stage.Scene;
         logHappened = stage.Scene.Happened;
         lastRefused = null;
+        ClearPanelMessage();
         string opening = KeyHelp.OpeningLine(stage.Controls);
         if (opening.Length > 0) textLog.Add(TextKind.Notice, opening);
     }
@@ -150,7 +171,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         return ProductUpdateResult.None;
     }
 
-    /// <summary>Feeds new scene happenings and refusals into the lower-left text log without allocating when nothing changed.</summary>
+    /// <summary>Feeds new scene happenings and refusals into the lower-left text log and any open panel status line without allocating when nothing changed.</summary>
     private void SyncTextLog()
     {
         if (stage.Scene != logScene)
@@ -159,8 +180,34 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             logScene = stage.Scene;
             logHappened = stage.Scene.Happened;
             lastRefused = null;
+            ClearPanelMessage();
             string opening = KeyHelp.OpeningLine(stage.Controls);
             textLog.Add(TextKind.Notice, opening.Length > 0 ? $"Now in {stage.Name}. {opening}" : $"Now in {stage.Name}.");
+        }
+        OpenPanel panelNow = CurrentPanel();
+        if (panelNow == OpenPanel.None || panelNow != lastOpenPanel || stage.PanelActed != lastPanelActed)
+        {
+            panelShout = null;
+            panelFailed = null;
+            panelFailedNewer = false;
+            lastOpenPanel = panelNow;
+            lastPanelActed = stage.PanelActed;
+        }
+        if (stage.Refused is { Kind: not RefusalKind.NotReady } refused)
+        {
+            if (!ReferenceEquals(refused, lastRefused))
+            {
+                lastRefused = refused;
+                panelFailed = null;
+                panelFailedNewer = false;
+                // While the radial is open showing its own hold-to-confirm hint, keep it in the ring rather than repeating it in the log.
+                if (stage.Quick is not { Commands.IsOpen: true } q || refused.Why != q.Commands.HoldForIt)
+                    textLog.Add(TextKind.Refusal, refused.Why);
+            }
+        }
+        else
+        {
+            lastRefused = null;
         }
         if (stage.Scene.Happened != logHappened)
         {
@@ -175,23 +222,64 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
                 newHappenings.Clear();
                 stage.Scene.HappenedSince(logHappened, newHappenings);
                 logHappened = now;
-                for (int i = 0; i < newHappenings.Count; i++) RecordHappening(newHappenings[i]);
+                for (int i = 0; i < newHappenings.Count; i++)
+                {
+                    Happening h = newHappenings[i];
+                    RecordHappening(h);
+                    if (panelNow != OpenPanel.None) NoteForOpenPanel(panelNow, h);
+                }
             }
         }
-        if (stage.Refused is { Kind: not RefusalKind.NotReady } refused)
+    }
+
+    private void ClearPanelMessage()
+    {
+        panelShout = null;
+        panelFailed = null;
+        panelFailedNewer = false;
+        lastOpenPanel = CurrentPanel();
+        lastPanelActed = stage.PanelActed;
+    }
+
+    private OpenPanel CurrentPanel()
+    {
+        (Search? open, TalkView? talk, Quick? quick, MapView? map, JournalView? journal) = OnPage;
+        if (journal is not null) return OpenPanel.Journal;
+        if (map is not null) return OpenPanel.Map;
+        if (quick is { Fills.IsOpen: true }) return OpenPanel.Filling;
+        if (quick is { Commands.IsOpen: true }) return OpenPanel.Commands;
+        if (talk is not null) return OpenPanel.Talk;
+        if (open is not null) return OpenPanel.Pack;
+        return OpenPanel.None;
+    }
+
+    private void NoteForOpenPanel(OpenPanel panelNow, in Happening h)
+    {
+        if (h.What is "missed" or StreetWords.Noticed) return;
+        if (h.What is "said" or "foretells" || (h.What == "talk" && panelNow != OpenPanel.Talk))
         {
-            if (!ReferenceEquals(refused, lastRefused))
+            string said = stage.Scene.Say(h);
+            if (!string.IsNullOrWhiteSpace(said)) panelShout = said;
+            return;
+        }
+        if (h.What == "travel-landing-failed" || h.By == "player" && h.What is "failed" or "broken off")
+        {
+            string reason = !string.IsNullOrWhiteSpace(h.Why) ? h.Why : stage.Scene.Say(h);
+            if (!string.IsNullOrWhiteSpace(reason))
             {
-                lastRefused = refused;
-                // While the radial is open showing its own hold-to-confirm hint, keep it in the ring rather than repeating it in the log.
-                if (stage.Quick is not { Commands.IsOpen: true } q || refused.Why != q.Commands.HoldForIt)
-                    textLog.Add(TextKind.Refusal, refused.Why);
+                panelFailed = reason;
+                panelFailedNewer = true;
             }
         }
-        else
-        {
-            lastRefused = null;
-        }
+    }
+
+    private static string JoinSaid(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first)) return second ?? "";
+        if (string.IsNullOrWhiteSpace(second)) return first;
+        if (first.Contains(second, StringComparison.Ordinal)) return first;
+        if (second.Contains(first, StringComparison.Ordinal)) return second;
+        return $"{first} {second}";
     }
 
     private void RecordHappening(Happening h)
@@ -439,9 +527,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         using Timing timing = showing.Time();
         values.Clear();
         (Search? open, TalkView? talk, Quick? quick, MapView? map, JournalView? journal) = OnPage;
-        // What is on top says why nothing came of the last thing they did.
-        string why = stage.Refused?.Why ?? "";
+        // What is on top says what somebody called out and why nothing came of the last thing they did.
+        string why = panelFailedNewer ? (panelFailed ?? stage.Refused?.Why ?? "") : (stage.Refused?.Why ?? panelFailed ?? "");
+        string panelSaid = JoinSaid(panelShout, why);
+        string packBase = JoinSaid(panelSaid, open?.Stayed);
+        string packSaid = packBase.Length > 0 ? packBase : stage.Hands?.AtIt ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
+        publishedTalkSaid = talk is null ? "" : panelSaid;
+        publishedPackSaid = open is null || fills ? "" : packSaid;
+        publishedCommandsSaid = !rings || fills ? "" : panelSaid;
+        publishedFillingSaid = fills ? panelSaid : "";
+        publishedMapSaid = map is null ? "" : panelSaid;
+        publishedJournalSaid = journal is null ? "" : panelSaid;
         // The compass is put away with a screen open, which has its own lines up there.
         bool covered = map is not null || journal is not null || rings || fills || talk is not null || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
@@ -453,15 +550,15 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the short prompt under the crosshair is for the rest.
             ("use", values.String(stage.View.IsUp || open is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.PromptText)),
-            ("talk", pages.Talk.Write(values, talk, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", talk is null ? "" : why, talk is null ? "" : stage.Talking!.KeysHelp)),
-            ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
+            ("talk", pages.Talk.Write(values, talk, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", publishedTalkSaid, talk is null ? "" : stage.Talking!.KeysHelp)),
+            ("pack", pages.Pack.Write(values, open, publishedPackSaid, open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
-            ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? quick!.OpenButtons : null, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", types: !stage.Controls.OnController)),
+            ("commands", pages.Commands.Write(values, quick?.Commands, publishedCommandsSaid, rings ? quick!.KeysHelp : "", rings ? quick!.OpenButtons : null, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", types: !stage.Controls.OnController)),
             // Show the hotbar tray over the pack or once the player opens filling (B / "Fill the hotbar" / dragging), not cluttering Q over the text log.
-            ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", fills ? why : "", fills ? quick!.KeysHelp : "")),
+            ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", publishedFillingSaid, fills ? quick!.KeysHelp : "")),
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
-            ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
-            ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
+            ("map", pages.Map.Write(values, map, publishedMapSaid, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
+            ("journal", pages.Journal.Write(values, journal, publishedJournalSaid, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("words", pages.Words.Write(values, textLog, console, hidden: stage.Loading is { IsOpen: true } && !console.IsOpen)),
             ("open", values.Boolean(covered)),

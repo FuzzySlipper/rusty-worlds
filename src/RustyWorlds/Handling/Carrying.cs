@@ -958,6 +958,11 @@ public sealed class Carrying : IDisposable
                 else if (sleeping)
                 {
                     e.LastSafeSpot = e.Spot;
+                    if (e.ImpactCooldown <= 0f)
+                    {
+                        e.ThrowImpactReported = false;
+                        e.FallImpactReported = false;
+                    }
                 }
             }
         }
@@ -1169,6 +1174,26 @@ public sealed class Carrying : IDisposable
             }
 
             if (other is { Phase: CarryPhase.Held }) continue;
+            if (other is not null)
+            {
+                // A loose object struck or shoved by a thrown object (or by a crate already knocked by that throw)
+                // shares that throw's single impact rather than emitting a separate unattributed thud.
+                if (e.ThrownBy is not null || e.ThrowImpactReported)
+                {
+                    other.ThrowImpactReported = true;
+                    other.FallImpactReported = true;
+                    other.ImpactCooldown = MathF.Max(other.ImpactCooldown, tuning.ImpactCooldownSeconds);
+                    other.LastImpactTarget = e.TargetKey;
+                }
+                else if (other.ThrownBy is not null || other.ThrowImpactReported)
+                {
+                    e.ThrowImpactReported = true;
+                    e.FallImpactReported = true;
+                    e.ImpactCooldown = MathF.Max(e.ImpactCooldown, tuning.ImpactCooldownSeconds);
+                    e.LastImpactTarget = other.TargetKey;
+                    continue;
+                }
+            }
 
             Vector3 impulse = isFirst ? c.Impulse : -c.Impulse;
             Vector3 normal = impulse.LengthSquared() > 1e-8f ? Vector3.Normalize(impulse) : Vector3.UnitY;
@@ -1191,8 +1216,8 @@ public sealed class Carrying : IDisposable
         string targetKey)
     {
         if (impulseMagnitude < tuning.MinImpactImpulse || impactSpeed < tuning.MinImpactSpeed) return;
-        if (e.Phase == CarryPhase.Airborne && e.ThrowImpactReported) return;
-        if (e.Phase == CarryPhase.Settling && environment && e.FallImpactReported) return;
+        if (e.ThrowImpactReported && hitActor is null) return;
+        if (e.Phase == CarryPhase.Settling && e.FallImpactReported && hitActor is null) return;
         if (e.ImpactCooldown > 0f && string.Equals(e.LastImpactTarget, targetKey, StringComparison.Ordinal)) return;
 
         CarryPhase impactPhase = e.Phase;
@@ -1203,11 +1228,11 @@ public sealed class Carrying : IDisposable
         if (e.Phase == CarryPhase.Airborne)
         {
             e.ThrowImpactReported = true;
-            if (environment) e.FallImpactReported = true;
+            e.FallImpactReported = true;
             e.Phase = CarryPhase.Settling;
             transitioned = true;
         }
-        else if (e.Phase == CarryPhase.Settling && environment)
+        else if (e.Phase == CarryPhase.Settling)
         {
             e.FallImpactReported = true;
         }

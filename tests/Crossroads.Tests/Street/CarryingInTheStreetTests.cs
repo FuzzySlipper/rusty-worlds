@@ -304,6 +304,55 @@ public sealed class CarryingInTheStreetTests
         Assert.Equal(CarryPhase.Settled, upperSettled.Phase);
     });
 
+    [Fact]
+    public void Throwing_crate_toward_wall_and_neighbor_crates_in_street_emits_exactly_one_thud() => Play(stage =>
+    {
+        Crossroads.Street.Street street = ((StreetScene)stage.Scene).Street;
+        Carrying carrying = street.Carrying!;
+
+        // Lift upper crate by the inn, hold for 7 seconds (420 frames), then throw into the inn wall / adjacent crates.
+        stage.Player.Place(new(-2.2f, .02f, 7.6f), 0, onFloor: true);
+        stage.Player.LookAt(StreetMap.CrateUpper.Centre);
+        stage.Look();
+        Advance(stage, 3);
+        Assert.Null(stage.Ask(new("lift", Crossroads.Street.Street.CrateUpperId)));
+        Advance(stage, 420);
+        Assert.Empty(street.CarryImpacts);
+
+        // Throw directly toward crate-1 + inn wall (ricochets off crate/wall/floor).
+        stage.Player.LookAt(new(-2.2f, 0.35f, 6.2f));
+        stage.Look();
+        long beforeThrow1 = street.Happened;
+        Assert.Null(stage.Ask(new("throw")));
+        Advance(stage, 240);
+
+        List<Happening> events1 = [];
+        street.HappenedSince(beforeThrow1, events1);
+        Happening thud1 = Assert.Single(events1, h => h.What == "thud");
+        Assert.Equal("player", thud1.By);
+        Assert.Equal("A crate lands with a thud.", StreetWords.Say(thud1));
+
+        // Lift crate-2 again, face the solid west inn wall cleanly, and throw into the wall -> still exactly ONE player thud.
+        Assert.True(carrying.TryGetPose(Crossroads.Street.Street.CrateUpperId, out CarryPose pose));
+        stage.Player.Place(new(pose.Centre.X, .02f, pose.Centre.Z + 1.1f), 0, onFloor: true);
+        stage.Player.LookAt(pose.Centre);
+        stage.Look();
+        Advance(stage, 3);
+        Assert.Null(stage.Ask(new("lift", Crossroads.Street.Street.CrateUpperId)));
+        stage.Player.Place(new(-4.0f, .02f, 5.0f), -90f, onFloor: true);
+        stage.Player.LookAt(new(-5.6f, 1.3f, 5.0f));
+        stage.Look();
+        Advance(stage, 15);
+        long beforeThrow2 = street.Happened;
+        Assert.Null(stage.Ask(new("throw")));
+        Advance(stage, 240);
+
+        List<Happening> events2 = [];
+        street.HappenedSince(beforeThrow2, events2);
+        Happening thud2 = Assert.Single(events2, h => h.What == "thud");
+        Assert.Equal("player", thud2.By);
+    });
+
     private static void Play(Action<Stage> play) => Loaded.Play("street", play);
 
     private static void InTheWindow(Action<CrossroadsProduct, Window> play) => Loaded.InTheWindow("street", play);

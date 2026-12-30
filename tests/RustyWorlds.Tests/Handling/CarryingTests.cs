@@ -1021,6 +1021,56 @@ public sealed class CarryingTests
         });
     }
 
+    [Fact]
+    public void One_throw_into_a_wall_and_another_crate_reports_exactly_one_player_attributed_impact()
+    {
+        Solid[] walls = [new(new(-4f, 0f, -2.5f), new(4f, 3f, -2.1f))];
+        Bed.Run(walls, bed =>
+        {
+            RoomPlaces places = new();
+            Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+            TestCarryRules rules = new();
+            CarrySpec crate = new(new(0.22f, 0.22f, 0.22f), 6f, Hands.Both, HoldDistance: 1.2f);
+            rules.Specs["thrown"] = crate;
+            rules.Specs["neighbor"] = crate;
+            rules.Specs["third"] = crate;
+            using Carrying carrying = new(bed.Engine.Dynamics, barriers, places, rules);
+            ActorId player = new(1);
+
+            // 1. Throw into wall right behind a neighbor crate (bounces off wall into floor and knocks neighbor + third).
+            carrying.Track("neighbor", new Spot("hall", new(0f, 0f, -1.65f)));
+            carrying.Track("third", new Spot("hall", new(0.50f, 0f, -1.65f)));
+            carrying.Track("thrown", new Spot("hall", new(0f, 0.44f, -1.65f)));
+            CarryHand hand = Hand(player, new(0f, 0f, 0.2f), -Vector3.UnitZ);
+            StepMany(carrying, hand, 10);
+            Assert.True(carrying.Lift("thrown", hand).Succeeded);
+            StepMany(carrying, hand, 30);
+
+            // Aim downward-forward toward wall + neighbor so thrown hits wall/neighbor and ricochets across floor.
+            CarryHand throwAtWall = Hand(player, new(0f, 0f, 0.2f), Vector3.Normalize(new(0f, -0.15f, -1f)));
+            Assert.True(carrying.Throw(throwAtWall).Succeeded);
+            StepMany(carrying, throwAtWall, 240);
+
+            CarryImpact only = Assert.Single(rules.Impacts);
+            Assert.Equal("thrown", only.Id);
+            Assert.Equal(player, only.ThrownBy);
+
+            // 2. Throw directly at the wall with open floor bounce (wall -> floor): still exactly one impact!
+            rules.Impacts.Clear();
+            CarryHand clear = Hand(player, new(-2.2f, 0f, -0.5f), -Vector3.UnitZ);
+            carrying.Track("wall-crate", new Spot("hall", new(-2.2f, 0f, -1.6f)));
+            StepMany(carrying, clear, 10);
+            Assert.True(carrying.Lift("wall-crate", clear).Succeeded);
+            StepMany(carrying, clear, 20);
+            Assert.True(carrying.Throw(clear).Succeeded);
+            StepMany(carrying, clear, 240);
+
+            CarryImpact wallOnly = Assert.Single(rules.Impacts);
+            Assert.Equal("wall-crate", wallOnly.Id);
+            Assert.Equal(player, wallOnly.ThrownBy);
+        });
+    }
+
     private sealed class FixedOwnerRules : IOwnerRules
     {
         public Owner Around(string thing, in Spot began) => Owner.Nobody;
