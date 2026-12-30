@@ -89,7 +89,7 @@ internal static class FightingBody
     }
 
     /// <summary>How what he held lies on the floor, to his right and before him. A bow lies on its side.</summary>
-    internal static WeaponArm Flat(Held held) => held == Held.Bow ? new(new(.5f, .16f, .5f), Vector3.Normalize(new(.02f, 1, .05f))) : new(new(.45f, .04f, .45f), Vector3.Normalize(new(.45f, 0, 1)));
+    internal static WeaponArm Flat(Held held) => held == Held.Bow ? new(new(.3f, .16f, .6f), Vector3.Normalize(new(.02f, 1, .05f))) : new(new(.28f, .04f, .5f), Vector3.Normalize(new(-.5f, 0, 1)));
 
     /// <summary>Whoever wavers has a hand that shakes.</summary>
     private static WeaponArm Shakes(in WeaponArm arm, double now) =>
