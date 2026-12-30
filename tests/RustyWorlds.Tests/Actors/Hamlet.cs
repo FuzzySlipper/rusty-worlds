@@ -36,7 +36,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
         Minds = new Minds(Ledger, Roster, this);
         Sides = new Sides(Ledger, Roster, (side, other) => Between(side, other));
         Barriers = barriers ?? Boxes.Between(Walls);
-        Strikes = new Strikes(Ledger, Roster, Harm, Barriers, this) { Log = Log = new(who => Names.GetValueOrDefault(who) ?? $"{who}") };
+        Strikes = new Strikes(Ledger, Roster, Harm, Barriers, this) { Log = Log = new(who => Names.GetValueOrDefault(who) ?? $"{who}"), Yields = Yields };
     }
 
     internal EntityStore Store { get; } = new();
@@ -47,6 +47,7 @@ internal sealed class Hamlet : IActorMaker<Kept, string>, IRosterRules, IHarmRul
     internal Sides Sides { get; }
     internal Strikes Strikes { get; }
     internal StrikeLog Log { get; }
+    internal Yields Yields { get; } = new();
 
     /// <summary>What goes off, in a test in which something does.</summary>
     internal Blasts? Blasts { get; set; }

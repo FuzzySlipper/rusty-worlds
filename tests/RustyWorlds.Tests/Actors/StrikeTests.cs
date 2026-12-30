@@ -40,6 +40,26 @@ public sealed class StrikeTests
         Assert.Equal((Attitude.Hostile, Attitude.Friendly), (game.Sides.Of(guard, friend), game.Sides.Of(friend, guard)));
     }
 
+    /// <summary>Somebody who has yielded is alive and can be hurt. Only a blow that is meant for another goes past them, and an arrow doesn't.</summary>
+    [Fact]
+    public void A_blow_goes_past_somebody_who_has_yielded_unless_it_is_meant_for_them()
+    {
+        Hamlet game = Field();
+        ActorId guard = Put(game, "guard", 0, "town"), kneels = Put(game, "guard", 1, "wild"), stands = Put(game, "guard", 1.4f, "wild");
+        Assert.True(game.Yields.Add(kneels, guard, 5));
+        Assert.False(game.Yields.Add(kneels, stands, 6));
+        Assert.Equal(new(kneels, guard, 5), game.Yields.Of(kneels));
+        Strike(game, guard, "cut");
+        Assert.Equal((10, 7), (game.LifeOf(kneels), game.LifeOf(stands)));
+        Strike(game, guard, "cut", at: kneels);
+        Assert.Equal((7, 7), (game.LifeOf(kneels), game.LifeOf(stands)));
+        Strike(game, guard, "shoot");
+        Assert.Equal((4, 7), (game.LifeOf(kneels), game.LifeOf(stands)));
+        Assert.True(game.Yields.Ends(kneels));
+        Strike(game, guard, "cut");
+        Assert.Equal((1, 7), (game.LifeOf(kneels), game.LifeOf(stands)));
+    }
+
     [Fact]
     public void A_swing_does_not_reach_the_floor_above_or_below_however_long_it_is()
     {

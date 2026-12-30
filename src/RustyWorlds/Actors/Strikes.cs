@@ -350,6 +350,11 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
     private ulong step, nextDeed;
     private Blasts? blasts;
 
+    /// <summary>
+    /// Who has yielded, in a game where somebody can, or null. A blow goes past them unless it is meant for them, as <see cref="IStrikeRules.Spares"/> has it for a friend. A shot hits whoever is in its way.
+    /// </summary>
+    public Yields? Yields { get; init; }
+
     internal Ledger Ledger => ledger;
     internal Roster Roster => roster;
     internal Barriers Barriers => barriers;
@@ -807,7 +812,7 @@ public sealed partial class Strikes(Ledger ledger, Roster roster, Harm harm, Bar
                 nearly?.Notes(Of(met, own.Place, Kept.Beside, off - most, off, SideOf(aim, met.Middle - from)));
                 continue;
             }
-            if (rules.Spares(own.Who, met.Who))
+            if (rules.Spares(own.Who, met.Who) || met.Who != at && Yields?.Has(met.Who) == true)
             {
                 nearly?.Notes(Of(met, own.Place, Kept.Spared));
                 continue;
