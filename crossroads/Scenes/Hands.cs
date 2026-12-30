@@ -152,9 +152,17 @@ internal sealed class Hands
     {
         if (Key.Showing is not null)
         {
-            if (action != Keys.Close) return false;
-            Key.Close();
-            return true;
+            if (action == Keys.Close)
+            {
+                Key.Close();
+                return true;
+            }
+            if (Array.IndexOf(Keys.Numbers, action) is >= 0 and int index)
+            {
+                if (index < Key.Shown.Count) refused = Key.Choose(index);
+                return true;
+            }
+            return false;
         }
         Search search = Search!;
         if (action == Keys.PickUp) refused = search.PickUp();
@@ -256,6 +264,15 @@ internal sealed class Hands
         if (search.OnOwn && search.Mine.Lines.Count > 0 && scene.Hotbar is not null) all.Append($"{Name(Keys.ToHotbar)}: put it on the hotbar. ");
         return all.Append($"{Name(Keys.Close)}: close.").ToString();
     }
+
+    /// <summary>What stands as the title of the use menu for a thing or person.</summary>
+    internal string ListTitle(string thing) => scene.Titled(thing) ?? (thing.Length > 0 ? char.ToUpperInvariant(thing[0]) + thing[1..] : "");
+
+    /// <summary>What the keys do in the use menu, by the names they have now.</summary>
+    internal string ListKeysHelp => Key.Showing is null ? ""
+        : controls.OnController
+            ? $"{Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Use)}: do it. {Name(Keys.Close)}: close."
+            : $"1–{Math.Min(9, Key.Shown.Count)} or click: do it. {Name(Keys.LineUp)}, {Name(Keys.LineDown)}: another. {Name(Keys.Use)} or Enter: do it. Esc: close.";
 
     /// <summary>What is shown under the mark: the list, or what the key would do now and why it can't.</summary>
     internal string Shown

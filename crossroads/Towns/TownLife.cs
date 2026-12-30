@@ -35,6 +35,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
     /// <summary>How near the player stays who is talking to somebody, in metres, and for how long that lasts at the most, in seconds.</summary>
     private const float Hears = 3.5f;
+    internal const float TalkRange = Hears + 1.5f;
     private const double TalksFor = 9;
 
     /// <summary>For so long somebody who has set out for something lets themselves be held up, in seconds. It is longer than the guard waits for word after a bang.</summary>
@@ -799,6 +800,13 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>The player reads something, and has it before them for a while.</summary>
     internal void Shows(string words) => shown = (Clock.Played + TalksFor, words);
 
+    /// <summary>The player reads the notice at the well, which also enters what happened so the lower-left text panel keeps it.</summary>
+    internal void ReadsNotice(string words)
+    {
+        Shows(words);
+        happenings.Add(new Happening(0, Clock.Now, "talk") { Who = TownTalk.Notice, Why = words });
+    }
+
     /// <summary>Whether the player stands in the way of somebody who has set out for something.</summary>
     internal bool IsHeldUp(ActorId who) => Of(who) is Villager one && one.TalksUntil > Clock.Played && IsOnTheWay(one);
 
@@ -806,6 +814,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal bool IsRunning(ActorId who) => Of(who) is Villager one && IsOnTheWay(one);
     private bool IsOnTheWay(Villager one) => !one.IsThere && Answers.IsUp(one.Who) && Answers.HasSetOut(one.Who);
     private (Villager Who, string Words)? heard;
+
+    /// <summary>Told when the player begins talking to someone upright so the window can show their conversation topics.</summary>
+    internal Func<string, bool>? OpenTalk { get; set; }
 
     private string? Talks(ActorId who)
     {
@@ -820,7 +831,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
         bool stops = IsOnTheWay(one);
         one.TalksUntil = Clock.Played + (stops ? HeldUpFor : TalksFor);
-        Says(one, stops ? $"{one.Name} stops, and wants to get past you. \"Let me by!\"" : Feelings.TurnsAway(who) ?? $"{Answer(who)} {Talk.Says(who)}".TrimEnd() + Feelings.Shrinks(who));
+        string? turnsAway = stops ? null : Feelings.TurnsAway(who);
+        Says(one, stops ? $"{one.Name} stops, and wants to get past you. \"Let me by!\"" : turnsAway ?? $"{Answer(who)} {Talk.Says(who)}".TrimEnd() + Feelings.Shrinks(who));
+        if (!stops && Answers.IsUp(who)) OpenTalk?.Invoke(one.Name);
         return null;
     }
 

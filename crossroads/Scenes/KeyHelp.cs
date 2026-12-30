@@ -41,7 +41,7 @@ internal static class KeyHelp
                 ["Menu opens the options, where you can change every button"]);
         return Say(
             ["Click to look around", Does(Keys.Choose, "then uses what you point at")],
-            [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc opens the options, where you can change every key"],
+            [Ways("walks"), Does(input.Jump!, "jumps"), Does(input.Crouch!, "crouches"), "Esc closes what is open, or opens the options where you can change every key"],
             [Does(Keys.World, "has the world wait for you or run"), Does(Keys.Pause, "pauses")],
             [.. OfTheHotbar(), Does(Keys.Map, "opens your map"), Does(Keys.Journal, "opens your journal")],
             [Does(Keys.OneStep, "lets one step pass"), Does(Keys.HalfSecond, "half a second"), Does(Keys.UntilReady, "until you can act again"), Does(Keys.UntilNews, "until something happens")],
@@ -73,6 +73,16 @@ internal static class KeyHelp
             [$"This is the scene {now}"],
             [Where(controls) is { Length: > 0 } menu ? $"{menu} opens the developer menu, where you can begin another" : null],
             [again.Length == 0 ? null : $"{again} starts this one again"]);
+    }
+
+    /// <summary>One short opening line so someone new finds the help and the line to type in.</summary>
+    internal static string OpeningLine(PlayerControls controls)
+    {
+        string menu = Where(controls);
+        string types = controls.Label(Keys.Type, false);
+        return Say(
+            [menu.Length > 0 ? $"{menu} opens the developer menu (help and scenes)" : null],
+            [types.Length > 0 ? $"{types} opens the line to type in" : null]);
     }
 
     /// <summary>The key for the developer menu. The one left of the 1 looks different on every keyboard.</summary>

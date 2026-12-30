@@ -100,6 +100,7 @@ public sealed class HotbarPage
     {
         switch (asked.Act)
         {
+            case "back": arranging.Back(); return null;
             case "close": arranging.Close(); return null;
             case "let-go": arranging.LetGo(); return null;
             case "put": return arranging.Drop(asked.Row, asked.Place, asked.Key, asked.Carries);
@@ -117,7 +118,7 @@ public sealed class HotbarPage
 }
 
 /// <summary>What the page asks for.</summary>
-/// <param name="Act">"choose", "pick", "put" or "empty" for the place it names, or "let-go" and "close". "have" and "want" are the page's own: which revision of what lies there it has, or that it lacks it.</param>
+/// <param name="Act">"choose", "pick", "put" or "empty" for the place it names, or "let-go", "back" and "close". "have" and "want" are the page's own: which revision of what lies there it has, or that it lacks it.</param>
 /// <param name="Row">Which row, counted from 0.</param>
 /// <param name="Place">Which place of it, counted from 1.</param>
 /// <param name="Key">What the page showed there, or null for nothing.</param>

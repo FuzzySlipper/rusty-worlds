@@ -116,12 +116,16 @@ internal sealed class DownpourWords : IKnowingRules
 
     private static string Minute(double at) => CausewayWords.Hour(Math.Floor(at / 60) * 60)[..5];
 
-    /// <summary>What the page says all the time: how things stand, what happened last, and what one can do.</summary>
-    internal static string Notice(Wagon.WagonGame game, Func<InputAction, string, string> key, string last) =>
-        $"{Stands(game, key)}\n{last}\n{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board. ")}";
+    /// <summary>What the page says all the time: how things stand and what happened last.</summary>
+    internal static string Notice(Wagon.WagonGame game, string last) =>
+        last.Length > 0 ? $"{Stands(game)}\n{last}" : Stands(game);
+
+    /// <summary>What one can do on the morning of the downpour, shown in the developer menu.</summary>
+    internal static string Help(Wagon.WagonGame game, Func<InputAction, string, string> key) =>
+        $"{(game.Play.Waits && !game.Play.Goes ? key(Scenes.Keys.World, " has the world go on. ") : "")}{key(Scenes.Keys.Rest, " lets five minutes pass at once. ")}{key(Scenes.Keys.Use, " uses what you point at: ask somebody, read the board.")}".Trim();
 
     /// <summary>The hour, the weather here, when the rain comes or goes, where the storm is, and what is left of the marks.</summary>
-    private static string Stands(Wagon.WagonGame game, Func<InputAction, string, string> key)
+    private static string Stands(Wagon.WagonGame game)
     {
         Downpour rain = game.Rain!;
         WeatherAir air = rain.Here.Air;
@@ -129,7 +133,7 @@ internal sealed class DownpourWords : IKnowingRules
             : string.Create(CultureInfo.InvariantCulture, $"The storm's middle is {Math.Sqrt(storm.X * storm.X + storm.Z * storm.Z) / 1000:0.0} km to the {Way(storm.X, storm.Z)}{(rain.Pushed ? ", and somebody pushes it north" : "")}.");
         string marks = rain.Marks.Count == 0 ? "no marks at the fork" : string.Join(" and ", rain.Marks.Select(one => $"{Math.Ceiling(one.Left * 100):0} % of the marks on the {one.Trace.What}"));
         // A new start goes on waiting too, and then the rain never comes however often one begins again.
-        string stands = game.Play.Waits && !game.Play.Goes ? $"The clock stands, because the world waits for you. {key(Scenes.Keys.World, " has it go on.")}\n" : "";
+        string stands = game.Play.Waits && !game.Play.Goes ? "The clock stands, because the world waits for you.\n" : "";
         return $"{stands}It is {CausewayWords.Hour(Math.Floor(game.Clock.Now))}, and {Of(air)}{(air.Rain >= .05f ? string.Create(CultureInfo.InvariantCulture, $" ({air.Rain:0.0} mm an hour, one sees {DownpourSkies.Hides.Sees(air):0} m)") : "")}. {Due(rain, game.Clock.Now).Says} {where} There are {marks}. {CausewayWords.Of(game).Split(" Next:")[0].Split(". ", 2)[1]}";
     }
 
@@ -140,7 +144,7 @@ internal sealed class DownpourWords : IKnowingRules
     internal static DeveloperPage Page(Wagon.WagonGame game, Func<bool> hurries) => new("downpour", "The downpour", page =>
     {
         Downpour rain = game.Rain!;
-        page.Says(Stands(game, (_, _) => ""));
+        page.Says(Stands(game));
         (double? before, string? whyNot) = rain.BeforeTheRain;
         page.Button("Just before the rain", PageLines.Command("jump.hour", Math.Round((before ?? 0) / 3600 % 24, 4)), "Has the time pass until five minutes before it gets to you.", whyNot);
         (double? tree, string? whyNoTree) = rain.BeforeTheTree;

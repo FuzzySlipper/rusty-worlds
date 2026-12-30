@@ -1,12 +1,14 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Crossroads.Cubes;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Between;
+using RustyWorlds.Conversing;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
@@ -88,6 +90,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Saves = new Saves(this, saves ?? new InMemory());
     }
 
+    /// <summary>Opens the lower-left text log and command line, such as from the command ring on a controller.</summary>
+    internal Action? OpenLog { get; set; }
+
+    /// <summary>Scrolls the lower-left text log by so many lines (negative = older, positive = newer).</summary>
+    internal Action<int>? ScrollLog { get; set; }
+
     /// <summary>The player's keys and buttons, and what they have done with them.</summary>
     internal PlayerControls Controls => input.Controls;
     internal IEnumerable<(InputAction Action, Asked Asked)> WalkingKeys => Scenes.Keys.Ways(input);
@@ -149,8 +157,31 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>The journal in the player's hands, or null in a scene without one.</summary>
     internal Notebook? Notebook => now.Notebook;
 
+    /// <summary>The open conversation screen, or null in a scene that has none.</summary>
+    internal Talking? Talking => now.Talking;
+
     /// <summary>What the player has open that has all the keys, by its name, the one on top, or null.</summary>
-    private string? Opened => Notebook is { IsOpen: true } ? Notebook.TheJournal : Map is { IsOpen: true } ? TheMap : Quick?.Name ?? (Hands is { IsOpen: true } ? Hands.Looking : null);
+    internal string? Opened => Notebook is { IsOpen: true } ? Notebook.TheJournal : Map is { IsOpen: true } ? TheMap : Quick?.Name ?? (Talking is { IsOpen: true } ? Talking.TheTalking : Hands is { IsOpen: true } ? Hands.Looking : null);
+
+    /// <summary>
+    /// Takes one step back on whatever is open on top, or closes it. True when something open handled it, and false when nothing is open
+    /// so that Escape can open the Engine's options menu.
+    /// </summary>
+    internal bool Back()
+    {
+        if (Loading is { IsOpen: true }) return false;
+        if (Notebook is { IsOpen: true } notebook) notebook.View.Back();
+        else if (Map is { IsOpen: true } map) map.Back();
+        else if (Quick is { Fills.IsOpen: true } fills) fills.Fills.Back();
+        else if (Quick is { Commands.IsOpen: true } commands) commands.Commands.Back();
+        else if (Talking is { IsOpen: true } talk) talk.View.Back();
+        else if (Hands is { Key.Showing: not null }) Hands.Key.Close();
+        else if (Hands is { Search.IsOpen: true }) Hands.Search.Back();
+        else if (!Scene.Back()) return false;
+        (outcome, asked, Refused) = (null, null, null);
+        HandOver();
+        return true;
+    }
 
     /// <summary>What the player uses things with, or null in a scene that has nothing to use.</summary>
     internal Hands? Hands => now.Hands;
@@ -257,6 +288,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         // Nothing that is held goes on, and no key does anything until they are there.
         CallOff();
         Hands?.LetGo();
+        Talking?.LetGo();
+        Talking?.View.Close();
         Quick?.LetGo();
         Map?.LetGo();
         Notebook?.LetGo();
@@ -387,7 +420,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>A scene with everything that goes with it.</summary>
-    private sealed record Set(string Name, IScene Scene, PlayerBody Player, PlayTime Play, Sight Sight, Actions Actions, Presses Presses, Hands? Hands, Quick? Quick, MapView? Map, Compass? Compass,
+    private sealed record Set(string Name, IScene Scene, PlayerBody Player, PlayTime Play, Sight Sight, Actions Actions, Presses Presses, Hands? Hands, Talking? Talking, Quick? Quick, MapView? Map, Compass? Compass,
         Notebook? Notebook, Key[] Keys) : IDisposable
     {
         /// <summary>Whether the player looks at it, with the eyes they have there.</summary>
@@ -449,6 +482,16 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         return notebook;
     }
 
+    /// <summary>Every scene begins with no conversation open. Tapping use on someone upright opens their topics here for whoever plays with keys.</summary>
+    private Talking? TalkingOf(IScene scene, PlayTime play)
+    {
+        if (scene.Talking is not ITalkViewRules rules) return null;
+        Talking talking = new(rules, Controls, by => ScrollLog?.Invoke(by));
+        play.Screen(Talking.TheTalking, () => talking.IsOpen, () => BehindTalking);
+        scene.Talks(who => !types && keysOf is null && Typist is not { UnderWay: true } && talking.View.Open(who) is null);
+        return talking;
+    }
+
     /// <summary>Starts the scene now playing again.</summary>
     internal void Reset(bool shows = false) => Start(Name, shows);
 
@@ -486,7 +529,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal void Hold(FpsInputFrame frame)
     {
         var line = Line;
-        Hands?.Push(frame.Movement, Quick is { IsOpen: true });
+        Hands?.Push(frame.Movement, Quick is { IsOpen: true } || Talking is { IsOpen: true });
+        Talking?.Push(frame.Movement);
         Quick?.Push(frame.Movement);
         Map?.Push(frame.Movement);
         Notebook?.Push(frame.Movement);
@@ -516,6 +560,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             if (down && no is null && (open || Quick.IsOpen)) Refused = null;
             if (no is not null) Used(no, open);
+            return true;
+        }
+        if (Talking is not null && Talking.Press(one, out Refusal? quiet))
+        {
+            if (down && quiet is null && (open || Talking.IsOpen)) Refused = null;
+            if (quiet is not null) (outcome, asked, Refused) = (null, null, quiet);
             return true;
         }
         if (Hands is not null && Hands.Press(one, out Refusal? refused))
@@ -616,6 +666,25 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>What the scene has to say, and why what was asked for last wasn't done. That they are still busy the player can see, and hears often enough.</summary>
     internal string Notice => View.IsUp && (comesDown is not null || !Scene.Loads) ? Flight : Refused is { Kind: not RefusalKind.NotReady, Why: string why } ? $"{Scene.Notice(Says)}\n{why}" : Scene.Notice(Says);
 
+    /// <summary>How this scene is played and what its own keys do, shown on the first page of the developer menu rather than over the picture.</summary>
+    internal string SceneHelp => Scene.Help(Says).Trim();
+
+    /// <summary>What stands in the extra help panel on the first page of the developer menu: only what holds just now.</summary>
+    internal (string Heading, string[] Lines) HelpPanel()
+    {
+        string mode = View.Stays ? "following" : View.IsUp ? "flying" : "walking";
+        string device = Controls.OnController ? "controller" : "keyboard & mouse";
+        string heading = $"How to play now — {Name} ({device}, {mode})";
+        List<string> lines = [];
+        string about = SceneList.Says(Name);
+        if (about.Length > 0) lines.Add(about);
+        if (!View.IsUp && SceneHelp is { Length: > 0 } sceneHelp) lines.Add(sceneHelp);
+        (string keys, string scenes, _, _) = KeysHelp;
+        if (keys.Length > 0) lines.Add(keys);
+        if (scenes.Length > 0) lines.Add(scenes);
+        return (heading, [.. lines]);
+    }
+
     /// <summary>What the window says of the keys, how to begin another scene, and which keys open the line in which one types and the developer menu, as a browser names them.</summary>
     internal (string Keys, string Scenes, string[] Typing, string[] Menu) KeysHelp
     {
@@ -669,11 +738,21 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     private static readonly string[] Numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
+    private static readonly UiIntent BackIntent = new("crossroads.back", "crossroads.back.v1");
+
     /// <summary>What the player asks for on one of the pages, with the pointer. False when the input is something else.</summary>
     internal bool Point(CrossroadsProduct.Pages pages, in ProductInputEvent input)
     {
+        if (BackIntent.TryRead(input, StageBackJson.Default.StageBackRequest, out _))
+        {
+            if (keysOf is null) Scene.Back();
+            HandOver();
+            return true;
+        }
         bool open = Opened is not null, heard = keysOf is null;
-        if (!pages.Pack.Do(heard ? Hands?.Search : null, input, out Refusal? refused) && !pages.Commands.Do(heard ? Quick?.Commands : null, Quick?.Fills, input, out refused)
+        if (!pages.Pack.Do(heard ? Hands?.Search : null, input, out Refusal? refused) && !pages.Use.Do(heard ? Hands?.Key : null, input, out refused)
+            && !pages.Talk.Do(heard ? Talking?.View : null, input, out refused)
+            && !pages.Commands.Do(heard ? Quick?.Commands : null, Quick?.Fills, input, out refused)
             && !pages.Hotbar.Do(heard ? Quick?.Fills : null, input, out refused) && !pages.Map.Do(heard ? Map : null, input, out refused)
             && !pages.Journal.Do(heard ? Notebook?.View : null, input, out refused)) return false;
         if (refused is null) Refused = null;
@@ -690,11 +769,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which line they are on in what is open, on each of the screens.</summary>
-    private (string?, int?, int, int, int?, int?, bool?, int?, string?, int) Line =>
-        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.ChosenWorn, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
+    private (string?, int?, int, int, int?, int?, bool?, int?, int?, string?, int) Line =>
+        (Quick?.Commands.Title, Quick?.Commands.Pointed, Quick?.Fills?.Row ?? 0, Quick?.Fills?.Place ?? 0, Hands?.Search?.Chosen, Hands?.Search?.ChosenWorn, Hands?.Search?.OnOwn, Hands?.Key.Chosen, Talking?.View.Chosen, Notebook?.View.Line?.Id, Notebook?.View.Page ?? 0);
 
     /// <summary>Whoever goes on to another line, with a stick or a key that is held, isn't told any more why the last one didn't work.</summary>
-    private void Moved((string?, int?, int, int, int?, int?, bool?, int?, string?, int) from)
+    private void Moved((string?, int?, int, int, int?, int?, bool?, int?, int?, string?, int) from)
     {
         if (opened is not null && Line != from) Refused = null;
     }
@@ -705,7 +784,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         HandOver();
         Map?.Step(seconds);
         if (Notebook?.Hold(seconds) is Refusal last) (outcome, asked, Refused) = (null, null, last);
-        if (Hands is null) return false;
+        Talking?.Hold(seconds);
+        if (Hands is null) return Talking is { IsOpen: true };
         bool open = Opened is not null;
         var line = Line;
         Quick?.Hold(seconds);
@@ -736,7 +816,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         (opened, flew) = (Opened, View.IsUp);
         held = default;
         // The pack beneath the ring hears no key any more, nor that one came up, whichever way the ring opened.
-        if (Quick is { IsOpen: true }) Hands?.LetGo();
+        if (Quick is { IsOpen: true })
+        {
+            Hands?.LetGo();
+            Talking?.LetGo();
+        }
+        else if (Talking is { IsOpen: true }) Hands?.LetGo();
         Map?.LetGo();
         Notebook?.LetGo();
         Belong();
@@ -750,7 +835,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     }
 
     /// <summary>Which of the player's actions mean something now (<see cref="Scenes.Keys"/>), or null when something else has the keys.</summary>
-    private string? Place => keysOf is not null ? null : Loading is { IsOpen: true } ? Loading.Facts!.Trouble is null ? null : Scenes.Keys.Stands : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Hands?.Place ?? (View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
+    private string? Place => keysOf is not null ? null : Loading is { IsOpen: true } ? Loading.Facts!.Trouble is null ? null : Scenes.Keys.Stands : Notebook?.Place ?? (Map is { IsOpen: true } ? Scenes.Keys.OnMap : null) ?? Quick?.Place ?? Talking?.Place ?? Hands?.Place ?? (View.IsUp ? Scenes.Keys.InFlight : Scene.Place);
 
     private void Used(Refusal? refused, bool wasOpen)
     {
@@ -764,6 +849,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal void LoseKeys(string to)
     {
         Hands?.LetGo();
+        Talking?.LetGo();
         Quick?.LetGo();
         Map?.LetGo();
         Notebook?.LetGo();
@@ -785,10 +871,12 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         {
             Map?.Close();
             Notebook?.View.Close();
+            Talking?.View.Close();
         }
         Map?.Look();
         Notebook?.View.Look();
         Compass?.Look();
+        if (Talking?.View.Look() is Refusal lost) (outcome, asked, Refused) = (null, null, lost);
         if (Hands is null) return;
         Hands.Pointing.Look(Player.Gaze);
         // Whoever falls sees what became of them, and not a ring in front of it. They can open it again and look.
@@ -996,6 +1084,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>The same for the ring of commands and for filling the hotbar.</summary>
     internal Behind BehindCommands { get; set; } = Behind.GoesOn;
 
+    /// <summary>And for an open conversation.</summary>
+    internal Behind BehindTalking { get; set; } = Behind.GoesOn;
+
     public void Dispose()
     {
         GiveUp();
@@ -1111,7 +1202,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Set Whole(Hands? hands, Quick? quick, Key[] keys)
         {
             MapView? map = MapOf(scene, play, actions);
-            return new(name, scene, player, play, sight, actions, presses, hands, quick, map, map is null ? null : new Compass(map.Book), JournalOf(scene, play, actions), keys);
+            return new(name, scene, player, play, sight, actions, presses, hands, TalkingOf(scene, play), quick, map, map is null ? null : new Compass(map.Book), JournalOf(scene, play, actions), keys);
         }
     }
 
@@ -1282,6 +1373,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             else if (asked.To is not null) FailsAt = asked.To;
             outcome = $"Loading is {(LoadsSlowly ? "slow" : "as fast as it can be")}{(FailsAt is null ? "" : ", and comes to nothing the next time")}.";
         }) { Plain = true, On = ActsOn.AChoice, Choices = () => ["slow", "fast", FailsMaking, FailsOnGround, FailsArriving], WhileHeld = true },
+        new("log", "Opens the lower-left text log and command line.", _ => OpenLog?.Invoke()) { Plain = true, WhileHeld = true },
     ];
 
     private static readonly Dictionary<string, Vector2> Ways = new()
@@ -1339,3 +1431,9 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private static ArgumentException Unknown(string name) =>
         new($"There is no scene '{name}'. The scenes are {string.Join(", ", SceneList.All.Select(scene => scene.Name))}.", nameof(name));
 }
+
+internal sealed record StageBackRequest;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(StageBackRequest))]
+internal sealed partial class StageBackJson : JsonSerializerContext;

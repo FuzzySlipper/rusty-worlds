@@ -143,7 +143,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -428,7 +428,7 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // The guard of the island says the same again to whoever has just used them, for that is to talk to them.
             // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard, and what comes of a shot in the village is seen once time passes.
-            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or "log" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
             // Travelling holds the world until stepping back down onto the road.

@@ -113,6 +113,13 @@ internal sealed class RingScene : IScene
     /// <summary>Whether the world is held for a look at the last blow.</summary>
     internal bool Looking { get; set; }
 
+    public bool Back()
+    {
+        if (!Looking) return false;
+        Looking = false;
+        return true;
+    }
+
     /// <summary>Whether the mouse is with the sliders now, and not in the game.</summary>
     internal bool AtSliders { get; set; }
 
@@ -319,7 +326,12 @@ internal sealed class RingScene : IScene
         Doing is { } exercise ? $"\n{exercise.Says}" : "",
         !Looking && Fight.Last is { Came: not Came.UnderWay } last ? $"\n{Words.Of(last.Blow).Says}: {last.Lines}" : "",
         Fight.YourCame is string yours ? $"\n{yours}" : "",
-        $"\n{(Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.CastBolt, " casts a bolt, ")}{key(Scenes.Keys.CastFireball, " a fireball, and ")}{key(Scenes.Keys.ReadyFireball, " holds one ready. ")}{key(Scenes.Keys.KeepBeam, " keeps up a beam while you hold it, and ")}{key(Scenes.Keys.KeepShield, " a shield against spells. ")}")}{key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. ")}{key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")}");
+        Wrong > 0 ? $"\nMarked wrong: {Wrong}." : "");
+
+    public string Help(Func<InputAction, string, string> key) => string.Concat(
+        Looking ? "" : $"{key(Scenes.Keys.Strike, " strikes, and from above when you hold it. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.CastBolt, " casts a bolt, ")}{key(Scenes.Keys.CastFireball, " a fireball, and ")}{key(Scenes.Keys.ReadyFireball, " holds one ready. ")}{key(Scenes.Keys.KeepBeam, " keeps up a beam while you hold it, and ")}{key(Scenes.Keys.KeepShield, " a shield against spells. ")}",
+        key(Scenes.Keys.WhatCounted, Looking ? " goes on. " : " shows what counted. "),
+        key(Scenes.Keys.ThatWasWrong, $" says that his blow was wrong ({Wrong} so far).")).Trim();
 
     private string Beside(int number)
     {

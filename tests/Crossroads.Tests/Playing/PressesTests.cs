@@ -246,12 +246,16 @@ public sealed class PressesTests
         Assert.Null(stage.Ask(new("deal", "keeper")));
         window.Update(5);
         Vector3 stood = stage.Player.Feet;
-        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyJ, KeyboardControl.KeyK, KeyboardControl.Digit1, KeyboardControl.Space])
+        foreach (KeyboardControl key in (KeyboardControl[])[KeyboardControl.KeyJ, KeyboardControl.KeyK, KeyboardControl.Digit0, KeyboardControl.Space])
         {
             Tap(window, key);
             window.Update(2);
             Assert.Equal("The keys belong to what you look into now.", stage.Refused?.Why);
         }
+        // Numbers 1–9 belong to the numbered use menu and never leak to the hotbar (even past the end of the list).
+        Tap(window, KeyboardControl.Digit9);
+        window.Update(2);
+        Assert.True(stage.Hands!.IsOpen);
         // The console has them for a while, and gives them back to the list and not to the world.
         product.Console.Open();
         window.Update(5);

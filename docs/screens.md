@@ -19,7 +19,7 @@ Then every screen can be worked with the mouse alone, with the keys alone, with 
 
 ## The options menu
 
-The Engine has one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and a game's own pages for settings go once it uses it. Crossroads and Wandering have it. In Crossroads Escape opens it, or the menu button of a controller, and the world stands still meanwhile.
+The Engine has one options menu for every game (rusty-engine #12620), with tabs for the game, the picture, the sound and the controls. Changing your keys is in it, by the rules on the page about [actions](actions.md#changing-keys-and-buttons). A game adds its own options, hides what it doesn't want and gives it its look. So Worlds builds no such menu, and a game's own pages for settings go once it uses it. Crossroads and Wandering have it. In Crossroads Escape and a controller's Back (`B`) close whatever is open on top first, one step at a time (holding Escape never closes a second thing), and only open the options menu when nothing is open (`worlds-escape.ts`, mounted before `addOptionsMenu`). While the options menu is open the world stands still.
 
 What it has to do as a screen:
 
@@ -48,7 +48,7 @@ There are two kinds of screen. What tells them apart is who knows which line you
 
 | | Screens about things in the world | Pages |
 | --- | --- | --- |
-| Which | The pack and what lies beside it, the list that the use key shows, the hotbar, the ring, maps | The options menu, the title, the pause, questions, typing a name, and the screens that stay with a game: character, spells, crafting, conversation, journal |
+| Which | The pack and what lies beside it, the list that the use key shows (`UsePage`), conversations (`TalkView` / `TalkPage`), the hotbar, the ring, maps | The options menu, the title, the pause, questions, typing a name, and the screens that stay with a game: character, spells, crafting, journal |
 | Who knows the line you are on | The game | The page |
 | Keys | Yours. You change them in the options menu, like all others | Fixed: the arrows, Enter and Escape, or the cross, the left stick, A and B |
 | Who does the moving round | Worlds | The Engine, with a part that its options menu uses too |
@@ -256,6 +256,14 @@ Patch asked for one plain way to handle longer text, since Wandering will have b
 - **The books, how a page looks and what a quest writes** stay in the game.
 - **You can try it in Crossroads,** in the street, which you choose in the [developer menu](developer-tools.md#the-menu). A book lies on the table in the inn, and two notices hang on the board beside the gate. E, X on a controller, or a click reads what you point at. J opens your journal, there and in the parish, or "Your journal" on the command ring. N writes a note and E changes one. With a controller you choose one letter after another, and so you can with the mouse.
 
+## Talking, the use menu, and the text panel
+
+- **Holding the use key opens an interactive numbered menu** (`UsePage` + `worlds-use.ts`), rather than a static text block under the crosshair. Every line can be chosen by clicking, pressing `1`–`9`, moving with arrows/D-pad and pressing Enter/E/A, or closing with Escape/B. Actions that somebody would mind require holding the click or key, and rule 9 checks that the label still matches what was shown.
+- **Talking keeps questions together and never overwrites earlier answers** (`TalkView` + `TalkPage` + `worlds-talk.ts`). Questions stay in a fixed order across answers so nothing jumps under your hand; asked lines carry a `✓` mark, and disabled follow-ups stay reachable and say why. You can pick a question by clicking, pressing `1`–`9`, arrows + Enter/E/Space, or controller D-pad/stick + A/X. Behind it, the world does whatever one line in `PlayTime` (`BehindTalking`) says.
+- **Speech and earlier answers flow into the one lower-left text panel** (`TextLog` + `WordsPage` + `words-console.ts`), alongside what happened, deeds, refusals, notices and typed commands — without needing `--live-debug`. While talking, `PageUp`/`PageDown`, mouse wheel, or controller `LT`/`RT` scroll back through earlier replies to compare them. See [the line in the window](playing-in-words.md#the-line-in-the-window).
+- **Help stays off the picture.** Crossroads shows no footer of key hints over the scene; only the short crosshair prompt stays. The first page of the [developer menu](developer-tools.md#the-menu) carries a live "How to play now" panel showing only what holds for the current scene, device and camera mode, and the lower-left text panel opens with one short line naming the key for it.
+- **You can try it in Crossroads,** in the island's village (tap E on a villager to open their topics, or hold E for the numbered use menu) and in `note` (ask the factor, read the board, and ask the storekeeper to see every answer kept in order in the lower-left panel).
+
 ## Easier to see and to read
 
 These are lines in [the options menu](#the-options-menu), and every screen follows them.
@@ -430,7 +438,8 @@ Dagger's paths start at `src/ui/` and Wandering's too, both on their `worlds` br
 
 | | Dagger | Wandering | Worlds and Crossroads |
 | --- | --- | --- | --- |
-| Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts` |
+| Who has the keys | `interaction.ts`, `input-claims.ts` | `interaction.ts`, `layers.ts` | `src/ui/words-console.ts`, `src/ui/worlds-escape.ts` |
+| Text panel and talking | — | — | `src/RustyWorlds/Playing/TextLog.cs`, `src/RustyWorlds.Presentation/WordsPage.cs`, `src/RustyWorlds/Conversing/TalkView.cs`, `src/RustyWorlds.Presentation/TalkPage.cs`, `src/RustyWorlds.Presentation/UsePage.cs`, `src/ui/worlds-talk.ts`, `src/ui/worlds-use.ts` |
 | Moving round a screen | `navigation.ts`, `redraw.ts`, `select-list.ts`, `letter-picker.ts` | `navigation.ts` on `@rusty-engine/screen-navigation`, `redraw.ts`, `select-list.ts` | `src/RustyWorlds/Handling/UseKey.cs`, `Search.cs`; the stick and held keys in `src/RustyWorlds/Pressing/HeldWay.cs`. Engine: `render/packages/screen-navigation` |
 | What holds the world | `src/WorldRpg.Rulesets.Daggerfall/Session/DaggerfallOpenInteractions.cs` | `src/CraftSurvive.Game/CraftSurviveProduct.cs`, `src/CraftSurvive.Game/GameMenu.cs` | `src/RustyWorlds/Time/PlayTime.cs` |
 | Options | `settings.ts`, `controls.ts`, `video.ts` | The Engine's menu, in `main.ts`; `src/CraftSurvive.Game/Modules/Options/GameOptions.cs` | The Engine's menu, in `crossroads/ui/main.ts`. Engine: `render/packages/options-menu` |

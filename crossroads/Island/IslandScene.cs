@@ -13,6 +13,7 @@ using Rusty.Engine.Interaction;
 using Rusty.Engine.Options;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Conversing;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
@@ -492,6 +493,8 @@ internal sealed class IslandScene : IScene
     // The people of the village.
     internal TownLife Life => life;
     public (Uses, ActorId)? Usable => (life.Uses, life.Player);
+    public ITalkViewRules Talking => life.Asking;
+    public void Talks(Func<string, bool> open) => life.OpenTalk = open;
     public Contents? Contents => life.Trade.Contents;
     public void Opens(Search search) => life.Trade.Search = search;
     public Gear? Gear => life.Trade.Gear.Places;

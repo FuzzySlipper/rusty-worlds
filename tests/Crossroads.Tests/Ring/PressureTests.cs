@@ -503,11 +503,12 @@ public sealed class PressureTests
         }
         string lines = fight.Last!.Lines;
         Assert.Contains(lines, stage.Notice);
-        Assert.Contains("guards while you hold it", stage.Notice);
+        Assert.DoesNotContain("guards while you hold it", stage.Notice);
+        Assert.Contains("guards while you hold it", stage.SceneHelp);
         Assert.Null(stage.Ask(Asked.Read("what-counted")!.Value));
         Assert.DoesNotContain(lines, stage.Notice);
-        Assert.DoesNotContain("guards while you hold it", stage.Notice);
-        Assert.Contains("goes on", stage.Notice);
+        Assert.DoesNotContain("guards while you hold it", stage.SceneHelp);
+        Assert.Contains("goes on", stage.SceneHelp);
     });
 
     /// <summary>What it says of one enemy and of two is of one and of two, although a third is chosen.</summary>

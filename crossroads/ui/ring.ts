@@ -25,6 +25,8 @@ export interface RingOptions {
   readonly busy: () => boolean;
   readonly toGame: () => void;
   readonly toPage: () => void;
+  /** Closes the look from above without needing `--live-debug`. */
+  readonly closeLook?: () => void;
 }
 
 /** When, his place and facing, how far it counts, his hand, the tip, your place and the way you look, for a swing the far ends of the blade's line and of its front, how far up your guard is, whether it counts, and how tired it is from 0 to 1, or null if it is one that doesn't tire. */
@@ -134,7 +136,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const MOUSE = 'KeyM';
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
-export function mountRing(root: HTMLElement, options: RingOptions): { show(panel: string): void; dispose(): void } {
+export function mountRing(root: HTMLElement, options: RingOptions): { show(panel: string): void; backSliders(): boolean; backLook(): boolean; dispose(): void } {
   const document = root.ownerDocument;
   const { link, aim } = options;
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = ''): HTMLElementTagNameMap[K] => {
@@ -622,6 +624,17 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
         guarded.textContent = ofGuard(blow);
         draw(blow);
       }
+    },
+    backSliders() {
+      if (ring.hidden || !withMouse) return false;
+      giveMouse(false);
+      return true;
+    },
+    backLook() {
+      if (ring.hidden || !facts?.looking) return false;
+      if (options.closeLook !== undefined) options.closeLook();
+      else void send('words.do what-counted');
+      return true;
     },
     dispose() {
       document.removeEventListener('keydown', onKeyDown, true);

@@ -19,6 +19,7 @@ public sealed partial class AskedOfTimeTests
         ("src/RustyWorlds/Playing/ConsoleEntry.cs", "public string? HeldBy { get; init; }", "shows it"),
         ("src/RustyWorlds/Playing/Answer.cs", "public string? HeldBy { get; init; }", "shows it"),
         ("src/RustyWorlds/Playing/AnswerWords.cs", "if (now.HeldBy is string held) text.Append(", "shows it"),
+        ("src/RustyWorlds.Presentation/WordsPage.cs", "(\"heldBy\", state?.HeldBy is string held ? values.String(held) : values.Null()),", "shows it"),
         ("src/RustyWorlds/Developing/Pace.cs", "return play.HeldFast ?? play.HeldBy;", "shows it"),
         ("crossroads/Scenes/Hands.cs", "Held = () => HeldBy(Looking, null), HeldFromPack = () => HeldBy(Looking, Stage.PauseKey)", "refuses"),
         ("crossroads/Scenes/Hands.cs", "string? HeldBy(string but, string? orBut) =>", "refuses"),

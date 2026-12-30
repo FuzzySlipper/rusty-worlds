@@ -5,6 +5,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
+using RustyWorlds.Conversing;
 using RustyWorlds.Flying;
 using RustyWorlds.Commands;
 using RustyWorlds.Developing;
@@ -58,6 +59,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What the page shows beside the words, in a scene that has more to show, as JSON. Which scene it is for, it says itself.</summary>
     string Panel => "";
 
+    /// <summary>Takes one step back on something the scene itself has open (such as the ring's look from above). True when something closed.</summary>
+    bool Back() => false;
+
     /// <summary>Which way the player looks, given before each step.</summary>
     void Look(Vector3 forward) { }
 
@@ -101,6 +105,12 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>Told how a text is shown to them. False when it isn't, because they play in words, and then it has to be told.</summary>
     void Shows(Func<string, bool> text) { }
+
+    /// <summary>Rules for an open conversation screen (<see cref="TalkView"/>), in a scene whose people have topics to ask.</summary>
+    ITalkViewRules? Talking => null;
+
+    /// <summary>Told how a conversation screen opens for someone. False when playing in words, where talking stays one line at a time.</summary>
+    void Talks(Func<string, bool> open) { }
 
     /// <summary>How many places of the hotbar are the first of the pack. The others, and with 0 all of them, only hold requests.</summary>
     int OfThePack => 0;
@@ -213,6 +223,10 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Words the page shows for the scene, or none. Every scene has to say so itself, or one that is written wrongly would be silent.</summary>
     /// <param name="key">What the player calls the key for something and then what it does, or nothing when it has no key.</param>
     string Notice(Func<InputAction, string, string> key);
+
+    /// <summary>How this scene is played and what its own keys do, shown on the first page of the developer menu rather than over the picture.</summary>
+    /// <param name="key">What the player calls the key for something and then what it does, or nothing when it has no key.</param>
+    string Help(Func<InputAction, string, string> key) => "";
 
     /// <summary>Told once the overlays are this scene's, for one whose own actions switch one of them.</summary>
     void Draws(Overlays drawn) { }

@@ -49,6 +49,7 @@ internal sealed class Quick
         Ring more = new("More",
             new RingLine("Wait until something happens", new("wait", "news")),
             RingLine.To(new("Another scene", [.. SceneList.All.Select(one => new RingLine(one.Name, new("start", one.Name)))])),
+            new RingLine("Text log", new("log")),
             new RingLine("Start this one again", new("restart")));
         Ring first = new("Commands",
             search is null ? null : new RingLine("Your pack", new("pack")),

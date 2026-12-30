@@ -80,4 +80,7 @@ internal static class SceneList
     internal static bool IsSaved(string name) => name is "village" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring";
 
     internal static bool Has(string name) => Array.Exists(All, scene => scene.Name == name);
+
+    /// <summary>What the scene list says of how a scene is played.</summary>
+    internal static string Says(string name) => Array.Find(All, scene => scene.Name == name).Says ?? "";
 }

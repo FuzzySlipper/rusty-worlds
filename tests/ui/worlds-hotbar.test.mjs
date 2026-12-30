@@ -118,3 +118,15 @@ test('what lies there is sent once, and a page that lacks it asks', () => {
   hotbar.show({ ...first, lies: null });
   assert.deepEqual([take(), had.length], [[{ act: 'want' }], 1]);
 });
+
+test('back() asks the game to step back only while open', () => {
+  const { hotbar, take } = rows();
+  assert.equal(hotbar.back(), false);
+  hotbar.show(facts({ open: false }));
+  assert.equal(hotbar.back(), false);
+  hotbar.show(facts({ open: true }));
+  assert.equal(hotbar.back(), true);
+  assert.deepEqual(take(), [{ act: 'back' }]);
+  hotbar.show(null);
+  assert.equal(hotbar.back(), false);
+});

@@ -137,21 +137,26 @@ A quick game stays open between commands and closes itself after a quarter of an
 
 ## The line in the window
 
-In Crossroads / opens it, at the bottom left, unless you have given it another key. You type the same commands there. The same key or Escape closes it. Crossroads has to run with `rusty dev --live-debug`, and without that the key does nothing. [A script or an agent](#playing) can use it from outside, and then you see it in the window too.
+In Crossroads there is **one scrolling text and input panel at the lower left** (`TextLog` + `WordsPage` + `words-console.ts`), always present during play and working **without `--live-debug`**. Speech, what happened, deeds, refusals, short notices, and typed commands with their answers all flow through this one panel.
 
-From top to bottom it shows what happened, the buttons for time, what you typed with its answers, and the line with what fits it. A developer command is blue where it happened, and is called one where it is offered.
+- **Quiet during play, scrollable whenever you want:** while you walk or fight with pointer lock, the panel is compact and lets mouse clicks pass straight through (`pointer-events: none`), fades and shrinks after a quiet spell (respecting reduced motion), dims older lines so the newest stand out, and wakes as soon as something new arrives. When the pointer is free (such as during a conversation or screen) you can scroll it with the mouse; with the keyboard `PageUp`/`PageDown` scroll it, and on a controller you can open it from `"Text log"` under `"More"` on the command ring (and scroll it with D-pad/triggers/stick, or `LT`/`RT` while talking).
+- **Clear without colour alone:** every kind of line carries a non-colour cue (speaker prefix or `«` with left border for speech, `•` for deeds, `!` for refusals, `—` for notices, `>` for typed lines, `↳` for answers, `[script]` for scripts, `[dev]` for developer commands). A game can leave out kinds it does not want (`TextLog.Omit`, `leaveOut` on the page).
+- **History and saving:** `TextLog` keeps the newest 300 lines by default (`TextLog(int kept = 300)`), is transient by default rather than saved (with `Read()` and `Restore(...)` for games that choose to save it), and omits developer lines by default so ordinary play stays clean.
+- **Typing without `--live-debug`:** `/` (or clicking "Type (/)", or `"Text log"` on the command ring) expands the panel with the input line, live completions, command history, and time buttons, driven directly by the Engine's projection and `worlds.words` intent. Escape, controller `B`, or `/` collapses it back to the quiet lower-left feed without opening the options menu. `--live-debug` is only needed for developer commands (which work in the same line and are marked `[dev]` when `--live-debug` is active) and for driving the window from outside (`scripts/play.sh`).
 
-It should be a better console than either game has today. Both open the Engine's, with the key left of the 1. That one already completes a command and remembers the last ones, but it knows only developer commands. It completes their names and not what comes after them, and the player's own actions aren't in it. In Dagger you stop the game separately while you type.
+From top to bottom when expanded it shows the scrolling text feed, the buttons for time, completions that fit what you are typing, and the input line itself.
 
-- **Everything in one line:** what a player can do, and developer commands, clearly marked. A script in which one was used says so, because it is no longer a player's game.
+It replaces the separate old consoles in both games:
+
+- **Everything in one panel:** speech, happenings, player actions, and (when `--live-debug` is running) developer commands, clearly marked. A script in which a developer command was used says so, because it is no longer a player's game.
 - **It helps you type:** it offers whole lines that fit here, with the names of things you can see, and says why something would be refused.
 - **What it offers gives nothing away.** Only what you have noticed is in it. For someone you saw before it can say "You don't see wolf-2 now".
-- **What happened runs beside it,** in the same words a tester reads.
-- **Time is at hand:** run or wait, one step, half a second, until ready. Opening the line makes the world wait, unless you say otherwise. Closing it gives you back what you had before. Neither moves the world.
+- **What happened runs in the same feed,** in the same words a tester reads, so earlier answers and events stay available to scroll back and compare.
+- **Time is at hand:** run or wait, one step, half a second, until ready. Opening the typing line makes the world wait, unless you say otherwise. Closing it gives you back what you had before. Neither moves the world.
 - **Between two lines nothing moves at all,** not even an arrow in the air, as in the quick way. Otherwise the script would come out differently each time. So a swing of yours stands still when you open the line, and goes on with the next thing you type or when you close it.
-- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also click into the game and leave the console open. Then the keys are the game's again, and the key that opened the line brings you back to it.
+- **While you type, no key reaches the game.** A key you held when you opened it is let go, and one you hold when you close it does nothing until you press it again. You can also click into the game and leave the panel expanded. Then the keys are the game's again, and the key that opened the line brings you back to it.
 - **Typing something new ends what goes on,** as soon as you can do anything else, so never in the middle of a blow. `look`, `map` and `help` disturb nothing, and an empty line only stops.
-- **Whatever any game would want goes into the Engine's console.** Worlds adds the actions, the names and what happened. A game says which key opens it, what its lines about time are, and how it gives the keys back.
+- **Each game picks its look and filters.** Worlds supplies `TextLog`, `WordsPage` and `words-console.ts`; a game says which key opens the line, what its lines about time are, which kinds to omit, and how it gives the keys back.
 
 What happens to it when the game does something else:
 

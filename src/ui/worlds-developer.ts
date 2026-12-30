@@ -51,6 +51,10 @@ export interface DeveloperMenu {
    * A game whose host takes no commands has none, and then it says so.
    */
   toggle(): Promise<void>;
+  /** Whether the menu is currently open, even while the player has clicked back into the game. */
+  isOpen(): boolean;
+  /** Closes the menu if it is open. Returns true when it was open. */
+  close(): boolean;
   /** Whether the keys belong to it, and the game gets none. */
   hasKeys(): boolean;
   /**
@@ -65,6 +69,7 @@ export interface DeveloperMenu {
 type Choice = { readonly label: string; readonly command: string };
 type Line = { readonly text: string; readonly hint?: string } & (
   | { readonly kind: 'says' | 'under' }
+  | { readonly kind: 'panel'; readonly lines: readonly string[] }
   | { readonly kind: 'picture'; readonly svg: string }
   | { readonly kind: 'button'; readonly command: string; readonly whyNot: string | null }
   | { readonly kind: 'switch'; readonly isOn: boolean; readonly on: string; readonly off: string }
@@ -96,8 +101,11 @@ const STYLE = `
   .worlds-developer__tabs button { text-align: left; background: transparent; border-color: transparent; }
   .worlds-developer__menu button.now { border-color: #d8a657; color: #f0c987; }
   .worlds-developer__page { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px; padding: 8px 10px; overflow: auto; }
-  .worlds-developer__says, .worlds-developer__under, .worlds-developer__switch, .worlds-developer__choice, .worlds-developer__slider, .worlds-developer__ask, .worlds-developer__row, .worlds-developer__picture { flex: 1 1 100%; margin: 0; }
+  .worlds-developer__says, .worlds-developer__under, .worlds-developer__panel, .worlds-developer__switch, .worlds-developer__choice, .worlds-developer__slider, .worlds-developer__ask, .worlds-developer__row, .worlds-developer__picture { flex: 1 1 100%; margin: 0; }
   .worlds-developer__says { white-space: pre-wrap; }
+  .worlds-developer__panel { margin-bottom: 4px; padding: 8px 10px; box-sizing: border-box; background: #181c22; border: 1px solid #4b5563; border-left: 3px solid #d8a657; border-radius: 4px; }
+  .worlds-developer__panel-title { margin: 0 0 4px; font-size: .95em; font-weight: 600; color: #f0c987; }
+  .worlds-developer__panel-line { margin: 4px 0 0; color: #d5dce6; white-space: pre-wrap; overflow-wrap: anywhere; }
   .worlds-developer__picture { display: block; min-width: 0; width: 100%; height: auto; border-radius: 3px; }
   .worlds-developer__under { margin-top: 8px; font-size: .9em; font-weight: 600; color: #b8c5d6; }
   .worlds-developer__switch { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; cursor: pointer; }
@@ -238,6 +246,21 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
     const makers: { readonly [Kind in Line['kind']]: () => { element: HTMLElement; update(line: LineOf<Kind>): void } } = {
       says: () => words('says'),
       under: () => words('under'),
+      panel: () => {
+        const element = make('section', 'panel'), title = make('h3', 'panel-title'), body = make('div', 'panel-body');
+        element.append(title, body);
+        let shownLines = '';
+        return {
+          element,
+          update(line) {
+            title.textContent = line.text;
+            const next = JSON.stringify(line.lines);
+            if (next === shownLines) return;
+            shownLines = next;
+            body.replaceChildren(...line.lines.map((one) => make('p', 'panel-line', one)));
+          },
+        };
+      },
       picture: () => {
         // As an image nothing in it can do anything.
         const element = make('img', 'picture');
@@ -375,7 +398,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
       const next: typeof rows = new Map(), times = new Map<string, number>();
       for (const line of facts.lines) {
         // What a page says changes, and stays the same line.
-        const kind = line.kind === 'says' ? line.kind : `${line.kind} ${line.text}`, time = times.get(kind) ?? 0, key = `${kind} ${time}`;
+        const kind = line.kind === 'says' || line.kind === 'panel' ? line.kind : `${line.kind} ${line.text}`, time = times.get(kind) ?? 0, key = `${kind} ${time}`;
         times.set(kind, time + 1);
         const row = rows.get(key) ?? (makers[line.kind] as () => { element: HTMLElement; update(line: Line): void })();
         row.update(line);
@@ -517,7 +540,7 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
   // The page may have the cursor nowhere, such as after a click on something that went away. Its Escape is the menu's all the same.
   const onKeyDown = (event: KeyboardEvent): void => {
     byMouse = false;
-    if (event.key !== 'Escape' || !keys || shell?.isOpen !== true || isElsewhere(event.target)) return;
+    if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || !keys || shell?.isOpen !== true || isElsewhere(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
     shell.close();
@@ -590,6 +613,13 @@ export function mountDeveloperMenu<Panel = never>(root: HTMLElement, options: De
 
   return {
     toggle,
+    isOpen: () => shell?.isOpen === true,
+    close() {
+      if (shell?.isOpen !== true) return false;
+      byMouse = false;
+      shell.close();
+      return true;
+    },
     hasKeys: () => keys,
     takesBack() {
       if (!keys || shell?.isOpen !== true) return false;

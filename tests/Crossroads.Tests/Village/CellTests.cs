@@ -90,11 +90,12 @@ public sealed class CellTests
         Stage stage = product.Stage;
         Hours hours = ((VillageScene)stage.Scene).Village.Hours;
         window.Update(2);
-        Assert.EndsWith("F: rest six hours.", stage.Notice.Split('\n')[1]);
+        Assert.EndsWith("F: rest six hours.", stage.SceneHelp);
+        Assert.DoesNotContain("F:", stage.Notice);
         hours.LockUp();
         window.Update(2);
         Assert.Contains("Locked up for 30 more days", stage.Notice);
-        Assert.DoesNotContain("F:", stage.Notice);
+        Assert.DoesNotContain("F:", stage.SceneHelp);
     });
 
     /// <summary>Six hours of daylight take six times four from whoever is pale and lies in the open, and nothing under the awning.</summary>

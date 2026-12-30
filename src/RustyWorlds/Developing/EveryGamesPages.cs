@@ -23,9 +23,11 @@ public static class EveryGamesPages
     /// <param name="now">Which one is playing.</param>
     /// <param name="start">The command that begins one.</param>
     /// <param name="again">The command that begins the one now playing again.</param>
-    public static DeveloperPage Starts(IEnumerable<(string Name, string Says)> all, Func<string> now, Func<string, string> start, string again) => new("scenes", "Scenes", page =>
+    /// <param name="first">What stands at the top of the page before the list, such as a panel of what holds right now.</param>
+    public static DeveloperPage Starts(IEnumerable<(string Name, string Says)> all, Func<string> now, Func<string, string> start, string again, Action<PageLines>? first = null) => new("scenes", "Scenes", page =>
     {
         string plays = now();
+        first?.Invoke(page);
         page.Button($"Start {plays} again", again);
         foreach ((string name, string says) in all) page.Row(name, says, name == plays, [("Start", start(name))]);
     });

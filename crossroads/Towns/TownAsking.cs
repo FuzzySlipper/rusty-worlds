@@ -1,7 +1,9 @@
+using System.Numerics;
 using RustyWorlds.Actors;
 using RustyWorlds.Conversing;
 using RustyWorlds.Handling;
 using RustyWorlds.Noticing;
+using RustyWorlds.Playing;
 
 namespace Crossroads.Towns;
 
@@ -9,7 +11,7 @@ namespace Crossroads.Towns;
 /// What one can ask the people of a town and say to them. That there is a list of it, and that one question comes after another, is Worlds' (<see cref="Conversations"/>).
 /// <para>Each of them says what they took in themselves, what they were told, and by whom. What they hide in talk they hide here as well (<see cref="TownTalk"/>), and whoever is against the player says why and nothing else.</para>
 /// </summary>
-internal sealed class TownAsking : IConversationRules
+internal sealed class TownAsking : IConversationRules, ITalkViewRules
 {
     private const string Player = "player", Ask = "ask", Mind = "mind", Sorry = "sorry";
 
@@ -128,4 +130,43 @@ internal sealed class TownAsking : IConversationRules
 
     /// <summary>What the player has been told and has read, the latest first.</summary>
     internal IReadOnlyList<string> Heard() => life.Answers.Knows.Tell(Player, TownAnswers.Seconds(life.Clock.Now));
+
+    // ITalkViewRules: drives Worlds' TalkView conversation screen with stable, non-jumping topics.
+
+    string ITalkViewRules.Name(string id) => id;
+
+    void ITalkViewRules.Topics(string id, List<TalkTopic> into)
+    {
+        if (life.Answers.Find(id) is not ActorId who || !life.Answers.IsUp(who)) return;
+        Spoken spoken = To(who);
+        IReadOnlyList<Use> offered = Conversations.Of(spoken);
+        // Find which topics were already answered in the current active conversation.
+        int? current = null;
+        foreach (Said one in Conversations.With(id, Player)) current = one.IsLast || spoken.At - one.At > Pause ? null : one.Conversation;
+        foreach (Use use in offered)
+        {
+            bool asked = current is int conv && Conversations.With(id, Player).Any(one => one.Conversation == conv && one.Topic == use.Verb.Name && !one.Refused);
+            into.Add(new TalkTopic(use.Verb.Name, use.Words) { WhyNot = use.WhyNot, Asked = asked });
+        }
+    }
+
+    TalkReply ITalkViewRules.Ask(string id, string topicId)
+    {
+        if (life.Answers.Find(id) is not ActorId who)
+            return new TalkReply("") { Ends = true, Refused = new(RefusalKind.Changed, "They are no longer here.") };
+        if (Conversations.Ask(To(who), topicId) is not Said said)
+            return new TalkReply("") { Refused = new(RefusalKind.AgainstTheRules, "They can't be asked that now.") };
+        life.Says(who, said.Words);
+        return new TalkReply(said.Words) { Ends = said.IsLast };
+    }
+
+    string? ITalkViewRules.WhyLost(string id)
+    {
+        if (!life.IsHere || life.Answers.Find(id) is not ActorId who || life.Roster.PresenceOf(who) == Presence.Away) return "They are no longer here.";
+        if (!life.Answers.IsUp(who)) return $"{id} is down.";
+        Vector3 player = life.Roster.StandingOf(life.Player).Feet, person = life.Roster.StandingOf(who).Feet;
+        return Vector3.Distance(player, person) <= TownLife.TalkRange ? null : "You are too far away to talk.";
+    }
+
+    void ITalkViewRules.Part(string id) => Conversations.Part(id, Player);
 }

@@ -118,7 +118,8 @@ public sealed class DownpourSkyTests
         Arrive(product, window);
         window.Update(30);
         Assert.Equal(At(9, 14), RainOf(product).Clock.Now, .1);
-        Assert.StartsWith("The clock stands, because the world waits for you. T has it go on.", product.Stage.Notice);
+        Assert.StartsWith("The clock stands, because the world waits for you.", product.Stage.Notice);
+        Assert.Contains("T has the world go on.", product.Stage.SceneHelp);
 
         string Due() => DownpourWords.Due(RainOf(product).Rain!, RainOf(product).Clock.Now).Says;
     });

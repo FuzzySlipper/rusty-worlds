@@ -240,3 +240,40 @@ test('a game that takes no commands has no button for it', async () => {
   assert.equal(all('opener')[0].hidden, true);
   it.dispose();
 });
+
+test('a panel line renders heading and lines in place and close() closes the menu cleanly', async () => {
+  const { it, game, all, button, shells, document } = menu();
+  try {
+    game.lines.scenes = [
+      { kind: 'panel', text: 'How to play now — street (keyboard & mouse, walking)', lines: ['WASD: walk.', 'E: use.'] },
+      { kind: 'button', text: 'Again', command: 'words.do restart', whyNot: null },
+    ];
+    await it.toggle();
+    await settled();
+    const [panel] = all('panel');
+    assert.equal(panel.children[0].textContent, 'How to play now — street (keyboard & mouse, walking)');
+    assert.deepEqual(panel.children[1].children.map((one) => one.textContent), ['WASD: walk.', 'E: use.']);
+
+    // Updating panel keeps the same DOM node and reflects live mode changes.
+    game.lines.scenes = [
+      { kind: 'panel', text: 'How to play now — street (controller, flying)', lines: ['Left stick: fly.'] },
+      { kind: 'button', text: 'Again', command: 'words.do restart', whyNot: null },
+    ];
+    button('Again').send('click');
+    await settled();
+    assert.equal(all('panel')[0], panel);
+    assert.equal(panel.children[0].textContent, 'How to play now — street (controller, flying)');
+    assert.deepEqual(panel.children[1].children.map((one) => one.textContent), ['Left stick: fly.']);
+
+    // Repeated Escape does not close it; close() does.
+    document.listeners.keydown({ key: 'Escape', repeat: true, target: document.createElement('body'), preventDefault() {}, stopPropagation() {} });
+    assert.equal(it.isOpen(), true);
+    assert.equal(shells[0].isOpen, true);
+    assert.equal(it.close(), true);
+    assert.equal(it.isOpen(), false);
+    assert.equal(shells[0].isOpen, false);
+    assert.equal(it.close(), false);
+  } finally {
+    it.dispose();
+  }
+});

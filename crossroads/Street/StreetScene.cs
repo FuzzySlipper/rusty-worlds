@@ -107,12 +107,15 @@ internal sealed class StreetScene : IScene
     public string Say(in Lot lot) => Street.Say(lot);
     public string About(in Lot lot) => Street.About(lot);
     public string Holds(bool own) => own ? Street.HowFull : "";
-    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}. {Street.ForThePlayer}{Street.Waiting}\n{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}";
+    public string Notice(Func<InputAction, string, string> key) => Night is not null ? NightNotice(Night) : $"{StreetWords.Time(Street.Hours.Hour)}. You carry {Street.Carries(Street.Player)}.{(Street.ForThePlayer.Length + Street.Waiting.Length > 0 ? $" {Street.ForThePlayer}{Street.Waiting}" : "")}";
+    public string Help(Func<InputAction, string, string> key) => Night is not null
+        ? $"{(Street.HasBread(Street.Player) ? "Back to your straw with the loaf, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}".Trim()
+        : $"{key(Scenes.Keys.Use, " uses what you point at. Hold it to see everything you can do. ")}{key(Scenes.Keys.Pack, " shows what you carry.")}".Trim();
     private string NightNotice(Night night) => string.Concat(
         $"{StreetWords.Time(Street.Hours.Hour)}{(night.Rain ? ", and it rains" : "")}. ",
-        !night.IsNight ? "It is morning. " : $"The bell has rung, and nobody may be out. {(Street.HasBread(Street.Player) ? "You have a loaf: back to your straw with it, and sleep. " : "Get a loaf from the shelf in the shop, over the counter behind the shutter, and back to your straw. ")}",
+        !night.IsNight ? "It is morning. " : Street.HasBread(Street.Player) ? "You have a loaf. " : "The bell has rung, and nobody may be out. ",
         night.Caught > 0 ? $"You were caught {(night.Caught == 1 ? "once" : $"{night.Caught} times")}. " : "",
-        Street.LastSaid is { Length: > 0 } said ? $"\n{said}" : "");
+        Street.LastSaid is { Length: > 0 } said ? $"\n{said}" : "").TrimEnd();
 
     /// <summary>What there is to try out at night, in the developer menu.</summary>
     private DeveloperPage NightPage(Night night) => new("night", "The night", page =>

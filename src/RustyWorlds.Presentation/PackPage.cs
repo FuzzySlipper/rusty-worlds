@@ -200,6 +200,7 @@ public sealed class PackPage(IPackWords words)
     {
         switch (asked.Act)
         {
+            case "back": search.Back(); return null;
             case "close": search.Close(); return null;
             case "let-go": search.LetGo(); return null;
             case "more": search.More(asked.Many); return null;
@@ -243,7 +244,7 @@ public sealed class PackPage(IPackWords words)
 }
 
 /// <summary>What the page asks for.</summary>
-/// <param name="Act">"choose", "pick", "put" or "use" for the place it names, or "more", "filter", "let-go", "sort", "close" and "open". By itself the page says "have" and "want".</param>
+/// <param name="Act">"choose", "pick", "put" or "use" for the place it names, or "more", "filter", "let-go", "sort", "back", "close" and "open". By itself the page says "have" and "want".</param>
 /// <param name="Own">Whether that place is in their own pack.</param>
 /// <param name="Place">Which one, counted from 0, or -1 for a list with nothing in it.</param>
 /// <param name="Key">What the page showed there, or null for nothing.</param>

@@ -18,6 +18,8 @@ const STYLE = `
 export interface Tabbed {
   /** What the pack shows, or null while it is closed, and what stands on the other tab. */
   show(facts: PackFacts | null, about: string): void;
+  /** Steps back in the pack tab (letting go of what is carried first), or closes the menu. False when closed. */
+  back(): boolean;
   dispose(): void;
 }
 
@@ -77,6 +79,13 @@ export function mountTabbed(root: HTMLElement, options: { readonly ask: PackOpti
       if (words.textContent !== about) words.textContent = about;
       pack.show(facts);
       open();
+    },
+    back() {
+      if (onPack) return pack.back();
+      if (!other.classList.contains('now')) return false;
+      other.classList.toggle('now', false);
+      open();
+      return true;
     },
     dispose() {
       pack.dispose();

@@ -238,3 +238,216 @@ test('a button for time leaves the keys where they are', () => page(async ({ wor
   await settle();
   assert.ok(kept && hasKeys(input) && asked.includes('words.type "wait step"'));
 }));
+
+/** A DOM stub with classList toggling and text nodes for testing unified lower-left text panel mode (no --live-debug). */
+class UnifiedPart {
+  hidden = false; textContent = ''; value = ''; tabIndex = 0; type = ''; autocomplete = ''; placeholder = '';
+  children = []; parent = null; listeners = {}; attributes = {};
+  scrollHeight = 400; scrollTop = 300; clientHeight = 100;
+  constructor(document, tag = 'div') {
+    this.ownerDocument = document;
+    this.tagName = tag;
+    const names = new Set();
+    this.classList = {
+      add: (...more) => { for (const n of more) names.add(n); },
+      remove: (...more) => { for (const n of more) names.delete(n); },
+      contains: (name) => names.has(name),
+      toggle: (name, on) => (on === undefined ? (names.has(name) ? (names.delete(name), false) : (names.add(name), true)) : (on ? (names.add(name), true) : (names.delete(name), false))),
+    };
+    Object.defineProperty(this, 'className', {
+      set: (text) => { names.clear(); for (const name of String(text).split(/\s+/).filter(Boolean)) names.add(name); },
+      get: () => [...names].join(' '),
+    });
+  }
+  get childElementCount() { return this.children.length; }
+  get firstElementChild() { return this.children[0] ?? null; }
+  append(...parts) { for (const part of parts) { if (part && typeof part === 'object') part.parent = this; this.children.push(part); } }
+  replaceChildren(...parts) { this.children = []; this.append(...parts); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((one) => one !== this); this.parent = null; }
+  setAttribute(name, value) { this.attributes[name] = value; }
+  addEventListener(name, act) { (this.listeners[name] ??= []).push(act); }
+  contains(other) { for (let one = other; one; one = one.parent) if (one === this) return true; return false; }
+  focus() {
+    const before = this.ownerDocument.activeElement;
+    if (before === this) return;
+    this.ownerDocument.activeElement = this;
+    before?.send('focusout');
+    this.send('focusin');
+  }
+  blur() {
+    if (this.ownerDocument.activeElement === this) {
+      this.ownerDocument.activeElement = null;
+      this.send('focusout');
+    }
+  }
+  closest() { for (let one = this; one; one = one.parent) if (one.attributes && 'data-rusty-ui-interactive' in one.attributes) return one; return null; }
+  send(name, more = {}) {
+    let stopped = false;
+    const event = { target: this, defaultPrevented: false, repeat: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stopped = true; }, ...more };
+    for (let one = this; one && !stopped; one = one.parent) for (const act of one.listeners[name] ?? []) act(event);
+    return event;
+  }
+  find(name) {
+    const mine = this.classList?.contains(name) ? [this] : [];
+    const deeper = (this.children ?? []).flatMap((child) => (typeof child.find === 'function' ? child.find(name) : []));
+    return [...mine, ...deeper];
+  }
+  fullText() {
+    if (this.children.length === 0) return this.textContent;
+    return this.children.map((c) => (typeof c.fullText === 'function' ? c.fullText() : c.textContent)).join('');
+  }
+}
+
+function unifiedPage(moreOptions = {}) {
+  const heard = {};
+  let inputObserver = null;
+  const document = {
+    activeElement: null,
+    hasFocus: () => true,
+    createElement: (tag) => new UnifiedPart(document, tag),
+    createTextNode: (text) => ({ textContent: text }),
+    addEventListener: (name, act) => { heard[name] = act; },
+    removeEventListener: (name) => { delete heard[name]; },
+  };
+  const root = new UnifiedPart(document), game = new UnifiedPart(document);
+  root.append(game);
+  game.focus();
+  const asked = [], modes = [];
+  const words = mountWordsConsole(root, {
+    ask: (req) => asked.push(req),
+    focusGame: (clicked) => { modes.push(clicked ? 'gameplay-click' : 'gameplay'); if (!clicked) game.focus(); },
+    leaveGame: () => modes.push('interface'),
+    input: { subscribe: (fn) => { inputObserver = fn; return () => { inputObserver = null; }; } },
+    time: { runs: 'world runs', waits: 'world waits', pass: [{ label: 'One step', line: 'wait step' }] },
+    ...moreOptions,
+  });
+  const section = root.find('worlds-words')[0];
+  const happened = section.find('worlds-words__happened')[0];
+  const input = section.find('worlds-words__input')[0];
+  const offers = section.find('worlds-words__offers')[0];
+  const facts = (over = {}) => ({
+    generation: 1,
+    last: 0,
+    kept: 300,
+    entries: [],
+    open: false,
+    atTheLine: false,
+    waits: true,
+    loads: false,
+    doing: null,
+    heldBy: null,
+    script: null,
+    offers: null,
+    scroll: null,
+    ...over,
+  });
+  return { words, section, happened, input, offers, asked, modes, facts, sendController: (fact) => inputObserver?.({ fact }) };
+}
+
+test('unified panel works without --live-debug: passive HUD, non-colour cues, leaveOut, quiet fade, and unlocked scroll', async () => {
+  const { words, section, happened, asked, facts } = unifiedPage({ quietMs: 25, leaveOut: ['developer'] });
+  assert.equal(section.hidden, true);
+  assert.equal(section.classList.contains('passive'), true);
+
+  words.show(facts({
+    last: 7,
+    entries: [
+      { number: 1, kind: 'notice', text: 'Press ` for developer menu.', speaker: null, wrong: false },
+      { number: 2, kind: 'speech', text: 'I saw the clerk leave.', speaker: 'Storekeeper', wrong: false },
+      { number: 3, kind: 'deed', text: 'You pick up the lantern.', speaker: null, wrong: false },
+      { number: 4, kind: 'refusal', text: 'Too far away.', speaker: null, wrong: true },
+      { number: 5, kind: 'happened', text: 'Rain begins to fall.', speaker: null, wrong: false },
+      { number: 6, kind: 'developer', text: 'jump.to inn', speaker: null, wrong: false },
+      { number: 7, kind: 'typed', text: 'look', speaker: null, wrong: false },
+    ],
+  }));
+
+  // Developer entry omitted; 6 rendered with non-colour markers, older lines dimmed.
+  assert.equal(section.hidden, false);
+  assert.equal(happened.children.length, 6);
+  assert.equal(happened.children[0].fullText(), '—Press ` for developer menu.');
+  assert.equal(happened.children[1].fullText(), 'Storekeeper:I saw the clerk leave.');
+  assert.equal(happened.children[2].fullText(), '•You pick up the lantern.');
+  assert.equal(happened.children[3].fullText(), '!Too far away.');
+  assert.equal(happened.children[4].fullText(), 'Rain begins to fall.');
+  assert.equal(happened.children[5].fullText(), '>look');
+  assert.equal(happened.children[0].classList.contains('worlds-words__old'), true);
+  assert.equal(happened.children[5].classList.contains('worlds-words__old'), false);
+  assert.deepEqual(asked.splice(0), [{ act: 'have', generation: 1, last: 7, offerSeq: 0 }]);
+
+  // Pointer unlock enables passive mouse scrolling.
+  words.setUnlocked(true);
+  assert.equal(section.classList.contains('unlocked'), true);
+
+  // Quiet timer adds quiet class; a new entry wakes it immediately.
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(section.classList.contains('quiet'), true);
+  words.show(facts({
+    last: 8,
+    entries: [{ number: 8, kind: 'speech', text: 'Good morning.', speaker: 'Baker', wrong: false }],
+  }));
+  assert.equal(section.classList.contains('quiet'), false);
+
+  // If facts arrive ahead of lastSeen with empty entries, page asks with want.
+  words.show(facts({ last: 12, entries: [] }));
+  assert.deepEqual(asked.at(-1), { act: 'want' });
+  words.dispose();
+});
+
+test('unified panel expands without --live-debug, completes suggestions, recalls history, scrolls, and collapses on back()', async () => {
+  const { words, section, happened, input, offers, asked, modes, facts, sendController } = unifiedPage({ quietMs: 0 });
+  assert.equal(words.back(), false);
+
+  await words.toggle();
+  assert.equal(section.classList.contains('passive'), false);
+  assert.equal(words.hasKeys(), true);
+  assert.equal(modes.at(-1), 'interface');
+  assert.ok(asked.some((r) => r.act === 'open'));
+  assert.ok(asked.some((r) => r.act === 'suggest'));
+  asked.length = 0;
+
+  // Game sends suggestions; Tab fills the first offer.
+  words.show(facts({
+    open: true,
+    atTheLine: true,
+    offers: { seq: 1, items: [{ line: 'go inn', description: 'Walk to the inn', refusal: null }] },
+  }));
+  assert.equal(offers.hidden, false);
+  input.send('keydown', { key: 'Tab' });
+  assert.equal(input.value, 'go inn');
+  assert.ok(asked.some((r) => r.act === 'suggest' && r.line === 'go inn'));
+  asked.length = 0;
+
+  // Submitting sends type intent and saves history; ArrowUp recalls it.
+  section.find('worlds-words__send')[0].send('click');
+  assert.ok(asked.some((r) => r.act === 'type' && r.line === 'go inn'));
+  input.send('keydown', { key: 'ArrowUp' });
+  assert.equal(input.value, 'go inn');
+
+  // Scrolling via PageUp, controller button-12, and projection scroll pulse moves scrollTop.
+  happened.scrollTop = 300;
+  section.send('keydown', { key: 'PageUp' });
+  assert.equal(happened.scrollTop, 180);
+  sendController({ kind: 'controller-button', button: 'button-12', edge: 'pressed' });
+  assert.equal(happened.scrollTop, 84);
+  words.show(facts({ open: true, atTheLine: true, scroll: { seq: 1, lines: 2 } }));
+  assert.equal(happened.scrollTop, 132);
+
+  // Scrolled up when a new entry arrives shows unread indicator without yanking scrollTop to bottom.
+  words.show(facts({
+    open: true,
+    atTheLine: true,
+    last: 1,
+    entries: [{ number: 1, kind: 'speech', text: 'Wait a moment.', speaker: 'Guard', wrong: false }],
+  }));
+  assert.equal(happened.scrollTop, 132);
+
+  // back() collapses the line and returns keys to the game.
+  asked.length = 0;
+  assert.equal(words.back(), true);
+  assert.equal(section.classList.contains('passive'), true);
+  assert.equal(words.hasKeys(), false);
+  assert.ok(asked.some((r) => r.act === 'close'));
+  assert.equal(modes.at(-1), 'gameplay');
+  words.dispose();
+});

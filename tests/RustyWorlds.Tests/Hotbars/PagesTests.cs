@@ -219,5 +219,16 @@ public sealed class PagesTests
         ring.Open();
         Assert.Null(OnRing(new { act = "take", line = 1, words = "Rest six hours" }));
         Assert.Equal((true, Rest), (arranging.IsOpen, arranging.Carried!.Asks));
+        // Brought from the ring, back closes right away; opened on its own with a carried item, back puts it down first.
+        Assert.Null(OnHotbar(new { act = "back" }));
+        Assert.Equal((false, null), (arranging.IsOpen, arranging.Carried));
+        bar.Put(1, Pack);
+        arranging.Open();
+        Assert.Null(arranging.PickUp());
+        Assert.NotNull(arranging.Carried);
+        Assert.Null(OnHotbar(new { act = "back" }));
+        Assert.Equal((true, null), (arranging.IsOpen, arranging.Carried));
+        Assert.Null(OnHotbar(new { act = "back" }));
+        Assert.False(arranging.IsOpen);
     }
 }

@@ -58,6 +58,13 @@ public sealed class PageLines
     /// <summary>What the lines after it have in common.</summary>
     public void Under(string heading) => Add("under", heading);
 
+    /// <summary>An extra panel on the page with a title and plain lines of text, for what holds right now.</summary>
+    public void Panel(string heading, params IEnumerable<string> lines)
+    {
+        JsonObject line = Add("panel", heading);
+        line["lines"] = new JsonArray([.. lines.Where(one => !string.IsNullOrWhiteSpace(one)).Select(one => JsonValue.Create(one))]);
+    }
+
     /// <summary>
     /// Gives a command when it is clicked. The hint says what that does, for whoever rests the mouse on it. With a reason why not it can't be
     /// clicked, and says why.

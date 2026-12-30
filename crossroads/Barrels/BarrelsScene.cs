@@ -157,10 +157,14 @@ internal sealed class BarrelsScene : IScene
 
     public string Notice(Func<InputAction, string, string> key)
     {
-        string you = Game.IsUp ? $"{Game.HealthOf(Game.Player):0} of {BarrelsGame.Whole} health" : $"down. {key(Scenes.Keys.Restart, " starts again")}".TrimEnd('.', ' ');
+        string you = Game.IsUp ? $"{Game.HealthOf(Game.Player):0} of {BarrelsGame.Whole} health" : "down";
         string last = Game.Blasts.Last is Burst blast ? $"The last blast ({(blast.Thing is Breakable thing ? BarrelsGame.Called(thing.Key) : blast.Of.Name)}): {(LastBlast() is { Count: > 0 } met ? string.Join("; ", met) : "it reached nobody")}." : "Nothing has gone off yet.";
-        return $"You: {you}. {key(Scenes.Keys.Shoot, " shoots at a barrel. ")}{key(Scenes.Keys.Throw, " held down lights a flask, and let go throws it. ")}\n{last}";
+        return $"You: {you}.\n{last}";
     }
+
+    public string Help(Func<InputAction, string, string> key) =>
+        Game.IsUp ? $"{key(Scenes.Keys.Shoot, " shoots at a barrel. ")}{key(Scenes.Keys.Throw, " held down lights a flask, and let go throws it.")}".Trim()
+        : key(Scenes.Keys.Restart, " starts again.");
 
     public void Publish()
     {

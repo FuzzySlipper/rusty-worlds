@@ -52,6 +52,9 @@ public sealed class PlayConsole(ITypedGame game, ScriptHeading heading, Func<str
 
     public bool IsOpen { get; private set; }
 
+    /// <summary>The number of the newest entry in the console, or 0 before any has been recorded.</summary>
+    public long Last => last;
+
     /// <summary>
     /// Whether the player is at the line. When they have gone back into the game while the console stays open, the keys are the
     /// game's again and the world only waits as it always does.

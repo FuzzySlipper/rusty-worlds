@@ -109,6 +109,8 @@ export interface JournalLabels {
 export interface MountedJournal {
   readonly element: HTMLElement;
   show(facts: JournalFacts | null): void;
+  /** Takes one step back (writing, reading from list, then closes). False when closed. */
+  back(): boolean;
   dispose(): void;
 }
 
@@ -321,10 +323,11 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
   // What they type is no key of the game, nor of anything else on the page.
   const onKey = (event: KeyboardEvent): void => {
     event.stopPropagation();
-    if (event.isComposing || event.type !== 'keydown') return;
+    if (event.isComposing || event.type !== 'keydown' || event.defaultPrevented) return;
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) ask('keep');
-    else if (event.key === 'Escape') ask('back');
-    else return;
+    else if (event.key === 'Escape') {
+      if (!event.repeat) ask('back');
+    } else return;
     event.preventDefault();
   };
   for (const name of ['keydown', 'keyup', 'keypress'] as const) text.addEventListener(name, onKey);
@@ -462,6 +465,11 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
       remove.hidden = its !== null || (kind !== 'note' && kind !== 'mark');
       set(remove, now.asks ? labels.sure : labels.remove);
       type(now.writing?.types === true);
+    },
+    back() {
+      if (facts === null) return false;
+      ask('back');
+      return true;
     },
     dispose() {
       type(false);

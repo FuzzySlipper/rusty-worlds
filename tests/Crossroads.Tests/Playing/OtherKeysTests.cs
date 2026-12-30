@@ -82,7 +82,8 @@ public sealed class OtherKeysTests
         Stage stage = product.Stage;
         Typist typist = new(stage);
         window.Update(60);
-        Assert.StartsWith("Left mouse strikes", stage.Notice.Split('\n')[1]);
+        Assert.StartsWith("Left mouse strikes", stage.SceneHelp);
+        Assert.DoesNotContain("strikes", stage.Notice);
         Assert.Contains("P pauses", stage.KeysHelp.Keys);
         Assert.Contains("The key left of the 1 opens the developer menu", stage.KeysHelp.Scenes);
         Assert.StartsWith("1 strike hard", stage.OnHotbar().First().Text);
@@ -91,7 +92,7 @@ public sealed class OtherKeysTests
         foreach ((string action, string key) in ((string, string)[])[("strike", "m"), ("pause", "f3"), ("developer", "f6"), ("place-1", "f1"), ("use", "f9"), ("line-down", "k")])
             Assert.Null(Typed($"keys {action} {key}").Refused);
         window.Send();
-        Assert.StartsWith("M strikes", stage.Notice.Split('\n')[1]);
+        Assert.StartsWith("M strikes", stage.SceneHelp);
         Assert.Contains("F3 pauses", stage.KeysHelp.Keys);
         Assert.Contains("F6 opens the developer menu", stage.KeysHelp.Scenes);
         Assert.StartsWith("F1 strike hard", stage.OnHotbar().First().Text);
@@ -107,15 +108,15 @@ public sealed class OtherKeysTests
         window.Send(Window.Edge(ControllerButton.Button1, InputEdge.Pressed), Window.Edge(ControllerButton.Button1, InputEdge.Released));
         window.Send();
         Assert.False(stage.Hands.IsOpen);
-        Assert.StartsWith("RT strikes", stage.Notice.Split('\n')[1]);
+        Assert.StartsWith("RT strikes", stage.SceneHelp);
         Assert.Contains("RT strikes", stage.KeysHelp.Keys);
         window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 1 });
-        Assert.StartsWith("M strikes", stage.Notice.Split('\n')[1]);
+        Assert.StartsWith("M strikes", stage.SceneHelp);
 
         // One that has no key any more isn't named, and nothing is said with a gap in it.
         foreach (string line in (string[])["keys strike not m", "keys strike not j", "keys strike not button-7", "keys pause not f3", "keys pause not button-12"]) Assert.Null(Typed(line).Refused);
         window.Send();
-        Assert.DoesNotContain("strikes", stage.Notice);
+        Assert.DoesNotContain("strikes", stage.SceneHelp);
         Assert.DoesNotContain("pauses", stage.KeysHelp.Keys);
         Assert.Null(Typed("help pause").Commands!.Single().Keys);
 

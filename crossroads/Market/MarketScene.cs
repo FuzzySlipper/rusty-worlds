@@ -170,10 +170,13 @@ internal sealed class MarketScene : IScene
 
     public string Notice(Func<InputAction, string, string> key)
     {
-        string you = Game.IsUp ? $"{Health(Game.HealthOf(Game.Player))} of {MarketGame.Whole} health{(Game.IsBurning(Game.Player) ? ", and you are burning" : "")}" : $"down. {key(Scenes.Keys.Restart, " starts again")}".TrimEnd('.', ' ');
+        string you = Game.IsUp ? $"{Health(Game.HealthOf(Game.Player))} of {MarketGame.Whole} health{(Game.IsBurning(Game.Player) ? ", and you are burning" : "")}" : "down";
         string fire = Game.Zones.All.IsEmpty ? Game.Now < MarketGame.SpillsAt ? "A lamp stands in the lane." : "Nothing burns." : $"{string.Join(" ", Game.Zones.All.ToArray().Select(Says))} {Going}";
-        return $"You: {you}. {key(Scenes.Keys.Throw, " throws a jar of burning oil. ")}\n{fire}";
+        return $"You: {you}.\n{fire}";
     }
+
+    public string Help(Func<InputAction, string, string> key) =>
+        Game.IsUp ? key(Scenes.Keys.Throw, " throws a jar of burning oil.") : key(Scenes.Keys.Restart, " starts again.");
 
     private static string Health(double health) => Math.Ceiling(health).ToString("0", CultureInfo.InvariantCulture);
 

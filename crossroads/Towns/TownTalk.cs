@@ -147,7 +147,7 @@ internal sealed class TownTalk : ITalkRules
 
         public string? Do(in Asking asking, Verb verb)
         {
-            if (verb == reads) talk.life.Shows(talk.Reads());
+            if (verb == reads) talk.life.ReadsNotice(talk.Reads());
             else talk.TearDown();
             return null;
         }

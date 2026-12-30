@@ -41,7 +41,7 @@ export interface HotbarPlaceFacts {
 
 /** What is asked of the game. It says what the player saw on the place they mean, and what they carried. */
 export interface HotbarRequest {
-  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'close' | 'have' | 'want';
+  readonly act: 'choose' | 'pick' | 'put' | 'empty' | 'let-go' | 'back' | 'close' | 'have' | 'want';
   readonly row?: number;
   readonly place?: number;
   readonly key?: string | null;
@@ -69,6 +69,8 @@ export interface MountedHotbar {
   over(x: number, y: number): void;
   /** They let go of it here. False when it isn't over a place, and then nothing has been asked for. */
   drop(x: number, y: number, carries: string): boolean;
+  /** Takes one step back while filling the hotbar (lets go first, then closes). False when not filling. */
+  back(): boolean;
   dispose(): void;
 }
 
@@ -330,6 +332,12 @@ export function mountHotbar(root: HTMLElement, options: HotbarOptions): MountedH
       inHand.hidden = true;
       if (!to) return false;
       options.ask({ act: 'put', ...to, carries });
+      return true;
+    },
+    back() {
+      if (facts?.open !== true) return false;
+      cancel();
+      options.ask({ act: 'back' });
       return true;
     },
     dispose() {

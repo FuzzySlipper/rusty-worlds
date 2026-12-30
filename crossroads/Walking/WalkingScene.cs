@@ -83,7 +83,9 @@ internal sealed class WalkingScene : IScene
     public Vector3 PlayerFeet => new(0, 0, 9);
     public float PlayerYawDegrees => 0;
     public string Notice(Func<InputAction, string, string> key) =>
-        $"{key(Scenes.Keys.Door, $": {(door.Shut ? "open" : "shut")} the door. ")}Struck {Strikes} times.";
+        $"The door is {(door.Shut ? "shut" : "open")}. Struck {Strikes} times.";
+    public string Help(Func<InputAction, string, string> key) =>
+        key(Scenes.Keys.Door, $": {(door.Shut ? "open" : "shut")} the door.");
     public string Place => Scenes.Keys.Walking;
 
     internal IReadOnlyList<Creature> Pack => pack;

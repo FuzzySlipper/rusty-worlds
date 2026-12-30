@@ -64,7 +64,7 @@ const MIDDLE = .3;
  *
  * No element takes the focus, as with the pack.
  */
-export function mountCommands(root: HTMLElement, options: CommandsOptions): { readonly element: HTMLElement; show(facts: CommandsFacts | null): void; dispose(): void } {
+export function mountCommands(root: HTMLElement, options: CommandsOptions): { readonly element: HTMLElement; show(facts: CommandsFacts | null): void; back(): boolean; dispose(): void } {
   const document = root.ownerDocument;
   const view = document.defaultView;
   const labels: CommandsLabels = { back: 'Back', close: 'Close', ...options.labels };
@@ -264,6 +264,12 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         element.hidden = false;
         options.opened?.(true);
       }
+    },
+    back() {
+      if (facts === null) return false;
+      cancel();
+      options.ask({ act: 'back' });
+      return true;
     },
     dispose() {
       release();

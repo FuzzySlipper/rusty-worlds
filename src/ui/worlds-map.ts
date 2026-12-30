@@ -107,6 +107,8 @@ export interface MapLabels {
 export interface MountedMap {
   readonly element: HTMLElement;
   show(facts: MapFacts | null): void;
+  /** Takes one step back (cancels writing, drag or question first, then closes). False when closed. */
+  back(): boolean;
   dispose(): void;
 }
 
@@ -388,10 +390,11 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
   // What is typed there is for nobody else.
   const onKey = (event: KeyboardEvent): void => {
     event.stopPropagation();
-    if (event.isComposing || event.type !== 'keydown') return;
+    if (event.isComposing || event.type !== 'keydown' || event.defaultPrevented) return;
     if (event.key === 'Enter') write();
-    else if (event.key === 'Escape') ask('back');
-    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') pick(event.key === 'ArrowUp' ? -1 : 1);
+    else if (event.key === 'Escape') {
+      if (!event.repeat) ask('back');
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') pick(event.key === 'ArrowUp' ? -1 : 1);
     else return;
     event.preventDefault();
   };
@@ -522,6 +525,13 @@ export function mountMap(root: HTMLElement, options: MapOptions): MountedMap {
       }
       type(now.writing?.types === true);
       place();
+    },
+    back() {
+      if (facts === null) return false;
+      release();
+      pulled = null;
+      ask('back');
+      return true;
     },
     dispose() {
       release();

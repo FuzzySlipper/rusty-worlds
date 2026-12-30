@@ -371,3 +371,13 @@ test('a place has its number whatever lies there, and says why something in the 
   move(apple, 220, {}, places(1)[1]);
   assert.equal(beside(), '');
 });
+
+test('back() steps back once when open and returns false when closed', () => {
+  const { pack, take } = page();
+  assert.equal(pack.back(), false);
+  pack.show(facts());
+  assert.equal(pack.back(), true);
+  assert.deepEqual(take(), [{ act: 'back' }]);
+  pack.show(null);
+  assert.equal(pack.back(), false);
+});

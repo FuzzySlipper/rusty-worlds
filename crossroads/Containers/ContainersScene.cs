@@ -62,12 +62,13 @@ internal sealed class ContainersScene : IScene
     public Vector3 PlayerFeet => new(0, 0, 3);
     public float PlayerYawDegrees => 0;
     public string Place => Scenes.Keys.Containers;
-    public string Notice(Func<InputAction, string, string> key)
-    {
-        string keys = near == holdings.Chest ? $"{key(Scenes.Keys.Take, " takes the next stack for a coin each. ")}{key(Scenes.Keys.Stow, " puts in two apples. ")}"
-            : near == holdings.Corpse ? $"{key(Scenes.Keys.Take, " takes what the pack can hold. ")}{key(Scenes.Keys.Stow, " puts in two apples. ")}" : "Walk up to the chest or the corpse. ";
-        return $"{lies}\n{keys}{holdings.Outcome}";
-    }
+    public string Notice(Func<InputAction, string, string> key) =>
+        holdings.Outcome.Length > 0 ? $"{lies}\n{holdings.Outcome}" : lies;
+
+    public string Help(Func<InputAction, string, string> key) =>
+        near == holdings.Chest ? $"{key(Scenes.Keys.Take, " takes the next stack for a coin each. ")}{key(Scenes.Keys.Stow, " puts in two apples.")}".Trim()
+        : near == holdings.Corpse ? $"{key(Scenes.Keys.Take, " takes what the pack can hold. ")}{key(Scenes.Keys.Stow, " puts in two apples.")}".Trim()
+        : $"Walk up to the chest or the corpse. {key(Scenes.Keys.Take, " takes from it. ")}{key(Scenes.Keys.Stow, " puts in two apples.")}".Trim();
 
     public void Step(float seconds, Vector3 playerFeet)
     {

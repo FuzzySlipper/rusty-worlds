@@ -68,4 +68,21 @@ public sealed class MenuTests
 
         static void Write(Action<PageLines> write) => new MenuDebugModule(() => [new("page", "Page", write)]).Data("page");
     }
+
+    [Fact]
+    public void A_panel_shows_heading_and_lines_and_Starts_can_place_one_on_the_first_page()
+    {
+        DeveloperPage starts = EveryGamesPages.Starts(
+            [("street", "A cobbled street."), ("village", "A quiet village.")],
+            () => "street",
+            name => $"start {name}",
+            "restart",
+            first: page => page.Panel("How to play now — street", ["WASD: walk.", " ", "E: use."]));
+        MenuDebugModule menu = new(() => [starts]);
+        JsonNode data = JsonNode.Parse(menu.Data("scenes").Message)!;
+        JsonNode panel = data["lines"]![0]!;
+        Assert.Equal("panel", (string)panel["kind"]!);
+        Assert.Equal("How to play now — street", (string)panel["text"]!);
+        Assert.Equal(["WASD: walk.", "E: use."], panel["lines"]!.AsArray().Select(line => (string)line!));
+    }
 }

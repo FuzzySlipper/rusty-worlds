@@ -1,15 +1,18 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Causeway;
 using Crossroads.Cubes;
 using Crossroads.Island;
 using Crossroads.Player;
 using Crossroads.Ring;
 using Crossroads.Saving;
 using Crossroads.Scenes;
+using Crossroads.Street;
 using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
 using RustyWorlds;
+using RustyWorlds.Conversing;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
@@ -32,6 +35,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     private readonly UiProjectionPublisher projection;
     private readonly UiValueBuilder values = new();
     private readonly PlayConsole console;
+    private readonly TextLog textLog = new();
+    private readonly List<Happening> newHappenings = [];
+    private IScene? logScene;
+    private long logHappened;
+    private Refusal? lastRefused;
     private readonly Overlays overlays;
     private readonly Timings timings;
     private readonly Following following;
@@ -52,12 +60,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         this.engine = engine;
         stage = new Stage(engine, new PlayerTuning(), SceneList.All[0].Name, OnDisk.Open(engine), drawn, new DrawnAs(Way.Meshes) { Shadows = true }) { Loading = new() };
         console = new PlayConsole(stage, Heading.Now, () => $"start {stage.Name}");
+        stage.OpenLog = () =>
+        {
+            console.Open();
+            console.AtTheLine = true;
+        };
         stage.Warns = (says, stands) =>
         {
             Log(says);
             console.Warn(stands ? $"{says} \"go on\" goes on all the same." : says);
         };
-        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage());
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage(), new WordsPage(), new UsePage(), new TalkPage());
+        stage.ScrollLog = pages.Words.Scroll;
         overlays = new Overlays(engine.Graphics);
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
         stage.Following = following = new Following(stage.View, () => stage.Scene.Followed, overlays);
@@ -71,6 +85,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
 
     internal Stage Stage => stage;
     internal PlayConsole Console => console;
+    internal TextLog TextLog => textLog;
     internal Overlays Overlays => overlays;
     internal Timings Timings => timings;
 
@@ -81,7 +96,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     {
         running = true;
         engine.GameplayTime.SetRate(stage.Play.Rate);
+        BeginTextLog();
         Publish(0, 0, 0);
+    }
+
+    private void BeginTextLog()
+    {
+        textLog.Clear();
+        logScene = stage.Scene;
+        logHappened = stage.Scene.Happened;
+        lastRefused = null;
+        string opening = KeyHelp.OpeningLine(stage.Controls);
+        if (opening.Length > 0) textLog.Add(TextKind.Notice, opening);
     }
 
     public ProductUpdateResult Update(ProductUpdate update)
@@ -90,6 +116,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         broken = true;
         ProductUpdateFacts facts = update.Facts;
         using Timings.Update timed = timings.Begin(facts);
+        // Intents for the lower-left text & command panel work even while the console has the keys or a scene is loading,
+        // and require no --live-debug.
+        for (int i = 0; i < update.Input.Length; i++)
+            if (pages.Words.Do(textLog, console, update.Input[i])) console.Touched();
         // The console can open and close while something is loading.
         if (stage.Loading!.IsOpen && console.TakesKeys != typing) Types();
         // The way to another scene has the update to itself.
@@ -105,10 +135,83 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         double rate = stage.Play.Rate;
         if (rate != facts.GameplayRate) engine.GameplayTime.SetRate(rate);
         stage.Saves.Shown(facts.HostElapsedSeconds);
+        SyncTextLog();
         Publish((facts.SimulationStep + facts.AdmittedStepCount) * facts.FixedDeltaSeconds, (int)steps, (float)facts.HostElapsedSeconds);
         broken = false;
         return ProductUpdateResult.None;
     }
+
+    /// <summary>Feeds new scene happenings and refusals into the lower-left text log without allocating when nothing changed.</summary>
+    private void SyncTextLog()
+    {
+        if (stage.Scene != logScene)
+        {
+            textLog.Clear();
+            logScene = stage.Scene;
+            logHappened = stage.Scene.Happened;
+            lastRefused = null;
+            string opening = KeyHelp.OpeningLine(stage.Controls);
+            textLog.Add(TextKind.Notice, opening.Length > 0 ? $"Now in {stage.Name}. {opening}" : $"Now in {stage.Name}.");
+        }
+        if (stage.Scene.Happened != logHappened)
+        {
+            long now = stage.Scene.Happened;
+            if (console.IsOpen)
+            {
+                // PlayConsole records happenings via Typist.Tells while open, so don't duplicate them.
+                logHappened = now;
+            }
+            else
+            {
+                newHappenings.Clear();
+                stage.Scene.HappenedSince(logHappened, newHappenings);
+                logHappened = now;
+                for (int i = 0; i < newHappenings.Count; i++) RecordHappening(newHappenings[i]);
+            }
+        }
+        if (stage.Refused is { Kind: not RefusalKind.NotReady } refused)
+        {
+            if (!ReferenceEquals(refused, lastRefused))
+            {
+                lastRefused = refused;
+                textLog.Add(TextKind.Refusal, refused.Why);
+            }
+        }
+        else
+        {
+            lastRefused = null;
+        }
+    }
+
+    private void RecordHappening(Happening h)
+    {
+        if (h.What is "missed" or StreetWords.Noticed) return;
+        string said = stage.Scene.Say(h);
+        if (string.IsNullOrWhiteSpace(said)) return;
+        if (h.What is "talk" or "said" or "foretells")
+        {
+            string? speaker = h.What == "talk" && h.Who is { Length: > 0 } who && who != "notice" && !said.StartsWith(who, StringComparison.OrdinalIgnoreCase) ? Capitalize(who) : null;
+            textLog.Add(TextKind.Speech, said, speaker: speaker);
+            return;
+        }
+        if (h.What == "done" && h.With is "ask" or "read" && h.Why is { Length: > 0 } answer)
+        {
+            string? speaker = h.Who is { Length: > 0 } who ? Capitalize(who) : null;
+            textLog.Add(TextKind.Speech, answer, speaker: speaker);
+            return;
+        }
+        if (h.What == "followed")
+        {
+            textLog.Add(TextKind.Notice, said);
+            return;
+        }
+        TextKind kind = h.By == "player" || h.What is "take" or "put" or "bandage" or "help" or "meal" or "raw" or "enter" or "leave" or "travel-set-out" or "travel-arrived" or "travel-stepped-down"
+            ? TextKind.Deed
+            : TextKind.Happened;
+        textLog.Add(kind, said, wrong: h.Hurts || h.What is "failed" or "travel-landing-failed");
+    }
+
+    private static string Capitalize(string word) => word.Length == 0 ? word : char.ToUpperInvariant(word[0]) + word[1..];
 
     public void Pause()
     {
@@ -168,7 +271,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         registrar.Register(new BlowsDebugModule(() => stage.Scene.Blows));
         DeveloperPage[] menu =
         [
-            EveryGamesPages.Starts(SceneList.All.Select(scene => (scene.Name, scene.Says)), () => stage.Name, name => $"words.do \"start {name}\"", "words.do restart"),
+            EveryGamesPages.Starts(SceneList.All.Select(scene => (scene.Name, scene.Says)), () => stage.Name, name => $"words.do \"start {name}\"", "words.do restart", first: page =>
+            {
+                (string heading, string[] lines) = stage.HelpPanel();
+                page.Panel(heading, lines);
+            }),
             EveryGamesPages.Time(stage.Pace, () => stage.Play, page =>
             {
                 page.Under("What the player has too");
@@ -190,6 +297,21 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>
+    /// Takes one step back on whatever is open on top: the typing line first, then whatever the scene or player has open.
+    /// False when nothing is open.
+    /// </summary>
+    internal bool Back()
+    {
+        if (console.IsOpen)
+        {
+            console.Close();
+            Types();
+            return true;
+        }
+        return stage.Back();
+    }
+
+    /// <summary>
     /// Turns the view, holds what is held and passes on everything the player did, in the order in which they did it. True when that
     /// began another scene. While the keys belong to the console the game reads none, and no key that was held then stays down for
     /// either.
@@ -208,6 +330,16 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             bool isLast = to == input.Length;
             if (!isLast) pages.Row.Hear(input[to++]);
             if (!isLast && stage.Point(pages, input[to - 1]))
+            {
+                console.Touched();
+                continue;
+            }
+            if (!isLast && input[to - 1] is { Kind: InputEventKind.Key, Keyboard: KeyboardControl.Escape, Edge: InputEdge.Pressed })
+            {
+                if (Back()) console.Touched();
+                continue;
+            }
+            if (!isLast && stage.Opened is null && input[to - 1] is { Kind: InputEventKind.ControllerButton, ControllerButton: ControllerButton.Button1, Edge: InputEdge.Pressed } && Back())
             {
                 console.Touched();
                 continue;
@@ -266,8 +398,11 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     /// a click or a key, and a drawing that the page asks for once isn't lost with everything else it says meanwhile. It asks when it is shown
     /// that again.
     /// </summary>
-    internal (Search? Open, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
-        : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } ? search : null, stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
+    internal (Search? Open, UseKey? Use, TalkView? Talk, Quick? Quick, MapView? Map, JournalView? Journal) OnPage => console.IsOpen || stage.Loading is { IsOpen: true } ? default
+        : (stage.Hands is { Key.Showing: null, Search: { IsOpen: true } search } && stage.Talking is not { IsOpen: true } ? search : null,
+           stage.Hands is { Key.Showing: not null } && stage.Talking is not { IsOpen: true } ? stage.Hands.Key : null,
+           stage.Talking is { IsOpen: true } talking ? talking.View : null,
+           stage.Quick, stage.Map is { IsOpen: true } map ? map : null, stage.Notebook is { IsOpen: true } book ? book.View : null);
 
     private void Publish(double worldSeconds, int steps, float hostSeconds)
     {
@@ -282,12 +417,12 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         }
         using Timing timing = showing.Time();
         values.Clear();
-        (Search? open, Quick? quick, MapView? map, JournalView? journal) = OnPage;
+        (Search? open, UseKey? use, TalkView? talk, Quick? quick, MapView? map, JournalView? journal) = OnPage;
         // What is on top says why nothing came of the last thing they did.
         string why = stage.Refused?.Why ?? "";
         bool rings = quick is { Commands.IsOpen: true }, fills = quick is { Fills.IsOpen: true };
         // The compass is put away with a screen open, which has its own lines up there.
-        bool covered = map is not null || journal is not null || rings || fills || stage.Hands is { IsOpen: true };
+        bool covered = map is not null || journal is not null || rings || fills || use is not null || talk is not null || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
@@ -295,8 +430,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("notice", values.String(stage.Notice)),
             ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
-            // The page draws what is open, and the words under the mark are for the rest.
-            ("use", values.String(stage.View.IsUp || open is not null || rings || fills || map is not null || journal is not null ? "" : stage.Hands?.Shown ?? "")),
+            // The page draws what is open, and the short prompt under the crosshair is for the rest.
+            ("use", values.String(stage.View.IsUp || open is not null || use is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.Hands?.Shown ?? "")),
+            ("useMenu", pages.Use.Write(values, use, use?.Showing is string thing ? stage.Hands!.ListTitle(thing) : "", (about, verb) => stage.Hands!.Words.WouldRefuse(about, verb), n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", use is null ? "" : why, use is null ? "" : stage.Hands!.ListKeysHelp)),
+            ("talk", pages.Talk.Write(values, talk, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", talk is null ? "" : why, talk is null ? "" : stage.Talking!.KeysHelp)),
             ("pack", pages.Pack.Write(values, open, fills ? "" : stage.Refused?.Why ?? open?.Stayed ?? stage.Hands?.AtIt ?? "", open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
             ("commands", pages.Commands.Write(values, quick?.Commands, fills ? "" : why, rings ? quick!.KeysHelp : "", rings ? KeyHelp.Buttons(stage.Controls, Scenes.Keys.Commands) : null)),
@@ -306,11 +443,10 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("map", pages.Map.Write(values, map, why, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
             ("journal", pages.Journal.Write(values, journal, why, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
+            ("words", pages.Words.Write(values, textLog, console, hidden: stage.Loading is { IsOpen: true } && !console.IsOpen)),
             ("open", values.Boolean(covered)),
-            // While its places are there to be filled, this row isn't shown.
-            ("hotbar", console.IsOpen || stage.View.IsUp || quick?.Fills is not null && (open is not null || rings || fills) ? values.Null() : pages.Row.Write(values, stage)),
-            ("help", values.String(stage.KeysHelp.Keys)),
-            ("scenesHelp", values.String(stage.KeysHelp.Scenes)),
+            // While its places are there to be filled, or a numbered list/conversation uses 1–9, this row isn't shown.
+            ("hotbar", console.IsOpen || stage.View.IsUp || use is not null || talk is not null || quick?.Fills is not null && (open is not null || rings || fills) ? values.Null() : pages.Row.Write(values, stage)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
             ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
             // Somebody may have opened the console from outside, and the page shows it then.
@@ -332,7 +468,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>
-    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal);
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal, WordsPage Words, UsePage Use, TalkPage Talk);
 
     private DebugCommandResult Observe()
     {

@@ -320,5 +320,18 @@ public sealed class PackPageTests : IPackWords
         Assert.Throws<JsonException>(() => Do(new { act = "juggle", own = false, place = 0, key = Key(false, 0) }));
     }
 
+    [Fact]
+    public void Back_puts_down_what_is_carried_first_and_closes_on_the_next_press()
+    {
+        Open();
+        Assert.Null(Search.PickUp(half: true));
+        Assert.NotNull(Search.Carried);
+        Assert.Null(Do(new { act = "back" }));
+        Assert.Null(Search.Carried);
+        Assert.True(Search.IsOpen);
+        Assert.Null(Do(new { act = "back" }));
+        Assert.False(Search.IsOpen);
+    }
+
     private string Key(bool own, int place) => (own ? Search.Mine : Search.Open).Places[place]!.Value.Lot.Key;
 }

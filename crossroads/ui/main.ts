@@ -4,7 +4,7 @@ import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountTabbed } from './menu.js';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
-import { mountWordsConsole } from './worlds/words-console.js';
+import { mountWordsConsole, WORDS_CONTRACT, WORDS_INTENT, type WordsFacts } from './worlds/words-console.js';
 import { linkHere } from './worlds/words-line.js';
 import { mountDeveloperMenu } from './worlds/worlds-developer.js';
 import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/worlds-pack.js';
@@ -16,6 +16,9 @@ import { type CompassFacts, mountCompass } from './worlds/worlds-compass.js';
 import { MAP_CONTRACT, MAP_INTENT, type MapFacts, mountMap } from './worlds/worlds-map.js';
 import { LOADING_CONTRACT, LOADING_INTENT, type LoadingFacts, mountLoading } from './worlds/worlds-loading.js';
 import { type JournalFacts, JOURNAL_CONTRACT, JOURNAL_INTENT, mountJournal } from './worlds/worlds-journal.js';
+import { mountUse, USE_CONTRACT, USE_INTENT, type UseFacts } from './worlds/worlds-use.js';
+import { mountTalk, TALK_CONTRACT, TALK_INTENT, type TalkFacts } from './worlds/worlds-talk.js';
+import { mountEscape, type EscapeLayer } from './worlds/worlds-escape.js';
 import { worldsNotice, type WorldsNoticeFacts } from './worlds/worlds-notice.js';
 
 const STYLE = `
@@ -222,8 +225,8 @@ const STYLE = `
   .worlds-loading { z-index: 3; box-sizing: border-box; display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: #10161c; cursor: default; }
   .worlds-words { z-index: 4; }
   .worlds-loading[hidden] { display: none !important; }
-  /* Beside the line in which one types and the developer menu, which lie over it. */
-  .worlds-words:not([hidden]) ~ .worlds-loading { padding-left: calc(clamp(24rem, 40%, 44rem) + 32px); }
+  /* Beside the line in which one types (when expanded) and the developer menu, which lie over it. */
+  .worlds-words:not([hidden]):not(.passive) ~ .worlds-loading { padding-left: calc(clamp(22rem, 36vw, 38rem) + 32px); }
   .worlds-loading:has(~ .worlds-developer:not([hidden])) { padding-right: calc(clamp(26rem, 38%, 40rem) + 16px); }
   .worlds-loading .panel { display: flex; flex-direction: column; gap: 10px; width: min(28em, 100%); margin: 0 10px; }
   .worlds-loading .title, .worlds-loading .says { margin: 0; }
@@ -249,6 +252,34 @@ const STYLE = `
   .worlds-commands .said { min-height: 2.8em; margin: 0; color: #e8b9a0; font-size: .9em; }
   .worlds-commands .back { color: #a9a69d; font-size: .85em; }
   .worlds-commands .keys { position: absolute; top: 10px; left: 31%; right: 31%; margin: 0; text-align: center; color: #d5d1c6; }
+  .worlds-use { display: flex; justify-content: center; align-items: center; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(8 12 16 / .28); cursor: default; z-index: 2; }
+  .worlds-use[hidden], .worlds-use [hidden], .worlds-talk[hidden], .worlds-talk [hidden] { display: none !important; }
+  .worlds-use .panel { display: flex; flex-direction: column; gap: 8px; width: min(28em, 92vw); box-sizing: border-box; padding: 12px 14px; background: rgb(16 22 28 / .95); border: 1px solid #3b444c; border-radius: 6px; }
+  .worlds-use .head, .worlds-talk .head { display: flex; align-items: center; gap: 8px; }
+  .worlds-use .title, .worlds-talk .title { flex: 1; margin: 0; font-size: 1.08em; color: #f0c987; }
+  .worlds-use .button, .worlds-talk .button { padding: 3px 10px; background: #2f3942; border: 1px solid #4a545d; border-radius: 4px; cursor: pointer; font-size: .9em; }
+  .worlds-use .button:hover, .worlds-talk .button:hover { border-color: #d8a657; }
+  .worlds-use .lines, .worlds-talk .topics { display: flex; flex-direction: column; gap: 5px; }
+  .worlds-use .line, .worlds-talk .topic { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: baseline; padding: 6px 9px; background: #232b32; border: 2px solid transparent; border-radius: 4px; cursor: pointer; }
+  .worlds-use .line:hover, .worlds-talk .topic:hover { background: #2c353e; }
+  .worlds-use .line.chosen, .worlds-talk .topic.chosen { border-color: #d8a657; background: #2d343b; }
+  .worlds-use .line.cannot, .worlds-talk .topic.cannot { opacity: .62; }
+  .worlds-use .line.cannot.chosen, .worlds-talk .topic.cannot.chosen { opacity: .92; }
+  .worlds-use .line.minded .text { color: #e8b9a0; }
+  .worlds-use .line.holding { background: #6b4a2a; }
+  .worlds-use .number, .worlds-talk .number { min-width: 1.5em; text-align: center; padding: 0 4px; font-size: .85em; font-weight: 700; color: #f0c987; background: rgb(16 22 28 / .85); border: 1px solid #4a545d; border-radius: 3px; }
+  .worlds-use .note { grid-column: 2 / -1; color: #e8b9a0; font-size: .85em; }
+  .worlds-use .said, .worlds-talk .said { min-height: 1.3em; margin: 0; color: #e8b9a0; font-size: .92em; }
+  .worlds-use .said:empty, .worlds-talk .said:empty { display: none; }
+  .worlds-use .keys, .worlds-talk .keys { margin: 0; color: #a9a69d; font-size: .84em; }
+  /* Conversation topics sit beside the lower-left text panel so earlier answers remain visible and scrollable. */
+  .worlds-talk { position: fixed; left: calc(clamp(22rem, 36vw, 38rem) + 32px); bottom: 16px; width: min(29rem, calc(100vw - clamp(22rem, 36vw, 38rem) - 48px)); max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 12px 14px; color: #f2eee4; font: max(15px, 1.4vh)/1.4 system-ui, sans-serif; background: rgb(16 22 28 / .94); border: 1px solid #3b444c; border-left: 3px solid #d8a657; border-radius: 6px; cursor: default; z-index: 2; }
+  @media (max-width: 900px) {
+    .worlds-talk { left: 16px; right: 16px; width: auto; bottom: 12.5rem; }
+  }
+  .worlds-talk .topic.asked .text { color: #c7c4ba; }
+  .worlds-talk .asked-mark { color: #9fc28e; font-weight: 700; font-size: .9em; }
+  .worlds-talk .why { grid-column: 2 / -1; color: #e8b9a0; font-size: .85em; }
 `;
 
 /** The key left of the 1. What is printed on it nobody types, so that it opens and closes also from within a line. */
@@ -264,6 +295,10 @@ interface CrossroadsFacts {
   /** That the game is saved, and what for, or that it couldn't be. Mostly ''. */
   readonly saving: string;
   readonly use: string;
+  /** The clickable/numbered menu for a person or thing (hold E), or null when closed. */
+  readonly useMenu: UseFacts | null;
+  /** An open conversation's questions beside the lower-left text panel, or null when closed. */
+  readonly talk: TalkFacts | null;
   /** The pack and what is open beside it, or null when neither is. */
   readonly pack: PackFacts | null;
   /** Whether that is a tab of a menu, to try it out. */
@@ -280,6 +315,8 @@ interface CrossroadsFacts {
   readonly journal: JournalFacts | null;
   /** What is loading, between two scenes. */
   readonly loading: LoadingFacts | null;
+  /** The lower-left text log and typing panel. */
+  readonly words: WordsFacts | null;
   /** Whether a list, a chest, the ring or the pack is open, which has all the keys and names them itself. */
   readonly open: boolean;
   /** What lies on the number keys, or null while that isn't shown. */
@@ -292,9 +329,6 @@ interface CrossroadsFacts {
     /** Why each can't be used now, or ''. */
     readonly whyNot: readonly string[];
   } | null;
-  /** What the keys do, by the names they have now, for what the player has in their hands. */
-  readonly help: string;
-  readonly scenesHelp: string;
   /** The keys that open the line in which one plays by typing. */
   readonly typingKeys: readonly string[];
   /** The keys that open the developer menu. */
@@ -319,29 +353,28 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   aim.className = 'aim';
   const use = document.createElement('p');
   use.className = 'use';
-  const keys = document.createElement('p');
   const time = document.createElement('p');
   time.className = 'time';
   const saving = document.createElement('p');
   saving.className = 'saving';
-  const scenes = document.createElement('p');
   const words = document.createElement('p');
   words.className = 'notice';
   const hotbar = document.createElement('ul');
   hotbar.className = 'hotbar';
   let onHotbar = '';
   const kept = keepPart<readonly OnHotbar[]>((data) => context.intents?.claim('crossroads.hotbar', { kind: 'product-payload', contract: 'crossroads.hotbar.v1', data: { ...data } }));
-  // One above the other, however many lines each takes.
+  // The hotbar sits at the bottom right; all help text lives on the first page of the developer menu.
   const foot = document.createElement('div');
   foot.className = 'foot';
-  foot.append(hotbar, scenes, keys);
+  foot.append(hotbar);
   panel.append(style, notice.element, words, aim, use, foot, time, saving);
   root.append(panel);
 
   const host = createLiveDebugHttpTransport(), link = linkHere(host);
   const typing = mountWordsConsole(root, {
-    mountPanel: mountLiveDebugPanel,
+    ask: (data) => context.intents?.claim(WORDS_INTENT, { kind: 'product-payload', contract: WORDS_CONTRACT, data: { ...data } }),
     link,
+    input: context.input,
     focusGame: (clicked) => {
       if (!context.ui.active() || !clicked && developer.takesBack()) return;
       context.ui.setInteractionMode('gameplay');
@@ -365,6 +398,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const follow = (): void => {
     if (free === shown.size > 0) return;
     free = shown.size > 0;
+    typing.setUnlocked(free);
     context.ui.setCursorMode(free ? 'unlocked' : 'pointer-lock');
     // The game gets keys only while the picture has the focus, and what is open covers it. A page that is loaded while something is
     // open has never been clicked, so this gives it the keys too. With the pointer free nothing takes hold of it.
@@ -413,10 +447,29 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     opened: opened('journal'),
     types,
   });
+  const useMenu = mountUse(root, {
+    ask: (data) => context.intents?.claim(USE_INTENT, { kind: 'product-payload', contract: USE_CONTRACT, data: { ...data } }),
+    opened: opened('use'),
+    busy: () => menu.isOpen() || typing.hasKeys() || developer.hasKeys(),
+  });
+  const talk = mountTalk(root, {
+    ask: (data) => context.intents?.claim(TALK_INTENT, { kind: 'product-payload', contract: TALK_CONTRACT, data: { ...data } }),
+    opened: opened('talk'),
+    scrollLog: (lines) => typing.scroll(lines),
+    busy: () => menu.isOpen() || typing.hasKeys() || developer.hasKeys(),
+  });
   // It lies over all of these, and the line in which one types over it.
   const loading = mountLoading(root, {
     ask: (data) => context.intents?.claim(LOADING_INTENT, { kind: 'product-payload', contract: LOADING_CONTRACT, data: { ...data } }),
     opened: opened('loading'),
+  });
+  // Mounted before the options menu so Escape and pointer-lock release close whatever is open on top first.
+  const escapeLayers: EscapeLayer[] = [];
+  const escape = mountEscape(root, {
+    layers: escapeLayers,
+    paused: () => menu.isOpen(),
+    ui: context.ui,
+    input: context.input,
   });
   const menu = addOptionsMenu(root, { context });
   const night = mountNight(root);
@@ -432,6 +485,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       context.ui.focusGameplay();
     },
     toPage: () => context.ui.setInteractionMode('interface'),
+    closeLook: () => context.intents?.claim('crossroads.back', { kind: 'product-payload', contract: 'crossroads.back.v1', data: {} }),
   });
   const developer = mountDeveloperMenu<DeveloperShellPanel>(root, {
     mountShell: mountDeveloperShell,
@@ -446,6 +500,24 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     },
     leaveGame: () => context.ui.setInteractionMode('interface'),
   });
+  // Topmost to bottommost: whichever overlay currently has keyboard focus closes first, then developer menu, text line,
+  // ring sliders, and every open game screen.
+  escapeLayers.push(
+    { back: () => typing.hasKeys() && typing.back() },
+    { back: () => developer.hasKeys() && developer.close() },
+    { back: () => developer.close() },
+    { back: () => typing.back() },
+    { back: () => ring.backSliders() },
+    journal,
+    map,
+    filling,
+    commands,
+    talk,
+    useMenu,
+    tabbed,
+    pack,
+    { back: () => ring.backLook() },
+  );
   let typedIn = false;
   let typingKeys: readonly string[] = [], menuKeys: readonly string[] = [];
   // Before anything else gets the key, also while the cursor is in the line. There one that types something does only that.
@@ -468,7 +540,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       filling.show(null);
       map.show(null);
       journal.show(null);
+      useMenu.show(null);
+      talk.show(null);
       loading.show(null);
+      typing.show(null);
       compass.show(null);
       follow();
     }
@@ -483,6 +558,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     time.textContent = facts.time;
     saving.textContent = facts.saving;
     use.textContent = facts.use;
+    useMenu.show(facts.useMenu);
+    talk.show(facts.talk);
     pack.show(facts.packInMenu ? null : facts.pack);
     tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
     commands.show(facts.commands);
@@ -491,6 +568,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     map.show(facts.map);
     journal.show(facts.journal);
     loading.show(facts.loading, () => context.projection?.shown(envelope) ?? Promise.resolve());
+    typing.show(facts.words);
     // Said once for all of them, so that from the ring to the pack the pointer stays as it is.
     follow();
     aim.hidden = free;
@@ -515,19 +593,15 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
         }),
       );
     }
-    keys.textContent = facts.help;
-    scenes.textContent = facts.scenesHelp;
     ({ typingKeys, menuKeys } = facts);
-    typing.follow(facts.typing);
     // Keys do nothing in the game now, and what they do would only show through from behind it.
     foot.hidden = use.hidden = facts.typing;
-    // With something open neither do they, and in a small window its last lines would lie on top of them.
-    scenes.hidden = keys.hidden = facts.open;
   });
   return {
     dispose() {
       unsubscribe?.();
       document.removeEventListener('keydown', onKeyDown, true);
+      escape.dispose();
       ring.dispose();
       night.dispose();
       typing.dispose();
@@ -538,6 +612,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       filling.dispose();
       map.dispose();
       journal.dispose();
+      useMenu.dispose();
+      talk.dispose();
       loading.dispose();
       compass.dispose();
       menu.dispose();

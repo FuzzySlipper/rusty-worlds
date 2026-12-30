@@ -48,7 +48,7 @@ Every command that does something also says whether it was done.
 
 | Page | What you can do there |
 | --- | --- |
-| Scenes | Start any scene, or the one you are in again |
+| Scenes | Start any scene, restart the current one, and read the live "How to play now" help panel for the current scene, input device and camera mode |
 | Time | Choose a speed, stop, go one step, and have the world wait for you or run |
 | Overlays | Tick what is to be drawn |
 | People | Inspect somebody, follow them, go to them or bring them |
@@ -97,7 +97,7 @@ new DeveloperPage("wells", "The wells", page =>
 
 A scene gives its pages by `IScene.Pages` in Crossroads. They are listed after the scenes, and go with it.
 
-A page is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places. `Picture` shows a drawing that is written as SVG, such as [a town from above](towns.md#what-a-town-says-in-code). It can't load or run anything.
+A page is written anew about once a second while somebody looks at it, and after every click. So it always shows how things are. There is also a panel with a heading and lines (`Panel`, which Crossroads uses for the live help panel on `Scenes` via `EveryGamesPages.Starts(..., first: ...)`), a line to type in (`Ask`), and a row with a name and several buttons (`Row`), for lists of people or places. `Picture` shows a drawing that is written as SVG, such as [a town from above](towns.md#what-a-town-says-in-code). It can't load or run anything.
 
 ### What a game does for it
 

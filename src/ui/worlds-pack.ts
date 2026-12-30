@@ -76,7 +76,7 @@ export interface PackFacts {
 
 /** What is asked of the game. It says which thing the player saw in the place they mean, and what they carried. */
 export interface PackRequest {
-  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'filter' | 'sort' | 'close' | 'open' | 'have' | 'want';
+  readonly act: 'choose' | 'pick' | 'put' | 'use' | 'more' | 'let-go' | 'filter' | 'sort' | 'back' | 'close' | 'open' | 'have' | 'want';
   readonly own?: boolean;
   readonly place?: number;
   /** Which of the places for what is worn, by its id. Then `place` is -1. */
@@ -213,7 +213,7 @@ interface PlaceLook {
  *
  * No element takes the focus. The Engine gives a page's focused button the controller, and the game's own keys work this page.
  */
-export function mountPack(root: HTMLElement, options: PackOptions): { readonly element: HTMLElement; show(facts: PackFacts | null): void; open(): void; close(): void; dispose(): void } {
+export function mountPack(root: HTMLElement, options: PackOptions): { readonly element: HTMLElement; show(facts: PackFacts | null): void; open(): void; back(): boolean; close(): void; dispose(): void } {
   const document = root.ownerDocument;
   const view = document.defaultView;
   const labels: PackLabels = { sort: 'Sort', close: 'Close', nothing: 'Nothing', all: 'Everything', ...options.labels };
@@ -622,6 +622,12 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       }
     },
     open: () => options.ask({ act: 'open' }),
+    back() {
+      if (facts === null) return false;
+      cancel();
+      options.ask({ act: 'back' });
+      return true;
+    },
     close: () => options.ask({ act: 'close' }),
     dispose() {
       release();
