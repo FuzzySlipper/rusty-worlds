@@ -22,12 +22,23 @@ internal sealed record SkirmishRules
 
     /// <summary>Whether the others go for the player. Without it they only watch, which is for counting what coming and going does by itself.</summary>
     public bool SeesYou { get; init; } = true;
+    /// <summary>Whether they can lose heart.</summary>
+    public bool Hearts { get; init; }
     public FarValues Far { get; init; } = FarValues.Measured;
 }
 
 /// <summary>Everything a save has of the battle, in one part.</summary>
 /// <param name="Near">Who is a person, in the order in which they are asked. It doesn't follow from where they stand.</param>
-internal sealed record SkirmishSave(ClockState Clock, int Round, IReadOnlyList<CompanyState> Companies, IReadOnlyList<OneState> Ones, IReadOnlyList<NearState> Near, LedgerState<Nothing, Nothing> People, StrikesState Strikes, Vector2 Centre, double YouDownSince, PressureState? Pressure, BreathSave YourBreath, ulong Seed, bool SeesYou);
+internal sealed record SkirmishSave(ClockState Clock, int Round, IReadOnlyList<CompanyState> Companies, IReadOnlyList<OneState> Ones, IReadOnlyList<NearState> Near, LedgerState<Nothing, Nothing> People, StrikesState Strikes, Vector2 Centre, double YouDownSince, PressureState? Pressure, BreathSave YourBreath, ulong Seed, bool SeesYou)
+{
+    /// <summary>Whether they can lose heart, how often they have been asked, and how many have run and come back.</summary>
+    public bool Hearts { get; init; }
+    public int Asked { get; init; }
+    public Lost Lost { get; init; }
+}
+
+/// <summary>How many have lost heart and run, and how many of them came back.</summary>
+internal readonly record struct Lost(int Ran, int Back);
 
 internal sealed record Nothing;
 
@@ -35,7 +46,7 @@ internal sealed record Nothing;
 /// Two companies in the open and a reserve behind each, ten and ten (#13235). Far from the player everybody is a number, and near them the same soldiers are people. Each soldier
 /// is a number, a person or fallen, and exactly one of these. There is one list of who has fallen, in <see cref="Company"/>, one clock, and one record of what somebody has borne.
 /// </summary>
-internal sealed class Skirmish : ITimeRules, INearRules
+internal sealed partial class Skirmish : ITimeRules, INearRules
 {
     internal const string Hours = "hours that pass at once", Waits = "wait", Attacks = "attack", ComesIn = "go", GoesBack = "go back", IsBack = "rest";
 
@@ -61,13 +72,19 @@ internal sealed class Skirmish : ITimeRules, INearRules
     internal Skirmish(Barriers barriers, IReadOnlyList<CompanyState> companies, SkirmishRules rules, Vector3 player, SkirmishSave? saved = null)
     {
         this.rules = rules;
+        CourageValues lines = new RingValues().Lines;
         Companies = [.. (saved?.Companies ?? companies).Select(one => new Company(one))];
-        all = [.. Companies.SelectMany(of => Enumerable.Range(1, of.Full).Select(number => (of, number))).Select((one, index) => new One(one.of, one.number, index))];
+        all = [.. Companies.SelectMany(of => Enumerable.Range(1, of.Full).Select(number => (of, number))).Select((one, index) => new One(one.of, one.number, index, lines))];
         (order, ranks) = (new int[all.Length], new float[all.Length]);
         (fights, where, moves, hit) = (Fights, FeetOf, Stand, Hit);
         far = new FarRule(all, rules.Seed, rules.Far);
         if (saved is null) foreach (One one in all) (one.Off, one.Yaw) = (SlotOf(one), one.Of.Facing);
         else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies, all[i].Ready) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies, saved.Ones[i].Ready);
+        for (int i = 0; i < (saved is null ? 0 : all.Length); i++)
+        {
+            all[i].Fled = saved!.Ones[i].Fled;
+            if (saved.Ones[i].Heart is CourageState heart) all[i].Heart.State = heart;
+        }
         round = saved?.Round ?? 0;
         centre = loads = saved?.Centre ?? new(player.X, player.Z);
         People = new NearFight(barriers, all, rules.Seed, this, saved?.Clock.Now ?? 0, saved?.People);
@@ -80,23 +97,25 @@ internal sealed class Skirmish : ITimeRules, INearRules
             }),
             new Due("marches", NextArrival, Arrive),
             new Due("rounds", () => Winner is null ? (round + 1) * FarRule.Round : null, _ => Rounds()),
+            new Due("hearts", NextAsked, _ => AskHearts()),
             new AtAStop("everyone", _ => People.Roster.Place()),
         ], saved?.Clock ?? new ClockState(0));
         if (saved is null) foreach (One one in all) one.Ready = People.AtFirst(one);
         People.Begins(player, saved?.Near, saved?.Strikes, saved?.Pressure, saved?.YouDownSince ?? 0, saved?.YourBreath ?? new(0, 100));
         foreach (NearState one in saved?.Near ?? []) if (one.One >= 0) (all[one.One].IsNear, all[one.One].Leaves) = (true, one.Leaves);
+        (Hearts, asked, Lost) = (saved?.Hearts ?? rules.Hearts, saved?.Asked ?? 0, saved?.Lost ?? default);
         if (saved is null) See();
     }
 
     /// <summary>Ten and ten in front, and ten behind each.</summary>
     internal static IReadOnlyList<CompanyState> TenAndTen(int blue = 10, int red = 10, bool reserves = true) =>
     [
-        new("the first blue", "blue", "foot", blue) { At = new(0, Front), Order = new(Attacks, "", 0) },
-        new("the first red", "red", "foot", red) { At = new(0, -Front), Facing = MathF.PI, Order = new(Attacks, "", 0) },
+        new("the first blue", "blue", "foot", blue) { At = new(0, Front), Order = new(Attacks, "", 0), Leader = 1 },
+        new("the first red", "red", "foot", red) { At = new(0, -Front), Facing = MathF.PI, Order = new(Attacks, "", 0), Leader = 1 },
         .. reserves ? (CompanyState[])
         [
-            new("the second blue", "blue", "foot", blue) { At = new(0, Front + Behind), Order = new(Waits, "", 0) },
-            new("the second red", "red", "foot", red) { At = new(0, -Front - Behind), Facing = MathF.PI, Order = new(Waits, "", 0) },
+            new("the second blue", "blue", "foot", blue) { At = new(0, Front + Behind), Order = new(Waits, "", 0), Leader = 1 },
+            new("the second red", "red", "foot", red) { At = new(0, -Front - Behind), Facing = MathF.PI, Order = new(Waits, "", 0), Leader = 1 },
         ] : [],
     ];
 
@@ -112,7 +131,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
     internal SkirmishSave Save()
     {
         IReadOnlyList<NearState> near = People.Save();
-        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou);
+        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, Hearts ? one.Heart.State : null))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Asked = asked, Lost = Lost };
     }
 
     // Time.
@@ -171,7 +190,12 @@ internal sealed class Skirmish : ITimeRules, INearRules
         Judges();
     }
 
-    private void Stand(One one, Vector2 feet, float yaw) => (one.Off, one.Yaw) = (feet - one.Of.Where(Clock.Now), yaw);
+    private void Stand(One one, Vector2 feet, float yaw)
+    {
+        one.Yaw = yaw;
+        if (one.Fled is null) one.Off = feet - one.Of.Where(Clock.Now);
+        else one.Fled = feet;
+    }
 
     private void Hit(One one, float how)
     {
@@ -180,13 +204,18 @@ internal sealed class Skirmish : ITimeRules, INearRules
 
     private void Falls(One one, Vector2 feet, float how)
     {
+        // Whoever had run was lost to them already, and now it is for good.
+        bool ran = one.Fled is not null, led = one.Of.Leader == one.Number;
+        if (ran) one.Of.Returns(one.Number);
+        one.Fled = null;
         if (!one.Of.Falls(one.Number, how < .3f ? Gone.Dead : how < .6f ? Gone.BadlyHurt : Gone.LightlyHurt, Clock.Now)) throw new InvalidOperationException($"{one.Name} has fallen twice.");
         (one.Lies, one.At, one.IsNear, one.Leaves) = (feet, -1, false, false);
+        if (!ran) SeeLost(one, Loss.Fell, feet, led);
     }
 
     // The companies.
 
-    private bool Fights(One one) => one.Of.Order.Does == Attacks;
+    private bool Fights(One one) => one.Of.Order.Does == Attacks && one.Fled is null;
 
     /// <summary>Whether a company that has lost a third goes back now, and somebody comes in for it. Without anybody to come it stays.</summary>
     private void Judges()
@@ -194,7 +223,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
         if (Winner is not null) return;
         foreach (Company one in Companies)
         {
-            if (one.Order.Does != Attacks || one.Strength == 0 || one.Fallen.Count * 3 < one.Full) continue;
+            if (one.Order.Does != Attacks || one.Fallen.Count * 3 < one.Full) continue;
             if (Reserve(one.Side) is not Company fresh) continue;
             Sends(fresh, ComesIn, one.At);
             Sends(one, GoesBack, one.At + new Vector2(24, one.Side == "blue" ? Behind : -Behind));
@@ -244,7 +273,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
     // Who is a person.
 
     /// <summary>Where they stand, whether they are a number or a person, or where they lie.</summary>
-    internal Vector2 FeetOf(One one) => one.Lies ?? (one.IsNear ? People.FeetOf(one) : one.Of.Where(Clock.Now) + one.Off);
+    internal Vector2 FeetOf(One one) => one.Lies ?? (one.IsNear ? People.FeetOf(one) : one.Fled ?? one.Of.Where(Clock.Now) + one.Off);
 
     private static Vector2 SlotOf(One one) => new((one.Number - (one.Of.Full + 1) / 2f) * InARow, 0);
 
@@ -278,7 +307,8 @@ internal sealed class Skirmish : ITimeRules, INearRules
     {
         (Vector2 feet, float yaw, int borne, one.Ready) = People.Goes(one);
         one.IsNear = one.Leaves = false;
-        (one.Off, one.Yaw, one.Borne) = (feet - one.Of.Where(Clock.Now), yaw, borne);
+        one.Borne = borne;
+        Stand(one, feet, yaw);
     }
 
     private bool Wanted(One one) => ranks[one.Index] < float.PositiveInfinity;
@@ -297,7 +327,7 @@ internal sealed class Skirmish : ITimeRules, INearRules
         int many = 0;
         foreach (One one in all)
         {
-            if (!one.Stands) continue;
+            if (!one.IsHere) continue;
             float off = 0;
             if (rules.Shows == Shows.Near)
             {
@@ -326,11 +356,13 @@ internal sealed class Skirmish : ITimeRules, INearRules
 
     bool INearRules.SeesYou => rules.SeesYou;
     bool INearRules.Fights(One one) => Fights(one) && !ends;
+    bool INearRules.Runs(One one) => one.Fled is not null;
     void INearRules.Fell(One one, Vector2 feet, float how) => Falls(one, feet, how);
 
     /// <summary>Whoever marches keeps to their place in the row. Whoever has nobody to fight near them goes where somebody is, also where there are only numbers.</summary>
     Vector2? INearRules.GoesTo(One one)
     {
+        if (one.Fled is not null) return Gathering(one);
         if (!Fights(one)) return one.Of.March is null && one.Of.Order.Does != IsBack ? null : one.Of.Where(Clock.Now) + SlotOf(one);
         (Vector2? best, float least) = (null, float.PositiveInfinity);
         Vector2 own = FeetOf(one);

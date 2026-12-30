@@ -11,6 +11,11 @@ namespace Crossroads.Tests.Skirmish;
 /// <param name="Ahead">When one side had lost one, two and three more than the other, and how many had fallen then of the one who lost fewer and of the other.</param>
 internal sealed record Fought(string Winner, double First, double Third, double Over, int Blue, int Red, double[] Falls, (double At, int Fewer, int More)?[] Ahead)
 {
+    /// <summary>With hearts: how many of blue and red had run when it was over, who are in the two counts before too, and how many had come back by then.</summary>
+    internal int BlueRan { get; init; }
+    internal int RedRan { get; init; }
+    internal int Back { get; init; }
+
     internal const double Step = 1d / 60, Longest = 900;
 
     /// <summary>Plays one battle to its end, with the player where the walk has them.</summary>
@@ -38,7 +43,11 @@ internal sealed record Fought(string Winner, double First, double Third, double 
             if (apart is >= 1 and <= 3) ahead[apart - 1] ??= (at, lost.Min(), lost.Max());
         }
         double Third(Company one) => one.Fallen.Count * 3 >= one.Full ? one.Fallen.Select(fallen => fallen.At).Order().ElementAt((one.Full + 2) / 3 - 1) : double.PositiveInfinity;
-        return new(battle.Winner ?? "unended", all.Length > 0 ? all[0].At : 0, battle.Companies.Min(Third), battle.Clock.Now, lost[0], lost[1], [.. all.Select(one => one.At)], ahead);
+        return new(battle.Winner ?? "unended", all.Length > 0 ? all[0].At : 0, battle.Companies.Min(Third), battle.Clock.Now, lost[0], lost[1], [.. all.Select(one => one.At)], ahead)
+        {
+            BlueRan = Ran("blue"), RedRan = Ran("red"), Back = battle.Lost.Back,
+        };
+        int Ran(string side) => battle.Companies.Where(one => one.Side == side).Sum(one => one.Fallen.Count(fallen => fallen.How == Gone.Ran));
     }
 }
 
@@ -52,6 +61,15 @@ internal static class Many
     {
         (double wins, double first, double third, double over, double fewer, double more) = Of(all);
         return string.Create(CultureInfo.InvariantCulture, $"blue wins {100 * wins:0} in 100, first down {first:0.0} s, a third of a company {third:0.0} s, over {over:0.0} s ({Of(all, .1)} to {Of(all, .9)}), fallen {fewer:0.0} and {more:0.0}, unended {all.Count(one => one.Winner == "unended")}");
+    }
+
+    /// <summary>With hearts: who lay and who had run on either side, for those battles that one side won.</summary>
+    internal static string Hearts(IReadOnlyCollection<Fought> all)
+    {
+        Fought[] won = [.. all.Where(one => one.Winner is "blue" or "red")];
+        if (won.Length == 0) return "nobody won";
+        double Mean(Func<Fought, int> blue, Func<Fought, int> red, bool winner) => won.Average(one => (double)((one.Winner == "blue") == winner ? blue(one) : red(one)));
+        return string.Create(CultureInfo.InvariantCulture, $"of the losers {Mean(one => one.Blue - one.BlueRan, one => one.Red - one.RedRan, false):0.0} lay and {Mean(one => one.BlueRan, one => one.RedRan, false):0.0} had run, of the winners {Mean(one => one.Blue - one.BlueRan, one => one.Red - one.RedRan, true):0.0} and {Mean(one => one.BlueRan, one => one.RedRan, true):0.0}, {won.Average(one => one.Back):0.0} came back");
     }
 
     private static string Of(IReadOnlyCollection<Fought> all, double share) => all.Select(one => one.Over).Order().ElementAt((int)(share * (all.Count - 1))).ToString("0", CultureInfo.InvariantCulture);

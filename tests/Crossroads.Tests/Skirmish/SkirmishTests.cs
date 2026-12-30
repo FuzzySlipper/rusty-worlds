@@ -31,6 +31,8 @@ public sealed class SkirmishTests
 
     [Theory]
     [InlineData("in and out", 40, 0)]
+    [InlineData("in and out", 40, 0, true)]
+    [InlineData("at the edge", 6, 0, true)]
     [InlineData("in and out", 12, 0)]
     [InlineData("in and out", 40, 90)]
     [InlineData("past", 40, 0)]
@@ -38,11 +40,11 @@ public sealed class SkirmishTests
     [InlineData("at the edge", 40, 0)]
     [InlineData("at the edge", 6, 0)]
     [InlineData("there", 40, 0)]
-    public void Everybody_is_one_of_three_at_every_step_and_nobody_comes_back(string how, int room, int loads) => Field(barriers =>
+    public void Everybody_is_one_of_three_at_every_step_and_nobody_comes_back(string how, int room, int loads, bool hearts = false) => Field(barriers =>
     {
         foreach (ulong seed in (ulong[])[1, 2])
         {
-            Battle battle = new(barriers, Battle.TenAndTen(), new() { Seed = seed, Room = room, Loads = loads, SeesYou = seed == 2 }, Walk(how, 0));
+            Battle battle = new(barriers, Battle.TenAndTen(), new() { Seed = seed, Room = room, Loads = loads, SeesYou = seed == 2, Hearts = hearts }, Walk(how, 0));
             Accounts accounts = new(room);
             int came = 0, held = 0;
             while (battle.Winner is null && battle.Clock.Now < 600)
@@ -59,11 +61,13 @@ public sealed class SkirmishTests
 
     /// <summary>A save at every step changes nothing: the same fall, at the same moments.</summary>
     [Theory]
-    [InlineData("in and out", true)]
-    [InlineData("at the edge", false)]
-    public void A_save_at_every_step_goes_on_exactly(string how, bool seesYou) => Field(barriers =>
+    [InlineData("in and out", true, false)]
+    [InlineData("in and out", true, true)]
+    [InlineData("at the edge", false, false)]
+    [InlineData("at the edge", false, true)]
+    public void A_save_at_every_step_goes_on_exactly(string how, bool seesYou, bool hearts) => Field(barriers =>
     {
-        SkirmishRules rules = new() { Seed = 5, SeesYou = seesYou };
+        SkirmishRules rules = new() { Seed = 5, SeesYou = seesYou, Hearts = hearts };
         Battle plain = new(barriers, Battle.TenAndTen(), rules, Walk(how, 0)), saved = new(barriers, Battle.TenAndTen(), rules, Walk(how, 0));
         for (int i = 0; i < 60 * 70; i++)
         {
@@ -169,11 +173,12 @@ public sealed class SkirmishTests
             {
                 // A person has a body and a number has none. Whoever has fallen is neither, and stays so.
                 Assert.True(one.IsNear == here.Contains(one.Name), $"{one.Name} is {(one.IsNear ? "a person without a body" : "a number with a body")} {at}.");
-                Assert.True(!one.IsNear || one.Stands, $"{one.Name} has fallen and is a person {at}.");
-                Assert.True(one.Stands == one.Lies is null, $"{one.Name} has fallen and lies nowhere, or lies and hasn't fallen {at}.");
-                if (!one.Stands) gone.Add(one.Index);
+                Assert.True(!one.IsNear || one.IsHere, $"{one.Name} has fallen and is a person {at}.");
+                Assert.True(one.Fled is null || !one.Stands, $"{one.Name} has run and still counts {at}.");
+                Assert.True(one.IsHere == one.Lies is null, $"{one.Name} has fallen and lies nowhere, or lies and hasn't fallen {at}.");
+                if (!one.IsHere) gone.Add(one.Index);
                 else Assert.False(gone.Contains(one.Index), $"{one.Name} is alive again {at}.");
-                if (!one.IsNear && one.Stands)
+                if (!one.IsNear && one.IsHere)
                 {
                     Assert.True(one.Borne >= borne.GetValueOrDefault(one.Index) && one.Borne < battle.People.Bears, $"{one.Name} has borne {one.Borne} {at}, and had {borne.GetValueOrDefault(one.Index)}.");
                     borne[one.Index] = one.Borne;

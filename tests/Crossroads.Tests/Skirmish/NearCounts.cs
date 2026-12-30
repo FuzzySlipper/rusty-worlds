@@ -31,17 +31,28 @@ public sealed class NearCounts(ITestOutputHelper says)
     [InlineData(10, 6, false)]
     [InlineData(10, 10, true)]
     [InlineData(10, 13, false)]
-    public void Near_and_far(int blue, int red, bool reserves) => BorderPlay.OnAField((engine, session) =>
+    public void Near_and_far(int blue, int red, bool reserves) => Counts(blue, red, reserves, hearts: false);
+
+    /// <summary>The same, and they can lose heart.</summary>
+    [Theory]
+    [InlineData(10, 10, false)]
+    [InlineData(10, 8, false)]
+    [InlineData(10, 6, false)]
+    [InlineData(10, 10, true)]
+    [InlineData(10, 13, false)]
+    public void With_hearts(int blue, int red, bool reserves) => Counts(blue, red, reserves, hearts: true);
+
+    private void Counts(int blue, int red, bool reserves, bool hearts) => BorderPlay.OnAField((engine, session) =>
     {
         Barriers barriers = new(engine.Spatial, session);
         foreach (string way in red > blue || Fights < 20 && !reserves && red == blue ? [.. ways, .. struck] : ways)
         {
             if (!way.Contains(only, StringComparison.Ordinal)) continue;
             Stopwatch watch = Stopwatch.StartNew();
-            Fought[] all = [.. Enumerable.Range(1, Fights).Select(seed => Play(barriers, way, (ulong)seed, blue, red, reserves))];
+            Fought[] all = [.. Enumerable.Range(1, Fights).Select(seed => Play(barriers, way, (ulong)seed, blue, red, reserves, hearts))];
             double steps = all.Sum(one => one.Over) / Fought.Step;
-            says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{blue} against {red}{(reserves ? " with reserves" : "")}, {way}: {Many.Says(all)}; {watch.Elapsed.TotalMilliseconds * 1000 / steps:0} us a step"));
-            for (int i = 0; i < 3 && way is "everybody" or "nobody"; i++)
+            says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{blue} against {red}{(reserves ? " with reserves" : "")}{(hearts ? " with hearts" : "")}, {way}: {Many.Says(all)};{(hearts ? $" {Many.Hearts(all)};" : "")} {watch.Elapsed.TotalMilliseconds * 1000 / steps:0} us a step"));
+            for (int i = 0; i < 3 && !hearts && way is ("everybody" or "nobody"); i++)
             {
                 (double At, int Fewer, int More)[] broken = [.. all.Where(one => one.Ahead[i] is not null).Select(one => one.Ahead[i]!.Value)];
                 if (broken.Length > 0) says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"   {blue} against {red}{(reserves ? " with reserves" : "")}, {way}, broken off at {i + 1} more: after {broken.Average(one => one.At):0.0} s, fallen {broken.Average(one => one.Fewer):0.0} and {broken.Average(one => one.More):0.0}, in {broken.Length} of {all.Length}"));
@@ -51,12 +62,12 @@ public sealed class NearCounts(ITestOutputHelper says)
         }
     });
 
-    private static Fought Play(Barriers barriers, string way, ulong seed, int blue, int red, bool reserves)
+    private static Fought Play(Barriers barriers, string way, ulong seed, int blue, int red, bool reserves, bool hearts)
     {
         const double strikes = 12;
         bool done = !way.StartsWith("struck", StringComparison.Ordinal);
         Shows shows = way.EndsWith("everybody", StringComparison.Ordinal) ? Shows.Everybody : way == "nobody" ? Shows.Nobody : Shows.Near;
-        return Fought.Of(barriers, Crossroads.Skirmish.Skirmish.TenAndTen(blue, red, reserves), new() { Seed = seed, Shows = shows, SeesYou = false },
+        return Fought.Of(barriers, Crossroads.Skirmish.Skirmish.TenAndTen(blue, red, reserves), new() { Seed = seed, Shows = shows, SeesYou = false, Hearts = hearts },
             now => SkirmishTests.Walk(way == "struck and leaves" && now >= strikes ? "away" : way.StartsWith("struck", StringComparison.Ordinal) ? "there" : way, now), battle =>
             {
                 if (done || battle.Clock.Now < strikes) return;

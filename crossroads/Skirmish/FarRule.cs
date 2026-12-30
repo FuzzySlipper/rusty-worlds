@@ -1,5 +1,6 @@
 using System.Numerics;
 using Crossroads.Battles;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Skirmish;
 
@@ -10,10 +11,11 @@ namespace Crossroads.Skirmish;
 /// <param name="Least">But never less likely than this.</param>
 /// <param name="Every">How long it is from one blow to the next at least, in seconds.</param>
 /// <param name="Longer">And by chance up to this much longer. They guard now and then, and that takes time.</param>
+/// <param name="Shies">And so much longer for whoever wavers.</param>
 /// <param name="Shifts">How far they move about while they fight, in metres, so that now one and now another is nearest. Without it each has one foe to the end, and few of the winners bear it all.</param>
-internal readonly record struct FarValues(float Hits, float Aside, float Crowds, float Least, float Every, float Longer, float Shifts)
+internal readonly record struct FarValues(float Hits, float Aside, float Crowds, float Least, float Every, float Longer, float Shies, float Shifts)
 {
-    internal static readonly FarValues Measured = new(.56f, .64f, .06f, .26f, 2.7f, 2.5f, 2);
+    internal static readonly FarValues Measured = new(.56f, .64f, .06f, .26f, 2.7f, 2.5f, 1, 2);
 }
 
 /// <summary>
@@ -70,7 +72,7 @@ internal sealed class FarRule(IReadOnlyList<One> all, ulong seed, FarValues valu
             }
             moves(one, feet[one.Index] + (goes > 0 ? to / to.Length() * goes : Vector2.Zero), MathF.Atan2(to.X, -to.Y));
             if (far > Reaches || one.At < 0 || one.Ready >= round * Round) continue;
-            one.Ready = Math.Max(one.Ready, (round - 1) * Round) + values.Every + values.Longer * Throw(one, round, 2);
+            one.Ready = Math.Max(one.Ready, (round - 1) * Round) + values.Every + values.Longer * Throw(one, round, 2) + (one.Heart.Is == Heart.Wavering ? values.Shies : 0);
             if (Throw(one, round, 0) < MathF.Max((mutual ? values.Hits : values.Aside) - values.Crowds * (at[one.At] - 1), values.Least)) hits.Add(one.At);
         }
         foreach (int one in hits) if (all[one].Stands) hit(all[one], Throw(all[one], round, 1));

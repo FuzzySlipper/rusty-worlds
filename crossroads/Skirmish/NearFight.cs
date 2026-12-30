@@ -20,6 +20,9 @@ internal interface INearRules
 
     /// <summary>Where somebody goes who has nobody to fight near them, or null for nowhere.</summary>
     Vector2? GoesTo(One one);
+
+    /// <summary>Whether they have lost heart and run. Then nobody but the player strikes at them.</summary>
+    bool Runs(One one);
     void Fell(One one, Vector2 feet, float how);
 }
 
@@ -34,6 +37,8 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     // From where on they run, and how much faster, how near two bodies come, how often they look round, how soon they see a blow coming, and how well they face somebody they
     // strike at. And how long the player lies.
     internal const float RunsFrom = 6, Runs = 1.7f;
+    // As in the ring: so much further off somebody keeps who wavers, and so many times as long they wait.
+    internal const float ShiesBy = .9f, ShiesFor = 1.6f;
     private const float Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f, YouLie = 8;
 
     /// <summary>How fast they give ground, as a share of how fast they walk.</summary>
@@ -195,9 +200,16 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     /// <summary>What a person is at, for whoever draws them.</summary>
     internal (Standing Stands, Doing Doing, double Health) Of(One one) => Roster.TryGet(ids[one.Index], out Actor? actor) ? (Roster.StandingOf(ids[one.Index]), actor.Get<Doing>(), HealthOf(actor).Current) : throw new ArgumentException($"{one.Name} is no person.", nameof(one));
     internal FoeValues Sword => sword;
+    internal RingValues Ring => ring;
     internal YourValues Yours => ring.Yours;
 
     internal Vector2 FeetOf(One one) => Flat(Roster.StandingOf(ids[one.Index]).Feet);
+
+    /// <summary>How many hits somebody has borne, wherever that is written just now.</summary>
+    internal int BorneBy(One one) => one.IsNear && Roster.TryGet(ids[one.Index], out Actor? actor) ? Bears - (int)Math.Round(HealthOf(actor).Current) : one.Borne;
+
+    /// <summary>Whether they are at nothing that has to be ended first.</summary>
+    internal bool IsFree(One one) => Up(ids[one.Index]) is { Doing.Is: DoingIs.Free or DoingIs.Guard };
 
     /// <summary>Whether a blow of theirs is under way or one at them, or they can't stand quietly yet.</summary>
     internal bool IsBusy(One one)
@@ -281,7 +293,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         if (far < .01f) return;
         (float yaw, float off) = doing.Lunging.Between(own.Yaw, Facing.Yaw(to, own.Yaw), sword.Turning, seconds);
         // They come as fast as they walk. They give ground slowly, and none at all behind their guard: whoever stepped back as fast as a blow comes in would never be met.
-        float wants = far - sword.Threatens, pace = Pace * (far > RunsFrom ? Runs : 1) * seconds;
+        float wants = far - sword.Threatens - (mind.One.Heart.Is == Heart.Wavering && mind.Waits > 0 ? ShiesBy : 0), pace = Pace * (far > RunsFrom ? Runs : 1) * seconds;
         Roster.Walk(who, own.Feet, yaw);
         if (MathF.Abs(wants) > .05f) Moves(who, to / far * Math.Clamp(wants, doing.Guard!.IsUp ? 0 : -pace * GivesGround, pace));
         doing.Rest = MathF.Abs(wants) > .05f ? Stance.Walking : Stance.Standing;
@@ -306,7 +318,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
     private void Rests(Soldier mind)
     {
         mind.Struck = false;
-        mind.Waits = sword.Waits + sword.WaitsLonger * mind.Dice.Next();
+        mind.Waits = (sword.Waits + sword.WaitsLonger * mind.Dice.Next()) * (mind.One.Heart.Is == Heart.Wavering ? ShiesFor : 1);
         mind.RaisesAt = mind.Dice.Next() < sword.Guard.Often ? mind.Waits * mind.Dice.Next() : -1;
     }
 
@@ -332,7 +344,7 @@ internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, I
         if (far <= near) return;
         (float yaw, _) = doing.Lunging.Between(own.Yaw, Facing.Yaw(to, own.Yaw), sword.Turning, seconds);
         Roster.Walk(who, own.Feet, yaw);
-        Moves(who, to / far * MathF.Min(far - near, Pace * (far > RunsFrom ? Runs : 1) * seconds));
+        Moves(who, to / far * MathF.Min(far - near, (rules.Runs(mind.One) ? ring.RunsAt : Pace * (far > RunsFrom ? Runs : 1)) * seconds));
         doing.Rest = Stance.Walking;
     }
 

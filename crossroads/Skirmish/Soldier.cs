@@ -11,13 +11,16 @@ namespace Crossroads.Skirmish;
 /// <param name="At">Whom they are at while they are only counted, by that one's place in the list of all, or -1.</param>
 /// <param name="Lies">Where they fell, once they have.</param>
 /// <param name="Ready">When they may strike again, on the battle's clock.</param>
-internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready);
+/// <param name="Fled">Where they are, once they have run.</param>
+/// <param name="Heart">Their heart, or null if nobody has asked for it.</param>
+internal readonly record struct OneState(Vector2 Off, float Yaw, int Borne, int At, Vector2? Lies, double Ready, Vector2? Fled, CourageState? Heart);
 
 /// <summary>
-/// One soldier of a company, wherever they are. They are a number, or a person near the player, or they have fallen, and always exactly one of the three. While they are a
+/// One soldier of a company, wherever they are. They are a number, or a person near the player, or they have fallen, and always exactly one of the three. Whoever has run is a number
+/// or a person too, but doesn't count for their company until they come back. While they are a
 /// person, where they stand and what they have borne is in the roster, and here is only what they came with. Everything else about them is here and nowhere else.
 /// </summary>
-internal sealed class One(Company of, int number, int index)
+internal sealed class One(Company of, int number, int index, CourageValues lines)
 {
     internal Company Of => of;
     internal int Number => number;
@@ -28,13 +31,19 @@ internal sealed class One(Company of, int number, int index)
     internal int At { get; set; } = -1;
     internal Vector2? Lies { get; set; }
 
+    /// <summary>Where they are, once they have run, and null while they are with their company. A company that marches doesn't take them along.</summary>
+    internal Vector2? Fled { get; set; }
+    internal Courage Heart { get; } = new(lines);
+
     /// <summary>When they may strike again, on the battle's clock. A person has that in mind (<see cref="Soldier.Waits"/>), and it goes along both ways.</summary>
     internal double Ready { get; set; }
 
     /// <summary>Whether they are a person now, and whether they are to be only a number as soon as no blow of theirs or at them is under way.</summary>
     internal bool IsNear { get; set; }
     internal bool Leaves { get; set; }
+    /// <summary>Whether they can fight, and whether they are on the field at all and on their feet.</summary>
     internal bool Stands => of.Stands(number);
+    internal bool IsHere => Stands || Fled is not null;
     internal string Name { get; } = $"{of.Name} {number}";
 }
 
