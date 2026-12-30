@@ -155,9 +155,9 @@ On 2026-12-30, all as suggested, with two things of his own:
 
 | Lit in | Near | Far | Slow timber, near | Slow timber, far |
 | --- | --- | --- | --- | --- |
-| **The front room** | 518 | 494 | 1,486 | 1,622 |
-| **The back room** | 517 | 501 | 1,495 | 1,626 |
-| **Upstairs at the back** | 988 | 992 | 1,730 | 1,841 |
+| **The front room** | 518 | 495 | 1,486 | 1,619 |
+| **The back room** | 517 | 501 | 1,495 | 1,622 |
+| **Upstairs at the back** | 988 | 992 | 1,730 | 1,836 |
 
 **A fire that burns slower is another fire, and not the same one in slow motion.** Two minutes for a beam are for playing, and in Chaos a house takes an hour. Whoever only makes the timber last longer gets this:
 
