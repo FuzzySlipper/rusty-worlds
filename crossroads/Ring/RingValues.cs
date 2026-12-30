@@ -120,6 +120,9 @@ internal sealed record FoeValues
     /// <summary>How he thinks when he answers to what you do.</summary>
     internal Thinks Thinks { get; init; }
 
+    /// <summary>How much heart he has.</summary>
+    internal HeartOf Heart { get; init; }
+
     /// <summary>
     /// The times of his blow. His arm stays back for longer than he would like where you would have too little time. What is aimed at you counts at the hit point
     /// alone, and everything else from when it begins to grow.
@@ -199,7 +202,7 @@ internal sealed class RingValues
     internal static readonly string[] InHand = [WithSword, Empty];
     internal static readonly IReadOnlyDictionary<string, Counts> Ways = new Dictionary<string, Counts> { ["as-the-page"] = Counts.Curve, ["only-comes-in"] = Counts.ComesIn, ["only-reaches"] = Counts.ReachesFurther, ["dark-messiah"] = Counts.AimedAtYou };
 
-    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. Of(Spellsword, .5f, .25f, .12f, .55f, 1.2f), .. OfASpellsword, .. OfAMind(Sword, .3f, .45f), .. OfAMind(Axe, .35f, .45f), .. OfAMind(Fists, .3f, .5f), .. OfAMind(Rat, .2f, .6f), .. OfAMind(Giant, .5f, .35f), .. OfAMind(Mage, .35f, .45f), .. OfAMind(Spellsword, .3f, .45f), .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
+    internal static readonly Dial[] All = [.. Of(Sword, .5f, .25f, .12f, .55f, 1.2f), .. Of(Axe, .75f, .3f, .14f, .8f, 1.6f), .. Of(Fists, .4f, .2f, .1f, .45f, 1), .. Of(Rat, .4f, .2f, .16f, .7f, 1.2f), .. Of(Giant, 1, .35f, .2f, 1.2f, 1.8f), .. OfAShooter(Archer, .9f, .75f, 1.4f, 35, 10), .. OfAShooter(Gunner, 1.1f, 1, 5, 200, 30), .. OfAMage, .. Of(Spellsword, .5f, .25f, .12f, .55f, 1.2f), .. OfASpellsword, .. OfAMind(Sword, .3f, .45f), .. OfAMind(Axe, .35f, .45f), .. OfAMind(Fists, .3f, .5f), .. OfAMind(Rat, .2f, .6f), .. OfAMind(Giant, .5f, .35f), .. OfAMind(Mage, .35f, .45f), .. OfAMind(Spellsword, .3f, .45f), .. OfAHeart(Sword, 55, .8f), .. OfAHeart(Axe, 55, .6f), .. OfAHeart(Fists, 50, .9f), .. OfAHeart(Rat, 45, 0, 45), .. OfAHeart(Giant, 200, 0, 45), .. OfAHeart(Archer, 50, .9f, 50), .. OfAHeart(Gunner, 50, .9f, 50), .. OfAHeart(Mage, 50, .8f, 50), .. OfAHeart(Spellsword, 60, .5f), .. OfTheSpells, .. OfYou, .. OfYourGuard, .. OfDagger, .. OfTheRing];
 
     /// <summary>Whose guard you have: as the page has it, the same with the flat cost it had before, or as Dagger's is today in everything.</summary>
     internal const string AsThePage = "as-the-page", AsBefore = "as-before", AsDagger = "as-dagger-today";
@@ -409,17 +412,64 @@ internal sealed class RingValues
         new(Ring, Answering, "The ring", "Each answers to what you do", 0, 0, 1, 1),
         new(Ring, OverHeads, "The ring", "Why he does it stands over his head", 0, 0, 1, 1),
         new(Ring, InATacticalWay, "The ring", "They see sooner, leave less to chance and wait for a good moment", 0, 0, 1, 1),
+        new(Ring, WithHearts, "The ring", "They can lose heart, and nobody who is down gets up", 0, 0, 1, 1),
+        new(Ring, OpenGate, "The ring", "The gate is open", 1, 0, 1, 1),
+        new(Ring, "heart.wavers", Hearts, "Below this he wavers", 40, 0, 100, 1),
+        new(Ring, "heart.breaks", Hearts, "Below this he breaks", 20, 0, 100, 1),
+        new(Ring, "heart.waversFor", Hearts, "He wavers at least so long before he breaks, s", .8f, 0, 5, .1f),
+        new(Ring, "heart.loses", Hearts, "One he saw fall or run takes", 10, 0, 60, 1),
+        new(Ring, "heart.leader", Hearts, "His leader's fall takes so much more", 25, 0, 60, 1),
+        new(Ring, "heart.friend", Hearts, "Each friend near him gives", 5, 0, 30, 1),
+        new(Ring, "heart.withLeader", Hearts, "His leader near him gives so much more", 10, 0, 30, 1),
+        new(Ring, "heart.rests", Hearts, "Outside he rests so long at least before he comes back, s", 6, 0, 30, .5f),
+        new(Ring, "heart.returns", Hearts, "So often he may come back", 1, 0, 3, 1),
+        new(Ring, "heart.runsAt", Hearts, "How fast a man runs, m/s", 4, 2, 8, .1f),
     ];
 
-    internal const string Answering = "minds", OverHeads = "reasons", InATacticalWay = "tactical";
+    internal const string Answering = "minds", OverHeads = "reasons", InATacticalWay = "tactical", WithHearts = "courage", OpenGate = "gate";
+    private const string Hearts = "Their hearts";
 
     /// <summary>Whether they answer to what you do, whether their reasons stand over their heads, and whether they fight in the tactical way and not in the adventurous one.</summary>
     internal bool Minds => now["ring.minds"] >= .5f;
     internal bool Reasons => now["ring.reasons"] >= .5f;
     internal bool Tactical => now["ring.tactical"] >= .5f;
 
+    /// <summary>Whether they can lose heart (docs/minds.md, "Courage"), and whether the gate stands open for those who do.</summary>
+    internal bool Courage => now["ring.courage"] >= .5f;
+    internal bool GateIsOpen => now["ring.gate"] >= .5f;
+
+    /// <summary>Where a heart wavers and breaks, and how it is found again. It is made once for each change of a slider.</summary>
+    internal CourageValues Lines
+    {
+        get
+        {
+            if (lines is null || linesOf != Revision) (lines, linesOf) = (new()
+            {
+                Wavers = now["ring.heart.wavers"], Breaks = MathF.Min(now["ring.heart.breaks"], now["ring.heart.wavers"]), WaversFor = now["ring.heart.waversFor"], Rests = now["ring.heart.rests"], Returns = (int)now["ring.heart.returns"],
+            }, Revision);
+            return lines;
+        }
+    }
+
+    private CourageValues? lines;
+    private int linesOf = -1;
+    internal float LosesFor => now["ring.heart.loses"];
+    internal float LosesForLeader => now["ring.heart.leader"];
+    internal float GainsFor => now["ring.heart.friend"];
+    internal float GainsForLeader => now["ring.heart.withLeader"];
+    internal float RunsAt => now["ring.heart.runsAt"];
+    private HeartOf HeartsOf(string who) => new(this[who, "heart.starts"], this[who, "heart.wounds"], this[who, "heart.yields"]);
+
+    private static IEnumerable<Dial> OfAHeart(string who, float starts, float yields, float wounds = 60)
+    {
+        const string His = "His heart";
+        yield return new(who, "heart.starts", His, "What he begins with", starts, 0, 300, 1);
+        yield return new(who, "heart.wounds", His, "What his wounds take, just before he falls", wounds, 0, 100, 1);
+        yield return new(who, "heart.yields", His, "How ready he is to yield with nowhere to go: 0 never", yields, 0, 1, .05f);
+    }
+
     /// <summary>Whether it is one of those three, which are chosen above the sliders and are no sliders.</summary>
-    internal static bool Chosen(Dial dial) => dial.Owner == Ring && dial.Name is (Answering or OverHeads or InATacticalWay);
+    internal static bool Chosen(Dial dial) => dial.Owner == Ring && dial.Name is (Answering or OverHeads or InATacticalWay or WithHearts or OpenGate);
 
     /// <summary>Switches one of those three on or off.</summary>
     internal void Switch(string name, bool on) => Set(All.First(dial => dial.Owner == Ring && dial.Name == name), on ? 1 : 0);
@@ -670,14 +720,14 @@ internal sealed class RingValues
 
     private FoeValues Caster(string who) => new()
     {
-        Name = who, Thinks = ThinksOf(who), Curves = new Dictionary<Blow, BlowCurve>(), Costs = new Dictionary<Blow, float>(), Threatens = this[who, "threatens"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
+        Name = who, Thinks = ThinksOf(who), Heart = HeartsOf(who), Curves = new Dictionary<Blow, BlowCurve>(), Costs = new Dictionary<Blow, float>(), Threatens = this[who, "threatens"], Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"],
         FlinchStops = Is("flinchStops", who), LongOften = this[who, "longOften"], BeamOften = this[who, "beamOften"], ShieldOften = this[who, "shieldOften"], Weight = this[who, "weight"], Turning = new(this[who, "turnsInWarning"], 1, this[who, "turnsBetween"], .15f),
     };
 
     // What the curve of a blow says there isn't in a shot, but how long the weapon is drawn.
     private FoeValues Shooter(string who) => new()
     {
-        Name = who, Curves = new Dictionary<Blow, BlowCurve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0) { GrowsFrom = 1 } }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
+        Name = who, Heart = HeartsOf(who), Curves = new Dictionary<Blow, BlowCurve> { [Blow.Shot] = new(who == Gunner ? 1.35f : 1, 0) { GrowsFrom = 1 } }, Costs = new Dictionary<Blow, float> { [Blow.Shot] = 0 },
         Threatens = this[who, "threatens"], Warning = this[who, "warning"], Hold = this[who, "hold"], Strike = this[who, "strike"], Recovery = this[who, "recovery"], GrowsFrom = 1, Leaves = this[who, "leaves"],
         Waits = this[who, "waits"], WaitsLonger = this[who, "waitsLonger"], AimsAhead = this[who, "aimsAhead"], FlinchStops = true, Flies = this[who, "flies"], Takes = this[who, "takes"] / 100,
         Turning = new(this[who, "turnsInWarning"], this[who, "turnsUntil"], this[who, "turnsBetween"], this[who, "turnsSmoothly"]),
@@ -685,7 +735,7 @@ internal sealed class RingValues
 
     private FoeValues Plain(string who) => new()
     {
-        Name = who, Thinks = ThinksOf(who),
+        Name = who, Thinks = ThinksOf(who), Heart = HeartsOf(who),
         Curves = Kind.All[who].Blows.ToDictionary(blow => blow, blow => new BlowCurve(this[who, $"{Words.Of(blow).Name}.drawn"], this[who, $"{Words.Of(blow).Name}.climax"])
         {
             From = Swing.From(blow), GrowsFrom = this[who, "growsFrom"], ToSide = Swing.SideOf(blow) == 0 ? this[who, $"{Words.Of(blow).Name}.toSide"] : 0,

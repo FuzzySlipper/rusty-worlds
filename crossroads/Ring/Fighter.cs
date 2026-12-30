@@ -116,7 +116,10 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     internal GuardIs GuardIs => OwnGuard.Does;
 
     /// <summary>How long he has been at it, in seconds.</summary>
-    internal float Into => IsMage && Is == DoingIs.Down ? lay : doing.Lasted;
+    internal float Into => Is != DoingIs.Down ? doing.Lasted : Has ? MathF.Min(IsMage ? lay : doing.Lasted, StaysDown) : IsMage ? lay : doing.Lasted;
+
+    // With a heart nobody gets up again, so he is drawn as he lies just before he would.
+    private const float StaysDown = Lies - .6f;
 
     /// <summary>What he keeps up, or null.</summary>
     internal KeptUp? KeptUp => Kind.HasSpells ? fight.Spells?.KeptUpBy(this) : null;
@@ -138,7 +141,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     /// <summary>Which way he was last struck, and how long ago, which is what the flinch and the fall are drawn by.</summary>
     internal Vector3 Thrown { get; private set; }
     internal float SinceStruck { get; private set; } = 100;
-    internal bool Stands => Is != DoingIs.Down;
+    internal bool Stands => Is != DoingIs.Down && !IsOut;
 
     /// <summary>What your side of it knows of him: whether you know about him, whether he waits for his turn, and whether he has shot at you before.</summary>
     internal Threat Threat { get; } = fight.Pressure.Adds();
@@ -157,7 +160,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     }
 
     /// <summary>What he is at in a word, and how much of it is over, from 0 to 1.</summary>
-    internal (string Is, float Over) State => (Words.Of(doing), Is == DoingIs.Guard && GuardIs == GuardIs.Up ? Math.Clamp(Into / MathF.Max(.001f, keepsUp), 0, 1) : IsMage && Is == DoingIs.Down ? Math.Min(1, lay / Lies) : doing.Over);
+    internal (string Is, float Over) State => Bout != Bout.Fights && Is == DoingIs.Free ? (Bout.ToString().ToLowerInvariant(), 0) : (Words.Of(doing), Is == DoingIs.Guard && GuardIs == GuardIs.Up ? Math.Clamp(Into / MathF.Max(.001f, keepsUp), 0, 1) : IsMage && Is == DoingIs.Down ? Math.Min(1, lay / Lies) : doing.Over);
     internal Vector3 Ahead => Facing.Forward(Yaw);
 
     /// <summary>How long his blow has been going, from the start of the warning, and how long until its hit point.</summary>
@@ -178,7 +181,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     });
 
     /// <summary>When his blow has to be asked again. In a strike that is sooner, for the weapon is fast.</summary>
-    internal float Asks => MathF.Min(Lunging.Until(doing), ThinksIn);
+    internal float Asks => MathF.Min(MathF.Min(Lunging.Until(doing), ThinksIn), HeartAsks);
 
     internal void Step(float seconds)
     {
@@ -188,6 +191,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
         if (Thinks) Watches(seconds);
         SinceStruck += seconds;
         blending = MathF.Max(0, blending - seconds);
+        if (Has && Hearts(seconds)) return;
         if (Kind.Casts)
         {
             Casts(seconds);
@@ -298,7 +302,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
         bool free = Is == DoingIs.Free;
         if (Is == DoingIs.Down)
         {
-            if ((lay += seconds) < Lies) return;
+            if ((lay += seconds) < Lies || Has) return;
             (lay, Bore) = (0, 0);
             fight.Casting?.GetsUp(this);
             return;
@@ -372,6 +376,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     {
         // What he drew back longer comes off it, so that no fewer blows fall.
         wait = MathF.Max(0, Mine.Waits + Mine.WaitsLonger * Dice() - longer);
+        if (Wavers) wait *= ShiesFor;
         longer = 0;
         if (Thinks)
         {
@@ -508,7 +513,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
         float far = to.Length(), off = Turns(seconds);
         if (far < .01f) return;
         bool sees = fight.Free(Middle, fight.YourMiddle);
-        float wants = far - Values.Threatens, pace = Kind.Pace * seconds;
+        float wants = far - Values.Threatens - Shies, pace = Kind.Pace * seconds;
         Vector3 at = Feet, way = to / far, beside = new(-way.Z, 0, way.X);
         if (MathF.Abs(wants) > Near) Move(way * Math.Clamp(wants, -pace, pace));
         if (raisesAt >= 0 && wait <= raisesAt)
@@ -799,10 +804,13 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
 
     private (Vector3 Hand, Vector3 Tip) Weapon(in WeaponArm arm) => (InTheRing(arm.Hand), InTheRing(arm.Hand + arm.Blade * Kind.Form.LengthOf(now!.Blow, now.Curve.Drawn)));
 
+    // As long as any fight.
+    private const float ForGood = 100_000;
+
     /// <summary>What a hit does to him, by his weight and by the switch for light ones.</summary>
     private ReelValues Reels => new()
     {
-        Weight = Mine.Weight ?? Kind.Weight, StandsFrom = StandsFrom, FlinchStops = Values.FlinchStops, FlinchesAgain = FlinchesAgain, Flinches = Flinches, Staggers = Staggered, Lies = Lies, Pushed = Pushed,
+        Weight = Mine.Weight ?? Kind.Weight, StandsFrom = StandsFrom, FlinchStops = Values.FlinchStops, FlinchesAgain = FlinchesAgain, Flinches = Flinches, Staggers = Staggered, Lies = Has ? ForGood : Lies, Pushed = Pushed,
     };
 
     /// <summary>He has borne another hit, and falls from as many as his kind bears. This stands where a game with health takes some of it.</summary>
@@ -822,6 +830,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
         if (hit.Does is HitDoes.Nothing or HitDoes.Jolt)
         {
             doing.Takes(hit, reels);
+            FeelsIt(fell: false);
             return AtASpell ? "goes on with his spell" : now is null ? "hardly feels it" : "goes on with his blow";
         }
         bool broken = now is { Came: Came.UnderWay }, spelt = AtASpell;
@@ -845,6 +854,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
                 else SpellDoing.Takes(hit.Does, default, reels);
             }
         }
+        FeelsIt(hit.Does == HitDoes.Fall);
         return $"{hit.Does switch { HitDoes.Fall => "falls", HitDoes.Stagger => "staggers", _ => "flinches" }}{(broken ? " and loses his blow" : spelt ? " and loses his spell" : "")}";
     }
 
@@ -872,7 +882,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
     /// <summary>The next throw of the dice, from 0 to 1.</summary>
     private float Dice() => dice.Next();
 
-    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice.State}{(Kind.Casts ? $" {spell} {lay:R}" : IsSpellsword ? $" {boltWait:R} {SpellDoing.Is} {SpellDoing.Into:R}" : "")}{(Thinks ? $" {Moving} {SeenOfYou} {SeenAt} {coming:R} {reasons?.For:R} {fooled} {borrowed:R} {blowsOfYours:R} {failed:R}" : "")}";
+    internal string Everything => $"{MathF.Min(Threat.SinceKnown, 1000):R} {Threat.HasShot} {Threat.WantsTurn} {longer:R} {Feet} {Rise:R} {Yaw:R} {doing.Lunging.Spin:R} {doing.State} {Is} {Into:R} {BlowInto:R} {wait:R} {Bore} {raisesAt:R} {keepsUp:R} {answersIn:R} {breath.Everything} {OwnGuard.State} {dice.State}{(Kind.Casts ? $" {spell} {lay:R}" : IsSpellsword ? $" {boltWait:R} {SpellDoing.Is} {SpellDoing.Into:R}" : "")}{(Thinks ? $" {Moving} {SeenOfYou} {SeenAt} {coming:R} {reasons?.For:R} {fooled} {borrowed:R} {blowsOfYours:R} {failed:R}" : "")}{HeartsEverything}";
 
     internal FighterSave Save() => new(
         number, behind, dice.State, mine.Name, Feet, Yaw, doing.State,
@@ -884,7 +894,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
             now.Number, now.Blow, now.Foe.Name, now.Values.ToJsonString(), now.Started, now.Committed,
             now.Began, float.IsFinite(now.Gap) ? now.Gap : null, now.Beyond, now.Shot, now.Foe.Warning, now.Curve,
             now.Came, now.Ended, now.Ahead, now.Aside),
-        boltWait, mind?.State, leftHand?.State, Thought);
+        boltWait, mind?.State, leftHand?.State, Thought, Hearted);
 
     internal void Restore(FighterSave saved)
     {
@@ -893,6 +903,7 @@ internal sealed partial class Fighter(RingFight fight, int number, bool behind, 
         if (saved.Mind is not null) Mind.State = saved.Mind;
         if (saved.LeftHand is not null) LeftHand.State = saved.LeftHand;
         if (saved.Thinks is not null) Restore(saved.Thinks);
+        if (saved.Heart is not null) Restore(saved.Heart);
         met = saved.Met is MetSave m ? (m.Blade, m.Ahead, m.Aside, m.At) : null;
         OwnGuard.State = saved.Guard;
         doing.State = saved.Doing;
@@ -923,4 +934,4 @@ internal readonly record struct MetSave(bool Blade, float Ahead, float Aside, do
 internal sealed record UnderWayBlowSave(int Number, Blow Blow, string FoeKind, string ValuesJson, double Started, double? Committed, float Began, float? Gap, bool Beyond, Aimed? Shot, float Warning, BlowCurve Curve, Came Came, double Ended, float Ahead, float Aside);
 
 /// <summary>What a save keeps of one enemy in the ring.</summary>
-internal sealed record FighterSave(int Number, bool Behind, uint Dice, string Kind, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay, float BoltWait = 1.4f, ChoosingState? Mind = null, ChoosingState? LeftHand = null, ThinksSave? Thinks = null);
+internal sealed record FighterSave(int Number, bool Behind, uint Dice, string Kind, Vector3 Feet, float Yaw, DoingState Doing, LungeState? Lunge, GuardState Guard, ThreatState Threat, BreathSave Breath, float Wait, int Bore, float RaisesAt, float KeepsUp, float AnswersIn, bool WasFree, float Lay, float Longer, Vector3 Shoots, string? Spell, float Safe, bool Threw, MetSave? Met, UnderWayBlowSave? UnderWay, float BoltWait = 1.4f, ChoosingState? Mind = null, ChoosingState? LeftHand = null, ThinksSave? Thinks = null, HeartSave? Heart = null);

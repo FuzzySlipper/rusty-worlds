@@ -28,6 +28,9 @@ internal enum Does { None, Watch, Back, Round, Charge, Guard, Lower }
 internal readonly record struct Faced(FoeValues He, YourBody You, YourPlace At, string? WhyNot, float Late, bool Fresh, bool Guarding, string? NoGuard, int Fooled, float Again, float Failed, bool Patient,
     bool BoltTurn, bool FireballTurn, bool BeamTurn)
 {
+    /// <summary>Whether his heart wavers.</summary>
+    internal bool Wavers { get; init; }
+
     /// <summary>Whether you leave yourself open, as far as he has seen.</summary>
     internal bool Opening => You.Arm == YourArm.ComesBack || You.Away || You.Casts;
 
@@ -84,14 +87,14 @@ internal static class ByReasons
                 .And(Seen(now, now.You.Feet == YourFeet.GoRound, -20), "you would be past it"),
             _ => static (in Faced now) => Struck(now).And(Seen(now, now.You.Feet == YourFeet.GoRound, 20), "you go round him, into it").And(Seen(now, now.You.Feet == YourFeet.GoBack, -20), "you go out of its reach"),
         })),
-        new(Guard, static (in Faced now) => now.Guarding ? Worth.Of(30, "it is up").And(Seen(now, Armed(now), 40), "your arm is back").And(Seen(now, true, 90 * now.Again * now.He.Guard.Against), "you strike again and again").And(NoHelp(now), "it hasn't helped him") : now.NoGuard is string why ? Worth.Cannot(why)
+        new(Guard, static (in Faced now) => now.Guarding ? Worth.Of(30, "it is up").And(Shy(now, 25), "he wavers").And(Seen(now, Armed(now), 40), "your arm is back").And(Seen(now, true, 90 * now.Again * now.He.Guard.Against), "you strike again and again").And(NoHelp(now), "it hasn't helped him") : now.NoGuard is string why ? Worth.Cannot(why)
             // How often he does so between two blows, and against yours, stays with the sliders that he has had all along.
-            : Worth.Of(now.Fresh ? MathF.Round((now.Patient ? 45 : 85) * now.He.Guard.Often) : 0, "he rests behind it").And(Seen(now, Armed(now), 100 * now.He.Guard.Against), "your arm is back")
+            : Worth.Of(now.Fresh ? MathF.Round((now.Patient ? 45 : 85) * now.He.Guard.Often) : 0, "he rests behind it").And(Shy(now, 15), "he wavers").And(Seen(now, Armed(now), 100 * now.He.Guard.Against), "your arm is back")
                 .And(Seen(now, true, 160 * now.Again * now.He.Guard.Against), "you strike again and again").And(NoHelp(now), "it hasn't helped him"), Does: Does.Guard),
         new(Lower, static (in Faced now) => !now.Guarding ? GuardIsDown : Worth.Of(5, "it tires him").And(Seen(now, now.You.Arm == YourArm.ComesBack, 50), "your arm is still coming back").And(Seen(now, true, -40 * now.Again), "the next blow is coming"), Does: Does.Lower),
-        new(Back, static (in Faced now) => now.Guarding ? GuardIsUp : Worth.Of(6, "he can always").And(Seen(now, now.You.Arm == YourArm.BackHard, 35), "your arm is back for a hard blow").And(Seen(now, now.You.Arm == YourArm.Back, 20), "your arm is back"),
+        new(Back, static (in Faced now) => now.Guarding ? GuardIsUp : Worth.Of(6, "he can always").And(Shy(now, now.You.Feet == YourFeet.ComeNearer ? 55 : 0), "he wavers, and you come nearer").And(Seen(now, now.You.Arm == YourArm.BackHard, 35), "your arm is back for a hard blow").And(Seen(now, now.You.Arm == YourArm.Back, 20), "your arm is back"),
             Does: Does.Back) { AtLeast = .5f },
-        new(Round, static (in Faced now) => now.Guarding ? GuardIsUp : now.Is(YourPlace.LeavesYouBare) ? IsBeside : now.Is(YourPlace.FarOff) ? TooFar : Worth.Of(18, "nobody likes a blade at his side").And(Seen(now, now.You.Guards, 22), "your guard covers only your front"),
+        new(Round, static (in Faced now) => now.Guarding ? GuardIsUp : now.Is(YourPlace.LeavesYouBare) ? IsBeside : now.Is(YourPlace.FarOff) ? TooFar : Worth.Of(18, "nobody likes a blade at his side").And(Shy(now, -15), "he wavers").And(Seen(now, now.You.Guards, 22), "your guard covers only your front"),
             Does: Does.Round) { AtLeast = .8f },
         Watches(25),
     ];
@@ -139,9 +142,11 @@ internal static class ByReasons
 
     /// <summary>What a blow or a spell is worth before it matters which: he may, he has waited, and you leave yourself open.</summary>
     private static Worth Struck(in Faced now, float first = 35) => Worth.Of(first, Turn).And(MathF.Round(Math.Clamp(12 * now.Late, 0, 25)), "he has waited for it")
-        .And(Seen(now, now.You.Arm == YourArm.ComesBack, 30), "your arm is still coming back").And(Seen(now, now.You.Away, 25), "you are turned away");
+        .And(Seen(now, now.You.Arm == YourArm.ComesBack, 30), "your arm is still coming back").And(Seen(now, now.You.Away, 25), "you are turned away").And(Shy(now, -20), "he wavers");
 
     private static float NoHelp(in Faced now) => MathF.Round(-35 * now.Failed);
+
+    private static float Shy(in Faced now, float much) => now.Wavers ? much : 0;
 
     private static bool Armed(in Faced now) => now.You.Arm is YourArm.Back or YourArm.BackHard;
 

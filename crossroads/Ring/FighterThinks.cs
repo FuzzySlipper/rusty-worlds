@@ -44,7 +44,7 @@ internal sealed partial class Fighter
     private void GuardFails() => failed = MathF.Min(3, failed + 1);
 
     /// <summary>Whether he answers to what you do. One who shoots goes by the dice as before.</summary>
-    private bool Thinks => fight.Values.Minds && !Kind.Shoots;
+    private bool Thinks => (fight.Values.Minds || Has) && !Kind.Shoots;
 
     /// <summary>What he does with his feet or his guard, if he chose anything of the kind.</summary>
     internal Does Moving => Thinks && reasons?.Chosen is Act act ? act.Does : Does.None;
@@ -193,7 +193,7 @@ internal sealed partial class Fighter
     private void Goes(Vector3 way, Vector3 beside, float far, bool sees, float seconds)
     {
         Does moves = Moving;
-        float wants = far - Values.Threatens - (moves == Does.Back ? Kind.Name == RingValues.Rat ? 1.6f : 1 : 0), pace = Kind.Pace * seconds;
+        float wants = far - Values.Threatens - Shies - (moves == Does.Back ? Kind.Name == RingValues.Rat ? 1.6f : 1 : 0), pace = Kind.Pace * seconds;
         float quick = moves switch { Does.Back => Kind.Name == RingValues.Rat ? 1.8f : 1.25f, Does.Charge => 2.2f, _ => 1 };
         Vector3 at = Feet;
         if (MathF.Abs(wants) > Near) Move(way * Math.Clamp(wants, -pace * quick, pace * quick));
@@ -225,7 +225,7 @@ internal sealed partial class Fighter
             else if (!fight.Pressure.HasTurn(Threat, HisTimes().HitsAt, -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming())) why = "it is not his turn";
         }
         return new(Mine, you, sight.At, why, late, fresh, false, !Kind.Guards ? "he has none" : OwnGuard.IsUp ? "it is on its way" : OwnGuard.Out && breath.Left(HisBreath) < As.Values.Again ? "he is out of breath" : As.Forbids,
-            fooled, Math.Clamp(blowsOfYours - 1, 0, 1), failed, fight.Values.Tactical, bolt, fireball, beam);
+            fooled, Math.Clamp(blowsOfYours - 1, 0, 1), failed, fight.Values.Tactical, bolt, fireball, beam) { Wavers = Wavers };
 
         bool HasTurn(string casts) => fight.Casting is Casting casting && fight.Pressure.HasTurn(Threat, casting.WouldHurtIn(this, casts), -wait, Values.Waits + Values.WaitsLonger / 2, fight.Coming());
     }

@@ -1,0 +1,265 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.Json;
+using Crossroads.Ring;
+using Crossroads.Saving;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using RustyWorlds.Actors;
+using Xunit.Abstractions;
+using HeartIs = RustyWorlds.Actors.Heart;
+
+namespace Crossroads.Tests.Ring;
+
+/// <summary>Enemies who can lose heart, behind the ring's switch (docs/minds.md, "Courage").</summary>
+public sealed class HeartsTests(ITestOutputHelper says)
+{
+    private const float Seconds = 1f / 60;
+    private const float Reach = 1.9f;
+
+    /// <summary>Somebody who walks to the nearest who still fights and strikes him, now and then guards, and leaves alone whoever has yielded.</summary>
+    private sealed class You(RingFight fight, float speed = 3.5f)
+    {
+        internal Vector3 Feet = new(0, 0, 3);
+        internal Vector3 Way = -Vector3.UnitZ;
+        internal bool Strikes = true;
+
+        internal void Step(float seconds)
+        {
+            Fighter? him = null;
+            foreach (Fighter one in fight.Foes) if (one.Stands && !one.HasYielded && (him is null || Vector3.Distance(one.Feet, Feet) < Vector3.Distance(him.Feet, Feet))) him = one;
+            if (him is not null)
+            {
+                Vector3 to = (him.Feet - Feet) with { Y = 0 };
+                float far = to.Length();
+                Way = to / far;
+                if (far > Reach) Feet = Vector3.Clamp(Feet + Way * MathF.Min(far - Reach, speed * seconds), new(-9.7f, 0, -9.7f), new(9.7f, 0, 9.7f));
+                if (Strikes && far < Reach + .3f && !fight.Yours.Strikes) fight.Strike(hard: false);
+            }
+            Vector3 eyes = Feet + Vector3.UnitY * 1.65f;
+            fight.Step(seconds, Feet, eyes, him is null ? Way : Vector3.Normalize(him.Feet + Vector3.UnitY * MathF.Min(1.1f, him.Kind.Body.Height * .7f) - eyes));
+        }
+    }
+
+    private static void Slide(RingValues values, string owner, string name, float to) => values.Set(RingValues.All.First(dial => dial.Owner == owner && dial.Name == name), to);
+
+    private static RingFight Fight(RingScene scene, string who, int more, bool gate, uint seed)
+    {
+        RingValues values = scene.Values;
+        values.Reset();
+        Assert.True(values.Choose(who));
+        if (more > 0) Assert.True(values.Joined(RingValues.InFront));
+        if (more > 1) Assert.True(values.Thirds(RingValues.InFront));
+        values.Switch(RingValues.WithHearts, true);
+        values.Switch(RingValues.OpenGate, gate);
+        RingFight fight = new(values, scene.Ground.Barriers, seed) { Rules = EmptyHands.Rules };
+        fight.Begin(new(0, 0, -2.5f), new(0, 0, 3));
+        return fight;
+    }
+
+    /// <summary>To begin with nobody has a heart, and whoever is down gets up as ever.</summary>
+    [Fact]
+    public void To_begin_with_nobody_loses_heart()
+    {
+        RingValues values = new();
+        Assert.False(values.Courage);
+        RingFight fight = new(values, null);
+        fight.Begin(new(0, 0, -2.5f), new(0, 0, 3));
+        You you = new(fight);
+        for (int i = 0; i < 1200; i++) you.Step(Seconds);
+        Assert.Null(fight.Foes[0].Heart);
+        Assert.Equal(Bout.Fights, fight.Foes[0].Bout);
+        Assert.Null(fight.Save().Foes[0].Heart);
+    }
+
+    /// <summary>Some fights of every kind: each comes to an end, nobody breaks before he has been seen to waver, whoever runs doesn't run through you, and each only does what his kind does.</summary>
+    [Theory]
+    [InlineData(RingValues.Sword, 0, true)]
+    [InlineData(RingValues.Sword, 0, false)]
+    [InlineData(RingValues.Sword, 2, true)]
+    [InlineData(RingValues.Sword, 2, false)]
+    [InlineData(RingValues.Axe, 0, false)]
+    [InlineData(RingValues.Fists, 1, false)]
+    [InlineData(RingValues.Spellsword, 1, true)]
+    [InlineData(RingValues.Archer, 0, true)]
+    [InlineData(RingValues.Archer, 2, false)]
+    [InlineData(RingValues.Mage, 0, true)]
+    [InlineData(RingValues.Mage, 0, false)]
+    [InlineData(RingValues.Rat, 2, true)]
+    [InlineData(RingValues.Rat, 2, false)]
+    [InlineData(RingValues.Giant, 0, true)]
+    public void A_fight_has_an_end_and_each_does_what_his_kind_does(string who, int more, bool gate) => Loaded.Play("ring", stage =>
+    {
+        const int fights = 12, most = 60 * 150;
+        Dictionary<string, int> told = [];
+        double lasts = 0, near = 9;
+        List<double> wavered = [];
+        for (uint seed = 1; seed <= fights; seed++)
+        {
+            RingFight fight = Fight((RingScene)stage.Scene, who, more, gate, seed);
+            You you = new(fight);
+            Dictionary<int, double> since = [];
+            Dictionary<int, int> ran = [];
+            int i = 0;
+            for (; i < most; i++)
+            {
+                you.Step(Seconds);
+                foreach (Fighter one in fight.Foes)
+                {
+                    if (one.Bout is Bout.Runs or Bout.Leaves && one.Is == DoingIs.Free) near = Math.Min(near, Vector3.Distance(one.Feet, you.Feet));
+                    Assert.True(one.Bout is not (Bout.Kneels or Bout.Leaves) || one.UnderWay is null && one.Spell is null, $"{who} strikes though he has yielded.");
+                    Assert.True(MathF.Abs(one.Feet.X) < 10 && MathF.Abs(one.Feet.Z) < 10);
+                }
+                foreach (Told one in fight.Happened)
+                {
+                    told[one.What] = told.GetValueOrDefault(one.What) + 1;
+                    if (one.What == "wavers") since[one.Foe] = i * Seconds;
+                    if (one.What == "loses heart") wavered.Add(i * Seconds - since[one.Foe]);
+                    if (one.What == "comes back") Assert.Equal(1, ran[one.Foe] = ran.GetValueOrDefault(one.Foe) + 1);
+                }
+                if (fight.Happened.Exists(static one => one.What == "a new fight")) break;
+            }
+            Assert.True(i < most, $"Fight {seed} has no end.");
+            lasts += i * Seconds;
+        }
+        double Of(string what) => told.GetValueOrDefault(what) / (double)fights;
+        string all = string.Join(", ", new[] { "wavers", "is steady again", "loses heart", "runs", "gets away", "comes back", "yields", "is gone", "gets up again", "fights on", "hit" }.Select(what => string.Create(CultureInfo.InvariantCulture, $"{what} {Of(what):0.##}")));
+        says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"## {who} and {more}, gate {(gate ? "open" : "shut")}: {lasts / fights:0} s; a fight: {all}; wavered {(wavered.Count == 0 ? 0 : wavered.Min()):0.0} to {(wavered.Count == 0 ? 0 : wavered.Max()):0.0} s; nearest he ran by you {near:0.00} m"));
+        Assert.All(wavered, one => Assert.InRange(one, .79, 60));
+        Assert.True(near > .55, $"He ran by at {near} m.");
+        if (!gate) Assert.Equal(0, Of("gets away"));
+        if (who is RingValues.Rat or RingValues.Giant) Assert.Equal(0, Of("yields"));
+        if (who == RingValues.Giant) Assert.Equal(0, Of("wavers"));
+        else Assert.True(Of("loses heart") > 0);
+        if (who == RingValues.Sword) Assert.True(Of(gate ? "gets away" : "yields") > .2);
+    });
+
+    /// <summary>He kneels until you go, and then leaves by the gate, shut or not. Your blow goes past him, unless you aim at him. Then he gets up, and never yields again.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_has_yielded_is_let_be_unless_you_aim_at_him(bool strikes) => Loaded.Play("ring", stage =>
+    {
+        RingFight fight = Yielded((RingScene)stage.Scene, out You you);
+        Fighter he = fight.Foes[0];
+        Assert.True(he is { HasYielded: true, Stands: true });
+        int bore = he.Bore;
+        Vector3 to = Vector3.Normalize((he.Feet - you.Feet) with { Y = 0 }), beside = new(-to.Z, 0, to.X);
+        you.Feet = he.Feet - to * 1.5f;
+        // The first two blows go just beside him, near enough to meet anybody else with their width.
+        for (int i = 0; i < 100; i++) Strikes(he.Feet + beside * (he.Kind.Body.Radius + .1f));
+        Assert.Equal((bore, Bout.Kneels), (he.Bore, he.Bout));
+        if (strikes)
+        {
+            for (int i = 0; i < 60 && he.Bore == bore; i++) Strikes(he.Feet);
+            Assert.True(he.Bore > bore);
+            for (int i = 0; i < 1200; i++)
+            {
+                you.Step(Seconds);
+                Assert.NotEqual(Bout.Kneels, he.Bout);
+            }
+            return;
+        }
+        List<string> told = [];
+        for (int i = 0; i < 600 && he.Bout != Bout.Gone; i++)
+        {
+            fight.Step(Seconds, new(0, 0, 9), new(0, 1.65f, 9), Vector3.UnitZ);
+            told.AddRange(fight.Happened.Select(static one => one.What));
+        }
+        Assert.Equal(["gets up and goes", "is gone"], told);
+        Assert.False(he.Stands);
+
+        void Strikes(Vector3 at)
+        {
+            if (!fight.Yours.Strikes) fight.Strike(hard: false);
+            Vector3 eyes = you.Feet + Vector3.UnitY * 1.65f;
+            fight.Step(Seconds, you.Feet, eyes, Vector3.Normalize(at + Vector3.UnitY * 1.1f - eyes));
+        }
+    });
+
+    /// <summary>With another who kneels he is alone, and he saw it, so he has less heart. Whoever has a wall between them didn't.</summary>
+    [Fact]
+    public void They_lose_heart_only_from_what_they_saw() => Loaded.Play("ring", stage =>
+    {
+        foreach (bool hidden in (ReadOnlySpan<bool>)[false, true])
+        {
+            RingFight fight = Fight((RingScene)stage.Scene, RingValues.Sword, 1, gate: true, 1);
+            for (int i = 0; i < 30; i++) fight.Step(Seconds, new(0, 0, 3), new(0, 1.65f, 3), -Vector3.UnitZ);
+            Fighter first = fight.Foes[0], other = fight.Foes[1];
+            // The post stands between them, or it doesn't.
+            first.Stand(RingScene.Pillar.Centre with { Y = 0 } - Vector3.UnitX, 0);
+            other.Stand(RingScene.Pillar.Centre with { Y = 0 } + (hidden ? Vector3.UnitX : -Vector3.UnitX + Vector3.UnitZ * 3), 0);
+            fight.IsLost(first, Loss.Fell);
+            for (int i = 0; i < 90; i++) fight.Step(Seconds, new(0, 0, 9), new(0, 1.65f, 9), -Vector3.UnitZ);
+            Assert.Equal(hidden ? (0, 0) : (1, 1), (other.Heart!.Of(Loss.Fell), other.Heart.Of(Loss.Leader)));
+        }
+    });
+
+    /// <summary>The same fight whether it is saved after every step or not.</summary>
+    [Theory]
+    [InlineData(RingValues.Sword, 2, true, 5)]
+    [InlineData(RingValues.Sword, 0, false, 2)]
+    [InlineData(RingValues.Archer, 1, true, 3)]
+    [InlineData(RingValues.Rat, 2, false, 4)]
+    public void A_save_after_every_step_goes_on_exactly(string who, int more, bool gate, uint seed) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        string[] Plays(bool saves)
+        {
+            RingFight fight = Fight(scene, who, more, gate, seed);
+            You you = new(fight);
+            string[] all = new string[2400];
+            for (int i = 0; i < all.Length; i++)
+            {
+                you.Step(Seconds);
+                all[i] = fight.Everything;
+                if (!saves) continue;
+                RingSave saved = JsonSerializer.Deserialize<RingSave>(JsonSerializer.Serialize(fight.Save(), AsJson.Whole), AsJson.Whole)!;
+                fight = new(scene.Values, scene.Ground.Barriers, seed) { Rules = EmptyHands.Rules };
+                fight.Restore(saved);
+                you = new(fight) { Feet = you.Feet, Way = you.Way };
+            }
+            return all;
+        }
+        string[] plain = Plays(false), loaded = Plays(true);
+        for (int i = 0; i < plain.Length; i++) Assert.True(plain[i] == loaded[i], $"Step {i}:\n{plain[i]}\n{loaded[i]}");
+    });
+
+    /// <summary>In longer steps the same comes of it: who loses heart, and what he does then.</summary>
+    [Fact]
+    public void Hearts_go_by_moments_and_not_by_steps() => Loaded.Play("ring", stage =>
+    {
+        foreach (int pieces in (ReadOnlySpan<int>)[1, 2, 4])
+        {
+            RingFight fight = Fight((RingScene)stage.Scene, RingValues.Sword, 0, gate: false, 1);
+            fight.Step(1f / 60, new(0, 0, 3), new(0, 1.65f, 3), -Vector3.UnitZ);
+            fight.Foes[0].Heart!.Sees(Loss.Leader, .2f);
+            fight.Foes[0].Heart!.Sees(Loss.Fell, .2f);
+            fight.Foes[0].Heart!.Sees(Loss.Ran, .2f);
+            Dictionary<string, double> at = [];
+            for (int i = 1; i <= 240 / pieces; i++)
+            {
+                fight.Step(pieces / 60f, new(0, 0, 3), new(0, 1.65f, 3), -Vector3.UnitZ);
+                foreach (Told one in fight.Happened) at.TryAdd(one.What, i * pieces / 60d);
+            }
+            Assert.InRange(at["wavers"], .19, .21 + pieces / 60d);
+            Assert.InRange(at["loses heart"] - at["wavers"], .8 - pieces / 60d, .82 + pieces / 60d);
+        }
+    });
+
+    /// <summary>A lone man who has yielded with the gate shut.</summary>
+    private static RingFight Yielded(RingScene scene, out You you)
+    {
+        for (uint seed = 1; seed < 40; seed++)
+        {
+            RingFight fight = Fight(scene, RingValues.Sword, 0, gate: false, seed);
+            you = new(fight);
+            for (int i = 0; i < 3600 && fight.Foes[0].Is != DoingIs.Down; i++)
+            {
+                you.Step(Seconds);
+                if (fight.Foes[0] is { HasYielded: true, Bore: < 5 }) return fight;
+            }
+        }
+        throw new InvalidOperationException("Nobody yields.");
+    }
+}

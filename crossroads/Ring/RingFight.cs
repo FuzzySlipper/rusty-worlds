@@ -29,7 +29,15 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
     /// <summary>So many shots that have come to rest are shown at most.</summary>
     private const int Lying = 12;
 
+    /// <summary>Where those get away who have lost heart: the middle of the wall that you look at first.</summary>
+    internal static readonly Vector3 Gate = new(0, 0, -9.5f);
+
+    /// <summary>How long after the last of them is down or gone a new fight begins, in seconds.</summary>
+    private const float BeginsAgain = 4;
+
     private readonly List<Fighter> foes = [];
+    private float over;
+    private bool hadHearts;
     private int blows;
 
     /// <summary>How long the fight has gone on, in seconds.</summary>
@@ -218,6 +226,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         Happened.Clear();
         Stops.Clear();
         Joins();
+        Again(seconds);
         Vector3 before = You, flat = way with { Y = 0 };
         if (flat.LengthSquared() > 1e-6f) Looks = Vector3.Normalize(flat);
         Vector3 speed = seconds > 0 ? (feet - before) with { Y = 0 } / seconds : default;
@@ -270,6 +279,35 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         if (barriers is null) return float.PositiveInfinity;
         float clear = barriers.Clear(Reaching.Blow, from, from + way * far, out SpatialHit met);
         return met.Present ? clear : float.PositiveInfinity;
+    }
+
+    /// <summary>One of them has gone down, run or yielded. The others may see it.</summary>
+    internal void IsLost(Fighter foe, Loss loss)
+    {
+        foreach (Fighter other in foes) other.SeesLost(foe, loss, leads: foe.Number == 1);
+    }
+
+    /// <summary>
+    /// Where they have hearts nobody gets up again, so a fight has an end. A while after it all of them are there anew, by the gate or across from it, wherever you aren't. Nobody of the last
+    /// fight is among them.
+    /// </summary>
+    private void Again(float seconds)
+    {
+        bool has = values.Courage;
+        over = has && !foes.Exists(static foe => foe.IsInIt) ? over + seconds : 0;
+        if (has == hadHearts && over < BeginsAgain) return;
+        bool isNew = has == hadHearts;
+        (hadHearts, over) = (has, 0);
+        Vector3 comes = Vector3.Distance(You, Gate) > 6 ? Gate + Vector3.UnitZ : -Gate - Vector3.UnitZ;
+        for (int i = 0; i < foes.Count; i++)
+        {
+            Pressure.Drops(foes[i].Threat);
+            foes[i] = foes[i].Anew();
+            if (!isNew) continue;
+            Vector3 at = comes + Vector3.UnitX * (i == 0 ? 0 : i == 1 ? 2 : -2);
+            foes[i].Stand(at, Facing.Yaw(You - at));
+        }
+        if (isNew) Happened.Add(new("a new fight", 1));
     }
 
     /// <summary>Whether he stands where you don't see him.</summary>
@@ -570,8 +608,10 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         foreach (Fighter foe in foes)
         {
             if (!foe.Stands) continue;
+            // Your blow goes past somebody who has yielded, unless you aim at him.
             float beside = Lines.Near(eyes, end, foe.Feet + Vector3.UnitY * foe.Rise, foe.Kind.Body, out Vector3 on) - foe.Kind.Body.Radius;
             int by = beside <= 0 ? 0 : blow.Thick > 0 && beside <= blow.Thick / 2 ? 1 : blow.Width > 0 && beside <= blow.Width / 2 ? 2 : 3;
+            if (by > 0 && foe.HasYielded) continue;
             // Under the crosshair the nearer one is in front of the other. Beside it, it is the one nearer to the middle.
             SpatialHit wall = default;
             if (by < 3 && Free(eyes, on, out wall)) found.Add((foe, by, by == 0 ? Vector3.Distance(eyes, on) : beside));
@@ -593,7 +633,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         [.. foes.Select(static foe => foe.Save())],
         [.. shots.Select(static shot => shot.Save())],
         casting?.Save(),
-        [.. joined]);
+        [.. joined], over, hadHearts);
 
     internal void Restore(RingSave saved, bool dropsKeptUp = false)
     {
@@ -601,6 +641,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         (Clock, blows, You, Looks, Going, Struck, Missed, Stopped, YouStruck, YouWereStopped, YourCame) =
             (saved.Clock, saved.Blows, saved.You, saved.Looks, saved.Going, saved.Struck, saved.Missed, saved.Stopped, saved.YouStruck, saved.YouWereStopped, saved.YourCame);
         for (int i = 0; i < joined.Length && i < saved.Joined.Length; i++) joined[i] = saved.Joined[i];
+        (over, hadHearts) = (saved.Over, saved.HadHearts);
         foreach (Fighter foe in foes) Pressure.Drops(foe.Threat);
         foes.Clear();
         shots.Clear();
@@ -636,4 +677,6 @@ internal sealed record RingSave(
     IReadOnlyList<FighterSave> Foes,
     IReadOnlyList<RingShotSave> Shots,
     CastingSave? Casting,
-    string[] Joined);
+    string[] Joined,
+    float Over = 0,
+    bool HadHearts = false);
