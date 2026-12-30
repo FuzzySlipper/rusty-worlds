@@ -60,6 +60,8 @@ if (heart.Step(seconds, isSafe: false) || due)  // something was seen, or the ti
 - **Whoever broke** is steady again only after `Rests` seconds in safety, clearly above the line, and no more than `Returns` times.
 - **`Stands`** is for whoever is cornered. They fight on and never waver again.
 - **Any scale will do,** 0 to 1 as well as 0 to 100. Set the three lines to match.
+- **Fear from before** is one more reason on the sum. The game reads it from `Feelings` as somebody comes into the fight, and tells `Feelings` when they are home again. The ring's `Hearsay` shows both.
+- **What takes heart is told once.** Who is still with them has to go by what they have seen too. Else a friend's fall behind a wall takes his share away before anybody knows of it.
 - **It may stand for a company.** Who counts as a loss, and how near a friend has to be, is the game's.
 
 **Who has yielded** is a fact beside the ledger's, with whom they yielded to and since when. It is no `Fate`: whoever has yielded is alive, and `Harm` alone decides who goes down or dies. `Strikes` asks it where it asks whom a blow goes past: `new Strikes(...) { Yields = yields }`. Then a blow goes past them unless it was begun with them as its `at`. A shot, a spell and a blast still meet them. `Add` says who yielded to whom, `Ends` takes it back, and `Restore` belongs to a save. Without `Yields` everything is as before.

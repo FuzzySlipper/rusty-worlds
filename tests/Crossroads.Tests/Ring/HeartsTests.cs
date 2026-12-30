@@ -436,15 +436,29 @@ public sealed class HeartsTests(ITestOutputHelper says)
     [Fact]
     public void Nobody_is_kept_for_ever() => Loaded.Play("ring", stage =>
     {
-        RingFight fight = Yielded((RingScene)stage.Scene, out _);
-        Vector3 inTheGate = RingFight.Gate + Vector3.UnitZ * .5f;
-        List<string> told = [];
-        for (int i = 0; i < 60 * 60 && !told.Contains("a new fight"); i++)
+        RingFight fight;
+        // You stand in the gate and he walks round you, or something holds him near it, or far from it.
+        foreach ((Vector3? held, double most) in (ReadOnlySpan<(Vector3?, double)>)[(null, 14), (new(0, 0, -7.5f), Fighter.SlipsAfter + .1), (default(Vector3), Fighter.IsOutAfter + .1)])
         {
-            fight.Step(Seconds, inTheGate, inTheGate + Vector3.UnitY * 1.65f, Vector3.UnitZ);
-            told.AddRange(fight.Happened.Select(static one => one.What));
+            fight = Yielded((RingScene)stage.Scene, out _);
+            Fighter yielded = fight.Foes[0];
+            Vector3 inTheGate = RingFight.Gate + Vector3.UnitZ * .5f;
+            double leaves = 0;
+            for (int i = 0; i < 60 * 60 && yielded.Bout != Bout.Gone; i++)
+            {
+                if (yielded.Bout == Bout.Leaves && (leaves += Seconds) > 0 && (held ?? (leaves < .5 ? default(Vector3) : null)) is Vector3 there) yielded.Stand(there, 0);
+                fight.Step(Seconds, inTheGate, inTheGate + Vector3.UnitY * 1.65f, Vector3.UnitZ);
+            }
+            Assert.Equal(Bout.Gone, yielded.Bout);
+            Assert.InRange(leaves, held is null ? 1 : most - .3, most);
+            bool begins = false;
+            for (int i = 0; i < 60 * 5; i++)
+            {
+                fight.Step(Seconds, inTheGate, inTheGate + Vector3.UnitY * 1.65f, Vector3.UnitZ);
+                begins |= fight.Happened.Exists(static one => one.What == "a new fight");
+            }
+            Assert.True(begins);
         }
-        Assert.Contains("a new fight", told);
 
         fight = Fight((RingScene)stage.Scene, RingValues.Sword, 0, gate: true, 1);
         Slide(fight.Values, RingValues.Sword, "heart.starts", 0);

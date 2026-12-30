@@ -629,9 +629,9 @@ The third step of [how enemies think](minds.md#2-courage) (#13205). It is there 
 **What becomes of him:**
 
 - **Whoever got away** binds his wounds outside. If he finds his heart again, he comes back through the gate, once. You hear him shout behind it 1.6 seconds before. If not, he is gone.
-- **Whoever yielded** kneels until you go away, or for 15 seconds, and then walks out by the gate. It opens for him, shut or not. He never strikes.
+- **Whoever yielded** kneels until you go away, or for 15 seconds, and then walks out by the gate. It opens for him, shut or not, and you can't keep him by standing in it. He never strikes, and a spell that he was at is gone.
 - **Your blow goes past him** unless he is under your crosshair, and you can strike over his head. If you do strike him, he gets up and runs, or fights if he can't. He doesn't yield a second time.
-- **The next fight** is without anybody who yielded in the one before, for all in it are new.
+- **The next fight** is without anybody who yielded in the one before, for all in it are new. But people talk. Each who got away or was let go takes 5 of the heart of those who come after him, up to 10, and that fades over ten minutes. If nobody gets home, nobody tells. Two sliders set it.
 
 | | Begins with | When its heart is gone |
 |---|---|---|
@@ -642,10 +642,11 @@ The third step of [how enemies think](minds.md#2-courage) (#13205). It is there 
 | **Rat** | 45 | Runs. In a corner it bites. It never yields |
 | **Giant** | 200 | Never. It fears nothing |
 
-**What weighs on him** are his own wounds, those whom he saw fall, run or yield, and the fall of his leader. A slider says which of them leads, the first to begin with, or nobody. Friends near him and his leader near him give him heart. He sees a loss a few tenths of a second after it happened, each at a moment of his own, and not at all if a wall was in between.
+**What weighs on him** are his own wounds, those whom he saw fall, run or yield, and the fall of his leader. A slider says which of them leads, the first to begin with, or nobody. Friends near him and his leader near him give him heart. He sees a loss a few tenths of a second after it happened, each at a moment of his own. If the post was in between he goes on counting on his friend, until he sees him lie there.
 
 - **You being badly hurt** would give them heart. The ring doesn't know how hurt you are, so that reason is missing here.
 - **No blow does more from behind.** He turns his back, and that is all.
+- **No slider makes an animal yield,** or has anybody come back twice.
 - **Every number has a slider:** the two lines, how long he wavers at least, what each loss takes and each friend gives, the rest, how often he returns and how fast a man runs. Each kind has what it begins with, what its wounds take, and how ready it is to yield.
 
 ### The guard in the ring
