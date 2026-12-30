@@ -43,7 +43,8 @@
       13211,
       13213
     ],
-    "notes": "The journal and conversations are available. A quest can be asked for and answered, and what is given for it waits until whoever asked knows that it is done (13213). Crossroads' flour wagon shows it, with a page in the journal that the game writes. Choosing who offers what, and what a kept or broken word does to someone's standing beyond that person, are still each game's.",
-    "design": "docs/quests.md"
+    "notes": "The journal and conversations are available. A quest can be asked for and answered, and what is given for it waits until whoever asked knows that it is done, since 0.1.115-dev (13213). Crossroads' flour wagon shows it, with a page in the journal that the game writes. Choosing who offers what, and what a kept or broken word does to someone's standing beyond that person, are still each game's.",
+    "design": "docs/quests.md",
+    "release": "0.1.115-dev"
   }
 }
