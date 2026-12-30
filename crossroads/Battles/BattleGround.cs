@@ -48,7 +48,8 @@ internal sealed record PowderCart(int Side, Vector2 At, string For, int Shots);
 
 /// <summary>A company as it stands at the beginning.</summary>
 /// <param name="Where">At which stretch, or "" in the camp.</param>
-internal sealed record Begins(string Name, int Side, int Full, string Where, int Volleys);
+/// <param name="Steady">How steady they are, from a mob at 0 over soldiers in the middle to old soldiers at 1.</param>
+internal sealed record Begins(string Name, int Side, int Full, string Where, int Volleys, float Steady = .5f);
 
 /// <summary>Everything there is before the first shot.</summary>
 internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] Stretches, BattlePlan[] Plans, Begins[] Companies, GunGround[] Guns, PowderCart? Cart, int[] StoreShots)
@@ -65,6 +66,9 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
 
     /// <summary>How much later whoever leads the second side begins, in seconds.</summary>
     internal double Late { get; init; } = 120;
+
+    /// <summary>Whether everybody can see that the second side is far stronger.</summary>
+    internal bool Outnumbered { get; init; }
 
     /// <summary>How many days it may last.</summary>
     internal int Days { get; init; } = 1;
@@ -96,12 +100,12 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
             new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .48f : Resolve(odds, .36f), Second: odds switch { Odds.Weak => .39f, Odds.Even => .4f, _ => 1 }),
         ],
         [
-            new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
+            new("the town guard", 0, 40, "the bridge", 14, Steady: .75f), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14, Steady: .25f),
             .. Crown(odds switch { Odds.Even => 5, Odds.Weak => 8, _ => 15 }),
         ],
         [new("the gun by the mill", 0, new(-60, -90), "the bridge", 30), new("the left gun", 1, new(230, -70), "the bridge", 40), new("the right gun", 1, new(230, 30), "the bridge", 40)],
         new(0, new(-78, 150), "the bridge", 900), [300, 6000])
-    { Decides = ("the bridge", 1, 900), Wall = "the lane" };
+    { Decides = ("the bridge", 1, 900), Wall = "the lane", Outnumbered = odds is not Odds.Even };
 
     /// <summary>What the Crown will lose before it goes home. When it has come with so many that it can't fail, it won't be put off by much.</summary>
     private static float Resolve(Odds odds, float usual) => odds is Odds.Hopeless ? .95f : usual;
@@ -123,17 +127,17 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
             ],
             [both, both with { OtherIdea = "the hedge", GivesUpAt = odds is Odds.Weak ? .97f : Resolve(odds, .76f), Thrown = odds is Odds.Hopeless ? 0 : .05f }],
             [
-                .. names.Take(town).Select((name, i) => new Begins(name, 0, 40, i == 0 ? "the hedge" : "", 14)),
-                .. Crown(15).Select((one, i) => one with { Full = 40, Volleys = 14, Where = i == 0 ? "the brook" : "" }),
+                .. names.Take(town).Select((name, i) => new Begins(name, 0, 40, i == 0 ? "the hedge" : "", 14, name switch { "the old guard" => 1, "the town guard" => .75f, "the carters" or "the students" or "the farmhands" => .25f, _ => .5f })),
+                .. Crown(15).Select((one, i) => one with { Full = 40, Volleys = 14, Where = i == 0 ? "the brook" : "", Steady = i switch { 0 => .75f, 4 => 1, 6 or 12 or 14 => .25f, _ => .5f } }),
             ],
             [new("the gun by the barn", 0, new(-190, -120), "the farm", 60), new("the gun on the road", 0, new(-190, 0), "the road", 60), new("the left gun", 1, new(190, -120), "the farm", 60), new("the right gun", 1, new(190, 0), "the road", 60)],
             new(0, new(-260, 330), "the farm", 2400), [3000, 3000])
-        { Wall = "the hedge", Days = 2, Pace = 2.5, Late = 0, Between = 3300 };
+        { Wall = "the hedge", Days = 2, Pace = 2.5, Late = 0, Between = 3300, Outnumbered = odds is not Odds.Even };
     }
 
     private static IEnumerable<Begins> Crown(int companies)
     {
         string[] names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth"];
-        for (int i = 0; i < companies; i++) yield return new($"the {names[i]}", 1, 42, "", 24);
+        for (int i = 0; i < companies; i++) yield return new($"the {names[i]}", 1, 42, "", 24, Steady: i == 0 ? .75f : i == companies - 1 ? .25f : .5f);
     }
 }

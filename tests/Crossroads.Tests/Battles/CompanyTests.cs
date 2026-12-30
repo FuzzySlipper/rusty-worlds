@@ -81,6 +81,27 @@ public sealed class CompanyTests
     }
 
     [Fact]
+    public void The_less_steady_they_are_the_more_everything_takes_their_heart()
+    {
+        float before = -1;
+        foreach (float steady in (float[])[0, .25f, .5f, .75f, 1])
+        {
+            Company company = new(Of("Hanna's").Read() with { Steady = steady });
+            for (int number = 2; number <= 9; number++) company.Falls(number, Gone.Dead, 0);
+            company.Heartens(-.05f);
+            company.SeesThemRun();
+            Assert.True(company.Heart > before, $"{steady}: {company.Heart} and not more than {before}");
+            before = company.Heart;
+            // It is theirs, and a save has it.
+            Assert.Equal(steady, new Company(company.Read()).Steady);
+            Assert.Equal(company.Heart, new Company(company.Read()).Heart, 5);
+            // What goes well does everybody the same good.
+            company.Heartens(.02f);
+            Assert.Equal(before + .02f, company.Heart, 5);
+        }
+    }
+
+    [Fact]
     public void Where_it_is_on_the_march_follows_from_the_time()
     {
         Company company = Of("Hanna's");

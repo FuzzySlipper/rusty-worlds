@@ -320,7 +320,7 @@ internal sealed partial class Battle
     private float Stands(Unit unit)
     {
         int near = At(unit.At, unit.Side).Count(other => other != unit && (other.Stage is Stage.Front or Stage.Behind));
-        return .5f + 2.5f * unit.Company.Heart + .6f * Math.Min(near, 2) + (holder[unit.At] == unit.Side ? Ground.Of(unit.At).Cover : 0) + 4 * (1 - You.Holds(unit)) - (minds[unit.Side].Fell ? 1 : 0);
+        return (.5f + 2.5f * unit.Company.Heart) / unit.Company.Takes + .6f * Math.Min(near, 2) + (holder[unit.At] == unit.Side ? Ground.Of(unit.At).Cover : 0) + 4 * (1 - You.Holds(unit)) - (minds[unit.Side].Fell ? 1 : 0);
     }
 
     private void Takes(Unit unit, Stretch stretch)

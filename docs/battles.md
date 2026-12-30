@@ -114,6 +114,7 @@ These are the rules that [small fights far away](far-fights.md) already keep. Th
 - **When you see the company, you see its strength:** that many people who march, load and fall.
 - **What you do goes straight back.** If you strike down five, the counter goes down by five. There is no second sum.
 - **It has more than strength:** a place, an order, heart, powder, whoever leads it, and how tired it is.
+- **It is as steady as its people are.** One dial goes from a mob over soldiers to old soldiers, [the same as for single soldiers](far-fights.md#with-hearts). A mob runs when two of ten are down, soldiers when half of them are, and old soldiers when seven of ten are. A battle has some of each, and whoever stands beside you tells you if it isn't their first.
 - **Kinds differ in a few numbers:** foot, guns, riders later, a big beast as a company of one.
 
 An army is then some of these counters and somebody who leads them. Fifteen companies of forty on each side are 1,200 people, and for the game they are thirty things that decide.

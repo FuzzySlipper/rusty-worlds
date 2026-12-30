@@ -115,9 +115,14 @@ public sealed class BattleTests
     [Fact]
     public void Nobody_sets_out_at_night_whatever_the_player_tells()
     {
-        Battle battle = new(BattleGround.Field(Odds.Even), 2);
-        battle.You.Comes();
-        while (battle.Day == 1) battle.RunTo(battle.Now + 60);
+        // The first one that isn't over by the evening.
+        Battle battle = Enumerable.Range(1, 20).Select(seed =>
+        {
+            Battle one = new(BattleGround.Field(Odds.Even), (ulong)seed);
+            one.You.Comes();
+            while (one.Day == 1 && one.Won is null) one.RunTo(one.Now + 60);
+            return one;
+        }).First(one => one.Day == 2);
         battle.You.Goes("your leader");
         battle.RunTo(battle.Now + 1200);
         Assert.Null(battle.You.Does(Deed.Tell));
@@ -407,19 +412,69 @@ public sealed class BattleTests
         Assert.True(orders > 20 && reports > 20 && noticed > 10, $"{orders} orders and {reports} reports lost, {noticed} orders noticed");
     }
 
+    /// <summary>
+    /// A company runs when about as many of it are down as there are of ten single soldiers when the last of them has run (docs/far-fights.md, "With hearts"): two of ten in a mob, half of the
+    /// soldiers, and seven of ten old ones.
+    /// </summary>
+    [Theory, InlineData(0f, .1f, .35f), InlineData(.5f, .38f, .62f), InlineData(1f, .62f, .85f)]
+    public void A_company_runs_when_as_many_are_down_as_of_single_soldiers(float steady, float least, float most)
+    {
+        List<float> down = [];
+        for (ulong seed = 1; seed <= 60; seed++)
+        {
+            BattleGround ground = Bridge(Odds.Even);
+            Battle battle = new(ground with { Companies = [.. ground.Companies.Select(one => one with { Steady = steady })] }, seed);
+            HashSet<string> ran = [];
+            while (battle.Won is null && battle.NextAt is double next)
+            {
+                Dictionary<string, int> had = battle.Units.ToDictionary(unit => unit.Name, unit => unit.Company.Strength);
+                battle.Happen(next);
+                foreach (Unit unit in battle.Units) if (unit.Stage is Stage.Runs && ran.Add(unit.Name)) down.Add(1 - (float)had[unit.Name] / unit.Company.Full);
+            }
+        }
+        Assert.True(down.Count > 2, $"only {down.Count} ran");
+        Assert.InRange(down.Average(), least, most);
+    }
+
+    /// <summary>Where the others are far more, whoever stands beside the player says that lying in wait for a runner isn't worth it. They say so once, and it can be done all the same.</summary>
+    [Fact]
+    public void Whoever_goes_for_their_runners_is_told_when_they_are_needed_more_in_the_row()
+    {
+        foreach (bool field in (bool[])[false, true])
+            foreach (Odds odds in Enum.GetValues<Odds>())
+                foreach (string from in (string[])["the camp", "your leader", field ? "the hedge" : "the bridge", "their hill", "their road"])
+                {
+                    Battle battle = new(field ? BattleGround.Field(odds) : Bridge(odds), 3);
+                    battle.RunTo(battle.Now + 60);
+                    battle.You.Comes(from);
+                    int Told() => battle.You.Noticed.Count(one => one.Says.Contains("more than out there") || one.Says.Contains("One runner less"));
+                    if (from != "their road") Assert.Null(battle.You.Goes("their road"));
+                    // On their hill there is nobody who would say it.
+                    bool alone = from is "their hill" or "their road";
+                    Assert.Equal(odds is not Odds.Even && !alone ? 1 : 0, Told());
+                    for (double at = battle.Now; battle.Won is null && battle.You.Place != "their road"; at += 30) battle.RunTo(at);
+                    if (battle.Won is not null) continue;
+                    Assert.Null(battle.You.Does(Deed.Runner));
+                    Assert.Equal(odds is not Odds.Even ? 1 : 0, Told());
+                    battle.RunTo(battle.Now + 40);
+                    Assert.Contains(Deed.Runner, battle.You.Done);
+                }
+    }
+
     /// <summary>To stop their runners is worth something, and by itself it doesn't harm the player's side.</summary>
     [Theory, InlineData(false), InlineData(true)]
     public void Stopping_their_runners_helps(bool field)
     {
-        int alone = 0, only = 0, along = 0;
-        for (ulong seed = 1; seed <= 100; seed++)
+        // A battle in the field takes ten times as long to work out.
+        int alone = 0, only = 0, along = 0, battles = field ? 50 : 100;
+        for (ulong seed = 1; seed <= (ulong)battles; seed++)
         {
             if (Fought(Of(field), seed).Won == 0) alone++;
             if (Fought(Of(field), seed, Player("the runners") with { Fights = false }).Won == 0) only++;
             if (Fought(Of(field), seed, Player("the runners")).Won == 0) along++;
         }
-        Assert.True(along > alone + 5, $"{along} with it and {alone} without");
-        Assert.True(only > alone - 15, $"{only} with nothing else and {alone} without");
+        Assert.True(along > alone + battles / 20, $"{along} with it and {alone} without");
+        Assert.True(only > alone - battles / 6, $"{only} with nothing else and {alone} without");
     }
 
     /// <summary>Where it is hopeless he can still stand with those who go last, and then some more get away.</summary>

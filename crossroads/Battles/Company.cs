@@ -48,6 +48,9 @@ internal sealed record CompanyState(string Name, string Side, string Kind, int F
     public CourageState? Courage { get; init; }
     public double Looked { get; init; }
 
+    /// <summary>How steady they are, from a mob at 0 over soldiers in the middle to old soldiers at 1. It is the same dial as for single soldiers (<see cref="Skirmish.SoldiersHeart"/>).</summary>
+    public float Steady { get; init; } = .5f;
+
     /// <summary>How many single shots it has with it.</summary>
     public int Powder { get; init; }
 
@@ -73,6 +76,12 @@ internal sealed class Company
     /// </summary>
     internal static readonly CourageValues Heartened = new() { Wavers = .35f, Breaks = .15f, Clearly = .05f, WaversFor = 0, Rests = 300, Returns = int.MaxValue };
 
+    /// <summary>
+    /// How much more a mob takes everything to heart than soldiers do, and how much less old soldiers do. With these a company runs when about as many of it are down as there are of ten
+    /// single soldiers when the last of them has run (docs/far-fights.md, "With hearts"): two of ten in a mob, half of the soldiers, and seven of ten old ones.
+    /// </summary>
+    internal const float MobTakes = 2.4f, OldTakes = .6f;
+
     private readonly Courage courage = new(Heartened);
     private float mood, given;
     private double looked;
@@ -93,6 +102,7 @@ internal sealed class Company
             stands[one.Number] = false;
         }
         (At, Facing, March, Order) = (state.At, state.Facing, state.March, state.Order);
+        Steady = Math.Clamp(state.Steady, 0, 1);
         (mood, given, looked, Powder, Tired) = (state.Mood, state.Given, state.Looked, state.Powder, state.Tired);
         if (state.Courage is not null) courage.State = state.Courage;
         if (state.Leader is int leads) Follows(leads);
@@ -112,9 +122,13 @@ internal sealed class Company
     internal March? March { get; private set; }
     internal Told Order { get; set; }
 
+    /// <summary>How steady they are, from 0 to 1, and how much they take to heart whatever goes badly, against soldiers.</summary>
+    internal float Steady { get; }
+    internal float Takes => Steady <= .5f ? float.Lerp(MobTakes, 1, Steady * 2) : float.Lerp(1, OldTakes, Steady * 2 - 1);
+
     /// <summary>How much heart it has, from 0 to 1.</summary>
     internal float Heart => Math.Clamp(Unbound, 0, 1);
-    private float Unbound => 1 - HeartForAll * fallen.Count / Full - HeartForTheLeader * courage.Of(Loss.Leader) - HeartForTheOthers * courage.Of(Loss.Ran) + given + mood;
+    private float Unbound => 1 - Takes * (HeartForAll * fallen.Count / Full + HeartForTheLeader * courage.Of(Loss.Leader) + HeartForTheOthers * courage.Of(Loss.Ran)) + given + mood;
     internal int Powder { get; private set; }
     internal float Tired { get; private set; }
     internal int? Leader { get; private set; }
@@ -171,7 +185,7 @@ internal sealed class Company
 
     internal void Heartens(float by)
     {
-        mood += by;
+        mood += by < 0 ? by * Takes : by;
         Bounds();
     }
 
@@ -199,8 +213,8 @@ internal sealed class Company
     {
         courage.Step((float)Math.Max(0, now - looked), isSafe);
         looked = now;
-        courage.Look(Worth.Of(1, "they came to stand").And(-HeartForAll * fallen.Count / Full, "how many are gone").And(-HeartForTheLeader * courage.Of(Loss.Leader), "whoever led them has fallen")
-            .And(-HeartForTheOthers * courage.Of(Loss.Ran), "they saw others run").And(mood, mood < 0 ? "what they went through" : "it went well, or they had a rest").And(given + holds, "somebody beside them doesn't run"));
+        courage.Look(Worth.Of(1, "they came to stand").And(-Takes * HeartForAll * fallen.Count / Full, "how many are gone").And(-Takes * HeartForTheLeader * courage.Of(Loss.Leader), "whoever led them has fallen")
+            .And(-Takes * HeartForTheOthers * courage.Of(Loss.Ran), "they saw others run").And(mood, mood < 0 ? "what they went through" : "it went well, or they had a rest").And(given + holds, "somebody beside them doesn't run"));
         return courage.Is;
     }
 
@@ -239,6 +253,6 @@ internal sealed class Company
 
     internal CompanyState Read() => new(Name, Side, Kind, Full)
     {
-        Fallen = [.. fallen], At = At, Facing = Facing, March = March, Order = Order, Mood = mood, Given = given, Courage = courage.State, Looked = looked, Powder = Powder, Tired = Tired, Leader = Leader,
+        Fallen = [.. fallen], At = At, Facing = Facing, March = March, Order = Order, Mood = mood, Given = given, Courage = courage.State, Looked = looked, Steady = Steady, Powder = Powder, Tired = Tired, Leader = Leader,
     };
 }

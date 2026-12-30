@@ -226,7 +226,7 @@ internal sealed partial class Battle
         foreach (Begins one in ground.Companies)
         {
             Vector2 at = one.Where == "" ? ground.Sides[one.Side].Camp : SpotOf(ground.Of(one.Where), one.Side);
-            Company company = new(new(one.Name, ground.Sides[one.Side].Name, "foot", one.Full) { At = at, Powder = one.Full * one.Volleys, Leader = 1, Order = new(one.Where == "" ? "wait" : "hold", one.Where, Now) });
+            Company company = new(new(one.Name, ground.Sides[one.Side].Name, "foot", one.Full) { At = at, Powder = one.Full * one.Volleys, Leader = 1, Steady = one.Steady, Order = new(one.Where == "" ? "wait" : "hold", one.Where, Now) });
             Unit unit = new(company, one.Side) { At = one.Where, Stage = one.Where == "" ? Stage.Camp : Stage.Front, CameAt = Now, Next = one.Where == "" ? Now + 60 : Now + 20 + 20 * Throw() };
             units.Add(unit);
         }

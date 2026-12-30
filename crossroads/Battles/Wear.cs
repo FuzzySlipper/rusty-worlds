@@ -33,7 +33,8 @@ internal static class Wear
 
     /// <summary>
     /// How likely one of them brings somebody down in one round. Among ten against ten people who really fight, a dozen fall in the half minute in which it is at its worst
-    /// (#13235), and that is this many for each and round.
+    /// (#13235), and that is this many for each and round. Since they have hearts, it still fits: where eight of each get at one another, whoever loses a clash has lost five and the other two or
+    /// three, and so it is with ten single soldiers against ten.
     /// </summary>
     internal const float InClose = .055f;
 

@@ -126,6 +126,7 @@ internal sealed class You(Battle battle, YourPart part)
         if (to.Name is null) return $"There is no {place} here.";
         if (place == Place) return "You are there already.";
         Vector2 from = Where;
+        if (place == "their road") Warns();
         (Place, Fights, doing) = (null, false, null);
         // Nobody walks through the fight. Among the others one goes a long way round, by the reeds.
         double metres = Vector2.Distance(from, to.At) + (IsAmongThem(place) ? 420 : 0);
@@ -133,6 +134,23 @@ internal sealed class You(Battle battle, YourPart part)
         way = (to.At, battle.Now, battle.Now + metres / Walks, place);
         Notice($"You set out for {place}{(IsAmongThem(place) ? ", a long way round, through the reeds" : "")}.");
         return null;
+    }
+
+    private bool warned;
+
+    /// <summary>
+    /// Where the others are far more, to stop their runners brings less than one more in the row does. Whoever stands beside them knows that and says so, once. If nobody was there to say it, they
+    /// see it for themselves from the road.
+    /// </summary>
+    private void Warns()
+    {
+        if (warned || !battle.Ground.Outnumbered || Place is null) return;
+        string? says = Place == "your leader" ? "\"They need you in the row more than out there,\" says your leader." : Place == "the camp" ? "\"They need you up front more than out there!\" somebody calls after you."
+            : battle.Ground.Has(Place) && battle.Units.Any(unit => unit.Side == 0 && unit.At == Place && unit.Fights) ? "\"They need you here more than out there,\" says somebody beside you."
+            : Place == "their road" ? "From here you see how many they are. One runner less won't turn them back, and in the row they are one fewer." : null;
+        if (says is null) return;
+        warned = true;
+        Notice(says);
     }
 
     private Vector2 Where => way is not { } on ? at : Vector2.Lerp(at, on.To, (float)Math.Clamp((battle.Now - on.Left) / Math.Max(1, on.Arrives - on.Left), 0, 1));
@@ -188,6 +206,7 @@ internal sealed class You(Battle battle, YourPart part)
             Deed.Wall => "You put a beam under the wall, and pull.",
             _ => "You take somebody under the arms who can't walk.",
         });
+        if (deed is Deed.Runner) Warns();
         return null;
     }
 
@@ -249,7 +268,7 @@ internal sealed class You(Battle battle, YourPart part)
     {
         if (!Fights || Place != where || IsDown) return;
         if (battle.Chance() < part.Arm && battle.Units.FirstOrDefault(unit => unit.Side == 1 && unit.At == where && unit.Stage is Stage.Blows && unit.Company.Strength > 0) is Unit against) Strikes(against, Ways("you strike", "You strike one of them down.", "One of them goes down before you.", "You hit somebody, and he doesn't get up."));
-        if (battle.Chance() < .008f) IsHit("Somebody's blade gets you.");
+        if (battle.Chance() < .008f) IsHit(Ways("blade", "Somebody's blade gets you.", "A butt catches you in the ribs.", "You feel the blade only when it is out again."));
     }
 
     /// <summary>A company fires where they stand.</summary>
@@ -257,7 +276,7 @@ internal sealed class You(Battle battle, YourPart part)
     {
         if (!Fights || IsDown || by.At != Place) return;
         if (by.Side == 0) { if (part.Arm > 0 && battle.Chance() < .02f) Strikes(on, null); }
-        else if (battle.Chance() < .012f) IsHit("Something strikes you like a fist. You are bleeding.");
+        else if (battle.Chance() < .012f) IsHit(Ways("shot at", "Something strikes you like a fist. You are bleeding.", "Your sleeve is torn, and then it is wet.", "It throws you round. You are hit."));
     }
 
     private void Strikes(Unit against, string? says)
@@ -328,7 +347,7 @@ internal sealed class You(Battle battle, YourPart part)
         string on = shot.On, falls = $"{Number(shot.Falls)} of {on} {(shot.Falls == 1 ? "goes" : "go")} down";
         if (shot.By is null && shot.Side == 0) return Ways("our gun", "Your gun fires.", "Your gun goes off, and you feel it in your teeth.");
         if (shot.By is null) return shot.Falls > 0 ? Ways("ball in", $"A ball goes through {on}.", $"A ball comes in low. {falls}.", $"You hear it come, and then {char.ToLowerInvariant(falls[0])}{falls[1..]}.") : Ways("ball by", "A ball strikes the ground and sings away.", "A ball goes over, high up.", "A ball throws dirt in your face.");
-        if (shot.Side == 0) return $"{char.ToUpperInvariant(shot.By[0])}{shot.By[1..]} fire. {(!shot.Sees ? "You can't see whether anybody falls over there." : shot.Falls == 0 ? Ways("ours by", "Nobody falls over there, as far as you can see.", "Over there nothing moves.", "It was too far.") : shot.Falls == 1 ? "Somebody goes down over there." : "Some of them go down over there.")}";
+        if (shot.Side == 0) return $"{char.ToUpperInvariant(shot.By[0])}{shot.By[1..]} fire. {(!shot.Sees ? Ways("no sight", "You can't see whether anybody falls over there.", "What it does over there the smoke keeps to itself.") : shot.Falls == 0 ? Ways("ours by", "Nobody falls over there, as far as you can see.", "Over there nothing moves.", "It was too far.") : shot.Falls == 1 ? Ways("one of theirs", "Somebody goes down over there.", "One of them sits down, and doesn't get up.", "Over there one is missing now.") : Ways("some of theirs", "Some of them go down over there.", "There are gaps over there."))}";
         return $"{(shot.Sees ? "They fire." : "There are flashes in the smoke.")} {(shot.Falls == 0 ? Ways("theirs by", "It goes over your heads.", "Nobody is hit.", "It strikes the ground before you.") : $"{falls}.")}";
     }
 

@@ -135,7 +135,8 @@ internal sealed partial class Battle
         string heart = company.Heart switch { > .75f => "We'll hold.", > .5f => "We've had better mornings.", > .3f => "I don't know how much longer.", _ => "I want to go home." };
         string powder = (company.Powder / Math.Max(1, company.Strength)) switch { 0 => "We have nothing left to load.", < 4 => "A few shots each, no more.", _ => "" };
         string gone = company.Strength > company.Full * .85f ? "" : company.Strength > company.Full * .6f ? "We've lost some." : "Look round. That is all of us.";
-        return $"\"{string.Join(' ', ((string[])[heart, gone, powder, beside.Asked is not null ? "We've sent for others. Nobody has come." : company.Leader is null ? "Nobody tells us what to do." : ""]).Where(one => one != ""))}\" That is somebody of {beside.Name}.";
+        string known = company.Steady > .6f ? "It isn't our first." : company.Steady < .4f ? "None of us has ever done this before." : "";
+        return $"\"{string.Join(' ', ((string[])[heart, known, gone, powder, beside.Asked is not null ? "We've sent for others. Nobody has come." : company.Leader is null ? "Nobody tells us what to do." : ""]).Where(one => one != ""))}\" That is somebody of {beside.Name}.";
     }
 
     /// <summary>What becomes of those who are left when it ends. Whoever has lost is followed, and fewer are caught if somebody covers them.</summary>
