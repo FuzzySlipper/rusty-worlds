@@ -26,7 +26,7 @@ public sealed class KeepersVenisonTests
         Assert.Equal($"the keeper's venison, 1: waits for it is brought, noon. {Meddling.Says}", types.Make("venison", "she asks").Message);
         Assert.Equal("keeper asks you for 2 venison by noon of day 3. Come to the stall with it, and you get 5 coins.", VillageWords.Say(play.Village.Happenings[^1]));
         Assert.Contains("  'noon' comes day 3, 12:00, and runs since day 1, 09:00: she cooks it then", types.Why("keeper").Message);
-        Assert.Equal("the keeper's venison, 1: kept", types.Make("venison", "it is brought").Message);
+        Assert.Equal("the keeper's venison, 1: kept.", types.Make("venison", "it is brought").Message);
         // It is handed over like any other: five coins for it, and nothing left.
         Assert.Contains("coin", play.Village.PackOf(play.Village.Player).ToString());
         Assert.DoesNotContain("venison", play.Village.PackOf(play.Village.Player).ToString());
