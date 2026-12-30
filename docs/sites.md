@@ -1,6 +1,6 @@
 # What goes on where you aren't
 
-**Patch agreed to it on 2026-12-30 (#13250), and [what he decided](#what-patch-has-decided) stands further down. Nothing is built yet; a [trial](#the-trial) comes first.** A house that burns should go on burning when you walk away, and the same thing underneath should also carry gunfire, sieges, floods, tearing down, building and mending.
+**Patch agreed to it on 2026-12-30 (#13250), and [what he decided](#what-patch-has-decided) stands further down. A [trial](#the-trial) comes first, and [what is built of it](#what-worlds-has-of-it) stands there too.** A house that burns should go on burning when you walk away, and the same thing underneath should also carry gunfire, sieges, floods, tearing down, building and mending.
 
 **The idea:** a house, a gate, a bridge or a river bank is a **site** with a few **parts**. What happens to a part is written down, with the moment at which it goes on. Near you it happens cube by cube. Far away it happens part by part. There is only ever one of the two.
 
@@ -56,7 +56,19 @@ If this works with the same few parts, the system isn't one for fires. That is w
 
 ## Near and far
 
-**Near you the Engine decides, cube by cube. Far away the list on the clock decides, part by part. Never both.** That is the rule which [the far fight](far-fights.md) could do without, since a gun does the same near and far. A spreading fire doesn't. The far fight's page said so then: its ground "has to say who decides, and what is left has to be written down when you go".
+**What is finer near you is decided there, cube by cube, and far away by the list on the clock, part by part. Never by both.** A spreading fire is like that. A shot isn't, and neither is the work of masons: they go the same way near and far, as the gun in [the far fight](far-fights.md) does, and so they stay on the list while you stand beside them.
+
+**So it isn't the house that changes hands, only the fire in it.** A house can burn before you in the Engine while a shot at it is on the list. That page said of a fire: its ground "has to say who decides, and what is left has to be written down when you go". It is less than the ground.
+
+**Whatever happens to a part happens at a moment on the clock,** also what you see happen. When the last cubes of a stair have burnt before you, that is a line on the list for this very moment. So the wagon a mile away hears of it in the same way as of anything else.
+
+**At one and the same moment it goes in this order:**
+
+1. What was seen near you: the front has burnt through.
+2. What the game's kinds do, in the order in which the game gives them. With mending before shots, a wall that is finished as a shot lands is finished first, and then hit.
+3. Of one kind, what was begun first.
+
+**What rests on a part goes when that part goes,** at the same moment, near and far. Near you the Engine might leave a roof hanging in the air. The rule's answer counts there too, or you would come back to a roof that you had left standing on nothing.
 
 **There are three moments at which one takes over from the other,** and all three are the same step:
 
@@ -64,7 +76,7 @@ If this works with the same few parts, the system isn't one for fires. That is w
 - Hours pass at once: you sleep, wait, or travel on the map.
 - A saved game is loaded. Saving by itself changes nothing: the fire before you burns on as if you hadn't.
 
-**What is handed over:** which parts burn and how far they have got, what is hot and doesn't burn yet, and what still glows and may start something. A bomb that landed one second ago counts too. Nothing is thrown again, and no blast happens twice.
+**What is handed over of a fire:** which parts burn and how far they have got, what is hot and doesn't burn yet, and what still glows and may start something. A bomb that landed one second ago counts too. Nothing is thrown again, and no blast happens twice.
 
 **The border can run between two houses.** One burns before you and the next is still far. A spark that flies across counts once, where it lands, even if you change sides at that moment. Another spark from the same fire is a new one.
 
@@ -121,6 +133,18 @@ On 2026-12-30, all as suggested, with two things of his own:
 6. **The desktop comes first.** The browser is for trying things out, and nothing here gets more complicated for its sake. If the Engine's fire runs there in a clean and simple way, good. If not, fire doesn't spread there, and the rest works.
 
 **The Engine learns to write down a fire and go on with it** (rusty-engine #13252). Patch told its lead to go ahead.
+
+## What Worlds has of it
+
+**Built for the trial (#13253), in `src/RustyWorlds/Lasting`: `Sites`.** A game gives each site its parts and says what rests on what, where something can spread, and what others ask about a part. It also gives the kinds of things that can go on, each with what happens at its moment.
+
+- **Whatever goes on is one entry** with a moment of its own: a repair, a fire in one room, a shot in the air, a spark on its way. When its moment has come, the entry goes on to a later one or is over. That is why a shot counts once, whatever is saved and loaded.
+- **Work belongs to the make of the part it was begun on.** Whenever a part is gone, or is made anew, that is another make, and work on the old one is lost. A shot meets whatever stands there when it lands.
+- **The word "fire" doesn't occur in it.** Its tests have two houses that burn and a town wall that is shot at and mended, with the same few parts.
+
+**Not yet proven:** the handover, with a real fire near you. It is in the code, and so far only a stand-in has used it.
+
+**A shut door doesn't choke a fire yet.** The Engine can do that, with the air of the rooms. In the trial a fire burns as it does in the open, because then the same fire burns the same way each time, and the far rule can be measured against it.
 
 ## The trial
 
