@@ -145,6 +145,14 @@ On 2026-12-30, all as suggested, with two things of his own:
 
 **The handover has been used with a real fire,** in Crossroads' two houses. That scene waits for an Engine that can write a fire down, and lands after it. On that Engine a house burns on in about as many places as before, after a short walk away and after a save, also in the first second after a bomb. If one house is near and the other is far, a spark crosses between them once, whichever way it goes. **What isn't shown yet** is that far away as many houses burn down as near you.
 
+**The gun and the wall need nothing more (#13254).** That is Crossroads' scene `breach`. A shot is one kind and the masons' next course another, the road asks the wall whether a wagon gets through, and `Sites` stayed as the fire had left it. Nothing there is finer near you, so nothing is handed over: the wall in cubes only shows how its parts are.
+
+- **The hole you see is the one the wagon went through.** What is left of a part says which cubes stand, near and far. A test pushes a person and the wagon through each hole in the Engine, and they fit exactly where the far answer lets them through.
+- **A wagon that comes at the very moment of the shot goes through at that moment,** a second later at that one, and brings its grain once. That holds near, far, coming and going, resting, in pieces and with saves in between.
+- **A shot through the door is two entries with one number:** the door, and an eighth of a second later the wall behind it. A save between the two has the second on its list.
+- **The masons ask for stone and hands at each course,** so they wait when either is missing, and one alone takes twice as long. They also wait while a wagon or you stand in the gap.
+- **A wall that loads late is made like its parts before anybody sees it.** So a result that was asked for before the shot never puts the old wall back.
+
 **A shut door doesn't choke a fire yet.** The Engine can do that, with the air of the rooms. In the trial a fire burns as it does in the open, because then the same fire burns the same way each time, and the far rule can be measured against it.
 
 ## The trial

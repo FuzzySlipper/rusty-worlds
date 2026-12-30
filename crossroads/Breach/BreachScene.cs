@@ -188,7 +188,12 @@ internal sealed class BreachScene : IScene
         });
         actions.Add(new("wagon", "Has the next wagon set out, with fourteen sacks of grain.", _ => Game.SendWagon()) { Refuses = _ => Game.WagonIsOut ? new(RefusalKind.NotReady, "One is on its way.") : null });
         actions.Add(new("stone", "Brings the masons twelve more stones.", _ => Game.Bring(12)));
-        actions.Add(new("rest", "Rests for so many hours, which pass at once. Without a number it is twelve.", asked => Game.Pass((asked.Much ?? Rests) * BreachGame.Hour)) { Much = new("hours", .01f, 200) });
+        actions.Add(new("rest", "Rests for so many hours, which pass at once. Without a number it is twelve.", asked =>
+        {
+            Game.Pass((asked.Much ?? Rests) * BreachGame.Hour);
+            // Whatever was hit meanwhile lies there already, and nothing flies.
+            hits = Game.Hits.Count;
+        }) { Much = new("hours", .01f, 200) });
     }
 
     public IReadOnlyList<DeveloperPage> Pages => pages ??=
@@ -280,7 +285,7 @@ internal sealed class BreachScene : IScene
     public string Notice(Func<InputAction, string, string> key)
     {
         List<string> lines = [$"{Hour(Game.Clock.Now)}. {string.Join(" ", ((string[])[BreachMap.Stretch, BreachMap.Inner, BreachMap.Door]).Where(part => part == BreachMap.Stretch || Game.Part(part).Left != Left.Whole).Select(HowIs))}"];
-        lines.Add($"In the store are {Game.Stock.Grain} sacks of grain. The gun has {Game.Stock.Shots} shots left.{string.Concat(Game.Journeys.All.Where(one => one.Held?.By == BreachMap.GateOfTheRoad).Select(one => $" The {one.Name} waits before the wall."))}");
+        lines.Add($"In the store are {Game.Stock.Grain} sacks of grain. The gun has {Game.Stock.Shots} shot{(Game.Stock.Shots == 1 ? "" : "s")} left.{string.Concat(Game.Journeys.All.Where(one => one.Held?.By == BreachMap.GateOfTheRoad).Select(one => $" The {one.Name} waits before the wall."))}");
         if (Works is Ongoing work) lines.Add($"The masons are at {Called(work.Part.Name)}, with {work.Much:0} of {BreachGame.Courses} courses laid{(Game.Stock.Stones == 0 ? ", and wait for stone" : "")}.");
         else if (Game.Stock.Stones == 0) lines.Add("The masons have no stone.");
         return string.Join('\n', lines);
