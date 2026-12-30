@@ -8,6 +8,7 @@ using Crossroads.Tests.Scenes;
 using RustyWorlds.Actors;
 using Xunit.Abstractions;
 using HeartIs = RustyWorlds.Actors.Heart;
+using Thing = RustyWorlds.Playing.Thing;
 
 namespace Crossroads.Tests.Ring;
 
@@ -156,7 +157,7 @@ public sealed class HeartsTests(ITestOutputHelper says)
             for (int i = 0; i < 1200; i++)
             {
                 you.Step(Seconds);
-                Assert.NotEqual(Bout.Kneels, he.Bout);
+                Assert.True(he.Is == DoingIs.Down || he.Bout != Bout.Kneels);
             }
             return;
         }
@@ -175,6 +176,75 @@ public sealed class HeartsTests(ITestOutputHelper says)
             Vector3 eyes = you.Feet + Vector3.UnitY * 1.65f;
             fight.Step(Seconds, you.Feet, eyes, Vector3.Normalize(at + Vector3.UnitY * 1.1f - eyes));
         }
+    });
+
+    /// <summary>Whoever kneels is lower. So you can strike over his head at somebody behind him.</summary>
+    [Fact]
+    public void A_blow_over_the_head_of_whoever_kneels_is_not_meant_for_him() => Loaded.Play("ring", stage =>
+    {
+        RingFight fight = Yielded((RingScene)stage.Scene, out You you);
+        Fighter he = fight.Foes[0];
+        for (int i = 0; i < 60; i++) fight.Step(Seconds, you.Feet, you.Feet + Vector3.UnitY * 1.65f, Vector3.UnitY);
+        int bore = he.Bore;
+        Vector3 to = Vector3.Normalize((he.Feet - you.Feet) with { Y = 0 });
+        you.Feet = he.Feet - to * 1.2f;
+        for (int i = 0; i < 100; i++)
+        {
+            if (!fight.Yours.Strikes) fight.Strike(hard: false);
+            fight.Step(Seconds, you.Feet, you.Feet + Vector3.UnitY * 1.65f, to);
+        }
+        Assert.Equal((bore, Bout.Kneels), (he.Bore, he.Bout));
+    });
+
+    /// <summary>Every kind is drawn through all of it, with a body and in boxes, and the camera, the labels and the page go along.</summary>
+    [Theory]
+    [InlineData(RingValues.Sword, false)]
+    [InlineData(RingValues.Axe, false)]
+    [InlineData(RingValues.Fists, false)]
+    [InlineData(RingValues.Archer, true)]
+    [InlineData(RingValues.Gunner, false)]
+    [InlineData(RingValues.Mage, true)]
+    [InlineData(RingValues.Rat, true)]
+    public void Whoever_runs_or_kneels_is_drawn(string who, bool gate) => Loaded.Play("ring", stage =>
+    {
+        RingScene scene = (RingScene)stage.Scene;
+        HashSet<Bout> seen = [];
+        for (uint seed = 1; seed < 6; seed++)
+        {
+            RingValues values = scene.Values;
+            values.Reset();
+            Assert.True(values.Choose(who));
+            // A rat alone is down before it has lost heart.
+            if (who == RingValues.Rat) Assert.True(values.Joined(RingValues.InFront) && values.JoinedBy(RingValues.Rat));
+            values.Switch(RingValues.WithHearts, true);
+            values.Switch(RingValues.OverHeads, true);
+            values.Switch(RingValues.OpenGate, gate);
+            scene.InBoxes = seed == 5;
+            Vector3 feet = new(0, 0, 3);
+            for (int i = 0; i < 60 * 40; i++)
+            {
+                Fighter he = scene.Fight.Foes[0];
+                Vector3 to = (he.Feet - feet) with { Y = 0 };
+                if (he.Bout == Bout.Kneels) feet = new(0, 0, 9);
+                else if (to.Length() > Reach) feet += Vector3.Normalize(to) * (3.5f * Seconds);
+                scene.Look(Vector3.Normalize(he.Middle - feet - Vector3.UnitY * 1.65f));
+                if (he.Stands && !he.HasYielded && to.Length() < Reach + .3f && !scene.Fight.Yours.Strikes) scene.Fight.Strike(hard: false);
+                scene.Step(Seconds, feet);
+                if (i % 4 == 0) scene.Publish();
+                // Another one may stand in his place by now.
+                he = scene.Fight.Foes[0];
+                foreach (Fighter one in scene.Fight.Foes) seen.Add(one.Bout);
+                List<Thing> things = [];
+                scene.About(things);
+                Assert.Equal(!he.IsOut, things.Exists(static one => one.Id == RingScene.Foe));
+                Assert.True(he.Heart is null || he.IsOut || he.OverHead.Length > 0 || he.Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down || he.Heart.Why() is null);
+                if (scene.Fight.Happened.Exists(static one => one.What == "a new fight")) break;
+            }
+        }
+        Assert.Contains(Bout.Runs, seen);
+        if (!gate && who is RingValues.Sword or RingValues.Fists or RingValues.Gunner) Assert.Contains(Bout.Kneels, seen);
+        // With the gate open some still yield, when you are in their way.
+        if (gate) Assert.True(seen.Contains(Bout.Out) || seen.Contains(Bout.Kneels));
     });
 
     /// <summary>With another who kneels he is alone, and he saw it, so he has less heart. Whoever has a wall between them didn't.</summary>
@@ -257,7 +327,7 @@ public sealed class HeartsTests(ITestOutputHelper says)
             for (int i = 0; i < 3600 && fight.Foes[0].Is != DoingIs.Down; i++)
             {
                 you.Step(Seconds);
-                if (fight.Foes[0] is { HasYielded: true, Bore: < 5 }) return fight;
+                if (fight.Foes[0].HasYielded && fight.Foes[0].Bore < fight.Foes[0].Kind.Bears) return fight;
             }
         }
         throw new InvalidOperationException("Nobody yields.");

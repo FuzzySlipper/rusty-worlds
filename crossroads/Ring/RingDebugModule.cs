@@ -8,7 +8,7 @@ namespace Crossroads.Ring;
 /// <summary>The sliders of the ring for the Engine's own panel, and what is saved under a name. All of it can be asked for from a tool as well.</summary>
 internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
 {
-    private const string None = "none", Own = "own", Off = "off", On = "on", Adventurous = "adventurous", Tactical = "tactical";
+    private const string None = "none", Own = "own", Off = "off", On = "on", Adventurous = "adventurous", Tactical = "tactical", Open = "open", Shut = "shut";
 
     private RingScene? Ring => stage().Scene as RingScene;
     private static DebugCommandResult NotThere => DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, "This is for the scene ring: scene.start ring.");
@@ -31,6 +31,8 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 // These four belong together, for whoever tries out enemies that answer.
                 new(RingValues.Answering, "They answer to what you do", values.Minds ? On : Off, [Off, On]),
                 new(RingValues.OverHeads, "Reasons over his head", values.Reasons ? On : Off, [Off, On]),
+                new(RingValues.WithHearts, "They can lose heart", values.Courage ? On : Off, [Off, On]),
+                new(RingValues.OpenGate, "The gate behind them", values.GateIsOpen ? Open : Shut, [Open, Shut]),
                 new("enemy", "Enemy", values.Who, RingValues.Everybody),
                 new("fights", "He fights", values.Tactical ? Tactical : Adventurous, [Adventurous, Tactical]),
                 new("second", "A second one", values.Second, RingValues.Seconds),
@@ -47,7 +49,7 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 new("camera", "Eyes and pace", values.Camera, [.. RingValues.Cameras.Keys]),
                 new("values", "Load values", None, [None, "first guesses", .. ring.Store.Named.Select(one => one.Key)]),
             ],
-            Notice = string.Join(' ', ((string[])[values.Minds ? LookFor(foe) : "", foe.Holds > foe.Hold + .001f ? $"His arm stays back for {foe.Holds:0.00} s, and not {foe.Hold:0.00}, or you would have less than {foe.Leaves:0.00} s to get away." : ""]).Where(static one => one.Length > 0)),
+            Notice = string.Join(' ', ((string[])[values.Minds ? LookFor(foe) : "", values.Courage ? LookForHeart(foe, values) : "", foe.Holds > foe.Hold + .001f ? $"His arm stays back for {foe.Holds:0.00} s, and not {foe.Hold:0.00}, or you would have less than {foe.Leaves:0.00} s to get away." : ""]).Where(static one => one.Length > 0)),
         };
     }
 
@@ -60,15 +62,29 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
         _ => "Look for: he goes round your guard, meets a hard blow with his guard or a step back, thrusts when you step in, and strikes while your arm comes back.",
     } + $" He needs {foe.Thinks.Sees:0.00} s to see what you do.";
 
+    /// <summary>What to look for in an enemy who can lose heart.</summary>
+    private static string LookForHeart(FoeValues foe, RingValues values) => foe.Kind.Name switch
+    {
+        RingValues.Giant => "It has no fear at all.",
+        RingValues.Rat => "Look for: a rat that wavers crouches and keeps further off. Then it runs, and in a corner it bites. No animal yields.",
+        _ => "Look for: once he wavers his weight is on the foot behind him, his blade shakes, and he keeps further off and strikes less often. Only then does he run"
+            + (foe.Heart.Yields > 0 ? values.GateIsOpen ? ", or yield if he can't get to the gate. " : " from you, and yield once he can't get any further. " : ". ")
+            + "One who kneels gets up and leaves when you go away. Your blow goes past him, unless you aim at him.",
+    } + " Nobody gets up again once he is down. The next fight begins when nobody is left.";
+
     /// <summary>One of the choices above the sliders. Returns why not, or null.</summary>
     internal string? Choose(string what, string value)
     {
         if (Ring is not { Values: var values } ring) return "This is for the scene ring.";
         switch (what)
         {
-            case RingValues.Answering or RingValues.OverHeads:
+            case RingValues.Answering or RingValues.OverHeads or RingValues.WithHearts:
                 if (value is not (On or Off)) return $"It is {On} or {Off}, and not '{value}'.";
                 values.Switch(what, value == On);
+                return null;
+            case RingValues.OpenGate:
+                if (value is not (Open or Shut)) return $"It is {Open} or {Shut}, and not '{value}'.";
+                values.Switch(what, value == Open);
                 return null;
             case "fights":
                 if (value is not (Adventurous or Tactical)) return $"Nobody fights in the way '{value}'.";

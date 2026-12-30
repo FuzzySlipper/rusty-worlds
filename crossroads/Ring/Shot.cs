@@ -50,7 +50,7 @@ internal sealed class Shot(RingFight fight, Fighter? by, Seen seen, Vector3 from
         if (hurts) stops = Vector3.Distance(At, on);
         foreach (Fighter other in fight.Foes)
         {
-            if (other == by || !other.Stands || Lines.Near(At, end, other.Feet, other.Kind.Body, out Vector3 there) > other.Kind.Body.Radius || Vector3.Distance(At, there) >= stops) continue;
+            if (other == by || !other.Stands || Lines.Near(At, end, other.Feet, other.Body, out Vector3 there) > other.Body.Radius || Vector3.Distance(At, there) >= stops) continue;
             (stops, meets, hurts) = (Vector3.Distance(At, there), other, false);
         }
         // For the log of blows: whether it would have met you where you stood when he settled where it goes.

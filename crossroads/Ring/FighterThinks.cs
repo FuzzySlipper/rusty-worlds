@@ -56,7 +56,15 @@ internal sealed partial class Fighter
     internal YourPlace SeenAt => sight.At;
 
     /// <summary>What he chose, what it was worth and why, and what came second, for over his head.</summary>
-    internal string OverHead => Thinks && Is is not (DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down) ? overHead : "";
+    internal string OverHead
+    {
+        get
+        {
+            if (Is is DoingIs.Flinch or DoingIs.Stagger or DoingIs.Down || IsOut) return "";
+            string heart = Heart?.Why() ?? "", acts = Thinks && Bout == Bout.Fights ? overHead : "";
+            return heart.Length == 0 || acts.Length == 0 ? heart + acts : $"{heart}\n{acts}";
+        }
+    }
     private string overHead = "";
 
     /// <summary>In how long he looks again, or has seen something new. Never while he can do neither, or the fight would go on in the smallest of steps.</summary>

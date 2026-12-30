@@ -609,7 +609,7 @@ internal sealed class RingFight(RingValues values, Barriers? barriers, uint dice
         {
             if (!foe.Stands) continue;
             // Your blow goes past somebody who has yielded, unless you aim at him.
-            float beside = Lines.Near(eyes, end, foe.Feet + Vector3.UnitY * foe.Rise, foe.Kind.Body, out Vector3 on) - foe.Kind.Body.Radius;
+            float beside = Lines.Near(eyes, end, foe.Feet + Vector3.UnitY * foe.Rise, foe.Body, out Vector3 on) - foe.Body.Radius;
             int by = beside <= 0 ? 0 : blow.Thick > 0 && beside <= blow.Thick / 2 ? 1 : blow.Width > 0 && beside <= blow.Width / 2 ? 2 : 3;
             if (by > 0 && foe.HasYielded) continue;
             // Under the crosshair the nearer one is in front of the other. Beside it, it is the one nearer to the middle.

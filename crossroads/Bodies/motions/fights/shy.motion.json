@@ -1,0 +1,574 @@
+{
+ "schema": "motion-spec/1",
+ "rig": "parahuman-mpfb-123-v1",
+ "id": "shy",
+ "name": "Shy",
+ "description": "He has less heart for it: his weight is on the foot behind him, he leans away and holds his free hand out, and breathes fast.",
+ "fps": 20,
+ "duration": 0.9,
+ "loop": true,
+ "stance": {
+  "from": "relaxed",
+  "values": {
+   "pelvis.height": -0.05,
+   "pelvis.tilt": 0,
+   "pelvis.shift": 0,
+   "spine.bend": 5,
+   "spine.twist": 12,
+   "spine.lean": 0,
+   "head.nod": 0,
+   "head.turn": -12,
+   "head.tilt": 0,
+   "R.leg.raise": 29.3,
+   "R.knee.bend": 31.7,
+   "R.ankle.bend": 2.3,
+   "R.leg.out": 4.2,
+   "R.leg.twist": 8,
+   "L.leg.raise": 1.7,
+   "L.knee.bend": 31.7,
+   "L.ankle.bend": 29.9,
+   "L.leg.out": 4.2,
+   "L.leg.twist": 28,
+   "L.arm.raise": 28,
+   "L.arm.direction": 40,
+   "L.elbow.bend": 75,
+   "R.arm.raise": 30,
+   "R.arm.direction": 50,
+   "R.elbow.bend": 80,
+   "R.arm.twist": 0,
+   "R.forearm.turn": 0,
+   "R.wrist.bend": 0,
+   "L.arm.twist": 0,
+   "L.forearm.turn": 0,
+   "L.wrist.bend": 0,
+   "R.hand.curl": 0.9,
+   "L.hand.curl": 0.6,
+   "R.shrug": 16,
+   "L.shrug": 16
+  }
+ },
+ "layers": [
+  {
+   "track": "spine.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     -9
+    ],
+    [
+     0.4,
+     -6
+    ],
+    [
+     0.9,
+     -9
+    ]
+   ]
+  },
+  {
+   "track": "spine.twist",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     20
+    ],
+    [
+     0.4,
+     20
+    ],
+    [
+     0.9,
+     20
+    ]
+   ]
+  },
+  {
+   "track": "head.nod",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     12
+    ],
+    [
+     0.4,
+     12
+    ],
+    [
+     0.9,
+     12
+    ]
+   ]
+  },
+  {
+   "track": "head.turn",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     -20
+    ],
+    [
+     0.4,
+     -20
+    ],
+    [
+     0.9,
+     -20
+    ]
+   ]
+  },
+  {
+   "track": "R.leg.out",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     4.2
+    ],
+    [
+     0.4,
+     4.2
+    ],
+    [
+     0.9,
+     4.2
+    ]
+   ]
+  },
+  {
+   "track": "R.leg.twist",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     8
+    ],
+    [
+     0.4,
+     8
+    ],
+    [
+     0.9,
+     8
+    ]
+   ]
+  },
+  {
+   "track": "L.leg.out",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     4.2
+    ],
+    [
+     0.4,
+     4.2
+    ],
+    [
+     0.9,
+     4.2
+    ]
+   ]
+  },
+  {
+   "track": "L.leg.twist",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     28
+    ],
+    [
+     0.4,
+     28
+    ],
+    [
+     0.9,
+     28
+    ]
+   ]
+  },
+  {
+   "track": "L.arm.raise",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     62
+    ],
+    [
+     0.4,
+     62
+    ],
+    [
+     0.9,
+     62
+    ]
+   ]
+  },
+  {
+   "track": "L.arm.direction",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     78
+    ],
+    [
+     0.4,
+     78
+    ],
+    [
+     0.9,
+     78
+    ]
+   ]
+  },
+  {
+   "track": "L.arm.twist",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     0
+    ],
+    [
+     0.4,
+     0
+    ],
+    [
+     0.9,
+     0
+    ]
+   ]
+  },
+  {
+   "track": "L.elbow.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     72
+    ],
+    [
+     0.4,
+     72
+    ],
+    [
+     0.9,
+     72
+    ]
+   ]
+  },
+  {
+   "track": "L.forearm.turn",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     -30
+    ],
+    [
+     0.4,
+     -30
+    ],
+    [
+     0.9,
+     -30
+    ]
+   ]
+  },
+  {
+   "track": "R.arm.raise",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     30
+    ],
+    [
+     0.4,
+     30
+    ],
+    [
+     0.9,
+     30
+    ]
+   ]
+  },
+  {
+   "track": "R.arm.direction",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     50
+    ],
+    [
+     0.4,
+     50
+    ],
+    [
+     0.9,
+     50
+    ]
+   ]
+  },
+  {
+   "track": "R.arm.twist",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     0
+    ],
+    [
+     0.4,
+     0
+    ],
+    [
+     0.9,
+     0
+    ]
+   ]
+  },
+  {
+   "track": "R.elbow.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     80
+    ],
+    [
+     0.4,
+     80
+    ],
+    [
+     0.9,
+     80
+    ]
+   ]
+  },
+  {
+   "track": "R.forearm.turn",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     0
+    ],
+    [
+     0.4,
+     0
+    ],
+    [
+     0.9,
+     0
+    ]
+   ]
+  },
+  {
+   "track": "R.hand.curl",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     0.9
+    ],
+    [
+     0.4,
+     0.9
+    ],
+    [
+     0.9,
+     0.9
+    ]
+   ]
+  },
+  {
+   "track": "L.hand.curl",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     0.1
+    ],
+    [
+     0.4,
+     0.1
+    ],
+    [
+     0.9,
+     0.1
+    ]
+   ]
+  },
+  {
+   "track": "pelvis.height",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     -0.0972
+    ],
+    [
+     0.4,
+     -0.1122
+    ],
+    [
+     0.9,
+     -0.0972
+    ]
+   ]
+  },
+  {
+   "track": "R.leg.raise",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     37.16
+    ],
+    [
+     0.4,
+     41.59
+    ],
+    [
+     0.9,
+     37.16
+    ]
+   ]
+  },
+  {
+   "track": "R.knee.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     20.6
+    ],
+    [
+     0.4,
+     28.59
+    ],
+    [
+     0.9,
+     20.6
+    ]
+   ]
+  },
+  {
+   "track": "R.ankle.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     -16.55
+    ],
+    [
+     0.4,
+     -13.01
+    ],
+    [
+     0.9,
+     -16.55
+    ]
+   ]
+  },
+  {
+   "track": "L.leg.raise",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     24.79
+    ],
+    [
+     0.4,
+     26.66
+    ],
+    [
+     0.9,
+     24.79
+    ]
+   ]
+  },
+  {
+   "track": "L.knee.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     56.83
+    ],
+    [
+     0.4,
+     60.71
+    ],
+    [
+     0.9,
+     56.83
+    ]
+   ]
+  },
+  {
+   "track": "L.ankle.bend",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     32.04
+    ],
+    [
+     0.4,
+     34.05
+    ],
+    [
+     0.9,
+     32.04
+    ]
+   ]
+  },
+  {
+   "track": "R.shrug",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     16
+    ],
+    [
+     0.4,
+     20
+    ],
+    [
+     0.9,
+     16
+    ]
+   ]
+  },
+  {
+   "track": "L.shrug",
+   "ease": "inOut",
+   "keys": [
+    [
+     0,
+     16
+    ],
+    [
+     0.4,
+     20
+    ],
+    [
+     0.9,
+     16
+    ]
+   ]
+  }
+ ]
+}

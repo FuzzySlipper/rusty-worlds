@@ -16,12 +16,16 @@ internal static class RingLook
     private static readonly Color Coat = new(.42f, .20f, .16f, 1), Trousers = new(.24f, .22f, .20f, 1), Skin = new(.80f, .62f, .48f, 1), Palm = new(.44f, .33f, .25f, 1), Steel = new(.78f, .80f, .84f, 1), Dull = new(.40f, .42f, .46f, 1),
         Wood = new(.40f, .27f, .15f, 1), Bright = new(.98f, .86f, .45f, 1), Strip = new(.85f, .25f, .15f, 1), Yours = new(.25f, .45f, .60f, 1), Sleeve = new(.26f, .32f, .38f, 1), Fur = new(.30f, .25f, .22f, 1), Smoke = new(.78f, .77f, .74f, 1), Dirt = new(.32f, .26f, .19f, 1);
 
+    private static readonly Color Planks = new(.33f, .24f, .15f, 1), Dark = new(.03f, .03f, .04f, 1);
+
     private static readonly Vector3 RightShoulder = new(.24f, 1.42f, 0), LeftShoulder = new(-.24f, 1.42f, 0);
 
     /// <summary>Draws him, and returns the next number that is free.</summary>
     internal static ulong Draw(BoxWorld world, Fighter fight, ulong id, float walked, Bodies? bodies = null, double now = 0)
     {
-        if (fight.Kind.Form == Form.Rat) return Rat(world, fight, id, walked);
+        if (fight.Kind.Form == Form.Rat) return fight.IsOut ? id : Rat(world, fight, id, walked);
+        // Whoever is through the gate isn't seen. What he let go of still lies there.
+        if (fight.IsOut) return fight.Laid is { } left ? Weapon(world, fight, id, new(left.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -left.Yaw), Quaternion.Identity, 0), Holds.Of(fight, FightingBody.Flat(fight.Kind.Holds), 1), onBody: true, now) : id;
         // A giant is a man, only larger. His arms and his club are where the fight has them.
         float large = fight.Kind.Body.Height / 1.8f;
         if (bodies is not null && FightingBody.Show(bodies, fight, large, now) is { } shown) return Weapon(world, fight, id, shown.Stands, shown.Holds, onBody: true, now);
@@ -166,7 +170,7 @@ internal static class RingLook
         WeaponArm arm = rat.ArmDrawn();
         float gapes = rat.Holds || rat.Is == DoingIs.Strike ? .45f : rat.DrawsBack ? .45f * Swing.Eased(rat.Into / rat.Values.Warning) : 0, step = MathF.Sin(walked * 14) * .06f;
         // It crouches before it leaps, and in the air its nose is up.
-        Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, rat.Rise > 0 ? .3f : -.1f * gapes);
+        Quaternion pitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, rat.Rise > 0 ? .3f : rat.Wavers ? -.22f : -.1f * gapes);
         float ahead = arm.Hand.Z;
         Part(new(0, .2f, -.06f), new(.2f, .2f, .44f), Fur, Quaternion.Identity);
         Part(new(0, .26f, ahead), new(.13f, .12f, .17f), Fur, Quaternion.CreateFromAxisAngle(Vector3.UnitX, gapes));
@@ -186,6 +190,25 @@ internal static class RingLook
         }
     }
 
+    /// <summary>The gate in the wall behind them, for those who run and those who have yielded. Shut it has a bar across it, and open one sees the dark behind it.</summary>
+    internal static ulong Gate(BoxWorld world, ulong id, bool open)
+    {
+        const float half = .95f, high = 2.3f, wall = -10;
+        foreach (float side in (ReadOnlySpan<float>)[-1, 1])
+        {
+            Part(new(side * (half + .1f), high / 2, wall + .08f), new(.2f, high, .2f), Wood);
+            // A leaf of it, across its half of the way or back along the wall.
+            Part(new(open ? side * (half * 1.5f + .22f) : side * half / 2, high / 2, wall + (open ? .06f : .05f)), new(half - .02f, high, .06f), Planks);
+            for (int i = 0; i < 2; i++) Part(new(open ? side * (half * 1.5f + .22f) : side * half / 2, .5f + i * 1.3f, wall + .1f), new(half - .06f, .08f, .04f), Dull);
+        }
+        Part(new(0, high + .1f, wall + .08f), new(2 * half + .4f, .2f, .2f), Wood);
+        if (open) Part(new(0, high / 2, wall + .01f), new(2 * half, high, .02f), Dark);
+        else Part(new(0, 1.15f, wall + .16f), new(2 * half + .1f, .14f, .08f), Dull);
+        return id;
+
+        void Part(Vector3 at, Vector3 size, Color color) => world.Draw(id++, new Box(at, size, color), Quaternion.Identity);
+    }
+
     /// <summary>Which way a struck body leans, and how far it sinks: the way the weapon went that struck it.</summary>
     private static (Quaternion Lean, float Sinks) Lean(Fighter fight)
     {
@@ -198,6 +221,9 @@ internal static class RingLook
             (much, sinks) = (down * MathF.PI / 2 * .97f, across < .2f ? down * .35f : 0);
             if (across < .2f) way = -Facing.Forward(fight.Yaw);
         }
+        // In boxes he only goes down, and up again.
+        else if (fight.Is == DoingIs.Free && fight.Bout == Bout.Kneels) sinks = .46f * Swing.Eased(fight.BoutFor / Fighter.KneelsDown);
+        else if (fight.Is == DoingIs.Free && fight.Bout == Bout.Leaves) sinks = .46f * (1 - Swing.Eased(fight.BoutFor / Fighter.RisesFor));
         else if (fight.Is == DoingIs.Stagger) (much, sinks) = (MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggered)) * .45f * across, MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Staggered)) * .25f * (1 - across * .5f));
         else if (fight.Is == DoingIs.Flinch) much = MathF.Sin(MathF.PI * MathF.Min(1, fight.Into / Fighter.Flinches)) * .22f;
         // One who doesn't flinch goes on with what he is at, and all of it is seen.

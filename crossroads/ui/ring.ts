@@ -488,6 +488,25 @@ export function mountRing(root: HTMLElement, options: RingOptions): { show(panel
     'your shield stops it': () => noise(0.3, 1800, 900, 1.5),
     'his shield stops it': () => noise(0.3, 1500, 700, 1.1),
     'his beam ends': () => noise(0.35, 700, 60, 2.6),
+    // A gasp from whoever wavers, a cry from whoever loses heart, and his feet as he runs. What he lets go of clatters on the floor.
+    wavers: () => noise(0.22, 700, 1500, 1.1),
+    'is steady again': () => noise(0.3, 420, 300, 0.7),
+    'loses heart': () => noise(0.35, 1500, 600, 1.4),
+    runs: () => {
+      for (let i = 0; i < 4; i++) setTimeout(() => noise(0.07, 220, 90, 1.4), i * 170);
+    },
+    yields: () => {
+      setTimeout(() => clang(0.5), 380);
+      setTimeout(() => clang(0.25), 520);
+    },
+    'fights on': () => noise(0.45, 260, 520, 1.6),
+    // From behind the gate, so that nobody comes back unheard.
+    'calls that he comes back': () => {
+      noise(0.35, 420, 760, 2);
+      setTimeout(() => noise(0.45, 520, 380, 2), 420);
+    },
+    'comes back': () => noise(0.4, 160, 320, 1.8),
+    'gets up again': () => noise(0.35, 300, 620, 1.3),
     hit: () => noise(0.18, 300, 60, 2.5),
     missed: () => noise(0.22, 700, 2200, 0.5),
     'you hit': () => noise(0.12, 500, 120, 1.6),

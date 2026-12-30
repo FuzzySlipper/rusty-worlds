@@ -64,11 +64,20 @@ internal sealed partial class Fighter
     /// <summary>From how far off you count as gone for whoever kneels, for how long, and how long he kneels at most, in metres and seconds.</summary>
     private const float GoneFrom = 5, GoneFor = 1.5f, KneelsFor = 15;
 
+    /// <summary>How long he takes to get down on his knees, and up again before he goes, in seconds.</summary>
+    internal const float KneelsDown = .9f, RisesFor = .9f;
+
+    /// <summary>Kneeling he is this much of his height.</summary>
+    private const float Knelt = .74f;
+
     private Courage? heart;
     private Chooser<Lost>? lost;
     private float boutFor, heartIn, steersIn, binds, away, comesIn = -1;
     private Vector3 goes;
     private bool hasYielded, cornered;
+
+    /// <summary>Where he stood and which way he faced as he let go of what he held. It lies there until he takes it up again. Null while he has it.</summary>
+    internal (Vector3 Feet, float Yaw)? Laid { get; private set; }
 
     /// <summary>What he is at in the fight as a whole.</summary>
     internal Bout Bout { get; private set; }
@@ -88,6 +97,9 @@ internal sealed partial class Fighter
 
     /// <summary>Whether he has yielded, and nobody has struck him since. A blow goes past him that isn't meant for him.</summary>
     internal bool HasYielded => Bout is Bout.Kneels or Bout.Leaves;
+
+    /// <summary>How tall and wide he is now. Whoever kneels is lower, and you can look and strike over his head.</summary>
+    internal BodySize Body => Bout == Bout.Kneels && boutFor > KneelsDown / 2 ? Kind.Body with { Height = Kind.Body.Height * Knelt } : Kind.Body;
 
     /// <summary>Whether he is outside the ring, where nobody sees him or can strike him.</summary>
     internal bool IsOut => Bout is Bout.Out or Bout.Gone;
@@ -203,7 +215,8 @@ internal sealed partial class Fighter
         bool isLost = Bout == Bout.Fights && bout is (Bout.Runs or Bout.Kneels);
         (Bout, boutFor, steersIn, away, binds) = (bout, 0, 0, 0, Binds);
         Threat.LetsGo();
-        if (bout == Bout.Kneels) hasYielded = true;
+        if (bout == Bout.Kneels) (hasYielded, Laid) = (true, Kind.Casts || Kind.Holds == Held.Nothing ? null : (Feet, Yaw));
+        else if (bout != Bout.Leaves) Laid = null;
         if (bout == Bout.Fights) (wait, thought) = (.4f, false);
         if (told is not null) fight.Tell(told, this);
         if (isLost) fight.IsLost(this, Loss.Ran);
@@ -269,6 +282,7 @@ internal sealed partial class Fighter
                 if (away >= GoneFor || boutFor > KneelsFor) Becomes(Bout.Leaves, "gets up and goes");
                 break;
             case Bout.Leaves:
+                if (boutFor < RisesFor) break;
                 steersIn -= seconds;
                 if (steersIn <= 1e-6f) (steersIn, goes) = (SteersEvery, Steers(RingFight.Gate));
                 Goes(seconds, Kind.Pace * .8f);
@@ -340,15 +354,16 @@ internal sealed partial class Fighter
     /// <summary>All there is to it, to the last digit.</summary>
     private string HeartsEverything => !Has || heart is null ? "" : $" {Bout} {boutFor:R} {heart.Is} {heart.For:R} {heart.Sum.Number:R} {heart.Broke} {heart.FightsOn} {heartIn:R} {steersIn:R} {goes} {binds:R} {away:R} {comesIn:R} {hasYielded}";
 
-    private HeartSave? Hearted => heart is null ? null : new(heart.State, lost?.State, Bout, boutFor, heartIn, steersIn, binds, away, comesIn, goes, hasYielded, cornered);
+    private HeartSave? Hearted => heart is null ? null : new(heart.State, lost?.State, Bout, boutFor, heartIn, steersIn, binds, away, comesIn, goes, hasYielded, cornered, Laid?.Feet, Laid?.Yaw ?? 0);
 
     private void Restore(HeartSave saved)
     {
         heart = new(fight.Values.Lines) { State = saved.Heart };
         if (saved.Lost is not null) lost = new(whenLost, new() { Nearly = .3f, Every = LooksEvery, Answers = Mine.Thinks.Sees }, dice) { State = saved.Lost };
         (Bout, boutFor, heartIn, steersIn, binds, away, comesIn, goes, hasYielded, cornered) = (saved.Bout, saved.BoutFor, saved.HeartIn, saved.SteersIn, saved.Binds, saved.Away, saved.ComesIn, saved.Goes, saved.HasYielded, saved.Cornered);
+        Laid = saved.Laid is Vector3 there ? (there, saved.LaidYaw) : null;
     }
 }
 
 /// <summary>What a save keeps of an enemy's heart, and of what he does while he isn't fighting.</summary>
-internal sealed record HeartSave(CourageState Heart, ChoosingState? Lost, Bout Bout, float BoutFor, float HeartIn, float SteersIn, float Binds, float Away, float ComesIn, Vector3 Goes, bool HasYielded, bool Cornered);
+internal sealed record HeartSave(CourageState Heart, ChoosingState? Lost, Bout Bout, float BoutFor, float HeartIn, float SteersIn, float Binds, float Away, float ComesIn, Vector3 Goes, bool HasYielded, bool Cornered, Vector3? Laid, float LaidYaw);

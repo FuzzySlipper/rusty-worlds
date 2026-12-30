@@ -173,7 +173,7 @@ internal sealed class RingScene : IScene
             {
                 if (!foe.Stands) continue;
                 float wide = foe.Kind.Body.Radius * .73f;
-                solid[many++] = new CharacterObstacle((ulong)foe.Number, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), foe.Feet - new Vector3(wide, 0, wide), foe.Feet + new Vector3(wide, foe.Kind.Body.Height, wide), true, Vector3.Zero, Vector3.Zero);
+                solid[many++] = new CharacterObstacle((ulong)foe.Number, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), foe.Feet - new Vector3(wide, 0, wide), foe.Feet + new Vector3(wide, foe.Body.Height, wide), true, Vector3.Zero, Vector3.Zero);
             }
             return solid.AsMemory(0, many);
         }
@@ -390,13 +390,14 @@ internal sealed class RingScene : IScene
     {
         get
         {
-            if (!Values.States && !(Values.Reasons && Values.Minds) || flown) return "";
+            if (!Values.States && !(Values.Reasons && (Values.Minds || Values.Courage)) || flown) return "";
             Vector3 ahead = Vector3.Normalize(looking), right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY)), up = Vector3.Cross(right, ahead);
             float half = MathF.Tan(Mine.FieldOfViewDegrees * MathF.PI / 360);
             List<string> all = [];
             foreach (Fighter foe in Fight.Foes)
             {
-                Vector3 to = foe.Feet + Vector3.UnitY * (foe.Rise + foe.Kind.Body.Height + .3f) - eyes;
+                if (foe.IsOut) continue;
+                Vector3 to = foe.Feet + Vector3.UnitY * (foe.Rise + foe.Body.Height + .3f) - eyes;
                 float far = Vector3.Dot(to, ahead);
                 if (far < .1f) continue;
                 (string state, float over) = foe.State;
@@ -425,7 +426,7 @@ internal sealed class RingScene : IScene
 
     public void About(List<Thing> things)
     {
-        foreach (Fighter foe in Fight.Foes) things.Add(new Thing(NameOf(foe.Number), ThingKind.Someone, foe.Feet, foe.Kind.Body));
+        foreach (Fighter foe in Fight.Foes) if (!foe.IsOut) things.Add(new Thing(NameOf(foe.Number), ThingKind.Someone, foe.Feet, foe.Body));
         things.Add(new Thing("post", ThingKind.Something, Pillar.Centre with { Y = 0 }, new(.35f, Pillar.Size.Y)));
     }
 
@@ -435,7 +436,8 @@ internal sealed class RingScene : IScene
         string does = foe.Is switch
         {
             DoingIs.Warning or DoingIs.Committed => foe.Holds ? "has his arm back" : "draws back", DoingIs.Strike => "strikes", DoingIs.Recovery => foe.State.Is == "open" ? "stands open, with his weapon turned aside" : "recovers",
-            DoingIs.Flinch => "flinches", DoingIs.Stagger => "staggers", DoingIs.Down => "lies on the floor", DoingIs.Guard => "guards", _ => "threatens you",
+            DoingIs.Flinch => "flinches", DoingIs.Stagger => "staggers", DoingIs.Down => "lies on the floor", DoingIs.Guard => "guards",
+            _ => foe.Bout switch { Bout.Runs => "runs away", Bout.Kneels => "kneels and has yielded", Bout.Leaves => "has yielded and goes", _ => foe.Wavers ? "wavers" : "threatens you" },
         };
         facts.Add(new("does", does, does));
     }
@@ -467,6 +469,19 @@ internal sealed class RingScene : IScene
         "his shield stops it" => $"{known.By}'s shield stops your spell.",
         "your shield stops it" => $"Your shield stops {known.By}'s spell.",
         "his beam ends" => $"{known.By} holds his beam to the last, and you stagger.",
+        "wavers" => $"{known.By} wavers.",
+        "is steady again" => $"{known.By} takes heart again.",
+        "loses heart" => $"{known.By} loses heart.",
+        "runs" => $"{known.By} runs.",
+        "yields" => $"{known.By} yields, and kneels.",
+        "fights on" => $"{known.By} has nowhere to go, and fights on.",
+        "gets away" => $"{known.By} is out through the gate.",
+        "calls that he comes back" => $"{known.By} shouts behind the gate.",
+        "comes back" => $"{known.By} comes back through the gate.",
+        "gets up again" => $"{known.By} gets up again, because you struck him.",
+        "gets up and goes" => $"{known.By} gets up and goes.",
+        "is gone" => $"{known.By} is gone.",
+        "a new fight" => "A new fight begins.",
         _ => "You hit nobody.",
     };
 
@@ -485,6 +500,7 @@ internal sealed class RingScene : IScene
         ulong id = 1;
         bodies.SeenFrom = seenFrom ?? eyes;
         for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played);
+        if (Values.Courage) id = RingLook.Gate(world, id, Values.GateIsOpen);
         foreach (Shot shot in Fight.Shots) id = RingLook.Flying(world, shot, id);
         if (Fight.Spells is { } spells)
         {

@@ -25,6 +25,12 @@ internal static class FightingBody
     /// <summary>Where his right fist waits while the left one strikes.</summary>
     private static readonly Vector3 WaitsRight = new(.2f, 1.25f, .34f);
 
+    /// <summary>When what he lets go of leaves his hand as he kneels, how long it falls, and how long his arms take to go over into a run, in seconds.</summary>
+    private const float LetsGoAt = .28f, FallsFor = .22f, Pumps = .25f;
+
+    /// <summary>He looks back over his shoulder once in so long, and for so long, in seconds.</summary>
+    private const float LooksBackEvery = 1.7f, LooksBackFor = .6f;
+
     // One name for each kind, made once.
     private static readonly Dictionary<string, string> Names = Kind.All.Keys.ToDictionary(kind => kind, kind => $"enemy-{kind}");
 
@@ -33,6 +39,7 @@ internal static class FightingBody
     {
         string who = Names[fight.Kind.Name];
         (Move move, float? into) = Does(fight);
+        if (fight.Is == DoingIs.Free && fight.Bout != Bout.Fights) return Away(bodies, fight, who, move, into, large, now);
         float down = fight.Is == DoingIs.Down ? Swing.Eased(fight.Into / GoesDown) * (1 - Swing.Eased((fight.Into - (Fighter.Lies - GetsUp)) / GetsUp)) : 0;
         float lasts = fight.Is switch { DoingIs.Down => Fighter.Lies, DoingIs.Stagger => Fighter.Staggered, _ => 0 };
         float loose = lasts > 0 ? MathF.Min(Swing.Eased(fight.Into / Loosens), Swing.Eased((lasts - fight.Into) / Catches)) : 0;
@@ -40,7 +47,7 @@ internal static class FightingBody
         // Whoever casts has nothing in his hands that could meet you, so they are where the motion has them, and so is the light in them.
         RingLook.Holds holds = casts
             ? into is float at ? new(bodies.Loosely(who, move, at, fight.ArmDrawn(), 1, large), bodies.Loosely(who, move, at, fight.ArmDrawn(), 1, large, right: false).Hand, default, 0) : default
-            : RingLook.Holds.Of(fight, bodies.Loosely(who, move, into ?? 0, fight.ArmDrawn(), loose, large, right: !bow), large);
+            : RingLook.Holds.Of(fight, bodies.Loosely(who, move, into ?? 0, move == Move.Shies ? Shakes(fight.ArmDrawn(), now) : fight.ArmDrawn(), loose, large, right: !bow), large);
 
         // He falls the way he was thrown, and turns as he does, so that he comes to lie on his back.
         float yaw = fight.Yaw;
@@ -58,6 +65,35 @@ internal static class FightingBody
         if (!bodies.Show(FirstBody + (ulong)fight.Number, who, does, feet, yaw, now)) return null;
         return (new(feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), tips, 0), holds);
     }
+
+    /// <summary>
+    /// One who runs, kneels or goes. His arms are his own then and no longer the fight's, and whatever he holds goes along with his hand. When he kneels he lets go of
+    /// it, and it lies there until he takes it up again.
+    /// </summary>
+    private static (RingLook.Frame, RingLook.Holds)? Away(Bodies bodies, Fighter fight, string who, Move move, float? into, float large, double now)
+    {
+        ulong id = FirstBody + (ulong)fight.Number;
+        bool bow = fight.Kind.Holds == Held.Bow, falls = fight.Laid is not null && (fight.Bout != Bout.Kneels || fight.BoutFor > LetsGoAt);
+        float loose = fight.Bout == Bout.Leaves ? 1 : Swing.Eased(fight.BoutFor / (fight.Bout == Bout.Kneels ? Loosens : Pumps));
+        WeaponArm arm = bodies.Loosely(who, move, into ?? bodies.AlongOf(id, move), fight.ArmDrawn(), loose, large, right: !bow);
+        RingLook.Holds holds = fight.Kind.Casts ? default : RingLook.Holds.Of(fight, arm, large);
+        (Grip right, Grip left) = fight.Kind.Casts || falls || loose >= 1 ? default : Grips(fight, holds, 1 - loose);
+        if (!bodies.Show(id, who, new Fighting(move, into) { Right = right, Left = left, Large = large }, fight.Feet, fight.Yaw, now)) return null;
+        if (!falls) return (new(fight.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw), Quaternion.Identity, 0), holds);
+        // It falls beside him, and comes to lie flat.
+        (Vector3 feet, float yaw) = fight.Laid!.Value;
+        float down = fight.Bout == Bout.Kneels ? Math.Clamp((fight.BoutFor - LetsGoAt) / FallsFor, 0, 1) : 1;
+        WeaponArm from = down < 1 ? bodies.Loosely(who, move, Fighting.Part(0, LetsGoAt / Fighter.KneelsDown), fight.ArmDrawn(), 1, large, right: !bow) : default, flat = Flat(fight.Kind.Holds);
+        WeaponArm lies = new(Vector3.Lerp(from.Hand, flat.Hand, down * down), Vector3.Normalize(Vector3.Lerp(from.Blade, flat.Blade, down)));
+        return (new(feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), Quaternion.Identity, 0), RingLook.Holds.Of(fight, lies, large));
+    }
+
+    /// <summary>How what he held lies on the floor, to his right and before him. A bow lies on its side.</summary>
+    internal static WeaponArm Flat(Held held) => held == Held.Bow ? new(new(.5f, .16f, .5f), Vector3.Normalize(new(.02f, 1, .05f))) : new(new(.45f, .04f, .45f), Vector3.Normalize(new(.45f, 0, 1)));
+
+    /// <summary>Whoever wavers has a hand that shakes.</summary>
+    private static WeaponArm Shakes(in WeaponArm arm, double now) =>
+        new(arm.Hand, Vector3.Normalize(arm.Blade + new Vector3(.045f * (float)Math.Sin(now * 43), .035f * (float)Math.Sin(now * 57 + 1), 0)));
 
     /// <summary>Which move it is that he is at, and how far along it is.</summary>
     private static (Move, float?) Does(Fighter fight)
@@ -89,8 +125,16 @@ internal static class FightingBody
             case DoingIs.Down:
                 float up = Fighter.Lies - GetsUp;
                 return (Move.Fall, fight.Into < GoesDown ? Fighting.Part(0, fight.Into / GoesDown) : fight.Into < up ? Fighting.Part(1, (fight.Into - GoesDown) / (up - GoesDown)) : Fighting.Part(2, (fight.Into - up) / GetsUp));
+            case DoingIs.Free when fight.Bout == Bout.Runs:
+                float back = fight.BoutFor % LooksBackEvery;
+                return (back > LooksBackEvery - LooksBackFor ? Move.RunsLooking : Move.Run, null);
+            // Down on his knees in the first of three parts. The second goes round for as long as he kneels, and in the last he gets up.
+            case DoingIs.Free when fight.Bout == Bout.Kneels:
+                return (Move.Kneel, fight.BoutFor < Fighter.KneelsDown ? Fighting.Part(0, fight.BoutFor / Fighter.KneelsDown) : Fighting.Part(1, (fight.BoutFor - Fighter.KneelsDown) / 2.4f % 1));
+            case DoingIs.Free when fight.Bout == Bout.Leaves:
+                return fight.BoutFor < Fighter.RisesFor ? (Move.Kneel, Fighting.Part(2, fight.BoutFor / Fighter.RisesFor)) : (Move.Walk, null);
             default:
-                return (fight.GuardUp > 0 ? Move.Guards : Move.Ready, null);
+                return (fight.GuardUp > 0 ? Move.Guards : fight.Wavers ? Move.Shies : Move.Ready, null);
         }
     }
 

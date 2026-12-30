@@ -175,6 +175,9 @@ internal sealed class Bodies : IDisposable
     /// <summary>For a test: what moves somebody, once they were on a picture.</summary>
     internal AnimationInstance? MoverOf(ulong id) => all.TryGetValue(id, out One? one) ? one.Plays : null;
 
+    /// <summary>How far along somebody is in a move, from 0 to 1.</summary>
+    internal float AlongOf(ulong id, Move move) => all.TryGetValue(id, out One? one) ? (float)one.Along[(int)move] : 0;
+
     /// <summary>For a test: where the model of somebody who fights was put.</summary>
     internal Transform PlaceOf(ulong id) => all[id].Stands;
 
@@ -231,7 +234,8 @@ internal sealed class Bodies : IDisposable
                 one.Share[i] = seconds <= 0 ? whole : one.Share[i] + Math.Clamp(whole - one.Share[i], -seconds / TurnsInFight, seconds / TurnsInFight);
                 if (kind.Near.Moves[i] is { Stride: 0, Lasts: > 0 } plays && i != (int)does.Move) one.Along[i] = Turned(one.Along[i], motions[i].Steps ? seconds / plays.Lasts : 0);
             }
-            if (does.Into is null) one.Along[(int)does.Move] = Turned(one.Along[(int)does.Move], seconds / kind.Near.Moves[(int)does.Move].Lasts);
+            // One that goes somewhere is as far along as they got.
+            if (does.Into is null && !motions[(int)does.Move].Goes) one.Along[(int)does.Move] = Turned(one.Along[(int)does.Move], seconds / kind.Near.Moves[(int)does.Move].Lasts);
             Steps(one, kind.Near, at - one.Feet, yaw, seconds, motions[(int)does.Move].Steps, does.Large);
             (one.Feet, one.At) = (at, now);
         }
@@ -296,6 +300,8 @@ internal sealed class Bodies : IDisposable
         Vector3 forward = new(MathF.Sin(yaw), 0, -MathF.Cos(yaw));
         float ahead = Vector3.Dot(went, forward) / large, left = Vector3.Dot(went, new(forward.Z, 0, -forward.X)) / large, far = MathF.Sqrt(ahead * ahead + left * left), pace = far / seconds;
         one.Along[(int)Move.Walk] = Turned(one.Along[(int)Move.Walk], ahead / level.Moves[(int)Move.Walk].Stride);
+        // Both runs go step for step, so that somebody can look back in the middle of one.
+        one.Along[(int)Move.Run] = one.Along[(int)Move.RunsLooking] = Turned(one.Along[(int)Move.Run], ahead / level.Moves[(int)Move.Run].Stride);
         one.Along[(int)Move.Sidestep] = Turned(one.Along[(int)Move.Sidestep], left / level.Moves[(int)Move.Sidestep].Stride);
         float most = seconds / FallsIn, wants = walks ? Math.Clamp((pace - Slowest) / .5f, 0, 1) : 0;
         one.Steps += Math.Clamp(wants - one.Steps, -most, most);
