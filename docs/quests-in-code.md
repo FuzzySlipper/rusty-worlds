@@ -1,6 +1,6 @@
 # Quests, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). [The first piece](#built-a-matter-that-runs-its-course) is built (#13212). Of the rest nothing is, unless it says that it exists today, and its names may change in the building.
+For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212) and [asking and answering](#built-asking-and-answering) (#13213). Of the rest nothing is, unless it says that it exists today, and its names may change in the building.
 
 ## What is there already, and what a quest does with it
 
@@ -86,13 +86,58 @@ clock.Look();
 
 **By typing,** in every game that registers `QuestsDebugModule`: `quests.list`, `quests.why venison`, and `quests.make venison "it is brought"`. They say and do what is so, and not what the player knows. After the last the game doesn't save itself any more.
 
+### Built: asking and answering
+
+A quest that somebody asks for has an asker, and what the player has said to it. It is in the same folder, and [the flour wagon](quests.md#how-it-plays-out) in `crossroads/Flour` uses it: the scene `flour`.
+
+```csharp
+public abstract record QuestStep
+{
+    public Func<Quest, string>? Offers { get; init; }   // who asks for it then, by the name Knowledge has for them
+}
+
+public enum QuestAnswer { None, Later, Yes, No, GivenBack }
+
+/// <summary>What the game decides about quests that somebody asks for.</summary>
+public interface IQuestRules
+{
+    bool Knows(string asker, Quest quest);              // whether they know that it is done: from Knowledge
+}
+
+quest.Asker; quest.AskedAt; quest.Answer; quest.AnsweredAt; quest.IsKnown;
+string? no = quests.Answers(quest, QuestAnswer.Yes, clock.Now);   // null, or why they can't say that
+```
+
+This is the flour's kind, with what it does left out:
+
+```csharp
+new QuestKind("flour", ["kept", "without you", "too late", "nobody waits for it"],
+[
+    new("she misses it", _ => true, null) { Offers = _ => "baker", Starts = ["she bakes"], Opens = ["it is in the bin", "the smith goes", "she is dead"] },
+    new("it is in the bin", _ => sacks >= 3, ...) { On = ["sacks moved"], Opens = ["she knows it, and you gave your word", "she knows it, and you hadn't given your word"] },
+    new("she knows it, and you gave your word", quest => quest.IsKnown && quest.Answer == QuestAnswer.Yes, ...) { Ends = "kept" },
+    new("she knows it, and you hadn't given your word", quest => quest.IsKnown && quest.Answer != QuestAnswer.Yes, ...) { Ends = "without you" },
+    new("the smith goes", quest => (quest.Answer is QuestAnswer.No or QuestAnswer.GivenBack || noWordAndNotTheFirstTime) && smithCanGo, _ => smithSetsOut()),
+    new("she is dead", _ => dead, null) { On = ["somebody died"], Ends = "nobody waits for it" },
+])
+{ Limits = [new("she bakes", _ => tomorrowAtHalfPastEight, "she bakes with what there is") { Ends = "too late" }] };
+```
+
+The game takes it at half past nine, on a day with neither bread nor flour. That is when she asks.
+
+- **An answer ends nothing.** What follows from a yes or a no is a wait that asks for `quest.Answer`. So a no can have somebody else go, and the quest runs on.
+- **Yes can only be given back.** After no, later or giving back the player can still say yes, for as long as it goes on. `Answers` says in a sentence what can't be said, and changes nothing then.
+- **How they ask is the game's:** in a talk, on a board, or by letter. Saying yes, no and later are topics of `Conversations`. The flour's are in `FlourAsking.cs`.
+- **`IsKnown` is asked and never kept.** The game answers from `Knowledge.GoesBy`, with the quest's name as the matter. So nothing has to be told twice, and it is right after a load as well.
+- **What nobody tells needs a moment of its own.** A look comes only when something has happened, so "at noon, if she has had a no" is asked at noon only if the clock has something due at noon. So the flour's clock has a line for noon, which also sends the brother off when she asks nobody else.
+- **Pay isn't in it.** The baker owes four coins from the moment she knows, and she counts them out when you ask. That is one number in the flour's save.
+
 ### Still to come
 
 | | With which step of the trial |
 | --- | --- |
 | `Follows`, a wait that stops being so. `Shut`, and stopping a limit | The first quest that needs it |
-| `Counts`, whether a limit goes by the hours or by seconds of play. Telling with a thing: `Tell("goods moved", bin)` | 2 |
-| `Offer`, `GiveBack`, `IsKnown`, and `IQuestRules` with what the asker gets and what follows once they know | 2 |
+| `Counts`, whether a limit goes by the hours or by seconds of play. Telling with a thing: `Tell("goods moved", bin)`. The flour, with its one bin, needed neither | The first quest that needs it |
 | `Part`, `Lacks`, `Let`, and what becomes of a quest when a part is lost | 4 |
 | Asking the game about a quest whose kind has changed. Until then it is left out with a warning, and the save keeps it | 4 |
 
@@ -105,7 +150,7 @@ public sealed record Part(string Name, Func<Finding, string?> Finds, Afterwards 
 }
 ```
 
-`IQuestRules` is what the game is asked: what becomes of a quest when a part is lost (`Loss.Another`, `Loss.Opens`, `Loss.Over`, with `Over` if it says nothing), what the asker gets, and what follows once they know.
+`IQuestRules` will then also be asked what becomes of a quest when a part is lost: `Loss.Another`, `Loss.Opens` or `Loss.Over`, with `Over` if it says nothing.
 
 ### Rules it keeps
 
@@ -114,7 +159,7 @@ public sealed record Part(string Name, Func<Finding, string?> Finds, Afterwards 
 3. **Time that passes inside of a step** (a lesson, a ride) lets limits fall due, but they are dealt with when the step is over.
 4. **A question to the player holds back that quest,** and no other. Its limits wait for the answer. Whether hours may pass meanwhile is the game's, by `Clock`'s rules.
 5. **Ending is one act:** the end is written down, every part goes back with its `Afterwards`, errands end by `SetOut.EndFor`, claims on places and things go. If something can't be given back just now, because its place isn't loaded or a door is blocked, that is kept as still to do, and the quest is over all the same.
-6. **Done and known are two facts** of one quest. What follows from the second is asked for once, when `Knowledge.GoesBy` of whoever asked says so.
+6. **Done and known are two facts** of one quest. What follows from the second is a wait for `IsKnown`, and comes about once, when `Knowledge.GoesBy` of whoever asked says so.
 7. **Nothing is asked in a step in which nothing was told.** What nobody tells, such as daylight, is asked when the clock looks, which it does only when something has happened.
 
 ### What a save needs
@@ -283,6 +328,7 @@ This was read and thought through for one script, and not tried. The fifth step 
 ## Checks
 
 - **The venison** before and after: every moment at which it is asked, taken or lost, and the whole save beside it. Done for 150 stretches of days made up at random, each in one go and cut in three ways with saves and loads: 600 runs, the same to the last digit.
+- **The flour** each way it can go: cleared, three sacks carried, a no, a no and going all the same, a word taken back, slept through, never answered, a log of the player's own, and the baker, the smith or the carter dead. Each in one go and cut at random, with a save and a load after every piece: the same story, the same record of who knows what, and the same goods.
 - **Time:** each quest in one go, by the hour, by the minute and cut at random, with a save and a load after every step. The same waits come about at the same moments in the same order.
 - **Giving back:** for every end, and for a quest that breaks in the middle, nobody and nothing is held any more, and everybody goes where the day has them.
 - **Loss:** each part of each quest in Crossroads is lost once in every state it can be in. It always comes to an end that the game has named.

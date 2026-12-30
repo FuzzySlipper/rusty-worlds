@@ -1,5 +1,32 @@
 namespace RustyWorlds.Questing;
 
+/// <summary>What the player has said to somebody who asked them for something.</summary>
+public enum QuestAnswer
+{
+    /// <summary>Nothing yet, or they haven't been asked.</summary>
+    None,
+
+    /// <summary>They will say it another time. It can still be yes or no.</summary>
+    Later,
+
+    /// <summary>They will see to it.</summary>
+    Yes,
+    No,
+
+    /// <summary>They had said yes, and have said since that they won't.</summary>
+    GivenBack,
+}
+
+/// <summary>What a game decides about quests that somebody asks for.</summary>
+public interface IQuestRules
+{
+    /// <summary>
+    /// Whether whoever asked knows by now that what they asked for is done. Mostly it is what they go by in the record of what people know
+    /// (<see cref="Noticing.Knowledge.GoesBy"/>), with the quest's name as the matter. It is asked often, and changes nothing.
+    /// </summary>
+    bool Knows(string asker, Quest quest);
+}
+
 /// <summary>One quest, under way or over. The game reads it. What becomes of it is written in its kind, and <see cref="Quests"/> carries that out.</summary>
 public sealed class Quest
 {
@@ -34,6 +61,22 @@ public sealed class Quest
     /// <summary>Which end it has come to, or null while it is under way, and when.</summary>
     public string? End { get; internal set; }
     public double? EndedAt { get; internal set; }
+
+    /// <summary>Who has asked the player for it, or null while nobody has, and when.</summary>
+    public string? Asker { get; internal set; }
+    public double? AskedAt { get; internal set; }
+
+    /// <summary>What the player has said to that, and when.</summary>
+    public QuestAnswer Answer { get; internal set; }
+    public double? AnsweredAt { get; internal set; }
+
+    /// <summary>
+    /// Whether whoever asked knows that it is done. That it is done and that they know it are two moments, and what they give for it belongs to
+    /// the second. False while nobody has asked.
+    /// </summary>
+    public bool IsKnown => Asker is string asker && Rules is not null && Rules.Knows(asker, this);
+
+    internal IQuestRules? Rules;
 
     /// <summary>What broke in it, or null. It stands still from then on: nothing more is asked, and its limits don't come.</summary>
     public string? Fault { get; internal set; }
@@ -92,6 +135,10 @@ public sealed record QuestState(string Name, string Kind, double Began)
     public string? End { get; init; }
     public double? EndedAt { get; init; }
     public string? Fault { get; init; }
+    public string? Asker { get; init; }
+    public double? AskedAt { get; init; }
+    public QuestAnswer Answer { get; init; }
+    public double? AnsweredAt { get; init; }
 }
 
 /// <summary>All quests as plain values, for a save.</summary>

@@ -18,6 +18,7 @@ public sealed class Quests
 
     private readonly Dictionary<string, QuestKind> kinds = [];
     private readonly Action<string> warn;
+    private readonly IQuestRules? rules;
     private readonly List<Quest> all = [], open = [];
 
     // Those that no kind there is fits, as they were saved.
@@ -37,8 +38,10 @@ public sealed class Quests
 
     /// <param name="kinds">Every kind there is.</param>
     /// <param name="warn">Is told in a sentence when a quest has broken or can't be read. The game goes on without it.</param>
-    public Quests(IEnumerable<QuestKind> kinds, Action<string> warn)
+    /// <param name="rules">What the game decides about quests that somebody asks for, or null in a game where nobody does.</param>
+    public Quests(IEnumerable<QuestKind> kinds, Action<string> warn, IQuestRules? rules = null)
     {
+        this.rules = rules;
         ArgumentNullException.ThrowIfNull(kinds);
         this.warn = warn ?? throw new ArgumentNullException(nameof(warn));
         foreach (QuestKind kind in kinds)
@@ -69,7 +72,7 @@ public sealed class Quests
     public Quest Take(string kind, double at)
     {
         if (!kinds.TryGetValue(kind, out QuestKind? its)) throw new ArgumentException($"There is no kind of quest called '{kind}'.", nameof(kind));
-        Quest quest = new($"{kind}, {++taken}", its, at);
+        Quest quest = new($"{kind}, {++taken}", its, at) { Rules = rules };
         // One that is taken in a step of another belongs to its round, or two that take each other would never end.
         if (doing is not null) (quest.RoundAt, quest.Rounds) = (doing.RoundAt, doing.Rounds);
         foreach (Wait wait in its.Waits) if (wait.AtFirst) quest.Waiting.Add(new(wait, at));
@@ -134,6 +137,27 @@ public sealed class Quests
     }
 
     /// <summary>
+    /// The player says to whoever asked what they will do. After yes they can only give it back, after no they can still change their mind, and
+    /// so they can after giving it back, for as long as the quest goes on. What follows from it is in the kind: a wait can ask for
+    /// <see cref="Quest.Answer"/>. Have the clock look after it (<see cref="Time.Clock.Look"/>).
+    /// </summary>
+    /// <returns>Null, or in a sentence why they can't say that, and then nothing has changed.</returns>
+    public string? Answers(Quest quest, QuestAnswer answer, double at)
+    {
+        ArgumentNullException.ThrowIfNull(quest);
+        if (answer == QuestAnswer.None || !Enum.IsDefined(answer)) throw new ArgumentOutOfRangeException(nameof(answer), answer, "That is no answer.");
+        if (!quest.IsOpen) return "That is over.";
+        if (quest.Asker is null) return "Nobody has asked you.";
+        if (answer == quest.Answer) return "You have said so already.";
+        if (answer == QuestAnswer.GivenBack && quest.Answer != QuestAnswer.Yes) return "You haven't said that you would.";
+        if (answer is QuestAnswer.No or QuestAnswer.Later && quest.Answer is QuestAnswer.Yes) return "You have said yes. You can only give it back.";
+        (quest.Answer, quest.AnsweredAt) = (answer, at);
+        foreach (Quest.Open waits in quest.Waiting) waits.Asks = true;
+        asks = true;
+        return null;
+    }
+
+    /// <summary>
     /// For a developer: has something come about in a quest as if it were so, or a limit be past now. Then have the clock look
     /// (<see cref="Time.Clock.Look"/>), for whatever follows from it.
     /// </summary>
@@ -168,6 +192,18 @@ public sealed class Quests
         ArgumentNullException.ThrowIfNull(when);
         yield return $"{quest.Name}: {(quest.End is string end ? $"over since {when(quest.EndedAt!.Value)}: {end}" : "under way")}, taken {when(quest.Began)}";
         if (quest.Fault is string fault) yield return $"  broken: {fault}";
+        if (quest.Asker is string asker)
+        {
+            string said = quest.Answer switch
+            {
+                QuestAnswer.None => "no answer yet",
+                QuestAnswer.Later => "the player will say later",
+                QuestAnswer.Yes => "the player said yes",
+                QuestAnswer.No => "the player said no",
+                _ => "the player gave it back",
+            };
+            yield return $"  asked for by {asker} {when(quest.AskedAt!.Value)}, {said}{(quest.AnsweredAt is double answered ? $" {when(answered)}" : "")}{(quest.IsKnown ? ". They know that it is done" : "")}";
+        }
         foreach (Quest.Open waits in quest.Waiting)
         {
             yield return $"  waits for '{waits.Wait.Name}' since {when(waits.Since)}{(waits.Wait.Needs.Length > 0 ? $": {waits.Wait.Needs}" : "")}";
@@ -191,6 +227,10 @@ public sealed class Quests
                 End = quest.End,
                 EndedAt = quest.EndedAt,
                 Fault = quest.Fault,
+                Asker = quest.Asker,
+                AskedAt = quest.AskedAt,
+                Answer = quest.Answer,
+                AnsweredAt = quest.AnsweredAt,
             }),
             .. unread,
         ]);
@@ -218,7 +258,11 @@ public sealed class Quests
                 continue;
             }
             QuestKind kind = kinds[state.Kind];
-            Quest quest = new(state.Name, kind, state.Began) { End = state.End, EndedAt = state.EndedAt, Fault = state.Fault };
+            Quest quest = new(state.Name, kind, state.Began)
+            {
+                End = state.End, EndedAt = state.EndedAt, Fault = state.Fault, Rules = rules,
+                Asker = state.Asker, AskedAt = state.AskedAt, Answer = state.Answer, AnsweredAt = state.AnsweredAt,
+            };
             foreach (QuestWaits waits in state.Waits)
             {
                 quest.Waiting.Add(new(kind.WaitOf(waits.Name)!, waits.Since) { Asks = waits.Asks });
@@ -280,6 +324,8 @@ public sealed class Quests
                 // One that is past already is due now, and not at a moment that has gone by.
                 starts.Add(new(limit, Math.Max(until, at), at));
             }
+            string? asker = step.Offers?.Invoke(quest);
+            if (step.Offers is not null && string.IsNullOrWhiteSpace(asker)) throw new InvalidOperationException("there is nobody to ask for it.");
             foreach (string name in step.Opens) opens.Add(quest.Kind.WaitOf(name) ?? throw new InvalidOperationException($"there is no wait '{name}'."));
 
             quest.Waiting.RemoveAll(waits => waits.Wait == step);
@@ -297,6 +343,8 @@ public sealed class Quests
             // What has come about may be what another of them waits for.
             foreach (Quest.Open waits in quest.Waiting) waits.Asks = true;
             (asks, moved) = (true, true);
+            // Whoever is asked anew can answer anew.
+            if (asker is not null) (quest.Asker, quest.AskedAt, quest.Answer, quest.AnsweredAt) = (asker, at, QuestAnswer.None, null);
             if (step.Ends is string end)
             {
                 (quest.End, quest.EndedAt) = (end, at);

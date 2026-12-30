@@ -26,6 +26,12 @@ public abstract record QuestStep
     /// <summary>The limits that begin to run then. One that runs already begins anew.</summary>
     public IReadOnlyList<string> Starts { get; init; } = [];
 
+    /// <summary>
+    /// Who asks the player for it then, by the name that the record of what people know has for them, or null when nobody does. From then on
+    /// the player can answer (<see cref="Quests.Answers"/>). Where and how they are asked is the game's: when they talk, or by a note on a board.
+    /// </summary>
+    public Func<Quest, string>? Offers { get; init; }
+
     /// <summary>The end that the quest comes to with this, or null when it goes on. Nothing is waited for any more then, and no limit runs.</summary>
     public string? Ends { get; init; }
 }
