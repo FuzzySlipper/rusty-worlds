@@ -1,3 +1,0 @@
-## What is new
-
-- Crossroads adds the `field-of-war` trial scene (#13236): 100 / 200 / 400 / 800 soldiers in opposing two-rank lines and a shoulder-to-shoulder 40-man melee pocket, a 12-pounder gun with 5 crewmen on a hill 400 m off, 400 camp reserves in rows behind each side, a baked `Load` motion clip, three rendering tiers (Near parahumans, Mid 1-part 22-joint pruned / 125-joint control copies, Far 168-tri static poses) with muskets/bayonets/swords/rammers, batched powder smoke with light/no-wind switches, `PowderSmoke.ReadAlong` + body-occlusion culling, priority budgeting, pop-in telemetry, and `battle.*` live-debug / developer-page switches.
