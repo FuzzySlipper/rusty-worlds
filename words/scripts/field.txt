@@ -1,0 +1,31 @@
+# Open-ground travel and road joins in the Crossroads field valley (#13148):
+# a wagon with the stone bridge gate shut has no permitted crossing (footbridge too narrow),
+# the moat-ringed island refuses cleanly, and a walker crosses the meadow and narrow footbridge
+# to join the east-bank road, saves midway, reloads, steps down on the right bank, and continues
+# through the y = 0 underpass beneath the stone bridge to the north meadow.
+start field
+field gate-shut
+field wagon
+field preview-store
+expect came NO ROUTE
+expect came footbridge
+field walker
+field preview-island
+expect came NO ROUTE
+field preview-branch
+expect came field
+field go-branch
+field advance 12
+expect came Moving
+reload
+field advance 200
+expect came Arrived
+field step-down
+expect came Stepped down
+field preview-underpass
+expect came field
+field go-underpass
+field advance 200
+expect came Arrived
+field step-down
+expect came Stepped down

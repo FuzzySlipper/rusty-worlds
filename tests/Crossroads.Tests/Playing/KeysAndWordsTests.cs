@@ -65,6 +65,7 @@ public sealed class KeysAndWordsTests
         if (scene != "market") left = [.. left.Except(OnMarketDay)];
         if (scene != "hands") left = [.. left.Except(InTheHands)];
         if (scene != "water") left = [.. left.Except(InTheWater)];
+        if (scene != "field") left = [.. left.Except(["field"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -146,7 +147,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", "meeting", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "travel", "route", "meeting", "field", "field-mode", "field-goal", "field-gate", "field-go", "field-step-down", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -360,6 +361,7 @@ public sealed class KeysAndWordsTests
                 "travel" when scene == "wagon" => new("travel", "forward"),
                 "route" when scene == "wagon" => new("route", "to-store"),
                 "meeting" when scene == "wagon" => new("meeting", "watch"),
+                "field" when scene == "field" => new("field", "go-store"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -422,6 +424,13 @@ public sealed class KeysAndWordsTests
                         ? Crossroads.Holding.HoldingGame.Rifle
                         : Crossroads.Holding.HoldingGame.Blade);
                     break;
+                case "field-go" when stage.Scene is Crossroads.Field.FieldScene fieldGo:
+                    fieldGo.Game.Configure(mode: Crossroads.Field.FieldMode.Walker, goal: Crossroads.Field.FieldMap.SouthBranchPlace);
+                    break;
+                case "field-step-down" when stage.Scene is Crossroads.Field.FieldScene fieldStep && !fieldStep.Game.Travel.IsActive:
+                    fieldStep.Game.Configure(mode: Crossroads.Field.FieldMode.Walker, goal: Crossroads.Field.FieldMap.SouthBranchPlace);
+                    Assert.Null(stage.Ask(new("field-go")));
+                    break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
@@ -453,6 +462,11 @@ public sealed class KeysAndWordsTests
             if (action.Name is "travel" or "route" && scene == "wagon")
             {
                 Assert.Null(stage.Ask(new("travel", "step-down")));
+                while (stage.Scene.Loads) stage.Meanwhile();
+            }
+            if (action.Name is "field-go" or "field" && scene == "field" && stage.Scene is Crossroads.Field.FieldScene fieldAfter && fieldAfter.Game.Travel.IsActive)
+            {
+                Assert.Null(stage.Ask(new("field-step-down")));
                 while (stage.Scene.Loads) stage.Meanwhile();
             }
         }

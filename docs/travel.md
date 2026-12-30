@@ -216,9 +216,50 @@ sightings.Watch(new SightingWatch("player->wagon", "player:wagon:sight", player,
 sightings.Watch(new SightingWatch("driver->player", "player:wagon:sight", wagon, player, checkEvery: 10, matter: "player", observerHolder: "driver"));
 ```
 
+## Open-ground routes and joining roads on the right bank (#13148)
+
+W2b extends W2a (`RoadNetwork` and `RoadTravel`) with field legs searched by Rusty Engine over a game-supplied coarse terrain contract (`IOpenGround`, `IFieldRoutePolicy`, `FieldNetwork`) in `RustyWorlds.Roads` (`src/RustyWorlds/Roads/Fields/`). A game using W2a alone for road-only travel does not need to touch any of these types.
+
+### Engine search findings and missing Engine capability (`rusty-engine #13209`)
+
+Measured against Engine `0.1.0-dev.dd895a0a4483` via `EngineTestHost`:
+
+- **`Spatial.ReplaceNavigation` + `ReplaceNavigationTraversal` + `RequestWeightedNavigationPath`** (in a dedicated `SpatialSession`, zero fine voxels or collision geometry, live ground untouched):
+  - `64×64` (16 m): build 3.4 ms, overlay 1.5 ms, weighted A* 3.2 ms, unreachable 1.3 ms.
+  - `128×128` (16 m): build 3.9 ms, overlay 0.9 ms, weighted A* 4.5 ms, unreachable 7.4 ms.
+  - `256×256` (16 m): build 24.0 ms, overlay 6.5 ms, weighted A* 8.9 ms, unreachable 59.7 ms (32,768 visited).
+  - Explicit integer `Y` levels isolate bridges over underpasses at any `CellSize`.
+- **`Spatial.ReplaceCollisionNavigation`** (coarse static mesh, 8 m cells): `64×64` derives in 37.3 ms (step 0.26 ms), `128×128` in 86.2 ms (step 0.46 ms), with diagonals, `MaximumDrop`, `NavigationArea.Solid`, and `NavComponents`, **but** cubic `Y = floor(supportY / CellSize)` collapses any bridge/underpass whose clearance is smaller than `CellSize` (`SameCell`).
+- **`rusty-engine #13209`** requests exposing `DiagonalNeighbors`, directed `NavEdgeAdmission` (with per-edge costs), `NavComponents`, and multi-`GridId` on `ReplaceNavigation` (already present inside `svc-pathfinding`), plus a separate wish for decoupled vertical level quantization on collision-derived navigation.
+- Until `#13209` lands, one internal adapter (`CoarseEngineGrid`) encodes blocked edges and stacked bridge/underpass layers into `ReplaceNavigation` (never exposed publicly and never saved), labels connected components so unreachable map pointer-hover previews reject in O(1) (< 1 ms on `128×128` / 2 km × 2 km), and refuses steep asymmetric drops both ways with `"too steep to come down"`.
+
+### Connected coarse terrain, local checks, and exact smoothed pricing
+
+- **No false shortcuts across water or bridges:** `IOpenGround.SurfacesAt` returns all surface layers at `(x, z)` (for example layer 0 underpass at `y = 0` and layer 1 bridge deck at `y = 3.5`). A coarse cell split by water or a barrier between two banks is never emitted as a single merged cell; points standing on either bank inside a split cell anchor locally only to their own bank. Joining or leaving a road requires matching actual elevation (`IFieldRoutePolicy.MaxJoinElevationDiff`), so an underpass never jumps onto a bridge deck overhead.
+- **Smoothed way, not staircase cells:** Engine `RequestWeightedNavigationPath` owns 100% of open-ground search. Returned coarse paths are tightened only where local sub-cell checks pass and integrated weighted terrain cost does not increase, so a straight diagonal walk over open ground pays exact Euclidean distance and cost (never inflated by 4-neighbor stair-stepping) and close field-vs-road choices stay unbiased.
+- **Belief vs reality and mid-field saves:** `FieldCrossing` entries (narrow footbridges, fords) become `Gate`s on the **dry entry bank** of generated field legs (`FieldRoad`). Previews consult only `IFieldRoutePolicy.KnownMayCross` and `KnowsArea` (leaving room for per-query area exclusions in Engine `#13088`). Live `RoadTravel` checks `ITravelRules.MayPass` and `FieldRoad.ConditionAt` on the exact same `TravelMath` arithmetic, replans only the remaining legs via `RoadTravel.Reroute` on discovery, and saves field legs purely as world points and gates (`FieldRoadState.Capture` / `FieldRoadState.Lookup`, zero grid cell numbers).
+
+```csharp
+// Read-only mixed road + open-ground preview (leaves live ground, clock, and RoadNetwork untouched):
+using FieldNetwork field = new(engine.Spatial, openGround, roadNetwork);
+RouteChoices choices = field.RoutesVia(
+    TravelPoint.FromTravel(travel, roadNetwork),
+    TravelPoint.Field(underpassSpot, layer: 0),
+    TravelPoint.Place("store"),
+    clock.Now,
+    knownFieldPolicy);
+
+if (choices.HasRoute)
+    travel.SetOut(choices.Best!, destination: "store");
+
+// Save midway across a field (world points only, no grid cells) and restore:
+IReadOnlyList<FieldRoadState> savedFieldLegs = FieldRoadState.Capture(travel, roadNetwork);
+travel.Restore(savedTravel, FieldRoadState.Lookup(roadNetwork, savedFieldLegs));
+```
+
 ## Crossroads proof and what comes later
 
-Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `RoadMeetings`, `RoadSightings`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadMeetingsProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadSightingsProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`, `words/scripts/wagon-meeting.txt`, `words/scripts/wagon-sightings.txt`):
+Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `RoadMeetings`, `RoadSightings`, and `Crossings` through the public API (`tests/Crossroads.Tests/Wagon/RoadTravelProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRoutingProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadRangesProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadMeetingsProofTests.cs`, `tests/Crossroads.Tests/Wagon/RoadSightingsProofTests.cs`) and typed sequences (`words/scripts/wagon-travel.txt`, `words/scripts/wagon-routes.txt`, `words/scripts/wagon-meeting.txt`, `words/scripts/wagon-sightings.txt`), and the dedicated `field` scene (`crossroads/Field/`, `tests/Crossroads.Tests/Field/FieldTravelProofTests.cs`, `words/scripts/field.txt`) exercises W2b open-ground travel and road joins:
 
 - Setting out both ways and midway along the 84 m bent road, halting, waiting, reversing, and stepping down midway while keeping the same player and carried grain.
 - Gate at 56 m open, shut at the exact due moment, and opening at the exact due moment, in both directions.
@@ -228,7 +269,6 @@ Crossroads' `wagon` scene exercises `RoadTravel`, `RoadNetwork`, `RoadRanges`, `
 - A fork at 28 m with two existing ways to the store (`the road to the store` with a closable 56 m deck and walker-only `the footpath`) plus `the ridge lane` to `overlook`, with rain starting partway down a leg: forecast and outcome agree under good information across cuts/saves; an unknown break matches the intact preview until discovery, after which a walker detours and a wagon with no legal way waits; a wrong weather forecast does not leak actual rain into the preview; changing destination and reloading at the fork preserve remaining legs, elapsed time, and costs.
 - Pairwise range detection (#13141): player and wagon from opposite ends at sighting and contact ranges, an overtaker passing both, two parties meeting while the player waits elsewhere, crossing on different levels and opposite banks rejected by `MayMeet`, and a gate closing before, at, or just after a predicted meeting — identical across long jumps past both ends, short advances, playback speeds, and saves before, during, and after contact.
 - Road meetings (#13143): stepping down to meet the wagon from the opposite end (fast and slow ground, and words-only in `words/scripts/wagon-meeting.txt`), taking 6 of 14 sacks and parting so the remaining 8 arrive once with no invented second meeting; standing beside the rolling wagon so it arrives at the exact untouched moment (at pace 1 and pace 30); stopping it for ten minutes so it arrives exactly ten minutes later; occupied approach fallback on the approach side; blocked player or driver (`Journeys.CouldCome`) failing with `NoRoom` before anyone moves while a blocked guard joins later; saves at choice, mid-load, mid-meeting, and after parting; and committed blows or flying shots in `Strikes` refusing map travel and preserving exact timing across save/reload.
+- Open-ground travel and road joins (#13148, `field` scene): a road fork, short field, 2 m river bisecting a 4 m coarse cell (false shortcut across water blocked on both banks), walker-only 1.0 m timber footbridge, wagon waiting when the stone bridge gate shuts, y = 0 m underpass beneath the y = 3.5 m stone bridge (including waypoint routing via the underpass), unreachable moat-ringed island, steep bluff drop refused with `"too steep to come down"`, hidden footbridge washout matching intact previews until discovery on the dry west bank before replanning only the remaining trip, and saving midway across the field with identical final position and costs.
 
 - Road sightings (#13149): dated scout dispatch read after the wagon rounded the bend and turned north (past event time vs learning time, source, confidence, frozen eastbound spot); sightline gap longer than `CheckEvery = 10 s` spotting identically across `Playback = 1`, `Playback = 8`, long jumps, short steps, and mid-sighting saves vs a 6 s glimpse missing; disappearance behind the bend hedgerow freezing `Knowledge` and player words with zero live metres leaked; empty road with wheel tracks at the bend naming when and which way (north) while washed-out tracks leave a lost trail; asymmetric spotting before physical contact; and a hidden party inside sighting range leaving stops, happenings, and words identical to none being there.
-
-Open-country search belongs to W2b (#13148).
