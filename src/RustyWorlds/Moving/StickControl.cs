@@ -134,6 +134,10 @@ public sealed class StickControl
 {
     // Dot threshold (~60°) for deliberately redirecting a stick that stayed pushed when entering a screen/radial.
     private const float ScreenMoveRedirectDot = .5f;
+    // Post-deadzone epsilon: any centered stick (or worn stick leaning inside the Engine's dead zone) reads 0.
+    private const float EngineRestEpsilon = 1e-4f;
+
+    private enum WorldLatch : byte { None, Latched, Returning }
 
     private StickTuning tuning;
     private float remainingInterval;
@@ -143,8 +147,8 @@ public sealed class StickControl
     private float lastLookStickShare;
 
     // Independent per-stick focus-transition latches.
-    private bool worldMoveLatched;
-    private bool worldLookLatched;
+    private WorldLatch worldMoveLatch;
+    private WorldLatch worldLookLatch;
     private bool screenMoveLatched;
     private Vector2 screenLatchedDirection;
     private string? focusOwner;
@@ -164,11 +168,11 @@ public sealed class StickControl
     /// <summary>Who currently owns stick movement, look and triggers.</summary>
     public ControlFocus Focus { get; private set; } = ControlFocus.World;
 
-    /// <summary>Whether the movement stick is waiting to return near rest (post-deadzone) after a focus change.</summary>
-    public bool MoveStickLatched => Focus == ControlFocus.Screen ? screenMoveLatched : worldMoveLatched;
+    /// <summary>Whether the movement stick is waiting to return to rest (post-deadzone) after a focus change.</summary>
+    public bool MoveStickLatched => Focus == ControlFocus.Screen ? screenMoveLatched : worldMoveLatch != WorldLatch.None;
 
-    /// <summary>Whether the look stick is waiting to return near rest (post-deadzone) after returning to the world.</summary>
-    public bool LookStickLatched => worldLookLatched;
+    /// <summary>Whether the look stick is waiting to return to rest (post-deadzone) after returning to the world.</summary>
+    public bool LookStickLatched => worldLookLatch != WorldLatch.None;
 
     /// <summary>
     /// Begins one host update with <paramref name="hostSeconds"/> elapsed so split event slices consume the stick
@@ -197,9 +201,10 @@ public sealed class StickControl
 
         if (next == ControlFocus.World)
         {
-            // Latch ONLY whichever stick is still held past RestThreshold post-deadzone; the free stick works at once.
-            worldMoveLatched = lastMoveStick.Length() >= tuning.RestThreshold;
-            worldLookLatched = lastLookStickShare >= tuning.RestThreshold;
+            // Latch ONLY whichever stick is still non-zero post-deadzone (including small held inputs);
+            // a centered stick (or a worn stick leaning inside the Engine's dead zone) reads 0 and works at once.
+            worldMoveLatch = lastMoveStick.Length() > EngineRestEpsilon ? WorldLatch.Latched : WorldLatch.None;
+            worldLookLatch = lastLookStickShare > EngineRestEpsilon ? WorldLatch.Latched : WorldLatch.None;
             screenMoveLatched = false;
             screenLatchedDirection = Vector2.Zero;
 
@@ -209,8 +214,8 @@ public sealed class StickControl
                 input.Controls.DropAll();
                 lastMoveStick = Vector2.Zero;
                 lastLookStickShare = 0f;
-                worldMoveLatched = false;
-                worldLookLatched = false;
+                worldMoveLatch = WorldLatch.None;
+                worldLookLatch = WorldLatch.None;
             }
             presses?.Regain();
             return;
@@ -218,15 +223,15 @@ public sealed class StickControl
 
         // Leaving World for Screen, ExternalView or Suspended: held triggers, guards and buffered presses belong to nobody.
         presses?.Lose(ownerName ?? DefaultOwnerName(next));
-        worldMoveLatched = false;
-        worldLookLatched = false;
+        worldMoveLatch = WorldLatch.None;
+        worldLookLatch = WorldLatch.None;
 
         if (next == ControlFocus.Screen)
         {
             // Way IN: a walking stick still pushed when opening the radial/pack/journal/talk must not pick the top item
-            // until it comes back near rest or moves deliberately to another direction.
+            // until it comes back to rest or moves deliberately to another direction.
             float moveMag = lastMoveStick.Length();
-            if (moveMag >= tuning.RestThreshold)
+            if (moveMag > EngineRestEpsilon && moveMag >= tuning.RestThreshold)
             {
                 screenMoveLatched = true;
                 screenLatchedDirection = lastMoveStick / moveMag;
@@ -259,8 +264,8 @@ public sealed class StickControl
         remainingInterval = 0f;
         lastMoveStick = Vector2.Zero;
         lastLookStickShare = 0f;
-        worldMoveLatched = false;
-        worldLookLatched = false;
+        worldMoveLatch = WorldLatch.None;
+        worldLookLatch = WorldLatch.None;
         screenMoveLatched = false;
         screenLatchedDirection = Vector2.Zero;
         focusOwner = null;
@@ -289,8 +294,8 @@ public sealed class StickControl
         {
             lastMoveStick = Vector2.Zero;
             lastLookStickShare = 0f;
-            worldMoveLatched = false;
-            worldLookLatched = false;
+            worldMoveLatch = WorldLatch.None;
+            worldLookLatch = WorldLatch.None;
             screenMoveLatched = false;
             screenLatchedDirection = Vector2.Zero;
         }
@@ -304,15 +309,14 @@ public sealed class StickControl
         float lookShare = ReadLookStickShare(input, in raw, dt);
         lastLookStickShare = lookShare;
 
-        // Release independent latches once each stick returns below RestThreshold post-deadzone.
+        // Release independent latches cleanly: returning spring-back samples stay suppressed until Engine rest (<= epsilon)
+        // or a fresh intentional push back out past RestThreshold (and RestThreshold == 0 unlocks cleanly at Engine rest).
         float moveMag = lastMoveStick.Length();
-        if (worldMoveLatched && moveMag < tuning.RestThreshold)
-            worldMoveLatched = false;
-        if (worldLookLatched && lookShare < tuning.RestThreshold)
-            worldLookLatched = false;
+        UpdateWorldLatch(ref worldMoveLatch, moveMag, tuning.RestThreshold);
+        UpdateWorldLatch(ref worldLookLatch, lookShare, tuning.RestThreshold);
         if (screenMoveLatched)
         {
-            if (moveMag < tuning.RestThreshold)
+            if (moveMag <= EngineRestEpsilon || (tuning.RestThreshold > EngineRestEpsilon && moveMag < tuning.RestThreshold))
             {
                 screenMoveLatched = false;
                 screenLatchedDirection = Vector2.Zero;
@@ -369,13 +373,16 @@ public sealed class StickControl
                 FocusCleared: focusCleared);
         }
 
+        bool moveBlocked = worldMoveLatch != WorldLatch.None;
+        bool lookBlocked = worldLookLatch != WorldLatch.None;
+
         // World focus: keyboard movement is never blocked by a latched controller stick; stick movement obeys latch + curve.
         Vector2 worldMove;
         if (hasKeyMove)
         {
             worldMove = keyMove;
         }
-        else if (worldMoveLatched)
+        else if (moveBlocked)
         {
             worldMove = Vector2.Zero;
         }
@@ -390,7 +397,7 @@ public sealed class StickControl
         Vector2 pointerDelta = raw.PointerDelta;
 
         // Stick look is independently latched and shaped strictly for sticks.
-        Vector2 stickLook = worldLookLatched
+        Vector2 stickLook = lookBlocked
             ? Vector2.Zero
             : ShapeStickLook(raw.ControllerLookRadians, dt, fineAim);
 
@@ -412,9 +419,28 @@ public sealed class StickControl
             ExternalFrame: default,
             assistAllowed,
             dt,
-            worldMoveLatched,
-            worldLookLatched,
+            moveBlocked,
+            lookBlocked,
             focusCleared);
+    }
+
+    private static void UpdateWorldLatch(ref WorldLatch state, float mag, float restThreshold)
+    {
+        if (state == WorldLatch.None) return;
+        if (mag <= EngineRestEpsilon)
+        {
+            state = WorldLatch.None;
+            return;
+        }
+        if (state == WorldLatch.Latched)
+        {
+            if (restThreshold > EngineRestEpsilon && mag < restThreshold)
+                state = WorldLatch.Returning;
+            return;
+        }
+        // Returning: suppress intermediate release samples below restThreshold until Engine rest or a fresh intentional push.
+        if (restThreshold > EngineRestEpsilon && mag >= restThreshold)
+            state = WorldLatch.None;
     }
 
     private float TakeInterval()

@@ -65,13 +65,23 @@ public sealed class StickFocusTests
         Assert.Null(stage.Ask(new("pause"))); // Unpause so player could walk if left stick weren't latched!
         window.Update(2);
 
-        // Way OUT: left stick is STILL pushed South (even jittering) -> ZERO ghost walk, while right stick turns IMMEDIATELY!
+        // Way OUT: left stick is STILL pushed South (even jittering and springing back through an intermediate
+        // post-deadzone sample ~0.20 in a waiting world) -> ZERO ghost walk and ZERO waiting-world wake,
+        // while the free right stick turns IMMEDIATELY!
+        stage.Play.Waits = true;
+        window.Update(2);
+        double playedBeforeRelease = stage.Played;
         Vector3 stood = stage.Player.Feet;
         float yawBeforeRightStick = stage.Player.YawDegrees;
         window.Send(Axis(ControllerAxis.Axis1, 0.94f), Axis(ControllerAxis.Axis2, 0.8f));
-        window.Update(8);
+        window.Update(6);
+        // Intermediate spring-back sample (~0.20 post-deadzone, below 0.35 RestThreshold) must STILL stay suppressed!
+        window.Send(Axis(ControllerAxis.Axis1, 0.36f), Axis(ControllerAxis.Axis2, 0.8f));
+        window.Update(4);
+        Assert.Equal(playedBeforeRelease, stage.Played, 6);
         Assert.True(Vector3.Distance(stood, stage.Player.Feet) < 0.02f, $"Ghost walk after closing radial: {stood} -> {stage.Player.Feet}");
         Assert.True(stage.Player.YawDegrees > yawBeforeRightStick + 5f, $"Right stick should turn immediately while left stick is latched: {yawBeforeRightStick} -> {stage.Player.YawDegrees}");
+        stage.Play.Waits = false;
 
         // Release sticks to rest, confirm normal walking resumes.
         window.Send(Axis(ControllerAxis.Axis1, 0f), Axis(ControllerAxis.Axis2, 0f));
@@ -175,6 +185,36 @@ public sealed class StickFocusTests
         List<Happening> news = [];
         stage.Scene.HappenedSince(happenedBefore, news);
         Assert.DoesNotContain(news, h => h.By == "player" && h.What is "hit" or "miss" or "done");
+
+        // Entering the flying view (ExternalView) while an early strike is buffered during recovery discards the
+        // buffered strike so it cannot fire during flight or after returning to play!
+        long happenedBeforeStrikes = stage.Scene.Happened;
+        window.Send(Button(ControllerButton.Button7, InputEdge.Pressed));
+        window.Send(Button(ControllerButton.Button7, InputEdge.Released));
+        window.Update(4);
+        window.Send(Button(ControllerButton.Button7, InputEdge.Pressed));
+        window.Send(Button(ControllerButton.Button7, InputEdge.Released));
+        Assert.NotNull(stage.Presses.Kept); // Buffered early second strike exists!
+
+        // Press Tab to lift into ExternalView (flying view): buffered second strike MUST be dropped immediately.
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Tab, Edge = InputEdge.Pressed });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Tab, Edge = InputEdge.Released });
+        window.Update(2);
+        Assert.True(stage.View.IsUp);
+        Assert.Null(stage.Presses.Kept);
+        window.Update(60); // Wait past recovery during flight -> only the first strike resolves; buffered second strike must NOT fire!
+        news.Clear();
+        stage.Scene.HappenedSince(happenedBeforeStrikes, news);
+        Assert.Equal(1, news.Count(h => h.By == "player" && h.What is "hit" or "miss"));
+
+        // Return to play: still no ghost second strike!
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Tab, Edge = InputEdge.Pressed });
+        window.Send(new ProductInputEvent { Kind = InputEventKind.Key, Keyboard = KeyboardControl.Tab, Edge = InputEdge.Released });
+        window.Update(30);
+        Assert.False(stage.View.IsUp);
+        news.Clear();
+        stage.Scene.HappenedSince(happenedBeforeStrikes, news);
+        Assert.Equal(1, news.Count(h => h.By == "player" && h.What is "hit" or "miss"));
     });
 
     [Fact]
@@ -314,30 +354,38 @@ public sealed class StickFocusTests
         stage.Play.Waits = false;
         window.Update(4);
 
-        // 1. Target behind the shut inn door (the bed inside the inn at (-7.6, 0.3, 4.9) or inn interior) has ZERO stick pull.
+        // 1. Target directly in the doorway sightline of the real Openable inn-door (x = -5.65, z in [6.0, 7.3]):
+        //    player stands at StreetMap.Rooms[2].Out (-4.8, 0.02, 6.65) facing west through the doorway at keeper
+        //    at StreetMap.Rooms[2].In (-6.5, 0, 6.65) — within hand reach (1.7 m) and clear of the doorway sweep.
+        ActorId keeper = street.Of("keeper");
+        Vector3 keeperSpot = new(-6.5f, 0f, 6.65f);
+        street.Roster.Walk(keeper, keeperSpot, 0f);
+        stage.Help = PointingFor.Stick with { Things = PointingHelp.None };
+        stage.Player.Place(new(-4.8f, .02f, 6.65f), 0f, onFloor: true);
+        Vector3 keeperMid = street.Roster.StandingOf(keeper).Middle;
         Assert.True(street.Opening("inn-door").Shut);
-        stage.Player.Place(new(-3.6f, .02f, 6.6f), 0f, onFloor: true);
-        // Aim directly past the shut inn door toward the shop/inn interior side (facing west into the shut door).
-        Assert.True(street.Uses.TryGet("bed", out Usable bed));
-        Vector3 bedMid = bed.Placed.Bounds.Middle;
-
-        // Compare stick turn rate facing the shut door toward the occluded bed with help ON vs OFF:
-        // because the bed is behind a closed door, only the door itself is visible — look slightly above the door or test against no-target.
-        // Better: stand outside the shut house door facing the chest inside the house (house-door is shut, chest is behind it!).
-        Assert.True(street.Opening("house-door").Shut);
-        Assert.True(street.Uses.TryGet("chest", out Usable chest));
-        Vector3 chestMid = chest.Placed.Bounds.Middle;
-        stage.Player.Place(new(4.1f, .02f, chestMid.Z), 0f, onFloor: true); // West of the shut east-side house wall/door.
         window.Update(4);
 
-        float TurnAcrossClosedWall(bool helpOn)
+        void HoldKeeperAndStep(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                street.Roster.Walk(keeper, keeperSpot, 0f);
+                window.Update(1);
+            }
+        }
+
+        float MeasureDoorwayTurn(bool helpOn, out string? pointedAt)
         {
             product.ViewDebug.SetStickHelp(helpOn ? "on" : "off");
-            stage.Player.LookAt(chestMid);
-            stage.Player.LookBy(-3, 0);
+            // Keep keeper at the exact doorway sightline spot so their shop duty doesn't walk into the doorway.
+            street.Roster.Walk(keeper, keeperSpot, 0f);
+            stage.Player.LookAt(keeperMid);
             window.Send(Axis(ControllerAxis.Axis2, 0f));
             window.Update(1);
-            Assert.NotEqual("chest", stage.Hands!.Pointing.At?.Id);
+            pointedAt = stage.Hands!.Pointing.At?.Id;
+            stage.Player.LookBy(-3, 0);
+            window.Update(1);
             float before = stage.Player.YawDegrees;
             window.Send(Axis(ControllerAxis.Axis2, 0.4f));
             window.Update(4);
@@ -345,37 +393,60 @@ public sealed class StickFocusTests
             window.Send(Axis(ControllerAxis.Axis2, 0f));
             return delta;
         }
-        Assert.Equal(TurnAcrossClosedWall(helpOn: false), TurnAcrossClosedWall(helpOn: true), 0.02f);
 
-        // 2. Short controller-only path in the street (zero keyboard or mouse events):
-        //    steer with left & right sticks to crate-2, hold Button2 to open radial, pick Lift, walk forward, tap Button2 to put down!
+        // Door SHUT: keeper is occluded behind the closed inn-door -> ZERO pull.
+        float shutOff = MeasureDoorwayTurn(helpOn: false, out _);
+        float shutOn = MeasureDoorwayTurn(helpOn: true, out string? atShut);
+        Assert.NotEqual("keeper", atShut);
+        Assert.Equal(shutOff, shutOn, 0.02f);
+
+        // Open the SAME door from the SAME player pose: keeper is now visible through the open doorway -> real pull!
+        street.Opening("inn-door").Open();
+        HoldKeeperAndStep(60);
+        Assert.False(street.Opening("inn-door").Shut);
+        float openOff = MeasureDoorwayTurn(helpOn: false, out _);
+        float openOn = MeasureDoorwayTurn(helpOn: true, out string? atOpen);
+        Assert.Equal("keeper", atOpen);
+        Assert.True(openOn < openOff * 0.90f, $"Expected stick slowdown on keeper through open inn-door: {openOn} vs {openOff}");
+
+        // Shut the SAME door again from the SAME pose: pull disappears back to exact zero.
+        street.Opening("inn-door").Close();
+        HoldKeeperAndStep(60);
+        Assert.True(street.Opening("inn-door").Shut);
+        float reshutOff = MeasureDoorwayTurn(helpOn: false, out _);
+        float reshutOn = MeasureDoorwayTurn(helpOn: true, out string? atReshut);
+        Assert.NotEqual("keeper", atReshut);
+        Assert.Equal(reshutOff, reshutOn, 0.02f);
+
+        // 2. Short controller-only path in the street (zero keyboard, mouse, or Player.LookAt calls during play):
+        //    initial spawn setup once, then pure controller sticks & buttons through pickup, carry, turn and put-down!
+        stage.Help = PointingFor.Stick;
         product.ViewDebug.SetStickHelp("on");
-        stage.Player.Place(new(-2.2f, .02f, 8.2f), 0f, onFloor: true);
-        stage.Player.LookAt(StreetMap.CrateUpper.Centre);
+        stage.Player.Place(new(-2.2f, .02f, 8.0f), 0f, onFloor: true);
         window.Update(4);
 
-        // Walk forward with left stick until within reach of crate-2.
-        window.Send(Axis(ControllerAxis.Axis1, -0.8f));
+        // Approach crate-2 with left stick, then pitch down with right stick (+Axis3 pitches down) until pointing at crate-2 (no LookAt!).
+        window.Send(Axis(ControllerAxis.Axis1, -0.7f));
         window.Update(12);
-        window.Send(Axis(ControllerAxis.Axis1, 0f));
-        window.Update(4);
-
-        // Aim gently with right stick (verified on controller) and tap Button2 (Use) to lift crate-2.
-        Assert.True(stage.Controls.OnController);
-        stage.Player.LookAt(StreetMap.CrateUpper.Centre);
+        window.Send(Axis(ControllerAxis.Axis1, 0f), Axis(ControllerAxis.Axis3, 0.85f));
+        for (int i = 0; i < 60 && stage.Hands!.Pointing.At?.Id != Crossroads.Street.Street.CrateUpperId; i++)
+            window.Update(1);
+        window.Send(Axis(ControllerAxis.Axis3, 0f));
         window.Update(2);
+        Assert.True(stage.Controls.OnController);
+        Assert.Equal(Crossroads.Street.Street.CrateUpperId, stage.Hands!.Pointing.At?.Id);
+
+        // Tap Button2 (Use) to lift crate-2.
         window.Send(Button(ControllerButton.Button2, InputEdge.Pressed));
         window.Update(2);
         window.Send(Button(ControllerButton.Button2, InputEdge.Released));
         window.Update(6);
         Assert.Equal(Crossroads.Street.Street.CrateUpperId, street.CarriedByPlayer);
 
-        // Walk sideways with left stick, turn with right stick, and tap Button2 to set crate-2 down cleanly.
-        window.Send(Axis(ControllerAxis.Axis0, 0.8f), Axis(ControllerAxis.Axis2, 0.35f));
-        window.Update(20);
+        // Carry sideways with left stick and turn right with right stick (no LookAt!), then tap Button2 to set crate-2 down.
+        window.Send(Axis(ControllerAxis.Axis0, 0.8f), Axis(ControllerAxis.Axis2, 0.45f));
+        window.Update(22);
         window.Send(Axis(ControllerAxis.Axis0, 0f), Axis(ControllerAxis.Axis2, 0f));
-        window.Update(6);
-        stage.Player.LookAt(stage.Player.Feet + stage.Player.Forward * 1.4f);
         window.Update(4);
         window.Send(Button(ControllerButton.Button2, InputEdge.Pressed));
         window.Update(2);

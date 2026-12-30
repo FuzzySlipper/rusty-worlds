@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rusty.Engine;
+using Rusty.Engine.Entities;
 using Rusty.Engine.Input;
 using Rusty.Engine.Interaction;
 using Rusty.Engine.Testing;
@@ -244,31 +245,50 @@ public sealed class StickControlTests
     [Fact]
     public void Target_behind_shut_door_has_zero_pull_and_steady_state_allocates_zero_bytes()
     {
-        // Real Cottage test fixture (Engine Spatial + Barriers + ShutDoors + Pointing + ViewHelp).
+        // Real Cottage test fixture with an actual Openable + ClosesWay door in Doorways between player and keeper.
         Cottage game = new();
         AimAssistConfig slows = new(10 * Degree, 0.4f, 20 * Degree, 0, 0);
-        game.Pointing.Tuning = new PointingTuning { Things = new() { Beside = 9 * Degree, Slip = 14 * Degree, View = slows } };
+        game.Pointing.Tuning = new PointingTuning { Things = PointingHelp.None, People = new() { Beside = 9 * Degree, Slip = 14 * Degree, View = slows } };
         ViewHelp help = new(game.Pointing);
 
-        // Place a usable ring behind a shut wall/door panel at z = -1.0 (ring at z = -1.6).
-        Vector3 ringPos = new(0f, 1.5f, -1.6f);
-        game.Add("ring", ringPos, new Shape(new Extent(new(-0.08f), new(0.08f))), 0, new Lid());
-        game.Village.Walls.Add((new(-2f, 0f, -1.05f), new(2f, 2.5f, -0.95f)));
+        // Place keeper directly behind a shut doorway at z = -0.8 (keeper at z = -1.45, clear of doorway and within 1.5 m reach).
+        ActorId keeper = game.Put("keeper", new(0f, 0f, -1.45f));
+        game.Village.Roster.TryGet(keeper, out Actor? keeperActor);
+        keeperActor!.Give(new Lid());
+        Shape doorShape = new(new Extent(new(-1f, 0f, -0.08f), new(1f, 2.2f, 0.08f)));
+        Openable door = new(game.Doorways, new(new("open", "Open"), "Open"), new(new("shut", "Shut"), "Shut")) { WhenOpen = doorShape.Moved(new(2.2f, 0f, 0f)) };
+        game.Add("door", new(0f, 0f, -0.8f), doorShape, 0, door, new ClosesWay(game.Doorways));
+        Assert.True(door.Shut);
 
-        // Aim 3° left of the ring behind the closed barrier: Pointing cannot see through it, so ViewHelp applies ZERO pull/slowdown.
-        Vector3 toRing = ringPos - game.Eyes;
+        Vector3 keeperMid = game.Village.Roster.StandingOf(keeper).Middle;
+        Vector3 toKeeper = keeperMid - game.Eyes;
         (float sin, float cos) = MathF.SinCos(-3f * Degree);
-        game.LookAt(game.Eyes + new Vector3(toRing.X * cos - toRing.Z * sin, toRing.Y, toRing.X * sin + toRing.Z * cos));
+        game.LookAt(game.Eyes + new Vector3(toKeeper.X * cos - toKeeper.Z * sin, toKeeper.Y, toKeeper.X * sin + toKeeper.Z * cos));
         Vector2 rawTurn = new(1f * Degree, 0f);
+
+        // 1. Door shut: Pointing cannot see keeper through the shut door -> ZERO pull / slowdown.
+        game.Pointing.Look(game.Gaze);
+        Assert.NotEqual("keeper", game.Pointing.At?.Id);
         Assert.Equal(rawTurn, help.Turn(game.Gaze, rawTurn, Step60, active: true));
         Assert.Equal(Vector2.Zero, help.Turn(game.Gaze, Vector2.Zero, Step60, active: true));
 
-        // Open the barrier: now ViewHelp visibly pulls and slows the stick toward the ring.
-        game.Village.Walls.Clear();
+        // 2. Open the same door from the same pose: keeper is visible through the doorway -> ViewHelp pulls & slows.
+        door.Open();
+        game.Doorways.Step(1f);
+        Assert.False(door.Shut);
         game.Pointing.Look(game.Gaze);
+        Assert.Equal("keeper", game.Pointing.At?.Id);
         Vector2 openDoor = help.Turn(game.Gaze, rawTurn, Step60, active: true);
         Assert.True(openDoor.X < rawTurn.X * 0.95f, $"Expected stick slowdown with open door, got {openDoor.X / Degree} vs {rawTurn.X / Degree}");
         Assert.True(help.Turn(game.Gaze, Vector2.Zero, Step60, active: true).X > 0f);
+
+        // 3. Shut the same door again from the same pose: pull returns to exact zero.
+        door.Close();
+        game.Doorways.Step(1f);
+        Assert.True(door.Shut);
+        game.Pointing.Look(game.Gaze);
+        Assert.NotEqual("keeper", game.Pointing.At?.Id);
+        Assert.Equal(rawTurn, help.Turn(game.Gaze, rawTurn, Step60, active: true));
 
         // Zero heap allocations in steady-state StickControl + FirstPersonView loop.
         WithEngine(engine =>
@@ -318,6 +338,96 @@ public sealed class StickControlTests
         stick.BeginUpdate(Step60);
         StickFrame rested = stick.Consume(input, [Axis(ControllerAxis.Axis0, 0f)], consumeInterval: true);
         Assert.False(rested.MoveLatched);
+    });
+
+    [Fact]
+    public void Spring_back_release_small_held_stick_and_zero_RestThreshold_never_leak_into_world_while_free_stick_works() => WithEngine(engine =>
+    {
+        using FpsInput input = new(engine, FpsInputConfig.Standard, []);
+        StickControl stick = new();
+
+        // 1. Close a screen while left stick is full (1.0) and right stick is centered (0):
+        //    spring-back samples (0.6 -> ~0.2 post-deadzone -> ~0.05 -> 0.0) must emit ZERO WorldMovement
+        //    while the free right stick turns IMMEDIATELY!
+        stick.SetFocus(ControlFocus.Screen, input, ownerName: "the command ring");
+        stick.BeginUpdate(Step60);
+        stick.Consume(input, [Axis(ControllerAxis.Axis1, -1f), Axis(ControllerAxis.Axis2, 0f)], consumeInterval: true);
+        stick.SetFocus(ControlFocus.World, input);
+        Assert.True(stick.MoveStickLatched);
+        Assert.False(stick.LookStickLatched);
+
+        // Intermediate returning samples (raw -0.36 with 0.20 deadzone -> ~0.20 post-deadzone, raw -0.24 -> ~0.05):
+        foreach (float rawAxis in (float[])[-0.7f, -0.36f, -0.24f])
+        {
+            stick.BeginUpdate(Step60);
+            StickFrame f = stick.Consume(input, [Axis(ControllerAxis.Axis1, rawAxis), Axis(ControllerAxis.Axis2, 0.7f)], consumeInterval: true);
+            Assert.True(f.Raw.Movement.Length() > 0.01f, $"Expected non-zero raw post-deadzone sample for {rawAxis}");
+            Assert.Equal(Vector2.Zero, f.WorldMovement);
+            Assert.True(f.StickLookRadians.X > 0f, "Free right stick must turn immediately during left stick release.");
+            Assert.True(f.MoveLatched);
+        }
+
+        // Reach Engine rest (0): latch clears cleanly and fresh gentle input then works.
+        stick.BeginUpdate(Step60);
+        StickFrame atRest = stick.Consume(input, [Axis(ControllerAxis.Axis1, 0f), Axis(ControllerAxis.Axis2, 0f)], consumeInterval: true);
+        Assert.False(atRest.MoveLatched);
+        stick.BeginUpdate(Step60);
+        StickFrame freshWalk = stick.Consume(input, [Axis(ControllerAxis.Axis1, -0.36f)], consumeInterval: true);
+        Assert.True(freshWalk.WorldMovement.Y > 0.1f);
+
+        // 2. Right stick spring-back after closing screen also leaks ZERO turn while free left stick walks immediately.
+        stick.SetFocus(ControlFocus.Screen, input, ownerName: "the command ring");
+        stick.BeginUpdate(Step60);
+        stick.Consume(input, [Axis(ControllerAxis.Axis1, 0f), Axis(ControllerAxis.Axis2, 0.95f)], consumeInterval: true);
+        stick.SetFocus(ControlFocus.World, input);
+        Assert.False(stick.MoveStickLatched);
+        Assert.True(stick.LookStickLatched);
+
+        stick.BeginUpdate(Step60);
+        StickFrame lookSpringBack = stick.Consume(input, [Axis(ControllerAxis.Axis1, -0.8f), Axis(ControllerAxis.Axis2, 0.36f)], consumeInterval: true);
+        Assert.Equal(Vector2.Zero, lookSpringBack.StickLookRadians);
+        Assert.True(lookSpringBack.WorldMovement.Y > 0.5f);
+        Assert.True(lookSpringBack.LookLatched);
+
+        // Clear look stick to rest.
+        stick.BeginUpdate(Step60);
+        stick.Consume(input, [Axis(ControllerAxis.Axis1, 0f), Axis(ControllerAxis.Axis2, 0f)], consumeInterval: true);
+        Assert.False(stick.LookStickLatched);
+
+        // 3. Small held deflection below RestThreshold (0.20 < 0.35) when closing screen STILL latches until rest or fresh push >= 0.35.
+        stick.SetFocus(ControlFocus.Screen, input, ownerName: "the pack");
+        stick.BeginUpdate(Step60);
+        StickFrame smallInScreen = stick.Consume(input, [Axis(ControllerAxis.Axis1, -0.36f)], consumeInterval: true);
+        Assert.InRange(smallInScreen.Raw.Movement.Length(), 0.1f, 0.32f);
+        stick.SetFocus(ControlFocus.World, input);
+        Assert.True(stick.MoveStickLatched);
+        stick.BeginUpdate(Step60);
+        StickFrame stillSmall = stick.Consume(input, [Axis(ControllerAxis.Axis1, -0.36f)], consumeInterval: true);
+        Assert.Equal(Vector2.Zero, stillSmall.WorldMovement);
+
+        // Fresh intentional push past RestThreshold (after entering Returning) unlocks intentionally.
+        stick.BeginUpdate(Step60);
+        StickFrame intentional = stick.Consume(input, [Axis(ControllerAxis.Axis1, -0.85f)], consumeInterval: true);
+        Assert.False(intentional.MoveLatched);
+        Assert.True(intentional.WorldMovement.Y > 0.6f);
+
+        // 4. RestThreshold == 0f: centered stick never latches forever; held stick unlocks at Engine rest (0).
+        StickControl zeroThreshold = new(new StickTuning { RestThreshold = 0f });
+        zeroThreshold.SetFocus(ControlFocus.Screen, input, ownerName: "the pack");
+        zeroThreshold.BeginUpdate(Step60);
+        zeroThreshold.Consume(input, [Axis(ControllerAxis.Axis1, 0f)], consumeInterval: true);
+        zeroThreshold.SetFocus(ControlFocus.World, input);
+        Assert.False(zeroThreshold.MoveStickLatched);
+
+        zeroThreshold.SetFocus(ControlFocus.Screen, input, ownerName: "the pack");
+        zeroThreshold.BeginUpdate(Step60);
+        zeroThreshold.Consume(input, [Axis(ControllerAxis.Axis1, -0.8f)], consumeInterval: true);
+        zeroThreshold.SetFocus(ControlFocus.World, input);
+        Assert.True(zeroThreshold.MoveStickLatched);
+        zeroThreshold.BeginUpdate(Step60);
+        Assert.Equal(Vector2.Zero, zeroThreshold.Consume(input, [Axis(ControllerAxis.Axis1, -0.36f)], consumeInterval: true).WorldMovement);
+        zeroThreshold.BeginUpdate(Step60);
+        Assert.False(zeroThreshold.Consume(input, [Axis(ControllerAxis.Axis1, 0f)], consumeInterval: true).MoveLatched);
     });
 
     private static ProductInputEvent Axis(ControllerAxis axis, float value) =>

@@ -863,7 +863,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         : flew ? ControlFocus.ExternalView
         : ControlFocus.World;
 
-    private string? FocusOwner => Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened;
+    private string? FocusOwner => Loading is { IsOpen: true } ? "another scene" : keysOf ?? opened ?? (flew ? "the flying view" : null);
 
     private void Belong()
     {
