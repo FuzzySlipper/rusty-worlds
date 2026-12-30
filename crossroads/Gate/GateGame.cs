@@ -231,9 +231,19 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
     internal IReadOnlyList<string> WearingLines =>
         [$"Wearing as: {Uniforms.WearingAsLine(PlayerName) ?? "nobody's side"}"];
 
-    internal string ClothesHudLine => ShowClothesLine
-        ? $"Clothes: {Uniforms.WearingAsLine(PlayerName) ?? "nothing of any side"}."
-        : "";
+    internal string ClothesHudLine => ShowClothesLine ? FormatClothesHudLine(Uniforms.WearingAs(PlayerName)) : "";
+
+    private string FormatClothesHudLine(in DressAppearance dress) => dress.Kind switch
+    {
+        DressKind.Uniform when dress.Side is string s => $"You wear the uniform of {ProseSideName(s)}.",
+        DressKind.Partial when dress.Side is string s => dress.PiecesText.Length > 0
+            ? $"You wear a {dress.PiecesText} of {ProseSideName(s)}."
+            : $"You wear part of the uniform of {ProseSideName(s)}.",
+        DressKind.Mixed => "You wear mixed clothes.",
+        _ => "You wear nothing of any side.",
+    };
+
+    private string ProseSideName(string side) => side == GateGoods.WatchSide ? "the Watch" : SideName(side);
 
     private ActorId RegisterActor(string name, ActorOrigin origin)
     {
@@ -421,14 +431,49 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
         }
 
         Standing you = Roster.StandingOf(Player);
-        foreach (string guardName in GuardNames)
+
+        // Outer guards: when not in a hostile alarm, only the nearer outer guard hails so both never echo the same line.
+        if (!hostileOuter)
         {
-            Standing g = Roster.StandingOf(nameToId[guardName]);
-            if (Vector3.Distance(g.Feet, you.Feet) <= 8.0f && HasSight(g, you))
+            string? nearer = null;
+            float best = 8.0f;
+            foreach (string name in (string[])[Guard1Name, Guard2Name])
             {
-                SpeakFor(guardName, force: false);
+                Standing g = Roster.StandingOf(nameToId[name]);
+                float dist = Vector3.Distance(g.Feet, you.Feet);
+                if (dist <= best && HasSight(g, you) && Uniforms.TakenFor(name, PlayerName, played).Kind != TakenKind.Unknown)
+                {
+                    best = dist;
+                    nearer = name;
+                }
+            }
+            if (nearer is not null) SpeakOuter(nearer);
+        }
+        else
+        {
+            foreach (string name in (string[])[Guard1Name, Guard2Name])
+            {
+                Standing g = Roster.StandingOf(nameToId[name]);
+                if (Vector3.Distance(g.Feet, you.Feet) <= 8.0f && HasSight(g, you))
+                    SpeakFor(name, force: false);
             }
         }
+
+        // Inner guard speaks for itself when you approach or once told.
+        Standing g3 = Roster.StandingOf(Guard3);
+        if (Vector3.Distance(g3.Feet, you.Feet) <= 8.0f && HasSight(g3, you))
+            SpeakFor(Guard3Name, force: false);
+    }
+
+    private void SpeakOuter(string guardName)
+    {
+        TakenAs taken = Uniforms.TakenFor(guardName, PlayerName, played);
+        if (taken.Kind == TakenKind.Unknown) return;
+        string key = $"{taken.Kind}:{taken.Reason}:{taken.Side}:{taken.Learned?.From}";
+        if (lastSpoken.TryGetValue("_outer", out string? prev) && prev == key) return;
+        lastSpoken["_outer"] = key;
+        lastSpoken[guardName] = key;
+        Tell("guard", GuardLine(guardName, taken));
     }
 
     private static bool IsCleanWatch(in TakenAs taken) =>
@@ -458,17 +503,17 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
         if (taken.Kind == TakenKind.Deed)
         {
             if (taken.Learned?.From is string from)
-                return $"{who}: \"{DisplayGuard(from)} told me — you struck one of the Watch!\"";
-            return guardName == Guard2Name && !toldInner
-                ? $"{who}: \"Traitor! You struck one of the Watch! I'm warning Guard Three!\""
+                return $"{who}: \"{DisplayGuard(from)} told me you struck one of the Watch!\"";
+            return guardName == messenger && !toldInner
+                ? $"{who}: \"Traitor! I am going to warn Guard Three!\""
                 : $"{who}: \"Traitor! You struck one of the Watch!\"";
         }
         if (taken.Reason == TakenReason.KnownFace)
-            return $"{who}: \"I know your face — that coat won't get you past.\"";
+            return $"{who}: \"I know your face. That coat won't get you past.\"";
         if (taken.Reason == TakenReason.SawChange)
-            return $"{who}: \"I just saw you change clothes — you're no Watchman!\"";
+            return $"{who}: \"I just saw you change clothes. Who are you?\"";
         if (taken.Reason == TakenReason.SeenCloseBefore)
-            return $"{who}: \"I saw your face a moment ago without that coat!\"";
+            return $"{who}: \"I saw you a moment ago in other clothes. Who are you?\"";
         if (taken.Kind == TakenKind.Side && taken.Side == GateGoods.WatchSide)
             return guardName == Guard3Name
                 ? $"{who}: \"All quiet in the yard, Watchman.\""
@@ -476,8 +521,9 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
         if (taken.Reason == TakenReason.PartialClothes)
         {
             string pieces = Uniforms.WearingAs(PlayerName).PiecesText;
-            string pieceText = pieces.Length > 0 ? $"just a Watch {pieces}" : "half a Watch kit";
-            return $"{who}: \"Hold on — {pieceText}? Halt!\"";
+            return pieces.Length > 0
+                ? $"{who}: \"That's our {pieces}. Where's the rest of it?\""
+                : $"{who}: \"That's half a Watch kit. Halt!\"";
         }
         if (taken.Reason == TakenReason.MixedClothes)
             return $"{who}: \"What sort of kit is that? Halt!\"";
@@ -552,11 +598,11 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
         Noticing.Touches(hitName, PlayerName, played);
         Uniforms.WitnessedDeed(hitName, PlayerName, GateGoods.WatchSide, played, intended: true, deed: "struck", where: spot, happening: num, how: How.Felt);
         Noticing.Shows(PlayerName, deed, plain: 3f, at: played);
-        // Process immediate reactions cleanly in the same step.
+        // Process immediate reactions cleanly in the same step (pick messenger first so Guard One and Guard Two speak distinct lines).
         Noticing.Step(played);
-        UpdateGateAndSpeech();
         if (messenger is null && (Sides.Of(Guard1, Player) == Attitude.Hostile || Sides.Of(Guard2, Player) == Attitude.Hostile))
             StepMessenger(0f);
+        UpdateGateAndSpeech();
         return $"You strike {DisplayGuard(hitName)}.";
     }
 
@@ -585,7 +631,8 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
         Attitude attitude = Sides.Of(guardId, Player);
         IReadOnlyList<string> lines = Knowledge.Tell(guardName, played);
         string detail = lines.Count > 0 ? string.Join(" | ", lines) : "knows nothing yet";
-        return $"{DisplayGuard(guardName)}: {taken.Kind} ({taken.Reason}, {attitude}) — {detail}";
+        string state = taken.Kind == TakenKind.Unsure ? "Wonders" : taken.Kind.ToString();
+        return $"{DisplayGuard(guardName)}: {state} ({taken.Reason}, {attitude}) — {detail}";
     }
 
     internal string AllGuardsSummary() => string.Join('\n', GuardNames.Select(GuardSummary));
@@ -656,6 +703,8 @@ internal sealed class GateGame : IActorMaker<GateKept, GateNotes>, IRosterRules,
         return new JsonObject
         {
             ["played"] = Math.Round(played, 2),
+            ["happened"] = happenings.Count,
+            ["pack"] = PackOf(Player) is HoldsThings p ? $"{Goods.Write(p.Container)}|{p.Layout?.Write(p)}" : null,
             ["gateOpen"] = gateOpen,
             ["showClothesLine"] = ShowClothesLine,
             ["guardsKnowFace"] = GuardsKnowFace,

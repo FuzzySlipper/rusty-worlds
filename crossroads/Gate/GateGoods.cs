@@ -44,10 +44,10 @@ internal sealed class GateGoods : Belongings, IWearRules, IPackUseRules, IGearRu
         [WatchSash.Id] = new(WatchSide, 0.3f, "sash"),
     };
 
-    private static readonly Verb WearVerb = new("wear", "Puts on a uniform piece from your pack.") { Portions = true };
-    private static readonly Verb TakeOffVerb = new("take-off", "Takes off a piece you are wearing, back into your pack.") { Portions = true };
-    private static readonly Use PutOnUse = new(WearVerb, "Put on");
-    private static readonly Use TakeOffUse = new(TakeOffVerb, "Take off");
+    private static readonly Verb WearVerb = new("wear", "Puts on a uniform piece from your pack.") { Portions = true, Takes = Verb.AtIt };
+    private static readonly Verb TakeOffVerb = new("take-off", "Takes off a piece you are wearing, back into your pack.") { Portions = true, Takes = Verb.AtIt };
+    private static readonly Use PutOnUse = new(WearVerb, "Put on") { Takes = 0.4f };
+    private static readonly Use TakeOffUse = new(TakeOffVerb, "Take off") { Takes = 0.3f };
 
     private readonly Func<ActorId, HoldsThings?> packOf;
     private readonly Action<string, string?> onChanged;
@@ -101,7 +101,6 @@ internal sealed class GateGoods : Belongings, IWearRules, IPackUseRules, IGearRu
 
     public string? Do(in Asking asking, Verb verb, in Lot lot, ulong many)
     {
-        string? beforeSide = Uniforms?.WearingAs("player") is { Kind: DressKind.Uniform } before ? before.Side : null;
         Refused? refused = verb == WearVerb
             ? Wearing.PutOn(lot, asking.What?.Worn)
             : Wearing.TakeOff(lot);
@@ -109,7 +108,8 @@ internal sealed class GateGoods : Belongings, IWearRules, IPackUseRules, IGearRu
 
         string label = DisplayName(lot.Item);
         tells(verb.Name, verb == WearVerb ? $"You put on the {label}." : $"You take off the {label}.");
-        onChanged("player", beforeSide);
+        // The player belongs to no side; changing clothes in plain sight makes watchers wonder rather than remember a disguise as real.
+        onChanged("player", null);
         return null;
     }
 
@@ -120,10 +120,8 @@ internal sealed class GateGoods : Belongings, IWearRules, IPackUseRules, IGearRu
         : id == WatchSash.Id ? "Watch sash"
         : id.Value;
 
-    internal static string DescribeLot(in Lot lot) => lot.Item == WatchCoat.Id ? "Watch uniform (coat, 50%)"
-        : lot.Item == WatchCap.Id ? "Watch uniform (cap, 30%)"
-        : lot.Item == WatchSash.Id ? "Watch uniform (sash, 30%)"
-        : "";
+    internal static string DescribeLot(in Lot lot) =>
+        UniformPieces.ContainsKey(lot.Item) ? "Part of the Watch's uniform." : "";
 
     internal string WearingTag(in Lot lot) => Wearing.IsWorn(lot) ? ", worn" : "";
 

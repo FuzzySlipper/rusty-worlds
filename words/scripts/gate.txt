@@ -22,7 +22,7 @@ expect wearing Partly The Watch: coat
 go gateway
 wait 1
 expect gate shut
-expect told Hold on
+expect told That's our coat
 # Go back round the corner, put on cap and sash too, and return: guards take you for Watch and open the gate.
 go chest
 wear cap

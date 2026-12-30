@@ -47,14 +47,14 @@ public sealed class GateUniformTests
         Must(run, "wait 1");
         Assert.False(scene.Game.GateOpen);
         Assert.Equal(TakenKind.Nobody, scene.Game.Uniforms.TakenFor(GateGame.Guard1Name, GateGame.PlayerName, scene.Game.Played).Kind);
-        Assert.Contains("Clothes: nothing of any side.", stage.Notice);
+        Assert.Contains("You wear nothing of any side.", stage.Notice);
         Assert.DoesNotContain("Guard", stage.Notice);
 
         // Switchable HUD clothes line can be toggled off and back on
         Must(run, "gate clothes-line");
         Assert.Equal("", stage.Notice);
         Must(run, "gate clothes-line");
-        Assert.Contains("Clothes: nothing of any side.", stage.Notice);
+        Assert.Contains("You wear nothing of any side.", stage.Notice);
 
         // 2. Round the corner to the chest (out of sight of outer guards)
         Must(run, "go corner");
@@ -64,10 +64,10 @@ public sealed class GateUniformTests
         Must(run, "take cap");
         Must(run, "take sash");
 
-        // One piece (coat only): pack Wears & HUD show Partly The Watch; guards call out and keep gate shut
+        // One piece (coat only): pack Wears & HUD show partial Watch clothes; guards call out and keep gate shut
         Must(run, "wear coat");
         Assert.Contains("Partly The Watch: coat", scene.Wears[0]);
-        Assert.Contains("Partly The Watch: coat", stage.Notice);
+        Assert.Contains("You wear a coat of the Watch.", stage.Notice);
         Must(run, "go gateway");
         Must(run, "wait 1");
         Assert.False(scene.Game.GateOpen);
@@ -78,7 +78,7 @@ public sealed class GateUniformTests
         Must(run, "wear cap");
         Must(run, "wear sash");
         Assert.Equal("Wearing as: The Watch: coat, cap and sash", scene.Wears[0]);
-        Assert.Contains("The Watch: coat, cap and sash", stage.Notice);
+        Assert.Contains("You wear the uniform of the Watch.", stage.Notice);
         Must(run, "go gateway");
         Must(run, "wait 1");
         Assert.True(scene.Game.GateOpen);
@@ -240,6 +240,7 @@ public sealed class GateUniformTests
         window.Update(90);
         window.Send(Window.Edge(KeyboardControl.KeyW, InputEdge.Released));
         window.Update(30);
-        Assert.Contains(product.TextLog.Read(), line => line.Text.Contains("Who are you", StringComparison.Ordinal));
+        // Only the nearer outer guard hails (no duplicate chorus).
+        Assert.Single(product.TextLog.Read(), line => line.Text.Contains("Who are you", StringComparison.Ordinal));
     });
 }

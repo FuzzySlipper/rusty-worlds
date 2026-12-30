@@ -11,6 +11,7 @@ using Crossroads.Tests.Village;
 using Crossroads.Street;
 using Crossroads.Village;
 using Crossroads.Wagon;
+using Crossroads.WatchGate;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
@@ -367,6 +368,9 @@ public sealed class KeysAndWordsTests
                 "route" when scene == "wagon" => new("route", "to-store"),
                 "meeting" when scene == "wagon" => new("meeting", "watch"),
                 "field" when scene == "field" => new("field", "go-store"),
+                "gate" when scene == "gate" => new("gate", "face"),
+                "take" or "put" or "wear" or "take-off" when scene == "gate" => new(action.Name, "coat"),
+                "split" when scene == "gate" => default,
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -398,7 +402,7 @@ public sealed class KeysAndWordsTests
                 InTheShop(action.Name);
                 asked = WithGear(action.Name) ?? asked;
             }
-            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -541,7 +545,46 @@ public sealed class KeysAndWordsTests
             Settle();
         }
 
-        string InThePack() => scene is "street" or "island" ? "bread" : (scene is "wagon" or "flour" || OnTheCauseway(scene)) ? "beans" : "bandage";
+        string InThePack() => scene is "street" or "island" ? "bread" : scene == "gate" ? "coat" : (scene is "wagon" or "flour" || OnTheCauseway(scene)) ? "beans" : "bandage";
+
+        // Beside each thing of the gate scene by which it can be done.
+        string? AtTheGate(string verb)
+        {
+            GateGame game = ((GateScene)stage.Scene).Game;
+            switch (verb)
+            {
+                case "use" or "talk":
+                    return GateGame.Guard1Name;
+                case "search" or "take" or "put":
+                    stage.Player.Place(new(-9.2f, .05f, 8.0f), 0);
+                    stage.Player.LookAt(GateMap.ChestBox.Centre);
+                    stage.Sight.Look(stage.Player.Gaze, stage.Played);
+                    if (verb == "put")
+                    {
+                        Assert.True(game.Contents.Change(game.Player, (edit, pack) => { edit.Empty(pack); game.Goods.Put(edit, pack, GateGoods.WatchCoat, 1); }));
+                        Assert.Null(stage.Ask(new("search", GateGame.ChestName)));
+                        Settle();
+                    }
+                    else if (verb == "take")
+                    {
+                        Assert.Null(stage.Ask(new("search", GateGame.ChestName)));
+                        Settle();
+                    }
+                    return GateGame.ChestName;
+                case "wear" or "take-off" or "move" or "sort" or PackPlaces.Name:
+                    Assert.True(game.Contents.Change(game.Player, (edit, pack) =>
+                    {
+                        edit.Empty(pack);
+                        game.Goods.Put(edit, pack, GateGoods.WatchCoat, 1);
+                        if (verb == "sort") game.Goods.Put(edit, pack, GateGoods.WatchCap, 1);
+                    }));
+                    if (verb == "take-off") { Assert.Null(stage.Ask(new("wear", "coat"))); Settle(); }
+                    if (verb == "sort") { Assert.Null(stage.Ask(new("move", "coat", 4))); Settle(); }
+                    return null;
+                default:
+                    return null;
+            }
+        }
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)

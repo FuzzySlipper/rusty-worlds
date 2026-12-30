@@ -28,7 +28,6 @@ internal sealed class GateScene : IScene
 
     private readonly BoxWorld world;
     private readonly Bodies bodies;
-    private readonly PlayTime play;
     private readonly RosterThings everyone;
     private CharacterObstacle[] shut = [];
     private ulong? shutAt;
@@ -40,10 +39,9 @@ internal sealed class GateScene : IScene
 
     internal GateScene(Making making, GateSave? saved = null)
     {
-        play = making.Play;
         world = making.World(GateMap.StaticBoxes);
         bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
-        Game = new GateGame(making.Engine, Session, play, saved);
+        Game = new GateGame(making.Engine, Session, making.Play, saved);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, GateGame.PersonSize, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([.. new Asked?[4], new("strike")]);
         OwnCommands = saved?.OwnCommands;
@@ -120,10 +118,9 @@ internal sealed class GateScene : IScene
             On = ActsOn.WhatIsSeen,
             Fits = thing => Game.ActorByName(thing.Id) is ActorId who && who != Game.Player,
             Reach = 3.2f,
-            Refuses = _ => play.HeldBy is string why ? new(RefusalKind.QuestionWaiting, $"The world is held by {why}.") : null,
         });
 
-        actions.Add(new("gate", "Developer commands for the gate: knows, face, clothes-line, tell.", asked =>
+        actions.Add(new("gate", "Developer commands for the gate: face, clothes-line, knows, tell.", asked =>
         {
             string said = asked.To switch
             {
@@ -131,16 +128,15 @@ internal sealed class GateScene : IScene
                 "face" => Game.ToggleFace(),
                 "clothes-line" => Game.ToggleClothesLine(),
                 "tell" => Game.TellInnerGuardNow(),
-                _ => "Say 'gate knows', 'gate face', 'gate clothes-line', or 'gate tell'.",
+                _ => "Say 'gate face', 'gate clothes-line', 'gate knows', or 'gate tell'.",
             };
             answer = ("gate", said);
         })
         {
             Plain = true,
-            WhileHeld = true,
             On = ActsOn.AChoice,
             NeedsOne = true,
-            Choices = static () => ["knows", "face", "clothes-line", "tell"],
+            Choices = static () => ["face", "clothes-line", "knows", "tell"],
         });
     }
 
@@ -227,7 +223,7 @@ internal sealed class GateScene : IScene
     }
 
     public JsonObject Observe() => Game.Observe();
-    public string Everything() => $"{Game.Played:R} {Observe().ToJsonString()}";
+    public string Everything() => $"{Game.Played:R} {Game.Happened} {Observe().ToJsonString()}";
 
     public string Written() => JsonSerializer.Serialize(Game.Save(Hotbar, OwnCommands), AsJson.Whole);
 
@@ -244,7 +240,7 @@ internal sealed class GateScene : IScene
         return making => new GateScene(making, saved);
     }
 
-    public void Dispose() { }
+    public void Dispose() => world.Dispose();
 
     private DeveloperPage GatePage() => new("gate", "The gate", page =>
     {
@@ -259,6 +255,7 @@ internal sealed class GateScene : IScene
             Game.ToldInner ? "Guard Three has already been told." : null);
         page.Under("What your clothes show");
         page.Says(Game.Uniforms.WearingAsLine(GateGame.PlayerName) ?? "Nothing of any side");
+        page.Says("Weights: coat 50%, cap 30%, sash 30% (100% for a full uniform).");
         page.Says($"Gate: {(Game.GateOpen ? "open" : "shut")}");
         page.Under("What each guard knows");
         foreach (string guard in GateGame.GuardNames) page.Says(Game.GuardSummary(guard));
