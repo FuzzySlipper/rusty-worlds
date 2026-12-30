@@ -125,6 +125,11 @@ internal sealed class NearFire : INearFire, IDisposable
         }
     }
 
+    /// <summary>How hard it rains in this place, in millimetres an hour.</summary>
+    internal const float Rainfall = 10;
+
+    public void Rains(bool falls) => engine.Fire.SetWeather(fire, default, falls ? Rainfall : 0);
+
     internal void Draws(float seconds) => flames.Update(seconds);
 
     /// <summary>A flame is held to a point of a house for a while.</summary>

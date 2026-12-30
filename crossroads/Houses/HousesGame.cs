@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Containers;
 using RustyWorlds.Lasting;
 using RustyWorlds.Playing;
 using RustyWorlds.Time;
@@ -10,10 +11,10 @@ internal enum LetterIs { InItsDrawer, WithYou, Burnt, Broken, WithANeighbour }
 
 /// <summary>What a save has of the houses.</summary>
 /// <param name="Cubes">Each house, cube by cube.</param>
-/// <param name="LetterIn">In which house the letter lies, or lay last.</param>
 /// <param name="NobodyHelps">Whether the neighbours were told to keep out of it.</param>
+/// <param name="Rains">Whether it rains.</param>
 /// <param name="Fires">What the fire was at in each house as the player last was near it, or null where none was.</param>
-internal sealed record HousesSave(ClockState Clock, SitesState Sites, string[] Cubes, LetterIs Letter, double LetterSince, Vector3 Feet, float Yaw, FireKept?[]? Fires = null, int LetterIn = 0, bool NobodyHelps = false);
+internal sealed record HousesSave(ClockState Clock, SitesState Sites, string[] Cubes, LetterSave Letter, Vector3 Feet, float Yaw, FireKept?[]? Fires = null, bool NobodyHelps = false, bool Rains = false);
 
 /// <summary>What a fire near the player was at in a house, to go on with there later.</summary>
 /// <param name="Bytes">In the words of whoever burns it.</param>
@@ -40,6 +41,9 @@ internal interface INearFire
     void Pours(House house, int part, Vector3 from);
 
     void Leaves(House house);
+
+    /// <summary>It begins to rain, or stops. Rain falls on whatever lies open to the sky.</summary>
+    void Rains(bool falls);
 }
 
 /// <summary>
@@ -70,7 +74,10 @@ internal sealed record FirePace(double Burns = 1, double Catches = 1);
 /// <param name="Well">How long a part has to have burnt to be well alight.</param>
 /// <param name="Douses">How likely it is that a bucket puts a part out in a house that doesn't blaze.</param>
 /// <param name="DousesBlaze">The same in one that does. What lies under a burning roof can't be put out at all.</param>
-internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .98, double DousesBlaze = .009)
+/// <param name="Under">When the room under a roof catches from it, in a house that doesn't blaze.</param>
+/// <param name="Rained">How many times as long a roof lasts while it rains, and the room under it holds out against it. What burns indoors burns as in the dry.</param>
+/// <param name="Drowns">How long it takes on the whole until the rain has put out a roof under which nothing burns.</param>
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = .98, double DousesBlaze = .009, double Under = 105, double Rained = 2, double Drowns = 750)
 {
     /// <summary>How often it is looked at how far a part has burnt, in seconds.</summary>
     internal const double Looks = 5;
@@ -123,17 +130,15 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         burns = new(Burning, BurnsOn) { FinerNear = true };
         reaches = new("reaches over", ReachesOver) { MeetsWhatIsThere = true };
         // Whatever stands there when it lands is what it lights.
-        spark = new("spark", (one, moment) => Light(one.Part, moment, FarFire.Begins)) { MeetsWhatIsThere = true };
+        spark = new("spark", Lands) { MeetsWhatIsThere = true };
         Neighbours = new(this, neighbours) { Help = saved?.NobodyHelps != true };
         Sites = new Sites(this, [bomb, burns, reaches, spark, .. Neighbours.Kinds], this);
         kept = [.. houses.Select((_, i) => saved?.Fires?[i])];
         foreach (House house in houses) Sites.Add(HouseMap.PlanOf(house.Name));
-        if (saved is not null)
-        {
-            Sites.Restore(saved.Sites);
-            (Letter, LetterSince, LetterIn) = (saved.Letter, saved.LetterSince, saved.LetterIn);
-        }
+        if (saved is not null) Sites.Restore(saved.Sites);
         Clock = new(this, [new Due("sites", () => Sites.NextAt, Sites.SettleAt)], saved?.Clock ?? new ClockState(0));
+        TheLetter = new(saved?.Letter, Clock.Now);
+        Rains = saved?.Rains == true;
     }
 
     internal FarFire Far { get; }
@@ -142,11 +147,23 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     internal Sites Sites { get; }
     internal Clock Clock { get; }
     internal IReadOnlyList<House> Houses => houses;
-    internal LetterIs Letter { get; private set; }
-    internal double LetterSince { get; private set; }
+    internal TheLetter TheLetter { get; }
+    internal LetterIs Letter => TheLetter.Is;
+    internal double LetterSince => TheLetter.Since;
 
     /// <summary>In which house it lies, or lay last.</summary>
-    internal int LetterIn { get; private set; }
+    internal int LetterIn => TheLetter.House;
+    /// <summary>Whether it rains, on both houses and whether or not anybody is there.</summary>
+    internal bool Rains
+    {
+        get;
+        set
+        {
+            field = value;
+            near?.Rains(value);
+        }
+    }
+
     internal Neighbours Neighbours { get; }
     internal Happenings Happenings { get; } = new(kept: 600);
 
@@ -158,9 +175,10 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
 
     internal HousesSave Save(Vector3 feet, float yaw)
     {
+        Notices();
         // As these are read the fire is written down, and what it has done by then is in the cubes.
         SitesState sites = Sites.Read();
-        return new(Clock.Read(), sites, [.. houses.Select(house => house.Written())], Letter, LetterSince, feet, yaw, kept, LetterIn, !Neighbours.Help);
+        return new(Clock.Read(), sites, [.. houses.Select(house => house.Written())], TheLetter.Read(), feet, yaw, kept, !Neighbours.Help, Rains);
     }
 
     internal Site SiteOf(int house) => Sites.All[house];
@@ -209,10 +227,10 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         Sites.End(one);
     }
 
-    internal bool TakeLetter()
+    /// <param name="feet">Where you stand, or null beside its drawer.</param>
+    internal bool TakeLetter(Vector3? feet = null)
     {
-        if (Letter is not (LetterIs.InItsDrawer or LetterIs.WithANeighbour)) return false;
-        (Letter, LetterSince) = (LetterIs.WithYou, Clock.Now);
+        if (!TheLetter.Take(Clock.Now, feet)) return false;
         Tell(Taken, SiteOf(LetterIn).Part(HouseMap.UpperBack), Clock.Now);
         return true;
     }
@@ -222,8 +240,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <summary>One of them takes the letter from its drawer, if it is still there.</summary>
     internal bool HandOver(int who, double moment)
     {
-        if (Letter != LetterIs.InItsDrawer) return false;
-        (Letter, LetterSince) = (LetterIs.WithANeighbour, moment);
+        if (!TheLetter.Bring(moment)) return false;
         Tell(Brought, SiteOf(LetterIn).Part(HouseMap.UpperBack), moment, Neighbours.Names[who]);
         return true;
     }
@@ -231,9 +248,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <summary>They put it into the drawer of the other house, unless you have it by now.</summary>
     internal void Hide(SitePart part, double moment)
     {
-        if (Letter != LetterIs.WithANeighbour || part.Left == Left.Gone) return;
-        (Letter, LetterSince, LetterIn) = (LetterIs.InItsDrawer, moment, HouseOf(part.Site).Number);
-        Tell(Hidden, part, moment);
+        if (part.Left != Left.Gone && TheLetter.Hide(HouseOf(part.Site).Number, moment)) Tell(Hidden, part, moment);
     }
 
     internal void Pour(Ongoing one, string who, double moment)
@@ -264,7 +279,18 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <summary>One step of play. What the fire near the player has done to the cubes since the last one has been told by now.</summary>
     internal void Step(double seconds, Vector3 feet)
     {
+        Notices();
         Meets(feet);
+        Notices();
+        Clock.Step(seconds);
+    }
+
+    /// <summary>
+    /// What burns near the player since the last look, and what is out. It has to be done before a house goes far or into a save: what was lit a moment ago, by a bomb perhaps,
+    /// would otherwise go over as something that everybody knows of, and nobody would come with water.
+    /// </summary>
+    private void Notices()
+    {
         foreach (Site site in Sites.All)
         {
             if (!site.IsNear) continue;
@@ -280,12 +306,12 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
                 if (site.Parts[i].Left != Left.Gone) Tell(burning[i] > 0 ? Caught : Out, site.Parts[i], Clock.Now);
             }
         }
-        Clock.Step(seconds);
     }
 
     /// <summary>So much time passes at once. Meanwhile nobody looks at a house, and the list has them all.</summary>
     internal void Pass(double seconds, double piece = double.PositiveInfinity)
     {
+        Notices();
         foreach (Site site in Sites.All) Sites.Leave(site);
         Clock.Begin("waits", seconds);
         while (Clock.Pass(piece) != Passing.Over) { }
@@ -327,9 +353,29 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         if (burnsNow is not null) Light(burnsNow, moment, .3);
     }
 
+    /// <summary>A spark has come over. On wet thatch it goes out.</summary>
+    private void Lands(Ongoing one, double moment)
+    {
+        if (!(Rains && IsRoof(one.Part))) Light(one.Part, moment, FarFire.Begins);
+    }
+
+    private static bool IsRoof(SitePart part) => HouseMap.FloorOf(PartOf(part)) == 2;
+
+    /// <summary>Whether the room under a roof burns.</summary>
+    private bool BurnsUnder(SitePart roof)
+    {
+        for (int i = 0; i < roof.SpreadsTo.Count; i++) if (!IsRoof(roof.SpreadsTo[i]) && Burns(roof.SpreadsTo[i])) return true;
+        return false;
+    }
+
     private void BurnsOn(Ongoing one, double moment)
     {
         SitePart part = one.Part;
+        if (Rains && IsRoof(part) && !BurnsUnder(part) && Within(one, Far.Drowns, 2))
+        {
+            Tell(Out, part, moment);
+            return;
+        }
         bool blazes = Blazes(part.Site, moment);
         double much = one.Much + (1 - FarFire.Begins) * FarFire.Looks / Lasts(part, blazes);
         if (much >= 1)
@@ -344,7 +390,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
             SitePart other = part.SpreadsTo[i];
             if (other.Left == Left.Gone) continue;
             int floor = HouseMap.FloorOf(PartOf(other)), up = floor - HouseMap.FloorOf(PartOf(part));
-            bool catches = up < 0 ? blazes && Within(one, Far.Down, 10 + (ulong)i) : IsDue(one, moment, up == 0 ? Far.Beside : floor == 2 ? Far.Eaves : Far.Up, (ulong)i);
+            bool catches = up < 0 ? blazes && Within(one, Far.Down, 10 + (ulong)i) || IsRoof(part) && IsDue(one, moment, Far.Under * (Rains ? Far.Rained : 1), (ulong)i) : IsDue(one, moment, up == 0 ? Far.Beside : floor == 2 ? Far.Eaves : Far.Up, (ulong)i);
             if (catches) Light(other, moment, FarFire.Begins);
         }
         // The other house is so near that each part of it catches from the same one here.
@@ -391,9 +437,9 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <summary>How long a part burns until it is gone, if the house stays as it is.</summary>
     private double Lasts(SitePart part, bool blazes)
     {
-        bool roof = HouseMap.FloorOf(PartOf(part)) == 2;
+        bool roof = IsRoof(part);
         double grows = roof ? (blazes ? Far.RoofGrows : Far.RoofGrowsAlone) : blazes ? Far.Grows : Far.GrowsAlone;
-        return ((roof ? Far.Roofs : Far.Walls) * Pace.Burns + grows * Pace.Catches) * Around(part, 0);
+        return ((roof ? Far.Roofs : Far.Walls) * Pace.Burns + grows * Pace.Catches) * (roof && Rains ? Far.Rained : 1) * Around(part, 0);
     }
 
     /// <summary>A little more or less than 1, and always the same for one part as it stands now.</summary>
@@ -412,9 +458,9 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private void Changed(House house, int cube, Of now, double moment, LetterIs how)
     {
         Shows?.Invoke(house, cube, now);
-        if (cube != Drawer || house.Number != LetterIn || now != Of.Nothing || Letter != LetterIs.InItsDrawer) return;
-        (Letter, LetterSince) = (how, moment);
-        Tell(Lost, SiteOf(LetterIn).Part(HouseMap.UpperBack), moment);
+        if (cube != Drawer || now != Of.Nothing) return;
+        SitePart room = SiteOf(house.Number).Part(HouseMap.UpperBack);
+        if (TheLetter.Loses(house.Number, new(how == LetterIs.Burnt ? RustyWorlds.Containers.Became.Burnt : RustyWorlds.Containers.Became.BrokenToPieces, Because: how == LetterIs.Burnt ? $"a fire in the {house.Name} house" : $"a bomb at the {house.Name} house"), moment)) Tell(Lost, room, moment);
     }
 
     // What the sites ask.

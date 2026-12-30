@@ -8,6 +8,7 @@ using Rusty.Engine;
 using Rusty.Engine.Input;
 using RustyWorlds.Between;
 using RustyWorlds.Developing;
+using RustyWorlds.Handling;
 using RustyWorlds.Lasting;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
@@ -120,6 +121,9 @@ internal sealed class HousesScene : IScene
     public string Place => Scenes.Keys.Houses;
     public ulong GroundRevision { get; private set; }
     public void IsSeen(bool seen) => sky.IsSeen(seen);
+
+    /// <summary>Whether anything is followed here, for a developer who asks what has become of the letter.</summary>
+    public Contents Contents => Game.TheLetter.Contents;
     public void Look(Vector3 forward) => looking = forward;
     public void Reshape(BodySize player) => eyes = player.Height * .93f;
     public string Said(double at) => Hour(at);
@@ -143,6 +147,20 @@ internal sealed class HousesScene : IScene
         Follow();
         if (kept.Bodies.Count > 0) engine.Dynamics.Step(new(falling, seconds, 1, default));
         near?.Draws(seconds);
+        sky.Rains(Game.Rains ? NearFire.Rainfall : 0, IsUnderRoof());
+    }
+
+    /// <summary>Whether anything of a house is left over the player's head.</summary>
+    private bool IsUnderRoof()
+    {
+        int x = (int)MathF.Floor(feet.X / HouseMap.Cube), z = (int)MathF.Floor(feet.Z / HouseMap.Cube);
+        for (int house = 0; house < HouseMap.Houses.Length; house++)
+        {
+            (int across, int back) = (x - HouseMap.Houses[house].X, z - HouseMap.Houses[house].Z);
+            if (across is < 0 or >= HouseMap.Wide || back is < 0 or >= HouseMap.Deep) continue;
+            for (int y = Math.Max(0, (int)MathF.Ceiling((feet.Y + eyes) / HouseMap.Cube)); y < HouseMap.High; y++) if (Game.Houses[house][HouseMap.Index(across, y, back)] != Of.Nothing) return true;
+        }
+        return false;
     }
 
     // The cubes.
@@ -237,7 +255,7 @@ internal sealed class HousesScene : IScene
         {
             On = ActsOn.AChoice, Choices = Parts, Takes = Fuse, Refuses = asked => Far(asked, Reach),
         });
-        actions.Add(new("take", "Takes the letter out of its drawer, upstairs at the back of a house, or from the neighbour who has it.", _ => Game.TakeLetter())
+        actions.Add(new("take", "Takes the letter out of its drawer, upstairs at the back of a house, or from the neighbour who has it.", _ => Game.TakeLetter(feet))
         {
             Refuses = _ => Game.Letter switch
             {
@@ -249,6 +267,7 @@ internal sealed class HousesScene : IScene
         });
         actions.Add(new("rest", "Rests for so many minutes, which pass at once. Without a number it is ten.", asked => Pass((asked.Much ?? Rests) * 60)) { Much = new("minutes", 1, 600) });
         actions.Add(new("neighbours", "The neighbours come with water when a house burns, or stay out of it.", _ => Game.Neighbours.Help = !Game.Neighbours.Help));
+        actions.Add(new("rain", "Has it rain, or stop.", _ => Game.Rains = !Game.Rains));
     }
 
     /// <summary>What the developer menu has for this place.</summary>
@@ -256,6 +275,7 @@ internal sealed class HousesScene : IScene
     [new("houses", "The houses", page =>
     {
         page.Switch("The neighbours help", Game.Neighbours.Help, "words.do neighbours", "words.do neighbours", "They fetch water when a house burns, and one of them sees to the letter first.");
+        page.Switch("It rains", Game.Rains, "words.do rain", "words.do rain", "It rains on what lies open to the sky: thatch lasts longer, and may go out. What burns indoors burns on.");
         page.Says("Past the barn the houses burn by the list. Come back, and you see how far they are.");
     })];
     private DeveloperPage[]? pages;
@@ -366,6 +386,7 @@ internal sealed class HousesScene : IScene
         List<string> lines = [$"{Hour(Game.Clock.Now)}. {Game.Letter switch { LetterIs.WithYou => "You have the letter.", LetterIs.InItsDrawer => $"The letter lies upstairs in the {HouseMap.Houses[Game.LetterIn].Name} house.", LetterIs.WithANeighbour => "The weaver has the letter.", _ => $"The letter was lost with the {HouseMap.Houses[Game.LetterIn].Name} house at {Hour(Game.LetterSince)}." }}"];
         foreach (Site site in Game.Sites.All)
             if (Told(site) is { Length: > 0 } says) lines.Add(says);
+        if (Game.Rains) lines[0] += " It rains.";
         if (near is null) lines.Add("There is no fire here that burns cube by cube. What burns goes by the list that it goes by elsewhere when nobody is near.");
         return string.Join('\n', lines);
     }
@@ -384,7 +405,7 @@ internal sealed class HousesScene : IScene
 
     public JsonObject? Observe() => new()
     {
-        ["now"] = Game.Clock.Now, ["happened"] = Game.Happenings.Count, ["letter"] = Game.Letter.ToString(), ["help"] = Game.Neighbours.Help, ["neighbours"] = new JsonArray([.. Game.Neighbours.Seen().Select(one => (JsonNode?)JsonValue.Create($"{Neighbours.Names[one.Who]} {Game.Neighbours.Errand(one.Who)?.ToString() ?? "stands"} {one.Feet.X:0.0} {one.Feet.Z:0.0}"))]), ["pieces"] = kept.Bodies.Count, ["fire"] = near?.Read() is FireReadout fire ? new JsonObject { ["burning"] = fire.Burning, ["burnt"] = fire.Burnt } : null,
+        ["now"] = Game.Clock.Now, ["happened"] = Game.Happenings.Count, ["letter"] = Game.Letter.ToString(), ["help"] = Game.Neighbours.Help, ["rains"] = Game.Rains, ["neighbours"] = new JsonArray([.. Game.Neighbours.Seen().Select(one => (JsonNode?)JsonValue.Create($"{Neighbours.Names[one.Who]} {Game.Neighbours.Errand(one.Who)?.ToString() ?? "stands"} {one.Feet.X:0.0} {one.Feet.Z:0.0}"))]), ["pieces"] = kept.Bodies.Count, ["fire"] = near?.Read() is FireReadout fire ? new JsonObject { ["burning"] = fire.Burning, ["burnt"] = fire.Burnt } : null,
         ["houses"] = new JsonArray([.. Game.Sites.All.Select(site => new JsonObject
         {
             ["name"] = site.Name, ["near"] = site.IsNear,
@@ -423,6 +444,7 @@ internal sealed class HousesScene : IScene
 
     public void Here(List<Fact> facts)
     {
+        facts.Add(new Fact("rain", Game.Rains, Game.Rains ? "it rains" : ""));
         foreach (Site site in Game.Sites.All) if (Told(site) is { Length: > 0 } says) facts.Add(new Fact($"{site.Name} house", says, says[..^1]));
     }
 

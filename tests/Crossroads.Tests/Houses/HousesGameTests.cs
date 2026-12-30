@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json;
 using Crossroads.Houses;
 using Crossroads.Saving;
+using RustyWorlds.Containers;
 using RustyWorlds.Lasting;
 
 namespace Crossroads.Tests.Houses;
@@ -90,7 +91,7 @@ public sealed class HousesGameTests
     public void A_neighbour_brings_the_letter_next_door_and_it_burns_where_it_is_then()
     {
         // Water does nothing here, and the fire goes over late.
-        HousesGame game = new(far: new(Douses: 0, DousesBlaze: 0, Down: 1e6, Over: 1e6), neighbours: 2);
+        HousesGame game = new(far: new(Douses: 0, DousesBlaze: 0, Down: 1e6, Over: 1e6, Under: 1e6), neighbours: 2);
         game.Light(game.SiteOf(0).Part(HouseMap.RoofBack));
         // By now they are inside, on the stair.
         game.Pass(100);
@@ -110,6 +111,124 @@ public sealed class HousesGameTests
         Assert.Equal((LetterIs.Burnt, 1), (game.Letter, game.LetterIn));
         Assert.InRange(game.LetterSince, lit + 10, lit + 1800);
         Assert.Equal("right's upper back", Told(game).Single(one => one.What == HousesGame.Lost).With);
+    }
+
+    /// <summary>Whoever asks later learns who had the letter, in which drawer it burned and when, also after a load. A quest needs no more than that.</summary>
+    [Fact]
+    public void The_letters_history_says_who_had_it_and_where_and_when_it_burned()
+    {
+        HousesGame game = new(far: new(Douses: 0, DousesBlaze: 0, Down: 1e6, Over: 1e6, Under: 1e6), neighbours: 2);
+        game.Light(game.SiteOf(0).Part(HouseMap.RoofBack));
+        while (game.Letter == LetterIs.InItsDrawer) game.Pass(1);
+        // It is in the weaver's hands while the game is saved.
+        Assert.Equal(LetterIs.WithANeighbour, game.Letter);
+        Load();
+        game.Pass(60);
+        Load();
+        game.Light(game.SiteOf(1).Part(HouseMap.Stair));
+        game.Pass(1800);
+        double lost = Told(game).Single(one => one.What == HousesGame.Lost).At;
+        Load();
+        IReadOnlyList<Happened> lines = game.TheLetter.Contents.Histories!.Of(TheLetter.Name)!.Lines;
+        Assert.Equal(["lies: the drawer upstairs in the left house", "brought: the weaver by the weaver", "hidden: the drawer upstairs in the right house by the weaver", "burnt: the drawer upstairs in the right house, a fire in the right house"],
+            lines.Select(line => $"{line.What}: {line.InName}{(line.ByName is null ? "" : $" by {line.ByName}")}{(line.Because is null ? "" : $", {line.Because}")}"));
+        Assert.Equal((lost, true), (lines[^1].At, lines[^1].IsEnd));
+        // The first two were in the left house, and the last two in the right.
+        Assert.Equal([true, true, false, false], lines.Select(line => line.Where!.Value.Feet.X < 0));
+        Assert.Equal((LetterIs.Burnt, 1, lost), (game.Letter, game.LetterIn, game.LetterSince));
+
+        void Load() => game = new(far: game.Far, saved: Again(game.Save(Away, 0)), neighbours: 2);
+    }
+
+    /// <summary>With you it outlasts both houses, and after a load you still have it.</summary>
+    [Fact]
+    public void A_letter_that_you_took_is_still_yours_when_both_drawers_have_burnt()
+    {
+        HousesGame game = new();
+        Assert.True(game.TakeLetter(new(-5, 3, -6)));
+        foreach (Site site in game.Sites.All) game.Light(site.Part(HouseMap.UpperBack));
+        game.Pass(1800);
+        game = new(saved: Again(game.Save(Away, 0)));
+        Assert.Equal((LetterIs.WithYou, 0d), (game.Letter, game.LetterSince));
+        Assert.Equal(["lies the drawer upstairs in the left house", "taken you"], game.TheLetter.History.Lines.Select(line => $"{line.What} {line.InName}"));
+        Assert.Equal(new Vector3(-5, 3, -6), game.TheLetter.History.Last.Where?.Feet);
+        Assert.False(game.TakeLetter());
+    }
+
+    /// <summary>A bomb goes off beside the player, and in that very step they save and load, or rest, or walk off. The neighbours have seen it all the same, and come once and at the same time.</summary>
+    [Theory]
+    [InlineData("save", false)]
+    [InlineData("save", true)]
+    [InlineData("rest", false)]
+    [InlineData("leave", false)]
+    public void The_neighbours_come_when_the_bomb_goes_off_whatever_the_player_does_in_that_step(string does, bool rains)
+    {
+        string[] usual = Errands("stay", rains);
+        Assert.Equal(["hurries 0 3.00", "hurries 1 3.00"], usual);
+        Assert.Equal(usual, Errands(does, rains));
+
+        static string[] Errands(string does, bool rains)
+        {
+            HousesGame game = new(new StandIn(), neighbours: 2) { Rains = rains };
+            game.Step(.5, There);
+            game.Bomb(game.SiteOf(0).Part(HouseMap.Front));
+            double gone = game.Clock.Now + HousesGame.Fuse;
+            while (game.Clock.Now < gone) game.Step(.5, There);
+            Assert.True(game.Burns(game.SiteOf(0).Part(HouseMap.Front)));
+            if (does == "save") game = new(new StandIn(), saved: Again(game.Save(There, 0)), neighbours: 2);
+            if (does == "rest") game.Pass(1);
+            else for (int i = 0; i < 2; i++) game.Step(.5, does == "leave" ? Away : There);
+            return [.. game.Sites.Ongoing.Where(one => one.What == Neighbours.Hurries).OrderBy(one => one.Much).Select(one => string.Create(CultureInfo.InvariantCulture, $"{one.What} {one.Much} {one.Since - gone + HousesGame.Fuse:0.00}"))];
+        }
+    }
+
+    /// <summary>Far away as near: wet thatch lasts longer, goes out if nothing burns under it, and doesn't take a spark. A stair burns as it does in the dry.</summary>
+    [Fact]
+    public void Rain_keeps_the_roof_and_not_what_burns_indoors()
+    {
+        double dry = Lasts(HouseMap.RoofBack, false, 1e6)!.Value, wet = Lasts(HouseMap.RoofBack, true, 1e6)!.Value;
+        Assert.InRange(wet, dry * 1.8, dry * 2.2);
+        Assert.Null(Lasts(HouseMap.RoofBack, true, FarFire.Looks));
+        Assert.Equal(Lasts(HouseMap.Stair, false, FarFire.Looks), Lasts(HouseMap.Stair, true, FarFire.Looks));
+
+        // It is on as many roofs as in the count beside the player: some go out by themselves, and most burn.
+        int gone = Enumerable.Range(1, 100).Count(seed => Lasts(HouseMap.RoofBack, true, new FarFire().Drowns, (ulong)seed) is not null);
+        Assert.InRange(gone, 60, 95);
+
+        static double? Lasts(string part, bool rains, double drowns, ulong seed = 1)
+        {
+            HousesGame game = new(far: new(Under: 1e6, Drowns: drowns), seed: seed) { Rains = rains };
+            game.Light(game.SiteOf(0).Part(part));
+            game.Pass(3000);
+            return Told(game).FirstOrDefault(one => one.What == HousesGame.Burnt && one.With == game.SiteOf(0).Part(part).ToString())?.At;
+        }
+    }
+
+    /// <summary>A hot house sends sparks to each part of the other. In the rain its roof takes none of them. A save keeps the rain, and the fire near the player has it again after a load.</summary>
+    [Fact]
+    public void A_spark_goes_out_on_wet_thatch_and_a_save_keeps_the_rain()
+    {
+        FarFire sure = new(Over: FarFire.Looks, Many: 1, Well: 0, Up: 1e6, Eaves: 1e6, Beside: 1e6, Down: 1e6, Under: 1e6, Drowns: 1e6);
+        Assert.True(Comes(HouseMap.RoofFront, false));
+        Assert.False(Comes(HouseMap.RoofFront, true));
+        Assert.True(Comes(HouseMap.UpperFront, true));
+
+        StandIn near = new();
+        HousesGame game = new(near) { Rains = true };
+        Assert.True(near.Wet);
+        near = new();
+        game = new(near, saved: Again(game.Save(There, 0)));
+        Assert.True(near.Wet && game.Rains);
+        game.Rains = false;
+        Assert.False(near.Wet);
+
+        bool Comes(string part, bool rains)
+        {
+            HousesGame game = new(far: sure) { Rains = rains };
+            game.Light(game.SiteOf(0).Part(part));
+            game.Pass(40);
+            return game.Burns(game.SiteOf(1).Part(part));
+        }
     }
 
     [Fact]
@@ -340,6 +459,9 @@ public sealed class HousesGameTests
 
         internal List<(int House, int Part)> Poured { get; } = [];
         public void Pours(House house, int part, Vector3 from) => Poured.Add((house.Number, part));
+
+        internal bool Wet { get; private set; }
+        public void Rains(bool falls) => Wet = falls;
 
         public void Leaves(House house) => burning.RemoveWhere(one => one.House == house.Number);
     }

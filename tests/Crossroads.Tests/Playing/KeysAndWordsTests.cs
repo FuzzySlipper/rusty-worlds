@@ -60,7 +60,7 @@ public sealed class KeysAndWordsTests
         // These are for a pack with places, which not everyone has.
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
-        if (scene != "night") left = [.. left.Except(AtNight)];
+        if (scene != "night") left = [.. left.Except(scene == "houses" ? AtNight.Except(["rain"]) : AtNight)];
         // Over the battle it marks who is a person. Whether they can lose heart, and how steady they are, is on its page.
         if (scene == "skirmish") left = [.. left, "marks", "hearts", "steady"];
         if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];

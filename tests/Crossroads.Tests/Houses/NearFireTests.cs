@@ -45,7 +45,7 @@ public sealed class NearFireTests(ITestOutputHelper writes)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Whoever_saves_or_is_gone_in_the_first_second_after_the_bomb_finds_what_it_did(bool saves)
+    public void Whoever_saves_or_burntgone_in_the_first_second_after_the_bomb_finds_what_it_did(bool saves)
     {
         using Blaze blaze = new();
         blaze.Play(1, There);
@@ -61,6 +61,59 @@ public sealed class NearFireTests(ITestOutputHelper writes)
         Assert.True(blaze.Burns(front));
         blaze.Do(() => blaze.Game.Pass(900));
         Assert.Equal(Left.Gone, front.Left);
+    }
+
+    /// <summary>The same at the very moment, in the rain and with the neighbours there: the bomb takes the drawer with the letter, and before anything else happens it is saved. All of it is as if nobody had.</summary>
+    [Fact]
+    public void Whoever_saves_in_the_very_step_of_the_bomb_loses_nothing_of_it()
+    {
+        (string[] played, string[] saved) = (Play(false), Play(true));
+        writes.WriteLine(string.Join("; ", played));
+        Assert.Contains(played, line => line.StartsWith("broken to pieces", StringComparison.Ordinal));
+        Assert.Equal(2, played.Count(line => line.StartsWith(Neighbours.Hurries, StringComparison.Ordinal)));
+        Assert.Equal(played, saved);
+
+        static string[] Play(bool saves)
+        {
+            using Blaze blaze = new(neighbours: 2);
+            blaze.Do(() => blaze.Game.Rains = true);
+            blaze.Play(1, There);
+            blaze.Do(() =>
+            {
+                for (int i = 0; i < 2; i++) blaze.Game.Bomb(blaze.Part(0, HouseMap.Back));
+            });
+            while (blaze.Part(0, HouseMap.Back).Left != Left.Gone) blaze.Play(.1, There);
+            if (saves) blaze.SaveAndLoad(There);
+            blaze.Play(1, Away);
+            HousesGame game = blaze.Game;
+            return [$"rain {game.Rains}", .. game.TheLetter.History.Lines.Select(line => FormattableString.Invariant($"{line.What} {line.InName} {line.At:0.00}")),
+                .. game.Sites.Ongoing.Where(one => one.What is Neighbours.Hurries or HousesGame.Burning).Select(one => FormattableString.Invariant($"{one.What} {(one.What == Neighbours.Hurries ? one.Much : one.Part)} {one.Since:0.00}")).Order(StringComparer.Ordinal)];
+        }
+    }
+
+    /// <summary>A torch is held to the ridge from outside. In the rain the thatch goes out again, and in the dry the roof burns off. A fire on the ground floor doesn't mind the rain.</summary>
+    [Fact]
+    public void Rain_puts_out_the_thatch_and_not_what_burns_indoors()
+    {
+        (int thatch, double roof) = Burn(HouseMap.RoofBack, rains: false);
+        Assert.True(thatch > 50 && roof > .02, $"dry: {thatch} burn, {roof:0.00} is missing");
+        (thatch, roof) = Burn(HouseMap.RoofBack, rains: true);
+        Assert.Equal((0, 0), (thatch, roof));
+        (int timber, _) = Burn(HouseMap.Back, rains: true);
+        Assert.True(timber > 10, $"{timber} burn indoors");
+
+        (int Burning, double Missing) Burn(string part, bool rains)
+        {
+            using Blaze blaze = new();
+            blaze.Do(() => blaze.Game.Rains = rains);
+            blaze.Play(20, There);
+            blaze.Torch(0, part, across: HouseMap.Wide / 2 - 1);
+            blaze.Play(75, There);
+            int which = Array.FindIndex(HouseMap.Parts, one => one.Name == part);
+            (int, double) burnt = (blaze.Burning(0)[which], blaze.Game.Houses[0].Missing(which));
+            writes.WriteLine($"{part}, {(rains ? "rain" : "dry")}: {burnt}");
+            return burnt;
+        }
     }
 
     /// <summary>Where the Engine has no fire, as in some browsers, the scene begins, says so, and burns by the list with the player beside it.</summary>
@@ -122,13 +175,27 @@ internal sealed class Blaze : IDisposable
     }
 
     /// <summary>A torch is held to a part from outside, at the height of a chest.</summary>
-    internal void Torch(int house, string part)
+    /// <param name="across">How far from the left the roof is lit. Left out, anywhere.</param>
+    internal void Torch(int house, string part, int? across = null)
     {
         Play(Step, new(0, 0, 11));
+        if (part is HouseMap.RoofFront or HouseMap.RoofBack)
+        {
+            TorchToThatch(house, part, across);
+            return;
+        }
         Vector3 from = HouseMap.Middle(house, HouseMap.Wide / 2 + 3, 0, part.EndsWith("back", StringComparison.Ordinal) ? -4 : HouseMap.Deep + 3) with { Y = part.StartsWith("upper", StringComparison.Ordinal) ? 4.6f : 1.6f };
         int which = Array.FindIndex(HouseMap.Parts, one => one.Name == part);
         int cube = Enumerable.Range(0, HouseMap.Built.Length).Where(cube => HouseMap.Built[cube] is var (of, its) && of != Of.Nothing && its == which).MinBy(cube => Vector3.Distance(NearFire.Middle(house, cube), from));
         host.Call(_ => Fire.Holds(Game.Houses[house], which, NearFire.Middle(house, cube)));
+    }
+
+    /// <summary>A torch is held to the roof from outside, somewhere between the eaves and the ridge.</summary>
+    private void TorchToThatch(int house, string part, int? across)
+    {
+        int which = Array.FindIndex(HouseMap.Parts, one => one.Name == part), x = across ?? (int)(Dice.Of(seed, 5) * HouseMap.Wide), z = part == HouseMap.RoofBack ? 5 : HouseMap.Deep - 6;
+        int top = Enumerable.Range(0, HouseMap.High).Last(y => HouseMap.Built[HouseMap.Index(x, y, z)].Of == Of.Thatch);
+        host.Call(_ => Fire.Holds(Game.Houses[house], which, HouseMap.Middle(house, x, top, z) + new Vector3(0, HouseMap.Cube / 2, 0)));
     }
 
     internal void Play(double seconds, Vector3 feet)

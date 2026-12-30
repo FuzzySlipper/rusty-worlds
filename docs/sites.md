@@ -147,7 +147,7 @@ On 2026-12-30, all as suggested, with two things of his own:
 
 - **You can leave at any moment,** also in the first second after a bomb. A short walk away, or a save, leaves a house burning in about as many places as before.
 - **A spark that crosses from the near house to the far one is counted once,** whichever way it goes.
-- **The letter burns with the drawer it lies in,** and its history says where and when. If a neighbour has carried it next door, it burns there or not at all.
+- **The letter burns with the drawer it lies in.** It has a history (`Histories`) like anything else that is followed: who took it, in which drawer it lay, where and when it burned and by what. That can be asked at any later time, also after a load. If a neighbour has carried it next door, it burns there or not at all.
 - **Neighbours fetch water** and throw it where it burns, near by bucket and far by the list.
 - **Without the Engine's fire,** as in some browsers, the list burns the houses even beside you, and the scene says so.
 
@@ -172,6 +172,25 @@ On 2026-12-30, all as suggested, with two things of his own:
 
 At a pace it wasn't set by, with timber that lasts four times as long, the far rule was up to 18% too slow. Upstairs at the back it spared 14 in 100 parts there of which near you none was left.
 
+**Rain falls on what lies open to the sky,** and goes on while you rest, are away or have saved. The word `rain` begins and ends it. Beside 72 fires in the dry and 120 in rain of 10 mm an hour the Engine showed three things, and the far rule has a number for each:
+
+- **A roof lasts about twice as long** (`Rained`), since the fire creeps more slowly over wet thatch.
+- **A roof may go out again if nothing burns under it** (`Drowns`). In a first trial the three lit at the ridge went out and the nine lit further down didn't. Of 24 lit anywhere, two were still there at the end.
+- **What burns indoors doesn't mind.** Lit in the back room, both houses were lost every time, in the dry and in the rain.
+
+A spark that lands on wet thatch goes out, far away. Near you the other roof caught later in the rain, and from below.
+
+**More is lost in the rain when the fire begins upstairs,** near and far. The roof stays on for longer, which probably keeps the heat in, and the fire gets down to the ground floor. This is how many parts in 100 were lost of the house that was lit and of the other, and after how many seconds it was over:
+
+| Lit in | Near | Far |
+| --- | --- | --- |
+| **The roof, dry** | 50 and 0, 950 s | 50 and 0, 1,094 s |
+| **The roof, in rain** | 81 and 46, 972 s | 43 and 0, 1,047 s |
+| **Upstairs at the back, in rain** | 93 and 54, 935 s | 72 and 70, 848 s |
+| **The back room, in rain** | 100 and 100, 469 s | 100 and 100, 491 s |
+
+So in the rain the far rule is right about how long it takes, and too kind to a house whose roof was lit from outside. For that one the fire near you gets down in three cases out of four, and far away never. It hasn't been fitted any further.
+
 **With people who put it out, near and far are less alike.** With two neighbours at work the far rule still differs from the real fire by up to 31 parts in 100, and a slow fire is over after 1,500 to 1,600 s where near you it takes 2,200 to 2,400 s. That is too far off for a game with firemen. What we know of it:
 
 - **The same near and far:** when they see it (75 s after the first flame, the second 15 s later), where they stand, how they go and how long a bucket takes. It is one entry on the list for each errand. They go to what has burnt least and never to the roof, which is too high.
@@ -181,7 +200,7 @@ At a pace it wasn't set by, with timber that lasts four times as long, the far r
 - **What the real fire showed:** a room on the ground floor that was lit first was always saved, since they come before the house blazes. Upstairs was always lost with slow timber, where the roof over it burned for about eight minutes. At the usual pace two out of three rooms up there were saved. With slow timber they saved the ground floor of the first house every time and nothing of the second. Why they do so little there hasn't been looked into.
 - **The far rule** has one chance for a house that doesn't blaze (98 in 100), one for a house that does (1 in 100), and none under a burning roof. That was much nearer than going by how far the part has burnt. A bucket that only sets a part back a little hasn't been tried.
 
-**What the scene doesn't do:** a burning piece that falls doesn't set light to what it falls on, the fire doesn't hurt you, and the neighbours never sleep. A house that burned far away can have a few cubes hanging in the air, and they fall when you come near.
+**What the scene doesn't do:** rain doesn't reach a room whose roof is gone far away, a burning piece that falls doesn't set light to what it falls on, the fire doesn't hurt you, and the neighbours never sleep. A house that burned far away can have a few cubes hanging in the air, and they fall when you come near.
 
 **The gun and the wall need nothing more (#13254).** That is Crossroads' scene `breach`. A shot is one kind and the masons' next course another, the road asks the wall whether a wagon gets through, and `Sites` stayed as the fire had left it. Nothing there is finer near you, so nothing is handed over: the wall in cubes only shows how its parts are.
 

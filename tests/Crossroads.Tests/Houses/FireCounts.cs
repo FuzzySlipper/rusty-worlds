@@ -17,20 +17,33 @@ internal sealed record Burnt(double?[] Caught, double?[] Gone, double Over)
     private static double Longest(FirePace pace) => 1800 * Math.Max(pace.Burns, pace.Catches);
 
     /// <summary>One fire to its end, with the player beside it all the time.</summary>
-    internal static Burnt Near(ulong seed, string part, int neighbours, FirePace pace)
+    internal static Burnt Near(ulong seed, string part, int neighbours, FirePace pace, double? rains = null)
     {
         using Blaze blaze = new(seed, neighbours: neighbours, pace: pace);
+        blaze.Do(() => blaze.Game.Rains = rains <= 0);
+        // The thatch is wet by then.
+        blaze.Play(20, Blaze.There);
         blaze.Torch(0, part);
         blaze.Play(8 * pace.Catches, Blaze.There);
+        if (rains > 0)
+        {
+            blaze.Play(rains.Value - 8, Blaze.There);
+            blaze.Do(() => blaze.Game.Rains = true);
+        }
         while (blaze.Game.AnythingBurns && blaze.Game.Clock.Now < Longest(pace)) blaze.Play(1, Blaze.There);
         return Of(blaze.Game);
     }
 
     /// <summary>The same with nobody there.</summary>
-    internal static Burnt Far(ulong seed, string part, FarFire far, int neighbours, FirePace pace)
+    internal static Burnt Far(ulong seed, string part, FarFire far, int neighbours, FirePace pace, double? rains = null)
     {
-        HousesGame game = new(far: far, seed: seed, neighbours: neighbours, pace: pace);
+        HousesGame game = new(far: far, seed: seed, neighbours: neighbours, pace: pace) { Rains = rains <= 0 };
         game.Light(game.SiteOf(0).Part(part));
+        if (rains > 0)
+        {
+            game.Pass(rains.Value);
+            game.Rains = true;
+        }
         game.Pass(Longest(pace));
         return Of(game);
     }
@@ -109,6 +122,23 @@ public sealed class FireCounts(ITestOutputHelper says)
         Judge([Near(new(double.Parse(burns, CultureInfo.InvariantCulture), double.Parse(catches, CultureInfo.InvariantCulture)), 12)], new());
     }
 
+    /// <summary>The same in the rain, near and far, and lit in the roof as well. HOUSE_RAIN says how many of each. Without it nothing is burned here.</summary>
+    [Fact]
+    public void In_the_rain()
+    {
+        if (Environment.GetEnvironmentVariable("HOUSE_RAIN") is not string many) return;
+        foreach (double? rains in (double?[])[null, 0, 20, 60])
+            foreach (string part in (string[])[HouseMap.RoofBack, HouseMap.UpperBack, HouseMap.Back])
+            {
+                if (rains > 0 && part != HouseMap.RoofBack) continue;
+                Burnt[] near = new Burnt[int.Parse(many, CultureInfo.InvariantCulture)], far = new Burnt[300];
+                Parallel.For(0, near.Length, new() { MaxDegreeOfParallelism = 4 }, i => near[i] = Burnt.Near((ulong)i + 1, part, 0, new(), rains));
+                Parallel.For(0, far.Length, i => far[i] = Burnt.Far((ulong)i + 1000, part, new(), 0, new(), rains));
+                Say($"{(rains is null ? "Dry" : $"Rain after {rains} s")}, lit in the {part}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
+                for (int i = 0; i < HouseMap.Parts.Length * 2; i++) Say($"    {(i < HouseMap.Parts.Length ? "left" : "right")} {HouseMap.Parts[i % HouseMap.Parts.Length].Name}: near {When(near, i)}, far {When(far, i)}");
+            }
+    }
+
     /// <summary>The fires near, on as many threads as there is work for. HOUSE_FIRES_FILE keeps them for the next time.</summary>
     private Fired Near(FirePace pace, int many)
     {
@@ -175,12 +205,13 @@ public sealed class FireCounts(ITestOutputHelper says)
                 Say($"{fired.Pace}, lit in the {Lit[lit]}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
                 for (int i = 0; i < HouseMap.Parts.Length * 2; i++) Say($"    {(i < HouseMap.Parts.Length ? "left" : "right")} {HouseMap.Parts[i % HouseMap.Parts.Length].Name}: near {When(near, i)}, far {When(far, i)}");
             }
-        static string Lost(Burnt[] of, int house) => string.Create(CultureInfo.InvariantCulture, $"{Enumerable.Range(house * HouseMap.Parts.Length, HouseMap.Parts.Length).Average(i => Often(of, i)) * 100:0} in 100");
-        static string When(Burnt[] of, int i)
-        {
-            double[] caught = [.. of.Select(one => one.Caught[i]).OfType<double>().Order()], gone = [.. of.Select(one => one.Gone[i]).OfType<double>().Order()];
-            return string.Create(CultureInfo.InvariantCulture, $"{(caught.Length == 0 ? double.NaN : caught[caught.Length / 2]):0} to {(gone.Length == 0 ? double.NaN : gone[gone.Length / 2]):0} s ({gone.Length * 100 / of.Length})");
-        }
+    }
+
+    private static string Lost(Burnt[] of, int house) => string.Create(CultureInfo.InvariantCulture, $"{Enumerable.Range(house * HouseMap.Parts.Length, HouseMap.Parts.Length).Average(i => Often(of, i)) * 100:0} in 100");
+    private static string When(Burnt[] of, int i)
+    {
+        double[] caught = [.. of.Select(one => one.Caught[i]).OfType<double>().Order()], gone = [.. of.Select(one => one.Gone[i]).OfType<double>().Order()];
+        return string.Create(CultureInfo.InvariantCulture, $"{(caught.Length == 0 ? double.NaN : caught[caught.Length / 2]):0} to {(gone.Length == 0 ? double.NaN : gone[gone.Length / 2]):0} s ({gone.Length * 100 / of.Length})");
     }
 
     private void Say(FormattableString what) => says.WriteLine(FormattableString.Invariant(what));
