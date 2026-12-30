@@ -13,7 +13,11 @@ namespace RustyWorlds.Developing;
 /// <param name="Clearing">For how many milliseconds of it the world stood because .NET cleared up memory. Whoever makes the memory needn't be who has to wait.</param>
 /// <param name="Usual">What it takes in an update, by the middle one of all in which it ran.</param>
 /// <param name="Updates">In how many updates it has run by now. In one alone, what it usually takes says nothing.</param>
-public sealed record TimedPart(IReadOnlyList<string> Path, double Milliseconds, double Itself, int Calls, long Bytes, double Clearing, double Usual, int Updates);
+public sealed record TimedPart(IReadOnlyList<string> Path, double Milliseconds, double Itself, int Calls, long Bytes, double Clearing, double Usual, int Updates)
+{
+    /// <summary>Whether it is one of the calls to the Engine, by the Engine's own time. Its new memory and what cleared up memory meanwhile are told with the part that made it.</summary>
+    public bool Engine { get; init; }
+}
 
 /// <summary>One update that took long, or came late.</summary>
 /// <param name="Number">What it is called by.</param>
@@ -27,6 +31,9 @@ public sealed record SlowMoment(long Number, double Ago, string Where, ulong Ste
 {
     /// <summary>How long the world stood, or would have if it could go faster.</summary>
     public double Milliseconds => Whole.Milliseconds + Outside;
+
+    /// <summary>How much of the update was in calls to the Engine, in milliseconds.</summary>
+    public double Engine => Parts.Where(part => part.Engine).Sum(part => part.Milliseconds);
 
     /// <summary>The innermost part that alone took at least half the update, or null when no part did.</summary>
     public TimedPart? Most
@@ -54,6 +61,9 @@ public sealed record UsualPart(IReadOnlyList<string> Path, double Usual, double 
     /// <summary>What counts as holding the world up, in milliseconds: half of a step. A few of them come to any part on a busy machine, which has something else run in the middle of it.</summary>
     private const double Holds = 8;
 
+    /// <summary>Whether it is one of the calls to the Engine.</summary>
+    public bool Engine { get; init; }
+
     /// <summary>Whether it holds the world up once in a while, and otherwise is quick or doesn't run at all.</summary>
     public bool Seldom => Longest >= Holds && (Longest >= Usual * 5 || Updates * 10L <= Of);
 }
@@ -61,6 +71,8 @@ public sealed record UsualPart(IReadOnlyList<string> Path, double Usual, double 
 /// <summary>
 /// Times the parts of each update (<see cref="Part"/>) while a developer has it on, and keeps the slowest moments of the last minutes with what
 /// took the time in them. While it is off nothing is timed or kept. What was found before stays to be read, until it is switched on again.
+/// <para>Each call to the Engine is a part too, inside the one that made it. The Engine tells of them while an update is timed and at no other
+/// time. If the game has a listener of its own, that is told of each call as before.</para>
 /// <para>Nothing in the game goes by any of it, and so the game comes out the same.</para>
 /// </summary>
 /// <example><code>
@@ -121,7 +133,7 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
     {
         foreach (List<Kept> minute in minutes) minute.Clear();
         // What is under way belongs to what is forgotten.
-        if (under) Part.Timer = null;
+        if (under) TimesNobody();
         (root, current, under, parts, ended, took) = (new(WholeUpdate, null), null!, false, 0, 0, 0);
         ran.Clear();
         since = clock();
@@ -143,6 +155,7 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
         outside = ended == 0 ? 0 : Math.Max(0, Math.Min(Milliseconds(now - ended + took), facts.HostElapsedSeconds * 1000) - Math.Max(facts.FixedDeltaSeconds * 1000, Milliseconds(took)));
         under = true;
         Part.Timer = this;
+        EngineListener.Listens();
         Start(root, now);
         return new Update(this, root);
     }
@@ -160,13 +173,38 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
         if (node is null)
         {
             if (parts >= MostParts) return default;
-            parts++;
-            node = new(name, inside) { Next = inside.First };
-            inside.First = node;
+            node = Adds(new(name, inside) { Next = inside.First });
         }
         Start(node, clock());
         current = node;
         return new Timing(this, node);
+    }
+
+    /// <summary>The Engine has done what was asked of it. Its own time counts, so nothing is measured here.</summary>
+    private void Called(string service, string operation, long ticks)
+    {
+        Node inside = current;
+        Node? node = inside.First;
+        while (node is not null && !(node.Operation == operation && node.Service == service)) node = node.Next;
+        if (node is null)
+        {
+            if (parts >= MostParts) return;
+            node = Adds(new($"Engine: {service}.{operation}", inside) { Next = inside.First, Service = service, Operation = operation });
+        }
+        Runs(node);
+        node.Ticks += ticks;
+    }
+
+    private Node Adds(Node node)
+    {
+        parts++;
+        return node.Parent!.First = node;
+    }
+
+    private static void TimesNobody()
+    {
+        Part.Timer = null;
+        EngineListener.ListensNoMore();
     }
 
     internal void Leave(Node node)
@@ -180,13 +218,18 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
     private void Start(Node node, long now)
     {
         Clears();
+        Runs(node);
+        (node.Began, node.BytesBefore, node.ClearingBefore) = (now, GC.GetAllocatedBytesForCurrentThread(), clearing);
+    }
+
+    private void Runs(Node node)
+    {
         if (node.Round != round)
         {
             (node.Round, node.Ticks, node.Bytes, node.Clearing, node.Calls) = (round, 0, 0, 0, 0);
             ran.Add(node);
         }
         node.Calls++;
-        (node.Began, node.BytesBefore, node.ClearingBefore) = (now, GC.GetAllocatedBytesForCurrentThread(), clearing);
     }
 
     private void Stop(Node node, long now)
@@ -213,7 +256,7 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
         if (!under || of != root || of.Round != round) return;
         long now = clock();
         Stop(root, now);
-        Part.Timer = null;
+        TimesNobody();
         under = false;
         (ended, took) = (now, root.Ticks);
         foreach (Node node in ran) node.Add(node.Ticks);
@@ -282,7 +325,7 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
             {
                 // One that began in the update that is under way hasn't ended yet.
                 if (child.Updates == 0) continue;
-                all.Add(new(child.Path(), Milliseconds(child.Usual), Milliseconds(child.Longest), root.All == 0 ? 0 : (double)child.All / root.All, child.Updates, root.Updates));
+                all.Add(new(child.Path(), Milliseconds(child.Usual), Milliseconds(child.Longest), root.All == 0 ? 0 : (double)child.All / root.All, child.Updates, root.Updates) { Engine = child.Service is not null });
                 Add(child);
             }
         }
@@ -296,7 +339,7 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
 
     private static SlowMoment Read(Kept kept, long now)
     {
-        TimedPart[] all = [.. kept.Parts.Select(one => new TimedPart(one.Node.Path(), Milliseconds(one.Ticks), Milliseconds(one.Itself), one.Calls, one.Bytes, TimeSpan.FromTicks(one.Clearing).TotalMilliseconds, Milliseconds(one.Node.Usual), one.Node.Updates))];
+        TimedPart[] all = [.. kept.Parts.Select(one => new TimedPart(one.Node.Path(), Milliseconds(one.Ticks), Milliseconds(one.Itself), one.Calls, one.Bytes, TimeSpan.FromTicks(one.Clearing).TotalMilliseconds, Milliseconds(one.Node.Usual), one.Node.Updates) { Engine = one.Node.Service is not null })];
         return new(kept.Number, Milliseconds(now - kept.At) / 1000, kept.Where, kept.Step, kept.Outside, all[0], all[1..]);
     }
 
@@ -319,6 +362,43 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
 
     private readonly record struct Ran(Node Node, long Ticks, long Itself, int Calls, long Bytes, long Clearing);
 
+    /// <summary>
+    /// Hears of each call to the Engine while an update is timed. The Engine tells only one, so it takes the place of the game's own, hands on to
+    /// that what it hears, and gives the place back when the update is over.
+    /// </summary>
+    private sealed class EngineListener : IEngineCallListener
+    {
+        private static readonly EngineListener only = new();
+        private static IEngineCallListener? games;
+        private static bool telling;
+
+        internal static void Listens()
+        {
+            if (EngineCalls.Listener == only) return;
+            games = EngineCalls.Listener;
+            EngineCalls.Listener = only;
+        }
+
+        internal static void ListensNoMore()
+        {
+            // The game may have set another meanwhile, and that one stays.
+            if (EngineCalls.Listener == only) EngineCalls.Listener = games;
+            games = null;
+        }
+
+        public void Called(string service, string operation, long began, long ended)
+        {
+            // The game's own may hand on what it is told to the one it found in its place, which can be this.
+            if (telling) return;
+            Part.Timer?.Called(service, operation, ended - began);
+            if (games is not { } game) return;
+            telling = true;
+            // When it throws the Engine says so and tells neither of them any more. The next update that is timed listens again, without it.
+            try { game.Called(service, operation, began, ended); }
+            finally { telling = false; }
+        }
+    }
+
     /// <summary>A part at its place among the others. The same part inside two others has two.</summary>
     internal sealed class Node(string name, Node? parent)
     {
@@ -329,6 +409,10 @@ public sealed class Timings(Func<string>? where = null, Func<long>? clock = null
         internal Node? Parent => parent;
         internal Node? First { get; set; }
         internal Node? Next { get; init; }
+
+        // Of a call to the Engine, what it calls it.
+        internal string? Service { get; init; }
+        internal string? Operation { get; init; }
 
         // In the update that is under way, or was the last in which it ran.
         internal long Round, Ticks, Bytes, Clearing, Began, BytesBefore, ClearingBefore;

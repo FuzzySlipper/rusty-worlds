@@ -49,7 +49,7 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
         ["moments"] = new JsonArray([.. timings.Slowest().Select(Short)]),
         ["parts"] = new JsonArray([.. timings.Parts().Select(part => new JsonObject
         {
-            ["path"] = Names(part.Path), ["usualMs"] = Round(part.Usual), ["longestMs"] = Round(part.Longest), ["share"] = Round(part.Share), ["updates"] = part.Updates, ["seldom"] = part.Seldom,
+            ["path"] = Names(part.Path), ["usualMs"] = Round(part.Usual), ["longestMs"] = Round(part.Longest), ["share"] = Round(part.Share), ["updates"] = part.Updates, ["seldom"] = part.Seldom, ["engine"] = part.Engine,
         })]),
     }.ToJsonString());
 
@@ -62,6 +62,7 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
         {
             JsonObject line = Took(part);
             line["path"] = Names(part.Path);
+            line["engine"] = part.Engine;
             return line;
         })]);
         return DebugCommandResult.Success(all.ToJsonString());
@@ -71,7 +72,7 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
 
     private static JsonObject Short(SlowMoment one) => new()
     {
-        ["number"] = one.Number, ["secondsAgo"] = Round(one.Ago), ["where"] = one.Where, ["simulationStep"] = one.Step, ["ms"] = Round(one.Milliseconds), ["outsideMs"] = Round(one.Outside),
+        ["number"] = one.Number, ["secondsAgo"] = Round(one.Ago), ["where"] = one.Where, ["simulationStep"] = one.Step, ["ms"] = Round(one.Milliseconds), ["outsideMs"] = Round(one.Outside), ["engineMs"] = Round(one.Engine),
         ["update"] = Took(one.Whole), ["most"] = one.Most is { } most ? Names(most.Path) : null,
     };
 
@@ -123,6 +124,7 @@ public sealed class SlowDebugModule(Timings timings) : IDebugCommandModule
             text.Append($"{line.Took.PadLeft(took)}  {line.Calls.PadLeft(calls)}  {line.Usual.PadLeft(usual)}  {line.Memory.PadLeft(memory)}  {line.Name}".TrimEnd()).Append('\n');
         int left = one.Parts.Count + 1 - (lines.Count - 1);
         if (left > 0) text.Append($"and {left} more that took next to nothing\n");
+        if (one.Engine > 0) text.Append($"Calls to the Engine took {In(one.Engine)} of it.\n");
         if (one.Whole.Clearing > 0)
         {
             TimedPart held = one.Parts.Where(part => part.Clearing * 2 >= one.Whole.Clearing).MaxBy(part => part.Path.Count) ?? one.Whole;

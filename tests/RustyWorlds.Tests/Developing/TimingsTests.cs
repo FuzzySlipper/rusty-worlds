@@ -5,7 +5,11 @@ using RustyWorlds.Developing;
 
 namespace RustyWorlds.Tests.Developing;
 
-/// <summary>What took the time in an update, by a clock that the test moves on.</summary>
+/// <summary>
+/// What took the time in an update, by a clock that the test moves on. While it is on the Engine tells one listener of every call in the whole
+/// program, and refuses calls that others make at that moment, so nothing runs beside these.
+/// </summary>
+[Collection(ByThemselves.Name)]
 public sealed class TimingsTests
 {
     private const double Step = 1 / 60.0;
@@ -190,7 +194,143 @@ public sealed class TimingsTests
             for (int i = 0; i < 50; i++)
                 using (people.Time())
                 using (errands.Time())
+                {
                     using (paths.Time()) { }
+                    Asks("Spatial", "CastRay", 1);
+                }
+        }
+    }
+
+    /// <summary>What the Engine says when a call has come back.</summary>
+    private static void Asks(string service, string operation, double milliseconds) =>
+        EngineCalls.Listener?.Called(service, operation, 1000, 1000 + (long)(milliseconds * Stopwatch.Frequency / 1000));
+
+    private sealed class Own(bool fails = false) : IEngineCallListener
+    {
+        internal List<string> Told { get; } = [];
+        internal IEngineCallListener? HandsOnTo { get; set; }
+
+        public void Called(string service, string operation, long began, long ended)
+        {
+            Told.Add($"{service}.{operation} {(ended - began) * 1000 / Stopwatch.Frequency}");
+            HandsOnTo?.Called(service, operation, began, ended);
+            if (fails) throw new InvalidOperationException();
+        }
+    }
+
+    [Fact]
+    public void A_call_to_the_Engine_is_a_part_inside_the_one_that_made_it()
+    {
+        Timings timings = On();
+        for (int i = 0; i < 10; i++) Update(timings, () => Town(1));
+        Update(timings, () => Town(50));
+        SlowMoment slow = timings.Slowest()[0];
+        Assert.Equal(["people", "people > Engine: Spatial.CastRay", "people > errands", "people > errands > Engine: Spatial.CastRay", "people > Engine: Spatial.FindPath", "Engine: Ui.Publish"],
+            slow.Parts.Select(part => string.Join(" > ", part.Path)));
+        Assert.Equal([false, true, false, true, true, true], slow.Parts.Select(part => part.Engine));
+        TimedPart most = slow.Most!;
+        Assert.Equal(("people > Engine: Spatial.CastRay", 2, 50.0, 0L), (string.Join(" > ", most.Path), most.Calls, Math.Round(most.Milliseconds, 3), most.Bytes));
+        Assert.InRange(most.Usual, .87, 1.13);
+        Assert.Equal(50 + 2 + 1 + .5, slow.Engine, 3);
+        // What the part did itself is what the Engine didn't.
+        Assert.Equal((1, 3), (Math.Round(slow.Parts[0].Itself, 3), Math.Round(slow.Parts[2].Itself, 3)));
+        Assert.Equal(4, timings.Parts().Count(part => part.Engine));
+
+        SlowDebugModule module = new(timings);
+        Assert.Contains("Calls to the Engine took 54 ms of it.", module.Show(slow.Number).Message);
+        JsonNode moment = JsonNode.Parse(module.Moment(slow.Number).Message)!;
+        Assert.Equal((53.5, false, true), ((double)moment["engineMs"]!, (bool)moment["parts"]![0]!["engine"]!, (bool)moment["parts"]![1]!["engine"]!));
+
+        void Town(double ray)
+        {
+            using (people.Time())
+            {
+                Engine("Spatial", "CastRay", ray / 2);
+                using (errands.Time())
+                {
+                    Engine("Spatial", "CastRay", 2);
+                    Pass(3);
+                }
+                Engine("Spatial", "FindPath", 1);
+                Engine("Spatial", "CastRay", ray / 2);
+                Pass(1);
+            }
+            Engine("Ui", "Publish", .5);
+        }
+
+        void Engine(string service, string operation, double milliseconds)
+        {
+            Pass(milliseconds);
+            Asks(service, operation, milliseconds);
+        }
+    }
+
+    [Fact]
+    public void The_Engine_tells_of_its_calls_only_while_an_update_is_timed()
+    {
+        Timings timings = new(clock: () => now);
+        Update(timings, () => Assert.Null(EngineCalls.Listener));
+        timings.Switch(true);
+        Assert.Null(EngineCalls.Listener);
+        Update(timings, () => Assert.NotNull(EngineCalls.Listener));
+        Assert.Null(EngineCalls.Listener);
+        // One that throws is over too, and so is one in which everything is forgotten.
+        Assert.Throws<InvalidOperationException>(() => Update(timings, () => throw new InvalidOperationException()));
+        Assert.Null(EngineCalls.Listener);
+        Update(timings, () =>
+        {
+            timings.Forget();
+            Assert.Null(EngineCalls.Listener);
+        });
+        // One under way is timed to its end.
+        Update(timings, () =>
+        {
+            timings.Switch(false);
+            Asks("Spatial", "CastRay", 1);
+        });
+        Assert.Null(EngineCalls.Listener);
+        Assert.Equal(["Engine: Spatial.CastRay"], timings.Parts().Select(part => part.Path[^1]));
+        Update(timings, () => Assert.Null(EngineCalls.Listener));
+    }
+
+    [Fact]
+    public void A_listener_of_the_games_own_is_told_of_every_call_as_before()
+    {
+        Timings timings = On();
+        Own own = new(), other = new(), fails = new(fails: true);
+        try
+        {
+            EngineCalls.Listener = own;
+            Asks("Spatial", "CastRay", 1);
+            Update(timings, () => Asks("Spatial", "CastRay", 2));
+            Assert.Same(own, EngineCalls.Listener);
+            Asks("Spatial", "CastRay", 3);
+            timings.Switch(false);
+            Update(timings, () => Asks("Spatial", "CastRay", 4));
+            Assert.Equal(["Spatial.CastRay 1", "Spatial.CastRay 2", "Spatial.CastRay 3", "Spatial.CastRay 4"], own.Told);
+            Assert.Equal(1, Assert.Single(timings.Parts()).Updates);
+
+            // One that the game sets in the middle of an update stays, and is told together with the timing from the next on.
+            timings.Switch(true);
+            Update(timings, () => EngineCalls.Listener = other);
+            Assert.Same(other, EngineCalls.Listener);
+            Update(timings, () => Asks("Spatial", "CastRay", 5));
+            Assert.Equal((4, "Spatial.CastRay 5", 1), (own.Told.Count, Assert.Single(other.Told), timings.Parts().Count));
+
+            // It may hand on what it is told to whom it found there, even if that was the timing.
+            Update(timings, () => (other.HandsOnTo, EngineCalls.Listener) = (EngineCalls.Listener, other));
+            Update(timings, () => Asks("Spatial", "CastRay", 6));
+            Assert.Equal((2, 1), (other.Told.Count, timings.Slowest().Max(one => one.Parts.Sum(part => part.Calls))));
+
+            // What it throws is the Engine's to deal with, and the timing goes on.
+            EngineCalls.Listener = fails;
+            Update(timings, () => Assert.Throws<InvalidOperationException>(() => Asks("Spatial", "CastRay", 7)));
+            Update(timings, () => Assert.Throws<InvalidOperationException>(() => Asks("Spatial", "CastRay", 8)));
+            Assert.Equal((2, 2), (fails.Told.Count, timings.Parts().Single().Updates - 2));
+        }
+        finally
+        {
+            EngineCalls.Listener = null;
         }
     }
 

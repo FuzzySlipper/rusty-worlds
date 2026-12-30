@@ -5,7 +5,11 @@ using static Crossroads.Tests.Scenes.Window;
 
 namespace Crossroads.Tests.Scenes;
 
-/// <summary>What made Crossroads slow is found and named, and to look for it changes nothing.</summary>
+/// <summary>
+/// What made Crossroads slow is found and named, and to look for it changes nothing. While it is looked for the Engine tells of every call in the
+/// whole program, and refuses those that others make at that moment, so no other test runs beside these.
+/// </summary>
+[Collection(ByThemselves.Name)]
 public sealed class SlowTests
 {
     /// <summary>What is slowed down is so much slower than anything else that a busy machine doesn't take its place.</summary>
@@ -28,9 +32,28 @@ public sealed class SlowTests
         Assert.Equal(60, product.Timings.Parts().Single(part => part.Path is ["the scene"]).Updates);
     });
 
+    /// <summary>To begin the street anew takes long, and most of that is the Engine's, which makes a mesh of each model of small cubes.</summary>
+    [Fact]
+    public void A_slow_call_to_the_Engine_is_named_inside_the_part_that_made_it() => Loaded.InTheWindow("street", (product, window) =>
+    {
+        window.Tap(KeyboardControl.KeyT);
+        product.Timings.Switch(true);
+        window.Update(30);
+        window.Tap(KeyboardControl.KeyR);
+        window.Update(5);
+        SlowMoment slow = product.Timings.Slowest().First(one => one.Parts.Any(part => part.Path is ["loading"]));
+        TimedPart call = slow.Parts.First(part => part.Engine);
+        Assert.Equal("loading > Engine: Graphics.CreateCubeMesh", string.Join(" > ", call.Path));
+        Assert.True(call.Calls > 20 && call.Milliseconds > 5, $"{call}");
+        TimedPart loading = slow.Parts.Single(part => part.Path is ["loading"]);
+        Assert.InRange(slow.Engine, call.Milliseconds, slow.Whole.Milliseconds);
+        Assert.InRange(loading.Itself, 0, loading.Milliseconds - call.Milliseconds);
+        Assert.Null(EngineCalls.Listener);
+    });
+
     /// <summary>A stop is often in the walking, so it says which part of that.</summary>
     [Theory]
-    [InlineData("raid", "deciding > acting > going after somebody > walking > looking for a way")]
+    [InlineData("raid", "deciding > acting > going after somebody > walking > looking for a way > Engine: Spatial.EvaluateNavigationWaypoint")]
     [InlineData("raid", "deciding > acting > going after somebody > walking > keeping apart")]
     [InlineData("raid", "deciding > sensing > what stands between")]
     [InlineData("walking", "keeping up the map for walking")]

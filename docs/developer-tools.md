@@ -433,6 +433,24 @@ On the page in the menu it is a box to tick, and "Open" beside each moment. To t
 and 14 more that took next to nothing
 ```
 
+**Each call to the Engine is a part too,** inside the one that made it. So you see whether the part itself was slow or the Engine under it. This is the street of Crossroads beginning anew:
+
+```
+16: 152 ms, 0 s ago, street, after 0:01 of play, simulation step 63
+  took  calls  as a rule  new memory
+152 ms      1    0.85 ms     23.8 MB  update
+151 ms      1    0.72 ms     23.7 MB    loading
+ 83 ms     59   ran once        none      Engine: Graphics.CreateCubeMesh
+ 18 ms     37   ran once        none      Engine: VoxelBodies.OpenModel
+ 13 ms     37   ran once        none      Engine: VoxelBodies.SetModelSlots
+ 11 ms     59   ran once        none      Engine: VoxelBodies.ReadCells
+and 21 more that took next to nothing
+Calls to the Engine took 127 ms of it.
+Clearing up memory took 3.1 ms of it, while loading ran.
+```
+
+The time is the Engine's own. Lists and text are copied on their way to it and back, and that stays with the part around the call, as do new memory and clearing up.
+
 **Parts are inside parts.** The name you are given is the innermost part that alone took at least half the update. If several share the time, it names the part they are all in, and you open the moment to see them.
 
 **"As a rule" tells two kinds of slow apart.** A part that takes 12 ms in every update is slow each time. One that takes 0.1 ms and once 300 holds the world up once in a while, and `slow.parts` says so. The figure is right to about an eighth.
@@ -444,11 +462,10 @@ and 14 more that took next to nothing
 - *Outside the update.* Nothing of the game ran, and the next update came late all the same. Then the Engine was at work, or the machine at something else. A pause doesn't count.
 - *Clearing up memory.* .NET stops everything for it now and then. The part it fell into needn't be the one that made the memory, so look at the new memory of all of them.
 - *Drawing* goes on beside the update and doesn't stop the world. What it costs is in the tab Drawing.
-- *Calls to the Engine* count as part of whatever made them. They will have names of their own once the Engine tells of them (rusty-engine #12914).
 
 **On a busy machine a few milliseconds mean nothing.** They come to whichever part is running when the machine turns to something else. Look for a part that comes again.
 
-**For a tool:** the `simulationStep` of a moment is the one the Engine gives its own figures. `updateAttribution` in its [diagnostics](https://github.com/FuzzySlipper/rusty-engine/blob/main/docs/runtime-profiling.md) has the slowest update with what the Engine did after it, and `window.shown` in `engine.renderer` has the last frames, each with the step it showed.
+**For a tool:** the `simulationStep` of a moment is the one the Engine gives its own figures. `slowestUpdates` under `updateAttribution` in its [diagnostics](https://github.com/FuzzySlipper/rusty-engine/blob/main/docs/runtime-profiling.md) has the 20 slowest updates, each with what the Engine did after it, which is part of no call. In the data here `engine` marks the parts that are calls to it, and `engineMs` is what they took together. `window.shown` in `engine.renderer` has the last frames, each with the step it showed.
 
 ### Naming a part
 
@@ -470,6 +487,8 @@ Walking has the most of them, because a stop is often there: going after somebod
 
 **What it costs.** Off, a part costs about 4 ns more than the bare call, a twentieth of taking the time twice by hand. On, it costs about one and a half times as much as that. Neither makes new memory, except when a moment is kept. All of it was compared in one run, on a busy machine. In a raid in the village the difference was smaller than that between one run and the next.
 
+A call to the Engine costs some 60 ns more while it is on, compared in one run. The raid makes about 230 of them in an update, which comes to a hundredth of what the update takes. While it is off the Engine tells nobody, and they cost nothing.
+
 ### What a game does for it
 
 It makes one `Timings`, and registers `SlowDebugModule`. `EveryGamesPages.Slow` is its page. At the start of its update it says:
@@ -480,9 +499,13 @@ using Timings.Update timed = timings.Begin(update.Facts);
 
 In Crossroads that is five lines, and one for each part of its own.
 
+**A game with a listener of its own** (`EngineCalls.Listener`) keeps it. The Engine tells only one, so in each timed update the timing takes its place, hands on every call to it, and gives the place back at the end. Between updates, and while the timing is off, nothing is changed. If the game sets another during an update, that one stays, and both are told from the next update on.
+
+**In tests** the listener is one for the whole program, and the Engine refuses a call that another thread makes just while it tells of one. So a test that switches the timing on runs with no other beside it, as `SlowTests` does.
+
 ### What each game would delete
 
-**Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go once the Engine tells of its calls.
+**Wandering:** `MapUpdateProfile.cs`, `UpdateTimes.cs` and `UpdateTimesDebugModule.cs`, about 270 lines. Its marks become parts, about forty of them. A mark ends a piece of time, and a part goes round it, so each has to be looked at. `craft.updates` also tells how many updates went over a frame, the frames in a second, and the memory of the whole program, which this doesn't. A game that wants those keeps them. `EngineClock.cs` and its sixty calls can go too, since the calls name themselves.
 
 **Dagger:** nothing yet, for it only times a few things by themselves. Those that a developer looks at can become parts, such as what hangs and what lies about loose.
 
