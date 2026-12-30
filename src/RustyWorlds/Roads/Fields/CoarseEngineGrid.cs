@@ -41,22 +41,51 @@ internal sealed class CoarseEngineGrid : IDisposable
         CoarseNode NodeB,
         PlanarNavCell[] Cells);
 
+    private readonly record struct AdmittedEdge(
+        NodeKey A,
+        NodeKey B,
+        PlanarNavCell Gate1,
+        PlanarNavCell Gate2,
+        ulong Cost);
+
+    private enum BuildPhase { SamplingCells, LinkingEdges, Finalizing }
+
+    private sealed class PendingBuildState(string modeKey, ulong groundRev, ulong policyRev, double queryTime)
+    {
+        public string ModeKey { get; } = modeKey;
+        public ulong GroundRev { get; } = groundRev;
+        public ulong PolicyRev { get; } = policyRev;
+        public double QueryTime { get; set; } = queryTime;
+        public BuildPhase Phase { get; set; } = BuildPhase.SamplingCells;
+        public int NextCellIndex { get; set; }
+        public int NextEdgeIndex { get; set; }
+        public List<CoarseNode> Nodes { get; } = [];
+        public Dictionary<NodeKey, CoarseNode> NodeByKey { get; } = [];
+        public HashSet<NodeKey> SplitCells { get; } = [];
+        public List<AdmittedEdge> Edges { get; } = [];
+    }
+
     private readonly ISpatialService spatial;
     private readonly SpatialSession session;
     private readonly IOpenGround ground;
     private readonly double cellSize;
-    private readonly int minCx, maxCx, minCz, maxCz;
+    private readonly int minCx, maxCx, minCz, maxCz, widthCells, totalCells;
 
     private readonly List<CoarseNode> nodes = [];
     private readonly Dictionary<NodeKey, CoarseNode> nodeByKey = [];
     private readonly Dictionary<PlanarNavCell, CoarseNode> nodeByEngineCell = [];
     private readonly Dictionary<PlanarNavCell, CrossingSpan> crossingByEngineCell = [];
     private readonly HashSet<NodeKey> splitCells = [];
+    private readonly List<AdmittedEdge> edges = [];
     private readonly List<CrossingSpan> admittedCrossings = [];
     private readonly List<RouteRefusal> crossingRefusals = [];
     private readonly HashSet<(string Where, string Why)> seenCrossingRefusals = [];
     private readonly Dictionary<(int From, int To), PlanarNavCell[]?> pathCache = [];
     private readonly Queue<(int From, int To)> pathCacheOrder = new();
+    private readonly List<(Vector2 Min, Vector2 Max)> dirtyRegions = [];
+    private NavigationTraversalCell[] baseOverlay = [];
+    private PendingBuildState? pendingBuild;
+    private ulong dirtyTargetGroundRev;
     private int[] componentOf = [];
     private uint maxVisited;
     private bool disposed;
@@ -74,6 +103,8 @@ internal sealed class CoarseEngineGrid : IDisposable
         maxCz = (int)Math.Ceiling(Math.Max(ground.Min.Y, ground.Max.Y) / cellSize) - 1;
         if (maxCx < minCx || maxCz < minCz)
             throw new ArgumentException("IOpenGround bounds must cover at least one coarse cell.", nameof(ground));
+        widthCells = maxCx - minCx + 1;
+        totalCells = widthCells * (maxCz - minCz + 1);
 
         session = spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes));
     }
@@ -87,108 +118,297 @@ internal sealed class CoarseEngineGrid : IDisposable
 
     internal bool Matches(IFieldRoutePolicy policy) =>
         IsBuilt
+        && dirtyRegions.Count == 0
         && GroundRevision == ground.Revision
         && PolicyRevision == policy.PolicyRevision
         && string.Equals(ModeKey, policy.ModeKey, StringComparison.Ordinal);
 
-    internal void Build(IFieldRoutePolicy policy, double queryTime)
+    internal void MarkDirtyRegion(Vector2 min, Vector2 max)
+    {
+        if (!IsBuilt)
+        {
+            pendingBuild = null;
+            return;
+        }
+        dirtyRegions.Add((min, max));
+        dirtyTargetGroundRev = ground.Revision;
+        pendingBuild = null;
+    }
+
+    internal void EnsureBuilt(IFieldRoutePolicy policy, double queryTime)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        if (Matches(policy)) return;
+        while (!PrepareStep(policy, queryTime, int.MaxValue)) { }
+    }
 
-        nodes.Clear();
-        nodeByKey.Clear();
+    /// <summary>
+    /// Advances coarse-grid preparation by at most <paramref name="maxCells"/> cells or edge-nodes, returning true once
+    /// the Engine navigation grid is published and ready for queries. Spreads first-build cost cleanly across frames.
+    /// </summary>
+    internal bool PrepareStep(IFieldRoutePolicy policy, double queryTime, int maxCells)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (maxCells < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxCells), $"maxCells must be at least 1, not {maxCells}.");
+        if (Matches(policy)) return true;
+
+        // Fast localized update when the caller marked a specific changed region after building this mode.
+        if (IsBuilt
+            && dirtyRegions.Count > 0
+            && ground.Revision == dirtyTargetGroundRev
+            && string.Equals(ModeKey, policy.ModeKey, StringComparison.Ordinal))
+        {
+            ApplyDirtyRegions(policy, queryTime);
+            return true;
+        }
+
+        dirtyRegions.Clear();
+
+        if (pendingBuild is null
+            || pendingBuild.GroundRev != ground.Revision
+            || pendingBuild.PolicyRev != policy.PolicyRevision
+            || !string.Equals(pendingBuild.ModeKey, policy.ModeKey, StringComparison.Ordinal))
+        {
+            pendingBuild = new PendingBuildState(policy.ModeKey, ground.Revision, policy.PolicyRevision, queryTime);
+        }
+        else
+        {
+            pendingBuild.QueryTime = queryTime;
+        }
+
+        PendingBuildState state = pendingBuild;
+        int budget = maxCells;
+
+        if (state.Phase == BuildPhase.SamplingCells)
+        {
+            SurfaceBuffer surfaceBuf = default;
+            int end = Math.Min(totalCells, state.NextCellIndex + budget);
+            for (int idx = state.NextCellIndex; idx < end; idx++)
+            {
+                int cz = minCz + idx / widthCells;
+                int cx = minCx + idx % widthCells;
+                SampleCellInto(cx, cz, policy, surfaceBuf, state.Nodes, state.NodeByKey, state.SplitCells);
+            }
+            budget -= end - state.NextCellIndex;
+            state.NextCellIndex = end;
+            if (state.NextCellIndex >= totalCells)
+                state.Phase = BuildPhase.LinkingEdges;
+            else
+                return false;
+        }
+
+        if (state.Phase == BuildPhase.LinkingEdges && budget > 0)
+        {
+            int end = Math.Min(state.Nodes.Count, state.NextEdgeIndex + budget);
+            for (int i = state.NextEdgeIndex; i < end; i++)
+                LinkCardinalEdgesFor(state.Nodes[i], policy, state.NodeByKey, state.Edges);
+            budget -= end - state.NextEdgeIndex;
+            state.NextEdgeIndex = end;
+            if (state.NextEdgeIndex >= state.Nodes.Count)
+                state.Phase = BuildPhase.Finalizing;
+            else
+                return false;
+        }
+
+        if (state.Phase == BuildPhase.Finalizing && (budget > 0 || maxCells == int.MaxValue))
+        {
+            nodes.Clear();
+            nodeByKey.Clear();
+            splitCells.Clear();
+            edges.Clear();
+
+            nodes.AddRange(state.Nodes);
+            foreach (KeyValuePair<NodeKey, CoarseNode> kv in state.NodeByKey) nodeByKey[kv.Key] = kv.Value;
+            foreach (NodeKey split in state.SplitCells) splitCells.Add(split);
+            edges.AddRange(state.Edges);
+
+            pendingBuild = null;
+            FinalizeAndPublish(policy, state.QueryTime);
+            return true;
+        }
+
+        return false;
+    }
+
+    internal void Build(IFieldRoutePolicy policy, double queryTime) => EnsureBuilt(policy, queryTime);
+
+    private void ApplyDirtyRegions(IFieldRoutePolicy policy, double queryTime)
+    {
+        HashSet<(int Cx, int Cz)> dirtyCells = [];
+        HashSet<(int Cx, int Cz)> edgeWindow = [];
+        for (int r = 0; r < dirtyRegions.Count; r++)
+        {
+            (Vector2 min, Vector2 max) = dirtyRegions[r];
+            int cx0 = Math.Clamp((int)Math.Floor(Math.Min(min.X, max.X) / cellSize), minCx, maxCx);
+            int cx1 = Math.Clamp((int)Math.Ceiling(Math.Max(min.X, max.X) / cellSize) - 1, minCx, maxCx);
+            int cz0 = Math.Clamp((int)Math.Floor(Math.Min(min.Y, max.Y) / cellSize), minCz, maxCz);
+            int cz1 = Math.Clamp((int)Math.Ceiling(Math.Max(min.Y, max.Y) / cellSize) - 1, minCz, maxCz);
+            for (int cz = cz0; cz <= cz1; cz++)
+                for (int cx = cx0; cx <= cx1; cx++)
+                    dirtyCells.Add((cx, cz));
+
+            int ex0 = Math.Max(minCx, cx0 - 1), ex1 = Math.Min(maxCx, cx1 + 1);
+            int ez0 = Math.Max(minCz, cz0 - 1), ez1 = Math.Min(maxCz, cz1 + 1);
+            for (int cz = ez0; cz <= ez1; cz++)
+                for (int cx = ex0; cx <= ex1; cx++)
+                    edgeWindow.Add((cx, cz));
+        }
+        dirtyRegions.Clear();
+
+        // Remove stale nodes and split markers inside dirty cells only.
+        for (int i = nodes.Count - 1; i >= 0; i--)
+        {
+            NodeKey k = nodes[i].Key;
+            if (dirtyCells.Contains((k.Cx, k.Cz)))
+            {
+                nodeByKey.Remove(k);
+                nodes.RemoveAt(i);
+            }
+        }
+        splitCells.RemoveWhere(k => dirtyCells.Contains((k.Cx, k.Cz)));
+
+        // Remove stale cardinal edges that start inside the 1-cell expanded edge window or terminate in a dirty cell.
+        for (int i = edges.Count - 1; i >= 0; i--)
+        {
+            AdmittedEdge e = edges[i];
+            if (edgeWindow.Contains((e.A.Cx, e.A.Cz)) || dirtyCells.Contains((e.B.Cx, e.B.Cz)))
+                edges.RemoveAt(i);
+        }
+
+        // Re-sample only the dirty cells.
+        SurfaceBuffer surfaceBuf = default;
+        foreach ((int cx, int cz) in dirtyCells)
+            SampleCellInto(cx, cz, policy, surfaceBuf, nodes, nodeByKey, splitCells);
+
+        // Re-index nodes cleanly so every node's Index matches its slot in `nodes`.
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Index != i)
+            {
+                CoarseNode reindexed = nodes[i] with { Index = i };
+                nodes[i] = reindexed;
+                nodeByKey[reindexed.Key] = reindexed;
+            }
+        }
+
+        // Re-link only cardinal edges originating inside the expanded edge window.
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            CoarseNode n = nodes[i];
+            if (edgeWindow.Contains((n.Key.Cx, n.Key.Cz)))
+                LinkCardinalEdgesFor(n, policy, nodeByKey, edges);
+        }
+
+        FinalizeAndPublish(policy, queryTime);
+    }
+
+    private void SampleCellInto(
+        int cx,
+        int cz,
+        IFieldRoutePolicy policy,
+        SurfaceBuffer surfaceBuf,
+        List<CoarseNode> targetNodes,
+        Dictionary<NodeKey, CoarseNode> targetByKey,
+        HashSet<NodeKey> targetSplits)
+    {
+        double midX = (cx + 0.5) * cellSize;
+        double midZ = (cz + 0.5) * cellSize;
+        int count = ground.SurfacesAt(midX, midZ, surfaceBuf);
+        for (int s = 0; s < count; s++)
+        {
+            GroundSurface surface = surfaceBuf[s];
+            if (surface.Layer < 0) continue;
+            GroundPoint center = new(new Vector3((float)midX, surface.Elevation, (float)midZ), surface.Layer, surface.Kind);
+
+            if (!IsSurfaceAllowed(surface, center, policy, out _, out double areaCost))
+                continue;
+
+            // A coarse cell containing both banks of a river or split by a barrier must NOT connect them.
+            if (IsCellSplitByBarrier(cx, cz, center, policy, out _))
+            {
+                targetSplits.Add(new NodeKey(cx, cz, surface.Layer));
+                continue;
+            }
+
+            double weight = Math.Max(1.0, policy.FieldCostWeight(surface) * areaCost);
+            PlanarNavCell engineCell = new((long)cx * Stride, (long)surface.Layer * Stride, (long)cz * Stride);
+            CoarseNode node = new(new NodeKey(cx, cz, surface.Layer), targetNodes.Count, center, weight, engineCell);
+            targetNodes.Add(node);
+            targetByKey[node.Key] = node;
+        }
+    }
+
+    private void LinkCardinalEdgesFor(
+        CoarseNode a,
+        IFieldRoutePolicy policy,
+        Dictionary<NodeKey, CoarseNode> lookup,
+        List<AdmittedEdge> targetEdges)
+    {
+        ReadOnlySpan<(int Dx, int Dz)> dirs = [(1, 0), (0, 1)];
+        for (int d = 0; d < dirs.Length; d++)
+        {
+            int nx = a.Key.Cx + dirs[d].Dx;
+            int nz = a.Key.Cz + dirs[d].Dz;
+            if (nx > maxCx || nz > maxCz) continue;
+
+            for (int dl = -1; dl <= 1; dl++)
+            {
+                int targetLayer = a.Key.Layer + dl;
+                if (targetLayer < 0) continue;
+                if (!lookup.TryGetValue(new NodeKey(nx, nz, targetLayer), out CoarseNode? b)) continue;
+
+                // Prevent cross-layer ramp cells from sharing an axis edge with a same-layer underpass edge.
+                if (dl != 0 && (lookup.ContainsKey(new NodeKey(nx, nz, a.Key.Layer)) || lookup.ContainsKey(new NodeKey(a.Key.Cx, a.Key.Cz, targetLayer))))
+                    continue;
+
+                if (!CheckBidirectionalStep(a.Point, b.Point, policy, out _))
+                    continue;
+
+                long y0 = a.EngineCell.Y;
+                long y1 = b.EngineCell.Y;
+                int stepY = Math.Sign(y1 - y0);
+                PlanarNavCell gate1 = new(a.EngineCell.X + dirs[d].Dx, y0 + stepY, a.EngineCell.Z + dirs[d].Dz);
+                PlanarNavCell gate2 = new(a.EngineCell.X + 2 * dirs[d].Dx, y0 + 2 * stepY, a.EngineCell.Z + 2 * dirs[d].Dz);
+                ulong edgeCost = ScaleCost((a.CostWeight + b.CostWeight) * 0.5);
+                targetEdges.Add(new AdmittedEdge(a.Key, b.Key, gate1, gate2, edgeCost));
+            }
+        }
+    }
+
+    private void FinalizeAndPublish(IFieldRoutePolicy policy, double queryTime)
+    {
         nodeByEngineCell.Clear();
         crossingByEngineCell.Clear();
-        splitCells.Clear();
         admittedCrossings.Clear();
         crossingRefusals.Clear();
         seenCrossingRefusals.Clear();
         pathCache.Clear();
         pathCacheOrder.Clear();
 
-        List<PlanarNavCell> engineCells = [];
-        List<NavigationTraversalCell> overlay = [];
-        HashSet<PlanarNavCell> emitted = [];
+        List<PlanarNavCell> engineCells = new(nodes.Count + edges.Count * 2);
+        List<NavigationTraversalCell> overlay = new(nodes.Count + edges.Count * 2);
+        HashSet<PlanarNavCell> emitted = new(nodes.Count + edges.Count * 2);
 
-        SurfaceBuffer surfaceBuf = default;
-
-        // 1. Inspect every coarse cell and each surface layer within it.
-        for (int cz = minCz; cz <= maxCz; cz++)
+        for (int i = 0; i < nodes.Count; i++)
         {
-            double midZ = (cz + 0.5) * cellSize;
-            for (int cx = minCx; cx <= maxCx; cx++)
-            {
-                double midX = (cx + 0.5) * cellSize;
-                int count = ground.SurfacesAt(midX, midZ, surfaceBuf);
-                for (int s = 0; s < count; s++)
-                {
-                    GroundSurface surface = surfaceBuf[s];
-                    if (surface.Layer < 0) continue;
-                    GroundPoint center = new(new Vector3((float)midX, surface.Elevation, (float)midZ), surface.Layer, surface.Kind);
-
-                    if (!IsSurfaceAllowed(surface, center, policy, out _, out double areaCost))
-                        continue;
-
-                    // A coarse cell containing both banks of a river or split by a barrier must NOT connect them.
-                    if (IsCellSplitByBarrier(cx, cz, center, policy, out _))
-                    {
-                        splitCells.Add(new NodeKey(cx, cz, surface.Layer));
-                        continue;
-                    }
-
-                    double weight = Math.Max(1.0, policy.FieldCostWeight(surface) * areaCost);
-                    PlanarNavCell engineCell = new((long)cx * Stride, (long)surface.Layer * Stride, (long)cz * Stride);
-                    CoarseNode node = new(new NodeKey(cx, cz, surface.Layer), nodes.Count, center, weight, engineCell);
-                    nodes.Add(node);
-                    nodeByKey[node.Key] = node;
-                    nodeByEngineCell[engineCell] = node;
-                    AddEngineCell(engineCell, ScaleCost(weight), engineCells, overlay, emitted);
-                }
-            }
+            CoarseNode node = nodes[i];
+            nodeByEngineCell[node.EngineCell] = node;
+            AddEngineCell(node.EngineCell, ScaleCost(node.CostWeight), engineCells, overlay, emitted);
         }
 
         DisjointSet dsu = new(nodes.Count);
-
-        // 2. Admit cardinal edges between neighboring coarse nodes when local checks pass in BOTH directions.
-        //    (Until Engine exposes directed edges on ReplaceNavigation, steep one-way drops are refused both ways.)
-        ReadOnlySpan<(int Dx, int Dz)> dirs = [(1, 0), (0, 1)];
-        for (int i = 0; i < nodes.Count; i++)
+        for (int i = 0; i < edges.Count; i++)
         {
-            CoarseNode a = nodes[i];
-            for (int d = 0; d < dirs.Length; d++)
-            {
-                int nx = a.Key.Cx + dirs[d].Dx;
-                int nz = a.Key.Cz + dirs[d].Dz;
-                if (nx > maxCx || nz > maxCz) continue;
-
-                // Same-layer neighbor first, then adjacent layer (+/-1) for real bridge ramps.
-                for (int dl = -1; dl <= 1; dl++)
-                {
-                    int targetLayer = a.Key.Layer + dl;
-                    if (targetLayer < 0) continue;
-                    if (!nodeByKey.TryGetValue(new NodeKey(nx, nz, targetLayer), out CoarseNode? b)) continue;
-
-                    // Prevent cross-layer ramp cells from sharing an axis edge with a same-layer underpass edge.
-                    if (dl != 0 && (nodeByKey.ContainsKey(new NodeKey(nx, nz, a.Key.Layer)) || nodeByKey.ContainsKey(new NodeKey(a.Key.Cx, a.Key.Cz, targetLayer))))
-                        continue;
-
-                    if (!CheckBidirectionalStep(a.Point, b.Point, policy, out _))
-                        continue;
-
-                    long y0 = a.EngineCell.Y;
-                    long y1 = b.EngineCell.Y;
-                    int stepY = Math.Sign(y1 - y0);
-                    PlanarNavCell gate1 = new(a.EngineCell.X + dirs[d].Dx, y0 + stepY, a.EngineCell.Z + dirs[d].Dz);
-                    PlanarNavCell gate2 = new(a.EngineCell.X + 2 * dirs[d].Dx, y0 + 2 * stepY, a.EngineCell.Z + 2 * dirs[d].Dz);
-                    ulong edgeCost = ScaleCost((a.CostWeight + b.CostWeight) * 0.5);
-                    AddEngineCell(gate1, edgeCost, engineCells, overlay, emitted);
-                    AddEngineCell(gate2, edgeCost, engineCells, overlay, emitted);
-                    dsu.Union(a.Index, b.Index);
-                }
-            }
+            AdmittedEdge e = edges[i];
+            if (!nodeByKey.TryGetValue(e.A, out CoarseNode? na) || !nodeByKey.TryGetValue(e.B, out CoarseNode? nb))
+                continue;
+            AddEngineCell(e.Gate1, e.Cost, engineCells, overlay, emitted);
+            AddEngineCell(e.Gate2, e.Cost, engineCells, overlay, emitted);
+            dsu.Union(na.Index, nb.Index);
         }
 
-        // 3. Admit permitted FieldCrossings (narrow footbridges, fords, crossing decks spanning split cells).
+        // Admit permitted FieldCrossings (narrow footbridges, fords, crossing decks spanning split cells).
         IReadOnlyList<FieldCrossing> crossings = ground.Crossings;
         for (int c = 0; c < crossings.Count; c++)
         {
@@ -199,11 +419,8 @@ internal sealed class CoarseEngineGrid : IDisposable
                     $"too narrow ({crossing.Width:0.##} m < {policy.BodyWidth:0.##} m)"));
                 continue;
             }
-            if (!policy.KnownMayCross(crossing, queryTime, out string? knownWhy))
-            {
-                RecordCrossingRefusal(crossing.Name, string.IsNullOrWhiteSpace(knownWhy) ? $"{crossing.Name} is closed" : knownWhy);
-                continue;
-            }
+            // Note: time-dependent KnownMayCross(crossing, moment) is NOT baked into cached grid topology
+            // so scheduled openings/closures stay exact at expected passage time across queries and waypoints.
             if (IsCrossingBlockedByKnownArea(crossing, policy, out string? areaWhy))
             {
                 RecordCrossingRefusal(crossing.Name, areaWhy!);
@@ -218,7 +435,6 @@ internal sealed class CoarseEngineGrid : IDisposable
                 continue;
             }
 
-            // Prefer a crossing anchor pair aligned along X or Z so the crossing bridge runs straight across split cells.
             (CoarseNode nodeA, CoarseNode nodeB) = PickBestCrossingNodes(anchorsA, anchorsB);
             if (nodeA.Index == nodeB.Index) continue;
 
@@ -240,18 +456,19 @@ internal sealed class CoarseEngineGrid : IDisposable
             dsu.Union(nodeA.Index, nodeB.Index);
         }
 
-        // 4. Snapshot component labels for O(1) unreachable rejection.
+        // Snapshot component labels for O(1) unreachable rejection.
         componentOf = new int[nodes.Count];
         for (int i = 0; i < nodes.Count; i++) componentOf[i] = dsu.Find(i);
 
-        // 5. Publish to Engine's Spatial.ReplaceNavigation + ReplaceNavigationTraversal.
+        // Publish to Engine's Spatial.ReplaceNavigation + ReplaceNavigationTraversal.
+        baseOverlay = overlay.ToArray();
         if (engineCells.Count > 0)
         {
             spatial.ReplaceNavigation(new NavigationReplaceRequest(
                 session,
                 new PlanarNavConfig(1, cellSize / Stride, 16, 1),
                 engineCells.ToArray()));
-            spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(session, overlay.ToArray(), 1));
+            spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(session, baseOverlay, 1));
         }
         else
         {
@@ -389,9 +606,15 @@ internal sealed class CoarseEngineGrid : IDisposable
     /// Finds a smoothed, locally verified open-ground path between two legal <see cref="GroundPoint"/>s using the Engine's
     /// weighted A* search (<see cref="ISpatialService.RequestWeightedNavigationPath"/>).
     /// </summary>
-    internal FieldPathResult FindPath(in GroundPoint from, in GroundPoint to, IFieldRoutePolicy policy)
+    internal FieldPathResult FindPath(
+        in GroundPoint from,
+        in GroundPoint to,
+        IFieldRoutePolicy policy,
+        HashSet<string>? excludedCrossings = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+
+        bool hasExclusions = excludedCrossings is { Count: > 0 };
 
         // Same spot on the same layer: trivial 0-length arrival.
         double flatDistance = Road.Flat(from.Feet, to.Feet);
@@ -408,7 +631,7 @@ internal sealed class CoarseEngineGrid : IDisposable
         if (startAnchors.Count == 0 || goalAnchors.Count == 0)
         {
             if (shortDirect)
-                return new FieldPathResult(true, [from.Feet, to.Feet], [], flatDistance, null, []);
+                return BuildDirectChordResult(from, to, flatDistance, policy);
             string why = startAnchors.Count == 0
                 ? "start point cannot reach connected open ground"
                 : "destination cannot be reached from connected open ground";
@@ -438,17 +661,19 @@ internal sealed class CoarseEngineGrid : IDisposable
         if (bestPair is null)
         {
             if (shortDirect)
-                return new FieldPathResult(true, [from.Feet, to.Feet], [], flatDistance, null, []);
+                return BuildDirectChordResult(from, to, flatDistance, policy);
             string why = "no connected open-ground path reaches the destination";
             return new FieldPathResult(false, [], [], 0, why, BuildUnreachableRefusals(from, to, policy, why));
         }
 
-        // Query Engine weighted A* (reusing cached coarse cell path for repeated pointer previews).
-        PlanarNavCell[]? rawPath = QueryEnginePath(bestPair.Value.Start.Node, bestPair.Value.Goal.Node);
+        // Query Engine weighted A* (reusing cached coarse cell path for repeated pointer previews when no crossing is excluded).
+        PlanarNavCell[]? rawPath = hasExclusions
+            ? QueryEnginePathExcluding(bestPair.Value.Start.Node, bestPair.Value.Goal.Node, excludedCrossings!)
+            : QueryEnginePath(bestPair.Value.Start.Node, bestPair.Value.Goal.Node);
         if (rawPath is null)
         {
             if (shortDirect)
-                return new FieldPathResult(true, [from.Feet, to.Feet], [], flatDistance, null, []);
+                return BuildDirectChordResult(from, to, flatDistance, policy);
             string why = "Engine navigation search found no open-ground path";
             return new FieldPathResult(false, [], [], 0, why, BuildUnreachableRefusals(from, to, policy, why));
         }
@@ -456,21 +681,72 @@ internal sealed class CoarseEngineGrid : IDisposable
         // Decode Engine cell path into real ground points, preserving pinned FieldCrossing approaches & midpoints.
         (List<GroundPoint> decoded, List<(int PointIndex, FieldCrossing Crossing)> crossingsOnPath) = DecodePath(from, to, rawPath);
 
-        // Smooth away 4-neighbor staircase inflation using local-checked, cost-preserving string pulling.
+        // Smooth away 4-neighbor staircase inflation using local-checked, cost-preserving string pulling,
+        // while preserving vertical ground elevation profile and area-entry gates.
         (List<Vector3> smoothed, List<Gate> gates, double length, double smoothedWeightCost) =
             SmoothPath(decoded, crossingsOnPath, policy);
 
         // If a direct clear straight chord is strictly no worse in weighted terrain cost (e.g. straight diagonal walk
-        // across uniform open ground), prefer the exact straight line (zero grid distortion).
+        // across uniform open ground), prefer the exact straight line (zero horizontal grid distortion) while keeping
+        // the sampled elevation profile and any area-entry gates.
         if (crossingsOnPath.Count == 0 && from.Layer == to.Layer && smoothed.Count > 2
             && CheckBidirectionalStep(from, to, policy, out _))
         {
             double directWeightCost = IntegrateWeightedCost(from, to, policy);
             if (directWeightCost <= smoothedWeightCost + 1e-6)
-                return new FieldPathResult(true, [from.Feet, to.Feet], [], flatDistance, null, []);
+                return BuildDirectChordResult(from, to, flatDistance, policy);
         }
 
         return new FieldPathResult(true, smoothed, gates, length, null, []);
+    }
+
+    private FieldPathResult BuildDirectChordResult(in GroundPoint from, in GroundPoint to, double flatDistance, IFieldRoutePolicy policy)
+    {
+        List<Vector3> pts = [from.Feet];
+        List<int> layers = [from.Layer];
+        AppendElevationProfileSegment(pts, layers, from.Feet, to.Feet, from.Layer, Math.Min(0.2, policy.MaxJoinElevationDiff * 0.3), depth: 0);
+        pts.Add(to.Feet);
+        layers.Add(to.Layer);
+        List<Gate> gates = [];
+        AttachAreaEntryGates(pts, layers, gates, coveredCrossingAreas: []);
+        return new FieldPathResult(true, pts, gates, flatDistance, null, []);
+    }
+
+    private PlanarNavCell[]? QueryEnginePathExcluding(CoarseNode start, CoarseNode goal, HashSet<string> excludedCrossings)
+    {
+        if (start.Index == goal.Index) return [start.EngineCell];
+
+        HashSet<PlanarNavCell> blocked = [];
+        for (int i = 0; i < admittedCrossings.Count; i++)
+        {
+            CrossingSpan span = admittedCrossings[i];
+            if (!excludedCrossings.Contains(span.Crossing.Name)) continue;
+            for (int k = 0; k < span.Cells.Length; k++)
+                blocked.Add(span.Cells[k]);
+        }
+        if (blocked.Count == 0)
+            return QueryEnginePath(start, goal);
+
+        NavigationTraversalCell[] temp = new NavigationTraversalCell[baseOverlay.Length];
+        for (int i = 0; i < baseOverlay.Length; i++)
+        {
+            NavigationTraversalCell cell = baseOverlay[i];
+            temp[i] = blocked.Contains(cell.Cell)
+                ? new NavigationTraversalCell(cell.Cell, Allowed: false, TraversalCost: cell.TraversalCost)
+                : cell;
+        }
+
+        spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(session, temp, 1));
+        try
+        {
+            NavigationWeightedPathResult result = spatial.RequestWeightedNavigationPath(
+                new NavigationWeightedPathRequest(session, start.EngineCell, goal.EngineCell, maxVisited, 1));
+            return result.Outcome == NavigationPathOutcome.Reached ? result.Path.ToArray() : null;
+        }
+        finally
+        {
+            spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(session, baseOverlay, 1));
+        }
     }
 
     private PlanarNavCell[]? QueryEnginePath(CoarseNode start, CoarseNode goal)
@@ -613,11 +889,14 @@ internal sealed class CoarseEngineGrid : IDisposable
             }
         }
 
-        // Convert to flat polyline + crossing Gates placed at exact cumulative flat metres along the smoothed way.
+        // Convert to flat polyline (preserving ground elevation profile via collinear XZ vertices) + crossing & area Gates.
         List<Vector3> worldPts = [];
+        List<int> worldLayers = [];
         List<Gate> resultGates = [];
+        HashSet<ulong> coveredCrossingAreas = [];
         double totalLength = 0;
         double totalWeight = 0;
+        double maxElevDeviation = Math.Min(0.2, policy.MaxJoinElevationDiff * 0.3);
 
         for (int i = 0; i < kept.Count; i++)
         {
@@ -627,18 +906,133 @@ internal sealed class CoarseEngineGrid : IDisposable
                 if (segLen <= TravelMath.SameMetres)
                 {
                     if (crossingAtKept.TryGetValue(i, out FieldCrossing? sameSpotCrossing))
+                    {
                         resultGates.Add(new Gate(sameSpotCrossing.Name, totalLength));
+                        if (sameSpotCrossing.AreaId is ulong sameAid) coveredCrossingAreas.Add(sameAid);
+                    }
                     continue;
                 }
+                bool crossingSegment = crossingAtKept.ContainsKey(i - 1)
+                    || (i >= 2 && crossingAtKept.ContainsKey(i - 2));
+                if (!crossingSegment && kept[i - 1].Layer == kept[i].Layer)
+                    AppendElevationProfileSegment(worldPts, worldLayers, kept[i - 1].Feet, kept[i].Feet, kept[i].Layer, maxElevDeviation, depth: 0);
+
                 totalLength += segLen;
                 totalWeight += IntegrateWeightedCost(kept[i - 1], kept[i], policy);
             }
             worldPts.Add(kept[i].Feet);
+            worldLayers.Add(kept[i].Layer);
             if (crossingAtKept.TryGetValue(i, out FieldCrossing? crossing))
+            {
                 resultGates.Add(new Gate(crossing.Name, totalLength));
+                if (crossing.AreaId is ulong aid) coveredCrossingAreas.Add(aid);
+            }
         }
 
+        AttachAreaEntryGates(worldPts, worldLayers, resultGates, coveredCrossingAreas);
         return (worldPts, resultGates, totalLength, totalWeight);
+    }
+
+    /// <summary>
+    /// Inserts strictly collinear XZ intermediate vertices wherever ground elevation on <paramref name="layer"/>
+    /// deviates from linear interpolation between <paramref name="a"/> and <paramref name="b"/> by more than
+    /// <paramref name="maxDeviation"/>. Preserves exact flat Euclidean distance while keeping <see cref="Road.At(double)"/>
+    /// on the real terrain surface across hills and valleys.
+    /// </summary>
+    private void AppendElevationProfileSegment(List<Vector3> into, List<int> intoLayers, Vector3 a, Vector3 b, int layer, double maxDeviation, int depth)
+    {
+        double segFlat = Road.Flat(a, b);
+        if (depth >= 8 || segFlat <= Math.Max(0.5, ground.LocalCheckStep * 1.5)) return;
+
+        int samples = Math.Clamp((int)Math.Ceiling(segFlat / Math.Max(0.5, ground.LocalCheckStep)), 2, 32);
+        double bestErr = maxDeviation;
+        Vector3 bestPt = default;
+        bool found = false;
+        SurfaceBuffer buf = default;
+
+        for (int i = 1; i < samples; i++)
+        {
+            double t = (double)i / samples;
+            float x = (float)(a.X + ((double)b.X - a.X) * t);
+            float z = (float)(a.Z + ((double)b.Z - a.Z) * t);
+            float lerpY = (float)(a.Y + ((double)b.Y - a.Y) * t);
+            int count = ground.SurfacesAt(x, z, buf);
+            ReadOnlySpan<GroundSurface> span = buf;
+            if (!TryPickTransitionSurface(span[..count], layer, layer, lerpY, out GroundSurface surface)) continue;
+            double err = Math.Abs(surface.Elevation - lerpY);
+            if (err > bestErr)
+            {
+                bestErr = err;
+                bestPt = new Vector3(x, surface.Elevation, z);
+                found = true;
+            }
+        }
+
+        if (!found) return;
+        AppendElevationProfileSegment(into, intoLayers, a, bestPt, layer, maxDeviation, depth + 1);
+        into.Add(bestPt);
+        intoLayers.Add(layer);
+        AppendElevationProfileSegment(into, intoLayers, bestPt, b, layer, maxDeviation, depth + 1);
+    }
+
+    /// <summary>
+    /// Places area-entry <see cref="Gate"/>s on legal ground strictly outside each <see cref="FieldArea"/> the polyline
+    /// enters so undiscovered closed areas stop live <see cref="RoadTravel"/> cleanly before entry without leaking into previews.
+    /// </summary>
+    private void AttachAreaEntryGates(List<Vector3> worldPts, List<int> worldLayers, List<Gate> gates, HashSet<ulong> coveredCrossingAreas)
+    {
+        IReadOnlyList<FieldArea> areas = ground.Areas;
+        if (areas.Count == 0 || worldPts.Count < 2) return;
+
+        double probeStep = Math.Max(0.25, Math.Min(0.5, ground.LocalCheckStep));
+        bool addedAny = false;
+
+        for (int aIdx = 0; aIdx < areas.Count; aIdx++)
+        {
+            FieldArea area = areas[aIdx];
+            if (coveredCrossingAreas.Contains(area.Id)) continue;
+
+            double acc = 0;
+            bool wasInside = area.Contains(new GroundPoint(worldPts[0], worldLayers[0], ""));
+            for (int i = 0; i + 1 < worldPts.Count; i++)
+            {
+                Vector3 p0 = worldPts[i], p1 = worldPts[i + 1];
+                int segLayer = worldLayers[i];
+                double segLen = Road.Flat(p0, p1);
+                if (segLen <= TravelMath.SameMetres) continue;
+
+                int steps = Math.Max(1, (int)Math.Ceiling(segLen / probeStep));
+                double prevT = 0;
+                for (int s = 1; s <= steps; s++)
+                {
+                    double t = (double)s / steps;
+                    Vector3 pt = Vector3.Lerp(p0, p1, (float)t);
+                    bool inside = area.Contains(new GroundPoint(pt, segLayer, ""));
+                    if (!wasInside && inside)
+                    {
+                        // Bisect [prevT, t] to land strictly outside the area boundary on legal ground.
+                        double lo = prevT, hi = t;
+                        for (int b = 0; b < 10; b++)
+                        {
+                            double mid = (lo + hi) * 0.5;
+                            if (area.Contains(new GroundPoint(Vector3.Lerp(p0, p1, (float)mid), segLayer, ""))) hi = mid;
+                            else lo = mid;
+                        }
+                        double gateMetres = Math.Max(0, acc + segLen * lo - Math.Min(0.05, segLen * lo));
+                        if (gateMetres > acc && area.Contains(new GroundPoint(Vector3.Lerp(p0, p1, (float)((gateMetres - acc) / segLen)), segLayer, "")))
+                            gateMetres = acc;
+                        gates.Add(new Gate(FieldRoad.AreaGateName(area.Id), gateMetres));
+                        addedAny = true;
+                    }
+                    wasInside = inside;
+                    prevT = t;
+                }
+                acc += segLen;
+            }
+        }
+
+        if (addedAny && gates.Count > 1)
+            gates.Sort(static (x, y) => x.Metres.CompareTo(y.Metres));
     }
 
     private static int AppendKept(List<GroundPoint> kept, in GroundPoint pt)
@@ -719,9 +1113,15 @@ internal sealed class CoarseEngineGrid : IDisposable
         double step = Math.Max(0.2, ground.LocalCheckStep);
         int samples = Math.Max(2, (int)Math.Ceiling(flat / step));
         double maxTanSlope = Math.Tan(Math.Clamp(policy.MaxSlopeRadians, 0.01, Math.PI * 0.49));
+        double maxDrop = Math.Min(policy.MaxDrop, policy.MaxStepUp);
         SurfaceBuffer buf = default;
 
         GroundPoint prev = a;
+        int monoDir = 0;
+        double monoDy = 0;
+        double monoFlat = 0;
+        int monoSteps = 0;
+
         for (int i = 1; i <= samples; i++)
         {
             double t = (double)i / samples;
@@ -757,10 +1157,42 @@ internal sealed class CoarseEngineGrid : IDisposable
             }
             // Symmetric check: drops steeper than MaxStepUp are blocked both ways until Engine exposes directed edges
             // on ReplaceNavigation (rusty-engine #13209).
-            if (-dy > Math.Min(policy.MaxDrop, policy.MaxStepUp) && (segFlat <= TravelMath.SameMetres || -dy / segFlat > maxTanSlope))
+            if (-dy > maxDrop && (segFlat <= TravelMath.SameMetres || -dy / segFlat > maxTanSlope))
             {
                 whyNot = "too steep to come down";
                 return false;
+            }
+
+            // Sustained slope check independent of isolated MaxStepUp/MaxDrop so fine LocalCheckStep probes never bypass MaxSlopeRadians.
+            if (Math.Abs(dy) > 1e-5)
+            {
+                int dir = Math.Sign(dy);
+                if (dir == monoDir)
+                {
+                    monoDy += dy;
+                    monoFlat += segFlat;
+                    monoSteps++;
+                }
+                else
+                {
+                    monoDir = dir;
+                    monoDy = dy;
+                    monoFlat = segFlat;
+                    monoSteps = 1;
+                }
+
+                if (monoSteps >= 2 && monoFlat > TravelMath.SameMetres && Math.Abs(monoDy) / monoFlat > maxTanSlope + 1e-6)
+                {
+                    whyNot = monoDir > 0 ? "too steep to climb" : "too steep to come down";
+                    return false;
+                }
+            }
+            else
+            {
+                monoDir = 0;
+                monoDy = 0;
+                monoFlat = 0;
+                monoSteps = 0;
             }
             if (!ground.AllowsLocalStep(prev, cur, out string? localWhy))
             {
@@ -1005,7 +1437,9 @@ internal sealed class CoarseEngineGrid : IDisposable
         foreach (RouteRefusal r in crossingRefusals)
             if (refusals.Count < 4) refusals.Add(r);
 
-        if (ProbeDirectBarrier(from, to, policy, out string? where, out string? why) && where is not null && why is not null)
+        if (ProbeDirectBarrier(to, from, policy, out string? where, out string? why) && where is not null && why is not null)
+            refusals.Add(new RouteRefusal(where, why));
+        else if (ProbeDirectBarrier(from, to, policy, out where, out why) && where is not null && why is not null)
             refusals.Add(new RouteRefusal(where, why));
 
         if (refusals.Count == 0)

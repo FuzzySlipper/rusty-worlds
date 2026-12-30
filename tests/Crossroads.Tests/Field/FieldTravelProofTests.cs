@@ -81,6 +81,12 @@ public sealed class FieldTravelProofTests
             Assert.Contains("narrow", afterDiscovery.WhyNot, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(FieldRoad.Prefix, afterDiscovery.WhyNot, StringComparison.OrdinalIgnoreCase);
 
+            // Player-facing refusal uses plain language while developer page keeps exact numbers.
+            string playerLine = game.PreviewSummary();
+            Assert.Equal("No way there with the wagon. The bridge gate is shut, and the footbridge is too narrow.", playerLine);
+            Assert.DoesNotContain("1.8 m", playerLine, StringComparison.Ordinal);
+            Assert.Contains("1.8 m", game.DeveloperPreviewSummary(), StringComparison.Ordinal);
+
             // Wagon waits 30 s, then gate opens, resumes, and arrives keeping prior elapsed time and costs.
             double elapsedAtStop = game.Travel.Elapsed;
             double fatigueAtStop = game.Travel.CostOf("fatigue");
@@ -228,6 +234,66 @@ public sealed class FieldTravelProofTests
             Assert.Equal(detour.ArrivalTime, game.Clock.Now, 6);
             Assert.Equal(elapsedAtStop + detour.Duration, game.Travel.Elapsed, 6);
             Assert.Equal(fatigueAtStop + detour.CostOf("fatigue"), game.Travel.CostOf("fatigue"), 6);
+        });
+    }
+
+    [Fact]
+    public void Walker_plans_over_hidden_shut_bridge_gate_stops_in_front_and_replans_across_field_and_footbridge()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // Open-gate baseline approaching the bridge on the west road (28, 0, -14) bound for store (76, 0, -20)
+            // routes straight over the stone bridge on the west road (54 m) rather than detouring south to the footbridge.
+            string openDescription;
+            using (FieldGame open = new(engine.Spatial))
+            {
+                open.SyncPlayerFeet(new(28, 0, -14), 0);
+                open.Configure(mode: FieldMode.Walker, actualBridgeGateShut: false, knowsBridgeGateShut: false, goal: FieldMap.StorePlace);
+                RoutePreview openRoute = open.Preview(FieldMap.StorePlace).Best!;
+                Assert.Contains(openRoute.Legs, l => l.Leg.Road.Name == FieldMap.WestRoad.Name);
+                Assert.DoesNotContain(openRoute.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == FieldMap.Footbridge));
+                openDescription = openRoute.Describe();
+            }
+
+            // Hidden shut bridge-gate: preview must match the open-gate plan with zero hint of the shut gate.
+            using FieldGame game = new(engine.Spatial);
+            game.SyncPlayerFeet(new(28, 0, -14), 0);
+            game.Configure(mode: FieldMode.Walker, actualBridgeGateShut: true, knowsBridgeGateShut: false, goal: FieldMap.StorePlace);
+            RoutePreview unaware = game.Preview(FieldMap.StorePlace).Best!;
+            Assert.Equal(openDescription, unaware.Describe());
+
+            // Set out and advance -> stops right in front of bridge-gate at (28, 0, -20) with Held(Gate, bridge-gate).
+            Assert.Null(game.TravelTo(FieldMap.StorePlace));
+            TravelStep stopped = game.Travel.Advance(200);
+            Assert.Equal((Passing.Stopped, TravelPhase.Blocked), (stopped.Outcome, game.Travel.Phase));
+            Assert.Equal(new Held(Halt.Gate, FieldMap.BridgeGate), game.Travel.Held);
+            Assert.True(game.Setup.KnowsBridgeGateShut);
+            Assert.True(Vector3.Distance(new(28, 0, -20), game.Travel.Where().Feet) < 0.25f);
+
+            double elapsedAtGate = game.Travel.Elapsed;
+            double distanceAtGate = game.Travel.Distance;
+            double fatigueAtGate = game.Travel.CostOf("fatigue");
+            Assert.True(elapsedAtGate > 0 && distanceAtGate > 5 && fatigueAtGate > 0);
+
+            // Replan from the gate using newly learned knowledge -> crosses open ground + narrow footbridge to store!
+            RouteChoices detourChoices = game.Preview(FieldMap.StorePlace);
+            Assert.True(detourChoices.HasRoute, detourChoices.WhyNot);
+            RoutePreview detour = detourChoices.Best!;
+            Assert.Contains(detour.Legs, l => FieldRoad.IsFieldRoad(l.Leg.Road));
+            Assert.Contains(detour.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == FieldMap.Footbridge));
+
+            Assert.Null(game.TravelTo(FieldMap.StorePlace));
+            Assert.Equal(elapsedAtGate, game.Travel.Elapsed, 9);
+            Assert.Equal(distanceAtGate, game.Travel.Distance, 9);
+            Assert.Equal(fatigueAtGate, game.Travel.CostOf("fatigue"), 9);
+
+            game.Travel.Advance(400);
+            Assert.Equal(TravelPhase.Arrived, game.Travel.Phase);
+            Assert.Equal(detour.ArrivalTime, game.Clock.Now, 6);
+            Assert.Equal(elapsedAtGate + detour.Duration, game.Travel.Elapsed, 6);
+            Assert.Equal(fatigueAtGate + detour.CostOf("fatigue"), game.Travel.CostOf("fatigue"), 6);
+            Assert.True(Vector3.Distance(new(76, 0, -20), game.Travel.Where().Feet) < 0.25f);
         });
     }
 

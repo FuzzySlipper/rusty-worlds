@@ -140,7 +140,7 @@ internal sealed class FieldScene : IScene
             WhileHeld = true,
             Refuses = _ => RefuseWhenPaused()
                 ?? (!game.Travel.IsActive && !game.LastPreview.HasRoute
-                    ? new Refusal(RefusalKind.AgainstTheRules, game.LastPreview.WhyNot ?? "No permitted route.")
+                    ? new Refusal(RefusalKind.AgainstTheRules, game.PlayerRefusal(game.LastPreview))
                     : null),
         });
         actions.Add(new("field-step-down", "Step down from map travel onto the real ground where you stand.", _ => lastCame = game.StepDownNow())
@@ -249,8 +249,8 @@ internal sealed class FieldScene : IScene
             "words.do \"field gate-shut\"", "words.do \"field gate-open\"");
         page.Switch("Footbridge washed out (known)", game.Setup.ActualFootbridgeOut && game.Setup.KnowsFootbridgeOut,
             "words.do \"field bridge-out\"", "words.do \"field bridge-ok\"");
-        page.Under("Preview & Trip");
-        page.Says(game.PreviewSummary());
+        page.Under("Preview & Trip (developer figures)");
+        page.Says(game.DeveloperPreviewSummary());
         if (game.Travel.IsActive)
         {
             Spot at = game.Travel.Where();

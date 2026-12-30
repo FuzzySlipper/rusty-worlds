@@ -149,6 +149,14 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         bool clearForecastRain = false,
         string? goal = null)
     {
+        bool onlyFootbridgeChanged = mode is null
+            && actualBridgeGateShut is null
+            && knowsBridgeGateShut is null
+            && actualRainAt is null
+            && !clearActualRain
+            && forecastRainAt is null
+            && !clearForecastRain
+            && (actualFootbridgeOut is not null || knowsFootbridgeOut is not null);
         setup = setup with
         {
             Mode = mode ?? setup.Mode,
@@ -162,6 +170,8 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         };
         terrain.SetFootbridgeAreaClosed(setup.ActualFootbridgeOut);
         policyRevision++;
+        if (onlyFootbridgeChanged)
+            network.InvalidateRegion(new(39f, 3f), new(45f, 5f));
         if (!setup.ActualBridgeGateShut && Travel.IsActive && Travel.Held == new Held(Halt.Gate, FieldMap.BridgeGate))
             Travel.TryAgain(FieldMap.BridgeGate);
         if (!setup.ActualFootbridgeOut && Travel.IsActive && Travel.Held == new Held(Halt.Gate, FieldMap.Footbridge))
@@ -247,7 +257,7 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         RouteChoices choices = Preview(goal);
         lastPreview = choices;
         if (!choices.HasRoute)
-            return choices.WhyNot ?? $"No permitted route to {goal}.";
+            return PlayerRefusal(choices);
         if (choice < 0 || choice >= choices.Options.Count)
             return $"Only {choices.Options.Count} route choice(s) available.";
 
@@ -295,7 +305,7 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
                     return $"Replanned around obstacle. {DescribeAfterStep(step)}";
                 }
             }
-            string waitMsg = $"Blocked ({Travel.Held?.By ?? "obstacle"}): {detour.WhyNot ?? "no permitted detour — waiting."}";
+            string waitMsg = $"Blocked at {Travel.Held?.By ?? "obstacle"}. {PlayerRefusal(detour)}";
             Record("travel-wait", waitMsg);
             return waitMsg;
         }
@@ -325,11 +335,12 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         return string.Create(CultureInfo.InvariantCulture, $"Stepped down at ({at.Feet.X:0.0}, {at.Feet.Y:0.0}, {at.Feet.Z:0.0}).");
     }
 
+    /// <summary>Player-facing route summary (plain English sentences; developer figures stay on the developer page).</summary>
     internal string PreviewSummary()
     {
         RouteChoices choices = LastPreview;
         if (!choices.HasRoute)
-            return $"NO ROUTE: {choices.WhyNot}";
+            return PlayerRefusal(choices);
         RoutePreview best = choices.Best!;
         List<string> legNames = [];
         foreach (RouteLegPreview l in best.Legs)
@@ -341,6 +352,67 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
         string legs = string.Join(" -> ", legNames);
         return string.Create(CultureInfo.InvariantCulture,
             $"{best.Distance:0.#} m, {best.Duration:0.#} s [{legs}]");
+    }
+
+    /// <summary>Developer-facing route summary retaining exact refusal metrics and raw Worlds reasons.</summary>
+    internal string DeveloperPreviewSummary()
+    {
+        RouteChoices choices = LastPreview;
+        return choices.HasRoute ? PreviewSummary() : choices.WhyNot ?? PlayerRefusal(choices);
+    }
+
+    /// <summary>Turns Worlds' structured <see cref="RouteChoices.Refusals"/> values into a plain sentence for the player.</summary>
+    internal string PlayerRefusal(RouteChoices choices)
+    {
+        string lead = setup.Mode == FieldMode.Wagon ? "No way there with the wagon." : "No way there on foot.";
+        List<string> clauses = [];
+        bool hasCrossingReason = false;
+
+        foreach (RouteRefusal r in choices.Refusals)
+        {
+            if (string.Equals(r.Where, FieldMap.BridgeGate, StringComparison.Ordinal))
+            {
+                AddClause("the bridge gate is shut");
+                hasCrossingReason = true;
+            }
+            else if (string.Equals(r.Where, FieldMap.Footbridge, StringComparison.Ordinal))
+            {
+                AddClause(r.Why.Contains("narrow", StringComparison.OrdinalIgnoreCase)
+                    ? "the footbridge is too narrow"
+                    : "the footbridge is out");
+                hasCrossingReason = true;
+            }
+        }
+
+        if (!hasCrossingReason)
+        {
+            foreach (RouteRefusal r in choices.Refusals)
+            {
+                if (string.Equals(r.Where, "water", StringComparison.Ordinal))
+                    AddClause("deep water cuts it off");
+                else if (r.Why.Contains("too steep", StringComparison.OrdinalIgnoreCase))
+                    AddClause("the ground is too steep");
+                else if (string.Equals(r.Where, "mud", StringComparison.Ordinal))
+                    AddClause("the mud is too soft");
+            }
+        }
+
+        if (clauses.Count == 0)
+            return lead;
+
+        string first = char.ToUpperInvariant(clauses[0][0]) + clauses[0][1..];
+        string body = clauses.Count switch
+        {
+            1 => first,
+            2 => $"{first}, and {clauses[1]}",
+            _ => $"{first}, {string.Join(", ", clauses.Skip(1).Take(clauses.Count - 2))}, and {clauses[^1]}",
+        };
+        return $"{lead} {body}.";
+
+        void AddClause(string text)
+        {
+            if (!clauses.Contains(text)) clauses.Add(text);
+        }
     }
 
     internal FieldSave Save()
@@ -360,7 +432,7 @@ internal sealed class FieldGame : IActorMaker<FieldKept, string>, ITravelRules, 
     {
         if (gate.Name == FieldMap.BridgeGate) return !setup.ActualBridgeGateShut;
         if (gate.Name == FieldMap.Footbridge) return !setup.ActualFootbridgeOut;
-        return true;
+        return FieldRoad.MayPassArea(terrain, gate, out _);
     }
 
     public void Blocked(RoadCourse course, Gate gate, double moment)

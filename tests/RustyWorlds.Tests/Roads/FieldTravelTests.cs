@@ -207,29 +207,26 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Unknown_crossing_washout_and_unknown_closed_area_never_leak_into_preview_and_replan_preserves_costs()
+    public void Unknown_crossing_washout_never_leaks_into_preview_and_replan_preserves_costs()
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
             // River at x in [21, 23] with two crossings: south footbridge (z = 8, secretly washed out!) and north ford (z = 32, intact!).
-            // Also a numbered closed hazard area at (12..16, 6..10) that the traveller does NOT know about initially.
             FieldCrossing footbridge = new("south-footbridge", new(19.5f, 0, 8), new(24.5f, 0, 8), width: 1.0);
             FieldCrossing ford = new("north-ford", new(19.5f, 0, 32), new(24.5f, 0, 32), width: 2.5);
-            FieldArea hazard = new(id: 77, min: new(12, -1, 6), max: new(16, 2, 10), closed: true, reason: "rockslide");
 
             SimpleGround ground = new(
                 min: new(0, 0), max: new(44, 44), cellSize: 4.0,
                 isWater: (x, _) => x >= 21.0 && x <= 23.0,
-                crossings: [footbridge, ford],
-                areas: [hazard]);
+                crossings: [footbridge, ford]);
 
             Road eastRoad = new("east-bank-road", Place, [new(34, 0, 4), new(34, 0, 36)]);
             RoadNetwork roads = new([eastRoad], places: [new RoadPlace("east-camp", new(eastRoad, 4))]);
 
             using FieldNetwork field = new(engine.Spatial, ground, roads);
 
-            // Traveller starts off-road on the west bank at (6, 0, 8) and does NOT know about south-footbridge washout or rockslide #77.
+            // Traveller starts off-road on the west bank at (6, 0, 8) and does NOT know about south-footbridge washout.
             SimplePolicy unaware = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
             {
                 KnownClosedCrossings = [],
@@ -268,11 +265,11 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
             double fatigueAtBlock = harness.Travel.CostOf("fatigue");
             Assert.True(elapsedAtBlock > 0 && distanceAtBlock > 10 && fatigueAtBlock > 0);
 
-            // Record knowledge of the washed-out footbridge AND rockslide #77, then replan ONLY the remaining trip from Where().
+            // Record knowledge of the washed-out footbridge, then replan ONLY the remaining trip from Where().
             SimplePolicy informed = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
             {
                 KnownClosedCrossings = ["south-footbridge"],
-                KnownAreas = [77],
+                KnownAreas = [],
                 PolicyRev = 2,
             };
             RoutePreview detour = field.BestRoute(TravelPoint.Field(atBlock), TravelPoint.Place("east-camp"), harness.Clock.Now, informed)!;
@@ -289,6 +286,289 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
             Assert.Equal(detour.ArrivalTime, harness.Clock.Now, 6);
             Assert.Equal(elapsedAtBlock + detour.Duration, harness.Travel.Elapsed, 6);
             Assert.Equal(fatigueAtBlock + detour.CostOf("fatigue"), harness.Travel.CostOf("fatigue"), 6);
+        });
+    }
+
+    [Fact]
+    public void Undiscovered_closed_area_stops_live_travel_on_legal_ground_before_entry_and_replans_around_it()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // Rockslide area #77 blocks x in [12..16], z in [6..10]; straight path from (6, 8) to (22, 8) crosses it.
+            FieldArea rockslide = new(id: 77, min: new(12, -1, 6), max: new(16, 2, 10), closed: true, reason: "rockslide");
+            SimpleGround openGround = new(min: new(0, 0), max: new(32, 24), cellSize: 4.0);
+            SimpleGround slideGround = new(min: new(0, 0), max: new(32, 24), cellSize: 4.0, areas: [rockslide]);
+
+            SimplePolicy unaware = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                KnownAreas = [],
+                PolicyRev = 1,
+            };
+
+            Spot start = new(Place, new(6, 0, 8), Quaternion.Identity);
+            Spot goal = new(Place, new(22, 0, 8), Quaternion.Identity);
+
+            // Preview must NOT leak the undiscovered rockslide.
+            using FieldNetwork openNet = new(engine.Spatial, openGround);
+            using FieldNetwork slideNet = new(engine.Spatial, slideGround);
+            RoutePreview openPreview = openNet.BestRoute(TravelPoint.Field(start), TravelPoint.Field(goal), 0, unaware)!;
+            RoutePreview unawarePreview = slideNet.BestRoute(TravelPoint.Field(start), TravelPoint.Field(goal), 0, unaware)!;
+            Assert.NotNull(unawarePreview);
+            Assert.Equal(openPreview.Describe(), unawarePreview.Describe());
+            Assert.Equal(openPreview.Duration, unawarePreview.Duration, 6);
+            Assert.Equal(openPreview.Distance, unawarePreview.Distance, 6);
+            Assert.Equal(openPreview.CostOf("fatigue"), unawarePreview.CostOf("fatigue"), 6);
+
+            // Live travel stops BEFORE entering rockslide #77 on legal ground (x < 12).
+            TestHarness harness = new(slideGround, roads: null);
+            Assert.Null(harness.Travel.SetOut(unawarePreview, destination: "goal"));
+            TravelStep stopped = harness.Travel.Advance(200);
+            Assert.Equal(Passing.Stopped, stopped.Outcome);
+            Assert.Equal(TravelPhase.Blocked, harness.Travel.Phase);
+            Assert.Equal(new Held(Halt.Gate, FieldRoad.AreaGateName(77)), harness.Travel.Held);
+
+            Spot atSlide = harness.Travel.Where();
+            Assert.False(rockslide.Contains(new GroundPoint(atSlide.Feet, 0, "")), $"Traveller must stop strictly outside rockslide #77, stood at {atSlide.Feet}.");
+            Assert.True(atSlide.Feet.X < 12.0f && atSlide.Feet.X > 10.5f, $"Expected stop right before x=12, got {atSlide.Feet}.");
+
+            double elapsedAtSlide = harness.Travel.Elapsed;
+            double distanceAtSlide = harness.Travel.Distance;
+            double fatigueAtSlide = harness.Travel.CostOf("fatigue");
+            Assert.True(elapsedAtSlide > 0 && distanceAtSlide > 5 && fatigueAtSlide > 0);
+
+            // Learn about area #77 and replan ONLY the remaining trip from atSlide -> routes cleanly around the rockslide!
+            SimplePolicy informed = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                KnownAreas = [77],
+                PolicyRev = 2,
+            };
+            RoutePreview detour = slideNet.BestRoute(TravelPoint.Field(atSlide), TravelPoint.Field(goal), harness.Clock.Now, informed)!;
+            Assert.NotNull(detour);
+            Assert.True(detour.Distance > FlatDist(atSlide.Feet, goal.Feet) + 0.5, "Detour must bend around rockslide #77.");
+
+            Assert.Null(harness.Travel.Reroute(detour, resume: true, destination: "goal"));
+            Assert.Equal(elapsedAtSlide, harness.Travel.Elapsed, 9);
+            Assert.Equal(distanceAtSlide, harness.Travel.Distance, 9);
+            Assert.Equal(fatigueAtSlide, harness.Travel.CostOf("fatigue"), 9);
+
+            harness.Travel.Advance(200);
+            Assert.Equal(TravelPhase.Arrived, harness.Travel.Phase);
+            Assert.Equal(detour.ArrivalTime, harness.Clock.Now, 6);
+            Assert.Equal(elapsedAtSlide + detour.Duration, harness.Travel.Elapsed, 6);
+            Assert.Equal(fatigueAtSlide + detour.CostOf("fatigue"), harness.Travel.CostOf("fatigue"), 6);
+            Assert.True(Vector3.Distance(goal.Feet, harness.Travel.Where().Feet) < 0.2f);
+        });
+    }
+
+    [Fact]
+    public void Scheduled_crossing_availability_evaluates_at_passage_time_without_freezing_topology()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // Drawbridge opens at t = 100 s (noon), closed before t = 100 s.
+            FieldCrossing drawbridge = new("drawbridge", new(19.5f, 0, 8), new(24.5f, 0, 8), width: 2.0);
+            SimpleGround ground = new(
+                min: new(0, 0), max: new(44, 24), cellSize: 4.0,
+                isWater: (x, _) => x >= 21.0 && x <= 23.0,
+                crossings: [drawbridge]);
+
+            // Policy has a fixed PolicyRev = 1 throughout; only KnownMayCross(crossing, moment) depends on time!
+            SimplePolicy scheduled = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                PolicyRev = 1,
+                ScheduledCrossingOpen = (c, moment) => c.Name != "drawbridge" || moment >= 100.0,
+            };
+
+            using FieldNetwork field = new(engine.Spatial, ground);
+            Spot west = new(Place, new(6, 0, 8), Quaternion.Identity);
+            Spot east = new(Place, new(34, 0, 8), Quaternion.Identity);
+
+            // 1. Morning query (t = 10 s): arrives at drawbridge (~13.5 m -> ~6.75 s -> t = 16.75 s < 100 s) -> refused!
+            RouteChoices morning = field.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 10.0, scheduled);
+            Assert.False(morning.HasRoute);
+            Assert.Contains("drawbridge", morning.WhyNot, StringComparison.OrdinalIgnoreCase);
+
+            // 2. Afternoon query (t = 120 s) on the EXACT SAME FieldNetwork with unchanged PolicyRev -> succeeds!
+            RouteChoices afternoon = field.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 120.0, scheduled);
+            Assert.True(afternoon.HasRoute, afternoon.WhyNot);
+
+            // 3. Trip starting BEFORE noon (t = 96 s) that reaches the drawbridge at t = 102.75 s (>= 100 s) -> succeeds!
+            RouteChoices arrivesAfterNoon = field.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 96.0, scheduled);
+            Assert.True(arrivesAfterNoon.HasRoute, arrivesAfterNoon.WhyNot);
+
+            // 4. Waypoint trip starting at t = 90 s: segment 1 walks south->north to (6, 8) taking > 10 s, so segment 2
+            //    crosses the drawbridge after noon -> succeeds!
+            Spot southStart = new(Place, new(6, 0, 22), Quaternion.Identity);
+            RouteChoices viaAfternoon = field.RoutesVia(TravelPoint.Field(southStart), TravelPoint.Field(west), TravelPoint.Field(east), startTime: 90.0, scheduled);
+            Assert.True(viaAfternoon.HasRoute, viaAfternoon.WhyNot);
+            Assert.True(viaAfternoon.Best!.ArrivalTime > 100.0);
+
+            // 5. Two crossings: closer drawbridge closed at t = 10 s, farther permanent ford open -> morning query detours via ford!
+            FieldCrossing ford = new("permanent-ford", new(19.5f, 0, 20), new(24.5f, 0, 20), width: 2.0);
+            SimpleGround twoCrossings = new(
+                min: new(0, 0), max: new(44, 28), cellSize: 4.0,
+                isWater: (x, _) => x >= 21.0 && x <= 23.0,
+                crossings: [drawbridge, ford]);
+            using FieldNetwork twoNet = new(engine.Spatial, twoCrossings);
+            RouteChoices morningDetour = twoNet.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 10.0, scheduled);
+            Assert.True(morningDetour.HasRoute, morningDetour.WhyNot);
+            Assert.Contains(morningDetour.Best!.Legs[0].Leg.Road.Gates, g => g.Name == "permanent-ford");
+            RouteChoices afternoonDirect = twoNet.Routes(TravelPoint.Field(west), TravelPoint.Field(east), startTime: 120.0, scheduled);
+            Assert.True(afternoonDirect.HasRoute, afternoonDirect.WhyNot);
+            Assert.Contains(afternoonDirect.Best!.Legs[0].Leg.Road.Gates, g => g.Name == "drawbridge");
+        });
+    }
+
+    [Fact]
+    public void Fine_local_probe_spacing_never_bypasses_configured_slope_limit()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // Continuous 45-degree incline across x in [8..20] (1 m rise per 1 m run -> 45 deg > 30 deg default MaxSlopeRadians).
+            static float Steep45(double x, double _) => x <= 8 ? 0f : x >= 20 ? 12f : (float)(x - 8);
+            // Gentle 20-degree incline (tan 20 deg ~= 0.364 < tan 30 deg ~= 0.577).
+            static float Gentle20(double x, double _) => x <= 8 ? 0f : x >= 20 ? 4.3f : (float)((x - 8) * 0.358);
+
+            SimplePolicy policy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6);
+            Spot bottom = new(Place, new(4, 0, 8), Quaternion.Identity);
+            Spot steepTop = new(Place, new(24, 12, 8), Quaternion.Identity);
+            Spot gentleTop = new(Place, new(24, 4.3f, 8), Quaternion.Identity);
+
+            foreach (double probeStep in new[] { 1.0, 0.5, 0.25 })
+            {
+                SimpleGround steepGround = new(min: new(0, 0), max: new(32, 16), cellSize: 4.0, elevation: Steep45, localCheckStep: probeStep);
+                using FieldNetwork steepNet = new(engine.Spatial, steepGround);
+                RouteChoices up = steepNet.Routes(TravelPoint.Field(bottom), TravelPoint.Field(steepTop), 0, policy);
+                Assert.False(up.HasRoute, $"45-degree ramp should be refused at LocalCheckStep={probeStep} m.");
+
+                SimpleGround gentleGround = new(min: new(0, 0), max: new(32, 16), cellSize: 4.0, elevation: Gentle20, localCheckStep: probeStep);
+                using FieldNetwork gentleNet = new(engine.Spatial, gentleGround);
+                RouteChoices ok = gentleNet.Routes(TravelPoint.Field(bottom), TravelPoint.Field(gentleTop), 0, policy);
+                Assert.True(ok.HasRoute, $"20-degree ramp should pass at LocalCheckStep={probeStep} m: {ok.WhyNot}");
+            }
+        });
+    }
+
+    [Fact]
+    public void Nearest_road_marks_on_wrong_bank_do_not_starve_upstream_reachable_join_and_road_bridge()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // River at x in [14..16] splits west bank (x < 14) from east bank (x > 16) with NO field crossings.
+            // A single road runs parallel right across the river on the east bank from (18, 10) north to (18, 42),
+            // crosses the river on a road bridge to (10, 42), and runs to (10, 50) on the west bank.
+            SimpleGround ground = new(
+                min: new(0, 0), max: new(32, 56), cellSize: 4.0,
+                isWater: (x, _) => x >= 14.0 && x <= 16.0);
+
+            Road loopingRoad = new("river-road", Place,
+            [
+                new(18, 0, 10),
+                new(18, 0, 42),
+                new(10, 0, 42),
+                new(10, 0, 50),
+            ]);
+            RoadNetwork roads = new([loopingRoad], places: [new RoadPlace("east-end", new(loopingRoad, 0))]);
+            SimplePolicy policy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6);
+
+            using FieldNetwork field = new(engine.Spatial, ground, roads);
+
+            // Start on west bank at (10, 0, 10): the two geometrically nearest marks on river-road are (18, 0, 10) and
+            // (18, 0, 14) — BOTH across the river on the wrong bank! Planner must skip them and join upstream at (10, 0, 42).
+            Spot westStart = new(Place, new(10, 0, 10), Quaternion.Identity);
+            RouteChoices route = field.Routes(TravelPoint.Field(westStart), TravelPoint.Place("east-end"), 0, policy);
+            Assert.True(route.HasRoute, route.WhyNot);
+            Assert.Contains(route.Best!.Legs, l => FieldRoad.IsFieldRoad(l.Leg.Road));
+            Assert.Contains(route.Best.Legs, l => l.Leg.Road.Name == "river-road");
+        });
+    }
+
+    [Fact]
+    public void Smoothed_field_leg_over_hill_preserves_crest_elevation_and_exact_flat_distance_for_replanning()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // Smooth hill rising 2 m over 10 m (x=6..16) and descending 2 m over 10 m (x=16..26), flat y=0 at endpoints.
+            static float Hill(double x, double _) =>
+                x <= 6 || x >= 26 ? 0f : x <= 16 ? (float)((x - 6) * 0.2) : (float)((26 - x) * 0.2);
+
+            SimpleGround ground = new(min: new(0, 0), max: new(36, 16), cellSize: 4.0, elevation: Hill);
+            SimplePolicy policy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6);
+
+            using FieldNetwork field = new(engine.Spatial, ground);
+            Spot west = new(Place, new(6, 0, 8), Quaternion.Identity);
+            Spot east = new(Place, new(26, 0, 8), Quaternion.Identity);
+
+            RoutePreview route = field.BestRoute(TravelPoint.Field(west), TravelPoint.Field(east), 0, policy)!;
+            Assert.NotNull(route);
+            // Flat horizontal distance must stay exact Euclidean 20.0 m.
+            Assert.Equal(20.0, route.Distance, 3);
+
+            // Live travel to the crest (10 m along -> 5.0 s at 2.0 m/s) must stand on the 2 m crest, never underground!
+            TestHarness harness = new(ground, roads: null);
+            Assert.Null(harness.Travel.SetOut(route, destination: "east"));
+            harness.Travel.Advance(5.0);
+            Spot atCrest = harness.Travel.Where();
+            Assert.InRange(atCrest.Feet.X, 15.8f, 16.2f);
+            Assert.InRange(atCrest.Feet.Y, 1.8f, 2.2f);
+
+            // Replanning from the crest must succeed cleanly within default MaxJoinElevationDiff (0.75 m).
+            RouteChoices fromCrest = field.Routes(TravelPoint.FromTravel(harness.Travel), TravelPoint.Field(east), harness.Clock.Now, policy);
+            Assert.True(fromCrest.HasRoute, fromCrest.WhyNot);
+            Assert.Equal(10.0, fromCrest.Best!.Distance, 3);
+        });
+    }
+
+    [Fact]
+    public void Waypoint_mid_trip_save_preserves_distinct_field_legs_across_L_shaped_open_ground_route()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            SimpleGround ground = new(min: new(0, 0), max: new(44, 44), cellSize: 4.0);
+            SimplePolicy policy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6);
+
+            using FieldNetwork field = new(engine.Spatial, ground);
+            Spot a = new(Place, new(6, 0, 6), Quaternion.Identity);
+            Spot c = new(Place, new(30, 0, 6), Quaternion.Identity);   // 24 m east
+            Spot b = new(Place, new(30, 0, 34), Quaternion.Identity);  // 28 m south (L-shaped)
+
+            RoutePreview via = field.BestRouteVia(TravelPoint.Field(a), TravelPoint.Field(c), TravelPoint.Field(b), 0, policy)!;
+            Assert.NotNull(via);
+            Assert.Equal(2, via.Legs.Count);
+            Assert.NotEqual(via.Legs[0].Leg.Road.Name, via.Legs[1].Leg.Road.Name);
+            Assert.Equal(52.0, via.Distance, 3);
+
+            // Run A: uninterrupted L-shaped trip.
+            TestHarness continuous = new(ground, roads: null);
+            Assert.Null(continuous.Travel.SetOut(via, destination: "B"));
+            continuous.Travel.Advance(200);
+            Assert.Equal(TravelPhase.Arrived, continuous.Travel.Phase);
+            Assert.True(Vector3.Distance(b.Feet, continuous.Travel.Where().Feet) < 1e-4f);
+
+            // Run B: save midway on the first leg (A -> C), serialize, restore, and finish all the way through C to B.
+            TestHarness part1 = new(ground, roads: null);
+            Assert.Null(part1.Travel.SetOut(via, destination: "B"));
+            part1.Travel.Advance(5.0); // 10 m along A -> C
+            IReadOnlyList<FieldRoadState> captured = FieldRoadState.Capture(part1.Travel);
+            Assert.Equal(2, captured.Count);
+
+            string json = JsonSerializer.Serialize(new SavedFieldTrip(part1.Clock.Read(), part1.Travel.Read()!, captured));
+            SavedFieldTrip reloaded = JsonSerializer.Deserialize<SavedFieldTrip>(json)!;
+
+            TestHarness part2 = new(ground, roads: null, savedClock: reloaded.Clock, savedTravel: reloaded.Travel, savedFieldRoads: reloaded.FieldRoads);
+            part2.Travel.Advance(200);
+            Assert.Equal(TravelPhase.Arrived, part2.Travel.Phase);
+            Assert.Equal(continuous.Clock.Now, part2.Clock.Now, 6);
+            Assert.Equal(continuous.Travel.Elapsed, part2.Travel.Elapsed, 6);
+            Assert.Equal(continuous.Travel.Distance, part2.Travel.Distance, 6);
+            Assert.Equal(continuous.Travel.CostOf("fatigue"), part2.Travel.CostOf("fatigue"), 6);
+            Assert.True(Vector3.Distance(b.Feet, part2.Travel.Where().Feet) < 1e-4f);
         });
     }
 
@@ -467,6 +747,65 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
         });
     }
 
+    [Fact]
+    public void Incremental_prepare_steps_spread_first_build_and_localized_region_invalidation_avoids_full_rebuild()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // 128x128 coarse grid (2 km x 2 km, 16 m cells) with a toggleable localized wall patch across x = 1024.
+            bool wallOpen = false;
+            SimpleGround large = new(
+                min: new(0, 0), max: new(2048, 2048), cellSize: 16.0,
+                isWater: (x, z) => x >= 1016.0 && x <= 1032.0 && !(wallOpen && z >= 960.0 && z <= 1088.0));
+            SimplePolicy policy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6);
+            using FieldNetwork field = new(engine.Spatial, large);
+
+            // 1. Spread the initial 128x128 build across small per-frame steps with PrepareStep (zero full-map freeze).
+            Assert.False(field.IsPrepared(policy));
+            int steps = 0;
+            double maxStepMs = 0;
+            double totalPrepareMs = 0;
+            Stopwatch sw = new();
+            while (!field.IsPrepared(policy))
+            {
+                sw.Restart();
+                bool done = field.PrepareStep(policy, 0, maxCells: 512);
+                double stepMs = sw.Elapsed.TotalMilliseconds;
+                maxStepMs = Math.Max(maxStepMs, stepMs);
+                totalPrepareMs += stepMs;
+                steps++;
+                if (done) break;
+                Assert.True(steps < 256, "PrepareStep did not converge.");
+            }
+            Assert.True(field.IsPrepared(policy));
+            Assert.True(steps > 10, $"Expected multi-step build spread across frames, got {steps} steps.");
+
+            Spot west = new(Place, new(200, 0, 1024), Quaternion.Identity);
+            Spot east = new(Place, new(1800, 0, 1024), Quaternion.Identity);
+            Assert.False(field.Routes(TravelPoint.Field(west), TravelPoint.Field(east), 0, policy).HasRoute);
+
+            // 2. Open a localized causeway gap at [1008..1040, 960..1088], bump revision, and call InvalidateRegion
+            //    so only the touched coarse cells re-sample instead of all 16,384 cells.
+            wallOpen = true;
+            large.BumpRevision();
+            field.InvalidateRegion(new(1008, 960), new(1040, 1088));
+
+            sw.Restart();
+            field.Prepare(policy, 0);
+            double localRebuildMs = sw.Elapsed.TotalMilliseconds;
+
+            sw.Restart();
+            RouteChoices afterLocalUpdate = field.Routes(TravelPoint.Field(west), TravelPoint.Field(east), 0, policy);
+            double queryAfterLocalMs = sw.Elapsed.TotalMilliseconds;
+            Assert.True(afterLocalUpdate.HasRoute, afterLocalUpdate.WhyNot);
+
+            output.WriteLine($"128x128 incremental build: {steps} steps, total={totalPrepareMs:F2} ms, avgStep={totalPrepareMs / steps:F2} ms, maxStep={maxStepMs:F2} ms; localized InvalidateRegion rebuild={localRebuildMs:F2} ms, query={queryAfterLocalMs:F2} ms");
+            Assert.True(localRebuildMs < totalPrepareMs * 0.5,
+                $"Localized InvalidateRegion rebuild ({localRebuildMs:F2} ms) should be much faster than full build ({totalPrepareMs:F2} ms).");
+        });
+    }
+
     private sealed record SavedFieldTrip(ClockState Clock, TravelState Travel, IReadOnlyList<FieldRoadState> FieldRoads);
 
     private sealed class SimpleGround(
@@ -477,12 +816,17 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
         Func<double, double, bool>? isMud = null,
         Func<double, double, float>? elevation = null,
         IReadOnlyList<FieldCrossing>? crossings = null,
-        IReadOnlyList<FieldArea>? areas = null) : IOpenGround
+        IReadOnlyList<FieldArea>? areas = null,
+        double localCheckStep = 0.5) : IOpenGround
     {
+        private ulong revision;
         public string Place => FieldTravelTests.Place;
         public Vector2 Min => min;
         public Vector2 Max => max;
         public double CellSize => cellSize;
+        public double LocalCheckStep => localCheckStep;
+        public ulong Revision => revision;
+        public void BumpRevision() => revision++;
         public IReadOnlyList<FieldCrossing> Crossings => crossings ?? [];
         public IReadOnlyList<FieldArea> Areas => areas ?? [];
 
@@ -532,6 +876,7 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
     {
         public HashSet<string> KnownClosedCrossings { get; init; } = [];
         public HashSet<ulong> KnownAreas { get; init; } = [];
+        public Func<FieldCrossing, double, bool>? ScheduledCrossingOpen { get; init; }
         public double? RainStartsAt { get; init; }
         public double MaxStepUpValue { get; init; } = 0.6;
         public double MaxDropValue { get; init; } = 0.6;
@@ -573,6 +918,11 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
                 whyNot = $"{crossing.Name} is washed out";
                 return false;
             }
+            if (ScheduledCrossingOpen is not null && !ScheduledCrossingOpen(crossing, moment))
+            {
+                whyNot = $"{crossing.Name} is closed at this hour";
+                return false;
+            }
             whyNot = null;
             return true;
         }
@@ -605,7 +955,7 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
 
         public TestHarness(
             IOpenGround ground,
-            RoadNetwork roads,
+            RoadNetwork? roads,
             IEnumerable<string>? actualClosedCrossings = null,
             double? rainStartsAt = null,
             ClockState? savedClock = null,
@@ -640,7 +990,8 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
 
         public string? HeldBy => Travel.HoldsLoading ? "loading" : Travel.HoldsPlay ? "travelling" : null;
 
-        public bool MayPass(RoadCourse course, Gate gate, double moment) => !actualClosed.Contains(gate.Name);
+        public bool MayPass(RoadCourse course, Gate gate, double moment) =>
+            !actualClosed.Contains(gate.Name) && FieldRoad.MayPassArea(ground, gate, out _);
 
         public TravelCondition? ActualConditionAt(Road road, RoadDirection direction, double along, double moment)
         {

@@ -283,12 +283,18 @@ public sealed record FieldRoadState(string Name, string Place, FieldPoint[] Poin
         ArgumentNullException.ThrowIfNull(travel);
         if (!travel.IsActive) return [];
         List<FieldRoadState> saved = [];
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        Dictionary<string, Road> seen = new(StringComparer.Ordinal);
         foreach (RouteLeg leg in travel.Legs)
         {
             Road road = leg.Road;
             if (network is not null && network.TryGetRoad(road.Name, out _)) continue;
-            if (!seen.Add(road.Name)) continue;
+            if (seen.TryGetValue(road.Name, out Road? existing))
+            {
+                if (!ReferenceEquals(existing, road))
+                    throw new InvalidOperationException($"Distinct field legs share duplicate road name '{road.Name}'.");
+                continue;
+            }
+            seen[road.Name] = road;
             saved.Add(FromRoad(road));
         }
         return saved;
@@ -328,11 +334,54 @@ public static class FieldRoad
     /// <summary>Name prefix used by generated open-ground field legs.</summary>
     public const string Prefix = "field:";
 
+    /// <summary>Gate name prefix used for <see cref="FieldArea"/> entry gates placed on legal ground before an area boundary.</summary>
+    public const string AreaGatePrefix = "area:";
+
     /// <summary>Whether <paramref name="road"/> is a generated open-ground field leg rather than a permanent network road.</summary>
     public static bool IsFieldRoad(Road road)
     {
         ArgumentNullException.ThrowIfNull(road);
         return road.Name.StartsWith(Prefix, StringComparison.Ordinal);
+    }
+
+    /// <summary>Returns the canonical <see cref="Gate.Name"/> used when a field leg enters <see cref="FieldArea"/> <paramref name="areaId"/>.</summary>
+    public static string AreaGateName(ulong areaId) =>
+        string.Create(CultureInfo.InvariantCulture, $"{AreaGatePrefix}{areaId}");
+
+    /// <summary>Parses a <see cref="FieldArea"/> ID from an area-entry <see cref="Gate.Name"/> created on a field leg.</summary>
+    public static bool TryParseAreaGate(string gateName, out ulong areaId)
+    {
+        if (!string.IsNullOrEmpty(gateName)
+            && gateName.StartsWith(AreaGatePrefix, StringComparison.Ordinal)
+            && ulong.TryParse(gateName.AsSpan(AreaGatePrefix.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out areaId))
+            return true;
+        areaId = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Checks whether live travel may pass <paramref name="gate"/> against <paramref name="ground"/>'s actual
+    /// <see cref="IOpenGround.Areas"/>. Returns <c>false</c> (setting <paramref name="closedArea"/>) when
+    /// <paramref name="gate"/> is an area-entry gate whose actual <see cref="FieldArea.Closed"/> is <c>true</c>.
+    /// Call from <see cref="ITravelRules.MayPass"/> so undiscovered closed areas stop live travel on legal ground before entry.
+    /// </summary>
+    public static bool MayPassArea(IOpenGround ground, Gate gate, out FieldArea? closedArea)
+    {
+        ArgumentNullException.ThrowIfNull(ground);
+        if (TryParseAreaGate(gate.Name, out ulong areaId))
+        {
+            IReadOnlyList<FieldArea> areas = ground.Areas;
+            for (int i = 0; i < areas.Count; i++)
+            {
+                if (areas[i].Id == areaId && areas[i].Closed)
+                {
+                    closedArea = areas[i];
+                    return false;
+                }
+            }
+        }
+        closedArea = null;
+        return true;
     }
 
     /// <summary>
@@ -461,8 +510,39 @@ public static class FieldRoad
         return boundary < sameAt ? Math.Max(boundary, 0) : hi;
     }
 
-    internal static string MakeName(string tag, int index) =>
-        string.Create(CultureInfo.InvariantCulture, $"{Prefix}{tag}-{index}");
+    internal static string MakeName(string tag, ReadOnlySpan<Vector3> points, IReadOnlyList<Gate> gates)
+    {
+        uint hash = 2166136261u;
+        MixString(ref hash, tag);
+        MixInt(ref hash, points.Length);
+        for (int i = 0; i < points.Length; i++)
+        {
+            MixInt(ref hash, (int)Math.Round(points[i].X * 100.0));
+            MixInt(ref hash, (int)Math.Round(points[i].Y * 100.0));
+            MixInt(ref hash, (int)Math.Round(points[i].Z * 100.0));
+        }
+        for (int i = 0; i < gates.Count; i++)
+        {
+            if (TryParseAreaGate(gates[i].Name, out _)) continue;
+            MixString(ref hash, gates[i].Name);
+            MixInt(ref hash, (int)Math.Round(gates[i].Metres * 100.0));
+        }
+        return string.Create(CultureInfo.InvariantCulture, $"{Prefix}{tag}-{hash:x8}");
+
+        static void MixInt(ref uint h, int value)
+        {
+            unchecked
+            {
+                h ^= (uint)value;
+                h *= 16777619u;
+            }
+        }
+
+        static void MixString(ref uint h, string text)
+        {
+            for (int i = 0; i < text.Length; i++) MixInt(ref h, text[i]);
+        }
+    }
 }
 
 [InlineArray(8)]

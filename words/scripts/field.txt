@@ -7,11 +7,11 @@ start field
 field gate-shut
 field wagon
 field preview-store
-expect came NO ROUTE
+expect came No way there with the wagon
 expect came footbridge
 field walker
 field preview-island
-expect came NO ROUTE
+expect came No way there on foot
 field preview-branch
 expect came field
 field go-branch
