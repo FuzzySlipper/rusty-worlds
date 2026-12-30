@@ -156,6 +156,24 @@ It is a little like a game, and that is all right. There is also a good reason f
 - Whoever isn't drawn goes on being a body or a number in the battle, and can be hit.
 - What the smoke hides from you, it hides from them too.
 
+### What trial 1 measured
+
+Crossroads' `field-of-war` scene (#13236) measured three tiers (5.4k-tri near parahumans + 60-tri musket, 2.4k-tri 1-part 22-joint mid + 36-tri musket, 168-tri unskinned static far rows) on a quiet bare-metal desktop (Ryzen 7 3700X, NVIDIA RTX 3080, 1920×1080 native Vulkan window, and warmed single-threaded Edge WebGPU on the same machine, verified forward, reverse and A-B-A with no instance or cloud growth):
+
+| Case (field + camp reserves, 1920×1080) | Desktop active CPU / GPU (ms) | Desktop FPS | Browser single-worker FPS / ms |
+| --- | --- | ---: | --- |
+| 100 clear + 400 static reserves | 4.5 / 3.3 | 60.0 | 50.2 / 19.9 ms |
+| 400 clear + 400 static reserves | 7.0–7.3 / 5.3 | 60.0 | 19.3 / 51.8 ms |
+| 400 smoke + culling + 400 reserves | 6.3 / 5.6 | 60.0 | 33.8 / 29.6 ms |
+| 800 clear + 400 static reserves | 9.3 / 5.4 | 60.0 | 8.4 / 118.6 ms |
+| 800 smoke + culling + 400 reserves | 7.8 / 5.5 | 60.0 | 16.9 / 59.2 ms |
+| 800 clear, no camp reserves | 8.4 / 5.4 | 60.0 | 10.0 / 99.8 ms |
+
+- **Desktop budget off by default.** 800 in the field plus 400 static camp rows, all drawn with muskets and 384 smoke clouds, take about 7–9 ms of processor and 5.5 ms of graphics card on an RTX 3080, leaving roughly **7 ms** of a 60 Hz frame for battle logic. Importance-order budgeting stays off on desktop and is for the browser and weaker machines.
+- **One cloud for six muskets.** Emitting one cloud per musket churns past the Engine's 384-cloud cap immediately; grouping one heavy volley cloud per six muskets (144 g, no pan-puff clouds) fills the field and melee, hides 418–618 figures behind `PowderSmoke.ReadAlong` (< 0.02 / > 0.04) with zero clear-sight pops over ten minutes, and cuts single-threaded browser frame time roughly in half.
+- **Nobody hidden behind shoulders within 40 m.** Close body occlusion popped a 97-pixel figure at 20 m; body occlusion runs only beyond 40 m with hysteresis (hide at 4 blockers, show at 2).
+- **Not yet measured with minds or fighting.** Trial 1 runs a fixed deterministic schedule with nobody thinking, routing, or fighting; simulation and AI still come out of that ~7 ms desktop budget.
+
 ## Whose coat you wear
 
 **What somebody wears can say whose it is.** A coat, a cap or a sash belongs to a side, as part of what the thing is. It is no more than that in the game's data, and a game says how much each piece counts.

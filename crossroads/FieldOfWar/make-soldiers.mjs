@@ -26,6 +26,8 @@ registerHooks({
 });
 const { makeLightCopy } = await import(pathToFileURL(path.join(studio, 'packages/parahuman/dist/light/index.js')).href);
 
+// Note: at 5.4k tris one inner white shirt/waistcoat vertex can still peek as a small splinter on soldier-blue-a's upper back,
+// and thinned hair shows scalp on lighter heads; trial 1 keeps these trial coats as-is — real games author proper hats and coats.
 const SOLDIERS = ['soldier-blue-a', 'soldier-blue-b', 'soldier-red-a', 'soldier-red-b'];
 const NEAR = { triangles: 4200, picture: 512 };
 const MID = { triangles: 1000, picture: 256 };
