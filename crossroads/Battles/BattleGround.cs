@@ -91,7 +91,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [
             new("keep the bridge until the evening", [], null, .6f),
-            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .45f : Resolve(odds, .38f), Second: .375f),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .45f : Resolve(odds, .38f), Second: odds is Odds.Weak ? .375f : .5f),
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
