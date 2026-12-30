@@ -21,15 +21,14 @@ public sealed class FarFit(ITestOutputHelper says)
         Barriers barriers = new(engine.Spatial, session);
         Fought[][] near = [.. kinds.Select(kind => Play(barriers, kind, Shows.Everybody, FarValues.Measured, Fought.Step, NearCounts.Fights))];
         (double Off, FarValues Values) best = (double.PositiveInfinity, default);
-        float[] hits = Grid(.53f, .68f, .03f), asides = Grid(.44f, .64f, .04f), shifts = Grid(0, 6, 1);
-        if (NearCounts.Fights < 20) (hits, asides, shifts) = ([.6f], [.5f, .6f], [2]);
+        float[] hits = Grid(.53f, .68f, .03f), asides = Grid(.44f, .64f, .04f);
+        if (NearCounts.Fights < 20) (hits, asides) = ([.6f], [.5f, .6f]);
         int many = Math.Max(NearCounts.Fights, 2);
         List<(double Off, FarValues Values)> tried = [];
         foreach (float hit in hits)
         foreach (float aside in asides)
-        foreach (float shift in shifts)
         {
-            FarValues values = FarValues.Measured with { Hits = hit, Aside = aside, Shifts = shift };
+            FarValues values = FarValues.Measured with { Hits = hit, Aside = aside };
             double off = 0;
             for (int i = 0; i < kinds.Length; i++) off += Off(Half(near[i], 0), Play(barriers, kinds[i], Shows.Nobody, values, FarRule.Round, Math.Min(many, 100)));
             tried.Add((off, values));
