@@ -413,7 +413,7 @@ internal sealed class WagonSightings : ISightingRules
             : string.Create(CultureInfo.InvariantCulture, $"{hrs} h {remM} m ago");
     }
 
-    /// <summary>Whether the player can currently see <paramref name="target"/> at <paramref name="moment"/>.</summary>
+    /// <summary>Whether the player can currently see <paramref name="target"/> at <paramref name="moment"/> using the same visibility rule as <see cref="Check"/>.</summary>
     internal bool CanPlayerSee(in Spot target, double moment)
     {
         if (!setup.Enabled) return true;
@@ -426,8 +426,14 @@ internal sealed class WagonSightings : ISightingRules
         SightingWatch? watch = null;
         foreach (SightingWatch w in Tracker.Watches)
             if (string.Equals(w.Id, PlayerSeesWagonWatch, StringComparison.Ordinal)) { watch = w; break; }
-        if (watch is not null && CheckOverride is not null)
-            return CheckOverride(watch, moment, observer, target).Brings > 0;
+        return watch is not null
+            ? Check(watch, moment, observer, target).Brings > 0
+            : CanSeeByTerrain(observer, target);
+    }
+
+    private bool CanSeeByTerrain(in Spot observer, in Spot target)
+    {
+        if (FlatDistance(observer.Feet, target.Feet) > VisualRange) return false;
         Vector3 eyes = observer.Feet with { Y = MathF.Max(0, observer.Feet.Y) + 1.55f };
         Vector3 middle = target.Feet with { Y = MathF.Max(0, target.Feet.Y) + 0.9f };
         return !game.Walkable.Barriers.Stops(Reaching.Look, eyes, middle);
@@ -438,15 +444,7 @@ internal sealed class WagonSightings : ISightingRules
     public SightingCheck Check(SightingWatch watch, double moment, in Spot observer, in Spot target)
     {
         if (CheckOverride is not null) return CheckOverride(watch, moment, observer, target);
-
-        double flat = FlatDistance(observer.Feet, target.Feet);
-        if (flat > VisualRange) return SightingCheck.None;
-
-        Vector3 eyes = observer.Feet with { Y = MathF.Max(0, observer.Feet.Y) + 1.55f };
-        Vector3 middle = target.Feet with { Y = MathF.Max(0, target.Feet.Y) + 0.9f };
-        if (game.Walkable.Barriers.Stops(Reaching.Look, eyes, middle))
-            return SightingCheck.None;
-
+        if (!CanSeeByTerrain(observer, target)) return SightingCheck.None;
         return SightingCheck.Clear(target, How.Saw, Sure.Certain, SpottedWhat);
     }
 

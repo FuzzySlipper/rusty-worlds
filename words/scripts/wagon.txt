@@ -42,9 +42,9 @@ expect told an arrow
 wait 20
 expect told The driver dies
 expect told takes over the reins
+go store
 rest
 expect told The wagon is at the store, and its 8 grain is in there
-go store
 search store
 expect came grain 8
 expect wagon

@@ -498,7 +498,35 @@ public sealed class RoadSightingsProofTests
             Assert.Contains(arrived.Number, restoredSave.Unseen!);
         });
 
-        // 2. Standing in the yard watching the store with console closed DOES log the visible arrival!
+        // 2. Intermediate unobstructed yard distance (32, 0, -25.5) -> ~24.1 m from store (56, -28), between VisualRange (21 m)
+        // and setup.Range (30 m): Check returns None beyond 21 m, so Arrived must also be masked from TextLog and HappenedSince!
+        Crossroads.Tests.Scenes.Loaded.InTheWindow("wagon", (product, window) =>
+        {
+            Assert.False(product.Console.IsOpen);
+            WagonScene scene = (WagonScene)product.Stage.Scene;
+            WagonGame game = scene.Game;
+            product.Stage.Player.Place(new Vector3(32, 0, -25.5f), 90, onFloor: true);
+            product.Stage.Play.Waits = false;
+            window.Send();
+            window.Uneven = () => 60;
+            window.Update(66);
+
+            Assert.True(game.Clock.Now >= 65);
+            Happening arrived = Assert.Single(game.Happenings, h => h.What == "arrived");
+            Assert.Equal(14ul, arrived.Much);
+            Assert.Equal(14ul, arrived.Of);
+
+            var lines = product.TextLog.Read();
+            Assert.DoesNotContain(lines, l => l.Text.Contains("at the store", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(lines, l => l.Text.Contains("14 grain", StringComparison.OrdinalIgnoreCase));
+
+            List<Happening> seen = [];
+            scene.HappenedSince(0, seen);
+            Assert.DoesNotContain(seen, h => h.What == "arrived");
+            Assert.Contains(seen, h => h.Number == arrived.Number && h.What == "missed");
+        });
+
+        // 3. Standing inside the yard within VisualRange (36, 0, -25.5 -> ~20.15 m from store) with console closed DOES log the visible arrival!
         Crossroads.Tests.Scenes.Loaded.InTheWindow("wagon", (product, window) =>
         {
             Assert.False(product.Console.IsOpen);
