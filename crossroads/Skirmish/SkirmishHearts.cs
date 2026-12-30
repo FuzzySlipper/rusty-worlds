@@ -6,9 +6,8 @@ using RustyWorlds.Actors;
 namespace Crossroads.Skirmish;
 
 /// <summary>
-/// The soldiers' hearts. Each has one (<see cref="Courage"/>), with the numbers of the ring's man with a sword. Only what a loss takes is a company's: the ring's is for three, and by
-/// that ten would run as soon as one lies there. They lose it one by one: it is over for a side when nobody of
-/// it fights any more, and nothing says beforehand when that is. A heart is asked twice a second, of a person and of a number by the same rule, so it doesn't matter to it where
+/// The soldiers' hearts. Each has one (<see cref="Courage"/>), with the numbers of somebody who stands in a row (<see cref="SoldiersHeart"/>). They lose it one by one: it is over for
+/// a side when nobody of it fights any more, and nothing says beforehand when that is. A heart is asked twice a second, of a person and of a number by the same rule, so it doesn't matter to it where
 /// the player is. Nobody yields here, because in the open there is always somewhere to run.
 /// </summary>
 internal sealed partial class Skirmish

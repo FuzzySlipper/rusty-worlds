@@ -23,7 +23,7 @@ namespace Crossroads.Skirmish;
 /// </summary>
 internal sealed class SkirmishScene : IScene
 {
-    private const string Strikes = "strike", Guards = "guard", Rests = "rest", Marks = "marks", Hearts = "hearts", YourBlow = "your blow", YourGuard = "your guard";
+    private const string Strikes = "strike", Guards = "guard", Rests = "rest", Marks = "marks", Hearts = "hearts", Steady = "steady", YourBlow = "your blow", YourGuard = "your guard";
     private const double Minute = 60, Step60 = 1d / 60;
     private static readonly Color Grass = new(.33f, .43f, .22f, 1), Stone = new(.47f, .46f, .43f, 1);
 
@@ -117,6 +117,8 @@ internal sealed class SkirmishScene : IScene
             while (!Battle.Pass()) { }
         }));
         actions.Add(new(Hearts, "Says whether they can lose heart. Without it they fight to the last.", _ => Battle.Hearts = !Battle.Hearts));
+        actions.Add(new(Steady, "Says how steady they are who can lose heart: 0 is a mob, 50 are soldiers and 100 old soldiers. Without a number they are soldiers.", asked => Battle.Soldiers = SoldiersHeart.Of((float)(asked.Much ?? 50) / 100))
+        { Much = new("of a hundred", 0, 100) });
         actions.Add(new(Marks, "Shows over everybody's head whether they are a person now (yellow) or only counted (grey), or no longer.", _ => look.Marks = !look.Marks));
     }
 
@@ -131,6 +133,8 @@ internal sealed class SkirmishScene : IScene
         page.Under("To look at it");
         page.Switch("Mark who is a person and who is counted", look.Marks, "words.do marks", "words.do marks", "Yellow is a person who fights with real blows. Grey is a number.");
         page.Switch("They can lose heart", Battle.Hearts, "words.do hearts", "words.do hearts", "Without it they fight to the last.");
+        page.Slider("How steady they are", $"words.do \"{Steady} {PageLines.Value}\"", 100 * Battle.Soldiers.Steady, 0, 100, 5);
+        page.Says("0 is a mob, 50 are soldiers and 100 old soldiers.");
         page.Button("A minute passes", "words.do rest", "Everybody is only counted for that long.");
         page.Button("All as it was", "words.do restart", "The same battle from the beginning.");
     })];
@@ -167,7 +171,7 @@ internal sealed class SkirmishScene : IScene
 
     public JsonObject? Observe()
     {
-        JsonObject seen = new() { ["now"] = Battle.Clock.Now, ["winner"] = Battle.Winner, ["marks"] = look.Marks, ["hearts"] = Battle.Hearts, ["ran"] = Battle.Lost.Ran, ["back"] = Battle.Lost.Back, ["you"] = $"{Battle.People.YourHealth:0.##} {Battle.People.YouAreUp}", ["near"] = Battle.All.Count(one => one.IsNear), ["counted"] = Battle.All.Count(one => one.Stands && !one.IsNear), ["fallen"] = Battle.All.Count(one => !one.Stands) };
+        JsonObject seen = new() { ["now"] = Battle.Clock.Now, ["winner"] = Battle.Winner, ["marks"] = look.Marks, ["hearts"] = Battle.Hearts, ["steady"] = Battle.Soldiers.Steady, ["ran"] = Battle.Lost.Ran, ["back"] = Battle.Lost.Back, ["you"] = $"{Battle.People.YourHealth:0.##} {Battle.People.YouAreUp}", ["near"] = Battle.All.Count(one => one.IsNear), ["counted"] = Battle.All.Count(one => one.Stands && !one.IsNear), ["fallen"] = Battle.All.Count(one => !one.Stands) };
         foreach (Company one in Battle.Companies) seen[one.Name] = string.Create(CultureInfo.InvariantCulture, $"{one.Strength} {one.Order.Does} {one.Where(Battle.Clock.Now)}");
         return seen;
     }
