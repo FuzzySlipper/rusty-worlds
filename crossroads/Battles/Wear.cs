@@ -13,7 +13,7 @@ internal enum Fight
 /// <summary>What lies between two companies at that moment.</summary>
 /// <param name="Fight">How they fight.</param>
 /// <param name="Metres">How far they are from each other.</param>
-/// <param name="Cover">What share of the shots something stops that the others stand behind, from 0 to 1.</param>
+/// <param name="Cover">What share of the shots something stops that the others stand behind, from 0 to 1. It helps them in close fighting too.</param>
 /// <param name="Sight">How much whoever strikes can see of the others, from 0 in the thickest smoke to 1.</param>
 /// <param name="Abreast">How many of each can fight at once, for the ground is only so wide.</param>
 /// <param name="Ragged">What share of those who could fire don't do it in time, from 0 to 1: nobody leads them, or they are losing heart.</param>
@@ -32,7 +32,7 @@ internal static class Wear
     internal const double Round = 3;
 
     /// <summary>How likely one of them brings somebody down in one round, both being fresh.</summary>
-    internal const float InClose = .035f;
+    internal const float InClose = .016f;
 
     /// <summary>Who of the others falls in this company's turn.</summary>
     /// <param name="seed">The battle's number.</param>
@@ -66,7 +66,7 @@ internal static class Wear
     internal static float Chance(in Between between, float wornBy = 0, float wornOn = 0)
     {
         float once = between.Fight is Fight.Close
-            ? InClose
+            ? InClose * (1 - .9f * Math.Clamp(between.Cover, 0, 1))
             // A musket hits a row well enough at thirty metres and hardly ever past two hundred.
             : .09f * MathF.Exp(-between.Metres / 55) * (1 - Math.Clamp(between.Cover, 0, 1)) * (.35f + .65f * Math.Clamp(between.Sight, 0, 1)) * (1 - Math.Clamp(between.Ragged, 0, 1));
         return Math.Clamp(once * (1 - .4f * Math.Clamp(wornBy, 0, 1)) * (1 + Math.Clamp(wornOn, 0, 1)), 0, 1);

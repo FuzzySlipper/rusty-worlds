@@ -59,7 +59,7 @@ internal sealed record CompanyState(string Name, string Side, string Kind, int F
 internal sealed class Company
 {
     /// <summary>How much heart it costs that a soldier is gone, for each as a share of the whole company, and that the one who leads is.</summary>
-    internal const float HeartForAll = .9f, HeartForTheLeader = .2f;
+    internal const float HeartForAll = .7f, HeartForTheLeader = .12f;
 
     private readonly List<Fallen> fallen;
     private readonly bool[] stands;

@@ -1,0 +1,92 @@
+using System.Numerics;
+
+namespace Crossroads.Battles;
+
+/// <summary>One of the two sides, with where it waits and who leads it.</summary>
+/// <param name="Name">What people call it: the town, the Crown.</param>
+/// <param name="Camp">Where its reserve stands and its powder lies.</param>
+/// <param name="Lookout">Where whoever leads it stands. They see what can be seen from there, and hear of the rest.</param>
+internal sealed record SideGround(string Name, Vector2 Camp, Vector2 Lookout);
+
+/// <summary>
+/// A stretch of ground worth fighting over. There is one spot in it that a side can hold, and for each side one from which it comes at that. Whoever
+/// has the spot stands behind whatever there is to stand behind.
+/// </summary>
+/// <param name="Name">What people call it: the bridge.</param>
+/// <param name="Spot">Where whoever holds it stands.</param>
+/// <param name="From">Where the first and the second side come at it from, when the other holds it or nobody does.</param>
+/// <param name="Room">How many companies of a side can fight here at once.</param>
+/// <param name="Abreast">How many of a company get at the others when it comes to blows.</param>
+/// <param name="Cover">What share of the shots at whoever holds it is stopped.</param>
+/// <param name="Holder">Who has it when the battle begins: 0, 1, or -1 for nobody.</param>
+/// <param name="After">What has to be taken before the first or the second side gets here at all, or null.</param>
+/// <param name="Matters">What it is worth to have, against the others.</param>
+/// <param name="Behind">The stretch whose defenders have the enemy behind them once this one is lost to them, or null.</param>
+/// <param name="Hidden">Whether houses or trees keep it from the eyes of both who lead. They know of it only what they are told.</param>
+internal sealed record Stretch(string Name, Vector2 Spot, Vector2[] From, int Room, int Abreast, float Cover, int Holder, string?[] After, float Matters = 1, string? Behind = null, bool Hidden = false)
+{
+    internal float Metres(int side) => Vector2.Distance(Spot, From[side]);
+}
+
+/// <summary>How a side means to go about it.</summary>
+/// <param name="Wants">In words, for whoever reads the story.</param>
+/// <param name="Attacks">Which stretches it wants to take, the most wanted first. Whatever it has it keeps if it can.</param>
+/// <param name="OtherIdea">What it tries when that fails, or null.</param>
+/// <param name="GivesUpAt">What share of its people it will lose, as far as whoever leads it knows, before it goes home.</param>
+internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt);
+
+/// <summary>A gun, which stands where it stands and fires at one stretch.</summary>
+internal sealed record GunGround(string Name, int Side, Vector2 At, string Target, int Shots);
+
+/// <summary>Something with powder in it that belongs to a side and stands somewhere, because it hasn't got there.</summary>
+internal sealed record PowderCart(int Side, Vector2 At, string Where, int Shots);
+
+/// <summary>A company as it stands at the beginning.</summary>
+/// <param name="Where">At which stretch, or "" in the camp.</param>
+internal sealed record Begins(string Name, int Side, int Full, string Where, int Volleys);
+
+/// <summary>Everything there is before the first shot.</summary>
+internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] Stretches, BattlePlan[] Plans, Begins[] Companies, GunGround[] Guns, PowderCart? Cart, int[] StoreShots)
+{
+    /// <summary>The hour at which it begins, and by which it is over for the day, in seconds of the day.</summary>
+    internal double Begin { get; init; } = 7 * 3600;
+    internal double Evening { get; init; } = 19 * 3600;
+
+    /// <summary>How many days it may last.</summary>
+    internal int Days { get; init; } = 1;
+
+    /// <summary>The stretch that decides it, for whoever has it this long, in seconds, or null when only giving up ends it.</summary>
+    internal (string Stretch, int Side, double For)? Decides { get; init; }
+
+    internal Stretch Of(string name) => Array.Find(Stretches, one => one.Name == name) ?? throw new ArgumentException($"There is no {name} in {Name}.", nameof(name));
+    internal bool Has(string name) => Array.Exists(Stretches, one => one.Name == name);
+
+    /// <summary>How things stand between the sides before anybody else comes.</summary>
+    internal enum Odds { Even, Weak, Hopeless }
+
+    /// <summary>The bridge of docs/battles.md. The town holds it, and the Crown wants it.</summary>
+    internal static BattleGround Bridge(Odds odds) => new("the bridge",
+        [new("the town", new(-95, 15), new(-75, -20)), new("the Crown", new(430, 40), new(190, -20))],
+        [
+            new("the bridge", new(-40, 0), [new(-85, 0), new(40, 0)], Room: 2, Abreast: 8, Cover: .5f, Holder: 0, After: [null, null], Matters: 2),
+            new("the ford", new(-40, 260), [new(-70, 220), new(40, 270)], Room: 2, Abreast: 20, Cover: .45f, Holder: 0, After: [null, null], Matters: 1, Hidden: true),
+            new("the lane", new(-75, 120), [new(-90, 60), new(-60, 200)], Room: 1, Abreast: 5, Cover: .4f, Holder: 0, After: [null, "the ford"], Matters: 1.4f, Behind: "the bridge", Hidden: true),
+        ],
+        [
+            new("keep the bridge until the evening", [], null, .6f),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", .34f),
+        ],
+        [
+            new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
+            .. Crown(odds switch { Odds.Even => 5, Odds.Weak => 8, _ => 12 }),
+        ],
+        [new("the gun by the mill", 0, new(-60, -90), "the bridge", 30), new("the left gun", 1, new(230, -70), "the bridge", 40), new("the right gun", 1, new(230, 30), "the bridge", 40)],
+        new(0, new(-78, 150), "the lane", 900), [300, 6000])
+    { Decides = ("the bridge", 1, 900) };
+
+    private static IEnumerable<Begins> Crown(int companies)
+    {
+        string[] names = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth"];
+        for (int i = 0; i < companies; i++) yield return new($"the {names[i]}", 1, 43, "", 24);
+    }
+}

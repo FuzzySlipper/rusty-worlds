@@ -1,0 +1,345 @@
+using System.Numerics;
+
+namespace Crossroads.Battles;
+
+/// <summary>What the companies do by themselves, once they have been told where to go.</summary>
+internal sealed partial class Battle
+{
+    /// <summary>How long loading takes a rested company, and what a tired one needs besides, in seconds.</summary>
+    internal const double Loads = 52, LoadsTired = 40;
+
+    /// <summary>How long they fight man against man at most before those who came go back.</summary>
+    internal const double BlowsAtMost = 180;
+
+    private void Act(Unit unit)
+    {
+        switch (unit.Stage)
+        {
+            case Stage.Camp: Rests(unit); break;
+            case Stage.Comes: GetsThere(unit); break;
+            case Stage.Behind: StandsBehind(unit); break;
+            case Stage.Front: FightsAtTheFront(unit); break;
+            case Stage.Charges: ReachesThem(unit); break;
+            case Stage.Blows: Strikes(unit); break;
+            case Stage.Back or Stage.Runs: IsBack(unit); break;
+            default: unit.Next = double.PositiveInfinity; break;
+        }
+    }
+
+    private void Rests(Unit unit)
+    {
+        Company company = unit.Company;
+        company.Heartens(.035f);
+        company.Tires(-.06f);
+        // Whoever ran finds the others again, a few a minute.
+        if (company.Fallen.FirstOrDefault(one => one.How is Gone.Ran && one.At < Now - 240) is { Number: > 0 } ran) company.Returns(ran.Number);
+        int wants = Math.Min(Math.Max(0, company.Strength * 14 - company.Powder), Math.Min(store[unit.Side], company.Strength * 4));
+        store[unit.Side] -= wants;
+        company.Gets(wants);
+        if (company.Leader is null) Deputy(unit);
+        unit.Next = Now + 60;
+    }
+
+    private void Deputy(Unit unit)
+    {
+        unit.Company.Standing(mine);
+        if (mine.Count > 0) unit.Company.Follows(mine[0]);
+    }
+
+    private void GetsThere(Unit unit)
+    {
+        unit.Company.Halts(Now);
+        unit.Company.Tires(.05f);
+        Stretch stretch = Ground.Of(unit.At);
+        if (At(unit.At, unit.Side).Count(other => other.Fights) >= stretch.Room && !TakesOver(unit))
+        {
+            unit.Stage = Stage.Behind;
+            unit.Next = Now + 30;
+            foreach (Unit other in At(unit.At, unit.Side)) if (other.Fights) other.Company.Heartens(.05f);
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} stand ready behind {Behind(unit.At)}.");
+            return;
+        }
+        ToTheFront(unit);
+    }
+
+    private static string Behind(string stretch) => $"those at {stretch}";
+
+    /// <summary>Whoever has asked for it longest goes back, and this one takes their place.</summary>
+    private bool TakesOver(Unit unit)
+    {
+        Unit? worst = At(unit.At, unit.Side).Where(other => other.Stage is Stage.Front && other.Asked is not null).MinBy(other => other.Asked);
+        if (worst is null) return false;
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} take the place of {worst.Name} at {unit.At}, who go back with {worst.Company.Strength} of {worst.Company.Full}.");
+        GoesBack(worst);
+        return true;
+    }
+
+    private void ToTheFront(Unit unit)
+    {
+        Stretch stretch = Ground.Of(unit.At);
+        bool first = Fighting(unit.At, unit.Side) == 0;
+        unit.Company.SetsOut(SpotOf(stretch, unit.Side), Now, Now);
+        unit.Company.Halts(Now);
+        (unit.Stage, unit.CameAt, unit.CameWith, unit.Asked) = (Stage.Front, Now, unit.Company.Strength, null);
+        unit.Next = Now + 8 + 10 * Throw();
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, come up at {unit.At}.");
+        if (first) foreach (Unit other in At(unit.At, 1 - unit.Side)) if (other.Fights) { Sends(other, null, $"{unit.Name} stand before us at {unit.At}"); break; }
+    }
+
+    private void StandsBehind(Unit unit)
+    {
+        Stretch stretch = Ground.Of(unit.At);
+        unit.Company.Heartens(.01f);
+        if (At(unit.At, unit.Side).Count(other => other.Fights) < stretch.Room || TakesOver(unit)) ToTheFront(unit);
+        else unit.Next = Now + 30;
+    }
+
+    private void FightsAtTheFront(Unit unit)
+    {
+        Company company = unit.Company;
+        Stretch stretch = Ground.Of(unit.At);
+        if (company.Leader is null) Deputy(unit);
+        Unit? enemy = At(unit.At, 1 - unit.Side).Where(other => other.Fights && other.Stage is not Stage.Blows).OrderByDescending(other => other.Company.Strength).FirstOrDefault();
+        bool holds = holder[unit.At] == unit.Side;
+        if (BreaksOrGoes(unit, enemy)) return;
+
+        // Nobody is on the spot: whoever is to take it walks in.
+        if (!holds && unit.Attacks && (enemy is null || holder[unit.At] < 0) && holder[unit.At] != unit.Side && Fighting(unit.At, holder[unit.At] < 0 ? 1 - unit.Side : holder[unit.At]) == 0)
+        {
+            Charge(unit, stretch);
+            return;
+        }
+        if (enemy is null)
+        {
+            unit.Next = Now + 20;
+            return;
+        }
+        if (!holds && unit.Attacks && !At(unit.At, unit.Side).Any(other => other.Stage is Stage.Charges or Stage.Blows) && holder[unit.At] >= 0 && company.Heart > .5f && Now - unit.CameAt > 150 && Shaken(unit, enemy))
+        {
+            Charge(unit, stretch);
+            return;
+        }
+        if (company.Powder >= company.Strength / 2 && company.Strength > 0)
+        {
+            Volley(unit, enemy, holds ? stretch.Metres(1 - unit.Side) : holder[unit.At] == enemy.Side ? stretch.Metres(unit.Side) : stretch.Metres(0) + stretch.Metres(1));
+        }
+        else if (unit.Asked is null)
+        {
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} have no powder left at {unit.At}.");
+            Asks(unit, "we have no powder left");
+        }
+        if (HasThemBehind(unit)) company.Heartens(-.05f);
+        unit.Next = Now + Loads + LoadsTired * company.Tired + 10 * Throw() + (company.Leader is null ? 10 : 0);
+    }
+
+    /// <summary>Whether this is the moment to run at them: they have lost heart or people, or can't shoot, or it has gone on long enough.</summary>
+    private bool Shaken(Unit unit, Unit enemy) => enemy.Company.Heart < .55f || enemy.Company.Powder < enemy.Company.Strength || HasThemBehind(enemy) || Now - unit.CameAt > 420 + 240 * Throw();
+
+    /// <summary>Whether the others have got round behind them.</summary>
+    private bool HasThemBehind(Unit unit) => Array.Exists(Ground.Stretches, one => one.Behind == unit.At && one.Holder == unit.Side && holder[one.Name] == 1 - unit.Side);
+
+    /// <returns>True if they don't stay where they are.</returns>
+    private bool BreaksOrGoes(Unit unit, Unit? enemy)
+    {
+        Company company = unit.Company;
+        if (company.Strength == 0 || company.Heart < Breaks)
+        {
+            Runs(unit);
+            return true;
+        }
+        if (unit.Asked is null && enemy is not null && (company.Strength <= unit.CameWith * 2 / 3 || company.Heart < .4f))
+            Asks(unit, company.Heart < .4f ? "they are losing heart" : "a third of us are down");
+        // Those who came for something go back by themselves when they have had enough. Whoever holds something stays until somebody comes for them.
+        if (unit.Asked is double asked && holder[unit.At] != unit.Side && Now - asked > 120)
+        {
+            Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} go back from {unit.At} with {company.Strength} of {company.Full}.");
+            GoesBack(unit);
+            return true;
+        }
+        return false;
+    }
+
+    private void Asks(Unit unit, string says)
+    {
+        unit.Asked = Now;
+        Sends(unit, unit.Name, $"{unit.Name} at {unit.At} ask to be relieved: {says}");
+    }
+
+    private void Volley(Unit unit, Unit enemy, float metres)
+    {
+        Company company = unit.Company;
+        int fired = company.Fires(company.Strength);
+        company.Standing(mine);
+        enemy.Company.Standing(theirs);
+        if (mine.Count > fired) mine.RemoveRange(fired, mine.Count - fired);
+        float ragged = (company.Leader is null ? .3f : 0) + (company.Heart < Wavers ? .4f : 0);
+        Between between = new(Fight.Volley, metres, holder[unit.At] == enemy.Side ? Ground.Of(unit.At).Cover : .1f, SightAt(unit.At), Ragged: ragged);
+        Wear.WhoFalls(seed, (company, mine), (enemy.Company, theirs), between, unit.Turn++, hits);
+        Smokes(unit.At, fired / 45d);
+        company.Tires(.012f);
+        Fall(enemy, hits);
+        Tell("volley", unit.Side, unit.At, $"{Capital(unit.Name)} fire at {unit.At}: {fired} shots, {hits.Count} of {enemy.Name} fall.");
+    }
+
+    private void Fall(Unit unit, List<Hit> who)
+    {
+        int? led = unit.Company.Leader;
+        foreach (Hit hit in who) unit.Company.Falls(hit.Number, hit.How, Now);
+        if (led is not null && unit.Company.Leader is null) Tell("fight", unit.Side, unit.At, $"Whoever leads {unit.Name} falls.");
+    }
+
+    private void Charge(Unit unit, Stretch stretch)
+    {
+        unit.Stage = Stage.Charges;
+        unit.Since = Now;
+        unit.Next = Now + stretch.Metres(unit.Side) / Charges;
+        unit.Company.SetsOut(stretch.Spot, Now, unit.Next);
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)}, {unit.Company.Strength} strong, go for {unit.At}.");
+        foreach (Unit other in At(unit.At, 1 - unit.Side)) if (other.Fights) { Sends(other, null, $"{unit.Name} come at us at {unit.At}"); break; }
+    }
+
+    private void ReachesThem(Unit unit)
+    {
+        Stretch stretch = Ground.Of(unit.At);
+        unit.Company.Halts(Now);
+        Unit? meets = At(unit.At, 1 - unit.Side).Where(other => other.Stage is Stage.Front && holder[unit.At] == other.Side).OrderByDescending(other => other.Company.Heart).FirstOrDefault();
+        if (meets is null)
+        {
+            // Somebody is still at it with others there: they join in when that is over.
+            if (At(unit.At, 1 - unit.Side).Any(other => other.Stage is Stage.Blows && holder[unit.At] == other.Side)) { unit.Next = Now + 5; return; }
+            Takes(unit, stretch);
+            return;
+        }
+        // Whoever still has a shot has kept it for this.
+        if (meets.Company.Powder >= meets.Company.Strength) Volley(meets, unit, 20);
+        unit.Company.Heartens(-.03f);
+        meets.Company.Heartens(-.06f);
+        if (unit.Company.Heart < Breaks || unit.Company.Strength == 0) { Runs(unit); return; }
+        (unit.Stage, meets.Stage, unit.Since, meets.Since) = (Stage.Blows, Stage.Blows, Now, Now);
+        unit.Next = Now + Wear.Round;
+        meets.Next = double.PositiveInfinity;
+        Tell("fight", unit.Side, unit.At, $"{Capital(unit.Name)} and {meets.Name} come to blows at {unit.At}.");
+    }
+
+    /// <summary>A round, which whoever came keeps the time of. Both strike in it, and whoever falls has struck.</summary>
+    private void Strikes(Unit unit)
+    {
+        Unit? other = At(unit.At, 1 - unit.Side).FirstOrDefault(one => one.Stage is Stage.Blows);
+        if (other is null) { unit.Stage = Stage.Front; unit.Next = Now + 5; return; }
+        int abreast = Ground.Of(unit.At).Abreast;
+        unit.Company.Standing(mine);
+        other.Company.Standing(theirs);
+        Between between = new(Fight.Close, Abreast: abreast), behind = between with { Cover = Ground.Of(unit.At).Cover };
+        List<Hit> onThem = [];
+        Wear.WhoFalls(seed, (unit.Company, mine), (other.Company, theirs), behind, unit.Turn++, onThem, wornBy: unit.Company.Tired, wornOn: other.Company.Tired);
+        Wear.WhoFalls(seed, (other.Company, theirs), (unit.Company, mine), between, other.Turn++, hits, wornBy: other.Company.Tired, wornOn: unit.Company.Tired);
+        Fall(other, onThem);
+        Fall(unit, hits);
+        unit.Company.Tires(.006f);
+        other.Company.Tires(.006f);
+        unit.Company.Heartens(-.005f);
+        other.Company.Heartens(-.003f);
+        bool goes = unit.Company.Heart < Wavers || Now - unit.Since > BlowsAtMost || unit.Company.Strength == 0, breaks = other.Company.Heart < Breaks + .05f || other.Company.Strength == 0;
+        if (breaks)
+        {
+            Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} break before {unit.Name}, with {other.Company.Strength} left.");
+            Runs(other);
+            unit.Stage = Stage.Charges;
+            unit.Next = Now + 2;
+        }
+        else if (goes)
+        {
+            Tell("fight", other.Side, unit.At, $"{Capital(unit.Name)} are thrown back from {unit.At}, with {unit.Company.Strength} left.");
+            other.Stage = Stage.Front;
+            other.Next = Now + 15;
+            other.Company.Heartens(.12f);
+            foreach (Unit friend in At(unit.At, other.Side)) if (friend != other && friend.Deployed) friend.Company.Heartens(.06f);
+            Sends(unit, unit.Name, $"{unit.Name} didn't get through at {unit.At}");
+            Sends(other, null, $"we have thrown {unit.Name} back at {unit.At}");
+            if (unit.Company.Heart < Breaks || unit.Company.Strength == 0) Runs(unit); else GoesBack(unit);
+        }
+        else unit.Next = Now + Wear.Round;
+    }
+
+    private void Takes(Unit unit, Stretch stretch)
+    {
+        int had = holder[stretch.Name];
+        holder[stretch.Name] = unit.Side;
+        if (Ground.Decides is { } decides && decides.Stretch == stretch.Name) heldSince = Now;
+        (unit.Stage, unit.Attacks) = (Stage.Front, false);
+        unit.Company.Heartens(.15f);
+        unit.Company.Order = new("hold", stretch.Name, Now);
+        unit.Next = Now + 25;
+        Tell("fight", unit.Side, stretch.Name, $"{Capital(unit.Name)} have {stretch.Name}, with {unit.Company.Strength} of {unit.Company.Full}.");
+        if (had == 1 - unit.Side)
+        {
+            // Those of the others who see it take it to heart, and most of all the ones who have them behind them now.
+            foreach (Unit other in units) if (other.Side == had && other.Deployed) other.Company.Heartens(other.At == stretch.Behind ? -.2f : -.06f);
+            foreach (Unit other in At(stretch.Name, had)) if (other.Stage is Stage.Behind or Stage.Front) { other.Company.SetsOut(stretch.From[had], Now, Now + 20); other.Stage = Stage.Comes; other.Next = Now + 20; }
+        }
+        Sends(unit, null, $"{unit.Name} have {stretch.Name}");
+    }
+
+    private void GoesBack(Unit unit) => Leaves(unit, Stage.Back, Marches);
+
+    private void Runs(Unit unit)
+    {
+        Company company = unit.Company;
+        string at = unit.At;
+        company.Standing(mine);
+        // Some don't stop at the camp.
+        int gone = 0;
+        foreach (int number in mine) if (number != company.Leader && Throw() < .2f && company.Falls(number, Gone.Ran, Now)) gone++;
+        if (company.Strength > 0) Tell("fight", unit.Side, at, $"{Capital(unit.Name)} run from {at}: {company.Strength} of {company.Full}, and {gone} more are nowhere to be seen.");
+        foreach (Unit other in units) if (other != unit && other.Side == unit.Side && other.At == at && other.Deployed) other.Company.Heartens(-.1f);
+        foreach (Unit other in At(at, 1 - unit.Side)) if (other.Fights) other.Company.Heartens(.06f);
+        Sends(unit, null, $"{unit.Name} have run from {at}");
+        Leaves(unit, Stage.Runs, Flees);
+    }
+
+    private void Leaves(Unit unit, Stage how, double fast)
+    {
+        Vector2 from = unit.Company.Where(Now), camp = Ground.Sides[unit.Side].Camp;
+        unit.Next = Now + Vector2.Distance(from, camp) / fast;
+        unit.Company.SetsOut(camp, Now, unit.Next);
+        (unit.Stage, unit.At, unit.Attacks, unit.Asked) = (how, "", false, null);
+        unit.Company.Order = new("go back", "", Now);
+        if (unit.Company.Strength == 0) (unit.Stage, unit.Next) = (Stage.Away, double.PositiveInfinity);
+    }
+
+    private void IsBack(Unit unit)
+    {
+        unit.Company.Halts(Now);
+        unit.Stage = Stage.Camp;
+        unit.Company.Order = new("wait", "", Now);
+        unit.Next = Now + 60;
+        // In its camp whoever leads the side sees it with their own eyes, or hears of it soon.
+        minds[unit.Side].Asked.Remove(unit.Name);
+        minds[unit.Side].Told[unit.Name] = new(unit.Name, "wait", "");
+        Tell("fight", unit.Side, "", $"{Capital(unit.Name)} are back in the camp, {unit.Company.Strength} of {unit.Company.Full}.");
+    }
+
+    private void Fires(Gun gun)
+    {
+        string at = gun.Ground.Target;
+        int against = 1 - gun.Ground.Side;
+        gun.Next = Now + 75 + 40 * Throw();
+        Unit? target = At(at, against).Where(unit => unit.Stage is Stage.Front or Stage.Behind).OrderByDescending(unit => unit.Company.Strength).FirstOrDefault();
+        if (target is null) return;
+        gun.Shots--;
+        // A ball that finds them takes one or two with it. In smoke it is aimed at where they were.
+        int falls = Throw() < .25f + .25f * SightAt(at) ? Throw() < .35f ? 2 : 1 : 0;
+        if (holder[at] == against && Throw() < Ground.Of(at).Cover * .6f) falls = 0;
+        target.Company.Standing(theirs);
+        hits.Clear();
+        for (int i = 0; i < falls && theirs.Count > 0; i++)
+        {
+            int one = Math.Min((int)(Throw() * theirs.Count), theirs.Count - 1);
+            hits.Add(new(theirs[one], Throw() < .5f ? Gone.Dead : Gone.BadlyHurt));
+            theirs.RemoveAt(one);
+        }
+        Fall(target, hits);
+        target.Company.Heartens(-.015f);
+        Tell("volley", gun.Ground.Side, at, $"{Capital(gun.Ground.Name)} fires at {at}: {falls} of {target.Name} fall.");
+    }
+}
