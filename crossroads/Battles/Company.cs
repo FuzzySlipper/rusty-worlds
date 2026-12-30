@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Battles;
 
@@ -39,8 +40,13 @@ internal sealed record CompanyState(string Name, string Side, string Kind, int F
     public March? March { get; init; }
     public Told Order { get; init; } = new("wait", "", 0);
 
-    /// <summary>How much heart it has, from 0 to 1.</summary>
-    public float Heart { get; init; } = 1;
+    /// <summary>What has gone well or badly for it, and is in none of the other reasons for its heart, and what somebody beside it gives it.</summary>
+    public float Mood { get; init; }
+    public float Given { get; init; }
+
+    /// <summary>How its heart stands and what it has seen, or null for one that has seen nothing yet, and when it last looked round.</summary>
+    public CourageState? Courage { get; init; }
+    public double Looked { get; init; }
 
     /// <summary>How many single shots it has with it.</summary>
     public int Powder { get; init; }
@@ -59,7 +65,17 @@ internal sealed record CompanyState(string Name, string Side, string Kind, int F
 internal sealed class Company
 {
     /// <summary>How much heart it costs that a soldier is gone, for each as a share of the whole company, and that the one who leads is.</summary>
-    internal const float HeartForAll = .7f, HeartForTheLeader = .12f;
+    internal const float HeartForAll = .7f, HeartForTheLeader = .12f, HeartForTheOthers = .1f;
+
+    /// <summary>
+    /// Forty people have one heart (<see cref="RustyWorlds.Actors.Courage"/>). Below .35 it wavers and below .15 it breaks. It may break at once, because a company wavers for minutes anyway. In the
+    /// camp it finds itself again after five minutes, as often as it has to.
+    /// </summary>
+    internal static readonly CourageValues Heartened = new() { Wavers = .35f, Breaks = .15f, Clearly = .05f, WaversFor = 0, Rests = 300, Returns = int.MaxValue };
+
+    private readonly Courage courage = new(Heartened);
+    private float mood, given;
+    private double looked;
 
     private readonly List<Fallen> fallen;
     private readonly bool[] stands;
@@ -77,7 +93,8 @@ internal sealed class Company
             stands[one.Number] = false;
         }
         (At, Facing, March, Order) = (state.At, state.Facing, state.March, state.Order);
-        (Heart, Powder, Tired) = (state.Heart, state.Powder, state.Tired);
+        (mood, given, looked, Powder, Tired) = (state.Mood, state.Given, state.Looked, state.Powder, state.Tired);
+        if (state.Courage is not null) courage.State = state.Courage;
         if (state.Leader is int leads) Follows(leads);
     }
 
@@ -94,7 +111,10 @@ internal sealed class Company
     internal float Facing { get; set; }
     internal March? March { get; private set; }
     internal Told Order { get; set; }
-    internal float Heart { get; private set; }
+
+    /// <summary>How much heart it has, from 0 to 1.</summary>
+    internal float Heart => Math.Clamp(Unbound, 0, 1);
+    private float Unbound => 1 - HeartForAll * fallen.Count / Full - HeartForTheLeader * courage.Of(Loss.Leader) - HeartForTheOthers * courage.Of(Loss.Ran) + given + mood;
     internal int Powder { get; private set; }
     internal float Tired { get; private set; }
     internal int? Leader { get; private set; }
@@ -121,8 +141,12 @@ internal sealed class Company
         stands[number] = false;
         fallen.Add(new(number, how, at));
         bool led = Leader == number;
-        if (led) Leader = null;
-        Heartens(-(HeartForAll / Full + (led ? HeartForTheLeader : 0)));
+        if (led)
+        {
+            Leader = null;
+            courage.Sees(Loss.Leader);
+        }
+        Bounds();
         return true;
     }
 
@@ -134,6 +158,7 @@ internal sealed class Company
         if (at < 0 || fallen[at].How is Gone.Dead or Gone.BadlyHurt) return false;
         fallen.RemoveAt(at);
         stands[number] = true;
+        Bounds();
         return true;
     }
 
@@ -144,7 +169,43 @@ internal sealed class Company
         Leader = number;
     }
 
-    internal void Heartens(float by) => Heart = Math.Clamp(Heart + by, 0, 1);
+    internal void Heartens(float by)
+    {
+        mood += by;
+        Bounds();
+    }
+
+    /// <summary>Somebody beside them doesn't run, and so they keep some of the heart that they would have lost.</summary>
+    internal void Keeps(float by)
+    {
+        given += by;
+        Bounds();
+    }
+
+    /// <summary>They saw another company of theirs run.</summary>
+    internal void SeesThemRun()
+    {
+        courage.Sees(Loss.Ran);
+        Bounds();
+    }
+
+    /// <summary>Nobody has more heart than all of it, or less than none, whatever happens. What is too much or too little is forgotten.</summary>
+    private void Bounds() => mood += Heart - Unbound;
+
+    /// <summary>They look round, and their heart is what it comes to now.</summary>
+    /// <param name="holds">What somebody beside them gives them just by standing there.</param>
+    /// <param name="isSafe">Whether they are in the camp.</param>
+    internal Heart Looks(double now, float holds = 0, bool isSafe = false)
+    {
+        courage.Step((float)Math.Max(0, now - looked), isSafe);
+        looked = now;
+        courage.Look(Worth.Of(1, "they came to stand").And(-HeartForAll * fallen.Count / Full, "how many are gone").And(-HeartForTheLeader * courage.Of(Loss.Leader), "whoever led them has fallen")
+            .And(-HeartForTheOthers * courage.Of(Loss.Ran), "they saw others run").And(mood, mood < 0 ? "what they went through" : "it went well, or they had a rest").And(given + holds, "somebody beside them doesn't run"));
+        return courage.Is;
+    }
+
+    /// <summary>Why its heart stands as it did at the last look.</summary>
+    internal string? WhyHeart => courage.Why();
     internal void Tires(float by) => Tired = Math.Clamp(Tired + by, 0, 1);
     internal void Gets(int shots) => Powder += shots >= 0 ? shots : throw new ArgumentOutOfRangeException(nameof(shots));
 
@@ -178,6 +239,6 @@ internal sealed class Company
 
     internal CompanyState Read() => new(Name, Side, Kind, Full)
     {
-        Fallen = [.. fallen], At = At, Facing = Facing, March = March, Order = Order, Heart = Heart, Powder = Powder, Tired = Tired, Leader = Leader,
+        Fallen = [.. fallen], At = At, Facing = Facing, March = March, Order = Order, Mood = mood, Given = given, Courage = courage.State, Looked = looked, Powder = Powder, Tired = Tired, Leader = Leader,
     };
 }

@@ -92,7 +92,7 @@ internal sealed partial class Battle
                 return $"You bring the cart up to {Ground.Cart.For}. They tear open the kegs with their hands, and somebody laughs.";
             }
             case Deed.Runner:
-                Tell("deed", 0, "", "The player lies in wait on the others' road. No runner gets through there for twenty minutes.");
+                Tell("deed", 0, "", $"The player lies in wait on the others' road. No runner gets through there for {20 * Ground.Pace:0} minutes.");
                 return "One comes, and doesn't get past you. If you stay near, no other will for a while. What he knew, you know now: who goes where.";
             case Deed.Tell:
             {
@@ -151,7 +151,7 @@ internal sealed partial class Battle
             if (side == 0 && lost)
             {
                 // Somebody who stays when the others go, and most of all where only a few get through at once.
-                if (You.Fights) caught *= .5f;
+                if (You.Fights) caught *= .2f;
                 if (Closed is not null) caught *= .6f;
                 if (minds[1].Fell || StoppedGuns > 0) caught *= .7f;
                 brought = Math.Min(badly, brought + You.Brought);

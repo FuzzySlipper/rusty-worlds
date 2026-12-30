@@ -34,12 +34,24 @@ internal sealed partial class Battle
         if (where == "") return;
         Vector2 from = unit.Company.Where(Now), to = Ground.Sides[unit.Side].Lookout;
         double arrives = Now + 5 + Vector2.Distance(from, to) / RunsWithNews;
-        if (Throw() < RunnerLost || unit.Side != 0 && Now < You.StopsRunnersUntil)
+        if (Throw() < RunnerLost || IsStopped(unit.Side))
         {
             Tell("news", unit.Side, where, $"A runner sets out with \"{says}\", and never gets there.");
             return;
         }
         runners.Add(new(runnerIds++, unit.Side, Now, arrives, from, to, Looks(unit.Side, where, wants, says), null));
+    }
+
+    /// <summary>How much of a leader's resolve goes with every runner whom the player has stopped today, up to so many: nobody does what they say, and nobody tells them why.</summary>
+    private const float PerStopped = .02f;
+    private const int StoppedAtMost = 10;
+
+    /// <summary>Whether the player stops this side's runner. Whoever sent him doesn't know it, but in time they notice that nobody comes.</summary>
+    private bool IsStopped(int side)
+    {
+        if (side == 0 || Now >= You.StopsRunnersUntil) return false;
+        minds[side].Stopped++;
+        return true;
     }
 
     /// <summary>What somebody of a side makes out at a stretch just now. In smoke they guess how many the others are.</summary>
@@ -175,7 +187,7 @@ internal sealed partial class Battle
         mind.Told[order.Unit] = order;
         mind.Asked.Remove(order.Unit);
         Vector2 from = Ground.Sides[mind.Side].Lookout, to = unit.Company.Where(Now);
-        if (Throw() < RunnerLost || mind.Side != 0 && Now < You.StopsRunnersUntil)
+        if (Throw() < RunnerLost || IsStopped(mind.Side))
         {
             Tell("news", mind.Side, order.Where, $"The runner with the order for {order.Unit} never gets there.");
             return;
@@ -209,7 +221,7 @@ internal sealed partial class Battle
     })) + $", and {LostAsKnown(mind) * 100:0} in 100 of ours gone.";
 
     /// <summary>Whether a company is in the camp and fit to go out.</summary>
-    private static bool Fit(Unit unit) => unit.Stage is Stage.Camp && unit.Company.Heart > .5f && unit.Company.Strength >= 8 && unit.Company.Strength >= unit.Company.Full * .3f && unit.Company.Powder >= unit.Company.Strength * 3;
+    private bool Fit(Unit unit) => unit.Stage is Stage.Camp && HeartOf(unit) is Heart.Steady && unit.Company.Heart > .5f && unit.Company.Strength >= 8 && unit.Company.Strength >= unit.Company.Full * .3f && unit.Company.Powder >= unit.Company.Strength * 3;
 
     private List<Idea> Ideas(Mind mind)
     {
@@ -296,9 +308,9 @@ internal sealed partial class Battle
         // Nobody goes home from what they came for while they have it.
         string? has = plan.Attacks.FirstOrDefault(name => mind.Knows[name].Holder == side);
         bool silent = Now - mind.Heard > 720 * Ground.Pace && Ground.Stretches.Any(one => mind.Told.Values.Any(order => order.Where == one.Name));
-        float most = plan.GivesUpAt * (1 - plan.Thrown * Math.Min(thrownBack, 8)) * mind.Resolve * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
+        float most = plan.GivesUpAt * (1 - plan.Thrown * Math.Min(thrownBack, 8)) * (1 - PerStopped * Math.Min(mind.Stopped, StoppedAtMost)) * mind.Resolve * (silent ? .6f : 1) * (has is null ? 1 : 1.4f);
         ideas.Add(new("give it up and go home", lost < most && (has is not null || lost < most / 2 || thrownBack < 5 || fit.Count > 1) ? Worth.Cannot(has is null ? "it hasn't cost enough for that" : $"they have {has}")
-            : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
+            : Worth.Of(30, "it has cost a lot").And(150 * lost, "how many are gone").And(6 * Math.Min(thrownBack, 8), "how often we were thrown back").And(2 * Math.Min(mind.Stopped, StoppedAtMost), "nobody does what they say, and nobody comes").And(fit.Count == 0 ? 15 : 0, "nobody is fit to go any more"), [], "go home"));
         return ideas;
     }
 

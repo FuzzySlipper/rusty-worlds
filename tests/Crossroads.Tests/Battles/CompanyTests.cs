@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using Crossroads.Battles;
 using Crossroads.Saving;
+using Heart = RustyWorlds.Actors.Heart;
 
 namespace Crossroads.Tests.Battles;
 
@@ -49,6 +50,34 @@ public sealed class CompanyTests
         Assert.Throws<ArgumentException>(() => led.Follows(1));
         led.Follows(4);
         Assert.Equal(4, led.Leader);
+    }
+
+    /// <summary>Forty have one heart. When it breaks they are out of it until they have been in the camp for a while, and it says why.</summary>
+    [Fact]
+    public void Its_heart_breaks_and_finds_itself_again_in_the_camp()
+    {
+        Company company = Of("Hanna's");
+        Assert.Equal(Heart.Steady, company.Looks(0));
+        for (int number = 2; number <= 25; number++) company.Falls(number, Gone.LightlyHurt, 10);
+        Assert.Equal(1 - Company.HeartForAll * 24 / 40, company.Heart, 1e-5f);
+        company.Heartens(-.25f);
+        Assert.Equal(Heart.Wavering, company.Looks(20));
+        company.SeesThemRun();
+        // Somebody who stands beside them and doesn't run is enough to hold them just there, and without them they break.
+        company.Heartens(-.1f);
+        Assert.Equal(Heart.Wavering, company.Looks(21, holds: .1f));
+        Assert.Equal(Heart.Broken, company.Looks(22));
+        Assert.Contains("how many are gone", company.WhyHeart);
+        Assert.Contains("they saw others run", company.WhyHeart);
+
+        // A better heart alone isn't enough: they have to be safe for a while.
+        company.Heartens(1);
+        Assert.Equal(1, company.Heart, 1e-5f);
+        Assert.Equal(Heart.Broken, company.Looks(400));
+        Assert.Equal(Heart.Broken, company.Looks(600, isSafe: true));
+        Company saved = new(company.Read());
+        Assert.Equal(Heart.Broken, saved.Looks(650, isSafe: true));
+        Assert.Equal(Heart.Steady, saved.Looks(705, isSafe: true));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Numerics;
+using RustyWorlds.Actors;
 
 namespace Crossroads.Battles;
 
@@ -37,6 +38,7 @@ internal sealed partial class Battle
         store[unit.Side] -= wants;
         company.Gets(wants);
         if (company.Leader is null) Deputy(unit);
+        HeartOf(unit);
         unit.Next = Now + 60;
     }
 
@@ -154,6 +156,9 @@ internal sealed partial class Battle
     /// <summary>Whether the others have got round behind them.</summary>
     private bool HasThemBehind(Unit unit) => Array.Exists(Ground.Stretches, one => one.Behind == unit.At && one.Holder == unit.Side && holder[one.Name] == 1 - unit.Side);
 
+    /// <summary>A company looks round, and this is how its heart stands. Somebody beside it who doesn't run holds it a little below where it would break.</summary>
+    private Heart HeartOf(Unit unit) => unit.Company.Looks(Now, Company.Heartened.Breaks * (1 - You.Holds(unit)), unit.Stage is Stage.Camp);
+
     /// <summary>So few are left of them that they are no company any more, whoever stands with them.</summary>
     private static bool IsSpent(Company company) => company.Strength * 5 <= company.Full;
 
@@ -161,7 +166,7 @@ internal sealed partial class Battle
     private bool BreaksOrGoes(Unit unit, Unit? enemy)
     {
         Company company = unit.Company;
-        if (company.Strength == 0 || company.Heart < Breaks * You.Holds(unit))
+        if (company.Strength == 0 || HeartOf(unit) is Heart.Broken)
         {
             Runs(unit);
             return true;
@@ -203,7 +208,7 @@ internal sealed partial class Battle
         company.Standing(mine);
         enemy.Company.Standing(theirs);
         if (mine.Count > fired) mine.RemoveRange(fired, mine.Count - fired);
-        float ragged = (company.Leader is null ? .3f : 0) + (company.Heart < Wavers ? .4f : 0);
+        float ragged = (company.Leader is null ? .3f : 0) + (HeartOf(unit) is Heart.Steady ? 0 : .4f);
         Between between = new(Fight.Volley, metres, IsLoose(enemy) ? .6f : holder[unit.At] == enemy.Side ? Ground.Of(unit.At).Cover : .1f, SightAt(unit.At), Ragged: ragged);
         Wear.WhoFalls(seed, (company, mine), (enemy.Company, theirs), between, unit.Turn++, hits);
         You.InTheVolley(unit, enemy);
@@ -249,7 +254,7 @@ internal sealed partial class Battle
         if (meets.Company.Powder >= meets.Company.Strength) Volley(meets, unit, 20);
         unit.Company.Heartens(-.03f);
         meets.Company.Heartens(-.06f);
-        if (unit.Company.Heart < Breaks || unit.Company.Strength == 0) { Runs(unit); return; }
+        if (HeartOf(unit) is Heart.Broken || unit.Company.Strength == 0) { Runs(unit); return; }
         (unit.Stage, meets.Stage, unit.Since, meets.Since) = (Stage.Blows, Stage.Blows, Now, Now);
         (unit.Began, meets.Began) = (unit.Company.Strength, meets.Company.Strength);
         unit.Next = Now + Wear.Round;
@@ -277,14 +282,14 @@ internal sealed partial class Battle
         You.InTheRound(unit.At);
         other.Company.Heartens(-.01f);
         int worse = unit.Began - unit.Company.Strength - (other.Began - other.Company.Strength);
-        bool goes = worse >= Stands(unit) || unit.Company.Heart < Breaks || Now - unit.Since > BlowsAtMost || IsSpent(unit.Company),
-            breaks = -worse >= Stands(other) || other.Company.Heart < Breaks * You.Holds(other) || IsSpent(other.Company);
+        bool goes = worse >= Stands(unit) || HeartOf(unit) is Heart.Broken || Now - unit.Since > BlowsAtMost || IsSpent(unit.Company),
+            breaks = -worse >= Stands(other) || HeartOf(other) is Heart.Broken || IsSpent(other.Company);
         if (goes || breaks) apart[unit.At] = Now + Apart * Ground.Pace * (.8 + .4 * Throw());
         if (breaks)
         {
             Tell("fight", unit.Side, unit.At, $"{Capital(other.Name)} give way before {unit.Name}, with {other.Company.Strength} left.", seen: Ours(other) ? $"{Capital(other.Name)} can't stand it any longer. They give way." : "They give way!");
             // Those who still have heart go back in good order, and the others run.
-            if (other.Company.Heart < Wavers || other.Company.Strength == 0) Runs(other);
+            if (HeartOf(other) is not Heart.Steady || other.Company.Strength == 0) Runs(other);
             else
             {
                 Sends(other, null, $"{other.Name} had to give way at {other.At}");
@@ -303,7 +308,7 @@ internal sealed partial class Battle
             foreach (Unit friend in At(unit.At, other.Side)) if (friend != other && friend.Deployed) friend.Company.Heartens(.06f);
             Sends(unit, unit.Name, $"{unit.Name} didn't get through at {unit.At}");
             Sends(other, null, $"we have thrown {unit.Name} back at {unit.At}");
-            if (unit.Company.Heart < Breaks || unit.Company.Strength == 0) Runs(unit); else GoesBack(unit);
+            if (HeartOf(unit) is Heart.Broken || unit.Company.Strength == 0) Runs(unit); else GoesBack(unit);
         }
         else unit.Next = Now + Wear.Round;
     }
@@ -347,8 +352,8 @@ internal sealed partial class Battle
         // Some don't stop at the camp.
         int gone = 0;
         foreach (int number in mine) if (number != company.Leader && Throw() < .2f && company.Falls(number, Gone.Ran, Now)) gone++;
-        if (company.Strength > 0) Tell("fight", unit.Side, at, $"{Capital(unit.Name)} run from {at}: {company.Strength} of {company.Full}, and {gone} more {(gone == 1 ? "is" : "are")} nowhere to be seen.", seen: Ours(unit) ? $"{Capital(unit.Name)} run. Somebody throws away his musket." : "They run!");
-        foreach (Unit other in units) if (other != unit && other.Side == unit.Side && other.At == at && other.Deployed) other.Company.Heartens(-.1f);
+        if (company.Strength > 0) Tell("fight", unit.Side, at, $"{Capital(unit.Name)} run from {at}: {company.Strength} of {company.Full}, and {gone} more {(gone == 1 ? "is" : "are")} nowhere to be seen.", unit.Company.WhyHeart, seen: Ours(unit) ? $"{Capital(unit.Name)} run. Somebody throws away his musket." : "They run!");
+        foreach (Unit other in units) if (other != unit && other.Side == unit.Side && other.At == at && other.Deployed) other.Company.SeesThemRun();
         foreach (Unit other in At(at, 1 - unit.Side)) if (other.Fights) other.Company.Heartens(.06f);
         Sends(unit, null, $"{unit.Name} have run from {at}");
         Leaves(unit, Stage.Runs, Flees);
@@ -367,6 +372,8 @@ internal sealed partial class Battle
     private void IsBack(Unit unit)
     {
         unit.Company.Halts(Now);
+        // They are safe from now on, and not before.
+        HeartOf(unit);
         unit.Stage = Stage.Camp;
         unit.Company.Order = new("wait", "", Now);
         unit.Next = Now + 60;

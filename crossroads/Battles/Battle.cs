@@ -171,6 +171,9 @@ internal sealed class Mind(int side)
     internal float Resolve { get; set; } = 1;
     internal bool GivesUp { get; set; }
 
+    /// <summary>How many of their runners the player has stopped today.</summary>
+    internal int Stopped { get; set; }
+
     /// <summary>How bold they are, about 1.</summary>
     internal float Bold { get; set; } = 1;
 }
@@ -186,9 +189,6 @@ internal sealed partial class Battle
 
     /// <summary>How long smoke needs until half of it is gone, in seconds.</summary>
     internal const double SmokeHalves = 40;
-
-    /// <summary>Below this a company wavers, and below that it breaks.</summary>
-    internal const float Wavers = .35f, Breaks = .15f;
 
     private readonly ulong seed;
     private readonly List<Unit> units = [];

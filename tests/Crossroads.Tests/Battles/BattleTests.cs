@@ -343,6 +343,61 @@ public sealed class BattleTests
         }
     }
 
+    /// <summary>A company that runs has a reason, and the story says which. In the camp it finds its heart again before it goes out once more.</summary>
+    [Fact]
+    public void Whoever_runs_has_a_reason_and_comes_back_only_after_a_rest()
+    {
+        int ran = 0, back = 0;
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            Battle battle = Fought(BattleGround.Field(Odds.Even), seed);
+            foreach (Line line in battle.Story.Where(line => line.Kind == "fight" && line.Says.Contains(" run from ")))
+            {
+                ran++;
+                Unit unit = battle.Units.First(unit => line.Says.StartsWith(unit.Name, StringComparison.OrdinalIgnoreCase));
+                if (!line.Says.Contains(": 0 of")) Assert.Matches("^(broken|wavering), ", line.Why);
+                if (battle.Story.FirstOrDefault(next => next.At > line.At && next.Kind == "order" && next.Says.StartsWith(unit.Name, StringComparison.OrdinalIgnoreCase) && next.Says.Contains(" set out ")) is not { At: > 0 } again) continue;
+                back++;
+                Assert.True(again.At - line.At > Company.Heartened.Rests, $"{seed}: {unit.Name} ran at {line.At} and go again at {again.At}");
+            }
+        }
+        Assert.True(ran > 5 && back > 0, $"{ran} ran and {back} went out again");
+    }
+
+    /// <summary>A leader whose runners don't get through grows unsure, and it says so. It never costs the player's side more than it brings.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void Stopping_their_runners_makes_their_leader_unsure(bool field)
+    {
+        int alone = 0, along = 0, stopped = 0;
+        for (ulong seed = 1; seed <= 100; seed++)
+        {
+            if (Fought(Of(field), seed).Won == 0) alone++;
+            Battle battle = Fought(Of(field), seed, Player("the runners"));
+            if (battle.Won == 0) along++;
+            double lies = battle.Story.First(line => line.Kind == "deed").At;
+            int count = battle.Story.Count(line => line.Side == 1 && line.At >= lies && line.At < lies + 1200 * battle.Ground.Pace && line.Says.Contains("never gets there"));
+            // Now and then one doesn't get there anyway, and those that the player stopped are counted.
+            if (battle.Day == 1) Assert.InRange(battle.Minds[1].Stopped, 0, count);
+            if (battle.Minds[1].Stopped > 0) stopped++;
+            Assert.Equal(0, battle.Minds[0].Stopped);
+        }
+        Assert.True(stopped > 20, $"only {stopped} times");
+        Assert.True(along > alone + 5, $"{along} with it and {alone} without");
+    }
+
+    /// <summary>Where it is hopeless he can still stand with those who go last, and then some more get away.</summary>
+    [Fact]
+    public void Somebody_who_stays_until_the_end_brings_some_more_away()
+    {
+        int alone = 0, along = 0;
+        for (ulong seed = 1; seed <= 100; seed++)
+        {
+            alone += Fought(Bridge(Odds.Hopeless), seed).After![0].Away;
+            along += Fought(Bridge(Odds.Hopeless), seed, Player("fights along")).After![0].Away;
+        }
+        Assert.True(along > alone + 100, $"{along / 100d} with him and {alone / 100d} without");
+    }
+
     /// <summary>
     /// Patch's measure, wide enough for a hundred battles each: even sides are open and he tips them, a much weaker one needs a deed, and a hopeless one is lost whatever he does. The
     /// pace is his too: after ten minutes hardly anybody has fallen.

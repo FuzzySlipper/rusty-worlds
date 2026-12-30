@@ -210,7 +210,7 @@ internal sealed class You(Battle battle, YourPart part)
         if (now.Deed != Deed.Powder && WhyNot(now.Deed) is string why) { Notice($"It comes to nothing. {why}"); return; }
         Done.Add(now.Deed);
         Notice(battle.Comes(now.Deed, Place!));
-        if (now.Deed is Deed.Runner) StopsRunnersUntil = battle.Now + 1200;
+        if (now.Deed is Deed.Runner) StopsRunnersUntil = battle.Now + 1200 * battle.Ground.Pace;
         if (now.Deed is Deed.Wounded) Brought++;
         if (now.Deed is Deed.Powder) (Place, at) = (battle.Ground.Cart!.For, Places.First(one => one.Name == battle.Ground.Cart.For).At);
     }
@@ -232,7 +232,7 @@ internal sealed class You(Battle battle, YourPart part)
     {
         if (!Fights || unit.Side != 0 || unit.At != Place) return;
         beside.Add(unit.Name);
-        if (lost > 0) unit.Company.Heartens(lost * part.Heart);
+        if (lost > 0) unit.Company.Keeps(lost * part.Heart);
     }
 
     /// <summary>How little heart a company needs to stay, against what it needs elsewhere: somebody beside them doesn't run. Whoever has stood beside them once keeps half of that. It
