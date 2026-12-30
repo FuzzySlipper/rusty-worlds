@@ -42,9 +42,8 @@ public sealed class SlowTests
         window.Tap(KeyboardControl.KeyR);
         window.Update(5);
         SlowMoment slow = product.Timings.Slowest().First(one => one.Parts.Any(part => part.Path is ["loading"]));
-        TimedPart call = slow.Parts.First(part => part.Engine);
-        Assert.Equal("loading > Engine: Graphics.CreateCubeMesh", string.Join(" > ", call.Path));
-        Assert.True(call.Calls > 20 && call.Milliseconds > 5, $"{call}");
+        TimedPart call = slow.Parts.Single(part => part.Path is ["loading", "Engine: Graphics.CreateCubeMesh"]);
+        Assert.True(call.Engine && call.Calls > 20 && call.Milliseconds > 5, $"{call}");
         TimedPart loading = slow.Parts.Single(part => part.Path is ["loading"]);
         Assert.InRange(slow.Engine, call.Milliseconds, slow.Whole.Milliseconds);
         Assert.InRange(loading.Itself, 0, loading.Milliseconds - call.Milliseconds);
