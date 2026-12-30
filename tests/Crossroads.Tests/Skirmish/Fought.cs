@@ -16,6 +16,9 @@ internal sealed record Fought(string Winner, double First, double Third, double 
     internal int RedRan { get; init; }
     internal int Back { get; init; }
 
+    /// <summary>Of the side that lost: how many lay there when the first of them ran, when that was, and how long it was from there to the last who ran. Null if nobody ran.</summary>
+    internal (int Lay, double At, double Took)? Rout { get; init; }
+
     internal const double Step = 1d / 60, Longest = 900;
 
     /// <summary>Plays one battle to its end, with the player where the walk has them.</summary>
@@ -45,9 +48,15 @@ internal sealed record Fought(string Winner, double First, double Third, double 
         double Third(Company one) => one.Fallen.Count * 3 >= one.Full ? one.Fallen.Select(fallen => fallen.At).Order().ElementAt((one.Full + 2) / 3 - 1) : double.PositiveInfinity;
         return new(battle.Winner ?? "unended", all.Length > 0 ? all[0].At : 0, battle.Companies.Min(Third), battle.Clock.Now, lost[0], lost[1], [.. all.Select(one => one.At)], ahead)
         {
-            BlueRan = Ran("blue"), RedRan = Ran("red"), Back = battle.Lost.Back,
+            BlueRan = Ran("blue"), RedRan = Ran("red"), Back = battle.Lost.Back, Rout = RoutOf(battle),
         };
         int Ran(string side) => battle.Companies.Where(one => one.Side == side).Sum(one => one.Fallen.Count(fallen => fallen.How == Gone.Ran));
+    }
+
+    private static (int, double, double)? RoutOf(Crossroads.Skirmish.Skirmish battle)
+    {
+        Fallen[] all = [.. battle.Companies.Where(one => one.Side != battle.Winner).SelectMany(one => one.Fallen).OrderBy(one => one.At)], ran = [.. all.Where(one => one.How == Gone.Ran)];
+        return ran.Length == 0 || battle.Winner is null ? null : (all.Count(one => one.How != Gone.Ran && one.At <= ran[0].At), ran[0].At, ran[^1].At - ran[0].At);
     }
 }
 
@@ -69,7 +78,9 @@ internal static class Many
         Fought[] won = [.. all.Where(one => one.Winner is "blue" or "red")];
         if (won.Length == 0) return "nobody won";
         double Mean(Func<Fought, int> blue, Func<Fought, int> red, bool winner) => won.Average(one => (double)((one.Winner == "blue") == winner ? blue(one) : red(one)));
-        return string.Create(CultureInfo.InvariantCulture, $"of the losers {Mean(one => one.Blue - one.BlueRan, one => one.Red - one.RedRan, false):0.0} lay and {Mean(one => one.BlueRan, one => one.RedRan, false):0.0} had run, of the winners {Mean(one => one.Blue - one.BlueRan, one => one.Red - one.RedRan, true):0.0} and {Mean(one => one.BlueRan, one => one.RedRan, true):0.0}, {won.Average(one => one.Back):0.0} came back");
+        (int Lay, double At, double Took)[] routs = [.. won.Where(one => one.Rout is not null).Select(one => one.Rout!.Value)];
+        string rout = routs.Length == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"the first runs after {routs.Average(one => one.At):0.0} s with {routs.Average(one => one.Lay):0.0} down and the last {routs.Average(one => one.Took):0.0} s later; ");
+        return string.Create(CultureInfo.InvariantCulture, $"{rout}of the losers {Mean(one => one.Blue - one.BlueRan, one => one.Red - one.RedRan, false):0.0} lay and {Mean(one => one.BlueRan, one => one.RedRan, false):0.0} had run, of the winners {Mean(one => one.Blue - one.BlueRan, one => one.Red - one.RedRan, true):0.0} and {Mean(one => one.BlueRan, one => one.RedRan, true):0.0}, {won.Average(one => one.Back):0.0} came back");
     }
 
     private static string Of(IReadOnlyCollection<Fought> all, double share) => all.Select(one => one.Over).Order().ElementAt((int)(share * (all.Count - 1))).ToString("0", CultureInfo.InvariantCulture);

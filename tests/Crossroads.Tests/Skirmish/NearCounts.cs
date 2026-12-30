@@ -33,25 +33,31 @@ public sealed class NearCounts(ITestOutputHelper says)
     [InlineData(10, 13, false)]
     public void Near_and_far(int blue, int red, bool reserves) => Counts(blue, red, reserves, hearts: false);
 
-    /// <summary>The same, and they can lose heart.</summary>
+    /// <summary>The same, and they can lose heart: a mob at 0, soldiers in the middle, and old soldiers at 1.</summary>
     [Theory]
-    [InlineData(10, 10, false)]
-    [InlineData(10, 8, false)]
-    [InlineData(10, 6, false)]
-    [InlineData(10, 10, true)]
-    [InlineData(10, 13, false)]
-    public void With_hearts(int blue, int red, bool reserves) => Counts(blue, red, reserves, hearts: true);
+    [InlineData(10, 10, false, .5f)]
+    [InlineData(10, 8, false, .5f)]
+    [InlineData(10, 6, false, .5f)]
+    [InlineData(10, 10, true, .5f)]
+    [InlineData(10, 13, false, .5f)]
+    [InlineData(10, 10, false, 0)]
+    [InlineData(10, 10, true, 0)]
+    [InlineData(10, 13, false, 0)]
+    [InlineData(10, 10, false, 1)]
+    [InlineData(10, 10, true, 1)]
+    [InlineData(10, 13, false, 1)]
+    public void With_hearts(int blue, int red, bool reserves, float steady) => Counts(blue, red, reserves, hearts: true, steady);
 
-    private void Counts(int blue, int red, bool reserves, bool hearts) => BorderPlay.OnAField((engine, session) =>
+    private void Counts(int blue, int red, bool reserves, bool hearts, float steady = .5f) => BorderPlay.OnAField((engine, session) =>
     {
         Barriers barriers = new(engine.Spatial, session);
         foreach (string way in red > blue || Fights < 20 && !reserves && red == blue ? [.. ways, .. struck] : ways)
         {
             if (only.Length > 0 && !only.Split('|').Any(way.Contains)) continue;
             Stopwatch watch = Stopwatch.StartNew();
-            Fought[] all = [.. Enumerable.Range(1, Fights).Select(seed => Play(barriers, way, (ulong)seed, blue, red, reserves, hearts))];
+            Fought[] all = [.. Enumerable.Range(1, Fights).Select(seed => Play(barriers, way, (ulong)seed, blue, red, reserves, hearts, steady))];
             double steps = all.Sum(one => one.Over) / Fought.Step;
-            says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{blue} against {red}{(reserves ? " with reserves" : "")}{(hearts ? " with hearts" : "")}, {way}: {Many.Says(all)};{(hearts ? $" {Many.Hearts(all)};" : "")} {watch.Elapsed.TotalMilliseconds * 1000 / steps:0} us a step"));
+            says.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{blue} against {red}{(reserves ? " with reserves" : "")}{(hearts ? $" with hearts at {steady}" : "")}, {way}: {Many.Says(all)};{(hearts ? $" {Many.Hearts(all)};" : "")} {watch.Elapsed.TotalMilliseconds * 1000 / steps:0} us a step"));
             for (int i = 0; i < 3 && !hearts && way is ("everybody" or "nobody"); i++)
             {
                 (double At, int Fewer, int More)[] broken = [.. all.Where(one => one.Ahead[i] is not null).Select(one => one.Ahead[i]!.Value)];
@@ -62,12 +68,12 @@ public sealed class NearCounts(ITestOutputHelper says)
         }
     });
 
-    private static Fought Play(Barriers barriers, string way, ulong seed, int blue, int red, bool reserves, bool hearts)
+    private static Fought Play(Barriers barriers, string way, ulong seed, int blue, int red, bool reserves, bool hearts, float steady)
     {
         const double strikes = 12;
         bool done = !way.StartsWith("struck", StringComparison.Ordinal);
         Shows shows = way.EndsWith("everybody", StringComparison.Ordinal) ? Shows.Everybody : way == "nobody" ? Shows.Nobody : Shows.Near;
-        return Fought.Of(barriers, Crossroads.Skirmish.Skirmish.TenAndTen(blue, red, reserves), new() { Seed = seed, Shows = shows, SeesYou = false, Hearts = hearts },
+        return Fought.Of(barriers, Crossroads.Skirmish.Skirmish.TenAndTen(blue, red, reserves), new() { Seed = seed, Shows = shows, SeesYou = false, Hearts = hearts, Soldiers = SoldiersHeart.Of(steady) },
             now => SkirmishTests.Walk(way == "struck and leaves" && now >= strikes ? "away" : way.StartsWith("struck", StringComparison.Ordinal) ? "there" : way, now), battle =>
             {
                 if (done || battle.Clock.Now < strikes) return;

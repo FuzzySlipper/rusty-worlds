@@ -24,6 +24,8 @@ internal sealed record SkirmishRules
     public bool SeesYou { get; init; } = true;
     /// <summary>Whether they can lose heart.</summary>
     public bool Hearts { get; init; }
+    /// <summary>What kind of soldiers they are.</summary>
+    public SoldiersHeart Soldiers { get; init; } = SoldiersHeart.Soldiers;
     public FarValues Far { get; init; } = FarValues.Measured;
 }
 
@@ -36,6 +38,9 @@ internal sealed record SkirmishSave(ClockState Clock, int Round, IReadOnlyList<C
 
     /// <summary>Who has won, or "nobody". Null while they still fight.</summary>
     public string? Winner { get; init; }
+
+    /// <summary>What kind of soldiers they are.</summary>
+    public SoldiersHeart? Soldiers { get; init; }
     public int Asked { get; init; }
     public Lost Lost { get; init; }
 }
@@ -84,6 +89,8 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
         (order, ranks, crowd, numbers) = (new int[all.Length], new float[all.Length], new int[all.Length], new int[all.Length]);
         (fights, near, where, moves, hit) = (Fights, one => crowd[one.Index], FeetOf, Stand, Hit);
         far = new FarRule(all, rules.Seed, rules.Far);
+        Soldiers = saved?.Soldiers ?? rules.Soldiers;
+        nerve = [.. all.Select(one => (Wear.Mix(rules.Seed ^ Wear.Mix(Wear.Of(one.Name) + 2)) >> 40) / (float)(1 << 24) * 2 - 1)];
         if (saved is null) foreach (One one in all) (one.Off, one.Yaw) = (SlotOf(one), one.Of.Facing);
         else for (int i = 0; i < all.Length; i++) (all[i].Off, all[i].Yaw, all[i].Borne, all[i].At, all[i].Lies, all[i].Ready, all[i].Since) = (saved.Ones[i].Off, saved.Ones[i].Yaw, saved.Ones[i].Borne, saved.Ones[i].At, saved.Ones[i].Lies, saved.Ones[i].Ready, saved.Ones[i].Since);
         for (int i = 0; i < (saved is null ? 0 : all.Length); i++)
@@ -138,7 +145,7 @@ internal sealed partial class Skirmish : ITimeRules, INearRules
     internal SkirmishSave Save()
     {
         IReadOnlyList<NearState> near = People.Save();
-        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, one.Heart.State, one.Since))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Winner = Winner, Asked = asked, Lost = Lost };
+        return new(Clock.Read(), round, [.. Companies.Select(one => one.Read())], [.. all.Select(one => new OneState(one.Off, one.Yaw, one.Borne, one.At, one.Lies, one.Ready, one.Fled, one.Heart.State, one.Since))], near, People.Ledger.Read(), People.Strikes.Save(), loads, People.YouDownSince, People.Strikes.KeepsPressure(People.Player), People.YourBreath.Save(), rules.Seed, rules.SeesYou) { Hearts = Hearts, Winner = Winner, Soldiers = Soldiers, Asked = asked, Lost = Lost };
     }
 
     // Time.

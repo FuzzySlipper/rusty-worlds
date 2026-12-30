@@ -17,12 +17,18 @@ internal sealed partial class Skirmish
     private const double Asked = .5;
 
     // How near a friend has to be to give heart, how far they see one of theirs fall or run, how near an enemy may be to whoever rests, and how far behind they gather, in metres.
-    private const float Beside = 8, Sees = 25, Alone = 15, Gathers = 34;
+    private const float Beside = 5, Sees = 25, Alone = 15, Gathers = 34;
 
     // What it gives somebody that they have got away and nobody is after them.
     private const float Rested = 25;
 
+    // How long it takes for each metre until they have seen it. So a row gives way from one end, and not everywhere at once.
+    private const float Passes = .15f;
+
     private int asked;
+
+    // How much of their own each has more or less than others, from -1 to 1. It follows from who they are.
+    private readonly float[] nerve;
 
     /// <summary>Whether they can lose heart. Without it they fight to the last.</summary>
     internal bool Hearts
@@ -34,6 +40,18 @@ internal sealed partial class Skirmish
             if (value && !field) asked = (int)Math.Floor(Clock.Now / Asked);
             field = value;
             foreach (One one in all) one.HasHeart = value;
+        }
+    }
+
+    /// <summary>What kind of soldiers they are, on both sides.</summary>
+    internal SoldiersHeart Soldiers
+    {
+        get;
+        set
+        {
+            field = value;
+            CourageValues lines = all[0].Heart.Values with { WaversFor = value.Wavers };
+            foreach (One one in all) one.Heart.Values = lines;
         }
     }
 
@@ -66,8 +84,7 @@ internal sealed partial class Skirmish
     /// <summary>What gives somebody heart and what takes it. All of it is read from the battle as it is now, but for what they saw.</summary>
     private Worth HeartOf(One one, bool safe)
     {
-        RingValues ring = People.Ring;
-        HeartOf his = People.Sword.Heart;
+        SoldiersHeart his = Soldiers;
         int friends = 0;
         bool leader = false;
         Vector2 feet = FeetOf(one);
@@ -79,8 +96,10 @@ internal sealed partial class Skirmish
             friends++;
             leader |= other.Of == one.Of && one.Of.Leader == other.Number;
         }
-        return Worth.Of(his.Starts, "what he has").And(-MathF.Round(his.Wounds * People.BorneBy(one) / People.Bears), "his wounds").And(-MathF.Round(100 * Company.HeartForAll / one.Of.Full * (one.Heart.Of(Loss.Fell) + one.Heart.Of(Loss.Ran))), "whom he saw fall or run")
-            .And(-100 * Company.HeartForTheLeader * one.Heart.Of(Loss.Leader), "his leader is lost").And(MathF.Min(20, ring.GainsFor * friends), "who is with him").And(leader ? ring.GainsForLeader : 0, "his leader is with him").And(safe ? Rested : 0, "nobody is after him");
+        float beside = Math.Min(friends, SoldiersHeart.Enough), wounds = his.Wounds * People.BorneBy(one) / People.Bears * (1 - his.Shares * beside / SoldiersHeart.Enough);
+        int lost = one.Heart.Of(Loss.Fell) + one.Heart.Of(Loss.Ran);
+        return Worth.Of(his.Starts + MathF.Round(his.Own * nerve[one.Index]), "what they have").And(-MathF.Round(wounds), "their wounds").And(-MathF.Round(100 * his.Loses / one.Of.Full * lost), "whom they saw fall or run")
+            .And(-his.Leader * one.Heart.Of(Loss.Leader), "their leader is lost").And(his.Beside * beside, "who is beside them").And(leader ? his.WithLeader : 0, "their leader is with them").And(safe ? Rested : 0, "nobody is after them");
     }
 
     /// <summary>One of them has fallen or run. The others of that company who are near enough see it in a moment, and each has a moment of their own.</summary>
@@ -91,6 +110,7 @@ internal sealed partial class Skirmish
         {
             if (one == whom || one.Of != whom.Of || !one.Stands || Vector2.DistanceSquared(FeetOf(one), at) > Sees * Sees) continue;
             float after = .3f + .5f * ((Wear.Mix(rules.Seed ^ Wear.Mix(Wear.Of(one.Name)) ^ (ulong)whom.Index) >> 40) / (float)(1 << 24));
+            after += Passes * Vector2.Distance(FeetOf(one), at);
             one.Heart.Sees(loss, after);
             if (led) one.Heart.Sees(Loss.Leader, after);
         }
