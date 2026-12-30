@@ -146,6 +146,7 @@ public sealed class StuckTests
         public void SetFocus(CrowdFocusRequest request) => real.SetFocus(request);
         public void SetDangers(CrowdDangersRequest request) => real.SetDangers(request);
         public void SetPoints(CrowdPointsRequest request) => real.SetPoints(request);
+        public void SetIgnoredAreas(CrowdIgnoredAreasRequest request) => real.SetIgnoredAreas(request);
         public void Step(CrowdStepRequest request) => real.Step(request);
         public ReadOnlyMemory<CrowdWalker> ReadWalkers(Crowd crowd) => real.ReadWalkers(crowd);
         public ReadOnlyMemory<CrowdWalker> ReadWalkers(Crowd crowd, Memory<CrowdWalker> walkers) => real.ReadWalkers(crowd, walkers);
