@@ -76,7 +76,7 @@ internal sealed class WagonScene : IScene
         if (causeway?.Storm is not null) (sky, thunder) = (making.Own(new DownpourSky(engine)), making.Own(new DownpourThunder(engine)));
         world = making.World(causeway?.Boxes ?? WagonMap.Boxes, dark: sky is not null);
         bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
-        Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway);
+        Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway, sightings: causeway is null);
         if (saved is null && causeway?.From is double from) Game.PassTo(from);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([new("rest", Much: LiesFor), new(Game.Note is null ? "shoot" : "follow")]);
@@ -159,7 +159,7 @@ internal sealed class WagonScene : IScene
         Landing.Under(Ground, body, eyes, Stage.Deepest, steepest) is var at && at.Stop == LandingStop.None && !Game.IsFree(Game.Player, at.Feet, body.Radius) ? at with { Stop = LandingStop.NoRoom } : at;
 
     public string Notice(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Notice(Game) : Game.Note is not null ? NoteWords.Notice(Game) :
-        $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{(Game.Travel.IsActive ? $"{WagonWords.TravelOf(Game)} " : "")}{(Game.Meetings.Offer is not null ? $"{WagonWords.MeetingOf(Game)} " : "")}{WagonWords.Of(Game)} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}.";
+        $"{(Game.Fight is null ? "" : $"{CausewayWords.Of(Game)}\n")}{(Game.Travel.IsActive ? $"{WagonWords.TravelOf(Game)} " : "")}{(Game.Meetings.Offer is not null ? $"{WagonWords.MeetingOf(Game)} " : "")}{(Game.Fight is null ? WagonWords.KnownOf(Game) : WagonWords.Of(Game))} The gate is {(Game.GateShut ? "shut" : "open")}. You carry {Game.Carries}.";
 
     public string Help(Func<InputAction, string, string> key) => Game.Rain is not null ? DownpourWords.Help(Game, key) : Game.Note is not null ? NoteWords.Help(key) :
         $"{key(Scenes.Keys.Use, " uses what you point at: the wagon, a log, the lever by the gate, the store. ")}{key(Scenes.Keys.Pack, " shows what you carry. ")}{key(Scenes.Keys.Rest, " lies down for half a minute. ")}{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Shoot, " shoots.")} {(Game.Fight is null ? "The guards don't mind anything you do." : "The guards don't mind anything you do. The gunner does.")}".Trim();
@@ -526,7 +526,11 @@ internal sealed class WagonScene : IScene
     public void Here(List<Fact> facts)
     {
         facts.Add(new Fact("carries", Game.Carries, $"you carry {Game.Carries}"));
-        if (Game.Fight is null) facts.Add(new Fact("wagon", (int)(Game.Way?.At(Game.Clock.Now) ?? -1), WagonWords.Of(Game).TrimEnd('.')));
+        if (Game.Fight is null)
+        {
+            SightingRecord? known = Game.Sightings.Best("player", WagonMap.Wagon).Goes;
+            facts.Add(new Fact("wagon", known?.Kind.ToString().ToLowerInvariant() ?? "unknown", WagonWords.KnownOf(Game).TrimEnd('.')));
+        }
         // Of what is far away the player knows only what they see.
         else CausewayWords.Here(Game, facts);
         if (Game.Travel.IsActive) facts.Add(new Fact("travel", (int)Math.Round(Game.Travel.Metres!.Value), WagonWords.TravelOf(Game).TrimEnd('.')));
@@ -554,6 +558,13 @@ internal sealed class WagonScene : IScene
         world.Draw(id++, WagonMap.Bracket);
         world.Draw(id++, WagonMap.HandleAt(Game.GateShut));
         Load(WagonMap.Bin.Centre with { Y = WagonMap.Bin.Centre.Y + WagonMap.Bin.Size.Y / 2 }, 0, WagonMap.Bin.Size, Game.InTheStore, WagonMap.Grain);
+        if (Game.Fight is null)
+        {
+            if (Game.Sighting.Knowledge.Of(WagonSightings.Dispatch, Game.Clock.Now).Count > 0)
+                world.Draw(id++, WagonSightings.DispatchPaper, 0);
+            if (Game.Sighting.HasVisibleBendTracks(Game.Clock.Now))
+                foreach (Box rut in WagonSightings.BendTrackBoxes) world.Draw(id++, rut, 0);
+        }
         if (Game.Fight is not null) CausewayLook.Draw(Game, (box, turned) => world.Draw(id++, box, turned));
         if (Game.Things.TryGet(WagonMap.Wagon, out Usable wagon)) DrawWagon(wagon.Placed.At, wagon.Placed.Turn);
         // From the ridge the wagon is seen far away too, where it is only on its road.
@@ -667,6 +678,17 @@ internal sealed class WagonScene : IScene
                 ["mode"] = Game.MeetingSetup.Mode.ToString(),
                 ["range"] = Game.MeetingSetup.Range,
             } : null,
+            ["sighting"] = Game.Sightings.Best("player", WagonMap.Wagon).Goes is not { } sighted ? null : new JsonObject
+            {
+                ["kind"] = sighted.Kind.ToString(),
+                ["eventAt"] = Math.Round(sighted.EventAt, 3),
+                ["learnedAt"] = Math.Round(sighted.LearnedAt, 3),
+                ["how"] = sighted.How.ToString(),
+                ["began"] = sighted.Began,
+                ["from"] = sighted.From,
+                ["sure"] = sighted.Sure.ToString(),
+                ["heading"] = sighted.Where is Spot sw ? WagonSightings.HeadingName(sw.Yaw) : null,
+            },
             ["fight"] = Game.Fight is null ? null : AsJson.Seen(Game.Fight.Now),
             ["note"] = Game.Note is null ? null : JsonSerializer.SerializeToNode(Game.Note.Now, AsJson.Whole),
             ["timesAsFast"] = Game.Rain is null ? null : hurries ? Hurries : 1,

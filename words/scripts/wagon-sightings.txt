@@ -1,0 +1,23 @@
+# Road sightings on the bent wagon road (words only):
+# see the wagon heading east, lose it behind the bend hedgerow (no live metres leaked),
+# read the scout's dated dispatch from 00:15 after the wagon has turned north,
+# walk to the bend and find wheel tracks from 00:20 heading north, reload cleanly,
+# then walk north past the bend to see the wagon again.
+start wagon
+expect wagon
+expect told You spot the wagon
+wait 22
+expect not wagon
+expect told You lose sight of the wagon
+go dispatch
+read dispatch
+expect told Scout report from 00:15
+expect told east
+reload
+go bend
+expect told You find wagon tracks from 00:20 heading north
+reload
+go yard
+wait 12
+expect wagon
+expect told You spot the wagon again

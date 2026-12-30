@@ -388,6 +388,69 @@ public sealed class RoadSightingsProofTests
         }
     }
 
+    [Fact]
+    public void Wagon_scene_notice_and_here_never_leak_hidden_live_positions_or_hidden_parties()
+    {
+        // 1. After losing sight behind the bend hedgerow, neither Notice nor Here leaks live wagon metres or northbound turn!
+        Crossroads.Tests.Scenes.Loaded.Play("wagon", stage =>
+        {
+            WagonScene scene = (WagonScene)stage.Scene;
+            WagonGame game = scene.Game;
+
+            // Step 1 s -> wagon spotted live at t = 0 heading east.
+            for (int i = 0; i < 60; i++) stage.Step(1f / 60);
+            Assert.Contains("You see the wagon heading east", scene.Notice((_, text) => text));
+
+            // Wait until t = 35 s: wagon has rounded the bend behind BendHedge and is at 49 m north.
+            for (int i = 0; i < 34 * 60; i++) stage.Step(1f / 60);
+            Assert.Equal(49, Math.Round(game.Way!.At(game.Clock.Now)));
+
+            string notice = scene.Notice((_, text) => text);
+            List<RustyWorlds.Playing.Fact> facts = [];
+            scene.Here(facts);
+            string hereText = string.Join(" | ", facts.Select(f => $"{f.Name}={f.Value}:{f.Words}"));
+
+            Assert.Contains("Last saw the wagon at 00:10 heading east", notice);
+            Assert.DoesNotContain("49 of 84", notice);
+            Assert.DoesNotContain("north", notice);
+            Assert.Contains("wagon=lastseen:", hereText);
+            Assert.DoesNotContain("49", hereText);
+            Assert.DoesNotContain("north", hereText);
+        });
+
+        // 2. Hidden party in sighting range leaves WagonScene.Notice, Here, stops, and arrival identical to none there!
+        string alone = RunSceneHidden(withHidden: false);
+        string withHidden = RunSceneHidden(withHidden: true);
+        Assert.Equal(alone, withHidden);
+
+        static string RunSceneHidden(bool withHidden)
+        {
+            string captured = "";
+            Crossroads.Tests.Scenes.Loaded.Play("wagon", stage =>
+            {
+                WagonScene scene = (WagonScene)stage.Scene;
+                WagonGame game = scene.Game;
+                game.Sighting.Configure(enabled: false);
+                if (withHidden)
+                {
+                    RoadSubject player = RoadSubject.Of("player", game.Travel);
+                    RoadSubject hidden = RoadSubject.Standing("hidden-ambush", new Spot(WagonMap.Place, new(28, 0, -10)));
+                    game.Ranges.Watch(new RangeWatch("hidden:scene:range", player, hidden, range: 25, kind: "sighting"));
+                    game.Sightings.Watch(new SightingWatch("hidden:scene:sight", "hidden:scene:range", player, hidden, checkEvery: 10));
+                    game.Sighting.CheckOverride = (_, _, _, _) => SightingCheck.None;
+                    game.Sighting.ReactOverride = ev => SightingReaction.Interrupt($"hidden:{ev.Kind}");
+                }
+
+                Assert.Null(stage.Ask(new("travel", "back")));
+                Assert.Null(stage.Ask(new("travel", "go", 100)));
+                List<RustyWorlds.Playing.Fact> facts = [];
+                scene.Here(facts);
+                captured = $"{scene.CameOf("travel")} || {scene.Notice((_, t) => t)} || {string.Join('|', facts.Select(f => $"{f.Name}={f.Value}:{f.Words}"))}";
+            });
+            return captured;
+        }
+    }
+
     private static void StepFor(WagonGame game, double seconds)
     {
         const float dt = 1f / 30f;
