@@ -20,8 +20,8 @@ public readonly record struct MovePlan
     public SurfaceGrip Grip { get; init; }
     public bool SteppingAside { get; init; }
 
-    internal bool ClearExternalAfterStep { get; init; }
-    internal Vector3 ShoveVelocity { get; init; }
+    internal bool RestoreLastingExternal { get; init; }
+    internal Vector3 LastingExternalAfter { get; init; }
     internal bool HasExternalInfluence { get; init; }
     internal float ReferenceWalkSpeed { get; init; }
     internal bool WaitIfBlocked { get; init; }
@@ -349,26 +349,32 @@ public sealed class OnFoot
         bool hasImpulse = impulse.LengthSquared() > VelocityEpsilonSq;
         Vector3 externalVelocity = Vector3.Zero;
         Vector3 externalImpulse = impulse;
-        Vector3 shoveVelocity = Vector3.Zero;
-        bool clearExternal = false;
+        Vector3 lastingExternalAfter = Vector3.Zero;
+        bool restoreLastingExternal = false;
 
         if (hasShove)
         {
             float maxSpeed = MaxSafeExternalSpeed(config, seconds);
-            shoveVelocity = ClampMagnitude(shove / seconds, maxSpeed);
-            Vector3 existing = motion.ExternalVelocity + impulse * config.ExternalMotion.ImpulseScale;
-            if (existing.LengthSquared() <= VelocityEpsilonSq)
+            Vector3 shoveVelocity = ClampMagnitude(shove / seconds, maxSpeed);
+            Vector3 lastingBefore = motion.ExternalVelocity + impulse * config.ExternalMotion.ImpulseScale;
+            restoreLastingExternal = true;
+            externalImpulse = Vector3.Zero;
+
+            if (lastingBefore.LengthSquared() <= VelocityEpsilonSq)
             {
                 externalVelocity = shoveVelocity;
-                externalImpulse = Vector3.Zero;
-                clearExternal = true;
+                lastingExternalAfter = Vector3.Zero;
             }
             else
             {
-                // Preserve existing knockback/impulse while adding this step's shove inside the solver envelope.
-                externalVelocity = ClampMagnitude(existing + shoveVelocity, maxSpeed);
-                externalImpulse = Vector3.Zero;
-                clearExternal = false;
+                // Keep lasting knockback/impulse separately so the one-step shove affects this sweep only.
+                Vector3 combined = ClampMagnitude(lastingBefore + shoveVelocity, maxSpeed);
+                // The Engine treats zero ExternalVelocity as "keep existing motion.ExternalVelocity", so an exact
+                // cancellation sends a tiny non-zero vector to cancel this sweep without losing next step's knockback.
+                externalVelocity = combined.LengthSquared() > 1e-10f
+                    ? combined
+                    : Vector3.Normalize(shoveVelocity) * 1e-5f;
+                lastingExternalAfter = DecayExternal(lastingBefore, config.ExternalMotion, seconds);
             }
         }
 
@@ -382,8 +388,8 @@ public sealed class OnFoot
             ExternalImpulse = externalImpulse,
             Grip = grip,
             SteppingAside = false,
-            ClearExternalAfterStep = clearExternal,
-            ShoveVelocity = shoveVelocity,
+            RestoreLastingExternal = restoreLastingExternal,
+            LastingExternalAfter = lastingExternalAfter,
             HasExternalInfluence = hasShove || hasImpulse || motion.ExternalVelocity.LengthSquared() > VelocityEpsilonSq,
             ReferenceWalkSpeed = MathF.Max(tuning.WalkSpeed, 1e-4f),
             WaitIfBlocked = waitIfBlocked,
@@ -432,7 +438,7 @@ public sealed class OnFoot
             wantsCrouch = true;
         }
 
-        CharacterMotion settledMotion = SettleMotion(plan, receipt.Motion, seconds);
+        CharacterMotion settledMotion = SettleMotion(plan, receipt);
 
         Vector2 totalPlanar = Horizontal(receipt.Displacement);
         Vector2 carriedPlanar = receipt.Platform.Present ? Horizontal(receipt.Platform.CarriedDisplacement) : Vector2.Zero;
@@ -533,19 +539,21 @@ public sealed class OnFoot
 
     private CharacterStance EffectiveSpeedStance() => Stance;
 
-    private static CharacterMotion SettleMotion(in MovePlan plan, CharacterMotion after, float seconds)
+    private static CharacterMotion SettleMotion(in MovePlan plan, in CharacterStepReceipt receipt)
     {
-        if (plan.ClearExternalAfterStep) return after with { ExternalVelocity = Vector3.Zero };
-        if (plan.ShoveVelocity.LengthSquared() <= VelocityEpsilonSq) return after;
-        if (after.ExternalVelocity.LengthSquared() <= VelocityEpsilonSq) return after with { ExternalVelocity = Vector3.Zero };
-        // Both genuine knockback and a one-step shove were present: strip only the shove component without reversing or zeroing knockback.
-        Vector3 shoveDir = Vector3.Normalize(plan.ShoveVelocity);
-        float along = Vector3.Dot(after.ExternalVelocity, shoveDir);
-        if (along <= 0f) return after;
-        float remove = MathF.Min(along, plan.ShoveVelocity.Length());
-        Vector3 remaining = after.ExternalVelocity - shoveDir * remove;
-        if (remaining.LengthSquared() <= VelocityEpsilonSq) remaining = Vector3.Zero;
-        return after with { ExternalVelocity = remaining };
+        CharacterMotion after = receipt.Motion;
+        if (!plan.RestoreLastingExternal || receipt.Tether.Attached) return after;
+        return after with { ExternalVelocity = plan.LastingExternalAfter };
+    }
+
+    private static Vector3 DecayExternal(Vector3 velocity, in CharacterExternalMotionConfig external, float seconds)
+    {
+        float speed = velocity.Length();
+        if (speed <= 0f) return Vector3.Zero;
+        float next = MathF.Min(
+            MathF.Max(speed - external.ExternalDecayPerSecond * seconds, 0f),
+            external.MaximumExternalSpeed);
+        return next <= 0f ? Vector3.Zero : velocity * (next / speed);
     }
 
     private static void SplitPlanar(
@@ -566,26 +574,27 @@ public sealed class OnFoot
             return;
         }
 
-        Vector2 controlledBefore = Horizontal(before.ControlledVelocity);
-        Vector2 controlledAfter = Horizontal(receipt.Motion.ControlledVelocity);
-        Vector2 wishWorld = Horizontal(receipt.WishVelocity);
-        Vector2 controlled = controlledAfter.LengthSquared() > VelocityEpsilonSq
-            ? controlledAfter
-            : controlledBefore.LengthSquared() > VelocityEpsilonSq
-                ? controlledBefore
-                : wishWorld;
-
-        if (controlled.LengthSquared() <= VelocityEpsilonSq)
+        if (relativePlanar.LengthSquared() <= 1e-10f
+            || (plan.Wish.LengthSquared() <= WishEpsilonSq
+                && Horizontal(before.ControlledVelocity).LengthSquared() <= VelocityEpsilonSq))
         {
             deliberate = Vector2.Zero;
             shoved = relativePlanar;
             return;
         }
 
-        Vector2 direction = Vector2.Normalize(controlled);
-        float maxControlled = MathF.Max(MathF.Max(controlledBefore.Length(), controlledAfter.Length()), wishWorld.Length()) * seconds;
+        Vector2 controlledAfter = Horizontal(receipt.Motion.ControlledVelocity);
+        float controlledSpeed = controlledAfter.Length();
+        if (controlledSpeed <= 1e-4f)
+        {
+            deliberate = Vector2.Zero;
+            shoved = relativePlanar;
+            return;
+        }
+
+        Vector2 direction = controlledAfter / controlledSpeed;
         float along = Vector2.Dot(relativePlanar, direction);
-        float deliberateLength = Math.Clamp(along, 0f, maxControlled);
+        float deliberateLength = Math.Clamp(along, 0f, controlledSpeed * seconds);
         deliberate = direction * deliberateLength;
         shoved = relativePlanar - deliberate;
     }

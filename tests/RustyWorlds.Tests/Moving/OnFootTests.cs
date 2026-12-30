@@ -240,6 +240,91 @@ public sealed class OnFootTests
         });
 
     [Fact]
+    public void Same_direction_shove_under_low_grip_only_increases_shoved_distance() => InWorld(
+        [Floor()],
+        (engine, session) =>
+        {
+            MoveTuning tuning = new() { WalkSpeed = 4.5f, StrideLength = .9f };
+            SurfaceGrip lowGrip = new() { Acceleration = .15f, Braking = .15f, Friction = .15f, Kind = "ice" };
+            CharacterControllerConfig baseline = Config(engine);
+
+            OnFoot controlFoot = new(tuning);
+            OnFoot shovedFoot = new(tuning);
+            BodyRig control = BodyRig.At(baseline, Vector3.Zero);
+            BodyRig shoved = BodyRig.At(baseline, Vector3.Zero);
+
+            // Settle at rest on flat ground, then take the first forward step with and without a 0.1 m forward shove.
+            for (int i = 0; i < 5; i++)
+            {
+                control.Step(engine, session, controlFoot, baseline, Vector2.Zero, lowGrip, Step);
+                shoved.Step(engine, session, shovedFoot, baseline, Vector2.Zero, lowGrip, Step);
+            }
+
+            control.Step(engine, session, controlFoot, baseline, new(0f, 1f), lowGrip, Step);
+            shoved.Step(engine, session, shovedFoot, baseline, new(0f, 1f), lowGrip, Step, shove: new(0f, 0f, -.1f));
+
+            Assert.True(control.Last.Travelled > 0f && control.Last.Travelled < .02f,
+                $"Expected small first-step controlled travel under low grip, got {control.Last.Travelled}");
+            Assert.Equal(control.Last.Travelled, shoved.Last.Travelled, .0002f);
+            Assert.Equal(control.Last.Speed, shoved.Last.Speed, .01f);
+            Assert.Equal(control.Last.PaceShare, shoved.Last.PaceShare, .005f);
+            Assert.Equal(controlFoot.StrideProgress, shovedFoot.StrideProgress, .0002f);
+            Assert.Equal(control.Last.StepsEarned, shoved.Last.StepsEarned);
+            Assert.Equal(0f, control.Last.Shoved, .0001f);
+            Assert.InRange(shoved.Last.Shoved, .09f, .105f);
+        });
+
+    [Fact]
+    public void Opposing_one_step_shove_preserves_knockback_on_subsequent_steps() => InWorld(
+        [Floor()],
+        (engine, session) =>
+        {
+            MoveTuning tuning = new() { WalkSpeed = 4.5f, StrideLength = .9f };
+            CharacterControllerConfig decaying = Config(engine) with
+            {
+                ExternalMotion = Config(engine).ExternalMotion with { ExternalDecayPerSecond = 4f },
+            };
+
+            OnFoot controlFoot = new(tuning);
+            OnFoot opposedFoot = new(tuning);
+            OnFoot canceledFoot = new(tuning);
+            BodyRig control = BodyRig.At(decaying, Vector3.Zero);
+            BodyRig opposed = BodyRig.At(decaying, Vector3.Zero);
+            BodyRig canceled = BodyRig.At(decaying, Vector3.Zero);
+
+            control.Motion = control.Motion with { ExternalVelocity = new(4f, 0f, 0f) };
+            opposed.Motion = opposed.Motion with { ExternalVelocity = new(4f, 0f, 0f) };
+            canceled.Motion = canceled.Motion with { ExternalVelocity = new(4f, 0f, 0f) };
+
+            // Step 1: control has knockback only; opposed gets -0.1 m X (-6 m/s) shove; canceled gets exact -4*Step shove.
+            float beforeOpposedX = opposed.Position.X;
+            float beforeCanceledX = canceled.Position.X;
+            control.Step(engine, session, controlFoot, decaying, Vector2.Zero, SurfaceGrip.Normal, Step);
+            opposed.Step(engine, session, opposedFoot, decaying, Vector2.Zero, SurfaceGrip.Normal, Step, shove: new(-.1f, 0f, 0f));
+            canceled.Step(engine, session, canceledFoot, decaying, Vector2.Zero, SurfaceGrip.Normal, Step, shove: new(-4f * Step, 0f, 0f));
+
+            // Opposing shove moves -X this step only; exact cancellation stays put this step; both preserve the decaying +X knockback.
+            Assert.True(opposed.Position.X < beforeOpposedX - .02f, $"Expected opposing shove to move -X on this step, got dx={opposed.Position.X - beforeOpposedX}");
+            Assert.Equal(beforeCanceledX, canceled.Position.X, .001f);
+            Assert.Equal(control.Motion.ExternalVelocity.X, opposed.Motion.ExternalVelocity.X, .001f);
+            Assert.Equal(control.Motion.ExternalVelocity.X, canceled.Motion.ExternalVelocity.X, .001f);
+            Assert.True(opposed.Motion.ExternalVelocity.X > 3.5f);
+
+            // Step 2 (no shove): next-step velocity and displacement match the knockback-only control.
+            float controlX1 = control.Position.X;
+            float opposedX1 = opposed.Position.X;
+            float canceledX1 = canceled.Position.X;
+            control.Step(engine, session, controlFoot, decaying, Vector2.Zero, SurfaceGrip.Normal, Step);
+            opposed.Step(engine, session, opposedFoot, decaying, Vector2.Zero, SurfaceGrip.Normal, Step);
+            canceled.Step(engine, session, canceledFoot, decaying, Vector2.Zero, SurfaceGrip.Normal, Step);
+
+            Assert.Equal(control.Motion.ExternalVelocity.X, opposed.Motion.ExternalVelocity.X, .001f);
+            Assert.Equal(control.Motion.ExternalVelocity.X, canceled.Motion.ExternalVelocity.X, .001f);
+            Assert.Equal(control.Position.X - controlX1, opposed.Position.X - opposedX1, .001f);
+            Assert.Equal(control.Position.X - controlX1, canceled.Position.X - canceledX1, .001f);
+        });
+
+    [Fact]
     public void Moving_platform_carry_and_origin_move_earn_no_deliberate_travel_or_steps() => InWorld(
         [Floor()],
         (engine, session) =>
