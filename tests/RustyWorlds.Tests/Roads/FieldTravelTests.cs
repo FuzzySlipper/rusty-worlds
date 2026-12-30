@@ -552,6 +552,68 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
             Assert.True(reverseViaBridge.HasRoute, reverseViaBridge.WhyNot);
             Assert.Contains(reverseViaBridge.Best!.Legs, l => l.Leg.Road.Name == "river-road");
             Assert.DoesNotContain(reverseViaBridge.Best.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "washed-footbridge"));
+
+            // R13148-12: Footbridge is still open at t <= 5 (so nearest east-bank exits (18,22) and (18,18) pass
+            // direct-departure simulation at t=0 and t=2), but closes before a traveller leaving Place("east-end")
+            // at (18,10) can arrive at t=6. Retry must rescan exits with the footbridge excluded so the west-bank
+            // road-bridge exit at z=42 is discovered and the trip succeeds via river-road without the footbridge!
+            SimplePolicy closingDuringApproach = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                ScheduledCrossingOpen = (_, t) => t <= 5.0,
+            };
+            RouteChoices viaBridgeAfterClosure = fieldWithClosed.Routes(
+                TravelPoint.Place("east-end"),
+                TravelPoint.Field(new Spot(Place, new(12, 0, 22), Quaternion.Identity)),
+                0,
+                closingDuringApproach);
+            Assert.True(viaBridgeAfterClosure.HasRoute, viaBridgeAfterClosure.WhyNot);
+            Assert.Contains(viaBridgeAfterClosure.Best!.Legs, l => l.Leg.Road.Name == "river-road");
+            Assert.DoesNotContain(viaBridgeAfterClosure.Best.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "washed-footbridge"));
+
+            // Retaining scheduled options: starting closer on river-road at (18, 0, 18) (4 m south -> arrives at t=2 <= 5)
+            // still takes the shorter scheduled footbridge while open, and starting at east-end when the footbridge
+            // opens at t >= 6 (closed at direct-departure t=0, open right as the road approach arrives!) takes it too.
+            RouteChoices closeStartUsesFootbridge = fieldWithClosed.Routes(
+                TravelPoint.Road(new OnRoad(loopingRoad, 8.0)),
+                TravelPoint.Field(new Spot(Place, new(12, 0, 22), Quaternion.Identity)),
+                0,
+                closingDuringApproach);
+            Assert.True(closeStartUsesFootbridge.HasRoute, closeStartUsesFootbridge.WhyNot);
+            Assert.Contains(closeStartUsesFootbridge.Best!.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "washed-footbridge"));
+
+            SimplePolicy opensOnArrival = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                ScheduledCrossingOpen = (_, t) => t >= 6.0,
+            };
+            RouteChoices eastEndCatchesOpening = fieldWithClosed.Routes(
+                TravelPoint.Place("east-end"),
+                TravelPoint.Field(new Spot(Place, new(12, 0, 22), Quaternion.Identity)),
+                0,
+                opensOnArrival);
+            Assert.True(eastEndCatchesOpening.HasRoute, eastEndCatchesOpening.WhyNot);
+            Assert.Contains(eastEndCatchesOpening.Best!.Legs, l => l.Leg.Road.Gates.Any(g => g.Name == "washed-footbridge"));
+
+            // Multi-crossing cascade: two scheduled footbridges (z=22 closes at t=5, z=30 closes at t=9) both look open
+            // at direct leave but close before east-end (18,10) reaches them (t=6 and t=10). Cascading retry must
+            // exclude both and still discover the upstream west-bank exit off river-road's bridge at z=42.
+            FieldCrossing midFootbridge = new("mid-footbridge", new(10, 0, 30), new(18, 0, 30), width: 1.0);
+            SimpleGround twoClosingBridges = new(
+                min: new(0, 0), max: new(32, 56), cellSize: 4.0,
+                isWater: (x, _) => x >= 14.0 && x <= 16.0,
+                crossings: [washedOut, midFootbridge]);
+            SimplePolicy cascadePolicy = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6)
+            {
+                ScheduledCrossingOpen = (c, t) => c.Name == "washed-footbridge" ? t <= 5.0 : t <= 9.0,
+            };
+            using FieldNetwork cascadeNet = new(engine.Spatial, twoClosingBridges, roads);
+            RouteChoices cascadeViaBridge = cascadeNet.Routes(
+                TravelPoint.Place("east-end"),
+                TravelPoint.Field(new Spot(Place, new(12, 0, 22), Quaternion.Identity)),
+                0,
+                cascadePolicy);
+            Assert.True(cascadeViaBridge.HasRoute, cascadeViaBridge.WhyNot);
+            Assert.Contains(cascadeViaBridge.Best!.Legs, l => l.Leg.Road.Name == "river-road");
+            Assert.DoesNotContain(cascadeViaBridge.Best.Legs, l => l.Leg.Road.Gates.Any(g => g.Name is "washed-footbridge" or "mid-footbridge"));
         });
     }
 

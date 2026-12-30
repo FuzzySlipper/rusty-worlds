@@ -605,6 +605,33 @@ internal sealed class CoarseEngineGrid : IDisposable
     internal int ComponentOf(CoarseNode node) => componentOf[node.Index];
 
     /// <summary>
+    /// Computes connected component IDs per coarse node with all crossings in <paramref name="excludedCrossings"/> removed.
+    /// Used during crossing-refusal retries so wrong-bank joins and exits reject in O(1) without exhaustive Engine searches.
+    /// </summary>
+    internal int[] ComputeComponentsExcluding(HashSet<string> excludedCrossings)
+    {
+        if (excludedCrossings.Count == 0 || admittedCrossings.Count == 0)
+            return componentOf;
+
+        DisjointSet dsu = new(nodes.Count);
+        for (int i = 0; i < edges.Count; i++)
+        {
+            AdmittedEdge e = edges[i];
+            if (nodeByKey.TryGetValue(e.A, out CoarseNode? na) && nodeByKey.TryGetValue(e.B, out CoarseNode? nb))
+                dsu.Union(na.Index, nb.Index);
+        }
+        for (int i = 0; i < admittedCrossings.Count; i++)
+        {
+            CrossingSpan span = admittedCrossings[i];
+            if (excludedCrossings.Contains(span.Crossing.Name)) continue;
+            dsu.Union(span.NodeA.Index, span.NodeB.Index);
+        }
+        int[] result = new int[nodes.Count];
+        for (int i = 0; i < nodes.Count; i++) result[i] = dsu.Find(i);
+        return result;
+    }
+
+    /// <summary>
     /// Finds a smoothed, locally verified open-ground path between two legal <see cref="GroundPoint"/>s using the Engine's
     /// weighted A* search (<see cref="ISpatialService.RequestWeightedNavigationPath"/>).
     /// </summary>
@@ -612,7 +639,8 @@ internal sealed class CoarseEngineGrid : IDisposable
         in GroundPoint from,
         in GroundPoint to,
         IFieldRoutePolicy policy,
-        HashSet<string>? excludedCrossings = null)
+        HashSet<string>? excludedCrossings = null,
+        int[]? excludedComponents = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -641,6 +669,9 @@ internal sealed class CoarseEngineGrid : IDisposable
         }
 
         // Fast O(1) connected-component check across anchor pairs BEFORE any long-range probe or Engine search.
+        int[] activeComponents = hasExclusions
+            ? excludedComponents ?? ComputeComponentsExcluding(excludedCrossings!)
+            : componentOf;
         (AnchorLink Start, AnchorLink Goal)? bestPair = null;
         double bestPairHeuristic = double.PositiveInfinity;
         int startLimit = Math.Min(startAnchors.Count, 3);
@@ -649,7 +680,7 @@ internal sealed class CoarseEngineGrid : IDisposable
         {
             for (int j = 0; j < goalLimit; j++)
             {
-                if (!SameComponent(startAnchors[i].Node, goalAnchors[j].Node)) continue;
+                if (activeComponents[startAnchors[i].Node.Index] != activeComponents[goalAnchors[j].Node.Index]) continue;
                 double est = startAnchors[i].LocalWeightCost + goalAnchors[j].LocalWeightCost
                     + Road.Flat(startAnchors[i].Node.Point.Feet, goalAnchors[j].Node.Point.Feet);
                 if (est < bestPairHeuristic)
