@@ -10,40 +10,61 @@ using Hit = RustyWorlds.Actors.Blow;
 
 namespace Crossroads.Skirmish;
 
-/// <summary>What a soldier of the ledger has to keep: their health, if they aren't whole.</summary>
-internal sealed record Wounds(double Health);
+/// <summary>What the people near the player have to know of the whole battle.</summary>
+internal interface INearRules
+{
+    bool SeesYou { get; }
+
+    /// <summary>Whether their company fights now. Whoever doesn't, goes where they are to be, and nobody but the player strikes at them.</summary>
+    bool Fights(One one);
+
+    /// <summary>Where somebody goes who has nobody to fight near them, or null for nowhere.</summary>
+    Vector2? GoesTo(One one);
+    void Fell(One one, Vector2 feet, float how);
+}
 
 /// <summary>
 /// Soldiers who are people and fight with Worlds' own blows (<see cref="Strikes"/>), by the numbers of the ring's man with a sword. Their mind is as simple as can be: they go
 /// for the nearest who has the fewest at them, keep their distance, wait, guard now and then, and strike. They have no fear and no plan.
 /// </summary>
-internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHarmRules, IStrikeRules
+internal sealed class NearFight : IActorMaker<Nothing, Nothing>, IRosterRules, IHarmRules, IStrikeRules
 {
     internal const string Field = "the field";
 
-    // How near they walk without running, how near two bodies come, how often they look round, and how soon they see a blow coming, in metres and seconds.
-    private const float RunsFrom = 6, Runs = 1.7f, Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f;
+    // From where on they run, and how much faster, how near two bodies come, how often they look round, how soon they see a blow coming, and how well they face somebody they
+    // strike at. And how long the player lies, and how many hits they bear.
+    private const float RunsFrom = 6, Runs = 1.7f, Apart = .75f, LooksAgain = .5f, Answers = .25f, Faces = .25f, YouLie = 8, YouBear = 10;
 
     /// <summary>How fast they give ground, as a share of how fast they walk.</summary>
-    internal float GivesGround { get; init; } = .3f;
+    private const float GivesGround = .3f;
 
+    private static readonly ActorOrigin YouAreCalled = ActorOrigin.Named("you");
     private static readonly StatId Full = StatId.Parse("health-at-best");
     private readonly RingValues ring = new();
     private readonly FoeValues sword;
     private readonly GuardValues guard;
     private readonly BreathValues breath;
+    private readonly Attack yours;
     private readonly Dictionary<string, Attack> attacks;
     private readonly Dictionary<string, float> costs;
     private readonly string[] blows;
-    private readonly Dictionary<string, Company> companies;
+    private readonly INearRules rules;
     private readonly ulong seed;
+    private readonly Harm harm;
     private readonly Nearby near = new();
-    private readonly Dictionary<ActorId, int> at = [];
+    private readonly List<Standing> around = [];
+    private readonly Dictionary<ActorId, One> ones = [];
+    private readonly ActorId[] ids;
+    // How many are at each of them, and at the player, who comes last.
+    private readonly int[] at;
+    private readonly List<ActorId> fell = [];
+    private readonly HashSet<ActorId> comes = [];
+    private IReadOnlyList<NearState>? back;
     private double now;
 
-    internal NearFight(Barriers barriers, IReadOnlyList<Company> companies, ulong seed, StrikeLog? log = null)
+    internal NearFight(Barriers barriers, IReadOnlyList<One> all, ulong seed, INearRules rules, double now, LedgerState<Nothing, Nothing>? saved, StrikeLog? log = null)
     {
-        (this.companies, this.seed) = (companies.ToDictionary(one => one.Name), seed);
+        (this.rules, this.seed, this.now) = (rules, seed, now);
         // The ring's man comes in to where the smear of his blow meets you. Whoever is seen from outside is met by the drawn blade alone, which ends ten centimetres before that,
         // so between two of them he has to come as near as the blade is long.
         sword = ring.Read(RingValues.Sword);
@@ -54,44 +75,150 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
         attacks = sword.Kind.Blows.ToDictionary(one => Words.Of(one).Name, one => new Attack(Words.Of(one).Name, sword.LungeOf(one)) { Way = Swing.WayOf(one), Push = ring.Yours.Push });
         costs = sword.Kind.Blows.ToDictionary(one => Words.Of(one).Name, one => sword.Costs[one]);
         blows = [.. attacks.Keys];
+        YourValues own = ring.Yours;
+        yours = new Attack("yours", own.Reach, own.Warning, own.Recovery) { HalfArc = .4f, Push = own.Push, Way = -Vector3.UnitX };
         EntityStore store = new();
         store.Register(EngineComponentTypes.Transform);
-        Ledger = new Ledger<Wounds, string>(this);
-        Roster = new Roster(store, Ledger, this);
-        Strikes = new Strikes(Ledger, Roster, new Harm(Ledger, Roster, this), barriers, this) { Log = log };
+        Ledger = new Ledger<Nothing, Nothing>(this);
+        if (saved is not null) Ledger.Restore(saved);
+        Roster = new Roster(store, Ledger, this, now);
+        harm = new Harm(Ledger, Roster, this);
+        Strikes = new Strikes(Ledger, Roster, harm, barriers, this) { Log = log };
         Steps = new HitSteps<BlowAt>();
+        ids = [.. all.Select(one => Ledger.Know(ActorOrigin.Named(one.Name)))];
+        foreach (One one in all) ones[ids[one.Index]] = one;
+        at = new int[all.Count + 1];
+        Player = Ledger.Know(YouAreCalled);
     }
 
-    internal Ledger<Wounds, string> Ledger { get; }
+    internal Ledger<Nothing, Nothing> Ledger { get; }
     internal Roster Roster { get; }
     internal Strikes Strikes { get; }
+    internal ActorId Player { get; }
+
+    /// <summary>How fast somebody walks, in metres a second, and how many hits they bear.</summary>
+    internal float Pace => sword.Kind.Pace;
+    internal int Bears => sword.Kind.Bears;
 
     /// <summary>How many blows began, and what became of those that met somebody.</summary>
     internal (int Began, int Hit, int Guarded) Counts { get; private set; }
 
-    internal static ActorOrigin OriginOf(Company company, int number) => ActorOrigin.Named($"{company.Name} {number}");
-    internal ActorId Of(Company company, int number) => Ledger.Know(OriginOf(company, number));
+    // The player.
+
+    internal Vector2 You => Flat(Roster.StandingOf(Player).Feet);
+    internal double YouDownSince { get; private set; }
+    internal bool YouAreUp => Ledger.FateIfKnown(Player) == Fate.Alive;
+    internal void YouAre(Vector3 feet, float yaw) => Roster.Walk(Player, feet, yaw);
+
+    /// <summary>You strike, straight ahead or at somebody.</summary>
+    internal bool YouStrike(Vector3? aim = null) => YouAreUp && Strikes.Begin(Player, yours.Name, aim);
+
+    /// <summary>Somebody near is struck down at one blow, for a count of what that does.</summary>
+    internal void StrikeDown(One one)
+    {
+        harm.Hurt(ids[one.Index], Hit.Everything("the player", Player));
+        Clears();
+    }
+
+    // Who is here.
+
+    /// <summary>The player comes, and whoever a save has near.</summary>
+    internal void Begins(Vector3 player, IReadOnlyList<NearState>? saved, StrikesState? strikes, PressureState? pressure, double youDownSince)
+    {
+        YouDownSince = youDownSince;
+        if (saved is null)
+        {
+            Puts(Player, new Spot(Field, player));
+            return;
+        }
+        back = saved;
+        foreach (NearState one in saved) Puts(one.One < 0 ? Player : ids[one.One], one.Stands);
+        back = null;
+        if (strikes is not null) Strikes.Restore(strikes, named => named == yours.Name ? yours : attacks.GetValueOrDefault(named));
+        if (pressure is not null) Strikes.Restores(Player, pressure);
+    }
 
     /// <summary>One soldier becomes a person where they stand.</summary>
-    internal void Comes(Company company, int number, Vector3 feet, float yaw) => Roster.Send(Of(company, number), Whereabouts.At(new Spot(Field, feet, yaw)));
+    internal void Comes(One one, Vector2 feet) => Puts(ids[one.Index], new Spot(Field, new(feet.X, 0, feet.Y), one.Yaw));
+
+    private void Puts(ActorId who, in Spot at)
+    {
+        comes.Add(who);
+        Roster.Send(who, Whereabouts.At(at));
+        Roster.Step(Roster.Now);
+    }
+
+    /// <summary>One person becomes a number, and this is what they take with them.</summary>
+    internal (Vector2 Feet, float Yaw, int Borne) Goes(One one)
+    {
+        ActorId who = ids[one.Index];
+        Standing own = Roster.StandingOf(who);
+        Roster.TryGet(who, out Actor? actor);
+        int borne = Bears - (int)Math.Round(HealthOf(actor!).Current);
+        Roster.Leave(who);
+        Roster.Step(Roster.Now);
+        return (Flat(own.Feet), own.Yaw, borne);
+    }
+
+    internal Vector2 FeetOf(One one) => Flat(Roster.StandingOf(ids[one.Index]).Feet);
+
+    /// <summary>Whether a blow of theirs is under way or one at them, or they can't stand quietly yet.</summary>
+    internal bool IsBusy(One one)
+    {
+        ActorId who = ids[one.Index];
+        if (Up(who) is not { } own || own.Doing.Is is not (DoingIs.Free or DoingIs.Guard)) return true;
+        foreach (ActorId other in Roster.Awake) if (other != who && Roster.TryGet(other, out Actor? actor) && actor.TryGet(out Doing? doing) && doing.IsUnderWay && doing.At == who) return true;
+        return false;
+    }
+
+    /// <summary>Whether they are at somebody who is near too.</summary>
+    internal bool HasSomebody(One one) => Up(ids[one.Index]) is { Mind.At: not null };
+
+    internal IReadOnlyList<NearState> Save()
+    {
+        List<NearState> all = [];
+        // In the order in which they are asked, which has to be the same after loading.
+        foreach (ActorId who in Roster.Awake)
+        {
+            Roster.TryGet(who, out Actor? actor);
+            Doing doing = actor!.Get<Doing>();
+            all.Add(new(who == Player ? -1 : ones[who].Index, Roster.Where(who)!.Value, HealthOf(actor).Current, doing.State, doing.Lunging.Save(), doing.Guard!.State) { Mind = actor.TryGet(out Soldier? mind) ? mind.State : null, Leaves = mind?.One.Leaves ?? false });
+        }
+        return all;
+    }
+
+    private static Vector2 Flat(Vector3 feet) => new(feet.X, feet.Z);
+    private Track HealthOf(Actor actor) => actor.Get<StatsComponent>().GetTrack(Health);
 
     /// <summary>One step of everybody who is near.</summary>
     internal void Step(double clock, float seconds)
     {
         now = clock;
-        Roster.Step(now);
-        at.Clear();
-        foreach (ActorId who in Roster.Awake)
-            if (Up(who) is { } one && one.Mind.At is ActorId other) at[other] = at.GetValueOrDefault(other) + 1;
-        foreach (ActorId who in Roster.Awake)
-            if (Up(who) is { } one) Thinks(who, one.Mind, one.Doing, seconds);
+        Array.Clear(at);
+        foreach (ActorId who in Roster.Awake) if (Up(who) is { Mind.At: ActorId other }) at[IndexOf(other)]++;
+        foreach (ActorId who in Roster.Awake) if (Up(who) is { } one) Thinks(who, one.Mind, one.Doing, seconds);
         Strikes.Step(seconds);
         // Whoever was struck is pushed, and whoever is at a blow is moved by it (Comes).
-        foreach (ActorId who in Roster.Awake)
-            if (Up(who) is { } one && !one.Doing.IsUnderWay) Moves(who, one.Doing.Goes());
+        foreach (ActorId who in Roster.Awake) if (Up(who) is { } one && !one.Doing.IsUnderWay) Moves(who, one.Doing.Goes());
+        if (!YouAreUp && now - YouDownSince >= YouLie) harm.Heal(Player, YouBear, "rest");
+        Clears();
     }
 
-    private (Soldier Mind, Doing Doing)? Up(ActorId who) => Ledger.FateIfKnown(who) == Fate.Alive && Roster.TryGet(who, out Actor? actor) ? (actor.Get<Soldier>(), actor.Get<Doing>()) : null;
+    /// <summary>Whoever has fallen is no person any more. Where they lie is in the battle's own list.</summary>
+    private void Clears()
+    {
+        if (fell.Count == 0) return;
+        foreach (ActorId who in fell) Roster.Leave(who);
+        fell.Clear();
+        Roster.Step(Roster.Now);
+    }
+
+    private int IndexOf(ActorId who) => who == Player ? ids.Length : ones[who].Index;
+    private (Soldier Mind, Doing Doing)? Up(ActorId who) => who != Player && Ledger.FateIfKnown(who) == Fate.Alive && Roster.TryGet(who, out Actor? actor) ? (actor.Get<Soldier>(), actor.Get<Doing>()) : null;
+
+    /// <summary>Whether somebody near can be gone for by this one: an enemy who is up, whose company fights, and who isn't about to be only a number.</summary>
+    private bool IsFor(One one, ActorId other) => other == Player ? rules.SeesYou && one.Of.Side != "blue" && YouAreUp
+        : ones[other] is { IsNear: true, Leaves: false } his && his.Of.Side != one.Of.Side && his.Stands && rules.Fights(his);
 
     // The mind.
 
@@ -106,16 +233,23 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
             mind.RaisesAt = mind.Dice.Next() < sword.Guard.Often ? mind.Waits * mind.Dice.Next() : -1;
         }
         mind.Waits -= seconds;
-        if ((mind.Looks -= seconds) <= 0 || mind.At is ActorId old && Ledger.FateIfKnown(old) != Fate.Alive) LooksRound(who, mind);
-        if (mind.At is not ActorId other) return;
+        bool fights = rules.Fights(mind.One) && !mind.One.Leaves;
+        if (!fights) mind.At = null;
+        else if ((mind.Looks -= seconds) <= 0 || mind.At is ActorId old && !IsFor(mind.One, old)) LooksRound(who, mind);
+        Standing own = Roster.StandingOf(who);
+        if (mind.At is not ActorId other)
+        {
+            GoesOn(who, mind, doing, own, seconds);
+            return;
+        }
 
-        Standing own = Roster.StandingOf(who), his = Roster.StandingOf(other);
+        Standing his = Roster.StandingOf(other);
         Vector3 to = (his.Feet - own.Feet) with { Y = 0 };
         float far = to.Length();
         if (far < .01f) return;
         (float yaw, float off) = doing.Lunging.Between(own.Yaw, Facing.Yaw(to, own.Yaw), sword.Turning, seconds);
         // They come as fast as they walk. They give ground slowly, and none at all behind their guard: whoever stepped back as fast as a blow comes in would never be met.
-        float wants = far - sword.Threatens, pace = sword.Kind.Pace * (far > RunsFrom ? Runs : 1) * seconds;
+        float wants = far - sword.Threatens, pace = Pace * (far > RunsFrom ? Runs : 1) * seconds;
         Roster.Walk(who, own.Feet, yaw);
         if (MathF.Abs(wants) > .05f) Moves(who, to / far * Math.Clamp(wants, doing.Guard!.IsUp ? 0 : -pace * GivesGround, pace));
         doing.Rest = MathF.Abs(wants) > .05f ? Stance.Walking : Stance.Standing;
@@ -136,6 +270,20 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
         if (Up(other) is { } met && met.Mind.AnswersIn < 0 && met.Doing.Is == DoingIs.Free && met.Mind.Dice.Next() < sword.Guard.Against) met.Mind.AnswersIn = Answers;
     }
 
+    /// <summary>Whoever has nobody to fight here goes where the battle has them go, if anywhere.</summary>
+    private void GoesOn(ActorId who, Soldier mind, Doing doing, in Standing own, float seconds)
+    {
+        doing.Rest = Stance.Standing;
+        if (rules.GoesTo(mind.One) is not Vector2 there) return;
+        Vector3 to = new Vector3(there.X, 0, there.Y) - own.Feet with { Y = 0 };
+        float far = to.Length(), near = rules.Fights(mind.One) ? sword.Threatens : .1f;
+        if (far <= near) return;
+        (float yaw, _) = doing.Lunging.Between(own.Yaw, Facing.Yaw(to, own.Yaw), sword.Turning, seconds);
+        Roster.Walk(who, own.Feet, yaw);
+        Moves(who, to / far * MathF.Min(far - near, Pace * (far > RunsFrom ? Runs : 1) * seconds));
+        doing.Rest = Stance.Walking;
+    }
+
     /// <summary>The nearest of the others, and rather one with fewer at them.</summary>
     private void LooksRound(ActorId who, Soldier mind)
     {
@@ -144,14 +292,14 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
         (ActorId? best, float least) = (null, float.PositiveInfinity);
         foreach (ActorId other in Roster.Awake)
         {
-            if (Up(other) is not { } one || one.Mind.Of.Side == mind.Of.Side) continue;
-            int others = at.GetValueOrDefault(other) - (mind.At == other ? 1 : 0);
+            if (!IsFor(mind.One, other)) continue;
+            int others = at[IndexOf(other)] - (mind.At == other ? 1 : 0);
             float much = Vector3.Distance(feet, Roster.StandingOf(other).Feet) + 3 * others - (mind.At == other ? 1 : 0);
             if (much < least) (best, least) = (other, much);
         }
-        if (mind.At is ActorId old && at.TryGetValue(old, out int had)) at[old] = had - 1;
+        if (mind.At is ActorId old) at[IndexOf(old)]--;
         mind.At = best;
-        if (best is ActorId now) at[now] = at.GetValueOrDefault(now) + 1;
+        if (best is ActorId now) at[IndexOf(now)]++;
     }
 
     private void Guards(Soldier mind, Doing doing, float seconds)
@@ -173,9 +321,12 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
         Standing own = Roster.StandingOf(who);
         Vector3 feet = own.Feet + by;
         Roster.Near(Field, own.Middle, 3, near);
-        foreach (Standing other in near.All)
+        // Each of them pushes a little, and in which order that is shows in the last digit. So it is always the same one, and not the order in which they came to be here.
+        around.Clear();
+        foreach (Standing other in near.All) if (other.Who != who && other.Fate == Fate.Alive && (other.Who != Player || rules.SeesYou)) around.Add(other);
+        around.Sort(static (one, other) => one.Who.Value.CompareTo(other.Who.Value));
+        foreach (Standing other in around)
         {
-            if (other.Who == who || other.Fate != Fate.Alive) continue;
             Vector3 off = (feet - other.Feet) with { Y = 0 };
             float far = off.Length();
             if (far < Apart) feet += (far < .001f ? Vector3.UnitX : off / far) * (Apart - far);
@@ -190,7 +341,7 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
     {
         refusal = null;
-        return attacks.GetValueOrDefault(deed);
+        return who == Player ? yours : attacks.GetValueOrDefault(deed);
     }
 
     public Hit? BlowOf(ActorId who, Attack attack, ActorId met, out string? why)
@@ -199,14 +350,15 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
         return new(1, attack.Name, who);
     }
 
-    public bool Spares(ActorId who, ActorId met) => CompanyOf(who).Side == CompanyOf(met).Side;
+    public bool Spares(ActorId who, ActorId met) => who == met || (who == Player || met == Player) && !rules.SeesYou || SideOf(who) == SideOf(met) || met != Player && who != Player && !rules.Fights(ones[met]);
+    private string SideOf(ActorId who) => who == Player ? "blue" : ones[who].Of.Side;
 
     public void Guards(ref Impact<BlowAt> hit, Actor actor, Doing struck)
     {
+        if (!actor.TryGet(out Soldier? mind)) return;
         Standing met = Roster.StandingOf(hit.Of.Met), by = Roster.StandingOf(hit.Of.By);
-        Soldier mind = actor.Get<Soldier>();
         GuardNow how = GuardOf(mind, struck);
-        GuardedBlow blow = struck.Guard!.Meets(how, Guard.Off(met.Feet, Facing.Forward(met.Yaw), by.Feet), costs: costs[hit.Of.With.Name]);
+        GuardedBlow blow = struck.Guard!.Meets(how, Guard.Off(met.Feet, Facing.Forward(met.Yaw), by.Feet), costs: hit.Of.By == Player ? sword.Guard.Costs : costs[hit.Of.With.Name]);
         struck.Guard!.Takes(how, ref blow);
         if (blow.Spends > 0) mind.Breath.Spend(blow.Spends, breath);
         hit.Stops = blow.Stops;
@@ -220,6 +372,9 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
         Moves(who, step.By + actor.Get<Doing>().Goes());
     }
 
+    public StruckAt HowStruck(ActorId who, Actor actor) => who == Player ? StruckAt.SeenFromInside : StruckAt.SeenFromOutside;
+    public PressureValues? PressureOn(ActorId who, Actor actor) => who == Player ? ring.Pressure : null;
+
     // Harm.
 
     public TrackId Health { get; } = TrackId.Parse("health");
@@ -227,35 +382,50 @@ internal sealed class NearFight : IActorMaker<Wounds, string>, IRosterRules, IHa
     public Fate WithoutHealth(ActorId who, Actor actor, Fate was, in Hit blow) => Fate.Down;
     public void FateChanged(in FateChange change, Actor actor)
     {
-        Soldier mind = actor.Get<Soldier>();
-        float how = mind.Dice.Next();
-        if (!mind.Of.Falls(mind.Number, how < .3f ? Gone.Dead : how < .6f ? Gone.BadlyHurt : Gone.LightlyHurt, now)) throw new InvalidOperationException($"{mind.Of.Name} {mind.Number} has fallen twice.");
+        if (change.Who == Player)
+        {
+            if (change.Is == Fate.Down) YouDownSince = now;
+            return;
+        }
+        if (change.Is == Fate.Alive) return;
+        Vector2 feet = Flat(Roster.StandingOf(change.Who).Feet);
+        fell.Add(change.Who);
+        rules.Fell(ones[change.Who], feet, actor.Get<Soldier>().Dice.Next());
     }
 
     // The roster.
 
-    private Company CompanyOf(ActorId who) => companies[Split(Ledger.OriginOf(who)).Company];
-    private static (string Company, int Number) Split(ActorOrigin origin) => origin.Name.LastIndexOf(' ') is int space ? (origin.Name[..space], int.Parse(origin.Name.AsSpan(space + 1), System.Globalization.CultureInfo.InvariantCulture)) : default;
-
     public Ground GroundAt(in Spot spot) => Ground.Ready;
-    public Spot? Room(ActorId who, in Spot near, BodySize body) => near;
+    public Spot? Room(ActorId who, in Spot near, BodySize body) => comes.Contains(who) ? near : null;
     public void CatchUp(ActorId who, Actor actor, in Lapse lapse) { }
+    public void Going(ActorId who, Actor actor, Parting parting) => comes.Remove(who);
 
-    public void Make(ActorId who, Actor actor, ActorOrigin origin, Wounds? kept, string? notes)
+    public void Make(ActorId who, Actor actor, ActorOrigin origin, Nothing? kept, Nothing? notes)
     {
-        (string company, int number) = Split(origin);
+        One? one = ones.GetValueOrDefault(who);
+        NearState? saved = null;
+        foreach (NearState state in back ?? []) if (state.One == (one?.Index ?? -1)) saved = state;
         actor.Add(new Body(sword.Kind.Body));
         StatsComponent numbers = new();
-        Stat full = new(sword.Kind.Bears);
+        Stat full = new(one is null ? YouBear : Bears);
         numbers.AddStat(Full, full);
         numbers.AddTrack(Health, new Track(full));
-        if (kept is not null) numbers.GetTrack(Health).SetCurrent(kept.Health);
+        numbers.GetTrack(Health).SetCurrent(saved?.Health ?? (one is null ? YouBear : Bears - one.Borne));
         actor.Add(numbers);
-        actor.Add(new Doing { Guard = new Guard() });
-        Soldier mind = new(companies[company], number, (uint)Wear.Mix(seed ^ Wear.Mix(Wear.Of(company) + (ulong)number)));
-        mind.Waits = sword.WaitsLonger * mind.Dice.Next();
+        Doing doing = new() { Guard = new Guard() };
+        if (saved is not null)
+        {
+            (doing.State, doing.Guard.State) = (saved.Doing, saved.Guard);
+            doing.Lunging.Restore(saved.Turns, null);
+        }
+        actor.Add(doing);
+        if (one is null) return;
+        // They throw something else each time they come.
+        Soldier mind = new(one, (uint)Wear.Mix(seed ^ Wear.Mix(Wear.Of(one.Name) ^ BitConverter.DoubleToUInt64Bits(now))));
+        mind.Waits = (sword.Waits + sword.WaitsLonger) * mind.Dice.Next();
+        if (saved?.Mind is MindState had) mind.State = had;
         actor.Add(mind);
     }
 
-    public Wounds? Read(ActorId who, Actor actor, ActorOrigin origin) => actor.Get<StatsComponent>().GetTrack(Health) is { } health && health.Current < health.MaximumValue ? new(health.Current) : null;
+    public Nothing? Read(ActorId who, Actor actor, ActorOrigin origin) => null;
 }
