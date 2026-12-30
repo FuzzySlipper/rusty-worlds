@@ -33,10 +33,11 @@ internal sealed record Stretch(string Name, Vector2 Spot, Vector2[] From, int Ro
 /// <param name="Attacks">Which stretches it wants to take, the most wanted first. Whatever it has it keeps if it can.</param>
 /// <param name="OtherIdea">What it tries when that fails, or null.</param>
 /// <param name="GivesUpAt">What share of its people it will lose, as far as whoever leads it knows, before it goes home.</param>
-/// <param name="Day">What share it will lose in one day before it attacks no more until the next.</param>
-/// <param name="Second">How much of that resolve is left in whoever leads after the first one has fallen.</param>
+/// <param name="Day">What share it will lose in one go before it leaves it at that for a while. Later on the same day less is enough for that.</param>
+/// <param name="Second">How much of that resolve is left in whoever leads after the first one has fallen, on average. One of them wants to go home, and another to see it through. With 1 whoever comes is as resolved as the first.</param>
+/// <param name="Thrown">What share of that resolve goes with every time they were thrown back today, up to eight times.</param>
 /// <param name="Leaves">What it leaves for its other idea because it can't keep both, or null when it only tries that as well.</param>
-internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1, float Second = .65f, string? Leaves = null);
+internal sealed record BattlePlan(string Wants, string[] Attacks, string? OtherIdea, float GivesUpAt, float Day = 1, float Second = .65f, string? Leaves = null, float Thrown = 0);
 
 /// <summary>A gun, which stands where it stands and fires at one stretch.</summary>
 internal sealed record GunGround(string Name, int Side, Vector2 At, string Target, int Shots);
@@ -92,7 +93,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
         ],
         [
             new("keep the bridge until the evening", [], "the lane", .6f, Leaves: "the ford"),
-            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .48f : Resolve(odds, .36f), Second: odds is Odds.Weak ? .39f : .52f),
+            new("take the bridge and keep it whole", ["the bridge"], "the ford", odds is Odds.Weak ? .48f : Resolve(odds, .36f), Second: odds switch { Odds.Weak => .39f, Odds.Even => .4f, _ => 1 }),
         ],
         [
             new("the town guard", 0, 40, "the bridge", 14), new("Hanna's people", 0, 35, "the bridge", 12), new("the millers", 0, 30, "the ford", 14), new("the boatmen", 0, 25, "", 14),
@@ -110,7 +111,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
     {
         string[] names = ["the town guard", "Hanna's people", "the millers", "the boatmen", "the smiths", "the carters", "the bakers", "the upper street", "the lower street", "the quarrymen", "the woodcutters", "the tanners", "the students", "the old guard", "the farmhands"];
         int town = odds switch { Odds.Even => 15, Odds.Weak => 10, _ => 6 };
-        BattlePlan both = new("have the farm and the road by the second evening", ["the farm", "the road", "the mound"], "the brook", .5f, Day: .2f, Second: .75f);
+        BattlePlan both = new("have the farm and the road by the second evening", ["the farm", "the road", "the mound"], "the brook", .76f, Day: .075f, Thrown: .05f, Second: odds is Odds.Hopeless ? 1 : .66f);
         return new("the field",
             [new("the town", new(-380, 0), new(-200, 50)), new("the Crown", new(380, 0), new(200, -50))],
             [
@@ -120,7 +121,7 @@ internal sealed record BattleGround(string Name, SideGround[] Sides, Stretch[] S
                 new("the hedge", new(-40, 140), [new(-60, 140), new(60, 140)], Room: 1, Abreast: 20, Cover: .35f, Holder: 0, After: [null, null], Hidden: true),
                 new("the brook", new(40, 260), [new(-60, 260), new(70, 260)], Room: 1, Abreast: 20, Cover: .35f, Holder: 1, After: [null, null], Hidden: true),
             ],
-            [both, both with { OtherIdea = "the hedge", GivesUpAt = odds is Odds.Weak ? .57f : Resolve(odds, .5f) }],
+            [both, both with { OtherIdea = "the hedge", GivesUpAt = odds is Odds.Weak ? .97f : Resolve(odds, .76f), Thrown = odds is Odds.Hopeless ? 0 : .05f }],
             [
                 .. names.Take(town).Select((name, i) => new Begins(name, 0, 40, i == 0 ? "the hedge" : "", 14)),
                 .. Crown(15).Select((one, i) => one with { Full = 40, Volleys = 14, Where = i == 0 ? "the brook" : "" }),

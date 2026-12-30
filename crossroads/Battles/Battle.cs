@@ -67,6 +67,9 @@ internal sealed class Unit(Company company, int side)
     /// <summary>How many they were when they came to blows.</summary>
     internal int Began { get; set; }
     internal bool Fights => Stage is Stage.Front or Stage.Charges or Stage.Blows;
+
+    /// <summary>Whether it is out only to shoot.</summary>
+    internal bool OnlyShoots => At != "" && Company.Order.Does == Battle.KeepsBusy;
     internal bool Deployed => Fights || Stage is Stage.Behind or Stage.Comes;
 }
 
@@ -78,6 +81,14 @@ internal sealed class Unit(Company company, int side)
 /// <param name="Lying">How many of them still lie there.</param>
 internal readonly record struct Left(int Away, int Taken, int Dead, int Brought, int Lying);
 
+/// <summary>A volley or the shot of a gun, for whoever stands there.</summary>
+/// <param name="By">Which company fires, or null for a gun.</param>
+/// <param name="Side">Whose it is.</param>
+/// <param name="On">At which company.</param>
+/// <param name="Falls">How many of them fall.</param>
+/// <param name="Sees">Whether the smoke lets anybody see that far.</param>
+internal readonly record struct Shot(string? By, int Side, string On, int Falls, bool Sees);
+
 /// <summary>A line of the whole story, for whoever reads it afterwards.</summary>
 /// <param name="At">When.</param>
 /// <param name="Kind">What sort of thing it is: decides, news, order, fight, end.</param>
@@ -86,7 +97,8 @@ internal readonly record struct Left(int Away, int Taken, int Dead, int Brought,
 /// <param name="Says">In words.</param>
 /// <param name="Why">What whoever decided knew then, and why they did it, or null.</param>
 /// <param name="Seen">What somebody of the first side who stands there sees of it, or null for nothing.</param>
-internal readonly record struct Line(double At, string Kind, int Side, string Where, string Says, string? Why = null, string? Seen = null);
+/// <param name="Shot">What was fired, or null. Whoever stands there puts it into words themselves, because there is so much of it.</param>
+internal readonly record struct Line(double At, string Kind, int Side, string Where, string Says, string? Why = null, string? Seen = null, Shot? Shot = null);
 
 /// <summary>What somebody saw at a stretch, as it reaches whoever leads their side.</summary>
 /// <param name="Seen">When it was so.</param>
@@ -122,9 +134,21 @@ internal sealed class Mind(int side)
     internal HashSet<string> Asked { get; } = [];
     internal double Looks { get; set; }
 
-    /// <summary>What share of their own was gone when the day began, and whether they have said that it is enough for today.</summary>
+    /// <summary>What share of their own was gone when they last began in earnest: in the morning, or when they tried once more. How often they have on this day.</summary>
     internal float LostBefore { get; set; }
+    internal int Tries { get; set; }
+
+    /// <summary>The one place where they try it once more, or null in the morning, when they go for everything they want.</summary>
+    internal string? OnlyAt { get; set; }
+
+    /// <summary>Whether they have said that it is enough, when they did, how many of their companies were fit to go then, and how many of the others they took to be at each stretch.</summary>
     internal bool Enough { get; set; }
+    internal double EnoughAt { get; set; }
+    internal int FitThen { get; set; }
+    internal Dictionary<string, int> OthersThen { get; } = [];
+
+    /// <summary>Before that they send nobody else out only to shoot.</summary>
+    internal double KeepsBusyAgain { get; set; }
 
     /// <summary>Before that they begin no other attack.</summary>
     internal double AttacksAgain { get; set; }
@@ -142,6 +166,9 @@ internal sealed class Mind(int side)
     /// <summary>Until when nobody leads, because whoever did has fallen, and whether that has happened.</summary>
     internal double NobodyUntil { get; set; }
     internal bool Fell { get; set; }
+
+    /// <summary>How much of the first one's resolve is in whoever leads now.</summary>
+    internal float Resolve { get; set; } = 1;
     internal bool GivesUp { get; set; }
 
     /// <summary>How bold they are, about 1.</summary>
@@ -251,9 +278,9 @@ internal sealed partial class Battle
 
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 
-    private void Tell(string kind, int side, string where, string says, string? why = null, string? seen = null)
+    private void Tell(string kind, int side, string where, string says, string? why = null, string? seen = null, Shot? shot = null)
     {
-        Line line = new(Now, kind, side, where, says, why, seen);
+        Line line = new(Now, kind, side, where, says, why, seen, shot);
         story.Add(line);
         You.Notices(line);
     }

@@ -42,12 +42,13 @@ internal sealed partial class Battle
             (unit.At, unit.Attacks, unit.Asked, unit.CameWith) = ("", false, null, company.Strength);
             (unit.Stage, unit.Next) = company.Strength == 0 ? (Stage.Away, double.PositiveInfinity) : (Stage.Camp, morning + 60);
         }
-        foreach (Gun gun in guns) gun.Next = morning + 180 + 60 * Throw();
+        // By the morning somebody has got the nail out of a gun, and there is powder for all of them.
+        foreach (Gun gun in guns) (gun.Next, gun.Shots, gun.Silent) = (morning + 180 + 60 * Throw(), gun.Ground.Shots, false);
         foreach (Mind mind in minds)
         {
             mind.Asked.Clear();
             mind.Failed.Clear();
-            mind.Enough = false;
+            (mind.Enough, mind.Tries, mind.OnlyAt, mind.KeepsBusyAgain) = (false, 0, null, 0);
             mind.AttacksAgain = 0;
             (mind.Heard, mind.NobodyUntil, mind.Looks) = (morning, 0, morning + 30 + 120 * Throw());
             foreach (Unit unit in units.Where(unit => unit.Side == mind.Side)) (mind.Told[unit.Name], mind.Strong[unit.Name]) = (new(unit.Name, "wait", ""), unit.Company.Strength);

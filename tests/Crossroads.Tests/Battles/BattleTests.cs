@@ -107,7 +107,7 @@ public sealed class BattleTests
         // Nothing happens at the lane for a long time, and from elsewhere they hear shots and shouts and no more.
         Noticed[] early = [.. battle.You.Noticed.Where(one => one.At < battle.Ground.Begin + 1800).Skip(1)];
         Assert.NotEmpty(early);
-        Assert.All(early, one => Assert.Matches("^There is (shooting|shouting) from the (bridge|ford)\\.$", one.Says));
+        Assert.All(early, one => Assert.Matches("^(There is|You hear) (shooting|shouting) from the (bridge|ford)( again)?\\.$", one.Says));
         Assert.DoesNotContain(battle.You.Noticed, one => one.Says.Contains("decides"));
     }
 
@@ -232,6 +232,115 @@ public sealed class BattleTests
         Assert.Contains(battle.Story, line => line.At >= morning && line.Kind == "volley");
         Assert.DoesNotContain(battle.Units.SelectMany(unit => unit.Company.Fallen), one => one.At < evening && one.How is Gone.LightlyHurt);
         Assert.Contains(battle.Units.SelectMany(unit => unit.Company.Fallen), one => one.At < evening && one.How is Gone.Dead);
+    }
+
+    /// <summary>Whoever has said that it is enough asks themselves again later. Until dark there is no quiet of half a day, and what there is of it isn't silent.</summary>
+    [Fact]
+    public void Once_it_is_enough_the_day_still_goes_on()
+    {
+        int days = 0, again = 0, busy = 0;
+        List<double> longest = [];
+        for (ulong seed = 1; seed <= 30; seed++)
+        {
+            Battle battle = Fought(BattleGround.Field(Odds.Even), seed, Player("fights along"));
+            Line[] day = [.. battle.Story.Where(line => line.At <= battle.Ground.Evening)];
+            foreach (int side in (int[])[0, 1])
+            {
+                double? enough = null;
+                foreach (Line line in day.Where(line => line.Side == side))
+                {
+                    if (line.Kind == "decides" && line.Says.Contains("leave it at that")) enough = line.At;
+                    else if (line.Kind == "decides" && line.Says.Contains("once more today"))
+                    {
+                        again++;
+                        Assert.True(line.At - enough >= 1800, $"{seed}: {line.Says} after {line.At - enough} seconds");
+                        Assert.Contains("how long it has been quiet", line.Why);
+                        enough = null;
+                    }
+                    // Meanwhile they take nothing but what was theirs.
+                    else if (enough is not null && line.Kind == "decides") Assert.DoesNotContain("decides to take the", line.Says);
+                }
+            }
+            if (battle.Day == 1) continue;
+            days++;
+            if (day.Any(line => line.Kind == "order" && line.Says.Contains("to keep them busy"))) busy++;
+            double[] blows = [battle.Ground.Begin, .. day.Where(line => line.Says.Contains("come to blows")).Select(line => line.At), battle.Ground.Evening];
+            longest.Add(blows.Zip(blows.Skip(1), (one, next) => next - one).Max());
+        }
+        longest.Sort();
+        Assert.True(days >= 15, $"only {days} of 30 go into a second day");
+        Assert.Equal(days, busy);
+        Assert.True(again >= days, $"they try again only {again} times");
+        Assert.InRange(longest[longest.Count / 2] / 3600, .5, 4.5);
+        Assert.InRange(longest[longest.Count * 9 / 10] / 3600, .5, 6);
+    }
+
+    /// <summary>A gun that the player has put out of action is quiet for the rest of the day, and no longer.</summary>
+    [Fact]
+    public void A_nailed_gun_fires_again_in_the_morning()
+    {
+        Battle battle = Enumerable.Range(1, 30).Select(seed => Fought(BattleGround.Field(Odds.Even), (ulong)seed, Player("both guns"))).First(one => one.Day == 2 && one.EndedAt > 86400 + one.Ground.Begin + 5400);
+        double nailed = battle.Story.First(line => line.Kind == "deed").At;
+        Line[] fires = [.. battle.Story.Where(line => line.Says.StartsWith("The left gun fires"))];
+        Assert.DoesNotContain(fires, line => line.At > nailed && line.At <= battle.Ground.Evening);
+        Assert.Contains(fires, line => line.At > 86400);
+    }
+
+    /// <summary>Who leads after the first one has fallen isn't always the same: some go home soon, some see it through, and it takes them longer or shorter to begin.</summary>
+    [Fact]
+    public void Whoever_comes_after_the_fallen_leader_differs()
+    {
+        (double Until, float Resolve) After(Odds odds, ulong seed)
+        {
+            Battle battle = new(Bridge(odds), seed);
+            battle.RunTo(battle.Now + 1080);
+            battle.You.Comes("their hill");
+            Assert.Null(battle.You.Does(Deed.Officer));
+            battle.RunTo(battle.Now + 60);
+            Mind mind = battle.Minds[1];
+            Assert.True(mind.Fell);
+            return (mind.NobodyUntil - battle.Now, mind.Resolve);
+        }
+        (double Until, float Resolve)[] weak = [.. Enumerable.Range(1, 40).Select(seed => After(Odds.Weak, (ulong)seed))];
+        Assert.True(weak.Min(one => one.Resolve) < .2f && weak.Max(one => one.Resolve) > .55f, $"{weak.Min(one => one.Resolve)} to {weak.Max(one => one.Resolve)}");
+        Assert.True(weak.Min(one => one.Until) < 700 && weak.Max(one => one.Until) > 1600, $"{weak.Min(one => one.Until)} to {weak.Max(one => one.Until)}");
+        // Where it is hopeless whoever comes is as sure of it as the first one.
+        Assert.All(Enumerable.Range(1, 10), seed => Assert.Equal(1, After(Odds.Hopeless, (ulong)seed).Resolve));
+    }
+
+    /// <summary>What happens often is told together, and not in the same words each time.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void The_player_doesnt_read_the_same_line_over_and_over(bool field)
+    {
+        for (ulong seed = 1; seed <= 5; seed++)
+        {
+            Battle battle = Fought(Of(field), seed, Player("fights along"));
+            string[] says = [.. battle.You.Noticed.Select(one => one.Says)];
+            Assert.All(says.Zip(says.Skip(1)), two => Assert.NotEqual(two.First, two.Second));
+            // What they do themselves is told as often as they do it.
+            var most = says.Where(one => !one.StartsWith("You take") && !one.StartsWith("You set out") && !one.StartsWith("You are at")).GroupBy(one => one).MaxBy(one => one.Count())!;
+            Assert.True(most.Count() <= Math.Max(4, says.Length / 20), $"{seed}: \"{most.Key}\" {most.Count()} times in {says.Length}");
+            Assert.Contains(says, one => one.Contains(" more of ") && one.EndsWith(" down."));
+        }
+    }
+
+    /// <summary>The numbers in what the player is told are what really fell before them, and nobody is counted twice.</summary>
+    [Fact]
+    public void No_more_are_told_to_be_down_than_are()
+    {
+        string[] numbers = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            Battle battle = Fought(Bridge(Odds.Even), seed, Player("fights along"));
+            int all = 0;
+            foreach (Unit unit in battle.Units.Where(unit => unit.Side == 0))
+            {
+                int told = battle.You.Noticed.SelectMany(one => System.Text.RegularExpressions.Regex.Matches(one.Says, $"(\\w+)( more)? of {unit.Name}\\b.* down\\.")).Sum(one => Array.IndexOf(numbers, one.Groups[1].Value.ToLowerInvariant()) is >= 0 and int number ? number : int.Parse(one.Groups[1].Value));
+                Assert.InRange(told, 0, battle.Story.Where(line => line.Shot is Shot shot && shot.Side == 1 && shot.On == unit.Name).Sum(line => line.Shot!.Value.Falls));
+                all += told;
+            }
+            Assert.True(all > 0);
+        }
     }
 
     /// <summary>

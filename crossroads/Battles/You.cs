@@ -49,6 +49,9 @@ internal sealed class You(Battle battle, YourPart part)
 
     private readonly List<Noticed> noticed = [];
     private readonly Dictionary<string, double> heard = [];
+
+    /// <summary>After so long a quiet far off they notice it anew, in seconds.</summary>
+    private const double HearsAgain = 900;
     private readonly HashSet<string> beside = [];
     private readonly Dictionary<string, Report> seen = [];
     private Vector2 at;
@@ -218,6 +221,8 @@ internal sealed class You(Battle battle, YourPart part)
     private void LooksRound()
     {
         if (Place is null) return;
+        ForgetsShots();
+        told = double.NegativeInfinity;
         if (!battle.Ground.Has(Place)) { if (Place == "their road") foreach (Stretch one in battle.Ground.Stretches) seen[one.Name] = battle.GoingTo(one.Name); return; }
         seen[Place] = battle.Looks(0, Place, null, "somebody has seen it and says so", exact: true);
     }
@@ -243,7 +248,7 @@ internal sealed class You(Battle battle, YourPart part)
     internal void InTheRound(string where)
     {
         if (!Fights || Place != where || IsDown) return;
-        if (battle.Chance() < part.Arm && battle.Units.FirstOrDefault(unit => unit.Side == 1 && unit.At == where && unit.Stage is Stage.Blows && unit.Company.Strength > 0) is Unit against) Strikes(against, "You strike one of them down.");
+        if (battle.Chance() < part.Arm && battle.Units.FirstOrDefault(unit => unit.Side == 1 && unit.At == where && unit.Stage is Stage.Blows && unit.Company.Strength > 0) is Unit against) Strikes(against, Ways("you strike", "You strike one of them down.", "One of them goes down before you.", "You hit somebody, and he doesn't get up."));
         if (battle.Chance() < .008f) IsHit("Somebody's blade gets you.");
     }
 
@@ -271,22 +276,73 @@ internal sealed class You(Battle battle, YourPart part)
         Notice("Your legs give way. Somebody drags you off by the collar. When you know where you are again, it is the camp.");
     }
 
-    private string? lastVolley;
-    private double volleys;
+    private readonly Dictionary<string, int> ways = [];
 
-    /// <summary>One volley after another that nobody falls to is told once in a while, and not each time. Two companies that come up together are one crowd.</summary>
-    private bool IsMoreOfTheSame(in Line line)
+    /// <summary>One way of saying something after another, so that what happens often doesn't always read the same.</summary>
+    internal string Ways(string what, params string[] says)
     {
-        if (line.Kind is not "volley") return noticed.Count > 0 && noticed[^1] == new Noticed(battle.Now, line.Seen!);
-        bool tells = line.Seen!.Contains("falls", StringComparison.Ordinal) && !line.Seen.Contains("whether", StringComparison.Ordinal) && !line.Seen.Contains("Nobody", StringComparison.Ordinal) || line.Seen.Contains("fall.", StringComparison.Ordinal)
-            || line.Seen.Contains("goes down", StringComparison.Ordinal) || line.Seen.Contains("go down", StringComparison.Ordinal) || line.Seen.Contains("goes through", StringComparison.Ordinal);
-        if (tells || line.Seen != lastVolley && battle.Now - volleys > 45 || battle.Now - volleys > 180)
-        {
-            (lastVolley, volleys) = (line.Seen, battle.Now);
-            return false;
-        }
-        return true;
+        int had = ways.GetValueOrDefault(what);
+        ways[what] = had + 1;
+        return says[had % says.Length];
     }
+
+    /// <summary>How long they take in shots until they say again how it goes, and how many must fall at once for them to say so before that.</summary>
+    private const double TakesIn = 170;
+    private const int AtOnce = 3;
+
+    private readonly List<(string Name, int Falls)> fell = [];
+    private int fellThere, shots;
+    private bool guns, muskets;
+    private double told = double.NegativeInfinity;
+
+    /// <summary>There is shooting where they are. The first shot they notice as such. What comes after it they take in, and say every few minutes how it goes on.</summary>
+    private void TakesInShot(in Shot shot)
+    {
+        // After a long quiet it isn't more of the same.
+        bool again = battle.Now - told < 900;
+        if (!again) ForgetsShots();
+        (guns, muskets, shots) = (guns || shot.By is null, muskets || shot.By is not null, shots + 1);
+        if (shot.Falls > 0 && shot.Side == 0 && shot.Sees) fellThere += shot.Falls;
+        if (shot.Falls > 0 && shot.Side == 1)
+        {
+            string on = shot.On;
+            int known = fell.FindIndex(one => one.Name == on);
+            if (known < 0) fell.Add((on, shot.Falls)); else fell[known] = (on, fell[known].Falls + shot.Falls);
+        }
+        if (battle.Now - told < TakesIn && (shot.Side == 0 || shot.Falls < AtOnce)) return;
+        // Your own gun alone, with nothing to be seen of it, is nothing new.
+        if (again && !muskets && fell.Count == 0 && fellThere == 0) return;
+        Notice(shots == 1 ? OneShot(shot) : HowItGoes(again));
+        ForgetsShots();
+        told = battle.Now;
+    }
+
+    private void ForgetsShots()
+    {
+        (fellThere, shots, guns, muskets) = (0, 0, false, false);
+        fell.Clear();
+    }
+
+    private string OneShot(in Shot shot)
+    {
+        string on = shot.On, falls = $"{Number(shot.Falls)} of {on} {(shot.Falls == 1 ? "goes" : "go")} down";
+        if (shot.By is null && shot.Side == 0) return Ways("our gun", "Your gun fires.", "Your gun goes off, and you feel it in your teeth.");
+        if (shot.By is null) return shot.Falls > 0 ? Ways("ball in", $"A ball goes through {on}.", $"A ball comes in low. {falls}.", $"You hear it come, and then {char.ToLowerInvariant(falls[0])}{falls[1..]}.") : Ways("ball by", "A ball strikes the ground and sings away.", "A ball goes over, high up.", "A ball throws dirt in your face.");
+        if (shot.Side == 0) return $"{char.ToUpperInvariant(shot.By[0])}{shot.By[1..]} fire. {(!shot.Sees ? "You can't see whether anybody falls over there." : shot.Falls == 0 ? Ways("ours by", "Nobody falls over there, as far as you can see.", "Over there nothing moves.", "It was too far.") : shot.Falls == 1 ? "Somebody goes down over there." : "Some of them go down over there.")}";
+        return $"{(shot.Sees ? "They fire." : "There are flashes in the smoke.")} {(shot.Falls == 0 ? Ways("theirs by", "It goes over your heads.", "Nobody is hit.", "It strikes the ground before you.") : $"{falls}.")}";
+    }
+
+    private string HowItGoes(bool again)
+    {
+        string on = guns && muskets ? Ways("both go on", "It goes on, guns and muskets.", "The shooting goes on, and the guns with it.", "Here it doesn't stop.") : guns ? Ways("guns go on", "The guns go on.", "One ball after another comes over.") : Ways("muskets go on", "The shooting goes on.", "They load and fire, here and over there.", "Here it goes on.");
+        string there = fellThere == 0 ? "" : fellThere == 1 ? " Over there somebody goes down." : " Over there some go down too.";
+        if (fell.Count == 0) return $"{on}{(there == "" ? Ways("nobody falls", " Nobody falls.", " It costs nobody anything.", "") : there.Replace(" too", "", StringComparison.Ordinal))}";
+        string more = again ? " more" : "";
+        string all = string.Join(" and ", fell.Select((one, i) => $"{(i == 0 ? $"{Number(one.Falls)}{more}" : Number(one.Falls).ToLowerInvariant())} of {one.Name}"));
+        return $"{on} {all} {(fell.Count == 1 && fell[0].Falls == 1 ? "is" : "are")} down.{there}";
+    }
+
+    private static string Number(int of) => of switch { 1 => "One", 2 => "Two", 3 => "Three", 4 => "Four", 5 => "Five", 6 => "Six", 7 => "Seven", 8 => "Eight", 9 => "Nine", 10 => "Ten", _ => $"{of}" };
 
     internal void SeesTheEnd(string says)
     {
@@ -309,17 +365,21 @@ internal sealed class You(Battle battle, YourPart part)
         if (Left || Place is null || line.Kind is "end") return;
         if (line.Where != "" && line.Where == Place)
         {
-            if (line.Kind is not "news" && line.Seen is not null && !IsMoreOfTheSame(line)) Notice(line.Seen);
+            if (line.Shot is Shot shot) TakesInShot(shot);
+            else if (line.Kind is not "news" && line.Seen is not null && (noticed.Count == 0 || noticed[^1] != new Noticed(battle.Now, line.Seen))) Notice(line.Seen);
             seen[Place] = battle.Looks(0, Place, null, "somebody has seen it and says so", exact: true);
             return;
         }
         // Whoever leads speaks aloud, and whoever stands beside them hears it.
         if (Place == "your leader" && line.Side == 0 && line.Kind is "news" or "decides") { if (line.Side == 0 && !line.Says.Contains("never gets there", StringComparison.Ordinal)) Notice(line.Says); return; }
         if (Place == "the camp" && line.Seen is not null && line.Side == 0 && line.Kind is "order" || Place == "the camp" && line.Where == "" && line.Seen is not null) { Notice(line.Seen!); return; }
-        if (line.Where == "" || line.Kind is not ("volley" or "fight") || line.Seen is null) return;
+        if (line.Where == "" || line.Kind is not ("volley" or "fight") || line.Seen is null && line.Shot is null) return;
         // Far off they only hear that there is something, and from where.
-        if (heard.TryGetValue(line.Where, out double last) && battle.Now - last < 240) return;
-        heard[line.Where] = battle.Now;
-        Notice(line.Kind == "volley" ? $"There is shooting from {line.Where}." : $"There is shouting from {line.Where}.");
+        string what = line.Kind == "volley" ? "shooting" : "shouting";
+        string from = $"{what} from {line.Where}";
+        bool before = heard.TryGetValue(from, out double last);
+        heard[from] = battle.Now;
+        // As long as it goes on they don't say so again.
+        if (!before || battle.Now - last > HearsAgain) Notice(!before ? $"There is {from}." : Ways("far off", $"There is {from} again.", $"You hear {from}."));
     }
 }

@@ -41,7 +41,8 @@ internal sealed record MadeUp(string Name, bool Fights = true, (Deed Deed, strin
                 done++;
                 continue;
             }
-            string? there = Array.Find([.. battle.Ground.Stretches.OrderByDescending(one => one.Matters)], one => battle.Units.Any(unit => unit.Side == 0 && unit.At == one.Name && unit.Fights) && battle.Units.Any(unit => unit.Side == 1 && unit.At == one.Name && unit.Fights))?.Name;
+            // Where somebody goes at somebody it is louder than where they only shoot.
+            string? there = Array.Find([.. battle.Ground.Stretches.OrderByDescending(one => battle.Units.Any(unit => unit.At == one.Name && unit.Fights && unit.Attacks)).ThenByDescending(one => one.Matters)], one => battle.Units.Any(unit => unit.Side == 0 && unit.At == one.Name && unit.Fights) && battle.Units.Any(unit => unit.Side == 1 && unit.At == one.Name && unit.Fights))?.Name;
             if (there is not null && there != you.Place) { you.Goes(there); continue; }
             if (Fights && !you.Fights && you.Place is not null && battle.Ground.Has(you.Place)) you.FightsAlong(true);
         }

@@ -17,13 +17,6 @@ internal sealed partial class Battle
 
     private static string Many(Unit unit) => unit.Company.Strength switch { < 8 => "a handful", < 16 => "a dozen or so", < 26 => "about twenty", < 36 => "about thirty", _ => "about forty" };
 
-    private string SeesVolley(Unit unit, Unit enemy, int falls)
-    {
-        bool sees = SightAt(unit.At) > .4f;
-        if (Ours(unit)) return $"{Capital(unit.Name)} fire. {(!sees ? "You can't see whether anybody falls over there." : falls == 0 ? "Nobody falls over there, as far as you can see." : falls == 1 ? "Somebody goes down over there." : "Some of them go down over there.")}";
-        return $"{(sees ? "They fire." : "There are flashes in the smoke.")} {(falls == 0 ? "It goes over your heads." : falls == 1 ? $"Somebody of {enemy.Name} falls." : $"{falls} of {enemy.Name} fall.")}";
-    }
-
     /// <summary>One soldier of a company is struck down by the player.</summary>
     internal bool OneFalls(Unit unit)
     {
@@ -56,8 +49,11 @@ internal sealed partial class Battle
             {
                 Mind mind = minds[1];
                 mind.Fell = true;
-                mind.NobodyUntil = Now + 900 + 600 * Chance();
-                mind.Bold *= .7f;
+                // Who comes after differs from battle to battle, and so does how long they need until they know that it is they who lead.
+                mind.NobodyUntil = Now + 480 + 1440 * Chance();
+                float second = Ground.Plans[1].Second;
+                mind.Resolve = second >= 1 ? 1 : Math.Min(1, second * (.3f + 1.4f * Chance()));
+                mind.Bold *= .55f + .3f * Chance();
                 foreach (Unit unit in units) if (unit.Side == 1 && unit.Deployed) unit.Company.Heartens(-.15f);
                 Tell("deed", 0, "", $"The player strikes down whoever leads {Ground.Sides[1].Name}. Nobody gives orders there for {(mind.NobodyUntil - Now) / 60:0} minutes.");
                 return "It is done before they understand. Then they shout for you from all sides, and you run. Nobody gives orders on that hill now.";
