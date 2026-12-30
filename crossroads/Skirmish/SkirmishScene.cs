@@ -28,6 +28,7 @@ internal sealed class SkirmishScene : IScene
     private static readonly Color Grass = new(.33f, .43f, .22f, 1), Stone = new(.47f, .46f, .43f, 1);
 
     private readonly BoxWorld world;
+    private readonly DaySky sky;
     private readonly Bodies bodies;
     private readonly WalkGrid grid;
     private readonly RosterThings people;
@@ -38,7 +39,8 @@ internal sealed class SkirmishScene : IScene
 
     internal SkirmishScene(Making making, SkirmishSave? saved = null, ulong seed = 1)
     {
-        world = making.World(Field);
+        sky = new DaySky(making.Engine);
+        world = making.World(Field, sky: sky);
         bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
         Ground = new WalkGround(new Barriers(making.Engine.Spatial, Session));
         Battle = new Skirmish(Ground.Barriers, Skirmish.TenAndTen(), new() { Seed = saved?.Seed ?? seed, SeesYou = saved?.SeesYou ?? true, Hearts = true }, PlayerFeet, saved);
@@ -82,6 +84,7 @@ internal sealed class SkirmishScene : IScene
     private string NameOf(ActorId who) => who == Battle.People.Player ? "you" : Battle.People.Ledger.OriginOf(who).Name;
 
     public void Look(Vector3 forward) => looking = forward;
+    public void IsSeen(bool seen) => sky.IsSeen(seen);
     public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
     public void Reshape(BodySize player) => Battle.People.Roster.Reshape(Battle.People.Player, new Body(player));
 
