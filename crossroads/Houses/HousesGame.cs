@@ -33,8 +33,12 @@ internal interface INearFire
     /// <summary>Somebody put some of it out while the house was far: of what comes near now only so many cubes of a part burn on, and the others are wet.</summary>
     void Damps(House house, int part, int left);
 
-    /// <summary>What the fire is at in a house, or null if nothing burns there. What it has done up to then has been told when this returns.</summary>
-    FireKept? Keeps(House house);
+    /// <summary>
+    /// What the fire is at in a house, or null if nothing burns there. What it has done up to then has been told when this returns. A part that a torch is held to right now counts
+    /// only if it would take.
+    /// </summary>
+    /// <param name="cubes">Gets how many cubes of each part burn.</param>
+    FireKept? Keeps(House house, Span<int> cubes);
 
     /// <summary>A part is lit, or lit again.</summary>
     void Lights(House house, int part, double much);
@@ -692,9 +696,8 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     public IReadOnlyList<NearState> Reads(Site site)
     {
         House house = HouseOf(site);
-        kept[house.Number] = near!.Keeps(house);
+        kept[house.Number] = near!.Keeps(house, burning);
         Sees(site);
-        near.Burning(house, burning);
         List<NearState> states = [];
         for (int i = 0; i < burning.Length; i++)
         {
@@ -717,7 +720,12 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     public void Leaves(Site site)
     {
         House house = HouseOf(site);
-        for (int i = 0; i < HouseMap.Parts.Length; i++) since[house.Number, i] = watered[house.Number, i] = null;
+        for (int i = 0; i < HouseMap.Parts.Length; i++)
+        {
+            // A torch was still held to it, and by now it is known whether it took, there or beside it.
+            if (site.Parts[i].Left != Left.Gone && Burns(site.Parts[i]) is var burns && burns != since[house.Number, i] is not null) Tell(burns ? Caught : Out, site.Parts[i], Clock.Now);
+            since[house.Number, i] = watered[house.Number, i] = null;
+        }
         near!.Leaves(house);
     }
 

@@ -7,6 +7,7 @@ using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Lasting;
+using RustyWorlds.Playing;
 using Xunit.Abstractions;
 
 namespace Crossroads.Tests.Houses;
@@ -88,6 +89,60 @@ public sealed class NearFireTests(ITestOutputHelper writes)
             HousesGame game = blaze.Game;
             return [$"rain {game.Rains}", .. game.TheLetter.History.Lines.Select(line => FormattableString.Invariant($"{line.What} {line.InName} {line.At:0.00}")),
                 .. game.Sites.Ongoing.Where(one => one.What is Neighbours.Hurries or HousesGame.Burning).Select(one => FormattableString.Invariant($"{one.What} {(one.What == Neighbours.Hurries ? one.Much : one.Part)} {one.Since:0.00}")).Order(StringComparer.Ordinal)];
+        }
+    }
+
+    /// <summary>The same bomb with the same people at work ends the same to the last cube, whether each step comes by itself, or sixty at a time, or somebody saves every now and then.</summary>
+    [Fact]
+    public void A_bomb_ends_the_same_however_fast_the_steps_come()
+    {
+        string slow = Play(1), quick = Play(60), saved = Play(7, saves: true);
+        writes.WriteLine(slow);
+        Assert.Contains("caught", slow, StringComparison.Ordinal);
+        Assert.Equal(slow, quick);
+        Assert.Equal(slow, saved);
+
+        static string Play(int atOnce, bool saves = false)
+        {
+            using Blaze blaze = new(helpers: Helper.Two);
+            blaze.Do(() => blaze.Game.Bomb(blaze.Part(0, HouseMap.Front)));
+            for (int i = 0; i < 2700; i += atOnce)
+            {
+                blaze.Play(Math.Min(atOnce, 2700 - i) / 60d, There, atOnce, 1f / 60);
+                if (saves) blaze.Do(() => blaze.Game.Save(There, 0));
+            }
+            List<Happening> told = [];
+            blaze.Game.Happenings.Since(0, told);
+            return string.Join("; ", told.Select(one => FormattableString.Invariant($"{one.What} {one.With} {one.At:0.0}"))) + "; " + string.Join(' ', blaze.Burning(0)) + "; "
+                + string.Join(' ', Enumerable.Range(0, HouseMap.Built.Length).Where(cube => blaze.Game.Houses[0][cube] != HouseMap.Built[cube].Of));
+        }
+    }
+
+    /// <summary>
+    /// A torch is held to a wall and whoever holds it stays, goes at once, or rests. What burns afterwards is the same. In the middle of the front
+    /// wall it goes out again, and at the side there is a place where the stair behind it takes. Even that is so near to nothing that a moment more or another chance would end it.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 2, 19, false, .1f)]
+    [InlineData(19, 2, 14, true, .1f)]
+    [InlineData(3, 2, 19, false, 1f / 60)]
+    [InlineData(19, 2, 14, true, 1f / 60)]
+    public void A_torch_does_the_same_whether_you_stay_or_go(int x, int y, int z, bool takes, float step)
+    {
+        string[] ends = [Play(true, null), Play(false, null), Play(false, 9)];
+        writes.WriteLine(string.Join("; ", ends));
+        Assert.All(ends, end => Assert.Equal(takes ? HouseMap.Stair : "", end));
+
+        string Play(bool stays, double? rests)
+        {
+            using Blaze blaze = new(helpers: []);
+            blaze.Play(1, There);
+            int part = HousesGame.PartOf(blaze.Part(0, HouseMap.Front));
+            blaze.Do(() => blaze.Fire.Holds(blaze.Game.Houses[0], part, NearFire.Middle(0, HouseMap.Index(x, y, z))));
+            blaze.Play(.5, There, step: step);
+            if (rests is double seconds) blaze.Do(() => blaze.Game.Pass(seconds));
+            else blaze.Play(9, stays ? There : Away, step: step);
+            return string.Join(' ', blaze.Game.SiteOf(0).Parts.Where(blaze.Burns).Select(one => one.Name));
         }
     }
 
@@ -255,17 +310,22 @@ internal sealed class Blaze : IDisposable
         host.Call(_ => Fire.Holds(Game.Houses[house], which, HouseMap.Middle(house, x, top, z) + new Vector3(0, HouseMap.Cube / 2, 0)));
     }
 
-    internal void Play(double seconds, Vector3 feet)
+    /// <param name="atOnce">How many steps come without a pause.</param>
+    /// <param name="step">How long each of them is. The scene's are a sixtieth of a second.</param>
+    internal void Play(double seconds, Vector3 feet, int atOnce = 1, double step = Step)
     {
-        for (int i = 0; i < (int)Math.Round(seconds / Step); i++)
+        for (int left = (int)Math.Round(seconds / step); left > 0; left -= atOnce)
         {
-            host.Update((uint)Math.Round(Step * 60), (_, _) =>
+            host.Call(_ =>
             {
-                Fire.Tells(Step);
-                Game.Step(Step, feet);
-                Fire.Follows();
+                for (int i = 0; i < Math.Min(atOnce, left); i++)
+                {
+                    Fire.Tells(step);
+                    Game.Step(step, feet);
+                    Fire.Follows();
+                    Fire.Goes(step);
+                }
             });
-            while (host.Update(0, (_, _) => Fire.Read().PendingSeconds > 0)) Thread.Yield();
         }
     }
 

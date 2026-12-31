@@ -114,14 +114,9 @@ A fight in words says nothing about whether the fight is too fast for a person.
 - **It never goes another way in silence.** Every ten commands, and when it is left, a game adds a short fingerprint of the whole world to its script. If the world comes out another one when the script is played again, you are told between which commands. With `--marks` there is a fingerprint after every command, and that finds the very one.
 - **It is promised on one version and one kind of machine.** A script of another version says so when it is opened. It may go differently, and its `expect` lines say whether that matters.
 
-**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today, and Crossroads does with one exception that we know of.
+**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today, and so does Crossroads.
 
-**The exception, for now: a fire near you in the scenes `houses` and `letter` (#13323).** It has a clock of its own in the Engine, which the game can't set going yet.
-
-- **In a quick game it stands still.** What you light near you never burns there, and is said to be out some seconds later. A script that needs the fire rests or goes away, because fires far away go by the game's own clock.
-- **In the window it burns,** at normal speed on a machine with time to spare the same each time. Going fast it gets too little time, and a busy machine changes how it ends.
-
-**For whoever tests:** in a quick game without a window nothing burns near you, so a script there proves nothing about such a fire, neither that it works nor that it doesn't. Test it with the Engine and its time running, as `NearFireTests` does, or look at it in the window. When two runs end differently after something burned near you, that alone is no fault.
+**That goes for a fire near you too,** as in the scenes `houses` and `letter`. The Engine burns it cube by cube and beside the game, but only for as long as the game's own steps say. While the world waits it waits as well, and in a quick game it burns as fast as the game goes. So a script can light a house, stand beside it and `expect` what comes of it. After `reload` it burns on much as it would have, but not cube for cube: the Engine keeps how far each cube is and draws new chances. A game that has such a fire makes it with `FireStepping.Product` and calls `engine.Fire.Step` once in each of its steps, with exactly `1.0 / 60`. The fire goes by tenths of a second, and a float's sixtieth is a little too long: after a while the tenths end in the middle of a step, and the game waits for each.
 
 If you ask for it, a game also keeps a fuller log for later study: each time what was known, what was on offer, what was chosen and what came of it. It has one line of data for each command.
 
@@ -138,7 +133,7 @@ They take the same commands, and a test types every one of them in both and comp
 
 A script begins with a world that waits, as every quick game does, whatever you had chosen in the window. While it plays, nothing moves between its lines.
 
-Going fast is several ordinary steps where there would be one. So a script ends the same at any pace, and on a slow machine too, unless [something burns near you](#again-exactly).
+Going fast is several ordinary steps where there would be one. So a script ends the same at any pace, and on a slow machine too.
 
 A quick game stays open between commands and closes itself after a quarter of an hour alone.
 
@@ -221,11 +216,11 @@ Nothing now. Later, and only with Patch's yes:
 - **Nothing is missing.** A test goes through every key and every typed action, and fails if one has no partner and isn't on the list of those left out.
 - **Same result either way.** The same moves by key and by word end the same.
 - **Every scene can be played,** all seven, and each has one script in the default check.
-- **The same script twice** ends the same, also when it is left in the middle of a fight and gone on with. What has a fire near you in it [is the exception](#again-exactly).
+- **The same script twice** ends the same, also when it is left in the middle of a fight and gone on with.
 - **No peeking.** Someone behind a wall isn't mentioned until they come out.
 - **Stopping.** `go` stops when a wolf first comes into view and when it bites, but not because it is still there.
 - **Getting stuck** is noticed and said within a second or so of play.
-- **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose, unless [something burns near you](#again-exactly). Whatever can be typed in one can be typed in the other.
+- **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose. Whatever can be typed in one can be typed in the other.
 - **The line stays out of the way.** While you type no key reaches the game, none stays held afterwards, and opening and closing it moves nothing.
 - **Blind play.** A small model plays each scene without help. What confused it is fixed in the words, not in its instructions.
 

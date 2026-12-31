@@ -162,6 +162,7 @@ internal sealed class HousesScene : IScene
         Follow();
         if (kept.Bodies.Count > 0) engine.Dynamics.Step(new(falling, seconds, 1, default));
         near?.Draws(seconds);
+        near?.Goes(seconds);
         // Where the sky goes by the hour it never rains.
         if (Day is null) sky.Rains(Game.Rains ? NearFire.Rainfall : 0, IsUnderRoof());
     }

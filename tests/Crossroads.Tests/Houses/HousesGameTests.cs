@@ -644,13 +644,12 @@ public sealed class HousesGameTests
         /// <summary>What the fire has done that it only tells when it is written down.</summary>
         internal Action? Untold { get; set; }
 
-        public FireKept? Keeps(House house)
+        public FireKept? Keeps(House house, Span<int> cubes)
         {
             Untold?.Invoke();
             Untold = null;
-            int[] cubes = new int[HouseMap.Parts.Length];
             Burning(house, cubes);
-            return cubes.Any(one => one > 0) ? new([(byte)house.Number], cubes) : null;
+            return cubes.ContainsAnyExcept(0) ? new([(byte)house.Number], cubes.ToArray()) : null;
         }
 
         public void Comes(House house, IReadOnlyList<(int Part, double Much)> now, FireKept? kept)

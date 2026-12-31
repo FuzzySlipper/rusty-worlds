@@ -5,7 +5,7 @@ namespace Crossroads.Houses;
 
 /// <summary>
 /// The Engine's fire for whichever house is near. It burns in an empty place of its own in which each house stands as one body of cubes, so that a house can come and go by
-/// itself, and what burns down is told to the game and to nobody else.
+/// itself, and what burns down is told to the game and to nobody else. It burns by the game's own steps alone: the same steps end the same, however fast they come.
 /// </summary>
 internal sealed class NearFire : INearFire, IDisposable
 {
@@ -27,15 +27,39 @@ internal sealed class NearFire : INearFire, IDisposable
     private readonly List<VoxelBodyCellEdit>[] edits = [.. HouseMap.Houses.Select(_ => new List<VoxelBodyCellEdit>())];
     // What burns of the part that a bucket is thrown at, and where it could land.
     private readonly List<int> aims = [];
-    private readonly HashSet<int> tried = [];
+    private readonly HashSet<int> landed = [];
     private readonly List<int>[] burns = [.. HouseMap.Houses.Select(_ => new List<int>())];
     private readonly int[,] burning = new int[HouseMap.Houses.Length, HouseMap.Parts.Length];
     // How long a part still counts as burning, because it was lit and may yet take, or because it burnt a moment ago.
     private readonly double[,] kindled = new double[HouseMap.Houses.Length, HouseMap.Parts.Length];
     // How many cubes of a part may burn on when a house has come near, because somebody put some of it out while it was far. Nothing once that is done.
     private readonly int?[,] most = new int?[HouseMap.Houses.Length, HouseMap.Parts.Length];
-    private readonly List<(ulong Id, int House, double Left)> torches = [];
+    private readonly List<(ulong Id, int House, Vector3 At, double Left)> torches = [];
     private ulong lastTorch;
+    // Which parts count as burning only because a torch is held to them, or was a moment ago. Nobody knows yet whether they take.
+    private readonly bool[,] tried = new bool[HouseMap.Houses.Length, HouseMap.Parts.Length];
+    private readonly FireMatter[] matters;
+    private readonly ulong seed;
+    private bool rains;
+    /// <summary>The Engine's fire goes by tenths of a second. Between them nothing in it changes.</summary>
+    private const double Tenth = .1;
+    // How much of the next tenth has gone by, how long the game's last step was, whether it is in the midst of one, and whether a tenth has ended since the fire last told anything.
+    private double owed, step;
+    private bool stepping, burnt = true;
+    private readonly Attempt?[] attempts = new Attempt?[HouseMap.Houses.Length];
+    private bool soaked;
+
+    /// <summary>What a house was at when a torch was first held to it, and what was held to it since.</summary>
+    private sealed class Attempt(byte[]? kept)
+    {
+        internal byte[]? Kept => kept;
+
+        /// <summary>How long the fire has burnt since, in seconds.</summary>
+        internal double Gone { get; set; }
+
+        /// <summary>Every torch, from when it was held, and until when if it has been put away since.</summary>
+        internal List<(ulong Id, Vector3 At, double From, double? To)> Torches { get; } = [];
+    }
     // How long a flame has to be held here.
     private readonly double held;
 
@@ -44,11 +68,11 @@ internal sealed class NearFire : INearFire, IDisposable
     /// <param name="pace">How fast it burns, as far away (<see cref="HousesGame.Pace"/>).</param>
     internal NearFire(IEngineContext engine, SpatialSession drawn, ulong seed = 1, FirePace? pace = null)
     {
-        this.engine = engine;
+        (this.engine, this.seed) = (engine, seed);
         nowhere = engine.Spatial.CreateSession(new SpatialSessionConfig(HouseMap.Cube, 16, VoxelSurfaceMode.GreedyCubes));
         try
         {
-            fire = engine.Fire.Create(new FireCreateRequest(nowhere) with { Seed = seed });
+            fire = Create();
         }
         catch
         {
@@ -58,13 +82,16 @@ internal sealed class NearFire : INearFire, IDisposable
         // These cubes are twice as wide as those that the Engine's numbers are for, and have four times the skin to be heated.
         FireMatter timber = FireMatters.Timber((uint)Of.Timber, (uint)Of.Char) with { Skin = 1_400, Sustains = 1.6f, Creeps = .015f };
         FireMatter thatch = FireMatters.Thatch((uint)Of.Thatch) with { Skin = 300, Creeps = .03f };
-        FireMatter[] matters = [timber, FireMatters.Char((uint)Of.Char) with { Skin = 1_400, Sustains = 1.6f, Creeps = .015f }, thatch, timber with { MaterialSlot = AlightTimber, Skin = 40 }, thatch with { MaterialSlot = AlightThatch, Skin = 40 }];
+        matters = [timber, FireMatters.Char((uint)Of.Char) with { Skin = 1_400, Sustains = 1.6f, Creeps = .015f }, thatch, timber with { MaterialSlot = AlightTimber, Skin = 40 }, thatch with { MaterialSlot = AlightThatch, Skin = 40 }];
         // What takes ten times as much heat catches ten times as late, and what eats its way on at a tenth of the speed gets there ten times as late.
         float burns = (float)(pace?.Burns ?? 1), catches = (float)(pace?.Catches ?? 1);
         held = Held * catches;
-        engine.Fire.SetMatters(fire, [.. matters.Select(one => one with { Seconds = one.Seconds * burns, Skin = one.Skin * catches, Creeps = one.Creeps / catches })]);
+        matters = [.. matters.Select(one => one with { Seconds = one.Seconds * burns, Skin = one.Skin * catches, Creeps = one.Creeps / catches })];
+        engine.Fire.SetMatters(fire, matters);
         flames = new(engine, fire, new FireLook { Session = drawn, VoxelSize = HouseMap.Cube, Open = true });
     }
+
+    private Fire Create() => engine.Fire.Create(new FireCreateRequest(nowhere) with { Seed = seed, Stepping = FireStepping.Product });
 
     /// <summary>Told of each cube of a house that has charred or burnt.</summary>
     internal Action<int, int, Of>? Became { get; set; }
@@ -72,36 +99,76 @@ internal sealed class NearFire : INearFire, IDisposable
     /// <summary>How the fire does, for a tool.</summary>
     internal FireReadout Read() => engine.Fire.Read(fire);
 
+    /// <summary>It burns on for so long. This comes last in a step of the game, so that the fire has the time until the next one to do it in.</summary>
+    internal void Goes(double seconds)
+    {
+        stepping = false;
+        engine.Fire.Step(fire, Exactly(seconds));
+        double burns = Ends(ref owed, seconds);
+        if (burns == 0) return;
+        burnt = true;
+        foreach (Attempt? one in attempts) if (one is not null) one.Gone += burns;
+    }
+
+    /// <summary>
+    /// The scene counts in floats, and a sixtieth is a little too long there. With that the tenths would soon end in the middle of a step, and the game would have to wait for the
+    /// whole of each.
+    /// </summary>
+    private static double Exactly(double seconds) => Math.Round(seconds * 60, 3) / 60;
+
+    /// <summary>How long the tenths are that end in a step of the game.</summary>
+    private static double Ends(ref double owed, double seconds)
+    {
+        owed += Exactly(seconds);
+        double due = Math.Floor(owed / Tenth + 1e-3) * Tenth;
+        owed -= due;
+        return due;
+    }
+
     /// <summary>What the fire has done since the last time. It comes before the game's step.</summary>
     internal void Tells(double seconds)
     {
-        TellsChanges();
-        Array.Clear(burning);
-        foreach (List<int> one in burns) one.Clear();
-        foreach (FireSpot spot in engine.Fire.ReadBurning(fire).Span)
-        {
-            if (Whose(spot.Body) is not (>= 0 and var house)) continue;
-            Vector3 at = spot.Position / HouseMap.Cube;
-            int x = (int)MathF.Floor(at.X) - HouseMap.Houses[house].X, y = (int)MathF.Floor(at.Y), z = (int)MathF.Floor(at.Z) - HouseMap.Houses[house].Z;
-            if (x is < 0 or >= HouseMap.Wide || y is < 0 or >= HouseMap.High || z is < 0 or >= HouseMap.Deep) continue;
-            int cube = HouseMap.Index(x, y, z);
-            (Of of, byte part) = HouseMap.Built[cube];
-            if (of == Of.Nothing) continue;
-            burning[house, part]++;
-            burns[house].Add(cube);
-        }
+        (stepping, step) = (true, seconds);
+        if (burnt) Looks();
         for (int house = 0; house < bodies.Length; house++)
             for (int part = 0; part < HouseMap.Parts.Length; part++)
             {
                 Damps(house, part);
                 kindled[house, part] = Math.Max(burning[house, part] > 0 ? Lingers : 0, kindled[house, part] - seconds);
                 if (kindled[house, part] == 0) most[house, part] = null;
+                tried[house, part] &= kindled[house, part] > 0 && burning[house, part] == 0;
             }
+        for (int house = 0; house < bodies.Length; house++) if (!Tries(house)) attempts[house] = null;
         for (int i = torches.Count - 1; i >= 0; i--)
         {
             torches[i] = torches[i] with { Left = torches[i].Left - seconds };
             if (torches[i].Left <= 0) PutAway(i);
         }
+    }
+
+    private void Looks()
+    {
+        burnt = false;
+        TellsChanges();
+        Array.Clear(burning);
+        foreach (List<int> one in burns) one.Clear();
+        foreach (FireSpot spot in engine.Fire.ReadBurning(fire).Span)
+        {
+            if (Whose(spot.Body) is not (>= 0 and var house) || CubeAt(house, spot) is not int cube) continue;
+            burning[house, HouseMap.Built[cube].Part]++;
+            burns[house].Add(cube);
+        }
+        // Water that somebody throws meanwhile is in the way of a torch too.
+        for (int house = 0; house < bodies.Length; house++) if (soaked && attempts[house] is not null) attempts[house] = Begins(house);
+        soaked = false;
+    }
+
+    private static int? CubeAt(int house, in FireSpot spot)
+    {
+        Vector3 at = spot.Position / HouseMap.Cube;
+        int x = (int)MathF.Floor(at.X) - HouseMap.Houses[house].X, y = (int)MathF.Floor(at.Y), z = (int)MathF.Floor(at.Z) - HouseMap.Houses[house].Z;
+        if (x is < 0 or >= HouseMap.Wide || y is < 0 or >= HouseMap.High || z is < 0 or >= HouseMap.Deep) return null;
+        return HouseMap.Index(x, y, z) is var cube && HouseMap.Built[cube].Of != Of.Nothing ? cube : null;
     }
 
     public void Damps(House house, int part, int left) => most[house.Number, part] = left;
@@ -151,15 +218,18 @@ internal sealed class NearFire : INearFire, IDisposable
     /// <summary>How hard it rains in this place, in millimetres an hour.</summary>
     internal const float Rainfall = 10;
 
-    public void Rains(bool falls) => engine.Fire.SetWeather(fire, default, falls ? Rainfall : 0);
+    public void Rains(bool falls) => engine.Fire.SetWeather(fire, default, (rains = falls) ? Rainfall : 0);
 
     internal void Draws(float seconds) => flames.Update(seconds);
 
     /// <summary>A flame is held to a point of a house for a while.</summary>
     internal void Holds(House house, int part, Vector3 at)
     {
+        if (kindled[house.Number, part] == 0) tried[house.Number, part] = true;
         kindled[house.Number, part] = held + 2;
-        torches.Add((++lastTorch, house.Number, held));
+        torches.Add((++lastTorch, house.Number, at, held));
+        Attempt attempt = attempts[house.Number] ??= Begins(house.Number);
+        if (attempt.Torches.TrueForAll(one => one.Id != lastTorch)) attempt.Torches.Add((lastTorch, at, attempt.Gone, null));
         engine.Fire.SetTorch(fire, lastTorch, at, Watts);
     }
 
@@ -167,7 +237,11 @@ internal sealed class NearFire : INearFire, IDisposable
     internal IReadOnlyList<int> Burning(House house) => burns[house.Number];
 
     /// <summary>Water over what is about a point: it puts out what burns there, and what is wet doesn't catch before it is dry.</summary>
-    internal void Wets(Vector3 at, float reach) => engine.Fire.Wet(fire, at, new(reach), 2);
+    internal void Wets(Vector3 at, float reach)
+    {
+        engine.Fire.Wet(fire, at, new(reach), 2);
+        soaked = true;
+    }
 
     /// <summary>How far about it your own bucket wets, in metres.</summary>
     internal const float Splash = 1.1f;
@@ -190,13 +264,13 @@ internal sealed class NearFire : INearFire, IDisposable
     {
         (int Hits, float Away, Vector3 At) best = (0, 0, default);
         aims.Clear();
-        tried.Clear();
+        landed.Clear();
         foreach (int cube in burns[house.Number]) if (HouseMap.Built[cube].Part == part) aims.Add(cube);
         int every = 1 + aims.Count / Aims;
         for (int i = 0; i < aims.Count; i += every)
             for (int arc = 0; arc < Arcs; arc++)
             {
-                if (LandsOn(house, from, aims[i], high, arc / (float)(Arcs - 1)) is not int lands || !tried.Add(lands)) continue;
+                if (LandsOn(house, from, aims[i], high, arc / (float)(Arcs - 1)) is not int lands || !landed.Add(lands)) continue;
                 Vector3 at = Middle(house.Number, lands);
                 int hits = 0;
                 foreach (int other in aims)
@@ -228,16 +302,102 @@ internal sealed class NearFire : INearFire, IDisposable
         return cube;
     }
 
-    public FireKept? Keeps(House house)
+    public FireKept? Keeps(House house, Span<int> cubes)
     {
+        cubes.Clear();
         if (bodies[house.Number] is not VoxelBody body) return null;
-        int[] cubes = new int[HouseMap.Parts.Length];
         Burning(house, cubes);
-        if (cubes.All(one => one == 0)) return null;
+        if (!cubes.ContainsAnyExcept(0)) return null;
         FireCaptureResult captured = engine.Fire.CaptureBodies(fire, body);
         byte[]? bytes = captured.Parts.Length == 0 ? null : captured.BytesOf(captured.Parts.Span[0]).ToArray();
         TellsChanges();
-        return bytes is null ? null : new(bytes, cubes);
+        Takes(house, body, cubes);
+        return bytes is null || !cubes.ContainsAnyExcept(0) ? null : new(bytes, cubes.ToArray());
+    }
+
+    private bool Tries(int house)
+    {
+        for (int part = 0; part < HouseMap.Parts.Length; part++) if (tried[house, part]) return true;
+        return false;
+    }
+
+    /// <summary>From here on somebody tries to light a house, with whatever torches are held to it now.</summary>
+    private Attempt Begins(int house)
+    {
+        FireCaptureResult captured = engine.Fire.CaptureBodies(fire, bodies[house]!);
+        Attempt attempt = new(captured.Parts.Length == 0 ? null : captured.BytesOf(captured.Parts.Span[0]).ToArray());
+        TellsChanges();
+        foreach ((ulong id, int its, Vector3 at, _) in torches) if (its == house) attempt.Torches.Add((id, at, 0, null));
+        return attempt;
+    }
+
+    /// <summary>
+    /// What a torch lights that is still held to a house, or was until a moment ago. Whoever holds it goes away or saves, so the house burns once more in a fire of its own, from
+    /// when the torch was first held to it until it is known, just as it would have here. What doesn't take doesn't burn.
+    /// </summary>
+    private void Takes(House house, VoxelBody body, Span<int> cubes)
+    {
+        if (attempts[house.Number] is not Attempt attempt) return;
+        double until = 0, gone = 0;
+        for (int part = 0; part < cubes.Length; part++) if (tried[house.Number, part]) until = Math.Max(until, kindled[house.Number, part]);
+        Follows();
+        using Fire trial = Create();
+        engine.Fire.SetMatters(trial, matters);
+        engine.Fire.SetWeather(trial, default, rains ? Rainfall : 0);
+        // Chance goes by the body too, so it is the same one.
+        engine.Fire.SetBodies(trial, body);
+        if (attempt.Kept is not null) engine.Fire.RestoreBody(trial, body, attempt.Kept);
+        List<(double When, ulong Id, Vector3? At)> moments = [];
+        foreach ((ulong id, Vector3 at, double from, double? to) in attempt.Torches)
+        {
+            moments.Add((from, id, at));
+            moments.Add((to ?? attempt.Gone + Burns(torches.Find(one => one.Id == id).Left), id, null));
+        }
+        foreach ((double when, ulong id, Vector3? at) in moments.OrderBy(static one => one.When))
+        {
+            Until(when);
+            if (at is Vector3 here) engine.Fire.SetTorch(trial, id, here, Watts);
+            else engine.Fire.RemoveTorch(trial, id);
+        }
+        double known = attempt.Gone + Burns(until);
+        Span<bool> takes = stackalloc bool[HouseMap.Parts.Length];
+        // As what burns turns black there is no flame for a moment, and then there is again.
+        for (double after = 0; after <= Lingers; after += Tenth)
+        {
+            Until(known + after);
+            foreach (FireSpot spot in engine.Fire.ReadBurning(trial).Span) if (CubeAt(house.Number, spot) is int cube) takes[HouseMap.Built[cube].Part] = true;
+        }
+        // It may have lit something beside what it was held to. Where the house burns anyway that would have come from the fire, and later.
+        bool alone = true;
+        for (int part = 0; part < cubes.Length; part++) alone &= burning[house.Number, part] == 0;
+        for (int part = 0; part < cubes.Length; part++) if (alone || tried[house.Number, part]) cubes[part] = takes[part] ? 1 : 0;
+
+        // How long the fire burns until a time has been counted down, as it would have been here: a step of the game at a time, by which it may be one more or less.
+        double Burns(double left)
+        {
+            if (step <= 0) return Math.Floor(left / Tenth) * Tenth;
+            double burns = 0, owes = owed;
+            for (bool goes = stepping; left > 0; goes = true)
+            {
+                if (goes) burns += Ends(ref owes, step);
+                left -= step;
+            }
+            return burns;
+        }
+
+        void Until(double end)
+        {
+            if (end - gone < 1e-6) return;
+            engine.Fire.Step(trial, end - gone);
+            gone = end;
+        }
+    }
+
+    private VoxelBody Stands(House house, uint[] cells)
+    {
+        (_, int x, int z) = HouseMap.Houses[house.Number];
+        VoxelBodyCell size = new(HouseMap.Wide, HouseMap.High, HouseMap.Deep);
+        return engine.VoxelBodies.Create(new VoxelBodyCreateRequest(size, HouseMap.Cube, new Vector3(x, 0, z) * HouseMap.Cube, cells, new[] { new VoxelBodyRegion(default, size) }));
     }
 
     public void Comes(House house, IReadOnlyList<(int Part, double Much)> parts, FireKept? kept)
@@ -250,9 +410,7 @@ internal sealed class NearFire : INearFire, IDisposable
         // What has caught since, or burns in far more places by now, is set alight beside what was kept.
         foreach ((int part, double much) in parts)
             if (kept is null || kept.Burning[part] < house.AlightAt(part, much) / 2) foreach (int cube in Alight(house, part, much, flares)) cells[cube] = house[cube] == Of.Thatch ? AlightThatch : AlightTimber;
-        (_, int x, int z) = HouseMap.Houses[house.Number];
-        VoxelBodyCell size = new(HouseMap.Wide, HouseMap.High, HouseMap.Deep);
-        VoxelBody body = bodies[house.Number] = engine.VoxelBodies.Create(new VoxelBodyCreateRequest(size, HouseMap.Cube, new Vector3(x, 0, z) * HouseMap.Cube, cells, new[] { new VoxelBodyRegion(default, size) }));
+        VoxelBody body = bodies[house.Number] = Stands(house, cells);
         engine.Fire.SetBodies(fire, body);
         if (kept is not null) engine.Fire.RestoreBody(fire, body, kept.Bytes);
         Flare(flares);
@@ -265,7 +423,7 @@ internal sealed class NearFire : INearFire, IDisposable
         foreach (int cube in Alight(house, part, much, flares)) Changes(house.Number, cube, house[cube] == Of.Thatch ? AlightThatch : AlightTimber);
         Follows();
         Flare(flares);
-        kindled[house.Number, part] = held;
+        (kindled[house.Number, part], tried[house.Number, part]) = (held, false);
     }
 
     private void Flare(List<Vector3> flares)
@@ -326,7 +484,8 @@ internal sealed class NearFire : INearFire, IDisposable
     {
         for (int i = torches.Count - 1; i >= 0; i--) if (torches[i].House == house.Number) PutAway(i);
         for (int part = 0; part < HouseMap.Parts.Length; part++) burning[house.Number, part] = 0;
-        for (int part = 0; part < HouseMap.Parts.Length; part++) (kindled[house.Number, part], most[house.Number, part]) = (0, null);
+        for (int part = 0; part < HouseMap.Parts.Length; part++) (kindled[house.Number, part], most[house.Number, part], tried[house.Number, part]) = (0, null, false);
+        attempts[house.Number] = null;
         edits[house.Number].Clear();
         burns[house.Number].Clear();
         if (bodies[house.Number] is not VoxelBody body) return;
@@ -337,8 +496,10 @@ internal sealed class NearFire : INearFire, IDisposable
 
     private void PutAway(int torch)
     {
-        engine.Fire.RemoveTorch(fire, torches[torch].Id);
+        (ulong id, int house, _, _) = torches[torch];
+        engine.Fire.RemoveTorch(fire, id);
         torches.RemoveAt(torch);
+        if (attempts[house] is Attempt attempt && attempt.Torches.FindIndex(one => one.Id == id) is >= 0 and var its) attempt.Torches[its] = attempt.Torches[its] with { To = attempt.Gone };
     }
 
     private int Whose(VoxelBodyReference body)
