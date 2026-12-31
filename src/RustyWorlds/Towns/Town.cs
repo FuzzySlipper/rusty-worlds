@@ -284,6 +284,9 @@ public sealed class Town
     /// </summary>
     public Rest? RestOf(ActorId who) => Found(who) is var (seen, spot) ? seen.Spots[spot].Rest : null;
 
+    /// <summary>What the game called the spot they have (<see cref="SpotOf"/>), so that it can say what one does there. Null whenever there is no spot.</summary>
+    public string? NameOf(ActorId who) => Found(who) is var (seen, spot) ? seen.Spots[spot].Name : null;
+
     /// <summary>The spot somebody has among those of its house, once it has been looked at.</summary>
     private (UpClose Seen, int Spot)? Found(ActorId who)
     {
