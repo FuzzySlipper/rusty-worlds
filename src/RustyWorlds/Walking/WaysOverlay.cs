@@ -103,6 +103,6 @@ public sealed class WaysOverlay(Func<IEnumerable<(Wayfinder Ways, WalkGrid Grid)
         if (walked.Request.Height is float height && finder.Ground.FloorUnder(floor, .25f, 16 + height) is float under) floor.Y = under;
         if (walked.Step.Grid is not ulong id || !grids.TryGetValue(id, out WalkGrid? grid) || !grid.Usable) return [];
         WalkRoute route = new(grid, 0);
-        return route.Plan(spatial, floor, walked.Request.Goal, walked.Request.MostVisited) == NavigationPathOutcome.Reached ? route.Points : [];
+        return route.Plan(spatial, floor, walked.Request.Goal, walked.Request.MostVisited, finder.Rules.LeavesOut?.Invoke(walked.Walker) ?? default) == NavigationPathOutcome.Reached ? route.Points : [];
     }
 }

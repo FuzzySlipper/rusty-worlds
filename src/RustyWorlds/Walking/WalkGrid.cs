@@ -44,18 +44,20 @@ public sealed class GridCells
 {
     private readonly WalkGrid grid;
     private readonly List<NavigationTraversalCell> cells = [];
-    private readonly List<NavigationArea> solids = [];
+    private readonly List<NavigationArea> solids = [], dear = [];
 
     internal GridCells(WalkGrid grid) => this.grid = grid;
 
     internal ulong? Revision { get; set; }
     internal ReadOnlySpan<NavigationTraversalCell> Handed => CollectionsMarshal.AsSpan(cells);
     internal IReadOnlyList<NavigationArea> Solids => solids;
+    internal IReadOnlyList<NavigationArea> Boxes => dear;
 
     internal void Clear()
     {
         cells.Clear();
         solids.Clear();
+        dear.Clear();
     }
 
     /// <summary>What was handed in lies this much further on, and in cells numbered so much higher.</summary>
@@ -63,6 +65,7 @@ public sealed class GridCells
     {
         for (int i = 0; i < cells.Count; i++) cells[i] = cells[i] with { Cell = WalkGrid.Plus(cells[i].Cell, cellsBy) };
         for (int i = 0; i < solids.Count; i++) solids[i] = WalkGrid.Moved(solids[i], by);
+        for (int i = 0; i < dear.Count; i++) dear[i] = WalkGrid.Moved(dear[i], by);
     }
 
     internal ulong GridId => grid.Id;
@@ -102,6 +105,23 @@ public sealed class GridCells
     /// cells a search that must cross them visits many more, so allow for it in <see cref="WalkRequest.MostVisited"/>.
     /// </summary>
     public void Cost(PlanarNavCell cell, ulong cost) => cells.Add(new NavigationTraversalCell(cell, Allowed: true, cost));
+
+    /// <summary>The first number of its own that a part may give a box. The grid numbers what else is closed by boxes below it.</summary>
+    public const ulong FirstNumber = 1UL << 32;
+
+    /// <summary>
+    /// The same for every cell this box reaches into, wherever feet would stand between its bottom and its top. It has a number, and whoever
+    /// says it takes no notice of the box (<see cref="WalkRules.LeavesOut"/>): their ways go through it as if it weren't there.
+    /// </summary>
+    /// <param name="number">The part's own number for it, from <see cref="FirstNumber"/> up. No other box on the grid has it, of whichever part.</param>
+    /// <param name="min">Its least corner.</param>
+    /// <param name="max">Its greatest corner.</param>
+    /// <param name="cost">How many plain cells entering one of its cells costs.</param>
+    public void Cost(ulong number, Vector3 min, Vector3 max, uint cost)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(number, FirstNumber);
+        dear.Add(NavigationArea.Dear(number, min, max, cost));
+    }
 }
 
 /// <summary>
@@ -131,6 +151,8 @@ public sealed class WalkGrid
     // The boxes the Engine has from the parts, numbered from 1. What it said of the columns near them, null for one that isn't,
     // and which cells there they close, holds until the cells are published again.
     private NavigationArea[] solids = [];
+    // The boxes that only cost more, by the parts' own numbers.
+    private ulong[] dear = [];
     private readonly Dictionary<(long X, long Z), GridSupport[]?> besideSolid = [];
     private readonly HashSet<PlanarNavCell> inSolid = [];
     private bool derived;
@@ -203,10 +225,11 @@ public sealed class WalkGrid
     /// <summary>What the last derivation taken up cost and covered.</summary>
     public CollisionNavigationReplaceReceipt Installed { get; private set; }
 
-    /// <summary>How many cells the parts block now one by one, how many only cost more, and how many boxes close cells.</summary>
+    /// <summary>How many cells the parts block now one by one, how many only cost more, how many boxes close cells, and in how many a cell costs more.</summary>
     public int Blocked { get; private set; }
     public int Costly { get; private set; }
     public int Solids => solids.Length;
+    public int CostlyBoxes => dear.Length;
 
     /// <summary>Whether a point has left the box behind, or the grid isn't usable at all.</summary>
     public bool Left(in GridReach reach, Vector3 feet)
@@ -364,10 +387,13 @@ public sealed class WalkGrid
         if (cells.Length == 0) spatial.ClearNavigationTraversal(new NavigationTraversalClearRequest(Session, Id));
         else spatial.ReplaceNavigationTraversal(new NavigationTraversalReplaceRequest(Session, cells, Id));
         NavigationArea[] boxes = [.. handed.SelectMany(part => part.Solids).Select((box, i) => box with { Id = (ulong)i + 1 })];
+        NavigationArea[] costs = [.. handed.SelectMany(part => part.Boxes)];
+        ulong[] numbers = Array.ConvertAll(costs, box => box.Id);
         // It looks only at what lies elsewhere than before, whatever its number was.
-        if (boxes.Length + solids.Length > 0)
-            spatial.SetNavigationAreas(new NavigationAreasRequest(Session, boxes, solids.Skip(boxes.Length).Select(box => box.Id).ToArray(), Id));
+        if (boxes.Length + solids.Length + costs.Length + dear.Length > 0)
+            spatial.SetNavigationAreas(new NavigationAreasRequest(Session, (NavigationArea[])[.. boxes, .. costs], (ulong[])[.. solids.Skip(boxes.Length).Select(box => box.Id), .. dear.Except(numbers)], Id));
         solids = boxes;
+        dear = numbers;
         besideSolid.Clear();
         inSolid.Clear();
         Blocked = cells.Count(cell => !cell.Allowed);
@@ -394,6 +420,7 @@ public sealed class WalkGrid
         Installed = default;
         Blocked = Costly = 0;
         solids = [];
+        dear = [];
     }
 
     public bool Covers(Vector3 point) => Usable

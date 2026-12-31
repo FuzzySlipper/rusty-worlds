@@ -113,6 +113,10 @@ public sealed class Zone
     /// <summary>Where it was when the grids last heard of it.</summary>
     internal Vector3 Laid { get; set; }
 
+    /// <summary>Into how many boxes the grids have it at the most, and the number of the first of them.</summary>
+    internal int Boxes { get; set; }
+    internal ulong FirstBox => ((ulong)Number + 1) * Walking.GridCells.FirstNumber;
+
     /// <summary>How much time it has left.</summary>
     public double? Left(double now) => Over ? 0 : Until is double until ? Math.Max(0, until - now) : null;
 
@@ -151,6 +155,13 @@ public interface IZoneRules
     /// (<see cref="Zones.HeldSince"/>) and goes through. It is asked only of zones that are shunned, and may be asked several times a step.
     /// </summary>
     bool Avoids(Zone zone, ActorId who) => true;
+
+    /// <summary>
+    /// Whether somebody's way goes as if it weren't there (<see cref="Zones.LeavesOut"/>): they haven't seen it, or don't mind it. By itself that is everybody
+    /// who doesn't keep out of it. Answer no for one who knows of it and dares to go through, and they still go round where they can, and otherwise by the
+    /// shortest way through it. Whom it spares isn't asked about.
+    /// </summary>
+    bool Ignores(Zone zone, ActorId who) => !Avoids(zone, who);
 
     /// <summary>
     /// Whether it really is at a point within its shape. A game whose fire spreads by itself lays a zone over all it could reach and answers here by how hot it is there. Where

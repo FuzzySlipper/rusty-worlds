@@ -38,19 +38,152 @@ public sealed class RoundZonesTests
         }
     });
 
-    /// <summary>By two grids over one ground, because the Engine has a cost for everybody or for nobody (rusty-engine #13088).</summary>
+    /// <summary>In a gap where two only just get by each other. Whoever leaves something out still minds the others.</summary>
     [Fact]
-    public void Two_who_walk_by_different_grids_still_make_way_for_each_other() => Bed.Run([new(new(-1.3f, 0, -6), new(-1, 3, 6)), new(new(1, 0, -6), new(1.3f, 3, 6))], bed =>
+    public void Two_who_leave_out_different_zones_still_make_way_for_each_other() => Bed.Run([new(new(-1.3f, 0, -6), new(-1, 3, 6)), new(new(1, 0, -6), new(1.3f, 3, 6))], bed =>
     {
-        foreach (bool both in (bool[])[true, false])
+        foreach (bool zones in (bool[])[true, false])
         {
-            Street street = new(bed, "ann", "bob") { Knows = name => both || name == "ann" };
+            Street street = new(bed, "ann", "bob");
+            // Each has a ward of their own across the whole gap, which does nothing to them.
+            if (zones) foreach (string name in street.Names) street.Ward.Zones.Lay(Trench, Place, new(0, 0, name == "ann" ? 2 : -2), by: street.Ward.Of(name));
+            street.Knows = _ => !zones;
             street.Put("ann", new(0, 0, 5));
             street.Put("bob", new(0, 0, -5));
             street.Walk(12, static name => name == "ann" ? new(0, 0, -5) : new(0, 0, 5));
-            Assert.True(street.Closest > -.03f, $"{-street.Closest:0.00} m into each other, on {(both ? "one grid" : "two grids")}.");
-            Assert.True(street.FeetOf("ann").Z < -4.5f && street.FeetOf("bob").Z > 4.5f, $"{street.FeetOf("ann")} {street.FeetOf("bob")}, on {(both ? "one grid" : "two grids")}.");
+            Assert.True(street.Closest > -.03f, $"{-street.Closest:0.00} m into each other, {(zones ? "with" : "without")} zones.");
+            Assert.True(street.FeetOf("ann").Z < -4.5f && street.FeetOf("bob").Z > 4.5f, $"{street.FeetOf("ann")} {street.FeetOf("bob")}, {(zones ? "with" : "without")} zones.");
         }
+    });
+
+    /// <summary>A mage lays a ward across the lane, and walks through it with a friend whom it spares. The other two go round.</summary>
+    [Fact]
+    public void Whom_a_ward_spares_goes_through_it_and_the_others_go_round() => Bed.Run(Lane, bed =>
+    {
+        Street street = new(bed, "mage", "friend", "ann", "bob");
+        street.Ward.Spared = (_, name) => name == "friend";
+        for (int i = 0; i < 4; i++) street.Put(street.Names[i], South + new Vector3(i - 1.5f, 0, 0));
+        street.Ward.Zones.Lay(Trench, Place, default, by: street.Ward.Of("mage"));
+        street.Walk(20, name => North with { X = Array.IndexOf(street.Names, name) - 1.5f });
+        Assert.All(street.Names, name => Assert.True(street.FeetOf(name).Z < -8.5f, $"{street}"));
+        Assert.All((string[])["mage", "friend"], name => Assert.True(street.Within[name] > 20, $"{street}"));
+        Assert.All((string[])["ann", "bob"], name => Assert.Equal(0, street.Within[name]));
+    });
+
+    /// <summary>She is on her way straight at it when she sees it, and turns off. He sees it once he stands in it, gets out by the nearest way and doesn't go back in.</summary>
+    [Fact]
+    public void Whoever_learns_of_it_on_the_way_goes_round_from_there_and_out_if_they_are_in_it() => Bed.Run(Lane, bed =>
+    {
+        HashSet<string> know = [];
+        Street street = new(bed, "ann", "bob") { Knows = know.Contains };
+        street.Put("ann", South);
+        street.Put("bob", South + new Vector3(1, 0, -4));
+        street.Ward.Zones.Lay(Oil, Place, default);
+        Vector3? wayOut = null;
+        int since = 0;
+        for (int i = 0; i < 30 * 60; i++)
+        {
+            if (street.FeetOf("ann").Z < 4.5f) know.Add("ann");
+            if (!know.Contains("bob") && street.Within["bob"] == 10)
+            {
+                know.Add("bob");
+                wayOut = street.WayOut("bob");
+                since = i;
+            }
+            bool isIn = street.Ward.Zones.Shunned(street.Ward.Of("bob"), street.FeetOf("bob")) is not null;
+            if (!isIn && wayOut is Vector3 at && Vector3.Distance(street.FeetOf("bob"), at) < .3f) wayOut = null;
+            // It is a metre at the most, at two metres a second.
+            if (know.Contains("bob")) Assert.True(!isIn || i - since < 60, $"Still in it after {i - since} steps: {street}");
+            street.Step(name => name == "bob" && wayOut is Vector3 to ? to : North with { X = name == "ann" ? 0 : 1 });
+        }
+        Assert.All(street.Names, name => Assert.True(street.FeetOf(name).Z < -8.5f, $"{street}"));
+        Assert.True(street.Within["ann"] == 0 && street.Within["bob"] is > 10 and < 70, $"{street}");
+    });
+
+    /// <summary>She knows of the first fire and not of the second, which lies on her way behind it. She goes round the one, and into the other.</summary>
+    [Fact]
+    public void Whoever_knows_of_one_fire_does_not_go_round_another_they_never_saw() => Bed.Run([], bed =>
+    {
+        Street street = new(bed, "ann", "bob");
+        street.Put("ann", South);
+        street.Put("bob", South + new Vector3(6, 0, 0));
+        Zone first = street.Ward.Zones.Lay(Oil, Place, new(0, 0, 4)), second = street.Ward.Zones.Lay(Trench, Place, new(0, 0, -5)), other = street.Ward.Zones.Lay(Trench, Place, new(6, 0, -5));
+        // He knows of all three, and she of the first alone.
+        street.Ward.AvoidsIt = (zone, name) => name == "bob" || zone == first;
+        int inFirst = 0, inSecond = 0;
+        for (int i = 0; i < 15 * 60; i++)
+        {
+            street.Step(static name => North with { X = name == "ann" ? 0 : 6 });
+            if (first.Holds(street.FeetOf("ann"))) inFirst++;
+            if (second.Holds(street.FeetOf("ann"))) inSecond++;
+        }
+        Assert.True(inFirst == 0 && inSecond > 20 && street.Within["bob"] == 0, $"{inFirst} and {inSecond} steps in them. {street}");
+        Assert.All(street.Names, name => Assert.True(street.FeetOf(name).Z < -8.5f, $"{street}"));
+    });
+
+    /// <summary>The Engine's crowd hears a few steps later that a fire is out. Whoever never knew of it must not shy away from it for those steps.</summary>
+    [Fact]
+    public void Whoever_never_knew_of_it_walks_on_evenly_as_it_begins_and_as_it_ends() => Bed.Run(Lane, bed =>
+    {
+        Street street = new(bed, "ned") { Knows = static _ => false };
+        street.Put("ned", South);
+        Zone? fire = null;
+        for (int i = 0; i < 6 * 60; i++)
+        {
+            if (i == 60) fire = street.Ward.Zones.Lay(Oil, Place, default);
+            if (i == 150) street.Ward.Zones.End(fire!);
+            Vector3 before = street.FeetOf("ned");
+            street.Step(static _ => North);
+            Vector3 went = street.FeetOf("ned") - before;
+            if (i > 30) Assert.True(went.Length() > Speed * Seconds * .97f && MathF.Abs(went.X) < .002f, $"At step {i} they went {went}.");
+        }
+    });
+
+    /// <summary>They know of it and go through all the same: by the shortest way across it, and not the way that is shortest without it.</summary>
+    [Fact]
+    public void Whoever_dares_to_go_through_still_takes_the_shortest_way_through_it() => Bed.Run(Only, bed =>
+    {
+        foreach (bool ignores in (bool[])[false, true])
+        {
+            Street street = new(bed, "ann") { Knows = static _ => false };
+            street.Ward.IgnoresIt = (_, _) => ignores;
+            // It lies askew. In the west of the lane it is thin, and in the middle and the east it is a metre and a half and more.
+            street.Ward.Burns = static feet => MathF.Abs(feet.Z) < .4f + .5f * MathF.Max(0, feet.X + 1.5f);
+            street.Put("ann", South);
+            street.Ward.Zones.Lay(Fire, Place, default);
+            float at = 0;
+            for (int i = 0; i < 12 * 60; i++)
+            {
+                street.Step(static _ => North);
+                if (MathF.Abs(street.FeetOf("ann").Z) < .1f) at = street.FeetOf("ann").X;
+            }
+            Assert.True(street.FeetOf("ann").Z < -8.5f, $"{street}");
+            if (ignores) Assert.InRange(at, -.3f, .3f);
+            else Assert.True(at < -.9f, $"Through it at {at:0.0}.");
+        }
+    });
+
+    /// <summary>Seven fires, and a hundred people of whom no two know of the same ones. They set off twenty at a time. Each gets where they go, and nobody walks into one they know of.</summary>
+    [Fact]
+    public void A_hundred_people_who_each_know_of_others_all_get_there() => Bed.Run([], bed =>
+    {
+        ZoneKind strip = new("strip", Burns, ZoneShape.Box(new(1, .3f), 1.5f));
+        string[] names = [.. Enumerable.Range(0, 100).Select(static i => $"p{i}")];
+        Street street = new(bed, [strip], names);
+        Zone[] fires = [.. Enumerable.Range(0, 7).Select(i => street.Ward.Zones.Lay(strip, Place, new(-9 + i * 3, 0, i % 2 == 0 ? 0 : -1.5f)))];
+        street.Ward.AvoidsIt = (zone, name) => (int.Parse(name[1..]) >> Array.IndexOf(fires, zone) & 1) != 0;
+        for (int i = 0; i < 100; i++) street.Put($"p{i}", Spot(i, 6));
+        Dictionary<string, int> known = names.ToDictionary(static name => name, static _ => 0);
+        for (int i = 0; i < 40 * 60 && names.Any(name => street.FeetOf(name).Z > -4.5f); i++)
+        {
+            street.Step(name => int.Parse(name[1..]) is int p && i >= p / 20 * 4 * 60 ? Spot(p, -10) : null);
+            foreach (string name in names) if (street.Ward.Zones.Shunned(street.Ward.Of(name), street.FeetOf(name)) is not null) known[name]++;
+        }
+        Assert.All(known, static one => Assert.True(one.Value == 0, $"{one.Key} was in one they know of for {one.Value} steps."));
+        Assert.All(names, name => Assert.True(street.FeetOf(name).Z < -4.5f, $"{name} is at {street.FeetOf(name)}."));
+        Assert.True(names.Count(name => street.Within[name] > 0) > 20);
+
+        static Vector3 Spot(int i, float z) => new(-9.5f + i % 20, 0, z + i / 20);
     });
 
     /// <summary>A game's own fire lies over the whole lane and burns on one side of it. They go by on the other, and when it has moved across, on the first.</summary>
@@ -166,32 +299,32 @@ public sealed class RoundZonesTests
         Assert.Equal(before, street.Known.Revision);
     });
 
-    /// <summary>People of the ward who walk in the Engine's crowd, and two grids of the same ground: one with the zones and one without.</summary>
+    /// <summary>People of the ward who walk in the Engine's crowd, on one grid that has the zones.</summary>
     private sealed class Street
     {
-        private static readonly ulong[] Knowing = [1, 2], Unknowing = [2];
-        private readonly WalkGrid plain;
+        private static readonly ulong[] Grids = [1];
         private readonly WalkCrowd crowd;
         private readonly Wayfinder ways;
         private ulong step;
 
-        internal Street(Bed bed, params string[] names)
+        internal Street(Bed bed, params string[] names) : this(bed, [Oil, Trench, Fire], names) { }
+
+        internal Street(Bed bed, ZoneKind[] kinds, string[] names)
         {
             Names = names;
-            Ward = new Ward([Burns], zones: [Oil, Trench, Fire]) { MendsBy = static (_, _) => 0 };
+            Ward = new Ward([Burns], zones: kinds) { MendsBy = static (_, _) => 0 };
             Ward.Admit(names);
             Ward.AvoidsIt = (zone, name) => Knows(name) && zone.By != Ward.Of(name) && !(Ward.Zones.HeldSince(Ward.Of(name)) is double since && Ward.Clock.Now - since > Patience(name));
             Known = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, Bed.Person, true, new ZoneCells(Ward.Zones, Ward.Roster));
-            plain = bed.Grid(2, new(-12, -2, -12), new(12, 4, 12), .5, Bed.Person, true);
             crowd = new WalkCrowd(bed.Engine.Crowd, bed.Session, new About(this), new WalkCrowdTuning(Narrows: .6f, Acceleration: 6));
-            ways = new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Crowd = crowd, MayStep = Ward.Zones.MayStep });
+            ways = new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Crowd = crowd, MayStep = Ward.Zones.MayStep, LeavesOut = Ward.Zones.LeavesOut });
             (Within, Went) = (names.ToDictionary(static name => name, static _ => 0), names.ToDictionary(static name => name, static _ => 0f));
         }
 
         internal string[] Names { get; }
         internal Ward Ward { get; }
         internal WalkGrid Known { get; }
-        internal Func<string, bool> Knows { get; init; } = static _ => true;
+        internal Func<string, bool> Knows { get; set; } = static _ => true;
         internal Func<string, double> Patience { get; init; } = static _ => 1e9;
 
         /// <summary>How many steps each has been in a zone, how far they went, and how near two bodies came.</summary>
@@ -215,12 +348,11 @@ public sealed class RoundZonesTests
         {
             step++;
             Known.Update();
-            plain.Update();
             foreach (string name in Names)
             {
                 if (to(name) is not Vector3 goal) continue;
                 Walker walker = Ward.Roster.WalkerOf(Ward.Of(name));
-                WalkStep next = ways.Step(walker, new(goal, Speed * Seconds, Seconds, Knows(name) ? Knowing : Unknowing, 65536, step));
+                WalkStep next = ways.Step(walker, new(goal, Speed * Seconds, Seconds, Grids, 65536, step));
                 Went[name] += Figures.Planar(next.Feet - walker.Feet);
                 Ward.Roster.Walk(Ward.Of(name), next.Feet, next.Yaw);
             }

@@ -128,6 +128,10 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
         internal bool Heading;
         internal float Speed;
         internal ulong Grid, Seen;
+        /// <summary>What it takes no notice of on its way, how many that are, and whether the Engine has yet to hear of it.</summary>
+        internal ulong[] LeavesOut = [];
+        internal int Leaves;
+        internal bool LeavesOther;
         /// <summary>For how long it hasn't got on, for how much longer it looks for a gap, where that is, and where it looked last: behind it, or on one side or the other.</summary>
         internal float Waited, Looking;
         internal Vector3 Gap;
@@ -186,10 +190,17 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
     /// <param name="way">Where to.</param>
     /// <param name="whom">Who it goes for, or 0.</param>
     /// <param name="ground">What it walks on.</param>
+    /// <param name="leavesOut">What it takes no notice of on its way.</param>
     /// <param name="heading">It only heads that way: the goal lies ahead of it wherever it is.</param>
-    internal ApartStep Going(in Walker walker, in WalkWay way, ulong whom, WalkGround ground, bool heading = false)
+    internal ApartStep Going(in Walker walker, in WalkWay way, ulong whom, WalkGround ground, ReadOnlySpan<ulong> leavesOut, bool heading = false)
     {
         One one = Of(walker);
+        if (!leavesOut.SequenceEqual(one.LeavesOut.AsSpan(0, one.Leaves)))
+        {
+            if (one.LeavesOut.Length < leavesOut.Length) one.LeavesOut = new ulong[leavesOut.Length * 2];
+            leavesOut.CopyTo(one.LeavesOut);
+            (one.Leaves, one.LeavesOther) = (leavesOut.Length, true);
+        }
         one.Helped = 0f;
         (one.Asked, one.Wants, one.Whom, one.Heading, one.Speed, one.Grid) = (Asked.Way, way.Goal, whom, heading, way.Most / way.Seconds, way.Grid);
         grid = way.Grid;
@@ -483,6 +494,12 @@ public sealed class WalkCrowd(ICrowdService crowds, SpatialSession session, IRea
             if (one.Seen != steps) Add(ref gone, ref left, id);
         for (int i = 0; i < left; i++) ones.Remove(gone[i]);
         if (changed > 0 || left > 0) crowds.SetBodies(new CrowdBodiesRequest(crowd, bodies.AsMemory(0, changed), gone.AsMemory(0, left)));
+        foreach ((ulong id, One one) in ones)
+        {
+            if (!one.LeavesOther) continue;
+            crowds.SetIgnoredAreas(crowd, id, one.LeavesOut.AsMemory(0, one.Leaves));
+            one.LeavesOther = false;
+        }
         if (sent > 0) crowds.SetGoals(crowd, goals.AsMemory(0, sent));
         if (put > 0) crowds.Place(new CrowdPlacesRequest(crowd, places.AsMemory(0, put)));
         crowds.Step(crowd, seconds);

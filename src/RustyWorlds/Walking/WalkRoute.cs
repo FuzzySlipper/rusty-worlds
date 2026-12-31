@@ -59,6 +59,9 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     private RouteStop? settled;
     // Whether it was planned to a spot, beside which no ground is looked for.
     private bool spot;
+    // What its walker left out when it was planned.
+    private ulong[] without = [];
+    private int leaves;
 
     public WalkGrid Grid => grid;
 
@@ -72,12 +75,17 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     public bool Planned => points.Count > 0 && revision == grid.Revision;
 
     /// <summary>Plans the whole route now, without a walker's step. What the Engine said is returned; there are points only when it reached.</summary>
-    public NavigationPathOutcome Plan(ISpatialService spatial, Vector3 from, Vector3 goal, uint mostVisited)
+    /// <param name="spatial">The Engine's spatial service.</param>
+    /// <param name="from">Where it begins.</param>
+    /// <param name="goal">Where it goes.</param>
+    /// <param name="mostVisited">The most cells the search may visit.</param>
+    /// <param name="leavesOut">What its walker leaves out, as <see cref="WalkRules.LeavesOut"/> has it. A walker who leaves out something else plans it again.</param>
+    public NavigationPathOutcome Plan(ISpatialService spatial, Vector3 from, Vector3 goal, uint mostVisited, ReadOnlyMemory<ulong> leavesOut = default)
     {
         using Timing timing = search.Time();
         ResetScratch();
-        NavigationStepResult found = Evaluate(spatial, new NavigationStepRequest(grid.Session, from, goal, float.MaxValue, mostVisited, grid.Id));
-        if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, found.Start, from, goal, goal, RouteEnd.Goal);
+        NavigationStepResult found = Evaluate(spatial, new NavigationStepRequest(grid.Session, from, goal, float.MaxValue, mostVisited, grid.Id) { IgnoredAreas = leavesOut });
+        if (found.Outcome == NavigationPathOutcome.Reached) Take(found.Path.Span, found.Start, from, goal, goal, RouteEnd.Goal, leavesOut.Span);
         else Clear();
         return found.Outcome;
     }
@@ -119,9 +127,12 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     /// Takes the cells the Engine found from a floor as this route, ending at a point, for a walker that asked for a goal, and
     /// where the first of them is stood in.
     /// </summary>
-    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 start, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, Vector3? instead = null, RouteStop? stop = null, bool toSpot = false)
+    internal void Take(ReadOnlySpan<PlanarNavCell> cells, Vector3 start, Vector3 from, Vector3 last, Vector3 goal, RouteEnd ends, ReadOnlySpan<ulong> leavesOut, Vector3? instead = null, RouteStop? stop = null, bool toSpot = false)
     {
         Clear();
+        if (without.Length < leavesOut.Length) without = new ulong[leavesOut.Length * 2];
+        leavesOut.CopyTo(without);
+        leaves = leavesOut.Length;
         PlanarNavCell ahead = grid.Ahead;
         // The first cell is the one it stands in.
         for (int i = 1; i < cells.Length - 1; i++) points.Add(PointOf(WalkGrid.Plus(cells[i], ahead)));
@@ -132,8 +143,10 @@ public sealed class WalkRoute(WalkGrid grid, float drift)
     }
 
     /// <summary>The next point for a walker standing here, or none when the route no longer serves and must be planned again.</summary>
-    internal Vector3? Next(Vector3 floor, Vector3 goal, bool nearest = false, bool toSpot = false)
+    internal Vector3? Next(Vector3 floor, Vector3 goal, ReadOnlySpan<ulong> leavesOut, bool nearest = false, bool toSpot = false)
     {
+        // Its walker has learnt of a fire since, or needn't mind it any more.
+        if (!leavesOut.SequenceEqual(without.AsSpan(0, leaves))) return null;
         // Ground beside someone is no way to a spot.
         if (end == RouteEnd.Beside && spot != toSpot) return null;
         if (!Planned || end == RouteEnd.Nearest != nearest || Vector3.DistanceSquared(plannedFor, goal) > drift * drift) return null;

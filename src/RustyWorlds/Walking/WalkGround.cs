@@ -53,14 +53,20 @@ public sealed class WalkGround(Barriers barriers)
     public ulong Revision => barriers.Revision;
 
     /// <summary>One step of the Engine's route over a grid, without the cells of it. It allocates nothing.</summary>
-    public NavigationWaypointReadout Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited)
+    /// <param name="grid">The grid.</param>
+    /// <param name="from">Where it begins.</param>
+    /// <param name="to">Where it goes.</param>
+    /// <param name="stride">The furthest the step goes, in metres.</param>
+    /// <param name="visited">The most cells the search may visit.</param>
+    /// <param name="leavesOut">Which boxes that cost more don't count for this one (<see cref="WalkRules.LeavesOut"/>).</param>
+    public NavigationWaypointReadout Ask(ulong grid, Vector3 from, Vector3 to, float stride, uint visited, ReadOnlyMemory<ulong> leavesOut = default)
     {
         using Timing timing = search.Time();
-        return Waypoint(grid, from, to, stride, visited);
+        return Waypoint(grid, from, to, stride, visited, leavesOut);
     }
 
-    private NavigationWaypointReadout Waypoint(ulong grid, Vector3 from, Vector3 to, float stride, uint visited) =>
-        spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(session, from, to, stride, visited, grid));
+    private NavigationWaypointReadout Waypoint(ulong grid, Vector3 from, Vector3 to, float stride, uint visited, ReadOnlyMemory<ulong> leavesOut = default) =>
+        spatial.EvaluateNavigationWaypoint(new NavigationStepRequest(session, from, to, stride, visited, grid) { IgnoredAreas = leavesOut });
 
     /// <summary>The same step with every cell of the route, which the Engine copies into its answer.</summary>
     public NavigationStepResult AskWhole(ulong grid, Vector3 from, Vector3 to, float stride, uint visited)
@@ -69,10 +75,10 @@ public sealed class WalkGround(Barriers barriers)
         return spatial.EvaluateNavigationStep(new NavigationStepRequest(session, from, to, stride, visited, grid));
     }
 
-    internal NavigationStepResult AskWhole(WalkRoute route, ulong grid, Vector3 from, Vector3 to, float stride, uint visited)
+    internal NavigationStepResult AskWhole(WalkRoute route, ulong grid, Vector3 from, Vector3 to, float stride, uint visited, ReadOnlyMemory<ulong> leavesOut)
     {
         using Timing timing = search.Time();
-        return route.Evaluate(spatial, new NavigationStepRequest(session, from, to, stride, visited, grid));
+        return route.Evaluate(spatial, new NavigationStepRequest(session, from, to, stride, visited, grid) { IgnoredAreas = leavesOut });
     }
 
     /// <summary>Whether a grid has a cell to stand on at a point, blocked or not.</summary>

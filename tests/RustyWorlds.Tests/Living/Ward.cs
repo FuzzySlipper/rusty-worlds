@@ -155,10 +155,17 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     /// <summary>Whom a zone does nothing to, where it isn't after all, and which are over.</summary>
     internal Func<Zone, string, bool> Spared { get; set; } = (_, _) => false;
     internal Func<Zone, string, bool> AvoidsIt { get; set; } = (_, _) => true;
+    /// <summary>Who takes no notice of it; none, all who don't keep out of it.</summary>
+    internal Func<Zone, string, bool>? IgnoresIt { get; set; }
     internal Func<Vector3, bool> Burns { get; set; } = _ => true;
+
+    /// <summary>Where the ward's own middle lies in the scene, once the world's origin has moved.</summary>
+    internal Vector3 Offset { get; set; }
+    Vector3 IRosterRules.SceneOffset(string place) => Offset;
     internal Action<Zone> Over { get; set; } = _ => { };
     bool IZoneRules.Spares(Zone zone, ActorId who) => Spared(zone, NameOf(who));
     bool IZoneRules.Avoids(Zone zone, ActorId who) => AvoidsIt(zone, NameOf(who));
+    bool IZoneRules.Ignores(Zone zone, ActorId who) => (IgnoresIt ?? ((zone, name) => !AvoidsIt(zone, name)))(zone, NameOf(who));
     bool IZoneRules.IsAt(Zone zone, Vector3 feet) => Burns(feet);
     void IZoneRules.Ended(Zone zone) => Over(zone);
 

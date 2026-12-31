@@ -20,6 +20,12 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     /// <summary>How many steps somebody may do something else and still be held up by the same zone: they are shoved, or try another way.</summary>
     private const int Shuffles = 60;
 
+    /// <summary>
+    /// For how many looks everybody leaves out a zone that is over. The Engine's crowd takes up what has changed on a grid some six to twelve steps later, and whoever never knew of
+    /// a fire would shy away from it for those steps, just as it had gone out.
+    /// </summary>
+    private const int Heard = 40;
+
     /// <summary>How far a zone moves before the grids hear of it, in metres. Each time everybody looks for their way anew.</summary>
     private const float Moves = .25f;
 
@@ -28,6 +34,8 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     private readonly Dictionary<(ActorId Who, string Kind), Stood> known = [];
     private readonly Dictionary<ActorId, (double Since, long Last)> held = [];
     private readonly Nearby near = new();
+    private ulong[] left = [];
+    private readonly List<(Zone Zone, long Ended)> gone = [];
     private uint numbers;
     private long look;
     private bool looking, again;
@@ -174,6 +182,26 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     }
 
     /// <summary>
+    /// Which zones somebody's way goes through as if they weren't there (<see cref="IZoneRules.Ignores"/>), and those that do nothing to them. It is made to be a game's
+    /// <see cref="Walking.WalkRules.LeavesOut"/>, for walkers who are actors, on a grid that has <see cref="ZoneCells"/>. What it returns holds until it is asked again.
+    /// </summary>
+    public ReadOnlyMemory<ulong> LeavesOut(Walking.Walker walker)
+    {
+        ActorId who = new(walker.Id);
+        int count = 0;
+        foreach (Zone zone in zones)
+            if (zone.Boxes > 0 && (rules.Spares(zone, who) || rules.Ignores(zone, who))) Leave(zone);
+        foreach ((Zone zone, _) in gone) Leave(zone);
+        return left.AsMemory(0, count);
+
+        void Leave(Zone zone)
+        {
+            if (left.Length < count + zone.Boxes) Array.Resize(ref left, (count + zone.Boxes) * 2);
+            for (int i = 0; i < zone.Boxes; i++) left[count++] = zone.FirstBox + (ulong)i;
+        }
+    }
+
+    /// <summary>
     /// Since when somebody has stood before a zone that they keep out of, and hasn't got on, or null. The game decides by this when they have waited long enough and go through
     /// (<see cref="IZoneRules.Avoids"/>), or turn back.
     /// </summary>
@@ -186,6 +214,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         EndDue(roster.Now);
         Look();
         foreach ((ActorId who, (_, long last)) in held) if (look - last > Shuffles) held.Remove(who);
+        while (gone.Count > 0 && look - gone[0].Ended > Heard) gone.RemoveAt(0);
     }
 
     /// <summary>Has whatever is due by now be over, also while hours pass at once.</summary>
@@ -248,6 +277,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         if (!zones.Remove(zone)) return false;
         zone.Over = true;
         if (zone.With is null) Laid++;
+        if (zone.Boxes > 0) gone.Add((zone, look));
         rules.Ended(zone);
         return true;
     }

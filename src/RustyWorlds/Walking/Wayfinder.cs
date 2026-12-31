@@ -66,6 +66,9 @@ public readonly record struct WalkRequest(Vector3 Goal, float Stride, float Seco
     /// <summary>Whether its goal is someone it closes in on until something else stops it, and no place to stop at itself.</summary>
     internal bool ClosesIn { get; init; }
 
+    /// <summary>What it takes no notice of (<see cref="WalkRules.LeavesOut"/>).</summary>
+    internal ReadOnlyMemory<ulong> LeavesOut { get; init; }
+
     internal void Validate()
     {
         if (!Bodies.Finite(Goal)) throw new ArgumentOutOfRangeException(nameof(Goal));
@@ -156,6 +159,14 @@ public sealed record WalkRules
     /// where it is rather than take a step refused here. None, it may be anywhere.
     /// </summary>
     public Func<Walker, Vector3, bool>? MayStep { get; init; }
+
+    /// <summary>
+    /// What a walker takes no notice of on its way: the numbers of boxes that cost more (<see cref="GridCells.Cost(ulong, Vector3, Vector3, uint)"/>). Whoever
+    /// hasn't seen a fire, or isn't hurt by it, goes as if it weren't there, on the same grid as those who go round. It may change while somebody walks,
+    /// and they look for their way anew. It is asked once a step for each who goes anywhere, and what it returns is read before it is asked again, so one
+    /// list may serve for all. None, everything counts for everybody.
+    /// </summary>
+    public Func<Walker, ReadOnlyMemory<ulong>>? LeavesOut { get; init; }
 
     /// <summary>How long a walker with no route waits before it asks again; none, it asks every step.</summary>
     public WalkBackoff? Backoff { get; init; }
@@ -263,7 +274,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     public WalkStep Step(in Walker walker, in WalkRequest request)
     {
         using Timing timing = timedAs.Time();
-        WalkStep step = Taken(walker, request);
+        WalkStep step = rules.LeavesOut is null ? Taken(walker, request) : Taken(walker, request with { LeavesOut = rules.LeavesOut(walker) });
         if (Watched is not null) Watched[walker.Id] = new Walked(walker, request, step, 0);
         return step;
     }
@@ -451,7 +462,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             && wait.ToSpot == request.ToSpot && Vector3.DistanceSquared(wait.Goal, request.Goal) <= 1f && wait.Ground == ground.Published(request.Grids, request.Step)
             && Stands(walker.Id, wait, floor, request.NoRoute)) return Near(walker, request, floor, wait.Nearest, wait.Grid, wait.Outcome);
 
-        if (request.Route?.Next(floor, request.Goal, toSpot: request.ToSpot) is Vector3 point && StillEnds(walker, request, request.Route)
+        if (request.Route?.Next(floor, request.Goal, request.LeavesOut.Span, toSpot: request.ToSpot) is Vector3 point && StillEnds(walker, request, request.Route)
             && !Shut(walker, request, request.Route.Grid.Id, request.Route.OwnStand(floor), point, request.Route.EndFor(request.Goal)))
         {
             (pathCells, wayNext) = ((uint)Math.Max(1, request.Route.Points.Count - request.Route.Index), point);
@@ -518,7 +529,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         {
             case NavigationPathOutcome.Reached:
                 waits.Remove(walker.Id);
-                if (request.Route is WalkRoute whole && whole.Grid.Id == carrier) whole.Take(route.Cells.Span, route.Own, floor, goal, request.Goal, end, instead, StopFor(walker, request), request.ToSpot);
+                if (request.Route is WalkRoute whole && whole.Grid.Id == carrier) whole.Take(route.Cells.Span, route.Own, floor, goal, request.Goal, end, request.LeavesOut.Span, instead, StopFor(walker, request), request.ToSpot);
                 (pathCells, wayNext) = (route.PathCells, Bodies.Planar(route.Next - goal) <= Rounded ? goal with { Y = route.Next.Y } : route.Next);
                 return Along(walker, request, floor, route, goal, carrier, route.Outcome);
             case NavigationPathOutcome.StartBlocked or NavigationPathOutcome.StartNotTraversable:
@@ -623,10 +634,10 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         if (request.Route?.Grid.Id == grid)
         {
-            NavigationStepResult whole = ground.AskWhole(request.Route, grid, floor, to, float.MaxValue, request.MostVisited);
+            NavigationStepResult whole = ground.AskWhole(request.Route, grid, floor, to, float.MaxValue, request.MostVisited, request.LeavesOut);
             return new(whole.Outcome, whole.NextWaypoint, whole.NextPathCell, whole.Start, whole.NearestPresent ? whole.Nearest : null, whole.Path, (uint)whole.Path.Length);
         }
-        NavigationWaypointReadout step = ground.Ask(grid, floor, to, float.MaxValue, request.MostVisited);
+        NavigationWaypointReadout step = ground.Ask(grid, floor, to, float.MaxValue, request.MostVisited, request.LeavesOut);
         return new(step.Outcome, step.NextWaypoint, step.NextPathCell, step.Start, step.NearestPresent ? step.Nearest : null, default, step.PathCells);
     }
 
@@ -786,7 +797,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             ahead = to;
             break;
         }
-        ApartStep going = rules.Crowd!.Going(walker, new(grid, floor, straight, ahead, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground, heading: true);
+        ApartStep going = rules.Crowd!.Going(walker, new(grid, floor, straight, ahead, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground, request.LeavesOut.Span, heading: true);
         return Placed(going.Held ? WalkKind.Stay : WalkKind.Walk, walker, request, going.Floor, going.Yaw, NavigationPathOutcome.Reached, grid);
     }
 
@@ -831,7 +842,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             next = ground.Walled(walker.Body, floor, next) ? floor : ground.HeldOff(walker.Body, floor, next, request.Stride);
         }
         if (!alone && !(stuck && crowd.GoesPast(walker, goal, next, request.Seconds)))
-            return crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground);
+            return crowd.Going(walker, new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step), request.Whom ?? 0, ground, request.LeavesOut.Span);
         crowd.Walks(walker, next);
         return new(next, Facing.Yaw(goal - floor, walker.Yaw), Held: next == floor);
     }
@@ -844,13 +855,13 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             || walker.Body.WalksIn is not null && ground.InDoor(walker.Body, floor) > Rounded && ground.InDoor(walker.Body, nearest) <= Touching))
         {
             // For a wide body the nearest place is one beside a shut door that is clear: a little off it won't do.
-            if (request.Route?.Next(floor, nearest, nearest: true) is Vector3 point
+            if (request.Route?.Next(floor, nearest, request.LeavesOut.Span, nearest: true) is Vector3 point
                 && (walker.Body.WalksIn is null || Vector3.DistanceSquared(request.Route.EndFor(nearest), nearest) <= Touching * Touching))
                 return Along(walker, request, floor, request.Route, point, nearest, why);
             Way nearer = Search(walker, request, grid, floor, nearest);
             if (nearer.Outcome == NavigationPathOutcome.Reached)
             {
-                if (request.Route is WalkRoute whole && whole.Grid.Id == grid) whole.Take(nearer.Cells.Span, nearer.Own, floor, nearest, nearest, RouteEnd.Nearest);
+                if (request.Route is WalkRoute whole && whole.Grid.Id == grid) whole.Take(nearer.Cells.Span, nearer.Own, floor, nearest, nearest, RouteEnd.Nearest, request.LeavesOut.Span);
                 return Along(walker, request, floor, nearer, nearest, grid, why);
             }
         }
@@ -963,7 +974,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         Vector3 at = floor;
         for (int cells = 0; cells < MostCellsAhead && Bodies.Planar(at - floor) <= body.Radius; cells++)
         {
-            NavigationWaypointReadout next = ground.Ask(grid, at, goal, float.MaxValue, request.MostVisited);
+            NavigationWaypointReadout next = ground.Ask(grid, at, goal, float.MaxValue, request.MostVisited, request.LeavesOut);
             if (next.Outcome != NavigationPathOutcome.Reached) return null;
             if (next.NextWaypoint == at) break;
             at = next.NextWaypoint;
