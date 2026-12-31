@@ -43,8 +43,9 @@ internal sealed class Bodies : IDisposable
     /// <param name="Heads">The neck and the head, for somebody who nods.</param>
     /// <param name="Thigh">How long its thigh is, in metres, and so how far before a seat its feet are.</param>
     /// <param name="Planted">How its legs are bent so that its feet stay where they are.</param>
+    /// <param name="Run">How it runs.</param>
     /// <param name="Hips">Where its hips are in each move in which they do.</param>
-    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, HipsInClip?[] Hips, float Thigh, Arm Right, Arm Left, JointPose[] Room);
+    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, float Thigh, Arm Right, Arm Left, JointPose[] Room);
 
     /// <summary>The joints of an arm, and those in the forearm that take a share of the hand's turn.</summary>
     /// <param name="Long">How long it is from the shoulder to the wrist, in metres.</param>
@@ -176,7 +177,7 @@ internal sealed class Bodies : IDisposable
         AnimationJointWeight[] heads = [.. Enumerable.Range(0, joints.Length).Select(i => (uint)i).Where(joint => Under(joint, neck)).Select(joint => new AnimationJointWeight(joint, 1))];
         PlantedLegs planted = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), motions[(int)Move.Stand].Clip, motions[(int)Move.Stroll].Clip);
         HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
-        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), legs, upper, heads, planted, hips, ThighOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length]);
+        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), legs, upper, heads, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, ThighOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length]);
 
         bool Under(uint joint, uint above)
         {
@@ -267,7 +268,7 @@ internal sealed class Bodies : IDisposable
             // Whoever listens stands as they would, and only their head has to do with it.
             bool listens = move is Move.Listen or Move.Nod;
             Gestures(one, listens ? move : Move.Sit, now);
-            Stands(one, kind, listens ? Move.Idle : move is Move.Walk or Move.Stroll ? Move.Stand : move, at, yaw, now, looks, toGo, default);
+            Stands(one, kind, listens ? Move.Idle : move is Move.Walk or Move.Stroll or Move.Hurry ? Move.Stand : move, at, yaw, now, looks, toGo, default);
             return true;
         }
         LetsGoOfTheGround(one);
@@ -300,7 +301,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)
@@ -321,7 +322,7 @@ internal sealed class Bodies : IDisposable
 
         // Whoever looks further round than a neck goes turns all of themselves. The head is there first, and the feet follow.
         float aside = looks is float way ? MathF.IEEERemainder(way - yaw, MathF.Tau) : 0, wants = sits ? yaw : yaw + aside - Math.Clamp(aside, -Neck, Neck);
-        Steps steps = one.Walks ??= new(kind.Walks, onFoot);
+        Steps steps = one.Walks ??= new(kind.Walks, onFoot, kind.Near.Run);
         if (first) steps.Appear(at + one.Off, wants);
         else steps.Step(at + one.Off, wants, seconds, toGo);
         one.IsPlanted = true;
@@ -340,7 +341,7 @@ internal sealed class Bodies : IDisposable
             OnTheSeat(one, seat.Is, seconds);
         }
         (one.Feet, one.At, one.Fights) = (at, now, null);
-        one.Along[(int)Move.Stroll] = steps.Phase;
+        (one.Along[(int)Move.Stroll], one.Along[(int)Move.Hurry]) = (steps.Phase, steps.RunPhase);
         Level level = LevelOf(one, kind, at);
         Vector3 stands = steps.Feet, sat = seat.At with { Y = seat.At.Y - SeatOf(one, level) };
         Transform placed = new(Vector3.Lerp(stands, sat, down), Upright(steps.Yaw), Vector3.One);
@@ -395,7 +396,8 @@ internal sealed class Bodies : IDisposable
         (OfFeet<Vector3> hips, float under) = (level.Planted.Hips, 0);
         for (int i = 0; i < motions.Length; i++)
             if (one.Share[i] > 0) hips = HipsInClip.Mix(hips, level.Hips[i]?.At((float)one.Along[i]) ?? hips, one.Share[i] / (under += one.Share[i]));
-        return HipsInClip.Mix(hips, level.Hips[(int)Move.Stroll]!.At((float)one.Along[(int)Move.Stroll]), one.Walks!.Walks);
+        hips = HipsInClip.Mix(hips, level.Hips[(int)Move.Stroll]!.At((float)one.Along[(int)Move.Stroll]), one.Walks!.Walks);
+        return HipsInClip.Mix(hips, level.Hips[(int)Move.Hurry]!.At((float)one.Along[(int)Move.Hurry]), one.Walks.Runs);
     }
 
     private static float Eased(float part) => part * part * (3 - 2 * part);
@@ -590,6 +592,7 @@ internal sealed class Bodies : IDisposable
             if (one.IsPlanted)
             {
                 if (one.Walks!.Walks > 0) Lay((int)Move.Stroll, one.Along[(int)Move.Stroll], one.Walks.Walks);
+                if (one.Walks.Runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], one.Walks.Runs);
                 if (one.Gesture > 0)
                 {
                     joints = one.Gestures is Move.Nod or Move.Listen ? one.Level!.Heads : one.Level!.Upper;

@@ -4,6 +4,7 @@ using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using RustyWorlds.Footwork;
 using RustyWorlds.Presentation;
 using RustyWorlds.Settling;
 using RustyWorlds.Walking;
@@ -31,15 +32,19 @@ public sealed class FeetTests(ITestOutputHelper says)
             using ContentReference file = engine.Content.OpenReference(new(model));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
             AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
-            return [.. ((string[])["ball_l", "ball_r", "foot_l", "foot_r", "pelvis", "calf_l", "calf_r", "thigh_l", "thigh_r"]).Select(name => AnimationJoints.IndexOf(all, name))];
+            return [.. ((string[])["ball_l", "ball_r", "foot_l", "foot_r", "pelvis", "calf_l", "calf_r", "thigh_l", "thigh_r", "neck_01"]).Select(name => AnimationJoints.IndexOf(all, name))];
         }
 
         private readonly Vector3[] heels = new Vector3[2];
+
+        /// <summary>How high the ball of a flat foot is, in metres.</summary>
+        internal float Balls { get; private set; }
 
         /// <summary>Takes the points of both heels from somebody who stands with their feet flat.</summary>
         internal void Heels(ulong id)
         {
             ReadOnlySpan<JointPose> pose = Pose(id);
+            Balls = (pose[(int)joints[0]].World.Translation.Y + pose[(int)joints[1]].World.Translation.Y) / 2;
             for (int side = 0; side < 2; side++)
             {
                 (Transform ankle, Vector3 ball) = (pose[(int)joints[side + 2]].World, pose[(int)joints[side]].World.Translation);
@@ -240,6 +245,7 @@ public sealed class FeetTests(ITestOutputHelper says)
                 float yaw = 0;
                 List<float> hips = [];
                 (int flies, int longest) = (0, 0);
+                float apart = 0;
                 for (int step = 0; step < 60 * 6; step++)
                 {
                     double now = step * Second;
@@ -250,15 +256,135 @@ public sealed class FeetTests(ITestOutputHelper says)
                     world.Publish();
                     Vector3[] joints = look.At(1);
                     hips.Add(joints[4].Y);
+                    // Whoever stands again after a moment doesn't stand there with one leg stretched out.
+                    if (now is > 2.95 and < 3.5 or > 4.95) for (int side = 0; side < 2; side++) apart = MathF.Max(apart, Vector2.Distance(new(joints[2 + side].X, joints[2 + side].Z), new(joints[4].X, joints[4].Z)));
                     // Whoever runs has both feet off the ground for a moment, and no longer.
                     flies = MathF.Min(joints[0].Y, joints[1].Y) > .06f ? flies + 1 : 0;
                     longest = Math.Max(longest, flies);
                 }
                 float low = hips.Min(), high = hips[0];
-                says.WriteLine($"cost {table.BodyOf(who),-12} at {fast} m/s: hips {low:0.00} of {high:0.00} m, lowest at {hips.IndexOf(low) * Second:0.00} s, {hips.Count(its => its < high * .85f) * Second:0.00} s below 85 %, {longest * Second:0.00} s in the air");
-                failed |= low < high * .8f || longest * Second > .2;
+                says.WriteLine($"cost {table.BodyOf(who),-12} at {fast} m/s: hips {low:0.00} of {high:0.00} m, lowest at {hips.IndexOf(low) * Second:0.00} s, {hips.Count(its => its < high * .85f) * Second:0.00} s below 85 %, {longest * Second:0.00} s in the air, feet {apart:0.00} m off when they stand again");
+                failed |= low < high * .8f || longest * Second > .2 || apart > .35f;
             }
             Assert.False(failed, "Somebody goes on bent knees or hangs in the air.");
+        });
+    }
+
+    /// <summary>A game may draw one model smaller for one and larger for another. Crossroads doesn't, so this asks the public parts themselves.</summary>
+    [Theory, InlineData(.88f), InlineData(1.12f)]
+    public void ABodyDrawnSmallerOrLargerWalksWithItsFeetOnTheGroundToo(float large)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using ContentReference file = engine.Content.OpenReference(new("people/man.glb")), clips = engine.Content.OpenReference(new("people/tall-man-village.glb"));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
+            engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "test"));
+            PlantedLegs legs = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), "Village-Idle", "Village-Walk");
+            HipsInClip stands = legs.HipsIn(engine.Animation, mesh, "Village-Idle"), walks = legs.HipsIn(engine.Animation, mesh, "Village-Walk");
+            AnimationClipInfo[] all = engine.Animation.ReadClips(mesh).ToArray();
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            int[] balls = [(int)AnimationJoints.IndexOf(joints, "ball_l"), (int)AnimationJoints.IndexOf(joints, "ball_r")];
+            using Appearance look = engine.Animation.CreateAnimatedMeshAppearance(new(mesh));
+            Steps steps = new(legs.Stride.Scaled(large), new());
+            AnimationInstance? body = null;
+            AnimationClipLayer[] layers = new AnimationClipLayer[2];
+            TwoBoneIk[] chains = new TwoBoneIk[PlantedLegs.Chains];
+            JointOverride[] turns = new JointOverride[PlantedLegs.Turns];
+            Vector3[] before = new Vector3[2];
+            bool[] was = [false, false];
+            (float flat, float slides, float off, float went) = (0, 0, 0, 0);
+            for (int step = 0; step < 60 * 5; step++)
+            {
+                Vector3 at = -Vector3.UnitZ * 1.35f * MathF.Max(0, step - 30) * (float)Second;
+                if (step == 0) steps.Appear(at, 0);
+                else steps.Step(at, 0, (float)Second);
+                Transform placed = new(steps.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI - steps.Yaw), new(large));
+                OfFeet<Vector3> hips = HipsInClip.Mix(stands.At(0), walks.At(steps.Phase), steps.Walks);
+                placed = placed with { Translation = placed.Translation - Vector3.UnitY * legs.Lower(steps, placed, hips) };
+                world.Draw(1, look, placed);
+                world.Publish();
+                body ??= engine.Animation.CreateInstance(new(look, world.IdOf(1)));
+                layers[0] = new(AnimationClips.IndexOf(all, "Village-Idle"), 0, true, 1, false, 0, 0, 0);
+                layers[1] = new(AnimationClips.IndexOf(all, "Village-Walk"), steps.Phase, true, steps.Walks, false, 0, 0, 0);
+                engine.Animation.SetLayers(new(body, layers, default));
+                legs.Pose(steps, placed, hips, 1, chains, turns);
+                engine.Animation.SetPose(new(body, chains, turns, ReadOnlyMemory<JointTwist>.Empty));
+                ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(body, placed, true)).Span;
+                for (int side = 0; side < 2; side++)
+                {
+                    Vector3 ball = pose[balls[side]].World.Translation;
+                    if (step == 0) flat = ball.Y;
+                    bool stays = steps.Of(side) is { Down: true, Roll: <= 0 };
+                    if (stays && was[side]) (slides, off) = (MathF.Max(slides, Vector3.Distance(ball, before[side])), MathF.Max(off, MathF.Abs(ball.Y - flat)));
+                    (before[side], was[side]) = (ball, stays);
+                }
+                went = -steps.Feet.Z;
+            }
+            body!.Dispose();
+            says.WriteLine($"cost {large} times as large: a foot on the ground slides {slides * 1000:0.0} mm at the most and is {off * 1000:0.0} mm off its height, after {went:0.0} m");
+            Assert.InRange(went, 5, 7);
+            Assert.InRange(slides, 0, .004f);
+            Assert.InRange(off, 0, .012f);
+        });
+    }
+
+    /// <summary>Whoever runs has a clip of their own for it, whose feet are the clip's, so it has to go on just as fast as the ground goes by.</summary>
+    [Theory, InlineData(2.6f), InlineData(3.3f), InlineData(4.5f)]
+    public void WhoeverRunsLeansIntoItAndPushesOffTheGround(float fast)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            foreach (string who in OneOfEach(table))
+            {
+                Look look = new(engine, bodies, table, who);
+                Vector3[]? before = null;
+                (List<float> slides, List<float> leans, List<float> hips) = ([], [], []);
+                int flies = 0, steps = 0;
+                (float leaps, Vector3 at) = (0, default);
+                for (int step = 0; step < 60 * 5; step++)
+                {
+                    // They come out of a walk and go back into one.
+                    double now = step * Second;
+                    float speed = now is > 1.5 and < 3.5 ? fast : 1.35f;
+                    at -= Vector3.UnitZ * speed * (float)Second;
+                    bodies.SeenFrom = at;
+                    bodies.Show(1, who, Move.Stand, at, 0, now);
+                    world.Publish();
+                    Vector3[] joints = look.At(1);
+                    if (step == 0) look.Heels(1);
+                    if (before is not null) leaps = MathF.Max(leaps, MathF.Abs(joints[4].Y - before[4].Y));
+                    if (now is > 2.3 and < 3.5)
+                    {
+                        Assert.Equal(1, bodies.StepsOf(1)!.Runs);
+                        steps++;
+                        bool down = false;
+                        for (int side = 0; side < 2; side++)
+                        {
+                            if (joints[side].Y > look.Balls + .015f) continue;
+                            down = true;
+                            slides.Add(Vector3.Distance(joints[side] with { Y = 0 }, before![side] with { Y = 0 }));
+                        }
+                        if (!down) flies++;
+                        leans.Add(float.RadiansToDegrees(MathF.Atan2(joints[4].Z - joints[9].Z, joints[9].Y - joints[4].Y)));
+                        hips.Add(joints[4].Y);
+                    }
+                    before = joints;
+                }
+                Assert.Equal(0, bodies.StepsOf(1)!.Runs);
+                slides.Sort();
+                says.WriteLine($"cost {table.BodyOf(who),-12} runs at {fast} m/s: a foot on the ground slides {slides[slides.Count / 2] * 1000:0} mm in the middle and {slides[^1] * 1000:0} at the most, {100 * flies / steps} % in the air, leans {leans.Average():0} degrees, hips go {(hips.Max() - hips.Min()) * 100:0} cm up and down and {leaps * 1000:0} mm in a picture");
+                Assert.InRange(leans.Average(), 2, 16);
+                Assert.InRange(flies / (float)steps, .05f, .5f);
+                // The ground goes by 45 to 75 mm in a picture.
+                Assert.InRange(slides[slides.Count / 2], 0, .25f * fast * (float)Second);
+                Assert.InRange(leaps, 0, .03f);
+            }
         });
     }
 

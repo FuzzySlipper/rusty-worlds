@@ -19,8 +19,8 @@ internal enum Move
     // What people do in a village while they stand, or with the upper half of them while they sit.
     Idle, Listen, Nod, Talk, Wave,
 
-    // How they walk whose feet stay on the ground. Whoever fights, or goes along with a fight, has the other one.
-    Stroll,
+    // How they walk whose feet stay on the ground, and how they run. Whoever fights, or goes along with a fight, has the others.
+    Stroll, Hurry,
 
     // How they get onto a seat and off it again. The seat says how far they are.
     SitsDown, StandsUp,

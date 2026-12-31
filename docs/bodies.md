@@ -221,9 +221,9 @@ that move, so `Bodies` changes the model itself.
 
 ## What is missing
 
-- Helping somebody up, striking, running and kneeling have no motion outside the ring. A run there is a fast walk, and a raider's blow shows only the blade. The gunner on the
-  causeway lifts his rammer, but it doesn't come down.
+- Helping somebody up, striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
+  doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
 - Going to bed and getting up from it happen at once.
-- Everybody has the same walk, fitted to their body. Whoever hurries takes more of its steps, for those who don't fight have no run yet.
+- Everybody has the same walk and the same run, fitted to their body. Whoever flees in fear runs like one who charges.
 - Only the bodies on the man's frame have the motions for a fight. Your own hands in the ring are still boxes, and so are all weapons.

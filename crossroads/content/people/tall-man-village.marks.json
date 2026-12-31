@@ -284,6 +284,28 @@
       }
     },
     {
+      "id": "village_run",
+      "name": "Village-Run",
+      "duration": 0.467,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": []
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
       "id": "village_sit_down",
       "name": "Village-Sit-Down",
       "duration": 1.2,
