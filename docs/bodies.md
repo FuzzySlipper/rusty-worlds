@@ -61,7 +61,7 @@ a body names the motions of another frame.
 4. Run `BodiesTests` and `FeetTests`. They say which body has its feet off the ground, and where one slides.
 
 A motion from Studio's library goes into `packs/village.pack.json` instead, by its number there. With `--village` the command makes only those. Studio's runner fits each to the frame, puts the feet down, and
-stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. `Marks.cs` reads from it when the feet of
+stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. `Marks.cs` reads the second for places of work, and also when the feet of
 the walk come down and leave the ground, for `Steps`. Studio's marks often have only the flat foot and not how it leaves over the toes. Such a one, down for less than half of the
 stride, says when it lands, and when it lifts is seen from the motion. One that slides is no use at all. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
 
@@ -196,10 +196,12 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   down. A motion's `.marks.json` says where that is, as `interruptWindows`. Read those of the clip into `InterruptWindow`s, which have the same names, and `InterruptWindow.StopsOf` makes the `Stops` of
   them: all of the motion but what is marked `commit_then_ack`. A piece with an empty list is done to its end. Where a motion has no such marks the game says it. They go on only once they stand ready again, so say that they don't while they are still turned to
   somebody. While they are in and don't pause, show the clip of `Does` at `Into`.
+  Nobody may turn while they get in or out: they would take their things from beside the anvil. If they are to go while they face somebody, turn them back first, and only then say that they aren't to be there.
 - **Hands at work** are Crossroads' own, in `Bodies/Works.cs`. A `Station` says for each kind of place which tools there are, where they lie, and where the hands are through each motion, because a motion knows
   nothing of how high a counter is or how long an arm. Between two such moments a hand goes from one to the other, and `Bodies` bends the arms with the same chains that plant the feet. So a hammer meets
   the iron and a cloth lies on the wood, on every body. A tool that nobody has lies at its place. For a place of your own write down its moves, tools and moments, and copy `WorksTests`: it measures how
-  far a tool jumps when it is taken up, how deep it goes into the wood, and how fast the hands are.
+  far a tool jumps when it is taken up, how deep it goes into the wood, and how fast the hands are, and that the feet stay where they are. Where a place lets one stop is written down with it, in its own time, and
+  `Station.Within` takes away from that what the marks of the motion don't allow.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 
 The game says what stands behind the numbers: which clip, and when somebody is at what.

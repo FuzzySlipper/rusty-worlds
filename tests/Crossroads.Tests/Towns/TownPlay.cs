@@ -1,7 +1,9 @@
 using System.Numerics;
 using System.Text.Json;
+using Crossroads.Bodily;
 using Crossroads.Saving;
 using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Crossroads.Towns;
 using Crossroads.Trade;
 using Rusty.Engine;
@@ -22,6 +24,7 @@ internal sealed class TownPlay : IDisposable
     private readonly LaidTown town;
     private BoxWorld world;
     private ClosedWays closed = new();
+    private Bodies? bodies;
 
     private TownPlay(IEngineContext engine, LaidTown town)
     {
@@ -47,9 +50,35 @@ internal sealed class TownPlay : IDisposable
     /// <summary>Where the player stands: out of everybody's way, unless a test has them somewhere else.</summary>
     internal Vector3 Player { get; set; } = new(-55, 0, -55);
 
-    internal static void Play(LaidTown town, Action<TownPlay> play)
+    /// <summary>The bodies they are drawn with, for a test that asks where their hands are. The Engine then needs the game's own files.</summary>
+    internal Bodies Drawn()
     {
-        using EngineTestHost host = EngineTestHost.Create();
+        bodies ??= new(engine, world, MoveTable.Read());
+        Life.Bodies = bodies;
+        return bodies;
+    }
+
+    /// <summary>One picture of the town, and the joints of somebody in it.</summary>
+    internal JointPose[] Draw(ulong id)
+    {
+        Life.Publish();
+        world.Publish();
+        return engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies!.MoverOf(id)!, bodies.PlaceOf(id), true)).ToArray();
+    }
+
+    /// <summary>The number of a joint in somebody's body.</summary>
+    internal int Joint(string who, string name)
+    {
+        MoveTable table = MoveTable.Read();
+        using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+        using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+        return (int)AnimationJoints.IndexOf(engine.Animation.ReadJoints(mesh).ToArray(), name);
+    }
+
+    /// <param name="files">Whether the Engine has the game's own files.</param>
+    internal static void Play(LaidTown town, Action<TownPlay> play, bool files = false)
+    {
+        using EngineTestHost host = files ? Loaded.Host() : EngineTestHost.Create();
         host.Call(engine =>
         {
             using TownPlay game = new(engine, town);
@@ -108,6 +137,7 @@ internal sealed class TownPlay : IDisposable
 
     public void Dispose()
     {
+        bodies?.Dispose();
         Life.Dispose();
         world.Dispose();
     }

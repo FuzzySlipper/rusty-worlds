@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using RustyWorlds.Footwork;
+using RustyWorlds.Settling;
 
 namespace Crossroads.Bodily;
 
@@ -46,7 +47,13 @@ internal sealed record WrittenMarks(ClipMarks[] Clips)
     }
 }
 
-internal sealed record ClipMarks(string Name, FeetMarks? FootContacts);
+/// <param name="Duration">How long the motion takes, in seconds.</param>
+/// <param name="InterruptWindows">What it says of breaking it off, if anything.</param>
+internal sealed record ClipMarks(string Name, FeetMarks? FootContacts, float Duration = 0, InterruptWindow[]? InterruptWindows = null)
+{
+    /// <summary>The parts of it in which it may be broken off, or null if that is at any moment.</summary>
+    internal Part[]? Stops => InterruptWindows is null || Duration <= 0 ? null : InterruptWindow.StopsOf(InterruptWindows, Duration);
+}
 
 internal sealed record FeetMarks(Contact[] Left, Contact[] Right);
 

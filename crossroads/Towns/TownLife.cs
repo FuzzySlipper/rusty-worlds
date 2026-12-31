@@ -599,8 +599,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             // Whoever goes on from a save on their seat has to be known to be there before anything is asked of the seat.
             if (one.Goal is Spot its && !one.IsThere && IsAt(walker, its)) Arrive(one);
             SitsOrGetsUp(one, walker, seconds);
+            bool reaches = one.Works.Stage is Settles.GetsIn or Settles.GetsOut;
             DoesTheirWork(one, walker, seconds);
-            // Nobody turns round in the middle of a blow, whoever may have spoken to them.
+            // Nobody turns round in the middle of a blow, or while they take up their things or put them down, whoever may have spoken to them. They face what they reach for.
+            if (reaches || one.Works.Stage is Settles.GetsIn or Settles.GetsOut)
+            {
+                Turn(one, walker, one.WorksAt.Yaw, TurnsBack * seconds);
+                continue;
+            }
             if (one.Works.Stage == Settles.In && !one.Works.Pauses) continue;
             if (one.TalksUntil > Clock.Played)
             {
@@ -687,8 +693,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             return;
         }
         bool turned = one.Goal is Spot spot && MathF.Abs(MathF.IEEERemainder(spot.Yaw - walker.Yaw, MathF.Tau)) <= .05f, talks = one.TalksUntil > Clock.Played;
-        // Whoever has turned round to somebody has to turn back before they can go on.
-        one.Works.Step(station.Work, one.IsThere, turned && !talks, talks || !turned, one.Who.Value, seconds);
+        // Whoever has turned round to somebody has to turn back before they can go on, and also before they put down what they have in their hands.
+        bool isAway = station.HasTheirHandsFull && one.Works is { Stage: Settles.In, Pauses: true } && MathF.Abs(MathF.IEEERemainder(one.WorksAt.Yaw - walker.Yaw, MathF.Tau)) > .05f;
+        if (isAway && !one.IsThere && !talks) Turn(one, walker, one.WorksAt.Yaw, TurnsBack * seconds);
+        one.Works.Step(station.Work, one.IsThere || isAway, turned && !talks, talks || !turned, one.Who.Value, seconds);
         if (!one.IsThere && !one.Works.IsAt) one.Station = null;
     }
 
@@ -832,6 +840,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>How far somebody is with what they do at their place of work.</summary>
     internal AtWork WorkOf(ActorId who) => Of(who)?.Works ?? default;
 
+    /// <summary>The number under which somebody's body is drawn.</summary>
+    internal ulong DrawnAs(ActorId who) => DrawnAs(Of(who)!);
+    private static ulong DrawnAs(Villager one) => 100 + (ulong)one.Number * 5;
+
     /// <summary>Everybody with where they are, for the drawing from above.</summary>
     internal IEnumerable<TownMark> Marks()
     {
@@ -854,7 +866,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
             Standing at = Roster.StandingOf(one.Who);
-            ulong id = 100 + (ulong)one.Number * 5;
+            ulong id = DrawnAs(one);
             float share = one.Number < names.Length ? one.Number / (float)names.Length : (one.Name.Length * 7 + one.Name[0] + one.Name[^1]) % 50 / 50f;
             Color coat = Color.FromSrgb(.30f + .35f * MathF.Abs(MathF.Sin(share * 7)), .28f + .30f * MathF.Abs(MathF.Sin(share * 11 + 1)), .25f + .35f * MathF.Abs(MathF.Sin(share * 5 + 2))), legs = Color.FromSrgb(.22f, .19f, .17f), skin = Color.FromSrgb(.85f, .66f, .52f);
             Rest? rests = RestsOn(one.Who);

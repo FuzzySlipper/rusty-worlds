@@ -239,6 +239,85 @@ public sealed class WorksTests(ITestOutputHelper says)
         });
     }
 
+    [Theory]
+    [InlineData("anvil")]
+    [InlineData("counter")]
+    [InlineData("counter 1")]
+    [InlineData("beside the door")]
+    public void FeetStayWhereTheyAreAtWork(string place)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            Station station = Station.Of(place)!;
+            float worst = 0;
+            foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
+            {
+                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+                AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
+                int[] feet = [.. ((string[])["foot_l", "foot_r", "ball_l", "ball_r"]).Select(name => (int)AnimationJoints.IndexOf(all, name))];
+                AtWork works = default;
+                works.Put(true);
+                Vector3[] stood = new Vector3[feet.Length];
+                (float slides, float lifts, float at) = (0, 0, 0);
+                HashSet<Move> seen = [];
+                // Long enough for everything that is done there, with somebody who speaks to them in between.
+                for (int step = 0; step < 60 * 40; step++)
+                {
+                    works.Step(station.Work, true, true, step is > 60 * 14 and < 60 * 18, 7, Second);
+                    (Move Does, float Into)? shows = station.Shows(works);
+                    seen.Add(shows?.Does ?? Move.Idle);
+                    bodies.SeenFrom = default;
+                    bodies.Show(1, who, shows?.Does ?? Move.Idle, station.Feet(works, default, 0), 0, step * (double)Second, toGo: 0, into: shows?.Into);
+                    bodies.Works(100, 1, station, works, default, 0);
+                    world.Publish();
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
+                    for (int i = 0; i < feet.Length; i++)
+                    {
+                        Vector3 now = pose[feet[i]].World.Translation;
+                        if (step == 30) stood[i] = now;
+                        if (step <= 30) continue;
+                        Vector3 off = now - stood[i];
+                        if ((off with { Y = 0 }).Length() > slides) (slides, at) = ((off with { Y = 0 }).Length(), step * Second);
+                        lifts = MathF.Max(lifts, MathF.Abs(off.Y));
+                    }
+                }
+                says.WriteLine($"{place} {table.BodyOf(who),-12} feet slide {slides * 1000:0.0} mm (at {at:0.0} s) and go up or down {lifts * 1000:0.0} mm");
+                Assert.True(station.Work.Does.Pieces.All(piece => seen.Contains((Move)piece.Does)), "Not everything that is done there was seen.");
+                worst = MathF.Max(worst, MathF.Max(slides, lifts));
+            }
+            Assert.InRange(worst, 0, .006f);
+        });
+    }
+
+    [Fact]
+    public void NobodyStopsWhereTheMarksOfTheMotionHaveThemGoOn()
+    {
+        MoveTable table = MoveTable.Read();
+        Station anvil = Station.Of("anvil")!;
+        // The hammer lies on the iron at the beginning and the end of a blow, and there one may stop.
+        Assert.True(Can(anvil, .03f) && Can(anvil, .97f) && !Can(anvil, .5f));
+        // What is shipped says something about this motion, and it is read.
+        Assert.All(table.Marks.Values, marks => Assert.NotNull(Of(marks).Stops));
+        // A motion whose marks have the end of the blow gone through takes that from the place, also where only one body's has them so.
+        WrittenMarks changed = Marked(new InterruptWindow(.9f, 1.2f, InterruptWindow.Finishes));
+        Station other = anvil.Within([table.Marks.Values.First(), changed], move => table[move].Clip);
+        Assert.True(Can(other, .03f) && !Can(other, .97f));
+        // The blow is played at another pace than the motion has: it is highest at .62 of the motion and at .73 of their time at it.
+        Station early = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(0, .62f * 1.2f, InterruptWindow.Finishes))], move => table[move].Clip);
+        Assert.True(!Can(early, .7f) && Can(early, .75f));
+        // Marks that say nothing leave a place as it is.
+        Assert.Equal(anvil.Work.Does.Pieces[0].Stops, anvil.Within([Marked()], move => table[move].Clip).Work.Does.Pieces[0].Stops);
+
+        static ClipMarks Of(WrittenMarks marks) => marks.Clips.Single(one => one.Name == "Village-Hammer");
+        static WrittenMarks Marked(params InterruptWindow[] windows) => new([new("Village-Hammer", null, 1.2f, windows)]);
+        static bool Can(Station station, float into) => station.Work.Does.Pieces[0].Stops!.Any(part => into >= part.From && into <= part.To);
+    }
+
     [Fact]
     public void WorkingMakesNoGarbage()
     {

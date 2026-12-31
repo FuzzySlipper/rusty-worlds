@@ -1,7 +1,11 @@
+using System.Numerics;
 using Crossroads.Bodily;
+using Crossroads.Scenes;
 using Crossroads.Towns;
+using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Settling;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Tests.Towns;
 
@@ -47,4 +51,70 @@ public sealed class WorkTests
             for (int i = 0; i < 100_000 && game.Life.Hour < until; i++) game.Step();
         }
     });
+
+    [Fact]
+    public void Nobodys_tools_jump_when_one_speaks_to_them_while_they_take_those_up_or_put_them_down() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        Station anvil = Station.Of("anvil")!;
+        Bodies bodies = game.Drawn();
+        game.Life.PassTo(11);
+        game.Step();
+        ActorId smith = game.Life.People.Single(who => game.Town.NameOf(who) == "anvil");
+        game.Life.PassTo(12.9);
+        string name = game.Life.NameOf(smith);
+        ulong id = game.Life.DrawnAs(smith);
+        int[] hands = [game.Joint(name, "hand_r"), game.Joint(name, "hand_l")];
+        bool[] had = new bool[2];
+        (int changes, float jumps, float turned, float leaves) = (0, 0, 0, 0);
+        Spot? at = null;
+        string when = "";
+        // One speaks to them from the side just as they begin to take up their things, and again at the end of their day, so that they are to go while they face one.
+        bool came = false, left = false;
+        for (int i = 0; i < 200_000 && !(left && !game.Life.WorkOf(smith).IsAt); i++)
+        {
+            game.Step();
+            AtWork works = game.Life.WorkOf(smith);
+            if (works.IsAt) at ??= game.Town.SpotOf(smith);
+            if (at is not Spot spot) continue;
+            if (!came && works.Stage == Settles.GetsIn)
+            {
+                came = true;
+                Speak(spot);
+            }
+            if (came && !left && game.Life.Hour > 16.975)
+            {
+                left = true;
+                Speak(spot);
+            }
+            if (came && !left && works is { Stage: Settles.In, Pauses: false } && game.Life.Hour < 16.9) game.Life.PassTo(16.96);
+            JointPose[] pose = game.Draw(id);
+            float off = MathF.Abs(MathF.IEEERemainder(game.Of(smith).Yaw - spot.Yaw, MathF.Tau));
+            if (!left) turned = MathF.Max(turned, off);
+            else if (game.Life.Hour > 17 && works.Stage == Settles.In) leaves = MathF.Max(leaves, off);
+            for (int tool = 0; tool < 2; tool++)
+            {
+                bool has = works.IsAt && bodies.Has(id, anvil, anvil.Tools[tool]);
+                if (has == had[tool]) continue;
+                changes++;
+                had[tool] = has;
+                foreach (Box part in anvil.Tools[tool].Parts)
+                {
+                    Transform hand = pose[hands[tool]].World;
+                    Vector3 held = hand.Translation + Vector3.Transform(Fist.Holds(anvil.Tools[tool].Right, part.Centre).At, hand.Rotation);
+                    float far = Vector3.Distance(held, Bodies.Lies(anvil.Tools[tool], part, spot.Feet, spot.Yaw).Centre);
+                    if (far > jumps) (jumps, when) = (far, $"{(tool == 0 ? "the hammer" : "the tongs")} at {works.Stage} {works.Into:0.00}, turned {MathF.IEEERemainder(game.Of(smith).Yaw - spot.Yaw, MathF.Tau):0.00}");
+                }
+            }
+        }
+        Assert.True(turned > 1 && leaves > 1, $"They never turned to whoever spoke to them ({turned:0.0} and {leaves:0.0}).");
+        Assert.True(changes >= 4 && !had.Contains(true), $"Their tools changed hands {changes} times.");
+        // In one step of the town a hand gets as far as this by itself.
+        Assert.True(jumps < .05f, $"They jump by {jumps * 1000:0} mm: {when}.");
+
+        void Speak(Spot spot)
+        {
+            game.Player = spot.Feet + Facing.Forward(spot.Yaw + MathF.PI / 2) * 1.2f;
+            game.Life.Says(smith, "\"Good day.\"");
+        }
+    }, files: true);
 }

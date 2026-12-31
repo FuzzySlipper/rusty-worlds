@@ -44,6 +44,20 @@ internal sealed record Task(Move Does)
     /// <summary>How far along the move is after so much of their time at it.</summary>
     internal float Along(float into) => Blow is not var (highest, by) ? into : into < by ? into / by * highest : highest + (into - by) / (1 - by) * (1 - highest);
 
+    /// <summary>How far along their time at it they are when the move is so far along. It is <see cref="Along"/> the other way round.</summary>
+    private float When(float along) => Blow is not var (highest, by) ? along : along < highest ? along / highest * by : by + MathF.Sqrt((along - highest) / (1 - highest)) * (1 - by);
+
+    /// <summary>Those parts of their time at it in which both the place and the marks of the motion let them stop.</summary>
+    /// <param name="own">What the place says, in their time.</param>
+    /// <param name="marked">What the motion says, as parts of itself.</param>
+    /// <param name="task">How it is done, or null if as the motion has it.</param>
+    internal static Part[]? Stops(Part[]? own, Part[]? marked, Task? task)
+    {
+        if (marked is null) return own;
+        if (task is not null) marked = [.. marked.Select(part => new Part(task.When(part.From), task.When(part.To)))];
+        return own is null ? marked : [.. own.SelectMany(one => marked.Select(other => new Part(MathF.Max(one.From, other.From), MathF.Min(one.To, other.To)))).Where(part => part.From <= part.To)];
+    }
+
     /// <summary>How far they lean ahead for their hands to get there, in radians.</summary>
     internal float Leans { get; init; }
 
@@ -126,6 +140,22 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
 
     /// <summary>Where both hands are while they stand there and do none of it, so that nothing they hold is inside of something.</summary>
     private (Grip Right, Grip Left) Waits { get; init; }
+
+    /// <summary>The same place where nobody stops at a time at which what is written down beside the motions says they have to go on. It has a say about each body's own file.</summary>
+    /// <param name="clip">The name of the motion that shows a move.</param>
+    internal Station Within(IEnumerable<WrittenMarks> marks, Func<Move, string> clip) => this with
+    {
+        Work = Work with
+        {
+            Does = new([.. Work.Does.Pieces.Select(piece => piece with
+            {
+                Stops = marks.Select(one => Array.Find(one.Clips, its => its.Name == clip((Move)piece.Does))?.Stops).Aggregate(piece.Stops, (own, marked) => Task.Stops(own, marked, TaskOf((Move)piece.Does))),
+            })]),
+        },
+    };
+
+    /// <summary>Whether they have something in their hands all the time, and so put it down where it lies before they go.</summary>
+    internal bool HasTheirHandsFull => begins is not null;
 
     /// <summary>What they begin with, as whoever has just come does.</summary>
     internal Move First { get; } = FirstOf(Work);
@@ -241,13 +271,19 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     // When the hands of that motion are on the counter, and leave it again.
     private const float Takes = .24f, Puts = .78f;
 
+    // Each of them as the marks of its motions allow it.
+    private static readonly MoveTable moves = MoveTable.Read();
+    private static readonly Station smithy = Marked(anvil), shop = Marked(counter), inn = Marked(bar), post = Marked(watch);
+
+    private static Station Marked(Station station) => station.Within(moves.Marks.Values, move => moves[move].Clip);
+
     /// <summary>What there is to do at a place by its name in the plan of the town, or null where they only stand.</summary>
     internal static Station? Of(string? place) => place switch
     {
-        "anvil" => anvil,
-        "counter" => counter,
-        "counter 1" or "counter 2" => bar,
-        "beside the door" => watch,
+        "anvil" => smithy,
+        "counter" => shop,
+        "counter 1" or "counter 2" => inn,
+        "beside the door" => post,
         _ => null,
     };
 }
