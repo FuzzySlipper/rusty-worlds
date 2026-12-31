@@ -149,7 +149,10 @@ internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExp
 
     public void Told(in News news)
     {
-        if (news is { Kind: NewsKind.Hurt, Who: ActorId by }) (IsHurt, hurtBy) = (true, by);
+        if (news is not { Kind: NewsKind.Hurt, Who: ActorId by }) return;
+        // Somebody else, so what it knew of the last one is of no use.
+        if (by != hurtBy) (wasShot, seenAt) = (false, null);
+        (IsHurt, hurtBy) = (true, by);
     }
 
     public void Explain(Inspected of)
@@ -173,13 +176,17 @@ internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExp
     {
         if (IsHurt) Feels(knowing);
         Seen? near = Looking.Foe(knowing, sight);
+        // Whoever shoots at it comes before anybody it only sees, but not before one who is upon it already.
+        Seen? hurter = Shooter(knowing);
+        if (wasShot && hurter is not null && (near is not Seen other || Vector3.Distance(other.Feet, knowing.Here.Feet) > Afar)) near = hurter;
+        near ??= hurter;
         hunts = near?.Who;
         if (near is Seen foe)
         {
             Rounds = 0;
             return After(knowing, foe);
         }
-        if (Shooter(knowing) is Wish after) return after;
+        if (WhereTheyWere(knowing) is Wish there) return there;
         if (haunts.Length == 0) return new Wish();
         Wish on = Looking.To(knowing, haunts[next], Pace, 1.5f);
         if (on.Way == Way.Stay && ++next == haunts.Length) (next, Rounds) = (0, Rounds + 1);
@@ -195,32 +202,34 @@ internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExp
             if (other.Who == hurtBy) wasShot |= Vector3.Distance(other.Feet, knowing.Here.Feet) > Afar;
     }
 
-    /// <summary>At a run after whoever shot at it, until it is close.</summary>
-    private Wish After(Knowing knowing, in Seen foe)
-    {
-        Wish fight = Looking.Fight(knowing, foe, 1.4f);
-        if (foe.Who != hurtBy || knowing.Now >= calmAt) return fight;
-        seenAt = foe.Feet;
-        return wasShot && Vector3.Distance(foe.Feet, knowing.Here.Feet) > Close ? fight with { Pace = Charge } : fight;
-    }
-
-    /// <summary>After whoever hurt it from afar, or to where they were last. Null once they are down, at peace with it, or not to be found there.</summary>
-    private Wish? Shooter(Knowing knowing)
+    /// <summary>Whoever hurt it a short while ago, if it knows where they are. It keeps in mind where that was, whomever it goes for now.</summary>
+    private Seen? Shooter(Knowing knowing)
     {
         if (knowing.Now >= calmAt) return null;
         foreach (Seen other in knowing.Others)
         {
             if (other.Who != hurtBy) continue;
-            if (other.Feeling != Attitude.Hostile || other.Fate != Fate.Alive)
-            {
-                (calmAt, seenAt) = (0, null);
-                return null;
-            }
-            hunts = other.Who;
-            return After(knowing, other);
+            // They are down, or peace has been made.
+            bool over = other.Feeling != Attitude.Hostile || other.Fate != Fate.Alive;
+            if (over) calmAt = 0;
+            seenAt = over ? null : other.Feet;
+            return over ? null : other;
         }
-        if (seenAt is not Vector3 last) return null;
-        Wish there = Looking.To(knowing, last, Charge, 1.5f);
+        return null;
+    }
+
+    /// <summary>After somebody, and at a run after whoever shot at it, until it is close.</summary>
+    private Wish After(Knowing knowing, in Seen foe)
+    {
+        Wish fight = Looking.Fight(knowing, foe, 1.4f);
+        return wasShot && foe.Who == hurtBy && knowing.Now < calmAt && Vector3.Distance(foe.Feet, knowing.Here.Feet) > Close ? fight with { Pace = Charge } : fight;
+    }
+
+    /// <summary>To where it last knew whoever hurt it to be. Null once it has been there, or has calmed down.</summary>
+    private Wish? WhereTheyWere(Knowing knowing)
+    {
+        if (knowing.Now >= calmAt || seenAt is not Vector3 last) return null;
+        Wish there = Looking.To(knowing, last, wasShot ? Charge : 1, 1.5f);
         if (there.Way != Way.Stay) return there;
         seenAt = null;
         return null;
