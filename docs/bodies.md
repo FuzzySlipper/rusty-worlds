@@ -204,6 +204,9 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   `Station.Within` takes away from that what the marks of the motion don't allow.
   An axe is held in `Both` hands: the right one goes along a curve through its moments, higher for whoever is tall, and the left one stays on the same handle. A saw stays in its cut until whoever has it turns to
   somebody, and then hangs at their side (`LetsGo`, `Carries`). Where no house has a block or a trestle to work on, the station brings it along as `Stands`, and the town puts it there.
+- **`Hauling`** is somebody who fetches a crate or a sack, carries it somewhere and puts it down, once and again for as long as the game says that there is one more. A `Load` says how long taking it up and
+  putting it down take, and when it is in their hands. Have them walk to the load while they are at `Comes`, and to where it belongs at `Carries`, and say when they stand there. Draw the load in their hands while they
+  have it (`Has`), and otherwise where it lies. The game counts the loads. Whoever has one brings it to its place before they go anywhere else, so ask `IsBusy` before you send them.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 
 The game says what stands behind the numbers: which clip, and when somebody is at what.
