@@ -66,6 +66,27 @@ public sealed class FacesTests
     });
 
     [Fact]
+    public void WhoeverSpeaksWithTheirHandsAtSomethingElseMovesTheirMouthForAsLongAsTheySpeak() => With((bodies, world, people) =>
+    {
+        foreach (Move move in (Move[])[Move.Lifts, Move.Hammers, Move.Wipes])
+        {
+            float said = 0, after = 0;
+            for (int step = 0; step < 60 * 6; step++)
+            {
+                double now = (int)move * 100 + step * (double)Second;
+                bodies.Show(1, people[0], move, default, 0, now, into: step / 360f);
+                if (step < 90) bodies.Speaks(1);
+                world.Publish();
+                (_, _, float open, float round) = bodies.FaceOf(1)!.Value;
+                if (step < 90) said = MathF.Max(said, MathF.Max(open, round));
+                else if (step > 90 + 60) after = MathF.Max(after, MathF.Max(open, round));
+            }
+            Assert.InRange(said, .3f, 1);
+            Assert.Equal(0, after);
+        }
+    });
+
+    [Fact]
     public void NobodyAsksForAFaceThatIsTooFarAwayToBeSeen() => With((bodies, world, people) =>
     {
         // At 14 m they still have the body with a face, and past 18 m they don't.

@@ -128,6 +128,8 @@ internal sealed class Bodies : IDisposable
         internal JointTwist[] Forearms { get; } = new JointTwist[4];
         internal bool IsShown { get; set; }
 
+        /// <summary>Whether they speak on this picture, whatever their hands are at.</summary>
+        internal bool Speaks { get; set; }
         /// <summary>What their face does, when it was last asked, and what the Engine was last told of it.</summary>
         internal Face Face;
         internal double Faced { get; set; }
@@ -290,6 +292,12 @@ internal sealed class Bodies : IDisposable
     /// <summary>For a test: how far the Engine was told to shut each eye of somebody, to open their mouth and to make it round, or null for a body without a face.</summary>
     internal (float Left, float Right, float Open, float Round)? FaceOf(ulong id) =>
         all[id] is { Level.Face: { Many: > 0 } face } one ? one.Shapes.Length == 0 ? default((float, float, float, float)) : (one.Shapes[face.LeftLid], one.Shapes[face.RightLid], one.Shapes[face.Open], one.Shapes[face.Round]) : null;
+
+    /// <summary>Whoever was just shown speaks on this picture. Whoever is shown to talk does so anyway: this is for those whose hands are at something else.</summary>
+    internal void Speaks(ulong id)
+    {
+        if (all.TryGetValue(id, out One? one) && one.IsShown) one.Speaks = true;
+    }
 
     /// <summary>How far along somebody is in a move, from 0 to 1.</summary>
     internal float AlongOf(ulong id, Move move) => all.TryGetValue(id, out One? one) ? (float)one.Along[(int)move] : 0;
@@ -704,6 +712,8 @@ internal sealed class Bodies : IDisposable
                 continue;
             }
             one.IsShown = false;
+            bool speaks = one.Speaks || one.Does == Move.Talk || one.Gestures == Move.Talk && one.Gesture > .5f;
+            one.Speaks = false;
             one.Plays ??= engine.Animation.CreateInstance(new(one.Level!.Look, one.Thing));
             // The first of them lies at the bottom, and each of the others covers as much of it as is due to it.
             float under = 0;
@@ -730,7 +740,7 @@ internal sealed class Bodies : IDisposable
                 }
             }
             engine.Animation.SetLayers(new(one.Plays, one.Layers.AsMemory(0, many), joints));
-            if (one.Fights is null && one.Level!.Face.Many > 0) Look(one, one.Level.Face);
+            if (one.Fights is null && one.Level!.Face.Many > 0) Look(one, one.Level.Face, speaks);
             if (one.IsPlanted)
             {
                 Plant(one);
@@ -750,12 +760,12 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>Their eyes blink, or are shut while they lie there, and their mouth moves while they talk. From further away nobody sees it.</summary>
-    private void Look(One one, in Features face)
+    private void Look(One one, in Features face, bool speaks)
     {
         if (Vector3.DistanceSquared(one.Feet, SeenFrom) > SeesFaces * SeesFaces) return;
-        one.Face.Step(one.Id, one.At, one.Does == Move.Lie, one.Does == Move.Talk || one.Gestures == Move.Talk && one.Gesture > .5f, (float)Math.Clamp(one.At - one.Faced, 0, 60));
+        one.Face.Step(one.Id, one.At, one.Does == Move.Lie, speaks, (float)Math.Clamp(one.At - one.Faced, 0, 60));
         one.Faced = one.At;
-        (float Shut, float Open, float Round) makes = (one.Face.Shut, one.Face.Open * Speaks, one.Face.Round * Speaks);
+        (float Shut, float Open, float Round) makes = (one.Face.Shut, one.Face.Open * Opens, one.Face.Round * Opens);
         if (makes == one.Makes) return;
         one.Makes = makes;
         if (one.Shapes.Length != face.Many) one.Shapes = new float[face.Many];
@@ -764,7 +774,7 @@ internal sealed class Bodies : IDisposable
     }
 
     // From how far away faces are seen, in metres, and how far somebody who talks opens their mouth, against how far it goes.
-    private const float SeesFaces = 12, Speaks = .8f;
+    private const float SeesFaces = 12, Opens = .8f;
 
     /// <summary>Their legs go to where their feet are, and their head to where they look.</summary>
     private void Plant(One one)

@@ -56,6 +56,34 @@ public sealed class CratesTests(ITestOutputHelper output)
     });
 
     [Fact]
+    public void Whoever_answers_while_they_take_one_up_moves_their_mouth() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        ActorId who = Worker(game);
+        game.Life.PassTo(9.3);
+        Bodies bodies = game.Drawn();
+        ulong id = game.Life.DrawnAs(who);
+        bodies.SeenFrom = game.Town.SpotOf(who)!.Value.Feet;
+        Assert.True(Until(game, 30, () => game.Life.HaulsOf(who) is { Stage: Hauls.TakesUp, Into: > .1f }));
+        Assert.Equal(0, Mouth());
+        game.Life.Says(who, "Good day.");
+        float said = 0;
+        for (int step = 0; step < 28; step++) said = MathF.Max(said, Mouth());
+        Assert.InRange(said, .3f, 1);
+        // They have said it and still lift.
+        for (int step = 0; step < 12; step++) Mouth();
+        Assert.Equal(Hauls.TakesUp, game.Life.HaulsOf(who).Stage);
+        Assert.Equal(0, Mouth());
+
+        float Mouth()
+        {
+            game.Step();
+            game.Draw(id);
+            (_, _, float open, float round) = bodies.FaceOf(id)!.Value;
+            return MathF.Max(open, round);
+        }
+    }, files: true);
+
+    [Fact]
     public void Whoever_is_spoken_to_ends_what_they_have_begun_and_then_waits_with_it() => TownPlay.Play(OldVillage.Lay(default), game =>
     {
         ActorId who = Worker(game);

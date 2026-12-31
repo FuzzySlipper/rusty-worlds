@@ -1130,6 +1130,14 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     {
         bool talks = one.TalksUntil > now;
         (Move does, float? looks) = manners.Of(one.Who.Value, !talks ? WithPlayer.Nothing : one.SpeaksUntil > now ? WithPlayer.Speaks : WithPlayer.Listens, now);
+        if (!Shows(all, id, one, at, now, talks, does, looks)) return false;
+        // Their hands may be at a crate or at their work meanwhile.
+        if (does == Move.Talk) all.Speaks(id);
+        return true;
+    }
+
+    private bool Shows(Bodies all, ulong id, Villager one, in Standing at, double now, bool talks, Move does, float? looks)
+    {
         if (one.Station is Station station && one.Works.IsAt)
         {
             (Move Does, float Into)? shows = station.Shows(one.Works);
