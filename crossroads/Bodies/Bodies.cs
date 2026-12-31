@@ -334,11 +334,19 @@ internal sealed class Bodies : IDisposable
         if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
         // Whoever gets in is about to begin.
         if (works.Stage == Settles.GetsIn) for (int i = 0; i < one.Busy.Length; i++) (one.Busy[i], one.Along[i]) = i == (int)station.First ? (1, 0) : (0, one.Along[i]);
-        Hands hands = station.Hands(works, one.Level!.Right.Up, MathF.IEEERemainder(one.Walks!.Yaw - yaw, MathF.Tau), one.Busy, one.Along);
+        float turned = MathF.IEEERemainder(one.Walks!.Yaw - yaw, MathF.Tau);
+        Hands hands = station.Hands(works, one.Level!.Right.Up, turned, one.Busy, one.Along);
         (one.Right, one.Left, one.Out, one.Leans) = (Reaches(hands.Right, true, 1), Reaches(hands.Left, false, 1), hands.Out, hands.Leans);
+        // What they are at doesn't turn with them, and so their hands don't either for as long as they are on it.
+        if (station.LetsGo && turned != 0)
+        {
+            Quaternion back = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turned);
+            one.Right = one.Right with { Wrist = Vector3.Transform(one.Right.Wrist, back), Turned = back * one.Right.Turned };
+            one.Left = one.Left with { Wrist = Vector3.Transform(one.Left.Wrist, back), Turned = back * one.Left.Turned };
+        }
         foreach (Tool tool in station.Tools)
         {
-            if (one.Has[Array.IndexOf(station.Tools, tool)] = Station.Has(tool, works, one.Busy, one.Along))
+            if (one.Has[Array.IndexOf(station.Tools, tool)] = station.Has(tool, works, turned, one.Busy, one.Along))
                 foreach (Box part in tool.Parts)
                 {
                     (Vector3 where, Quaternion turn) = Fist.Holds(tool.Right, part.Centre);

@@ -248,11 +248,13 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
 
     private static Move FirstOf(Work work) => (Move)work.Does.Pieces.MaxBy(one => one.Often).Does;
 
-    /// <summary>Whether the hands let go of what they are at when one turns away from it. Nobody lets go of a hammer.</summary>
+    /// <summary>
+    /// Whether the hands stay on what they are at while one turns a little, and let go of it when one turns away. A saw then stays in its cut. Nobody lets go of a hammer: that goes along with them.
+    /// </summary>
     internal bool LetsGo { get; init; }
 
-    /// <summary>Where the right hand has its tool meanwhile, for the man with the hands of <see cref="Task.Tall"/>. Else it goes along with whatever they do, and nobody waves a saw about while they talk.</summary>
-    internal Grip Carries { get; init; }
+    // From when to when the hands leave it as one turns away, in radians.
+    private const float Holds = .35f, Left = .7f;
 
     /// <summary>Where the hands go.</summary>
     /// <param name="works">What they are at. Whoever gets in has their hands go to what they begin with, and whoever gets out puts down what they have in them first.</param>
@@ -285,16 +287,14 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
             all = new(Grip.Mix(all.Right, lies.Right, far), Grip.Mix(all.Left, lies.Left, far), all.Out + (lies.Out - all.Out) * far, all.Leans);
             isIn = 1 - Task.Eased((works.Into - Down) / (1 - Down));
         }
-        float free = LetsGo ? Math.Clamp((MathF.Abs(turned) - .35f) / .35f, 0, 1) : 0, right = isIn;
-        isIn *= 1 - free;
-        if (Carries.Weight > 0) all = all with { Right = Grip.Mix(all.Right, Carries with { At = Carries.At * (up / Task.Tall) }, Task.Eased(free)) };
-        else right = isIn;
-        return new(all.Right with { Weight = all.Right.Weight * right }, all.Left with { Weight = all.Left.Weight * isIn }, all.Out * isIn, all.Leans * isIn);
+        if (LetsGo) isIn *= 1 - Math.Clamp((MathF.Abs(turned) - Holds) / (Left - Holds), 0, 1);
+        return new(all.Right with { Weight = all.Right.Weight * isIn }, all.Left with { Weight = all.Left.Weight * isIn }, all.Out * isIn, all.Leans * isIn);
     }
 
     /// <summary>Whether they have a tool in their hand.</summary>
-    internal static bool Has(Tool tool, in AtWork works, ReadOnlySpan<float> share, ReadOnlySpan<double> along) =>
-        tool.Held is not { } held ? works.Stage == Settles.In || works.Stage == Settles.GetsOut && works.Into < Down : works.Stage == Settles.In && share[(int)held.Does] > .98f && along[(int)held.Does] >= held.From && along[(int)held.Does] <= held.To;
+    /// <param name="turned">How far they have turned away from their place, in radians.</param>
+    internal bool Has(Tool tool, in AtWork works, float turned, ReadOnlySpan<float> share, ReadOnlySpan<double> along) =>
+        tool.Held is not { } held ? !(LetsGo && MathF.Abs(turned) > Holds) && (works.Stage == Settles.In || works.Stage == Settles.GetsOut && works.Into < Down) : works.Stage == Settles.In && share[(int)held.Does] > .98f && along[(int)held.Does] >= held.From && along[(int)held.Does] <= held.To;
 
     private static readonly Color Iron = Color.FromSrgb(.27f, .28f, .31f), Ash = Color.FromSrgb(.55f, .41f, .26f), Glows = Color.FromSrgb(.95f, .42f, .12f), Linen = Color.FromSrgb(.72f, .67f, .56f),
         Clay = Color.FromSrgb(.62f, .36f, .24f);
@@ -388,8 +388,8 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         ],
         new Task(Move.Saws) { Goes = [new(0, pushes), new(.5f, pulls)], Leaves = .3f, Keeps = holdsWood, Leans = .15f })
     {
-        // The saw stays in the wood until they turn away. Then it hangs at their side.
-        Waits = (pushes, holdsWood), WaitsLeaning = .45f, Over = 0, LetsGo = true, Closer = .17f, Carries = new(new(.3f, .84f, .08f), Vector3.Normalize(new(-.1f, .15f, 1)), Fingers: new(.08f, -1, .1f), Elbow: behind),
+        // The saw stays in the wood, also when they turn away and let go of it.
+        Waits = (pushes, holdsWood), WaitsLeaning = .45f, Over = 0, LetsGo = true, Closer = .17f,
         Stands =
         [
             // The log, cut half through where the saw is.

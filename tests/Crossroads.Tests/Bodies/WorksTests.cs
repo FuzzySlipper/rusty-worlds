@@ -267,6 +267,75 @@ public sealed class WorksTests(ITestOutputHelper says)
         });
     }
 
+    /// <summary>Whoever saws stops and turns to somebody, a little or right round, and back again. The blade is in its cut all the time, in their hand or without it.</summary>
+    [Fact]
+    public void TheSawStaysInItsCutHoweverFarOneTurnsToWhoeverSpeaks()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            Station station = Station.Of("wood 2")!;
+            Tool saw = station.Tools[0];
+            Box[] stands = [.. station.StandsAt(default, 0)];
+            (Box cut, float top) = (stands[2], stands[0].Centre.Y + stands[0].Size.Y / 2);
+            bool failed = false;
+            foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
+            {
+                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+                int right = (int)AnimationJoints.IndexOf(engine.Animation.ReadJoints(mesh).ToArray(), "hand_r");
+                foreach (float turns in (float[])[.2f, -.2f, .34f, -.34f, .5f, 1.6f, -1.6f, 3])
+                {
+                    AtWork works = default;
+                    works.Put(true);
+                    (float yaw, float aside, float asideAt, float highest, float jumps, float fastest, int changes, int inWood) = (0, 0, 0, -9, 0, 0, 0, 0);
+                    bool had = true;
+                    Vector3? before = null, hand = null;
+                    for (int step = 0; step < 60 * 14; step++)
+                    {
+                        // They turn as fast as in a town, and saw on once they stand as before.
+                        bool speaks = step is > 60 * 3 and < 60 * 8;
+                        works.Step(station.Work, true, MathF.Abs(yaw) < .05f, speaks || MathF.Abs(yaw) > .05f, 7, Second);
+                        if (speaks && works.Pauses) yaw += Math.Clamp(turns - yaw, -9 * Second, 9 * Second);
+                        else if (!speaks) yaw -= Math.Clamp(yaw, -1.8f * Second, 1.8f * Second);
+                        (Move Does, float Into)? shows = station.Shows(works);
+                        bodies.SeenFrom = default;
+                        bodies.Show(1, who, shows?.Does ?? Move.Listen, station.Feet(works, default, 0), yaw, step * (double)Second, toGo: 0, into: shows?.Into);
+                        bodies.Works(100, 1, station, works, default, 0);
+                        world.Publish();
+                        if (step < 30) continue;
+                        Transform wrist = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span[right].World;
+                        bool has = bodies.Has(1, station, saw);
+                        (Vector3 middle, Quaternion turned) = Bodies.Lies(saw, saw.Parts[1], station.Feet(works, default, 0), 0);
+                        if (has)
+                        {
+                            Piece held = Held(saw.Parts, true, wrist)[1];
+                            (middle, turned) = (held.At, held.Turned);
+                        }
+                        for (int i = 0; i < 60; i++)
+                        {
+                            Vector3 point = middle + Vector3.Transform(new Vector3(-.5f, i / 59f - .5f, 0) * saw.Parts[1].Size, turned);
+                            if (MathF.Abs(point.Z - cut.Centre.Z) > cut.Size.Z / 2) continue;
+                            inWood++;
+                            if (MathF.Abs(point.X - cut.Centre.X) is float side && side > aside) (aside, asideAt) = (side, step * Second);
+                            highest = MathF.Max(highest, point.Y - top);
+                        }
+                        if (before is Vector3 last && has != had) (jumps, changes) = (MathF.Max(jumps, Vector3.Distance(last, middle)), changes + 1);
+                        if (hand is Vector3 was) fastest = MathF.Max(fastest, Vector3.Distance(was, wrist.Translation) / Second);
+                        (before, had, hand) = (middle, has, wrist.Translation);
+                    }
+                    says.WriteLine($"{table.BodyOf(who),-12} turns {turns:0.00}: {aside * 1000:0} mm beside the cut (at {asideAt:0.00} s), teeth at least {-highest * 1000:0} mm deep, changes hands {changes} times and jumps {jumps * 1000:0} mm, hand at most {fastest:0.0} m/s");
+                    // As fast as they turn, a stretched arm gets to more than 5 m/s by itself.
+                    failed |= aside > .012f || highest > 0 || inWood == 0 || changes != (MathF.Abs(turns) > .35f ? 2 : 0) || jumps > .02f || fastest > 7;
+                }
+            }
+            Assert.False(failed, "The saw leaves its cut or jumps.");
+        });
+    }
+
     [Theory]
     [InlineData("anvil")]
     [InlineData("counter")]
