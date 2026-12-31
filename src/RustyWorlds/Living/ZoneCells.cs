@@ -44,7 +44,7 @@ public sealed class ZoneCells(Zones zones, Roster roster, uint cost = 50, Func<Z
     private readonly HashSet<PlanarNavCell> within = [];
     private readonly List<Row> rows = [];
     private readonly List<Footing> ground = [];
-    private readonly Dictionary<(long X, long Z, float Height), bool> asked = [];
+    private readonly Dictionary<Vector3, bool> asked = [];
 
     /// <summary>A cell that a zone could be in, and how high feet stand there.</summary>
     private readonly record struct Footing(PlanarNavCell Cell, float Height);
@@ -157,7 +157,7 @@ public sealed class ZoneCells(Zones zones, Roster roster, uint cost = 50, Func<Z
                 int from = next;
                 Vector3 middle = cells.Middle(x, z);
                 for (; next < all.Length && (all[next].Cell.X, all[next].Cell.Z) == (x, z); next++)
-                    if (all[next].Height is float height && height >= at.Y - ZoneKind.Under && height < at.Y + zone.Kind.Shape.Height && IsIn(zone, x, z, middle with { Y = height }, half)) within.Add(all[next].Cell);
+                    if (all[next].Height is float height && height >= at.Y - ZoneKind.Under && height < at.Y + zone.Kind.Shape.Height && IsIn(zone, middle with { Y = height }, half)) within.Add(all[next].Cell);
                 // Each knows all the floors over and under it by now.
                 foreach (Footing one in all[from..next])
                     if (within.Contains(one.Cell)) Widen(cells, begun, new(x, x, z, z, one.Height, one.Height));
@@ -211,9 +211,9 @@ public sealed class ZoneCells(Zones zones, Roster roster, uint cost = 50, Func<Z
 
     /// <summary>
     /// Whether a zone is anywhere in a cell: in its middle, or at its edge, where people come through on their way to the next. The spots on an edge are the next cell's too, so the
-    /// game is asked about each of them once.
+    /// game is asked about each of them once, as long as it comes out the same from both.
     /// </summary>
-    private bool IsIn(Zone zone, long x, long z, Vector3 middle, float half)
+    private bool IsIn(Zone zone, Vector3 middle, float half)
     {
         bool within = false;
         // The middle first: in most cells that is all there is to ask.
@@ -222,16 +222,19 @@ public sealed class ZoneCells(Zones zones, Roster roster, uint cost = 50, Func<Z
             int spot = (i + 4) % 9, aside = spot % 3 - 1, ahead = spot / 3 - 1;
             Vector3 feet = roster.InPlace(zone.Place, middle + new Vector3(aside * half, 0, ahead * half));
             if (!zone.Holds(feet)) continue;
-            if (i == 0 ? zones.IsAt(zone, feet) : IsAt(zone, (2 * x + aside, 2 * z + ahead, middle.Y), feet)) return true;
+            if (i == 0 ? zones.IsAt(zone, feet) : IsAt(zone, feet)) return true;
             within = true;
         }
         // Its edge just touches the cell between the spots that were asked about.
         return !within;
     }
 
-    private bool IsAt(Zone zone, (long X, long Z, float Height) spot, Vector3 feet)
+    /// <summary>
+    /// What the game says of a spot, from before if it was asked about this very one. An edge can come out a hair to one side as seen from the next cell, and a game's own fire may end between the two.
+    /// </summary>
+    private bool IsAt(Zone zone, Vector3 feet)
     {
-        if (!asked.TryGetValue(spot, out bool burns)) asked.Add(spot, burns = zones.IsAt(zone, feet));
+        if (!asked.TryGetValue(feet, out bool burns)) asked.Add(feet, burns = zones.IsAt(zone, feet));
         return burns;
     }
 }

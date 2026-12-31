@@ -147,6 +147,28 @@ public sealed class ZoneBoxesTests
         Assert.True(looks.Count > 20, $"It looked {looks.Count} ways only.");
     });
 
+    /// <summary>
+    /// A game's fire has cubes with edges of its own. The edge between two cells of .4 m comes out a hair lower from one side than from the other, and a cube may end between the two. Then
+    /// the game says something else for each, and neither cell may go by what was said to the other.
+    /// </summary>
+    [Theory]
+    [InlineData(.3), InlineData(.4), InlineData(.5), InlineData(.8)]
+    public void They_are_the_same_where_a_cube_ends_on_the_edge_of_a_cell(double cell) => Bed.Run([], bed =>
+    {
+        bed.Lay(Floor);
+        ZoneKind tile = new("tile", Burns, ZoneShape.Box(new(5, .5f), 4));
+        ulong id = 0;
+        for (int i = -32; i < 32; i++)
+        {
+            float from = i * .125f;
+            Ward ward = new([Burns], zones: [tile]) { Burns = feet => feet.X >= from && feet.X < from + .125f };
+            ward.Zones.Lay(tile, Place, default);
+            Vector3 least = new(-5, -1, -1), most = new(5, 2, 1);
+            WalkGrid listed = bed.Grid(++id, least, most, cell, new CellByCell(ward)), boxes = bed.Grid(++id, least, most, cell, new ZoneCells(ward.Zones, ward.Roster));
+            Assert.Equal(Costs(bed, listed), Costs(bed, boxes));
+        }
+    });
+
     /// <summary>A game's own fire is dear to ask. Eight that burn side by side, as the tiles of a burning house do, are asked about where something has changed, and once at each spot.</summary>
     [Fact]
     public void The_game_is_asked_only_about_the_zone_that_changed_and_once_about_each_spot() => Bed.Run([], bed =>
