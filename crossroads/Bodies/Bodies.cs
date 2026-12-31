@@ -45,7 +45,10 @@ internal sealed class Bodies : IDisposable
     /// <param name="Planted">How its legs are bent so that its feet stay where they are.</param>
     /// <param name="Run">How it runs.</param>
     /// <param name="Hips">Where its hips are in each move in which they do.</param>
-    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room);
+    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room, Features Face);
+
+    /// <summary>Which shapes of a model shut its eyes, open its mouth and make it round, and how many it has. A plainer one has none.</summary>
+    private readonly record struct Features(int LeftLid, int RightLid, int Open, int Round, int Many);
 
     /// <summary>The joints of an arm, and those in the forearm that take a share of the hand's turn.</summary>
     /// <param name="Long">How long it is from the shoulder to the wrist, in metres.</param>
@@ -124,6 +127,12 @@ internal sealed class Bodies : IDisposable
         internal JointOverride[] Hands { get; } = new JointOverride[2];
         internal JointTwist[] Forearms { get; } = new JointTwist[4];
         internal bool IsShown { get; set; }
+
+        /// <summary>What their face does, when it was last asked, and what the Engine was last told of it.</summary>
+        internal Face Face;
+        internal double Faced { get; set; }
+        internal float[] Shapes { get; set; } = [];
+        internal (float Shut, float Open, float Round) Makes { get; set; }
     }
 
     private readonly IEngineContext engine;
@@ -196,7 +205,15 @@ internal sealed class Bodies : IDisposable
         AnimationJointWeight[] heads = [.. Enumerable.Range(0, joints.Length).Select(i => (uint)i).Where(joint => Under(joint, neck)).Select(joint => new AnimationJointWeight(joint, 1))];
         PlantedLegs planted = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), motions[(int)Move.Stand].Clip, motions[(int)Move.Stroll].Clip);
         HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
-        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, legs, upper, heads, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length]);
+        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, legs, upper, heads, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
+
+        Features FaceOf()
+        {
+            AnimationMorphTarget[] shapes = engine.Animation.ReadMorphTargets(mesh).ToArray();
+            int Of(string name) => Array.FindIndex(shapes, shape => shape.Name == name);
+            Features face = new(Of("blink_L"), Of("blink_R"), Of("mouth_open"), Of("mouth_oh"), shapes.Length);
+            return Math.Min(Math.Min(face.LeftLid, face.RightLid), Math.Min(face.Open, face.Round)) < 0 ? default : face;
+        }
 
         bool Under(uint joint, uint above)
         {
@@ -269,6 +286,10 @@ internal sealed class Bodies : IDisposable
     /// <summary>For a test: where what somebody carries is in their right hand, and how it is turned there.</summary>
     internal Box HeldOf(ulong id) => new(all[id].Hauled, Vector3.One, default);
     internal Quaternion HeldTurned(ulong id) => Quaternion.Inverse(all[id].Right.Turned);
+
+    /// <summary>For a test: how far the Engine was told to shut each eye of somebody, to open their mouth and to make it round, or null for a body without a face.</summary>
+    internal (float Left, float Right, float Open, float Round)? FaceOf(ulong id) =>
+        all[id] is { Level.Face: { Many: > 0 } face } one ? one.Shapes.Length == 0 ? default((float, float, float, float)) : (one.Shapes[face.LeftLid], one.Shapes[face.RightLid], one.Shapes[face.Open], one.Shapes[face.Round]) : null;
 
     /// <summary>How far along somebody is in a move, from 0 to 1.</summary>
     internal float AlongOf(ulong id, Move move) => all.TryGetValue(id, out One? one) ? (float)one.Along[(int)move] : 0;
@@ -654,7 +675,7 @@ internal sealed class Bodies : IDisposable
         if (level == one.Level) return level;
         // Another model is moved by a player of its own, which goes on where the one before it was.
         one.Plays?.Dispose();
-        (one.Plays, one.Level, one.Told) = (null, level, 0);
+        (one.Plays, one.Level, one.Told, one.Makes) = (null, level, 0, default);
         return level;
     }
 
@@ -709,6 +730,7 @@ internal sealed class Bodies : IDisposable
                 }
             }
             engine.Animation.SetLayers(new(one.Plays, one.Layers.AsMemory(0, many), joints));
+            if (one.Fights is null && one.Level!.Face.Many > 0) Look(one, one.Level.Face);
             if (one.IsPlanted)
             {
                 Plant(one);
@@ -726,6 +748,23 @@ internal sealed class Bodies : IDisposable
                 new(one.Level!.Moves[move].Clip, Time: (float)along, Normalized: true, Weight: much, Additive: false, ReferenceTime: 0, JointWeightsStart: 0, JointWeightsLen: part ? (uint)joints.Length : 0);
         }
     }
+
+    /// <summary>Their eyes blink, or are shut while they lie there, and their mouth moves while they talk. From further away nobody sees it.</summary>
+    private void Look(One one, in Features face)
+    {
+        if (Vector3.DistanceSquared(one.Feet, SeenFrom) > SeesFaces * SeesFaces) return;
+        one.Face.Step(one.Id, one.At, one.Does == Move.Lie, one.Does == Move.Talk || one.Gestures == Move.Talk && one.Gesture > .5f, (float)Math.Clamp(one.At - one.Faced, 0, 60));
+        one.Faced = one.At;
+        (float Shut, float Open, float Round) makes = (one.Face.Shut, one.Face.Open * Speaks, one.Face.Round * Speaks);
+        if (makes == one.Makes) return;
+        one.Makes = makes;
+        if (one.Shapes.Length != face.Many) one.Shapes = new float[face.Many];
+        (one.Shapes[face.LeftLid], one.Shapes[face.RightLid], one.Shapes[face.Open], one.Shapes[face.Round]) = (makes.Shut, makes.Shut, makes.Open, makes.Round);
+        engine.Animation.SetMorphWeights(new(one.Plays!, one.Shapes));
+    }
+
+    // From how far away faces are seen, in metres, and how far somebody who talks opens their mouth, against how far it goes.
+    private const float SeesFaces = 12, Speaks = .8f;
 
     /// <summary>Their legs go to where their feet are, and their head to where they look.</summary>
     private void Plant(One one)

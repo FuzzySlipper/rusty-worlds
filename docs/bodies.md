@@ -257,7 +257,8 @@ that move, so `Bodies` changes the model itself.
 - Whoever works the firemen's pump only stands at it, and whoever throws a bucket of water does too.
 - Helping somebody up, striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
   doesn't come down.
-- Whoever sleeps has their eyes open and their shoes on.
+- Whoever sleeps has their shoes on.
+- Faces blink, talk and sleep, and do nothing else: nobody smiles or frowns yet, though the bodies have shapes for it. In the ring they do nothing at all, and the plainer bodies have no face that could.
 - At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, those at the beans only stand there when they carry no crate, a crate that lies there stops nobody, and whoever sells hands nothing across. The iron on the anvil glows
   as long as it lies there.
 - Going to bed and getting up from it happen at once.
