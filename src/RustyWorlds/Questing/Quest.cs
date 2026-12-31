@@ -25,6 +25,15 @@ public interface IQuestRules
     /// (<see cref="Noticing.Knowledge.GoesBy"/>), with the quest's name as the matter. It is asked often, and changes nothing.
     /// </summary>
     bool Knows(string asker, Quest quest);
+
+    /// <summary>
+    /// A save has a quest that its kind doesn't fit any more, because the game has changed since. The game says how it goes on: with other waits or
+    /// parts, or over at no cost to the player (<see cref="QuestState.End"/>), and then all that it held and its kind still knows is given back at the
+    /// next look. Null leaves it out with a warning, and the save goes on having it.
+    /// </summary>
+    /// <param name="saved">As it was saved.</param>
+    /// <param name="why">What doesn't fit, in a sentence.</param>
+    QuestState? Changed(QuestState saved, string why) => null;
 }
 
 /// <summary>One quest, under way or over. The game reads it. What becomes of it is written in its kind, and <see cref="Quests"/> carries that out.</summary>
@@ -39,11 +48,26 @@ public sealed class Quest
         internal bool Asks = true;
     }
 
+    /// <summary>Something it needs or has needed. While it is held it can be lost, and once it has been let go it is only still to be given back.</summary>
+    internal sealed class Held(QuestPart part, string? what, double since)
+    {
+        internal QuestPart Part => part;
+        internal string? What => what;
+        internal double Since => since;
+        internal double? GivenBack;
+        internal string? StillToDo;
+
+        /// <summary>Whether the quest has let go of it.</summary>
+        internal bool IsLet;
+        internal bool Asks = true;
+    }
+
     internal readonly record struct Runs(Limit Limit, double Until, double Since);
 
     internal readonly List<Open> Waiting = [];
     internal readonly List<QuestCame> Before = [];
     internal readonly List<Runs> Running = [];
+    internal readonly List<Held> Needs = [];
 
     // How much has come about at one moment, for a round that never ends.
     internal double RoundAt = double.NaN;
@@ -105,6 +129,40 @@ public sealed class Quest
         return null;
     }
 
+    /// <summary>
+    /// Who or what a part of it is, or was last when the quest doesn't have it any more, by the game's name. Null when nobody has been found for it, or when it
+    /// hasn't been needed yet.
+    /// </summary>
+    public string? this[string part]
+    {
+        get
+        {
+            for (int i = Needs.Count - 1; i >= 0; i--) if (Needs[i].Part.Name == part) return Needs[i].What;
+            return Kind.PartOf(part) is null ? throw new ArgumentException($"'{Kind.Name}' has no part '{part}'.", nameof(part)) : null;
+        }
+    }
+
+    /// <summary>Whether it has somebody or something for this part now.</summary>
+    public bool Holds(string part) => HeldAs(part) is { What: not null };
+
+    /// <summary>Whom and what it has needed so far, those that it doesn't have any more as well, in the order in which they came.</summary>
+    public IEnumerable<QuestHolds> Parts => Needs.Select(static held => new QuestHolds(held.Part.Name, held.What, held.Since) { GivenBack = held.GivenBack, StillToDo = held.StillToDo, Asks = held.Asks });
+
+    internal Held? HeldAs(string part)
+    {
+        foreach (Held held in Needs) if (!held.IsLet && held.Part.Name == part) return held;
+        return null;
+    }
+
+    internal bool HasToGiveBack
+    {
+        get
+        {
+            foreach (Held held in Needs) if (held is { IsLet: true, GivenBack: null }) return true;
+            return false;
+        }
+    }
+
     internal Open? WaitsFor(string name)
     {
         foreach (Open open in Waiting) if (open.Wait.Name == name) return open;
@@ -132,6 +190,7 @@ public sealed record QuestState(string Name, string Kind, double Began)
     public IReadOnlyList<QuestWaits> Waits { get; init; } = [];
     public IReadOnlyList<QuestRuns> Limits { get; init; } = [];
     public IReadOnlyList<QuestCame> Came { get; init; } = [];
+    public IReadOnlyList<QuestHolds> Parts { get; init; } = [];
     public string? End { get; init; }
     public double? EndedAt { get; init; }
     public string? Fault { get; init; }

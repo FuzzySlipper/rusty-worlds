@@ -32,7 +32,19 @@ public abstract record QuestStep
     /// </summary>
     public Func<Quest, string>? Offers { get; init; }
 
-    /// <summary>The end that the quest comes to with this, or null when it goes on. Nothing is waited for any more then, and no limit runs.</summary>
+    /// <summary>The parts that it needs from then on (<see cref="QuestPart"/>). One that it has already stays as it is. If nobody fits, that is a loss.</summary>
+    public IReadOnlyList<string> Holds { get; init; } = [];
+
+    /// <summary>The parts that it doesn't need any longer. They are given back at once, and can't be lost any more.</summary>
+    public IReadOnlyList<string> Lets { get; init; } = [];
+
+    /// <summary>
+    /// Who takes up the asking from now on, in the place of whoever did, by the name that the record of what people know has for them. What
+    /// the player has said to it stands, which it doesn't when somebody asks anew (<see cref="Offers"/>).
+    /// </summary>
+    public Func<Quest, string>? TakenUpBy { get; init; }
+
+    /// <summary>The end that the quest comes to with this, or null when it goes on. Nothing is waited for any more then, no limit runs, and all that it held is given back before <see cref="Then"/>.</summary>
     public string? Ends { get; init; }
 }
 
@@ -104,6 +116,18 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
 {
     public IReadOnlyList<Limit> Limits { get; init; } = [];
 
+    /// <summary>Whom and what it needs, in the order in which they are found.</summary>
+    public IReadOnlyList<QuestPart> Parts { get; init; } = [];
+
+    /// <summary>The end that it comes to when a part is lost and the game says nothing else. It is one of <see cref="Ends"/> wherever that can be.</summary>
+    public string Nothing { get; init; } = "came to nothing";
+
+    internal QuestPart? PartOf(string name)
+    {
+        foreach (QuestPart part in Parts) if (part.Name == name) return part;
+        return null;
+    }
+
     internal Wait? WaitOf(string name)
     {
         foreach (Wait wait in Waits) if (wait.Name == name) return wait;
@@ -139,25 +163,31 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
 
     private void LookOver(IReadOnlyCollection<string> told, List<string> faults)
     {
-        List<QuestStep> steps = [.. Waits, .. Limits];
-        foreach (IGrouping<string, QuestStep> same in steps.GroupBy(static step => step.Name).Where(static same => same.Count() > 1))
-            Fault($"has {same.Count()} steps called '{same.Key}'");
+        List<QuestStep> steps = [.. Waits, .. Limits, .. Parts.SelectMany(static part => part.Losses)];
+        foreach (string same in steps.Select(static step => step.Name).Concat(Parts.Select(static part => part.LostForGood)).GroupBy(static name => name).Where(static same => same.Count() > 1).Select(static same => same.Key))
+            Fault($"has {steps.Count(step => step.Name == same)} steps called '{same}'");
+        foreach (IGrouping<string, QuestPart> same in Parts.GroupBy(static part => part.Name).Where(static same => same.Count() > 1)) Fault($"has {same.Count()} parts called '{same.Key}'");
         foreach (QuestStep step in steps)
         {
             foreach (string opens in step.Opens) if (WaitOf(opens) is null) Fault($"has no wait '{opens}' for '{step.Name}' to open");
             foreach (string starts in step.Starts) if (LimitOf(starts) is null) Fault($"has no limit '{starts}' for '{step.Name}' to start");
+            foreach (string holds in step.Holds.Concat(step.Lets)) if (PartOf(holds) is null) Fault($"has no part '{holds}' for '{step.Name}' to hold or to let go");
             if (step.Ends is string end && !Ends.Contains(end)) Fault($"comes to '{end}' with '{step.Name}', and that isn't among its ends");
-            if (step.Ends is not null && step.Opens.Count + step.Starts.Count > 0) Fault($"is over with '{step.Name}', and nothing that this opens or starts can come");
+            if (step.Ends is not null && step.Opens.Count + step.Starts.Count + step.Holds.Count > 0) Fault($"is over with '{step.Name}', and nothing that this opens or starts can come");
+            if (step.Offers is not null && step.TakenUpBy is not null) Fault($"has somebody ask anew and somebody else take it up, both with '{step.Name}'");
         }
 
         // Whatever a step that can come leads to can come too, unless the quest is over with it.
         HashSet<QuestStep> comes = [.. Waits.Where(static wait => wait.AtFirst)];
+        HashSet<QuestPart> held = [];
         Queue<QuestStep> left = new(comes);
+        foreach (QuestPart part in Parts) if (part.AtFirst) Hold(part);
         while (left.TryDequeue(out QuestStep? step))
         {
             if (step.Ends is not null) continue;
             foreach (string opens in step.Opens) if (WaitOf(opens) is Wait wait && comes.Add(wait)) left.Enqueue(wait);
             foreach (string starts in step.Starts) if (LimitOf(starts) is Limit limit && comes.Add(limit)) left.Enqueue(limit);
+            foreach (string holds in step.Holds) if (PartOf(holds) is QuestPart part) Hold(part);
         }
         foreach (Wait wait in Waits)
         {
@@ -167,11 +197,34 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
         foreach (Limit limit in Limits)
         {
             if (!comes.Contains(limit)) Fault($"has a limit '{limit.Name}' that nothing starts");
-            if (limit is { Then: null, Ends: null, Opens.Count: 0, Starts.Count: 0 }) Fault($"has a limit '{limit.Name}' from which nothing follows");
+            if (limit is { Then: null, Ends: null, Opens.Count: 0, Starts.Count: 0, Holds.Count: 0, Lets.Count: 0 }) Fault($"has a limit '{limit.Name}' from which nothing follows");
         }
-        foreach (string end in Ends) if (!comes.Any(step => step.Ends == end)) Fault($"can't come to '{end}', because nothing leads there");
-        if (!comes.Any(static step => step.Ends is not null)) Fault("has no way to an end");
+        bool toNothing = false;
+        foreach (QuestPart part in Parts)
+        {
+            if (!held.Contains(part)) Fault($"never needs '{part.Name}', because nothing holds it");
+            foreach (string on in part.On) if (!told.Contains(on)) Fault($"asks whether '{part.Name}' is lost once '{on}' is told, and nobody tells that");
+            if (!CanBeLost(part))
+            {
+                if (part.Losses.Count > 0) Fault($"says what comes of it when '{part.Name}' is lost, and that can't be");
+                continue;
+            }
+            int always = part.Losses.TakeWhile(static loss => loss.IsSo is not null || loss.Another is not null).Count();
+            if (always < part.Losses.Count - 1) Fault($"never comes to '{part.Losses[always + 1].Name}', because '{part.Losses[always].Name}' holds before it");
+            if (always < part.Losses.Count) continue;
+            toNothing |= held.Contains(part);
+            if (!Ends.Contains(Nothing)) Fault($"comes to '{Nothing}' when '{part.Name}' is lost, and that isn't among its ends");
+        }
+        foreach (string end in Ends) if (!comes.Any(step => step.Ends == end) && !(toNothing && end == Nothing)) Fault($"can't come to '{end}', because nothing leads there");
+        if (!toNothing && !comes.Any(static step => step.Ends is not null)) Fault("has no way to an end");
 
+        void Hold(QuestPart part)
+        {
+            if (!held.Add(part) || !CanBeLost(part)) return;
+            foreach (QuestLoss loss in part.Losses) if (comes.Add(loss)) left.Enqueue(loss);
+        }
+        // Whoever is only needed later may not be found then.
+        static bool CanBeLost(QuestPart part) => part.IsLost is not null || !part.AtFirst && !part.MayLack;
         void Fault(string what) => faults.Add($"'{Name}' {what}.");
     }
 }
