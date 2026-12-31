@@ -166,7 +166,7 @@ public abstract record QuestStep
 }
 ```
 
-This is part of a letter that somebody is to take to the smith's sister. `alive`, `kin`, `goes home` and the like are the game's.
+This is part of a letter that somebody is to take to the smith's sister, shortened. The whole of it is `crossroads/Letter/LetterDay.cs`, the scene `letter`. `alive`, `kin`, `goes home` and the like are the game's.
 
 ```csharp
 new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks for it any more"], [...])
@@ -187,7 +187,7 @@ new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks f
 - **What fits is the game's, and who is still free is known here.** `fits` names everybody who would do, the best first, and the quest takes the first that no other has for itself. `Shared` is for somebody who only has to be there to talk. `quests.NeededBy("mill")` says who has something.
 - **If nobody fits, it isn't begun.** `TryTake` returns null then and says for which part. `Take` throws, and is for a quest that needs nobody or whose people are always there.
 - **What it asks first is what it has lost,** and only then what it waits for. So a wait can count on everybody whom the quest needs.
-- **When a part is lost, the first of its `Losses` that holds comes about.** One with `Another` holds if there is somebody. If none holds, the quest comes to the end that the kind calls `Nothing`.
+- **When a part is lost, the first of its `Losses` that holds comes about.** One with `Another` holds if there is somebody. It can't also be an end, because nobody takes a place in a quest that is over. If none holds, the quest comes to the end that the kind calls `Nothing`.
 - **Whoever takes somebody's place takes up what was agreed on.** With `TakenUpBy` the asker is another, and the player's yes still stands. With `Offers` they are asked anew.
 - **A part that a step needs only later** has `AtFirst = false`, and the step names it in `Holds`. If there is nobody then, that is a loss like any other.
 - **Giving back comes once for everything that was held,** however the quest ends, also when it breaks, when a step lets go of a part, and when somebody is replaced. It comes too for somebody who is dead, so the game has to look. It comes before `Then`, which already sees everybody free.

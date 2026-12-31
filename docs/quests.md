@@ -190,7 +190,7 @@ It could go otherwise, and nobody has to write any of that down:
 
 - **Her house is empty.** Her neighbour knows that she has gone to the farm, and since when. The letter is for her and not for the house, so nothing has gone wrong.
 - **You save at the farm's gate,** and go on a month later. The journal says who told you what.
-- **You have thrown the letter away by mistake.** Its history says that it lies under the bench at the inn. Whether anybody in the game can tell you that is up to the game.
+- **You have thrown the letter away by mistake.** Its history says where it lies. Whether anybody in the game can tell you that is up to the game.
 - **If she had died,** the neighbour would have told you that, and the smith wouldn't know. You can bring him the letter and tell him, or leave that to somebody else.
 
 **An answer, and not a deed.** This one is for Chaos, and its planner suggested it. "Fourteen sacks left here at noon, and the receipt is overdue. Find out how many came in, and bring me word before the evening rations."
@@ -215,7 +215,15 @@ All in Crossroads. Each is a short branch, reviewed, playable by typing, and wor
    - If you gave your word and slept, she doesn't ask you again for a good while. Her brother goes at noon then, as he does from the second time on whenever nobody has said yes.
    - By typing: `words/scripts/flour.txt`, `flour-no.txt` and `flour-sacks.txt`.
 3. **What became of it.** A few things in Crossroads are followed. They are sold, given, stolen, put down, forgotten in a chest, burnt and cleared away. By typing, a developer asks what became of the one with this name, and gets the whole history or only the last line. It needs no quest, so it can also be done first.
-4. **The letter:** loss and handing on. Somebody has moved, a house burns, whoever asked dies, somebody else takes it up. The letter itself is followed.
+4. **The letter:** loss and handing on. **Built, for Patch to play:** the scene `letter`. The smith wants a letter taken to his sister, and on that same morning she moves to the farm.
+   - It is a road of its own, with the smithy at one end, the two houses of the scene `houses` in the middle, and the farm at the other. You begin at ten beside the smith. A second is a second here, and resting has hours pass at once.
+   - **What can be lost:** she moves at eleven, or at once when her house burns. Her house burns if you hold your torch to it, and goes on while you are away. The smith can die, and his wife takes it up. The sister can die, and then it is for her daughter at the farm. After a no the smith sends the carter, who can die on the road.
+   - **The letter itself** can burn, be sold to the pedlar, who takes it along at five, lie on the ground until the wind has it at eight, or lie in a drawer of a house that burns down. Once the smith has heard of it he writes a second one. If that is gone too he lets it be.
+   - **It always comes to one of five ends:** kept, done without you, brought back, gone for good, or nobody asks for it any more.
+   - He learns what became of it from you, from whoever he sent, or after three hours from people on the road. He pays only for a word that you gave and kept.
+   - The page "The letter" in the developer menu has a button for each loss, and says how to bring it about by playing.
+   - By typing: `words/scripts/letter.txt`, `letter-no.txt` and `letter-lost.txt`. `befalls smith-dies` and the like do what the buttons do.
+   - The tests lose each part of it in every state they can bring it into, more than thirty, and see each time that it ends and that everything is given back once. The baker of the flour and the keeper of the venison can be lost in the same way.
 5. **A written quest in Dagger's manner,** with a limit, a foe, a rescued merchant and two ways to end. [The second page](quests-in-code.md#a-real-script-in-the-new-form) has the real one it goes by.
 
 In each of them the hours are cut at random, a save is made after every step, and whoever is needed dies, leaves or is held up. Patch says when it begins.

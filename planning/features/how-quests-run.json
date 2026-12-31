@@ -43,7 +43,7 @@
       13213,
       13215
     ],
-    "notes": "The clock, knowledge and people can supply events. A quest's waits, limits and ends are in 0.1.113-dev (13212). Asking the player, their answer, who knows that it is done, and telling about one thing are in 0.1.115-dev (13213). Crossroads has a quest on each. People, places and things set aside for a quest, what becomes of it when one of them is lost, and giving them back once it is over come with 13215. What becomes of a thing is followed since 13214.",
+    "notes": "The clock, knowledge and people can supply events. A quest's waits, limits and ends are in 0.1.113-dev (13212). Asking the player, their answer, who knows that it is done, and telling about one thing are in 0.1.115-dev (13213). Crossroads has a quest on each. People, places and things set aside for a quest, what becomes of it when one of them is lost, and giving them back once it is over come with 13215. The scene letter has a quest that uses all of it. What becomes of a thing is followed since 13214.",
     "design": "docs/quests.md",
     "release": "0.1.113-dev"
   }

@@ -116,7 +116,7 @@ A fight in words says nothing about whether the fight is too fast for a person.
 
 **So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today, and Crossroads does with one exception that we know of.
 
-**The exception, for now: a fire near you in the scene `houses` (#13323).** It has a clock of its own in the Engine, which the game can't set going yet.
+**The exception, for now: a fire near you in the scenes `houses` and `letter` (#13323).** It has a clock of its own in the Engine, which the game can't set going yet.
 
 - **In a quick game it stands still.** What you light near you never burns there, and is said to be out some seconds later. A script that needs the fire rests or goes away, because fires far away go by the game's own clock.
 - **In the window it burns,** at normal speed on a machine with time to spare the same each time. Going fast it gets too little time, and a busy machine changes how it ends.
