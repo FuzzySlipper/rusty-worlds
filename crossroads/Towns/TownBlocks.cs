@@ -64,7 +64,7 @@ internal static class TownBlocks
         },
         End("inn", 4.6f, new Plot("house", new(8, 10.7f), North, new(12.4f, 9.2f)) { Words = ["inn"] }) with { Ground = paved },
         End("smithy", 7, Home("west", Behind, First, East), Home("east", Side - Behind, First, West), new Plot("house", new(8, 12.2f), North, new(8.2f, 7.2f)) { Words = ["smithy"] }),
-        End("barnyard", 5, new Plot("house", new(8, 11.2f), North, new(10.2f, 8.2f)) { Words = ["barn"] }) with { Spots = [new("wood 1", Good.Work, new(2.2f, 0, 4), North), new("wood 2", Good.Work, new(3.8f, 0, 4), North)] },
+        End("barnyard", 5, new Plot("house", new(8, 11.2f), North, new(10.2f, 8.2f)) { Words = ["barn"] }) with { Spots = [new("wood 1", Good.Work, new(2.2f, 0, 4.6f), North), new("wood 2", Good.Work, new(4.4f, 0, 4.6f), North)] },
         End("court", 8, Home("west", Behind, 6.6f, East), Home("east", Side - Behind, 6.6f, West), Home("south", 8, Side - Behind, North)),
         End("green", 6) with { Words = ["green"], Ground = ["gggppggg", "gggppggg", "gggppggg", .. Enumerable.Repeat("gggggggg", 5)], Spots = [OnBench("under the trees 1", 7, 8.6f, East, .8f), OnBench("under the trees 2", 9.4f, 10.4f, North, .8f)] },
         End("orchard", 3) with { Words = ["orchard"], Ground = ["gggppggg", .. Enumerable.Repeat("gggggggg", 7)] },

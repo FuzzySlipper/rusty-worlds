@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
@@ -68,8 +69,8 @@ internal static class OldVillage
             Put(e, s, 0, new(2.6f, .5f, .5f), WellBeds + .25f, leaves);
             Spot($"beans {e:0}", Good.Work, e, s + 1.3f, 0);
         }
-        Put(-1, -21, 20, new(3.2f, 1.1f, .9f), .55f, oak);
-        Spot("wood 1", Good.Work, -1.2f, -19, 20);
+        Put(-1.7f, -21.8f, 20, new(3.2f, 1.1f, .9f), .55f, oak);
+        Spot("wood 1", Good.Work, -2, -18.7f, 20);
         Spot("wood 2", Good.Work, .6f, -19.4f, 20);
         // Whoever has nowhere else to be stands about on the green.
         for (int i = 0; i < 12; i++)
@@ -89,7 +90,12 @@ internal static class OldVillage
         Vector3 At(float e, float s, float up = 0) => middle + east * e + south * s + Vector3.UnitY * up;
         float Yaw(float degrees) => LaidTown.Turned(turn, degrees);
         void Put(float e, float s, float looks, Vector3 size, float up, Color color) => outside.Add(new(At(e, s, up), size, color) { Turned = -Yaw(looks) });
-        void Spot(string name, GoodFor what, float e, float s, float looks) => open.Add(new(name, what, new Spot(Name, At(e, s), Yaw(looks))));
+        void Spot(string name, GoodFor what, float e, float s, float looks)
+        {
+            Spot at = new(Name, At(e, s), Yaw(looks));
+            open.Add(new(name, what, at));
+            if (what == Good.Work && Station.Of(name) is Station station) outside.AddRange(station.StandsAt(at.Feet, at.Yaw));
+        }
         // A point so far from the well, and so many degrees from north.
         static (float, float) Off(float degrees, float far) => (MathF.Sin(degrees * MathF.PI / 180) * far, -MathF.Cos(degrees * MathF.PI / 180) * far);
     }

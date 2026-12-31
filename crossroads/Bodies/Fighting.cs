@@ -9,8 +9,9 @@ namespace Crossroads.Bodily;
 /// <param name="Weight">How much of it is so, from 0 to 1. What is left the motion has.</param>
 /// <param name="TooFar">What happens where the arm is too short.</param>
 /// <param name="ElbowUp">Whether the elbow is out to the side at the height of the shoulder, as when a bow is drawn. Else it hangs.</param>
+/// <param name="Elbow">Where the elbow points, if it is somewhere else than those two, as when one saws. It is a place, and not a way.</param>
 /// <param name="Fingers">Which way the fingers point, as near as they can, where it matters how what is held is turned. Else as the forearm has it.</param>
-internal readonly record struct Grip(Vector3 At, Vector3 Along, float Weight = 1, TooFar TooFar = TooFar.ComesAfter, bool ElbowUp = false, Vector3 Fingers = default)
+internal readonly record struct Grip(Vector3 At, Vector3 Along, float Weight = 1, TooFar TooFar = TooFar.ComesAfter, bool ElbowUp = false, Vector3 Fingers = default, Vector3 Elbow = default)
 {
     /// <summary>One grip on its way into another.</summary>
     internal static Grip Mix(in Grip had, in Grip to, float far)
@@ -21,6 +22,7 @@ internal readonly record struct Grip(Vector3 At, Vector3 Along, float Weight = 1
         return to with
         {
             At = Vector3.Lerp(had.At, to.At, far), Along = Vector3.Normalize(Vector3.Lerp(had.Along, to.Along, far)), Weight = had.Weight + (to.Weight - had.Weight) * far, Fingers = Vector3.Lerp(had.Fingers, to.Fingers, far),
+            Elbow = had.Elbow == default || to.Elbow == default ? to.Elbow : Vector3.Lerp(had.Elbow, to.Elbow, far),
         };
     }
 }
@@ -66,14 +68,17 @@ internal static class Fist
     private static readonly Vector3 Shoulder = new(-.19f, 1.44f, .1f);
     internal static readonly Vector3 Elbow = new(-.9f, .85f, -.1f), ElbowUp = new(-.9f, 1.6f, -.2f);
 
+    /// <summary>What an elbow points to, as the model has it.</summary>
+    internal static Vector3 Points(bool right, bool elbowUp, Vector3 elbow) => elbow == default ? For(right, elbowUp ? ElbowUp : Elbow) : elbow;
+
     /// <summary>A point or a way that is given for a right hand, as it is for this one.</summary>
     internal static Vector3 For(bool right, Vector3 of) => right ? of : of with { X = -of.X };
 
     /// <summary>How a hand has to be turned and where its wrist has to be, both as the model has it, for the middle of its fist to be just there.</summary>
-    internal static (Vector3 Wrist, Quaternion Turned) Holding(bool right, Vector3 at, Vector3 along, bool elbowUp = false, Vector3 pointing = default)
+    internal static (Vector3 Wrist, Quaternion Turned) Holding(bool right, Vector3 at, Vector3 along, bool elbowUp = false, Vector3 pointing = default, Vector3 elbows = default)
     {
         // The way the forearm comes, from an elbow that is about half way and out to the side.
-        Vector3 shoulder = For(right, Shoulder), elbow = (shoulder + at) / 2 + Vector3.Normalize(For(right, elbowUp ? ElbowUp : Elbow) - (shoulder + at) / 2) * .16f;
+        Vector3 shoulder = For(right, Shoulder), elbow = (shoulder + at) / 2 + Vector3.Normalize(Points(right, elbowUp, elbows) - (shoulder + at) / 2) * .16f;
         Vector3 forearm = Vector3.Normalize(at - elbow), thumb = For(right, Out);
         // Where a weapon goes on in line with the arm, the fingers point down.
         Quaternion turned = Basis(along, pointing == default ? forearm - Vector3.UnitY * .35f : pointing) * Quaternion.Conjugate(Basis(thumb, Vector3.UnitY));

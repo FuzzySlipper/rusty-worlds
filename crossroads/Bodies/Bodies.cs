@@ -49,10 +49,11 @@ internal sealed class Bodies : IDisposable
 
     /// <summary>The joints of an arm, and those in the forearm that take a share of the hand's turn.</summary>
     /// <param name="Long">How long it is from the shoulder to the wrist, in metres.</param>
-    private readonly record struct Arm(uint Upper, uint Lower, uint Hand, float Long, JointTwist First, JointTwist Second);
+    /// <param name="Up">How high the wrist gets if they stand upright and stretch it.</param>
+    private readonly record struct Arm(uint Upper, uint Lower, uint Hand, float Long, float Up, JointTwist First, JointTwist Second);
 
     /// <summary>Where a wrist goes and how the hand is turned, as the model has it, and how much of it is so.</summary>
-    private readonly record struct Reaching(Vector3 Wrist, Quaternion Turned, float Weight, bool ElbowUp);
+    private readonly record struct Reaching(Vector3 Wrist, Quaternion Turned, float Weight, Vector3 Elbow);
 
     /// <summary>How far down they are when they begin to sit as one sits, and until when they still stand as one stands.</summary>
     private const float NearlySits = .7f, StillStands = .15f;
@@ -221,7 +222,7 @@ internal sealed class Bodies : IDisposable
             JointPose[] rest = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, "", 0, new(default, Quaternion.Identity, Vector3.One))).ToArray();
             Vector3 shoulder = rest[Of("upperarm")].Model.Translation, elbow = rest[lower].Model.Translation, forearm = rest[hand].Model.Translation - elbow;
             JointTwist Twist(string name) => new(Of(name), lower, hand, Math.Clamp(Vector3.Dot(rest[Of(name)].Model.Translation - elbow, forearm) / forearm.LengthSquared(), 0, 1));
-            return new(Of("upperarm"), lower, hand, Vector3.Distance(shoulder, elbow) + forearm.Length(), Twist("lowerarm_twist_01"), Twist("lowerarm_twist_02"));
+            return new(Of("upperarm"), lower, hand, Vector3.Distance(shoulder, elbow) + forearm.Length(), shoulder.Y + Vector3.Distance(shoulder, elbow) + forearm.Length(), Twist("lowerarm_twist_01"), Twist("lowerarm_twist_02"));
         }
     }
 
@@ -333,7 +334,7 @@ internal sealed class Bodies : IDisposable
         if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
         // Whoever gets in is about to begin.
         if (works.Stage == Settles.GetsIn) for (int i = 0; i < one.Busy.Length; i++) (one.Busy[i], one.Along[i]) = i == (int)station.First ? (1, 0) : (0, one.Along[i]);
-        Hands hands = station.Hands(works, MathF.IEEERemainder(one.Walks!.Yaw - yaw, MathF.Tau), one.Busy, one.Along);
+        Hands hands = station.Hands(works, one.Level!.Right.Up, MathF.IEEERemainder(one.Walks!.Yaw - yaw, MathF.Tau), one.Busy, one.Along);
         (one.Right, one.Left, one.Out, one.Leans) = (Reaches(hands.Right, true, 1), Reaches(hands.Left, false, 1), hands.Out, hands.Leans);
         foreach (Tool tool in station.Tools)
         {
@@ -376,7 +377,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)
@@ -555,8 +556,9 @@ internal sealed class Bodies : IDisposable
     private static Reaching Reaches(in Grip grip, bool right, float large)
     {
         if (grip.Weight <= 0 || grip.Along == default) return default;
-        (Vector3 wrist, Quaternion turned) = Fist.Holding(right, Sees(grip.At) / large, Sees(grip.Along), grip.ElbowUp, Sees(grip.Fingers));
-        return new(wrist, turned, grip.Weight, grip.ElbowUp);
+        Vector3 elbow = Sees(grip.Elbow) / large;
+        (Vector3 wrist, Quaternion turned) = Fist.Holding(right, Sees(grip.At) / large, Sees(grip.Along), grip.ElbowUp, Sees(grip.Fingers), elbow);
+        return new(wrist, turned, grip.Weight, Fist.Points(right, grip.ElbowUp, elbow));
     }
 
     /// <summary>The joints of a body in a move, in a place that the next question uses again.</summary>
@@ -735,7 +737,7 @@ internal sealed class Bodies : IDisposable
             Reaching hand = right ? one.Right : one.Left;
             if (hand.Weight <= 0) continue;
             Arm arm = right ? one.Level!.Right : one.Level!.Left;
-            reach[many] = new(arm.Upper, arm.Lower, arm.Hand, PoseSpace.Model, hand.Wrist, Fist.For(right, hand.ElbowUp ? Fist.ElbowUp : Fist.Elbow), hand.Weight);
+            reach[many] = new(arm.Upper, arm.Lower, arm.Hand, PoseSpace.Model, hand.Wrist, hand.Elbow, hand.Weight);
             hands[many] = JointOverride.Orient(arm.Hand, PoseSpace.Model, hand.Turned, hand.Weight);
             (one.Forearms[many * 2], one.Forearms[many * 2 + 1]) = (arm.First, arm.Second);
             many++;

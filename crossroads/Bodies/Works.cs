@@ -64,11 +64,34 @@ internal sealed record Task(Move Does)
     /// <summary>Where the left hand is all the time, if it is anywhere.</summary>
     internal Grip Keeps { get; init; }
 
+    /// <summary>
+    /// Whether the hands go through all their moments in one go, as with an axe that is swung. They rest only between two moments that are the same, and arrive at such a rest as fast as they came.
+    /// </summary>
+    internal bool Swings { get; init; }
+
+    /// <summary>How high the hands of the man get for whom the moments of a swing are written down, in metres.</summary>
+    internal const float Tall = 2.06f;
+
+    /// <summary>How far down the handle from the right hand the left one is, in metres, where both hold the same thing.</summary>
+    internal float Both { get; init; }
+
+    /// <summary>The left hand where the right one holds something with it.</summary>
+    internal static Grip Other(in Grip right, float down) => right with { At = right.At - right.Along * down, Fingers = right.Fingers with { X = -right.Fingers.X } };
+
     /// <summary>Where the hands go.</summary>
     /// <param name="into">How far along the move is.</param>
-    internal Hands At(float into)
+    /// <param name="up">How high their hands get.</param>
+    internal Hands At(float into, float up)
     {
         if (Goes.Length == 0) return new(default, Keeps, 0, Leans);
+        if (Swings)
+        {
+            Grip right = Swung(into);
+            // Whoever is small swings lower, and still hits the same spot.
+            Vector3 hits = Goes[0].Right.At;
+            right = right with { At = hits + (right.At - hits) * ((up - hits.Y) / (Tall - hits.Y)) };
+            return new(right, Both > 0 ? Other(right, Both) : Keeps, 0, Leans);
+        }
         // The moment before this one and the one after it. The first comes again after the last.
         (Moment last, Moment next, float since, float until) = (Goes[^1], Goes[0], into + 1 - Goes[^1].At, Goes[0].At - into);
         foreach (Moment one in Goes)
@@ -86,6 +109,40 @@ internal sealed record Task(Move Does)
         }
         (Moment near, float free) = since < until ? (last, Eased(since / Leaves)) : (next, Blow is null ? Eased(until / Leaves) : 1 - MathF.Pow(1 - Math.Clamp(until / Leaves, 0, 1), 2));
         return new(near.Right with { Weight = near.Right.Weight * (1 - free) }, Keeps.Weight > 0 ? Keeps : near.Left with { Weight = near.Left.Weight * (1 - free) }, Out * free, Leans);
+    }
+
+    /// <summary>Where the right hand is on its way through all moments. The way is a curve that has the hand go on at each of them as it came.</summary>
+    private Grip Swung(float into)
+    {
+        int from = Goes.Length - 1;
+        while (from > 0 && Goes[from].At > into) from--;
+        (Moment last, Moment next) = (Goes[from], Goes[(from + 1) % Goes.Length]);
+        float lasts = Until(from), far = Math.Clamp((into - last.At) / lasts, 0, 1);
+        if (last.Right == next.Right) return last.Right;
+        (Vector3 At, Vector3 Along, Vector3 Fingers) goes = Speed(from, arrives: false), comes = Speed((from + 1) % Goes.Length, arrives: true);
+        return next.Right with
+        {
+            At = Curve(last.Right.At, goes.At * lasts, next.Right.At, comes.At * lasts, far),
+            Along = Vector3.Normalize(Curve(last.Right.Along, goes.Along * lasts, next.Right.Along, comes.Along * lasts, far)),
+            Fingers = Curve(last.Right.Fingers, goes.Fingers * lasts, next.Right.Fingers, comes.Fingers * lasts, far),
+        };
+
+        static Vector3 Curve(Vector3 a, Vector3 goes, Vector3 b, Vector3 comes, float t) =>
+            a * ((1 + 2 * t) * (1 - t) * (1 - t)) + goes * (t * (1 - t) * (1 - t)) + b * (t * t * (3 - 2 * t)) + comes * (t * t * (t - 1));
+    }
+
+    // How long it is from a moment to the next one.
+    private float Until(int from) => from + 1 < Goes.Length ? Goes[from + 1].At - Goes[from].At : Goes[0].At + 1 - Goes[from].At;
+
+    // How fast the hand goes at a moment. Out of a rest it starts from nothing.
+    private (Vector3 At, Vector3 Along, Vector3 Fingers) Speed(int at, bool arrives)
+    {
+        int before = (at + Goes.Length - 1) % Goes.Length, after = (at + 1) % Goes.Length;
+        if (Goes[before].Right == Goes[at].Right) return default;
+        if (Goes[after].Right == Goes[at].Right) after = arrives ? at : after;
+        float takes = Until(before) + (after == at ? 0 : Until(at));
+        (Grip a, Grip b) = (Goes[before].Right, Goes[after].Right);
+        return ((b.At - a.At) / takes, (b.Along - a.Along) / takes, (b.Fingers - a.Fingers) / takes);
     }
 
     internal static float Eased(float far) => (far = Math.Clamp(far, 0, 1)) * far * (3 - 2 * far);
@@ -112,6 +169,14 @@ internal sealed record Tool(bool Right, params Box[] Parts)
 /// <param name="Tasks">How each move of it is done. One that isn't here is done as the motion has it.</param>
 internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
 {
+    /// <summary>What stands there to work on where no house has it, as whoever works there sees it: X is to their right, and Z ahead of them.</summary>
+    internal Box[] Stands { get; init; } = [];
+
+    /// <summary>What stands there, in the world.</summary>
+    /// <param name="spot">Where one stands who works there, <paramref name="yaw"/> and which way one faces.</param>
+    internal IEnumerable<Box> StandsAt(Vector3 spot, float yaw) =>
+        Stands.Select(box => box with { Centre = spot + Facing.Forward(yaw) * (box.Centre.Z + Closer) + Facing.Forward(yaw + MathF.PI / 2) * box.Centre.X + Vector3.UnitY * box.Centre.Y, Turned = -yaw });
+
     /// <summary>How many pieces everything at one place may have, in the hands and out of them.</summary>
     internal const int Most = 10;
 
@@ -157,6 +222,9 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     /// <summary>Whether they have something in their hands all the time, and so put it down where it lies before they go.</summary>
     internal bool HasTheirHandsFull => begins is not null;
 
+    /// <summary>How far they lean ahead then, in radians.</summary>
+    private float WaitsLeaning { get; init; }
+
     /// <summary>What they begin with, as whoever has just come does.</summary>
     internal Move First { get; } = FirstOf(Work);
 
@@ -183,21 +251,25 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     /// <summary>Whether the hands let go of what they are at when one turns away from it. Nobody lets go of a hammer.</summary>
     internal bool LetsGo { get; init; }
 
+    /// <summary>Where the right hand has its tool meanwhile, for the man with the hands of <see cref="Task.Tall"/>. Else it goes along with whatever they do, and nobody waves a saw about while they talk.</summary>
+    internal Grip Carries { get; init; }
+
     /// <summary>Where the hands go.</summary>
     /// <param name="works">What they are at. Whoever gets in has their hands go to what they begin with, and whoever gets out puts down what they have in them first.</param>
+    /// <param name="up">How high their hands get.</param>
     /// <param name="turned">How far they have turned away from it, in radians.</param>
     /// <param name="share">How much of each move is to be seen in them, from 0 to 1.</param>
     /// <param name="along">How far along each move is.</param>
-    internal Hands Hands(in AtWork works, float turned, ReadOnlySpan<float> share, ReadOnlySpan<double> along)
+    internal Hands Hands(in AtWork works, float up, float turned, ReadOnlySpan<float> share, ReadOnlySpan<double> along)
     {
         float rest = 1, between = 1;
         foreach (Task task in Tasks) rest -= share[(int)task.Does];
-        (Hands all, float under) = (new(Waits.Right, Waits.Left, 0, 0), MathF.Max(0, rest));
+        (Hands all, float under) = (new(Waits.Right, Waits.Left, 0, WaitsLeaning), MathF.Max(0, rest));
         foreach (Task task in Tasks)
         {
             float much = share[(int)task.Does];
             if (much <= 0) continue;
-            Hands its = task.At((float)along[(int)task.Does]);
+            Hands its = task.At((float)along[(int)task.Does], up);
             float far = much / (under += much);
             far = far * far * (3 - 2 * far);
             all = new(Grip.Mix(all.Right, its.Right, far), Grip.Mix(all.Left, its.Left, far), all.Out + (its.Out - all.Out) * far, all.Leans + (its.Leans - all.Leans) * far);
@@ -208,13 +280,16 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         float isIn = IsIn(works);
         if (works.Stage == Settles.GetsOut && begins is not null)
         {
-            Hands lies = begins.At(0);
+            Hands lies = begins.At(0, up);
             float far = Task.Eased(works.Into / Down);
             all = new(Grip.Mix(all.Right, lies.Right, far), Grip.Mix(all.Left, lies.Left, far), all.Out + (lies.Out - all.Out) * far, all.Leans);
             isIn = 1 - Task.Eased((works.Into - Down) / (1 - Down));
         }
-        if (LetsGo) isIn *= 1 - Math.Clamp((MathF.Abs(turned) - .35f) / .35f, 0, 1);
-        return new(all.Right with { Weight = all.Right.Weight * isIn }, all.Left with { Weight = all.Left.Weight * isIn }, all.Out * isIn, all.Leans * isIn);
+        float free = LetsGo ? Math.Clamp((MathF.Abs(turned) - .35f) / .35f, 0, 1) : 0, right = isIn;
+        isIn *= 1 - free;
+        if (Carries.Weight > 0) all = all with { Right = Grip.Mix(all.Right, Carries with { At = Carries.At * (up / Task.Tall) }, Task.Eased(free)) };
+        else right = isIn;
+        return new(all.Right with { Weight = all.Right.Weight * right }, all.Left with { Weight = all.Left.Weight * isIn }, all.Out * isIn, all.Leans * isIn);
     }
 
     /// <summary>Whether they have a tool in their hand.</summary>
@@ -265,6 +340,75 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         { Closer = Closest, Over = .1f, LetsGo = true, Waits = (right, left) };
     }
 
+    // A log stands on the block, and the edge of the axe goes into the end of it.
+    private const float LogHigh = .74f, LogAhead = .93f;
+    private static readonly Color Bark = Color.FromSrgb(.34f, .27f, .20f), Cut = Color.FromSrgb(.76f, .61f, .40f), Oak = Color.FromSrgb(.42f, .30f, .19f);
+    // How far up the handle the head is from the right hand, and how far its edge is from the middle of the handle.
+    private const float Head = .42f, Edge = .12f, Bites = .03f, Apart = .2f;
+    private static readonly Vector3 struck = Vector3.Normalize(new(0, -.1f, 1));
+    private static readonly Grip strikes = Axe(new Vector3(0, LogHigh - Bites, LogAhead) - struck * Head + Vector3.Normalize(new(0, 1, .1f)) * Edge, struck);
+    private static readonly Station chopping = new(
+        new(new(new Piece((int)Move.Chops, 2.8f, Often: 3, Least: 3, Most: 6) { Stops = [new(0, .4f), new(1, 1)] }, new Piece((int)Move.Idle, 2.6f)), new(.8f, 1)),
+        [
+            new(true, new(new(.08f, 0, 0), new(.78f, .036f, .028f), Ash), new(new(Head, Edge / 2 - .02f, 0), new(.07f, Edge, .045f), Iron), new(new(Head, Edge - .02f, 0), new(.1f, .04f, .018f), Iron)) { Lies = strikes },
+        ],
+        new Task(Move.Chops)
+        {
+            Swings = true, Both = Apart, Blow = (.75f, .78f),
+            Goes =
+            [
+                new(0, strikes), new(.42f, strikes),
+                new(.58f, Axe(new(.04f, 1.4f, .54f), new(.1f, .95f, .3f))),
+                new(.75f, Axe(new(.03f, 1.9f, .26f), new(.05f, .3f, -.95f))),
+                new(.86f, Axe(new(.03f, 1.72f, .46f), new(.03f, .9f, -.45f))),
+                new(.94f, Axe(new(.01f, 1.22f, .56f), new(0, .8f, .6f))),
+            ],
+        })
+    {
+        Waits = (Axe(new(.1f, .9f, .35f), new(.7f, .35f, .5f)), Task.Other(Axe(new(.1f, .9f, .35f), new(.7f, .35f, .5f)), Apart)),
+        Stands = [new(new(0, .22f, LogAhead), new(.46f, .44f, .46f), Bark), new(new(0, (LogHigh + .44f) / 2, LogAhead), new(.22f, LogHigh - .44f, .22f), Cut)],
+    };
+
+    /// <summary>An axe in the right hand. Its edge is on the side that is down when the handle goes ahead.</summary>
+    private static Grip Axe(Vector3 at, Vector3 along)
+    {
+        along = Vector3.Normalize(along);
+        // The edge goes round with the handle, about the axis from the left to the right.
+        return new(at, along, Fingers: Vector3.Normalize(Vector3.Cross(Vector3.UnitX, along)));
+    }
+
+    // Whoever saws pushes the saw ahead over the log and pulls it back, along its teeth.
+    private const float TrestleHigh = .82f, LogThick = .17f, SawAhead = .5f, SawRight = .15f, Stroke = .2f;
+    private static readonly Vector3 teeth = Vector3.Normalize(new(0, -.35f, 1)), behind = new(.35f, 1, -.6f);
+    private static readonly Grip pushes = Saw(new(SawRight, TrestleHigh + .095f, .33f)), pulls = Saw(new Vector3(SawRight, TrestleHigh + .095f, .33f) - teeth * Stroke), holdsWood = new(new(-.17f, TrestleHigh + .03f, .46f), Vector3.Normalize(new(1, 0, .3f)), Fingers: new(-.3f, 0, 1));
+    private static readonly Station sawing = new(
+        new(new(new Piece((int)Move.Saws, 1.3f, Often: 3, Least: 6, Most: 12) { Stops = [new(0, .05f), new(.95f, 1)] }, new Piece((int)Move.Idle, 2.6f)), new(.6f, 1)),
+        [
+            new(true, new(new(0, -.01f, 0), new(.13f, .035f, .026f), Ash), new(new(-.03f, .31f, 0), new(.1f, .58f, .005f), Iron)) { Lies = pushes },
+        ],
+        new Task(Move.Saws) { Goes = [new(0, pushes), new(.5f, pulls)], Leaves = .3f, Keeps = holdsWood, Leans = .15f })
+    {
+        // The saw stays in the wood until they turn away. Then it hangs at their side.
+        Waits = (pushes, holdsWood), WaitsLeaning = .45f, Over = 0, LetsGo = true, Closer = .17f, Carries = new(new(.3f, .84f, .08f), Vector3.Normalize(new(-.1f, .15f, 1)), Fingers: new(.08f, -1, .1f), Elbow: behind),
+        Stands =
+        [
+            // The log, cut half through where the saw is.
+            new(new(-.2f, TrestleHigh - LogThick / 2, SawAhead), new(2 * (SawRight + .2f) - .008f, LogThick, LogThick), Bark), new(new(SawRight + .14f, TrestleHigh - LogThick / 2, SawAhead), new(.272f, LogThick, LogThick), Bark),
+            new(new(SawRight, TrestleHigh - LogThick * .75f, SawAhead), new(.012f, LogThick / 2, LogThick * .98f), Cut),
+            .. Trestle(-.42f), .. Trestle(.02f),
+        ],
+    };
+
+    private static IEnumerable<Box> Trestle(float right)
+    {
+        const float under = TrestleHigh - LogThick;
+        yield return new(new(right, under - .03f, SawAhead), new(.08f, .06f, .44f), Oak);
+        foreach (float side in (float[])[-.18f, .18f]) yield return new(new(right, (under + .1f) / 2, SawAhead + side), new(.07f, under + .1f, .06f), Oak);
+    }
+
+    /// <summary>A saw in the right hand, with its teeth down.</summary>
+    private static Grip Saw(Vector3 at) => new(at, Vector3.Normalize(Vector3.Cross(teeth, Vector3.UnitX)), Fingers: teeth, Elbow: behind);
+
     /// <summary>With this their belly is just short of the edge.</summary>
     internal const float Closest = .2f;
 
@@ -273,7 +417,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
 
     // Each of them as the marks of its motions allow it.
     private static readonly MoveTable moves = MoveTable.Read();
-    private static readonly Station smithy = Marked(anvil), shop = Marked(counter), inn = Marked(bar), post = Marked(watch);
+    private static readonly Station smithy = Marked(anvil), shop = Marked(counter), inn = Marked(bar), post = Marked(watch), block = Marked(chopping), trestle = Marked(sawing);
 
     private static Station Marked(Station station) => station.Within(moves.Marks.Values, move => moves[move].Clip);
 
@@ -284,6 +428,9 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         "counter" => shop,
         "counter 1" or "counter 2" => inn,
         "beside the door" => post,
+        // Where a town is made of blocks, the name goes on with where the block lies.
+        _ when place is not null && place.StartsWith("wood 1", StringComparison.Ordinal) => block,
+        _ when place is not null && place.StartsWith("wood 2", StringComparison.Ordinal) => trestle,
         _ => null,
     };
 }

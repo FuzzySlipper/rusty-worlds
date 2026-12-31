@@ -181,8 +181,97 @@ public sealed class WorksTests(ITestOutputHelper says)
     }
 
     [Theory]
+    [InlineData("wood 1", 6)]
+    [InlineData("wood 2", 12)]
+    public void AxeAndSawStayInBothTheirHandsAndInTheWood(string place, int least)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            Station station = Station.Of(place)!;
+            Tool tool = station.Tools[0];
+            bool chops = place == "wood 1", failed = false;
+            // What stands there: the log on its block, or the log on the trestle with the saw's cut in it.
+            Box[] stands = [.. station.StandsAt(default, 0)];
+            Box wood = chops ? stands[1] : stands[2];
+            float top = chops ? wood.Centre.Y + wood.Size.Y / 2 : stands[0].Centre.Y + stands[0].Size.Y / 2;
+            foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
+            {
+                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+                AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
+                (int right, int left, int head) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"), (int)AnimationJoints.IndexOf(all, "head"));
+                AtWork works = default;
+                works.Put(true);
+                (float off, float offAt, float skull, float skullAt, float fastest, float fastestAt, float hits, float misses, int times) = (0, 0, 9, 0, 0, 0, 99, 0, 0);
+                (float was, float high, float speed, float aside, float asideAt, float deepest, float highest) = (0, 0, 0, 0, 0, 9, -9);
+                Vector3[]? before = null;
+                for (int step = 0; step < 60 * 30; step++)
+                {
+                    works.Step(station.Work, true, true, step is > 60 * 14 and < 60 * 18, 7, Second);
+                    (Move Does, float Into)? shows = station.Shows(works);
+                    bodies.SeenFrom = default;
+                    bodies.Show(1, who, shows?.Does ?? Move.Idle, station.Feet(works, default, 0), 0, step * (double)Second, toGo: 0, into: shows?.Into);
+                    bodies.Works(100, 1, station, works, default, 0);
+                    world.Publish();
+                    if (step < 30) continue;
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
+                    Piece[] held = Held(tool.Parts, true, pose[right].World);
+                    (Vector3 at, Vector3 along) = Fist.Held(false, pose[left].World.Translation, pose[left].World.Rotation);
+                    bool does = shows is { } now && now.Does == (chops ? Move.Chops : Move.Saws);
+                    float into = shows?.Into ?? 0;
+                    if (chops)
+                    {
+                        // How far the middle of the left fist is from the middle of the handle.
+                        Vector3 way = Vector3.Transform(Vector3.UnitX, held[0].Turned), to = at - held[0].At;
+                        float far = (to - way * Vector3.Dot(to, way)).Length() + MathF.Max(0, MathF.Abs(Vector3.Dot(to, way)) - held[0].Size.X / 2);
+                        if (far > off) (off, offAt) = (far, into);
+                        Vector3 edge = held[2].Points().MinBy(point => point.Y);
+                        if (does && was > .9f && into < .1f)
+                        {
+                            times++;
+                            hits = MathF.Min(hits, speed);
+                            misses = MathF.Max(misses, MathF.Max(MathF.Abs(edge.Y - top + .03f), ((held[2].At - wood.Centre) with { Y = 0 }).Length()));
+                        }
+                        (speed, high) = ((high - edge.Y) / Second, edge.Y);
+                    }
+                    else
+                    {
+                        if (does && was > .9f && into < .1f) times++;
+                        // The blade is in the cut. Its teeth slope, so they are deeper on the far side of the log, and none of them leaves the wood.
+                        foreach (Vector3 point in Enumerable.Range(0, 60).Select(i => held[1].At + Vector3.Transform(new Vector3(-.5f, i / 59f - .5f, 0) * held[1].Size, held[1].Turned)).Where(point => MathF.Abs(point.Z - wood.Centre.Z) < wood.Size.Z / 2))
+                        {
+                            if (MathF.Abs(point.X - wood.Centre.X) is float side && side > aside) (aside, asideAt) = (side, does ? into : -step * Second);
+                            (deepest, highest) = (MathF.Min(deepest, point.Y - top), MathF.Max(highest, point.Y - top));
+                        }
+                        if (MathF.Abs(at.Y - top - .03f) is float far && far > off) (off, offAt) = (far, does ? into : -step * Second);
+                    }
+                    was = does ? into : 0;
+                    Vector3 brain = pose[head].World.Translation + Vector3.Transform(new Vector3(0, .1f, .02f), pose[head].World.Rotation);
+                    if (held.SelectMany(one => one.Points()).Min(point => Vector3.Distance(point, brain)) is float near && near < skull) (skull, skullAt) = (near, does ? into : -step * Second);
+                    Vector3[] hands = [pose[right].World.Translation, pose[left].World.Translation];
+                    if (before is not null)
+                        for (int i = 0; i < 2; i++)
+                            if (Vector3.Distance(hands[i], before[i]) / Second is float fast && fast > fastest) (fastest, fastestAt) = (fast, into);
+                    before = hands;
+                }
+                says.WriteLine(chops
+                    ? $"{table.BodyOf(who),-12} {times} blows, the edge at {hits:0.0} m/s, misses by {misses * 1000:0} mm, left hand {off * 1000:0} mm off the handle (at {offAt:0.00}), {skull * 100:0} cm from the middle of the head (at {skullAt:0.00}), hands at most {fastest:0.0} m/s (at {fastestAt:0.00})"
+                    : $"{table.BodyOf(who),-12} {times} strokes, {aside * 1000:0} mm beside the cut (at {asideAt:0.00}), {-highest * 1000:0} to {-deepest * 1000:0} mm deep, left hand {off * 1000:0} mm off the wood (at {offAt:0.00}), {skull * 100:0} cm from the middle of the head, hands at most {fastest:0.0} m/s (at {fastestAt:0.00})");
+                failed |= times < least || off > (chops ? .022f : .035f) || skull < .16f || fastest > (chops ? 7 : 2) || (chops ? misses > .03f || hits < 3 : aside > .012f || deepest < -.085f || highest > 0);
+            }
+            Assert.False(failed, "An axe or a saw leaves a hand or the wood, or comes too near to a head.");
+        });
+    }
+
+    [Theory]
     [InlineData("anvil")]
     [InlineData("counter")]
+    [InlineData("wood 1")]
+    [InlineData("wood 2")]
     public void ToolsAreTakenUpWhereTheyLieAndPutBackThere(string place)
     {
         using EngineTestHost host = Loaded.Host();
@@ -232,7 +321,7 @@ public sealed class WorksTests(ITestOutputHelper says)
                     before = now;
                 }
                 says.WriteLine($"{place} {table.BodyOf(who),-12} {changes} times taken or put down, a jump of {jumps * 1000:0} mm, hands at most {fastest:0.0} m/s (at {at:0.0} s)");
-                Assert.True(changes >= 4 && !had.Contains(true));
+                Assert.True(changes >= 2 * station.Tools.Length && !had.Contains(true));
                 worst = MathF.Max(worst, MathF.Max(jumps / .012f, fastest / 3));
             }
             Assert.True(worst <= 1, "Something jumps into a hand or out of it, or a hand is too quick.");
@@ -244,6 +333,8 @@ public sealed class WorksTests(ITestOutputHelper says)
     [InlineData("counter")]
     [InlineData("counter 1")]
     [InlineData("beside the door")]
+    [InlineData("wood 1")]
+    [InlineData("wood 2")]
     public void FeetStayWhereTheyAreAtWork(string place)
     {
         using EngineTestHost host = Loaded.Host();
@@ -334,7 +425,7 @@ public sealed class WorksTests(ITestOutputHelper says)
         {
             using BoxWorld world = new(engine, []);
             using Bodies bodies = new(engine, world, MoveTable.Read());
-            Station[] stations = [Station.Of("anvil")!, Station.Of("counter")!, Station.Of("counter 1")!, Station.Of("beside the door")!];
+            Station[] stations = [Station.Of("anvil")!, Station.Of("counter")!, Station.Of("counter 1")!, Station.Of("beside the door")!, Station.Of("wood 1")!, Station.Of("wood 2")!];
             AtWork[] works = new AtWork[stations.Length];
             int step = 0;
             // They come, work, are spoken to, go on and leave, and all of that again.

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
@@ -225,5 +226,7 @@ internal static class WalledVillage
         foreach (CellGround one in town.Shape.Cells)
             foreach (Prop prop in TownBlocks.Props(town[one.Cell].Block.Name))
                 if (town.Stands(one.Cell, prop.At) is var (at, yaw)) yield return new(at, prop.Size, prop.Color) { Turned = -yaw };
+        foreach (TownSpot spot in town.Spots(Building.OpenAir))
+            foreach (Box box in Station.Of(spot.Name)?.StandsAt(spot.At.Feet, spot.At.Yaw) ?? []) yield return box;
     }
 }

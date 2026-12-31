@@ -944,7 +944,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     // Nobody sees a jug from further away than this, in metres.
     private const float Seen = 40;
 
-    // The places of work in the houses that stand, for as long as those are the same.
+    // The places of work out of doors and in the houses that stand, for as long as those are the same.
     private (Station, Spot)[] workplaces = [];
     private (string? Town, int Ruins) workplacesOf;
 
@@ -955,7 +955,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         foreach (LaidHouse house in town.Houses) if (laid.IsRuin(town.Name, house.Number)) ruins++;
         if (workplacesOf == (town.Name, ruins)) return workplaces;
         workplacesOf = (town.Name, ruins);
-        return workplaces = [.. town.Houses.SelectMany(house => laid.Spots(town.Name, house.Number) ?? []).Select(spot => (Station.Of(spot.Name), spot.At)).Where(one => one.Item1 is { Tools.Length: > 0 }).Select(one => (one.Item1!, one.At))];
+        return workplaces = [.. town.Houses.SelectMany(house => laid.Spots(town.Name, house.Number) ?? []).Concat(town.InTheOpen).Select(spot => (Station.Of(spot.Name), spot.At)).Where(one => one.Item1 is { Tools.Length: > 0 }).Select(one => (one.Item1!, one.At))];
     }
 
     private bool ShowOnTheirFeetOrSeat(Bodies all, ulong id, Villager one, in Standing at, double now)
