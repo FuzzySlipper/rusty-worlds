@@ -229,7 +229,8 @@ All in Crossroads. Each is a short branch, reviewed, playable by typing, and wor
    - If you only wound him, he calls his friends. Every five minutes of the village's time, which is five seconds of play, one of them may come, six times at most, and only while he is alive and you are on the moor.
    - He holds a trader. She asks you to take her to the stall, and gives you five coins there. She doesn't fight. The first robber always holds one, and of those who come after him one in three does.
    - **It ends in one of four ways:** paid, paid and she is safe, too late, or nobody is left to pay for it. She can also be on her way when he pays, and then it ends once she is there, or at nightfall.
-   - Once it is over another robber comes the next morning at seven.
+   - If he beats you, you lie there until after nightfall, and he and his friends are gone when you get up. Step back when you are out of breath.
+   - Once it is over another robber comes the next morning at seven, or on a later one if you sleep through the day.
    - The page "The robber" in the developer menu has a button for each thing that can happen, and says how to bring it about by playing.
    - By typing: `words/scripts/robber.txt`. `befalls friend-comes` and the like do what the buttons do.
    - **Nothing in `src/` had to change for it.** What came out about Dagger's own scripts stands on [the second page](quests-in-code.md#what-the-fifth-step-found).
