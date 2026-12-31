@@ -302,6 +302,9 @@ public sealed class BodyMotionTests
             Assert.Equal(right, MathF.Abs(way.X) < 1e-5f ? 0 : Math.Sign(way.X));
             Assert.Equal(back, MathF.Abs(way.Z) < 1e-5f ? 0 : Math.Sign(way.Z));
             Assert.InRange(way.Length(), .004f, .05f);
+            // In the world they stay behind where the shove goes, whichever way one looks.
+            Vector3 ahead = look, side = Vector3.Cross(look, Vector3.UnitY);
+            Assert.True(Vector3.Dot(side * way.X - ahead * way.Z, new Vector3(x, 0f, z)) < -.003f);
         }
         Assert.InRange((hand20 - hand144).Length(), 0f, .003f);
         Assert.InRange((view20 - view144).Length(), 0f, .003f);
@@ -316,13 +319,20 @@ public sealed class BodyMotionTests
                 double from = Gone(i / (double)hz), to = Gone((i + 1) / (double)hz);
                 MoveStep move = new() { Grounded = true, ShovedDisplacement = new Vector3(x, 0f, z) * (float)(to - from), Shoved = (float)(to - from) };
                 motion.Step(in move, Walk, Sprint, 1f / hz, look: look);
-                if ((int)Math.Ceiling(.15 * hz - 1e-6) == i + 1) at = (motion.RightHand.Position, motion.LeftHand.Position, motion.ViewOffset.LocalPosition);
+                if ((int)Math.Ceiling(.15 * hz - 1e-6) == i + 1) at = (motion.RightHand.Position, motion.LeftHand.Position, Eyes(motion));
             }
             Assert.Equal(HandOffset.None, motion.RightHand);
             Assert.Equal(HandOffset.None, motion.LeftHand);
             Assert.Equal(ViewOffset.None, motion.ViewOffset);
             Assert.Equal(0f, motion.GaitDistance);
             return at;
+        }
+
+        // Where the view is drawn from for somebody who looks along -Z, which is the camera space that the hands count in.
+        static Vector3 Eyes(BodyMotion motion)
+        {
+            FirstPersonView view = new();
+            return view.DrawnPose(view.GazeAt(Vector3.Zero), motion.ViewOffset, 1f, clearance: default, worldHeld: false, out _).Position;
         }
 
         static double Gone(double seconds) => seconds >= .3 ? .6 : .6 - .6 * Math.Pow(1 - seconds / .3, 2);
@@ -351,7 +361,7 @@ public sealed class BodyMotionTests
             Assert.True(MathF.Abs(hard.ViewOffset.RollDegrees) <= hard.Tuning.MaxViewRollDegrees + 1e-3f);
         }
         Assert.Equal((HandOffset.None, HandOffset.None), (hidden.RightHand, hidden.LeftHand));
-        Assert.True(hidden.ViewOffset.LocalPosition.Z < -.002f);
+        Assert.True(hidden.ViewOffset.LocalPosition.Z > .002f);
         Assert.Equal(HandOffset.None, leftShown.RightHand);
         Assert.True(leftShown.LeftHand.Position.Z < -.005f);
         foreach (BodyMotion still in (BodyMotion[])[unknown, none])

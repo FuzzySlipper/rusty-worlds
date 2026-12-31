@@ -692,7 +692,7 @@ public sealed class BodyMotion
     /// <summary>Aiming calms hand jolts cleanly without erasing them unless tuned out.</summary>
     private float AimCalm() => float.Lerp(1f, MathF.Max(.35f, tuning.AimHandScale), smoothedAim);
 
-    /// <summary>The way that hands and eyes lag behind a shove, in camera space: against its speed, in metres a second.</summary>
+    /// <summary>The way that hands and eyes lag behind a shove, in camera space (-Z forward): against its speed, in metres a second.</summary>
     private static Vector3 LagBehind(Vector3 shove, Vector3 look)
     {
         Vector2 ahead = new(look.X, look.Z);
@@ -708,7 +708,8 @@ public sealed class BodyMotion
         float calm = AimCalm();
         Vector3 handPull = Pull(lag * (HandShoveShare * calm), tuning.HandSpringFrequency, tuning.MaxHandShiftMetres);
         Vector3 handTurn = Pull(new Vector3(-lag.Z, lag.X, -lag.X) * (HandShoveTurn * calm), tuning.HandSpringFrequency, tuning.MaxHandTurnDegrees);
-        Vector3 viewPull = Pull(lag * ViewShoveShare, tuning.ViewSpringFrequency, tuning.MaxViewShiftMetres);
+        // ViewOffset counts forward as +Z, and a hand's position counts it as -Z.
+        Vector3 viewPull = Pull(new Vector3(lag.X, 0f, -lag.Z) * ViewShoveShare, tuning.ViewSpringFrequency, tuning.MaxViewShiftMetres);
         Vector3 viewTurn = Pull(new Vector3(-lag.Z * .15f, lag.X * .13f, -lag.X) * ViewShoveTurn, tuning.ViewSpringFrequency, tuning.MaxViewRollDegrees);
         Vector3 rightPull = shown is ActorHands.Right or ActorHands.Both ? handPull : Vector3.Zero, rightTurn = shown is ActorHands.Right or ActorHands.Both ? handTurn : Vector3.Zero;
         Vector3 leftPull = shown is ActorHands.Left or ActorHands.Both ? handPull : Vector3.Zero, leftTurn = shown is ActorHands.Left or ActorHands.Both ? handTurn : Vector3.Zero;
