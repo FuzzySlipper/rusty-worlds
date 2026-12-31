@@ -1,0 +1,4 @@
+## What looks, behaves or costs differently
+
+- A loaf at noon (#13343): in the towns that have a bakery and a smithy the baker takes a loaf from the counter at noon, meets the smith half way and gives it to them, and the smith sits down with it and eats it. If one speaks to one of them they draw their hand back, talk and go on afterwards. `Bodies/Present.cs` leads the hands and `Towns/Bringing.cs` says who goes where, on top of `Giving`, for a game that wants the same. A save knows how far they are, and old saves go on. Games have to change nothing.
+- Two who come to a door together (#13343): in Crossroads' towns two people could block each other before a door and tread on the spot for as long as nobody else moved. Whoever gets no further for two seconds now squeezes past the other. It uses `WalkRules.StuckAfter`, which a game with `BodiesApart` can set as well.

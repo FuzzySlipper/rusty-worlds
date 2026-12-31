@@ -31,7 +31,8 @@ internal sealed record TownSave(ClockState Clock, long Happened, IReadOnlyList<H
 /// <param name="Answers">What they know of what has happened, and what they do about it.</param>
 /// <param name="Folk">Who has come from the farms, and what is said there. Null in a save from before anybody did.</param>
 /// <param name="Yards">What there is to carry, and where it lies. Null in a save from before anybody carried anything; then it lies where it would at that hour.</param>
-internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers, FolkSave? Folk, IReadOnlyList<YardSave>? Yards = null);
+/// <param name="Loaf">What one of them brings another at noon, or null in a save from before anybody did.</param>
+internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers, FolkSave? Folk, IReadOnlyList<YardSave>? Yards = null, BringingSave? Loaf = null);
 
 /// <summary>Where somebody stands, and until when by the seconds played they talk to the player.</summary>
 /// <param name="Who">Their name.</param>

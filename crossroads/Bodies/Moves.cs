@@ -27,6 +27,9 @@ internal enum Move
 
     // What they do at a place of work. A blow is one, over and over.
     Hammers, Wipes, Inspects, Watches, Chops, Saws, Lifts,
+
+    // How one gives somebody something with the right hand, and takes it. It goes over in the middle of both.
+    Gives, Takes,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>

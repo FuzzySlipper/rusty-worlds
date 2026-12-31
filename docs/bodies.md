@@ -216,6 +216,8 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   up: `GaveUp` stays true until you no longer want it. A save needs `Stage`, `Into`, `Waited` and `GaveUp`, which `Put` takes back. For the hands, lead both to one point between the two, so that the thing stays where it is while it changes hands.
   Send them to those very spots and not to the nearest cell of a grid, or they stand too far apart for their arms. With two motions of the same length in which the hand is out in the middle, the thing goes over in the
   middle of both.
+  Crossroads' own part is in `Bodies/Present.cs` and `Towns/Bringing.cs`: at noon the baker takes a loaf from the counter and brings it to the smith, who comes to meet them, sits down with it and eats it. What
+  somebody has in their hand stays before them while they walk, turn and sit. `PresentTests` measures it from everybody to everybody: the loaf doesn't move while it changes hands.
 - **`Face`** is what a face does by itself: when somebody blinks, how far their mouth is open and how round it is while they speak, and that their eyes are shut while they sleep. Keep one for everybody whose
   face can be seen, call `Step` with whether they sleep and whether they speak, and put `Shut`, `Open` and `Round` on the shapes your faces have for that. Each goes from 0 to 1. Take less of `Open` if your
   shape for it is a yawn. From a few metres away nobody sees a face, so leave out whoever is far, and give them all the time at once when they come near again.
@@ -259,7 +261,7 @@ that move, so `Bodies` changes the model itself.
   doesn't come down.
 - Whoever sleeps has their shoes on.
 - Faces blink, talk and sleep, and do nothing else: nobody smiles or frowns yet, though the bodies have shapes for it. In the ring they do nothing at all, and the plainer bodies have no face that could.
-- At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, those at the beans only stand there when they carry no crate, a crate that lies there stops nobody, and whoever sells hands nothing across. The iron on the anvil glows
+- At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, those at the beans only stand there when they carry no crate, a crate that lies there stops nobody, and whoever sells hands nothing across. Whoever eats the loaf only holds it until it is gone. The iron on the anvil glows
   as long as it lies there.
 - Going to bed and getting up from it happen at once.
 - Everybody has the same walk and the same run, fitted to their body. Whoever flees in fear runs like one who charges.

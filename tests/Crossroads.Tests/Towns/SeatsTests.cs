@@ -142,7 +142,8 @@ public sealed class SeatsTests
             game.Step();
             foreach (ActorId who in all)
             {
-                if (!game.Life.IsAtPlace(who) || game.Town.RestOf(who)?.How != Posture.Sits) continue;
+                // Whoever is about the loaf stands where that is.
+                if (!game.Life.IsAtPlace(who) || game.Town.RestOf(who)?.How != Posture.Sits || game.Life.Loaf.Wants(who)) continue;
                 if (game.Life.RestsOn(who) is null) stood[who] = stood.GetValueOrDefault(who) + 1;
                 else sat.Add(who);
             }
@@ -180,7 +181,8 @@ public sealed class SeatsTests
             game.Step();
             foreach (ActorId who in game.Life.People)
             {
-                if (game.Town.RestOf(who) is not { How: Posture.Sits } rest || took.ContainsKey(who)) continue;
+                // The baker takes the loaf from the counter near their seat first, and brings it away.
+                if (game.Town.RestOf(who) is not { How: Posture.Sits } rest || took.ContainsKey(who) || game.Life.Loaf.Wants(who)) continue;
                 if (game.Life.RestsOn(who) is not null) took[who] = near.TryGetValue(who, out double from) ? game.Life.Clock.Played - from : 0;
                 else if (!near.ContainsKey(who) && Vector2.Distance(Flat(game.Of(who).Feet), Flat(rest.At)) < 3) near[who] = game.Life.Clock.Played;
             }

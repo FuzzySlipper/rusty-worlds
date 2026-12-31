@@ -42,7 +42,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>For so long somebody who has set out for something lets themselves be held up, in seconds. It is longer than the guard waits for word after a bang.</summary>
     private const double HeldUpFor = 60;
 
-    /// <summary>Whoever is held on their way for so long squeezes past those who stand at their places, and for how long they do, in seconds. A guard at the wall of a house would hold them until noon.</summary>
+    /// <summary>Whoever gets no further on their way for so long squeezes past those who stand at their places and those who get no further either, and for how long they do, in seconds. A guard at the wall of a house would hold them until noon, and two who come to a door together would tread before it.</summary>
     private const double Patience = 2, Squeezes = 3;
 
     /// <summary>This near to their place they step onto it, in metres, and one cell of the grid.</summary>
@@ -134,8 +134,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
         internal WalkRoute? Route { get; set; }
 
-        /// <summary>How long they have been held on their way, and until when they squeeze past others.</summary>
-        internal double Held { get; set; }
+        /// <summary>Until when they squeeze past others on their way.</summary>
         internal double SqueezesUntil { get; set; }
     }
 
@@ -163,6 +162,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     }
 
     private Yard[] yards = [];
+
+    /// <summary>What one of them brings another at noon.</summary>
+    private readonly Bringing loaf = new(Present.Loaf);
+    internal Bringing Loaf => loaf;
 
     private readonly BoxWorld world;
     private readonly WalkGround ground;
@@ -229,7 +232,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Trade = new VillageTrade(this, day, store, things, laid.IsRuin, goods);
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
-        Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays));
+        Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays, loaf.Of));
         Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new Due("what is promised", () => Trade.Promised.Promises.NextAt, at => Trade.Promised.Promises.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
@@ -346,6 +349,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Answers.GoOn(saved.Answers);
         foreach (YardSave one in saved.Yards ?? [])
             if (Array.Find(yards, yard => yard.Place == one.Place) is Yard yard) (yard.There, yard.By) = (Math.Clamp(one.There, 0, yard.What.Many), one.By?.Which < yard.What.Many ? one.By : null);
+        if (saved.Loaf is BringingSave brings) loaf.GoOn(brings, name => Named(name)?.Who);
         double now = Clock.Now;
         Reasons.Resume(Laid!.Name, People, TownDay.Began(now), (long)(now / TownDay.Hours));
         next = TownDay.At(now).Until;
@@ -360,7 +364,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal TownSave Save(bool stay = true) => new(Clock.Read(), happenings.Count, [.. happenings.Last], !stay || Laid is null ? null : new(Laid.Name, OfThem(), towns.Read(), IsNear,
         // Between loading and the first step they stand where they did.
         !isHere ? stood?.All ?? [] : [.. people.Where(one => Roster.PresenceOf(one.Who) != Presence.Away).Select(Stands)],
-        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save(), Folk.Save(), [.. yards.Select(yard => new YardSave(yard.Place, yard.There, yard.By))]), !stay || Laid is null ? OfTheWild() : null);
+        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save(), Folk.Save(), [.. yards.Select(yard => new YardSave(yard.Place, yard.There, yard.By))], loaf.Save(who => Of(who)?.Name ?? "")), !stay || Laid is null ? OfTheWild() : null);
 
     // Where the player is, the scene knows.
     private LedgerState<object, object> OfThem()
@@ -409,6 +413,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (Laid is LaidTown was) towns.LetGo(was.Name);
         (Laid, built, next, stood, wasNear) = (null, null, null, null, false);
         yards = [];
+        loaf.IsNew();
     }
 
     /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
@@ -481,7 +486,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             // A roof alone is five boxes, and under it lie a floor or two and the ground.
             grid = world.WaysOf(2, Cell, above: 10, [built!, shut]);
             grids = [grid.Id];
-            ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new(), KeepsClear), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64) });
+            ways = new Wayfinder(ground, new WalkRules { KeepApart = new BodiesApart(about, new(), KeepsClear), Footing = new Footing(ground, [grid], new(6, 1), within: 1, againAfter: 600), Backoff = new(8, 64), StuckAfter = (float)Patience });
             Derive(town, deferred);
         }
     }
@@ -599,7 +604,11 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         IReadOnlyList<StandsThere> before = stood is var (at, all) && Clock.Now - at < Pace ? all : [];
         stood = null;
         // Whatever was to be carried while nobody looked has been.
-        if (before.Count == 0) foreach (Yard yard in yards) (yard.There, yard.By) = (yard.What.Due(Hour), null);
+        if (before.Count == 0)
+        {
+            foreach (Yard yard in yards) (yard.There, yard.By) = (yard.What.Due(Hour), null);
+            loaf.Passes();
+        }
         foreach (Villager one in people)
         {
             Ask(one);
@@ -609,7 +618,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             one.IsMoved();
             one.Comes = stands is null;
             // Whoever stood at their place is at work there, if there is any. They arrive in the next step, and that says so.
-            if (stands is not null && one.Goal is Spot its && IsAt(stands.At.Feet, its)) one.Works.Put(true);
+            if (stands is not null && one.Goal is Spot its && IsAt(stands.At.Feet, its) && !loaf.Wants(one.Who)) one.Works.Put(true);
             if (stands?.Hauls is HaulsThere hauls && Array.Find(yards, yard => yard.Place == hauls.Place) is Yard hers)
             {
                 (one.Yard, one.Load, one.PutsBy) = (hers, (hauls.Which, hauls.GoesThere), hauls.PutsBy);
@@ -626,7 +635,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private void Ask(Villager one)
     {
         one.Being = Reasons.Now(one.Who, Clock.Now);
-        Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited)) is Vector3 free ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
+        // Where two meet has been looked up already, and how far apart they stand matters.
+        Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? loaf.Wants(one.Who) ? set : grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited)) is Vector3 free ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
         if (goal == one.Goal) return;
         (one.Goal, one.IsThere, one.Rest, one.Company) = (goal, false, null, null);
         Talk.Stands(one.Who, there: false);
@@ -640,6 +650,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             foreach (Villager one in people) Ask(one);
         }
         playerAt = playerFeet;
+        BringsTheLoaf(seconds, playerFeet);
         about.Clear();
         foreach (ActorId who in Roster.Awake) about.Add(Roster.WalkerOf(who));
         foreach (Villager one in people)
@@ -647,6 +658,12 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (Roster.PresenceOf(one.Who) != Presence.Awake) continue;
             Point(one);
             Walker walker = Roster.WalkerOf(one.Who);
+            // Whose hand is out for something stands and looks there.
+            if (loaf.IsBusy(one.Who) && one.Goal is Spot meets)
+            {
+                Turn(one, walker, meets.Yaw, TurnsBack * seconds);
+                continue;
+            }
             // Whoever goes on from a save on their seat has to be known to be there before anything is asked of the seat.
             if (one.Goal is Spot its && !one.IsThere && IsAt(walker, its)) Arrive(one);
             if (HaulsThings(one, walker, seconds, playerFeet)) continue;
@@ -700,8 +717,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
         WalkStep next = ways!.Step(walker, new WalkRequest(goal.Feet, fast * seconds, seconds, grids, MostVisited, step) { Route = one.Route ??= new WalkRoute(grid!, Cell), ToSpot = true });
         if (next.Kind != WalkKind.Straight) Roster.Walk(one.Who, next.Feet, next.Yaw);
-        one.Held = next.Kind == WalkKind.Stay ? one.Held + seconds : 0;
-        if (one.Held > Patience) one.SqueezesUntil = Clock.Played + Squeezes;
+        if (next.Stuck) one.SqueezesUntil = Clock.Played + Squeezes;
     }
 
     /// <summary>
@@ -755,11 +771,62 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         return true;
     }
 
+    /// <summary>One more step of what one of them brings another. They set out when noon begins, if both are up and about, and there is room for them to meet half way.</summary>
+    private void BringsTheLoaf(float seconds, Vector3 playerFeet)
+    {
+        if (Hour < Bringing.From && loaf.Stage != Brings.Waits) loaf.IsNew();
+        if (loaf.Stage == Brings.Waits)
+        {
+            if (Hour is < Bringing.From or >= Bringing.Until || FindsBoth() is not var (from, to, lies, meet)) return;
+            loaf.Begins(from.Who, to.Who, lies, meet);
+            Settle([from.Who, to.Who]);
+            return;
+        }
+        if (Of(loaf.Giver) is not Villager giver || Of(loaf.Taker) is not Villager taker) return;
+        Villager? has = loaf.Has == giver.Who ? giver : loaf.Has == taker.Who ? taker : null;
+        if (has is not null && !Answers.IsUp(has.Who)) loaf.Falls(new(Laid!.Name, Roster.StandingOf(has.Who).Feet, Roster.StandingOf(has.Who).Yaw));
+        bool sits = has is { Sits.Stage: Settles.In };
+        if (loaf.Step(About(giver, loaf.Stage == Brings.Fetches ? loaf.Lies : loaf.Meet.Giver), About(taker, loaf.Meet.Taker), sits, seconds)) Settle([giver.Who, taker.Who]);
+
+        (bool, bool, bool) About(Villager one, in Spot at)
+        {
+            if (Roster.PresenceOf(one.Who) != Presence.Awake) return default;
+            Walker walker = Roster.WalkerOf(one.Who);
+            return (Answers.IsUp(one.Who) && !Answers.HasSetOut(one.Who), !one.Works.IsAt && !one.Sits.IsAt && one.Goal is Spot goal && IsAt(walker, goal) && Vector3.Distance(goal.Feet, at.Feet) < .3f && MathF.Abs(MathF.IEEERemainder(goal.Yaw - walker.Yaw, MathF.Tau)) <= .05f,
+                one.TalksUntil > Clock.Played && Vector3.Distance(playerFeet, walker.Feet) <= Hears);
+        }
+    }
+
+    /// <summary>Who brings whom something, from where, and where they meet, or null while that can't be. The town says whose house is a bakery and whose is a smithy.</summary>
+    private (Villager From, Villager To, Spot Lies, (Spot, Spot) Meet)? FindsBoth()
+    {
+        if (grid is not { Usable: true } || Who("bakery") is not var (from, bakery) || Who("smithy") is not var (to, smithy)) return null;
+        TownSpot? counter = laid.Spots(Laid!.Name, bakery.Number)?.FirstOrDefault(spot => spot.Name == "counter");
+        if (counter is null) return null;
+        Vector3 way = (smithy.Foot - bakery.Foot) with { Y = 0 };
+        float yaw = Facing.Yaw(way);
+        // Both have to have room, and neither may have a wall between them and the other.
+        if (grid.StandIn((smithy.Foot + bakery.Foot) / 2, new(6, 1), at => MeetsAt(at) is var (one, other) && IsReached(one) && IsReached(other) && !ground.Walled(Person, one.Feet, other.Feet)) is not Vector3 middle) return null;
+        return (from, to, counter.At, MeetsAt(middle));
+
+        (Spot, Spot) MeetsAt(Vector3 middle) => loaf.What.Gift.Stand(Laid!.Name, middle, yaw);
+        (Villager, LaidHouse)? Who(string kind)
+        {
+            foreach (LaidHouse house in Laid!.Houses)
+            {
+                if (house.Kind != kind || laid.IsRuin(Laid.Name, house.Number)) continue;
+                foreach (Villager one in people)
+                    if (day.PostOf(one.Who) == house.Number && Answers.IsUp(one.Who) && !Answers.HasSetOut(one.Who) && Roster.PresenceOf(one.Who) == Presence.Awake) return (one, house);
+            }
+            return null;
+        }
+    }
+
     private static bool IsAt(in Walker walker, in Spot spot) => IsAt(walker.Feet, spot);
     private static bool IsAt(Vector3 feet, in Spot spot) => Vector2.Distance(new(spot.Feet.X, spot.Feet.Z), new(feet.X, feet.Z)) < .02f;
 
     /// <summary>Whether somebody keeps clear of another on their way. Whoever sits is on their seat, and not where their feet were before it.</summary>
-    private bool KeepsClear(Walker walker, Walker of) => Of(of) is not { Sits.Stage: Settles.In } && !(Of(of) is { IsThere: true } && Of(walker) is { } one && one.SqueezesUntil > Clock.Played);
+    private bool KeepsClear(Walker walker, Walker of) => Of(of) is not { Sits.Stage: Settles.In } && !(Of(walker) is { } one && one.SqueezesUntil > Clock.Played && Of(of) is { } other && (other.IsThere || other.SqueezesUntil > Clock.Played));
 
     private Villager? Of(in Walker walker) => Of(new ActorId(walker.Id));
     private Villager? Of(ActorId who)
@@ -808,8 +875,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         // Whoever has turned round to somebody has to turn back before they can go on, and also before they put down what they have in their hands.
         bool isAway = station.HasTheirHandsFull && one.Works is { Stage: Settles.In, Pauses: true } && MathF.Abs(MathF.IEEERemainder(one.WorksAt.Yaw - walker.Yaw, MathF.Tau)) > .05f;
         if (isAway && !one.IsThere && !talks) Turn(one, walker, one.WorksAt.Yaw, TurnsBack * seconds);
-        one.Works.Step(station.Work, one.IsThere || isAway, turned && !talks, talks || !turned, one.Who.Value, seconds);
-        if (!one.IsThere && !one.Works.IsAt) one.Station = null;
+        one.Works.Step(station.Work, one.IsThere && !loaf.Wants(one.Who) || isAway, turned && !talks, talks || !turned, one.Who.Value, seconds);
+        if ((!one.IsThere || loaf.Wants(one.Who)) && !one.Works.IsAt) one.Station = null;
     }
 
     private void Arrive(Villager one)
@@ -1002,6 +1069,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         ShowManners();
         if (Bodied && Bodies is Bodies idle) ShowWhatLiesAtWork(idle);
         ShowWhatIsToBeCarried();
+        ShowTheLoaf();
         foreach (Villager one in people)
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
@@ -1126,7 +1194,50 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
     }
 
+    // The number under which it is drawn.
+    private const ulong AsLoaf = 1_900_000;
+
+    /// <summary>The loaf that is brought to somebody at noon, on the counter where it lies from the morning on, and before whoever has it if they have no body.</summary>
+    private void ShowTheLoaf()
+    {
+        if (loaf.Has is ActorId who)
+        {
+            if (Bodied && Bodies is not null || Of(who) is null) return;
+            Standing at = Roster.StandingOf(who);
+            world.Draw(AsLoaf, loaf.What.Part with { Centre = at.Feet + Vector3.UnitY * 1.1f + Facing.Forward(at.Yaw) * .35f }, at.Yaw);
+            return;
+        }
+        if (loaf.Fell is Spot fell)
+        {
+            world.Draw(AsLoaf, loaf.What.Part with { Centre = fell.Feet + Vector3.UnitY * (loaf.What.Size.Y / 2) }, fell.Yaw);
+            return;
+        }
+        if (loaf.Stage is not (Brings.Waits or Brings.Fetches) || TownDay.At(Clock.Now).Part == DayPart.Night || Hour >= Bringing.Until && loaf.Stage == Brings.Waits || LoafLies() is not Spot lies) return;
+        world.Draw(AsLoaf, loaf.What.Lies(lies.Feet, lies.Yaw), lies.Yaw);
+    }
+
+    // Where whoever takes it stands. It is asked for every picture, and a town doesn't change that.
+    private (string? Town, Spot? At) loafLies;
+
+    private Spot? LoafLies()
+    {
+        LaidTown town = Laid!;
+        if (loafLies.Town == town.Name) return loafLies.At;
+        LaidHouse? bakery = town.Houses.FirstOrDefault(house => house.Kind == "bakery");
+        loafLies = (town.Name, bakery is null ? null : laid.Spots(town.Name, bakery.Number)?.FirstOrDefault(spot => spot.Name == "counter")?.At);
+        return loafLies.At;
+    }
+
     private bool ShowOnTheirFeetOrSeat(Bodies all, ulong id, Villager one, in Standing at, double now)
+    {
+        if (loaf.By(one.Who) is not Handles handles) return ShowAsTheyAre(all, id, one, at, now);
+        // Whoever reaches for it does nothing else. With it in their hand they walk, stand and sit like anybody.
+        if (handles.Does is Move does ? !all.Show(id, one.Name, does, at.Feet, at.Yaw, now, null, 0, handles.Into) : !ShowAsTheyAre(all, id, one, at, now)) return false;
+        all.Handles(AsLoaf, id, loaf.What, handles);
+        return true;
+    }
+
+    private bool ShowAsTheyAre(Bodies all, ulong id, Villager one, in Standing at, double now)
     {
         bool talks = one.TalksUntil > now;
         (Move does, float? looks) = manners.Of(one.Who.Value, !talks ? WithPlayer.Nothing : one.SpeaksUntil > now ? WithPlayer.Speaks : WithPlayer.Listens, now);

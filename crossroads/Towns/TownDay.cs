@@ -14,9 +14,9 @@ internal enum DayPart { Morning, Work, Noon, Evening, Night }
 /// </summary>
 internal sealed class TownDay(Func<Town?> town)
 {
-    internal const double Hours = 24;
+    internal const double Hours = 24, NoonFrom = 12;
 
-    private static readonly (double From, DayPart Part)[] parts = [(6, DayPart.Morning), (8, DayPart.Work), (12, DayPart.Noon), (13, DayPart.Work), (17, DayPart.Evening), (21.5, DayPart.Night)];
+    private static readonly (double From, DayPart Part)[] parts = [(6, DayPart.Morning), (8, DayPart.Work), (NoonFrom, DayPart.Noon), (13, DayPart.Work), (17, DayPart.Evening), (21.5, DayPart.Night)];
 
     // Where each has their bed and their work, or null for whoever has none.
     private readonly Dictionary<ActorId, (int? Home, int? Post)> lives = [];
@@ -76,11 +76,12 @@ internal sealed class TownDay(Func<Town?> town)
     }
 
     /// <summary>The list of reasons to be somewhere.</summary>
-    internal Reason[] Lines(Ledger ledger, SetOut setOut, Func<ActorId, double, Stay?> visits) =>
+    internal Reason[] Lines(Ledger ledger, SetOut setOut, Func<ActorId, double, Stay?> visits, Func<ActorId, double, Stay?> brings) =>
     [
         Reason.WhatBecame(ledger),
         Reason.WithSomebody(ledger),
         setOut.AsReason(),
+        new("something for somebody", brings),
         new("no home any more", Homeless),
         new("from the farms", visits) { IsUsual = true },
         new("their day", Usual) { IsUsual = true },

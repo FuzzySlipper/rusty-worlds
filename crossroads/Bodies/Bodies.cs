@@ -407,6 +407,17 @@ internal sealed class Bodies : IDisposable
         foreach (Box part in what.Parts) world.Hang(first++, id, "hand_r", part with { Centre = Vector3.Transform(at + part.Centre - one.Right.Wrist, back) }, back);
     }
 
+    /// <summary>What they have in their right hand or reach for, for this picture only. They may walk, stand or sit with it.</summary>
+    /// <param name="first">The number under which the scene draws it.</param>
+    internal void Handles(ulong first, ulong id, Present what, in Handles handles)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        one.Right = Reaches(what.Hand(handles, one.Level!.Right.Up), true, 1);
+        if (!handles.Has) return;
+        (Vector3 where, Quaternion turn) = Fist.Holds(true, what.Part.Centre);
+        world.Hang(first, id, "hand_r", what.Part with { Centre = where }, turn);
+    }
+
     /// <summary>What there is to work with at a place where nobody is.</summary>
     internal void Lies(ulong first, Station station, Vector3 at, float yaw)
     {
@@ -436,7 +447,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)
