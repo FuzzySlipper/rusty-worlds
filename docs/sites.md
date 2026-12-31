@@ -200,33 +200,33 @@ So as many parts are lost near and far to within ten in 100, and the times are a
 
 | Who, how fast, lit where | Lost near | Lost far | Over near | Over far |
 | --- | --- | --- | --- | --- |
-| **Two, usual,** front room | 11 and 2 | 28 and 7 | 675 s | 970 s |
-| back room | 29 and 23 | 41 and 26 | 1,469 s | 1,240 s |
-| upstairs at the back | 25 and 0 | 25 and 2 | 1,428 s | 914 s |
-| **Two, slow timber,** front room | 50 and 100 | 29 and 47 | 2,147 s | 4,459 s |
-| back room | 50 and 100 | 37 and 55 | 2,005 s | 4,807 s |
-| upstairs at the back | 50 and 100 | 27 and 42 | 2,354 s | 4,303 s |
-| **Six, usual,** front room | 0 and 0 | 22 and 17 | 384 s | 559 s |
-| back room | 5 and 0 | 13 and 6 | 553 s | 556 s |
+| **Two, usual,** front room | 11 and 2 | 26 and 9 | 675 s | 966 s |
+| back room | 29 and 23 | 32 and 29 | 1,469 s | 1,217 s |
+| upstairs at the back | 25 and 0 | 25 and 2 | 1,428 s | 919 s |
+| **Two, slow timber,** front room | 50 and 100 | 29 and 47 | 2,147 s | 3,872 s |
+| back room | 50 and 100 | 39 and 65 | 2,005 s | 3,577 s |
+| upstairs at the back | 50 and 100 | 27 and 42 | 2,354 s | 4,076 s |
+| **Six, usual,** front room | 0 and 0 | 18 and 23 | 384 s | 520 s |
+| back room | 5 and 0 | 11 and 15 | 553 s | 563 s |
 | upstairs at the back | 0 and 0 | 1 and 0 | 219 s | 265 s |
-| **Six, slow timber,** front room | 0 and 0 | 5 and 18 | 2,652 s | 1,059 s |
-| back room | 34 and 30 | 5 and 17 | 2,632 s | 1,386 s |
-| upstairs at the back | 0 and 0 | 0 and 0 | 189 s | 378 s |
+| **Six, slow timber,** front room | 0 and 0 | 3 and 21 | 2,652 s | 591 s |
+| back room | 34 and 30 | 3 and 20 | 2,632 s | 767 s |
+| upstairs at the back | 0 and 0 | 0 and 0 | 189 s | 375 s |
 
-- **What comes out right:** six save more than two, and slow timber costs two people more than the usual kind. The roof next door catches in 79 to 100 of 100 fires far away where it does in 90 to 100 near you.
-- **What doesn't:** with slow timber two people save too many rooms while you are away. Upstairs in the first house, under a burning roof, every room is lost near you, and far away only 2 to 71 in 100. With six at work and a fire in the front room the second house catches in 20 to 26 of 100 fires far away, and never did near you. A game in which much hangs on who saves which house should not rely on this yet.
-- **In rain** it is within ten in 100 for a fire that begins upstairs, and for six at the back room. Otherwise more is lost far away: up to 16 in 100 more with two, and 21 with six at the front room.
+- **What comes out right:** slow timber costs two people more than the usual kind, and six mostly save more than two. The roof next door catches in 75 to 100 of 100 fires far away where it does in 90 to 100 near you.
+- **What doesn't:** with slow timber two people save too many rooms while you are away. Upstairs in the first house, under a burning roof, every room is lost near you, and far away only 3 to 77 in 100. With six at work and a fire in the front room the second house catches in 21 to 32 of 100 fires far away, and never did near you. So at the usual pace six save no more there than two. A game in which much hangs on who saves which house should not rely on this yet.
+- **In rain** it is within ten in 100, but for a fire in the front room: there 15 in 100 more are lost far away with two, and 17 with six.
 
 **How they work, near and far:**
 
 - **The game says who comes** (`Helper` in Crossroads): how many, where from, whether they see it or have to be told, how fast they walk, how often they throw, how wide it wets and how high it gets. How much help achieves altogether is a number of its own, `FirePace.Water`.
 - **They throw at what they can reach.** Water flies in an arc, through windows and holes and not through walls or floors. A bucket doesn't get up to the roof and a pump does. When the roof burns and nobody at work can reach it, one of them calls that out, if you are near.
 - **They go to what has burnt least,** and it is measured alike near and far. A pump moves when it would do three times as much elsewhere.
-- **Each errand is one entry on the list.** So nobody turns up twice and no bucket counts twice when you come or go while they work.
+- **Each errand is one entry on the list.** So nobody turns up twice and no bucket counts twice when you come or go while they work. What was put out while you were away is out and wet when you come back, and a room that is half out stays so when you go again.
 
 **What the far rule goes by,** counted in the fires near you:
 
-- **A fire goes over a room slowly, then fast, then slowly again.** A throw puts out a share of what burns, and at most so many cubes. The rest goes on and grows again, and what is out catches again from what burns beside it. What is higher than the water gets burns on.
+- **A fire goes over a room slowly, then fast, then slowly again.** A throw puts out a share of what burns, and at most so many cubes. The rest goes on and grows again, and what is out catches again from what burns beside it. Otherwise it stays wet for some twenty minutes, which is how long a soaked roof near you withstood the one that burned next door. What is higher than the water gets burns on.
 - **A part of which less than half burns** sets light to nothing beside it.
 - **A burning roof sets the roof next door alight,** however little burns in the rooms. In all 164 fires that crossed without a pump both halves of the first roof were burning by then. It takes 64 s from there, and 24 s if both floors below burn too. Half a roof isn't enough. Fires without help stay as like as they were.
 
