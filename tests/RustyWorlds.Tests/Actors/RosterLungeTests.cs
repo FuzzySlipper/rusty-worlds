@@ -4,6 +4,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Interaction;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Living;
 
 namespace RustyWorlds.Tests.Actors;
 
@@ -40,6 +41,34 @@ public sealed class RosterLungeTests
         Duel near = new(Above with { ComesTo = 1.3f }, inside: false);
         near.Strikes();
         Assert.Equal(17, near.Game.LifeOf(near.You));
+    }
+
+    /// <summary>Strikes doesn't know of zones. A game that asks about them where it moves the body has him stop before a ward, and he strikes from there.</summary>
+    [Fact]
+    public void A_lunge_stops_at_the_edge_of_a_ward_if_the_game_asks_about_it()
+    {
+        foreach (bool keepsOut in (bool[])[true, false])
+        {
+            Duel duel = new(Above);
+            Zones zones = new(duel.Game.Ledger, duel.Game.Roster, new Bodies(duel.Game.Ledger, duel.Game.Roster, duel.Game.Harm, new Mending()), new Warding(keepsOut));
+            zones.Lay(new ZoneKind("ward", new EffectKind("warded"), ZoneShape.Box(new(2, .5f), 2)), Hamlet.Gate, new(0, 0, -.9f));
+            duel.Game.Holds = (who, to) => zones.MayStep(duel.Game.Roster.WalkerOf(who), to) ? to : duel.Game.Roster.StandingOf(who).Feet;
+            duel.Strikes();
+            Assert.Equal(17, duel.Game.LifeOf(duel.You));
+            if (keepsOut) Assert.InRange(duel.Feet.Z, -.4f, -.3f);
+            else Assert.Equal(-.6f, duel.Feet.Z, .01f);
+        }
+    }
+
+    private sealed class Mending : IBodyRules
+    {
+        public double Mends(ActorId who, Actor actor) => 0;
+    }
+
+    private sealed class Warding(bool keepsOut) : IZoneRules
+    {
+        public bool KeepsOut(Zone zone, ActorId who) => keepsOut;
+        public bool Avoids(Zone zone, ActorId who) => false;
     }
 
     [Theory]

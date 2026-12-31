@@ -351,6 +351,17 @@ public sealed class FightingPageTests
             roster.Walk(who, StopsAtWalls(who, way), step.Yaw);             // at once, for the blow is asked from there
         }
 
+        // end
+
+        internal void ComesPastZones(RustyWorlds.Living.Zones zones, ActorId who, Vector3 way, in LungeStep step)
+        {
+            // page
+            Vector3 to = StopsAtWalls(who, way);                            // he stops before a ward or a fire, and still strikes
+            roster.Walk(who, zones.MayStep(roster.WalkerOf(who), to) ? to : roster.StandingOf(who).Feet, step.Yaw);
+            // end
+        }
+
+        // page
         public float? GuardsIn(ActorId who, Actor actor, ActorId by) =>     // how soon a guard would count, if they asked for it now
             actor.TryGet(out Doing? doing) && doing.Guard is Guard guard && !guard.Counts(Values) ? (Values.CountsFrom - guard.Height) * Values.Rises : null;
         // end

@@ -444,7 +444,7 @@ zones.Step();                                                                   
 zones.FateChanged(change);                                                             // for one that ends with its owner (WithOwner)
 ```
 
-- **The game answers four things** (`IZoneRules`): whom a zone spares, who keeps out of it, whether it is at a certain spot, for a game whose own fire says where it burns, and what to do when it is over.
+- **The game answers six things** (`IZoneRules`), and each has an answer of its own to begin with: whom a zone spares, who keeps out of it, who takes no notice of it, whom it doesn't let in at all, whether it is at a certain spot, for a game whose own fire says where it burns, and what to do when it is over.
 - **Who keeps out is asked again and again,** so the answer can change. Somebody who hasn't seen it doesn't. Somebody who has waited long enough (`HeldSince`) no longer does, and goes through.
 - **A fire of the game's own** that burns at a few spots of a zone's shape is gone round just there: the grid asks `IsAt` for each cell. Say `zones.Changed(fire)` when a patch has spread or gone out, or the grid goes on with the old one.
 - **How long somebody has been in one** is `Since`, for an effect that hurts more the longer they stay.
@@ -456,15 +456,47 @@ zones.FateChanged(change);                                                      
 **To go round one, a walker needs three things:**
 
 ```csharp
-WalkGrid knowing = new(spatial, session, config, doors, new ZoneCells(zones, roster)); // for those who know of it, and a second one without for the others
-Wayfinder ways = new(ground, new WalkRules { Crowd = crowd, MayStep = zones.MayStep }); // nobody who keeps out is walked or pressed into it
-Vector3? spot = knowing.StandIn(feet, search, at => zones.Shunned(who, at, .5f) is null); // the way out, for whoever is in it as it begins
+WalkGrid grid = new(spatial, session, config, doors, new ZoneCells(zones, roster));    // one grid for everybody
+Wayfinder ways = new(ground, new WalkRules
+{
+    Crowd = crowd,
+    MayStep = zones.MayStep,                                                            // nobody who keeps out is walked or pressed into it
+    LeavesOut = zones.LeavesOut,                                                        // whoever hasn't noticed it walks as if it weren't there
+});
+Vector3 goal = zones.WayOut(who, grid, search) ?? whereTheyWereGoing;                   // each step: whoever stands in one that they know of gets out
 ```
 
-- **The grid makes it dear and doesn't close it,** or nobody could go through. Those who know of it ask for a way on that grid first and then on the plain one (`WalkRequest.Grids`), and the others only on the plain one. If everybody always knows, one grid will do.
+- **The grid makes it dear and doesn't close it,** or nobody could go through. `ZoneKind.Costs` makes one kind dearer than the others.
+- **Each person leaves out zones by themselves.** Whom a zone spares, and whoever takes no notice of it (`IZoneRules.Ignores`), walks as if it weren't there. By itself that is everybody who doesn't keep out of it. It can change while they walk, and they look for their way anew then. Whoever knows of one fire doesn't go round another that they never saw.
+- **Daring isn't the same as not noticing.** Somebody who has waited long enough no longer keeps out. If `Ignores` stays "no" for them, they still go round where they can, and otherwise take the shortest way through.
+- **Learning of it on the way** needs nothing more: from then on they go round, and if they stand in it, `WayOut` leads them out. The same goes for one that is laid under somebody.
 - **Give each walker a `WalkRoute`.** When fire lies across the only way there is, a search looks through the whole neighbourhood before it accepts that. Twelve people who asked at every step made fifty seconds of the market take 11 seconds to work out, and with a route each it took one.
 - **One that goes with somebody isn't in the grid,** which would have to be published at every step. Walkers stop before it, and whoever it comes upon gets out of it.
-- **What it costs,** measured on den-agents in a debug build: a step with a hundred people and five zones .1 ms, and no new memory. A zone that comes, goes or changes has its cells published anew: for burning oil that takes about .1 ms, and for a box of 20 by 20 m on cells of a quarter of a metre 3.5 ms, or 8 when the game's own fire burns nowhere in it. The second grid is the dear part: in a town of 26 m radius it takes about .15 s to derive and in one of 60 m about .9 s, each time the first one is derived too. rusty-engine #13088 would do without it.
+
+**A danger is not the same as a ward that keeps out.** Fire and gas hurt, and somebody may go through if they must. A ward lets nobody in who isn't its mage's. The game says so in `IZoneRules.KeepsOut`, which nothing does by itself:
+
+| | A danger they know of | What keeps them out |
+| --- | --- | --- |
+| They walk, or are pressed by a crowd | not in, until the game says that they dare | never in |
+| They stand in it as it is laid | they get out (`WayOut`) | they may stay or leave, and not come back |
+| They flee from another danger | in only when `WayOut` finds no other way | never in |
+
+Where walls and wards leave no way out of a danger, `WayOut` gives the spot farthest from its middle, and they stay there. A game that finds its own way out, and never asks `WayOut`, has it as before: whoever is in one danger may go into any other. Give a ward `Costs = 10_000` or so. With the grid's ordinary price somebody would take the ward for a shorter way than a long one round it, and stand before it for good.
+
+**Blows and lunges take no notice of zones.** A blow is not a step: whoever stands before a ward can strike over its edge and be struck. If a game wants a ward to stop blows, it refuses them where it says what a blow does (`BlowOf`). A lunge or a leap carries a body without asking `MayStep`, so the game asks it in its `Comes`, after its walls:
+
+```csharp
+Vector3 to = StopsAtWalls(who, way);                            // he stops before a ward or a fire, and still strikes
+roster.Walk(who, zones.MayStep(roster.WalkerOf(who), to) ? to : roster.StandingOf(who).Feet, step.Yaw);
+```
+
+**What changes for a game that had two grids,** one with the zones and one without:
+
+- `ZoneCells` on both grids as they were plays the same to the last bit. A game that changes nothing gets that.
+- On one grid, people queue with each other at narrow places whom two grids kept apart. So they walk differently from the first moment on, and a game's recordings of a crowd have to be made anew once. In Crossroads' market they get about as well as before: as many trips, and as long in the fire and standing about.
+- The second grid is saved: in a town of 26 m radius about .15 s each time the grid is derived, and in one of 60 m about .9 s.
+
+**What it costs,** measured in a debug build unless it says otherwise: a step with a hundred people and five zones .1 ms, and no new memory. A zone that comes, goes or changes has its cells published anew: for burning oil that takes about .1 ms, and for a box of 20 by 20 m on cells of a quarter of a metre 3.5 ms, or 8 when the game's own fire burns nowhere in it. A search for a way that leaves zones out takes .11 to .17 ms where one that leaves out nothing takes .07, and the crowd's step for a hundred people who each leave out others .42 ms instead of .38. A way out is found with the first search or two in the open. For somebody who is shut in it takes about 3 ms in a release build, once each time a zone changes, and only one such person is served in a step.
 
 ## What Dagger has today
 
@@ -606,5 +638,5 @@ Dagger's paths start at `src/WorldRpg.Rulesets.Daggerfall/Combat/` and Wandering
 | Feel | `DaggerfallStrikeFeel.cs` | `Combat/FirstPersonHeldView.cs` | None. Engine: `Rusty.Engine.FirstPerson` |
 | The dead | `src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallCorpseLootModule.cs` | `Creatures/` | None |
 | Turns | `src/WorldRpg.Kit/Ai/PursuitCoordinator.cs` | None | `Walking/MeleeCircle.cs`: who may come close. `Actors/Pressure.cs`: who may hurt you next, and which shots may |
-| Places that hurt or help | Campfires; see [effects](effects.md) | Spores in the ruins | `Living/Zones.cs`, `Living/Zone.cs`; the way round them: `Living/ZoneCells.cs`; `crossroads/Market/` |
+| Places that hurt or help | Campfires; see [effects](effects.md) | Spores in the ruins | `Living/Zones.cs`, `Living/Zone.cs`; the way round them: `Living/ZoneCells.cs`, and out: `Living/ZoneExits.cs`; `crossroads/Market/` |
 | Far fights | None | None | `crossroads/Causeway/SmallFight.cs` |
