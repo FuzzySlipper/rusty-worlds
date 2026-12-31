@@ -275,13 +275,39 @@ public sealed class StepsTests
         Goes(feet, t => 2.03f + .1f * MathF.Sin(t * 9), 10, () => Assert.Equal(was, feet.Runs));
     }
 
-    [Fact]
-    public void ARunGoesOnJustAsFarAsTheBodyDoes()
+    [Theory]
+    [InlineData(1, 3, 4)]
+    [InlineData(1, 1.95f, 1.95f)]
+    [InlineData(1.2f, 2, 2)]
+    [InlineData(1.2f, 1.95f, 1.95f)]
+    [InlineData(.8f, 2, 5)]
+    public void ARunGoesOnJustAsFarAsTheBodyDoes(float large, float slow, float fast)
     {
-        Steps feet = Runner(3);
+        // The clip has the feet then, so one that goes on faster than the body slides them backwards. Whoever slows down to between the two speeds still runs.
+        Stride run = usualRun.Scaled(large);
+        Steps feet = new(Stride.Usual.Scaled(large), new(), run);
+        feet.Appear(default, 0);
+        Goes(feet, _ => 3, 2);
+        Goes(feet, t => 3 + (slow - 3) * MathF.Min(1, t), 2);
+        Assert.Equal(1, feet.Runs);
         (float phase, float from, float turns) = (feet.RunPhase, feet.Feet.Z, 0);
-        Goes(feet, t => 3 + t / 2, 2, () => (turns, phase) = (turns + (feet.RunPhase - phase + 1) % 1, feet.RunPhase));
-        Assert.Equal((from - feet.Feet.Z) / usualRun.Far, turns, .01f);
+        Goes(feet, t => slow + (fast - slow) * t / 2, 2, () => (turns, phase) = (turns + (feet.RunPhase - phase + 1) % 1, feet.RunPhase));
+        Assert.Equal(1, feet.Runs);
+        Assert.Equal((from - feet.Feet.Z) / run.Far, turns, .01f);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.2f)]
+    public void WhoeverFallsBackIntoAWalkTakesNoFasterStepsForIt(float large)
+    {
+        Steps feet = new(Stride.Usual.Scaled(large), new(), usualRun.Scaled(large));
+        feet.Appear(default, 0);
+        Goes(feet, _ => 3, 2);
+        (float phase, float most) = (feet.Phase, 0);
+        Goes(feet, t => MathF.Max(1.6f, 3 - 2 * t), 3, () => (most, phase) = (MathF.Max(most, ((feet.Phase - phase + 1) % 1) / Second), feet.Phase));
+        Assert.Equal(0, feet.Runs);
+        Assert.InRange(most, 0, 1.45f / Stride.Usual.Seconds);
     }
 
     [Fact]

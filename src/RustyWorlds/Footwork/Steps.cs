@@ -219,8 +219,9 @@ public sealed class Steps(Stride stride, StepsTuning tuning, Stride? run = null)
             // Nobody breaks into a run who only catches up.
             isRunning = isRunning ? speed > tuning.WalksFrom : MathF.Min(speed, hasThemGo) > tuning.RunsFrom;
             Runs += Math.Clamp((isRunning ? 1 : 0) - Runs, -seconds / tuning.Changes, seconds / tuning.Changes);
-            // Its steps are as long as the clip's, and one who stops dead puts the feet down at once.
-            cadence = float.Lerp(cadence, MathF.Max((isRunning ? SlowCadence : StopCadence) / stride.Seconds, Flat(on).Length() / seconds / run.Far), Runs);
+            // Its steps are as long as the clip's: whoever runs is never slower than one who begins to walk again. One who stops dead puts the feet down at once.
+            float least = isRunning ? tuning.WalksFrom / run.Far : float.Lerp(StopCadence / stride.Seconds, cadence, MathF.Min(1, speed / tuning.WalksFrom));
+            cadence = float.Lerp(cadence, MathF.Max(least, Flat(on).Length() / seconds / run.Far), Runs);
         }
         Phase = Part(Phase + cadence * seconds);
         for (int side = 0; side < feet.Length; side++) Move(ref feet[side], side, cadence, seconds, !feet[1 - side].Up);
