@@ -288,7 +288,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         WalkStep step = Chosen(walker, request, out uint pathCells, out Vector3? wayNext);
         // A flyer still rises or sinks to its height.
         if (TakesBack(walker, request, step)) step = request.Height is null ? step with { Kind = WalkKind.Stay, Feet = walker.Feet } : step with { Feet = walker.Feet with { Y = step.Feet.Y } };
-        if (step.Kind != WalkKind.Stay && rules.MayStep is not null && !rules.MayStep(walker, step.Feet))
+        // Whoever stands may be pressed along by others.
+        if (rules.MayStep is not null && (step.Kind != WalkKind.Stay || (step.Feet.X, step.Feet.Z) != (walker.Feet.X, walker.Feet.Z)) && !rules.MayStep(walker, step.Feet))
             step = step with { Kind = WalkKind.Stay, Feet = walker.Feet };
         return CheckStuck(walker, request, step, pathCells, wayNext);
     }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rusty.Engine;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Living;
@@ -199,6 +200,23 @@ public sealed class RoundZonesTests
         Assert.All(street.Names, name => Assert.Equal(int.Parse(name[1..]) % 2 == 0, street.FeetOf(name).Z > 0));
         // They did press: some stand right before it.
         Assert.Contains(street.Names, name => MathF.Abs(street.FeetOf(name).Z) < 1);
+    });
+
+    /// <summary>In a press the crowd moves people by less than a tenth of a millimetre a step, which counts as standing. That doesn't carry them over the edge either.</summary>
+    [Fact]
+    public void Whoever_is_pressed_along_hardly_at_all_does_not_creep_over_the_edge() => Bed.Run(Only, bed =>
+    {
+        Street street = new(bed, [Oil], ["ann"], new Creeps(bed.Engine.Crowd));
+        street.Put("ann", new(0, 0, 2.2f));
+        for (int i = 0; i < 10; i++) street.Step(static _ => North);
+        float before = street.FeetOf("ann").Z;
+        street.Step(static _ => North);
+        float stands = street.FeetOf("ann").Z, edge = stands - .0003f;
+        Assert.InRange(before - stands, .00001f, .0001f);
+        street.Ward.Zones.Lay(Oil, Place, new(0, 0, edge - 2.2f));
+        street.Walk(2, static _ => North);
+        Assert.Equal(0, street.Within["ann"]);
+        Assert.InRange(street.FeetOf("ann").Z, edge, edge + .0002f);
     });
 
     /// <summary>The way round is far longer than the grid's price for going through. For a danger that is a reason to wait and dare, and for a ward it would be to stand there for good.</summary>
@@ -470,6 +488,40 @@ public sealed class RoundZonesTests
         Assert.Equal(before, street.Known.Revision);
     });
 
+    /// <summary>The Engine's crowd, but it says that everybody went on by a twentieth of a millimetre.</summary>
+    private sealed class Creeps(ICrowdService real) : ICrowdService
+    {
+        private static readonly Vector3 Bit = new(0, 0, -.00005f);
+        private readonly Dictionary<ulong, Vector3> at = [];
+        public Crowd Create(CrowdCreateRequest request) => real.Create(request);
+        public void SetBodies(CrowdBodiesRequest request) => real.SetBodies(request);
+        public void SetGoals(CrowdGoalsRequest request) => real.SetGoals(request);
+        public void Place(CrowdPlacesRequest request)
+        {
+            foreach (CrowdPlace place in request.Places.Span) at[place.Id] = place.Position;
+            real.Place(request);
+        }
+        public void SetFocus(CrowdFocusRequest request) => real.SetFocus(request);
+        public void SetDangers(CrowdDangersRequest request) => real.SetDangers(request);
+        public void SetPoints(CrowdPointsRequest request) => real.SetPoints(request);
+        public void SetIgnoredAreas(CrowdIgnoredAreasRequest request) => real.SetIgnoredAreas(request);
+        public void Step(CrowdStepRequest request) => real.Step(request);
+        public ReadOnlyMemory<CrowdWalker> ReadWalkers(Crowd crowd) => Creep(real.ReadWalkers(crowd));
+        public ReadOnlyMemory<CrowdWalker> ReadWalkers(Crowd crowd, Memory<CrowdWalker> walkers) => Creep(real.ReadWalkers(crowd, walkers));
+        public CrowdReadout Read(Crowd crowd) => real.Read(crowd);
+
+        private CrowdWalker[] Creep(ReadOnlyMemory<CrowdWalker> read)
+        {
+            CrowdWalker[] all = read.ToArray();
+            foreach (ref CrowdWalker one in all.AsSpan())
+            {
+                at[one.Id] = at.GetValueOrDefault(one.Id, one.Position) + Bit;
+                one = one with { Position = at[one.Id], Velocity = Bit / Seconds };
+            }
+            return all;
+        }
+    }
+
     /// <summary>People of the ward who walk in the Engine's crowd, on one grid that has the zones.</summary>
     private sealed class Street
     {
@@ -480,14 +532,14 @@ public sealed class RoundZonesTests
 
         internal Street(Bed bed, params string[] names) : this(bed, [Oil, Trench, Fire], names) { }
 
-        internal Street(Bed bed, ZoneKind[] kinds, string[] names)
+        internal Street(Bed bed, ZoneKind[] kinds, string[] names, ICrowdService? moves = null)
         {
             Names = names;
             Ward = new Ward([Burns], zones: kinds) { MendsBy = static (_, _) => 0 };
             Ward.Admit(names);
             Ward.AvoidsIt = (zone, name) => Knows(name) && zone.By != Ward.Of(name) && !(Ward.Zones.HeldSince(Ward.Of(name)) is double since && Ward.Clock.Now - since > Patience(name));
             Known = bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), .5, Bed.Person, true, new ZoneCells(Ward.Zones, Ward.Roster));
-            crowd = new WalkCrowd(bed.Engine.Crowd, bed.Session, new About(this), new WalkCrowdTuning(Narrows: .6f, Acceleration: 6));
+            crowd = new WalkCrowd(moves ?? bed.Engine.Crowd, bed.Session, new About(this), new WalkCrowdTuning(Narrows: .6f, Acceleration: 6));
             ways = new Wayfinder(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { Crowd = crowd, MayStep = Ward.Zones.MayStep, LeavesOut = Ward.Zones.LeavesOut });
             (Within, Went) = (names.ToDictionary(static name => name, static _ => 0), names.ToDictionary(static name => name, static _ => 0f));
         }
