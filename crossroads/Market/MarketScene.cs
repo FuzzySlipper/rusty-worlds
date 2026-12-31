@@ -82,7 +82,7 @@ internal sealed class MarketScene : IScene
     public IEnumerable<IOverlay> Overlays(IEngineContext engine) =>
     [
         new PeopleOverlay(Game.Roster, Game.NameOf), new BodiesOverlay(Game.Roster, Game.Strikes), new ZonesOverlay(Game.Zones, Game.Roster, static time => $"{time:0} s"),
-        new DoorsOverlay(Game, () => Grid), new GridOverlay(() => Game.Known, Ground.Barriers), new WaysOverlay(() => [(Game.Ways, Game.Grid), (Game.Ways, Game.Known)], engine.Spatial, who => Game.NameOf(new(who))),
+        new DoorsOverlay(Game, () => Grid), new GridOverlay(() => Grid, Ground.Barriers), new WaysOverlay(() => [(Game.Ways, Grid)], engine.Spatial, who => Game.NameOf(new(who))),
     ];
 
     /// <summary>What the player's body meets beside the walls: the handcarts.</summary>

@@ -66,10 +66,9 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
     private readonly List<ActorId> goers = [];
     private readonly Dictionary<ActorId, Goer> all = [];
     private readonly Happenings happenings = new(kept: 60);
-    private readonly WalkGrid knowing, plain;
     private readonly WalkCrowd crowd;
     private readonly Wayfinder ways;
-    private static readonly ulong[] ByWhatTheyKnow = [1, 2], ByTheGround = [2];
+    private static readonly ulong[] Grids = [1];
     private IReadOnlyList<Door> shut = [];
     private Vector3 looking = -Vector3.UnitZ;
     private bool spilled, asked, carts;
@@ -83,11 +82,9 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         internal double Rests { get; set; }
         internal HashSet<uint> Knows { get; } = [];
         internal bool Dares { get; set; }
-        internal Vector3? Out { get; set; }
 
-        /// <summary>Their way on either grid, kept between steps. Before a fire that lies across the only way there is, a search looks through the whole street, and must not be made at every step.</summary>
-        internal WalkRoute? AroundIt { get; set; }
-        internal WalkRoute? Plain { get; set; }
+        /// <summary>Their way, kept between steps. Before a fire that lies across the only way there is, a search looks through the whole street, and must not be made at every step.</summary>
+        internal WalkRoute? Way { get; set; }
 
         /// <summary>Their own spot at either end.</summary>
         internal Vector3 Goal => Spot(South);
@@ -130,11 +127,10 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         if (saved is not null) Restore(saved);
         Roster.Step(Clock.Now);
         if (saved?.Strikes is StrikesState strikes) Strikes.Restore(strikes, static name => name == Throws ? Jar : null);
-        // Whoever knows of the fire walks by the first, and whoever doesn't by the other. Both know of the handcarts.
-        knowing = grid(1, [Shut, new ZoneCells(Zones, Roster)]);
-        plain = grid(2, [Shut]);
+        // All walk by the same one. Whoever doesn't know of a fire leaves it out. Everybody knows of the handcarts.
+        Grid = grid(1, [Shut, new ZoneCells(Zones, Roster)]);
         crowd = new WalkCrowd(crowds, session, new Everybody(this), new WalkCrowdTuning(Room: .15f, Acceleration: 6, Narrows: .6f, Restless: 2));
-        ways = new Wayfinder(Ground, new WalkRules { Crowd = crowd, MayStep = Zones.MayStep });
+        ways = new Wayfinder(Ground, new WalkRules { Crowd = crowd, MayStep = Zones.MayStep, LeavesOut = Zones.LeavesOut });
     }
 
     internal Roster Roster { get; }
@@ -144,8 +140,7 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
     internal Strikes Strikes { get; }
     internal Clock Clock { get; }
     internal WalkGround Ground { get; }
-    internal WalkGrid Grid => plain;
-    internal WalkGrid Known => knowing;
+    internal WalkGrid Grid { get; }
     internal Wayfinder Ways => ways;
     internal ShutDoors Shut { get; }
     internal ActorId Player { get; }
@@ -216,8 +211,7 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         Roster.Walk(Player, feet, Facing.Yaw(looks));
         Roster.Step(Now);
         if (carts && shut.Count < Carts.Length) Shuts([.. Carts.Where(cart => shut.Contains(cart) || !Goers.Append(Player).Any(who => IsAt(cart, Roster.StandingOf(who))))]);
-        knowing.Update();
-        plain.Update();
+        Grid.Update();
         steps++;
         foreach (ActorId who in goers) Goes(who, all[who], seconds);
         crowd.Step(seconds);
@@ -239,26 +233,19 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         Vector3 goal = goer.Goal;
         float speed = goer.Dares || IsBurning(who) ? Runs : Walks;
         // Whoever knows that they stand in it gets out first, the shortest way.
-        if (Zones.Shunned(who, walker.Feet) is not null) goal = goer.Out ??= Out(who, walker.Feet) ?? goal;
-        else goer.Out = null;
-        if (goer.Out is null && Now < goer.Rests)
+        Vector3? wayOut = Zones.WayOut(who, Grid, new StandInSearch(12, .5f, 4));
+        if (wayOut is Vector3 clear) goal = clear;
+        if (wayOut is null && Now < goer.Rests)
         {
             Put(who, ways.Rest(walker, new(0, 0, .8f), seconds));
             return;
         }
-        bool knows = goer.Knows.Count > 0;
-        Put(who, ways.Step(walker, new(goal, speed * seconds, seconds, knows ? ByWhatTheyKnow : ByTheGround, 20_000, steps)
-        {
-            Route = knows ? goer.AroundIt ??= new(knowing, .5f) : goer.Plain ??= new(plain, .5f),
-        }));
-        if (goer.Out is not null || new Vector2(walker.Feet.X - goal.X, walker.Feet.Z - goal.Z).Length() > .7f) return;
+        Put(who, ways.Step(walker, new(goal, speed * seconds, seconds, Grids, 20_000, steps) { Route = goer.Way ??= new(Grid, .5f) }));
+        if (wayOut is not null || new Vector2(walker.Feet.X - goal.X, walker.Feet.Z - goal.Z).Length() > .7f) return;
         (goer.South, goer.Rests, goer.Dares) = (!goer.South, Now + 1.5 + goer.Number * .35, false);
     }
 
     private void Put(ActorId who, in WalkStep step) => Roster.Walk(who, step.Feet, step.Yaw);
-
-    /// <summary>The nearest ground half a metre clear of every fire they know of, that no wall or stall keeps them from.</summary>
-    private Vector3? Out(ActorId who, Vector3 feet) => knowing.StandIn(feet, new StandInSearch(12, .5f, 4), at => Zones.Shunned(who, at, .5f) is null && !Ground.Walled(Person, feet, at));
 
     /// <summary>They know of a fire once they have had it before their eyes. Ned never has.</summary>
     private void Look(ActorId who, Goer goer, in Walker walker)
@@ -335,6 +322,9 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
 
     /// <summary>The player goes where they like. The others stay out of what they know of, until they have had enough of waiting. Nobody runs into one that somebody carries about.</summary>
     public bool Avoids(Zone zone, ActorId who) => who != Player && all[who] is var goer && (!goer.Dares || zone.With is not null) && goer.Knows.Contains(zone.Number);
+
+    /// <summary>Only whoever hasn't seen it goes as if it weren't there. One who dares to go through still goes by the shortest way through it.</summary>
+    public bool Ignores(Zone zone, ActorId who) => who != Player && !all[who].Knows.Contains(zone.Number);
 
     public void Ended(Zone zone)
     {

@@ -64,7 +64,7 @@ internal sealed class HousesScene : IScene
     private readonly HashSet<int>[] changed = [[], []], fallen = [[], []];
     private Vector3 feet, looking = -Vector3.UnitZ;
     private float eyes = 1.62f;
-    private bool gridIsOld = true, away;
+    private bool away;
 
     /// <param name="making">What it is made of.</param>
     /// <param name="saved">How it was.</param>
@@ -133,8 +133,7 @@ internal sealed class HousesScene : IScene
     {
         get
         {
-            if (gridIsOld) grid.Derive(West, East);
-            gridIsOld = false;
+            if (!grid.Usable || grid.CollisionChanged) grid.Derive(West, East);
             return grid;
         }
     }
@@ -208,7 +207,6 @@ internal sealed class HousesScene : IScene
                 }
                 fallen[i].Clear();
                 changed[i].Clear();
-                gridIsOld = true;
                 GroundRevision++;
             }
             if (!SeesOne(i)) ClearUp(i);

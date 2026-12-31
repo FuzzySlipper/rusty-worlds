@@ -65,7 +65,6 @@ internal sealed class BreachScene : IScene
     private Vector3 feet, looking = -Vector3.UnitZ;
     private Vector3? seenFrom;
     private float eyes = 1.62f;
-    private bool gridIsOld = true;
     private int hits;
     // When the last shot that the player asked for comes down.
     private double landsAt;
@@ -126,8 +125,7 @@ internal sealed class BreachScene : IScene
     {
         get
         {
-            if (gridIsOld) grid.Derive(West, East);
-            gridIsOld = false;
+            if (!grid.Usable || grid.CollisionChanged) grid.Derive(West, East);
             return grid;
         }
     }
@@ -165,7 +163,6 @@ internal sealed class BreachScene : IScene
             engine.Dynamics.BindWorldCollision(new(falling, Session));
             engine.VoxelScenePresentation.RefreshScene(drawn);
         }
-        gridIsOld = true;
         GroundRevision++;
     }
 
