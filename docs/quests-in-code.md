@@ -184,7 +184,7 @@ new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks f
 };
 ```
 
-- **What fits is the game's, and who is still free is known here.** `fits` names everybody who would do, the best first, and the quest takes the first that no other has for itself. `Shared` is for somebody who only has to be there to talk. `quests.HeldBy("mill")` says who has something.
+- **What fits is the game's, and who is still free is known here.** `fits` names everybody who would do, the best first, and the quest takes the first that no other has for itself. `Shared` is for somebody who only has to be there to talk. `quests.NeededBy("mill")` says who has something.
 - **If nobody fits, it isn't begun.** `TryTake` returns null then and says for which part. `Take` throws, and is for a quest that needs nobody or whose people are always there.
 - **What it asks first is what it has lost,** and only then what it waits for. So a wait can count on everybody whom the quest needs.
 - **When a part is lost, the first of its `Losses` that holds comes about.** One with `Another` holds if there is somebody. If none holds, the quest comes to the end that the kind calls `Nothing`.

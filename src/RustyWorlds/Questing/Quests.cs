@@ -127,7 +127,7 @@ public sealed class Quests
     /// Which quest has somebody or something for itself, by the game's name, or null when none does. One that is over has it still as long as it
     /// couldn't be given back.
     /// </summary>
-    public Quest? HeldBy(string what)
+    public Quest? NeededBy(string what)
     {
         foreach (Quest quest in open) if (Has(quest, what)) return quest;
         foreach (Quest quest in owing) if (Has(quest, what)) return quest;
@@ -143,7 +143,7 @@ public sealed class Quests
     /// <summary>The first of those who fit that isn't anybody else's.</summary>
     private string? Find(Quest quest, QuestPart part, Func<Quest, IEnumerable<string>> fits, string? not)
     {
-        foreach (string what in fits(quest)) if (what != not && (part.Shared || HeldBy(what) is null && !Has(quest, what))) return what;
+        foreach (string what in fits(quest)) if (what != not && (part.Shared || NeededBy(what) is null && !Has(quest, what))) return what;
         return null;
     }
 

@@ -69,7 +69,7 @@ public sealed class QuestPartsTests
         Quests quests = Of(new QuestKind("wait", ["done", "came to nothing"], [Waits("done") with { Ends = "done" }]) { Parts = [Needs("steward", "ann") with { Shared = true }, Needs("waits", "ann", "bob")] });
         Quest first = quests.Take("wait", 0), second = quests.Take("wait", 0);
         Assert.Equal(("ann", "ann", "ann", "bob"), (first["steward"], first["waits"], second["steward"], second["waits"]));
-        Assert.Equal((first, second, null), (quests.HeldBy("ann"), quests.HeldBy("bob"), quests.HeldBy("cid")));
+        Assert.Equal((first, second, null), (quests.NeededBy("ann"), quests.NeededBy("bob"), quests.NeededBy("cid")));
         Assert.Null(quests.TryTake("wait", 0, out string? lacks));
         Assert.Equal("waits", lacks);
         // As long as she can't be given back she is still the first one's.
@@ -77,11 +77,11 @@ public sealed class QuestPartsTests
         so.Add("done");
         quests.Look(1);
         Assert.Equal("done", first.End);
-        Assert.Equal(first, quests.HeldBy("ann"));
+        Assert.Equal(first, quests.NeededBy("ann"));
         blocked.Clear();
         so.Clear();
         Settled(quests, 2);
-        Assert.Null(quests.HeldBy("ann"));
+        Assert.Null(quests.NeededBy("ann"));
         Assert.Equal("ann", quests.Take("wait", 3)["waits"]);
     }
 
@@ -210,7 +210,7 @@ public sealed class QuestPartsTests
         after.Restore(quests.Read());
         Settled(after, 5);
         Assert.Empty(told);
-        Assert.NotNull(after.HeldBy("bob"));
+        Assert.NotNull(after.NeededBy("bob"));
         blocked.Clear();
         Settled(after, 6);
         Settled(after, 7);
