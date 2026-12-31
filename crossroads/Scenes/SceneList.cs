@@ -40,6 +40,8 @@ internal static class SceneList
         ("village", $"{Village} Nobody of the village dies here.", making => new VillageScene(making, new HomelyRules())),
         ("village-mortal", $"{Village} Anyone can die here, a blow can miss, and wounds don't heal by themselves.", making => new VillageScene(making, new MortalRules(seed: 7))),
         ("raid", "The village while six raiders come in at the gateway. You have a sword and a bow.", making => new VillageScene(making, new HomelyRules(), raiders: 6)),
+        ("robber", "The village on a day when a robber has his fire out on the moor. The guard at the gate pays for an end of that until nightfall. If you only wound him, his friends come. He holds a trader who asks to be taken to the stall.",
+            making => new VillageScene(making, new HomelyRules(), robbers: true)),
         ("street", "A street inside a town's wall, with a shop, a house, an inn and a gate. Nearly everything in it can be used, by you and by the people who live there.", making => new StreetScene(making)),
         ("parish", "A hamlet on a heath, with a cottage you can walk into and a cave that runs under the street. The page says where you are and what it is like there. A dog goes with you. There is a cellar behind a door in the cottage and a ruin behind one in the rocks to the west, and whoever is close behind comes through after you. A ring, a journey and a faint take you further than you can walk. You have a bow with blunt arrows. In the ruin there is a closet with a hammer in it, and what you do there stays done until you have been away for a month.", making => new ParishScene(making)),
         ("island", "An island nearly seven kilometres across, made from a number: mountains about a bay, rivers, lakes and a long coast. You can walk all of it, wade its rivers and swim. A dog comes along. Every number is another island, and always the same one.", making => new IslandScene(making)),
@@ -89,6 +91,7 @@ internal static class SceneList
         "village" => VillageScene.From(text, () => new HomelyRules()),
         "village-mortal" => VillageScene.From(text, () => new MortalRules(seed: 7)),
         "raid" => VillageScene.From(text, () => new HomelyRules()),
+        "robber" => VillageScene.From(text, () => new HomelyRules(), robbers: true),
         "street" => StreetScene.From(text),
         "night" => StreetScene.From(text, night: true),
         "parish" => ParishScene.From(text),
@@ -114,7 +117,7 @@ internal static class SceneList
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter";
+    internal static bool IsSaved(string name) => name is "village" or "robber" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

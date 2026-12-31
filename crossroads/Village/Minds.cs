@@ -118,6 +118,13 @@ internal sealed class Follower(ActorId leader) : IMind, IExplains
     }
 }
 
+/// <summary>Sits where the robbers have her, and waits.</summary>
+internal sealed class Captive : IMind, IExplains
+{
+    public Wish Choose(Knowing knowing) => new();
+    public void Explain(Inspected of) => of.Add(About.Why, "she is held here, and waits until somebody takes her along");
+}
+
 /// <summary>Goes after whatever it is hostile to, and otherwise round its haunts, one after another.</summary>
 internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExplains
 {

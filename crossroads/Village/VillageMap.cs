@@ -89,6 +89,7 @@ internal static class VillageMap
         double hour = HourOf(now);
         if (who == "guard") return (SpotAt(GatePost), false);
         if (Night(now)) return (SpotAt(Inn), true);
+        if (who.StartsWith("trader", StringComparison.Ordinal)) return (SpotAt(new(9, 0, 13), -MathF.PI / 2), false);
         if (who is "keeper" or "cousin") return (SpotAt(Stall, MathF.PI), false);
         return (SpotAt(Haunts[((int)hour + who[^1]) % Haunts.Length]), false);
     }

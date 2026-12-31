@@ -43,12 +43,13 @@ internal sealed class VillageScene : IScene
     private (string Deed, Attack With)? asks;
     private (ActorId Who, string Name)? meant;
 
-    internal VillageScene(Making making, IRuleset ruleset, int raiders = 0, VillageSave? saved = null)
+    internal VillageScene(Making making, IRuleset ruleset, int raiders = 0, VillageSave? saved = null, bool robbers = false)
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(VillageMap.Boxes);
         bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
-        Village = new Village(engine, Session, ruleset, play, saved);
+        Village = new Village(engine, Session, ruleset, play, saved, robbers: robbers);
+        if (robbers) fire = making.Own(new Flames(engine));
         Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);
         OwnCommands = saved?.OwnCommands;
         everyone = VillageWords.Everyone(Village);
@@ -62,6 +63,13 @@ internal sealed class VillageScene : IScene
     }
 
     internal Village Village { get; }
+
+    // The robber's fire, in a village that has one.
+    private readonly Flames? fire;
+    private readonly List<Vector3> burns = [];
+
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= Village.HasRobbers ? [RobberOnTheMoor.Page(Village)] : [];
+    private DeveloperPage[]? pages;
     private Func<ActorId, bool>? enemy;
 
     public SpatialSession Session => world.Session;
@@ -93,7 +101,7 @@ internal sealed class VillageScene : IScene
             Village.Is(Village.Player, Needs.Winded) ? ", out of breath" : Village.AmountOf(Village.Player, Needs.Stamina) is < 1 and double stamina ? $", {stamina:0%} stamina" : "");
         if (hours.LockedUp) state += $". Locked up for {hours.Clock.Passage!.Left / VillageMap.Day:0} more days";
         if (hours.OnTheWay) state += $". {hours.Dealings.Road!.Value.At(hours.Now):0.#} of {2 * Dealings.ToTown} km";
-        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}.";
+        return $"{VillageFacts.TimeOf(hours.Now)}{(Sky.Raining(hours.Now) ? ", rain" : "")}, {Village.Rules.Name} rules. You: {player}{state}.{(RobberOnTheMoor.Says(Village) is string robber ? $" {robber}" : "")}";
     }
 
     public string Help(Func<InputAction, string, string> key)
@@ -153,6 +161,13 @@ internal sealed class VillageScene : IScene
             Refuses = asked => StillAtIt ?? (asked.Much is not null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? new(RefusalKind.AgainstTheRules, "You are down, and lie there until you can get up. Nobody can say beforehand how many hours that is.") { Meant = ["rest"] }
                 : Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep))),
         });
+
+        if (Village.HasRobbers)
+            actions.Add(new("befalls", "Has one of the things happen that can come of the robber.", asked => RobberOnTheMoor.Befalls(Village, asked.To!))
+            {
+                On = ActsOn.AChoice, NeedsOne = true, Choices = () => RobberOnTheMoor.Befallings.Select(static one => one.Name),
+                Refuses = asked => asked.To is string what && RobberOnTheMoor.WhyNot(Village, what) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
+            });
 
         PlayerAction Attack(string deed, string says, Attack with) => new(deed, says, asked =>
         {
@@ -223,9 +238,28 @@ internal sealed class VillageScene : IScene
             if (health < 1) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * (tall + .2f), new(.7f * health, LabelHeight, LabelHeight), health < .35f ? Low : Health), Facing.Yaw(looking));
         }
         world.Draw(id++, VillageMap.Signpost);
+        if (fire is not null) id = DrawCamp(id);
         foreach (Shot shot in Village.Strikes.Shots) world.Draw(id++, new Box(shot.At, new(.05f, .05f, .7f), Arrow), Facing.Yaw(shot.Way));
         world.Publish();
     }
+
+    /// <summary>His fire burns for as long as he is there. What he has got together lies beside it.</summary>
+    private ulong DrawCamp(ulong id)
+    {
+        burns.Clear();
+        Vector3 at = RobberOnTheMoor.Camp + new Vector3(-1.4f, 0, -.6f);
+        for (int i = 0; i < 3; i++) world.Draw(id++, new Box(at + Vector3.UnitY * .08f, new(.12f, .12f, .9f), Wood), i * MathF.PI / 3);
+        if (Village.Hours.Robbery is { IsOpen: true } quest && Village.IsUp(quest[RobberOnTheMoor.Robber]!))
+        {
+            world.Draw(id++, new Box(at + Vector3.UnitY * .3f, new(.3f, .35f, .3f), Fire), .5f);
+            burns.Add(at + Vector3.UnitY * .7f);
+        }
+        world.Draw(id++, new Box(RobberOnTheMoor.Bale + Vector3.UnitY * .2f, new(.9f, .4f, .6f), Sack), .3f);
+        fire!.Show(burns, Village.Roster.StandingOf(Village.Player).Feet);
+        return id;
+    }
+
+    private static readonly Color Wood = new(.25f, .17f, .10f, 1), Fire = new(.98f, .55f, .15f, 1), Sack = new(.55f, .47f, .33f, 1);
 
     public long Happened => Village.Happened;
     public JsonObject Observe() => VillageFacts.Of(Village);
@@ -236,16 +270,17 @@ internal sealed class VillageScene : IScene
     {
         string text = Written();
         IRuleset ruleset = Village.Rules;
-        return making => new VillageScene(making, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole));
+        bool robbers = Village.HasRobbers;
+        return making => new VillageScene(making, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole), robbers: robbers);
     }
 
     public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, AsJson.Whole);
 
     /// <summary>The rules begin anew with it, and so do their dice.</summary>
-    internal static Func<Making, IScene> From(string text, Func<IRuleset> rules)
+    internal static Func<Making, IScene> From(string text, Func<IRuleset> rules, bool robbers = false)
     {
         VillageSave saved = JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole)!;
-        return making => new VillageScene(making, rules(), saved: saved);
+        return making => new VillageScene(making, rules(), saved: saved, robbers: robbers);
     }
 
     public void SavesItself(Autosave autosave, Action<string> before)
@@ -262,7 +297,9 @@ internal sealed class VillageScene : IScene
         (_, "guard") => new(.25f, .32f, .62f, 1),
         (_, "keeper") => new(.60f, .28f, .50f, 1),
         (_, "cousin") => new(.72f, .50f, .62f, 1),
-        (_, "raider") => new(.62f, .16f, .12f, 1),
+        (_, "raider" or "outlaw") => new(.62f, .16f, .12f, 1),
+        (_, "robber") => new(.38f, .08f, .10f, 1),
+        (_, "trader") => new(.80f, .66f, .25f, 1),
         (_, "wolf") => new(.38f, .38f, .42f, 1),
         (_, "deer") => new(.58f, .40f, .22f, 1),
         _ => new(.50f, .52f, .34f, 1),

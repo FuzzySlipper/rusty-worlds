@@ -48,7 +48,7 @@ internal static class VillageWords
 
     /// <summary>Why there is nothing to deal with someone about, and what there is to do instead.</summary>
     internal static string NoDealing(Village village, ActorId who) =>
-        village.IsRaider(who) ? "Raiders make no peace. You can search the dead."
+        village.IsRaider(who) ? village.HasRobbers ? "Robbers make no peace. You can search the dead." : "Raiders make no peace. You can search the dead."
         : village.Ledger.FateOf(who) == Fate.Down ? "It lies beaten, but it isn't dead, and an animal can't be helped up. Once you have killed it, you can search it."
         : "It is an animal, and it lives. Once it is dead, you can search it.";
 
@@ -79,6 +79,7 @@ internal static class VillageWords
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
         if (hours.Venison?.Until(KeepersVenison.Noon) is double errand)
             facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{KeepersVenison.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {KeepersVenison.Pays} coins"));
+        if (RobberOnTheMoor.Says(village) is string robber) facts.Add(new Fact("robber", hours.Robbery!.Until(RobberOnTheMoor.Dusk)!.Value, robber));
         if (hours.Clock.Passage is { } waits) facts.Add(new Fact("broken-off", waits.Doing, $"'rest' takes you back to your {waits.Doing}"));
 
         void State(string name, bool so, string more = "") => facts.Add(new Fact(name, so, so ? $"you are {name}{more}" : ""));
@@ -128,6 +129,7 @@ internal static class VillageWords
             "nobody" => $"Nobody is left at the stall who wants the {one.With}.",
             _ => $"It is too late now for the {one.With} that was wanted at the stall.",
         },
+        ["robber"] = RobberOnTheMoor.Say,
         ["rent"] = one => one.Much is double until ? $"The room at the inn is yours until {VillageFacts.TimeOf(until)}." : "Your room at the inn is no longer paid for.",
         ["journey"] = one => one.Why switch { "begins" => "You set out for the town.", "given up" => "You turn back.", _ => $"You are home again after {Long(one)} on the road." },
         ["town"] = _ => "You come to the town, and a lesson there begins.",

@@ -55,7 +55,7 @@ internal sealed class HomelyRules : IRuleset
     public StatsComponent Numbers(string kind)
     {
         StatsComponent numbers = new();
-        Stat full = new(kind switch { "guard" => 140, "raider" => 90, "wolf" => 60, "deer" => 45, _ => 100 });
+        Stat full = new(kind switch { "guard" => 140, "raider" => 90, "robber" => 120, "outlaw" => 60, "trader" => 60, "wolf" => 60, "deer" => 45, _ => 100 });
         numbers.AddStat(Full, full);
         numbers.AddTrack(Health, new Track(full));
         return numbers;
@@ -65,7 +65,7 @@ internal sealed class HomelyRules : IRuleset
     public bool Protects(ActorOrigin origin) => origin.Place == VillageMap.Village && origin.Kind == OriginKind.Seeded;
 
     /// <summary>What a wolf brings down lies there and gets up again. People kill what they hunt.</summary>
-    public Fate WithoutHealth(string kind, string? by) => kind is "wolf" or "raider" || kind == "deer" && by != "wolf" ? Fate.Dead : Fate.Down;
+    public Fate WithoutHealth(string kind, string? by) => kind is "wolf" or "raider" or "robber" or "outlaw" or "trader" || kind == "deer" && by != "wolf" ? Fate.Dead : Fate.Down;
     public double? Lacks(Track health) => Math.Max(0, health.MaximumValue / 4 - health.Current);
     public double Mends(Track health, double elapsed) => health.MaximumValue * elapsed / WholeAgain;
 }

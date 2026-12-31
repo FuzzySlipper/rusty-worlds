@@ -44,9 +44,13 @@ internal sealed class Hours : ITimeRules
         (weatherTold, NoFood, LaidAt, Dealings) = (saved.WeatherTold, saved.NoFood, saved.LaidAt, saved.Dealings);
         Ground = ground?.Wet ?? new(0, start);
         soaks = new Steady("ground", stretch => Ground = Ground.Pass(stretch, (Sky.Raining(stretch.From) ? .3 : VillageMap.Night(stretch.From) ? -.05 : -.15) / Hour)) { From = ground?.At ?? double.NaN };
-        Quests = new Quests([KeepersVenison.Kind(village, this)], village.Warned.Add, new KeepersVenison.Rules());
+        Quests = new Quests(village.HasRobbers ? [KeepersVenison.Kind(village, this), RobberOnTheMoor.Kind(village, this)] : [KeepersVenison.Kind(village, this)], village.Warned.Add, new Wants(this));
         if (saved.Quests is QuestsState quests) Quests.Restore(quests);
-        else Quests.Take(KeepersVenison.Name, start);
+        else
+        {
+            Quests.Take(KeepersVenison.Name, start);
+            if (village.HasRobbers) Quests.Take(RobberOnTheMoor.Name, start);
+        }
         Clock = new Clock(this, List(), saved.Clock) { Pace = Village.Pace };
     }
 
@@ -67,6 +71,67 @@ internal sealed class Hours : ITimeRules
     /// <summary>What others want of the player.</summary>
     internal Quests Quests { get; }
     internal Quest? Venison => Quests.All.FirstOrDefault(static quest => quest.Kind.Name == KeepersVenison.Name);
+
+    /// <summary>The last quest about a robber, in a village that has any.</summary>
+    internal Quest? Robbery => Quests.All.LastOrDefault(static quest => quest.Kind.Name == RobberOnTheMoor.Name);
+
+    /// <summary>Whoever a robber holds or held, by name, while that quest goes on.</summary>
+    internal string? Trader { get { for (int i = Quests.All.Count - 1; i >= 0; i--) if (Quests.All[i] is { IsOpen: true } quest && quest.Kind.Name == RobberOnTheMoor.Name) return quest[RobberOnTheMoor.Trader]; return null; } }
+
+    private sealed class Wants(Hours hours) : IQuestRules
+    {
+        private readonly KeepersVenison.Rules venison = new();
+        public bool Knows(string asker, Quest quest) => quest.Kind.Name == RobberOnTheMoor.Name && RobberOnTheMoor.Knows(hours, quest);
+        public QuestState? Changed(QuestState saved, string why) => venison.Changed(saved, why);
+    }
+
+    /// <summary>The guard hears that the robber is dead.</summary>
+    internal void Reports(Quest quest)
+    {
+        Dealings = Dealings with { Reported = quest.Name };
+        Tells(RobberOnTheMoor.Learns);
+    }
+
+    /// <summary>What the player says to the guard about the robber: that they will see to it or won't, or how it stands. Or they take along whoever he holds.</summary>
+    internal void Deals(QuestAnswer? says, ActorId? takes)
+    {
+        if (takes is ActorId her) village.Join(her);
+        else if (Robbery is not { IsOpen: true } quest) return;
+        else if (says is QuestAnswer answer)
+        {
+            if (Quests.Answers(quest, answer, Now) is not null) return;
+            if (answer == QuestAnswer.Yes) village.Gets("bandage", RobberOnTheMoor.Bandages);
+            village.Tell("robber", village.Player, why: answer == QuestAnswer.Yes ? "yes" : "no");
+        }
+        else if (quest.Has(RobberOnTheMoor.IsDead)) Reports(quest);
+        else village.Tell("robber", village.Player, why: "not yet");
+    }
+
+    internal void Tried(int times) => Dealings = Dealings with { FriendsTried = times };
+
+    /// <summary>In the morning another robber has his fire where the last one had it, once that is settled, and the guard asks again.</summary>
+    private void AnotherRobber()
+    {
+        if (Robbery is { IsOpen: true } || Quests.TryTake(RobberOnTheMoor.Name, Now, out _) is null) return;
+        village.Fills(VillageMap.Moor);
+    }
+
+    // Something has happened that a quest may wait for. It can be in the middle of a stretch of time, so the clock looks after the step.
+    private bool told;
+    internal void Tells(string what)
+    {
+        Quests.Tell(what);
+        told = true;
+    }
+
+    internal void Catches()
+    {
+        if (!told) return;
+        told = false;
+        Clock.Look();
+    }
+
+    internal bool IsOnTheMoor => Clock.Doing is null && VillageMap.PlaceAt(Feet) == VillageMap.Moor;
 
     /// <summary>Whether the player is on the way to the town or in it, and it goes on by itself while they watch.</summary>
     internal bool OnTheWay => Dealings.Road is not null && Clock.Passage is not null && Clock.StoppedBy is null;
@@ -126,6 +191,7 @@ internal sealed class Hours : ITimeRules
         new Every("a storyteller at the inn", VillageMap.Day, _ => TellStory(), 23 * Hour),
         new Every("a wolf in the night", Hour, Prowl),
         new Every("morning", VillageMap.Day, _ => Asleep(until: null)?.Finish(), VillageMap.Morning * Hour),
+        .. village.HasRobbers ? [new Every("another robber", VillageMap.Day, _ => AnotherRobber(), VillageMap.Morning * Hour)] : Array.Empty<Timed>(),
         new LooksAgain("quests", Quests.Look),
         new AtAStop("people", _ => village.Look()),
         new AtAStop("why", Stopped),

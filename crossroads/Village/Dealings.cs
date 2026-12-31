@@ -19,4 +19,8 @@ internal sealed record Dealings
     public int Nights { get; init; }
     public int Lessons { get; init; }
     public int Journeys { get; init; }
+
+    /// <summary>The last quest about a robber of which the guard has heard that it is done, and how often a friend of that robber may have come by now.</summary>
+    public string? Reported { get; init; }
+    public int FriendsTried { get; init; }
 }

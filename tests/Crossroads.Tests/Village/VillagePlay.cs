@@ -23,10 +23,11 @@ internal sealed class VillagePlay : IDisposable
     private readonly BoxWorld world;
     private readonly bool homely;
     private readonly double toil;
+    private readonly bool robbers;
 
-    private VillagePlay(IEngineContext engine, bool homely, double hour, double toil)
+    private VillagePlay(IEngineContext engine, bool homely, double hour, double toil, bool robbers)
     {
-        (this.engine, this.homely, this.toil) = (engine, homely, toil);
+        (this.engine, this.homely, this.toil, this.robbers) = (engine, homely, toil, robbers);
         world = new BoxWorld(engine, VillageMap.Boxes);
         Play.Holds("a menu", () => MenuOpen);
         Village = Start(null, hour);
@@ -42,12 +43,13 @@ internal sealed class VillagePlay : IDisposable
     internal List<FateChange> Changes { get; } = [];
 
     /// <param name="toil">How much everything costs a body, against what is usual.</param>
-    internal static void Run(bool homely, Action<VillagePlay> play, double hour = 9, double toil = 1)
+    /// <param name="robbers">Whether a robber has his fire on the moor.</param>
+    internal static void Run(bool homely, Action<VillagePlay> play, double hour = 9, double toil = 1, bool robbers = false)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using VillagePlay one = new(engine, homely, hour, toil);
+            using VillagePlay one = new(engine, homely, hour, toil, robbers);
             play(one);
         });
     }
@@ -148,7 +150,7 @@ internal sealed class VillagePlay : IDisposable
         world.Dispose();
     }
 
-    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules { Toil = toil } : new MortalRules(seed: 7), Play, saved, hour);
+    private Crossroads.Village.Village Start(VillageSave? saved, double hour) => new(engine, world.Session, homely ? new HomelyRules { Toil = toil } : new MortalRules(seed: 7), Play, saved, hour, robbers);
 }
 
 /// <summary>What a test has the player do with a body, wherever they are.</summary>
