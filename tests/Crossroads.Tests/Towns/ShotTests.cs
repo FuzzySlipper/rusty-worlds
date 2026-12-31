@@ -275,7 +275,7 @@ public sealed class ShotTests(ITestOutputHelper output)
         game.Life.PassTo(10);
         game.Step(2);
         Senses(200);
-        Assert.Equal(0, Senses(200));
+        Memory.None(() => Senses(200));
         for (int i = 0; i < 2; i++)
         {
             long began = Stopwatch.GetTimestamp();
@@ -283,7 +283,7 @@ public sealed class ShotTests(ITestOutputHelper output)
             output.WriteLine($"a shot: {Stopwatch.GetElapsedTime(began).TotalMilliseconds:0.00} ms, and after it {Steps(400)}");
         }
         Senses(200);
-        Assert.Equal(0, Senses(200));
+        Memory.None(() => Senses(200));
         game.Life.PassTo(11.99);
         output.WriteLine($"an ordinary noon: {Steps(400)}");
 

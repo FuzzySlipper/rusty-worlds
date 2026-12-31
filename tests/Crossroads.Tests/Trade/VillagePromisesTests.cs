@@ -328,13 +328,16 @@ public sealed class VillagePromisesTests(ITestOutputHelper output)
     {
         Assert.Null(Begin(game, AtTheSmith(game).Bench, "mend", new(Notched(game, 5))));
         for (int i = 0; i < 100; i++) game.Life.Trade.Promised.Step();
-        long was = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
+        Memory.None(() =>
         {
-            game.Life.Trade.Promised.Step();
-            _ = game.Life.Trade.Promised.Promises.NextAt;
-        }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - was);
+            long was = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+            {
+                game.Life.Trade.Promised.Step();
+                _ = game.Life.Trade.Promised.Promises.NextAt;
+            }
+            return GC.GetAllocatedBytesForCurrentThread() - was;
+        });
     });
 
     /// <summary>Whatever number a walled village has, a house is for sale in it only if nobody lives there, and then there is an inn that sells it.</summary>
