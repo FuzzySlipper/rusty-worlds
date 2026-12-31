@@ -262,6 +262,42 @@ public sealed class RobberTests
         play.Until(() => Quest(play).Has(Robber.There), 900, "she is at the stall");
     });
 
+    /// <summary>An arrow from further off than he sees brings him at a run, and whoever walks backwards from him is caught too. Every other raider does the same.</summary>
+    [Theory]
+    [InlineData("robber", 0)]
+    [InlineData("robber", 1.5f)]
+    [InlineData("raider", 0)]
+    [InlineData("raider", 1.5f)]
+    public void Whoever_is_shot_from_afar_goes_for_the_shooter(string kind, float back) => Plays(play =>
+    {
+        ActorId target = Shoots(play, kind);
+        for (int i = 0; i < 12 * 60 && Away() > 1.8f; i++)
+        {
+            play.Feet += Vector3.UnitZ * back * VillagePlay.Seconds;
+            play.Step();
+        }
+        Assert.InRange(Away(), 0, 1.8f);
+        play.Until(() => play.Missing(play.Village.Player) > 0, 3 * 60, $"the {kind} strikes the shooter");
+        Assert.Equal(Fate.Alive, play.Village.Ledger.FateOf(target));
+
+        float Away() => Vector3.Distance(play.Village.Roster.StandingOf(target).Feet, play.Feet);
+    });
+
+    /// <summary>He runs to where he last knew the shooter to be, looks no further than that, and goes back to his fire.</summary>
+    [Fact]
+    public void A_shooter_who_is_out_of_sight_is_looked_for_where_they_were() => Plays(play =>
+    {
+        ActorId robber = Shoots(play, "robber");
+        play.Step(2);
+        Vector3 shotFrom = play.Feet;
+        play.Go(new(12, 0, 11));
+        play.Until(() => Away(shotFrom) < 2, 8 * 60, "he is where the arrow came from");
+        play.Until(() => Away(Robber.Camp) < 4, 30 * 60, "he is back at his fire");
+        Assert.Equal(0, play.Missing(play.Village.Player));
+
+        float Away(Vector3 spot) => Vector3.Distance(play.Village.Roster.StandingOf(robber).Feet, spot);
+    });
+
     /// <summary>She is the one who needs help. Among robbers she keeps close and strikes nobody.</summary>
     [Fact]
     public void She_leaves_the_fighting_to_the_player() => Plays(play =>
@@ -315,6 +351,23 @@ public sealed class RobberTests
     private static Quest Quest(VillagePlay play) => play.Village.Hours.Robbery!;
     private static string Pack(VillagePlay play) => play.Village.PackOf(play.Village.Player).ToString();
     private static void Whole(VillagePlay play) => play.Village.Harm.Heal(play.Village.Player, 1000, "a test");
+
+    /// <summary>The player hits a robber or a raider with an arrow from more than twenty metres off, on open ground.</summary>
+    private static ActorId Shoots(VillagePlay play, string kind)
+    {
+        play.Go(new(1, 0, -14));
+        if (kind == "raider") play.Village.Raid(1);
+        ActorId target = kind == "raider" ? play.Village.Raiders.Single() : play.Village.Of(Quest(play)[Robber.Robber]!);
+        if (kind == "raider") play.Village.Roster.Send(target, Whereabouts.At(VillageMap.SpotAt(new(1, 0, -38))));
+        play.Step(2);
+        Assert.InRange(Vector3.Distance(play.Village.Roster.StandingOf(target).Feet, play.Feet), 20, 30);
+        play.Until(() =>
+        {
+            if (!play.Village.ArrowFlies) play.ShootAt(target);
+            return play.Missing(target) > 0;
+        }, 1200, "an arrow hits");
+        return target;
+    }
 
     private static void Asked(VillagePlay play)
     {

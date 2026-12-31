@@ -125,38 +125,105 @@ internal sealed class Captive : IMind, IExplains
     public void Explain(Inspected of) => of.Add(About.Why, "she is held here, and waits until somebody takes her along");
 }
 
-/// <summary>Goes after whatever it is hostile to, and otherwise round its haunts, one after another.</summary>
+/// <summary>
+/// Goes after whatever it is hostile to, and otherwise round its haunts, one after another. Hurt from further off than it sees,
+/// it goes for whoever did it, or to where it last knew them.
+/// </summary>
 internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExplains
 {
     private int next;
-    private ActorId? hunts;
+    private ActorId? hunts, hurtBy;
+    private double calmAt;
+    // Where it last knew whoever hurt it to be.
+    private Vector3? seenAt;
+    private bool wasShot;
+
+    // In metres: a blow from further off was a shot, and one runs until one is this close.
+    private const float Afar = 5, Close = 1.5f;
+
+    /// <summary>Whether it has been hurt since it last chose. Then it knows where that came from, also when it can't see who it was.</summary>
+    internal bool IsHurt { get; private set; }
+
+    /// <summary>Whom it looks out for, however far off they are: whoever hurt it a short while ago.</summary>
+    internal ActorId? LooksFor(double now) => IsHurt || now < calmAt ? hurtBy : null;
+
+    public void Told(in News news)
+    {
+        if (news is { Kind: NewsKind.Hurt, Who: ActorId by }) (IsHurt, hurtBy) = (true, by);
+    }
 
     public void Explain(Inspected of)
     {
-        of.Add(About.Why, hunts is ActorId prey ? $"{of.Name(prey)} is within {sight:0} m" : haunts.Length == 0 ? "nothing is near and there is nowhere to go" : $"nobody is within {sight:0} m, so they go round");
+        of.Add(About.Why, hunts is ActorId prey ? prey == hurtBy && of.Now < calmAt ? $"{of.Name(prey)} has hurt them" : $"{of.Name(prey)} is within {sight:0} m" : seenAt is not null && of.Now < calmAt ? $"{of.Name(hurtBy!.Value)} has hurt them, and was last seen there" : haunts.Length == 0 ? "nothing is near and there is nowhere to go" : $"nobody is within {sight:0} m, so they go round");
         if (hunts is ActorId other) of.Add(About.After, of.Name(other));
+        else if (seenAt is Vector3 last && of.Now < calmAt) of.Add(About.Next, $"{last.X:0} {last.Z:0}");
         else if (haunts.Length > 0) of.Add(About.Next, $"{haunts[next].X:0} {haunts[next].Z:0}, haunt {next + 1} of {haunts.Length}, after {Rounds} rounds");
     }
 
     /// <summary>How fast it goes round, against a run.</summary>
     internal float Pace { get; init; } = .6f;
 
+    /// <summary>How fast it goes for whoever shot at it, against its usual run.</summary>
+    internal float Charge { get; init; } = 1;
+
     /// <summary>How many times it has been round and found nobody.</summary>
     internal int Rounds { get; private set; }
 
     public Wish Choose(Knowing knowing)
     {
+        if (IsHurt) Feels(knowing);
         Seen? near = Looking.Foe(knowing, sight);
         hunts = near?.Who;
         if (near is Seen foe)
         {
             Rounds = 0;
-            return Looking.Fight(knowing, foe, 1.4f);
+            return After(knowing, foe);
         }
+        if (Shooter(knowing) is Wish after) return after;
         if (haunts.Length == 0) return new Wish();
         Wish on = Looking.To(knowing, haunts[next], Pace, 1.5f);
         if (on.Way == Way.Stay && ++next == haunts.Length) (next, Rounds) = (0, Rounds + 1);
         return on;
+    }
+
+    private void Feels(Knowing knowing)
+    {
+        // One that is shot at goes on running when the next arrow hits it from closer.
+        wasShot &= knowing.Now < calmAt;
+        (IsHurt, calmAt) = (false, knowing.Now + Townsperson.Wary);
+        foreach (Seen other in knowing.Others)
+            if (other.Who == hurtBy) wasShot |= Vector3.Distance(other.Feet, knowing.Here.Feet) > Afar;
+    }
+
+    /// <summary>At a run after whoever shot at it, until it is close.</summary>
+    private Wish After(Knowing knowing, in Seen foe)
+    {
+        Wish fight = Looking.Fight(knowing, foe, 1.4f);
+        if (foe.Who != hurtBy || knowing.Now >= calmAt) return fight;
+        seenAt = foe.Feet;
+        return wasShot && Vector3.Distance(foe.Feet, knowing.Here.Feet) > Close ? fight with { Pace = Charge } : fight;
+    }
+
+    /// <summary>After whoever hurt it from afar, or to where they were last. Null once they are down, at peace with it, or not to be found there.</summary>
+    private Wish? Shooter(Knowing knowing)
+    {
+        if (knowing.Now >= calmAt) return null;
+        foreach (Seen other in knowing.Others)
+        {
+            if (other.Who != hurtBy) continue;
+            if (other.Feeling != Attitude.Hostile || other.Fate != Fate.Alive)
+            {
+                (calmAt, seenAt) = (0, null);
+                return null;
+            }
+            hunts = other.Who;
+            return After(knowing, other);
+        }
+        if (seenAt is not Vector3 last) return null;
+        Wish there = Looking.To(knowing, last, Charge, 1.5f);
+        if (there.Way != Way.Stay) return there;
+        seenAt = null;
+        return null;
     }
 }
 

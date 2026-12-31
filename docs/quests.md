@@ -227,6 +227,7 @@ All in Crossroads. Each is a short branch, reviewed, playable by typing, and wor
 5. **A written quest in Dagger's manner. Built, for Patch to play:** the scene `robber`. It goes by [a real script](quests-in-code.md#a-real-script-in-the-new-form) for its shape, with words, names and places of our own.
    - It is the village again. A robber has his fire on the moor in the north-west, and the guard at the gate pays ten coins to whoever puts an end to that by nightfall, whether they have said yes or not. After a yes he gives you two bandages.
    - If you only wound him, he calls his friends. Every five minutes of the village's time, which is five seconds of play, one of them may come, six times at most, and only while he is alive and you are on the moor.
+   - If you shoot at him from afar, he runs at you, a little faster than you walk. If he can't see you, he runs to where you were last. The raiders do the same, and the wolves at their own speed.
    - He holds a trader. She asks you to take her to the stall, and gives you five coins there. She doesn't fight. The first robber always holds one, and of those who come after him one in three does.
    - **It ends in one of four ways:** paid, paid and she is safe, too late, or nobody is left to pay for it. She can also be on her way when he pays, and then it ends once she is there, or at nightfall.
    - If he beats you, you lie there until after nightfall, and he and his friends are gone when you get up. Step back when you are out of breath.

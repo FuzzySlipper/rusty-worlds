@@ -974,15 +974,18 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         _ => Attitude.Hostile,
     };
 
+    // A little faster than the player, so that nobody shoots at them and only has to walk backwards.
+    private const float Charges = 1.7f;
+
     private IMind MindOf(Trade trade, ActorId? leader, string? side = null) => trade.Kind switch
     {
         _ when leader is ActorId with => new Follower(with, trade.Kind != "trader"),
         "player" => Controls,
         "wolf" => new Hunter(14, VillageMap.Den, VillageMap.Den + new Vector3(-9, 0, 4), VillageMap.Den + new Vector3(-4, 0, 9)),
-        "raider" => new Hunter(16, VillageMap.GatePost + Vector3.UnitZ * 4, VillageMap.Stall - Vector3.UnitZ * 3, VillageMap.Beds, VillageMap.Inn),
-        "robber" => new Hunter(12, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(3, 0, -4)),
+        "raider" => new Hunter(16, VillageMap.GatePost + Vector3.UnitZ * 4, VillageMap.Stall - Vector3.UnitZ * 3, VillageMap.Beds, VillageMap.Inn) { Charge = Charges },
+        "robber" => new Hunter(12, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(3, 0, -4)) { Charge = Charges },
         // They have been called, and come running from the edge of the moor.
-        "outlaw" => new Hunter(24, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(8, 0, 3), RobberOnTheMoor.Camp + new Vector3(4, 0, 10)) { Pace = 1 },
+        "outlaw" => new Hunter(24, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(8, 0, 3), RobberOnTheMoor.Camp + new Vector3(4, 0, 10)) { Pace = 1, Charge = Charges },
         "trader" when side == Captives => new Captive(),
         // She leaves the fighting to others.
         "trader" => new Townsperson(trade.Who, 0),
@@ -1174,6 +1177,13 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             // Steps carry twelve metres, and half as far through a wall.
             if (clear || other.From(own.Middle) < StepsCarry * ground.Barriers.Heard(other.Middle, own.Middle)) others.Add(new Seen(other.Who, Roster.InPlace(own.Place, other.Feet), clear, feeling, other.Fate));
         }
+        // An arrow shows where it came from, and whoever it hit keeps an eye on that one for a while.
+        if (!actor.TryGet(out IMind? mind) || mind is not Hunter hunter || hunter.LooksFor(Hours.Now) is not ActorId shooter || Roster.PresenceOf(shooter) == Presence.Away) return;
+        Standing far = Roster.StandingOf(shooter);
+        if (far.Fate == Fate.Dead) return;
+        foreach (Seen one in others) if (one.Who == shooter) return;
+        bool sees = far.From(own.Middle) < Bow.Reach && !ground.Barriers.Stops(Reaching.Look, own.Middle, far.Middle);
+        if (sees || hunter.IsHurt) others.Add(new Seen(shooter, Roster.InPlace(own.Place, far.Feet), sees, Sides.Of(who, shooter), far.Fate));
     }
 
     public void Carry(ActorId who, Actor actor, in Wish wish, float seconds)
