@@ -268,13 +268,13 @@ Measured on a made country of 8,192 m with 128 by 128 cells, 24 roads and 5 brid
 | | Before | Now |
 | --- | --- | --- |
 | Searches for one question | about 1,465 | 3 to 25 |
-| Time for one question | about 30 s | 12 to 230 ms, half of them under 95 ms |
-| The next place under a pointer | about 30 s | half of them under 12 ms, 150 ms at most |
+| Time for one question | about 30 s | 12 to 290 ms, half of them under 120 ms |
+| The next place under a pointer | about 30 s | half of them under 13 ms, 190 ms at most |
 
 What this gives up, and what a game should know:
 
 - A field leg that goes through a road's `Gate` meets it: the leg carries the gate too, and `KnownMayPass` and `ITravelRules.MayPass` are asked about it as on the road. That holds where the ground on both sides (3.5 m from the middle) keeps people from walking round. Where it doesn't, they do walk round, so a gate that is meant to hold somebody needs walls in `IOpenGround`.
-- The best way can be up to about 3 % longer than the best there is. Against a search over every pair, on 492 questions in 17 smaller countries, the most was 2.3 %, and 43 stopped early.
+- The best way can be up to about 3 % longer than the best there is. Against a search over every pair, on 492 questions in 17 smaller countries, the most was 2.3 %, and 36 stopped early.
 - The guess looks at eight places of each `GroundPoint.Kind`. Where the pace differs much within one kind, by height for instance, a better way may be missed. Give such ground a kind of its own.
 - A pace that gets better without `Until` saying so can't be foreseen, and a better way may be missed too.
 

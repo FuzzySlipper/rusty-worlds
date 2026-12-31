@@ -121,6 +121,9 @@ internal sealed class CoarseEngineGrid : IDisposable
     internal ulong PolicyRevision { get; private set; }
     internal string ModeKey { get; private set; } = "";
     internal bool IsBuilt { get; private set; }
+
+    /// <summary>How often the grid was laid. What was found on an earlier one may lead through what has changed since.</summary>
+    internal int Laid { get; private set; }
     internal int NodeCount => nodes.Count;
     internal IReadOnlyList<RouteRefusal> CrossingRefusals => crossingRefusals;
 
@@ -395,6 +398,7 @@ internal sealed class CoarseEngineGrid : IDisposable
         seenCrossingRefusals.Clear();
         pathCache.Clear();
         pathCacheOrder.Clear();
+        Laid++;
         foundPaths.Clear();
         foundPathOrder.Clear();
         samples.Clear();

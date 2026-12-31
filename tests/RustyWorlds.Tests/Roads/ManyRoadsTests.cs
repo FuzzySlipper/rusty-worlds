@@ -185,8 +185,114 @@ public sealed class ManyRoadsTests(ITestOutputHelper says)
             using FieldNetwork fresh = new(engine.Spatial, land, land.Roads);
             Assert.Equal(Told(fresh.Routes(from, to, 0, walker)), Told(question.Answer!));
         });
+    }
 
-        static string Told(RouteChoices choices) => string.Join("\n", choices.Options.Select(static way => way.Describe()));
+    [Fact]
+    public void Work_done_before_a_flood_or_a_change_of_rules_is_not_finished_afterwards()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            Country land = new(3, 1024, 32, towns: 5, roads: 7);
+            OnFoot walker = new();
+            using FieldNetwork field = new(engine.Spatial, land, land.Roads);
+            field.Prepare(walker, 0);
+            (TravelPoint from, TravelPoint to) = (TravelPoint.Place(Country.Town(0)), TravelPoint.Place(Country.Town(3)));
+            Vector3 middle = (land.Roads.PlaceNamed(Country.Town(0)).At().Feet + land.Roads.PlaceNamed(Country.Town(3)).At().Feet) / 2;
+            bool asked = true;
+            for (int steps = 1; asked; steps++)
+            {
+                FieldQuestion question = field.Ask(from, to, 0, walker);
+                for (int i = 0; i < steps && asked; i++) asked = !question.Step();
+                if (!asked) break;
+                // Another question, or whoever lays the ground, takes in the flood before this one goes on.
+                float wide = 40 + 5 * steps;
+                land.Flood(new(middle.X - wide, middle.Z - wide), new(middle.X + wide, middle.Z + wide));
+                field.Prepare(walker, 0);
+                while (!question.Step()) { }
+                using FieldNetwork fresh = new(engine.Spatial, land, land.Roads);
+                Assert.Equal(Told(fresh.Routes(from, to, 0, walker)), Told(question.Answer!));
+                Assert.True(steps < 200);
+            }
+
+            // Whoever may not leave the roads any more isn't sent over the fields.
+            FieldQuestion last = field.Ask(from, to, 0, walker);
+            last.Step(searches: 2);
+            Assert.Null(last.Answer);
+            walker.OnRoadsOnly = true;
+            while (!last.Step()) { }
+            Assert.All(last.Answer!.Options, static way => Assert.DoesNotContain(way.Legs, static leg => FieldRoad.IsFieldRoad(leg.Leg.Road)));
+        });
+    }
+
+    [Fact]
+    public void A_goal_on_a_bridge_over_water_is_reached_by_road()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            Flat land = new(wet: static at => at.X is > 60 and < 100);
+            Road bridge = new("the bridge", land.Place, [new(10, 0, 40), new(150, 0, 40)]);
+            using FieldNetwork field = new(engine.Spatial, land, new RoadNetwork([bridge]));
+            OnFoot walker = new();
+            TravelPoint bank = At(land, 20, 60), middle = TravelPoint.Road(new OnRoad(bridge, 70));
+            foreach ((TravelPoint from, TravelPoint to) in ((TravelPoint, TravelPoint)[])[(bank, middle), (middle, bank)])
+            {
+                RoutePreview? way = field.BestRoute(from, to, 0, walker);
+                Assert.NotNull(way);
+                Assert.Contains(way.Legs, leg => leg.Leg.Road == bridge);
+                Assert.Contains(way.Legs, static leg => FieldRoad.IsFieldRoad(leg.Leg.Road));
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(100, "the free road")]
+    [InlineData(0, "the toll road")]
+    public void What_one_pays_to_set_out_on_a_road_counts_when_the_search_chooses(double toll, string expected)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            Flat land = new(wet: static _ => false);
+            Road dear = new("the toll road", land.Place, [new(30, 0, 38), new(130, 0, 38)]), free = new("the free road", land.Place, [new(30, 0, 42), new(130, 0, 42)]);
+            using FieldNetwork field = new(engine.Spatial, land, new RoadNetwork([dear, free]));
+            RouteChoices found = field.Routes(At(land, 30, 40), At(land, 130, 40), 0, new Tolls(toll));
+            Assert.Contains(found.Best!.Legs, leg => leg.Leg.Road.Name == expected);
+            Assert.InRange(found.Best!.Score, 0, toll > 0 ? 56 : 31);
+        });
+    }
+
+    private static TravelPoint At(IOpenGround land, float x, float z) => TravelPoint.Field(new Spot(land.Place, new(x, 0, z), Quaternion.Identity));
+
+    private static string Told(RouteChoices choices) => string.Join("\n", choices.Options.Select(static way => way.Describe()));
+
+    /// <summary>Flat land with water in it.</summary>
+    private sealed class Flat(Func<Vector2, bool> wet) : IOpenGround
+    {
+        public string Place => "flat land";
+        public Vector2 Min => Vector2.Zero;
+        public Vector2 Max => new(160, 80);
+        public double CellSize => 8;
+
+        public int SurfacesAt(double x, double z, Span<GroundSurface> buffer)
+        {
+            bool water = wet(new((float)x, (float)z));
+            buffer[0] = new GroundSurface(0, water ? -2 : 0, water ? "water" : "field", Passable: !water);
+            return 1;
+        }
+    }
+
+    /// <summary>A quick road that costs something each time one sets out on it, and a slower one that is free.</summary>
+    private sealed class Tolls(double toll) : IFieldRoutePolicy
+    {
+        public bool MayUseField(out string? whyNot) => (whyNot = null) is null;
+        public bool MayUse(RouteLeg leg, out string? whyNot) => (whyNot = null) is null;
+        public bool KnownMayPass(Road road, Gate gate, double moment, out string? whyNot) => (whyNot = null) is null;
+        public TravelCondition ExpectedConditionAt(Road road, RoadDirection direction, double along, double moment) => new(road.Name == "the toll road" ? 4 : 2);
+        public TravelCondition ExpectedFieldConditionAt(in GroundPoint point, double along, double moment, double? nextBoundaryMetres) => new(1, untilMetres: nextBoundaryMetres);
+        public IReadOnlyList<TravelCost>? ExpectedEntryCosts(RouteLeg leg, double moment) => leg.Road.Name == "the toll road" ? [new("coin", toll)] : null;
+        public double Score(double duration, double distance, IReadOnlyList<TravelCost> costs) => duration + costs.Sum(static cost => cost.Amount);
     }
 
     /// <summary>

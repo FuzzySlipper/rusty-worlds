@@ -158,13 +158,15 @@ internal sealed class OnFoot : IFieldRoutePolicy
     internal HashSet<string> Shut { get; } = [];
     internal ulong Knows { get; set; }
 
+    internal bool OnRoadsOnly { get; set; }
+
     /// <summary>When the rain stops.</summary>
     internal double DryFrom { get; init; }
 
     public string ModeKey => "foot";
     public ulong PolicyRevision => Knows;
 
-    public bool MayUseField(out string? whyNot) => Yes(out whyNot);
+    public bool MayUseField(out string? whyNot) => OnRoadsOnly ? No("everything beside the roads", out whyNot) : Yes(out whyNot);
     public bool MayUse(RouteLeg leg, out string? whyNot) => Shut.Contains(leg.Road.Name) ? No(leg.Road.Name, out whyNot) : Yes(out whyNot);
     public bool KnownMayPass(Road road, Gate gate, double moment, out string? whyNot) => Shut.Contains(gate.Name) ? No(gate.Name, out whyNot) : Yes(out whyNot);
     public bool KnownMayCross(FieldCrossing crossing, double moment, out string? whyNot) => Shut.Contains(crossing.Name) ? No(crossing.Name, out whyNot) : Yes(out whyNot);

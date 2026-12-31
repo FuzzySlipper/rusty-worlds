@@ -189,7 +189,7 @@ public sealed partial class FieldNetwork : IDisposable
             throw new ArgumentOutOfRangeException(nameof(startTime), $"Start time must be finite, not {startTime}.");
         if (maxRoutes < 1)
             throw new ArgumentOutOfRangeException(nameof(maxRoutes), $"maxRoutes must be at least 1, not {maxRoutes}.");
-        return new FieldQuestion(() => Work(from, to, startTime, policy, maxRoutes).GetEnumerator(), () => !policy.MayUseField(out _) || IsPrepared(policy));
+        return new FieldQuestion(() => Work(from, to, startTime, policy, maxRoutes).GetEnumerator(), () => StateOf(policy));
     }
 
     /// <summary>
@@ -202,6 +202,13 @@ public sealed partial class FieldNetwork : IDisposable
         FieldQuestion question = Ask(from, to, startTime, policy, maxRoutes);
         while (!question.Step()) { }
         return question.Answer!;
+    }
+
+    /// <summary>What a question's work holds good for: the ground as it is laid, and the rules.</summary>
+    private FieldQuestion.State StateOf(IFieldRoutePolicy policy)
+    {
+        CoarseEngineGrid? grid = gridsByMode.GetValueOrDefault(policy.ModeKey);
+        return new(policy.MayUseField(out _), ground.Revision, policy.PolicyRevision, grid?.Laid ?? 0, grid?.Matches(policy) == true);
     }
 
     /// <summary>Works a question out: gives null after each field leg that was searched, and the answer at the end.</summary>

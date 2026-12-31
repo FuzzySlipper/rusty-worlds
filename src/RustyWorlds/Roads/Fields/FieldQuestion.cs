@@ -7,10 +7,14 @@ namespace RustyWorlds.Roads;
 public sealed class FieldQuestion
 {
     private readonly Func<IEnumerator<RouteChoices?>> begin;
-    private readonly Func<bool> stands;
+    private readonly Func<State> look;
+    private State begunWith;
     private IEnumerator<RouteChoices?>? work;
 
-    internal FieldQuestion(Func<IEnumerator<RouteChoices?>> begin, Func<bool> stands) => (this.begin, this.stands) = (begin, stands);
+    internal FieldQuestion(Func<IEnumerator<RouteChoices?>> begin, Func<State> look) => (this.begin, this.look) = (begin, look);
+
+    /// <summary>The ground and the rules that a part of the work was done with.</summary>
+    internal readonly record struct State(bool MayUseField, ulong Ground, ulong Policy, int Laid, bool Current);
 
     /// <summary>The ways found, or null while the question isn't worked out.</summary>
     public RouteChoices? Answer { get; private set; }
@@ -24,8 +28,9 @@ public sealed class FieldQuestion
         ArgumentOutOfRangeException.ThrowIfLessThan(searches, 1);
         for (int i = 0; i < searches && Answer is null; i++)
         {
-            if (work is null || !stands()) work = begin();
+            if (work is null || look() != begunWith) work = begin();
             if (!work.MoveNext()) throw new InvalidOperationException("The question ended without an answer.");
+            begunWith = look();
             Answer = work.Current;
         }
         return Answer is not null;

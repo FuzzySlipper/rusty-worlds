@@ -49,12 +49,17 @@ public sealed partial class FieldNetwork
         private readonly IFieldRoutePolicy policy;
         private readonly int maxRoutes;
         private readonly FieldPolicyAdapter rules;
-        private readonly Hopeful hopeful;
+        private readonly Unpaid strict, hopeful;
         private readonly List<RoadJoinCandidate> joins;
         private readonly List<Node> nodes = [];
         private readonly int[] before, after, junction;
+        private readonly HashSet<int> stops = [];
+        // The roads that meet at a junction each have a join there. Field legs go to and from one of them only, which stands here for all.
+        private readonly int[] same;
         private readonly List<List<int>> junctions = [];
         private readonly Price[] ahead, back;
+        // When the prices above hold: at any time where this is no number, only at that moment otherwise, and never again when a gate has turned out to be shut.
+        private readonly double[] aheadAt, backAt;
         private readonly double[] score, time;
         // The least that a leg from the start to a join, and from a join to the goal, can take, from what was searched for beside it.
         private readonly Price[] atLeastTo, atLeastFrom;
@@ -99,7 +104,11 @@ public sealed partial class FieldNetwork
             (before, after, junction) = (new int[nodes.Count], new int[nodes.Count], new int[nodes.Count]);
             (ahead, back, setOut, isAnchor) = (new Price[nodes.Count], new Price[nodes.Count], new double[nodes.Count], new bool[nodes.Count]);
             (score, time, camefrom, settled) = (new double[2 * nodes.Count], new double[2 * nodes.Count], new int[2 * nodes.Count], new bool[2 * nodes.Count]);
+            same = [.. Enumerable.Range(0, nodes.Count)];
             (atLeastTo, atLeastFrom) = (new Price[nodes.Count], new Price[nodes.Count]);
+            (aheadAt, backAt) = (new double[nodes.Count], new double[nodes.Count]);
+            Array.Fill(aheadAt, double.NegativeInfinity);
+            Array.Fill(backAt, double.NegativeInfinity);
             Array.Fill(before, -1);
             Array.Fill(after, -1);
             Array.Fill(junction, -1);
@@ -114,9 +123,20 @@ public sealed partial class FieldNetwork
                     last = node;
                 }
             }
+            foreach (List<int> links in junctions)
+            {
+                int first = -1;
+                foreach (int link in links)
+                {
+                    foreach (int[] next in (int[][])[before, after])
+                        for (int other = next[link]; other >= 0 && SameSpot(link, other); other = next[other])
+                            if (other > Goal && nodes[other].Ground is not null) same[other] = first < 0 ? first = other : first;
+                }
+            }
             double trip = ends is { FromGround: GroundPoint a, ToGround: GroundPoint b } ? Road.Flat(a.Feet, b.Feet) : Vector2.Distance(network.ground.Min, network.ground.Max);
             spells = BestOnFields(trip);
-            hopeful = new Hopeful(rules, trip * spells[0].PerMetre.Time / 4);
+            strict = new Unpaid(rules, 0);
+            hopeful = new Unpaid(rules, trip * spells[0].PerMetre.Time / 4);
             LookAtLand(null);
         }
 
@@ -197,7 +217,7 @@ public sealed partial class FieldNetwork
         /// </summary>
         private double Best(bool guess, bool byRoad, List<(int From, int To)> way)
         {
-            // Each node counts twice: for those who haven't gone along any road yet, and for those who have. A way by road has to.
+            // Each node counts twice: for those who come to it over a field, and have to pay for setting out on the road, and for those who come along the road.
             Array.Fill(score, double.PositiveInfinity);
             Array.Clear(settled);
             queue.Clear();
@@ -214,9 +234,10 @@ public sealed partial class FieldNetwork
                     end = at;
                     break;
                 }
+                if (!byRoad && NeedNotGoOn(at)) continue;
                 Node here = nodes[node];
-                if (after[node] >= 0) TakeRoad(at, after[node], RoadDirection.Forward, guess, byRoad);
-                if (before[node] >= 0) TakeRoad(at, before[node], RoadDirection.Backward, guess, byRoad);
+                if (after[node] >= 0) TakeRoad(at, after[node], RoadDirection.Forward, guess);
+                if (before[node] >= 0) TakeRoad(at, before[node], RoadDirection.Backward, guess);
                 if (junction[node] >= 0)
                     foreach (int other in junctions[junction[node]])
                         if (other != node) Take(at, been + other, new Price(0, 0));
@@ -224,15 +245,16 @@ public sealed partial class FieldNetwork
                 if (node == Start)
                 {
                     if (byRoad && here.On is not null) continue;
-                    if (!byRoad) Cross(at, Goal, guess);
+                    if (!byRoad && nodes[Goal].Ground is not null) Cross(at, Goal, guess);
                     for (int i = 0; i < joins.Count; i++)
-                        if (Reaches(startComponents, here, i + 2)) Cross(at, i + 2, guess);
+                        if (same[i + 2] == i + 2 && Reaches(startComponents, here, i + 2)) Cross(at, i + 2, guess);
                     continue;
                 }
+                if (same[node] != node) continue;
                 if (nodes[Goal].Ground is not null && !(byRoad && (nodes[Goal].On is not null || been == 0)) && Reaches(goalComponents, nodes[Goal], node)) Cross(at, Goal, guess);
                 if (byRoad || !isAnchor[node]) continue;
                 foreach (int other in anchors)
-                    if (nodes[other].On!.Value.Road != here.On!.Value.Road && ComponentOf(other) == ComponentOf(node)) Cross(at, other, guess);
+                    if (other != node && (nodes[other].On!.Value.Road != here.On!.Value.Road || AtJunction(node) || AtJunction(other)) && ComponentOf(other) == ComponentOf(node)) Cross(at, other, guess);
             }
             way.Clear();
             steps.Clear();
@@ -251,11 +273,56 @@ public sealed partial class FieldNetwork
         private bool IsField(int from, int to) =>
             after[from] != to && before[from] != to && (junction[from] < 0 || junction[from] != junction[to]);
 
-        private void TakeRoad(int at, int to, RoadDirection direction, bool guess, bool byRoad)
+        /// <summary>Whether somebody has been here sooner who can go on just as well from here.</summary>
+        private bool NeedNotGoOn(int at)
         {
             int node = at % nodes.Count;
-            bool goes = byRoad && Math.Abs(nodes[node].On!.Value.Metres - nodes[to].On!.Value.Metres) > TravelMath.SameMetres;
-            Take(at, (goes ? nodes.Count : at - node) + to, Along(node, time[at], direction, guess));
+            if (at == node) return settled[nodes.Count + node];
+            return settled[node]
+                && (after[node] < 0 || Entry(node, RoadDirection.Forward, time[node]) == 0)
+                && (before[node] < 0 || Entry(node, RoadDirection.Backward, time[node]) == 0);
+        }
+
+        private void TakeRoad(int at, int to, RoadDirection direction, bool guess)
+        {
+            int node = at % nodes.Count, been = at - node;
+            if (SameSpot(node, to))
+            {
+                Take(at, been + to, new Price(0, 0));
+                return;
+            }
+            Price price = Along(node, time[at], direction, guess);
+            if (been == 0 || IsStop(node)) price = price with { Score = price.Score + Entry(node, direction, time[at]) };
+            Take(at, nodes.Count + to, price);
+        }
+
+        private bool SameSpot(int node, int other) => Math.Abs(nodes[node].On!.Value.Metres - nodes[other].On!.Value.Metres) <= TravelMath.SameMetres;
+
+        /// <summary>Whether <see cref="RoadNetwork"/> ends a leg here: at a junction, and where a field leg that was found joins or leaves the road.</summary>
+        private bool IsStop(int node) => AnyHere(node, other => junction[other] >= 0 || stops.Contains(other));
+
+        private bool AtJunction(int node) => AnyHere(node, other => junction[other] >= 0);
+
+        private bool AnyHere(int node, Func<int, bool> holds)
+        {
+            if (holds(node)) return true;
+            for (int other = before[node]; other >= 0 && SameSpot(node, other); other = before[other])
+                if (holds(other)) return true;
+            for (int other = after[node]; other >= 0 && SameSpot(node, other); other = after[other])
+                if (holds(other)) return true;
+            return false;
+        }
+
+        /// <summary>What one pays to set out along a road from a node, up to where the next leg begins.</summary>
+        private double Entry(int node, RoadDirection direction, double moment)
+        {
+            int[] next = direction == RoadDirection.Forward ? after : before;
+            int end = next[node];
+            while (SameSpot(node, end) && next[end] >= 0) end = next[end];
+            while (next[end] >= 0 && !IsStop(end)) end = next[end];
+            OnRoad from = nodes[node].On!.Value;
+            RouteLeg leg = new(from.Road, from.Metres, nodes[end].On!.Value.Metres, direction);
+            return policy.ExpectedEntryCosts(leg, moment) is { Count: > 0 } costs ? policy.Score(0, 0, costs) : 0;
         }
 
         private void Take(int from, int to, Price price)
@@ -268,7 +335,8 @@ public sealed partial class FieldNetwork
 
         private void Cross(int at, int to, bool guess)
         {
-            int from = at % nodes.Count, been = at - from;
+            // Whoever comes to a road over a field sets out on it anew. At the goal it counts how they came to the last road.
+            int from = at % nodes.Count, been = to == Goal ? at - from : 0;
             if (after[from] == to || before[from] == to) return;
             if (searched.TryGetValue((from, to), out Price price)) Take(at, been + to, price);
             else if (guess)
@@ -357,10 +425,16 @@ public sealed partial class FieldNetwork
         {
             Price[] kept = direction == RoadDirection.Forward ? ahead : back;
             OnRoad from = nodes[node].On!.Value, to = nodes[direction == RoadDirection.Forward ? after[node] : before[node]].On!.Value;
-            if (Math.Abs(from.Metres - to.Metres) <= TravelMath.SameMetres) return new Price(0, 0);
-            if (kept[node] == default) kept[node] = Stretch(node, moment, from, to, direction, hopeful);
+            // Weather that changes makes the stretch take another time later on. Without that, one price is good for the whole question.
+            double[] at = direction == RoadDirection.Forward ? aheadAt : backAt;
+            if (kept[node] == default || at[node] != moment && !double.IsNaN(at[node]))
+            {
+                if (double.IsPositiveInfinity(at[node])) return Price.None;
+                kept[node] = Stretch(node, moment, from, to, direction, hopeful);
+                at[node] = policy.ExpectedConditionAt(from.Road, direction, from.Metres, moment).Until is null && from.Road.Gates.Count == 0 ? double.NaN : moment;
+            }
             if (guess || double.IsPositiveInfinity(kept[node].Score) || from.Road.Gates.Count == 0) return kept[node];
-            return Stretch(node, moment, from, to, direction, rules);
+            return Stretch(node, moment, from, to, direction, strict);
         }
 
         private Price Stretch(int node, double moment, OnRoad from, OnRoad to, RoadDirection direction, IRoutePolicy by)
@@ -369,10 +443,7 @@ public sealed partial class FieldNetwork
             if (!by.MayUse(leg, out _)) return Price.None;
             int passed = node == Start ? from.PassedFor(direction) : from.Road.PassedAt(from.Metres, direction);
             if (!TravelMath.SimulateLeg(leg, moment, passed, by, out RouteLegPreview? taken, out _, out _)) return Price.None;
-            double worth = policy.Score(taken!.Duration, taken.Distance, taken.Costs);
-            // What one pays to set out on a road is paid once for a stretch between junctions, not at every place where one could step off.
-            if (junction[node] >= 0 && policy.ExpectedEntryCosts(leg, moment) is { Count: > 0 } entry) worth += policy.Score(0, 0, entry);
-            return new Price(worth, taken.Duration);
+            return new Price(policy.Score(taken!.Duration, taken.Distance, taken.Costs), taken.Duration);
         }
 
         /// <summary>Counts the gates as shut that the way last found can't really go through.</summary>
@@ -381,10 +452,11 @@ public sealed partial class FieldNetwork
             bool any = false;
             foreach ((int from, int to) in steps)
             {
-                if (after[from] != to && before[from] != to) continue;
+                if (after[from] != to && before[from] != to || SameSpot(from, to)) continue;
                 RoadDirection direction = after[from] == to ? RoadDirection.Forward : RoadDirection.Backward;
                 if (!double.IsPositiveInfinity(Along(from, setOut[from], direction, guess: false).Score)) continue;
                 (direction == RoadDirection.Forward ? ahead : back)[from] = Price.None;
+                (direction == RoadDirection.Forward ? aheadAt : backAt)[from] = double.PositiveInfinity;
                 any = true;
             }
             return any;
@@ -401,6 +473,8 @@ public sealed partial class FieldNetwork
             foreach (Road way in ways)
             {
                 if (names.Add(way.Name)) found.Add(new Found(tag, way, a, b));
+                if (nodes[a].On is not null) stops.Add(a);
+                if (nodes[b].On is not null) stops.Add(b);
                 RouteLeg leg = new(way, 0, way.Length, RoadDirection.Forward);
                 if (!TravelMath.SimulateLeg(leg, at, 0, rules, out RouteLegPreview? taken, out _, out _)) continue;
                 double worth = policy.Score(taken!.Duration, taken.Distance, taken.Costs);
@@ -452,7 +526,8 @@ public sealed partial class FieldNetwork
             Array.Clear(isAnchor);
             foreach (RoadJoinCandidate anchor in SelectCrossBranchAnchors(joins, without))
             {
-                int node = joins.IndexOf(anchor) + 2;
+                int node = same[joins.IndexOf(anchor) + 2];
+                if (isAnchor[node]) continue;
                 anchors.Add(node);
                 isAnchor[node] = true;
             }
@@ -529,14 +604,17 @@ public sealed partial class FieldNetwork
             return new RouteChoices([], each, why) { StoppedEarly = stoppedEarly };
         }
 
-        /// <summary>The rules as somebody hopes: a gate that opens at some time of the trip is open, and setting out on a road costs nothing extra.</summary>
-        private sealed class Hopeful(IRoutePolicy rules, double step) : IRoutePolicy
+        /// <summary>
+        /// The rules for a stretch of road without what one pays to set out on it. With <paramref name="step"/>, a gate that is open at some time of the trip counts as
+        /// open.
+        /// </summary>
+        private sealed class Unpaid(IRoutePolicy rules, double step) : IRoutePolicy
         {
             public bool MayUse(RouteLeg leg, out string? whyNot) => rules.MayUse(leg, out whyNot);
 
             public bool KnownMayPass(Road road, Gate gate, double moment, out string? whyNot)
             {
-                for (int i = 0; i <= 8; i++)
+                for (int i = 0; i <= (step > 0 ? 8 : 0); i++)
                     if (rules.KnownMayPass(road, gate, moment + i * step, out _)) return (whyNot = null) is null;
                 return rules.KnownMayPass(road, gate, moment, out whyNot);
             }
