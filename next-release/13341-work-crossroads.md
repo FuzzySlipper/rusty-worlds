@@ -1,3 +1,0 @@
-## What looks, behaves or costs differently
-
-- People at work (#13341): in the towns the smith hammers at the anvil with hammer and tongs, whoever stands behind a counter wipes it and looks over a jug, and the watchman beside his door looks about with his hands behind his back. They walk up, take up their tools, lay them down again and leave. Whoever is spoken to stops at the next moment when they can, turns round, and goes on afterwards. What nobody uses lies at its place. `Bodies/Works.cs` says where the hands go, and [docs/bodies.md](https://github.com/FuzzySlipper/rusty-worlds/blob/main/docs/bodies.md#sitting-down-working-and-what-one-does-by-turns) how a game does the same with places of its own. Games have to change nothing.
