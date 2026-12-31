@@ -49,7 +49,7 @@ internal sealed class BoxWorld : IDisposable
     private AppearanceFact[] heldFacts = new AppearanceFact[16];
     private MeshJointAttachment[] heldBy = new MeshJointAttachment[16];
     private int held;
-    private HashSet<ulong> hangs = [], hung = [];
+    private Dictionary<ulong, (ulong By, string Joint, Transform At)> hangs = [], hung = [];
     private readonly CubeScene? cubes;
     private readonly (Light Light, ulong Id)? sun;
     private MeshResource? shape;
@@ -200,8 +200,8 @@ internal sealed class BoxWorld : IDisposable
         if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (_, appearance) = Cube(box.Color, box.Shines);
         AppearanceFact fact = new(FirstDrawnId + id, true, IdOf(by), new(box.Centre, turn, box.Size), appearance, true, RenderLayer.Scene);
         drawn.Add(fact);
-        hangs.Add(FirstDrawnId + id);
-        if (hung.Contains(FirstDrawnId + id)) return;
+        hangs[id] = (by, joint, fact.Transform);
+        if (hung.TryGetValue(id, out var was) && was.By == by && was.Joint == joint) return;
         if (held == heldBy.Length)
         {
             Array.Resize(ref heldFacts, held * 2);
@@ -209,6 +209,9 @@ internal sealed class BoxWorld : IDisposable
         }
         (heldFacts[held], heldBy[held++]) = (fact, new(FirstDrawnId + id, joint));
     }
+
+    /// <summary>On which body and which joint of it something hangs in the last picture, and where it is as the joint has it. Null when it hangs on nobody.</summary>
+    internal (ulong By, string Joint, Transform At)? HangsOn(ulong id) => hung.TryGetValue(id, out var on) ? on : null;
 
     /// <summary>
     /// The number by which the Engine knows a look that a scene draws under a number of its own. No other scene has the same, for while one is
@@ -235,7 +238,7 @@ internal sealed class BoxWorld : IDisposable
             cubes.Publish(drawn);
         }
         engine.Graphics.PublishSnapshot(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn));
-        // The Engine is told of the joint once, and keeps it for as long as the thing is on every picture.
+        // The Engine is told of the joint once, and keeps it for as long as the thing is on every picture and on the same joint.
         if (held > 0) engine.Graphics.PublishChanges(new(heldFacts.AsMemory(0, held), ReadOnlyMemory<ulong>.Empty, heldBy.AsMemory(0, held)));
         held = 0;
         (hung, hangs) = (hangs, hung);

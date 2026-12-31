@@ -124,6 +124,49 @@ public sealed class LoafTests(ITestOutputHelper output)
         Assert.True(Until(game, 90, () => loaf.Stage == Brings.Over), "They don't go on with it.");
     });
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void If_one_of_them_never_gets_there_both_go_on_with_their_day(bool giver, bool taker)
+    {
+        // They are awake and could, but somebody stands in the way of the one or the other.
+        (ActorId one, ActorId other) = (new(1), new(2));
+        foreach (bool hasIt in new[] { false, true })
+        {
+            Bringing loaf = new(Present.Loaf);
+            loaf.Begins(one, other, default, default);
+            for (float at = 0; hasIt && loaf.Stage == Brings.Fetches; at += .05f) loaf.Step((true, true, false), (true, false, false), false, .05f);
+            Assert.Equal(hasIt ? one : null, loaf.Has);
+            // Whoever is spoken to on the way hasn't given up.
+            for (float at = 0; at < 60; at += .05f) loaf.Step((true, false, true), (true, false, false), false, .05f);
+            Assert.True(loaf.Wants(one) && loaf.Wants(other));
+            float tried = 0;
+            for (; tried < 60 && (loaf.Wants(one) || loaf.Wants(other)); tried += .05f) loaf.Step((true, giver && hasIt, false), (true, taker, false), false, .05f);
+            Assert.InRange(tried, Present.Loaf.Gift.Waits - .1f, Bringing.Tries + .1f);
+            Assert.Equal(hasIt ? one : null, loaf.Has);
+        }
+    }
+
+    [Fact]
+    public void It_lies_on_the_counter_only_while_the_bakery_stands() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        int bakery = game.Life.Laid!.Houses.Single(house => house.Kind == "bakery").Number;
+        game.Life.PassTo(9);
+        game.Step(.5);
+        Assert.NotNull(game.Life.LoafLies());
+        game.Life.Burn(bakery, true);
+        Assert.Null(game.Life.LoafLies());
+        game.Life.Burn(bakery, false);
+        Assert.NotNull(game.Life.LoafLies());
+        // It burns while the baker is on the way to the counter.
+        Bringing loaf = Noon(game);
+        Assert.True(Until(game, 10, () => loaf.Stage == Brings.Fetches));
+        game.Life.Burn(bakery, true);
+        game.Step(.2);
+        Assert.Equal((Brings.Over, null), (loaf.Stage, loaf.Has));
+    });
+
     [Fact]
     public void When_hours_pass_at_once_it_is_over() => TownPlay.Play(OldVillage.Lay(default), game =>
     {

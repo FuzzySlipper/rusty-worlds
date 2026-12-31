@@ -18,12 +18,19 @@ public sealed class PresentTests(ITestOutputHelper says)
     private const float Second = 1 / 60f;
     private static readonly Present what = Present.Loaf;
 
-    /// <summary>Where the middle of the loaf is that somebody has in their right hand, and which way it points.</summary>
-    private static (Vector3 Middle, Vector3 Along, Vector3 Wrist) Loaf(IEngineContext engine, Bodies bodies, ulong id, int hand)
+    private const ulong AsLoaf = 1000;
+
+    /// <summary>Where the middle of the loaf is that hangs on somebody's right hand in the last picture, and which way it points. It has to be this one's hand, and no other.</summary>
+    private static (Vector3 Middle, Vector3 Along, Vector3 Wrist) Loaf(IEngineContext engine, BoxWorld world, Bodies bodies, ulong id, int hand)
     {
+        (ulong by, string joint, Transform hangs) = Assert.NotNull(world.HangsOn(AsLoaf));
+        Assert.Equal((id, "hand_r"), (by, joint));
+        // What the hand closes about is in the loaf, and not beside it.
+        Vector3 grip = Vector3.Abs(Vector3.Transform(Fist.Holds(true, default).At - hangs.Translation, Quaternion.Inverse(hangs.Rotation)));
+        Assert.True(grip.X <= hangs.Scale.X / 2 && grip.Y <= hangs.Scale.Y / 2 && grip.Z <= hangs.Scale.Z / 2, $"The hand is at {grip:0.000} in it.");
+        Assert.Equal(what.Part.Size, hangs.Scale);
         Transform right = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(id)!, bodies.PlaceOf(id), true)).Span[hand].World;
-        (Vector3 at, Quaternion turn) = Fist.Holds(true, what.Part.Centre);
-        return (right.Translation + Vector3.Transform(at, right.Rotation), Vector3.Transform(Vector3.UnitX, right.Rotation * turn), right.Translation);
+        return (right.Translation + Vector3.Transform(hangs.Translation, right.Rotation), Vector3.Transform(Vector3.UnitX, right.Rotation * hangs.Rotation), right.Translation);
     }
 
     [Fact]
@@ -63,7 +70,7 @@ public sealed class PresentTests(ITestOutputHelper says)
                     Shows(one, people[a], giver, Move.Gives, !isTakers);
                     Shows(other, people[b], taker, Move.Takes, isTakers);
                     world.Publish();
-                    var now = Loaf(engine, bodies, isTakers ? other : one, hands[isTakers ? b : a]);
+                    var now = Loaf(engine, world, bodies, isTakers ? other : one, hands[isTakers ? b : a]);
                     if (was is var (middle, along, _))
                     {
                         float far = Vector3.Distance(now.Middle, middle);
@@ -79,7 +86,7 @@ public sealed class PresentTests(ITestOutputHelper says)
                     void Shows(ulong id, string who, in Spot at, Move does, bool has)
                     {
                         bodies.Show(id, who, two.IsBusy ? does : Move.Idle, at.Feet, at.Yaw, step * (double)Second, null, 0, two.IsBusy ? into : null);
-                        if (two.IsBusy || has) bodies.Handles(1000 + id, id, what, new(two.IsBusy ? does : null, two.IsBusy ? into : 0, has));
+                        if (two.IsBusy || has) bodies.Handles(AsLoaf, id, what, new(two.IsBusy ? does : null, two.IsBusy ? into : 0, has));
                     }
                 }
                 says.WriteLine($"{people[a],-10} to {people[b],-10} jumps {leap * 1000:0} mm and turns {turned * 57.3f:0} degrees when it goes over, is {fastest:0.0} m/s fast at most, feet slide {slides * 1000:0.0} mm a picture");
@@ -120,12 +127,12 @@ public sealed class PresentTests(ITestOutputHelper says)
                     if (time is > 1.5f and < 7) feet += Facing.Forward(yaw) * (1.4f * Second);
                     bodies.SeenFrom = feet;
                     bodies.Show(id, who, Move.Idle, feet, yaw, step * (double)Second);
-                    bodies.Handles(1000, id, what, new(null, 0, true));
+                    bodies.Handles(AsLoaf, id, what, new(null, 0, true));
                     world.Publish();
                     if (step < 30) continue;
                     // They ease in and out of a walk, so it is measured from the middle of their body and not from where the game has them.
                     Vector3 body = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(id)!, bodies.PlaceOf(id), true)).Span[hips].World.Translation with { Y = 0 };
-                    Vector3 at = Vector3.Transform(Loaf(engine, bodies, id, hand).Middle - body, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+                    Vector3 at = Vector3.Transform(Loaf(engine, world, bodies, id, hand).Middle - body, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
                     (least, most) = (Vector3.Min(least, at), Vector3.Max(most, at));
                 }
                 Vector3 about = most - least;

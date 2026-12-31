@@ -22,6 +22,9 @@ internal sealed class Bringing(Present what)
     /// <summary>For how long one eats, in seconds, and for how long both stand still before they reach out.</summary>
     internal const float Eats = 25, Stands = .5f;
 
+    /// <summary>For how long they try to get to where they have to be before they leave it, in seconds. Whoever is spoken to on the way has as much longer.</summary>
+    internal const float Tries = 45;
+
     internal Present What => what;
     internal Brings Stage { get; private set; }
     internal ActorId Giver { get; private set; }
@@ -41,14 +44,14 @@ internal sealed class Bringing(Present what)
     /// <summary>How far along the one is in taking it from where it lies, from 0 to 1.</summary>
     internal float Takes { get; private set; }
 
-    // For how long each of them has stood where they have to, and for how long it has been eaten.
-    private float giver, taker, eaten;
+    // For how long each of them has stood where they have to, for how long it has been eaten, and for how long they have been on their way to where they have to be now.
+    private float giver, taker, eaten, tried;
 
     /// <summary>They set out for it.</summary>
     internal void Begins(ActorId from, ActorId to, in Spot lies, (Spot, Spot) meet)
     {
         (Stage, Giver, Taker, Lies, Meet, Has, Two, Takes) = (Brings.Fetches, from, to, lies, meet, null, default, 0);
-        (giver, taker, eaten) = (0, 0, 0);
+        (giver, taker, eaten, tried) = (0, 0, 0, 0);
     }
 
     /// <summary>Another day begins, and there is another loaf.</summary>
@@ -83,19 +86,23 @@ internal sealed class Bringing(Present what)
     {
         Brings was = Stage;
         (giver, taker) = (one.IsThere ? giver + seconds : 0, other.IsThere ? taker + seconds : 0);
+        // Somebody may never get there, for another stands in their way. Then neither waits for ever.
+        bool isOnTheWay = Stage == Brings.Fetches && Takes == 0 || Stage == Brings.Brings && !Two.IsBusy;
+        if (!isOnTheWay) tried = 0;
+        else if (!one.Kept && !other.Kept) tried += seconds;
         switch (Stage)
         {
-            case Brings.Fetches when !one.Can || !other.Can && Takes == 0:
+            case Brings.Fetches when !one.Can || (!other.Can || tried >= Tries || taker >= what.Gift.Waits && !one.Kept) && Takes == 0:
                 // What was not taken yet stays where it is.
                 Stage = Brings.Over;
                 break;
             case Brings.Fetches when Takes > 0 || giver >= Stands && !one.Kept:
                 Takes += seconds / Present.TakesUp;
                 if (Has is null && Takes >= Present.Holds) Has = Giver;
-                if (Takes >= 1) (Stage, Takes, giver) = (Brings.Brings, 0, 0);
+                if (Takes >= 1) (Stage, Takes, giver, tried) = (Brings.Brings, 0, 0, 0);
                 break;
             case Brings.Brings:
-                bool wants = one.Can && other.Can;
+                bool wants = one.Can && other.Can && tried < Tries;
                 if (Two.Step(what.Gift, wants && Has == Giver, giver >= Stands, taker >= Stands, one.Kept || other.Kept, seconds)) Has = Taker;
                 if (Two.GaveUp || !Two.Meets && (!wants || Has == Taker)) Stage = Brings.Goes;
                 break;
@@ -117,7 +124,7 @@ internal sealed class Bringing(Present what)
         if (Stage != Brings.Waits) (Stage, Has, Two, Takes) = (Brings.Over, null, default, 0);
     }
 
-    internal BringingSave Save(Func<ActorId, string> name) => new(Stage, name(Giver), name(Taker), Lies, Meet.Giver, Meet.Taker, Has is ActorId who ? name(who) : null, Takes, Two.Stage, Two.Into, eaten, Fell, Two.Waited);
+    internal BringingSave Save(Func<ActorId, string> name) => new(Stage, name(Giver), name(Taker), Lies, Meet.Giver, Meet.Taker, Has is ActorId who ? name(who) : null, Takes, Two.Stage, Two.Into, eaten, Fell, Two.Waited, tried);
 
     internal void GoOn(BringingSave saved, Func<string, ActorId?> named)
     {
@@ -129,7 +136,7 @@ internal sealed class Bringing(Present what)
             return;
         }
         Begins(from, to, saved.Lies, (saved.From, saved.To));
-        (Stage, Has, Takes, eaten) = (saved.Stage, saved.Has is string who ? named(who) : null, saved.Takes, saved.Eaten);
+        (Stage, Has, Takes, eaten, tried) = (saved.Stage, saved.Has is string who ? named(who) : null, saved.Takes, saved.Eaten, saved.Tried);
         Two.Put(saved.Gives, saved.Into, saved.Waited);
         // Whose hands were out had stood there long enough.
         if (Two.IsBusy) (giver, taker) = (Stands, Stands);
@@ -151,4 +158,5 @@ internal sealed class Bringing(Present what)
 /// <param name="Eaten">For how long it has been eaten, in seconds.</param>
 /// <param name="Fell">Where it lies on the ground, or null.</param>
 /// <param name="Waited">For how long one of them has waited for the other, in seconds.</param>
-internal sealed record BringingSave(Brings Stage, string Giver, string Taker, Spot Lies, Spot From, Spot To, string? Has, float Takes, Gives Gives, float Into, float Eaten, Spot? Fell = null, float Waited = 0);
+/// <param name="Tried">For how long they have been on their way to where they have to be, in seconds.</param>
+internal sealed record BringingSave(Brings Stage, string Giver, string Taker, Spot Lies, Spot From, Spot To, string? Has, float Takes, Gives Gives, float Into, float Eaten, Spot? Fell = null, float Waited = 0, float Tried = 0);

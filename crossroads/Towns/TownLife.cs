@@ -786,7 +786,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Villager? has = loaf.Has == giver.Who ? giver : loaf.Has == taker.Who ? taker : null;
         if (has is not null && !Answers.IsUp(has.Who)) loaf.Falls(new(Laid!.Name, Roster.StandingOf(has.Who).Feet, Roster.StandingOf(has.Who).Yaw));
         bool sits = has is { Sits.Stage: Settles.In };
-        if (loaf.Step(About(giver, loaf.Stage == Brings.Fetches ? loaf.Lies : loaf.Meet.Giver), About(taker, loaf.Meet.Taker), sits, seconds)) Settle([giver.Who, taker.Who]);
+        // There is nothing to fetch where the counter has burnt.
+        (bool Can, bool IsThere, bool Kept) gives = About(giver, loaf.Stage == Brings.Fetches ? loaf.Lies : loaf.Meet.Giver);
+        if (loaf is { Stage: Brings.Fetches, Takes: 0 } && LoafLies() is null) gives.Can = false;
+        if (loaf.Step(gives, About(taker, loaf.Meet.Taker), sits, seconds)) Settle([giver.Who, taker.Who]);
 
         (bool, bool, bool) About(Villager one, in Spot at)
         {
@@ -965,6 +968,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     {
         Reasons.SettleAll(Clock.Now);
         asks = true;
+        loafLies = default;
         if (grid is not null) Derive(Laid!, deferred: play?.Waits == false);
     }
 
@@ -1216,10 +1220,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         world.Draw(AsLoaf, loaf.What.Lies(lies.Feet, lies.Yaw), lies.Yaw);
     }
 
-    // Where whoever takes it stands. It is asked for every picture, and a town doesn't change that.
+    // Where whoever takes it stands. It is asked for every picture, and only what is done to the town changes it (<see cref="Changed"/>).
     private (string? Town, Spot? At) loafLies;
 
-    private Spot? LoafLies()
+    internal Spot? LoafLies()
     {
         LaidTown town = Laid!;
         if (loafLies.Town == town.Name) return loafLies.At;
