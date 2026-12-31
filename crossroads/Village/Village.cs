@@ -710,7 +710,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         Roster.TryGet(who, out Actor? actor);
         actor!.Replace(new Side("party"));
-        actor.Replace<IMind>(new Follower(Player));
+        actor.Replace(MindOf(actor.Get<Trade>(), Player));
         Roster.Send(who, Whereabouts.InCompanyOf(Player));
         review = true;
         if (HasRobbers) Hours.Tells(RobberOnTheMoor.Joins);
@@ -824,7 +824,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         Vector3 you = Roster.StandingOf(Player).Feet, from = RobberOnTheMoor.Edges[0];
         foreach (Vector3 edge in RobberOnTheMoor.Edges) if (Vector3.Distance(edge, you) > Vector3.Distance(from, you)) from = edge;
-        raiders.Add(Roster.Make(ActorOrigin.Made("outlaw", VillageMap.Moor), VillageMap.SpotAt(from)));
+        raiders.Add(Roster.Make(ActorOrigin.Made("outlaw", VillageMap.Moor, Hours.NextFriend()), VillageMap.SpotAt(from)));
     }
 
     /// <summary>He is off to somewhere else, or says why not yet. Dead he stays where he lies.</summary>
@@ -960,13 +960,16 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 
     private IMind MindOf(Trade trade, ActorId? leader, string? side = null) => trade.Kind switch
     {
-        _ when leader is ActorId with => new Follower(with),
+        _ when leader is ActorId with => new Follower(with, trade.Kind != "trader"),
         "player" => Controls,
         "wolf" => new Hunter(14, VillageMap.Den, VillageMap.Den + new Vector3(-9, 0, 4), VillageMap.Den + new Vector3(-4, 0, 9)),
         "raider" => new Hunter(16, VillageMap.GatePost + Vector3.UnitZ * 4, VillageMap.Stall - Vector3.UnitZ * 3, VillageMap.Beds, VillageMap.Inn),
         "robber" => new Hunter(12, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(3, 0, -4)),
-        "outlaw" => new Hunter(16, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(8, 0, 3), RobberOnTheMoor.Camp + new Vector3(4, 0, 10)),
+        // They have been called, and come running from the edge of the moor.
+        "outlaw" => new Hunter(24, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(8, 0, 3), RobberOnTheMoor.Camp + new Vector3(4, 0, 10)) { Pace = 1 },
         "trader" when side == HeldBy => new Captive(),
+        // She leaves the fighting to others.
+        "trader" => new Townsperson(trade.Who, 0),
         "deer" => new Grazer(herd, trade.Who[^1]),
         "guard" => new Townsperson(trade.Who, 12, bold: true),
         _ => new Townsperson(trade.Who, 5),
@@ -1228,11 +1231,11 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     // The mark is at the player's eyes, so an arrow starts there.
     private static readonly PlayerTuning Eyes = new();
     internal static readonly Attack Sword = new("sword", 1.6f, .25f, .35f) { HalfArc = .8f }, HardSword = new("heavy sword", 1.6f, .45f, .55f) { HalfArc = .8f }, Hammer = new("hammer", 1.4f, .35f, .45f), Fists = new("fists", 1.2f, .2f, .3f),
-        Teeth = new("teeth", 1.2f, .25f, .75f), Bow = new("bow", 40, .4f, .6f) { Speed = 26, Starts = Eyes.EyeHeight / Eyes.Height };
+        Teeth = new("teeth", 1.2f, .25f, .75f), Cudgel = new("cudgel", 1.5f, .5f, .8f), Knife = new("knife", 1.2f, .3f, .8f), Bow = new("bow", 40, .4f, .6f) { Speed = 26, Starts = Eyes.EyeHeight / Eyes.Height };
 
     private static Attack? AttackNamed(string name) => name switch
     {
-        "sword" => Sword, "heavy sword" => HardSword, "hammer" => Hammer, "fists" => Fists, "teeth" => Teeth, "bow" => Bow, _ => null,
+        "sword" => Sword, "heavy sword" => HardSword, "hammer" => Hammer, "fists" => Fists, "teeth" => Teeth, "cudgel" => Cudgel, "knife" => Knife, "bow" => Bow, _ => null,
     };
 
     public Attack? AttackOf(ActorId who, Actor actor, string deed, out string? refusal)
@@ -1247,7 +1250,9 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             ("shoot", "player" or "guard") => Bow,
             ("strike-hard", "player") => HardSword,
             ("strike", "wolf") => Teeth,
-            ("strike", "player" or "guard" or "raider" or "robber" or "outlaw") => Sword,
+            ("strike", "player" or "guard" or "raider") => Sword,
+            ("strike", "robber") => Cudgel,
+            ("strike", "outlaw") => Knife,
             ("strike", _) => packs.Has(actor.Get<Container>(), "hammer") ? Hammer : Fists,
             _ => null,
         };

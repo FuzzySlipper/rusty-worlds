@@ -23,4 +23,6 @@ internal sealed record Dealings
     /// <summary>The last quest about a robber of which the guard has heard that it is done, and how often a friend of that robber may have come by now.</summary>
     public string? Reported { get; init; }
     public int FriendsTried { get; init; }
+    /// <summary>How many friends of all the robbers have come so far, which each of them has their name from.</summary>
+    public int FriendsCame { get; init; }
 }

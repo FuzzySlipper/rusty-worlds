@@ -107,6 +107,13 @@ internal sealed class Hours : ITimeRules
         else village.Tell("robber", village.Player, why: "not yet");
     }
 
+    /// <summary>The number of the next friend of a robber.</summary>
+    internal ulong NextFriend()
+    {
+        Dealings = Dealings with { FriendsCame = Dealings.FriendsCame + 1 };
+        return (ulong)Dealings.FriendsCame - 1;
+    }
+
     internal void Tried(int times) => Dealings = Dealings with { FriendsTried = times };
 
     /// <summary>In the morning another robber has his fire where the last one had it, once that is settled, and the guard asks again.</summary>

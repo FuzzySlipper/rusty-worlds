@@ -78,7 +78,7 @@ public sealed class KeysAndWordsTests
         if (scene != "field") left = [.. left.Except(["field"])];
         if (scene != "gate") left = [.. left.Except(["gate"])];
         if (scene is not ("houses" or "letter")) left = [.. left.Except(["neighbours", "firemen"])];
-        if (scene != "letter") left = [.. left.Except(["befalls"])];
+        if (scene is not ("letter" or "robber")) left = [.. left.Except(["befalls"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
         if (scene != "street") left = [.. left.Except(["release", "stealing"])];
         Assert.Empty(asked.Except(listed));
@@ -359,7 +359,7 @@ public sealed class KeysAndWordsTests
         bool inVillage = stage.Scene is VillageScene;
         // The list grows as they come to know of things.
         HashSet<string> done = [];
-        while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
+        while (stage.Actions.All.OrderByDescending(action => OnlyByDay(action.Name)).FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
         {
             Asked asked = action.Name switch
             {
@@ -400,7 +400,7 @@ public sealed class KeysAndWordsTests
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
                 "aim" when scene == "breach" => new(action.Name, "stretch"),
-                "befalls" => new(action.Name, "she-moves"),
+                "befalls" => new(action.Name, scene == "robber" ? "robber-hurt" : "she-moves"),
                 "light" or "douse" or "bomb" when scene is "houses" or "letter" => new(action.Name, "left-front"),
                 "policy" when scene == "water" => new(action.Name, "immediate"),
                 "stealing" when scene == "street" => new(action.Name, "policy"),
@@ -421,7 +421,7 @@ public sealed class KeysAndWordsTests
                 InTheShop(action.Name);
                 asked = WithGear(action.Name) ?? asked;
             }
-            string? by = scene == "island" ? null : scene is "houses" or "letter" ? action.Name switch { "use" or "talk" when scene is "letter" => "smith", "light" or "douse" or "bomb" or "deal" => "left-door", _ => null } : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "island" ? null : scene is "houses" or "letter" ? action.Name switch { "use" or "talk" when scene is "letter" => "smith", "light" or "douse" or "bomb" or "deal" => "left-door", _ => null } : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" or "yes" or "no" or "report" => "guard", "escort" => "trader-1", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -523,6 +523,9 @@ public sealed class KeysAndWordsTests
                 while (stage.Scene.Loads) stage.Meanwhile();
             }
         }
+
+        // What there is to say about the robber, before a rest or a journey has taken the day. No first, for after a yes there is none.
+        int OnlyByDay(string name) => scene != "robber" ? 0 : name switch { "no" => 4, "yes" => 3, "report" => 2, "escort" => 1, _ => 0 };
 
         // The guard of the island's village, who works outdoors.
         void BeforeTheGuard()

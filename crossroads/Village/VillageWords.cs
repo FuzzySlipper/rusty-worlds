@@ -79,7 +79,7 @@ internal static class VillageWords
         if (hours.Dealings.RoomUntil is double room) facts.Add(new Fact("room", Math.Round((room - now) / Hours.Hour, 1), $"your room at the inn is paid until {VillageFacts.TimeOf(room)}"));
         if (hours.Venison?.Until(KeepersVenison.Noon) is double errand)
             facts.Add(new Fact("errand", Math.Round((errand - now) / Hours.Hour, 1), $"{KeepersVenison.Wanted} venison are wanted at the stall by {VillageFacts.TimeOf(errand)}, for {KeepersVenison.Pays} coins"));
-        if (RobberOnTheMoor.Says(village) is string robber) facts.Add(new Fact("robber", hours.Robbery!.Until(RobberOnTheMoor.Dusk)!.Value, robber));
+        if (RobberOnTheMoor.Says(village) is string robber) facts.Add(new Fact("robber", hours.Robbery!.Until(RobberOnTheMoor.Dusk)!.Value, robber.TrimEnd('.')));
         if (hours.Clock.Passage is { } waits) facts.Add(new Fact("broken-off", waits.Doing, $"'rest' takes you back to your {waits.Doing}"));
 
         void State(string name, bool so, string more = "") => facts.Add(new Fact(name, so, so ? $"you are {name}{more}" : ""));

@@ -96,8 +96,8 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
     public Spot? WhereBy(in Spot last, double elapsed, double now) => VillageMap.DayOf(who, now).Spot;
 }
 
-/// <summary>Keeps by someone, and fights beside them.</summary>
-internal sealed class Follower(ActorId leader) : IMind, IExplains
+/// <summary>Keeps by someone, and fights beside them if they are one who does.</summary>
+internal sealed class Follower(ActorId leader, bool fighter = true) : IMind, IExplains
 {
     private ActorId? fights;
 
@@ -109,7 +109,7 @@ internal sealed class Follower(ActorId leader) : IMind, IExplains
 
     public Wish Choose(Knowing knowing)
     {
-        Seen? near = Looking.Foe(knowing, 9);
+        Seen? near = fighter ? Looking.Foe(knowing, 9) : null;
         fights = near?.Who;
         if (near is Seen foe) return Looking.Fight(knowing, foe, 1.4f);
         foreach (Seen other in knowing.Others)
@@ -138,6 +138,9 @@ internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExp
         else if (haunts.Length > 0) of.Add(About.Next, $"{haunts[next].X:0} {haunts[next].Z:0}, haunt {next + 1} of {haunts.Length}, after {Rounds} rounds");
     }
 
+    /// <summary>How fast it goes round, against a run.</summary>
+    internal float Pace { get; init; } = .6f;
+
     /// <summary>How many times it has been round and found nobody.</summary>
     internal int Rounds { get; private set; }
 
@@ -151,7 +154,7 @@ internal sealed class Hunter(float sight, params Vector3[] haunts) : IMind, IExp
             return Looking.Fight(knowing, foe, 1.4f);
         }
         if (haunts.Length == 0) return new Wish();
-        Wish on = Looking.To(knowing, haunts[next], .6f, 1.5f);
+        Wish on = Looking.To(knowing, haunts[next], Pace, 1.5f);
         if (on.Way == Way.Stay && ++next == haunts.Length) (next, Rounds) = (0, Rounds + 1);
         return on;
     }

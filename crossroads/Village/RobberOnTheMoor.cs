@@ -29,8 +29,8 @@ internal static class RobberOnTheMoor
     internal const ulong Bounty = 10, HerThanks = 5, Bandages = 2;
 
     /// <summary>How many times a friend may come, how far apart that is in the village's time, and once in how many times one does.</summary>
-    internal const int Times = 4, OnceIn = 2;
-    internal const double Apart = 12 * 60;
+    internal const int Times = 6, OnceIn = 2;
+    internal const double Apart = 5 * 60;
 
     /// <summary>Where his fire is, where he keeps whoever he holds, and from where his friends come.</summary>
     internal static readonly Vector3 Camp = new(-9, 0, -35), Holds = new(-12.5f, 0, -38), Bale = new(-11, 0, -36.8f);

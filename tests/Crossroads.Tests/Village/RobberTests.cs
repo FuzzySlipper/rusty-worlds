@@ -227,6 +227,18 @@ public sealed class RobberTests
         }
     }
 
+    /// <summary>She is the one who needs help. Among robbers she keeps close and strikes nobody.</summary>
+    [Fact]
+    public void She_leaves_the_fighting_to_the_player() => Plays(play =>
+    {
+        Asked(play);
+        Takes(play);
+        for (int i = 0; i < 3; i++) play.Village.Comes();
+        play.Step(60 * 6, () => Whole(play));
+        Assert.Contains(play.Village.Happenings, one => one is { What: "hit", By: string by } && by.StartsWith("outlaw", StringComparison.Ordinal));
+        Assert.DoesNotContain(play.Village.Happenings, one => one is { What: "hit", By: "trader-1" });
+    });
+
     /// <summary>In a village without a robber there is no word of him.</summary>
     [Fact]
     public void Elsewhere_there_is_no_robber() => VillagePlay.Run(homely: true, play =>

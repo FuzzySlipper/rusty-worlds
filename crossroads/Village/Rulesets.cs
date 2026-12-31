@@ -55,13 +55,13 @@ internal sealed class HomelyRules : IRuleset
     public StatsComponent Numbers(string kind)
     {
         StatsComponent numbers = new();
-        Stat full = new(kind switch { "guard" => 140, "raider" => 90, "robber" => 120, "outlaw" => 60, "trader" => 60, "wolf" => 60, "deer" => 45, _ => 100 });
+        Stat full = new(kind switch { "guard" => 140, "raider" => 90, "robber" => 160, "outlaw" => 50, "trader" => 60, "wolf" => 60, "deer" => 45, _ => 100 });
         numbers.AddStat(Full, full);
         numbers.AddTrack(Health, new Track(full));
         return numbers;
     }
 
-    public double? Hurts(string weapon, string kind, string by, int number) => weapon switch { "sword" => 26, "heavy sword" => 48, "hammer" => 22, "bow" => 30, "teeth" => 14, _ => 8 };
+    public double? Hurts(string weapon, string kind, string by, int number) => weapon switch { "sword" => 26, "heavy sword" => 48, "hammer" => 22, "bow" => 30, "teeth" => 14, "cudgel" => 14, "knife" => 8, _ => 8 };
     public bool Protects(ActorOrigin origin) => origin.Place == VillageMap.Village && origin.Kind == OriginKind.Seeded;
 
     /// <summary>What a wolf brings down lies there and gets up again. People kill what they hunt.</summary>
