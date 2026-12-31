@@ -94,6 +94,12 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         internal Settled Sits;
         internal float Stood { get; set; }
 
+        /// <summary>What there is to do at their place, and how far they are with it.</summary>
+        internal Station? Station { get; set; }
+        internal AtWork Works;
+        // The spot they work at. They may have been called to another since, and still have to get out of this one.
+        internal Spot WorksAt;
+
         /// <summary>Whether they have just come to be seen, and so are where they would be without having to get there.</summary>
         internal bool Comes { get; set; }
 
@@ -106,6 +112,13 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
 
         /// <summary>They are on their feet at once.</summary>
         internal void IsOnTheirFeet() => (Seat, Sits, Stood) = (null, default, 0);
+
+        /// <summary>They are somewhere else from one moment to the next, and so neither on their seat nor at their work any more. Even where that is the place they had, they have yet to arrive there.</summary>
+        internal void IsMoved()
+        {
+            IsOnTheirFeet();
+            (IsThere, Rest, Station, Works) = (false, null, null, default);
+        }
         internal WalkRoute? Route { get; set; }
 
         /// <summary>How long they have been held on their way, and until when they squeeze past others.</summary>
@@ -509,8 +522,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away || OutOfWalls.For(ground, Person, Roster.StandingOf(one.Who).Feet, Laid!.Middle) is not Vector3 free) continue;
             Roster.Walk(one.Who, free, Roster.StandingOf(one.Who).Yaw);
-            (one.Route, one.IsThere, one.Rest) = (null, false, null);
-            one.IsOnTheirFeet();
+            one.Route = null;
+            one.IsMoved();
             gotOut.Add(one.Who);
         }
         return true;
@@ -547,8 +560,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             Spot? first = Answers.SeenFirst(one.Who);
             StandsThere? stands = before.FirstOrDefault(its => its.Who == one.Name);
             Roster.Send(one.Who, Whereabouts.At(stands?.At ?? first ?? one.Goal ?? new Spot(Laid!.Name, entrance)));
-            one.IsOnTheirFeet();
+            one.IsMoved();
             one.Comes = stands is null;
+            // Whoever stood at their place is at work there, if there is any. They arrive in the next step, and that says so.
+            if (stands is not null && one.Goal is Spot its && IsAt(stands.At.Feet, its)) one.Works.Put(true);
             if (stands?.Sits is not SitsThere sits) continue;
             (one.Seat, one.Stood) = (sits.On, sits.Stood);
             one.Sits.Put(sits.Stage, sits.Into);
@@ -584,6 +599,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             // Whoever goes on from a save on their seat has to be known to be there before anything is asked of the seat.
             if (one.Goal is Spot its && !one.IsThere && IsAt(walker, its)) Arrive(one);
             SitsOrGetsUp(one, walker, seconds);
+            DoesTheirWork(one, walker, seconds);
+            // Nobody turns round in the middle of a blow, whoever may have spoken to them.
+            if (one.Works.Stage == Settles.In && !one.Works.Pauses) continue;
             if (one.TalksUntil > Clock.Played)
             {
                 if (Vector3.Distance(playerFeet, walker.Feet) <= Hears)
@@ -595,7 +613,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
                 one.TalksUntil = 0;
             }
             // Whoever has somewhere to go gets up first.
-            if (one.Goal is not Spot goal || one.Sits.IsAt && !one.IsThere) continue;
+            if (one.Goal is not Spot goal || (one.Sits.IsAt || one.Works.IsAt) && !one.IsThere) continue;
             if (one.IsThere && !IsAt(walker, goal)) (one.IsThere, one.Rest, one.Company) = (false, null, null);
             Vector3 left = goal.Feet - walker.Feet;
             float far = new Vector2(left.X, left.Z).Length();
@@ -619,7 +637,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
     }
 
-    private static bool IsAt(in Walker walker, in Spot spot) => Vector2.Distance(new(spot.Feet.X, spot.Feet.Z), new(walker.Feet.X, walker.Feet.Z)) < .02f;
+    private static bool IsAt(in Walker walker, in Spot spot) => IsAt(walker.Feet, spot);
+    private static bool IsAt(Vector3 feet, in Spot spot) => Vector2.Distance(new(spot.Feet.X, spot.Feet.Z), new(feet.X, feet.Z)) < .02f;
 
     /// <summary>Whether somebody keeps clear of another on their way. Whoever sits is on their seat, and not where their feet were before it.</summary>
     private bool KeepsClear(Walker walker, Walker of) => Of(of) is not { Sits.Stage: Settles.In } && !(Of(of) is { IsThere: true } && Of(walker) is { } one && one.SqueezesUntil > Clock.Played);
@@ -658,6 +677,21 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         one.Sits.Step(true, one.Stood >= off.Length() / Bodies.BacksUp, chair, seconds);
     }
 
+    /// <summary>One more step of what they do at their place. They stop for whoever speaks to them, and go on afterwards.</summary>
+    private void DoesTheirWork(Villager one, in Walker walker, float seconds)
+    {
+        if (one.Station is not Station station) return;
+        if (!Answers.IsUp(one.Who))
+        {
+            (one.Station, one.Works) = (null, default);
+            return;
+        }
+        bool turned = one.Goal is Spot spot && MathF.Abs(MathF.IEEERemainder(spot.Yaw - walker.Yaw, MathF.Tau)) <= .05f, talks = one.TalksUntil > Clock.Played;
+        // Whoever has turned round to somebody has to turn back before they can go on.
+        one.Works.Step(station.Work, one.IsThere, turned && !talks, talks || !turned, one.Who.Value, seconds);
+        if (!one.IsThere && !one.Works.IsAt) one.Station = null;
+    }
+
     private void Arrive(Villager one)
     {
         (bool comes, one.Comes) = (one.Comes, false);
@@ -666,6 +700,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Talk.Stands(one.Who, there: true);
         // Whoever has set out for something keeps their place in town, and isn't in it.
         one.Rest = one.Being?.Seat is null ? null : Town!.RestOf(one.Who);
+        one.Station = one.Being?.Seat is null ? null : Station.Of(Town!.NameOf(one.Who));
+        if (one.Station is not null && one.Goal is Spot workplace) one.WorksAt = workplace;
+        if (one.Station is null || comes) one.Works.Put(comes && one.Station is not null);
         if (one.Rest is not Rest rest || one.Goal is not Spot spot) return;
         // By the directions of whoever stands at the spot, since a shape turns with them.
         (Vector3 off, Vector3 ahead) = (rest.At - spot.Feet, Facing.Forward(spot.Yaw));
@@ -792,6 +829,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>Whether somebody has come to the place where they are to be.</summary>
     internal bool IsAtPlace(ActorId who) => Of(who) is { IsThere: true };
 
+    /// <summary>How far somebody is with what they do at their place of work.</summary>
+    internal AtWork WorkOf(ActorId who) => Of(who)?.Works ?? default;
+
     /// <summary>Everybody with where they are, for the drawing from above.</summary>
     internal IEnumerable<TownMark> Marks()
     {
@@ -809,6 +849,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (!isHere) return;
         Talk.Draw(world, 90);
         ShowManners();
+        if (Bodied && Bodies is Bodies idle) ShowWhatLiesAtWork(idle);
         foreach (Villager one in people)
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
@@ -875,10 +916,47 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
     }
 
+    /// <summary>What there is to work with where nobody works. Whoever works somewhere has it.</summary>
+    private void ShowWhatLiesAtWork(Bodies all)
+    {
+        ulong first = 1_000_000;
+        foreach ((Station station, Spot at) in WorkplacesHere())
+        {
+            first += Station.Most;
+            bool isTaken = Vector3.DistanceSquared(at.Feet, playerAt) > Seen * Seen;
+            foreach (Villager one in people) isTaken |= one.Works.IsAt && Vector3.DistanceSquared(one.WorksAt.Feet, at.Feet) < .01f && Roster.PresenceOf(one.Who) != Presence.Away;
+            if (!isTaken) all.Lies(first, station, at.Feet + Facing.Forward(at.Yaw) * station.Closer, at.Yaw);
+        }
+    }
+
+    // Nobody sees a jug from further away than this, in metres.
+    private const float Seen = 40;
+
+    // The places of work in the houses that stand, for as long as those are the same.
+    private (Station, Spot)[] workplaces = [];
+    private (string? Town, int Ruins) workplacesOf;
+
+    private (Station, Spot)[] WorkplacesHere()
+    {
+        LaidTown town = Laid!;
+        int ruins = 0;
+        foreach (LaidHouse house in town.Houses) if (laid.IsRuin(town.Name, house.Number)) ruins++;
+        if (workplacesOf == (town.Name, ruins)) return workplaces;
+        workplacesOf = (town.Name, ruins);
+        return workplaces = [.. town.Houses.SelectMany(house => laid.Spots(town.Name, house.Number) ?? []).Select(spot => (Station.Of(spot.Name), spot.At)).Where(one => one.Item1 is { Tools.Length: > 0 }).Select(one => (one.Item1!, one.At))];
+    }
+
     private bool ShowOnTheirFeetOrSeat(Bodies all, ulong id, Villager one, in Standing at, double now)
     {
         bool talks = one.TalksUntil > now;
         (Move does, float? looks) = manners.Of(one.Who.Value, !talks ? WithPlayer.Nothing : one.SpeaksUntil > now ? WithPlayer.Speaks : WithPlayer.Listens, now);
+        if (one.Station is Station station && one.Works.IsAt)
+        {
+            (Move Does, float Into)? shows = station.Shows(one.Works);
+            if (!all.Show(id, one.Name, shows?.Does ?? does, station.Feet(one.Works, at.Feet, one.WorksAt.Yaw), at.Yaw, now, shows is null ? looks : null, 0, shows?.Into)) return false;
+            all.Works(20_000 + id * 2 * Station.Most, id, station, one.Works, one.WorksAt.Feet + Facing.Forward(one.WorksAt.Yaw) * station.Closer, one.WorksAt.Yaw);
+            return true;
+        }
         if (one.Seat is not Rest seat) return all.Show(id, one.Name, does, at.Feet, at.Yaw, now, looks, one.IsThere ? 0 : talks || one.Goal is not Spot goal ? null : Vector2.Distance(new(goal.Feet.X, goal.Feet.Z), new(at.Feet.X, at.Feet.Z)));
         if (talks) looks = Facing.Yaw(playerAt - seat.At, seat.Yaw);
         return all.Show(id, one.Name, new Seated(seat.At, seat.Yaw, one.Sits), at.Feet, now, looks, does is Move.Idle ? Move.Sit : does);

@@ -14,6 +14,10 @@
     { "id": "walk", "name": "Village-Walk", "source": { "kind": "seed", "seedId": "villager.walk_loop" }, "finish": { "loop": true, "pinFeet": false, "loopTravel": "in_place" }, "audit": { "strictHumanoid": false, "loop": true } },
     { "id": "run", "name": "Village-Run", "source": { "kind": "seed", "seedId": "villager.run_loop" }, "finish": { "loop": true, "pinFeet": false, "loopTravel": "in_place" }, "audit": { "strictHumanoid": false, "loop": true } },
     { "id": "sit-down", "name": "Village-Sit-Down", "source": { "kind": "seed", "seedId": "villager.sit_down" }, "finish": { "loop": false, "pinFeet": false }, "audit": { "strictHumanoid": false } },
-    { "id": "stand-up", "name": "Village-Stand-Up", "source": { "kind": "seed", "seedId": "villager.stand_up" }, "finish": { "loop": false, "pinFeet": false }, "audit": { "strictHumanoid": false } }
+    { "id": "stand-up", "name": "Village-Stand-Up", "source": { "kind": "seed", "seedId": "villager.stand_up" }, "finish": { "loop": false, "pinFeet": false }, "audit": { "strictHumanoid": false } },
+    { "id": "hammer", "name": "Village-Hammer", "source": { "kind": "seed", "seedId": "villager.hammer_loop" }, "finish": { "loop": true, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } },
+    { "id": "wipe", "name": "Village-Wipe", "source": { "kind": "seed", "seedId": "tavern.wipe_counter_loop" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } },
+    { "id": "inspect", "name": "Village-Inspect", "source": { "kind": "seed", "seedId": "merchant.inspect_goods" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } },
+    { "id": "watch", "name": "Village-Watch", "source": { "kind": "seed", "seedId": "guard.keep_watch" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } }
   ]
 }

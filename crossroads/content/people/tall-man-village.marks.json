@@ -388,6 +388,266 @@
         "avgSpeedMps": 0,
         "netYawDeg": 6
       }
+    },
+    {
+      "id": "village_hammer",
+      "name": "Village-Hammer",
+      "duration": 1.2,
+      "marks": {},
+      "events": [],
+      "hubIn": "stand_neutral",
+      "hubOut": "stand_neutral",
+      "stationId": "anvil_work",
+      "stationAnchors": {
+        "standOrigin": [
+          0,
+          0,
+          0
+        ],
+        "workSurface": [
+          0,
+          0.85,
+          0.56
+        ],
+        "ikTargets": {
+          "hammer_strike": [
+            0.04,
+            0.88,
+            0.54
+          ],
+          "tongs_hold": [
+            -0.07,
+            0.87,
+            0.54
+          ]
+        }
+      },
+      "interruptWindows": [
+        {
+          "phase": "windup",
+          "startSec": 0,
+          "endSec": 0.384,
+          "policy": "abort",
+          "allowHeadLookAt": true,
+          "occupiedHands": [
+            "L",
+            "R"
+          ]
+        },
+        {
+          "phase": "impact",
+          "startSec": 0.384,
+          "endSec": 0.696,
+          "policy": "commit_then_ack",
+          "allowHeadLookAt": true,
+          "occupiedHands": [
+            "L",
+            "R"
+          ]
+        },
+        {
+          "phase": "recovery",
+          "startSec": 0.696,
+          "endSec": 1.2,
+          "policy": "immediate_exit",
+          "allowHeadLookAt": true,
+          "occupiedHands": [
+            "L",
+            "R"
+          ]
+        }
+      ],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.2,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.3,
+            "minHeightMm": 0
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 1.2,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.2,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_wipe",
+      "name": "Village-Wipe",
+      "duration": 2.567,
+      "marks": {},
+      "events": [],
+      "hubIn": "stand_neutral",
+      "hubOut": "stand_neutral",
+      "stationId": "workbench_standing",
+      "stationAnchors": {
+        "standOrigin": [
+          0,
+          0,
+          0
+        ],
+        "workSurface": [
+          0,
+          0.9,
+          0.55
+        ]
+      },
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 2.567,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.8,
+            "minHeightMm": 0
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 2.567,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.7,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_inspect",
+      "name": "Village-Inspect",
+      "duration": 2.767,
+      "marks": {},
+      "events": [],
+      "hubIn": "stand_neutral",
+      "hubOut": "stand_neutral",
+      "stationId": "workbench_standing",
+      "stationAnchors": {
+        "standOrigin": [
+          0,
+          0,
+          0
+        ],
+        "workSurface": [
+          0,
+          0.9,
+          0.55
+        ]
+      },
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 2.767,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.8,
+            "minHeightMm": 0
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 2.767,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.6,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0.001,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_watch",
+      "name": "Village-Watch",
+      "duration": 5.667,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 5.667,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.5,
+            "minHeightMm": 0
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 5.667,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.4,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0.001,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
     }
   ]
 }

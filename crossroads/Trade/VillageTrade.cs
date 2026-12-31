@@ -583,11 +583,13 @@ internal sealed class VillageTrade
             if (!Contents.TryGet(shop.Counter, out HoldsThings? counter)) continue;
             // What nobody has looked at yet is what the shop has in the morning.
             ItemDefinitionId[] kinds = counter.IsEmpty is null ? [.. TradeGoods.StockOf(shop.House.Kind).Select(one => one.Item.Id)] : [.. counter.Lots.Select(lot => lot.Item).Distinct()];
-            Vector3 along = new(MathF.Cos(shop.House.Yaw), 0, MathF.Sin(shop.House.Yaw)), left = shop.Stands.Centre - along * (shop.Stands.Size.X / 2 - .2f) + Vector3.UnitY * (shop.Stands.Size.Y / 2);
+            Vector3 along = new(MathF.Cos(shop.House.Yaw), 0, MathF.Sin(shop.House.Yaw)), ahead = new(along.Z, 0, -along.X), left = shop.Stands.Centre - along * (shop.Stands.Size.X / 2 - .2f) + Vector3.UnitY * (shop.Stands.Size.Y / 2);
             for (int i = 0; i < Math.Min(kinds.Length, 7); i++)
             {
                 (Vector3 size, Color color) = Looks(kinds[i]);
-                world.Draw(id++, new Box(left + along * (i * .27f) + Vector3.UnitY * (size.Y / 2), size, color), shop.House.Yaw);
+                // On the buyer's side, as far as it has room there, for whoever stands behind the counter wipes it on theirs.
+                float over = Math.Clamp((shop.Stands.Size.Z - size.Z) / 2 - .02f, 0, .14f);
+                world.Draw(id++, new Box(left + along * (i * .27f) + ahead * over + Vector3.UnitY * (size.Y / 2), size, color), shop.House.Yaw);
             }
         }
     }

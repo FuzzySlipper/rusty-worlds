@@ -1,0 +1,253 @@
+using System.Numerics;
+using Crossroads.Scenes;
+using Rusty.Engine;
+using RustyWorlds.Settling;
+using RustyWorlds.Walking;
+
+namespace Crossroads.Bodily;
+
+/// <summary>Where the hands are at one moment of a move.</summary>
+/// <param name="At">When that is, as a part of the move.</param>
+internal readonly record struct Moment(float At, Grip Right, Grip Left = default);
+
+/// <summary>
+/// One thing that is done at a place of work, and where the hands have to be for what they hold to touch what is worked on. The motion has the rest. It was made without an anvil or a counter,
+/// and by itself nobody's hand would meet one.
+/// </summary>
+/// <param name="Does">The move that shows it.</param>
+internal sealed record Task(Move Does)
+{
+    /// <summary>
+    /// Where the hands have to be, and when, in order. From one such moment to the next they go straight there if the two are close enough together that they couldn't leave the one and come to the
+    /// other, and as the motion has it if they aren't. With one moment only and nothing to <see cref="Leaves"/> it is for all of the move.
+    /// </summary>
+    internal Moment[] Goes { get; init; } = [];
+
+    /// <summary>For how much of the move a hand is on its way out of such a moment, and as long again on its way there. Nothing if it doesn't leave.</summary>
+    internal float Leaves { get; init; }
+
+    /// <summary>How far round the right hand goes from there once in the move, to the side and ahead, in metres. It begins and ends at its moment, and rests there for <see cref="Takes"/>, so that it can take something up.</summary>
+    internal Vector2 Rounds { get; init; }
+
+    /// <summary>For how much of the move it rests.</summary>
+    internal const float Takes = .2f;
+
+    /// <summary>How far the right arm is turned out to the side where it goes as the motion has it, in radians. Nobody had anything in their hand when the motion was made, and it goes by close to the head.</summary>
+    internal float Out { get; init; }
+
+    /// <summary>
+    /// If it is a blow: how far along the move the hand is highest, and how far along their time at it they are by then. The motion comes down as slowly as it goes up, and a blow comes down fast and is
+    /// at its fastest where it hits.
+    /// </summary>
+    internal (float Highest, float By)? Blow { get; init; }
+
+    /// <summary>How far along the move is after so much of their time at it.</summary>
+    internal float Along(float into) => Blow is not var (highest, by) ? into : into < by ? into / by * highest : highest + (into - by) / (1 - by) * (1 - highest);
+
+    /// <summary>How far they lean ahead for their hands to get there, in radians.</summary>
+    internal float Leans { get; init; }
+
+    /// <summary>Where the left hand is all the time, if it is anywhere.</summary>
+    internal Grip Keeps { get; init; }
+
+    /// <summary>Where the hands go.</summary>
+    /// <param name="into">How far along the move is.</param>
+    internal Hands At(float into)
+    {
+        if (Goes.Length == 0) return new(default, Keeps, 0, Leans);
+        // The moment before this one and the one after it. The first comes again after the last.
+        (Moment last, Moment next, float since, float until) = (Goes[^1], Goes[0], into + 1 - Goes[^1].At, Goes[0].At - into);
+        foreach (Moment one in Goes)
+            if (one.At <= into) (last, since) = (one, into - one.At);
+        for (int i = Goes.Length - 1; i >= 0; i--)
+            if (Goes[i].At > into) (next, until) = (Goes[i], Goes[i].At - into);
+        if (until <= 0) until++;
+        float round = MathF.Max(0, (into - Takes) / (1 - Takes)) * MathF.Tau;
+        Vector3 off = new(Rounds.X * MathF.Sin(round), 0, Rounds.Y * (1 - MathF.Cos(round)));
+        if (Leaves <= 0) return new(last.Right with { At = last.Right.At + off }, Keeps, 0, Leans);
+        if (since + until <= 2 * Leaves)
+        {
+            float far = Eased(since / (since + until));
+            return new(Grip.Mix(last.Right, next.Right, far), Keeps.Weight > 0 ? Keeps : Grip.Mix(last.Left, next.Left, far), 0, Leans);
+        }
+        (Moment near, float free) = since < until ? (last, Eased(since / Leaves)) : (next, Blow is null ? Eased(until / Leaves) : 1 - MathF.Pow(1 - Math.Clamp(until / Leaves, 0, 1), 2));
+        return new(near.Right with { Weight = near.Right.Weight * (1 - free) }, Keeps.Weight > 0 ? Keeps : near.Left with { Weight = near.Left.Weight * (1 - free) }, Out * free, Leans);
+    }
+
+    internal static float Eased(float far) => (far = Math.Clamp(far, 0, 1)) * far * (3 - 2 * far);
+}
+
+/// <summary>Where both hands go, how far the right arm is turned out, and how far they lean ahead.</summary>
+internal readonly record struct Hands(Grip Right, Grip Left, float Out, float Leans);
+
+/// <summary>Something one works with.</summary>
+/// <param name="Right">Whether it belongs in the right hand.</param>
+/// <param name="Parts">What it is made of, as its handle has it (<see cref="Fist.Holds"/>).</param>
+internal sealed record Tool(bool Right, params Box[] Parts)
+{
+    /// <summary>In which move they have it in their hand, and from when to when, as parts of the move. Null for something they have in it for as long as they are at their place.</summary>
+    internal (Move Does, float From, float To)? Held { get; init; }
+
+    /// <summary>The hand that puts it down is here. It lies there until it is taken up again.</summary>
+    internal Grip Lies { get; init; }
+}
+
+/// <summary>A place of work: what is done there by turns, and with what.</summary>
+/// <param name="Work">What they do by turns. Each number is a <see cref="Move"/>.</param>
+/// <param name="Tools">What there is to work with.</param>
+/// <param name="Tasks">How each move of it is done. One that isn't here is done as the motion has it.</param>
+internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
+{
+    /// <summary>How many pieces everything at one place may have, in the hands and out of them.</summary>
+    internal const int Most = 10;
+
+    /// <summary>For which part of the way out they put down what they have in their hands.</summary>
+    private const float Down = .55f;
+
+    /// <summary>How long hands take from one task to another, in seconds.</summary>
+    internal const float Reaches = .48f;
+
+    /// <summary>How high the hands go over the edge of whatever they stand at, from one task to another.</summary>
+    private float Over { get; init; } = .12f;
+
+    /// <summary>How much further ahead one works than where one comes to, in metres. Nobody walks as close to a counter as they stand at it.</summary>
+    internal float Closer { get; init; }
+
+    /// <summary>How far somebody is in their place, from 0 to 1.</summary>
+    internal static float IsIn(in AtWork works)
+    {
+        float far = works.Stage switch { Settles.GetsIn => works.Into, Settles.In => 1, Settles.GetsOut => 1 - works.Into, _ => 0 };
+        return far * far * (3 - 2 * far);
+    }
+
+    /// <summary>Where somebody is who gets into their place, is in it or gets out of it.</summary>
+    /// <param name="spot">Where one comes to, <paramref name="yaw"/> and which way one faces there.</param>
+    internal Vector3 Feet(in AtWork works, Vector3 spot, float yaw) => spot + Facing.Forward(yaw) * (Closer * IsIn(works));
+
+    /// <summary>Where both hands are while they stand there and do none of it, so that nothing they hold is inside of something.</summary>
+    private (Grip Right, Grip Left) Waits { get; init; }
+
+    /// <summary>What they begin with, as whoever has just come does.</summary>
+    internal Move First { get; } = FirstOf(Work);
+
+    /// <summary>Which move shows what they do and how far along it is, or null while they do nothing of it. Whoever takes up their tools or puts them down stands as they do when they begin.</summary>
+    internal (Move Does, float Into)? Shows(in AtWork works) => works.Stage switch
+    {
+        Settles.In when !works.Pauses => ((Move)works.Does, TaskOf((Move)works.Does)?.Along(works.Into) ?? works.Into),
+        Settles.GetsIn => (First, 0),
+        Settles.GetsOut when works.Into < Down && begins is not null => (First, 0),
+        _ => null,
+    };
+
+    // What they begin with if they have something in their hands all the time, and so have to take it up and put it down again.
+    private readonly Task? begins = Tools.Any(tool => tool.Held is null) ? Array.Find(Tasks, task => task.Does == FirstOf(Work)) : null;
+
+    private Task? TaskOf(Move does)
+    {
+        foreach (Task one in Tasks) if (one.Does == does) return one;
+        return null;
+    }
+
+    private static Move FirstOf(Work work) => (Move)work.Does.Pieces.MaxBy(one => one.Often).Does;
+
+    /// <summary>Whether the hands let go of what they are at when one turns away from it. Nobody lets go of a hammer.</summary>
+    internal bool LetsGo { get; init; }
+
+    /// <summary>Where the hands go.</summary>
+    /// <param name="works">What they are at. Whoever gets in has their hands go to what they begin with, and whoever gets out puts down what they have in them first.</param>
+    /// <param name="turned">How far they have turned away from it, in radians.</param>
+    /// <param name="share">How much of each move is to be seen in them, from 0 to 1.</param>
+    /// <param name="along">How far along each move is.</param>
+    internal Hands Hands(in AtWork works, float turned, ReadOnlySpan<float> share, ReadOnlySpan<double> along)
+    {
+        float rest = 1, between = 1;
+        foreach (Task task in Tasks) rest -= share[(int)task.Does];
+        (Hands all, float under) = (new(Waits.Right, Waits.Left, 0, 0), MathF.Max(0, rest));
+        foreach (Task task in Tasks)
+        {
+            float much = share[(int)task.Does];
+            if (much <= 0) continue;
+            Hands its = task.At((float)along[(int)task.Does]);
+            float far = much / (under += much);
+            far = far * far * (3 - 2 * far);
+            all = new(Grip.Mix(all.Right, its.Right, far), Grip.Mix(all.Left, its.Left, far), all.Out + (its.Out - all.Out) * far, all.Leans + (its.Leans - all.Leans) * far);
+            between = MathF.Min(between, MathF.Abs(2 * far - 1));
+        }
+        Vector3 over = Vector3.UnitY * (Over * (1 - between * between));
+        all = all with { Right = all.Right with { At = all.Right.At + over }, Left = all.Left with { At = all.Left.At + over } };
+        float isIn = IsIn(works);
+        if (works.Stage == Settles.GetsOut && begins is not null)
+        {
+            Hands lies = begins.At(0);
+            float far = Task.Eased(works.Into / Down);
+            all = new(Grip.Mix(all.Right, lies.Right, far), Grip.Mix(all.Left, lies.Left, far), all.Out + (lies.Out - all.Out) * far, all.Leans);
+            isIn = 1 - Task.Eased((works.Into - Down) / (1 - Down));
+        }
+        if (LetsGo) isIn *= 1 - Math.Clamp((MathF.Abs(turned) - .35f) / .35f, 0, 1);
+        return new(all.Right with { Weight = all.Right.Weight * isIn }, all.Left with { Weight = all.Left.Weight * isIn }, all.Out * isIn, all.Leans * isIn);
+    }
+
+    /// <summary>Whether they have a tool in their hand.</summary>
+    internal static bool Has(Tool tool, in AtWork works, ReadOnlySpan<float> share, ReadOnlySpan<double> along) =>
+        tool.Held is not { } held ? works.Stage == Settles.In || works.Stage == Settles.GetsOut && works.Into < Down : works.Stage == Settles.In && share[(int)held.Does] > .98f && along[(int)held.Does] >= held.From && along[(int)held.Does] <= held.To;
+
+    private static readonly Color Iron = Color.FromSrgb(.27f, .28f, .31f), Ash = Color.FromSrgb(.55f, .41f, .26f), Glows = Color.FromSrgb(.95f, .42f, .12f), Linen = Color.FromSrgb(.72f, .67f, .56f),
+        Clay = Color.FromSrgb(.62f, .36f, .24f);
+
+    // The face of the anvil is 80 cm high and as far ahead of the smith. The hammer lies on the iron at the beginning and at the end of a blow, and only there can one stop.
+    private static readonly Vector3 OnTheAnvil = new(0, .815f, .64f), Handle = Vector3.Normalize(new(-.55f, -.12f, .84f)), Tongs = Vector3.Normalize(new(.55f, 0, .84f));
+    private static readonly Grip hammers = new(OnTheAnvil + new Vector3(0, .09f, 0) - Handle * .27f, Handle, Fingers: -Vector3.UnitY), holds = new(OnTheAnvil + new Vector3(0, .008f, 0) - Tongs * .38f, Tongs);
+    private static readonly Station anvil = new(
+        new(new(new Piece((int)Move.Hammers, 1.2f, Often: 3, Least: 5, Most: 9) { Stops = [new(0, .06f), new(.94f, 1)] }, new Piece((int)Move.Idle, 2.6f)), new(.6f, 1)),
+        [
+            new(true, new(new(.11f, 0, 0), new(.34f, .032f, .026f), Ash), new(new(.27f, 0, 0), new(.05f, .13f, .05f), Iron)) { Lies = hammers },
+            new(false, new(new(.13f, .012f, 0), new(.36f, .014f, .014f), Iron), new(new(.13f, -.012f, 0), new(.36f, .014f, .014f), Iron), new(new(.38f, 0, 0), new(.18f, .03f, .02f), Glows) { Shines = true }) { Lies = holds },
+        ],
+        new Task(Move.Hammers)
+        {
+            Goes = [new(0, hammers)], Leaves = .3f, Out = .6f, Keeps = holds, Blow = (.62f, .73f),
+        })
+    {
+        Waits = (new(new(.31f, .8f, .08f), Vector3.Normalize(new(.3f, -.3f, .9f))), new(new(-.2f, 1, .34f), Vector3.Normalize(new(.35f, .35f, .87f)))),
+    };
+
+    private static readonly Station counter = Counter(1), bar = Counter(1.1f);
+    private static readonly Station watch = new(new(new(new Piece((int)Move.Watches, 5.667f, Often: 2, Most: 3), new Piece((int)Move.Idle, 2.6f))), []);
+
+    /// <summary>Behind a counter one wipes it, and looks over what one sells.</summary>
+    /// <param name="high">How high its top is. Its edge is half a metre ahead of whoever comes there, and they go closer.</param>
+    private static Station Counter(float high)
+    {
+        // Whoever does nothing has their hands on the wood.
+        Grip right = new(new(.19f, high + .03f, .38f), Vector3.Normalize(new(-1, 0, .3f)), Fingers: new(.3f, 0, 1)), left = new(new(-.23f, high + .03f, .38f), Vector3.Normalize(new(1, 0, .3f)), Fingers: new(-.3f, 0, 1));
+        // They look at it from all sides, with the right hand at its neck and the left at its foot.
+        static Moment Looks(float when, Vector3 at, Vector3 up) => new(when, new(at, Vector3.Normalize(up), Fingers: new(-.7f, 0, .7f)), new(at - Vector3.Normalize(up) * .07f, Vector3.Normalize(up), Fingers: new(.7f, 0, .7f)));
+        // A flat hand has its thumb to the left and its fingers ahead, and a jug is held with the thumb up.
+        Grip wipes = new(new(.04f, high + .025f, .41f), -Vector3.UnitX, Fingers: Vector3.UnitZ), takes = new(new(.32f, high + .096f, .42f), Vector3.UnitY, Fingers: new(-.5f, 0, .85f));
+        return new(
+            new(new(new Piece((int)Move.Wipes, 2.6f, Often: 2, Most: 3) { Stops = [new(0, Task.Takes), new(1, 1)] }, new Piece((int)Move.Inspects, 2.8f, Often: 1.5f) { Stops = [new(0, .05f), new(.97f, 1)] }, new Piece((int)Move.Idle, 2.6f)), new(.5f, .5f)),
+            [
+                new(true, new Box(new(0, .01f, .016f), new(.16f, .2f, .018f), Linen)) { Held = (Move.Wipes, Task.Takes * .9f, 1), Lies = wipes },
+                new(true, new Box(new(0, .02f, 0), new(.19f, .1f, .1f), Clay), new Box(new(.115f, .02f, 0), new(.04f, .06f, .06f), Clay)) { Held = (Move.Inspects, Takes, Puts), Lies = takes },
+            ],
+            new Task(Move.Wipes) { Goes = [new(0, wipes)], Rounds = new(.16f, .05f), Keeps = left, Leans = .45f - (high - 1) },
+            new Task(Move.Inspects) { Goes = [new(0, right, left), new(Takes, takes, left), Looks(.44f, new(.05f, 1.27f, .36f), new(0, 1, .1f)), Looks(.6f, new(.07f, 1.28f, .35f), new(-.45f, .85f, .2f)), new(Puts, takes, left), new(1, right, left)], Leaves = .2f })
+        { Closer = Closest, Over = .1f, LetsGo = true, Waits = (right, left) };
+    }
+
+    /// <summary>With this their belly is just short of the edge.</summary>
+    internal const float Closest = .2f;
+
+    // When the hands of that motion are on the counter, and leave it again.
+    private const float Takes = .24f, Puts = .78f;
+
+    /// <summary>What there is to do at a place by its name in the plan of the town, or null where they only stand.</summary>
+    internal static Station? Of(string? place) => place switch
+    {
+        "anvil" => anvil,
+        "counter" => counter,
+        "counter 1" or "counter 2" => bar,
+        "beside the door" => watch,
+        _ => null,
+    };
+}

@@ -1,0 +1,279 @@
+using System.Numerics;
+using Crossroads.Bodily;
+using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
+using Rusty.Engine;
+using Rusty.Engine.Testing;
+using RustyWorlds.Settling;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Crossroads.Tests.Bodily;
+
+/// <summary>What people at work have in their hands touches what they work on and goes through nothing, over the real Engine and with the files that are shipped.</summary>
+public sealed class WorksTests(ITestOutputHelper says)
+{
+    private const float Second = 1 / 60f;
+
+    /// <summary>A box as it stands in the world.</summary>
+    private readonly record struct Piece(Vector3 At, Quaternion Turned, Vector3 Size)
+    {
+        /// <summary>Points all over it, the corners among them.</summary>
+        internal IEnumerable<Vector3> Points()
+        {
+            for (int i = 0; i <= 8; i++)
+                foreach (float y in (float[])[-.5f, .5f])
+                    foreach (float z in (float[])[-.5f, .5f]) yield return At + Vector3.Transform(new Vector3(i / 8f - .5f, y, z) * Size, Turned);
+        }
+    }
+
+    [Fact]
+    public void TheSmithsHammerMeetsTheIronAndNothingElse()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            Station anvil = Station.Of("anvil")!;
+            bool failed = false;
+            // As the smithy has it: he looks to -Z, and its middle is 80 cm ahead of him.
+            (Vector3 least, Vector3 most) = (new(-.2f, 0, -1.05f), new(.2f, .8f, -.55f));
+            foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
+            {
+                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+                AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
+                (int right, int left, int head) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"), (int)AnimationJoints.IndexOf(all, "head"));
+                AtWork works = default;
+                works.Put(true);
+                Vector3[]? before = null;
+                (float misses, float inside, float skull, float fastest, int blows) = (0, 0, 9, 0, 0);
+                float skullAt = 0, insideAt = 0, fastestAt = 0, was = 0, missed = 0, falls = 0, high = 0, hits = 99;
+                string what = "";
+                for (int step = 0; step < 60 * 24; step++)
+                {
+                    works.Step(anvil.Work, true, true, step is > 60 * 14 and < 60 * 18, 7, Second);
+                    (Move Does, float Into)? shows = anvil.Shows(works);
+                    bodies.SeenFrom = default;
+                    bodies.Show(1, who, shows?.Does ?? Move.Idle, default, 0, step * (double)Second, toGo: 0, into: shows?.Into);
+                    bodies.Works(100, 1, anvil, works, default, 0);
+                    world.Publish();
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
+                    Piece[] hammer = Held(anvil.Tools[0].Parts, true, pose[right].World), tongs = Held(anvil.Tools[1].Parts, false, pose[left].World);
+                    if (step < 30) continue;
+                    bool hammers = shows is { Does: Move.Hammers };
+                    // The lower end of the hammer's head, and the top of the iron. It hits between two pictures, so the nearer one counts, and the last blow before a rest has no second.
+                    float low = hammer[1].Points().Min(point => point.Y), top = tongs[2].Points().Max(point => point.Y);
+                    float miss = MathF.Max(MathF.Abs(low - top), ((hammer[1].At - tongs[2].At) with { Y = 0 }).Length() - .05f);
+                    if (hammers && was > .9f && works.Into < .1f)
+                    {
+                        blows++;
+                        misses = MathF.Max(misses, MathF.Min(miss, missed));
+                        hits = MathF.Min(hits, falls);
+                    }
+                    (was, missed, falls, high) = (hammers ? works.Into : 0, miss, (high - low) / Second, low);
+                    foreach ((string name, Piece piece) in hammer.Select(one => ("hammer", one)).Concat(tongs.Select(one => ("tongs", one))))
+                        foreach (Vector3 point in piece.Points())
+                        {
+                            Vector3 deep = Vector3.Min(point - least, most - point);
+                            float far = MathF.Min(deep.X, MathF.Min(deep.Y, deep.Z));
+                            if (far > inside) (inside, insideAt, what) = (far, step * Second, name);
+                        }
+                    // The middle of a skull is some ten centimetres over its joint.
+                    Vector3 brain = pose[head].World.Translation + Vector3.Transform(new Vector3(0, .1f, .02f), pose[head].World.Rotation);
+                    float near = hammer.SelectMany(one => one.Points()).Min(point => Vector3.Distance(point, brain));
+                    if (near < skull) (skull, skullAt) = (near, works.Into);
+                    Vector3[] now = [pose[right].World.Translation, pose[left].World.Translation];
+                    if (before is not null)
+                        for (int i = 0; i < 2; i++)
+                            if (Vector3.Distance(now[i], before[i]) / Second is float fast && fast > fastest) (fastest, fastestAt) = (fast, step * Second);
+                    before = now;
+                }
+                says.WriteLine($"{table.BodyOf(who),-12} {blows} blows at {hits:0.0} m/s, misses by {misses * 1000:0} mm, {inside * 1000:0} mm inside the anvil ({what} at {insideAt:0.0} s), {skull * 100:0} cm from the middle of the head (at {skullAt:0.00}), hands at most {fastest:0.0} m/s (at {fastestAt:0.0} s)");
+                failed |= blows < 5 || misses > .01f || inside > .003f || skull < .16f || fastest > 3 || hits < 2;
+            }
+            Assert.False(failed, "A smith misses his iron, or has his tools where something else is.");
+        });
+    }
+
+    // As the houses have it: the edge is half a metre ahead of the spot, and they go closer.
+    private const float Edge = .5f - Station.Closest;
+
+    [Theory]
+    [InlineData("counter", 1f)]
+    [InlineData("counter 1", 1.1f)]
+    public void WhoeverStandsBehindACounterWipesItAndPutsThingsBackWhereTheyLie(string place, float high)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            Station counter = Station.Of(place)!;
+            Tool cloth = counter.Tools[0], jug = counter.Tools[1];
+            bool failed = false;
+            foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
+            {
+                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+                AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
+                (int right, int left) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"));
+                AtWork works = default;
+                works.Put(true);
+                Vector3[]? before = null;
+                Dictionary<Tool, bool> had = [];
+                (float inside, float insideAt, string what, float off, float jumps, float fastest, float fastestAt, int taken) = (0, 0, "", 0, 0, 0, 0, 0);
+                for (int step = 0; step < 60 * 60; step++)
+                {
+                    works.Step(counter.Work, true, true, step is > 60 * 14 and < 60 * 18 or > 60 * 33 and < 60 * 36, 7, Second);
+                    (Move Does, float Into)? shows = counter.Shows(works);
+                    bodies.SeenFrom = default;
+                    bodies.Show(1, who, shows?.Does ?? Move.Idle, default, 0, step * (double)Second, toGo: 0, into: shows?.Into);
+                    bodies.Works(100, 1, counter, works, default, 0);
+                    world.Publish();
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
+                    if (step < 30) continue;
+                    Vector3[] now = [pose[right].World.Translation, pose[left].World.Translation];
+                    Deep("right hand", now[0]);
+                    Deep("left hand", now[1]);
+                    foreach (Tool tool in counter.Tools)
+                    {
+                        Piece[] held = Held(tool.Parts, tool.Right, pose[tool.Right ? right : left].World);
+                        bool has = bodies.Has(1, counter, tool);
+                        if (has)
+                        {
+                            foreach (Vector3 point in held.SelectMany(one => one.Points())) Deep(tool == cloth ? "cloth" : "jug", point);
+                            if (tool == cloth) off = MathF.Max(off, held[0].Points().Max(point => MathF.Abs(point.Y - high)));
+                        }
+                        if (had.TryGetValue(tool, out bool did) && did != has)
+                        {
+                            taken++;
+                            jumps = MathF.Max(jumps, Vector3.Distance(held[0].At, Bodies.Lies(tool, tool.Parts[0], default, 0).Centre));
+                        }
+                        had[tool] = has;
+                    }
+                    if (before is not null)
+                        for (int i = 0; i < 2; i++)
+                            if (Vector3.Distance(now[i], before[i]) / Second is float fast && fast > fastest) (fastest, fastestAt) = (fast, step * Second);
+                    before = now;
+
+                    void Deep(string name, Vector3 point)
+                    {
+                        float far = MathF.Min(high - point.Y, -point.Z - Edge);
+                        if (far > inside) (inside, insideAt, what) = (far, step * Second, name);
+                    }
+                }
+                says.WriteLine($"{table.BodyOf(who),-12} {taken} times taken or put down, a jump of {jumps * 1000:0} mm, the cloth {off * 1000:0} mm off, {inside * 1000:0} mm inside the counter ({what} at {insideAt:0.0} s), hands at most {fastest:0.0} m/s (at {fastestAt:0.0} s)");
+                failed |= taken < 8 || jumps > .01f || off > .022f || inside > .008f || fastest > 2;
+            }
+            foreach (Tool tool in (Tool[])[cloth, jug])
+            {
+                Piece[] lies = [.. tool.Parts.Select(part => Bodies.Lies(tool, part, default, 0) is var (at, turned) ? new Piece(at, turned, part.Size) : default)];
+                float low = lies.SelectMany(one => one.Points()).Min(point => point.Y) - high, near = lies.SelectMany(one => one.Points()).Min(point => -point.Z) - Edge;
+                says.WriteLine($"{(tool == cloth ? "cloth" : "jug")} lies {low * 1000:0} mm over the counter and {near * 1000:0} mm from its edge");
+                failed |= MathF.Abs(low) > .004f || near < 0;
+            }
+            Assert.False(failed, "Something at the counter goes through it, over it, or from one place to another at once.");
+        });
+    }
+
+    [Theory]
+    [InlineData("anvil")]
+    [InlineData("counter")]
+    public void ToolsAreTakenUpWhereTheyLieAndPutBackThere(string place)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using Bodies bodies = new(engine, world, table);
+            Station station = Station.Of(place)!;
+            float worst = 0;
+            foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
+            {
+                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
+                AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
+                (int right, int left) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"));
+                AtWork works = default;
+                int changes = 0;
+                Vector3[]? before = null;
+                float jumps = 0, fastest = 0, at = 0;
+                bool[] had = new bool[station.Tools.Length];
+                for (int step = 0; step < 60 * 14; step++)
+                {
+                    works.Step(station.Work, step is > 60 and < 60 * 11, true, false, 7, Second);
+                    (Move Does, float Into)? shows = station.Shows(works);
+                    bodies.SeenFrom = default;
+                    // They stand where they work from the beginning here. What is looked at is their hands.
+                    bodies.Show(1, who, shows?.Does ?? Move.Idle, default, 0, step * (double)Second, toGo: 0, into: shows?.Into);
+                    if (works.IsAt) bodies.Works(100, 1, station, works, default, 0);
+                    world.Publish();
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
+                    for (int i = 0; i < station.Tools.Length; i++)
+                    {
+                        Tool tool = station.Tools[i];
+                        bool has = works.IsAt && bodies.Has(1, station, tool);
+                        if (has != had[i])
+                        {
+                            changes++;
+                            foreach ((Piece held, Box part) in Held(tool.Parts, tool.Right, pose[tool.Right ? right : left].World).Zip(tool.Parts)) jumps = MathF.Max(jumps, Vector3.Distance(held.At, Bodies.Lies(tool, part, default, 0).Centre));
+                        }
+                        had[i] = has;
+                    }
+                    Vector3[] now = [pose[right].World.Translation, pose[left].World.Translation];
+                    if (step > 30 && before is not null)
+                        for (int i = 0; i < 2; i++)
+                            if (Vector3.Distance(now[i], before[i]) / Second is float fast && fast > fastest) (fastest, at) = (fast, step * Second);
+                    before = now;
+                }
+                says.WriteLine($"{place} {table.BodyOf(who),-12} {changes} times taken or put down, a jump of {jumps * 1000:0} mm, hands at most {fastest:0.0} m/s (at {at:0.0} s)");
+                Assert.True(changes >= 4 && !had.Contains(true));
+                worst = MathF.Max(worst, MathF.Max(jumps / .012f, fastest / 3));
+            }
+            Assert.True(worst <= 1, "Something jumps into a hand or out of it, or a hand is too quick.");
+        });
+    }
+
+    [Fact]
+    public void WorkingMakesNoGarbage()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            using Bodies bodies = new(engine, world, MoveTable.Read());
+            Station[] stations = [Station.Of("anvil")!, Station.Of("counter")!, Station.Of("counter 1")!, Station.Of("beside the door")!];
+            AtWork[] works = new AtWork[stations.Length];
+            int step = 0;
+            // They come, work, are spoken to, go on and leave, and all of that again.
+            Memory.None(() =>
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int end = step + 60 * 16; step < end; step++)
+                    for (int i = 0; i < stations.Length; i++)
+                    {
+                        int into = step % (60 * 16);
+                        works[i].Step(stations[i].Work, into is > 60 and < 60 * 13, true, into is > 60 * 8 and < 60 * 10, (ulong)i, Second);
+                        (Move Does, float Into)? shows = stations[i].Shows(works[i]);
+                        Vector3 at = new(i * 3, 0, 0);
+                        bodies.Show((ulong)i, i % 2 == 0 ? "Finn" : "Cora", shows?.Does ?? Move.Idle, stations[i].Feet(works[i], at, 0), 0, step * (double)Second, toGo: 0, into: shows?.Into);
+                        if (works[i].IsAt) bodies.Works(100 + (ulong)i * 2 * Station.Most, (ulong)i, stations[i], works[i], at, 0);
+                        else bodies.Lies(1000 + (ulong)i * Station.Most, stations[i], at, 0);
+                        if (i == stations.Length - 1) world.Publish();
+                    }
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+        });
+    }
+
+    private static Piece[] Held(Box[] tool, bool right, Transform hand) => [.. tool.Select(part =>
+    {
+        (Vector3 at, Quaternion turned) = Fist.Holds(right, part.Centre);
+        return new Piece(hand.Translation + Vector3.Transform(at, hand.Rotation), hand.Rotation * turned, part.Size);
+    })];
+}

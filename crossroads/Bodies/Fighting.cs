@@ -9,7 +9,21 @@ namespace Crossroads.Bodily;
 /// <param name="Weight">How much of it is so, from 0 to 1. What is left the motion has.</param>
 /// <param name="TooFar">What happens where the arm is too short.</param>
 /// <param name="ElbowUp">Whether the elbow is out to the side at the height of the shoulder, as when a bow is drawn. Else it hangs.</param>
-internal readonly record struct Grip(Vector3 At, Vector3 Along, float Weight = 1, TooFar TooFar = TooFar.ComesAfter, bool ElbowUp = false);
+/// <param name="Fingers">Which way the fingers point, as near as they can, where it matters how what is held is turned. Else as the forearm has it.</param>
+internal readonly record struct Grip(Vector3 At, Vector3 Along, float Weight = 1, TooFar TooFar = TooFar.ComesAfter, bool ElbowUp = false, Vector3 Fingers = default)
+{
+    /// <summary>One grip on its way into another.</summary>
+    internal static Grip Mix(in Grip had, in Grip to, float far)
+    {
+        // A hand that nothing leads has no place of its own.
+        if (had.Along == default) return to with { Weight = to.Weight * far };
+        if (to.Along == default) return had with { Weight = had.Weight * (1 - far) };
+        return to with
+        {
+            At = Vector3.Lerp(had.At, to.At, far), Along = Vector3.Normalize(Vector3.Lerp(had.Along, to.Along, far)), Weight = had.Weight + (to.Weight - had.Weight) * far, Fingers = Vector3.Lerp(had.Fingers, to.Fingers, far),
+        };
+    }
+}
 
 /// <summary>What somebody does whose arm is too short: the whole body comes after the hand, the hand lets go, or the arm is only stretched out that way.</summary>
 internal enum TooFar { ComesAfter, LetsGo, Stretches }
@@ -56,13 +70,13 @@ internal static class Fist
     internal static Vector3 For(bool right, Vector3 of) => right ? of : of with { X = -of.X };
 
     /// <summary>How a hand has to be turned and where its wrist has to be, both as the model has it, for the middle of its fist to be just there.</summary>
-    internal static (Vector3 Wrist, Quaternion Turned) Holding(bool right, Vector3 at, Vector3 along, bool elbowUp = false)
+    internal static (Vector3 Wrist, Quaternion Turned) Holding(bool right, Vector3 at, Vector3 along, bool elbowUp = false, Vector3 pointing = default)
     {
         // The way the forearm comes, from an elbow that is about half way and out to the side.
         Vector3 shoulder = For(right, Shoulder), elbow = (shoulder + at) / 2 + Vector3.Normalize(For(right, elbowUp ? ElbowUp : Elbow) - (shoulder + at) / 2) * .16f;
         Vector3 forearm = Vector3.Normalize(at - elbow), thumb = For(right, Out);
         // Where a weapon goes on in line with the arm, the fingers point down.
-        Quaternion turned = Basis(along, forearm - Vector3.UnitY * .35f) * Quaternion.Conjugate(Basis(thumb, Vector3.UnitY));
+        Quaternion turned = Basis(along, pointing == default ? forearm - Vector3.UnitY * .35f : pointing) * Quaternion.Conjugate(Basis(thumb, Vector3.UnitY));
         Vector3 fingers = Vector3.Transform(Vector3.UnitY, turned), about = Vector3.Cross(fingers, forearm);
         float bent = MathF.Acos(Math.Clamp(Vector3.Dot(fingers, forearm), -1, 1));
         if (bent > Bends && about.LengthSquared() > 1e-8f) turned = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Normalize(about), bent - Bends) * turned);
@@ -71,6 +85,13 @@ internal static class Fist
 
     /// <summary>What a hand holds that is turned so, as the model has it.</summary>
     internal static (Vector3 At, Vector3 Along) Held(bool right, Vector3 wrist, Quaternion turned) => (wrist + Vector3.Transform(For(right, Middle), turned), Vector3.Transform(For(right, Out), turned));
+
+    /// <summary>Where something is and how it is turned as the hand has it that holds it. It is given as the handle has it: X goes along the handle and out by the thumb, and Y to where the fingers point.</summary>
+    internal static (Vector3 At, Quaternion Turned) Holds(bool right, Vector3 part)
+    {
+        Quaternion turned = Basis(For(right, Out), Vector3.UnitY);
+        return (For(right, Middle) + Vector3.Transform(part, turned), turned);
+    }
 
     /// <summary>The turn that has X go one way and Y as near as it can to another.</summary>
     private static Quaternion Basis(Vector3 x, Vector3 near)

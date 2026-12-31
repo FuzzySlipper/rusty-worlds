@@ -24,6 +24,9 @@ internal enum Move
 
     // How they get onto a seat and off it again. The seat says how far they are.
     SitsDown, StandsUp,
+
+    // What they do at a place of work. A blow is one, over and over.
+    Hammers, Wipes, Inspects, Watches,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>

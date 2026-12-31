@@ -45,7 +45,7 @@ internal sealed class Bodies : IDisposable
     /// <param name="Planted">How its legs are bent so that its feet stay where they are.</param>
     /// <param name="Run">How it runs.</param>
     /// <param name="Hips">Where its hips are in each move in which they do.</param>
-    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, float Thigh, Arm Right, Arm Left, JointPose[] Room);
+    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room);
 
     /// <summary>The joints of an arm, and those in the forearm that take a share of the hand's turn.</summary>
     /// <param name="Long">How long it is from the shoulder to the wrist, in metres.</param>
@@ -67,6 +67,10 @@ internal sealed class Bodies : IDisposable
     {
         internal readonly double[] Along = new double[moves];
         internal readonly float[] Share = new float[moves];
+        /// <summary>The same for where their hands are at work. A hand has further to go than the rest of a body, and takes longer.</summary>
+        internal readonly float[] Busy = new float[moves];
+        /// <summary>Which tools of their place they have in their hands.</summary>
+        internal readonly bool[] Has = new bool[2];
         // Their own, because the Engine's AnimationLayerSet makes a new list at every picture. Steps to both ways and a flinch may lie over the moves.
         internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 3];
         internal ulong Id => id;
@@ -92,8 +96,10 @@ internal sealed class Bodies : IDisposable
         internal Vector3 Off { get; set; }
         /// <summary>How much of what is between standing and sitting is getting up, and not sitting down.</summary>
         internal float GetsUp { get; set; }
-        internal TwoBoneIk[] Bends { get; } = new TwoBoneIk[PlantedLegs.Chains];
-        internal JointOverride[] Turns { get; } = new JointOverride[PlantedLegs.Turns + 2];
+        /// <summary>How far along they are in what they do, if the scene says so and not the clock.</summary>
+        internal float? Into { get; set; }
+        internal TwoBoneIk[] Bends { get; } = new TwoBoneIk[PlantedLegs.Chains + 2];
+        internal JointOverride[] Turns { get; } = new JointOverride[PlantedLegs.Turns + 7];
 
         /// <summary>What they do with their head and hands over what the whole of them does, and how much of it is to be seen.</summary>
         internal Move Gestures { get; set; }
@@ -106,6 +112,10 @@ internal sealed class Bodies : IDisposable
         internal Transform Stands { get; set; }
         internal Reaching Right { get; set; }
         internal Reaching Left { get; set; }
+        /// <summary>How far the right arm is turned out to the side, and what its hand holds is tipped, in radians.</summary>
+        internal float Out { get; set; }
+        /// <summary>How far they lean ahead from where they stand, in radians.</summary>
+        internal float Leans { get; set; }
         internal TwoBoneIk[] Reach { get; } = new TwoBoneIk[2];
         internal JointOverride[] Hands { get; } = new JointOverride[2];
         internal JointTwist[] Forearms { get; } = new JointTwist[4];
@@ -182,12 +192,19 @@ internal sealed class Bodies : IDisposable
         AnimationJointWeight[] heads = [.. Enumerable.Range(0, joints.Length).Select(i => (uint)i).Where(joint => Under(joint, neck)).Select(joint => new AnimationJointWeight(joint, 1))];
         PlantedLegs planted = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), motions[(int)Move.Stand].Clip, motions[(int)Move.Stroll].Clip);
         HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
-        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), legs, upper, heads, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, ThighOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length]);
+        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, legs, upper, heads, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length]);
 
         bool Under(uint joint, uint above)
         {
             while (joint != above && joint != uint.MaxValue) joint = joints[joint].Parent;
             return joint == above;
+        }
+
+        // How far the joint at which they lean is over their hips.
+        Vector3 BackOf()
+        {
+            ReadOnlySpan<JointPose> stands = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, motions[(int)Move.Stand].Clip, 0, new(default, Quaternion.Identity, Vector3.One)), new JointPose[joints.Length]).Span;
+            return stands[(int)spine].Model.Translation - (stands[(int)AnimationJoints.IndexOf(joints, "thigh_l")].Model.Translation + stands[(int)AnimationJoints.IndexOf(joints, "thigh_r")].Model.Translation) / 2;
         }
 
         float ThighOf()
@@ -264,12 +281,13 @@ internal sealed class Bodies : IDisposable
     /// <param name="looks">Which way they look, if not where they face.</param>
     /// <param name="toGo">How far they still go before they stop, if the scene knows, in metres. Then their last steps are short ones.</param>
     /// <returns>False for somebody without a body in the table. The scene draws them in its own way.</returns>
-    internal bool Show(ulong id, string who, Move move, Vector3 at, float yaw, double now, float? looks = null, float? toGo = null)
+    internal bool Show(ulong id, string who, Move move, Vector3 at, float yaw, double now, float? looks = null, float? toGo = null, float? into = null)
     {
         if (KindOf(who) is not { } kind) return false;
         One one = Known(id, who, move, at, now);
         if (IsOnFeet(move))
         {
+            one.Into = into;
             // Whoever listens stands as they would, and only their head has to do with it.
             bool listens = move is Move.Listen or Move.Nod;
             Gestures(one, listens ? move : Move.Sit, now);
@@ -305,8 +323,60 @@ internal sealed class Bodies : IDisposable
         return true;
     }
 
+    /// <summary>What they do at a place of work, for this picture only: they have their tools in their hands, and where those have to touch something the hands go there.</summary>
+    /// <param name="first">The number under which the scene draws the first piece of a tool. The others follow, <see cref="Station.Most"/> of them in a hand and as many that lie there.</param>
+    /// <param name="works">How far they are in it.</param>
+    /// <param name="at">Where one stands while one works there.</param>
+    /// <param name="yaw">Which way one faces there. They may have turned round to somebody.</param>
+    internal void Works(ulong first, ulong id, Station station, in AtWork works, Vector3 at, float yaw)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        // Whoever gets in is about to begin.
+        if (works.Stage == Settles.GetsIn) for (int i = 0; i < one.Busy.Length; i++) (one.Busy[i], one.Along[i]) = i == (int)station.First ? (1, 0) : (0, one.Along[i]);
+        Hands hands = station.Hands(works, MathF.IEEERemainder(one.Walks!.Yaw - yaw, MathF.Tau), one.Busy, one.Along);
+        (one.Right, one.Left, one.Out, one.Leans) = (Reaches(hands.Right, true, 1), Reaches(hands.Left, false, 1), hands.Out, hands.Leans);
+        foreach (Tool tool in station.Tools)
+        {
+            if (one.Has[Array.IndexOf(station.Tools, tool)] = Station.Has(tool, works, one.Busy, one.Along))
+                foreach (Box part in tool.Parts)
+                {
+                    (Vector3 where, Quaternion turn) = Fist.Holds(tool.Right, part.Centre);
+                    world.Hang(first++, id, tool.Right ? "hand_r" : "hand_l", part with { Centre = where }, turn);
+                }
+            else first = Lies(first + Station.Most, tool, at, yaw) - Station.Most;
+        }
+    }
+
+    /// <summary>What there is to work with at a place where nobody is.</summary>
+    internal void Lies(ulong first, Station station, Vector3 at, float yaw)
+    {
+        foreach (Tool tool in station.Tools) first = Lies(first, tool, at, yaw);
+    }
+
+    private ulong Lies(ulong first, Tool tool, Vector3 at, float yaw)
+    {
+        foreach (Box part in tool.Parts)
+        {
+            (Vector3 where, Quaternion turn) = Lies(tool, part, at, yaw);
+            world.Draw(first++, part with { Centre = where }, turn);
+        }
+        return first;
+    }
+
+    /// <summary>Whether they have a tool of their place in their hand in this picture.</summary>
+    internal bool Has(ulong id, Station station, Tool tool) => all.TryGetValue(id, out One? one) && one.Has[Array.IndexOf(station.Tools, tool)];
+
+    /// <summary>Where a piece of a tool is while nobody has it in their hand.</summary>
+    internal static (Vector3 Centre, Quaternion Turned) Lies(Tool tool, Box part, Vector3 at, float yaw)
+    {
+        (Vector3 where, Quaternion turn) = Fist.Holds(tool.Right, part.Centre);
+        Reaching hand = Reaches(tool.Lies, tool.Right, 1);
+        Quaternion upright = Upright(yaw);
+        return (at + Vector3.Transform(hand.Wrist + Vector3.Transform(where, hand.Turned), upright), upright * hand.Turned * turn);
+    }
+
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)
@@ -339,13 +409,14 @@ internal sealed class Bodies : IDisposable
             Does(one, kind, move == Move.Sit && !sits ? Move.Stand : move, seconds, went, seconds <= 0 || one.Share[(int)Move.Lie] > 0);
             one.Does = move;
         }
+        if (one.Into is float into && move != Move.Sit) one.Along[(int)move] = into;
         if (move == Move.Sit)
         {
             // How far down they are is the seat's to say, and not how long ago they began.
             Array.Clear(one.Share);
             OnTheSeat(one, seat.Is, seconds);
         }
-        (one.Feet, one.At, one.Fights) = (at, now, null);
+        (one.Feet, one.At, one.Fights, one.Right, one.Left, one.Out, one.Leans) = (at, now, null, default, default, 0, 0);
         (one.Along[(int)Move.Stroll], one.Along[(int)Move.Hurry]) = (steps.Phase, steps.RunPhase);
         Level level = LevelOf(one, kind, at);
         Vector3 stands = steps.Feet, sat = seat.At with { Y = seat.At.Y - SeatOf(one, level) };
@@ -392,6 +463,7 @@ internal sealed class Bodies : IDisposable
             else one.Along[i] = (one.Along[i] + (plays.Stride > 0 ? went < Fastest * seconds ? went / plays.Stride : 0 : seconds / plays.Lasts)) % 1;
             float whole = i == (int)move ? 1 : 0;
             one.Share[i] = atOnce ? whole : one.Share[i] + Math.Clamp(whole - one.Share[i], -seconds / Turns, seconds / Turns);
+            one.Busy[i] = atOnce ? whole : one.Busy[i] + Math.Clamp(whole - one.Busy[i], -seconds / Station.Reaches, seconds / Station.Reaches);
         }
     }
 
@@ -449,7 +521,7 @@ internal sealed class Bodies : IDisposable
     /// <summary>Settles where their wrists go, and returns how far the whole body has to come ahead for it, as the model has it.</summary>
     private float Reaches(One one, Level level, in Fighting does)
     {
-        (one.Right, one.Left) = (Reaching(does.Right, true, does.Large), Reaching(does.Left, false, does.Large));
+        (one.Right, one.Left) = (Reaches(does.Right, true, does.Large), Reaches(does.Left, false, does.Large));
         if (one.Right.Weight <= 0 && one.Left.Weight <= 0) return 0;
         // Where the shoulders are now, while one move may still go over into another.
         (Vector3 right, Vector3 left, float all) = (default, default, 0);
@@ -470,13 +542,6 @@ internal sealed class Bodies : IDisposable
         if (does.Left.TooFar == TooFar.LetsGo) one.Left = LetsGo(one.Left, left, level.Left.Long);
         return comes;
 
-        static Reaching Reaching(in Grip grip, bool right, float large)
-        {
-            if (grip.Weight <= 0 || grip.Along == default) return default;
-            (Vector3 wrist, Quaternion turned) = Fist.Holding(right, Sees(grip.At) / large, Sees(grip.Along), grip.ElbowUp);
-            return new(wrist, turned, grip.Weight, grip.ElbowUp);
-        }
-
         static float Lacks(in Reaching hand, Vector3 shoulder, float reach)
         {
             Vector3 to = hand.Wrist - shoulder;
@@ -485,6 +550,13 @@ internal sealed class Bodies : IDisposable
 
         // It opens over the last few centimetres.
         static Reaching LetsGo(in Reaching hand, Vector3 shoulder, float reach) => hand with { Weight = hand.Weight * Math.Clamp((reach + .01f - Vector3.Distance(hand.Wrist, shoulder)) / .05f, 0, 1) };
+    }
+
+    private static Reaching Reaches(in Grip grip, bool right, float large)
+    {
+        if (grip.Weight <= 0 || grip.Along == default) return default;
+        (Vector3 wrist, Quaternion turned) = Fist.Holding(right, Sees(grip.At) / large, Sees(grip.Along), grip.ElbowUp, Sees(grip.Fingers));
+        return new(wrist, turned, grip.Weight, grip.ElbowUp);
     }
 
     /// <summary>The joints of a body in a move, in a place that the next question uses again.</summary>
@@ -629,11 +701,33 @@ internal sealed class Bodies : IDisposable
         Level level = one.Level!;
         level.Planted.Pose(one.Walks!, one.Stands, one.Hips, 1, one.Bends, one.Turns);
         (one.Turns[PlantedLegs.Turns], one.Turns[PlantedLegs.Turns + 1]) = (Turn(level.Neck, one.Turned * .4f), Turn(level.Head, one.Turned * .6f));
-        engine.Animation.SetPose(new(one.Plays!, one.Bends, one.Turns, ReadOnlyMemory<JointTwist>.Empty));
+        if (one.Leans != 0)
+        {
+            // The Engine bends the arms first and turns the joints after that, and so the hands go along with the lean, though they stay turned as they are. They go to where it will take them to the right place from.
+            (Vector3 about, Quaternion back) = ((one.Hips.Left + one.Hips.Right) / 2 + level.Back, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -one.Leans));
+            (one.Right, one.Left) = (Before(one.Right), Before(one.Left));
+            Reaching Before(in Reaching hand) => hand with { Wrist = about + Vector3.Transform(hand.Wrist - about, back) };
+        }
+        int many = Hands(one, one.Bends.AsSpan(PlantedLegs.Chains), one.Turns.AsSpan(PlantedLegs.Turns + 2));
+        int turns = PlantedLegs.Turns + 2 + many;
+        if (one.Out != 0)
+        {
+            one.Turns[turns++] = Turn(level.Right.Upper, one.Out);
+            one.Turns[turns++] = Turn(level.Right.Hand, -one.Out, Vector3.UnitZ);
+        }
+        if (one.Leans != 0) one.Turns[turns++] = Turn(level.Spine, -one.Leans, Vector3.UnitX);
+        engine.Animation.SetPose(new(one.Plays!, one.Bends.AsMemory(0, PlantedLegs.Chains + many), one.Turns.AsMemory(0, turns), one.Forearms.AsMemory(0, many * 2)));
     }
 
     /// <summary>Their hands go to what they hold, and their arms after them.</summary>
     private void Hold(One one)
+    {
+        int many = Hands(one, one.Reach, one.Hands);
+        engine.Animation.SetPose(new(one.Plays!, one.Reach.AsMemory(0, many), one.Hands.AsMemory(0, many), one.Forearms.AsMemory(0, many * 2)));
+    }
+
+    /// <summary>What the Engine has to do for each hand that goes somewhere, and how many those are.</summary>
+    private static int Hands(One one, Span<TwoBoneIk> reach, Span<JointOverride> hands)
     {
         int many = 0;
         foreach (bool right in (ReadOnlySpan<bool>)[true, false])
@@ -641,15 +735,17 @@ internal sealed class Bodies : IDisposable
             Reaching hand = right ? one.Right : one.Left;
             if (hand.Weight <= 0) continue;
             Arm arm = right ? one.Level!.Right : one.Level!.Left;
-            one.Reach[many] = new(arm.Upper, arm.Lower, arm.Hand, PoseSpace.Model, hand.Wrist, Fist.For(right, hand.ElbowUp ? Fist.ElbowUp : Fist.Elbow), hand.Weight);
-            one.Hands[many] = JointOverride.Orient(arm.Hand, PoseSpace.Model, hand.Turned, hand.Weight);
+            reach[many] = new(arm.Upper, arm.Lower, arm.Hand, PoseSpace.Model, hand.Wrist, Fist.For(right, hand.ElbowUp ? Fist.ElbowUp : Fist.Elbow), hand.Weight);
+            hands[many] = JointOverride.Orient(arm.Hand, PoseSpace.Model, hand.Turned, hand.Weight);
             (one.Forearms[many * 2], one.Forearms[many * 2 + 1]) = (arm.First, arm.Second);
             many++;
         }
-        engine.Animation.SetPose(new(one.Plays!, one.Reach.AsMemory(0, many), one.Hands.AsMemory(0, many), one.Forearms.AsMemory(0, many * 2)));
+        return many;
     }
 
-    private static JointOverride Turn(uint joint, float far) => new(joint, PoseSpace.Model, Additive: true, OverrideRotation: true, Rotation: Quaternion.CreateFromAxisAngle(Vector3.UnitY, -far),
+    private static JointOverride Turn(uint joint, float far) => Turn(joint, far, Vector3.UnitY);
+
+    private static JointOverride Turn(uint joint, float far, Vector3 about) => new(joint, PoseSpace.Model, Additive: true, OverrideRotation: true, Rotation: Quaternion.CreateFromAxisAngle(about, -far),
         OverrideTranslation: false, Translation: default, OverrideScale: false, Scale: 1, Weight: 1);
 
     public void Dispose()

@@ -196,6 +196,10 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   down. A motion's `.marks.json` says where that is, as `interruptWindows`. Read those of the clip into `InterruptWindow`s, which have the same names, and `InterruptWindow.StopsOf` makes the `Stops` of
   them: all of the motion but what is marked `commit_then_ack`. A piece with an empty list is done to its end. Where a motion has no such marks the game says it. They go on only once they stand ready again, so say that they don't while they are still turned to
   somebody. While they are in and don't pause, show the clip of `Does` at `Into`.
+- **Hands at work** are Crossroads' own, in `Bodies/Works.cs`. A `Station` says for each kind of place which tools there are, where they lie, and where the hands are through each motion, because a motion knows
+  nothing of how high a counter is or how long an arm. Between two such moments a hand goes from one to the other, and `Bodies` bends the arms with the same chains that plant the feet. So a hammer meets
+  the iron and a cloth lies on the wood, on every body. A tool that nobody has lies at its place. For a place of your own write down its moves, tools and moments, and copy `WorksTests`: it measures how
+  far a tool jumps when it is taken up, how deep it goes into the wood, and how fast the hands are.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 
 The game says what stands behind the numbers: which clip, and when somebody is at what.
@@ -235,6 +239,8 @@ that move, so `Bodies` changes the model itself.
 - Helping somebody up, striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
   doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
+- At work only the smith, whoever stands behind a counter and the watchman beside a door do something. Nobody chops, saws or carries, and whoever sells hands nothing across. The iron on the anvil glows
+  as long as it lies there.
 - Going to bed and getting up from it happen at once.
 - Everybody has the same walk and the same run, fitted to their body. Whoever flees in fear runs like one who charges.
 - Only the bodies on the man's frame have the motions for a fight. Your own hands in the ring are still boxes, and so are all weapons.

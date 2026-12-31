@@ -45,6 +45,11 @@ internal sealed class BoxWorld : IDisposable
     // The still boxes. They are the first that are drawn, in the same order.
     private readonly List<StaticMeshInstance> solid = [];
     private readonly HashSet<ulong> hasModel = [];
+    // What hangs on somebody's hand in this picture, and what hung there in the last one.
+    private AppearanceFact[] heldFacts = new AppearanceFact[16];
+    private MeshJointAttachment[] heldBy = new MeshJointAttachment[16];
+    private int held;
+    private HashSet<ulong> hangs = [], hung = [];
     private readonly CubeScene? cubes;
     private readonly (Light Light, ulong Id)? sun;
     private MeshResource? shape;
@@ -187,6 +192,24 @@ internal sealed class BoxWorld : IDisposable
     /// <summary>Draws something else than a box this time only, such as a body.</summary>
     internal void Draw(ulong id, Appearance look, in Transform at) => drawn.Add(new AppearanceFact(IdOf(id), false, 0, at, look, true, RenderLayer.Scene));
 
+    /// <summary>Draws a box this time only that hangs on a joint of a body, such as a tool in a hand. It goes wherever the joint goes.</summary>
+    /// <param name="by">The number under which the scene draws the body.</param>
+    /// <param name="box">As the joint has it.</param>
+    internal void Hang(ulong id, ulong by, string joint, Box box, Quaternion turn)
+    {
+        if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (_, appearance) = Cube(box.Color, box.Shines);
+        AppearanceFact fact = new(FirstDrawnId + id, true, IdOf(by), new(box.Centre, turn, box.Size), appearance, true, RenderLayer.Scene);
+        drawn.Add(fact);
+        hangs.Add(FirstDrawnId + id);
+        if (hung.Contains(FirstDrawnId + id)) return;
+        if (held == heldBy.Length)
+        {
+            Array.Resize(ref heldFacts, held * 2);
+            Array.Resize(ref heldBy, held * 2);
+        }
+        (heldFacts[held], heldBy[held++]) = (fact, new(FirstDrawnId + id, joint));
+    }
+
     /// <summary>
     /// The number by which the Engine knows a look that a scene draws under a number of its own. No other scene has the same, for while one is
     /// made the one before it still has its bodies, and only one thing can move each number.
@@ -212,6 +235,11 @@ internal sealed class BoxWorld : IDisposable
             cubes.Publish(drawn);
         }
         engine.Graphics.PublishSnapshot(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn));
+        // The Engine is told of the joint once, and keeps it for as long as the thing is on every picture.
+        if (held > 0) engine.Graphics.PublishChanges(new(heldFacts.AsMemory(0, held), ReadOnlyMemory<ulong>.Empty, heldBy.AsMemory(0, held)));
+        held = 0;
+        (hung, hangs) = (hangs, hung);
+        hangs.Clear();
         drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
         Published?.Invoke();
     }
