@@ -123,6 +123,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private bool asks, isHere;
     // Whether something solid has come up since everybody was last seen to have room.
     private bool cameUp;
+    // Who was moved out of something, until the ways are known from where they came to stand.
+    private readonly List<ActorId> gotOut = [];
 
     /// <param name="world">Where the town is built.</param>
     /// <param name="ground">What they walk on.</param>
@@ -424,6 +426,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         isHere = false;
         if (grid is null) return;
         grid.Clear();
+        gotOut.Clear();
         (grid, ways) = (null, null);
         // The player doesn't live here, and stays where they are.
         Roster.Enter(Player, Country);
@@ -442,6 +445,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         if (grid is not null && Laid is not null)
         {
             if (grid.Update()) TakeUp();
+            if (gotOut.Count > 0 && grid is { Usable: true, Pending: false }) SetDown();
             towns.Step();
             if (grid.Usable && !isHere) Come();
         }
@@ -479,8 +483,27 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (Roster.PresenceOf(one.Who) == Presence.Away || OutOfWalls.For(ground, Person, Roster.StandingOf(one.Who).Feet, Laid!.Middle) is not Vector3 free) continue;
             Roster.Walk(one.Who, free, Roster.StandingOf(one.Who).Yaw);
             (one.Route, one.IsThere, one.Rest) = (null, false, null);
+            gotOut.Add(one.Who);
         }
         return true;
+    }
+
+    /// <summary>
+    /// Whoever got out of something may stand on a bed or a table now, and from there no way leads down. They are set on the nearest floor that has one, as soon as
+    /// the ways are those about what came up.
+    /// </summary>
+    private void SetDown()
+    {
+        foreach (ActorId who in gotOut)
+        {
+            if (Roster.PresenceOf(who) == Presence.Away) continue;
+            Vector3 feet = Roster.StandingOf(who).Feet;
+            if (Leads(feet) || grid!.StandIn(feet, new(6, 1), at => Leads(at) && !ground.Walled(Person, feet, at)) is not Vector3 floor) continue;
+            Roster.Walk(who, floor, Roster.StandingOf(who).Yaw);
+        }
+        gotOut.Clear();
+
+        bool Leads(Vector3 at) => grid!.Joined(at, entrance, MostVisited);
     }
 
     /// <summary>They are to be seen from here on, each where they would be by now.</summary>
