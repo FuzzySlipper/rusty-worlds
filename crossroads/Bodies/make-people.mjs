@@ -186,7 +186,7 @@ async function makePack(name) {
   const report = path.join(out, 'pack-report.json'), { ok, clips } = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, 'utf8')) : { ok: false, clips: [] };
   if (!ok) throw new Error(`${bodies[name].village}: ${clips.filter(clip => !clip.ok).map(clip => `${clip.name}: ${clip.issues.filter(issue => issue.startsWith('[error]')).join(' ')}`).join('\n') || run.stderr}`);
   fs.copyFileSync(path.join(out, 'village.glb'), file);
-  // When each foot is down, and where a motion may be broken off: for whoever works on them, the game doesn't read it.
+  // When each foot is down, which the game reads for the walk, and where a motion may be broken off.
   fs.copyFileSync(path.join(out, 'village.marks.json'), file.replace(/\.glb$/, '.marks.json'));
   console.log(bodies[name].village, clips.map(clip => clip.name).join(', '), `${fs.statSync(file).size} bytes`);
 }

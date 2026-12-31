@@ -51,17 +51,28 @@ internal sealed record BodyFiles(string Model, string Far, string Motions, strin
 /// <summary>The table: the bodies by their names, which motion plays each move, and who has which body.</summary>
 internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves, Dictionary<string, string> People)
 {
+    /// <summary>What is written down beside each file of motions for a village, by the name of that file.</summary>
+    [JsonIgnore]
+    internal IReadOnlyDictionary<string, WrittenMarks> Marks { get; init; } = new Dictionary<string, WrittenMarks>();
+
     /// <summary>What stands in the program's own moves.json. A move without a motion is an error at once, and not when somebody first makes it.</summary>
     internal static MoveTable Read()
     {
         using Stream file = typeof(MoveTable).Assembly.GetManifestResourceStream("moves.json")!;
         MoveTable read = JsonSerializer.Deserialize(file, WrittenMoves.Default.MoveTable)!;
-        MoveTable table = read with { Moves = new(read.Moves, StringComparer.OrdinalIgnoreCase) };
+        MoveTable table = read with { Moves = new(read.Moves, StringComparer.OrdinalIgnoreCase), Marks = read.Bodies.Values.Select(body => body.Village).Distinct().ToDictionary(village => village, MarksOf) };
         foreach (Move move in Enum.GetValues<Move>())
             if (!table.Moves.ContainsKey($"{move}")) throw new InvalidDataException($"moves.json has no motion for \"{move}\".");
         foreach ((string who, string body) in table.People)
             if (!table.Bodies.ContainsKey(body)) throw new InvalidDataException($"moves.json gives {who} the body \"{body}\", which it doesn't have.");
         return table;
+    }
+
+    private static WrittenMarks MarksOf(string village)
+    {
+        string name = Path.ChangeExtension(Path.GetFileName(village), ".marks.json");
+        using Stream file = typeof(MoveTable).Assembly.GetManifestResourceStream(name) ?? throw new InvalidDataException($"There is no {name} for {village}. make-people.mjs --village writes both.");
+        return JsonSerializer.Deserialize(file, WrittenMarksContext.Default.WrittenMarks)!;
     }
 
     internal Motion this[Move move] => Moves[$"{move}"];

@@ -34,7 +34,8 @@ internal sealed class Bodies : IDisposable
     private static readonly StepsTuning onFoot = new();
 
     /// <summary>One of the bodies, as the Engine has it.</summary>
-    private sealed record Kind(Level Near, Level Far);
+    /// <param name="Walks">How it walks. When its feet are down stands in the marks of its walk.</param>
+    private sealed record Kind(Level Near, Level Far, Stride Walks);
 
     /// <summary>The same body with more or fewer triangles.</summary>
     /// <param name="Legs">The hips and everything below them, for steps under a body that does something else.</param>
@@ -135,7 +136,10 @@ internal sealed class Bodies : IDisposable
         RenderResource pack = Pack(files.Motions), village = Pack(files.Village);
         // They come along in every scene. The Engine has each model only once for all scenes, and one that is on show already takes no more motions.
         RenderResource? fight = files.Fights is string file ? Pack(file) : null;
-        kinds.Add(body, kind = new(Open(files.Model, pack, village, fight), Open(files.Far, pack, village, fight)));
+        Level near = Open(files.Model, pack, village, fight);
+        Stride walks = near.Planted.Stride;
+        if (table.Marks.TryGetValue(files.Village, out WrittenMarks? marks)) walks = marks.Times(motions[(int)Move.Stroll].Clip, walks);
+        kinds.Add(body, kind = new(near, Open(files.Far, pack, village, fight), walks));
         return kind;
     }
 
@@ -317,7 +321,7 @@ internal sealed class Bodies : IDisposable
 
         // Whoever looks further round than a neck goes turns all of themselves. The head is there first, and the feet follow.
         float aside = looks is float way ? MathF.IEEERemainder(way - yaw, MathF.Tau) : 0, wants = sits ? yaw : yaw + aside - Math.Clamp(aside, -Neck, Neck);
-        Steps steps = one.Walks ??= new(kind.Near.Planted.Stride, onFoot);
+        Steps steps = one.Walks ??= new(kind.Walks, onFoot);
         if (first) steps.Appear(at + one.Off, wants);
         else steps.Step(at + one.Off, wants, seconds, toGo);
         one.IsPlanted = true;

@@ -58,8 +58,9 @@ a body names the motions of another frame.
 4. Run `BodiesTests` and `FeetTests`. They say which body has its feet off the ground, and where one slides.
 
 A motion from Studio's library goes into `packs/village.pack.json` instead, by its number there. With `--village` the command makes only those. Studio's runner fits each to the frame, puts the feet down, and
-stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. The game doesn't read it. It is for
-whoever goes on with these motions. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
+stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. `Marks.cs` reads from it when the feet of
+the walk come down and leave the ground, for `Steps`. Studio's marks often have only the flat foot and not how it leaves over the toes. Such a one, down for less than half of the
+stride, says when it lands, and when it lifts is seen from the motion. One that slides is no use at all. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
 
 ## In the game's code
 

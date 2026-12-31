@@ -172,6 +172,56 @@ public sealed class FeetTests(ITestOutputHelper says)
         static double Bent(Vector3 hip, Vector3 knee, Vector3 ankle) => double.RadiansToDegrees(Math.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(knee - hip), Vector3.Normalize(ankle - knee)), -1, 1)));
     }
 
+    /// <summary>When a foot is on its way stands in the marks beside the motions, so other marks there make other steps.</summary>
+    [Fact]
+    public void AFootIsOnItsWayWhenTheMarksOfTheWalkSaySo()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            foreach (string who in OneOfEach(table)) says.WriteLine($"{table.BodyOf(who),-12} lands and lifts at {Seen(table, who)}");
+            string village = table.Bodies[table.BodyOf("Holm")!].Village;
+            (float lands, float lifts) = Seen(Marked(new Contact(.3f, .7f), new Contact(.75f, .85f)), "Holm");
+            Assert.Equal(.3f, lands, .025f);
+            Assert.Equal(.85f, lifts, .025f);
+            (lands, lifts) = Seen(Marked(new Contact(.2f, .95f)), "Holm");
+            Assert.Equal(.2f, lands, .025f);
+            Assert.Equal(.95f, lifts, .025f);
+            // The flat foot alone says when it lands, and one that slides says nothing.
+            (float landsAnyway, float liftsAnyway) = Seen(table with { Marks = new Dictionary<string, WrittenMarks>() }, "Holm");
+            (lands, lifts) = Seen(Marked(new Contact(.3f, .6f)), "Holm");
+            Assert.Equal(.3f, lands, .025f);
+            Assert.Equal(liftsAnyway, lifts, .025f);
+            (lands, lifts) = Seen(Marked(new Contact(.1f, .7f, 400)), "Holm");
+            Assert.Equal((landsAnyway, liftsAnyway), (lands, lifts));
+
+            MoveTable Marked(params Contact[] left)
+            {
+                Contact[] right = [.. left.Select(one => one with { StartNorm = one.StartNorm + .5f, EndNorm = one.EndNorm + .5f })];
+                return table with { Marks = new Dictionary<string, WrittenMarks> { [village] = new([new ClipMarks(table[Move.Stroll].Clip, new(left, right))]) } };
+            }
+
+            (float Lands, float Lifts) Seen(MoveTable marked, string who)
+            {
+                using Bodies bodies = new(engine, world, marked);
+                (float lands, float lifts, bool was) = (0, 0, true);
+                for (int step = 0; step < 60 * 6; step++)
+                {
+                    bodies.SeenFrom = Facing.Forward(0) * 1.3f * (float)(step * Second);
+                    bodies.Show(1, who, Move.Stand, bodies.SeenFrom, 0, step * Second);
+                    world.Publish();
+                    RustyWorlds.Footwork.Steps steps = bodies.StepsOf(1)!;
+                    bool down = steps.Of(0).Down;
+                    if (step > 180 && down != was) (lands, lifts) = down ? (steps.Phase, lifts) : (lands, steps.Phase);
+                    was = down;
+                }
+                return (lands, lifts);
+            }
+        });
+    }
+
     /// <summary>People who hurry to help in a fight set off at once, turn sharply, stop dead and are off again, and nobody tells how far they still go.</summary>
     [Theory, InlineData(2), InlineData(3), InlineData(4)]
     public void WhoeverHurriesDoesntSinkToTheirKnees(float fast)

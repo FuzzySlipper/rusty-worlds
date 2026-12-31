@@ -182,6 +182,41 @@ public sealed class BodiesTests
         });
     }
 
+    /// <summary>A town hands on what somebody does at a table too, and listening is done with the head alone.</summary>
+    [Fact]
+    public void WhoeverListensOnAChairMovesTheirHeadAndStaysOnIt()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("Cora")!].Model));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            int head = Array.FindIndex(joints, joint => joint.Id == "head"), hips = Array.FindIndex(joints, joint => joint.Id == "pelvis"), hand = Array.FindIndex(joints, joint => joint.Id == "hand_r");
+            Settled sits = new();
+            sits.Put(Settles.In);
+            (Quaternion Head, Vector3 Hips, Vector3 Hand)[] After(Move does)
+            {
+                // The same person each time, for no two breathe together.
+                using Bodies bodies = new(engine, world, table);
+                List<(Quaternion, Vector3, Vector3)> seen = [];
+                for (int step = 0; step < 180; step++)
+                {
+                    bodies.Show(1, "Cora", new Seated(new(0, .48f, 0), 0, sits), new(0, 0, -.72f), step / 60d, null, does);
+                    world.Publish();
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
+                    if (step > 60) seen.Add((pose[head].World.Rotation, pose[hips].World.Translation, pose[hand].World.Translation));
+                }
+                return [.. seen];
+            }
+            (Quaternion Head, Vector3 Hips, Vector3 Hand)[] sitting = After(Move.Sit), listening = After(Move.Listen);
+            Assert.True(sitting.Zip(listening, (one, other) => 1 - MathF.Abs(Quaternion.Dot(one.Head, other.Head))).Max() > 1e-5f, "Nobody sees that she listens.");
+            Assert.All(sitting.Zip(listening), pair => Assert.True(Vector3.Distance(pair.First.Hips, pair.Second.Hips) < .001f && Vector3.Distance(pair.First.Hand, pair.Second.Hand) < .001f));
+        });
+    }
+
     [Fact]
     public void WhoeverIsFarAwayHasThePlainerBodyUntilTheyAreClearlyNearer()
     {

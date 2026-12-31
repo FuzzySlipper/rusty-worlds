@@ -881,7 +881,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         (Move does, float? looks) = manners.Of(one.Who.Value, !talks ? WithPlayer.Nothing : one.SpeaksUntil > now ? WithPlayer.Speaks : WithPlayer.Listens, now);
         if (one.Seat is not Rest seat) return all.Show(id, one.Name, does, at.Feet, at.Yaw, now, looks, one.IsThere ? 0 : talks || one.Goal is not Spot goal ? null : Vector2.Distance(new(goal.Feet.X, goal.Feet.Z), new(at.Feet.X, at.Feet.Z)));
         if (talks) looks = Facing.Yaw(playerAt - seat.At, seat.Yaw);
-        return all.Show(id, one.Name, new Seated(seat.At, seat.Yaw, one.Sits), at.Feet, now, looks, does is Move.Idle or Move.Listen ? Move.Sit : does);
+        return all.Show(id, one.Name, new Seated(seat.At, seat.Yaw, one.Sits), at.Feet, now, looks, does is Move.Idle ? Move.Sit : does);
     }
 
     internal string PlaceAt(Vector3 feet) => Laid is LaidTown town && Vector2.Distance(new(feet.X, feet.Z), new(town.Middle.X, town.Middle.Z)) <= town.Radius ? town.Name : Country;
