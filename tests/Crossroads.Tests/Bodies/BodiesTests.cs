@@ -1,6 +1,8 @@
 using System.Numerics;
 using Crossroads.Bodily;
 using Crossroads.Causeway;
+using Crossroads.Houses;
+using Crossroads.Letter;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Crossroads.Towns;
@@ -245,7 +247,11 @@ public sealed class BodiesTests
         Assert.All(TownLife.Names, name => Assert.NotNull(table.BodyOf(name)));
         Assert.All(Enumerable.Range(0, TownFolk.Many), number => Assert.NotNull(table.BodyOf(TownFolk.NameOf(number))));
         Assert.All((string[])["guard", "watchman", "keeper", "neighbour", "cousin", "traveller", "folk-1", "folk-4", "raider-12",
-            "driver", "guard-2", "gunner", "clerk", "storekeeper", "factor", "baker", "mason", "scout", "cook", "porter"], name => Assert.NotNull(table.BodyOf(name)));
+            "driver", "guard-2", "gunner", "clerk", "storekeeper", "factor", "baker", "mason", "scout", "cook", "porter", "robber-1", "outlaw-2", "trader-1"], name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All([.. HousesScene.LooksLike.Values, .. HousesScene.Pumpers], name => Assert.NotNull(table.BodyOf(name)));
+        Assert.All([.. LetterMap.Coats.Keys, .. LetterMap.Neighbours.Concat(Helper.Two).Where(static one => one.People == 1).Select(static one => one.Name)], name => Assert.Contains(name, HousesScene.LooksLike.Keys));
+        // One sees which of them the guard pays for.
+        Assert.NotEqual(table.BodyOf("robber-1"), table.BodyOf("outlaw-1"));
         Assert.All((string[])["wolf-2", "deer-1", "fox", "dog"], name => Assert.Null(table.BodyOf(name)));
     }
 

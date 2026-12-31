@@ -1,10 +1,13 @@
 # From Asset Studio into a game: a person
 
-Everybody in Crossroads has a real body: on the island, in the village with the raiders, in the street at night, along the wagon's road and the
-causeway, in the parish, and in the ring. The street by day is drawn in small cubes, with figures of small cubes in it. When it is
+Everybody in Crossroads has a real body: on the island, in the village with the raiders and with the robber on the moor, in the street at night,
+along the wagon's road and the causeway, by the two timber houses, in the parish, and in the ring. The street by day is drawn in small cubes, with figures of small cubes in it. When it is
 drawn in boxes, its people have their bodies too. They show how a game gets its people: a body, its clothes and its motions are made in Asset Studio,
-from files that stay in the game's repository, and the game's code only says who somebody is and what they do. There are nine bodies for all of them,
-handed out so that those who stand near each other differ. The animals are still boxes, and so is the rat in the ring.
+from files that stay in the game's repository, and the game's code only says who somebody is and what they do. There are ten bodies for all of them,
+handed out so that those who stand near each other differ. The robber alone wears a hat, so that one sees from afar whom the guard pays for.
+
+These are still boxes on purpose: the animals and the rat in the ring, those who try to get at you in the dens of `walking`, the one who shows in
+`field` where a journey has got to, and the dead one in `containers` who is only there to be searched.
 
 | File | What it is |
 | --- | --- |
@@ -25,7 +28,7 @@ handed out so that those who stand near each other differ. The animals are still
 1. Make it in Studio's Parahuman editor and save its recipe as `recipes/<name>.json`. Set `frame.basis` to `gnm`, and `pose` to
    `{ "name": "bind", "rotations": {} }`.
 2. Add it to `bodies` in `moves.json` with its three files: the `model`, a plainer one for `far` away, and its `motions`.
-3. Run the command. It makes three at a time, and all nine take about two minutes. With names behind it, it makes only those.
+3. Run the command. It makes three at a time, and all ten take about two minutes. With names behind it, it makes only those.
 
    ```bash
    STUDIO=/path/to/asset-studio node crossroads/Bodies/make-people.mjs
@@ -42,7 +45,7 @@ handed out so that those who stand near each other differ. The animals are still
    makes in code are fine. Ready-made ones and Mixamo's motions are not.
 
 The cheapest way to another person is other clothes, hair and colours on a frame there is already: the same height, build and face shape. Those
-bodies have their joints in the same places, so one file of motions does for all of them. The nine stand on four frames. The command stops when
+bodies have their joints in the same places, so one file of motions does for all of them. The ten stand on four frames. The command stops when
 a body names the motions of another frame.
 
 ## A new motion
@@ -115,7 +118,7 @@ one. Kneeling has three parts of a second each, for letting go and going down, f
 ## Feet that stay on the ground
 
 A walk that is only played slides: the clip has its own speed and its own turns, and the game has others. So the clip has the hips, back and arms, and
-the legs are bent so that each foot stays where it was put down until its turn comes. On Crossroads' nine bodies a foot that is down moves half a
+the legs are bent so that each foot stays where it was put down until its turn comes. On Crossroads' ten bodies a foot that is down moves half a
 millimetre at the most from one picture to the next. With the clip alone it is up to 9, and with the clip it had before up to 27.
 
 Three parts of Worlds do it, for any body with thighs, calves, feet and balls. The game keeps its bodies, clips and tables. In Crossroads everybody has them who stands, walks or sits. Whoever lies or fights in the ring doesn't.
@@ -221,6 +224,7 @@ that move, so `Bodies` changes the model itself.
 
 ## What is missing
 
+- Whoever works the firemen's pump only stands at it, and whoever throws a bucket of water does too.
 - Helping somebody up, striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
   doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.

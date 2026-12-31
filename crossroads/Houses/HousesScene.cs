@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Letter;
 using Crossroads.Saving;
 using Crossroads.Scenes;
@@ -58,6 +59,7 @@ internal sealed class HousesScene : IScene
 
     private readonly IEngineContext engine;
     private readonly BoxWorld world;
+    private readonly Bodies bodies;
     private readonly DaySky sky;
     private readonly WalkGrid grid;
     private readonly VoxelScenePresentation drawn;
@@ -69,6 +71,7 @@ internal sealed class HousesScene : IScene
     // The cubes that are others now than what is drawn, for each house, and those of them that lie on the ground already as pieces.
     private readonly HashSet<int>[] changed = [[], []], fallen = [[], []];
     private Vector3 feet, looking = -Vector3.UnitZ;
+    private Vector3? seenFrom;
     private float eyes = 1.62f;
     private bool away;
 
@@ -81,6 +84,7 @@ internal sealed class HousesScene : IScene
         engine = making.Engine;
         sky = new DaySky(engine);
         world = making.World(letter ? LetterMap.Boxes : Boxes, sky: sky, voxelSize: HouseMap.Cube);
+        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
         VoxelSceneMaterialBinding[] looks = [Of(Houses.Of.Timber, .50f, .36f, .22f), Of(Houses.Of.Thatch, .68f, .56f, .30f), Of(Houses.Of.Char, .055f, .05f, .05f)];
         falling = Own(engine.Dynamics.CreateWorld(new DynamicsWorldConfig(new Vector3(0, -9.81f, 0))));
         pieces = Own(engine.VoxelBodies.CreatePresentation(new VoxelBodyPresentationCreateRequest(looks) with { Drawing = VoxelBodyDrawing.Automatic, CornerOcclusion = .6f }));
@@ -426,9 +430,21 @@ internal sealed class HousesScene : IScene
 
     // What there is to see.
 
+    /// <summary>What everybody here is to look like, by the names in the table of bodies.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> LooksLike = new Dictionary<string, string>
+    {
+        [Helper.Smith.Name] = "smith", ["cooper"] = "Bram", [Helper.Weaver.Name] = "Nan",
+        [LetterMap.Wife] = "Cora", [LetterMap.Sister] = "Kaya", [LetterMap.Daughter] = "Ada", [LetterMap.Carter] = "carter", [LetterMap.Pedlar] = "factor",
+    };
+    /// <summary>And the six with the pump.</summary>
+    internal static readonly string[] Pumpers = ["Dell", "Bram", "Finn", "Rafe", "Hob", "Ned"];
+
+    public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
+
     public void Publish()
     {
         ulong id = 1;
+        bodies.SeenFrom = seenFrom ?? feet;
         if (Game.Letter == LetterIs.InItsDrawer) world.Draw(id++, new Box(DrawerAt + new Vector3(0, .02f, HouseMap.Cube * .52f), new(.2f, .12f, .02f), Paper));
         if (Day is LetterDay day) DrawPeople(ref id, day);
         foreach ((int who, Vector3 stands, Vector3 way, bool full) in Game.Neighbours.Seen())
@@ -439,8 +455,9 @@ internal sealed class HousesScene : IScene
                 continue;
             }
             float yaw = Facing.Yaw(way);
-            world.Draw(id++, new Box(stands + Vector3.UnitY * .87f, new(.45f, 1.75f, .35f), who == 0 ? Apron : Shawl), yaw);
-            world.Draw(id++, new Box(stands + way * .35f + Vector3.UnitY * (full ? .8f : .6f), new(.26f, .28f, .26f), Pail), yaw);
+            Person(ref id, FirstBody + (ulong)who, LooksLike[Game.Neighbours.Helpers[who].Name], Move.Stand, stands, yaw, who == 0 ? Apron : Shawl);
+            // The bucket hangs from the right hand, and is held out in front to throw.
+            world.Draw(id++, new Box(stands + (full ? way * .35f + Vector3.UnitY * .8f : new Vector3(-way.Z, 0, way.X) * .34f + Vector3.UnitY * .56f), new(.26f, .28f, .26f), Pail), yaw);
         }
         foreach (Ongoing one in Game.Sites.Ongoing)
         {
@@ -463,18 +480,31 @@ internal sealed class HousesScene : IScene
     {
         sky.IsHour(LetterMap.HourOf(Game.Clock.Now));
         if (Game.Letter == LetterIs.OnTheGround) world.Draw(id++, new Box(Game.TheLetter.Fell + new Vector3(0, .04f, 0), new(.24f, .02f, .16f), Paper));
+        ulong body = FirstBody + 100;
         foreach ((string who, Color coat) in LetterMap.Coats)
         {
+            body++;
             Spot at = Game.TheLetter.WhereIs(who);
             if (at.Feet.X > LetterMap.RoadEnds) continue;
             if (!day.IsUp(who))
             {
-                world.Draw(id++, new Box(at.Feet + Vector3.UnitY * .18f, new(.45f, .35f, 1.75f), coat), at.Yaw);
+                Person(ref id, body, LooksLike[who], Move.Lie, at.Feet, at.Yaw, coat);
                 continue;
             }
-            world.Draw(id++, new Box(at.Feet + Vector3.UnitY * .87f, new(.45f, 1.75f, .35f), coat), at.Yaw);
+            Person(ref id, body, LooksLike[who], Move.Stand, at.Feet, at.Yaw, coat);
             if (Game.TheLetter.With == who) world.Draw(id++, new Box(at.Feet + new Vector3(MathF.Sin(at.Yaw), 0, -MathF.Cos(at.Yaw)) * .24f + Vector3.UnitY * 1.15f, new(.2f, .13f, .02f), Paper), at.Yaw);
         }
+    }
+
+    // Everybody has a number of their own, by which their body goes on moving from one picture to the next.
+    private const ulong FirstBody = 10_000;
+
+    /// <summary>Somebody with their body, or a box in their coat's colour where there is none.</summary>
+    private void Person(ref ulong id, ulong body, string looks, Move does, Vector3 at, float yaw, Color coat)
+    {
+        bool lies = does == Move.Lie;
+        if (bodies.Show(body, looks, does, at, lies ? yaw + MathF.PI : yaw, Game.Clock.Played)) return;
+        world.Draw(id++, new Box(at + Vector3.UnitY * (lies ? .18f : .87f), lies ? new(.45f, .35f, 1.75f) : new(.45f, 1.75f, .35f), coat), yaw);
     }
 
     // Who of those that help comes with the pump.
@@ -488,10 +518,13 @@ internal sealed class HousesScene : IScene
         world.Draw(id++, new Box(stands + Vector3.UnitY * .55f, new(.8f, .7f, 1.3f), Brass), yaw);
         for (int i = 0; i < Helper.Firemen.People; i++)
         {
-            // They go up and down at its beam while it runs.
-            float bows = runs ? .12f * (float)Math.Sin(Game.Clock.Now * 5 + (i % 2) * Math.PI) : 0;
-            world.Draw(id++, new Box(stands + aside * (i % 2 == 0 ? .8f : -.8f) + way * (i / 2 - 1) * .75f + Vector3.UnitY * (.87f + bows), new(.45f, 1.75f, .35f), Coat), yaw);
+            // They turn to it while it runs.
+            float side = i % 2 == 0 ? 1 : -1;
+            Person(ref id, FirstBody + 10 + (ulong)i, Pumpers[i], Move.Stand, stands + aside * side * .8f + way * (i / 2 - 1) * .75f, runs ? Facing.Yaw(aside * -side) : yaw, Coat);
         }
+        // Nobody has a motion for pumping yet, so what goes up and down is its two handles.
+        foreach (float side in (ReadOnlySpan<float>)[-1, 1])
+            world.Draw(id++, new Box(stands + aside * side * .52f + Vector3.UnitY * (.98f + (runs ? side * .1f * (float)Math.Sin(Game.Clock.Now * 5) : 0)), new(.06f, .06f, 1.9f), Brass), yaw);
         if (!runs) return;
         for (int i = 0; i < 5; i++)
         {
