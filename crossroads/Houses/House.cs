@@ -12,7 +12,8 @@ internal sealed class House
     private const double Hurt = .04, Holed = .3, Hole = .38;
     /// <summary>So much of a part has to be missing for it to stand no longer.</summary>
     internal const double Falls = .6;
-    private const double AtOnce = .25;
+    /// <summary>How much of a part burns at once near you when the first of it is about to char.</summary>
+    internal const double AtOnce = .25;
     /// <summary>For each house and part, its cubes in the order in which they go.</summary>
     private static readonly int[][][] Orders = [.. HouseMap.Houses.Select((_, house) => HouseMap.Parts.Select((_, part) => Order(house, part)).ToArray())];
     private readonly int[] built = new int[HouseMap.Parts.Length], left = new int[HouseMap.Parts.Length], charred = new int[HouseMap.Parts.Length];
@@ -50,6 +51,9 @@ internal sealed class House
         cubes[cube] = now;
         return true;
     }
+
+    /// <summary>How many cubes a part was built of.</summary>
+    internal int Built(int part) => built[part];
 
     /// <summary>How much of a part is missing, from nothing to 1.</summary>
     internal double Missing(int part) => 1 - left[part] / (double)built[part];

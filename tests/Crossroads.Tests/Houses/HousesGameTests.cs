@@ -326,35 +326,48 @@ public sealed class HousesGameTests
         Assert.True(Told(game).First(one => one.What == HousesGame.Water).At > told + 20);
         Assert.DoesNotContain(Told(game), one => one.What == HousesGame.OutOfReach);
 
+        game.Step(.1, There);
         near.GoesOut();
         for (int i = 0; i < 1200; i++) game.Step(.1, There);
         Assert.Null(game.Neighbours.Errand(0));
         Assert.Equal(Helper.Firemen.From, game.Neighbours.Seen().Single().Feet);
     }
 
-    /// <summary>Far away a bucket puts out some of a fire, and that catches again when it has dried. Whoever throws more in the same time gets it out.</summary>
+    /// <summary>Far away as near you, water sets a fire back, and it gains again where they stop. So how much water there is decides.</summary>
     [Fact]
-    public void Far_away_water_sets_a_fire_back_for_a_while_and_enough_of_it_puts_it_out()
+    public void Far_away_enough_water_puts_a_fire_out_and_less_of_it_saves_less()
     {
-        Assert.Equal((0, 0), Lost(0, Helper.Firemen with { From = null, Sees = 5 }));
-        (int withLittle, _) = Lost(.1, Helper.Firemen with { From = null, Sees = 5 });
-        (int without, _) = Lost(0);
-        Assert.True(without >= 8);
-        Assert.True(withLittle <= without);
+        Helper six = Helper.Firemen with { From = null, Sees = 75 };
+        int nobody = Lost(1), little = Lost(.05, six), usual = Lost(1, six);
+        Assert.True(usual < little && little <= nobody, $"{usual} with the usual water, {little} with little, {nobody} without");
 
-        static (int Lost, int Never) Lost(double water, params Helper[] helpers)
+        static int Lost(double water, params Helper[] helpers) => Enumerable.Range(1, 20).Sum(seed =>
         {
-            int lost = 0;
-            for (ulong seed = 1; seed <= 8; seed++)
-            {
-                HousesGame game = new(seed: seed, helpers: helpers, pace: new(Water: water == 0 && helpers.Length > 0 ? 1 : water));
-                game.Light(game.SiteOf(0).Part(HouseMap.UpperBack));
-                game.Pass(3600);
-                lost += game.Sites.All.Sum(site => site.Parts.Count(part => part.Left == Left.Gone));
-                Assert.False(game.AnythingBurns);
-            }
-            return (lost, 0);
-        }
+            HousesGame game = new(seed: (ulong)seed, helpers: helpers, pace: new(Water: water));
+            game.Light(game.SiteOf(0).Part(HouseMap.Back));
+            game.Pass(3600);
+            return game.Sites.All.Sum(site => site.Parts.Count(part => part.Left == Left.Gone));
+        });
+    }
+
+    /// <summary>One bucket on a room that burns all over: far less than all of it is out, and after two minutes it burns as before.</summary>
+    [Fact]
+    public void Far_away_one_bucket_puts_out_some_of_a_room_and_that_burns_again()
+    {
+        HousesGame game = new(helpers: [Helper.Smith with { Sees = 200 }], far: new(Up: 1e6, Eaves: 1e6, Beside: 1e6, Under: 1e6, Down: 1e6, Over: 1e6));
+        SitePart room = game.SiteOf(0).Part(HouseMap.UpperFront);
+        game.Light(room);
+        game.Pass(200);
+        double was = Alight();
+        while (Alight() >= was) game.Pass(1);
+        double then = Alight();
+        game.Neighbours.Help = false;
+        Assert.InRange(then, was * .5, was * .95);
+        Assert.True(game.Burns(room));
+        game.Pass(120);
+        Assert.Equal(was, Alight(), .03);
+
+        double Alight() => game.Alight(room);
     }
 
     [Fact]

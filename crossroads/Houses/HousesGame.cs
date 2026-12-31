@@ -76,12 +76,13 @@ internal sealed record FirePace(double Burns = 1, double Catches = 1, double Wat
 /// <param name="Over">How long it takes on the whole until the same part of the other house catches. Only a house that blazes is hot enough.</param>
 /// <param name="Many">How many parts of a house have to be well alight for it to blaze.</param>
 /// <param name="Well">How long a part has to have burnt to be well alight.</param>
-/// <param name="Douses">How many burning cubes a throw of the usual width puts out.</param>
-/// <param name="Dries">How long it takes until a third of what was put out in a part is still out, while the house doesn't blaze.</param>
-/// <param name="DriesHot">The same in a house that blazes, or under a burning roof.</param>
+/// <param name="Douses">How many burning cubes a throw of the usual width puts out at the most.</param>
+/// <param name="Share">How much of what burns in a part it puts out, while that is less.</param>
+/// <param name="Spreads">How fast a fire goes over a part: after so long nearly three times as much of it burns, as long as that is little.</param>
+/// <param name="Again">How long it takes on the whole until something that was put out catches again from what burns beside it.</param>
 /// <param name="Smoulders">How long the last of it burns on the whole where no water gets to.</param>
 /// <param name="Under">When the room under a roof catches from it, in a house that doesn't blaze.</param>
-internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = 40, double Dries = 60, double DriesHot = 15, double Smoulders = 1200, double Under = 105)
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = 50, double Share = .25, double Spreads = 22, double Again = 120, double Smoulders = 1200, double Under = 105)
 {
     /// <summary>How it differs in the rain.</summary>
     internal WetFire Wet { get; init; } = new();
@@ -93,8 +94,14 @@ internal sealed record FarFire(double Walls = 122, double Grows = 18, double Gro
     internal const double Blackens = .2;
     /// <summary>How far one is when it is hurt, and when one can see through.</summary>
     internal const double Hurts = .4, Holes = .8;
-    /// <summary>What of it has to be out for it to set light to nothing beside it.</summary>
+    /// <summary>How much of what would burn has to burn for a part to set light to what is beside it.</summary>
     internal const double Tamed = .5;
+    /// <summary>How much of a part burns as it catches, and how much of a room on the ground floor ever does while the house is cool. Both were counted near you.</summary>
+    internal const double Catches = .027, Cool = .08;
+    /// <summary>How much burns at once when it is all over a part: of timber that lasts the usual time two fifths, and nearly all where it lasts ten times as long.</summary>
+    internal static double AllOver(double burns) => .7 * burns / (.7 * burns + 1);
+    /// <summary>How few burning cubes are as good as none, and how many a throw gets even of a small fire.</summary>
+    internal const double Few = 2, Least = 4;
     /// <summary>How much longer or shorter than usual a time may be.</summary>
     internal const double Either = .15;
 }
@@ -132,7 +139,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private static readonly int Drawer = HouseMap.Index(HouseMap.Drawer.X, HouseMap.Drawer.Y, HouseMap.Drawer.Z);
 
     private readonly INearFire? near;
-    private readonly OngoingKind bomb, burns, reaches, spark, wet;
+    private readonly OngoingKind bomb, burns, reaches, spark, doused;
     private readonly House[] houses;
     // For each house and part since when it burns near the player.
     private readonly double?[,] since = new double?[HouseMap.Houses.Length, HouseMap.Parts.Length];
@@ -158,9 +165,9 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         reaches = new("reaches over", ReachesOver) { MeetsWhatIsThere = true };
         // Whatever stands there when it lands is what it lights.
         spark = new("spark", (one, moment) => Light(one.Part, moment, FarFire.Begins)) { MeetsWhatIsThere = true };
-        wet = new("wet", DriesOut) { FinerNear = true };
+        doused = new("doused", Regrows) { FinerNear = true };
         Neighbours = new(this, helpers ?? []) { Help = saved?.NobodyHelps != true };
-        Sites = new Sites(this, [bomb, burns, reaches, spark, wet, .. Neighbours.Kinds], this);
+        Sites = new Sites(this, [bomb, burns, reaches, spark, doused, .. Neighbours.Kinds], this);
         kept = [.. houses.Select((_, i) => saved?.Fires?[i])];
         foreach (House house in houses) Sites.Add(HouseMap.PlanOf(house.Name));
         if (saved is not null) Sites.Restore(saved.Sites);
@@ -291,11 +298,12 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
             return;
         }
         if (Sites.Find(part, burns) is not Ongoing fire) return;
-        double puts = Far.Douses * Pace.Water * Math.Pow(helper.Wide / NearFire.Splash, 2) * (.5 + Throw(one, 3));
-        double now = Math.Min(WetOf(part) + puts / Math.Max(1, HouseOf(part.Site).AlightAt(PartOf(part), fire.Much)), Reached(part, fire, helper));
-        if (Sites.Find(part, wet) is Ongoing before) Sites.End(before);
-        Sites.Begin(wet, part, moment, moment + FarFire.Looks, now);
-        if (now < 1) return;
+        double burning = Alight(part, fire, moment), left = burning - Puts(part, fire, helper, moment) * (.5 + Throw(one, 3));
+        if (Sites.Find(part, doused) is Ongoing before) Sites.End(before);
+        // What burns higher than their water gets burns on.
+        bool isOut = left * Cubes(part) < FarFire.Few && Shielded(part, fire, helper, moment) == 0;
+        Sites.Begin(doused, part, moment, moment + FarFire.Looks, isOut ? 0 : Math.Max(left, Shielded(part, fire, helper, moment) * burning));
+        if (!isOut) return;
         Sites.End(fire);
         Tell(Out, part, moment);
     }
@@ -303,26 +311,56 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <summary>How far about it a throw of somebody's wets. Twice the water on a wall goes less than twice as far each way.</summary>
     private float Wide(Helper helper) => helper.Wide * (float)Math.Sqrt(Pace.Water);
 
-    /// <summary>How much of what burns in a part is out for now, far away.</summary>
-    private double WetOf(SitePart part) => Sites.Find(part, wet)?.Much ?? 0;
+    private int Cubes(SitePart part) => HouseOf(part.Site).Built(PartOf(part));
 
-    /// <summary>How much of a fire somebody's water gets to. Before it has gone all over the part they get to all of it, and later to what isn't too high for them.</summary>
-    private double Reached(SitePart part, Ongoing fire, Helper helper) => fire.Much < FarFire.Blackens && !IsUnderFire(part) && HouseMap.Under(PartOf(part), helper.High) > 0 ? 1 : HouseMap.Under(PartOf(part), helper.High);
+    /// <summary>How much of a part would burn by now if nobody had put any of it out, far away.</summary>
+    private double Undisturbed(SitePart part, Ongoing fire, double moment) => Grown(FarFire.Catches, moment - fire.Since, AtMost(part, moment));
 
-    /// <summary>What was wet dries, and what is out catches again if something burns beside it.</summary>
-    private void DriesOut(Ongoing one, double moment)
+    private double AtMost(SitePart part, double moment) => FarFire.AllOver(Pace.Burns) * (HouseMap.FloorOf(PartOf(part)) == 0 && !Blazes(part.Site, moment) ? FarFire.Cool : 1);
+
+    /// <summary>A fire that has taken so much of a part goes over it, fast at first and then ever slower, as far as it gets.</summary>
+    private double Grown(double from, double seconds, double most) => from >= most ? most : most / (1 + (most / from - 1) * Math.Exp(-seconds / Far.Spreads));
+
+    /// <summary>How much of a part burns, far away.</summary>
+    private double Alight(SitePart part, Ongoing fire, double moment) => Sites.Find(part, doused)?.Much ?? Undisturbed(part, fire, moment);
+
+    /// <summary>How much of a part burns far away, from nothing to 1.</summary>
+    internal double Alight(SitePart part) => Sites.Find(part, burns) is Ongoing fire ? Alight(part, fire, Clock.Now) : 0;
+
+    /// <summary>How far a part burns as it would if nobody had thrown any water, from nothing to 1.</summary>
+    private double Vigour(SitePart part, Ongoing fire, double moment) => Sites.Find(part, doused) is Ongoing less ? Math.Min(1, less.Much / Undisturbed(part, fire, moment)) : 1;
+
+    /// <summary>Whether somebody's water keeps a fire down, so that it doesn't heat the house. That goes by what would burn in a hot one.</summary>
+    private bool IsKeptDown(SitePart part, double moment) => Sites.Find(part, burns) is Ongoing fire && Sites.Find(part, doused) is Ongoing less && less.Much < FarFire.Tamed * Grown(FarFire.Catches, moment - fire.Since, FarFire.AllOver(Pace.Burns));
+
+    /// <summary>How much of a fire is higher than somebody's water gets. That is nothing before the fire has gone up the walls.</summary>
+    private double Shielded(SitePart part, Ongoing fire, Helper helper, double moment)
+    {
+        double under = HouseMap.Under(PartOf(part), helper.High);
+        return under > 0 && !IsUnderFire(part) && Undisturbed(part, fire, moment) < AtMost(part, moment) / 2 ? 0 : 1 - under;
+    }
+
+    /// <summary>How much of a part one throw puts out as a rule, far away.</summary>
+    private double Puts(SitePart part, Ongoing fire, Helper helper, double moment)
+    {
+        double within = Alight(part, fire, moment) * (1 - Shielded(part, fire, helper, moment)), much = Pace.Water * Math.Pow(helper.Wide / NearFire.Splash, 2);
+        return Math.Min(within, Math.Min(Far.Douses, Math.Max(within * Cubes(part) * Far.Share, FarFire.Least)) * much / Cubes(part));
+    }
+
+    /// <summary>What still burns goes over the part again, and what is out catches again from what burns beside it, sooner or later.</summary>
+    private void Regrows(Ongoing one, double moment)
     {
         SitePart part = one.Part;
-        double now = one.Much * Math.Exp(-FarFire.Looks / (Blazes(part.Site, moment) || IsUnderFire(part) ? Far.DriesHot : Far.Dries));
-        bool burning = Sites.Find(part, burns) is not null;
-        if (now >= (burning ? .02 : FarFire.Tamed)) one.GoesOn(moment + FarFire.Looks, now);
-        else if (!burning)
-            foreach (SitePart other in part.Site.Parts)
-                if (other.SpreadsTo.Contains(part) && HouseMap.FloorOf(PartOf(other)) <= HouseMap.FloorOf(PartOf(part)) && Burns(other) && WetOf(other) < FarFire.Tamed)
-                {
-                    Light(part, moment, part.Left switch { Left.Through => FarFire.Holes, Left.Damaged => FarFire.Hurts, _ => FarFire.Begins });
-                    break;
-                }
+        if (Sites.Find(part, burns) is Ongoing fire)
+        {
+            double now = Grown(one.Much, FarFire.Looks, AtMost(part, moment));
+            if (now < Undisturbed(part, fire, moment) * .95) one.GoesOn(moment + FarFire.Looks, now);
+            return;
+        }
+        bool beside = false;
+        foreach (SitePart other in part.Site.Parts) beside |= other.SpreadsTo.Contains(part) && Sites.Find(other, burns) is Ongoing its && Vigour(other, its, moment) >= FarFire.Tamed;
+        if (beside && Within(one, Far.Again, 5)) Light(part, moment, part.Left switch { Left.Through => FarFire.Holes, Left.Damaged => FarFire.Hurts, _ => FarFire.Begins });
+        else one.GoesOn(moment + FarFire.Looks, 0);
     }
 
     /// <summary>The roof burns, and one of them sees that no bucket gets up there. They call it out near you, and once in ten minutes for each house.</summary>
@@ -334,11 +372,11 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         Tell(OutOfReach, roof, moment, who);
     }
 
-    /// <summary>How much of a fire water thrown from there would reach. Far away it is only whether there is anything left for it to do.</summary>
-    internal int Hits(SitePart part, Helper helper, Vector3 from)
+    /// <summary>How much of a fire water thrown from there would reach. Far away that goes by how much of the part burns.</summary>
+    internal int Hits(SitePart part, Helper helper, Vector3 from, double moment)
     {
         if (part.Site.IsNear) return near!.Hits(HouseOf(part.Site), PartOf(part), from, helper.High, Wide(helper));
-        return Sites.Find(part, burns) is Ongoing fire && WetOf(part) < Reached(part, fire, helper) - .02 ? 1 : 0;
+        return Sites.Find(part, burns) is Ongoing fire ? (int)Math.Ceiling(Puts(part, fire, helper, moment) * Cubes(part)) : 0;
     }
 
     private bool IsUnderFire(SitePart part)
@@ -448,16 +486,16 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
             Tell(Out, part, moment);
             return;
         }
-        double outs = WetOf(part);
+        double vigour = Vigour(part, one, moment);
+        bool spreads = vigour >= FarFire.Tamed;
         // The last of it is where no water gets to, and burns itself out there.
-        if (outs >= FarFire.Tamed && Within(one, Far.Smoulders / Pace.Catches, 4))
+        if (!spreads && Within(one, Far.Smoulders / Pace.Catches, 4))
         {
-            Sites.End(one);
             Tell(Out, part, moment);
             return;
         }
         bool blazes = Blazes(part.Site, moment);
-        double much = one.Much + (1 - FarFire.Begins) * FarFire.Looks / Lasts(part, blazes) * (1 - outs);
+        double much = one.Much + (1 - FarFire.Begins) * FarFire.Looks / Lasts(part, blazes) * vigour;
         if (much >= 1)
         {
             Sites.Set(part, Left.Gone, moment);
@@ -465,11 +503,11 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         }
         Left left = much >= FarFire.Holes ? Left.Through : much >= FarFire.Hurts ? Left.Damaged : Left.Whole;
         if (left > part.Left) Sites.Set(part, left, moment);
-        for (int i = 0; outs < FarFire.Tamed && i < part.SpreadsTo.Count; i++)
+        for (int i = 0; spreads && i < part.SpreadsTo.Count; i++)
         {
             SitePart other = part.SpreadsTo[i];
-            // What is wet doesn't catch. Once it is dry it does.
-            if (other.Left == Left.Gone || WetOf(other) > 0) continue;
+            // What was put out is wet, and catches again in its own time.
+            if (other.Left == Left.Gone || Sites.Find(other, doused) is not null) continue;
             int floor = HouseMap.FloorOf(PartOf(other)), up = floor - HouseMap.FloorOf(PartOf(part));
             bool catches = up < 0 ? blazes && Within(one, Far.Down * Wet.Down, 10 + (ulong)i) || IsRoof(part) && IsDue(one, moment, Far.Under * Wet.Under, (ulong)i) : IsDue(one, moment, up == 0 ? Far.Beside : floor == 2 ? Far.Eaves : Far.Up, (ulong)i);
             if (catches) Light(other, moment, FarFire.Begins);
@@ -511,7 +549,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     {
         int many = 0, house = HouseOf(site).Number;
         for (int i = 0; i < site.Parts.Count; i++)
-            if ((site.IsNear ? since[house, i] : Sites.Find(site.Parts[i], burns)?.Since) is double at && moment - at >= Far.Well * Wet.Well * Pace.Catches && WetOf(site.Parts[i]) < FarFire.Tamed) many++;
+            if ((site.IsNear ? since[house, i] : Sites.Find(site.Parts[i], burns)?.Since) is double at && moment - at >= Far.Well * Wet.Well * Pace.Catches && (site.IsNear || !IsKeptDown(site.Parts[i], moment))) many++;
         return many >= Math.Min(Far.Many, Wet.Many);
     }
 
@@ -569,7 +607,8 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     public void Takes(Site site, IReadOnlyList<Ongoing> ongoing)
     {
         House house = HouseOf(site);
-        // How wet it is they don't take over: what was put out burns no more, and what burns less than it might does so for a while.
+        // What somebody has thrown water at burns in fewer places.
+        Ongoing[] less = [.. ongoing.Where(one => one.Kind == doused)];
         ongoing = [.. ongoing.Where(one => one.Kind == burns)];
         foreach (Ongoing one in ongoing) since[house.Number, PartOf(one.Part)] = one.Since;
         // Where something has gone out since, what was kept would set it alight again.
@@ -577,7 +616,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         for (int i = 0; was is not null && i < was.Burning.Length; i++)
             if (was.Burning[i] > 0 && site.Parts[i].Left != Left.Gone && !ongoing.Any(one => PartOf(one.Part) == i)) was = null;
         kept[house.Number] = null;
-        near!.Comes(house, [.. ongoing.Select(one => (PartOf(one.Part), one.Much))], was);
+        near!.Comes(house, [.. ongoing.Select(one => (PartOf(one.Part), Array.Find(less, other => other.Part == one.Part) is Ongoing few ? Math.Min(one.Much, few.Much / House.AtOnce * FarFire.Blackens) : one.Much))], was);
     }
 
     public IReadOnlyList<NearState> Reads(Site site)

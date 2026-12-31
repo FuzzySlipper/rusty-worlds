@@ -18,6 +18,8 @@ internal sealed class Neighbours
     /// <summary>Where one can stand to throw at a house: before its middle, before either window, and at the window in its outer side. Then the same behind it.</summary>
     private const int Places = 4;
     private const int Most = 64;
+    /// <summary>How many times as much they have to achieve elsewhere for it to be worth moving a pump.</summary>
+    private const int Better = 3;
 
     private readonly HousesGame game;
     private readonly OngoingKind hurries, pours, saves, hides, again, sprays, watches, leaves;
@@ -159,22 +161,24 @@ internal sealed class Neighbours
         }
         if (burning.FirstOrDefault(part => IsTooHigh(part, helper)) is SitePart roof && !IsReached(roof)) game.TooHigh(roof, helper.Name, moment);
         SitePart[] low = [.. burning.Where(part => !IsTooHigh(part, helper)).OrderBy(game.Spent).ThenBy(part => HouseMap.FloorOf(HousesGame.PartOf(part)))];
+        // Those who stay where they are do it for as long as they achieve something there.
+        (int here, SitePart? next) = (0, null);
         if (stood > 0)
             foreach (SitePart part in low)
-                if (part.Site == was!.Part.Site && stood > Places == IsBehind(part) && Hits(who, part, stood) > 0)
-                {
-                    Begin(sprays, part, moment, who, stood);
-                    return;
-                }
+                if (part.Site == was!.Part.Site && stood > Places == IsBehind(part) && Hits(who, part, stood, moment) is var its && its > here) (here, next) = (its, part);
         for (int i = 0; i < low.Length; i++)
         {
             SitePart part = low[(who + i) % low.Length];
             (int hits, int place) = (0, 0);
-            for (int at = 1; at <= Places; at++) if (Hits(who, part, at + (IsBehind(part) ? Places : 0)) is var its && its > hits) (hits, place) = (its, at + (IsBehind(part) ? Places : 0));
-            if (hits == 0) continue;
-            // From where they stand they reach nothing, and elsewhere they would.
+            for (int at = 1; at <= Places; at++) if (Hits(who, part, at + (IsBehind(part) ? Places : 0), moment) is var its && its > hits) (hits, place) = (its, at + (IsBehind(part) ? Places : 0));
+            if (hits <= here * Better) continue;
             if (stood > 0) Begin(again, was!.Part, moment, who, stood);
             else Begin(pours, part, moment, who, place);
+            return;
+        }
+        if (next is not null)
+        {
+            Begin(sprays, next, moment, who, stood);
             return;
         }
         Begin(watches, was?.Part ?? burning[0], moment, who, stood);
@@ -190,7 +194,7 @@ internal sealed class Neighbours
     private static bool IsTooHigh(SitePart part, Helper helper) => HouseMap.Under(HousesGame.PartOf(part), helper.High) == 0;
     private static bool IsBehind(SitePart part) => part.Name is HouseMap.Back or HouseMap.UpperBack or HouseMap.RoofBack;
     private Vector3 Throws(int who, SitePart part, int place) => WayOf(pours, part, who, place).Way[^1] + new Vector3(0, Hands, 0);
-    private int Hits(int who, SitePart part, int place) => game.Hits(part, Helpers[who], Throws(who, part, place));
+    private int Hits(int who, SitePart part, int place, double moment) => game.Hits(part, Helpers[who], Throws(who, part, place), moment);
 
     private void Begin(OngoingKind kind, SitePart part, double moment, int who, int place = 0)
     {

@@ -84,9 +84,8 @@ public sealed class FireCounts(ITestOutputHelper says)
 {
     private static readonly int Fires = int.Parse(Environment.GetEnvironmentVariable("HOUSE_FIRES") ?? "2", CultureInfo.InvariantCulture);
     private static readonly string[] Lit = [HouseMap.Front, HouseMap.Back, HouseMap.UpperBack];
-    private Who helps;
 
-    private sealed record Fired(FirePace Pace, Burnt[] Near);
+    private sealed record Fired(Who Helps, FirePace Pace, Burnt[] Near);
 
     /// <summary>
     /// Finds the numbers of the rule for far away (<see cref="FarFire"/>) from fires that somebody stands beside, and says how well they do on others. Run it again whenever
@@ -95,30 +94,30 @@ public sealed class FireCounts(ITestOutputHelper says)
     /// </summary>
     [Theory]
     [InlineData(nameof(Who.Nobody))]
-    [InlineData(nameof(Who.Two))]
-    [InlineData(nameof(Who.Six))]
-    public void Fits_far_to_near(string helpers)
+    [InlineData(nameof(Who.Two), nameof(Who.Six))]
+    public void Fits_far_to_near(params string[] helpers)
     {
-        helps = Enum.Parse<Who>(helpers);
-        Fired[] all = Fires < 20 ? [Near(new(), Fires)] : [Near(new(), Fires), Near(new(Burns: 10), Fires / 4)];
+        Who[] all = [.. helpers.Select(Enum.Parse<Who>)];
+        bool works = all[0] != Who.Nobody;
+        Fired[] fires = [.. all.SelectMany(who => Fires < 20 ? (Fired[])[Near(who, new(), Fires)] : [Near(who, new(), Fires), Near(who, new(Burns: 10), Fires / 4)])];
         int tries = Fires < 20 ? 20 : 1500;
         FarFire now = new();
-        (double Off, FarFire Values) best = (Off(all, 0, now), now);
-        Say($"{helps} at work. As it is it is off by {best.Off:0.000}, and by {Off(all, 1, now):0.000} on the other half: {now}");
-        Judge(all, now);
+        (double Off, FarFire Values) best = (Off(fires, 0, now), now);
+        Say($"{string.Join(" and ", all)} at work. As it is it is off by {best.Off:0.000}, and by {Off(fires, 1, now):0.000} on the other half: {now}");
+        Judge(fires, now);
         for (int i = 0; i < tries; i++)
         {
             // First from far about, then ever closer to the best.
             double wide = Math.Max(.03, .5 * (1 - i / (tries * .8)));
             int draw = 0;
-            FarFire was = best.Values, values = helps != Who.Nobody ? was with { Douses = Near(was.Douses, 3, 200), Dries = Near(was.Dries, 5, 300), DriesHot = Near(was.DriesHot, 2, 120), Smoulders = Near(was.Smoulders, 100, 5000) } : new(Near(was.Walls, 60, 200), Near(was.Grows, 5, 200), Near(was.GrowsAlone, 200, 1500), Near(was.Roofs, 20, 90), Near(was.RoofGrows, 5, 90), Near(was.RoofGrowsAlone, 20, 400), Near(was.Up, 5, 60), Near(was.Eaves, 5, 120), Near(was.Beside, 40, 250), Near(was.Down, 5, 400), Near(was.Over, 5, 400), (int)Math.Round(Near(was.Many, 2, 6)), Near(was.Well, 5, 200), was.Douses, was.Dries, was.DriesHot, was.Smoulders);
-            double off = Off(all, 0, values);
+            FarFire was = best.Values, values = works ? was with { Douses = Near(was.Douses, 10, 120), Share = Near(was.Share, .05, .6), Spreads = Near(was.Spreads, 10, 60), Again = Near(was.Again, 20, 500), Smoulders = Near(was.Smoulders, 100, 5000) } : new(Near(was.Walls, 60, 200), Near(was.Grows, 5, 200), Near(was.GrowsAlone, 200, 1500), Near(was.Roofs, 20, 90), Near(was.RoofGrows, 5, 90), Near(was.RoofGrowsAlone, 20, 400), Near(was.Up, 5, 60), Near(was.Eaves, 5, 120), Near(was.Beside, 40, 250), Near(was.Down, 5, 400), Near(was.Over, 5, 400), (int)Math.Round(Near(was.Many, 2, 6)), Near(was.Well, 5, 200), was.Douses, was.Share, was.Spreads, was.Again, was.Smoulders);
+            double off = Off(fires, 0, values);
             if (off < best.Off) best = (off, values);
 
             double Near(double value, double from, double to) => Math.Clamp(value + (Dice.Of(77, (ulong)i, (ulong)draw++) - .5) * wide * (to - from), from, to);
         }
-        Say($"The best is off by {best.Off:0.000}, and by {Off(all, 1, best.Values):0.000} on the other half: {best.Values}");
-        Judge(all, best.Values);
+        Say($"The best is off by {best.Off:0.000}, and by {Off(fires, 1, best.Values):0.000} on the other half: {best.Values}");
+        Judge(fires, best.Values);
     }
 
     /// <summary>How well the rule does at a pace it wasn't set by. HOUSE_PACE says which, as "4,1" for timber that lasts four times as long. Without it nothing is burned here.</summary>
@@ -126,7 +125,7 @@ public sealed class FireCounts(ITestOutputHelper says)
     public void At_another_pace()
     {
         if (Environment.GetEnvironmentVariable("HOUSE_PACE")?.Split(',') is not [var burns, var catches]) return;
-        Judge([Near(new(double.Parse(burns, CultureInfo.InvariantCulture), double.Parse(catches, CultureInfo.InvariantCulture)), 12)], new());
+        Judge([Near(Who.Nobody, new(double.Parse(burns, CultureInfo.InvariantCulture), double.Parse(catches, CultureInfo.InvariantCulture)), 12)], new());
     }
 
     /// <summary>
@@ -195,9 +194,9 @@ public sealed class FireCounts(ITestOutputHelper says)
     }
 
     /// <summary>The fires near, on as many threads as there is work for. HOUSE_FIRES_FILE keeps them for the next time.</summary>
-    private Fired Near(FirePace pace, int many)
+    private Fired Near(Who helps, FirePace pace, int many)
     {
-        return new(pace, Kept(string.Create(CultureInfo.InvariantCulture, $"{helps}-{pace.Burns}-{pace.Catches}"), many, i => Burnt.Near((ulong)i + 1, Lit[i % Lit.Length], helps, pace)));
+        return new(helps, pace, Kept(string.Create(CultureInfo.InvariantCulture, $"{helps}-{pace.Burns}-{pace.Catches}"), many, i => Burnt.Near((ulong)i + 1, Lit[i % Lit.Length], helps, pace)));
     }
 
     private Burnt[] Kept(string name, int many, Func<int, Burnt> burn)
@@ -214,7 +213,7 @@ public sealed class FireCounts(ITestOutputHelper says)
 
     private static Burnt[] Half(Burnt[] all, int which, int lit) => [.. all.Where((_, i) => i % Lit.Length == lit && (all.Length < 12 || which < 0 || i / Lit.Length % 2 == which))];
 
-    private Burnt[] Far(int lit, FarFire far, FirePace pace, int from, int many)
+    private static Burnt[] Far(Who helps, int lit, FarFire far, FirePace pace, int from, int many)
     {
         Burnt[] all = new Burnt[many];
         Parallel.For(0, many, i => all[i] = Burnt.Far((ulong)(from + i), Lit[lit], far, helps, pace));
@@ -231,7 +230,7 @@ public sealed class FireCounts(ITestOutputHelper says)
             {
                 Burnt[] real = Half(fired.Near, half, lit);
                 if (real.Length == 0) continue;
-                (double off, int parts) = OffOf(real, Far(lit, values, fired.Pace, 1, 24));
+                (double off, int parts) = OffOf(real, Far(fired.Helps, lit, values, fired.Pace, 1, 24));
                 (sum, many) = (sum + off, many + parts);
             }
         return Math.Sqrt(sum / many);
@@ -266,8 +265,8 @@ public sealed class FireCounts(ITestOutputHelper says)
             {
                 Burnt[] near = Half(fired.Near, -1, lit);
                 if (near.Length == 0) continue;
-                Burnt[] far = Far(lit, values, fired.Pace, 1000, 300);
-                Say($"{fired.Pace}, lit in the {Lit[lit]}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
+                Burnt[] far = Far(fired.Helps, lit, values, fired.Pace, 1000, 300);
+                Say($"{fired.Helps}, {fired.Pace}, lit in the {Lit[lit]}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
                 for (int i = 0; i < HouseMap.Parts.Length * 2; i++) Say($"    {(i < HouseMap.Parts.Length ? "left" : "right")} {HouseMap.Parts[i % HouseMap.Parts.Length].Name}: near {When(near, i)}, far {When(far, i)}");
             }
     }
