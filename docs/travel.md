@@ -242,6 +242,42 @@ Measured on `128×128` (2 km × 2 km at 16 m cells, `EngineTestHost`):
 - **Localized ground or hazard-area changes (`InvalidateRegion`):** when ground or a known hazard area changes in one place (such as a footbridge washing out or a causeway opening), call `FieldNetwork.InvalidateRegion(min, max)` after applying the change. Only coarse cells overlapping `[min..max]` (and their 1-cell border of adjacent edges) are re-sampled, then crossings, components, and the Engine grid are refreshed (~**26 ms** on `128×128`, vs ~130–146 ms full rebuild — mostly the Engine full-grid upload until `#13209` adds partial updates). Changes made without `InvalidateRegion` fall back safely to a full rebuild on revision change.
 - **Pointer-hover previews once prepared:** **0.07–0.18 ms** on unreachable targets (O(1) component check + bounded direct barrier probe) and **1.6–3.9 ms** on cached reachable hover cells.
 
+### Fields and roads together, on a country with many roads
+
+A field leg can join any road anywhere, so a country with 20 roads has thousands of legs that could be part of a way. Searching for all of them took about 30 s a question. `FieldNetwork` now guesses first and searches afterwards:
+
+1. Every possible leg starts as a guess: the straight line at the best pace that `ExpectedFieldConditionAt` gives on any ground at that time. Where the pace changes on the way, such as when rain stops, the guess follows `TravelCondition.Until`.
+2. A small search over roads and guesses picks a way. Only the field legs on it are searched for by the Engine, and what they really take replaces the guess. A leg to one join also says how near the joins beside it can be at best.
+3. This goes on until no way that is left could be more than 3 % better than the best real one, or until 24 field legs have been searched for. `RouteChoices.StoppedEarly` tells of the latter.
+4. `RoadNetwork` prices what was found, so gates, hours, weather and costs count exactly as on roads alone.
+
+The offers are the best way, the best one straight across the fields, the best one along roads, and then whatever else was found, up to `maxRoutes`. A way along roads crosses fields only to get to its first road and from its last. It gets up to 8 searches of its own and may be about 10 % longer than the best such way.
+
+Finished field legs are kept until `IOpenGround.Revision` or `IFieldRoutePolicy.PolicyRevision` changes, so a pointer that moves over the map mostly pays for the legs near it. To spread one question over frames, ask it in steps:
+
+```csharp
+// Each time the pointer has moved to another place:
+question = field.Ask(home, TravelPoint.Field(underPointer), clock.Now, knownFieldPolicy);
+
+// Once a frame:
+if (question.Answer is null && question.Step()) Show(question.Answer!);
+```
+
+Measured on a made country of 8,192 m with 128 by 128 cells, 24 roads and 5 bridges (`ManyRoadsTests`, on a Linux build machine):
+
+| | Before | Now |
+| --- | --- | --- |
+| Searches for one question | about 1,465 | 3 to 25 |
+| Time for one question | about 30 s | 12 to 230 ms, half of them under 95 ms |
+| The next place under a pointer | about 30 s | half of them under 12 ms, 150 ms at most |
+
+What this gives up, and what a game should know:
+
+- A field leg that goes through a road's `Gate` meets it: the leg carries the gate too, and `KnownMayPass` and `ITravelRules.MayPass` are asked about it as on the road. That holds where the ground on both sides (3.5 m from the middle) keeps people from walking round. Where it doesn't, they do walk round, so a gate that is meant to hold somebody needs walls in `IOpenGround`.
+- The best way can be up to about 3 % longer than the best there is. Against a search over every pair, on 492 questions in 17 smaller countries, the most was 2.3 %, and 43 stopped early.
+- The guess looks at eight places of each `GroundPoint.Kind`. Where the pace differs much within one kind, by height for instance, a better way may be missed. Give such ground a kind of its own.
+- A pace that gets better without `Until` saying so can't be foreseen, and a better way may be missed too.
+
 ### Connected coarse terrain, local checks, and exact smoothed pricing
 
 - **No false shortcuts across water or bridges:** `IOpenGround.SurfacesAt` returns all surface layers at `(x, z)` (for example layer 0 underpass at `y = 0` and layer 1 bridge deck at `y = 3.5`). A coarse cell split by water or a barrier between two banks is never emitted as a single merged cell; points standing on either bank inside a split cell anchor locally only to their own bank. Joining or leaving a road requires matching actual elevation (`IFieldRoutePolicy.MaxJoinElevationDiff`), so an underpass never jumps onto a bridge deck overhead.

@@ -978,6 +978,38 @@ public sealed class FieldTravelTests(ITestOutputHelper output)
         });
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_field_leg_that_goes_through_a_road_gate_meets_it_unless_one_can_walk_round(bool walled)
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            // A road from west to east through a gate at x = 32, in a wall with a gap of 5 m or on open land.
+            SimpleGround ground = new(
+                min: new(0, 0), max: new(64, 64), cellSize: 4.0,
+                isWater: (x, z) => walled && x is >= 31 and <= 33 && (z is < 29.5 or > 34.5));
+            Road road = new("the road", Place, [new(2, 0, 32), new(62, 0, 32)], new Gate("the gate", 30));
+            using FieldNetwork field = new(engine.Spatial, ground, new RoadNetwork([road]));
+            TravelPoint west = TravelPoint.Field(new Spot(Place, new(12, 0, 22), Quaternion.Identity)), east = TravelPoint.Field(new Spot(Place, new(52, 0, 40), Quaternion.Identity));
+            SimplePolicy hopeful = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6);
+            SimplePolicy knowing = new(modeKey: "walker", speed: 2.0, fieldSpeed: 2.0, bodyWidth: 0.6) { KnownClosedCrossings = ["the gate"], PolicyRev = 1 };
+            foreach ((TravelPoint from, TravelPoint to) in ((TravelPoint, TravelPoint)[])[(west, east), (east, west), (TravelPoint.Road(new OnRoad(road, 30, passed: 0)), east)])
+            {
+                RouteChoices open = field.Routes(from, to, 0, hopeful);
+                RouteChoices shut = field.Routes(from, to, 0, knowing);
+                Assert.True(open.HasRoute, open.WhyNot);
+                // Whoever doesn't know that it is shut plans to go through, and will find out there.
+                if (walled) Assert.Contains(open.Best!.Legs, static leg => leg.Leg.Road.Gates.Any(static gate => gate.Name == "the gate"));
+                Assert.Equal(!walled, shut.HasRoute);
+                if (walled) Assert.Contains("the gate", shut.WhyNot, StringComparison.Ordinal);
+            }
+            // Somebody who has gone through already doesn't need it any more.
+            Assert.True(field.Routes(TravelPoint.Road(new OnRoad(road, 30, passed: 1)), east, 0, knowing).HasRoute);
+        });
+    }
+
     private sealed record SavedFieldTrip(ClockState Clock, TravelState Travel, IReadOnlyList<FieldRoadState> FieldRoads);
 
     private sealed class SimpleGround(

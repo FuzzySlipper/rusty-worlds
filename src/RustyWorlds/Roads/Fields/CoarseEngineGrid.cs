@@ -20,6 +20,8 @@ internal sealed class CoarseEngineGrid : IDisposable
     private const int Stride = 3;
     private const double CostScale = 10.0;
     private const int MaxCachedQueries = 256;
+    private const int MaxFoundPaths = 1024;
+    private const int SamplesPerKind = 8;
 
     internal readonly record struct NodeKey(int Cx, int Cz, int Layer);
 
@@ -34,6 +36,8 @@ internal sealed class CoarseEngineGrid : IDisposable
         double SmoothedLength,
         string? WhyNot,
         IReadOnlyList<RouteRefusal> Refusals);
+
+    private readonly record struct PathEnds(Vector3 From, int FromLayer, Vector3 To, int ToLayer);
 
     private sealed record CrossingSpan(
         FieldCrossing Crossing,
@@ -82,6 +86,10 @@ internal sealed class CoarseEngineGrid : IDisposable
     private readonly HashSet<(string Where, string Why)> seenCrossingRefusals = [];
     private readonly Dictionary<(int From, int To), PlanarNavCell[]?> pathCache = [];
     private readonly Queue<(int From, int To)> pathCacheOrder = new();
+    // Finished ways, smoothed and all, between points that are asked about again: a pointer over the map asks about the same start each time.
+    private readonly Dictionary<PathEnds, FieldPathResult> foundPaths = [];
+    private readonly Queue<PathEnds> foundPathOrder = new();
+    private readonly List<GroundPoint> samples = [];
     private readonly List<(Vector2 Min, Vector2 Max)> dirtyRegions = [];
     private NavigationTraversalCell[] baseOverlay = [];
     private PendingBuildState? pendingBuild;
@@ -387,6 +395,9 @@ internal sealed class CoarseEngineGrid : IDisposable
         seenCrossingRefusals.Clear();
         pathCache.Clear();
         pathCacheOrder.Clear();
+        foundPaths.Clear();
+        foundPathOrder.Clear();
+        samples.Clear();
 
         List<PlanarNavCell> engineCells = new(nodes.Count + edges.Count * 2);
         List<NavigationTraversalCell> overlay = new(nodes.Count + edges.Count * 2);
@@ -631,6 +642,21 @@ internal sealed class CoarseEngineGrid : IDisposable
         return result;
     }
 
+    /// <summary>A few points of every kind of ground there is, spread over the land, to ask the rules how fast one gets on there at best.</summary>
+    internal IReadOnlyList<GroundPoint> Samples()
+    {
+        if (samples.Count > 0) return samples;
+        Dictionary<string, List<GroundPoint>> kinds = new(StringComparer.Ordinal);
+        foreach (CoarseNode node in nodes)
+        {
+            if (!kinds.TryGetValue(node.Point.Kind, out List<GroundPoint>? of)) kinds[node.Point.Kind] = of = [];
+            of.Add(node.Point);
+        }
+        foreach (List<GroundPoint> of in kinds.Values)
+            for (int i = 0; i < Math.Min(of.Count, SamplesPerKind); i++) samples.Add(of[(int)((long)i * of.Count / Math.Min(of.Count, SamplesPerKind))]);
+        return samples;
+    }
+
     /// <summary>
     /// Finds a smoothed, locally verified open-ground path between two legal <see cref="GroundPoint"/>s using the Engine's
     /// weighted A* search (<see cref="ISpatialService.RequestWeightedNavigationPath"/>).
@@ -644,6 +670,31 @@ internal sealed class CoarseEngineGrid : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
+        PathEnds ends = new(from.Feet, from.Layer, to.Feet, to.Layer);
+        bool known = foundPaths.TryGetValue(ends, out FieldPathResult? before);
+        if (excludedCrossings is { Count: > 0 })
+        {
+            // The best way stays the best when what is taken out of the land isn't on it.
+            return known && before!.Reached && !before.Gates.Any(gate => excludedCrossings.Contains(gate.Name))
+                ? before
+                : SearchPath(from, to, policy, excludedCrossings, excludedComponents);
+        }
+        if (known) return before!;
+
+        FieldPathResult found = SearchPath(from, to, policy, null, null);
+        if (foundPathOrder.Count >= MaxFoundPaths) foundPaths.Remove(foundPathOrder.Dequeue());
+        foundPaths[ends] = found;
+        foundPathOrder.Enqueue(ends);
+        return found;
+    }
+
+    private FieldPathResult SearchPath(
+        in GroundPoint from,
+        in GroundPoint to,
+        IFieldRoutePolicy policy,
+        HashSet<string>? excludedCrossings,
+        int[]? excludedComponents)
+    {
         bool hasExclusions = excludedCrossings is { Count: > 0 };
 
         // Same spot on the same layer: trivial 0-length arrival.

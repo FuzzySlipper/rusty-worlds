@@ -236,6 +236,12 @@ public sealed record RouteChoices(
 
     /// <summary>Whether at least one permitted route exists.</summary>
     public bool HasRoute => Options.Count > 0;
+
+    /// <summary>
+    /// Whether the search over fields and roads reached its limit before it could tell that nothing better is left. <see cref="Best"/> is then the best of what it
+    /// found, and may be longer than need be. Only <see cref="FieldNetwork"/> sets this.
+    /// </summary>
+    public bool StoppedEarly { get; init; }
 }
 
 /// <summary>

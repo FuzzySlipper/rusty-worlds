@@ -217,6 +217,13 @@ internal static class FieldMap
             float ex0 = 64f - 8f * (i + 1) / steps;
             float ex1 = 64f - 8f * i / steps;
             boxes.Add(Solid(new(ex0, 0, -21.4f), new(ex1, h, -18.6f), Stone));
+
+            // The deck's parapets go on down beside the ramps, so that nobody steps onto the bridge behind its gate.
+            foreach ((float z0, float z1) in (ReadOnlySpan<(float, float)>)[(-21.6f, -21.4f), (-18.6f, -18.4f)])
+            {
+                if (wx1 > 29f) boxes.Add(Solid(new(MathF.Max(wx0, 29f), 0, z0), new(wx1, h + .7f, z1), DarkStone));
+                boxes.Add(Solid(new(ex0, 0, z0), new(ex1, h + .7f, z1), DarkStone));
+            }
         }
 
         return [.. boxes];
@@ -341,7 +348,15 @@ internal sealed class FieldTerrain : IOpenGround
             whyNot = "cannot climb bridge from below";
             return false;
         }
+        // So have the ramps, from the gate posts up: one gets onto them at their foot only.
+        if (from.Kind == "ramp" && Beside(to.Feet) || to.Kind == "ramp" && Beside(from.Feet))
+        {
+            whyNot = "ramp parapet blocks stepping on from the side";
+            return false;
+        }
         whyNot = null;
         return true;
+
+        static bool Beside(Vector3 feet) => feet.Z is < -21.6f or > -18.4f;
     }
 }

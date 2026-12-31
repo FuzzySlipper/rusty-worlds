@@ -15,7 +15,7 @@ namespace RustyWorlds.Roads;
 /// <see cref="RoutePreview"/>s run directly through <see cref="RoadTravel"/> with identical piecewise arithmetic.
 /// </para>
 /// </summary>
-public sealed class FieldNetwork : IDisposable
+public sealed partial class FieldNetwork : IDisposable
 {
     private const double SameJoinMetres = 0.05;
 
@@ -23,7 +23,7 @@ public sealed class FieldNetwork : IDisposable
     private readonly IOpenGround ground;
     private readonly RoadNetwork? roads;
     private readonly Dictionary<string, CoarseEngineGrid> gridsByMode = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, (ulong GroundRev, ulong PolicyRev, List<RoadJoinCandidate> Joins)> cachedStaticJoins = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RoadJoins> cachedStaticJoins = new(StringComparer.Ordinal);
     private bool disposed;
 
     public FieldNetwork(ISpatialService spatial, IOpenGround ground, RoadNetwork? roads = null)
@@ -43,7 +43,7 @@ public sealed class FieldNetwork : IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(policy);
-        return gridsByMode.TryGetValue(policy.ModeKey, out CoarseEngineGrid? grid) && grid.Matches(policy);
+        return gridsByMode.TryGetValue(policy.ModeKey, out CoarseEngineGrid? grid) && grid.Matches(policy) && (roads is null || StaticJoins(policy) is { Next: var next } && next == roads.Roads.Count);
     }
 
     /// <summary>
@@ -57,8 +57,7 @@ public sealed class FieldNetwork : IDisposable
         if (!double.IsFinite(startTime))
             throw new ArgumentOutOfRangeException(nameof(startTime), $"Start time must be finite, not {startTime}.");
         if (!policy.MayUseField(out _)) return;
-        CoarseEngineGrid grid = GetOrCreateGrid(policy);
-        grid.EnsureBuilt(policy, startTime);
+        while (!PrepareStep(policy, startTime, int.MaxValue)) { }
     }
 
     /// <summary>
@@ -74,7 +73,7 @@ public sealed class FieldNetwork : IDisposable
             throw new ArgumentOutOfRangeException(nameof(startTime), $"Start time must be finite, not {startTime}.");
         if (!policy.MayUseField(out _)) return true;
         CoarseEngineGrid grid = GetOrCreateGrid(policy);
-        return grid.PrepareStep(policy, startTime, maxCells);
+        return grid.PrepareStep(policy, startTime, maxCells) && (roads is null || StaticJoinsStep(grid, policy, maxCells));
     }
 
     /// <summary>
@@ -179,11 +178,10 @@ public sealed class FieldNetwork : IDisposable
     }
 
     /// <summary>
-    /// Searches both open ground (via Rusty Engine weighted pathfinding) and existing <see cref="RoadNetwork"/> roads
-    /// for up to <paramref name="maxRoutes"/> permitted routes from <paramref name="from"/> to <paramref name="to"/>.
-    /// Completely read-only: leaves live ground, clock, supplies, and <see cref="Roads"/> untouched.
+    /// Asks the same as <see cref="Routes(TravelPoint, TravelPoint, double, IFieldRoutePolicy, int)"/>, to be worked out a bit at a time: call
+    /// <see cref="FieldQuestion.Step"/> once a frame until it says that it is done. Where the pointer has moved on, drop the question and ask a new one.
     /// </summary>
-    public RouteChoices Routes(TravelPoint from, TravelPoint to, double startTime, IFieldRoutePolicy policy, int maxRoutes = 4)
+    public FieldQuestion Ask(TravelPoint from, TravelPoint to, double startTime, IFieldRoutePolicy policy, int maxRoutes = 4)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(policy);
@@ -191,7 +189,40 @@ public sealed class FieldNetwork : IDisposable
             throw new ArgumentOutOfRangeException(nameof(startTime), $"Start time must be finite, not {startTime}.");
         if (maxRoutes < 1)
             throw new ArgumentOutOfRangeException(nameof(maxRoutes), $"maxRoutes must be at least 1, not {maxRoutes}.");
+        return new FieldQuestion(() => Work(from, to, startTime, policy, maxRoutes).GetEnumerator(), () => !policy.MayUseField(out _) || IsPrepared(policy));
+    }
 
+    /// <summary>
+    /// Searches both open ground (via Rusty Engine weighted pathfinding) and existing <see cref="RoadNetwork"/> roads
+    /// for up to <paramref name="maxRoutes"/> permitted routes from <paramref name="from"/> to <paramref name="to"/>.
+    /// Completely read-only: leaves live ground, clock, supplies, and <see cref="Roads"/> untouched.
+    /// </summary>
+    public RouteChoices Routes(TravelPoint from, TravelPoint to, double startTime, IFieldRoutePolicy policy, int maxRoutes = 4)
+    {
+        FieldQuestion question = Ask(from, to, startTime, policy, maxRoutes);
+        while (!question.Step()) { }
+        return question.Answer!;
+    }
+
+    /// <summary>Works a question out: gives null after each field leg that was searched, and the answer at the end.</summary>
+    private IEnumerable<RouteChoices?> Work(TravelPoint from, TravelPoint to, double startTime, IFieldRoutePolicy policy, int maxRoutes)
+    {
+        if (SimpleAnswer(from, to, startTime, policy, maxRoutes, out CoarseEngineGrid? grid, out Ends ends) is RouteChoices simple)
+        {
+            yield return simple;
+            yield break;
+        }
+        foreach (RouteChoices? answer in new MixedSearch(this, grid!, ends, startTime, policy, maxRoutes).Work()) yield return answer;
+    }
+
+    /// <summary>Where a question goes from and to: on a road, on open ground beside it, or both.</summary>
+    private readonly record struct Ends(OnRoad? FromRoad, GroundPoint? FromGround, OnRoad? ToRoad, GroundPoint? ToGround);
+
+    /// <summary>The answer where no roads and fields have to be put together, or null and what a <see cref="MixedSearch"/> needs.</summary>
+    private RouteChoices? SimpleAnswer(TravelPoint from, TravelPoint to, double startTime, IFieldRoutePolicy policy, int maxRoutes, out CoarseEngineGrid? grid, out Ends ends)
+    {
+        grid = null;
+        ends = default;
         // 1. Resolve named RoadPlace endpoints.
         if (!TryResolveEndpoint(from, out OnRoad? fromRoad, out Spot fromSpot, out int? fromLayer, out string? fromErr))
             return new RouteChoices([], [new RouteRefusal("start", fromErr!)], $"Invalid start: {fromErr}");
@@ -222,7 +253,7 @@ public sealed class FieldNetwork : IDisposable
         }
 
         // 3. Build or reuse cached Engine coarse grid for this mode and knowledge revision.
-        CoarseEngineGrid grid = GetGrid(policy, startTime);
+        grid = GetGrid(policy, startTime);
 
         // 4. Validate off-road endpoints stand on legal open ground.
         GroundPoint? fromGround = null;
@@ -304,336 +335,9 @@ public sealed class FieldNetwork : IDisposable
             return new RouteChoices([], finalRefusals, finalWhy);
         }
 
-        // 6. Mixed open-ground + RoadNetwork routing:
-        //    Collect locally reachable, elevation-matched road join points, generate Engine-searched field legs,
-        //    compose a query-local RoadNetwork, and price everything through W2a's exact RoadNetwork / TravelMath.
-        return RouteMixed(grid, fromRoad, fromGround, toRoad, toGround, startTime, policy, maxRoutes);
-    }
-
-    private RouteChoices RouteMixed(
-        CoarseEngineGrid grid,
-        OnRoad? fromRoad,
-        GroundPoint? fromGround,
-        OnRoad? toRoad,
-        GroundPoint? toGround,
-        double startTime,
-        IFieldRoutePolicy policy,
-        int maxRoutes)
-    {
-        List<RouteRefusal> extraRefusals = [];
-        List<Road> localRoads = [.. roads!.Roads];
-        List<RoadJoinCandidate> roadJoins = CollectReachableRoadJoins(grid, fromGround, toGround, policy);
-
-        // Track field road endpoints that attach to permanent roads or to synthetic start/goal anchor nodes.
-        List<GeneratedConnector> connectors = [];
-        HashSet<string> connectorKeys = new(StringComparer.Ordinal);
-
-        bool TryAddConnector(
-            string tag,
-            in GroundPoint aGround,
-            OnRoad? aRoad,
-            bool aIsStart,
-            in GroundPoint bGround,
-            OnRoad? bRoad,
-            bool bIsGoal,
-            bool keepRefusedOnly = true)
-        {
-            if (aRoad is OnRoad ar && bRoad is OnRoad br && ar.Road == br.Road && Math.Abs(ar.Metres - br.Metres) <= SameJoinMetres)
-                return false;
-            if (aGround.Layer == bGround.Layer && Road.Flat(aGround.Feet, bGround.Feet) <= TravelMath.SameMetres)
-                return false;
-
-            string key = string.Create(CultureInfo.InvariantCulture,
-                $"{aGround.Feet.X:0.00},{aGround.Feet.Y:0.00},{aGround.Feet.Z:0.00},{aGround.Layer}->{bGround.Feet.X:0.00},{bGround.Feet.Y:0.00},{bGround.Feet.Z:0.00},{bGround.Layer}");
-            if (!connectorKeys.Add(key)) return true;
-
-            List<Road> generated = [];
-            AddFieldLegsWithCrossingFallbacks(
-                grid, tag, aGround, aRoad, bGround, bRoad,
-                startTime, policy, generated, extraRefusals, out _, out bool hasUnrefusedLeg);
-
-            if (generated.Count == 0) return false;
-            if (!hasUnrefusedLeg && !keepRefusedOnly) return false;
-            foreach (Road fieldRoad in generated)
-            {
-                localRoads.Add(fieldRoad);
-                connectors.Add(new GeneratedConnector(tag, fieldRoad, aGround, aRoad, bGround, bRoad, aIsStart, bIsGoal));
-            }
-            return hasUnrefusedLeg;
-        }
-
-        // 6a. Direct field leg from start -> goal (when both can step onto open ground).
-        if (fromGround is GroundPoint fg && toGround is GroundPoint tg)
-            TryAddConnector("direct", fg, fromRoad, aIsStart: fromRoad is null, tg, toRoad, bIsGoal: toRoad is null);
-
-        // 6b. Field entry legs from start to reachable road joins: filter wrong-bank components in O(1) and continue
-        //     along each road until up to 2 genuinely passable joins succeed (so wrong-bank marks or marks reachable only
-        //     across a known-closed crossing never starve an upstream road bridge).
-        if (fromGround is GroundPoint fgEntry)
-        {
-            HashSet<int> fromComponents = ComponentsOf(grid, fgEntry, policy);
-            AddBestRoadJoins(roadJoins, fgEntry, fromComponents, maxPerRoad: 2,
-                (join, keepRefusedOnly) => TryAddConnector("join", fgEntry, fromRoad, aIsStart: fromRoad is null, join.Ground, join.Position, bIsGoal: false, keepRefusedOnly));
-        }
-
-        // 6c. Field exit legs from reachable road leaves to goal.
-        if (toGround is GroundPoint tgExit)
-        {
-            HashSet<int> toComponents = ComponentsOf(grid, tgExit, policy);
-            AddBestRoadJoins(roadJoins, tgExit, toComponents, maxPerRoad: 2,
-                (leave, keepRefusedOnly) => TryAddConnector("leave", leave.Ground, leave.Position, aIsStart: false, tgExit, toRoad, bIsGoal: toRoad is null, keepRefusedOnly));
-        }
-
-        // 6d. Cross-branch field connectors between distinct permanent roads (e.g., leaving the road at a fork or
-        //     before a shut gate to cross a field and join another branch on the right bank).
-        List<RoadJoinCandidate> branchAnchors = SelectCrossBranchAnchors(roadJoins);
-        for (int i = 0; i < branchAnchors.Count; i++)
-        {
-            RoadJoinCandidate a = branchAnchors[i];
-            for (int j = i + 1; j < branchAnchors.Count; j++)
-            {
-                RoadJoinCandidate b = branchAnchors[j];
-                if (a.Position.Road == b.Position.Road) continue;
-                // Only connect branches that share a connected coarse component (O(1)).
-                if (a.Component != b.Component) continue;
-                TryAddConnector("cut", a.Ground, a.Position, aIsStart: false, b.Ground, b.Position, bIsGoal: false);
-                TryAddConnector("cut", b.Ground, b.Position, aIsStart: false, a.Ground, a.Position, bIsGoal: false);
-            }
-        }
-
-        // Also allow leaving a road right before a known-closed gate to rejoin past it or on another branch.
-        if (fromRoad is OnRoad frKnown && fromGround is GroundPoint frGp)
-        {
-            foreach (RoadJoinCandidate other in branchAnchors)
-            {
-                if (other.Position.Road == frKnown.Road && Math.Abs(other.Position.Metres - frKnown.Metres) <= SameJoinMetres)
-                    continue;
-                TryAddConnector("detour", frGp, frKnown, aIsStart: false, other.Ground, other.Position, bIsGoal: false);
-            }
-        }
-
-        // 6e. Build query-local RoadJunctions merging any links that land on the same (Road, Metres).
-        JunctionBuilder junctionBuilder = new(roads.Junctions);
-
-        // If start or goal is off-road, link all outgoing/incoming field connectors together at a shared anchor junction
-        // and pick the start/goal OnRoad on the first matching connector.
-        OnRoad? queryStart = fromRoad;
-        OnRoad? queryGoal = toRoad;
-
-        List<OnRoad> startLinks = [];
-        List<OnRoad> goalLinks = [];
-
-        foreach (GeneratedConnector conn in connectors)
-        {
-            OnRoad connStart = new(conn.FieldRoad, 0);
-            OnRoad connEnd = new(conn.FieldRoad, conn.FieldRoad.Length);
-
-            if (conn.FromRoad is OnRoad ra)
-                junctionBuilder.Link(new OnRoad(ra.Road, ra.Metres), connStart);
-            else if (conn.FromIsStart)
-                startLinks.Add(connStart);
-
-            if (conn.ToRoad is OnRoad rb)
-                junctionBuilder.Link(new OnRoad(rb.Road, rb.Metres), connEnd);
-            else if (conn.ToIsGoal)
-                goalLinks.Add(connEnd);
-        }
-
-        if (queryStart is null)
-        {
-            if (startLinks.Count == 0)
-            {
-                extraRefusals.AddRange(grid.CrossingRefusals);
-                List<RouteRefusal> dedup = DeduplicateRefusals(extraRefusals);
-                string why = dedup.Count > 0
-                    ? $"No permitted route: {string.Join("; ", dedup.Select(r => $"{r.Where} ({r.Why})"))}"
-                    : "No open-ground route leaves the start point.";
-                return new RouteChoices([], dedup, why);
-            }
-            queryStart = startLinks[0];
-            for (int i = 1; i < startLinks.Count; i++)
-                junctionBuilder.Link(startLinks[0], startLinks[i]);
-        }
-
-        if (queryGoal is null)
-        {
-            if (goalLinks.Count == 0)
-            {
-                extraRefusals.AddRange(grid.CrossingRefusals);
-                List<RouteRefusal> dedup = DeduplicateRefusals(extraRefusals);
-                string why = dedup.Count > 0
-                    ? $"No permitted route: {string.Join("; ", dedup.Select(r => $"{r.Where} ({r.Why})"))}"
-                    : "No open-ground route reaches the destination.";
-                return new RouteChoices([], dedup, why);
-            }
-            queryGoal = goalLinks[0];
-            for (int i = 1; i < goalLinks.Count; i++)
-                junctionBuilder.Link(goalLinks[0], goalLinks[i]);
-        }
-
-        RoadNetwork combined = new(localRoads, junctionBuilder.Build());
-        FieldPolicyAdapter adapter = new(ground, policy);
-        RouteChoices choices = combined.Routes(queryStart.Value, queryGoal.Value, startTime, adapter, maxRoutes);
-
-        // If W2a pricing refused a scheduled FieldCrossing after accounting for preceding legs or mid-leg speed changes,
-        // retry affected connectors AND rescan road joins/exits/cross-branch anchors with those refused crossings excluded
-        // so open alternate crossings or upstream road bridges are discovered while retaining scheduled options.
-        if (ground.Crossings.Count > 0 && choices.Refusals.Count > 0)
-        {
-            HashSet<string> knownCrossingNames = new(ground.Crossings.Select(c => c.Name), StringComparer.Ordinal);
-            HashSet<string> retriedExclusions = new(StringComparer.Ordinal);
-            HashSet<string> seenRoadNames = new(localRoads.Select(r => r.Name), StringComparer.Ordinal);
-            int maxRetries = ground.Crossings.Count;
-
-            for (int retry = 0; retry < maxRetries; retry++)
-            {
-                List<string> newlyRefusedCrossings = [];
-                foreach (RouteRefusal refusal in choices.Refusals)
-                    if (knownCrossingNames.Contains(refusal.Where) && retriedExclusions.Add(refusal.Where))
-                        newlyRefusedCrossings.Add(refusal.Where);
-                if (newlyRefusedCrossings.Count == 0) break;
-
-                int[] excludedComp = grid.ComputeComponentsExcluding(retriedExclusions);
-                Dictionary<string, bool> retryResults = new(StringComparer.Ordinal);
-                bool addedAlternate = false;
-
-                bool TryAddRetryConnector(
-                    string tag,
-                    in GroundPoint aGround,
-                    OnRoad? aRoad,
-                    bool aIsStart,
-                    in GroundPoint bGround,
-                    OnRoad? bRoad,
-                    bool bIsGoal,
-                    bool keepRefusedOnly)
-                {
-                    if (aRoad is OnRoad ar && bRoad is OnRoad br && ar.Road == br.Road && Math.Abs(ar.Metres - br.Metres) <= SameJoinMetres)
-                        return false;
-                    if (aGround.Layer == bGround.Layer && Road.Flat(aGround.Feet, bGround.Feet) <= TravelMath.SameMetres)
-                        return false;
-
-                    string key = string.Create(CultureInfo.InvariantCulture,
-                        $"{aGround.Feet.X:0.00},{aGround.Feet.Y:0.00},{aGround.Feet.Z:0.00},{aGround.Layer}->{bGround.Feet.X:0.00},{bGround.Feet.Y:0.00},{bGround.Feet.Z:0.00},{bGround.Layer}");
-                    if (retryResults.TryGetValue(key, out bool cachedOutcome))
-                        return cachedOutcome;
-
-                    List<Road> generated = [];
-                    AddFieldLegsWithCrossingFallbacks(
-                        grid, tag, aGround, aRoad, bGround, bRoad,
-                        startTime, policy, generated, extraRefusals, out _, out bool hasUnrefusedLeg,
-                        initialExcluded: retriedExclusions, initialExcludedComponents: excludedComp);
-
-                    if (generated.Count == 0 || (!hasUnrefusedLeg && !keepRefusedOnly))
-                    {
-                        retryResults[key] = false;
-                        return false;
-                    }
-
-                    foreach (Road altRoad in generated)
-                    {
-                        if (!seenRoadNames.Add(altRoad.Name)) continue;
-                        localRoads.Add(altRoad);
-                        connectors.Add(new GeneratedConnector(tag, altRoad, aGround, aRoad, bGround, bRoad, aIsStart, bIsGoal));
-
-                        OnRoad altStart = new(altRoad, 0);
-                        OnRoad altEnd = new(altRoad, altRoad.Length);
-                        if (aRoad is OnRoad fra) junctionBuilder.Link(new OnRoad(fra.Road, fra.Metres), altStart);
-                        else if (aIsStart) junctionBuilder.Link(queryStart.Value, altStart);
-                        if (bRoad is OnRoad trb) junctionBuilder.Link(new OnRoad(trb.Road, trb.Metres), altEnd);
-                        else if (bIsGoal) junctionBuilder.Link(queryGoal.Value, altEnd);
-                        addedAlternate = true;
-                    }
-
-                    retryResults[key] = hasUnrefusedLeg;
-                    return hasUnrefusedLeg;
-                }
-
-                // 1. Retry existing connectors whose field legs relied on any refused crossing.
-                int existingCount = connectors.Count;
-                for (int i = 0; i < existingCount; i++)
-                {
-                    GeneratedConnector conn = connectors[i];
-                    bool carriesRefused = false;
-                    for (int g = 0; g < conn.FieldRoad.Gates.Count; g++)
-                        if (retriedExclusions.Contains(conn.FieldRoad.Gates[g].Name)) { carriesRefused = true; break; }
-                    if (!carriesRefused) continue;
-
-                    TryAddRetryConnector(
-                        conn.Tag, conn.FromGround, conn.FromRoad, conn.FromIsStart,
-                        conn.ToGround, conn.ToRoad, conn.ToIsGoal, keepRefusedOnly: true);
-                }
-
-                // 2. Rescan road joins from start using the reduced component table so joins hidden behind a
-                //    closing crossing discover upstream same-bank joins while keeping scheduled options intact.
-                if (fromGround is GroundPoint fgRetryEntry)
-                {
-                    HashSet<int> fromExcludedComps = ComponentsOf(grid, fgRetryEntry, policy, excludedComp);
-                    AddBestRoadJoins(roadJoins, fgRetryEntry, fromExcludedComps, maxPerRoad: 2,
-                        (join, keepRefusedOnly) => TryAddRetryConnector(
-                            "join", fgRetryEntry, fromRoad, aIsStart: fromRoad is null,
-                            join.Ground, join.Position, bIsGoal: false, keepRefusedOnly),
-                        excludedComp);
-                }
-
-                // 3. Rescan road exits to goal using the reduced component table so exits hidden behind a crossing
-                //    that closes during the road approach (e.g. an upstream road bridge) are added cleanly.
-                if (toGround is GroundPoint tgRetryExit)
-                {
-                    HashSet<int> toExcludedComps = ComponentsOf(grid, tgRetryExit, policy, excludedComp);
-                    AddBestRoadJoins(roadJoins, tgRetryExit, toExcludedComps, maxPerRoad: 2,
-                        (leave, keepRefusedOnly) => TryAddRetryConnector(
-                            "leave", leave.Ground, leave.Position, aIsStart: false,
-                            tgRetryExit, toRoad, bIsGoal: toRoad is null, keepRefusedOnly),
-                        excludedComp);
-                }
-
-                // 4. Rescan cross-branch cuts and road detours per reduced component in case removing the refused
-                //    crossing split a road across banks and exposed a new bank anchor.
-                List<RoadJoinCandidate> excludedAnchors = SelectCrossBranchAnchors(roadJoins, excludedComp);
-                for (int i = 0; i < excludedAnchors.Count; i++)
-                {
-                    RoadJoinCandidate a = excludedAnchors[i];
-                    int compA = excludedComp[a.AnchorNode.Index];
-                    for (int j = i + 1; j < excludedAnchors.Count; j++)
-                    {
-                        RoadJoinCandidate b = excludedAnchors[j];
-                        if (a.Position.Road == b.Position.Road) continue;
-                        if (compA != excludedComp[b.AnchorNode.Index]) continue;
-                        TryAddRetryConnector("cut", a.Ground, a.Position, aIsStart: false, b.Ground, b.Position, bIsGoal: false, keepRefusedOnly: true);
-                        TryAddRetryConnector("cut", b.Ground, b.Position, aIsStart: false, a.Ground, a.Position, bIsGoal: false, keepRefusedOnly: true);
-                    }
-                }
-                if (fromRoad is OnRoad frRetry && fromGround is GroundPoint frRetryGp)
-                {
-                    HashSet<int> fromExcludedComps = ComponentsOf(grid, frRetryGp, policy, excludedComp);
-                    foreach (RoadJoinCandidate other in excludedAnchors)
-                    {
-                        if (!fromExcludedComps.Contains(excludedComp[other.AnchorNode.Index])) continue;
-                        if (other.Position.Road == frRetry.Road && Math.Abs(other.Position.Metres - frRetry.Metres) <= SameJoinMetres)
-                            continue;
-                        TryAddRetryConnector("detour", frRetryGp, frRetry, aIsStart: false, other.Ground, other.Position, bIsGoal: false, keepRefusedOnly: true);
-                    }
-                }
-
-                if (!addedAlternate) break;
-                combined = new RoadNetwork(localRoads, junctionBuilder.Build());
-                choices = combined.Routes(queryStart.Value, queryGoal.Value, startTime, adapter, maxRoutes);
-            }
-        }
-
-        if (choices.HasRoute)
-            return choices;
-
-        List<RouteRefusal> allRefusals = [];
-        foreach (RouteRefusal r in choices.Refusals)
-            if (!r.Where.StartsWith(FieldRoad.Prefix, StringComparison.Ordinal)) allRefusals.Add(r);
-        allRefusals.AddRange(extraRefusals);
-        allRefusals.AddRange(grid.CrossingRefusals);
-        List<RouteRefusal> finalRefusals = DeduplicateRefusals(allRefusals);
-        string finalWhy = finalRefusals.Count > 0
-            ? $"No permitted route: {string.Join("; ", finalRefusals.Select(r => $"{r.Where} ({r.Why})"))}"
-            : choices.WhyNot ?? "No permitted route reaches the destination.";
-        return new RouteChoices([], finalRefusals, finalWhy);
+        // 6. Roads and open ground together.
+        ends = new Ends(fromRoad, fromGround, toRoad, toGround);
+        return null;
     }
 
     private List<RoadJoinCandidate> CollectReachableRoadJoins(
@@ -642,16 +346,8 @@ public sealed class FieldNetwork : IDisposable
         GroundPoint? toGround,
         IFieldRoutePolicy policy)
     {
-        if (!cachedStaticJoins.TryGetValue(policy.ModeKey, out var cached)
-            || cached.GroundRev != ground.Revision
-            || cached.PolicyRev != policy.PolicyRevision)
-        {
-            List<RoadJoinCandidate> staticJoins = BuildStaticRoadJoins(grid, policy);
-            cached = (ground.Revision, policy.PolicyRevision, staticJoins);
-            cachedStaticJoins[policy.ModeKey] = cached;
-        }
-
-        List<RoadJoinCandidate> candidates = [.. cached.Joins];
+        while (!StaticJoinsStep(grid, policy, int.MaxValue)) { }
+        List<RoadJoinCandidate> candidates = [.. StaticJoins(policy)!.Joins];
         if (fromGround is null && toGround is null) return candidates;
 
         foreach (Road road in roads!.Roads)
@@ -663,13 +359,31 @@ public sealed class FieldNetwork : IDisposable
         return candidates;
     }
 
-    private List<RoadJoinCandidate> BuildStaticRoadJoins(CoarseEngineGrid grid, IFieldRoutePolicy policy)
+    /// <summary>Where one can step on and off the roads, for as long as ground and rules stay as they are. Laid road by road.</summary>
+    private sealed class RoadJoins(ulong groundRev, ulong policyRev)
     {
-        List<RoadJoinCandidate> candidates = [];
+        internal ulong GroundRev { get; } = groundRev;
+        internal ulong PolicyRev { get; } = policyRev;
+        internal List<RoadJoinCandidate> Joins { get; } = [];
+        internal int Next { get; set; }
+
+        /// <summary>The gates on roads that were asked about, and whether one can walk round them over the ground beside.</summary>
+        internal Dictionary<(Road Road, int Gate), bool> OpenBeside { get; } = [];
+    }
+
+    private RoadJoins? StaticJoins(IFieldRoutePolicy policy) =>
+        cachedStaticJoins.TryGetValue(policy.ModeKey, out RoadJoins? kept) && kept.GroundRev == ground.Revision && kept.PolicyRev == policy.PolicyRevision ? kept : null;
+
+    /// <summary>Lays the joins of a few more roads, about <paramref name="most"/> joins at once, and says whether that was the last of them.</summary>
+    private bool StaticJoinsStep(CoarseEngineGrid grid, IFieldRoutePolicy policy, int most)
+    {
+        RoadJoins joins = StaticJoins(policy) ?? (cachedStaticJoins[policy.ModeKey] = new RoadJoins(ground.Revision, policy.PolicyRevision));
+        List<RoadJoinCandidate> candidates = joins.Joins;
         double sampleStep = Math.Max(ground.CellSize, 4.0);
 
-        foreach (Road road in roads!.Roads)
+        for (int before = candidates.Count; joins.Next < roads!.Roads.Count && candidates.Count - before < most;)
         {
+            Road road = roads.Roads[joins.Next++];
             if (!string.Equals(road.Place, ground.Place, StringComparison.Ordinal)) continue;
 
             SortedSet<double> marks = [0.0, road.Length];
@@ -700,7 +414,7 @@ public sealed class FieldNetwork : IDisposable
                 }
             }
         }
-        return candidates;
+        return joins.Next >= roads.Roads.Count;
     }
 
     private void TryAddDynamicJoin(List<RoadJoinCandidate> list, CoarseEngineGrid grid, Road road, double rawMark, IFieldRoutePolicy policy)
@@ -790,7 +504,8 @@ public sealed class FieldNetwork : IDisposable
                 break;
             }
 
-            Road fieldRoad = new(FieldRoad.MakeName(tag, pts, path.Gates), ground.Place, pts, path.Gates);
+            IReadOnlyList<Gate> gates = WithRoadGates(grid, pts, path.Gates, aRoad, policy);
+            Road fieldRoad = new(FieldRoad.MakeName(tag, pts, gates), ground.Place, pts, gates);
             targetRoads.Add(fieldRoad);
 
             // Keep this leg in the graph so RoadNetwork evaluates KnownMayPass at the exact arrival moment (e.g., opening
@@ -819,6 +534,80 @@ public sealed class FieldNetwork : IDisposable
             }
             excludedComp = null;
             if (!excluded!.Add(closedCrossingName)) break;
+        }
+    }
+
+    /// <summary>
+    /// The gates of a field leg, with those that stand on a road where the leg goes through. Crossing the fields doesn't open a gate: a leg that goes through it has to
+    /// find it open like anybody on the road, unless one can walk round it.
+    /// </summary>
+    private IReadOnlyList<Gate> WithRoadGates(CoarseEngineGrid grid, Vector3[] line, IReadOnlyList<Gate> gates, OnRoad? from, IFieldRoutePolicy policy)
+    {
+        if (roads is null) return gates;
+        List<Gate>? all = null;
+        foreach (Road road in roads.Roads)
+        {
+            if (road.Gates.Count == 0 || !string.Equals(road.Place, ground.Place, StringComparison.Ordinal)) continue;
+            for (int i = 0; i < road.Gates.Count; i++)
+            {
+                Vector3 at = road.At(road.Gates[i].Metres).Feet;
+                Vector2 along = AlongAt(road, road.Gates[i].Metres);
+                // Somebody who stands right at the gate is on the side that they came from.
+                int side = from is OnRoad here && here.Road == road ? (here.PassedFor(RoadDirection.Forward) > i ? 1 : -1) : 0;
+                double metres = 0;
+                for (int p = 0; p + 1 < line.Length; p++)
+                {
+                    Vector3 a = line[p], b = line[p + 1];
+                    double before = Ahead(a), after = Ahead(b), length = Road.Flat(a, b);
+                    if (Math.Abs(before) > AtGate) side = Math.Sign(before);
+                    else if (side == 0) side = -Math.Sign(after);
+                    if (Math.Abs(after) > AtGate && Math.Sign(after) == -side)
+                    {
+                        float part = (float)Math.Clamp(before / (before - after), 0, 1);
+                        Vector3 through = Vector3.Lerp(a, b, part);
+                        if (Road.Flat(through, at) <= BesideGate && Math.Abs(through.Y - at.Y) <= BesideGate && !OpenBeside(grid, road, i, policy))
+                            (all ??= [.. gates]).Add(new Gate(road.Gates[i].Name, metres + length * part));
+                    }
+                    metres += length;
+                }
+
+                double Ahead(Vector3 feet) => ((double)feet.X - at.X) * along.X + ((double)feet.Z - at.Z) * along.Y;
+            }
+        }
+        if (all is null) return gates;
+        all.Sort(static (a, b) => a.Metres.CompareTo(b.Metres));
+        return all;
+    }
+
+    /// <summary>How near to a gate one stands at it, and how far beside it on either side a way still leads through it, in metres.</summary>
+    private const double AtGate = .01, BesideGate = 3;
+
+    private static Vector2 AlongAt(Road road, double metres)
+    {
+        Vector3 back = road.At(Math.Max(0, metres - .5)).Feet, ahead = road.At(Math.Min(road.Length, metres + .5)).Feet;
+        return Vector2.Normalize(new(ahead.X - back.X, ahead.Z - back.Z));
+    }
+
+    /// <summary>Whether one can leave the road before a gate, walk by beside it and be back on the road behind it.</summary>
+    private bool OpenBeside(CoarseEngineGrid grid, Road road, int gate, IFieldRoutePolicy policy)
+    {
+        Dictionary<(Road Road, int Gate), bool> known = StaticJoins(policy)!.OpenBeside;
+        if (known.TryGetValue((road, gate), out bool open)) return open;
+        double metres = road.Gates[gate].Metres;
+        Vector2 along = AlongAt(road, metres), aside = new Vector2(-along.Y, along.X) * (float)(BesideGate + .5);
+        if (On(metres - 2, 0) is GroundPoint before && On(metres + 2, 0) is GroundPoint behind)
+        {
+            foreach (int side in (ReadOnlySpan<int>)[-1, 1])
+                open |= On(metres - 2, side) is GroundPoint off && On(metres + 2, side) is GroundPoint back
+                    && grid.CheckBidirectionalStep(before, off, policy, out _) && grid.CheckBidirectionalStep(off, back, policy, out _) && grid.CheckBidirectionalStep(back, behind, policy, out _);
+        }
+        return known[(road, gate)] = open;
+
+        GroundPoint? On(double at, int side)
+        {
+            Spot spot = road.At(Math.Clamp(at, 0, road.Length));
+            Vector3 feet = spot.Feet + new Vector3(aside.X, 0, aside.Y) * side;
+            return grid.TryResolveLegalPoint(new Spot(spot.Place, feet, spot.Turn), preferredLayer: null, policy, out GroundPoint point, out _) ? point : null;
         }
     }
 
@@ -852,73 +641,6 @@ public sealed class FieldNetwork : IDisposable
         for (int i = 0; i < anchors.Count; i++)
             comps.Add(componentOverrides is null ? grid.ComponentOf(anchors[i].Node) : componentOverrides[anchors[i].Node.Index]);
         return comps;
-    }
-
-    private void AddBestRoadJoins(
-        List<RoadJoinCandidate> all,
-        in GroundPoint anchor,
-        HashSet<int> anchorComponents,
-        int maxPerRoad,
-        Func<RoadJoinCandidate, bool, bool> tryAdd,
-        int[]? componentOverrides = null)
-    {
-        Dictionary<Road, List<RoadJoinCandidate>> byRoad = [];
-        foreach (RoadJoinCandidate c in all)
-        {
-            if (!byRoad.TryGetValue(c.Position.Road, out List<RoadJoinCandidate>? list))
-                byRoad[c.Position.Road] = list = [];
-            list.Add(c);
-        }
-
-        Vector3 anchorFeet = anchor.Feet;
-        double shortDirectLimit = ground.CellSize * 2.5;
-        foreach (List<RoadJoinCandidate> list in byRoad.Values)
-        {
-            list.Sort((a, b) =>
-            {
-                int cmp = Road.Flat(anchorFeet, a.Ground.Feet).CompareTo(Road.Flat(anchorFeet, b.Ground.Feet));
-                return cmp != 0 ? cmp : a.Position.Metres.CompareTo(b.Position.Metres);
-            });
-
-            List<double> acceptedMetres = [];
-            int wrongCompAttempts = 0;
-            int refusedScheduledKept = 0;
-            for (int i = 0; i < list.Count && acceptedMetres.Count < maxPerRoad; i++)
-            {
-                RoadJoinCandidate cand = list[i];
-                int candComp = componentOverrides is null ? cand.Component : componentOverrides[cand.AnchorNode.Index];
-                bool inSameComponent = anchorComponents.Contains(candComp);
-                // Skip wrong-bank components in O(1) unless within short direct-step range on the same bank,
-                // and cap wrong-bank short probes independently so they never suppress reachable same-component joins.
-                if (!inSameComponent)
-                {
-                    if (Road.Flat(anchorFeet, cand.Ground.Feet) > shortDirectLimit || wrongCompAttempts >= 4)
-                        continue;
-                }
-
-                bool tooClose = false;
-                for (int k = 0; k < acceptedMetres.Count; k++)
-                    if (Math.Abs(cand.Position.Metres - acceptedMetres[k]) < 2.0) { tooClose = true; break; }
-                if (tooClose) continue;
-
-                // Keep up to 2 refused-only scheduled crossing connectors (in case a later arrival opens that crossing),
-                // but keep scanning until up to maxPerRoad genuinely passable joins succeed so a washed-out crossing
-                // never crowds out an upstream road bridge!
-                bool keepRefusedOnly = refusedScheduledKept < maxPerRoad;
-                if (tryAdd(cand, keepRefusedOnly))
-                {
-                    acceptedMetres.Add(cand.Position.Metres);
-                }
-                else if (!inSameComponent)
-                {
-                    wrongCompAttempts++;
-                }
-                else if (keepRefusedOnly)
-                {
-                    refusedScheduledKept++;
-                }
-            }
-        }
     }
 
     private static List<RoadJoinCandidate> SelectCrossBranchAnchors(
@@ -1088,17 +810,7 @@ public sealed class FieldNetwork : IDisposable
         int Component,
         bool IsLandmark);
 
-    private readonly record struct GeneratedConnector(
-        string Tag,
-        Road FieldRoad,
-        GroundPoint FromGround,
-        OnRoad? FromRoad,
-        GroundPoint ToGround,
-        OnRoad? ToRoad,
-        bool FromIsStart,
-        bool ToIsGoal);
-
-    private sealed class FieldPolicyAdapter(IOpenGround ground, IFieldRoutePolicy inner) : IRoutePolicy
+    private sealed class FieldPolicyAdapter(IOpenGround ground, IFieldRoutePolicy inner, Func<Road, bool>? only = null) : IRoutePolicy
     {
         private readonly Dictionary<string, FieldCrossing> crossingsByName =
             ground.Crossings.ToDictionary(c => c.Name, StringComparer.Ordinal);
@@ -1107,6 +819,11 @@ public sealed class FieldNetwork : IDisposable
 
         public bool MayUse(RouteLeg leg, out string? whyNot)
         {
+            if (only?.Invoke(leg.Road) == false)
+            {
+                whyNot = "not asked for";
+                return false;
+            }
             if (FieldRoad.IsFieldRoad(leg.Road))
             {
                 if (leg.Direction != RoadDirection.Forward)
