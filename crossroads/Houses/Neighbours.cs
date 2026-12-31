@@ -245,7 +245,7 @@ internal sealed class Neighbours
         if (kind == saves) return ([helper.Stands, Doorstep(house)], 0, helper.Runs);
         if (kind == hides) return ([Doorstep(1 - house), Doorstep(house)], Climbs, helper.Runs);
         bool inside = FromInside(kind, part);
-        Vector3[] there = inside ? [helper.Stands, Doorstep(house)] : place == 0 ? [helper.Stands] : [helper.Stands, .. To(house, place, !helper.Stays && Helpers.Any(static other => other.Stays))];
+        Vector3[] there = inside ? [helper.Stands, Doorstep(house)] : place == 0 ? [helper.Stands] : [helper.Stands, .. To(house, place, Helpers.Any(static other => other.Stays) && Helpers.Any(static other => !other.Stays))];
         if (kind == watches) return ([there[^1]], Looks, helper.Runs);
         if (kind == sprays) return ([there[^1]], helper.Fills, helper.Runs);
         // The time for the throw goes off what they have at their water, so that they come as often as if they threw it in no time.
@@ -258,11 +258,11 @@ internal sealed class Neighbours
     private static Vector3 Doorstep(int house) => HouseMap.Middle(house, HouseMap.Wide / 2, 0, HouseMap.Deep + 2) with { Y = 0 };
 
     /// <summary>To one of the places, before the house or round its outer side to the back.</summary>
-    /// <param name="clear">Whether a pump may stand at one of them. Then they keep further out, and go past the front from further off, so that they don't walk through it.</param>
+    /// <param name="clear">Whether a pump and somebody with a bucket may stand beside each other there. Then the places are further apart, and they go past the front from further off, so that nobody walks through the others.</param>
     private static Vector3[] To(int house, int place, bool clear)
     {
         bool behind = place > Places;
-        int which = behind ? place - Places : place, x = which switch { 2 => clear ? 2 : 4, 3 => clear ? 17 : 15, _ => HouseMap.Wide / 2 };
+        int which = behind ? place - Places : place, x = which switch { 2 => clear ? 1 : 4, 3 => clear ? 18 : 15, _ => HouseMap.Wide / 2 };
         Vector3 at = HouseMap.Middle(house, x, 0, behind ? -12 : HouseMap.Deep + 11) with { Y = 0 };
         float side = house == 0 ? -8.5f : 8.5f, before = HouseMap.Middle(house, 0, 0, HouseMap.Deep + 11).Z + (clear ? Around : 0);
         if (which == Places) return [new(side, 0, before), new(side, 0, HouseMap.Middle(house, 0, 0, behind ? 5 : 18).Z)];

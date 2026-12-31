@@ -533,36 +533,28 @@ internal sealed class HousesScene : IScene
     // Who of those that help comes with the pump.
     private const int Firemen = 2;
 
-    // How far each bar of the pump is from its middle, and how far apart those stand who have it, in metres.
-    private const float Bar = .54f, Elbows = .85f;
-
-    // How far the bars go now, from 0 to 1, and when that was so.
-    private float pumping;
-    private double pumped;
+    private readonly PumpCart cart = new();
 
     /// <summary>The pump on its cart, three at each side of it, and the water when it runs.</summary>
     private void Draw(ref ulong id, Vector3 stands, Vector3 way, bool runs)
     {
-        float yaw = Facing.Yaw(way);
-        Vector3 aside = new(-way.Z, 0, way.X);
-        world.Draw(id++, new Box(stands + Vector3.UnitY * .55f, new(.8f, .7f, 1.3f), Brass), yaw);
-        // The bars come to rest in the middle.
-        pumping = Math.Clamp(pumping + (runs ? 1 : -1) * MathF.Max(0, (float)(Game.Clock.Played - pumped)) * 2, 0, 1);
-        pumped = Game.Clock.Played;
+        double now = Game.Clock.Played;
+        cart.Step(stands, way, runs, now);
+        world.Draw(id++, new Box(stands + Vector3.UnitY * .55f, new(.8f, .7f, 1.3f), Brass), cart.Yaw);
         for (int i = 0; i < Helper.Firemen.People; i++)
         {
-            // They turn to it while it runs.
-            float side = i % 2 == 0 ? 1 : -1, faces = Facing.Yaw(aside * -side), into = Pumping.Into(Game.Clock.Played, side < 0);
+            (Vector3 feet, float looks) = cart.Of(i);
+            float into = Pumping.Into(now, PumpCart.SideOf(i) < 0);
             ulong body = FirstBody + 10 + (ulong)i;
-            if (Person(ref id, body, Pumpers[i], runs ? Move.Pumps : Move.Stand, stands + aside * side * (Bar + Pumping.Ahead) + way * (i / 2 - 1) * Elbows, runs ? faces : yaw, Coat, runs ? into : null)) bodies.Pumps(body, Pumping.High(into, pumping), faces);
+            if (Person(ref id, body, Pumpers[i], runs ? Move.Pumps : Move.Stand, feet, looks, Coat, runs ? into : null)) bodies.Pumps(body, Pumping.High(into, cart.Goes), cart.Faces(i));
         }
         foreach (float side in (ReadOnlySpan<float>)[-1, 1])
-            world.Draw(id++, new Box(stands + aside * side * Bar + Vector3.UnitY * Pumping.High(Pumping.Into(Game.Clock.Played, side < 0), pumping), new(.05f, .05f, 2 * Elbows + .6f), Brass), yaw);
+            world.Draw(id++, new Box(cart.BarAt(side) + Vector3.UnitY * Pumping.High(Pumping.Into(now, side < 0), cart.Goes), new(.05f, .05f, 2 * PumpCart.Elbows + .6f), Brass), cart.Yaw);
         if (!runs) return;
         for (int i = 0; i < 5; i++)
         {
             float gone = (float)((Game.Clock.Now * 1.4 + i / 5.0) % 1);
-            world.Draw(id++, new Box(stands + way * (.8f + gone * 2.4f) + Vector3.UnitY * (1.3f + gone * 5 - gone * gone * 1.5f), new(.12f, .12f, .3f), Spout), yaw);
+            world.Draw(id++, new Box(stands + way * (.2f + gone * 3) + Vector3.UnitY * (1.3f + gone * 5 - gone * gone * 1.5f), new(.12f, .12f, .3f), Spout), Facing.Yaw(way));
         }
     }
 

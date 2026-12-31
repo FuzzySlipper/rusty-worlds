@@ -333,6 +333,42 @@ public sealed class HousesGameTests
         Assert.Equal(Helper.Firemen.From, game.Neighbours.Seen().Single().Feet);
     }
 
+    /// <summary>
+    /// They come with the pump, use it, and go home when nothing burns any more. Whatever they turn from and to, none of the six is in another place from one picture to
+    /// the next than they get to on their feet.
+    /// </summary>
+    [Theory, InlineData(0), InlineData(1)]
+    public void Nobody_at_the_pump_jumps_when_they_begin_or_leave_off(int house)
+    {
+        StandIn near = new();
+        HousesGame game = new(near, helpers: [Helper.Firemen]);
+        game.Step(.1, There);
+        game.Light(game.SiteOf(house).Part(HouseMap.Front));
+        Assert.True(game.Neighbours.Tell(0, game.Clock.Now));
+        PumpCart cart = new();
+        Vector3[]? before = null;
+        const float step = 1 / 60f;
+        (int began, int ended, bool did, float most, string when) = (0, 0, false, 0, "");
+        for (int i = 0; i < 60 * 240; i++)
+        {
+            game.Step(step, There);
+            var pump = game.Neighbours.Seen().Single();
+            bool sprays = game.Neighbours.Errand(0)?.What == Neighbours.Sprays;
+            // Once they have been at it for a while nothing burns any more.
+            if (sprays && i > 60 * 70) near.GoesOut();
+            cart.Step(pump.Feet, pump.Way, sprays, game.Clock.Now);
+            Vector3[] feet = [.. Enumerable.Range(0, Helper.Firemen.People).Select(who => cart.Of(who).Feet)];
+            if (before is not null)
+                for (int who = 0; who < feet.Length; who++)
+                    if (Vector3.Distance(feet[who], before[who]) is var far && far > most) (most, when) = (far, $"{who} at {game.Clock.Now:0.00}, {game.Neighbours.Errand(0)?.What}");
+            if (sprays != did) (began, ended, did) = (began + (sprays ? 1 : 0), ended + (sprays ? 0 : 1), sprays);
+            before = feet;
+        }
+        Assert.True(began > 0 && ended > 0, $"They began {began} times and left off {ended} times.");
+        // Faster than that nobody's legs go along.
+        Assert.True(most < 4 * step, $"One goes {most:0.000} m in a picture: {when}");
+    }
+
     /// <summary>The pump and the six at it take up room, and nobody with a bucket walks through them or throws from where they stand.</summary>
     [Theory, InlineData(0), InlineData(1)]
     public void Nobody_with_a_bucket_goes_where_the_pump_stands(int house)
@@ -344,18 +380,20 @@ public sealed class HousesGameTests
         for (int i = 0; i < 900; i++) game.Step(.1, There);
         Assert.True(game.Neighbours.Tell(2, game.Clock.Now));
         int thrown = 0, runs = 0;
+        PumpCart cart = new();
         for (int i = 0; i < 2000; i++)
         {
             game.Step(.1, There);
             var all = game.Neighbours.Seen().ToArray();
-            if (all.FirstOrDefault(one => one.Who == 2) is not { Full: true } pump || game.Neighbours.Errand(2)?.What != Neighbours.Sprays) continue;
+            if (all.FirstOrDefault(one => one.Who == 2) is not { Who: 2 } pump) continue;
+            bool sprays = game.Neighbours.Errand(2)?.What == Neighbours.Sprays;
+            cart.Step(pump.Feet, pump.Way, sprays, game.Clock.Now);
+            if (!sprays) continue;
             runs++;
-            Vector3 aside = new(-pump.Way.Z, 0, pump.Way.X);
             foreach (var one in all.Where(one => one.Who != 2))
             {
-                Vector3 off = one.Feet - pump.Feet;
-                (float across, float along) = (MathF.Abs(Vector3.Dot(off, aside)), MathF.Abs(Vector3.Dot(off, pump.Way)));
-                Assert.True(across > 1.4f || along > 1.4f, $"The {game.Neighbours.Helpers[one.Who].Name} is {across:0.0} m aside and {along:0.0} m along from the pump at {game.Clock.Now:0.0}");
+                float close = Enumerable.Range(0, Helper.Firemen.People).Min(who => Vector3.Distance(cart.Of(who).Feet, one.Feet));
+                Assert.True(close > .55f, $"The {game.Neighbours.Helpers[one.Who].Name} is {close:0.00} m from one of those at the pump at {game.Clock.Now:0.0}, at {one.Feet:0.0}, the pump at {pump.Feet:0.0} turned {cart.Yaw:0.00}");
                 if (one.Throws is >= 0) thrown++;
             }
         }
