@@ -1,6 +1,6 @@
 # Quests, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212) and [asking and answering](#built-asking-and-answering) (#13213). Of the rest nothing is, unless it says that it exists today, and its names may change in the building.
+For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212) [asking and answering](#built-asking-and-answering) (#13213) and [whom and what a quest needs](#built-whom-and-what-it-needs) (#13215). Of the rest nothing is, unless it says that it exists today, and its names may change in the building.
 
 ## What is there already, and what a quest does with it
 
@@ -135,25 +135,73 @@ The game takes it at half past nine, on a day with neither bread nor flour. That
 - **What nobody tells needs a moment of its own.** A look comes only when something has happened, so "at noon, if she has had a no" is asked at noon only if the clock has something due at noon. So the flour's clock has a line for noon, which also sends the brother off when she asks nobody else.
 - **Pay isn't in it.** The baker owes four coins from the moment she knows, and she counts them out when you ask. That is one number in the flour's save.
 
+### Built: whom and what it needs
+
+A quest says whom and what it needs as `Parts`. Each is found among what there is, held until the quest lets go of it, and given back once.
+
+```csharp
+public sealed record QuestPart(string name, Func<Quest, IEnumerable<string>> fits, Func<Quest, string, string?>? givesBack)
+{
+    public bool AtFirst { get; init; } = true;          // or only once a step says so, with Holds
+    public bool Shared { get; init; }                   // whether another quest may have it too
+    public bool MayLack { get; init; }                  // whether the quest goes without it when nobody fits
+    public Action<Quest, string>? Then { get; init; }   // what the game does once it is held
+    public Func<Quest, string, bool>? IsLost { get; init; }
+    public IReadOnlyList<string> On { get; init; }      // what has to be told for that to be asked again
+    public IReadOnlyList<QuestLoss> Losses { get; init; }
+    public Func<Quest, string, string?>? Loses { get; init; }  // has it be lost, for a developer
+}
+
+/// <summary>One thing that can become of a quest when something it needs is lost.</summary>
+public sealed record QuestLoss(string name, Func<Quest, bool>? isSo, Action<Quest>? then) : QuestStep
+{
+    public Func<Quest, IEnumerable<string>>? Another { get; init; }
+}
+
+public abstract record QuestStep
+{
+    public IReadOnlyList<string> Holds { get; init; }   // parts that it needs from then on
+    public IReadOnlyList<string> Lets { get; init; }    // parts that it doesn't need any longer
+    public Func<Quest, string>? TakenUpBy { get; init; }  // who goes on asking for it
+}
+```
+
+This is part of a letter that somebody is to take to the smith's sister. `alive`, `kin`, `goes home` and the like are the game's.
+
+```csharp
+new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks for it any more"], [...])
+{
+    Nothing = "nobody asks for it any more",
+    Parts =
+    [
+        new("asker", _ => alive("smith"), null) { Shared = true, On = ["somebody died"], IsLost = (_, who) => isDead(who),
+            Losses = [new("his wife asks now") { Another = _ => alive("wife"), TakenUpBy = quest => quest["asker"] == "smith" ? "wife" : "smith" }] },
+        new("receiver", _ => alive("sister"), null) { Shared = true, On = ["somebody died"], IsLost = (_, who) => isDead(who),
+            Losses = [new("it is for her daughter now") { Another = _ => alive("daughter") }, new("it has to go back") { Opens = ["it is brought back"] }] },
+        new("letter", _ => [newLetter()], (_, letter) => { histories.LetGo(letter); return null; }) { On = ["the letter moved"], Then = (_, letter) => histories.Await(letter),
+            IsLost = (_, letter) => histories.Of(letter)!.IsOver, Losses = [new("it is gone") { Opens = ["he hears of it"] }] },
+    ],
+};
+```
+
+- **What fits is the game's, and who is still free is known here.** `fits` names everybody who would do, the best first, and the quest takes the first that no other has for itself. `Shared` is for somebody who only has to be there to talk. `quests.HeldBy("mill")` says who has something.
+- **If nobody fits, it isn't begun.** `TryTake` returns null then and says for which part. `Take` throws, and is for a quest that needs nobody or whose people are always there.
+- **What it asks first is what it has lost,** and only then what it waits for. So a wait can count on everybody whom the quest needs.
+- **When a part is lost, the first of its `Losses` that holds comes about.** One with `Another` holds if there is somebody. If none holds, the quest comes to the end that the kind calls `Nothing`.
+- **Whoever takes somebody's place takes up what was agreed on.** With `TakenUpBy` the asker is another, and the player's yes still stands. With `Offers` they are asked anew.
+- **A part that a step needs only later** has `AtFirst = false`, and the step names it in `Holds`. If there is nobody then, that is a loss like any other.
+- **Giving back comes once for everything that was held,** however the quest ends, also when it breaks, when a step lets go of a part, and when somebody is replaced. It comes too for somebody who is dead, so the game has to look. It comes before `Then`, which already sees everybody free.
+- **If it can't be done just now,** `givesBack` says why in a sentence and has done nothing. The quest is over all the same. It keeps what is still to be done, also in a save, and tries again at every look. Nobody else can have it until then.
+- **Who it was can still be read afterwards:** `quest["receiver"]`, and `quest.Parts` with everybody it has ever needed.
+- **`quests.why`** says who is held and since when, and `quests.make letter receiver` has her be lost in the world, if the game says how.
+- **A kind that has changed since a save** is put to the game: `IQuestRules.Changed` returns the quest as it goes on, or over at no cost. What it still holds is given back at the next look then. If the game says nothing, the quest is left out with a warning, and the save keeps it. A part that a kind needs from the start and that the saved quest has never had is such a change as well.
+
 ### Still to come
 
 | | With which step of the trial |
 | --- | --- |
 | `Follows`, a wait that stops being so. `Shut`, and stopping a limit | The first quest that needs it |
 | `Counts`, whether a limit goes by the hours or by seconds of play | The first quest that needs it |
-| `Part`, `Lacks`, `Let`, and what becomes of a quest when a part is lost | 4 |
-| Asking the game about a quest whose kind has changed. Until then it is left out with a warning, and the save keeps it | 4 |
-
-```csharp
-/// <summary>Somebody, somewhere or something it needs: who fits, how it is held, and what becomes of it afterwards.</summary>
-public sealed record Part(string Name, Func<Finding, string?> Finds, Afterwards Afterwards)
-{
-    /// <summary>Whether another quest may have it too.</summary>
-    public bool Shared { get; init; }
-}
-```
-
-`IQuestRules` will then also be asked what becomes of a quest when a part is lost: `Loss.Another`, `Loss.Opens` or `Loss.Over`, with `Over` if it says nothing.
 
 ### Rules it keeps
 
@@ -161,17 +209,17 @@ public sealed record Part(string Name, Func<Finding, string?> Finds, Afterwards 
 2. **What follows is marked as done before it is carried out,** so a save or a fault in the middle never has it done twice.
 3. **Time that passes inside of a step** (a lesson, a ride) lets limits fall due, but they are dealt with when the step is over.
 4. **A question to the player holds back that quest,** and no other. Its limits wait for the answer. Whether hours may pass meanwhile is the game's, by `Clock`'s rules.
-5. **Ending is one act:** the end is written down, every part goes back with its `Afterwards`, errands end by `SetOut.EndFor`, claims on places and things go. If something can't be given back just now, because its place isn't loaded or a door is blocked, that is kept as still to do, and the quest is over all the same.
+5. **Ending is one act:** the end is written down, every part goes back by its own `givesBack`, in which the game ends errands (`SetOut.EndFor`) and claims on places and things. If something can't be given back just now, because its place isn't loaded or a door is blocked, that is kept as still to do, and the quest is over all the same.
 6. **Done and known are two facts** of one quest. What follows from the second is a wait for `IsKnown`, and comes about once, when `Knowledge.GoesBy` of whoever asked says so.
 7. **Nothing is asked in a step in which nothing was told.** What nobody tells, such as daylight, is asked when the clock looks, which it does only when something has happened.
 
 ### What a save needs
 
-For each quest: its name and kind, which waits are open and which have come about, each limit with what it counts and its moment, each part with who or what it is and since when it is held, the name under which a thing is followed, what was agreed on, its end and since when, whether that is known, and what is still to be given back. Restoring tells nobody anything. For a kind that the game no longer has, or that has changed, it asks the game: go on, or end it at no cost.
+For each quest: its name and kind, which waits are open and which have come about, each limit with what it counts and its moment, each part with who or what it is, since when it is held and when it was given back or why it still has to be, who asked and what was answered, and its end and since when. Restoring tells nobody anything. For a kind that the game no longer has, or that has changed, it asks the game: go on, or end it at no cost.
 
 ### Finding what can never come
 
-`QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit that nothing starts or from which nothing follows, a step with which the quest is over and that still opens or starts something, a kind with no way to an end, an end that is named and that nothing leads to, and one that isn't named. Dagger's lead asked for the second. Once there are parts, it finds one that nothing says how to give back, too. Whether something that is waited for can ever be so it can't tell.
+`QuestKind.Check` goes over all kinds, in a test and without a world: a wait that is never opened, a name in `On` that no part of the game ever tells, a limit that nothing starts or from which nothing follows, a step with which the quest is over and that still opens or starts something, a kind with no way to an end, an end that is named and that nothing leads to, and one that isn't named. Dagger's lead asked for the second. Of parts it finds one that nothing needs, one that can come to nothing in a kind without such an end, and what is said of a loss that can't be. Whether something that is waited for can ever be so it can't tell.
 
 ## Following a thing
 
@@ -277,7 +325,7 @@ _S.18_       when _qtime_ or … _S.17_ … · end quest
 _spawnGiants_ create foe _giantFriends_ every 3 minutes 6 times with 50% success
 ```
 
-If somebody wrote it anew for Worlds, it would be this. It was written before the first piece was built, so it opens and ends in `Then` what now stands beside it. `guild`, `caves`, `foes`, `says` and the like are the game's.
+If somebody wrote it anew for Worlds, it would be this. It was written before the first piece was built, so it opens and ends in `Then` what now stands beside it, and its parts are called and written differently. `guild`, `caves`, `foes`, `says` and the like are the game's.
 
 ```csharp
 new QuestKind("giant killing",
@@ -338,7 +386,7 @@ This was read and thought through for one script, and not tried. The fifth step 
 - **Not knowing:** what `quests` prints never says anything that isn't in the player's record. One run with the flour in the bin, and one without, print the same until somebody tells.
 - **Following:** each row of [the table](#every-way-out-today) once, with a single thing and with a piece of a stack, awake and asleep, and with a save before and after. The history always ends with the right word, and the net has caught nothing. For one that is taken past it on purpose, it has.
 - **Length:** a thing that changes hands a thousand times still has its first line, its last nineteen, and the right number between them.
-- **Cost:** a thousand open quests, with nothing told in a step, and with one thing told that a hundred of them wait for. Neither takes new memory. Measured on 2026-12-30 on a busy machine: a step takes about half a microsecond in all, and telling one thing with the look after it about 40. And a pack of a hundred things that nobody follows, moved with and without `Histories`.
+- **Cost:** a thousand open quests, with nothing told in a step, and with one thing told that a hundred of them wait for. Neither takes new memory, also when each of them holds two people who can be lost. Measured on 2026-12-30 on a busy machine: a step takes about half a microsecond in all, and telling one thing with the look after it about 40. And a pack of a hundred things that nobody follows, moved with and without `Histories`.
 
 ## Fixes that must not be lost
 
