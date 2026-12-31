@@ -53,6 +53,32 @@ public sealed class WorkTests
     });
 
     [Fact]
+    public void Whoever_is_spoken_to_takes_their_tool_away_first_and_then_turns() => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        foreach (string place in (string[])["anvil", "wood 1", "wood 2"])
+        {
+            game.Life.PassTo(10);
+            game.Step(3);
+            ActorId who = game.Life.People.Single(one => game.Town.NameOf(one) == place);
+            Assert.Equal(Settles.In, game.Life.WorkOf(who).Stage);
+            float yaw = game.Of(who).Yaw;
+            game.Player = game.Of(who).Feet + Facing.Forward(yaw + MathF.PI / 2) * 1.2f;
+            game.Life.Says(who, "\"Good day.\"");
+            double stopped = 0;
+            for (int i = 0; i < 100 && Turned() < .01f; i++)
+            {
+                if (game.Life.WorkOf(who).Pauses) stopped += TownPlay.Seconds;
+                game.Step();
+            }
+            Assert.True(Turned() > .01f, $"Nobody turns at {place}.");
+            Assert.True(stopped > Station.Reaches - TownPlay.Seconds && stopped < 1, $"They turn {stopped:0.00} s after they stop at {place}.");
+            game.Player = new(-55, 0, -55);
+
+            float Turned() => MathF.Abs(MathF.IEEERemainder(game.Of(who).Yaw - yaw, MathF.Tau));
+        }
+    });
+
+    [Fact]
     public void Nobodys_tools_jump_when_one_speaks_to_them_while_they_take_those_up_or_put_them_down() => TownPlay.Play(OldVillage.Lay(default), game =>
     {
         Station anvil = Station.Of("anvil")!;

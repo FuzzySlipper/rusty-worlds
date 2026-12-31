@@ -196,6 +196,7 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   down. A motion's `.marks.json` says where that is, as `interruptWindows`. Read those of the clip into `InterruptWindow`s, which have the same names, and `InterruptWindow.StopsOf` makes the `Stops` of
   them: all of the motion but what is marked `commit_then_ack`. A piece with an empty list is done to its end. Where a motion has no such marks the game says it. They go on only once they stand ready again, so say that they don't while they are still turned to
   somebody. While they are in and don't pause, show the clip of `Does` at `Into`.
+  Whoever has a tool in their hands takes it away from the iron or the wood before they turn to anybody, which takes half a second in Crossroads.
   Nobody may turn while they get in or out: they would take their things from beside the anvil. If they are to go while they face somebody, turn them back first, and only then say that they aren't to be there.
 - **Hands at work** are Crossroads' own, in `Bodies/Works.cs`. A `Station` says for each kind of place which tools there are, where they lie, and where the hands are through each motion, because a motion knows
   nothing of how high a counter is or how long an arm. Between two such moments a hand goes from one to the other, and `Bodies` bends the arms with the same chains that plant the feet. So a hammer meets

@@ -97,6 +97,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         /// <summary>What there is to do at their place, and how far they are with it.</summary>
         internal Station? Station { get; set; }
         internal AtWork Works;
+
+        /// <summary>For how long they have stood at their place without going on with it, in seconds.</summary>
+        internal float Stopped { get; set; }
         // The spot they work at. They may have been called to another since, and still have to get out of this one.
         internal Spot WorksAt;
 
@@ -607,7 +610,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
                 Turn(one, walker, one.WorksAt.Yaw, TurnsBack * seconds);
                 continue;
             }
-            if (one.Works.Stage == Settles.In && !one.Works.Pauses) continue;
+            // Whoever stops with a tool in their hands takes it away from what they are at first, and turns round only then.
+            one.Stopped = one.Works is { Stage: Settles.In, Pauses: true } ? one.Stopped + seconds : 0;
+            if (one.Works.Stage == Settles.In && (!one.Works.Pauses || one.Station is { HasTheirHandsFull: true } && one.Stopped < Station.Reaches)) continue;
             if (one.TalksUntil > Clock.Played)
             {
                 if (Vector3.Distance(playerFeet, walker.Feet) <= Hears)
