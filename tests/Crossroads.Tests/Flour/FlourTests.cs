@@ -178,6 +178,42 @@ public sealed class FlourTests(ITestOutputHelper writes)
         play.To(2, 10);
     }));
 
+    /// <summary>Whatever was said, and before or after the smith has gone or the sacks are in the bin: once she is dead nobody waits for it, and nothing is held any more.</summary>
+    [Fact]
+    public void She_can_die_in_every_state_and_nobody_waits_for_it_then()
+    {
+        string?[][] said = [[], [FlourAsking.Later], [FlourAsking.Yes], [FlourAsking.No], [FlourAsking.Yes, FlourAsking.GiveBack]];
+        foreach (string?[] answers in said)
+            foreach (double hour in (double[])[10, 12.05, 12.5])
+                FlourPlay.Run(play =>
+                {
+                    play.Go(FlourPlay.AtTheCounter);
+                    play.Say("baker", FlourAsking.Wrong);
+                    foreach (string? answer in answers) play.Say("baker", answer!);
+                    play.Go(FlourPlay.FarOff);
+                    play.To(1, hour);
+                    if (!play.Quest.IsOpen) return;
+                    play.Kill(RustyWorlds.Actors.ActorOrigin.Named(FlourMap.Baker));
+                    play.To(1, hour + .1);
+                    Assert.Equal((FlourMorning.NobodyWaits, FlourMap.Baker, false), (play.Quest.End, play.Quest[FlourMorning.Asker], play.Quest.Holds(FlourMorning.Asker)));
+                    Assert.NotNull(Assert.Single(play.Quest.Parts).GivenBack);
+                }, cuts: 0);
+    }
+
+    /// <summary>In a game that was saved before quests had parts she still waits, and can still die.</summary>
+    [Fact]
+    public void An_older_save_goes_on_with_her_as_the_one_who_asks() => FlourPlay.Run(play =>
+    {
+        QuestsState now = play.Flour.Quests.Read();
+        QuestState its = now.Quests[^1];
+        play.Flour.Quests.Restore(now with { Quests = [its with { Waits = [.. its.Waits, new(FlourMorning.IsDead, its.Began, false)], Parts = [] }] });
+        Assert.Empty(play.Game.Warned);
+        Assert.Equal(FlourMap.Baker, play.Quest[FlourMorning.Asker]);
+        play.Kill(RustyWorlds.Actors.ActorOrigin.Named(FlourMap.Baker));
+        play.To(1, 10.2);
+        Assert.Equal(FlourMorning.NobodyWaits, play.Quest.End);
+    }, cuts: 0);
+
     [Fact]
     public void A_log_of_the_players_own_keeps_the_wagon_until_the_smith_takes_it_away() => Tell(FlourPlay.Run(play =>
     {

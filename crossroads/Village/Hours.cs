@@ -44,7 +44,7 @@ internal sealed class Hours : ITimeRules
         (weatherTold, NoFood, LaidAt, Dealings) = (saved.WeatherTold, saved.NoFood, saved.LaidAt, saved.Dealings);
         Ground = ground?.Wet ?? new(0, start);
         soaks = new Steady("ground", stretch => Ground = Ground.Pass(stretch, (Sky.Raining(stretch.From) ? .3 : VillageMap.Night(stretch.From) ? -.05 : -.15) / Hour)) { From = ground?.At ?? double.NaN };
-        Quests = new Quests([KeepersVenison.Kind(village, this)], village.Warned.Add);
+        Quests = new Quests([KeepersVenison.Kind(village, this)], village.Warned.Add, new KeepersVenison.Rules());
         if (saved.Quests is QuestsState quests) Quests.Restore(quests);
         else Quests.Take(KeepersVenison.Name, start);
         Clock = new Clock(this, List(), saved.Clock) { Pace = Village.Pace };

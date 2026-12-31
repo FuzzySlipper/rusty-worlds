@@ -19,7 +19,7 @@ public sealed class KeepersVenisonTests
         Meddling meddling = new();
         QuestsDebugModule types = Types(play, meddling);
         Assert.Equal("the keeper's venison, 1: waits for she asks", types.List().Message);
-        Assert.Equal("the keeper's venison, 1: under way, taken day 1, 09:00\n  waits for 'she asks' since day 1, 09:00: a night slept well, and to be about in the village by day\n    asked at every look", types.Why("venison").Message);
+        Assert.Equal("the keeper's venison, 1: under way, taken day 1, 09:00\n  waits for 'she asks' since day 1, 09:00: a night slept well, and to be about in the village by day\n    asked at every look\n  has 'keeper' for 'keeper' since day 1, 09:00, and others may too", types.Why("venison").Message);
         Assert.False(types.Make("venison", "it is brought").Succeeded);
         Assert.False(meddling.Happened);
 
@@ -45,6 +45,40 @@ public sealed class KeepersVenisonTests
         play.Rest(24);
         play.Step(5);
         Assert.Equal(["asked", "too late"], play.Village.Happenings.Where(one => one.What == "errand").Select(one => one.Why));
+    });
+
+    /// <summary>In every state it can be in, the keeper dies, and then her cousin too: first it is for the cousin, and then for nobody.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Whoever_wants_it_can_die_and_it_comes_to_an_end(bool asked, bool both) => VillagePlay.Run(homely: true, play =>
+    {
+        QuestsDebugModule types = Types(play, new Meddling());
+        if (asked) types.Make("venison", "she asks");
+        Dies("keeper");
+        Assert.Equal("cousin", play.Village.Hours.Venison![KeepersVenison.Keeper]);
+        play.SaveAndLoad();
+        if (both)
+        {
+            Dies("cousin");
+            Assert.Equal(KeepersVenison.NobodyWants, play.Village.Hours.Venison!.End);
+            Assert.Equal(asked ? ["asked", "nobody"] : [], play.Village.Happenings.Where(one => one.What == "errand").Select(one => one.Why));
+        }
+        else
+        {
+            if (!asked) types.Make("venison", "she asks");
+            play.Until(() => play.Village.Posts.Holder(Crossroads.Village.Village.StallPost) is not null, 1200, "the cousin at the stall");
+            Assert.Equal("the keeper's venison, 1: kept.", types.Make("venison", "it is brought").Message);
+        }
+        Assert.All(play.Village.Hours.Venison!.Parts, held => Assert.NotNull(held.GivenBack));
+
+        void Dies(string who)
+        {
+            play.Village.Harm.KillOnPurpose(play.Village.Of(who), "a test");
+            play.Village.Hours.Clock.Look();
+        }
     });
 
     /// <summary>With nobody at the stall it can't be handed over, by typing either, and it is said why.</summary>

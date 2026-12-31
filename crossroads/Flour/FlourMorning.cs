@@ -89,7 +89,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
 
     // The quest's name, its ends and its steps.
     internal const string Kind = "flour", Kept = "kept", WithoutYou = "without you", TooLate = "too late", NobodyWaits = "nobody waits for it";
-    internal const string Misses = "she misses it", InTheBin = "it is in the bin", KnowsYours = "she knows it, and you gave your word", KnowsOthers = "she knows it, and you hadn't given your word", SmithGoes = "the smith goes", IsDead = "she is dead", Bakes = "she bakes";
+    internal const string Misses = "she misses it", InTheBin = "it is in the bin", KnowsYours = "she knows it, and you gave your word", KnowsOthers = "she knows it, and you hadn't given your word", SmithGoes = "the smith goes", IsDead = "she is dead", Bakes = "she bakes", Asker = "baker";
 
     // What is told to the quest.
     private const string Moved = "sacks moved", Learns = "she learns something", Died = "somebody died";
@@ -162,7 +162,7 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
 
     private QuestKind Flour() => new(Kind, [Kept, WithoutYou, TooLate, NobodyWaits],
     [
-        new(Misses, static _ => true) { Offers = static _ => FlourMap.Baker, Opens = [InTheBin, SmithGoes, IsDead], Starts = [Bakes], Needs = "nothing: it begins with that" },
+        new(Misses, static _ => true) { Offers = static quest => quest[Asker]!, Opens = [InTheBin, SmithGoes], Starts = [Bakes], Needs = "nothing: it begins with that" },
         new(InTheBin, _ => Sacks >= Wanted, _ => Sees(game.Clock.Now))
         {
             AtFirst = false, On = [Moved], Of = static _ => FlourMap.Bin, Opens = [KnowsYours, KnowsOthers], Needs = $"{Wanted} sacks in the bin, whoever brought them", Brings = _ => HaveSacks(),
@@ -178,9 +178,10 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
         {
             AtFirst = false, Needs = "a no, or no word at all if it isn't the first time, the hours from noon to five, and the smith at his anvil",
         },
-        new(IsDead, _ => !IsUp(Baker), Tells) { AtFirst = false, On = [Died], Ends = NobodyWaits, Needs = "her death" },
     ])
     {
+        Nothing = NobodyWaits,
+        Parts = [new(Asker, _ => IsUp(Baker) ? [FlourMap.Baker] : [], null) { Shared = true, IsLost = (_, _) => !IsUp(Baker), On = [Died], Losses = [new(IsDead, then: Tells) { Ends = NobodyWaits }] }],
         Limits = [new(Bakes, _ => FlourMap.Next(FlourMap.Bakes, game.Clock.Now), "she bakes at half past eight with what there is") { Ends = TooLate, Then = quest =>
         {
             Learned(quest.Name, one => one with { Loaves = now.Loaves });
@@ -191,6 +192,10 @@ internal sealed class FlourMorning : IExplains, IFeelingRules, IQuestRules
             Tells(quest);
         } }],
     };
+
+    /// <summary>Before quests had parts, her death was something that this one waited for.</summary>
+    QuestState? IQuestRules.Changed(QuestState saved, string why) => saved.Kind != Kind || saved.Parts.Count > 0 ? null
+        : saved with { Waits = [.. saved.Waits.Where(static waits => waits.Name != IsDead)], Parts = [new(Asker, FlourMap.Baker, saved.Began) { Asks = saved.End is null }] };
 
     /// <summary>What in it could never come, for a test.</summary>
     internal IReadOnlyList<string> Faults() => QuestKind.Check([Flour()], [Moved, Learns, Died]);

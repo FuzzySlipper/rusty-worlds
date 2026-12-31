@@ -125,6 +125,7 @@ internal static class VillageWords
         {
             "asked" => $"{(one.By is null or Sight.Someone ? "You are asked" : $"{one.By} asks you")} for {KeepersVenison.Wanted} {one.With} by noon of {VillageFacts.TimeOf(one.Much!.Value).Split(',')[0]}. Come to the stall with it, and you get {KeepersVenison.Pays} coins.",
             "kept" => $"You hand over the {one.With} at the stall, and get {KeepersVenison.Pays} coins.",
+            "nobody" => $"Nobody is left at the stall who wants the {one.With}.",
             _ => $"It is too late now for the {one.With} that was wanted at the stall.",
         },
         ["rent"] = one => one.Much is double until ? $"The room at the inn is yours until {VillageFacts.TimeOf(until)}." : "Your room at the inn is no longer paid for.",
