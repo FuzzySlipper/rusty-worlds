@@ -39,7 +39,7 @@ public sealed class LetterTests
         Assert.Equal(LetterIs.WithYou, player.Game.Letter);
         player.Goes(LetterMap.AtHerHouse.Feet).Says(LetterMap.Sister, LetterAsking.Hand);
         Assert.Null(player.Quest.End);
-        player.Goes(LetterMap.Start).Says(LetterMap.Smith, LetterAsking.SheHasIt);
+        player.Goes(LetterMap.AtTheSmithy).Says(LetterMap.Smith, LetterAsking.SheHasIt);
         Assert.Equal(LetterDay.Kept, player.Quest.End);
         player.Says(LetterMap.Smith, LetterAsking.Pay);
         Assert.Equal(LetterDay.Pays, player.Day.Coins);
@@ -133,7 +133,7 @@ public sealed class LetterTests
         player.Runs(1);
         Assert.Equal((LetterMap.Wife, QuestAnswer.Yes), (player.Quest.Asker, player.Quest.Answer));
         player.Goes(LetterMap.AtHerHouse.Feet).Says(LetterMap.Sister, LetterAsking.Hand);
-        player.Goes(LetterMap.Start).Says(LetterMap.Wife, LetterAsking.SheHasIt, LetterAsking.Pay);
+        player.Goes(LetterMap.AtTheSmithy).Says(LetterMap.Wife, LetterAsking.SheHasIt, LetterAsking.Pay);
         Assert.Equal((LetterDay.Kept, LetterDay.Pays), (player.Quest.End, player.Day.Coins));
     }
 
@@ -176,7 +176,7 @@ public sealed class LetterTests
         player.Day.Kills(LetterMap.Daughter, "a test");
         player.Runs(1);
         Assert.Contains("nobody left", player.Says(LetterMap.Weaver, LetterAsking.WhereIsShe));
-        player.Goes(LetterMap.Start).Says(LetterMap.Smith, LetterAsking.BringBack);
+        player.Goes(LetterMap.AtTheSmithy).Says(LetterMap.Smith, LetterAsking.BringBack);
         Assert.Equal(LetterDay.BroughtBack, player.Quest.End);
     }
 
@@ -206,7 +206,7 @@ public sealed class LetterTests
         LetterWords.Befalls(player.Game, "her-house-burns");
         player.Runs(1);
         Assert.Equal((LetterDay.Farm, LetterDay.Moving), (player.Quest[LetterDay.Home], player.Day.ErrandOf(LetterMap.Sister)));
-        player.Goes(LetterMap.Start).Hours(.9);
+        player.Goes(LetterMap.AtTheSmithy).Hours(.9);
         Assert.Equal(!help, player.Game.Letter == LetterIs.Burnt);
         player.Hours(10);
         // Saved it gets to her by itself. Burnt he hears of it, writes another, and sends somebody when nobody says a word.
@@ -325,16 +325,52 @@ public sealed class LetterTests
         Assert.DoesNotContain("farm", player.Page);
         player.Goes(LetterMap.AtHerHouse.Feet).Says(LetterMap.Weaver, LetterAsking.WhereIsShe);
         Assert.Contains("moved to the farm, at 11:00, says the weaver", player.Page);
-        player.Goes(LetterMap.Start);
+        player.Goes(LetterMap.AtTheSmithy);
         player.Day.Kills(LetterMap.Daughter, "a test");
         player.Runs(1);
         Assert.DoesNotContain("dead", player.Page);
         player.Goes(LetterMap.AtTheFarm.Feet).Runs(1);
         Assert.Contains("Her daughter is dead", player.Page);
         player.Says(LetterMap.Sister, LetterAsking.Hand);
-        player.Goes(LetterMap.Start).Says(LetterMap.Smith, LetterAsking.SheHasIt);
+        player.Goes(LetterMap.AtTheSmithy).Says(LetterMap.Smith, LetterAsking.SheHasIt);
         player.Runs(1);
         Assert.Contains("I kept my word", player.Page);
+    }
+
+    /// <summary>It was he who asked, also once she has taken it up. The page says so, and what the player did with the letter.</summary>
+    [Fact]
+    public void The_journal_says_who_asked_and_what_was_done_with_the_letter()
+    {
+        Player player = new();
+        player.Promises().Says(LetterMap.Pedlar, LetterAsking.Sell);
+        Assert.Contains("I sold the letter to the pedlar, who stays until 17:00.", player.Page);
+        player.Says(LetterMap.Pedlar, LetterAsking.Buy);
+        Assert.Contains("I bought the letter back.", player.Page);
+        player.Day.Kills(LetterMap.Smith, "a test");
+        player.Runs(1);
+        Assert.Contains("The smith wants a letter taken to his sister.", player.Page);
+        Assert.Contains("The smith is dead. It is the smith's wife now who wants to hear of it.", player.Page);
+        player.Day.Burns();
+        Assert.Contains("I burnt the letter.", player.Page);
+    }
+
+    /// <summary>A step in which nothing happens makes no new memory, whether somebody is on the way or not.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_step_makes_no_new_memory(bool walks)
+    {
+        Player player = new();
+        if (walks) player.Hours(1.003);
+        Assert.Equal(walks, player.Day.IsWalking(LetterMap.Sister));
+        long least = long.MaxValue;
+        for (int i = 0; i < 200; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            player.Game.Step(1 / 60d, LetterMap.AtTheSmithy);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, least);
     }
 
     private sealed class Player
@@ -342,7 +378,7 @@ public sealed class LetterTests
         internal Player(HousesSave? saved = null)
         {
             Game = new(saved: saved, helpers: LetterMap.Neighbours, letter: true);
-            feet = saved?.Feet ?? LetterMap.Start;
+            feet = saved?.Feet ?? LetterMap.AtTheSmithy;
             if (saved is null) Runs(1 / 60d);
         }
 

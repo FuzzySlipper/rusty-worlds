@@ -44,6 +44,7 @@ internal sealed class TheLetter : IActorMaker<string, string>, IRosterRules, IHi
     private readonly Things things;
     private readonly Belongings goods;
     private readonly Histories histories;
+    private readonly Dictionary<string, ActorId> called = [];
     private readonly ActorId you, weaver;
     private readonly LetterPeople? people;
     private readonly Harm harm;
@@ -187,6 +188,9 @@ internal sealed class TheLetter : IActorMaker<string, string>, IRosterRules, IHi
     /// <summary>Somebody puts it into the drawer of a house, if that is still there.</summary>
     internal bool IntoDrawer(int house, string who, double moment) => With == who && things.TryGet(Drawers[house], out Actor? _) && Goes(Drawers[house], new(Became.PutIn, Called(who)), moment);
 
+    /// <summary>What somebody did with the letters there have been, and when, the oldest first.</summary>
+    internal IEnumerable<(double At, string What)> DoneBy(string who) => histories.All.SelectMany(static letter => letter.Lines).Where(line => line.By is ActorId by && NameOf(by) == who).Select(static line => (line.At, line.What));
+
     internal bool HasDrawer(int house) => things.TryGet(Drawers[house], out Actor? _);
 
     /// <summary>It falls to the ground, or somebody puts it there.</summary>
@@ -257,7 +261,12 @@ internal sealed class TheLetter : IActorMaker<string, string>, IRosterRules, IHi
     /// <summary>It is so late now.</summary>
     internal void GoesOn(double moment) => GoOn(moment);
 
-    private ActorId Called(string who) => ledger.Know(ActorOrigin.Named(who));
+    private ActorId Called(string who)
+    {
+        if (!called.TryGetValue(who, out ActorId id)) called.Add(who, id = ledger.Know(ActorOrigin.Named(who)));
+        return id;
+    }
+
     internal string NameOf(ActorId who) => ledger.OriginOf(who).Name;
 
     TrackId IHarmRules.Health { get; } = TrackId.Parse("health");

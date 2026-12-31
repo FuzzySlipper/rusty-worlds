@@ -2,6 +2,7 @@ using Crossroads.Houses;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Containers;
 using RustyWorlds.Developing;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
@@ -28,6 +29,17 @@ internal sealed class LetterWords : IKnowingRules
         { Matter: LetterDay.LivesAt } => $"the smith's sister has moved to the farm, at {LetterMap.Clock(account.At)}",
         { What: LetterDay.IsDead } => $"{Call(account.Matter)} is dead",
         _ => $"{account.Matter}: {account.What}",
+    };
+
+    /// <summary>What the player did with the letter, as the journal has it, or null where something else on the page says it.</summary>
+    internal static string? Did(string what) => what switch
+    {
+        LetterDay.Sold => $"I sold the letter to the pedlar, who stays until {LetterMap.Clock(LetterMap.At(LetterMap.PedlarGoes))}.",
+        LetterDay.BoughtBack => "I bought the letter back.",
+        Became.PutIn => "I laid the letter in a drawer.",
+        Became.PutDown => "I laid the letter on the ground.",
+        Became.Burnt => "I burnt the letter.",
+        _ => null,
     };
 
     internal static string Notice(HousesGame game)
@@ -121,7 +133,9 @@ internal sealed class LetterPages(LetterDay day) : IJournalRules
 
     private string Of(Quest quest)
     {
-        List<(double At, string Says)> lines = [(quest.AskedAt!.Value, $"{LetterWords.Begin(LetterWords.Call(quest.Asker!))} wants a letter taken to the smith's sister. She lives in the left one of the two houses, west along the road, I was told. It is worth {LetterDay.Pays} coins.")];
+        // Somebody else may have taken it up since, and then it was not they who asked.
+        string asked = day.AskedBy ?? quest.Asker!;
+        List<(double At, string Says)> lines = [(quest.AskedAt!.Value, $"{LetterWords.Begin(LetterWords.Call(asked))} wants a letter taken to {(asked == LetterMap.Smith ? "his" : "the smith's")} sister. She lives in the left one of the two houses, west along the road, I was told. It is worth {LetterDay.Pays} coins.")];
         if (quest.AnsweredAt is double said)
             lines.Add((said, quest.Answer switch { QuestAnswer.Yes => "I gave my word.", QuestAnswer.No => "I said no.", QuestAnswer.Later => "I said I would think about it.", _ => "I gave the letter back." }));
         foreach (Learned one in day.Knowledge.Of(LetterMap.You, day.Clock))
@@ -129,8 +143,10 @@ internal sealed class LetterPages(LetterDay day) : IJournalRules
             // The page is about the letter, and only some of them have to do with it.
             if (one.Account is { What: LetterDay.IsDead, Matter: LetterMap.Carter or LetterMap.Pedlar }) continue;
             string teller = one.From is string told ? $", says {LetterWords.Call(told)}" : "";
-            lines.Add((one.Since, $"{LetterWords.Begin(LetterWords.Say(one.Account))}{teller}."));
+            string next = asked != quest.Asker && one.Account is { What: LetterDay.IsDead } && one.Account.Matter == asked ? $" It is {LetterWords.Call(quest.Asker!)} now who wants to hear of it." : "";
+            lines.Add((one.Since, $"{LetterWords.Begin(LetterWords.Say(one.Account))}{teller}.{next}"));
         }
+        foreach ((double at, string did) in day.Paper.DoneBy(LetterMap.You)) if (LetterWords.Did(did) is string says) lines.Add((at, says));
         if (day.EndHeard is double heard)
             lines.Add((heard, quest.End switch
             {

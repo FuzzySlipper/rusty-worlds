@@ -28,8 +28,8 @@ internal sealed record DaySave
     public int Owes { get; init; }
     public int Coins { get; init; }
 
-    /// <summary>Whether they have told the player what they want, and since when the player knows how it ended.</summary>
-    public bool IsAsked { get; init; }
+    /// <summary>Who has told the player what they want, or null while nobody has, and since when the player knows how it ended.</summary>
+    public string? AskedBy { get; init; }
     public double? EndHeard { get; init; }
     public QuestsState? Quests { get; init; }
     public KnowledgeState? Knows { get; init; }
@@ -117,11 +117,12 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
     internal DaySave Now => now with { Quests = Quests.Read(), Knows = Knowledge.Read(game.Clock.Now), Said = Asking.Conversations.Read(), Journal = Journal.Save() };
     internal TheLetter Paper => game.TheLetter;
     internal double Clock => game.Clock.Now;
-    internal Vector3 Feet { get; private set; } = LetterMap.Start;
+    internal Vector3 Feet { get; private set; } = LetterMap.Comes;
 
     internal int Owes => now.Owes;
     internal int Coins => now.Coins;
-    internal bool IsAsked => now.IsAsked;
+    internal bool IsAsked => now.AskedBy is not null;
+    internal string? AskedBy => now.AskedBy;
     internal double? EndHeard => now.EndHeard;
     internal string? ErrandOf(string who) => now.Errands.GetValueOrDefault(who);
     internal bool IsWalking(string who) => Paper.Walks!.TryGet(who, out _);
@@ -140,7 +141,7 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
         new(Sends, SendsNow) { AtFirst = false, Opens = [Sends], Lets = [Messenger], Holds = [Messenger], Needs = "a no, or no word in time, and the letter with whoever asked" },
         new(Writes, quest => HearsItIsGone(quest) && MayWrite(quest), quest => Paper.Write(quest[Asker]!, game.Clock.Now)) { AtFirst = false, On = [Learns, Died], Opens = [HasWritten], Needs = "that whoever asked hears that the first letter is gone, and that somebody is left whom it is for" },
         new(LetsBe, quest => HearsItIsGone(quest) && !MayWrite(quest)) { AtFirst = false, On = [Learns, Died], Ends = GoneForGood, Needs = "that whoever asked hears that the second letter is gone too, or that nobody is left whom it is for" },
-        new(HasWritten, static _ => true, _ => now = now with { IsAsked = false }) { AtFirst = false, Offers = static quest => quest[Asker]!, Holds = [TheLetterItself], Opens = [HasIt, Sends], Lets = [Messenger], Needs = "nothing: it comes with that" },
+        new(HasWritten, static _ => true, _ => now = now with { AskedBy = null }) { AtFirst = false, Offers = static quest => quest[Asker]!, Holds = [TheLetterItself], Opens = [HasIt, Sends], Lets = [Messenger], Needs = "nothing: it comes with that" },
     ])
     {
         Nothing = NobodyAsks,
@@ -491,7 +492,7 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
     internal void HasAsked()
     {
         Journal.Reads(LetterPages.OfTheLetter, 0);
-        now = now with { IsAsked = true };
+        now = now with { AskedBy = Quest!.Asker };
     }
 
     internal void HearsEnd()
@@ -532,12 +533,14 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
         game.Clock.Look();
     }
 
+    private static readonly string[] Everybody = [.. LetterMap.Places.Keys];
+
     /// <summary>After each step: what the player sees from where they are.</summary>
     internal void Step(Vector3 feet)
     {
         Feet = feet;
         Paper.GoesOn(game.Clock.Now);
-        foreach (string who in LetterMap.Places.Keys)
+        foreach (string who in Everybody)
             if (!IsUp(who) && LetterMap.Flat(Paper.WhereIs(who).Feet, feet) < SeesTheDead) LearnsThat(LetterMap.You, who, IsDead, How.Saw);
         // Where the room has burnt, the drawer has too.
         if (Paper.WasLostInItsDrawer && LetterMap.Flat(HouseMap.Middle(Paper.House, HouseMap.Wide / 2, 0, HouseMap.Deep / 2), feet) < SeesTheHouse) LearnsOfIt(LetterMap.You, How.Saw);

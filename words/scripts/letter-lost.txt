@@ -1,6 +1,7 @@
 # The letter burnt, twice. You hold a torch to it, own up to it, and get a second one, which you sell to the pedlar. At five he goes off with
 # it, and the smith lets it be.
 start letter
+go smithy
 what-is-wrong smith
 promise smith
 burn-letter

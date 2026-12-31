@@ -439,8 +439,9 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// </summary>
     private void Notices()
     {
-        foreach (Site site in Sites.All)
+        for (int each = 0; each < Sites.All.Count; each++)
         {
+            Site site = Sites.All[each];
             if (!site.IsNear) continue;
             House house = HouseOf(site);
             Sees(site);

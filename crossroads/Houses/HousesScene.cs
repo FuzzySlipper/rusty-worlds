@@ -106,7 +106,7 @@ internal sealed class HousesScene : IScene
         });
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         grid = world.WaysOf(1, .25f, 4, []);
-        PlayerFeet = feet = saved?.Feet ?? (letter ? LetterMap.Start : new(0, 0, 11));
+        PlayerFeet = feet = saved?.Feet ?? (letter ? LetterMap.Comes : new(0, 0, 11));
         PlayerYawDegrees = (saved?.Yaw ?? (letter ? LetterMap.Looks : 0)) * 180 / MathF.PI;
         Keys = letter ? WithPeople() : [.. Hands, Key.Of(Scenes.Keys.Take, new Asked("take")), Key.Of(Scenes.Keys.Rest, new Asked("rest"))];
         making.Play.Takes(Fuse, () => Game.BombWaits, canAct: true);
@@ -545,8 +545,10 @@ internal sealed class HousesScene : IScene
 
     // Saves.
 
-    public string Written() => JsonSerializer.Serialize(Game.Save(feet, MathF.Atan2(looking.X, -looking.Z)), AsJson.Whole);
-    public string Everything() => Written();
+    public string Written() => Written(MathF.Atan2(looking.X, -looking.Z));
+    // Which way the player looks the stage says itself, and this only hears of it with the next update.
+    public string Everything() => Written(0);
+    private string Written(float yaw) => JsonSerializer.Serialize(Game.Save(feet, yaw), AsJson.Whole);
     public Func<Making, IScene> Kept() => From(Written(), Day is not null);
 
     internal static Func<Making, IScene> From(string text, bool letter = false)
@@ -577,7 +579,7 @@ internal sealed class HousesScene : IScene
             if (Game.Letter == LetterIs.OnTheGround) things.Add(new Thing(Drawer, ThingKind.Something, Game.TheLetter.Fell, new(.2f, .2f)));
             for (int house = 0; house < HouseMap.Houses.Length; house++)
                 if (Game.TheLetter.HasDrawer(house)) things.Add(new Thing($"{HouseMap.Houses[house].Name}-drawer", ThingKind.Place, DrawerOf(house) - Vector3.UnitY * .2f, new(.3f, .2f)) { OnMap = true });
-            things.Add(new Thing("smithy", ThingKind.Place, LetterMap.Start, new(.8f, .5f)) { OnMap = true });
+            things.Add(new Thing("smithy", ThingKind.Place, LetterMap.AtTheSmithy, new(.8f, .5f)) { OnMap = true });
             // Where the farm is the player knows once somebody has told them.
             things.Add(new Thing("farm", ThingKind.Place, new(-60, 0, 1.6f), new(.8f, .5f)) { OnMap = day.KnowsTheFarm });
         }

@@ -22,9 +22,11 @@ internal static class LetterMap
     internal const double Begins = 10, Moves = 11, ComesBy = 12, SendsUnasked = 14, PedlarGoes = 17, PedlarComes = 9, Wind = 20;
 
     private const float RoadZ = 4;
-    internal static readonly Vector3 Start = new(58.6f, 0, 1.4f);
-    /// <summary>Which way one looks there: at the anvil and whoever stands by it.</summary>
-    internal const float Looks = .53f;
+    /// <summary>Where one comes in, a few steps from everybody, and which way one looks there: at the anvil and whoever stands by it.</summary>
+    internal static readonly Vector3 Comes = new(60.5f, 0, 5);
+    internal const float Looks = -.08f;
+    /// <summary>The place that is called the smithy, from where one can talk to the smith and his wife.</summary>
+    internal static readonly Vector3 AtTheSmithy = new(58.6f, 0, 1.4f);
 
     /// <summary>In which of the two houses the sister lives, and where one stands before it.</summary>
     internal const int HerHouse = 0;

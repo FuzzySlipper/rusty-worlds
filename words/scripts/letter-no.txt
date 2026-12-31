@@ -1,6 +1,7 @@
 # The letter without you. You say no, and the smith sends the carter, who dies on the way. The letter lies on the road, and the smith's wife
 # goes for it and takes it on to the farm.
 start letter
+go smithy
 what-is-wrong smith
 refuse smith
 expect told I'll send somebody else

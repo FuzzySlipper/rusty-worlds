@@ -1,6 +1,7 @@
 # The letter. The smith wants one taken to his sister, and she moves on this very morning. You give your word, find her door shut, ask the
 # weaver, who tells you where she lives now, and find her at the farm. Back at the smithy you are paid.
 start letter
+go smithy
 talk smith
 what-is-wrong smith
 expect told She lives in the left one of the two houses
