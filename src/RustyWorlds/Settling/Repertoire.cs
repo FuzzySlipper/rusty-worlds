@@ -6,7 +6,24 @@ namespace RustyWorlds.Settling;
 /// <param name="Often">How often it comes, against the others.</param>
 /// <param name="Least">How many times it is done in a row at the least,</param>
 /// <param name="Most">and at the most.</param>
-public readonly record struct Piece(int Does, float Lasts, float Often = 1, int Least = 1, int Most = 1);
+public readonly record struct Piece(int Does, float Lasts, float Often = 1, int Least = 1, int Most = 1)
+{
+    /// <summary>
+    /// The parts of it in which it can be broken off, or null if that can be at any moment. Nobody stops with a hammer on its way down. A motion that comes with
+    /// marks says it there.
+    /// </summary>
+    public Part[]? Stops { get; init; }
+
+    internal bool StopsAt(float into)
+    {
+        if (Stops is null) return true;
+        foreach (Part part in Stops) if (into >= part.From && into <= part.To) return true;
+        return false;
+    }
+}
+
+/// <summary>A part of something that is done once, from 0 to 1.</summary>
+public readonly record struct Part(float From, float To);
 
 /// <summary>
 /// What somebody does by turns at one activity. Each piece is played to its end before the next, and none follows itself if there is another. The same
@@ -28,6 +45,23 @@ public sealed class Repertoire(params Piece[] pieces)
     }
 
     public IReadOnlyList<Piece> Pieces => pieces;
+
+    /// <summary>Whether what they are at can be broken off now.</summary>
+    public bool CanStop(in At at) => !at.Began || pieces[at.Piece].StopsAt(at.Into);
+
+    /// <summary>How long what they are at takes once, in seconds.</summary>
+    internal float Lasts(in At at) => at.Began ? pieces[at.Piece].Lasts : 0;
+
+    /// <summary>They begin with the next thing at its beginning, as whoever was kept from it does.</summary>
+    /// <param name="at">What they were at.</param>
+    /// <param name="who">A number of their own.</param>
+    public void Begin(ref At at, ulong who)
+    {
+        if (!at.Began) at = new() { Piece = -1, Began = true };
+        at.Left = 0;
+        Next(ref at, who);
+        (at.Does, at.Into) = (pieces[at.Piece].Does, 0);
+    }
 
     /// <summary>They go on for so many seconds.</summary>
     /// <param name="at">What they are at.</param>

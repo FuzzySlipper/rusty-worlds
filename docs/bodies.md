@@ -181,7 +181,7 @@ hips = HipsInClip.Mix(hips, running.At(steps.RunPhase), steps.Runs);
 A body may be drawn larger or smaller than its model, but the same in every direction. Give `Steps` the stride `legs.Stride.Scaled(large)`, and the run scaled as well, and place the model with
 `new Transform(steps.Feet, upright, new Vector3(large))`. `Lower` and `Pose` take the size from there. Longer legs take longer steps in the same time.
 
-## Sitting down, and what one does by turns
+## Sitting down, working, and what one does by turns
 
 `RustyWorlds.Settling` has what lies between a place in a town and a move:
 
@@ -190,6 +190,10 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   whoever is called gets up first. `Put` gives it what a save had. The game shows `Into` with its own clip or by going over from standing to sitting.
 - **`Repertoire`** is what somebody does by turns at one activity, such as listening, listening and nodding. A piece is played to its end, none follows itself if there is
   another, and two beside each other don't do it in step. Nothing in it needs saving.
+- **`AtWork`** is somebody at an anvil, behind a counter or on watch. `Work` says what is done there: a `Repertoire`, and a `Passage` if one has to get into the place. In every step
+  the game says whether they are to be there, whether they stand ready, and whether something keeps them from it, such as somebody who speaks to them. Then they stop, wait as
+  `Pauses`, and go on a moment after they are left alone. Give a `Piece` its `Stops`, the parts of it in which it can be broken off, and nobody stops with a hammer on its way
+  down. A motion's `.marks.json` has them as `interruptWindows`: all but those with `commit_then_ack`. While they are in and don't pause, show the clip of `Does` at `Into`.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 
 The game says what stands behind the numbers: which clip, and when somebody is at what.
@@ -211,7 +215,8 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
    Save its stage and `Into`, or `Put` it as `In` after loading for whoever is at their seat.
 8. For people who stand together, let `Exchange` say who speaks and a `Repertoire` what the other one does. In Crossroads `Bodies/Manners.cs` does it.
    It is a game's own, because it decides who knows whom.
-9. Copy a test like `FeetTests`: a foot that is down stays, on every body and at every seat.
+9. Give whoever works an `AtWork`, and each kind of work place a `Work` with the clips that fit there. Don't let anybody walk off before `IsAt` is false.
+10. Copy a test like `FeetTests`: a foot that is down stays, on every body and at every seat.
 
 A motion comes from Motion Studio with its licence. Check each before it goes into a public repository, for the library once had some made from samples that mustn't be passed on. The walk, sitting down
 and getting up that Crossroads uses are there as `villager.walk_loop`, `villager.sit_down` and `villager.stand_up`. In the last two the hips stay over the origin, because the seat
