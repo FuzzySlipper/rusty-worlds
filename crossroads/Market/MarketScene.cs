@@ -39,6 +39,7 @@ internal sealed class MarketScene : IScene
 
     private readonly BoxWorld world;
     private readonly Bodies bodies;
+    private readonly Manners manners = new();
     private readonly RosterThings people;
     private Vector3 looking = -Vector3.UnitZ;
     private Vector3? seenFrom;
@@ -208,12 +209,16 @@ internal sealed class MarketScene : IScene
             world.Draw(id++, new Box(MarketGame.LampFalls + Vector3.UnitY * .6f, new(.08f, 1.2f, .08f), Timber));
             world.Draw(id++, new Box(MarketGame.LampFalls + Vector3.UnitY * 1.3f, new(.2f, .25f, .2f), Spark) { Shines = true });
         }
+        manners.Begin();
+        foreach (ActorId who in Game.Roster.Here)
+            if (who != Game.Player && Game.Roster.StandingOf(who) is { Fate: Fate.Alive } its) manners.Sees(who.Value, its.Feet, its.Yaw, Game.IsAtEase(who) ? "market" : null, Game.Now);
         foreach (ActorId who in Game.Roster.Here)
         {
             if (who == Game.Player) continue;
             Standing one = Game.Roster.StandingOf(who);
             bool lies = one.Fate != Fate.Alive;
-            if (!bodies.Show(FirstBody + who.Value, Game.NameOf(who), lies ? Move.Lie : Move.Stand, one.Feet, lies ? one.Yaw + MathF.PI : one.Yaw, Game.Now))
+            (Move does, float? looks) = lies ? (Move.Lie, null) : manners.Of(who.Value, WithPlayer.Nothing, Game.Now);
+            if (!bodies.Show(FirstBody + who.Value, Game.NameOf(who), does, one.Feet, lies ? one.Yaw + MathF.PI : one.Yaw, Game.Now, looks, Game.ToGo(who)))
                 world.Draw(id++, new Box(one.Feet + Vector3.UnitY * (lies ? .15f : .87f), lies ? new(.45f, .3f, 1.75f) : new(.45f, 1.75f, .45f), Clay), one.Yaw);
             if (Game.IsBurning(who)) for (int i = 0; i < 3; i++) Burns(ref id, one.Feet + new Vector3(MathF.Cos(i * 2.1f) * .25f, .3f + i * .35f, MathF.Sin(i * 2.1f) * .25f), (int)who.Value + i, .3f);
             float health = (float)(Game.HealthOf(who) / MarketGame.Whole);

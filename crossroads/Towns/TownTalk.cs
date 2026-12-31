@@ -91,7 +91,7 @@ internal sealed class TownTalk : ITalkRules
     }
 
     /// <summary>With whom somebody is at the place that they have: all in one house, or all about the well. Whoever sleeps, lies there, works in the open or has set out for a point of their own is with nobody.</summary>
-    private string? CompanyOf(ActorId who)
+    internal string? CompanyOf(ActorId who)
     {
         if (!answers.IsUp(who) || answers.Sleeps(who) || life.Reasons.Now(who, life.Clock.Now) is not Being { Seat: Seat seat } being || being.Stay.Where is not null) return null;
         return seat.Building != Building.OpenAir ? life.Town?.BuildingOf(seat.Building)?.Name : seat.For == Good.Work ? null : Well;

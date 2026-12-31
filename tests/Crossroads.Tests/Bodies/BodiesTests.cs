@@ -6,6 +6,7 @@ using Crossroads.Tests.Scenes;
 using Crossroads.Towns;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using RustyWorlds.Settling;
 using Xunit;
 
 namespace Crossroads.Tests.Bodily;
@@ -40,9 +41,9 @@ public sealed class BodiesTests
         });
     }
 
-    /// <summary>A body whose motions were made for other bones sinks into the ground or floats, by its ankles.</summary>
+    /// <summary>A body whose motions were made for other bones sinks into the ground or floats, by its ankles. Of listening and nodding only the head is ever shown.</summary>
     [Theory]
-    [InlineData("stand"), InlineData("walk"), InlineData("sit")]
+    [InlineData("stand"), InlineData("walk"), InlineData("sit"), InlineData("idle"), InlineData("talk"), InlineData("wave"), InlineData("stroll")]
     public void TheFeetOfEveryBodyAreOnTheGround(string move)
     {
         using EngineTestHost host = Loaded.Host();
@@ -51,7 +52,7 @@ public sealed class BodiesTests
             MoveTable table = MoveTable.Read();
             foreach ((string name, BodyFiles files) in table.Bodies)
             {
-                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Motions));
+                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(table.Moves[move].Clip.StartsWith("Village-") ? files.Village : files.Motions));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
                 engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
                 AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
@@ -221,12 +222,25 @@ public sealed class BodiesTests
         {
             using BoxWorld world = new(engine, []);
             using Bodies bodies = new(engine, world, MoveTable.Read());
+            Manners manners = new();
+            Settled sits = new();
+            sits.Put(Settles.In);
             // They do the same every step, so what a step uses, every step shows. A single one may show some that nobody used, from other tests in the same collector.
             long least = long.MaxValue;
             for (int step = 0; step < 60; step++)
             {
                 long before = GC.GetAllocatedBytesForCurrentThread();
-                for (int i = 0; i < 12; i++) bodies.Show((ulong)i, i % 2 == 0 ? "Finn" : "Cora", Move.Stand, new(i, 0, step / 45f), 0, step / 60d);
+                double now = step / 60d;
+                for (int i = 0; i < 12; i++) bodies.Show((ulong)i, i % 2 == 0 ? "Finn" : "Cora", Move.Stand, new(i, 0, step / 45f), 0, now);
+                // Two pairs who stand and talk, and one who does so on a seat.
+                manners.Begin();
+                for (int i = 0; i < 4; i++) manners.Sees((ulong)i, new(i, 0, -5), i % 2 == 0 ? -MathF.PI / 2 : MathF.PI / 2, "here", now);
+                for (int i = 0; i < 4; i++)
+                {
+                    (Move does, float? looks) = manners.Of((ulong)i, WithPlayer.Nothing, now);
+                    bodies.Show(20 + (ulong)i, "Finn", does, new(i, 0, -5), i % 2 == 0 ? -MathF.PI / 2 : MathF.PI / 2, now, looks);
+                }
+                bodies.Show(30, "Cora", new Seated(new(0, .48f, -8), 0, sits), new(0, 0, -8.72f), now, null, Move.Talk);
                 world.Publish();
                 if (step >= 30) least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
             }

@@ -6,6 +6,7 @@ using RustyWorlds.Days;
 using RustyWorlds.Minding;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
+using RustyWorlds.Settling;
 using RustyWorlds.Telling;
 using RustyWorlds.Time;
 using RustyWorlds.Towns;
@@ -35,7 +36,14 @@ internal sealed record TownLifeSave(string In, LedgerState<object, object> Peopl
 /// <param name="Who">Their name.</param>
 /// <param name="At">Their feet, and which way they face.</param>
 /// <param name="TalksUntil">Until when, or 0.</param>
-internal sealed record StandsThere(string Who, Spot At, double TalksUntil);
+/// <param name="Sits">How far they have got with sitting down or getting up, or null for one who does neither. In a save from before anybody took time for it nobody has it, and then whoever has a seat sits.</param>
+internal sealed record StandsThere(string Who, Spot At, double TalksUntil, SitsThere? Sits = null);
+
+/// <param name="On">The seat they are on, or about to be, or getting up from.</param>
+/// <param name="Stage">What they are at with it.</param>
+/// <param name="Into">How far along they are in that.</param>
+/// <param name="Stood">For how long they have stood before it, turned as one sits there, in seconds.</param>
+internal sealed record SitsThere(Rest On, Settles Stage, float Into, float Stood);
 
 /// <summary>What somebody has said to the player.</summary>
 internal sealed record HasSaid(string Who, string Words);

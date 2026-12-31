@@ -1,5 +1,7 @@
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RustyWorlds.Settling;
 
 namespace Crossroads.Bodily;
 
@@ -13,7 +15,21 @@ internal enum Move
 
     // What somebody does who has lost heart. Kneeling has three parts of the same length too: he goes down, he kneels, and he gets up.
     Shies, Run, RunsLooking, Kneel,
+
+    // What people do in a village while they stand, or with the upper half of them while they sit.
+    Idle, Listen, Nod, Talk, Wave,
+
+    // How they walk whose feet stay on the ground. Whoever fights, or goes along with a fight, has the other one.
+    Stroll,
+
+    // How they get onto a seat and off it again. The seat says how far they are.
+    SitsDown, StandsUp,
 }
+
+/// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>
+/// <param name="At">The middle of its top.</param>
+/// <param name="Yaw">Which way one looks who sits there, in radians.</param>
+internal readonly record struct Seated(Vector3 At, float Yaw, Settled Is);
 
 /// <summary>The motion that plays a move.</summary>
 /// <param name="Clip">Its name in the file of motions.</param>
@@ -22,14 +38,15 @@ internal enum Move
 /// <param name="Seat">For sitting: how high the seat is for which it was made, in metres. Feet are on the floor at a seat of that height.</param>
 /// <param name="GoesLeft">The same, for one that goes to their left. Backwards it goes to the right.</param>
 /// <param name="Steps">Whether their legs walk under it when they get on.</param>
+/// <param name="Once">Whether it is done once, from its beginning to its end, and not over and over.</param>
 /// <param name="Fights">Whether it is in the file with the motions of a fight, which not every body has.</param>
-internal sealed record Motion(string Clip, bool Goes = false, bool GoesLeft = false, float? Laid = null, float Seat = 0, bool Steps = false, bool Fights = false);
+internal sealed record Motion(string Clip, bool Goes = false, bool GoesLeft = false, float? Laid = null, float Seat = 0, bool Steps = false, bool Fights = false, bool Once = false);
 
 /// <summary>
 /// A body, a plainer one for when it is far away, and the files with its motions, which bodies with the same bones share. Those of a fight are in one of their
-/// own, for whoever can fight, so that nobody else has to load them.
+/// own, for whoever can fight, so that nobody else has to load them. What people do in a village comes from Studio's library, in a file of its own too.
 /// </summary>
-internal sealed record BodyFiles(string Model, string Far, string Motions, string? Fights = null);
+internal sealed record BodyFiles(string Model, string Far, string Motions, string Village, string? Fights = null);
 
 /// <summary>The table: the bodies by their names, which motion plays each move, and who has which body.</summary>
 internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves, Dictionary<string, string> People)

@@ -133,6 +133,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         // Everything that is a bare point of the scene, and nothing else has to be thought of when the origin moves.
         origin = new SceneOrigin(grounds, Session, Roster,
             new AlsoMoves("what is drawn", moved => world.Follow(moved.LocalDelta)),
+            new AlsoMoves("those with a body", moved => bodies.MoveOrigin(moved.LocalDelta)),
             new AlsoMoves("the ways about", moved => ground.MoveOrigin(moved.LocalDelta)),
             new AlsoMoves("what there is to use", moved =>
             {

@@ -11,10 +11,12 @@ handed out so that those who stand near each other differ. The animals are still
 | `crossroads/Bodies/recipes/*.json` | One recipe for each body: its shape, clothes, hair and colours, as Studio's Parahuman editor saves them |
 | `crossroads/Bodies/motions/*.motion.json` | One spec for each motion, made with the handles of Studio's Motion Studio |
 | `crossroads/Bodies/motions/fights/*.motion.json` | The same for the ring: guard, blows, spells, flinching, staggering and falling |
+| `crossroads/Bodies/packs/village.pack.json` | What people do in a village while they stand, chosen from Studio's library of motions |
 | `crossroads/Bodies/make-people.mjs` | The one command that makes all models again |
 | `crossroads/content/people/` | What it made, and [where it all comes from](../crossroads/content/people/LICENSES.md) |
 | `crossroads/Bodies/moves.json` | The table: which bodies there are with their files, which motion plays which move, and who has which body |
 | `crossroads/Bodies/Bodies.cs` | Draws them |
+| `crossroads/Bodies/Manners.cs` | Says what people do with their hands and heads who stand or sit together |
 | `crossroads/Bodies/Fighting.cs` | What a fight says about a body: the move, and where the hands are |
 | `crossroads/Ring/FightingBody.cs` | Says that for an enemy in the ring |
 
@@ -53,7 +55,11 @@ a body names the motions of another frame.
    - `seat`: how high the seat is, in metres. The command lowers the hips onto it and bends the knees until the feet are on the floor.
    - `laid`: Motion Studio's handles can't lay a body down, so a motion for lying is made upright. The game turns it onto its back, with the
      middle of the body this many metres above the bed.
-4. Run `BodiesTests`. They say which body has its feet off the ground.
+4. Run `BodiesTests` and `FeetTests`. They say which body has its feet off the ground, and where one slides.
+
+A motion from Studio's library goes into `packs/village.pack.json` instead, by its number there. With `--village` the command makes only those. Studio's runner fits each to the frame, puts the feet down, and
+stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. The game doesn't read it. It is for
+whoever goes on with these motions. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
 
 ## In the game's code
 
@@ -67,6 +73,14 @@ It says so anew for every picture, with the world's own time. So people stand st
 really went, at any speed.
 
 It can say which way they look too. The head turns that far over whatever they do, and past what a neck can do all of them turns.
+
+Somebody on a chair is shown with the seat and how far they are into it (`Seated`), so they sit down and get up in their own time. For that there is one motion each way: it leads on from standing and goes over into sitting, while the seat says where the body is and the feet stay where they are. In a town one stands before a seat for a moment, backs up to it and sits
+down. Nobody walks off before they are up. Whoever is talked to stays seated and looks up.
+
+There are two walks. `stroll` is for whoever is on their feet in a town, and `walk` for those who fight, whose steps belong to the fights and stay as they are.
+
+Talking, listening, nodding and waving lie over standing or sitting: a talk and a wave have the arms and the back, and listening has only the head. `Manners` says who does what. Two who
+have stood near each other for a moment speak by turns. One in three who comes is waved to. Whoever the player talks to has eyes for nobody else.
 
 ## Somebody who fights
 
@@ -101,9 +115,9 @@ one. Kneeling has three parts of a second each, for letting go and going down, f
 
 A walk that is only played slides: the clip has its own speed and its own turns, and the game has others. So the clip has the hips, back and arms, and
 the legs are bent so that each foot stays where it was put down until its turn comes. On Crossroads' nine bodies a foot that is down moves half a
-millimetre at the most from one picture to the next. With the clip alone it is up to 27.
+millimetre at the most from one picture to the next. With the clip alone it is up to 9, and with the clip it had before up to 27.
 
-Three parts of Worlds do it, for any body with thighs, calves, feet and balls. The game keeps its bodies, clips and tables.
+Three parts of Worlds do it, for any body with thighs, calves, feet and balls. The game keeps its bodies, clips and tables. In Crossroads everybody has them who stands, walks or sits. Whoever lies or fights in the ring doesn't.
 
 | Part | What it does |
 | --- | --- |
@@ -171,7 +185,9 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
    It is a game's own, because it decides who knows whom.
 9. Copy a test like `FeetTests`: a foot that is down stays, on every body and at every seat.
 
-A motion comes from Motion Studio with its licence. Check each before it goes into a public repository, for the library has some made from samples that mustn't be passed on.
+A motion comes from Motion Studio with its licence. Check each before it goes into a public repository, for the library once had some made from samples that mustn't be passed on. The walk, sitting down
+and getting up that Crossroads uses are there as `villager.walk_loop`, `villager.sit_down` and `villager.stand_up`. In the last two the hips stay over the origin, because the seat
+says where the body is: play them at `Settled.Into`, and not by the clock.
 
 ## Near and far
 
@@ -184,4 +200,5 @@ that move, so `Bodies` changes the model itself.
   causeway lifts his rammer, but it doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
 - Going to bed and getting up from it happen at once.
+- Everybody has the same walk, fitted to their body. Whoever hurries takes more of its steps, for those who don't fight have no run yet.
 - Only the bodies on the man's frame have the motions for a fight. Your own hands in the ring are still boxes, and so are all weapons.

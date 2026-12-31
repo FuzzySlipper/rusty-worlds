@@ -245,6 +245,10 @@ internal sealed class MarketGame : IActorMaker<MarketKept, object>, IRosterRules
         (goer.South, goer.Rests, goer.Dares) = (!goer.South, Now + 1.5 + goer.Number * .35, false);
     }
 
+    /// <summary>For whoever shows them: whether somebody rests at the end of the street with nothing to fear, and how far it is still to where they rest.</summary>
+    internal bool IsAtEase(ActorId who) => all.TryGetValue(who, out Goer? goer) && Now < goer.Rests && !IsBurning(who) && Zones.HeldSince(who) is null;
+    internal float? ToGo(ActorId who) => all.TryGetValue(who, out Goer? goer) && Roster.StandingOf(who).Feet is var at ? Now < goer.Rests ? 0 : MathF.Max(0, new Vector2(at.X - goer.Goal.X, at.Z - goer.Goal.Z).Length() - .7f) : null;
+
     private void Put(ActorId who, in WalkStep step) => Roster.Walk(who, step.Feet, step.Yaw);
 
     /// <summary>They know of a fire once they have had it before their eyes. Ned never has.</summary>

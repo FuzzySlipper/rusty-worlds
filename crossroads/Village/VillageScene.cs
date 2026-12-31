@@ -35,6 +35,7 @@ internal sealed class VillageScene : IScene
 
     private readonly BoxWorld world;
     private readonly Bodies bodies;
+    private readonly Manners manners = new();
     private readonly RosterThings everyone;
     private Vector3 looking = -Vector3.UnitZ;
     private Vector3? seenFrom;
@@ -208,6 +209,11 @@ internal sealed class VillageScene : IScene
     {
         ulong id = 1;
         bodies.SeenFrom = seenFrom ?? Village.Roster.StandingOf(Village.Player).Feet;
+        double now = Village.Hours.Clock.Played;
+        manners.Begin();
+        foreach (ActorId who in Village.Roster.Here)
+            if (who != Village.Player && Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? its) && !its.Has<OutOfSight>() && Village.Roster.StandingOf(who) is { Fate: Fate.Alive } there)
+                manners.Sees(who.Value, there.Feet, there.Yaw, its.Get<Doing>() is { Now: Stance.Standing } ? its.Get<Side>().Name : null, now);
         foreach (ActorId who in Village.Roster.Here)
         {
             if (who == Village.Player || !Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) || actor.Has<OutOfSight>()) continue;
@@ -216,7 +222,8 @@ internal sealed class VillageScene : IScene
             (float wide, float tall) = (standing.Body.Radius * 1.5f, standing.Body.Height);
             bool lies = standing.Fate != Fate.Alive, strikes = actor.Get<Doing>() is { Now: Stance.Striking, Attack: Attack attack } doing && doing.Into >= attack.WindUp;
             // Everyone keeps a number of their own, by which their body goes on moving from one picture to the next.
-            if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), lies ? Move.Lie : Move.Stand, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, Village.Hours.Clock.Played))
+            (Move does, float? looks) = lies ? (Move.Lie, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
+            if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks))
             {
                 // A blow has no motion yet, so the blade alone says when it falls, and a light that whoever lies there can be helped up.
                 if (strikes) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * 1.2f + Facing.Forward(standing.Yaw) * .8f, new(.05f, .08f, .9f), Striking), standing.Yaw);
