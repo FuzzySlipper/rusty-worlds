@@ -186,6 +186,115 @@ public sealed class RoundZonesTests
         static Vector3 Spot(int i, float z) => new(-9.5f + i % 20, 0, z + i / 20);
     });
 
+    /// <summary>A ward right across the only way, and six on either side who press to get past each other. They have waited long, and still it is no door.</summary>
+    [Fact]
+    public void Nobody_is_pressed_into_what_keeps_them_out_however_long_they_wait() => Bed.Run(Only, bed =>
+    {
+        Street street = new(bed, [Wall], [.. Enumerable.Range(0, 12).Select(static i => $"p{i}")]) { Patience = static _ => 1 };
+        street.Ward.KeepsOutOf = static (_, _) => true;
+        for (int i = 0; i < 12; i++) street.Put($"p{i}", new(i / 2 % 3 - 1, 0, (i % 2 == 0 ? 1 : -1) * (3 + i / 6)));
+        street.Ward.Zones.Lay(Wall, Place, default);
+        street.Walk(20, name => int.Parse(name[1..]) is int i ? new(i / 2 % 3 - 1, 0, (i % 2 == 0 ? -1 : 1) * 8) : default);
+        Assert.All(street.Within, static one => Assert.Equal(0, one.Value));
+        Assert.All(street.Names, name => Assert.Equal(int.Parse(name[1..]) % 2 == 0, street.FeetOf(name).Z > 0));
+        // They did press: some stand right before it.
+        Assert.Contains(street.Names, name => MathF.Abs(street.FeetOf(name).Z) < 1);
+    });
+
+    /// <summary>The way round is far longer than the grid's price for going through. For a danger that is a reason to wait and dare, and for a ward it would be to stand there for good.</summary>
+    [Fact]
+    public void What_keeps_somebody_out_can_be_dearer_than_any_way_round() => Bed.Run([new(new(-12, 0, -.5f), new(-2, 3, .5f)), new(new(2, 0, -.5f), new(10, 3, .5f))], bed =>
+    {
+        foreach (bool dear in (bool[])[false, true])
+        {
+            ZoneKind ward = dear ? new("ward", Burns, ZoneShape.Box(new(2, .3f), 2)) { Costs = 10_000 } : new("ward", Burns, ZoneShape.Box(new(2, .3f), 2)) { Costs = 2 };
+            Street street = new(bed, [ward], ["ann"]);
+            street.Ward.KeepsOutOf = static (_, _) => true;
+            street.Put("ann", new(-1, 0, 4));
+            street.Ward.Zones.Lay(ward, Place, default);
+            street.Walk(20, static _ => new(-1, 0, -4));
+            Assert.Equal((dear, 0), (street.FeetOf("ann").Z < -3.5f, street.Within["ann"]));
+        }
+    });
+
+    /// <summary>
+    /// She stands in gas that fills the lane from wall to wall, near its northern end. What lies there, and what in the south, says where she goes, and never does she go into what keeps
+    /// her out. The gas goes from 3 to -3, and she is at -2.
+    /// </summary>
+    [Theory]
+    [InlineData("nothing", "nothing", "north")]
+    [InlineData("ward", "nothing", "south")]
+    [InlineData("fire", "nothing", "south")]
+    [InlineData("fire", "ward", "north through it")]
+    [InlineData("ward", "fire", "south through it")]
+    [InlineData("fire", "fire", "north through it")]
+    [InlineData("ward", "ward", "stays")]
+    public void Whoever_is_in_a_danger_gets_out_by_the_best_way_there_is(string north, string south, string goes) => Bed.Run(Only, bed =>
+    {
+        Street street = new(bed, [Gas, Wall, Strip], ["ann"]);
+        street.Ward.KeepsOutOf = static (zone, _) => zone.Kind == Wall;
+        street.Put("ann", new(0, 0, -2));
+        Zone gas = street.Ward.Zones.Lay(Gas, Place, default);
+        Zone?[] ends = [Beyond(north, -3.4f), Beyond(south, 3.4f)];
+        int[] steps = [0, 0];
+        for (int i = 0; i < 8 * 60; i++)
+        {
+            street.Step(name => street.Ward.Zones.WayOut(street.Ward.Of(name), street.Known, new(16, 1, 8)));
+            for (int end = 0; end < 2; end++) if (ends[end]?.Holds(street.FeetOf("ann")) == true) steps[end]++;
+        }
+        Vector3 feet = street.FeetOf("ann");
+        string went = $"She is at {feet:0.00} and was {steps[0]} steps in the north and {steps[1]} in the south.";
+        if (goes == "stays")
+        {
+            // As far from the middle of it as she can be, and she keeps to it.
+            Assert.True(gas.Holds(feet) && feet.Z < -2.2f, went);
+            street.Walk(2, name => street.Ward.Zones.WayOut(street.Ward.Of(name), street.Known, new(16, 1, 8)));
+            Assert.True(Vector3.Distance(feet, street.FeetOf("ann")) < .1f, went);
+        }
+        else Assert.True(!gas.Holds(feet) && ends.All(end => end?.Holds(feet) != true) && (feet.Z < 0) == goes.StartsWith("north", StringComparison.Ordinal), went);
+        Assert.True((steps[0] > 0, steps[1] > 0) == (goes == "north through it", goes == "south through it"), went);
+
+        Zone? Beyond(string what, float z) => what == "nothing" ? null : street.Ward.Zones.Lay(what == "ward" ? Wall : Strip, Place, new(0, 0, z));
+    });
+
+    /// <summary>Two stand between gas and a ward, and three come from behind through the gas, who don't know of it. The two are pressed against the ward, and not over its edge.</summary>
+    [Fact]
+    public void Whoever_flees_to_the_edge_of_a_ward_is_not_pushed_over_it() => Bed.Run(Only, bed =>
+    {
+        string[] pushing = ["cal", "dan", "eve"];
+        Street street = new(bed, [Gas, Wall], ["ann", "bob", .. pushing]) { Knows = name => !pushing.Contains(name) };
+        street.Ward.KeepsOutOf = static (zone, _) => zone.Kind == Wall;
+        street.Put("ann", new(-.5f, 0, -1.5f));
+        street.Put("bob", new(.5f, 0, -1.5f));
+        for (int i = 0; i < 3; i++) street.Put(pushing[i], new(i - 1, 0, 1));
+        street.Ward.Zones.Lay(Gas, Place, default);
+        Zone[] wards = [street.Ward.Zones.Lay(Wall, Place, new(0, 0, -3.4f)), street.Ward.Zones.Lay(Wall, Place, new(0, 0, 3.4f))];
+        for (int i = 0; i < 10 * 60; i++)
+        {
+            street.Step(name => pushing.Contains(name) ? North : street.Ward.Zones.WayOut(street.Ward.Of(name), street.Known, new(16, 1, 8)));
+            foreach (string name in street.Names) Assert.DoesNotContain(wards, ward => ward.Holds(street.FeetOf(name)));
+        }
+        Assert.All((string[])["ann", "bob"], name => Assert.True(street.FeetOf(name).Z < -1.5f, $"{street}"));
+    });
+
+    [Fact]
+    public void Whoever_is_within_as_a_ward_is_laid_may_leave_and_not_come_back() => Bed.Run(Lane, bed =>
+    {
+        Street street = new(bed, [Wall], ["ann"]);
+        street.Ward.KeepsOutOf = static (_, _) => true;
+        street.Put("ann", default);
+        street.Ward.Zones.Lay(Wall, Place, default);
+        Assert.Null(street.Ward.Zones.WayOut(street.Ward.Of("ann"), street.Known, new(16, 1, 8)));
+        street.Walk(3, static _ => South);
+        Assert.True(street.FeetOf("ann").Z > 3, $"{street}");
+        int left = street.Within["ann"];
+        street.Walk(6, static _ => default(Vector3));
+        Assert.Equal(left, street.Within["ann"]);
+    });
+
+    private static readonly ZoneKind Gas = new("gas", Burns, ZoneShape.Box(new(2.5f, 3), 2)), Wall = new("ward", Burns, ZoneShape.Box(new(2.5f, .5f), 2)) { Costs = 10_000 };
+    private static readonly ZoneKind Strip = new("strip of fire", Burns, ZoneShape.Box(new(2.5f, .5f), 2));
+
     /// <summary>A game's own fire lies over the whole lane and burns on one side of it. They go by on the other, and when it has moved across, on the first.</summary>
     [Fact]
     public void They_go_round_where_a_games_own_fire_burns_and_not_round_all_it_could_reach() => Bed.Run(Only, bed =>

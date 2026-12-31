@@ -295,6 +295,8 @@ public sealed class WalkGrid
 
     internal static NavigationArea Moved(NavigationArea box, Vector3 by) => box with { Min = box.Min + by, Max = box.Max + by };
 
+    internal ISpatialService Spatial => spatial;
+
     /// <summary>What to add to the number of a cell that the Engine names on a way, to have the number it goes by here.</summary>
     internal PlanarNavCell Ahead => ahead != default && Pending && Arrived is not null ? default : ahead;
 

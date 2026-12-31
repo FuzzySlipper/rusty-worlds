@@ -71,6 +71,12 @@ public sealed class ZoneKind(string name, EffectKind does, ZoneShape shape)
     /// <summary>Whether whoever knows of it stays out of it. Nobody goes round one that helps.</summary>
     public bool Shunned { get; init; } = true;
 
+    /// <summary>
+    /// What a metre through it is worth, in metres of way round it, or null for what the grid takes (<see cref="ZoneCells"/>). One that lets nobody in
+    /// (<see cref="IZoneRules.KeepsOut"/>) needs far more than any way round is long, or people stand before it who could have gone round.
+    /// </summary>
+    public uint? Costs { get; init; }
+
     /// <summary>Whether it is over when its owner dies. Otherwise it goes on without them.</summary>
     public bool WithOwner { get; init; }
 
@@ -162,6 +168,12 @@ public interface IZoneRules
     /// shortest way through it. Whom it spares isn't asked about.
     /// </summary>
     bool Ignores(Zone zone, ActorId who) => !Avoids(zone, who);
+
+    /// <summary>
+    /// Whether it lets somebody in at all: a mage's ward for whoever isn't one of their own. It counts for more than the other answers. Nobody goes in, is pressed in, or flees into
+    /// it, however long they have waited and whatever they stand in. Whoever is within when it is laid may stay or leave, and not come back.
+    /// </summary>
+    bool KeepsOut(Zone zone, ActorId who) => false;
 
     /// <summary>
     /// Whether it really is at a point within its shape. A game whose fire spreads by itself lays a zone over all it could reach and answers here by how hot it is there. Where

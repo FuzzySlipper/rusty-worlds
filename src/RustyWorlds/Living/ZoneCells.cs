@@ -13,7 +13,7 @@ namespace RustyWorlds.Living;
 /// <param name="zones">The zones.</param>
 /// <param name="roster">Who knows how places lie in the scene.</param>
 /// <param name="cost">
-/// What a metre through one is worth, in metres of way round it. With much more than the longest way round there is, nobody goes through who could go round.
+/// What a metre through one is worth, in metres of way round it, unless its kind says (<see cref="ZoneKind.Costs"/>). With much more than the longest way round there is, nobody goes through who could go round.
 /// </param>
 /// <param name="which">Which of them count on this grid, or null for all that are shunned.</param>
 public sealed class ZoneCells(Zones zones, Roster roster, uint cost = 50, Func<Zone, bool>? which = null) : IGridCells
@@ -64,7 +64,7 @@ public sealed class ZoneCells(Zones zones, Roster roster, uint cost = 50, Func<Z
             Deepen(cells, begun);
         }
         for (int i = 0; i < rows.Count; i++)
-            cells.Cost(zone.FirstBox + (ulong)i, cells.Middle(rows[i].From, rows[i].First) with { Y = rows[i].Low }, cells.Middle(rows[i].To, rows[i].Last) with { Y = rows[i].High }, cost);
+            cells.Cost(zone.FirstBox + (ulong)i, cells.Middle(rows[i].From, rows[i].First) with { Y = rows[i].Low }, cells.Middle(rows[i].To, rows[i].Last) with { Y = rows[i].High }, zone.Kind.Costs ?? cost);
         zone.Boxes = Math.Max(zone.Boxes, rows.Count);
     }
 

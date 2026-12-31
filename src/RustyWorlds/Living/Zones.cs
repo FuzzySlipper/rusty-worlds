@@ -13,7 +13,7 @@ namespace RustyWorlds.Living;
 /// what is due on its clock asks for <see cref="Next"/> and lets it <see cref="Happen"/>. And <see cref="IHarmRules.FateChanged"/> hands on who died
 /// (<see cref="FateChanged"/>).</para>
 /// </summary>
-public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRules rules)
+public sealed class Zones
 {
     private static readonly Part timedAs = new("zones");
 
@@ -34,11 +34,22 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     private readonly Dictionary<(ActorId Who, string Kind), Stood> known = [];
     private readonly Dictionary<ActorId, (double Since, long Last)> held = [];
     private readonly Nearby near = new();
+    private readonly ZoneExits exits;
+    private readonly Ledger ledger;
+    private readonly Roster roster;
+    private readonly Bodies bodies;
+    private readonly IZoneRules rules;
     private ulong[] left = [];
     private readonly List<(Zone Zone, long Ended)> gone = [];
     private uint numbers;
     private long look;
     private bool looking, again;
+
+    public Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRules rules)
+    {
+        (this.ledger, this.roster, this.bodies, this.rules) = (ledger, roster, bodies, rules);
+        exits = new(this, roster);
+    }
 
     /// <summary>Somebody who is in zones of one kind, or was until a moment ago.</summary>
     private sealed class Stood(ActorId who, ZoneKind kind)
@@ -158,25 +169,91 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
     {
         if (zones.Count == 0 || roster.PresenceOf(who) == Presence.Away) return null;
         string place = roster.StandingOf(who).Place;
-        foreach (Zone zone in zones)
-        {
-            if (!zone.Kind.Shunned || !roster.SameGround(place, zone.Place)) continue;
-            Vector3 feet = roster.InPlace(zone.Place, at);
-            if (zone.Holds(feet, beside) && rules.IsAt(zone, feet) && !rules.Spares(zone, who) && rules.Avoids(zone, who)) return zone;
-        }
+        foreach (Zone zone in zones) if (Is(zone, who, place, at, beside) != Entry.Free) return zone;
         return null;
     }
 
+    /// <summary>What a zone is to somebody at a spot. The higher counts for more.</summary>
+    internal enum Entry
+    {
+        /// <summary>It isn't there, they don't know of it, it does nothing to them, or they go through.</summary>
+        Free,
+        Danger,
+        KeptOut,
+    }
+
+    private Entry Is(Zone zone, ActorId who, string place, Vector3 at, float beside = 0)
+    {
+        if (!zone.Kind.Shunned || !roster.SameGround(place, zone.Place)) return Entry.Free;
+        Vector3 feet = roster.InPlace(zone.Place, at);
+        if (!zone.Holds(feet, beside) || !rules.IsAt(zone, feet)) return Entry.Free;
+        return rules.KeepsOut(zone, who) ? Entry.KeptOut : !rules.Spares(zone, who) && rules.Avoids(zone, who) ? Entry.Danger : Entry.Free;
+    }
+
+    /// <summary>What somebody would come into at one spot that they aren't in at another.</summary>
+    internal Entry Enters(ActorId who, Vector3 from, Vector3 to)
+    {
+        Entry most = Entry.Free;
+        if (zones.Count == 0) return most;
+        string place = roster.StandingOf(who).Place;
+        foreach (Zone zone in zones)
+            if (Is(zone, who, place, to) is Entry entry && entry > most && Is(zone, who, place, from) == Entry.Free) most = entry;
+        return most;
+    }
+
+    /// <summary>Whether somebody would be in a danger at a spot. What only keeps them out isn't one.</summary>
+    internal bool Endangers(ActorId who, Vector3 at)
+    {
+        if (zones.Count == 0) return false;
+        string place = roster.StandingOf(who).Place;
+        foreach (Zone zone in zones) if (Is(zone, who, place, at) == Entry.Danger) return true;
+        return false;
+    }
+
+    /// <summary>Whether any zone goes with somebody.</summary>
+    internal bool AnyGoes => zones.Exists(static zone => zone.With is not null);
+
+    /// <summary>How far a spot is from the middle of the nearest danger that somebody is in. None is nearer than one that keeps them out.</summary>
+    internal float FromDanger(ActorId who, Vector3 at)
+    {
+        Actors.Standing own = roster.StandingOf(who);
+        float nearest = float.PositiveInfinity;
+        foreach (Zone zone in zones)
+        {
+            Entry here = Is(zone, who, own.Place, at);
+            if (here == Entry.KeptOut) return float.NegativeInfinity;
+            if (here == Entry.Danger || Is(zone, who, own.Place, own.Feet) == Entry.Danger) nearest = MathF.Min(nearest, Vector3.Distance(at, roster.InScene(zone.Place, zone.At)));
+        }
+        return nearest;
+    }
+
     /// <summary>
-    /// Whether somebody may take a step: not into a zone that they keep out of. Whoever is in one already may go wherever they like, or they would never get out. It is
-    /// made to be a game's <see cref="Walking.WalkRules.MayStep"/>, or a part of it, for walkers who are actors.
+    /// Where somebody goes who stands in a danger that they know of, or null when they don't: the nearest ground half a metre clear of everything they keep out of, by a way that
+    /// leads into nothing else. Where there is no such way, it leads through another danger, but never into what keeps them out (<see cref="IZoneRules.KeepsOut"/>): then it is the
+    /// spot farthest from the danger, and they stay there. Ask it at every step before they walk, and send them there. It is worked out when something has changed.
+    /// </summary>
+    /// <param name="who">Who.</param>
+    /// <param name="grid">The grid they walk by, with <see cref="ZoneCells"/>.</param>
+    /// <param name="search">How far about them to look.</param>
+    public Vector3? WayOut(ActorId who, Walking.WalkGrid grid, in Walking.StandInSearch search)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        return exits.Of(who, grid, search, look);
+    }
+
+    /// <summary>
+    /// Whether somebody may take a step: not into a zone that they keep out of. Whoever is in one already may go anywhere within it and out. From one danger they may go into
+    /// another, unless they were shown a way out that leads through none (<see cref="WayOut"/>). Into what keeps them out nobody ever may. It is made to be a game's
+    /// <see cref="Walking.WalkRules.MayStep"/>, or a part of it, for walkers who are actors.
     /// </summary>
     /// <param name="walker">Who, as <see cref="Actors.Standing.Walker"/> has them.</param>
     /// <param name="to">Where to, in the coordinates of the scene.</param>
     public bool MayStep(Walking.Walker walker, Vector3 to)
     {
         ActorId who = new(walker.Id);
-        if (Shunned(who, to) is null || Shunned(who, walker.Feet) is not null) return true;
+        if (roster.PresenceOf(who) == Presence.Away) return true;
+        Entry entry = Enters(who, walker.Feet, to);
+        if (entry == Entry.Free || entry == Entry.Danger && Endangers(who, walker.Feet) && exits.MayCross(who)) return true;
         held[who] = (HeldSince(who) ?? roster.Now, look);
         return false;
     }
@@ -190,7 +267,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         ActorId who = new(walker.Id);
         int count = 0;
         foreach (Zone zone in zones)
-            if (zone.Boxes > 0 && (rules.Spares(zone, who) || rules.Ignores(zone, who))) Leave(zone);
+            if (zone.Boxes > 0 && !rules.KeepsOut(zone, who) && (rules.Spares(zone, who) || rules.Ignores(zone, who))) Leave(zone);
         foreach ((Zone zone, _) in gone) Leave(zone);
         return left.AsMemory(0, count);
 
@@ -214,6 +291,7 @@ public sealed class Zones(Ledger ledger, Roster roster, Bodies bodies, IZoneRule
         EndDue(roster.Now);
         Look();
         foreach ((ActorId who, (_, long last)) in held) if (look - last > Shuffles) held.Remove(who);
+        exits.Step();
         while (gone.Count > 0 && look - gone[0].Ended > Heard) gone.RemoveAt(0);
     }
 
