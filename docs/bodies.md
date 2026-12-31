@@ -212,6 +212,8 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   send them. Call `Step` with whether each of them is there. They reach out when both are, and when `Step` returns true, the thing is the taker's and `wants` has to be false from then on. Until that step it is the
   giver's. Play the motion of reaching out by `Into`, which goes backwards when one of them is called away or spoken to, and turn or walk nobody while `IsBusy`. Whoever waits in vain for `Waits` seconds gives it
   up: `GaveUp` stays true until you no longer want it. For the hands, lead both to one point between the two, so that the thing stays where it is while it changes hands.
+  Send them to those very spots and not to the nearest cell of a grid, or they stand too far apart for their arms. With two motions of the same length in which the hand is out in the middle, the thing goes over in the
+  middle of both.
 - **`Face`** is what a face does by itself: when somebody blinks, how far their mouth is open and how round it is while they speak, and that their eyes are shut while they sleep. Keep one for everybody whose
   face can be seen, call `Step` with whether they sleep and whether they speak, and put `Shut`, `Open` and `Round` on the shapes your faces have for that. Each goes from 0 to 1. Take less of `Open` if your
   shape for it is a yawn. From a few metres away nobody sees a face, so leave out whoever is far, and give them all the time at once when they come near again.
