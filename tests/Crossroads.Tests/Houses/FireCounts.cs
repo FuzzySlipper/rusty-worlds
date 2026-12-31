@@ -193,6 +193,22 @@ public sealed class FireCounts(ITestOutputHelper says)
         static string Over(Burnt[] of) => string.Create(CultureInfo.InvariantCulture, $"{of.Count(one => one.Caught.Skip(HouseMap.Parts.Length).Any(at => at is not null)) * 100 / of.Length} in 100 times");
     }
 
+    /// <summary>Rain and people at work together, near and far. It sets no number: rain has its own and water has its own. HOUSE_RAIN says how many of each are burned, and without it nothing is.</summary>
+    [Theory]
+    [InlineData(nameof(Who.Two))]
+    [InlineData(nameof(Who.Six))]
+    public void In_the_rain_with_people_at_work(string helpers)
+    {
+        if (Environment.GetEnvironmentVariable("HOUSE_RAIN") is not string many) return;
+        Who helps = Enum.Parse<Who>(helpers);
+        foreach (string part in Lit)
+        {
+            Burnt[] near = Kept($"{helps}-{part.Replace(' ', '-')}-wet", int.Parse(many, CultureInfo.InvariantCulture), i => Burnt.Near((ulong)i + 1, part, helps, new(), 0)), far = new Burnt[300];
+            Parallel.For(0, far.Length, i => far[i] = Burnt.Far((ulong)(1000 + i), part, new(), helps, new(), 0));
+            Say($"{helps} in the rain, lit in the {part}: lost of the left {Lost(near, 0)} near, {Lost(far, 0)} far, of the right {Lost(near, 1)} near, {Lost(far, 1)} far. Over after {near.Average(one => one.Over):0} s near, {far.Average(one => one.Over):0} s far");
+        }
+    }
+
     /// <summary>The fires near, on as many threads as there is work for. HOUSE_FIRES_FILE keeps them for the next time.</summary>
     private Fired Near(Who helps, FirePace pace, int many)
     {

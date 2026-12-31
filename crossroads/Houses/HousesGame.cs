@@ -83,7 +83,7 @@ internal sealed record FirePace(double Burns = 1, double Catches = 1, double Wat
 /// <param name="Again">How long it takes on the whole until something that was put out catches again from what burns beside it.</param>
 /// <param name="Smoulders">How long the last of it burns on the whole where no water gets to.</param>
 /// <param name="Under">When the room under a roof catches from it, in a house that doesn't blaze.</param>
-internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = 50, double Share = .25, double Spreads = 22, double Regains = 100, double Again = 300, double Smoulders = 2500, double Under = 105)
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = 43, double Share = .57, double Spreads = 22, double Regains = 253, double Again = 20, double Smoulders = 1590, double Under = 105)
 {
     /// <summary>How it differs in the rain.</summary>
     internal WetFire Wet { get; init; } = new();

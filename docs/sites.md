@@ -148,7 +148,7 @@ On 2026-12-30, all as suggested, with two things of his own:
 - **You can leave at any moment,** also in the first second after a bomb. A short walk away, or a save, leaves a house burning in about as many places as before.
 - **A spark that crosses from the near house to the far one is counted once,** whichever way it goes.
 - **The letter burns with the drawer it lies in.** It has a history (`Histories`) like anything else that is followed: who took it, in which drawer it lay, where and when it burned and by what. That can be asked at any later time, also after a load. If a neighbour has carried it next door, it burns there or not at all.
-- **Neighbours fetch water** and throw it where it burns, near by bucket and far by the list.
+- **Neighbours fetch water** and throw it where it burns, near by bucket and far by the list. You can send for six people with a pump, whose water gets up to the roof.
 - **Without the Engine's fire,** as in some browsers, the list burns the houses even beside you, and the scene says so.
 
 **About as many houses are lost near and far,** at any pace. `FireCounts` burned 96 houses in the Engine with nobody helping, and 24 more whose timber lasts ten times as long. It set the far rule by one half of them and compared it with the other. Of each house as many parts were lost as near you, to within one in a hundred. This is after how many seconds it was over:
@@ -194,16 +194,41 @@ At a pace it wasn't set by, with timber that lasts four times as long, the far r
 | **The front room, in rain** | near | 100 | 100 | 100 in 100 | 463 s |
 | | far | 100 | 92 | 92 in 100 | 480 s |
 
-So as many parts are lost near and far to within ten in 100, and the times are alike to within a quarter. A fire that begins high up is over too soon far away. With neighbours who help, it hasn't been compared in the rain.
+So as many parts are lost near and far to within ten in 100, and the times are alike to within a quarter. A fire that begins high up is over too soon far away.
 
-**With people who put it out, near and far are less alike.** With two neighbours at work the far rule still differs from the real fire by up to 31 parts in 100, and a slow fire is over after 1,500 to 1,600 s where near you it takes 2,200 to 2,400 s. That is too far off for a game with firemen. What we know of it:
+**With people who put it out, near and far are less alike (#13261).** Two neighbours have buckets, and six people with a pump come when somebody tells them. The aim was the same as without help: parts lost within ten in 100, and the time within a quarter. Of these twelve kinds of fire four keep to it for the parts, and two of those for the time as well. "Lost" is how many parts in 100 of the first and of the second house are gone. Each line comes from 300 fires far away and 32 near you, or 8 near you with slow timber, which lasts ten times as long.
 
-- **The same near and far:** when they see it (75 s after the first flame, the second 15 s later), where they stand, how they go and how long a bucket takes. It is one entry on the list for each errand. They go to what has burnt least and never to the roof, which is too high.
-- **How far a part has burnt isn't measured alike.** Near you it is what is black or missing, and far away it is the time it has burned. So they may choose another part.
-- **A bucket does something else.** Near you it wets 1.1 m about the burning cube nearest to them, and the rest of the room goes on burning. Far away it puts out the whole part or nothing, by chance.
-- **What is out catches again differently.** Near you from whatever is still hot beside it, once it is dry. Far away only after as long as the first time.
-- **What the real fire showed:** a room on the ground floor that was lit first was always saved, since they come before the house blazes. Upstairs was always lost with slow timber, where the roof over it burned for about eight minutes. At the usual pace two out of three rooms up there were saved. With slow timber they saved the ground floor of the first house every time and nothing of the second. Why they do so little there hasn't been looked into.
-- **The far rule** has one chance for a house that doesn't blaze (98 in 100), one for a house that does (1 in 100), and none under a burning roof. That was much nearer than going by how far the part has burnt. A bucket that only sets a part back a little hasn't been tried.
+| Who, how fast, lit where | Lost near | Lost far | Over near | Over far |
+| --- | --- | --- | --- | --- |
+| **Two, usual,** front room | 11 and 2 | 28 and 7 | 675 s | 970 s |
+| back room | 29 and 23 | 41 and 26 | 1,469 s | 1,240 s |
+| upstairs at the back | 25 and 0 | 25 and 2 | 1,428 s | 914 s |
+| **Two, slow timber,** front room | 50 and 100 | 29 and 47 | 2,147 s | 4,459 s |
+| back room | 50 and 100 | 37 and 55 | 2,005 s | 4,807 s |
+| upstairs at the back | 50 and 100 | 27 and 42 | 2,354 s | 4,303 s |
+| **Six, usual,** front room | 0 and 0 | 22 and 17 | 384 s | 559 s |
+| back room | 5 and 0 | 13 and 6 | 553 s | 556 s |
+| upstairs at the back | 0 and 0 | 1 and 0 | 219 s | 265 s |
+| **Six, slow timber,** front room | 0 and 0 | 5 and 18 | 2,652 s | 1,059 s |
+| back room | 34 and 30 | 5 and 17 | 2,632 s | 1,386 s |
+| upstairs at the back | 0 and 0 | 0 and 0 | 189 s | 378 s |
+
+- **What comes out right:** six save more than two, and slow timber costs two people more than the usual kind. The roof next door catches in 79 to 100 of 100 fires far away where it does in 90 to 100 near you.
+- **What doesn't:** with slow timber two people save too many rooms while you are away. Upstairs in the first house, under a burning roof, every room is lost near you, and far away only 2 to 71 in 100. With six at work and a fire in the front room the second house catches in 20 to 26 of 100 fires far away, and never did near you. A game in which much hangs on who saves which house should not rely on this yet.
+- **In rain** it is within ten in 100 for a fire that begins upstairs, and for six at the back room. Otherwise more is lost far away: up to 16 in 100 more with two, and 21 with six at the front room.
+
+**How they work, near and far:**
+
+- **The game says who comes** (`Helper` in Crossroads): how many, where from, whether they see it or have to be told, how fast they walk, how often they throw, how wide it wets and how high it gets. How much help achieves altogether is a number of its own, `FirePace.Water`.
+- **They throw at what they can reach.** Water flies in an arc, through windows and holes and not through walls or floors. A bucket doesn't get up to the roof and a pump does. When the roof burns and nobody at work can reach it, one of them calls that out, if you are near.
+- **They go to what has burnt least,** and it is measured alike near and far. A pump moves when it would do three times as much elsewhere.
+- **Each errand is one entry on the list.** So nobody turns up twice and no bucket counts twice when you come or go while they work.
+
+**What the far rule goes by,** counted in the fires near you:
+
+- **A fire goes over a room slowly, then fast, then slowly again.** A throw puts out a share of what burns, and at most so many cubes. The rest goes on and grows again, and what is out catches again from what burns beside it. What is higher than the water gets burns on.
+- **A part of which less than half burns** sets light to nothing beside it.
+- **A burning roof sets the roof next door alight,** however little burns in the rooms. In all 164 fires that crossed without a pump both halves of the first roof were burning by then. It takes 64 s from there, and 24 s if both floors below burn too. Half a roof isn't enough. Fires without help stay as like as they were.
 
 **What the scene doesn't do:** rain doesn't reach a room whose roof is gone far away, a burning piece that falls doesn't set light to what it falls on, the fire doesn't hurt you, and the neighbours never sleep. A house that burned far away can have a few cubes hanging in the air, and they fall when you come near.
 
