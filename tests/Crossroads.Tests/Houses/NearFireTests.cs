@@ -4,6 +4,7 @@ using System.Text.Json;
 using Crossroads.Houses;
 using Crossroads.Saving;
 using Crossroads.Scenes;
+using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Lasting;
@@ -219,7 +220,7 @@ public sealed class NearFireTests(ITestOutputHelper writes)
     [Fact]
     public void Without_the_Engines_fire_the_list_burns_the_house_and_the_scene_says_so()
     {
-        using EngineTestHost host = EngineTestHost.Create(new());
+        using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
             using HousesScene scene = new(new Making(engine, new()), withoutFire: true);
