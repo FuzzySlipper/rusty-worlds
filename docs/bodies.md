@@ -97,6 +97,80 @@ model only once, and one that is on show already takes no more motions. So the r
 Four of them are for whoever loses heart: `shies`, `run`, `runsLooking` and `kneel`. Both runs go as fast as he really gets on and step for step alike, so he can look back in the middle of
 one. Kneeling has three parts of a second each, for letting go and going down, for kneeling, and for getting up. In these his arms are the motion's own, and his weapon goes along with his hand.
 
+## Feet that stay on the ground
+
+A walk that is only played slides: the clip has its own speed and its own turns, and the game has others. So the clip has the hips, back and arms, and
+the legs are bent so that each foot stays where it was put down until its turn comes. On Crossroads' nine bodies a foot that is down moves half a
+millimetre at the most from one picture to the next. With the clip alone it is up to 27.
+
+Three parts of Worlds do it, for any body with thighs, calves, feet and balls. The game keeps its bodies, clips and tables.
+
+| Part | What it does |
+| --- | --- |
+| `Steps` (`RustyWorlds.Footwork`) | Says where both feet are, how far each is lifted and rolled, and where the body is. It knows no Engine and no model, so a test can walk somebody without a picture |
+| `PlantedLegs` (`RustyWorlds.Presentation`) | Measures a model once, in the clip it stands in and the one it walks in, and turns `Steps` into two leg chains and four turns for the Engine's `SetPose` |
+| `HipsInClip` (`RustyWorlds.Presentation`) | Where the hips are all through a clip, looked up once. Asking the Engine for them in every picture cost three times as much as all the rest |
+
+```csharp
+// Once for each model:
+PlantedLegs legs = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), "Standing-Idle", "Walk");
+HipsInClip standing = legs.HipsIn(engine.Animation, mesh, "Standing-Idle"), walking = legs.HipsIn(engine.Animation, mesh, "Walk");
+
+// Once for each person:
+Steps steps = new(legs.Stride, new StepsTuning());
+
+// In every picture:
+steps.Step(feet, yaw, seconds, toGo);
+OfFeet<Vector3> hips = HipsInClip.Mix(standing.At(along), walking.At(steps.Phase), steps.Walks);
+// The clips: standing, and over it the walk at steps.Phase with the weight steps.Walks.
+Transform placed = new(steps.Feet, upright, Vector3.One);
+placed = placed with { Translation = placed.Translation - Vector3.UnitY * legs.Lower(steps, placed, hips) };
+legs.Pose(steps, placed, hips, 1, chains, turns);
+```
+
+- **The body is drawn where `Steps.Feet` says,** and not where the game has it. A game moves people at their full speed from one step to the next.
+  `Steps` gathers speed and brakes, and is up to 40 cm behind for it and never ahead. Set `Gathers = null` for a body that mustn't trail.
+- **`toGo`** is how far somebody still goes. With it the last steps are short ones. Without it they step past their place and back.
+- **Give everything for `SetPose` at once.** The Engine replaces all chains and turns of a body with each call, so a head that turns goes behind the four turns.
+- **When the scene's origin moves,** call `MoveOrigin` with the same way as everything else. Otherwise they are taken for put somewhere else, and stand still for a moment.
+- Whoever gets further than anybody can walk is put there and stands. So a jump in time needs nothing.
+- A sill or a step is not a slope: the feet are put on the floor and the body rises softly.
+- It makes no garbage. A hundred people cost about 1.2 ms in a picture with their legs planted, and .2 ms with the clips alone, in a debug build on one core.
+  Whoever is far off can go without.
+
+## Sitting down, and what one does by turns
+
+`RustyWorlds.Settling` has what lies between a place in a town and a move:
+
+- **`Settled`** is how far somebody is into a seat or out of it: `Out`, `GetsIn`, `In`, `GetsOut`. The game gives it a `Passage`, the seconds for each way,
+  and says in every step whether they want the seat and whether they stand ready before it. Nobody is on a seat from one step to the next, and
+  whoever is called gets up first. `Put` gives it what a save had. The game shows `Into` with its own clip or by going over from standing to sitting.
+- **`Repertoire`** is what somebody does by turns at one activity, such as listening, listening and nodding. A piece is played to its end, none follows itself if there is
+  another, and two beside each other don't do it in step. Nothing in it needs saving.
+- **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
+
+The game says what stands behind the numbers: which clip, and when somebody is at what.
+
+## What a game does to take this
+
+For a game that has people of these bodies already, as Chaos and Opportunity has in `ChaosBodies`:
+
+1. Take a release that has it. The three parts come with the two packages it uses already.
+2. Make a `PlantedLegs` for each model when it is opened, near and far, beside the measured stride. It replaces the measuring.
+3. Give each person a `Steps`. Feed it where the town has them, with how far they still have to go, instead of counting how far they went. Draw the body at `Steps.Feet` and `Steps.Yaw`.
+   Leave it out for whoever lies.
+4. Lay the walk over standing with the weight `Steps.Walks` at `Steps.Phase`, instead of going over to it after a quarter of a second.
+5. Send the chains and the four turns together with the two for neck and head.
+6. Where the scene's origin moves, call `Steps.MoveOrigin` beside what does it for the remembered feet.
+7. Keep a `Settled` for whoever has a seat, and step it with the town. Don't let anybody walk before it is `Out`. While it is `GetsIn` or `GetsOut`, draw them between standing and
+   sitting. Sitting feet are planted like standing ones, so the same person fits seats of different heights.
+   Save its stage and `Into`, or `Put` it as `In` after loading for whoever is at their seat.
+8. For people who stand together, let `Exchange` say who speaks and a `Repertoire` what the other one does. In Crossroads `Bodies/Manners.cs` does it.
+   It is a game's own, because it decides who knows whom.
+9. Copy a test like `FeetTests`: a foot that is down stays, on every body and at every seat.
+
+A motion comes from Motion Studio with its licence. Check each before it goes into a public repository, for the library has some made from samples that mustn't be passed on.
+
 ## Near and far
 
 Whoever is more than 18 m from `SeenFrom` has the plainer body, and gets the other one back at 16 m. The Engine has no such levels for bodies

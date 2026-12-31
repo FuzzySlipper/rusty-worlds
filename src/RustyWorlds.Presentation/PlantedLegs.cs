@@ -1,0 +1,268 @@
+using System.Numerics;
+using Rusty.Engine;
+using RustyWorlds.Footwork;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Presentation;
+
+/// <summary>What the joints of a leg are called in a game's bodies, from the hip down.</summary>
+public readonly record struct LegNames(string Thigh, string Calf, string Foot, string Ball);
+
+/// <summary>Where the hips of a model are all through one of its clips (<see cref="PlantedLegs.HipsIn"/>).</summary>
+public sealed class HipsInClip
+{
+    internal const int Looks = 48;
+    private readonly OfFeet<Vector3>[] at;
+
+    internal HipsInClip(OfFeet<Vector3>[] at) => this.at = at;
+
+    /// <summary>Where they are so far into the clip, from 0 to 1.</summary>
+    public OfFeet<Vector3> At(float part)
+    {
+        float on = Math.Clamp(part, 0, 1) * Looks;
+        int from = Math.Min((int)on, Looks - 1);
+        return Mix(at[from], at[from + 1], on - from);
+    }
+
+    /// <summary>Where they are between the one and the other, as clips are mixed.</summary>
+    public static OfFeet<Vector3> Mix(in OfFeet<Vector3> one, in OfFeet<Vector3> other, float share) => new(Vector3.Lerp(one.Left, other.Left, share), Vector3.Lerp(one.Right, other.Right, share));
+}
+
+/// <summary>
+/// Both legs of a model, and how they are bent so that its feet are where <see cref="Steps"/> has them. All who have the same model share one. The model
+/// looks to +Z, as glTF has it, and is as large as it was made.
+/// </summary>
+/// <remarks>
+/// It asks nothing of the Engine once it is made and makes no garbage: where the hips are in each clip is looked up once (<see cref="HipsIn"/>), because to sample
+/// the pose of a hundred people in every picture costs more than all the rest. The game gives the Engine the chains and turns that come out together with its own,
+/// because a pose has only one list of each.
+/// </remarks>
+/// <example><code>
+/// // Once, for each clip in which feet stay on the ground.
+/// HipsInClip standing = legs.HipsIn(engine.Animation, mesh, "Stand"), walking = legs.HipsIn(engine.Animation, mesh, "Walk");
+/// // In every picture, by the same shares as the clips have.
+/// OfFeet&lt;Vector3&gt; hips = HipsInClip.Mix(standing.At(along), walking.At(steps.Phase), steps.Walks);
+/// placed = placed with { Translation = placed.Translation - Vector3.UnitY * legs.Lower(steps, placed, hips) };
+/// legs.Pose(steps, placed, hips, 1, chains, turns);
+/// engine.Animation.SetPose(new(body, chains, turns));
+/// </code></example>
+public sealed class PlantedLegs
+{
+    /// <summary>How many chains and how many turns <see cref="Pose"/> writes.</summary>
+    public const int Chains = 2, Turns = 4;
+
+    /// <summary>The part of a leg's whole length that the hip may be off the ankle. The body goes lower before it is more.</summary>
+    private const float Stretches = .996f;
+    /// <summary>How far a foot that is left behind rises over its ball before the body goes down for it, in radians, and in how many halvings that is looked for.</summary>
+    private const float Rises = -1.3f;
+    private const int Halvings = 7;
+    /// <summary>Over how many metres a walking body begins to go down before a leg is too short.</summary>
+    private const float GoesDownOver = .06f;
+    /// <summary>How high a foot is lifted when the body no longer goes down for it, in metres.</summary>
+    private const float LetGo = .006f;
+    /// <summary>The height at which the toes have come off the ground, in metres.</summary>
+    private const float ToesFree = .02f;
+    /// <summary>How far the heel is behind the ankle, as a part of how far the ball is before it.</summary>
+    private const float HeelBehind = .35f;
+    /// <summary>At how many moments a clip is looked at, and how high over its lowest the ball of a foot is on the ground, in metres.</summary>
+    private const int Looks = 96;
+    private const float BallLow = .05f;
+
+    private readonly Leg left, right;
+
+    private PlantedLegs(Leg left, Leg right, Stride stride, OfFeet<Vector3> hips) => (this.left, this.right, Stride, Hips) = (left, right, stride, hips);
+
+    /// <summary>How this body walks, as its clip has it, for its <see cref="Steps"/>.</summary>
+    public Stride Stride { get; }
+
+    /// <summary>Looks at a model in the clip it stands in and the one it walks in. The walk goes on the spot, for the game moves the body.</summary>
+    /// <param name="animation">The Engine's animations. The clips have to be there for the model already.</param>
+    /// <param name="mesh">The model.</param>
+    /// <param name="one">What its left leg is called,</param>
+    /// <param name="other">and its right one.</param>
+    /// <param name="stands">The clip in which it stands,</param>
+    /// <param name="walks">and the one in which it walks.</param>
+    public static PlantedLegs Of(IAnimationService animation, RenderResource mesh, LegNames one, LegNames other, string stands, string walks)
+    {
+        AnimationJointInfo[] rig = animation.ReadJoints(mesh).ToArray();
+        ReadOnlySpan<AnimationClipInfo> clips = animation.ReadClips(mesh).Span;
+        float seconds = clips[(int)AnimationClips.IndexOf(clips, walks)].DurationSeconds;
+        JointPose[] room = new JointPose[rig.Length];
+        ReadOnlySpan<JointPose> At(string clip, float part) => animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clip, part, new(default, Quaternion.Identity, Vector3.One)), room).Span;
+
+        // At rest the feet are flat, whatever a clip does with them.
+        ReadOnlySpan<JointPose> pose = At("", 0);
+        (Leg left, Leg right) = (new(rig, one, pose), new(rig, other, pose));
+        OfFeet<Vector3> hips = new(pose[(int)left.Hip].Model.Translation, pose[(int)right.Hip].Model.Translation);
+        pose = At(stands, 0);
+        OfFeet<Footprint> standing = new(left.PrintIn(pose), right.PrintIn(pose));
+
+        (Vector3 Ankle, Vector3 Ball)[][] feet = [new (Vector3, Vector3)[Looks], new (Vector3, Vector3)[Looks]];
+        for (int i = 0; i < Looks; i++)
+        {
+            pose = At(walks, i / (float)Looks);
+            feet[0][i] = (pose[(int)left.Ankle].Model.Translation, pose[(int)left.Ball].Model.Translation);
+            feet[1][i] = (pose[(int)right.Ankle].Model.Translation, pose[(int)right.Ball].Model.Translation);
+        }
+        // Twice as far as the ankles come apart.
+        float[] apart = [.. feet[0].Zip(feet[1], (its, others) => its.Ankle.Z - others.Ankle.Z)];
+        (float Lifts, float Lands)[] turns = [.. feet.Select(Turn)];
+        Footprint[] middles = new Footprint[2];
+        for (int side = 0; side < 2; side++)
+        {
+            (float lifts, float lands) = turns[side];
+            float down = lifts < lands ? lifts + 1 : lifts;
+            Leg leg = side == 0 ? left : right;
+            middles[side] = leg.PrintIn(At(walks, (lands + down) / 2 % 1));
+        }
+        return new(left, right, new(apart.Max() - apart.Min(), seconds, new(turns[0].Lifts, turns[1].Lifts), new(turns[0].Lands, turns[1].Lands), standing, new(middles[0], middles[1])), hips);
+
+        // A foot is lifted where its ball is furthest back, and is down once it was furthest ahead and the ball is low again.
+        static (float, float) Turn((Vector3 Ankle, Vector3 Ball)[] foot)
+        {
+            int back = 0, ahead = 0;
+            for (int i = 1; i < Looks; i++)
+            {
+                if (foot[i].Ball.Z < foot[back].Ball.Z) back = i;
+                if (foot[i].Ankle.Z > foot[ahead].Ankle.Z) ahead = i;
+            }
+            float low = foot.Min(its => its.Ball.Y) + BallLow;
+            int lands = ahead;
+            while (foot[lands % Looks].Ball.Y > low) lands++;
+            return (back / (float)Looks, lands % Looks / (float)Looks);
+        }
+    }
+
+    /// <summary>Where the hips of this body are at rest, in the model.</summary>
+    public OfFeet<Vector3> Hips { get; }
+
+    /// <summary>Looks up where the hips are all through a clip.</summary>
+    public HipsInClip HipsIn(IAnimationService animation, RenderResource mesh, string clip)
+    {
+        JointPose[] room = new JointPose[animation.ReadJoints(mesh).Length];
+        OfFeet<Vector3>[] at = new OfFeet<Vector3>[HipsInClip.Looks + 1];
+        for (int i = 0; i < at.Length; i++)
+        {
+            ReadOnlySpan<JointPose> pose = animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clip, i / (float)HipsInClip.Looks, new(default, Quaternion.Identity, Vector3.One)), room).Span;
+            at[i] = new(pose[(int)left.Hip].Model.Translation, pose[(int)right.Hip].Model.Translation);
+        }
+        return new(at);
+    }
+
+    /// <summary>How much lower than its clips have it the whole body has to be, in metres, so that both legs get to where the feet are: a wide step takes it down.</summary>
+    /// <param name="steps">The feet, as they are in this picture.</param>
+    /// <param name="placed">Where the model is without it.</param>
+    /// <param name="hips">Where its clips have the hips now, in the model.</param>
+    public float Lower(Steps steps, in Transform placed, in OfFeet<Vector3> hips)
+    {
+        // The one leg takes over from the other as softly as each begins.
+        float softness = GoesDownOver * steps.Walks * steps.Walks * (3 - 2 * steps.Walks), one = Needs(left, steps.Of(0), placed, hips.Left), other = Needs(right, steps.Of(1), placed, hips.Right);
+        return MathF.Max(0, other + Softly(one - other, softness));
+
+        float Needs(Leg leg, in Foot foot, in Transform placed, Vector3 hip)
+        {
+            Vector3 at = placed.Translation + Vector3.Transform(hip, placed.Rotation);
+            float flat = Lacks(foot), risen = foot.Roll is <= 0 and > Rises ? Lacks(foot with { Roll = Rises }) : flat;
+            // One in the air is drawn along by the leg, and nobody stoops for it.
+            return Softly(MathF.Min(flat, risen), softness) * (foot.Down ? 1 : 1 - MathF.Min(1, foot.Lift / LetGo));
+
+            float Lacks(in Foot foot)
+            {
+                Vector3 along = at - leg.At(foot).Ankle;
+                float across = along.X * along.X + along.Z * along.Z, most = leg.Long * Stretches;
+                return along.Y - MathF.Sqrt(MathF.Max(0, most * most - across));
+            }
+        }
+    }
+
+    /// <summary>Bends both legs to where the feet are.</summary>
+    /// <param name="steps">The feet.</param>
+    /// <param name="placed">Where the model is drawn.</param>
+    /// <param name="hips">Where its clips have the hips now, in the model.</param>
+    /// <param name="weight">How much of it is so: 1 for one who stands or walks, and less for one whose clip is to have the feet.</param>
+    /// <param name="chains">Where the two chains go.</param>
+    /// <param name="turns">Where the four turns go.</param>
+    public void Pose(Steps steps, in Transform placed, in OfFeet<Vector3> hips, float weight, Span<TwoBoneIk> chains, Span<JointOverride> turns)
+    {
+        Bend(left, steps.Of(0), placed.Translation + Vector3.Transform(hips.Left, placed.Rotation), chains, turns);
+        Bend(right, steps.Of(1), placed.Translation + Vector3.Transform(hips.Right, placed.Rotation), chains[1..], turns[2..]);
+
+        void Bend(Leg leg, in Foot foot, Vector3 hip, Span<TwoBoneIk> chain, Span<JointOverride> turn)
+        {
+            (Vector3 ankle, Quaternion turned, Quaternion toes) = leg.At(Reached(leg, foot, hip));
+            // The knee goes ahead of the leg. A place beside the clip's own knee can come to lie on the leg's line, and then the knee turns over.
+            Vector3 knee = (hip + ankle) / 2 + Facing.Forward(steps.Yaw) + Facing.Forward(foot.Sole.Yaw);
+            chain[0] = new(leg.Hip, leg.Knee, leg.Ankle, PoseSpace.World, ankle, knee, weight);
+            turn[0] = JointOverride.Orient(leg.Ankle, PoseSpace.World, turned, weight);
+            turn[1] = JointOverride.Orient(leg.Ball, PoseSpace.World, toes, weight);
+        }
+    }
+
+    /// <summary>The foot, risen over its ball as far as the leg needs it, if that brings the ankle nearer to the hip.</summary>
+    private static Foot Reached(Leg leg, in Foot foot, Vector3 hip)
+    {
+        float most = leg.Long * Stretches;
+        if (foot.Roll is > 0 or <= Rises || Off(foot) is var off && (off <= most || Off(foot with { Roll = Rises }) >= off)) return foot;
+        (float little, float much) = (foot.Roll, Rises);
+        for (int i = 0; i < Halvings; i++)
+        {
+            float middle = (little + much) / 2;
+            if (Off(foot with { Roll = middle }) > most) little = middle;
+            else much = middle;
+        }
+        return foot with { Roll = much };
+
+        float Off(in Foot foot) => Vector3.Distance(hip, leg.At(foot).Ankle);
+    }
+
+    /// <summary>What is above 0 of a number, but rising from so much below 0 on.</summary>
+    private static float Softly(float over, float softness) => over >= softness ? MathF.Max(0, over) : over <= -softness ? 0 : (over + softness) * (over + softness) / (4 * softness);
+
+    // A model looks to +Z, and a yaw of nothing to -Z.
+    private static Quaternion Upright(float yaw) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI - yaw);
+
+    private sealed class Leg
+    {
+        /// <summary>The ankle and the ball over the sole of a flat foot, and how they are turned there.</summary>
+        private readonly Vector3 ankleOver, ballOver;
+        private readonly Quaternion ankleTurned, ballTurned;
+
+        internal Leg(AnimationJointInfo[] rig, LegNames names, ReadOnlySpan<JointPose> rest)
+        {
+            (Hip, Knee, Ankle, Ball) = (AnimationJoints.IndexOf(rig, names.Thigh), AnimationJoints.IndexOf(rig, names.Calf), AnimationJoints.IndexOf(rig, names.Foot), AnimationJoints.IndexOf(rig, names.Ball));
+            Footprint print = PrintIn(rest);
+            // A print is given for a yaw of 0, and the model itself looks the other way.
+            Quaternion around = Upright(0), back = Quaternion.Inverse(Upright(print.Yaw));
+            (Transform ankle, Transform ball) = (rest[(int)Ankle].Model, rest[(int)Ball].Model);
+            (ankleOver, ballOver) = (Over(ankle), Over(ball));
+            (ankleTurned, ballTurned) = (back * around * ankle.Rotation, back * around * ball.Rotation);
+            Vector3 knee = rest[(int)Knee].Model.Translation;
+            Long = Vector3.Distance(rest[(int)Hip].Model.Translation, knee) + Vector3.Distance(knee, ankle.Translation);
+
+            Vector3 Over(in Transform joint) => Vector3.Transform(Vector3.Transform(joint.Translation, around) - print.At, back);
+        }
+
+        internal uint Hip { get; }
+        internal uint Knee { get; }
+        internal uint Ankle { get; }
+        internal uint Ball { get; }
+        internal float Long { get; }
+
+        /// <summary>The foot under the ankle, pointing to the ball, for a model that isn't turned. It looks to +Z, and so has turned half round from a yaw of 0.</summary>
+        internal Footprint PrintIn(ReadOnlySpan<JointPose> pose)
+        {
+            Vector3 ankle = pose[(int)Ankle].Model.Translation, ball = pose[(int)Ball].Model.Translation - ankle;
+            return new(new(-ankle.X, 0, -ankle.Z), Facing.Yaw(new(-ball.X, 0, -ball.Z)));
+        }
+
+        /// <summary>Rolls a foot over its heel or its ball. The toes stay on the ground under a foot that rises over them.</summary>
+        internal (Vector3 Ankle, Quaternion Turned, Quaternion Toes) At(in Foot foot)
+        {
+            Quaternion sole = Upright(foot.Sole.Yaw), roll = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -foot.Roll);
+            Vector3 over = foot.Roll > 0 ? Vector3.UnitZ * (-ballOver.Z * HeelBehind) : ballOver;
+            Vector3 ankle = foot.Sole.At + Vector3.UnitY * foot.Lift + Vector3.Transform(over + Vector3.Transform(ankleOver - over, roll), sole);
+            float free = foot.Roll > 0 ? 1 : MathF.Min(1, foot.Lift / ToesFree);
+            return (ankle, Quaternion.Normalize(sole * roll * ankleTurned), Quaternion.Normalize(sole * Quaternion.Slerp(Quaternion.Identity, roll, free) * ballTurned));
+        }
+    }
+}

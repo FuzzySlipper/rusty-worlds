@@ -1,0 +1,225 @@
+using System.Numerics;
+using RustyWorlds.Footwork;
+using RustyWorlds.Walking;
+
+namespace RustyWorlds.Tests.Footwork;
+
+public sealed class StepsTests
+{
+    private const float Second = 1 / 60f;
+
+    /// <summary>Walks somebody by a rule, and says how far a foot moved while it was down, how far one that is down was ever from the body as it is seen, and how many steps were taken.</summary>
+    private static (float Drift, float Farthest, int Taken, Steps Steps) Walk(int steps, Func<float, (Vector3 At, float Yaw, float? ToGo)> where, float second = Second)
+    {
+        Steps feet = new(Stride.Usual, new());
+        (Vector3 at, float yaw, _) = where(0);
+        feet.Appear(at, yaw);
+        (float drift, float farthest, int taken) = (0, 0, 0);
+        for (int i = 1; i <= steps; i++)
+        {
+            (Foot left, Foot right) = (feet.Of(0), feet.Of(1));
+            (at, yaw, float? toGo) = where(i * second);
+            feet.Step(at, yaw, second, toGo);
+            for (int side = 0; side < 2; side++)
+            {
+                (Foot before, Foot now) = (side == 0 ? left : right, feet.Of(side));
+                if (before.Down && now.Down) drift = MathF.Max(drift, Vector3.Distance(before.Sole.At, now.Sole.At));
+                if (before.Down && !now.Down) taken++;
+                if (now.Down) farthest = MathF.Max(farthest, Vector3.Distance(now.Sole.At, feet.Feet));
+            }
+            Assert.True(feet.Of(0).Down || feet.Of(1).Down, "Both feet are in the air.");
+        }
+        return (drift, farthest, taken, feet);
+    }
+
+    private static Vector3 North(float far) => new(0, 0, -far);
+
+    [Theory]
+    [InlineData(.4f, .3f), InlineData(.9f, .5f), InlineData(1.4f, .65f), InlineData(2.4f, .85f)]
+    public void AFootThatIsDownStaysWhereItIsAndIsNotLeftBehind(float speed, float most)
+    {
+        (float drift, float farthest, int taken, _) = Walk(600, t => (North(speed * t), 0, null));
+        Assert.Equal(0, drift);
+        Assert.InRange(farthest, .1f, most);
+        Assert.InRange(taken, 12, 32);
+    }
+
+    [Fact]
+    public void WhoeverStopsBringsTheirFeetTogetherAndThenStands()
+    {
+        // They stop from one step to the next, as people do who walk to a place by themselves.
+        (float drift, _, _, Steps feet) = Walk(420, t => (North(MathF.Min(3, 1.4f * t)), 0, MathF.Max(0, 3 - 1.4f * t)));
+        Assert.Equal(0, drift);
+        Assert.True(feet.Planted);
+        Assert.Equal(0, feet.Walks, .01f);
+        for (int side = 0; side < 2; side++) Assert.InRange(Vector3.Distance(Stride.Usual.Stands[side].Under(North(3), 0).At, feet.Of(side).Sole.At), 0, .0121f);
+    }
+
+    [Fact]
+    public void WhoeverKnowsWhereTheyStopTakesNoStepBack()
+    {
+        float Beyond(bool knows)
+        {
+            Steps feet = new(Stride.Usual, new());
+            feet.Appear(default, 0);
+            float most = 0;
+            for (int i = 1; i <= 420; i++)
+            {
+                float far = MathF.Min(3, 1.4f * i * Second);
+                feet.Step(North(far), 0, Second, knows ? 3 - far : null);
+                for (int side = 0; side < 2; side++) if (feet.Of(side).Down) most = MathF.Max(most, -feet.Of(side).Sole.At.Z - 3);
+            }
+            return most;
+        }
+        Assert.InRange(Beyond(knows: true), -.1f, .06f);
+        Assert.True(Beyond(knows: false) > Beyond(knows: true));
+    }
+
+    [Fact]
+    public void WhoeverIsTurnedAtOnceComesRoundOnTheirFeet()
+    {
+        (float drift, float farthest, int taken, Steps feet) = Walk(240, t => (default, t < .1f ? 0 : MathF.PI * .9f, null));
+        Assert.Equal(0, drift);
+        Assert.InRange(farthest, .1f, .3f);
+        Assert.InRange(taken, 3, 9);
+        Assert.True(feet.Planted);
+        Assert.Equal(MathF.PI * .9f, feet.Yaw, .001f);
+    }
+
+    [Fact]
+    public void WhoeverGoesRoundOthersKeepsTheirFeetDown()
+    {
+        (float drift, float farthest, _, _) = Walk(900, t =>
+        {
+            Vector3 at = new(.5f * MathF.Sin(t * 1.3f), 0, -1.2f * t), on = new(.65f * MathF.Cos(t * 1.3f), 0, -1.2f);
+            return (at, Facing.Yaw(on), null);
+        });
+        Assert.Equal(0, drift);
+        Assert.InRange(farthest, .1f, .65f);
+    }
+
+    [Fact]
+    public void WhoeverIsPutSomewhereElseStandsThere()
+    {
+        Steps feet = new(Stride.Usual, new());
+        feet.Appear(default, 0);
+        feet.Step(new(20, 3, 0), 1, Second);
+        Assert.True(feet.Planted);
+        Assert.Equal(1, feet.Yaw);
+        Assert.InRange(Vector3.Distance(feet.Of(0).Sole.At, new(20, 3, 0)), 0, .2f);
+    }
+
+    [Fact]
+    public void WhenTheOriginMovesTheyWalkOnAsIfNothingHadHappened()
+    {
+        Vector3 by = new(64, 0, -64);
+        Steps stays = new(Stride.Usual, new()), goes = new(Stride.Usual, new());
+        for (int i = 0; i < 240; i++)
+        {
+            Vector3 at = North(1.4f * i * Second);
+            if (i == 131) goes.MoveOrigin(by);
+            stays.Step(at, 0, Second);
+            goes.Step(i < 131 ? at : at + by, 0, Second);
+            Vector3 off = i < 131 ? default : by;
+            Assert.Equal(0, Vector3.Distance(stays.Feet + off, goes.Feet), .001f);
+            Assert.Equal(stays.Phase, goes.Phase, .001f);
+            for (int side = 0; side < 2; side++)
+            {
+                Assert.Equal(stays.Of(side).Down, goes.Of(side).Down);
+                Assert.Equal(0, Vector3.Distance(stays.Of(side).Sole.At + off, goes.Of(side).Sole.At), .001f);
+            }
+        }
+    }
+
+    [Fact]
+    public void UphillEachFootIsPutAtTheHeightTheBodyWillHave()
+    {
+        const float Slope = .25f;
+        Steps feet = new(Stride.Usual, new());
+        feet.Appear(default, 0);
+        for (int i = 1; i <= 600; i++)
+        {
+            float far = 1.3f * i * Second;
+            feet.Step(new(0, far * Slope, -far), 0, Second);
+            if (i < 120) continue;
+            for (int side = 0; side < 2; side++)
+                if (feet.Of(side) is { Down: true, Sole.At: var at }) Assert.InRange(at.Y - -at.Z * Slope, -.025f, .025f);
+        }
+    }
+
+    [Fact]
+    public void TheyComeOutTheSameInPicturesOfAnyLength()
+    {
+        Steps Walked(float second) => Walk((int)MathF.Round(5 / second), t => (North(MathF.Min(4, 1.4f * t)), 0, MathF.Max(0, 4 - 1.4f * t)), second).Steps;
+        (Steps often, Steps seldom) = (Walked(1 / 60f), Walked(1 / 10f));
+        Assert.True(often.Planted && seldom.Planted);
+        for (int side = 0; side < 2; side++) Assert.InRange(Vector3.Distance(often.Of(side).Sole.At, seldom.Of(side).Sole.At), 0, .03f);
+    }
+
+    [Fact]
+    public void ItMakesNoGarbage()
+    {
+        Steps[] all = [.. Enumerable.Range(0, 100).Select(_ => new Steps(Stride.Usual, new()))];
+        long least = long.MaxValue;
+        for (int step = 0; step < 90; step++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < all.Length; i++) all[i].Step(new(i, 0, -step * .02f), step * .01f, Second);
+            if (step > 10) least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, least);
+    }
+
+    [Fact]
+    public void WhoeverSetsOffAtOnceIsSeenToGatherSpeedAndIsSoonWhereTheyAre()
+    {
+        Steps feet = new(Stride.Usual, new());
+        feet.Appear(default, 0);
+        (float most, float before, float fastest) = (0, 0, 0);
+        for (int i = 1; i <= 60 * 6; i++)
+        {
+            float far = MathF.Min(1.4f * i * Second, 6);
+            feet.Step(North(far), 0, Second, 6 - far);
+            float behind = far + feet.Feet.Z, gets = -feet.Feet.Z - before;
+            Assert.InRange(behind, -.0005f, .4001f);
+            most = MathF.Max(most, behind);
+            fastest = MathF.Max(fastest, gets / Second);
+            if (i is 60 * 3) Assert.InRange(behind, 0, .06f);
+            before = -feet.Feet.Z;
+        }
+        Assert.InRange(most, .1f, .4f);
+        Assert.InRange(fastest, 1.4f, 2);
+        Assert.Equal(-6, feet.Feet.Z, .001f);
+        Assert.True(feet.Planted);
+    }
+
+    [Fact]
+    public void ABodyThatMustntTrailIsAlwaysWhereTheGameHasIt()
+    {
+        Steps feet = new(Stride.Usual, new(Gathers: null));
+        feet.Appear(default, 0);
+        for (int i = 1; i <= 120; i++)
+        {
+            feet.Step(North(1.4f * i * Second), 0, Second);
+            Assert.InRange(Vector3.Distance(North(1.4f * i * Second), feet.Feet), 0, .0001f);
+        }
+    }
+
+    [Theory, InlineData(.2f), InlineData(-.2f)]
+    public void OverASillTheBodyRisesSoftlyAndEachFootIsPutOnTheFloor(float high)
+    {
+        Steps feet = new(Stride.Usual, new());
+        feet.Appear(default, 0);
+        float before = 0;
+        for (int i = 1; i <= 240; i++)
+        {
+            float far = 1.4f * i * Second, floor = far > 2 ? high : 0;
+            feet.Step(new(0, floor, -far), 0, Second);
+            Assert.InRange(MathF.Abs(feet.Feet.Y - before), 0, .04f);
+            before = feet.Feet.Y;
+            for (int side = 0; side < 2; side++)
+                if (feet.Of(side) is { Down: true, Sole.At.Y: var at }) Assert.True(MathF.Abs(at) < .005f || MathF.Abs(at - high) < .005f, $"A foot stands at {at:0.000} m.");
+        }
+        Assert.Equal(high, before, .001f);
+    }
+}

@@ -245,6 +245,18 @@ keeps its body out of other bodies, chases a target and takes its turn in melee.
 Walking doesn't decide whether a blow lands, who is noticed, or what a
 townsperson does with the day. Those are systems of their own.
 
+### Feet and seats
+
+Whoever walks was moved by something else already: a crowd, a route, the Engine's
+physics. `Steps` says where their feet are for it, and never moves anybody.
+`PlantedLegs` bends a body's legs to them through the Engine's own leg chains.
+`Settled` takes somebody into a seat and out of it, `Repertoire` has what one does
+by turns at an activity, and `Exchange` says which of two speaks.
+
+The game keeps its bodies, its clips and the table of which clip is what. It says
+who has which seat, who talks with whom, and what is saved.
+[bodies.md](bodies.md) has the design and what a game does to take it.
+
 ### Containers
 
 Items move between a pack and anything that holds items: a corpse, a chest, a
