@@ -147,6 +147,18 @@ public sealed class GivingTests
         Assert.Equal(Gives.Reaches, saved.Stage);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NothingIsLeftOfTheWaitOnceTheOtherIsThereOrItIsOff(bool comes)
+    {
+        Giving two = default;
+        for (int step = 0; step < 60; step++) two.Step(Loaf, true, true, false, false, Second);
+        Assert.InRange(two.Waited, .95f, 1.05f);
+        two.Step(Loaf, comes, true, comes, false, Second);
+        Assert.Equal((comes ? Gives.Reaches : Gives.Nothing, 0), (two.Stage, two.Waited));
+    }
+
     [Fact]
     public void TheyStandFaceToFace()
     {

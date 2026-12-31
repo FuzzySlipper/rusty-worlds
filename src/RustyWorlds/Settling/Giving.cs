@@ -43,7 +43,7 @@ public struct Giving
     /// <summary>Whether their hands are out. Until they aren't, neither can walk or turn away.</summary>
     public readonly bool IsBusy => Stage is Gives.Reaches or Gives.DrawsBack;
 
-    /// <summary>For how long one of them has waited for the other now, in seconds.</summary>
+    /// <summary>For how long one of them has waited for the other, in seconds, and nothing once both are there or they leave it.</summary>
     public float Waited { get; private set; }
 
     /// <summary>Whether one of them waited in vain. It stays so until the game doesn't want it any more, and nothing begins before that.</summary>
@@ -72,12 +72,12 @@ public struct Giving
     {
         if (!wants) GaveUp = false;
         if (Stage == Gives.Nothing && wants && !GaveUp) (Stage, Waited) = (Gives.Comes, 0);
-        if (Stage == Gives.Comes && !wants) Stage = Gives.Nothing;
+        if (Stage == Gives.Comes && !wants) (Stage, Waited) = (Gives.Nothing, 0);
         bool can = wants && giver && taker && !kept;
         switch (Stage)
         {
             case Gives.Comes when can:
-                (Stage, Into) = (Gives.Reaches, 0);
+                (Stage, Into, Waited) = (Gives.Reaches, 0, 0);
                 break;
             case Gives.Comes when giver != taker:
                 Waited += seconds;
