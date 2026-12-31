@@ -111,8 +111,8 @@ internal sealed class NearFire : INearFire, IDisposable
     }
 
     /// <summary>
-    /// The scene counts in floats, and a sixtieth is a little too long there. With that the tenths would soon end in the middle of a step, and the game would have to wait for the
-    /// whole of each.
+    /// The scene counts in floats, and a sixtieth is a little too long there. With exact ones each sixth step ends a tenth, here and in the Engine alike, however long somebody plays.
+    /// With the others the tenths would creep into the middle of a step, and after some ninety hours they would end a step sooner. The game waits for the fire with neither.
     /// </summary>
     private static double Exactly(double seconds) => Math.Round(seconds * 60, 3) / 60;
 
