@@ -40,7 +40,8 @@ public abstract record QuestStep
 
     /// <summary>
     /// Who takes up the asking from now on, in the place of whoever did, by the name that the record of what people know has for them. What
-    /// the player has said to it stands, which it doesn't when somebody asks anew (<see cref="Offers"/>).
+    /// the player has said to it stands, which it doesn't when somebody asks anew (<see cref="Offers"/>). Whoever takes somebody's place with this step is there
+    /// already (<see cref="Quest.this"/>).
     /// </summary>
     public Func<Quest, string>? TakenUpBy { get; init; }
 

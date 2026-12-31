@@ -175,7 +175,7 @@ new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks f
     Parts =
     [
         new("asker", _ => alive("smith"), null) { Shared = true, On = ["somebody died"], IsLost = (_, who) => isDead(who),
-            Losses = [new("his wife asks now") { Another = _ => alive("wife"), TakenUpBy = quest => quest["asker"] == "smith" ? "wife" : "smith" }] },
+            Losses = [new("his wife asks now") { Another = _ => alive("wife"), TakenUpBy = quest => quest["asker"]! }] },
         new("receiver", _ => alive("sister"), null) { Shared = true, On = ["somebody died"], IsLost = (_, who) => isDead(who),
             Losses = [new("it is for her daughter now") { Another = _ => alive("daughter") }, new("it has to go back") { Opens = ["it is brought back"] }] },
         new("letter", _ => [newLetter()], (_, letter) => { histories.LetGo(letter); return null; }) { On = ["the letter moved"], Then = (_, letter) => histories.Await(letter),

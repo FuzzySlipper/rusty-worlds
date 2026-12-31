@@ -242,7 +242,7 @@ public sealed class QuestPartsTests
     {
         Quests quests = Of(new QuestKind("letter", ["given", "came to nothing"], [Waits("asks") with { Offers = _ => "smith" }, Waits("given") with { Ends = "given" }])
         {
-            Parts = [Needs("asker", "smith") with { Losses = [Then("his wife asks now") with { Another = _ => ["wife"], TakenUpBy = quest => quest["asker"] is "smith" ? "wife" : "nobody" }] }],
+            Parts = [Needs("asker", "smith") with { Losses = [Then("his wife asks now") with { Another = _ => ["wife"], TakenUpBy = quest => quest["asker"]! }] }],
         });
         Quest quest = quests.Take("letter", 0);
         so.Add("asks");
@@ -252,6 +252,30 @@ public sealed class QuestPartsTests
         Settled(quests, 3);
         Assert.Equal(("wife", 1d, QuestAnswer.Yes, 2d), (quest.Asker, quest.AskedAt, quest.Answer, quest.AnsweredAt));
         Assert.True(quest.IsKnown);
+    }
+
+    [Fact]
+    public void What_is_lost_can_be_had_anew_and_nothing_stays_of_a_step_that_breaks_before_it()
+    {
+        int written = 1;
+        QuestPart letter = Needs("letter") with { Fits = _ => [$"letter {written}"], Losses = [new("he writes another", _ => written < 3, _ => told.Add("written")) { Holds = ["letter"] }] };
+        Quests quests = Of(new QuestKind("letter", ["came to nothing"], [Waits("never")]) { Parts = [letter] },
+            new QuestKind("bad", ["came to nothing"], [Waits("never")]) { Parts = [Needs("one", "ann") with { Losses = [new("worse") { Another = _ => ["bob"], Starts = ["noon"] }] }], Limits = [new("noon", _ => double.NaN, "why")] });
+        Quest quest = quests.Take("letter", 0), bad = quests.Take("bad", 0);
+        Told();
+        lost.Add("letter 1");
+        written = 2;
+        Settled(quests, 1);
+        Assert.Equal(["letter, 1: back letter 1", "letter, 1: has letter 2", "written"], Told());
+        lost.Add("ann");
+        Settled(quests, 2);
+        Assert.Equal(["bad, 2: back ann"], Told());
+        Assert.Equal(("ann", false), (bad["one"], bad.Has("worse")));
+        Assert.Contains("'noon' can't be until NaN", Assert.Single(warned));
+        lost.Add("letter 2");
+        written = 3;
+        Settled(quests, 3);
+        Assert.Equal("came to nothing", quest.End);
     }
 
     [Fact]

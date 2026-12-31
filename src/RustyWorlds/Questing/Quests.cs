@@ -531,9 +531,18 @@ public sealed class Quests
             return;
         }
         (busy, doing) = (true, quest);
+        // What it needs from now on is there first, so that the rest can go by it. It goes again if something breaks before anything is written down.
+        int had = quest.Needs.Count;
+        bool written = false;
         try
         {
             // Whatever may break comes before anything is written down.
+            if (another is not null) quest.Needs.Add(new(lost!.Part, another, at));
+            foreach (string name in step.Holds)
+            {
+                QuestPart part = quest.Kind.PartOf(name) ?? throw new InvalidOperationException($"there is no part '{name}'.");
+                if (quest.HeldAs(name) is null || lost?.Part == part && another is null || Goes(step.Lets, name)) quest.Needs.Add(new(part, Find(quest, part, part.Fits, null), at));
+            }
             List<Quest.Runs> starts = [];
             List<Wait> opens = [];
             foreach (string name in step.Starts)
@@ -549,12 +558,7 @@ public sealed class Quests
             string? takesUp = step.TakenUpBy?.Invoke(quest);
             if (step.TakenUpBy is not null && (string.IsNullOrWhiteSpace(takesUp) || quest.Asker is null)) throw new InvalidOperationException("there is nobody to take it up, or nobody has asked.");
             foreach (string name in step.Opens) opens.Add(quest.Kind.WaitOf(name) ?? throw new InvalidOperationException($"there is no wait '{name}'."));
-            List<Quest.Held> needs = another is null ? [] : [new(lost!.Part, another, at)];
-            foreach (string name in step.Holds)
-            {
-                QuestPart part = quest.Kind.PartOf(name) ?? throw new InvalidOperationException($"there is no part '{name}'.");
-                if (quest.HeldAs(name) is null) needs.Add(new(part, Find(quest, part, part.Fits, null), at));
-            }
+            written = true;
 
             quest.Waiting.RemoveAll(waits => waits.Wait == step);
             quest.Running.RemoveAll(runs => runs.Limit == step);
@@ -569,8 +573,7 @@ public sealed class Quests
             // They are asked in the order in which the kind has them, whenever they were opened.
             if (opens.Count > 0) quest.Waiting.Sort((one, other) => Place(quest, one).CompareTo(Place(quest, other)));
             if (lost is not null) lost.IsLet = true;
-            foreach (Quest.Held held in quest.Needs) if (step.Ends is not null || Goes(step.Lets, held.Part.Name)) held.IsLet = true;
-            quest.Needs.AddRange(needs);
+            for (int i = 0; i < had; i++) if (step.Ends is not null || Goes(step.Lets, quest.Needs[i].Part.Name)) quest.Needs[i].IsLet = true;
             // What has come about may be what another of them waits for.
             foreach (Quest.Open waits in quest.Waiting) waits.Asks = true;
             foreach (Quest.Held held in quest.Needs) held.Asks = !held.IsLet;
@@ -586,11 +589,12 @@ public sealed class Quests
                 Leave(quest);
             }
             if (quest.HasToGiveBack) GiveBack(quest, at);
-            foreach (Quest.Held held in needs) if (held.What is string what) held.Part.Then?.Invoke(quest, what);
+            for (int i = had; i < quest.Needs.Count; i++) if (quest.Needs[i].What is string what) quest.Needs[i].Part.Then?.Invoke(quest, what);
             step.Then?.Invoke(quest);
         }
         catch (Exception broke)
         {
+            if (!written) quest.Needs.RemoveRange(had, quest.Needs.Count - had);
             Break(quest, $"'{step.Name}' couldn't be done: {broke.Message}");
         }
         finally
