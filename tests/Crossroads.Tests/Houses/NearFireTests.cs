@@ -146,6 +146,25 @@ public sealed class NearFireTests(ITestOutputHelper writes)
         }
     }
 
+    /// <summary>A torch that doesn't take is held to the front when a bomb goes off at the back, and right then the player rests, before the fire has done anything with it.</summary>
+    [Theory]
+    [InlineData(.1f)]
+    [InlineData(1f / 60)]
+    public void What_a_bomb_has_just_lit_burns_on_beside_a_torch_that_goes_out(float step)
+    {
+        using Blaze blaze = new(helpers: []);
+        blaze.Play(1, There, step: step);
+        SitePart front = blaze.Part(0, HouseMap.Front), back = blaze.Part(0, HouseMap.Back);
+        blaze.Do(() => blaze.Game.Bomb(back));
+        blaze.Play(2, There, step: step);
+        blaze.Do(() => blaze.Fire.Holds(blaze.Game.Houses[0], HousesGame.PartOf(front), NearFire.Middle(0, HouseMap.Index(3, 2, 19))));
+        for (int i = 0; i < 2 / step && !blaze.Burns(back); i++) blaze.Play(step, There, step: step);
+        Assert.True(blaze.Burns(back) && blaze.Burns(front));
+        blaze.Do(() => blaze.Game.Pass(1));
+        Assert.True(blaze.Burns(back));
+        Assert.False(blaze.Burns(front));
+    }
+
     /// <summary>Water comes in through a window. It doesn't go through a wall, nor higher than somebody can throw it.</summary>
     [Fact]
     public void Water_gets_to_what_a_window_shows_and_to_a_roof_only_if_it_is_thrown_high_enough()
