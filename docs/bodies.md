@@ -207,7 +207,9 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   to somebody, and so do both hands. When one turns away further they let go, and the saw stays in its cut until they turn back (`LetsGo`). Where no house has a block or a trestle to work on, the station brings it along as `Stands`, and the town puts it there.
 - **`Hauling`** is somebody who fetches a crate or a sack, carries it somewhere and puts it down, once and again for as long as the game says that there is one more. A `Load` says how long taking it up and
   putting it down take, and when it is in their hands. Have them walk to the load while they are at `Comes`, and to where it belongs at `Carries`, and say when they stand there. Draw the load in their hands while they
-  have it (`Has`), and otherwise where it lies. The game counts the loads. Whoever has one brings it to its place before they go anywhere else, so ask `IsBusy` before you send them.
+  have it (`Has`), and otherwise where it lies. Let them stand there for about a second before you say so, or their last step still slides while they bend. The game counts the loads. Whoever has one brings it to its place before they go anywhere else, so ask `IsBusy` before you send them.
+  Crossroads' own part is in `Bodies/Haulage.cs`: where the crates lie, and where one is held through one motion of lifting, which played backwards puts it down again. Whoever is called to something urgent puts
+  theirs down where they are, whoever falls lets go of it, and it is fetched from there later. `HaulageTests` measures whether it leaves the ground without a jump, stays level and stays between both hands.
 - **`Giving`** is for two who meet, and one of them gives the other something. Keep one for the two of them. `Gift.Stand` says where they stand face to face, and you look up whether anybody can stand there and
   send them. Call `Step` with whether each of them is there. They reach out when both are, and when `Step` returns true, the thing is the taker's and `wants` has to be false from then on. Until that step it is the
   giver's. Play the motion of reaching out by `Into`, which goes backwards when one of them is called away or spoken to, and turn or walk nobody while `IsBusy`. Whoever waits in vain for `Waits` seconds gives it
@@ -256,7 +258,7 @@ that move, so `Bodies` changes the model itself.
 - Helping somebody up, striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
   doesn't come down.
 - Whoever sleeps has their eyes open and their shoes on.
-- At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, nobody carries anything, those at the beans only stand there, and whoever sells hands nothing across. The iron on the anvil glows
+- At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, those at the beans only stand there when they carry no crate, a crate that lies there stops nobody, and whoever sells hands nothing across. The iron on the anvil glows
   as long as it lies there.
 - Going to bed and getting up from it happen at once.
 - Everybody has the same walk and the same run, fitted to their body. Whoever flees in fear runs like one who charges.

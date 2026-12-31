@@ -26,7 +26,7 @@ internal enum Move
     SitsDown, StandsUp,
 
     // What they do at a place of work. A blow is one, over and over.
-    Hammers, Wipes, Inspects, Watches, Chops, Saws,
+    Hammers, Wipes, Inspects, Watches, Chops, Saws, Lifts,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>

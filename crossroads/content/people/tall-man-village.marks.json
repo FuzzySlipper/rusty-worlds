@@ -732,6 +732,48 @@
         "avgSpeedMps": 0,
         "netYawDeg": 0
       }
+    },
+    {
+      "id": "village_lift",
+      "name": "Village-Lift",
+      "duration": 3.2,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 3.2,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.8,
+            "minHeightMm": 0
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 3.2,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 1,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          -0.044,
+          -0.024,
+          0.028
+        ],
+        "horizontalDistanceM": 0.052,
+        "avgSpeedMps": 0.016,
+        "netYawDeg": 1.7
+      }
     }
   ]
 }

@@ -32,7 +32,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal const double Pace = 30 / 3600.0, Begins = 9;
 
     /// <summary>How fast they walk, in metres a second, and how fast they turn: to whoever speaks to them, and back to what they were doing, in radians a second.</summary>
-    private const float Walks = 1.4f, TurnsTo = 9, TurnsBack = 1.8f;
+    private const float Walks = 1.4f, TurnsTo = 9, TurnsBack = 1.8f, TurnsHauling = 3, Near = 12;
 
     /// <summary>How near the player stays who is talking to somebody, in metres, and for how long that lasts at the most, in seconds.</summary>
     private const float Hears = 3.5f;
@@ -103,6 +103,15 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         // The spot they work at. They may have been called to another since, and still have to get out of this one.
         internal Spot WorksAt;
 
+        /// <summary>What they carry or are about to, from which yard, which of the crates there it is and which way it goes, and for how long they have stood where they take it up or put it down.</summary>
+        internal Hauling Hauls;
+        internal Yard? Yard { get; set; }
+        internal (int Which, bool GoesThere) Load { get; set; }
+        internal float Before { get; set; }
+
+        /// <summary>Whether they put it down right here, because they are wanted elsewhere.</summary>
+        internal bool PutsBy { get; set; }
+
         /// <summary>Whether they have just come to be seen, and so are where they would be without having to get there.</summary>
         internal bool Comes { get; set; }
 
@@ -121,6 +130,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             IsOnTheirFeet();
             (IsThere, Rest, Station, Works) = (false, null, null, default);
+            (Hauls, Yard, Before, PutsBy) = (default, null, 0, false);
         }
         internal WalkRoute? Route { get; set; }
 
@@ -128,6 +138,31 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         internal double Held { get; set; }
         internal double SqueezesUntil { get; set; }
     }
+
+    /// <summary>A place where crates are carried from one side to the other, and where each of them is. The first <see cref="There"/> are on the far side.</summary>
+    private sealed class Yard(string place, Spot at, Haulage what)
+    {
+        internal string Place => place;
+        internal Spot At => at;
+        internal Haulage What => what;
+        internal int There { get; set; }
+        internal LiesBy? By { get; set; }
+
+        /// <summary>Where one of them lies while nobody has it.</summary>
+        internal Spot Lies(int which) => By is LiesBy by && by.Which == which ? by.At : Haulage.Lies(at, which, which < There);
+
+        /// <summary>Which one is to be carried next, and whether to the far side. One that lies about comes first.</summary>
+        internal (int Which, bool GoesThere) Next(int due) => By is LiesBy by ? (by.Which, by.Which < due) : due > There ? (There, true) : (There - 1, false);
+
+        /// <summary>Somebody has put one down: here, or where it was to go.</summary>
+        internal void IsPut((int Which, bool GoesThere) load, Spot? here)
+        {
+            if (here is Spot spot) By = new(load.Which, spot);
+            else There = load.GoesThere ? Math.Max(There, load.Which + 1) : Math.Min(There, load.Which);
+        }
+    }
+
+    private Yard[] yards = [];
 
     private readonly BoxWorld world;
     private readonly WalkGround ground;
@@ -299,6 +334,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         // Just inside of the first way in. Whatever can't be reached from there isn't part of the town's life.
         entrance = plan.WaysIn.Count == 0 ? Laid.Middle : plan.WaysIn[0].At.Feet + Facing.Forward(plan.WaysIn[0].At.Yaw) * 2;
         day.MoveIn([.. People.Take(names.Length)], Laid.Buildings);
+        yards = [.. Laid.InTheOpen.Where(spot => Haulage.Of(spot.Name) is not null).Select(spot => new Yard(spot.Name, spot.At, Haulage.Of(spot.Name)!))];
+        foreach (Yard yard in yards) yard.There = yard.What.Due(Hour);
     }
 
     /// <summary>They live where they did when the game was saved, and are in the middle of whatever they were at. That town has to stand here (<see cref="Stand"/>).</summary>
@@ -307,6 +344,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Settle(saved.In);
         if (saved.Folk is FolkSave folk) Folk.GoOn(folk);
         Answers.GoOn(saved.Answers);
+        foreach (YardSave one in saved.Yards ?? [])
+            if (Array.Find(yards, yard => yard.Place == one.Place) is Yard yard) (yard.There, yard.By) = (Math.Clamp(one.There, 0, yard.What.Many), one.By?.Which < yard.What.Many ? one.By : null);
         double now = Clock.Now;
         Reasons.Resume(Laid!.Name, People, TownDay.Began(now), (long)(now / TownDay.Hours));
         next = TownDay.At(now).Until;
@@ -321,7 +360,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     internal TownSave Save(bool stay = true) => new(Clock.Read(), happenings.Count, [.. happenings.Last], !stay || Laid is null ? null : new(Laid.Name, OfThem(), towns.Read(), IsNear,
         // Between loading and the first step they stand where they did.
         !isHere ? stood?.All ?? [] : [.. people.Where(one => Roster.PresenceOf(one.Who) != Presence.Away).Select(Stands)],
-        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save(), Folk.Save()), !stay || Laid is null ? OfTheWild() : null);
+        heard is var (who, words) && who.TalksUntil > Clock.Played ? new(who.Name, words) : null, Answers.Save(), Folk.Save(), [.. yards.Select(yard => new YardSave(yard.Place, yard.There, yard.By))]), !stay || Laid is null ? OfTheWild() : null);
 
     // Where the player is, the scene knows.
     private LedgerState<object, object> OfThem()
@@ -345,7 +384,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     }
 
     private StandsThere Stands(Villager one) => new(one.Name, new Spot(Laid!.Name, Roster.StandingOf(one.Who).Feet, Roster.StandingOf(one.Who).Yaw), one.TalksUntil,
-        one.Seat is Rest seat && (one.Sits.IsAt || one.Stood > 0) ? new(seat, one.Sits.Stage, one.Sits.Into, one.Stood) : null);
+        one.Seat is Rest seat && (one.Sits.IsAt || one.Stood > 0) ? new(seat, one.Sits.Stage, one.Sits.Into, one.Stood) : null,
+        one.Yard is Yard yard ? new(yard.Place, one.Hauls.Stage, one.Hauls.Into, one.Load.Which, one.Load.GoesThere, one.PutsBy) : null);
     private Villager? Named(string name) => people.Find(one => one.Name == name);
 
     // Where they stood when the game was saved. It holds until they are to be seen again, or until time has passed.
@@ -368,6 +408,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         }
         if (Laid is LaidTown was) towns.LetGo(was.Name);
         (Laid, built, next, stood, wasNear) = (null, null, null, null, false);
+        yards = [];
     }
 
     /// <summary>Nothing has burnt down, been shut or been opened in a town, and nobody has looked at its spots.</summary>
@@ -557,6 +598,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         // The first step after loading may have passed.
         IReadOnlyList<StandsThere> before = stood is var (at, all) && Clock.Now - at < Pace ? all : [];
         stood = null;
+        // Whatever was to be carried while nobody looked has been.
+        if (before.Count == 0) foreach (Yard yard in yards) (yard.There, yard.By) = (yard.What.Due(Hour), null);
         foreach (Villager one in people)
         {
             Ask(one);
@@ -567,6 +610,11 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             one.Comes = stands is null;
             // Whoever stood at their place is at work there, if there is any. They arrive in the next step, and that says so.
             if (stands is not null && one.Goal is Spot its && IsAt(stands.At.Feet, its)) one.Works.Put(true);
+            if (stands?.Hauls is HaulsThere hauls && Array.Find(yards, yard => yard.Place == hauls.Place) is Yard hers)
+            {
+                (one.Yard, one.Load, one.PutsBy) = (hers, (hauls.Which, hauls.GoesThere), hauls.PutsBy);
+                one.Hauls.Put(hauls.Stage, hauls.Into);
+            }
             if (stands?.Sits is not SitsThere sits) continue;
             (one.Seat, one.Stood) = (sits.On, sits.Stood);
             one.Sits.Put(sits.Stage, sits.Into);
@@ -601,6 +649,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             Walker walker = Roster.WalkerOf(one.Who);
             // Whoever goes on from a save on their seat has to be known to be there before anything is asked of the seat.
             if (one.Goal is Spot its && !one.IsThere && IsAt(walker, its)) Arrive(one);
+            if (HaulsThings(one, walker, seconds, playerFeet)) continue;
             SitsOrGetsUp(one, walker, seconds);
             bool reaches = one.Works.Stage is Settles.GetsIn or Settles.GetsOut;
             DoesTheirWork(one, walker, seconds);
@@ -634,18 +683,76 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
                 continue;
             }
             one.Comes = false;
-            float fast = Answers.HasSetOut(one.Who) ? TownAnswers.Runs : Walks;
-            if (far <= Last && !ground.Walled(Person, walker.Feet, goal.Feet))
-            {
-                // The last bit is no longer a matter of cells.
-                Roster.Walk(one.Who, Vector3.Lerp(walker.Feet, goal.Feet, MathF.Min(1, fast * seconds / far)), walker.Yaw);
-                continue;
-            }
-            WalkStep next = ways!.Step(walker, new WalkRequest(goal.Feet, fast * seconds, seconds, grids, MostVisited, step) { Route = one.Route ??= new WalkRoute(grid!, Cell), ToSpot = true });
-            if (next.Kind != WalkKind.Straight) Roster.Walk(one.Who, next.Feet, next.Yaw);
-            one.Held = next.Kind == WalkKind.Stay ? one.Held + seconds : 0;
-            if (one.Held > Patience) one.SqueezesUntil = Clock.Played + Squeezes;
+            GoTo(one, walker, goal, Answers.HasSetOut(one.Who) ? TownAnswers.Runs : Walks, seconds);
         }
+    }
+
+    /// <summary>One more step on the way to a spot.</summary>
+    private void GoTo(Villager one, in Walker walker, in Spot goal, float fast, float seconds)
+    {
+        Vector3 left = goal.Feet - walker.Feet;
+        float far = new Vector2(left.X, left.Z).Length();
+        if (far <= Last && !ground.Walled(Person, walker.Feet, goal.Feet))
+        {
+            // The last bit is no longer a matter of cells.
+            Roster.Walk(one.Who, Vector3.Lerp(walker.Feet, goal.Feet, MathF.Min(1, fast * seconds / far)), walker.Yaw);
+            return;
+        }
+        WalkStep next = ways!.Step(walker, new WalkRequest(goal.Feet, fast * seconds, seconds, grids, MostVisited, step) { Route = one.Route ??= new WalkRoute(grid!, Cell), ToSpot = true });
+        if (next.Kind != WalkKind.Straight) Roster.Walk(one.Who, next.Feet, next.Yaw);
+        one.Held = next.Kind == WalkKind.Stay ? one.Held + seconds : 0;
+        if (one.Held > Patience) one.SqueezesUntil = Clock.Played + Squeezes;
+    }
+
+    /// <summary>
+    /// One more step of whoever has crates to carry at their place of work, and whether it has all of them. They go for the next one when its time has come. Whoever speaks to them keeps them, but
+    /// not in the middle of lifting. Whoever is wanted for something puts it down where they stand, and whoever falls lets go of it.
+    /// </summary>
+    private bool HaulsThings(Villager one, in Walker walker, float seconds, Vector3 playerFeet)
+    {
+        if (yards.Length == 0) return false;
+        if (!Answers.IsUp(one.Who))
+        {
+            // What they had in their hands lies before them. What they had let go of lies where they put it.
+            if (one.Yard is Yard its && one.Hauls.Stage is Hauls.TakesUp or Hauls.Carries or Hauls.PutsDown && (one.Hauls.Has(its.What.Load) || one.Hauls.Stage == Hauls.PutsDown))
+                its.IsPut(one.Load, one.PutsBy || one.Hauls.Has(its.What.Load) ? Haulage.PutBy(new(Laid!.Name, walker.Feet, walker.Yaw)) : null);
+            (one.Hauls, one.Yard, one.PutsBy) = (default, null, false);
+            return false;
+        }
+        bool isWanted = Answers.HasSetOut(one.Who);
+        Yard? yard = one.Yard;
+        if (yard is null && !isWanted && one.Being?.Seat is not null && one.Goal is Spot goal)
+            foreach (Yard here in yards) if (here.At == goal && Vector3.Distance(walker.Feet, goal.Feet) < Near && !IsTaken(here)) yard = here;
+        if (yard is null) return false;
+        int due = yard.What.Due(Hour);
+        if (!one.Hauls.IsBusy) one.Load = yard.Next(due);
+        bool wants = !isWanted && one.Goal == yard.At && one.Being?.Seat is not null && (due != yard.There || yard.By is not null), kept = !isWanted && one.TalksUntil > Clock.Played && Vector3.Distance(playerFeet, walker.Feet) <= Hears;
+        // Whoever is there already puts it where it belongs.
+        if (isWanted && one.Hauls.Stage == Hauls.Carries && !IsAt(walker, Haulage.StandsAt(Haulage.Lies(yard.At, one.Load.Which, one.Load.GoesThere)))) one.PutsBy = true;
+        Spot at = one.Hauls.Stage != Hauls.Carries ? Haulage.StandsAt(yard.Lies(one.Load.Which)) : one.PutsBy ? new(Laid!.Name, walker.Feet, walker.Yaw) : Haulage.StandsAt(Haulage.Lies(yard.At, one.Load.Which, one.Load.GoesThere));
+        bool isAt = IsAt(walker, at), had = one.Hauls.Has(yard.What.Load);
+        one.Before = isAt && !kept && MathF.Abs(MathF.IEEERemainder(at.Yaw - walker.Yaw, MathF.Tau)) <= .05f ? one.Before + seconds : 0;
+        bool isDown = one.Hauls.Step(yard.What.Load, wants, one.Before >= Haulage.Stands || one.PutsBy, kept, seconds);
+        if (one.Hauls.Stage == Hauls.Nothing) one.Yard = null;
+        else if (one.Yard is null)
+        {
+            // They are on their way again, and at their place no more.
+            (one.Yard, one.IsThere, one.Rest, one.Company, one.Comes) = (yard, false, null, null, false);
+            Talk.Stands(one.Who, there: false);
+        }
+        // It lies where it was until they have it, and where they have put it from when they let go.
+        if (!had && one.Hauls.Has(yard.What.Load) && yard.By?.Which == one.Load.Which) yard.By = null;
+        if (isDown)
+        {
+            yard.IsPut(one.Load, one.PutsBy ? Haulage.PutBy(new(Laid!.Name, walker.Feet, walker.Yaw)) : null);
+            one.PutsBy = false;
+        }
+        if (one.Hauls.Stage == Hauls.Nothing) return false;
+        if (!one.Hauls.Walks) return true;
+        if (kept) return false;
+        if (isAt) Turn(one, walker, at.Yaw, TurnsHauling * seconds);
+        else GoTo(one, walker, at, one.Hauls.Stage == Hauls.Carries ? Haulage.Walks : Walks, seconds);
+        return true;
     }
 
     private static bool IsAt(in Walker walker, in Spot spot) => IsAt(walker.Feet, spot);
@@ -845,6 +952,33 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>How far somebody is with what they do at their place of work.</summary>
     internal AtWork WorkOf(ActorId who) => Of(who)?.Works ?? default;
 
+    /// <summary>How far somebody is with carrying something,</summary>
+    internal Hauling HaulsOf(ActorId who) => Of(who)?.Hauls ?? default;
+
+    /// <summary>and where one of the things to carry at a place lies, or null while somebody has it.</summary>
+    internal Spot? Lies(string place, int which) => Lies(yards.Single(yard => yard.Place == place), which);
+
+    /// <summary>Whether somebody is at the crates of a place already.</summary>
+    private bool IsTaken(Yard yard)
+    {
+        foreach (Villager one in people) if (one.Yard == yard) return true;
+        return false;
+    }
+
+    private Spot? Lies(Yard yard, int which)
+    {
+        foreach (Villager one in people)
+        {
+            if (one.Yard != yard || one.Load.Which != which) continue;
+            if (one.Hauls.Has(yard.What.Load)) return null;
+            // From when it is let go of it lies where it was brought.
+            if (one.Hauls.Stage != Hauls.PutsDown) continue;
+            Standing at = Roster.StandingOf(one.Who);
+            return one.PutsBy ? Haulage.PutBy(new(Laid!.Name, at.Feet, at.Yaw)) : Haulage.Lies(yard.At, which, one.Load.GoesThere);
+        }
+        return yard.Lies(which);
+    }
+
     /// <summary>The number under which somebody's body is drawn.</summary>
     internal ulong DrawnAs(ActorId who) => DrawnAs(Of(who)!);
     private static ulong DrawnAs(Villager one) => 100 + (ulong)one.Number * 5;
@@ -867,6 +1001,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Talk.Draw(world, 90);
         ShowManners();
         if (Bodied && Bodies is Bodies idle) ShowWhatLiesAtWork(idle);
+        ShowWhatIsToBeCarried();
         foreach (Villager one in people)
         {
             if (Roster.PresenceOf(one.Who) == Presence.Away) continue;
@@ -963,6 +1098,34 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         return workplaces = [.. town.Houses.SelectMany(house => laid.Spots(town.Name, house.Number) ?? []).Concat(town.InTheOpen).Select(spot => (Station.Of(spot.Name), spot.At)).Where(one => one.Item1 is { Tools.Length: > 0 }).Select(one => (one.Item1!, one.At))];
     }
 
+    /// <summary>The crates that lie somewhere. Whoever has one has it in their hands, and without a body before them.</summary>
+    private void ShowWhatIsToBeCarried()
+    {
+        ulong first = 1_500_000;
+        foreach (Yard yard in yards)
+        {
+            for (int i = 0; i < yard.What.Many; i++, first += 2)
+            {
+                (Spot at, float up) = Lies(yard, i) is Spot lies ? (lies, yard.What.Size.Y / 2) : default;
+                if (up == 0)
+                {
+                    if (Bodied && Bodies is not null) continue;
+                    foreach (Villager one in people)
+                    {
+                        if (one.Yard != yard || one.Load.Which != i) continue;
+                        (Standing stands, Vector3 held) = (Roster.StandingOf(one.Who), yard.What.Held(Haulage.Along(one.Hauls), Bodily.Task.Tall));
+                        (at, up) = (new(Laid!.Name, stands.Feet + Facing.Forward(stands.Yaw) * held.Z, stands.Yaw), held.Y);
+                    }
+                }
+                for (int part = 0; part < yard.What.Parts.Length; part++)
+                {
+                    Box box = yard.What.Parts[part];
+                    world.Draw(first + (ulong)part, box with { Centre = at.Feet + Vector3.UnitY * (box.Centre.Y + up) }, at.Yaw);
+                }
+            }
+        }
+    }
+
     private bool ShowOnTheirFeetOrSeat(Bodies all, ulong id, Villager one, in Standing at, double now)
     {
         bool talks = one.TalksUntil > now;
@@ -972,6 +1135,15 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             (Move Does, float Into)? shows = station.Shows(one.Works);
             if (!all.Show(id, one.Name, shows?.Does ?? does, station.Feet(one.Works, at.Feet, one.WorksAt.Yaw), at.Yaw, now, shows is null ? looks : null, 0, shows?.Into)) return false;
             all.Works(20_000 + id * 2 * Station.Most, id, station, one.Works, one.WorksAt.Feet + Facing.Forward(one.WorksAt.Yaw) * station.Closer, one.WorksAt.Yaw);
+            return true;
+        }
+        if (one.Yard is Yard yard)
+        {
+            bool lifts = !one.Hauls.Walks;
+            Spot to = one.Hauls.Stage == Hauls.Carries ? Haulage.Lies(yard.At, one.Load.Which, one.Load.GoesThere) : yard.Lies(one.Load.Which);
+            float far = lifts || talks || one.PutsBy ? 0 : Vector3.Distance(Haulage.StandsAt(to).Feet, at.Feet);
+            if (!all.Show(id, one.Name, lifts ? Move.Lifts : does, at.Feet, at.Yaw, now, lifts ? null : looks, far, lifts ? Haulage.Along(one.Hauls) : null)) return false;
+            all.Hauls(40_000 + id, id, yard.What, one.Hauls);
             return true;
         }
         if (one.Seat is not Rest seat) return all.Show(id, one.Name, does, at.Feet, at.Yaw, now, looks, one.IsThere ? 0 : talks || one.Goal is not Spot goal ? null : Vector2.Distance(new(goal.Feet.X, goal.Feet.Z), new(at.Feet.X, at.Feet.Z)));

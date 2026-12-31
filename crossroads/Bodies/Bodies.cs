@@ -117,6 +117,9 @@ internal sealed class Bodies : IDisposable
         internal float Out { get; set; }
         /// <summary>How far they lean ahead from where they stand, in radians.</summary>
         internal float Leans { get; set; }
+
+        /// <summary>Where the middle of what they carry is in their right hand.</summary>
+        internal Vector3 Hauled { get; set; }
         internal TwoBoneIk[] Reach { get; } = new TwoBoneIk[2];
         internal JointOverride[] Hands { get; } = new JointOverride[2];
         internal JointTwist[] Forearms { get; } = new JointTwist[4];
@@ -263,6 +266,10 @@ internal sealed class Bodies : IDisposable
     /// <summary>For a test: what moves somebody, once they were on a picture.</summary>
     internal AnimationInstance? MoverOf(ulong id) => all.TryGetValue(id, out One? one) ? one.Plays : null;
 
+    /// <summary>For a test: where what somebody carries is in their right hand, and how it is turned there.</summary>
+    internal Box HeldOf(ulong id) => new(all[id].Hauled, Vector3.One, default);
+    internal Quaternion HeldTurned(ulong id) => Quaternion.Inverse(all[id].Right.Turned);
+
     /// <summary>How far along somebody is in a move, from 0 to 1.</summary>
     internal float AlongOf(ulong id, Move move) => all.TryGetValue(id, out One? one) ? (float)one.Along[(int)move] : 0;
 
@@ -356,6 +363,21 @@ internal sealed class Bodies : IDisposable
         }
     }
 
+    /// <summary>What they carry, for this picture only: both hands are on it, and it is between them for as long as they have it.</summary>
+    /// <param name="first">The number under which the scene draws the first piece of it.</param>
+    internal void Hauls(ulong first, ulong id, Haulage what, in Hauling hauls)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        float up = one.Level!.Right.Up;
+        (Grip right, Grip left) = what.Hands(hauls, up);
+        (one.Right, one.Left) = (Reaches(right, true, 1), Reaches(left, false, 1));
+        if (!hauls.Has(what.Load)) return;
+        // It hangs in the right hand, and the left one is led to where its other side is then.
+        (Quaternion back, Vector3 at) = (Quaternion.Inverse(one.Right.Turned), Sees(what.Held(Haulage.Along(hauls), up)));
+        one.Hauled = Vector3.Transform(at - one.Right.Wrist, back);
+        foreach (Box part in what.Parts) world.Hang(first++, id, "hand_r", part with { Centre = Vector3.Transform(at + part.Centre - one.Right.Wrist, back) }, back);
+    }
+
     /// <summary>What there is to work with at a place where nobody is.</summary>
     internal void Lies(ulong first, Station station, Vector3 at, float yaw)
     {
@@ -385,7 +407,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)

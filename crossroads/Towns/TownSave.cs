@@ -30,20 +30,39 @@ internal sealed record TownSave(ClockState Clock, long Happened, IReadOnlyList<H
 /// <param name="Heard">Who has just answered the player, and what.</param>
 /// <param name="Answers">What they know of what has happened, and what they do about it.</param>
 /// <param name="Folk">Who has come from the farms, and what is said there. Null in a save from before anybody did.</param>
-internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers, FolkSave? Folk);
+/// <param name="Yards">What there is to carry, and where it lies. Null in a save from before anybody carried anything; then it lies where it would at that hour.</param>
+internal sealed record TownLifeSave(string In, LedgerState<object, object> People, IReadOnlyList<TownState> Towns, bool IsNear, IReadOnlyList<StandsThere> Stand, HasSaid? Heard, AnswersSave Answers, FolkSave? Folk, IReadOnlyList<YardSave>? Yards = null);
 
 /// <summary>Where somebody stands, and until when by the seconds played they talk to the player.</summary>
 /// <param name="Who">Their name.</param>
 /// <param name="At">Their feet, and which way they face.</param>
 /// <param name="TalksUntil">Until when, or 0.</param>
 /// <param name="Sits">How far they have got with sitting down or getting up, or null for one who does neither. In a save from before anybody took time for it nobody has it, and then whoever has a seat sits.</param>
-internal sealed record StandsThere(string Who, Spot At, double TalksUntil, SitsThere? Sits = null);
+/// <param name="Hauls">What they carry, or null.</param>
+internal sealed record StandsThere(string Who, Spot At, double TalksUntil, SitsThere? Sits = null, HaulsThere? Hauls = null);
 
 /// <param name="On">The seat they are on, or about to be, or getting up from.</param>
 /// <param name="Stage">What they are at with it.</param>
 /// <param name="Into">How far along they are in that.</param>
 /// <param name="Stood">For how long they have stood before it, turned as one sits there, in seconds.</param>
 internal sealed record SitsThere(Rest On, Settles Stage, float Into, float Stood);
+
+/// <summary>What somebody carries, or is about to.</summary>
+/// <param name="Place">The place it belongs to.</param>
+/// <param name="Stage">What they are at with it.</param>
+/// <param name="Into">How far along they are in that.</param>
+/// <param name="Which">Which one of those at their place it is.</param>
+/// <param name="GoesThere">Whether it goes to the far side, or comes back.</param>
+/// <param name="PutsBy">Whether they put it down where they stand, because they are wanted.</param>
+internal sealed record HaulsThere(string Place, Hauls Stage, float Into, int Which, bool GoesThere, bool PutsBy);
+
+/// <summary>What there is to carry at a place.</summary>
+/// <param name="Place">The name of the place.</param>
+/// <param name="There">How many are on the far side.</param>
+/// <param name="By">One that lies somewhere else, because whoever had it was called away or fell, or null.</param>
+internal sealed record YardSave(string Place, int There, LiesBy? By);
+
+internal sealed record LiesBy(int Which, Spot At);
 
 /// <summary>What somebody has said to the player.</summary>
 internal sealed record HasSaid(string Who, string Words);
