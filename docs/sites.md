@@ -222,7 +222,7 @@ So as many parts are lost near and far to within ten in 100, and the times are a
 - **The game says who comes** (`Helper` in Crossroads): how many, where from, whether they see it or have to be told, how fast they walk, how often they throw, how wide it wets and how high it gets. How much help achieves altogether is a number of its own, `FirePace.Water`.
 - **They throw at what they can reach.** Water flies in an arc, through windows and holes and not through walls or floors. A bucket doesn't get up to the roof and a pump does. When the roof burns and nobody at work can reach it, one of them calls that out, if you are near.
 - **They go to what has burnt least,** and it is measured alike near and far. A pump moves when it would do three times as much elsewhere.
-- **Each errand is one entry on the list.** So nobody turns up twice and no bucket counts twice when you come or go while they work. What was put out while you were away is out and wet when you come back, and a room that is half out stays so when you go again.
+- **Each errand is one entry on the list.** So nobody turns up twice and no bucket counts twice when you come or go while they work. What was put out while you were away is out when you come back, and a room that is half out stays so when you come and when you go again.
 
 **What the far rule goes by,** counted in the fires near you:
 
