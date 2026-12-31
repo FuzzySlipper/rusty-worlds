@@ -208,6 +208,9 @@ A body may be drawn larger or smaller than its model, but the same in every dire
 - **`Hauling`** is somebody who fetches a crate or a sack, carries it somewhere and puts it down, once and again for as long as the game says that there is one more. A `Load` says how long taking it up and
   putting it down take, and when it is in their hands. Have them walk to the load while they are at `Comes`, and to where it belongs at `Carries`, and say when they stand there. Draw the load in their hands while they
   have it (`Has`), and otherwise where it lies. The game counts the loads. Whoever has one brings it to its place before they go anywhere else, so ask `IsBusy` before you send them.
+- **`Face`** is what a face does by itself: when somebody blinks, how far their mouth is open and how round it is while they speak, and that their eyes are shut while they sleep. Keep one for everybody whose
+  face can be seen, call `Step` with whether they sleep and whether they speak, and put `Shut`, `Open` and `Round` on the shapes your faces have for that. Each goes from 0 to 1. Take less of `Open` if your
+  shape for it is a yawn. From a few metres away nobody sees a face, so leave out whoever is far, and give them all the time at once when they come near again.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 
 The game says what stands behind the numbers: which clip, and when somebody is at what.
