@@ -38,7 +38,7 @@ internal sealed class LetterWords : IKnowingRules
     }
 
     internal static string Help(Func<InputAction, string, string> key) =>
-        $"The smith has a letter for his sister, who lives in one of the two houses down the road. {key(Keys.Use, "talks to somebody and takes the letter")}, {key(Keys.PutLetter, "puts it down, or into a drawer beside you")}, {key(Keys.BurnLetter, "burns it")}, {key(Keys.SetFire, "holds a torch to a house")}, {key(Keys.ThrowWater, "throws water")}, {key(Keys.LayBomb, "lays a bomb")}, {key(Keys.Rest, "rests for an hour")}, {key(Keys.Journal, "opens your journal")}.";
+        $"The smith has a letter for his sister, who lives in one of the two houses down the road. {key(Keys.Use, " talks to somebody and takes the letter. ")}{key(Keys.PutLetter, " puts it down, or into a drawer beside you. ")}{key(Keys.BurnLetter, " burns it. ")}{key(Keys.SetFire, " holds a torch to a house. ")}{key(Keys.ThrowWater, " throws water. ")}{key(Keys.LayBomb, " lays a bomb. ")}{key(Keys.Rest, " rests for an hour.")}".TrimEnd();
 
     /// <summary>What happened, in words.</summary>
     internal static string Say(Happening one) => one.What switch
@@ -81,7 +81,11 @@ internal sealed class LetterWords : IKnowingRules
     internal static DeveloperPage Page(HousesGame game) => new("letter", "The letter", page =>
     {
         page.Says("Each of these takes something away that the smith's letter needs. Ask 'quests.why letter' in the console at any time to see how it stands.");
-        foreach ((string name, string button, string says) in Losses) page.Button(button, PageLines.Command("words.do", $"befalls {name}"), says, WhyNot(game, name));
+        foreach ((string name, string button, string says) in Losses)
+        {
+            page.Says(says);
+            page.Button(button, PageLines.Command("words.do", $"befalls {name}"), "", WhyNot(game, name));
+        }
         page.Says("The letter itself you can lose in four ways. Burn it with your torch. Sell it to the pedlar beside the smithy: he takes it along at five in the afternoon. Lay it on the ground: the wind has it at eight in the evening. Or lay it into the drawer upstairs in either house and set that alight.");
         page.Says("If you say nothing at all, he sends somebody at two.");
         page.Switch("The neighbours help", game.Neighbours.Help, "words.do neighbours", "words.do neighbours", "They fetch water when a house burns, and the weaver sees to the letter first.");
