@@ -103,6 +103,8 @@ internal sealed record FarFire(double Walls = 122, double Grows = 18, double Gro
     internal static double AllOver(double burns) => .7 * burns / (.7 * burns + 1);
     /// <summary>How few burning cubes are as good as none, and how many a throw gets even of a small fire.</summary>
     internal const double Few = 2, Least = 4;
+    /// <summary>How long both halves of a roof have to burn together until the roof next door catches, 2 m away. While the fire is on both floors below as well, it is the shorter time. Both were counted near you, over every fire that crossed.</summary>
+    internal const double Across = 64, AcrossHot = 24;
     /// <summary>How much longer or shorter than usual a time may be.</summary>
     internal const double Either = .15;
 }
@@ -515,6 +517,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         }
         // The other house is so near that each part of it catches from the same one here.
         if (blazes) MayReachOver(one, moment);
+        if (spreads && RoofReachesOver(part, moment)) Light(OtherOf(part.Site).Part(part.Name), moment, FarFire.Begins);
         one.GoesOn(moment + FarFire.Looks, much);
     }
 
@@ -534,6 +537,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     {
         if (!one.Part.Site.IsNear || OtherOf(one.Part.Site).IsNear || one.Part.Left == Left.Gone || !Burns(one.Part)) return;
         if (Blazes(one.Part.Site, moment)) MayReachOver(one, moment);
+        if (RoofReachesOver(one.Part, moment)) Light(OtherOf(one.Part.Site).Part(one.Part.Name), moment, FarFire.Begins);
         one.GoesOn(moment + FarFire.Looks, 0);
     }
 
@@ -545,12 +549,39 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         if (there.Left != Left.Gone && Within(one, Far.Over * Wet.Over, 1)) Sites.Begin(spark, there, moment, moment + Flies);
     }
 
+    /// <summary>Whether a roof has burned for so long that the one next door catches from it, however little burns in the rooms. Half a roof isn't hot enough, nor is one that somebody's water keeps down, and rain keeps the other wet.</summary>
+    private bool RoofReachesOver(SitePart part, double moment)
+    {
+        if (Rains || !IsRoof(part)) return false;
+        double together = 0;
+        bool above = false, below = false;
+        foreach (SitePart other in part.Site.Parts)
+        {
+            if (SinceOf(other) is not double at)
+            {
+                if (IsRoof(other)) return false;
+                continue;
+            }
+            int floor = HouseMap.FloorOf(PartOf(other));
+            (above, below) = (above || floor == 1, below || floor == 0);
+            if (floor < 2) continue;
+            if (!part.Site.IsNear && Vigour(other, Sites.Find(other, burns)!, moment) < FarFire.Tamed) return false;
+            together = Math.Max(together, at);
+        }
+        SitePart there = OtherOf(part.Site).Part(part.Name);
+        // What was put out is wet, and catches again in its own time.
+        return moment - together >= (above && below ? FarFire.AcrossHot : FarFire.Across) * Pace.Catches && Sites.Find(there, doused) is null;
+    }
+
+    /// <summary>Since when a part burns, or null.</summary>
+    private double? SinceOf(SitePart part) => part.Site.IsNear ? since[HouseOf(part.Site).Number, PartOf(part)] : Sites.Find(part, burns)?.Since;
+
     /// <summary>Whether so many parts of a house are well alight that it is hot all over.</summary>
     private bool Blazes(Site site, double moment)
     {
-        int many = 0, house = HouseOf(site).Number;
+        int many = 0;
         for (int i = 0; i < site.Parts.Count; i++)
-            if ((site.IsNear ? since[house, i] : Sites.Find(site.Parts[i], burns)?.Since) is double at && moment - at >= Far.Well * Wet.Well * Pace.Catches && (site.IsNear || !IsKeptDown(site.Parts[i], moment))) many++;
+            if (SinceOf(site.Parts[i]) is double at && moment - at >= Far.Well * Wet.Well * Pace.Catches && (site.IsNear || !IsKeptDown(site.Parts[i], moment))) many++;
         return many >= Math.Min(Far.Many, Wet.Many);
     }
 

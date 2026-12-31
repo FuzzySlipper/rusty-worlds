@@ -90,7 +90,7 @@ public sealed class FireCounts(ITestOutputHelper says)
     /// <summary>
     /// Finds the numbers of the rule for far away (<see cref="FarFire"/>) from fires that somebody stands beside, and says how well they do on others. Run it again whenever
     /// those have changed: what it says at the end goes into <see cref="FarFire"/>. It fits to one half of the fires and compares with the other.
-    /// With people at work it only looks for what their water does, and leaves the fire as it is.
+    /// With people at work it only looks for what their water does, and leaves the fire as it is. HOUSE_TRIES says how many sets of numbers it tries: with 0 it only compares.
     /// </summary>
     [Theory]
     [InlineData(nameof(Who.Nobody))]
@@ -100,7 +100,7 @@ public sealed class FireCounts(ITestOutputHelper says)
         Who[] all = [.. helpers.Select(Enum.Parse<Who>)];
         bool works = all[0] != Who.Nobody;
         Fired[] fires = [.. all.SelectMany(who => Fires < 20 ? (Fired[])[Near(who, new(), Fires)] : [Near(who, new(), Fires), Near(who, new(Burns: 10), Fires / 4)])];
-        int tries = Fires < 20 ? 20 : 1500;
+        int tries = Environment.GetEnvironmentVariable("HOUSE_TRIES") is string so ? int.Parse(so, CultureInfo.InvariantCulture) : Fires < 20 ? 20 : 1500;
         FarFire now = new();
         (double Off, FarFire Values) best = (Off(fires, 0, now), now);
         Say($"{string.Join(" and ", all)} at work. As it is it is off by {best.Off:0.000}, and by {Off(fires, 1, now):0.000} on the other half: {now}");
@@ -230,15 +230,16 @@ public sealed class FireCounts(ITestOutputHelper says)
             {
                 Burnt[] real = Half(fired.Near, half, lit);
                 if (real.Length == 0) continue;
-                (double off, int parts) = OffOf(real, Far(fired.Helps, lit, values, fired.Pace, 1, 24));
+                (double off, int parts) = OffOf(real, Far(fired.Helps, lit, values, fired.Pace, 1, 24), fired.Helps == Who.Nobody ? 8 : 2);
                 (sum, many) = (sum + off, many + parts);
             }
         return Math.Sqrt(sum / many);
     }
 
-    private static (double Sum, int Parts) OffOf(Burnt[] real, Burnt[] list)
+    /// <param name="time">What the time it takes counts for. With people at work what they save counts for more.</param>
+    private static (double Sum, int Parts) OffOf(Burnt[] real, Burnt[] list, double time = 8)
     {
-        double sum = Math.Pow(Math.Log(list.Average(one => one.Over) / Math.Max(1, real.Average(one => one.Over))), 2) * 8;
+        double sum = Math.Pow(Math.Log(list.Average(one => one.Over) / Math.Max(1, real.Average(one => one.Over))), 2) * time;
         for (int i = 0; i < HouseMap.Parts.Length * 2; i++)
         {
             double often = Often(real, i), its = Often(list, i);

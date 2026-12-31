@@ -346,6 +346,32 @@ public sealed class HousesGameTests
         Assert.NotNull(game.Neighbours.Errand(1));
     }
 
+    /// <summary>Near you the roof next door caught in every fire in which both halves of a roof burned for so long, also where people kept the rooms below from blazing.</summary>
+    [Fact]
+    public void A_roof_that_burns_long_enough_sets_the_one_next_door_alight()
+    {
+        FarFire still = new(Up: 1e6, Eaves: 1e6, Beside: 1e6, Under: 1e6, Down: 1e6, Over: 1e6);
+        FirePace slow = new(Burns: 10);
+        HousesGame both = new(far: still, pace: slow), half = new(far: still, pace: slow), quick = new(far: still);
+        both.Light(both.SiteOf(0).Part(HouseMap.RoofFront));
+        both.Light(both.SiteOf(0).Part(HouseMap.RoofBack));
+        half.Light(half.SiteOf(0).Part(HouseMap.RoofFront));
+        both.Pass(FarFire.Across - FarFire.Looks);
+        Assert.DoesNotContain(both.SiteOf(1).Parts, both.Burns);
+        both.Pass(2 * FarFire.Looks);
+        Assert.True(both.Burns(both.SiteOf(1).Part(HouseMap.RoofFront)));
+        Assert.True(both.Burns(both.SiteOf(1).Part(HouseMap.RoofBack)));
+        half.Pass(3600);
+        Assert.All(half.SiteOf(1).Parts, part => Assert.Equal(Left.Whole, part.Left));
+
+        // At the usual pace the first half has fallen by then.
+        quick.Light(quick.SiteOf(0).Part(HouseMap.RoofFront));
+        quick.Pass(100);
+        quick.Light(quick.SiteOf(0).Part(HouseMap.RoofBack));
+        quick.Pass(3600);
+        Assert.All(quick.SiteOf(1).Parts, part => Assert.Equal(Left.Whole, part.Left));
+    }
+
     /// <summary>Far away as near you, water sets a fire back, and it gains again where they stop. So how much water there is decides.</summary>
     [Fact]
     public void Far_away_enough_water_puts_a_fire_out_and_less_of_it_saves_less()
