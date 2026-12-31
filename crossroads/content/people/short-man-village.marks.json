@@ -858,6 +858,325 @@
         "avgSpeedMps": 0,
         "netYawDeg": 0.9
       }
+    },
+    {
+      "id": "village_flee",
+      "name": "Village-Flee",
+      "duration": 0.633,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.3,
+            "endSec": 0.333,
+            "startNorm": 0.474,
+            "endNorm": 0.526,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": 4.4
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_bed_in_left",
+      "name": "Village-Bed-In-Left",
+      "duration": 4.033,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 0.667,
+            "startNorm": 0,
+            "endNorm": 0.165,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 116.6,
+            "minHeightMm": 8.9
+          },
+          {
+            "startSec": 0.933,
+            "endSec": 1.033,
+            "startNorm": 0.231,
+            "endNorm": 0.256,
+            "zone": "heel",
+            "maxSlideMmPerSec": 33.8,
+            "minHeightMm": 11.6
+          },
+          {
+            "startSec": 1.867,
+            "endSec": 2.267,
+            "startNorm": 0.463,
+            "endNorm": 0.562,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 197,
+            "minHeightMm": -0.1
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.167,
+            "startNorm": 0,
+            "endNorm": 0.041,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 48.1,
+            "minHeightMm": 9.8
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "root_delta",
+        "totalDeltaM": [
+          0.632,
+          -0.462,
+          0.231
+        ],
+        "horizontalDistanceM": 0.673,
+        "avgSpeedMps": 0.167,
+        "netYawDeg": 27.2
+      }
+    },
+    {
+      "id": "village_bed_in_right",
+      "name": "Village-Bed-In-Right",
+      "duration": 4.033,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 0.2,
+            "startNorm": 0,
+            "endNorm": 0.05,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 51.2,
+            "minHeightMm": 8.8
+          },
+          {
+            "startSec": 0.6,
+            "endSec": 0.7,
+            "startNorm": 0.149,
+            "endNorm": 0.174,
+            "zone": "heel",
+            "maxSlideMmPerSec": 36,
+            "minHeightMm": 14.2
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.667,
+            "startNorm": 0,
+            "endNorm": 0.165,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 116.4,
+            "minHeightMm": 7.3
+          },
+          {
+            "startSec": 0.9,
+            "endSec": 1.1,
+            "startNorm": 0.223,
+            "endNorm": 0.273,
+            "zone": "heel",
+            "maxSlideMmPerSec": 209.6,
+            "minHeightMm": 10.2
+          },
+          {
+            "startSec": 1.867,
+            "endSec": 2.267,
+            "startNorm": 0.463,
+            "endNorm": 0.562,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 195.2,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "root_delta",
+        "totalDeltaM": [
+          -0.632,
+          -0.462,
+          0.231
+        ],
+        "horizontalDistanceM": 0.673,
+        "avgSpeedMps": 0.167,
+        "netYawDeg": -27.2
+      }
+    },
+    {
+      "id": "village_bed_out_left",
+      "name": "Village-Bed-Out-Left",
+      "duration": 3.867,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 3.033,
+            "endSec": 3.867,
+            "startNorm": 0.784,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 73.9,
+            "minHeightMm": 0.3
+          }
+        ],
+        "right": [
+          {
+            "startSec": 3,
+            "endSec": 3.867,
+            "startNorm": 0.776,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 69.1,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "root_delta",
+        "totalDeltaM": [
+          -0.357,
+          0.447,
+          0.593
+        ],
+        "horizontalDistanceM": 0.692,
+        "avgSpeedMps": 0.179,
+        "netYawDeg": -91.7
+      }
+    },
+    {
+      "id": "village_bed_out_right",
+      "name": "Village-Bed-Out-Right",
+      "duration": 3.867,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 3,
+            "endSec": 3.867,
+            "startNorm": 0.776,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 67.4,
+            "minHeightMm": 0.2
+          }
+        ],
+        "right": [
+          {
+            "startSec": 3.033,
+            "endSec": 3.867,
+            "startNorm": 0.784,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 74.6,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "root_delta",
+        "totalDeltaM": [
+          0.357,
+          0.447,
+          0.593
+        ],
+        "horizontalDistanceM": 0.692,
+        "avgSpeedMps": 0.179,
+        "netYawDeg": 91.7
+      }
+    },
+    {
+      "id": "village_pulled_up",
+      "name": "Village-Pulled-Up",
+      "duration": 3.467,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.1,
+            "startNorm": 0,
+            "endNorm": 0.029,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 80.2,
+            "minHeightMm": -0.4
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "root_delta",
+        "totalDeltaM": [
+          0.004,
+          0.807,
+          0.548
+        ],
+        "horizontalDistanceM": 0.548,
+        "avgSpeedMps": 0.158,
+        "netYawDeg": 168.9
+      }
+    },
+    {
+      "id": "village_pulls_up",
+      "name": "Village-Pulls-Up",
+      "duration": 4.667,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 4.667,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 3.1,
+            "minHeightMm": 0
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 4.667,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 1.9,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          -0.022,
+          0,
+          -0.002
+        ],
+        "horizontalDistanceM": 0.022,
+        "avgSpeedMps": 0.005,
+        "netYawDeg": 2
+      }
     }
   ]
 }

@@ -225,6 +225,7 @@ internal sealed class VillageScene : IScene
             (Move does, float? looks) = lies ? (Move.Lie, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
             if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks))
             {
+                if (!lies && actor.TryGet(out IMind? mind) && mind is Townsperson { Flees: true }) bodies.Flees(FirstBody + who.Value);
                 // A blow has no motion yet, so the blade alone says when it falls, and a light that whoever lies there can be helped up.
                 if (strikes) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * 1.2f + Facing.Forward(standing.Yaw) * .8f, new(.05f, .08f, .9f), Striking), standing.Yaw);
                 if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));

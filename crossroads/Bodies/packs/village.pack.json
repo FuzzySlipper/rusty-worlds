@@ -6,23 +6,412 @@
   "rig": "mpfb-123",
   "fps": 30,
   "clips": [
-    { "id": "idle", "name": "Village-Idle", "source": { "kind": "seed", "seedId": "villager.standing_idle" }, "finish": { "loop": true, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "listen", "name": "Village-Listen", "source": { "kind": "seed", "seedId": "villager.dialogue_listen_attentive" }, "finish": { "loop": true, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "nod", "name": "Village-Nod", "source": { "kind": "seed", "seedId": "villager.nod" }, "finish": { "pinFeet": true }, "audit": { "strictHumanoid": true } },
-    { "id": "talk", "name": "Village-Talk", "source": { "kind": "seed", "seedId": "villager.dialogue_talk_explain" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "wave", "name": "Village-Wave", "source": { "kind": "seed", "seedId": "villager.wave_greeting" }, "finish": { "loop": false, "hubIn": "stand_neutral", "hubOut": "stand_neutral", "hubBlendSec": 0.24, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": false } },
-    { "id": "walk", "name": "Village-Walk", "source": { "kind": "seed", "seedId": "villager.walk_loop" }, "finish": { "loop": true, "pinFeet": false, "loopTravel": "in_place" }, "audit": { "strictHumanoid": false, "loop": true } },
-    { "id": "run", "name": "Village-Run", "source": { "kind": "seed", "seedId": "villager.run_loop" }, "finish": { "loop": true, "pinFeet": false, "loopTravel": "in_place" }, "audit": { "strictHumanoid": false, "loop": true } },
-    { "id": "sit-down", "name": "Village-Sit-Down", "source": { "kind": "seed", "seedId": "villager.sit_down" }, "finish": { "loop": false, "pinFeet": false }, "audit": { "strictHumanoid": false } },
-    { "id": "stand-up", "name": "Village-Stand-Up", "source": { "kind": "seed", "seedId": "villager.stand_up" }, "finish": { "loop": false, "pinFeet": false }, "audit": { "strictHumanoid": false } },
-    { "id": "hammer", "name": "Village-Hammer", "source": { "kind": "seed", "seedId": "villager.hammer_loop" }, "finish": { "loop": true, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "wipe", "name": "Village-Wipe", "source": { "kind": "seed", "seedId": "tavern.wipe_counter_loop" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "inspect", "name": "Village-Inspect", "source": { "kind": "seed", "seedId": "merchant.inspect_goods" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "watch", "name": "Village-Watch", "source": { "kind": "seed", "seedId": "guard.keep_watch" }, "finish": { "loop": true, "loopBlendSec": 0.28, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "chop", "name": "Village-Chop", "source": { "kind": "seed", "seedId": "villager.chop_loop" }, "finish": { "loop": true, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "saw", "name": "Village-Saw", "source": { "kind": "seed", "seedId": "villager.saw_loop" }, "finish": { "loop": true, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": true } },
-    { "id": "lift", "name": "Village-Lift", "source": { "kind": "seed", "seedId": "villager.lift_crate" }, "finish": { "loop": false, "pinFeet": true, "legStretch": 0.985 }, "audit": { "strictHumanoid": true, "loop": false } },
-    { "id": "give", "name": "Village-Give", "source": { "kind": "seed", "seedId": "villager.give" }, "finish": { "loop": false, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": false } },
-    { "id": "take", "name": "Village-Take", "source": { "kind": "seed", "seedId": "villager.take" }, "finish": { "loop": false, "pinFeet": true }, "audit": { "strictHumanoid": true, "loop": false } }
+    {
+      "id": "idle",
+      "name": "Village-Idle",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.standing_idle"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "listen",
+      "name": "Village-Listen",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.dialogue_listen_attentive"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "nod",
+      "name": "Village-Nod",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.nod"
+      },
+      "finish": {
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true
+      }
+    },
+    {
+      "id": "talk",
+      "name": "Village-Talk",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.dialogue_talk_explain"
+      },
+      "finish": {
+        "loop": true,
+        "loopBlendSec": 0.28,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "wave",
+      "name": "Village-Wave",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.wave_greeting"
+      },
+      "finish": {
+        "loop": false,
+        "hubIn": "stand_neutral",
+        "hubOut": "stand_neutral",
+        "hubBlendSec": 0.24,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": false
+      }
+    },
+    {
+      "id": "walk",
+      "name": "Village-Walk",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.walk_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": false,
+        "loopTravel": "in_place"
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "run",
+      "name": "Village-Run",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.run_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": false,
+        "loopTravel": "in_place"
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "sit-down",
+      "name": "Village-Sit-Down",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.sit_down"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "stand-up",
+      "name": "Village-Stand-Up",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.stand_up"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "hammer",
+      "name": "Village-Hammer",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.hammer_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "wipe",
+      "name": "Village-Wipe",
+      "source": {
+        "kind": "seed",
+        "seedId": "tavern.wipe_counter_loop"
+      },
+      "finish": {
+        "loop": true,
+        "loopBlendSec": 0.28,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "inspect",
+      "name": "Village-Inspect",
+      "source": {
+        "kind": "seed",
+        "seedId": "merchant.inspect_goods"
+      },
+      "finish": {
+        "loop": true,
+        "loopBlendSec": 0.28,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "watch",
+      "name": "Village-Watch",
+      "source": {
+        "kind": "seed",
+        "seedId": "guard.keep_watch"
+      },
+      "finish": {
+        "loop": true,
+        "loopBlendSec": 0.28,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "chop",
+      "name": "Village-Chop",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.chop_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "saw",
+      "name": "Village-Saw",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.saw_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": true
+      }
+    },
+    {
+      "id": "lift",
+      "name": "Village-Lift",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.lift_crate"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": false
+      }
+    },
+    {
+      "id": "give",
+      "name": "Village-Give",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.give"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": false
+      }
+    },
+    {
+      "id": "take",
+      "name": "Village-Take",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.take"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": true,
+        "loop": false
+      }
+    },
+    {
+      "id": "flee",
+      "name": "Village-Flee",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.flee_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": false,
+        "loopTravel": "in_place"
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "bed-in-left",
+      "name": "Village-Bed-In-Left",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.bed_in"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "bed-in-right",
+      "name": "Village-Bed-In-Right",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.bed_in_other"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "bed-out-left",
+      "name": "Village-Bed-Out-Left",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.bed_out"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "bed-out-right",
+      "name": "Village-Bed-Out-Right",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.bed_out_other"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "pulled-up",
+      "name": "Village-Pulled-Up",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.pulled_up"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "pulls-up",
+      "name": "Village-Pulls-Up",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.pulls_up"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    }
   ]
 }

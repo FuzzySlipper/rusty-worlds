@@ -182,6 +182,7 @@ internal sealed class BarrelsScene : IScene
             bool lies = one.Fate != Fate.Alive;
             if (!bodies.Show(FirstBody + who.Value, Game.NameOf(who), lies ? Move.Lie : Move.Stand, one.Feet, lies ? one.Yaw + MathF.PI : one.Yaw, Game.Now))
                 world.Draw(id++, new Box(one.Feet + Vector3.UnitY * (lies ? .15f : .87f), lies ? new(.45f, .3f, 1.75f) : new(.45f, 1.75f, .45f), Clay), one.Yaw);
+            if (Game.IsRunning(who)) bodies.Flees(FirstBody + who.Value);
             float health = (float)(Game.HealthOf(who) / BarrelsGame.Whole);
             if (health is > 0 and < 1) world.Draw(id++, new Box(one.Feet + Vector3.UnitY * (one.Body.Height + .2f), new(.7f * health, .06f, .06f), health < .35f ? Low : Whole), Facing.Yaw(looking));
         }

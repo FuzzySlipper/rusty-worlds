@@ -331,8 +331,8 @@ public sealed class FeetTests(ITestOutputHelper says)
     }
 
     /// <summary>Whoever runs has a clip of their own for it, whose feet are the clip's, so it has to go on just as fast as the ground goes by.</summary>
-    [Theory, InlineData(2.6f), InlineData(3.3f), InlineData(4.5f)]
-    public void WhoeverRunsLeansIntoItAndPushesOffTheGround(float fast)
+    [Theory, InlineData(2.6f, false), InlineData(3.3f, false), InlineData(4.5f, false), InlineData(2.6f, true), InlineData(3.5f, true)]
+    public void WhoeverRunsLeansIntoItAndPushesOffTheGround(float fast, bool flees)
     {
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
@@ -355,13 +355,14 @@ public sealed class FeetTests(ITestOutputHelper says)
                     at -= Vector3.UnitZ * speed * (float)Second;
                     bodies.SeenFrom = at;
                     bodies.Show(1, who, Move.Stand, at, 0, now);
+                    if (flees) bodies.Flees(1);
                     world.Publish();
                     Vector3[] joints = look.At(1);
                     if (step == 0) look.Heels(1);
                     if (before is not null) leaps = MathF.Max(leaps, MathF.Abs(joints[4].Y - before[4].Y));
                     if (now is > 2.3 and < 3.5)
                     {
-                        Assert.Equal(1, bodies.StepsOf(1)!.Runs);
+                        Assert.Equal((1, flees ? 1 : 0), bodies.RunsOf(1));
                         steps++;
                         bool down = false;
                         for (int side = 0; side < 2; side++)
@@ -378,9 +379,10 @@ public sealed class FeetTests(ITestOutputHelper says)
                 }
                 Assert.Equal(0, bodies.StepsOf(1)!.Runs);
                 slides.Sort();
-                says.WriteLine($"cost {table.BodyOf(who),-12} runs at {fast} m/s: a foot on the ground slides {slides[slides.Count / 2] * 1000:0} mm in the middle and {slides[^1] * 1000:0} at the most, {100 * flies / steps} % in the air, leans {leans.Average():0} degrees, hips go {(hips.Max() - hips.Min()) * 100:0} cm up and down and {leaps * 1000:0} mm in a picture");
-                Assert.InRange(leans.Average(), 2, 16);
-                Assert.InRange(flies / (float)steps, .05f, .5f);
+                says.WriteLine($"cost {table.BodyOf(who),-12} {(flees ? "runs away" : "runs")} at {fast} m/s: a foot on the ground slides {slides[slides.Count / 2] * 1000:0} mm in the middle and {slides[^1] * 1000:0} at the most, {100 * flies / steps} % in the air, leans {leans.Average():0} degrees, hips go {(hips.Max() - hips.Min()) * 100:0} cm up and down and {leaps * 1000:0} mm in a picture");
+                // Whoever is afraid is bent much further, so that one sees it from far away.
+                Assert.InRange(leans.Average(), flees ? 18 : 2, flees ? 40 : 16);
+                Assert.InRange(flies / (float)steps, .05f, flees ? .65f : .5f);
                 // The ground goes by 45 to 75 mm in a picture.
                 Assert.InRange(slides[slides.Count / 2], 0, .25f * fast * (float)Second);
                 Assert.InRange(leaps, 0, .03f);

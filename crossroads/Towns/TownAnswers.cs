@@ -238,6 +238,9 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
     /// <summary>Whether somebody has set out for something, and so runs.</summary>
     internal bool HasSetOut(ActorId who) => SetOut.Of(who, life.Clock.Now) is not null;
 
+    /// <summary>Whether they run home from something, and not after somebody or to see what there is.</summary>
+    internal bool Flees(ActorId who) => SetOut.Of(who, life.Clock.Now) is { Stay.Does: Home };
+
     // The shot.
 
     /// <summary>There is a shot at the middle of the town. It hits whoever is nearest to it in the open, if anybody is.</summary>

@@ -30,12 +30,23 @@ internal enum Move
 
     // How one gives somebody something with the right hand, and takes it. It goes over in the middle of both.
     Gives, Takes,
+
+    // How they run who run away. It has the stride of the other run, so the one goes over into the other.
+    Flees,
+
+    // How they get into bed and out of it, on the left and on the right of whoever lies there. The bed says how far they are.
+    LiesDownLeft, LiesDownRight, RisesLeft, RisesRight,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>
 /// <param name="At">The middle of its top.</param>
 /// <param name="Yaw">Which way one looks who sits there, in radians.</param>
 internal readonly record struct Seated(Vector3 At, float Yaw, Settled Is);
+
+/// <summary>A bed, and how far whoever has it has got with getting in or out.</summary>
+/// <param name="At">The middle of its top.</param>
+/// <param name="Yaw">Which way the feet point of whoever lies there, in radians.</param>
+internal readonly record struct Bedded(Vector3 At, float Yaw, Settled Is);
 
 /// <summary>The motion that plays a move.</summary>
 /// <param name="Clip">Its name in the file of motions.</param>

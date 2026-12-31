@@ -60,6 +60,9 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <summary>How long it takes to sit down and to get up again, and the same for one who has set out for something.</summary>
     private static readonly RustyWorlds.Settling.Passage chair = new(1.4f, 1.3f), inHaste = chair with { Out = .8f };
 
+    /// <summary>The same for a bed. One can think better of it for as long as one hasn't let oneself down on it.</summary>
+    private static readonly RustyWorlds.Settling.Passage bed = new(4, 3.9f, .3f), outOfBed = bed with { Out = 2.6f };
+
     /// <summary>For how long somebody speaks who answers the player: so many seconds for each letter, and no less and no more than this.</summary>
     private const double Letter = .06, SpeaksLeast = 1.5, SpeaksMost = 6;
 
@@ -120,7 +123,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         internal double SpeaksUntil { get; set; }
 
         /// <summary>Where they sit or lie now. Whoever is talked to stays seated, and gets out of bed.</summary>
-        internal Rest? RestsAt(double played) => !IsThere ? null : Rest is { How: Posture.Sits } ? Sits.Stage is Settles.In or Settles.GetsIn ? Rest : null : TalksUntil <= played ? Rest : null;
+        internal Rest? RestsAt() => !IsThere ? null : Sits.Stage is Settles.In or Settles.GetsIn ? Rest : null;
 
         /// <summary>They are on their feet at once.</summary>
         internal void IsOnTheirFeet() => (Seat, Sits, Stood) = (null, default, 0);
@@ -847,10 +850,11 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             one.IsOnTheirFeet();
             return;
         }
-        bool wants = one.IsThere && one.Rest is { How: Posture.Sits };
+        // Whoever is spoken to stays on their seat, and gets out of bed.
+        bool lies = (one.Seat ?? one.Rest) is { How: Posture.Lies }, wants = one.IsThere && one.Rest is not null && !(lies && one.TalksUntil > Clock.Played), hastes = Answers.HasSetOut(one.Who);
         if (one.Sits.IsAt)
         {
-            one.Sits.Step(wants && one.Rest == one.Seat, true, Answers.HasSetOut(one.Who) ? inHaste : chair, seconds);
+            one.Sits.Step(wants && one.Rest == one.Seat, true, lies ? hastes ? outOfBed : bed : hastes ? inHaste : chair, seconds);
             if (!one.Sits.IsAt) one.IsOnTheirFeet();
             return;
         }
@@ -862,7 +866,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         one.Seat = one.Rest;
         one.Stood += seconds;
         Vector3 off = (one.Rest!.Value.At - spot.Feet) with { Y = 0 };
-        one.Sits.Step(true, one.Stood >= off.Length() / Bodies.BacksUp, chair, seconds);
+        one.Sits.Step(true, one.Stood >= (lies ? Bodies.StandsByTheBed : off.Length() / Bodies.BacksUp), lies ? bed : chair, seconds);
     }
 
     /// <summary>One more step of what they do at their place. They stop for whoever speaks to them, and go on afterwards.</summary>
@@ -901,7 +905,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         (float sin, float cos) = MathF.SinCos(rest.Yaw - spot.Yaw);
         Vector3 half = new(MathF.Abs(cos) * across + MathF.Abs(sin) * along, 0, MathF.Abs(sin) * across + MathF.Abs(cos) * along);
         one.Resting = new Shape(new Extent(middle - half, middle + half + Vector3.UnitY * high));
-        if (!comes || rest.How != Posture.Sits) return;
+        if (!comes) return;
         one.Seat = rest;
         one.Sits.Put(Settles.In);
     }
@@ -910,7 +914,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private void Point(Villager one)
     {
         if (!Roster.TryGet(one.Who, out Actor? actor)) return;
-        Shape? now = one.RestsAt(Clock.Played) is null ? null : one.Resting;
+        Shape? now = one.RestsAt() is null ? null : one.Resting;
         actor.TryGet(out Shape? was);
         if (was == now) return;
         if (was is not null) actor.Remove<Shape>();
@@ -1063,7 +1067,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     }
 
     /// <summary>The chair, bench or bed that somebody is drawn on, or null. Whoever is hit there lies on the ground from that moment, also while the world waits.</summary>
-    internal Rest? RestsOn(ActorId who) => Answers.IsUp(who) ? Of(who)?.RestsAt(Clock.Played) : null;
+    internal Rest? RestsOn(ActorId who) => Answers.IsUp(who) ? Of(who)?.RestsAt() : null;
 
     internal void Publish()
     {
@@ -1087,7 +1091,6 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
                 double now = Clock.Played;
                 // Whoever was hit lies with the head where they looked, and the move is told where the feet are.
                 if (!Answers.IsUp(one.Who) ? all.Show(id, one.Name, Move.Lie, at.Feet, at.Yaw + MathF.PI, now)
-                    : rests is { How: Posture.Lies } on ? all.Show(id, one.Name, Move.Lie, on.At, on.Yaw, now)
                     : ShowOnTheirFeetOrSeat(all, id, one, at, now)) continue;
             }
             if (rests is { How: Posture.Lies } bed)
@@ -1246,6 +1249,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         bool talks = one.TalksUntil > now;
         (Move does, float? looks) = manners.Of(one.Who.Value, !talks ? WithPlayer.Nothing : one.SpeaksUntil > now ? WithPlayer.Speaks : WithPlayer.Listens, now);
         if (!Shows(all, id, one, at, now, talks, does, looks)) return false;
+        if (Answers.Flees(one.Who)) all.Flees(id);
         // Their hands may be at a crate or at their work meanwhile.
         if (does == Move.Talk) all.Speaks(id);
         return true;
@@ -1270,6 +1274,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             return true;
         }
         if (one.Seat is not Rest seat) return all.Show(id, one.Name, does, at.Feet, at.Yaw, now, looks, one.IsThere ? 0 : talks || one.Goal is not Spot goal ? null : Vector2.Distance(new(goal.Feet.X, goal.Feet.Z), new(at.Feet.X, at.Feet.Z)));
+        if (seat.How == Posture.Lies) return all.Show(id, one.Name, new Bedded(seat.At, seat.Yaw, one.Sits), at.Feet, now);
         if (talks) looks = Facing.Yaw(playerAt - seat.At, seat.Yaw);
         return all.Show(id, one.Name, new Seated(seat.At, seat.Yaw, one.Sits), at.Feet, now, looks, does is Move.Idle ? Move.Sit : does);
     }

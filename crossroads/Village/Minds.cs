@@ -48,8 +48,12 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
     // Whom they fight, for whoever works on the game.
     private ActorId? fights;
 
+    /// <summary>Whether they run for the inn from whoever hurt them.</summary>
+    internal bool Flees { get; private set; }
+
     public Wish Choose(Knowing knowing)
     {
+        Flees = false;
         if (hurt) (hurt, calmAt) = (false, knowing.Now + Wary);
         bool wary = knowing.Now < calmAt;
         Seen? near = indoors ? null : Looking.Foe(knowing, braves);
@@ -70,6 +74,7 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
         (Spot spot, bool inside) = VillageMap.DayOf(who, knowing.Now);
         float pace = .5f;
         if (wary) (spot, inside, pace) = (VillageMap.SpotAt(VillageMap.Inn), true, 1);
+        Flees = wary && !indoors;
         if (inside == indoors) return inside ? new Wish() : Looking.To(knowing, spot.Feet, pace);
         if (inside && Vector3.Distance(knowing.Here.Feet, spot.Feet) > 1.2f) return Looking.To(knowing, spot.Feet, pace);
         indoors = inside;

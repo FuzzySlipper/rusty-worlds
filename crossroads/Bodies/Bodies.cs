@@ -31,6 +31,9 @@ internal sealed class Bodies : IDisposable
     internal const float BacksUp = .6f;
     private const float GoesOn = .5f;
 
+    /// <summary>For how long one stands beside a bed before one sits down on it, in seconds: until one has gone the last bit and has both feet on the floor.</summary>
+    internal const float StandsByTheBed = 1;
+
     private static readonly StepsTuning onFoot = new();
 
     /// <summary>One of the bodies, as the Engine has it.</summary>
@@ -38,17 +41,29 @@ internal sealed class Bodies : IDisposable
     private sealed record Kind(Level Near, Level Far, Stride Walks);
 
     /// <summary>The same body with more or fewer triangles.</summary>
+    /// <param name="Weights">Which joints a motion moves that has only a part of the body, one part after another.</param>
     /// <param name="Legs">The hips and everything below them, for steps under a body that does something else.</param>
     /// <param name="Upper">Everything from the ribs up, for somebody who talks with their hands while they sit.</param>
     /// <param name="Heads">The neck and the head, for somebody who nods.</param>
+    /// <param name="Afraid">All of them, but only half of the arms, for somebody who runs away.</param>
     /// <param name="Thigh">How long its thigh is, in metres, and so how far before a seat its feet are.</param>
     /// <param name="Planted">How its legs are bent so that its feet stay where they are.</param>
     /// <param name="Run">How it runs.</param>
     /// <param name="Hips">Where its hips are in each move in which they do.</param>
-    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Legs, AnimationJointWeight[] Upper, AnimationJointWeight[] Heads, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room, Features Face);
+    /// <param name="Lies">For getting in and out of bed: how they lie there at the end at which they do.</param>
+    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Weights, Part Legs, Part Upper, Part Heads, Part Afraid, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, Lying[] Lies, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room, Features Face);
+
+    /// <summary>Where the joints of a part of the body are in <see cref="Level.Weights"/>.</summary>
+    private readonly record struct Part(uint Start, uint Many);
 
     /// <summary>Which shapes of a model shut its eyes, open its mouth and make it round, and how many it has. A plainer one has none.</summary>
     private readonly record struct Features(int LeftLid, int RightLid, int Open, int Round, int Many);
+
+    /// <summary>Where the hips of somebody are who lies in a clip, and which way their feet point there, in radians about the model's up from its +Z to its +X.</summary>
+    private readonly record struct Lying(Vector3 Hips, float Feet)
+    {
+        internal static Lying Mix(in Lying one, in Lying other, float share) => new(Vector3.Lerp(one.Hips, other.Hips, share), one.Feet + MathF.IEEERemainder(other.Feet - one.Feet, MathF.Tau) * share);
+    }
 
     /// <summary>The joints of an arm, and those in the forearm that take a share of the hand's turn.</summary>
     /// <param name="Long">How long it is from the shoulder to the wrist, in metres.</param>
@@ -76,7 +91,7 @@ internal sealed class Bodies : IDisposable
         /// <summary>Which tools of their place they have in their hands.</summary>
         internal readonly bool[] Has = new bool[2];
         // Their own, because the Engine's AnimationLayerSet makes a new list at every picture. Steps to both ways and a flinch may lie over the moves.
-        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 3];
+        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 4];
         internal ulong Id => id;
         internal string Who => who;
         internal ulong Thing => thing;
@@ -95,6 +110,8 @@ internal sealed class Bodies : IDisposable
         internal Steps? Walks { get; set; }
         internal bool IsPlanted { get; set; }
         internal OfFeet<Vector3> Hips { get; set; }
+        /// <summary>How much their feet are where they stand or walk and not where the clip has them, which is all of it but for somebody who gets into bed or out of it.</summary>
+        internal float Held { get; set; } = 1;
 
         /// <summary>How far they are drawn from where the game has them: nearer to the seat they are about to take.</summary>
         internal Vector3 Off { get; set; }
@@ -104,6 +121,10 @@ internal sealed class Bodies : IDisposable
         internal float? Into { get; set; }
         internal TwoBoneIk[] Bends { get; } = new TwoBoneIk[PlantedLegs.Chains + 2];
         internal JointOverride[] Turns { get; } = new JointOverride[PlantedLegs.Turns + 7];
+
+        /// <summary>Whether they run away in fear, as the game said for the last picture, and how much of that is to be seen when they run.</summary>
+        internal bool Flees { get; set; }
+        internal float Fear { get; set; }
 
         /// <summary>What they do with their head and hands over what the whole of them does, and how much of it is to be seen.</summary>
         internal Move Gestures { get; set; }
@@ -200,14 +221,14 @@ internal sealed class Bodies : IDisposable
         }
         AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
         uint pelvis = AnimationJoints.IndexOf(joints, "pelvis"), spine = AnimationJoints.IndexOf(joints, "spine_01");
-        AnimationJointWeight[] legs = [.. Enumerable.Range(0, joints.Length).Select(i => (uint)i).Where(joint => Under(joint, pelvis) && !Under(joint, spine)).Select(joint => new AnimationJointWeight(joint, 1))];
-        uint ribs = AnimationJoints.IndexOf(joints, "spine_02");
-        AnimationJointWeight[] upper = [.. Enumerable.Range(0, joints.Length).Select(i => (uint)i).Where(joint => Under(joint, ribs)).Select(joint => new AnimationJointWeight(joint, 1))];
-        uint neck = AnimationJoints.IndexOf(joints, "neck_01");
-        AnimationJointWeight[] heads = [.. Enumerable.Range(0, joints.Length).Select(i => (uint)i).Where(joint => Under(joint, neck)).Select(joint => new AnimationJointWeight(joint, 1))];
+        uint ribs = AnimationJoints.IndexOf(joints, "spine_02"), neck = AnimationJoints.IndexOf(joints, "neck_01");
+        uint[] arms = [AnimationJoints.IndexOf(joints, "clavicle_l"), AnimationJoints.IndexOf(joints, "clavicle_r")];
+        List<AnimationJointWeight> weights = [];
+        Part legs = PartOf(joint => Under(joint, pelvis) && !Under(joint, spine) ? 1 : 0), upper = PartOf(joint => Under(joint, ribs) ? 1 : 0), heads = PartOf(joint => Under(joint, neck) ? 1 : 0);
+        Part afraid = PartOf(joint => arms.Any(arm => Under(joint, arm)) ? ArmsInFear : 1);
         PlantedLegs planted = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), motions[(int)Move.Stand].Clip, motions[(int)Move.Stroll].Clip);
-        HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
-        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, legs, upper, heads, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
+        HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Flees or Move.LiesDownLeft or Move.LiesDownRight or Move.RisesLeft or Move.RisesRight or Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
+        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, [.. weights], legs, upper, heads, afraid, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, [LiesIn(Move.LiesDownLeft, 1), LiesIn(Move.LiesDownRight, 1), LiesIn(Move.RisesLeft, 0), LiesIn(Move.RisesRight, 0)], ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
 
         Features FaceOf()
         {
@@ -228,6 +249,22 @@ internal sealed class Bodies : IDisposable
         {
             ReadOnlySpan<JointPose> stands = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, motions[(int)Move.Stand].Clip, 0, new(default, Quaternion.Identity, Vector3.One)), new JointPose[joints.Length]).Span;
             return stands[(int)spine].Model.Translation - (stands[(int)AnimationJoints.IndexOf(joints, "thigh_l")].Model.Translation + stands[(int)AnimationJoints.IndexOf(joints, "thigh_r")].Model.Translation) / 2;
+        }
+
+        Part PartOf(Func<uint, float> much)
+        {
+            uint start = (uint)weights.Count;
+            for (uint joint = 0; joint < joints.Length; joint++)
+                if (much(joint) is > 0 and float share) weights.Add(new(joint, share));
+            return new(start, (uint)weights.Count - start);
+        }
+
+        Lying LiesIn(Move move, float part)
+        {
+            ReadOnlySpan<JointPose> pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, motions[(int)move].Clip, part, new(default, Quaternion.Identity, Vector3.One))).Span;
+            Vector3 back = pose[(int)pelvis].Model.Translation - pose[(int)neck].Model.Translation;
+            OfFeet<Vector3> at = hips[(int)move]!.At(part);
+            return new((at.Left + at.Right) / 2, MathF.Atan2(back.X, back.Z));
         }
 
         float ThighOf()
@@ -299,6 +336,18 @@ internal sealed class Bodies : IDisposable
         if (all.TryGetValue(id, out One? one) && one.IsShown) one.Speaks = true;
     }
 
+    /// <summary>Whoever was just shown is afraid of something. When they run, one sees that they run away, and not after somebody.</summary>
+    internal void Flees(ulong id)
+    {
+        if (all.TryGetValue(id, out One? one) && one.IsShown) one.Flees = true;
+    }
+
+    /// <summary>How much the arms of whoever flees do as they do in fear. That holds them quite still, so the other run is left to swing them a little.</summary>
+    private const float ArmsInFear = .5f;
+
+    /// <summary>For a test: how much of a run is to be seen on somebody, and how much of that is fear.</summary>
+    internal (float Runs, float Fear) RunsOf(ulong id) => all[id] is { Walks: Steps steps } one ? (steps.Runs, one.Fear) : default;
+
     /// <summary>How far along somebody is in a move, from 0 to 1.</summary>
     internal float AlongOf(ulong id, Move move) => all.TryGetValue(id, out One? one) ? (float)one.Along[(int)move] : 0;
 
@@ -359,6 +408,94 @@ internal sealed class Bodies : IDisposable
         Stands(one, kind, Move.Sit, feet, seat.Yaw, now, looks, null, seat);
         return true;
     }
+
+    /// <summary>Somebody with a bed is here now, for this picture only: they step up to it, sit down on its edge, swing their legs in and lie down, sleep there or get up again.</summary>
+    /// <param name="bed">Where it is, and how far they have got with it.</param>
+    /// <param name="feet">Where the game has them stand beside it.</param>
+    internal bool Show(ulong id, string who, in Bedded bed, Vector3 feet, double now)
+    {
+        if (KindOf(who) is not { } kind) return false;
+        One one = Known(id, who, Move.Stand, feet, now);
+        Gestures(one, Move.Sit, now);
+        // A yaw counts the other way round than the model's own angle, and a model looks to +Z.
+        Vector3 left = Vector3.Transform(Vector3.UnitX, Upright(bed.Yaw));
+        bool onLeft = Vector3.Dot(feet - bed.At, left) > 0;
+        (int down, int up) = onLeft ? ((int)Move.LiesDownLeft, (int)Move.RisesLeft) : ((int)Move.LiesDownRight, (int)Move.RisesRight);
+        (Lying lies, Lying wakes) = (kind.Near.Lies[onLeft ? 0 : 1], kind.Near.Lies[onLeft ? 2 : 3]);
+        (Vector3 beside, float looks) = Beside(bed, lies, feet.Y);
+        if (bed.Is.Stage == Settles.Out)
+        {
+            Stands(one, kind, Move.Stand, feet, looks, now, null, null, default, beside - feet);
+            return true;
+        }
+
+        float seconds = MathF.Max(0, (float)(now - one.At)), into = bed.Is.Into;
+        bool gets = bed.Is.Stage == Settles.GetsIn, rises = bed.Is.Stage == Settles.GetsOut;
+        // They begin and end as somebody stands, and between the two motions they lie as in the one and then as in the other.
+        float from = gets ? into * kind.Near.Moves[down].Lasts : rises ? (1 - into) * kind.Near.Moves[up].Lasts : float.MaxValue;
+        // Their feet hold on to where they are for longer than the rest of them, since they still stand there while the back begins to bend.
+        float stands = 1 - Eased(Math.Min(1, from / Turns)), held = 1 - Eased(Math.Min(1, from / LetsGo));
+        float wake = rises ? Eased(Math.Min(1, into * kind.Near.Moves[up].Lasts / Stirs)) : 0;
+        Does(one, kind, Move.Stand, seconds, 0, false);
+        Array.Clear(one.Share);
+        (one.Share[(int)Move.Stand], one.Share[down], one.Share[up]) = (stands, (1 - stands) * (1 - wake), (1 - stands) * wake);
+        (one.Along[down], one.Along[up]) = (gets ? into : 1, rises ? into : 0);
+
+        Steps steps = one.Walks ??= new(kind.Walks, onFoot, kind.Near.Run);
+        if (rises) (beside, looks) = Beside(bed, wakes, feet.Y);
+        if (!one.IsPlanted || rises && held <= 0)
+        {
+            steps.Appear(beside, looks);
+            (one.IsPlanted, one.Off) = (true, beside - feet);
+        }
+        // Whoever begins to sit down may have come there with their last step.
+        else if (held > 0)
+        {
+            Goes(one, beside - feet, BacksUp * seconds);
+            steps.Step(feet + one.Off, looks, seconds, 0);
+        }
+        one.Held = held;
+        Level level = LevelOf(one, kind, feet);
+        Lying rest = Lying.Mix(lies, wakes, wake);
+        (Vector3 at, float yaw) = Beside(bed, rest, feet.Y);
+        // Every bed is as high as it is. The body comes to that height while its legs are off the floor.
+        float high = gets ? Eased(Math.Clamp((into - SitsOnIt) / SwingsIn, 0, 1)) : rises ? 1 - Eased(Math.Clamp((into - SwingsOut) / SwingsIn, 0, 1)) : 1;
+        at.Y += (bed.At.Y + HipsAbove - feet.Y - rest.Hips.Y) * high;
+        one.Hips = HipsOf(one, level);
+        Transform placed = new(Vector3.Lerp(at, steps.Feet, held), Upright(yaw + MathF.IEEERemainder(steps.Yaw - yaw, MathF.Tau) * held), Vector3.One);
+        one.Stands = placed with { Translation = placed.Translation - Vector3.UnitY * (level.Planted.Lower(steps, placed, one.Hips) * held) };
+        // Whoever sleeps has their eyes shut, and has them shut a little before that and after.
+        one.Does = gets && into < FallsAsleep || rises && into > WakesUp ? Move.Stand : Move.Lie;
+        (one.Feet, one.At, one.Fights, one.Right, one.Left, one.Out, one.Leans, one.Turned) = (feet, now, null, default, default, 0, 0, 0);
+        world.Draw(one.Id, level.Look, one.Stands);
+        return true;
+    }
+
+    /// <summary>They get nearer to how far from where the game has them they are to be drawn.</summary>
+    private static void Goes(One one, Vector3 off, float most)
+    {
+        float far = Vector3.Distance(one.Off, off);
+        one.Off = far <= most ? off : one.Off + (off - one.Off) * (most / far);
+    }
+
+    /// <summary>Where the model stands for somebody to lie in the middle of a bed as they lie in a clip, and which way it looks.</summary>
+    private static (Vector3 At, float Yaw) Beside(in Bedded bed, in Lying lies, float floor)
+    {
+        float yaw = bed.Yaw + lies.Feet;
+        return ((bed.At - Vector3.Transform(lies.Hips, Upright(yaw))) with { Y = floor }, yaw);
+    }
+
+    /// <summary>How long it takes until somebody who lies there lies as they do who are about to get up, in seconds, and how far their hips are above what they lie on, in metres.</summary>
+    private const float Stirs = .6f, HipsAbove = .1f;
+
+    /// <summary>How long their feet hold on to the floor where they stood, when they begin to sit down on a bed and when they have got up from it, in seconds.</summary>
+    private const float LetsGo = .6f;
+
+    /// <summary>How far they are when they sit on the edge and their legs leave the floor, how long that takes, and how far they are on the way out when they begin to swing them out.</summary>
+    private const float SitsOnIt = .45f, SwingsIn = .3f, SwingsOut = .25f;
+
+    /// <summary>From when on their eyes are shut on the way in, and until when on the way out.</summary>
+    private const float FallsAsleep = .9f, WakesUp = .12f;
 
     /// <summary>What they do at a place of work, for this picture only: they have their tools in their hands, and where those have to touch something the hands go there.</summary>
     /// <param name="first">The number under which the scene draws the first piece of a tool. The others follow, <see cref="Station.Most"/> of them in a hand and as many that lie there.</param>
@@ -457,14 +594,13 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>They are on their feet, or on a seat with their feet before it, and a foot that is on the ground stays there.</summary>
-    private void Stands(One one, Kind kind, Move move, Vector3 at, float yaw, double now, float? looks, float? toGo, in Seated seat)
+    private void Stands(One one, Kind kind, Move move, Vector3 at, float yaw, double now, float? looks, float? toGo, in Seated seat, Vector3 beside = default)
     {
         float seconds = MathF.Max(0, (float)(now - one.At)), went = Vector2.Distance(new(at.X, at.Z), new(one.Feet.X, one.Feet.Z));
         // From where they stand to right before the seat.
         bool sits = seat.Is.Stage != Settles.Out, first = !one.IsPlanted;
-        Vector3 before = seat.At == default ? default : (seat.At + Facing.Forward(seat.Yaw) * kind.Near.Thigh - at) with { Y = 0 };
-        float most = (seat.At == default ? GoesOn : BacksUp) * seconds, off = Vector3.Distance(one.Off, before);
-        one.Off = off <= most || sits || first ? before : one.Off + (before - one.Off) * (most / off);
+        Vector3 before = seat.At == default ? beside : (seat.At + Facing.Forward(seat.Yaw) * kind.Near.Thigh - at) with { Y = 0 };
+        Goes(one, before, sits || first ? float.MaxValue : (before == default ? GoesOn : BacksUp) * seconds);
 
         // Whoever looks further round than a neck goes turns all of themselves. The head is there first, and the feet follow.
         float aside = looks is float way ? MathF.IEEERemainder(way - yaw, MathF.Tau) : 0, wants = sits ? yaw : yaw + aside - Math.Clamp(aside, -Neck, Neck);
@@ -487,8 +623,12 @@ internal sealed class Bodies : IDisposable
             Array.Clear(one.Share);
             OnTheSeat(one, seat.Is, seconds);
         }
-        (one.Feet, one.At, one.Fights, one.Right, one.Left, one.Out, one.Leans) = (at, now, null, default, default, 0, 0);
-        (one.Along[(int)Move.Stroll], one.Along[(int)Move.Hurry]) = (steps.Phase, steps.RunPhase);
+        (one.Feet, one.At, one.Fights, one.Right, one.Left, one.Out, one.Leans, one.Held) = (at, now, null, default, default, 0, 0, 1);
+        (one.Along[(int)Move.Stroll], one.Along[(int)Move.Hurry], one.Along[(int)Move.Flees]) = (steps.Phase, steps.RunPhase, steps.RunPhase);
+        // Whoever breaks into a run knows by then what they run from.
+        float fear = one.Flees ? 1 : 0;
+        one.Fear = steps.Runs <= 0 ? fear : one.Fear + Math.Clamp(fear - one.Fear, -seconds / Turns, seconds / Turns);
+        one.Flees = false;
         Level level = LevelOf(one, kind, at);
         Vector3 stands = steps.Feet, sat = seat.At with { Y = seat.At.Y - SeatOf(one, level) };
         Transform placed = new(Vector3.Lerp(stands, sat, down), Upright(steps.Yaw), Vector3.One);
@@ -544,8 +684,9 @@ internal sealed class Bodies : IDisposable
         (OfFeet<Vector3> hips, float under) = (level.Planted.Hips, 0);
         for (int i = 0; i < motions.Length; i++)
             if (one.Share[i] > 0) hips = HipsInClip.Mix(hips, level.Hips[i]?.At((float)one.Along[i]) ?? hips, one.Share[i] / (under += one.Share[i]));
-        hips = HipsInClip.Mix(hips, level.Hips[(int)Move.Stroll]!.At((float)one.Along[(int)Move.Stroll]), one.Walks!.Walks);
-        return HipsInClip.Mix(hips, level.Hips[(int)Move.Hurry]!.At((float)one.Along[(int)Move.Hurry]), one.Walks.Runs);
+        hips = HipsInClip.Mix(hips, level.Hips[(int)Move.Stroll]!.At((float)one.Along[(int)Move.Stroll]), one.Walks!.Walks * one.Held);
+        hips = HipsInClip.Mix(hips, level.Hips[(int)Move.Hurry]!.At((float)one.Along[(int)Move.Hurry]), one.Walks.Runs * one.Held);
+        return HipsInClip.Mix(hips, level.Hips[(int)Move.Flees]!.At((float)one.Along[(int)Move.Flees]), one.Walks.Runs * one.Fear * one.Held);
     }
 
     private static float Eased(float part) => part * part * (3 - 2 * part);
@@ -729,28 +870,25 @@ internal sealed class Bodies : IDisposable
             // The first of them lies at the bottom, and each of the others covers as much of it as is due to it.
             float under = 0;
             int many = 0;
-            ReadOnlyMemory<AnimationJointWeight> joints = default;
+            bool parts = false;
             for (int i = 0; i < motions.Length; i++)
                 if (one.Share[i] > 0) Lay(i, one.Along[i], one.Share[i] / (under += one.Share[i]));
             if (one.Fights is { } does)
             {
                 float aside = one.Steps * one.Aside;
-                if (one.Steps > 0) joints = one.Level!.Legs;
-                if (one.Steps > aside) Lay((int)Move.Walk, one.Along[(int)Move.Walk], (one.Steps - aside) / (1 - aside), part: true);
-                if (aside > 0) Lay((int)Move.Sidestep, one.Along[(int)Move.Sidestep], aside, part: true);
+                if (one.Steps > aside) Lay((int)Move.Walk, one.Along[(int)Move.Walk], (one.Steps - aside) / (1 - aside), one.Level!.Legs);
+                if (aside > 0) Lay((int)Move.Sidestep, one.Along[(int)Move.Sidestep], aside, one.Level!.Legs);
                 if (does.Jolt.Much > 0) Lay((int)Move.Flinch, does.Jolt.Into, does.Jolt.Much);
             }
             if (one.IsPlanted)
             {
-                if (one.Walks!.Walks > 0) Lay((int)Move.Stroll, one.Along[(int)Move.Stroll], one.Walks.Walks);
-                if (one.Walks.Runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], one.Walks.Runs);
-                if (one.Gesture > 0)
-                {
-                    joints = one.Gestures is Move.Nod or Move.Listen ? one.Level!.Heads : one.Level!.Upper;
-                    Lay((int)one.Gestures, one.Along[(int)one.Gestures], one.Gesture, part: true);
-                }
+                (float walks, float runs) = (one.Walks!.Walks * one.Held, one.Walks.Runs * one.Held);
+                if (walks > 0) Lay((int)Move.Stroll, one.Along[(int)Move.Stroll], walks);
+                if (runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], runs);
+                if (runs * one.Fear > 0) Lay((int)Move.Flees, one.Along[(int)Move.Flees], runs * one.Fear, one.Level!.Afraid);
+                if (one.Gesture > 0) Lay((int)one.Gestures, one.Along[(int)one.Gestures], one.Gesture, one.Gestures is Move.Nod or Move.Listen ? one.Level!.Heads : one.Level!.Upper);
             }
-            engine.Animation.SetLayers(new(one.Plays, one.Layers.AsMemory(0, many), joints));
+            engine.Animation.SetLayers(new(one.Plays, one.Layers.AsMemory(0, many), parts ? one.Level!.Weights : default));
             if (one.Fights is null && one.Level!.Face.Many > 0) Look(one, one.Level.Face, speaks);
             if (one.IsPlanted)
             {
@@ -765,8 +903,11 @@ internal sealed class Bodies : IDisposable
             engine.Animation.SetPose(new(one.Plays, ReadOnlyMemory<TwoBoneIk>.Empty, one.Head, ReadOnlyMemory<JointTwist>.Empty));
             one.Told = one.Turned;
 
-            void Lay(int move, double along, float much, bool part = false) => one.Layers[many++] =
-                new(one.Level!.Moves[move].Clip, Time: (float)along, Normalized: true, Weight: much, Additive: false, ReferenceTime: 0, JointWeightsStart: 0, JointWeightsLen: part ? (uint)joints.Length : 0);
+            void Lay(int move, double along, float much, Part part = default)
+            {
+                parts |= part.Many > 0;
+                one.Layers[many++] = new(one.Level!.Moves[move].Clip, Time: (float)along, Normalized: true, Weight: much, Additive: false, ReferenceTime: 0, JointWeightsStart: part.Start, JointWeightsLen: part.Many);
+            }
         }
     }
 
@@ -791,7 +932,7 @@ internal sealed class Bodies : IDisposable
     private void Plant(One one)
     {
         Level level = one.Level!;
-        level.Planted.Pose(one.Walks!, one.Stands, one.Hips, 1, one.Bends, one.Turns);
+        level.Planted.Pose(one.Walks!, one.Stands, one.Hips, one.Held, one.Bends, one.Turns);
         (one.Turns[PlantedLegs.Turns], one.Turns[PlantedLegs.Turns + 1]) = (Turn(level.Neck, one.Turned * .4f), Turn(level.Head, one.Turned * .6f));
         if (one.Leans != 0)
         {

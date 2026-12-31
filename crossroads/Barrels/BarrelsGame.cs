@@ -135,6 +135,9 @@ internal sealed class BarrelsGame : IActorMaker<object, object>, IRosterRules, I
         return pushed;
     }
 
+    /// <summary>Whether somebody runs from a charge that is lit.</summary>
+    internal bool IsRunning(ActorId who) => TheyRun && Roster.TryGet(who, out Actor? actor) && actor.TryGet(out IMind? mind) && mind is Stander { From: not null };
+
     private void Runs(ActorId who, Vector3 from, Stander stander, float seconds)
     {
         Standing own = Roster.StandingOf(who);

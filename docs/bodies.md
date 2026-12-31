@@ -82,6 +82,13 @@ It can say which way they look too. The head turns that far over whatever they d
 Somebody on a chair is shown with the seat and how far they are into it (`Seated`), so they sit down and get up in their own time. For that there is one motion each way: it leads on from standing and goes over into sitting, while the seat says where the body is and the feet stay where they are. In a town one stands before a seat for a moment, backs up to it and sits
 down. Nobody walks off before they are up. Whoever is talked to stays seated and looks up.
 
+A bed goes the same way, with the bed and how far they are into it (`Bedded`), and two motions for each side of it. They stand beside it, back up to the edge, sit down, swing their legs in and
+lie, and in the morning it goes the other way round. The motion leads the whole body here. The bed only says where the hips lie, and the feet hold on to the floor until the body sits.
+Which side it is comes from where they stand. Whoever is spoken to at night gets up first.
+
+Whoever runs because they are afraid leans further ahead and holds their arms close: `Flees(id)`, said anew for every picture like `Speaks`. That motion has the same stride as the ordinary run,
+so one can go over into the other in the middle of a step. Its arms hold quite still, so half of the ordinary run swings them. A town says it of whoever runs home from a shot, the village of whoever runs from raiders.
+
 There are two walks. `stroll` is for whoever is on their feet in a town, and `walk` for those who fight, whose steps belong to the fights and stay as they are.
 
 Talking, listening, nodding and waving lie over standing or sitting: a talk and a wave have the arms and the back, and listening has only the head. `Manners` says who does what. Two who
@@ -241,6 +248,8 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
 7. Keep a `Settled` for whoever has a seat, and step it with the town. Don't let anybody walk before it is `Out`. While it is `GetsIn` or `GetsOut`, draw them between standing and
    sitting. Sitting feet are planted like standing ones, so the same person fits seats of different heights.
    Save its stage and `Into`, or `Put` it as `In` after loading for whoever is at their seat.
+   A bed can have one too, with the longer times its motions need. Those go over the edge from standing beside it to lying, so put the hips of the clip on the bed once they lie, and the feet of the
+   clip on the floor while they stand. `Bodies.Lying` in Crossroads does it. Give the bed's top a height that nobody can step onto, or it counts as floor.
 8. For people who stand together, let `Exchange` say who speaks and a `Repertoire` what the other one does. In Crossroads `Bodies/Manners.cs` does it.
    It is a game's own, because it decides who knows whom.
 9. Give whoever works an `AtWork`, and each kind of work place a `Work` with the clips that fit there. Don't let anybody walk off before `IsAt` is false.
@@ -265,6 +274,6 @@ that move, so `Bodies` changes the model itself.
 - Faces blink, talk and sleep, and do nothing else: nobody smiles or frowns yet, though the bodies have shapes for it. In the ring they do nothing at all, and the plainer bodies have no face that could.
 - At work the smith, whoever stands behind a counter, the watchman beside a door and the two at the wood do something. The log never splits, those at the beans only stand there when they carry no crate, a crate that lies there stops nobody, and whoever sells hands nothing across. Whoever eats the loaf only holds it until it is gone. The iron on the anvil glows
   as long as it lies there.
-- Going to bed and getting up from it happen at once.
-- Everybody has the same walk and the same run, fitted to their body. Whoever flees in fear runs like one who charges.
+- Whoever sleeps lies quite still, without a blanket, and doesn't turn over.
+- Everybody has the same walk and the same two runs, fitted to their body.
 - Only the bodies on the man's frame have the motions for a fight. Your own hands in the ring are still boxes, and so are all weapons.

@@ -116,9 +116,9 @@ public sealed class SeatsTests
         Assert.Null(game.Life.Uses.Begin(game.Life.Player, game.Life.NameOf(one), "talk"));
         game.Step(.5);
         Assert.Equal(how == Posture.Lies, Vector2.Distance(Flat(Pointed(one).Middle), Flat(feet)) < .05f);
-        // The player goes, and they lie down again or go on sitting there.
+        // The player goes, and they lie down again or go on sitting there. It takes them a while to get up and into bed again.
         game.Player = new(-55, 0, -55);
-        game.Step(3);
+        game.Step(how == Posture.Lies ? 14 : 3);
         Assert.False(Vector2.Distance(Flat(Pointed(one).Middle), Flat(feet)) < .4f);
         // At work nobody rests.
         game.Life.PassTo(9);

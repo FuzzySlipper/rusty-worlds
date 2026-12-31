@@ -33,6 +33,9 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
     internal const float Seat = .48f;
     private const float SeatWide = .42f;
 
+    /// <summary>How high the top of a bed is. It is more than a step too, and no more than one can sit down on.</summary>
+    internal const float BedHigh = .47f;
+
     /// <summary>
     /// From where one stands to the middle of what one sits on. Between them there is room for a body and for half a square of the grid that people walk by, however the house is turned. With
     /// less there may be no way to the spot.
@@ -109,11 +112,11 @@ internal sealed record HouseKind(string Name, float Wide, float Deep, Color Wall
 
     internal static IReadOnlyList<RoomFor> Count(IEnumerable<Place> places) => [.. places.GroupBy(place => place.For).Select(some => new RoomFor(some.Key, some.Count()))];
 
-    private static Part Bed(float right, float back) => new(new(right, .28f, back), new(1, .5f, 2), Linen);
+    private static Part Bed(float right, float back) => new(new(right, (BedHigh + .03f) / 2, back), new(1, BedHigh - .03f, 2), Linen);
     private static Part Table(float right, float back) => new(new(right, .4f, back), new(.9f, .75f, .9f), Oak);
 
-    /// <summary>A bed, and where one gets out of it: beside it, on its right or its left.</summary>
-    private static Place Sleeps(string name, GoodFor what, float right, float back, int side) => new(name, what, right + side * .95f, back + .1f, 0, Cover.Indoors, new(Posture.Lies, new(right, .53f, back), 0));
+    /// <summary>A bed, and where one gets into it and out of it: beside it, on its right or its left, a little nearer to where the feet go. It is as low as one can sit down on its edge and swing the legs in, and whoever does so looks to its head first.</summary>
+    private static Place Sleeps(string name, GoodFor what, float right, float back, int side) => new(name, what, right + side * .95f, back + .2f, 180, Cover.Indoors, new(Posture.Lies, new(right, BedHigh, back), 0));
 
     // From the middle of a table to that of a chair, so that there is room for one's knees.
     private const float AtTable = .95f;
