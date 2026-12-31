@@ -14,10 +14,10 @@ internal sealed class Bed : IDisposable
 {
     internal static readonly BodySize Person = new(.3f, 1.8f);
 
-    private Bed(IEngineContext engine)
+    private Bed(IEngineContext engine, double cube = 1, uint edge = 16)
     {
         Engine = engine;
-        Session = engine.Spatial.CreateSession(new SpatialSessionConfig(1, 16, VoxelSurfaceMode.GreedyCubes));
+        Session = engine.Spatial.CreateSession(new SpatialSessionConfig(cube, edge, VoxelSurfaceMode.GreedyCubes));
         CharacterControllerConfig standard = engine.Spatial.DefaultCharacterControllerConfig();
         Body = standard with
         {
@@ -52,6 +52,9 @@ internal sealed class Bed : IDisposable
         bed.Lay([new(new(-20, -1, -20), new(20, 0, 20)), .. solids]);
         return bed;
     }
+
+    /// <summary>Nothing at all, for ground of cubes of this size that the test makes itself (<see cref="IEngineContext.Voxel"/>).</summary>
+    internal static Bed InCubes(IEngineContext engine, double cube, uint edge) => new(engine, cube, edge);
 
     /// <summary>Waits for what the Engine does on a thread of its own, such as finding the open air that a sound goes through.</summary>
     internal static void Wait(Func<bool> done)
