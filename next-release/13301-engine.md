@@ -1,6 +1,6 @@
 ## What a game has to change
 
-- Rusty Worlds is built on Engine `0.1.0-dev.f69f0a2e2e35`, up from `886c6481395c`. Take the same one or a newer one.
+- Rusty Worlds is built on Engine `0.1.0-dev.b81924fe4b1e`, up from `886c6481395c`. Take the same one or a newer one.
 - A stand-in for `IVoxelBodiesService` that is written by hand needs one more method, `ReadCell`. The Engine's own `VoxelUpkeep.Strike` calls it, where it called `ReadCells` before, so a stand-in under it has to answer it.
 - `AnimationMorphWeightsRequest` has a third value, which says how much of each weight counts beside what the clips give. Whoever makes one with two values changes nothing. Whoever takes one apart, or looks at one in a stand-in, has one more (rusty-engine #13223).
 
