@@ -61,15 +61,16 @@ public sealed class RobberTests
         play.Go(VillageMap.Stall);
         Whole(play);
         play.Step(60 * 14);
-        Assert.Equal(1, play.Village.Hours.Dealings.FriendsTried);
+        // One was on his way, and turns round when the player is gone.
+        Assert.Equal(0, play.Village.Hours.Dealings.FriendsTried);
         play.Village.Hours.Rest(1);
         play.Step(60 * 14);
-        Assert.Equal(1, play.Village.Hours.Dealings.FriendsTried);
+        Assert.Equal(0, play.Village.Hours.Dealings.FriendsTried);
         Assert.Equal([Robber.Dusk], Quest(play).Limits);
         play.SaveAndLoad();
         List<double> tries = [];
         play.Go(new(14, 0, -3));
-        int had = 1;
+        int had = 0;
         play.Step(60 * 60, () =>
         {
             Whole(play);
@@ -123,6 +124,28 @@ public sealed class RobberTests
         play.Step(2);
         Assert.False(play.Village.IsUp("robber-1"));
         GivenBack(play);
+    });
+
+    /// <summary>Beaten by him the player lies there until after nightfall. No friend comes meanwhile, and he and those who have come are gone when they get up.</summary>
+    [Fact]
+    public void Whoever_was_beaten_gets_up_alone() => Plays(play =>
+    {
+        Asked(play);
+        play.Village.Wounds("robber-1");
+        play.Go(new(14, 0, -3));
+        play.Village.Comes();
+        play.Go(Robber.Camp + Vector3.UnitZ * 3);
+        play.Until(() => play.Village.Ledger.FateOf(play.Village.Player) == Fate.Down, 3600, "they are beaten");
+        int tried = play.Village.Hours.Dealings.FriendsTried;
+        play.Step(60 * 6);
+        Assert.Equal(tried, play.Village.Hours.Dealings.FriendsTried);
+        play.Village.Hours.Rest();
+        play.Step(2);
+        Assert.Equal(Fate.Alive, play.Village.Ledger.FateOf(play.Village.Player));
+        Assert.Equal(Robber.TooLate, Quest(play).End);
+        GivenBack(play);
+        Assert.Empty(play.Village.Raiders);
+        Assert.False(play.Village.EnemyWithin(Hours.TooNear));
     });
 
     /// <summary>In the morning after there is another, and he may hold nobody. The quest goes without her then.</summary>

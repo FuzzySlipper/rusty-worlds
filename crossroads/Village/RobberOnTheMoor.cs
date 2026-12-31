@@ -112,7 +112,8 @@ internal static class RobberOnTheMoor
 
         void Comes(Quest quest)
         {
-            if (!IsUp(quest[Robber]!)) return;
+            // The player may have left since, or lie there beaten. That one is tried again once they are back.
+            if (!IsUp(quest[Robber]!) || !hours.IsOnTheMoor) return;
             hours.Tried(hours.Dealings.FriendsTried + 1);
             if (!Dice.Falls("a friend of his", hours.Now, OnceIn)) return;
             village.Comes();

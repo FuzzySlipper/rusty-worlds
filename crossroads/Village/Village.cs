@@ -827,14 +827,19 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         raiders.Add(Roster.Make(ActorOrigin.Made("outlaw", VillageMap.Moor, Hours.NextFriend()), VillageMap.SpotAt(from)));
     }
 
-    /// <summary>He is off to somewhere else, or says why not yet. Dead he stays where he lies.</summary>
+    /// <summary>He is off to somewhere else with those of his friends who have come, or says why not yet. Dead he stays where he lies.</summary>
     internal string? MovesOn(string who)
     {
-        ActorId one = Of(who);
-        if (!IsUp(who)) return null;
-        if (Roster.PresenceOf(one) != Presence.Away && Vector3.Distance(Roster.StandingOf(one).Feet, Roster.StandingOf(Player).Feet) < Hours.TooNear) return $"{who} is still near the player.";
-        Roster.Remove(one, "moved on");
+        if (StillSeen(Of(who)) is string robber) return robber;
+        foreach (ActorId friend in raiders) if (StillSeen(friend) is string seen) return seen;
+        foreach (ActorId friend in raiders) if (Ledger.FateIfKnown(friend) == Fate.Alive) Roster.Remove(friend, "moved on");
+        raiders.Clear();
+        if (IsUp(who)) Roster.Remove(Of(who), "moved on");
         return null;
+
+        // Nobody is gone from under the player's eyes. Whoever sleeps or lies there senseless sees nothing.
+        string? StillSeen(ActorId one) => Ledger.FateIfKnown(one) == Fate.Alive && Hours.Clock.Doing is null && Roster.PresenceOf(one) != Presence.Away
+            && Vector3.Distance(Roster.StandingOf(one).Feet, Roster.StandingOf(Player).Feet) < Hours.TooNear ? $"{NameOf(one)} is still near the player." : null;
     }
 
     /// <summary>She goes to the stall by herself, or with him if he still holds her.</summary>

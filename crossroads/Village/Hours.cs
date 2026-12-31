@@ -138,7 +138,8 @@ internal sealed class Hours : ITimeRules
         Clock.Look();
     }
 
-    internal bool IsOnTheMoor => Clock.Doing is null && VillageMap.PlaceAt(Feet) == VillageMap.Moor;
+    /// <summary>Whether the player is awake, on their feet and on the moor.</summary>
+    internal bool IsOnTheMoor => Clock.Doing is null && village.Ledger.FateOf(village.Player) == Fate.Alive && VillageMap.PlaceAt(Feet) == VillageMap.Moor;
 
     /// <summary>Whether the player is on the way to the town or in it, and it goes on by itself while they watch.</summary>
     internal bool OnTheWay => Dealings.Road is not null && Clock.Passage is not null && Clock.StoppedBy is null;

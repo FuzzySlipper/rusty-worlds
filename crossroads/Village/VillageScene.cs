@@ -289,7 +289,11 @@ internal sealed class VillageScene : IScene
         autosave.NotWhile("a blow", () => Village.BlowFalls);
     }
 
-    public void Dispose() => world.Dispose();
+    public void Dispose()
+    {
+        fire?.Dispose();
+        world.Dispose();
+    }
 
     private static Color ColorOf(string side, string kind) => (side, kind) switch
     {
