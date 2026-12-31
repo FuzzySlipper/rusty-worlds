@@ -161,6 +161,38 @@ public sealed class NearFireTests(ITestOutputHelper writes)
             Assert.Equal(Left.Gone, front.Left);
         });
     }
+
+    /// <summary>What was put out while nobody was there stays out when you come back, and also when you go again at once. A save keeps it too.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Water_that_was_thrown_while_you_were_away_still_counts_when_you_come_and_go(bool saves)
+    {
+        using Blaze blaze = new(3, helpers: [Helper.Firemen with { From = null, Sees = 0, High = 4 }]);
+        blaze.Do(() => blaze.Game.Neighbours.Help = false);
+        blaze.Torch(0, HouseMap.UpperFront);
+        blaze.Play(75, There);
+        SitePart room = blaze.Part(0, HouseMap.UpperFront);
+        int which = Array.IndexOf([.. HouseMap.Parts.Select(one => one.Name)], HouseMap.UpperFront), built = blaze.Game.Houses[0].Built(which), before = blaze.Burning(0)[which];
+        blaze.Play(1, Away);
+        blaze.Do(() => blaze.Game.Neighbours.Help = true);
+        for (int i = 0; i < 100 && blaze.Game.Alight(room) * built > before / 3; i++) blaze.Play(1, Away);
+        blaze.Do(() => blaze.Game.Neighbours.Help = false);
+        double less = blaze.Game.Alight(room);
+        Assert.InRange(less * built, 1, before / 3);
+
+        blaze.Play(.6, There);
+        Assert.InRange(blaze.Burning(0)[which], 1, less * built * 1.3 + 5);
+        if (saves)
+        {
+            blaze.SaveAndLoad(There);
+            room = blaze.Part(0, HouseMap.UpperFront);
+            blaze.Play(.6, There);
+            Assert.InRange(blaze.Burning(0)[which], 1, less * built * 1.5 + 5);
+        }
+        blaze.Play(1, Away);
+        Assert.InRange(blaze.Game.Alight(room) * built, 1, less * built * 1.5 + 5);
+    }
 }
 
 /// <summary>The houses, the fire and the time, step by step.</summary>

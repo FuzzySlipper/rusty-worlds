@@ -372,6 +372,73 @@ public sealed class HousesGameTests
         Assert.All(quick.SiteOf(1).Parts, part => Assert.Equal(Left.Whole, part.Left));
     }
 
+    /// <summary>Who comes with water goes by how much of a part has burnt. That a house comes near changes nothing about it.</summary>
+    [Fact]
+    public void What_has_burnt_counts_the_same_when_a_house_comes_near()
+    {
+        HashSet<double> seen = [];
+        for (int seconds = 10; seconds <= 400; seconds += 30)
+        {
+            HousesGame game = new(new StandIn());
+            game.Light(game.SiteOf(0).Part(HouseMap.UpperBack));
+            game.Pass(seconds);
+            double[] far = [.. game.SiteOf(0).Parts.Select(game.Spent)];
+            game.Step(.1, There);
+            Assert.True(game.SiteOf(0).IsNear);
+            Assert.Equal(far, game.SiteOf(0).Parts.Select(game.Spent));
+            seen.UnionWith(far);
+        }
+        Assert.True(seen.Count > 2, "Nothing burnt far enough to tell.");
+    }
+
+    [Fact]
+    public void What_water_keeps_down_sends_no_sparks_to_the_other_house()
+    {
+        HousesGame game = new(far: new(Over: FarFire.Looks, Many: 2, Well: 0, Up: 1e6, Eaves: 1e6, Beside: 1e6, Down: 1e6, Under: 1e6));
+        Site here = game.SiteOf(0), there = game.SiteOf(1);
+        game.Light(here.Part(HouseMap.UpperBack));
+        game.Pass(100);
+        Douse(game, here.Part(HouseMap.UpperBack), () => game.Alight(here.Part(HouseMap.UpperBack)) < .1);
+        Assert.True(game.Burns(here.Part(HouseMap.UpperBack)));
+        game.Light(here.Part(HouseMap.UpperFront));
+        game.Light(here.Part(HouseMap.Front));
+        game.Pass(20);
+        Assert.True(game.Burns(there.Part(HouseMap.UpperFront)));
+        Assert.False(game.Burns(there.Part(HouseMap.UpperBack)));
+    }
+
+    /// <summary>What was put out can be lit again, and then it burns. By itself it is dry again after a while.</summary>
+    [Fact]
+    public void What_was_put_out_burns_again_when_it_is_lit_and_dries()
+    {
+        foreach (bool dries in (bool[])[false, true])
+        {
+            HousesGame game = new(far: new(Up: 1e6, Eaves: 1e6, Beside: 1e6, Down: 1e6, Under: 1e6));
+            SitePart room = game.SiteOf(0).Part(HouseMap.UpperBack);
+            game.Light(room);
+            game.Pass(60);
+            Douse(game, room, () => !game.Burns(room));
+            Assert.Contains(game.Sites.Ongoing, one => one.Part == room);
+            if (dries)
+            {
+                game.Pass(FarFire.Dries + FarFire.Looks);
+                Assert.Empty(game.Sites.Ongoing);
+            }
+            game.Light(room);
+            game.Pass(100);
+            Assert.True(game.Alight(room) > .3, $"Only {game.Alight(room):0.00} of it burns.");
+        }
+    }
+
+    private static void Douse(HousesGame game, SitePart part, Func<bool> enough)
+    {
+        for (int i = 0; i < 200 && !enough(); i++)
+        {
+            game.Pour(game.Sites.Ongoing.First(one => one.Part == part && one.Much > 0), Helper.Firemen, default, game.Clock.Now);
+        }
+        Assert.True(enough());
+    }
+
     /// <summary>Far away as near you, water sets a fire back, and it gains again where they stop. So how much water there is decides.</summary>
     [Fact]
     public void Far_away_enough_water_puts_a_fire_out_and_less_of_it_saves_less()
@@ -592,6 +659,9 @@ public sealed class HousesGameTests
             if (house.Number == 0) Came = now;
             foreach ((int part, _) in now) burning.Add((house.Number, part));
         }
+
+        internal List<(int House, int Part, int Left)> Damped { get; } = [];
+        public void Damps(House house, int part, int left) => Damped.Add((house.Number, part, left));
 
         public void Lights(House house, int part, double much)
         {

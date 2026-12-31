@@ -334,7 +334,11 @@ internal sealed class HousesScene : IScene
     private void Douse(SitePart part, Vector3 at)
     {
         Game.Tell(HousesGame.Water, part, Game.Clock.Now);
-        if (part.Site.IsNear) near!.Wets(at, NearFire.Splash);
+        if (part.Site.IsNear)
+        {
+            near!.Wets(at, NearFire.Splash);
+            Game.Wets(part);
+        }
         else Game.Quench(part);
     }
 

@@ -32,6 +32,8 @@ internal sealed class NearFire : INearFire, IDisposable
     private readonly int[,] burning = new int[HouseMap.Houses.Length, HouseMap.Parts.Length];
     // How long a part still counts as burning, because it was lit and may yet take, or because it burnt a moment ago.
     private readonly double[,] kindled = new double[HouseMap.Houses.Length, HouseMap.Parts.Length];
+    // How many cubes of a part may burn on when a house has come near, because somebody put some of it out while it was far. Nothing once that is done.
+    private readonly int?[,] most = new int?[HouseMap.Houses.Length, HouseMap.Parts.Length];
     private readonly List<(ulong Id, int House, double Left)> torches = [];
     private ulong lastTorch;
     // How long a flame has to be held here.
@@ -89,12 +91,30 @@ internal sealed class NearFire : INearFire, IDisposable
             burns[house].Add(cube);
         }
         for (int house = 0; house < bodies.Length; house++)
-            for (int part = 0; part < HouseMap.Parts.Length; part++) kindled[house, part] = Math.Max(burning[house, part] > 0 ? Lingers : 0, kindled[house, part] - seconds);
+            for (int part = 0; part < HouseMap.Parts.Length; part++)
+            {
+                Damps(house, part);
+                kindled[house, part] = Math.Max(burning[house, part] > 0 ? Lingers : 0, kindled[house, part] - seconds);
+                if (kindled[house, part] == 0) most[house, part] = null;
+            }
         for (int i = torches.Count - 1; i >= 0; i--)
         {
             torches[i] = torches[i] with { Left = torches[i].Left - seconds };
             if (torches[i].Left <= 0) PutAway(i);
         }
+    }
+
+    public void Damps(House house, int part, int left) => most[house.Number, part] = left;
+
+    /// <summary>What was put out while the house was far is wet, a cube at a time, as soon as the fire has said which of them burn. Water got to the lowest first.</summary>
+    private void Damps(int house, int part)
+    {
+        if (most[house, part] is not int left || burning[house, part] == 0) return;
+        most[house, part] = null;
+        aims.Clear();
+        foreach (int cube in burns[house]) if (HouseMap.Built[cube].Part == part) aims.Add(cube);
+        aims.Sort((one, other) => (PlaceOf(one).Y, one).CompareTo((PlaceOf(other).Y, other)));
+        for (int i = 0; i < aims.Count - left; i++) Wets(Middle(house, aims[i]), HouseMap.Cube / 3);
     }
 
     private void TellsChanges()
@@ -306,7 +326,7 @@ internal sealed class NearFire : INearFire, IDisposable
     {
         for (int i = torches.Count - 1; i >= 0; i--) if (torches[i].House == house.Number) PutAway(i);
         for (int part = 0; part < HouseMap.Parts.Length; part++) burning[house.Number, part] = 0;
-        for (int part = 0; part < HouseMap.Parts.Length; part++) kindled[house.Number, part] = 0;
+        for (int part = 0; part < HouseMap.Parts.Length; part++) (kindled[house.Number, part], most[house.Number, part]) = (0, null);
         edits[house.Number].Clear();
         burns[house.Number].Clear();
         if (bodies[house.Number] is not VoxelBody body) return;
