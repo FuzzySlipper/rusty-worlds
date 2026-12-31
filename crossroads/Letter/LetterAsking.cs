@@ -30,7 +30,7 @@ internal sealed class LetterAsking : IConversationRules, ITalkViewRules
             new(new(Later, "Says that you will think about it."), one => IsAsker(one) && MayAnswer && Open!.Answer is QuestAnswer.None ? "Let me think about it." : null, one => Says(one.Who, QuestAnswer.Later)),
             new(new(Hand, "Gives her the letter."), one => one.Who == day.For && Has(LetterMap.You) ? "I have a letter for you." : null, one => Gives(one.Who)),
             new(new(SheHasIt, "Tells them that she has the letter."), one => IsAsker(one) && Open is not null && Mine(Paper.Latest) == LetterDay.Arrived ? "She has your letter." : null, one => TellsArrived(one.Who)),
-            new(new(BringBack, "Gives the letter back."), one => IsAsker(one) && Open is not null && Has(LetterMap.You) ? KnowsNobodyIsLeft ? "I couldn't give it to her. She is dead." : "I can't do it after all. Here is your letter." : null, one => GivesBack(one.Who)),
+            new(new(BringBack, "Gives the letter back."), one => IsAsker(one) && Open is not null && Has(LetterMap.You) ? KnowsNobodyIsLeft ? "I couldn't give it to her. She is dead, and her daughter too." : KnowsSheIsDead ? "I couldn't give it to her. She is dead. Here is your letter." : "I can't do it after all. Here is your letter." : null, one => GivesBack(one.Who)),
             new(new(IsGone, "Tells them that you don't have the letter any more."), one => IsAsker(one) && Open is { Answer: QuestAnswer.Yes } && !Has(LetterMap.You) && Mine(Paper.Latest) != LetterDay.Arrived ? "I don't have your letter any more." : null, one => TellsGone(one.Who)),
             new(new(WhatCame, "Asks what has come of the letter."), one => IsAsker(one) && day.Quest is { IsOpen: false } && day.IsAsked && day.EndHeard is null ? "What has come of your letter?" : null, _ => TellsEnd()),
             new(new(Pay, "Takes what they have for you."), one => one.Who == day.Quest?.Asker && day.Owes > 0 ? "You have something for me?" : null, _ => Pays()),
@@ -50,7 +50,8 @@ internal sealed class LetterAsking : IConversationRules, ITalkViewRules
     private bool IsAsker(Spoken one) => one.Who == day.Quest?.Asker;
     private bool Has(string who) => Paper.With == who;
     private string? Mine(string matter) => day.What(LetterMap.You, matter);
-    private bool KnowsNobodyIsLeft => Mine(LetterMap.Sister) == LetterDay.IsDead && Mine(LetterMap.Daughter) == LetterDay.IsDead;
+    private bool KnowsSheIsDead => Mine(LetterMap.Sister) == LetterDay.IsDead;
+    private bool KnowsNobodyIsLeft => KnowsSheIsDead && Mine(LetterMap.Daughter) == LetterDay.IsDead;
     private static Spoken To(string who, double at) => new(who, LetterMap.You, at);
     private Spoken To(string who) => To(who, game.Clock.Now);
 
@@ -100,10 +101,14 @@ internal sealed class LetterAsking : IConversationRules, ITalkViewRules
 
     private Reply GivesBack(string who)
     {
-        bool nobody = KnowsNobodyIsLeft;
+        (bool nobody, bool dead) = (KnowsNobodyIsLeft, KnowsSheIsDead);
+        // They hear it from the player, as far as the player knows it.
+        day.Tells(LetterMap.You, who, LetterMap.Sister);
+        day.Tells(LetterMap.You, who, LetterMap.Daughter);
         if (Open!.Answer == QuestAnswer.Yes && !nobody && day.For is not null) day.Answers(QuestAnswer.GivenBack);
         Paper.GoesTo(who, Became.Given, game.Clock.Now, by: LetterMap.You);
-        return new(nobody ? "For a long while there is no answer. \"Then nobody will read it. Thank you for telling me yourself.\"" : "\"Better so than that it lies about somewhere. I'll see to it.\"") { Ends = true };
+        return new(nobody ? "For a long while there is no answer. \"Then nobody will read it. Thank you for telling me yourself.\""
+            : dead ? "For a long while there is no answer. \"Thank you for telling me yourself. Leave the letter here, I'll see to it.\"" : "\"Better so than that it lies about somewhere. I'll see to it.\"") { Ends = true };
     }
 
     private Reply TellsGone(string who)

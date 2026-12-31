@@ -150,8 +150,8 @@ internal sealed class LetterPages(LetterDay day) : IJournalRules
         if (day.EndHeard is double heard)
             lines.Add((heard, quest.End switch
             {
-                LetterDay.Kept => "They know that she has it, and I kept my word.",
-                LetterDay.WithoutYou => "They know that she has it. I hadn't given my word for it.",
+                LetterDay.Kept => $"{LetterWords.Begin(LetterWords.Call(quest.Asker!))} knows that she has it, and I kept my word.",
+                LetterDay.WithoutYou => $"{LetterWords.Begin(LetterWords.Call(quest.Asker!))} knows that she has it. I hadn't given my word for it.",
                 LetterDay.BroughtBack => "The letter is back where it came from. Nobody is left whom it was for.",
                 LetterDay.GoneForGood => "The letter is lost, and there won't be another.",
                 _ => "Nobody is left who asks for it.",

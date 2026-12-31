@@ -180,6 +180,29 @@ public sealed class LetterTests
         Assert.Equal(LetterDay.BroughtBack, player.Quest.End);
     }
 
+    /// <summary>He hears of his sister's death from the player who brings the letter back, and of her daughter's only if the player has heard of that too.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void He_hears_of_his_sisters_death_from_whoever_brings_the_letter_back(bool knowsBoth)
+    {
+        Player player = new();
+        player.Promises();
+        player.Day.Kills(LetterMap.Sister, "a test");
+        player.Runs(1).Goes(LetterMap.AtHerHouse.Feet);
+        if (!knowsBoth) player.Says(LetterMap.Weaver, LetterAsking.WhereIsShe);
+        player.Day.Kills(LetterMap.Daughter, "a test");
+        player.Runs(1);
+        if (knowsBoth) player.Says(LetterMap.Weaver, LetterAsking.WhereIsShe);
+        player.Goes(LetterMap.AtTheSmithy);
+        Assert.Null(player.Day.What(LetterMap.Smith, LetterMap.Sister));
+        string says = player.Says(LetterMap.Smith, LetterAsking.BringBack);
+        Assert.Contains("Thank you for telling me yourself.", says);
+        Assert.Equal(knowsBoth, says.Contains("nobody will read it"));
+        Assert.Equal((LetterDay.IsDead, knowsBoth ? LetterDay.IsDead : null), (player.Day.What(LetterMap.Smith, LetterMap.Sister), player.Day.What(LetterMap.Smith, LetterMap.Daughter)));
+        Assert.Equal(LetterDay.BroughtBack, player.Quest.End);
+    }
+
     [Fact]
     public void When_whoever_was_sent_dies_somebody_else_goes_for_it()
     {
@@ -334,7 +357,7 @@ public sealed class LetterTests
         player.Says(LetterMap.Sister, LetterAsking.Hand);
         player.Goes(LetterMap.AtTheSmithy).Says(LetterMap.Smith, LetterAsking.SheHasIt);
         player.Runs(1);
-        Assert.Contains("I kept my word", player.Page);
+        Assert.Contains("The smith knows that she has it, and I kept my word", player.Page);
     }
 
     /// <summary>When nobody is left whom it is for, nobody writes a second one. One that is still whole can be brought back.</summary>
