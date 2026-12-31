@@ -1,6 +1,6 @@
 # Quests
 
-Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. The first two steps of [the trial](#a-trial-in-steps) are built, in Crossroads (#13212, #13213), and the rest isn't yet. No game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
+Patch agreed to this on 2026-12-30 (#13130). [What he decided](#what-patch-has-decided) stands further down. The five steps of [the trial](#a-trial-in-steps) are built, in Crossroads (#13212 to #13216). No game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](quests-in-code.md#fixes-that-must-not-be-lost), are on [a second page](quests-in-code.md).
 
 **The idea:** a quest is something somebody wants, and that you said you would see to. Whether it is so is asked of the world, and whether they know it is asked of them. So Worlds needs no story machine. It needs a list of open matters, what each is waiting for, and an end for every one.
 
@@ -224,7 +224,15 @@ All in Crossroads. Each is a short branch, reviewed, playable by typing, and wor
    - The page "The letter" in the developer menu has a button for each loss, and says how to bring it about by playing.
    - By typing: `words/scripts/letter.txt`, `letter-no.txt` and `letter-lost.txt`. `befalls smith-dies` and the like do what the buttons do.
    - The tests lose each part of it in every state they can bring it into, more than thirty, and see each time that it ends and that everything is given back once. The baker of the flour and the keeper of the venison can be lost in the same way.
-5. **A written quest in Dagger's manner,** with a limit, a foe, a rescued merchant and two ways to end. [The second page](quests-in-code.md#a-real-script-in-the-new-form) has the real one it goes by.
+5. **A written quest in Dagger's manner. Built, for Patch to play:** the scene `robber`. It goes by [a real script](quests-in-code.md#a-real-script-in-the-new-form) for its shape, with words, names and places of our own.
+   - It is the village again. A robber has his fire on the moor in the north-west, and the guard at the gate pays ten coins to whoever puts an end to that by nightfall, whether they have said yes or not. After a yes he gives you two bandages.
+   - If you only wound him, he calls his friends. Every five minutes of the village's time, which is five seconds of play, one of them may come, six times at most, and only while he is alive and you are on the moor.
+   - He holds a trader. She asks you to take her to the stall, and gives you five coins there. She doesn't fight. The first robber always holds one, and of those who come after him one in three does.
+   - **It ends in one of four ways:** paid, paid and she is safe, too late, or nobody is left to pay for it. She can also be on her way when he pays, and then it ends once she is there, or at nightfall.
+   - Once it is over another robber comes the next morning at seven.
+   - The page "The robber" in the developer menu has a button for each thing that can happen, and says how to bring it about by playing.
+   - By typing: `words/scripts/robber.txt`. `befalls friend-comes` and the like do what the buttons do.
+   - **Nothing in `src/` had to change for it.** What came out about Dagger's own scripts stands on [the second page](quests-in-code.md#what-the-fifth-step-found).
 
 In each of them the hours are cut at random, a save is made after every step, and whoever is needed dies, leaves or is held up. Patch says when it begins.
 
@@ -240,7 +248,7 @@ In each of them the hours are cut at random, a save is made after every step, an
 
 The sessions that lead the games, and Chaos' planner, were asked what they would want or fear. Their answers are here with what the code shows. None of it is Patch's word, and each game needs his own yes.
 
-- **Dagger** keeps its scripts, their language and their [nearly ninety kinds of step](quests-in-code.md#how-daggers-figures-were-counted). By my reading they could run on the first and the third piece without one of them being changed, which the fifth step tries. Its lead would least like to lose that a quest can be saved in the middle of anything, and most like to be rid of how loosely people and places are held.
+- **Dagger** keeps its scripts, their language and their [nearly ninety kinds of step](quests-in-code.md#how-daggers-figures-were-counted). They could run on the first and the third piece without one of them being changed, but for that the first would need [three things more](quests-in-code.md#what-the-fifth-step-found). Its lead would least like to lose that a quest can be saved in the middle of anything, and most like to be rid of how loosely people and places are held.
 - **Wandering's** lead would want asks that fit an expedition you are planning anyway. The first might be an outpost up the river that has fallen silent: would you look in on your way? It must never become a list of chores, a bounty for so many pelts, or a town that lives only because you look after it. Whatever you leave undone, no town starves of it.
 - **Chaos** would begin with the factor's question above. The post asks, and not the man, because he can die. Three things are missing there today: telling somebody something, being paid for it, and a rider who is somebody.
 

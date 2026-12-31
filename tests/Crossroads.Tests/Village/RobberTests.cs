@@ -239,6 +239,32 @@ public sealed class RobberTests
         Assert.DoesNotContain(play.Village.Happenings, one => one is { What: "hit", By: "trader-1" });
     });
 
+    /// <summary>The quest is asked only when something has come about. What is looked at in every step makes no new memory, wherever she is.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("hurt")]
+    [InlineData("along")]
+    [InlineData("dead along told")]
+    public void What_every_step_looks_at_makes_no_new_memory(string what) => Plays(play =>
+    {
+        Asked(play);
+        if (what.Contains("hurt")) play.Village.Wounds("robber-1");
+        if (what.Contains("dead")) play.Village.Dies("robber-1");
+        if (what.Contains("along")) Takes(play);
+        if (what.Contains("told")) Reports(play);
+        play.Go(what == "hurt" ? VillageMap.Stall : new(0, 0, -20));
+        play.Step(5);
+        long least = long.MaxValue;
+        for (int i = 0; i < 200; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            play.Village.LooksAfterHer();
+            play.Village.Hours.Catches();
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, least);
+    });
+
     /// <summary>In a village without a robber there is no word of him.</summary>
     [Fact]
     public void Elsewhere_there_is_no_robber() => VillagePlay.Run(homely: true, play =>

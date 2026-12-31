@@ -202,6 +202,7 @@ new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks f
 | --- | --- |
 | `Follows`, a wait that stops being so. `Shut`, and stopping a limit | The first quest that needs it |
 | `Counts`, whether a limit goes by the hours or by seconds of play | The first quest that needs it |
+| [Three things](#what-the-fifth-step-found) for scripts that a compiler turns into kinds | A switch of Dagger's, if there is ever one |
 
 ### Rules it keeps
 
@@ -325,7 +326,7 @@ _S.18_       when _qtime_ or … _S.17_ … · end quest
 _spawnGiants_ create foe _giantFriends_ every 3 minutes 6 times with 50% success
 ```
 
-If somebody wrote it anew for Worlds, it would be this. It was written before the first piece was built, so it opens and ends in `Then` what now stands beside it, and its parts are called and written differently. `guild`, `caves`, `foes`, `says` and the like are the game's.
+If somebody wrote it anew for Worlds, it would be this. It was written before the first piece was built, so it opens and ends in `Then` what now stands beside it, and its parts are called and written differently. One of its kind as it is really written today is `crossroads/Village/RobberOnTheMoor.cs`. `guild`, `caves`, `foes`, `says` and the like are the game's.
 
 ```csharp
 new QuestKind("giant killing",
@@ -367,14 +368,33 @@ new QuestKind("giant killing",
 | A task with a trigger | A wait. `when`, weather and standing are read again on every pass, so they are waits with `Follows` |
 | `variable`, `start task`, `setvar` | A wait that only `Open` brings about |
 | `clear`, `unset` | `Shut`, and it may come about again, or never |
-| The order of tasks in the file | The order of the waits. Dagger goes through all of them once in a pass, without anything else in between. Here the clock comes in after each. Whether a script counts on that is for the fifth step to find out |
-| `end quest`, with two more passes afterwards | `End` after the round. Steps that had begun, and a last question, come to their end first (#8420) |
+| The order of tasks in the file | The order of the waits. Dagger goes through all of them once in a pass, without anything else in between. Here the look begins again at the first, and the clock comes in after each. [Some scripts count on the difference](#what-the-fifth-step-found) |
+| `end quest`, with two more passes afterwards | `Ends`, which today ends it at once. [For scripts it would have to come later](#what-the-fifth-step-found), so that steps that had begun, and a last question, come to their end first (#8420) |
 | Actions that never run twice, such as pay | What is marked as done stays marked when a wait is shut |
 | `Clock` | A limit that counts world time. Its length is worked out as today |
 | `Person`, `Place`, `Item`, `Foe` | Parts. What fits is Dagger's own search |
 | The nearly ninety kinds of step | Stay Dagger's: conditions inside of `IsSo`, and actions inside of `Then` |
 
-This was read and thought through for one script, and not tried. The fifth step of the trial tries its like. The first thing to look for in Dagger would be scripts that lean on a task seeing what a later one did in the pass before.
+### What the fifth step found
+
+**A quest written by hand needs nothing new.** The scene `robber` in Crossroads is of the same kind as the script above, and runs on the shared part as it was. Four things were learned in writing it:
+
+- **Whatever goes with an end stands in one step with it.** If he pays in one step and the quest ends in the next, nightfall can come in between, and you have the money and are too late as well. That is why he pays in three waits, one for each way it can stand with her.
+- **A wait that counts keeps its count with the game.** A limit starts anew after each try, and what it opens is a wait for the player to be there.
+- **A limit has no two ends.** Nightfall opens two waits, one for when he has paid and one for when he hasn't.
+- **What waits for where somebody is** has nobody to tell it. The game looks at that one place in each step, and at the quest only when it has changed.
+
+**Scripts that a compiler turns into kinds would need three things more.** The logic of all 271 scripts was played beside Dagger's in a simulation, each 300 times with triggers at random: which tasks come about, and what is done once each. It isn't the real game, and no text, place or foe was in it.
+
+| What a script counts on | How many come out differently without it | What it would take |
+| --- | --- | --- |
+| What stands after `end quest`, and the tasks after it in the same pass, are still done | 54 | An end that comes when all else is quiet. Then it is 4 |
+| A pass goes on after the task that has just come about, and doesn't begin again at the first | The other 4 | A look that goes on from there. Then it is none |
+| Nothing comes in between two tasks of one pass | 38, if something is due in that very moment | A quest that can say that its round is over before the clock goes on |
+
+One script never comes to rest in the simulation (`L0B50Y11`), in Dagger's way no less than in ours.
+
+None of this is built, as nothing needs it unless Dagger ever switches.
 
 ## Checks
 

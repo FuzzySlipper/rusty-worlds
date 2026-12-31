@@ -801,7 +801,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     private (bool Beside, bool Home) her;
     private (string Name, ActorId Who)? trader;
 
-    private void LooksAfterHer()
+    internal void LooksAfterHer()
     {
         if (Hours.Trader is not string name) return;
         if (trader?.Name != name) trader = (name, Of(name));
