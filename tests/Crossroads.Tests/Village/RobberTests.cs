@@ -250,6 +250,18 @@ public sealed class RobberTests
         }
     }
 
+    /// <summary>The ground of the moor goes when the player is far enough off, and she may still be out there then. She catches up.</summary>
+    [Fact]
+    public void Whoever_goes_with_the_player_isnt_left_behind() => Plays(play =>
+    {
+        Asked(play);
+        Takes(play);
+        play.Go(VillageMap.PlayerStart);
+        play.Until(() => play.Village.IsBeside("trader-1"), 60, "she has caught up");
+        play.Walk(VillageMap.Stall + Vector3.UnitZ * 3);
+        play.Until(() => Quest(play).Has(Robber.There), 900, "she is at the stall");
+    });
+
     /// <summary>She is the one who needs help. Among robbers she keeps close and strikes nobody.</summary>
     [Fact]
     public void She_leaves_the_fighting_to_the_player() => Plays(play =>

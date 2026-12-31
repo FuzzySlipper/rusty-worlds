@@ -76,7 +76,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
 {
     /// <summary>How many seconds of the village's time pass in one of the player's.</summary>
     internal const double Pace = 60;
-    internal const string StallPost = "stall", Deer = "deer", HeldBy = "held";
+    internal const string StallPost = "stall", Deer = "deer", Captives = "held";
     private const ulong Grid = 1;
     private const int HerdSize = 6, BodiesKept = 6;
 
@@ -388,6 +388,12 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             Hours.Went(stood, playerFeet);
         }
         Roster.Step(Hours.Now);
+        if (leftBehind)
+        {
+            // Whoever goes with the player and was still on the ground that is gone now catches up with them.
+            leftBehind = false;
+            Roster.Belong(VillageMap.PlaceAt(playerFeet), []);
+        }
         if (review) Review();
         Minds.Step(seconds);
         flying.Clear();
@@ -790,7 +796,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal bool IsUp(string who) => Ledger.FateOf(Of(who)) is not (Fate.Dead or Fate.Removed);
     internal double NextDusk() => VillageMap.NextLight(Hours.Now) is double next && VillageMap.HourOf(next) == VillageMap.Evening ? next : VillageMap.NextLight(next);
     internal bool IsHeld(string who) => IsUp(who) && IsHeld(Of(who));
-    internal bool IsHeld(ActorId who) => Roster.TryGet(who, out Actor? actor) && actor.Get<Side>().Name == HeldBy;
+    internal bool IsHeld(ActorId who) => Roster.TryGet(who, out Actor? actor) && actor.Get<Side>().Name == Captives;
     internal bool IsWithYou(string who) => IsUp(who) && Ledger.WhereaboutsOf(Of(who))?.With == Player;
     internal bool IsBeside(string who) => IsBeside(Of(who));
     private bool IsBeside(ActorId who) => Roster.PresenceOf(who) != Presence.Away && Vector3.Distance(Roster.StandingOf(who).Feet, Roster.StandingOf(Player).Feet) < 5;
@@ -847,7 +853,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         ActorId one = Of(who);
         if (!IsUp(who)) return null;
-        if (IsUp(robber) && Roster.TryGet(one, out Actor? held) && held.Get<Side>().Name == HeldBy) return MovesOn(who);
+        if (IsUp(robber) && Roster.TryGet(one, out Actor? held) && held.Get<Side>().Name == Captives) return MovesOn(who);
         if (Roster.TryGet(one, out _))
         {
             if (!IsAtTheStall(who) || IsWithYou(who)) Part(one);
@@ -888,9 +894,13 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     {
         if (who is null || !IsUp(who)) return "She is dead or gone.";
         if (!Roster.TryGet(Of(who), out _)) return "She is too far away.";
+        // Else she would follow the player away from there again.
+        Part(Of(who));
         Roster.Send(Of(who), Whereabouts.At(VillageMap.DayOf(who, Hours.Now).Spot));
         return null;
     }
+
+    private bool leftBehind;
 
     /// <summary>Which places are around the player, with room between coming and going so that nobody flickers at a line.</summary>
     private void Around(Vector3 feet)
@@ -905,6 +915,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
             {
                 Roster.ClearOldest(place, BodiesKept);
                 Roster.LeaveAll(place);
+                leftBehind = true;
             }
         }
     }
@@ -951,7 +962,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
     internal bool IsRaider(ActorId who) => KindOf(Ledger.OriginOf(who)) is "raider" or "robber" or "outlaw";
     private bool IsPerson(ActorId who) => KindOf(Ledger.OriginOf(who)) is "guard" or "keeper" or "folk" or "cousin" or "trader";
 
-    private static string SideOf(string kind) => kind switch { "player" => "party", "wolf" => "wild", "deer" => "herd", "raider" or "robber" or "outlaw" => "raiders", "trader" => HeldBy, _ => "village" };
+    private static string SideOf(string kind) => kind switch { "player" => "party", "wolf" => "wild", "deer" => "herd", "raider" or "robber" or "outlaw" => "raiders", "trader" => Captives, _ => "village" };
 
     private static Attitude Between(string side, string other) => (side, other) switch
     {
@@ -959,7 +970,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         ("herd", "village") or ("village", "herd") or ("party", "herd") or ("raiders", "herd") or ("herd", "raiders") => Attitude.Neutral,
         ("party", "village") or ("village", "party") => Attitude.Neutral,
         // Whoever they hold they leave alone, until somebody takes her along.
-        (HeldBy, _) or (_, HeldBy) => Attitude.Neutral,
+        (Captives, _) or (_, Captives) => Attitude.Neutral,
         _ => Attitude.Hostile,
     };
 
@@ -972,7 +983,7 @@ internal sealed class Village : IActorMaker<Changes, string>, IRosterRules, IHar
         "robber" => new Hunter(12, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(3, 0, -4)),
         // They have been called, and come running from the edge of the moor.
         "outlaw" => new Hunter(24, RobberOnTheMoor.Camp, RobberOnTheMoor.Camp + new Vector3(8, 0, 3), RobberOnTheMoor.Camp + new Vector3(4, 0, 10)) { Pace = 1 },
-        "trader" when side == HeldBy => new Captive(),
+        "trader" when side == Captives => new Captive(),
         // She leaves the fighting to others.
         "trader" => new Townsperson(trade.Who, 0),
         "deer" => new Grazer(herd, trade.Who[^1]),

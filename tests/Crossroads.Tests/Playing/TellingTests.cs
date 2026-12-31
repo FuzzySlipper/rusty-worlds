@@ -4,6 +4,7 @@ using Crossroads.Tests.Village;
 using Crossroads.Village;
 using RustyWorlds.Actors;
 using RustyWorlds.Playing;
+using RustyWorlds.Questing;
 using RustyWorlds.Time;
 
 namespace Crossroads.Tests.Playing;
@@ -11,7 +12,7 @@ namespace Crossroads.Tests.Playing;
 /// <summary>Everything the village can tell of, brought about and told to a player who sees nobody.</summary>
 public sealed class TellingTests
 {
-    private static readonly Regex Names = new(@"\b(guard|keeper|cousin|(folk|wolf|deer|raider)(-\d+)?)\b", RegexOptions.IgnoreCase);
+    private static readonly Regex Names = new(@"\b(guard|keeper|cousin|(folk|wolf|deer|raider|robber|outlaw|trader)(-\d+)?)\b", RegexOptions.IgnoreCase);
     private static readonly Vector3 Moor = new(-13, 0, -30);
 
     /// <summary>What has been told of so far, by its kind, and how many of the sentences would have named someone to a player who sees them.</summary>
@@ -26,6 +27,7 @@ public sealed class TellingTests
         Dealings();
         Fight();
         Imprisoned();
+        Robbed();
         Assert.Equal(VillageWords.Sentences.Keys.Order(), kinds.Order());
         Assert.True(naming > 30, $"Only {naming} sentences would have named anyone.");
     }
@@ -121,6 +123,42 @@ public sealed class TellingTests
         Tell(play);
     });
 
+    /// <summary>What there is to say about the robber on the moor: brought to its good end, left until nightfall, and with the guard dead.</summary>
+    private void Robbed()
+    {
+        HashSet<string?> whys = [];
+        foreach (string way in (string[])["good", "late", "nobody"])
+            VillagePlay.Run(homely: true, play =>
+            {
+                Hours hours = play.Village.Hours;
+                play.Until(() => hours.Robbery!.Has(RobberOnTheMoor.Asks), 600, "the guard has it cried");
+                hours.Deals(QuestAnswer.No, null);
+                hours.Deals(QuestAnswer.Yes, null);
+                hours.Deals(null, null);
+                play.Go(RobberOnTheMoor.Holds + Vector3.UnitZ);
+                play.Village.Wounds("robber-1");
+                play.Village.Comes();
+                play.Step(2);
+                play.Village.Frees("trader-1");
+                play.Step(120);
+                if (way != "late") play.Village.Dies(way == "good" ? "robber-1" : "guard");
+                play.Step(2);
+                play.Go(VillageMap.PlayerStart);
+                if (way == "good")
+                {
+                    hours.Deals(null, null);
+                    play.Go(VillageMap.Stall + Vector3.UnitZ * 3);
+                    play.Until(() => !hours.Robbery!.IsOpen, 1800, "she is at the stall");
+                }
+                else if (way == "late") play.Rest(12);
+                play.Step(2);
+                Assert.False(hours.Robbery!.IsOpen);
+                whys.UnionWith(play.Village.Happenings.Where(static one => one.What == "robber").Select(static one => one.Why));
+                Tell(play);
+            }, robbers: true);
+        Assert.Superset(new HashSet<string?> { "asks", "yes", "no", "not yet", "hurt", "she asks", "along", "dead", "paid", "thanks", "dusk, with her", "nobody" }, whys);
+    }
+
     private static ActorId Hunted(VillagePlay play)
     {
         play.Go(new Vector3(-6, 0, -14));
@@ -138,12 +176,15 @@ public sealed class TellingTests
         Sight sight = new(new Nobody(play.Village), play.Village.Walkable);
         sight.Look(default, 0);
         Assert.NotEmpty(sight.News);
-        foreach (Noticed news in sight.News) Says(news.Said);
+        // What the guard has cried in the street or says to them, and what comes of it, speaks of three whom they needn't see.
+        HashSet<string> cried = [.. play.Village.Happenings.Where(static one => one.What == "robber").Select(VillageWords.Say)];
+        foreach (Noticed news in sight.News) if (!cried.Contains(news.Said)) Says(news.Said);
 
         // And the sentence for each of them, whether or not they would be told it, with everything it has besides whom it is about.
         foreach (Happening one in play.Village.Happenings)
         {
             kinds.Add(one.What);
+            if (one.What == "robber") continue;
             if (Names.IsMatch(VillageWords.Say(one))) naming++;
             Says(VillageWords.Say(one with { Who = Unseen(one.Who), By = Unseen(one.By) }));
             Says($"{one.What} {one.With} {one.Why} {one.Sound}", but: one.What is "wolf" or "stopped" ? "wolf" : null);
