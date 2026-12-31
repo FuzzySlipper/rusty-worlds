@@ -148,8 +148,9 @@ public sealed class WalkGrid
     private readonly ISpatialService spatial;
     private readonly IGridCells[] parts;
     private readonly GridCells[] handed;
-    // What the Engine said about each column asked of it, until the grid is derived again.
-    private readonly Dictionary<(long X, long Z), GridSupport[]> columns = [];
+    // What the Engine said about each column asked of it, until the ground has changed there. Beyond the grid's box it answers too, but doesn't say what has changed, so that is
+    // kept only until the grid is derived again.
+    private readonly Dictionary<(long X, long Z), GridSupport[]> columns = [], beyond = [];
     private readonly Dictionary<PlanarNavCell, Rule> merged = [];
     // The boxes the Engine has from the parts, numbered from 1. What it said of the columns near them, null for one that isn't,
     // and which cells there they close, holds until the cells are published again.
@@ -257,6 +258,7 @@ public sealed class WalkGrid
     {
         Usable = Pending = false;
         columns.Clear();
+        beyond.Clear();
         besideSolid.Clear();
         inSolid.Clear();
         Ground++;
@@ -443,15 +445,17 @@ public sealed class WalkGrid
     public Vector3 Middle(long x, long z, float height) => new((float)((x + .5) * Config.CellSize), height, (float)((z + .5) * Config.CellSize));
 
     /// <summary>
-    /// Everywhere in a column that the grid's body can stand, whether or not a part blocks it. The Engine is asked once
-    /// for each derivation, and near a box that is as solid as a wall once for each time the cells are published: who
-    /// passes the box stands aside of it.
+    /// Everywhere in a column that the grid's body can stand, whether or not a part blocks it. The Engine is asked once,
+    /// and again after a derivation that found other ground there. Beyond the grid's box that is after each one. Near a box
+    /// that is as solid as a wall it is once for each time the cells are published: who passes the box stands aside of it.
     /// </summary>
     public ReadOnlySpan<GridSupport> Column(long x, long z)
     {
         if (BesideSolid(x, z) is GridSupport[] beside) return beside;
-        if (!columns.TryGetValue((x, z), out GridSupport[]? known)) columns[(x, z)] = known = Supports(x, z, null);
-        return known;
+        if (columns.TryGetValue((x, z), out GridSupport[]? known) || beyond.TryGetValue((x, z), out known)) return known;
+        ((long X, long Z) first, (long X, long Z) end) = (First, End);
+        bool within = x >= first.X && x < end.X && z >= first.Z && z < end.Z;
+        return (within ? columns : beyond)[(x, z)] = Supports(x, z, null);
     }
 
     /// <summary>What the Engine says of a column, and which cells of it are closed.</summary>
@@ -632,12 +636,22 @@ public sealed class WalkGrid
     private void Install(CollisionNavigationReplaceReceipt receipt)
     {
         (Min, Max, about) = (pendingMin, pendingMax, pendingAbout);
+        ForgetChanged();
         Installed = receipt;
         ahead = default;
         (Usable, Pending) = (true, false);
-        columns.Clear();
         Ground++;
         foreach (GridCells part in handed) part.Revision = null;
+    }
+
+    /// <summary>Forgets the columns where the ground is another than in the grid known until now, or all of them when the Engine can't say which those are.</summary>
+    private void ForgetChanged()
+    {
+        beyond.Clear();
+        if (columns.Count == 0) return;
+        CollisionNavigationChangesResult changes = spatial.ReadCollisionNavigationChanges(new CollisionNavigationChangesRequest(Session, Installed.NavigationRevision, Id));
+        if (changes.Everything) columns.Clear();
+        else foreach (NavigationColumn changed in changes.Columns.Span) columns.Remove((changed.X, changed.Z));
     }
 
     private static bool LeftFrom(Vector3 about, float bottom, in GridReach reach, Vector3 feet) =>

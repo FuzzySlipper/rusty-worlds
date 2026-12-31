@@ -129,8 +129,9 @@ public sealed class ZoneBoxesTests
                     Lay();
                     break;
                 case 4:
-                    // A wall, and something to climb.
-                    bed.Lay(Floor, new(new(R(-9, 0), 0, R(-9, 0)), new(R(1, 9), 3, R(1, 2))), new(new(R(-9, -5), 0, R(3, 5)), new(R(-3, 0), .2f, R(6, 9))));
+                    // Something to climb that lies elsewhere than before, and once in a while all the ground anew, with a wall.
+                    if (turn % 12 == 4) bed.Add(50, new(R(-9, 7), 0, R(-9, 7)), new Solid(default, new(R(1, 2), R(.1f, .3f), R(1, 2))));
+                    else bed.Lay(Floor, new(new(R(-9, 0), 0, R(-9, 0)), new(R(1, 9), 3, R(1, 2))), new(new(R(-9, -5), 0, R(3, 5)), new(R(-3, 0), .2f, R(6, 9))));
                     foreach (WalkGrid grid in (WalkGrid[])[listed, boxes]) grid.Derive(Least, Most);
                     break;
                 default:

@@ -14,6 +14,7 @@ public class Asked : DispatchProxy
     internal List<NavigationGridsRequest> Grids { get; } = [];
     internal List<SoundSolidsRequest> Solids { get; } = [];
     internal int Sweeps { get; private set; }
+    internal int Columns { get; private set; }
 
     internal static Asked Of(ISpatialService real)
     {
@@ -28,7 +29,7 @@ public class Asked : DispatchProxy
         Steps.Clear();
         Rays.Clear();
         Grids.Clear();
-        Sweeps = 0;
+        Sweeps = Columns = 0;
     }
 
     protected override object? Invoke(MethodInfo? method, object?[]? arguments)
@@ -38,6 +39,7 @@ public class Asked : DispatchProxy
         if (arguments is [NavigationGridsRequest grids, ..]) Grids.Add(grids);
         if (arguments is [SoundSolidsRequest solids, ..]) Solids.Add(solids);
         if (method!.Name == nameof(ISpatialService.CastCapsule)) Sweeps++;
+        if (method.Name == nameof(ISpatialService.ExplainCollisionNavigationColumn)) Columns++;
         return method.Invoke(real, arguments);
     }
 }
