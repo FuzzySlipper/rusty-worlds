@@ -418,8 +418,8 @@ public sealed class QuestPartsTests
             Quests = new Quests([new("letter", ["given", "burnt", "too late", "came to nothing"],
             [
                 new("asks", _ => true) { Offers = quest => quest["asker"]!, Starts = ["three days"], Opens = ["she is found"] },
-                new("she is found", quest => Clock!.Now % 24 >= 12 && Throw(quest, 1) < .15) { AtFirst = false, Holds = ["house"], Opens = ["given"] },
-                new("given", quest => Clock!.Now % 24 >= 20 && Throw(quest, 2) < .12) { AtFirst = false, Ends = "given" },
+                new("she is found", quest => Clock!.Now % 24 >= 12 && Throw(quest, 1) < .3) { AtFirst = false, Holds = ["house"], Opens = ["given"] },
+                new("given", quest => Clock!.Now % 24 >= 20 && Throw(quest, 2) < .2) { AtFirst = false, Ends = "given" },
             ])
             {
                 Parts =
@@ -428,13 +428,13 @@ public sealed class QuestPartsTests
                     Part("sister", "eve", "fay", "dan") with { Losses = [new("a daughter has it", quest => quest.Has("she is found")) { Another = _ => ((string[])["fay", "cid"]).Where(there.Contains) }] },
                     Part("house", "mill", "barn", "inn") with { AtFirst = false, Losses = [new("elsewhere") { Another = _ => ((string[])["barn", "inn"]).Where(there.Contains) }, new("it has burnt") { Ends = "burnt" }] },
                 ],
-                Limits = [new("three days", quest => quest.Began + 60, "she leaves then") { Ends = "too late" }],
+                Limits = [new("three days", quest => quest.Began + 60, "she leaves then") { Ends = "too late", Then = quest => told.Add($"{Clock!.Now:0.###} {quest.Name} ends {quest.End}") }],
             }], why => throw new InvalidOperationException(why), new Rules());
             Clock = new Clock(this,
             [
                 new Every("goes", 9, at => { if (Of("goes", at) is string one && there.Remove(one)) { told.Add($"{at:0.###} {one} gone"); Quests.Tell("gone", one); } }, 5),
                 new Due("what quests wait for", () => Quests.NextAt, Quests.SettleAt),
-                new Every("comes", 20, at => there.Add(Of("comes", at)), 7),
+                new Every("comes", 8, at => there.Add(Of("comes", at)), 7),
                 new Every("an hour", 1, _ => { }),
                 new Every("asks", 50, at => { if (at < 700) Quests.TryTake("letter", at, out _); }, 9),
                 new LooksAgain("quests", at =>
