@@ -10,15 +10,22 @@ public readonly record struct Piece(int Does, float Lasts, float Often = 1, int 
 {
     /// <summary>
     /// The parts of it in which it can be broken off, or null if that can be at any moment. Nobody stops with a hammer on its way down. A motion that comes with
-    /// marks says it there.
+    /// marks says it there (<see cref="InterruptWindow.StopsOf"/>).
     /// </summary>
     public Part[]? Stops { get; init; }
 
-    internal bool StopsAt(float into)
+    /// <summary>The next moment from here on at which it can be broken off: how far that is, as a part of the piece, and where in it. Null if there is none.</summary>
+    internal (float Far, float Into)? NextStop(float into)
     {
-        if (Stops is null) return true;
-        foreach (Part part in Stops) if (into >= part.From && into <= part.To) return true;
-        return false;
+        if (Stops is null) return (0, into);
+        (float Far, float Into)? next = null;
+        foreach (Part part in Stops)
+        {
+            if (into >= part.From && into <= part.To) return (0, into);
+            float far = part.From > into ? part.From - into : part.From + 1 - into;
+            if (next is null || far < next.Value.Far) next = (far, part.From);
+        }
+        return next;
     }
 }
 
@@ -47,7 +54,31 @@ public sealed class Repertoire(params Piece[] pieces)
     public IReadOnlyList<Piece> Pieces => pieces;
 
     /// <summary>Whether what they are at can be broken off now.</summary>
-    public bool CanStop(in At at) => !at.Began || pieces[at.Piece].StopsAt(at.Into);
+    public bool CanStop(in At at) => !at.Began || pieces[at.Piece].NextStop(at.Into) is { Far: 0 };
+
+    /// <summary>They go on for so many seconds, but no further than to the next moment at which they can stop. So nobody misses one, however seldom they are looked at.</summary>
+    /// <returns>Whether they are at such a moment.</returns>
+    internal bool StepToAStop(ref At at, ulong who, float seconds)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            if (!at.Began) return true;
+            Piece piece = pieces[at.Piece];
+            (float Far, float Into)? next = piece.NextStop(at.Into);
+            float far = next is { } stop ? stop.Far * piece.Lasts : float.PositiveInfinity;
+            if (far <= MathF.Min(seconds, at.Left))
+            {
+                at.Left -= far;
+                at.Into = next!.Value.Into;
+                return true;
+            }
+            // Something else may come before that, and that has moments of its own.
+            float goes = MathF.Min(seconds, at.Left);
+            Step(ref at, who, goes);
+            if ((seconds -= goes) <= 0) break;
+        }
+        return CanStop(at);
+    }
 
     /// <summary>How long what they are at takes once, in seconds.</summary>
     internal float Lasts(in At at) => at.Began ? pieces[at.Piece].Lasts : 0;

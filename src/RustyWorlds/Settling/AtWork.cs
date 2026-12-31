@@ -40,7 +40,7 @@ public struct AtWork
 
     /// <param name="work">What there is to do.</param>
     /// <param name="wants">Whether they are to be there.</param>
-    /// <param name="ready">Whether they can begin: they stand where they have to, turned as they have to be.</param>
+    /// <param name="ready">Whether they can begin, or go on after they were kept from it: they stand where they have to, turned as they have to be.</param>
     /// <param name="kept">Whether something keeps them from it, though they stay.</param>
     /// <param name="who">A number of their own.</param>
     /// <param name="seconds">How long after the time before.</param>
@@ -49,15 +49,20 @@ public struct AtWork
         bool goesOn = place.Stage == Settles.In;
         if (goesOn && !Pauses)
         {
-            work.Does.Step(ref at, who, seconds);
-            if (wants && !kept) waits = 0;
-            // Whoever is seen only now and then might never be seen where it can be broken off, and after two rounds nobody is waited for.
-            else if (work.Does.CanStop(at) || (waits += seconds) > 2 * work.Does.Lasts(at)) (Pauses, waits, free) = (true, 0, 0);
+            if (wants && !kept)
+            {
+                waits = 0;
+                work.Does.Step(ref at, who, seconds);
+            }
+            // Somebody who never comes to a moment at which they could stop isn't waited for longer than two rounds.
+            else if (work.Does.StepToAStop(ref at, who, seconds) || (waits += seconds) > 2 * work.Does.Lasts(at)) (Pauses, waits, free) = (true, 0, 0);
         }
         else if (goesOn && wants)
         {
-            free = kept ? 0 : free + seconds;
-            if (free >= work.Rests)
+            // It counts from when they are left alone and stand as they have to.
+            bool can = !kept && ready;
+            free = can ? free + seconds : 0;
+            if (can && free >= work.Rests)
             {
                 Pauses = false;
                 work.Does.Begin(ref at, who);
@@ -66,6 +71,11 @@ public struct AtWork
         // Whoever is to go does so from the pause, and so never out of the middle of a blow.
         place.Step(wants || goesOn && !Pauses, ready, work.Passage, seconds);
         if (place.Stage != Settles.In) Pauses = false;
-        else if (!goesOn) work.Does.Begin(ref at, who);
+        else if (!goesOn)
+        {
+            work.Does.Begin(ref at, who);
+            // Whoever is spoken to while they get in doesn't begin first.
+            (Pauses, free) = (kept, 0);
+        }
     }
 }
