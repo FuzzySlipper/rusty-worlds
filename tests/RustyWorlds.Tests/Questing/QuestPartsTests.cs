@@ -111,6 +111,52 @@ public sealed class QuestPartsTests
         Assert.Equal("cid", quest["factor"]);
     }
 
+    /// <summary>Nobody takes a place in a quest that is over with the same step, whether it says so for a loss or for whatever else it holds.</summary>
+    [Fact]
+    public void Nobody_is_held_by_a_quest_that_is_over_with_that_step()
+    {
+        QuestKind kind = new("report", ["given", "too late"], [Waits("given") with { Ends = "given" }])
+        {
+            Parts = [Needs("factor", "ann") with { Losses = [Then("too late") with { Another = _ => ["bob"], Holds = ["cart"], Ends = "too late" }] }, Needs("cart", "cart") with { AtFirst = false }],
+        };
+        Quests quests = Of(kind);
+        Quest quest = quests.Take("report", 0);
+        Told();
+        lost.Add("ann");
+        Settled(quests, 1);
+        Assert.Equal(["report, 1: back ann", "report, 1: too late"], Told());
+        Assert.Equal(("too late", false, false), (quest.End, quest.Holds("factor"), quest.Holds("cart")));
+        Assert.Equal((null, null), (quests.NeededBy("bob"), quests.NeededBy("cart")));
+        // After loading it is the same.
+        Quests after = Of(kind);
+        after.Restore(quests.Read());
+        Settled(after, 2);
+        Assert.Empty(Told());
+        Assert.Contains("'report' is over with 'too late', and nobody takes the place of what is lost then.", QuestKind.Check([kind], []));
+    }
+
+    /// <summary>What a quest has let go of can be somebody else's when it needs it again, even if it can't be lost otherwise.</summary>
+    [Fact]
+    public void What_is_needed_again_and_isnt_free_any_more_is_a_loss()
+    {
+        QuestPart cart = Needs("cart", "cart") with { IsLost = null, Losses = [Then("on foot") with { Ends = "walked" }] };
+        QuestKind Kind(QuestPart part, params string[] ends) => new("trip", ends, [Waits("there") with { Lets = ["cart"], Opens = ["home"] }, Waits("home") with { AtFirst = false, Holds = ["cart"], Opens = ["back"] }, Waits("back") with { AtFirst = false, Ends = "back" }]) { Parts = [part] };
+        QuestKind trip = Kind(cart, "back", "walked"), other = new("market", ["sold"], [Waits("sold") with { Ends = "sold" }]) { Parts = [Needs("cart", "cart") with { IsLost = null }] };
+        Assert.Empty(QuestKind.Check([trip, other], []));
+        Assert.Equal(["'trip' comes to 'came to nothing' when 'cart' is lost, and that isn't among its ends."], QuestKind.Check([Kind(cart with { Losses = [] }, "back")], []));
+        // As long as it is never let go of, or may be lacking, it can't be lost.
+        Assert.Contains("'trip' says what comes of it when 'cart' is lost, and that can't be.", QuestKind.Check([Kind(cart with { MayLack = true }, "back", "walked")], []));
+
+        Quests quests = Of(trip, other);
+        Quest quest = quests.Take("trip", 0);
+        so.Add("there");
+        Settled(quests, 1);
+        Quest has = quests.Take("market", 1);
+        so.Add("home");
+        Settled(quests, 2);
+        Assert.Equal(("walked", has), (quest.End, quests.NeededBy("cart")));
+    }
+
     [Fact]
     public void It_goes_another_way_by_the_first_that_holds()
     {

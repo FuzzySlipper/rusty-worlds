@@ -532,13 +532,14 @@ public sealed class Quests
         }
         (busy, doing) = (true, quest);
         // What it needs from now on is there first, so that the rest can go by it. It goes again if something breaks before anything is written down.
+        // A quest that is over with this needs nobody any more.
         int had = quest.Needs.Count;
-        bool written = false;
+        bool written = false, over = step.Ends is not null;
         try
         {
             // Whatever may break comes before anything is written down.
-            if (another is not null) quest.Needs.Add(new(lost!.Part, another, at));
-            foreach (string name in step.Holds)
+            if (another is not null && !over) quest.Needs.Add(new(lost!.Part, another, at));
+            if (!over) foreach (string name in step.Holds)
             {
                 QuestPart part = quest.Kind.PartOf(name) ?? throw new InvalidOperationException($"there is no part '{name}'.");
                 if (quest.HeldAs(name) is null || lost?.Part == part && another is null || Goes(step.Lets, name)) quest.Needs.Add(new(part, Find(quest, part, part.Fits, null), at));
@@ -573,7 +574,7 @@ public sealed class Quests
             // They are asked in the order in which the kind has them, whenever they were opened.
             if (opens.Count > 0) quest.Waiting.Sort((one, other) => Place(quest, one).CompareTo(Place(quest, other)));
             if (lost is not null) lost.IsLet = true;
-            for (int i = 0; i < had; i++) if (step.Ends is not null || Goes(step.Lets, quest.Needs[i].Part.Name)) quest.Needs[i].IsLet = true;
+            for (int i = 0; i < had; i++) if (over || Goes(step.Lets, quest.Needs[i].Part.Name)) quest.Needs[i].IsLet = true;
             // What has come about may be what another of them waits for.
             foreach (Quest.Open waits in quest.Waiting) waits.Asks = true;
             foreach (Quest.Held held in quest.Needs) held.Asks = !held.IsLet;

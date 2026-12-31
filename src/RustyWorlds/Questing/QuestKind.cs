@@ -175,12 +175,14 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
             foreach (string holds in step.Holds.Concat(step.Lets)) if (PartOf(holds) is null) Fault($"has no part '{holds}' for '{step.Name}' to hold or to let go");
             if (step.Ends is string end && !Ends.Contains(end)) Fault($"comes to '{end}' with '{step.Name}', and that isn't among its ends");
             if (step.Ends is not null && step.Opens.Count + step.Starts.Count + step.Holds.Count > 0) Fault($"is over with '{step.Name}', and nothing that this opens or starts can come");
+            if (step is QuestLoss { Another: not null, Ends: not null }) Fault($"is over with '{step.Name}', and nobody takes the place of what is lost then");
             if (step.Offers is not null && step.TakenUpBy is not null) Fault($"has somebody ask anew and somebody else take it up, both with '{step.Name}'");
         }
 
         // Whatever a step that can come leads to can come too, unless the quest is over with it.
         HashSet<QuestStep> comes = [.. Waits.Where(static wait => wait.AtFirst)];
-        HashSet<QuestPart> held = [];
+        HashSet<QuestPart> held = [], asked = [], again = [];
+        HashSet<string> let = [];
         Queue<QuestStep> left = new(comes);
         foreach (QuestPart part in Parts) if (part.AtFirst) Hold(part);
         while (left.TryDequeue(out QuestStep? step))
@@ -188,7 +190,14 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
             if (step.Ends is not null) continue;
             foreach (string opens in step.Opens) if (WaitOf(opens) is Wait wait && comes.Add(wait)) left.Enqueue(wait);
             foreach (string starts in step.Starts) if (LimitOf(starts) is Limit limit && comes.Add(limit)) left.Enqueue(limit);
-            foreach (string holds in step.Holds) if (PartOf(holds) is QuestPart part) Hold(part);
+            foreach (string holds in step.Holds) if (PartOf(holds) is QuestPart part)
+            {
+                Hold(part);
+                asked.Add(part);
+            }
+            // What the quest has let go of may be with somebody else when it is needed again.
+            let.UnionWith(step.Lets);
+            foreach (QuestPart part in asked) if (let.Contains(part.Name) && again.Add(part)) MayBeLost(part);
         }
         foreach (Wait wait in Waits)
         {
@@ -221,11 +230,15 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
 
         void Hold(QuestPart part)
         {
-            if (!held.Add(part) || !CanBeLost(part)) return;
+            if (held.Add(part)) MayBeLost(part);
+        }
+        void MayBeLost(QuestPart part)
+        {
+            if (!CanBeLost(part)) return;
             foreach (QuestLoss loss in part.Losses) if (comes.Add(loss)) left.Enqueue(loss);
         }
-        // Whoever is only needed later may not be found then.
-        static bool CanBeLost(QuestPart part) => part.IsLost is not null || !part.AtFirst && !part.MayLack;
+        // Whoever is only needed later, or needed again, may not be found then.
+        bool CanBeLost(QuestPart part) => part.IsLost is not null || !part.MayLack && (!part.AtFirst || again.Contains(part));
         void Fault(string what) => faults.Add($"'{Name}' {what}.");
     }
 }

@@ -81,7 +81,7 @@ public sealed record QuestLoss : QuestStep
     /// <summary>Whether it holds. It changes nothing.</summary>
     public Func<Quest, bool>? IsSo { get; init; }
 
-    /// <summary>Whoever or whatever would do instead, the best first. If there is nobody, this doesn't hold, and the next one is asked.</summary>
+    /// <summary>Whoever or whatever would do instead, the best first. If there is nobody, this doesn't hold, and the next one is asked. Not for one with which the quest is over.</summary>
     public Func<Quest, IEnumerable<string>>? Another { get; init; }
 }
 
