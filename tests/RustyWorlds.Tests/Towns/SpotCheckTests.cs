@@ -129,6 +129,7 @@ public sealed class SpotCheckTests
         town.Share(0, [new Seeker(Person(1), [new(GuestBed, Inn)]), new Seeker(Person(2), [new(new GoodFor("sit"), Inn)]), new Seeker(Person(3), [new(new GoodFor("work"), Inn)])]);
         Assert.NotEqual(.05f, town.SpotOf(Person(1))!.Value.Feet.Z);
         Assert.Equal((lies, sits, null, null), (town.RestOf(Person(1)), town.RestOf(Person(2)), town.RestOf(Person(3)), town.RestOf(Person(4))));
+        Assert.Equal(("bed", "chair", "counter", null), (town.NameOf(Person(1)), town.NameOf(Person(2)), town.NameOf(Person(3)), town.NameOf(Person(4))));
     });
 
     /// <summary>Whoever wrote the list put four on one point. The first stays there, and the others stand round it, whoever is looked at first.</summary>

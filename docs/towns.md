@@ -166,6 +166,7 @@ town.Share(clock.Now, everyone.Select(one => new Seeker(one.Who, [new(bed, one.H
 Seat? seat = town.Of(mara);     // In which house. It is known from afar.
 Spot? spot = town.SpotOf(mara); // Where exactly, once there is ground.
 Rest? rest = town.RestOf(mara); // The chair or the bed there, or null where one stands.
+string? name = town.NameOf(mara); // What the game called the spot, such as "anvil", so that it knows what one does there.
 
 // Somebody whose house is gone, or who is on the run.
 town.Ask(mara, [new(guestBed, Near: feet)], clock.Now);

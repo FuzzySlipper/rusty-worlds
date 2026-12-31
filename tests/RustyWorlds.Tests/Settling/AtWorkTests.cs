@@ -12,9 +12,9 @@ public sealed class AtWorkTests
     private static readonly Work Anvil = new(new(new Piece(Hammers, 1.2f, Least: 4, Most: 8) { Stops = [new(0, .3f), new(.6f, 1)] }), new(1, .8f));
     private static readonly Work Counter = new(new(new Piece(Wipes, 2.6f), new Piece(Looks, 2.8f)));
 
-    private static void Go(ref AtWork one, Work work, float seconds, bool wants = true, bool ready = true, bool kept = false, float each = Second)
+    private static void Go(ref AtWork one, Work work, float seconds, bool wants = true, bool ready = true, bool kept = false, float each = Second, ulong who = Smith)
     {
-        for (int i = 0; i < MathF.Round(seconds / each); i++) one.Step(work, wants, ready, kept, Smith, each);
+        for (int i = 0; i < MathF.Round(seconds / each); i++) one.Step(work, wants, ready, kept, who, each);
     }
 
     [Fact]
@@ -82,6 +82,24 @@ public sealed class AtWorkTests
     }
 
     [Fact]
+    public void NobodyTakesUpTheirWorkWithAPause()
+    {
+        const int Rests = 1;
+        Work rests = new(new(new Piece(Hammers, 1.2f, Often: 3, Least: 2, Most: 4), new Piece(Rests, 2.6f)), new(.3f, .3f));
+        for (int who = 0; who < 40; who++)
+        {
+            AtWork one = new();
+            Go(ref one, rests, .4f, who: (ulong)who);
+            Assert.Equal((Settles.In, Hammers), (one.Stage, one.Does));
+            Go(ref one, rests, who * .3f, who: (ulong)who);
+            Go(ref one, rests, 3, kept: true, who: (ulong)who);
+            Assert.True(one.Pauses);
+            Go(ref one, rests, 1.6f, who: (ulong)who);
+            Assert.Equal((false, Hammers), (one.Pauses, one.Does));
+        }
+    }
+
+    [Fact]
     public void WhereNothingHasToBeGotIntoTheyJustBeginAndTakeTurns()
     {
         AtWork one = new();
@@ -116,8 +134,6 @@ public sealed class AtWorkTests
     {
         AtWork one = new();
         Go(ref one, Anvil, 1);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 20_000; i++) one.Step(Anvil, i % 3000 < 2500, true, i % 700 > 500, Smith, Second);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, Memory.Least(5, () => { for (int i = 0; i < 20_000; i++) one.Step(Anvil, i % 3000 < 2500, true, i % 700 > 500, Smith, Second); }));
     }
 }

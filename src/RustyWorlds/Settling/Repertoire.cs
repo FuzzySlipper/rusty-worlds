@@ -52,14 +52,14 @@ public sealed class Repertoire(params Piece[] pieces)
     /// <summary>How long what they are at takes once, in seconds.</summary>
     internal float Lasts(in At at) => at.Began ? pieces[at.Piece].Lasts : 0;
 
-    /// <summary>They begin with the next thing at its beginning, as whoever was kept from it does.</summary>
+    /// <summary>They begin at the beginning with what they do most often, as whoever has just come does, or was kept from it. Nobody takes up their work with a pause.</summary>
     /// <param name="at">What they were at.</param>
     /// <param name="who">A number of their own.</param>
     public void Begin(ref At at, ulong who)
     {
         if (!at.Began) at = new() { Piece = -1, Began = true };
-        at.Left = 0;
-        Next(ref at, who);
+        (at.Piece, at.Left) = (-1, 0);
+        Next(ref at, who, most: true);
         (at.Does, at.Into) = (pieces[at.Piece].Does, 0);
     }
 
@@ -84,15 +84,17 @@ public sealed class Repertoire(params Piece[] pieces)
         (at.Does, at.Into) = (pieces[at.Piece].Does, Math.Clamp(MathF.Ceiling(once) - once, 0, 1));
     }
 
-    private void Next(ref At at, ulong who)
+    /// <summary>They go on to the next thing. It may have to be one of those that come most often.</summary>
+    private void Next(ref At at, ulong who, bool most = false)
     {
-        float all = 0;
-        for (int i = 0; i < pieces.Length; i++) if (i != at.Piece || pieces.Length == 1) all += pieces[i].Often;
+        float all = 0, least = 0;
+        if (most) foreach (Piece one in pieces) least = MathF.Max(least, one.Often);
+        for (int i = 0; i < pieces.Length; i++) if ((i != at.Piece || pieces.Length == 1) && pieces[i].Often >= least) all += pieces[i].Often;
         float picks = (float)Chance(who, at.Turn, 0) * all;
         int next = -1;
         for (int i = 0; i < pieces.Length; i++)
         {
-            if (i == at.Piece && pieces.Length > 1) continue;
+            if (i == at.Piece && pieces.Length > 1 || pieces[i].Often < least) continue;
             next = i;
             if ((picks -= pieces[i].Often) < 0) break;
         }

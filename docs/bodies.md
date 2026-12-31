@@ -192,7 +192,7 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   another, and two beside each other don't do it in step. Nothing in it needs saving.
 - **`AtWork`** is somebody at an anvil, behind a counter or on watch. `Work` says what is done there: a `Repertoire`, and a `Passage` if one has to get into the place. In every step
   the game says whether they are to be there, whether they stand ready, and whether something keeps them from it, such as somebody who speaks to them. Then they stop, wait as
-  `Pauses`, and go on a moment after they are left alone. Give a `Piece` its `Stops`, the parts of it in which it can be broken off, and nobody stops with a hammer on its way
+  `Pauses`, and go on a moment after they are left alone, with whatever they do most often there. Give a `Piece` its `Stops`, the parts of it in which it can be broken off, and nobody stops with a hammer on its way
   down. A motion's `.marks.json` has them as `interruptWindows`: all but those with `commit_then_ack`. While they are in and don't pause, show the clip of `Does` at `Into`.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 
