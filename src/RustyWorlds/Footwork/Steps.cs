@@ -19,7 +19,10 @@ public readonly record struct Foot(Footprint Sole, float Lift, float Roll, bool 
 /// <param name="Trails">How far behind it is then at the most, in metres.</param>
 /// <param name="Raised">How high a foot is lifted in a step, in metres.</param>
 /// <param name="Jumps">Above this speed one was put somewhere else and hasn't walked there, in metres a second.</param>
-public sealed record StepsTuning(float Turns = 3f, float TurnsWalking = 5.5f, float? Gathers = 3f, float Trails = .4f, float Raised = .05f, float Jumps = 6f);
+/// <param name="RunsFrom">Whoever has a run breaks into it above this speed, in metres a second,</param>
+/// <param name="WalksFrom">and walks again below this one. Between the two they go on with what they do, so nobody changes back and forth.</param>
+/// <param name="Changes">How long it takes to go over from the one to the other, in seconds.</param>
+public sealed record StepsTuning(float Turns = 3f, float TurnsWalking = 5.5f, float? Gathers = 3f, float Trails = .4f, float Raised = .05f, float Jumps = 6f, float RunsFrom = 2.15f, float WalksFrom = 1.9f, float Changes = .3f);
 
 /// <summary>
 /// The feet of somebody whom something else moves: a crowd, a route, a body in the Engine's physics. A foot that is down stays where it is until its turn
@@ -29,16 +32,20 @@ public sealed record StepsTuning(float Turns = 3f, float TurnsWalking = 5.5f, fl
 /// <remarks>
 /// It says where feet are and draws nothing. What poses a leg to them is <c>PlantedLegs</c>. The game's movement isn't touched: only what is seen of it
 /// is a little behind (<see cref="Feet"/>, <see cref="Yaw"/>), because nobody can set off or turn as fast as a number. It makes no garbage.
+/// In a run both feet are off the ground most of the time, so there the clip has them, and goes on just as far as the body does (<see cref="Runs"/>).
 /// </remarks>
-public sealed class Steps(Stride stride, StepsTuning tuning)
+/// <param name="stride">How they walk.</param>
+/// <param name="tuning">How quick they are with it.</param>
+/// <param name="run">How they run, if they have a clip for it. Without it, whoever hurries takes more steps of a walk.</param>
+public sealed class Steps(Stride stride, StepsTuning tuning, Stride? run = null)
 {
-    /// <summary>The part of the clip's cadence at which one steps who goes nowhere, and the one at which one turns.</summary>
-    private const float SlowCadence = .85f, TurnCadence = 1.25f;
+    /// <summary>The part of the clip's cadence at which one steps who goes nowhere, the one at which one turns, and the one at which one puts the feet down who has just run.</summary>
+    private const float SlowCadence = .85f, TurnCadence = 1.25f, StopCadence = 1.5f;
     /// <summary>
     /// How much longer than the clip's the steps get of one who walks faster, and of one who runs. In a walk that is longer the foot behind pulls the body down
-    /// before it is lifted, and with more steps in a run a foot misses its turn. At how many times the clip's pace a walk begins to be a run, and is one.
+    /// before it is lifted, and with more steps in a run a foot misses its turn. At how many times the clip's pace a walk begins to be a run, and is one, for whoever has only a walk.
     /// </summary>
-    private const float Longest = 1.05f, LongestRunning = 1.2f, BeginsToRun = 1.5f, Runs = 2;
+    private const float Longest = 1.05f, LongestRunning = 1.2f, BeginsToRun = 1.5f, RunsAt = 2;
     /// <summary>What counts as going, in metres a second, and as turning, in radians a second. How near a foot is there, in metres and radians.</summary>
     private const float Goes = .03f, LeastTurn = .05f, InPlace = .012f, Straight = .06f;
     /// <summary>The part of its turn within which a foot may still be lifted, and how little of a walk it must be for the turns to begin anew.</summary>
@@ -47,8 +54,8 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
     private const float Committed = .85f;
     /// <summary>The part of its way in which a foot that was lifted flat comes to roll as in a stride.</summary>
     private const float Straightens = .5f;
-    /// <summary>How fast the place a foot is going to moves when the body changes its mind, in metres a second.</summary>
-    private const float MindChanges = 3;
+    /// <summary>How fast the place a foot is going to moves when the body changes its mind, in metres a second, and how fast in a run, where it isn't seen.</summary>
+    private const float MindChanges = 3, MindChangesRunning = 60;
     /// <summary>How far a foot is left behind the body beyond what the walk has before the steps come quicker, in metres, over how much more they do so fully, and how much quicker.</summary>
     private const float LeftBehind = .04f, FarBehind = .16f, Hurries = 1.6f;
     /// <summary>Over how long the speed is taken, in seconds: a crowd shoves people about by a hair in each step.</summary>
@@ -82,7 +89,12 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
     private readonly Side[] feet = new Side[2];
     private Vector3 velocity, goes;
     private float turning, wants, slope;
+    /// <summary>How fast the game has them get on, in metres a second.</summary>
+    private float hasThemGo;
     private float? left;
+    private bool isRunning;
+    /// <summary>How far the run is ahead of the walk in its clip when the same foot is in the middle of its way.</summary>
+    private readonly float runsAhead = run is null ? 0 : Part(MiddleOf(run) - MiddleOf(stride));
     /// <summary>Where the game had them last.</summary>
     private Vector3 had;
     private bool isHere;
@@ -90,6 +102,13 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
     /// <summary>Where in the walking clip the body is, from 0 to 1, and how much of a walk it is: 0 for one who stands, 1 for one as fast as the clip.</summary>
     public float Phase { get; private set; }
     public float Walks { get; private set; }
+
+    /// <summary>How much of a run it is, from 0 to 1, and where in the running clip the body is then. The same foot is on its way in both clips, so they can be laid over each other.</summary>
+    public float Runs { get; private set; }
+    public float RunPhase => Part(Phase + runsAhead);
+
+    /// <summary>How much lower than its running clip has it the body has to be now, in metres, so that a foot that is down is on the ground.</summary>
+    public float Above => run is null ? 0 : run.Above * Runs;
 
     /// <summary>How much their feet roll from the heel to the ball: as much as it is a walk, and as far as it goes ahead. Back and to the side they are put down flat.</summary>
     private float rolls;
@@ -107,7 +126,8 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
     /// <summary>They stand here, as if they always had.</summary>
     public void Appear(Vector3 at, float yaw)
     {
-        (Feet, had, Yaw, wants, velocity, goes, turning, slope, left, Walks, Planted, isHere) = (at, at, yaw, yaw, default, default, 0, 0, null, 0, true, true);
+        (Feet, had, Yaw, wants, velocity, goes, turning, slope, left, Walks, Runs, isRunning, Planted, isHere) = (at, at, yaw, yaw, default, default, 0, 0, null, 0, 0, false, true, true);
+        hasThemGo = 0;
         for (int side = 0; side < feet.Length; side++) feet[side] = new() { Is = new(stride.Stands[side].Under(at, yaw), 0, 0, true), Stayed = true };
     }
 
@@ -143,6 +163,7 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
         for (int i = 1; i <= pieces; i++)
         {
             had += on;
+            hasThemGo += (Flat(on).Length() / each - hasThemGo) * MathF.Min(1, each / Steadies);
             left = toGo is float far ? far + along / pieces * (pieces - i) + Flat(had - Feet).Length() : null;
             Go(Follow(on, each), each);
         }
@@ -191,8 +212,16 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
             if (first >= 0) (Planted, Phase) = (false, stride.Lifts[first]);
         }
         // Whoever is faster than the clip takes longer steps and more of them, and from some length on only more.
-        float cadence = (pace > 1 ? MathF.Max(MathF.Sqrt(pace), pace / float.Lerp(Longest, LongestRunning, Math.Clamp((pace - BeginsToRun) / (Runs - BeginsToRun), 0, 1))) : float.Lerp(turns ? TurnCadence : SlowCadence, 1, Walks)) / stride.Seconds;
+        float cadence = (pace > 1 ? MathF.Max(MathF.Sqrt(pace), pace / float.Lerp(Longest, LongestRunning, Math.Clamp((pace - BeginsToRun) / (RunsAt - BeginsToRun), 0, 1))) : float.Lerp(turns ? TurnCadence : SlowCadence, 1, Walks)) / stride.Seconds;
         cadence *= 1 + Hurries * Late(speed, cadence);
+        if (run is not null)
+        {
+            // Nobody breaks into a run who only catches up.
+            isRunning = isRunning ? speed > tuning.WalksFrom : MathF.Min(speed, hasThemGo) > tuning.RunsFrom;
+            Runs += Math.Clamp((isRunning ? 1 : 0) - Runs, -seconds / tuning.Changes, seconds / tuning.Changes);
+            // Its steps are as long as the clip's, and one who stops dead puts the feet down at once.
+            cadence = float.Lerp(cadence, MathF.Max((isRunning ? SlowCadence : StopCadence) / stride.Seconds, Flat(on).Length() / seconds / run.Far), Runs);
+        }
         Phase = Part(Phase + cadence * seconds);
         for (int side = 0; side < feet.Length; side++) Move(ref feet[side], side, cadence, seconds, !feet[1 - side].Up);
         Planted = !moves && !feet[0].Up && !feet[1].Up && Farther() < 0;
@@ -200,8 +229,14 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
 
     private void Move(ref Side foot, int side, float cadence, float seconds, bool otherIsDown)
     {
-        float lifts = stride.Lifts[side], swing = Part(stride.Lands[side] - lifts), into = Part(Phase - lifts);
-        float stands = (1 - swing) / cadence;
+        float lifts = stride.Lifts[side], swing = Part(stride.Lands[side] - lifts);
+        if (Runs > 0)
+        {
+            // In a run a foot is on its way for longer, and doesn't wait for the other one.
+            float longer = float.Lerp(swing, SwingOf(run!, side), Runs);
+            (lifts, swing, otherIsDown) = (Part(lifts - (longer - swing) / 2), longer, otherIsDown || isRunning);
+        }
+        float into = Part(Phase - lifts), stands = (1 - swing) / cadence;
         if (!foot.Up && otherIsDown && into < swing * NotTooLate)
         {
             // Its turn. It stays where it is if that is where it would be put.
@@ -216,11 +251,12 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
         }
         if (foot.Up)
         {
-            float swings = swing - foot.Since, part = (into - foot.Since) / swings, before = MathF.Max(0, part - cadence * seconds / swings);
-            if (part < Committed)
+            float swings = swing - foot.Since, part = Math.Clamp((into - foot.Since) / swings, 0, 1), before = MathF.Max(0, part - cadence * seconds / swings);
+            // The feet of one who runs are the clip's, and so nobody sees where they were meant to go.
+            if (part < Committed || Runs > 0)
             {
                 Footprint wanted = Wanted(side, (swing - into) / cadence + stands / 2);
-                float most = MindChanges * seconds, off = MathF.Max(Vector3.Distance(foot.Goal.At, wanted.At), MathF.Abs(Footprint.Turn(foot.Goal.Yaw, wanted.Yaw)) / 2);
+                float most = float.Lerp(MindChanges, MindChangesRunning, Runs) * seconds, off = MathF.Max(Vector3.Distance(foot.Goal.At, wanted.At), MathF.Abs(Footprint.Turn(foot.Goal.Yaw, wanted.Yaw)) / 2);
                 foot.Goal = off <= most ? wanted : Footprint.Mix(foot.Goal, wanted, most / off);
             }
             // It goes on from where it is, so a body that changes its mind bends the foot's way and doesn't break it.
@@ -288,6 +324,13 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
     private float Comes => float.Lerp(tuning.Turns, tuning.TurnsWalking, Walks);
 
     private static float Part(float phase) => phase - MathF.Floor(phase);
+    private static float SwingOf(Stride of, int side) => Part(of.Lands[side] - of.Lifts[side]);
+    /// <summary>When the left foot is in the middle of its way, taken from both feet.</summary>
+    private static float MiddleOf(Stride of)
+    {
+        float left = of.Lifts.Left + SwingOf(of, 0) / 2, right = of.Lifts.Right + SwingOf(of, 1) / 2 + .5f;
+        return left + MathF.IEEERemainder(right - left, 1) / 2;
+    }
     private static float Ease(float part) => part * part * (3 - 2 * part);
 
     private static float Along((float At, float Roll)[] curve, float at)

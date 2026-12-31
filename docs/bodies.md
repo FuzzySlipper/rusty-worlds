@@ -150,10 +150,33 @@ legs.Pose(steps, placed, hips, 1, chains, turns);
 - **When the scene's origin moves,** call `MoveOrigin` with the same way as everything else. Otherwise they are taken for put somewhere else, and stand still for a moment.
 - Whoever gets further than anybody can walk is put there and stands. So a jump in time needs nothing.
 - Whoever hurries takes more steps, and from some length on not longer ones. The body goes down by an eighth of a leg at the most. A foot that is still out of reach then, as after a
-  sharp turn at a run, comes off the ground. It is a fast walk all the same, and a run needs a clip of its own.
+  sharp turn at a run, comes off the ground. It is a fast walk all the same, and a run needs a clip of its own, as below.
 - A sill or a step is not a slope: the feet are put on the floor and the body rises softly.
 - It makes no garbage. A hundred people cost about 1.2 ms in a picture with their legs planted, and .2 ms with the clips alone, in a debug build on one core.
   Whoever is far off can go without.
+
+### Running
+
+Give `Steps` a run as well, and whoever is faster than `StepsTuning.RunsFrom` breaks into it. They walk again below `WalksFrom`, and between the two they go on with what they do.
+
+```csharp
+Stride run = legs.RunIn(engine.Animation, mesh, "Run");
+HipsInClip running = legs.HipsIn(engine.Animation, mesh, "Run");
+Steps steps = new(legs.Stride, new StepsTuning(), run);
+
+// The run lies over the walk at steps.RunPhase with the weight steps.Runs, and the hips are mixed the same way:
+hips = HipsInClip.Mix(hips, running.At(steps.RunPhase), steps.Runs);
+```
+
+- **In a run the clip has the feet,** and it goes on just as far as the body does. Both feet are off the ground for a third of the time, and nothing could hold them there.
+  A foot that is down moves by some millimetres from one picture to the next.
+- The clip has to run on the spot, like a walk. It may begin anywhere in the stride: `RunPhase` has the same foot on its way as the walk has.
+- Without a run nothing changes.
+
+### Larger and smaller bodies
+
+A body may be drawn larger or smaller than its model, but the same in every direction. Give `Steps` the stride `legs.Stride.Scaled(large)`, and the run scaled as well, and place the model with
+`new Transform(steps.Feet, upright, new Vector3(large))`. `Lower` and `Pose` take the size from there. Longer legs take longer steps in the same time.
 
 ## Sitting down, and what one does by turns
 
@@ -176,7 +199,8 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
 2. Make a `PlantedLegs` for each model when it is opened, near and far, beside the measured stride. It replaces the measuring.
 3. Give each person a `Steps`. Feed it where the town has them, with how far they still have to go, instead of counting how far they went. Draw the body at `Steps.Feet` and `Steps.Yaw`.
    Leave it out for whoever lies.
-4. Lay the walk over standing with the weight `Steps.Walks` at `Steps.Phase`, instead of going over to it after a quarter of a second.
+4. Lay the walk over standing with the weight `Steps.Walks` at `Steps.Phase`, instead of going over to it after a quarter of a second. Lay a run over both the same way, if the
+   game has one, with `Steps.Runs` at `Steps.RunPhase`.
 5. Send the chains and the four turns together with the two for neck and head.
 6. Where the scene's origin moves, call `Steps.MoveOrigin` beside what does it for the remembered feet.
 7. Keep a `Settled` for whoever has a seat, and step it with the town. Don't let anybody walk before it is `Out`. While it is `GetsIn` or `GetsOut`, draw them between standing and

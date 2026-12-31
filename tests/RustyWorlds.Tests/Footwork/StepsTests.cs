@@ -230,4 +230,135 @@ public sealed class StepsTests
         }
         Assert.Equal(high, before, .001f);
     }
+
+    /// <summary>A run of 2.4 metres in .72 seconds, whose clip begins somewhere else than the walk's.</summary>
+    private static readonly Stride usualRun = new(2.4f, .72f, new(.4f, .9f), new(.05f, .55f), Stride.Usual.Stands, Stride.Usual.Walks);
+
+    private static Steps Runner(float speed, float seconds = 3)
+    {
+        Steps feet = new(Stride.Usual, new(), usualRun);
+        feet.Appear(default, 0);
+        Goes(feet, _ => speed, seconds);
+        return feet;
+    }
+
+    /// <summary>Goes on at a speed that changes.</summary>
+    private static void Goes(Steps feet, Func<float, float> speed, float seconds, Action? each = null)
+    {
+        Vector3 at = feet.Feet;
+        for (int i = 1; i <= seconds / Second; i++)
+        {
+            at += North(speed(i * Second) * Second);
+            feet.Step(at, 0, Second);
+            each?.Invoke();
+        }
+    }
+
+    [Theory, InlineData(1.4f, 0), InlineData(2, 0), InlineData(2.6f, 1), InlineData(3.5f, 1), InlineData(5, 1)]
+    public void WhoeverIsFastEnoughRuns(float speed, float runs) => Assert.Equal(runs, Runner(speed).Runs);
+
+    [Fact]
+    public void WhoeverHasNoRunNeverRuns()
+    {
+        Steps feet = new(Stride.Usual, new());
+        feet.Appear(default, 0);
+        Goes(feet, _ => 4, 3);
+        Assert.Equal(0, feet.Runs);
+    }
+
+    [Theory, InlineData(1.8f), InlineData(3)]
+    public void NobodyChangesBackAndForthBetweenWalkingAndRunning(float before)
+    {
+        // As fast as where the one becomes the other, now a little more and now a little less.
+        Steps feet = Runner(before);
+        float was = feet.Runs;
+        Goes(feet, t => 2.03f + .1f * MathF.Sin(t * 9), 10, () => Assert.Equal(was, feet.Runs));
+    }
+
+    [Fact]
+    public void ARunGoesOnJustAsFarAsTheBodyDoes()
+    {
+        Steps feet = Runner(3);
+        (float phase, float from, float turns) = (feet.RunPhase, feet.Feet.Z, 0);
+        Goes(feet, t => 3 + t / 2, 2, () => (turns, phase) = (turns + (feet.RunPhase - phase + 1) % 1, feet.RunPhase));
+        Assert.Equal((from - feet.Feet.Z) / usualRun.Far, turns, .01f);
+    }
+
+    [Fact]
+    public void WhoeverStopsDeadInARunPutsTheirFeetDown()
+    {
+        Steps steps = Runner(3.5f);
+        Vector3 at = steps.Feet;
+        for (int step = 0; step < 120; step++)
+        {
+            steps.Step(at, 0, 1 / 60f);
+            for (int side = 0; side < 2; side++) Assert.True(float.IsFinite(steps.Of(side).Sole.At.Length() + steps.Of(side).Lift + steps.Of(side).Roll), $"A foot is nowhere after {step} pictures.");
+        }
+        Assert.Equal(0, steps.Runs);
+        for (int side = 0; side < 2; side++)
+        {
+            Assert.True(steps.Of(side).Down);
+            Assert.InRange(Vector3.Distance(steps.Of(side).Sole.At, steps.Feet), 0, .3f);
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void WhoeverStopsDeadInARunSoonHasBothFeetUnderThem(float fast)
+    {
+        // A foot on its way in a run is meant to land far ahead. Whoever stops then doesn't stand with that leg stretched out.
+        for (int later = 0; later < 45; later++)
+        {
+            Steps steps = Runner(fast);
+            Vector3 at = steps.Feet;
+            for (int step = 0; step < later; step++) steps.Step(at += Facing.Forward(0) * fast / 60, 0, 1 / 60f);
+            for (int step = 0; step < 90; step++)
+            {
+                steps.Step(at, 0, 1 / 60f);
+                if (step > 30) for (int side = 0; side < 2; side++) Assert.True(Vector3.Distance(steps.Of(side).Sole.At, steps.Feet) < .4f, $"Stopped {later} pictures later, and after {step} more foot {side} is {Vector3.Distance(steps.Of(side).Sole.At, steps.Feet):0.00} m off.");
+            }
+        }
+    }
+
+    [Fact]
+    public void ALargerBodyTakesLongerStepsAndNotMore()
+    {
+        Stride large = Stride.Usual.Scaled(1.2f);
+        Assert.Equal(Stride.Usual.Far * 1.2f, large.Far, 4);
+        Assert.Equal(Stride.Usual.Seconds, large.Seconds);
+        Assert.Equal(Stride.Usual.Walks.Left.At.X * 1.2f, large.Walks.Left.At.X, 4);
+        Assert.Equal(Stride.Usual.Walks.Left.Yaw, large.Walks.Left.Yaw);
+    }
+
+    [Fact]
+    public void TheSameFootIsOnItsWayInTheWalkAndInTheRun()
+    {
+        Steps feet = Runner(3);
+        int seen = 0;
+        Goes(feet, _ => 3, 3, () =>
+        {
+            // The middle of the left foot's way: .87 to .33 in the walk, .4 to .05 in the run.
+            if (MathF.Abs(MathF.IEEERemainder(feet.Phase - .1f, 1)) > .02f) return;
+            seen++;
+            Assert.Equal(0, MathF.IEEERemainder(feet.RunPhase - .725f, 1), .04f);
+            Assert.False(feet.Of(0).Down);
+            Assert.True(feet.Of(1).Down);
+        });
+        Assert.InRange(seen, 3, 30);
+    }
+
+    [Fact]
+    public void WhoeverWalksAgainAfterARunHasTheirFeetUnderThem()
+    {
+        Steps feet = Runner(3.5f);
+        Goes(feet, t => MathF.Max(1.4f, 3.5f - 2.5f * t), 4, () =>
+        {
+            if (feet.Runs > .5f) return;
+            for (int side = 0; side < 2; side++) Assert.InRange(Vector3.Distance(feet.Of(side).Sole.At, feet.Feet), 0, .9f);
+        });
+        Assert.Equal(0, feet.Runs);
+        Goes(feet, _ => 0, 2);
+        Assert.True(feet.Planted);
+    }
 }

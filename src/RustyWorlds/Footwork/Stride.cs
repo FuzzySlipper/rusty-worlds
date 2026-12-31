@@ -39,4 +39,12 @@ public sealed record Stride(float Far, float Seconds, OfFeet<float> Lifts, OfFee
 
     /// <summary>How fast the clip walks, in metres a second.</summary>
     public float Pace => Far / Seconds;
+
+    /// <summary>How high over the ground the clip has a foot that is down, in metres. Only a run needs it, because its feet are the clip's (<see cref="Steps.Above"/>).</summary>
+    public float Above { get; init; }
+
+    /// <summary>The same for a body that is drawn so many times as large as its model. It takes longer steps in the same time.</summary>
+    public Stride Scaled(float by) => this with { Far = Far * by, Above = Above * by, Stands = Larger(Stands, by), Walks = Larger(Walks, by) };
+
+    private static OfFeet<Footprint> Larger(in OfFeet<Footprint> feet, float by) => new(feet.Left with { At = feet.Left.At * by }, feet.Right with { At = feet.Right.At * by });
 }
