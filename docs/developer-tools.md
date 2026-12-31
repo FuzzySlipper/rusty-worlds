@@ -514,7 +514,7 @@ In Crossroads that is five lines, and one for each part of its own.
 
 **Two games in one program**, each on a thread of its own, can be timed at once, and each counts its own calls only. The place of the listener is one for both, so the first to begin takes it and the last to end gives it back. A listener of a game's own is told of the calls of both, as it is without the timing.
 
-**In tests** the Engine still refuses a call that another thread makes just while it tells of one. So a test that switches the timing on runs with no other beside it, as `SlowTests` does.
+**In tests** others can run beside one that switches the timing on, as they do beside `SlowTests`. Only a test that looks at `EngineCalls.Listener` itself has to be alone, because another may be timed just then.
 
 ### What each game would delete
 

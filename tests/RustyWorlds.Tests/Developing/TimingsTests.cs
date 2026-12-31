@@ -1,13 +1,14 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Rusty.Engine;
+using Rusty.Engine.Testing;
 using RustyWorlds.Developing;
 
 namespace RustyWorlds.Tests.Developing;
 
 /// <summary>
-/// What took the time in an update, by a clock that the test moves on. While it is on the Engine tells one listener of every call in the whole
-/// program, and refuses calls that others make at that moment, so nothing runs beside these.
+/// What took the time in an update, by a clock that the test moves on. These look at who is in the Engine's one place for a listener, and they count
+/// memory, so nothing runs beside them. A test that only switches the timing on needn't be alone.
 /// </summary>
 [Collection(ByThemselves.Name)]
 public sealed class TimingsTests
@@ -421,6 +422,38 @@ public sealed class TimingsTests
         {
             EngineCalls.Listener = null;
         }
+    }
+
+    /// <summary>With calls to the Engine itself, which refuses one that a listener makes while it is told, but none that another game makes meanwhile.</summary>
+    [Fact]
+    public void Two_games_that_call_the_Engine_at_once_are_both_answered_and_timed()
+    {
+        const int updates = 500, calls = 10;
+        Timings[] games = [new(), new()];
+        Exception?[] failed = new Exception?[games.Length];
+        using Barrier together = new(games.Length);
+        Thread[] threads = [.. games.Select((game, which) => new Thread(() =>
+        {
+            try
+            {
+                using EngineTestHost host = EngineTestHost.Create();
+                game.Switch(true);
+                together.SignalAndWait(TimeSpan.FromSeconds(30));
+                host.Call(engine =>
+                {
+                    for (int i = 0; i < updates; i++)
+                        using (game.Begin(Facts((ulong)i, Step)))
+                            for (int call = 0; call < calls; call++) engine.Graphics.PublishChanges(new(default, default, default));
+                });
+            }
+            catch (Exception error) { failed[which] = error; }
+        }))];
+        foreach (Thread thread in threads) thread.Start();
+        foreach (Thread thread in threads) thread.Join();
+        Assert.All(failed, Assert.Null);
+        Assert.All(games, game => Assert.Equal(("Engine: Graphics.PublishChanges", updates), (Assert.Single(game.Parts()).Path[^1], game.Parts()[0].Updates)));
+        Assert.All(games, game => Assert.All(game.Slowest(), slow => Assert.Equal(calls, Assert.Single(slow.Parts).Calls)));
+        Assert.Null(EngineCalls.Listener);
     }
 
     private sealed class Counts : IEngineCallListener

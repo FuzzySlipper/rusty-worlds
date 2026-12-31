@@ -6,10 +6,8 @@ using static Crossroads.Tests.Scenes.Window;
 namespace Crossroads.Tests.Scenes;
 
 /// <summary>
-/// What made Crossroads slow is found and named, and to look for it changes nothing. While it is looked for the Engine tells of every call in the
-/// whole program, and refuses those that others make at that moment, so no other test runs beside these.
+/// What made Crossroads slow is found and named, and to look for it changes nothing. Other tests run beside these, and each counts its own calls.
 /// </summary>
-[Collection(ByThemselves.Name)]
 public sealed class SlowTests
 {
     /// <summary>What is slowed down is so much slower than anything else that a busy machine doesn't take its place.</summary>
@@ -47,7 +45,6 @@ public sealed class SlowTests
         TimedPart loading = slow.Parts.Single(part => part.Path is ["loading"]);
         Assert.InRange(slow.Engine, call.Milliseconds, slow.Whole.Milliseconds);
         Assert.InRange(loading.Itself, 0, loading.Milliseconds - call.Milliseconds);
-        Assert.Null(EngineCalls.Listener);
     });
 
     /// <summary>A stop is often in the walking, so it says which part of that.</summary>
