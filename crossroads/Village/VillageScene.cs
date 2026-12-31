@@ -220,14 +220,24 @@ internal sealed class VillageScene : IScene
             Standing standing = Village.Roster.StandingOf(who);
             Color color = ColorOf(actor.Get<Side>().Name, actor.Get<Trade>().Kind);
             (float wide, float tall) = (standing.Body.Radius * 1.5f, standing.Body.Height);
-            bool lies = standing.Fate != Fate.Alive, strikes = actor.Get<Doing>() is { Now: Stance.Striking, Attack: Attack attack } doing && doing.Into >= attack.WindUp;
+            bool lies = standing.Fate != Fate.Alive;
+            Doing doing = actor.Get<Doing>();
+            Attack? attack = doing.Now == Stance.Striking ? doing.Attack : null;
+            bool strikes = attack is not null && doing.Into >= attack.WindUp;
+            actor.TryGet(out IMind? mind);
+            Weapon? weapon = WeaponOf(attack?.Name, actor.Get<Trade>().Kind, mind);
+            Blowing? blow = attack is null || weapon is null ? null : new(weapon.After(doing.Count), (float)doing.Into, attack.WindUp, attack.Recovery);
             // Everyone keeps a number of their own, by which their body goes on moving from one picture to the next.
-            (Move does, float? looks) = lies ? (Move.Lie, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
-            if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks))
+            (Move does, float? looks) = lies ? (Move.Lie, null) : blow is { } at ? (at.Move, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
+            if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks, into: lies ? null : blow?.Along))
             {
-                if (!lies && actor.TryGet(out IMind? mind) && mind is Townsperson { Flees: true }) bodies.Flees(FirstBody + who.Value);
-                // A blow has no motion yet, so the blade alone says when it falls, and a light that whoever lies there can be helped up.
-                if (strikes) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * 1.2f + Facing.Forward(standing.Yaw) * .8f, new(.05f, .08f, .9f), Striking), standing.Yaw);
+                if (!lies && mind is Townsperson { Flees: true }) bodies.Flees(FirstBody + who.Value);
+                if (!lies && weapon is not null)
+                {
+                    bodies.Wields(id, FirstBody + who.Value, weapon, blow);
+                    id += Weapon.Most;
+                }
+                // A light says that whoever lies there can be helped up.
                 if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
             }
             else if (lies)
@@ -302,6 +312,18 @@ internal sealed class VillageScene : IScene
         fire?.Dispose();
         world.Dispose();
     }
+
+    /// <summary>What somebody has in their hand. Those who live by it always do, and the others while they fight.</summary>
+    private static Weapon? WeaponOf(string? strikes, string kind, IMind? mind) => (strikes, kind) switch
+    {
+        ("sword", _) or (null, "raider") => Weapon.Sword,
+        ("cudgel", _) or (null, "robber") => Weapon.Cudgel,
+        ("knife", _) or (null, "outlaw") => Weapon.Knife,
+        (null, "guard") => mind is Townsperson { Fights: true } ? Weapon.Sword : null,
+        ("hammer", _) => Weapon.Hammer,
+        ("fists", _) => Weapon.Fists,
+        _ => null,
+    };
 
     private static Color ColorOf(string side, string kind) => (side, kind) switch
     {

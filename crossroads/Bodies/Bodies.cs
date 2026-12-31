@@ -46,12 +46,13 @@ internal sealed class Bodies : IDisposable
     /// <param name="Upper">Everything from the ribs up, for somebody who talks with their hands while they sit.</param>
     /// <param name="Heads">The neck and the head, for somebody who nods.</param>
     /// <param name="Afraid">All of them, but only half of the arms, for somebody who runs away.</param>
+    /// <param name="Fist">The fingers of the right hand, for somebody who has a handle in it.</param>
     /// <param name="Thigh">How long its thigh is, in metres, and so how far before a seat its feet are.</param>
     /// <param name="Planted">How its legs are bent so that its feet stay where they are.</param>
     /// <param name="Run">How it runs.</param>
     /// <param name="Hips">Where its hips are in each move in which they do.</param>
     /// <param name="Lies">For getting in and out of bed: how they lie there at the end at which they do.</param>
-    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Weights, Part Legs, Part Upper, Part Heads, Part Afraid, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, Lying[] Lies, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room, Features Face);
+    private sealed record Level(RenderResource Mesh, Appearance Look, Played[] Moves, uint Neck, uint Head, uint Spine, AnimationJointWeight[] Weights, Part Legs, Part Upper, Part Heads, Part Afraid, Part Fist, PlantedLegs Planted, Stride Run, HipsInClip?[] Hips, Lying[] Lies, float Thigh, Vector3 Back, Arm Right, Arm Left, JointPose[] Room, Features Face);
 
     /// <summary>Where the joints of a part of the body are in <see cref="Level.Weights"/>.</summary>
     private readonly record struct Part(uint Start, uint Many);
@@ -91,7 +92,7 @@ internal sealed class Bodies : IDisposable
         /// <summary>Which tools of their place they have in their hands.</summary>
         internal readonly bool[] Has = new bool[2];
         // Their own, because the Engine's AnimationLayerSet makes a new list at every picture. Steps to both ways and a flinch may lie over the moves.
-        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 4];
+        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 5];
         internal ulong Id => id;
         internal string Who => who;
         internal ulong Thing => thing;
@@ -141,6 +142,12 @@ internal sealed class Bodies : IDisposable
         internal float Out { get; set; }
         /// <summary>How far they lean ahead from where they stand, in radians.</summary>
         internal float Leans { get; set; }
+
+        /// <summary>Whether they have their right hand closed round a handle on this picture, whatever the motion does with it.</summary>
+        internal bool Grasps { get; set; }
+
+        /// <summary>The last blow they were at outside the ring, and when that was.</summary>
+        internal (Blowing Blow, double At)? Struck { get; set; }
 
         /// <summary>Where the middle of what they carry is in their right hand.</summary>
         internal Vector3 Hauled { get; set; }
@@ -226,9 +233,11 @@ internal sealed class Bodies : IDisposable
         List<AnimationJointWeight> weights = [];
         Part legs = PartOf(joint => Under(joint, pelvis) && !Under(joint, spine) ? 1 : 0), upper = PartOf(joint => Under(joint, ribs) ? 1 : 0), heads = PartOf(joint => Under(joint, neck) ? 1 : 0);
         Part afraid = PartOf(joint => arms.Any(arm => Under(joint, arm)) ? ArmsInFear : 1);
+        uint palm = AnimationJoints.IndexOf(joints, "hand_r");
+        Part fist = PartOf(joint => joint != palm && Under(joint, palm) ? 1 : 0);
         PlantedLegs planted = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), motions[(int)Move.Stand].Clip, motions[(int)Move.Stroll].Clip);
         HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Flees or Move.LiesDownLeft or Move.LiesDownRight or Move.RisesLeft or Move.RisesRight or Move.GetsUp or Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
-        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, [.. weights], legs, upper, heads, afraid, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, [LiesIn(Move.LiesDownLeft, 1), LiesIn(Move.LiesDownRight, 1), LiesIn(Move.RisesLeft, 0), LiesIn(Move.RisesRight, 0), LiesIn(Move.GetsUp, 0)], ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
+        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, [.. weights], legs, upper, heads, afraid, fist, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, [LiesIn(Move.LiesDownLeft, 1), LiesIn(Move.LiesDownRight, 1), LiesIn(Move.RisesLeft, 0), LiesIn(Move.RisesRight, 0), LiesIn(Move.GetsUp, 0)], ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
 
         Features FaceOf()
         {
@@ -353,6 +362,9 @@ internal sealed class Bodies : IDisposable
 
     /// <summary>For a test: where the feet of somebody are who is on them.</summary>
     internal Steps? StepsOf(ulong id) => all.TryGetValue(id, out One? one) && one.IsPlanted ? one.Walks : null;
+
+    /// <summary>For a test: how high the arms of somebody reach.</summary>
+    internal float ReachOf(ulong id) => all[id].Level!.Right.Up;
 
     /// <summary>For a test: where the model of somebody was put who fights or is on their feet.</summary>
     internal Transform PlaceOf(ulong id) => all[id].Stands;
@@ -630,12 +642,37 @@ internal sealed class Bodies : IDisposable
     internal void Carries(ulong first, ulong id, float? seconds, bool full)
     {
         if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        one.Grasps = true;
         (Grip right, Grip left, float tips) = Pail.Hands(seconds, one.Level!.Right.Up);
         (one.Right, one.Left) = (Reaches(right, true, 1), Reaches(left, false, 1));
         // It is where the right hand is, and tips as the left one has it.
         Quaternion back = Quaternion.Inverse(one.Right.Turned), turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, tips);
         Vector3 at = Sees(right.At);
         foreach (Box part in full ? Pail.Full : Pail.Empty) world.Hang(first++, id, "hand_r", part with { Centre = Vector3.Transform(at + Vector3.Transform(part.Centre, turn) - one.Right.Wrist, back) }, back * turn);
+    }
+
+    /// <summary>How long it takes until nothing is left of a blow that was broken off, in seconds.</summary>
+    private const float BreaksOff = .15f;
+
+    /// <summary>They have a weapon in their right hand, for this picture only, and strike with it. Else it goes along with whatever the hand does.</summary>
+    /// <param name="first">The number under which the scene draws the first piece of it.</param>
+    /// <param name="blow">The blow they are at.</param>
+    internal void Wields(ulong first, ulong id, Weapon weapon, in Blowing? blow)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        one.Grasps = weapon.Parts.Length > 0;
+        if (blow is not null) one.Struck = (blow.Value, one.At);
+        // A blow that is broken off lets go of the hands over a moment, and one that is over has done so already.
+        if (one.Struck is { } last && 1 - (float)(one.At - last.At) / BreaksOff is > 0 and <= 1 and float much)
+        {
+            (Grip right, Grip left) = weapon.Hands(last.Blow, one.Level!.Right.Up);
+            (one.Right, one.Left) = (Reaches(right with { Weight = right.Weight * much }, true, 1), Reaches(left with { Weight = left.Weight * much }, false, 1));
+        }
+        foreach (Box part in weapon.Parts)
+        {
+            (Vector3 where, Quaternion turn) = Fist.Holds(true, part.Centre);
+            world.Hang(first++, id, "hand_r", part with { Centre = where }, turn);
+        }
     }
 
     /// <summary>One of them pulls the other up, and their right hands clasp half way between where both motions have them, or as near to that as both arms get. Both were just shown.</summary>
@@ -705,7 +742,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp or Move.Pumps or Move.ThrowsWater;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp or Move.Pumps or Move.ThrowsWater || Weapon.IsBlow(move);
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)
@@ -787,6 +824,8 @@ internal sealed class Bodies : IDisposable
     private void Does(One one, Kind kind, Move move, float seconds, float went, bool atOnce)
     {
         one.Does = move;
+        // Nobody has much time to draw back.
+        float turns = Weapon.IsBlow(move) ? TurnsInFight : Turns;
         for (int i = 0; i < motions.Length; i++)
         {
             Played plays = kind.Near.Moves[i];
@@ -794,7 +833,7 @@ internal sealed class Bodies : IDisposable
             if (motions[i].Once) one.Along[i] = one.Share[i] <= 0 && !(one.Gesture > 0 && (int)one.Gestures == i) ? 0 : Math.Min(1, one.Along[i] + seconds / plays.Lasts);
             else one.Along[i] = (one.Along[i] + (plays.Stride > 0 ? went < Fastest * seconds ? went / plays.Stride : 0 : seconds / plays.Lasts)) % 1;
             float whole = i == (int)move ? 1 : 0;
-            one.Share[i] = atOnce ? whole : one.Share[i] + Math.Clamp(whole - one.Share[i], -seconds / Turns, seconds / Turns);
+            one.Share[i] = atOnce ? whole : one.Share[i] + Math.Clamp(whole - one.Share[i], -seconds / turns, seconds / turns);
             one.Busy[i] = atOnce ? whole : one.Busy[i] + Math.Clamp(whole - one.Busy[i], -seconds / Station.Reaches, seconds / Station.Reaches);
         }
     }
@@ -1008,7 +1047,10 @@ internal sealed class Bodies : IDisposable
                 if (runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], runs);
                 if (runs * one.Fear > 0) Lay((int)Move.Flees, one.Along[(int)Move.Flees], runs * one.Fear, one.Level!.Afraid);
                 if (one.Gesture > 0) Lay((int)one.Gestures, one.Along[(int)one.Gestures], one.Gesture, one.Gestures is Move.Nod or Move.Listen ? one.Level!.Heads : one.Level!.Upper);
+                // Every blow has a fist, and so its beginning does for whoever only stands there with something in their hand.
+                if (one.Grasps) Lay((int)Move.StrikesAbove, 0, 1, one.Level!.Fist);
             }
+            one.Grasps = false;
             engine.Animation.SetLayers(new(one.Plays, one.Layers.AsMemory(0, many), parts ? one.Level!.Weights : default));
             if (one.Fights is null && one.Level!.Face.Many > 0) Look(one, one.Level.Face, speaks);
             if (one.IsPlanted)

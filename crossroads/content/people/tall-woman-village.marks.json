@@ -1271,6 +1271,192 @@
         "avgSpeedMps": 0.043,
         "netYawDeg": -2.8
       }
+    },
+    {
+      "id": "village_cut_above",
+      "name": "Village-Cut-Above",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0.133,
+            "endSec": 0.467,
+            "startNorm": 0.044,
+            "endNorm": 0.156,
+            "zone": "heel",
+            "maxSlideMmPerSec": 87.9,
+            "minHeightMm": 14.6
+          },
+          {
+            "startSec": 2.1,
+            "endSec": 2.667,
+            "startNorm": 0.7,
+            "endNorm": 0.889,
+            "zone": "toe",
+            "maxSlideMmPerSec": 472.1,
+            "minHeightMm": 5.1
+          }
+        ],
+        "right": [
+          {
+            "startSec": 1.2,
+            "endSec": 2.867,
+            "startNorm": 0.4,
+            "endNorm": 0.956,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 481.1,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_cut_right",
+      "name": "Village-Cut-Right",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 2.1,
+            "endSec": 2.7,
+            "startNorm": 0.7,
+            "endNorm": 0.9,
+            "zone": "toe",
+            "maxSlideMmPerSec": 441.6,
+            "minHeightMm": -3.2
+          }
+        ],
+        "right": [
+          {
+            "startSec": 1.2,
+            "endSec": 2.833,
+            "startNorm": 0.4,
+            "endNorm": 0.944,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 446,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_thrust",
+      "name": "Village-Thrust",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 2.1,
+            "endSec": 2.7,
+            "startNorm": 0.7,
+            "endNorm": 0.9,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": -6.7
+          }
+        ],
+        "right": [
+          {
+            "startSec": 2.267,
+            "endSec": 2.767,
+            "startNorm": 0.756,
+            "endNorm": 0.922,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 276.6,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "village_punch",
+      "name": "Village-Punch",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.033,
+            "startNorm": 0,
+            "endNorm": 0.344,
+            "zone": "heel",
+            "maxSlideMmPerSec": 44.1,
+            "minHeightMm": 12.8
+          },
+          {
+            "startSec": 2.9,
+            "endSec": 3,
+            "startNorm": 0.967,
+            "endNorm": 1,
+            "zone": "heel",
+            "maxSlideMmPerSec": 116.5,
+            "minHeightMm": 12.9
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0.233,
+            "endSec": 2.9,
+            "startNorm": 0.078,
+            "endNorm": 0.967,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 374.5,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
     }
   ]
 }

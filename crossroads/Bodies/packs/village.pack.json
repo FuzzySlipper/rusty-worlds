@@ -444,6 +444,66 @@
       "audit": {
         "strictHumanoid": false
       }
+    },
+    {
+      "id": "cut-above",
+      "name": "Village-Cut-Above",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/fights/cut-above.motion.json"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "cut-right",
+      "name": "Village-Cut-Right",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/fights/cut-right.motion.json"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "thrust",
+      "name": "Village-Thrust",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/fights/thrust.motion.json"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
+    },
+    {
+      "id": "punch",
+      "name": "Village-Punch",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/fights/punch.motion.json"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": false
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
     }
   ]
 }

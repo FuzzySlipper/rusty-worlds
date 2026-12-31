@@ -43,6 +43,9 @@ internal enum Move
 
     // How one works a pump with both hands, one stroke over and over, and how one throws water from a bucket. The pump and the throw say how far they are.
     Pumps, ThrowsWater,
+
+    // The blows of the ring for whoever strikes elsewhere, whatever body they have. Their feet stay where they are, and the blow says how far it is.
+    StrikesAbove, StrikesRight, Stabs, Punches,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>

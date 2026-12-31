@@ -51,6 +51,9 @@ internal sealed class Townsperson(string who, float braves, bool bold = false) :
     /// <summary>Whether they run for the inn from whoever hurt them.</summary>
     internal bool Flees { get; private set; }
 
+    /// <summary>Whether they go for somebody.</summary>
+    internal bool Fights => fights is not null;
+
     public Wish Choose(Knowing knowing)
     {
         Flees = false;

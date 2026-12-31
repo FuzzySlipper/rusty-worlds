@@ -15,7 +15,7 @@ public sealed class WaterTests(ITestOutputHelper says)
 {
     private const float Second = 1 / 60f;
     private static readonly string[] names = ["pelvis", "head", "ball_l", "ball_r", "hand_l", "hand_r", "lowerarm_l", "lowerarm_r"];
-    private const int LeftBall = 2, RightBall = 3, LeftHand = 4, RightHand = 5;
+    internal const int LeftBall = 2, RightBall = 3, LeftHand = 4, RightHand = 5;
 
     /// <summary>The wrist of each hand stays as far from the bar as a fist is long, from when they have it until they let go.</summary>
     [Fact]
@@ -73,7 +73,7 @@ public sealed class WaterTests(ITestOutputHelper says)
         return back < .05f && ahead > .35f && apart < .3f && most < .1f && slides < .012f;
     });
 
-    private static void Moved(Vector3[] all, Vector3[]? before, ref float most, ref float slides)
+    internal static void Moved(Vector3[] all, Vector3[]? before, ref float most, ref float slides)
     {
         if (before is null) return;
         for (int i = 0; i < all.Length; i++) most = MathF.Max(most, Vector3.Distance(all[i], before[i]));
@@ -81,7 +81,7 @@ public sealed class WaterTests(ITestOutputHelper says)
     }
 
     /// <summary>Has every kind of body do it, and says at the end whether one of them didn't pass.</summary>
-    private static void Each(Func<Bodies, BoxWorld, string, ulong, Func<Vector3[]>, bool> check)
+    internal static void Each(Func<Bodies, BoxWorld, string, ulong, Func<Vector3[]>, bool> check)
     {
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
