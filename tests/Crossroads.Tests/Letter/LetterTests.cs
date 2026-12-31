@@ -337,6 +337,23 @@ public sealed class LetterTests
         Assert.Contains("I kept my word", player.Page);
     }
 
+    /// <summary>When nobody is left whom it is for, nobody writes a second one. One that is still whole can be brought back.</summary>
+    [Theory]
+    [InlineData(true, LetterDay.GoneForGood)]
+    [InlineData(false, LetterDay.BroughtBack)]
+    public void With_nobody_left_whom_it_is_for_no_second_letter_is_written(bool burnt, string end)
+    {
+        Player player = new();
+        player.Promises();
+        player.Day.Kills(LetterMap.Sister, "a test");
+        player.Runs(1);
+        player.Day.Kills(LetterMap.Daughter, "a test");
+        player.Runs(1);
+        if (burnt) player.Day.Burns();
+        player.Says(LetterMap.Smith, burnt ? LetterAsking.IsGone : LetterAsking.BringBack);
+        Assert.Equal((end, TheLetter.Name, burnt), (player.Quest.End, player.Day.Paper.Latest, player.Day.Paper.History.IsOver));
+    }
+
     /// <summary>It was he who asked, also once she has taken it up. The page says so, and what the player did with the letter.</summary>
     [Fact]
     public void The_journal_says_who_asked_and_what_was_done_with_the_letter()

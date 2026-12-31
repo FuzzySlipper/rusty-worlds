@@ -197,7 +197,7 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
     internal IReadOnlyList<string> Faults() => QuestKind.Check([Letter()], [Moved, Learns, Died, MovedOut]);
 
     private bool SendsNow(Quest quest) =>
-        quest[Receiver] is not null && Paper.With == quest[Asker] && !(quest[Messenger] is string who && ErrandOf(who) is not (null or GoesHome))
+        quest.Holds(Receiver) && Paper.With == quest[Asker] && !(quest[Messenger] is string who && ErrandOf(who) is not (null or GoesHome))
         && (quest.Answer is QuestAnswer.No or QuestAnswer.GivenBack || game.Clock.Now >= SendsAt(quest));
 
     /// <summary>
@@ -206,7 +206,8 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
     /// </summary>
     internal double SendsAt(Quest quest) => quest.Answer == QuestAnswer.Yes ? Paper.Since + Round : quest.AskedAt is double at && at > LetterMap.At(LetterMap.SendsUnasked) - Round ? at + Round : LetterMap.At(LetterMap.SendsUnasked);
 
-    private static bool MayWrite(Quest quest) => quest[Receiver] is not null && !quest.Has(HasWritten);
+    // Whom it was for can still be read once the quest has let go of them, so it asks whether it still has them.
+    private static bool MayWrite(Quest quest) => quest.Holds(Receiver) && !quest.Has(HasWritten);
     private bool HearsItIsGone(Quest quest) => What(quest[Asker]!, Paper.Latest) == Gone;
     internal string? What(string who, string matter) => Knowledge.GoesBy(who, matter, game.Clock.Now).Goes?.Account.What;
     bool IQuestRules.Knows(string asker, Quest quest) => What(asker, Paper.Latest) == Arrived;
@@ -256,7 +257,7 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
 
     private string? Brought(Quest quest)
     {
-        if (quest[Receiver] is not string she) return "There is nobody left whom it is for.";
+        if (!quest.Holds(Receiver) || quest[Receiver] is not string she) return "There is nobody left whom it is for.";
         return Paper.GoesTo(she, Became.Given, game.Clock.Now) ? null : "The letter is gone.";
     }
 
