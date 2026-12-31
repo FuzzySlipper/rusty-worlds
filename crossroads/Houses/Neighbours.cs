@@ -23,6 +23,7 @@ internal sealed class Neighbours
 
     private readonly HousesGame game;
     private readonly OngoingKind hurries, pours, saves, hides, again, sprays, watches, leaves;
+    private bool helps = true;
 
     internal Neighbours(HousesGame game, IReadOnlyList<Helper> helpers)
     {
@@ -49,8 +50,17 @@ internal sealed class Neighbours
     internal IReadOnlyList<Helper> Helpers { get; }
     internal IReadOnlyList<OngoingKind> Kinds { get; }
 
-    /// <summary>Whether they do anything about a fire. They finish what they are about.</summary>
-    internal bool Help { get; set; } = true;
+    /// <summary>Whether they do anything about a fire. They finish what they are about, and once they help again they see what burns already.</summary>
+    internal bool Help
+    {
+        get => helps;
+        set
+        {
+            bool before = helps;
+            helps = value;
+            if (helps && !before && Burns() is SitePart part) Hear(part, game.Clock.Now);
+        }
+    }
 
     /// <summary>A part has caught fire. Whoever has nothing to do, and would see it, comes.</summary>
     internal void Hear(SitePart part, double moment)
@@ -62,9 +72,10 @@ internal sealed class Neighbours
     /// <returns>Whether they do. They don't if they are on their way or at work, or if nothing burns.</returns>
     internal bool Tell(int who, double moment)
     {
-        if (game.Sites.All.SelectMany(site => site.Parts).FirstOrDefault(game.Burns) is not SitePart part) return false;
-        return Comes(who, part, moment);
+        return Burns() is SitePart part && Comes(who, part, moment);
     }
+
+    private SitePart? Burns() => game.Sites.All.SelectMany(site => site.Parts).FirstOrDefault(game.Burns);
 
     private bool Comes(int who, SitePart part, double moment)
     {

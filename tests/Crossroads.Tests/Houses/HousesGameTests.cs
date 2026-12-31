@@ -333,6 +333,19 @@ public sealed class HousesGameTests
         Assert.Equal(Helper.Firemen.From, game.Neighbours.Seen().Single().Feet);
     }
 
+    [Fact]
+    public void Whoever_is_to_help_again_while_a_house_burns_comes_without_waiting_for_more_to_catch()
+    {
+        HousesGame game = new(helpers: Helper.Two, far: new(Up: 1e6, Eaves: 1e6, Beside: 1e6, Under: 1e6, Down: 1e6, Over: 1e6));
+        game.Neighbours.Help = false;
+        game.Light(game.SiteOf(0).Part(HouseMap.UpperFront));
+        game.Pass(60);
+        Assert.Null(game.Neighbours.Errand(0));
+        game.Neighbours.Help = true;
+        Assert.NotNull(game.Neighbours.Errand(0));
+        Assert.NotNull(game.Neighbours.Errand(1));
+    }
+
     /// <summary>Far away as near you, water sets a fire back, and it gains again where they stop. So how much water there is decides.</summary>
     [Fact]
     public void Far_away_enough_water_puts_a_fire_out_and_less_of_it_saves_less()
