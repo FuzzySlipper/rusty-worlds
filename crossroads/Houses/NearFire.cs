@@ -25,6 +25,9 @@ internal sealed class NearFire : INearFire, IDisposable
     private readonly FirePresentation flames;
     private readonly VoxelBody?[] bodies = new VoxelBody?[HouseMap.Houses.Length];
     private readonly List<VoxelBodyCellEdit>[] edits = [.. HouseMap.Houses.Select(_ => new List<VoxelBodyCellEdit>())];
+    // What burns of the part that a bucket is thrown at, and where it could land.
+    private readonly List<int> aims = [];
+    private readonly HashSet<int> tried = [];
     private readonly List<int>[] burns = [.. HouseMap.Houses.Select(_ => new List<int>())];
     private readonly int[,] burning = new int[HouseMap.Houses.Length, HouseMap.Parts.Length];
     // How long a part still counts as burning, because it was lit and may yet take, or because it burnt a moment ago.
@@ -149,12 +152,60 @@ internal sealed class NearFire : INearFire, IDisposable
     /// <summary>How far about it one bucket wets, in metres.</summary>
     internal const float Splash = 1.1f;
 
-    public void Pours(House house, int part, Vector3 from)
+    /// <summary>
+    /// A bucket goes where it does most: of all burning cubes of the part they throw at the one that has the most fire about it. It lands on the first thing in its way, so a wall
+    /// shields what is behind it, but not behind its windows.
+    /// </summary>
+    public void Pours(House house, int part, Vector3 from, float high)
     {
-        (float Away, Vector3 At) nearest = (float.PositiveInfinity, default);
-        foreach (int cube in burns[house.Number])
-            if (HouseMap.Built[cube].Part == part && Middle(house.Number, cube) is var at && Vector3.Distance(from, at) is var far && far < nearest.Away) nearest = (far, at);
-        if (nearest.At != default) Wets(nearest.At, Splash);
+        if (Best(house, part, from, high) is (> 0, var at)) Wets(at, Splash);
+    }
+
+    public int Hits(House house, int part, Vector3 from, float high) => Best(house, part, from, high).Hits;
+
+    /// <summary>How many of the burning cubes of a part it tries to throw at, and how many ways to throw at each: flat, or high up so that it comes down behind something.</summary>
+    private const int Aims = 60, Arcs = 3;
+
+    private (int Hits, Vector3 At) Best(House house, int part, Vector3 from, float high)
+    {
+        (int Hits, float Away, Vector3 At) best = (0, 0, default);
+        aims.Clear();
+        tried.Clear();
+        foreach (int cube in burns[house.Number]) if (HouseMap.Built[cube].Part == part) aims.Add(cube);
+        int every = 1 + aims.Count / Aims;
+        for (int i = 0; i < aims.Count; i += every)
+            for (int arc = 0; arc < Arcs; arc++)
+            {
+                if (LandsOn(house, from, aims[i], high, arc / (float)(Arcs - 1)) is not int lands || !tried.Add(lands)) continue;
+                Vector3 at = Middle(house.Number, lands);
+                int hits = 0;
+                foreach (int other in aims)
+                    if (Vector3.Abs(Middle(house.Number, other) - at) is var off && MathF.Max(off.X, MathF.Max(off.Y, off.Z)) <= Splash) hits++;
+                float away = Vector3.Distance(from, at);
+                if (hits > best.Hits || hits == best.Hits && away < best.Away) best = (hits, away, at);
+            }
+        return (best.Hits, best.At);
+    }
+
+    /// <summary>What water comes down on that somebody throws at a cube: the first that stands in its way, or that one. Nothing if it is higher than they can throw.</summary>
+    /// <param name="high">How high they can throw, in metres above the ground.</param>
+    /// <param name="arc">From 0, as flat as it goes, to 1, as high as they can.</param>
+    private static int? LandsOn(House house, Vector3 from, int cube, float high, float arc)
+    {
+        Vector3 corner = Middle(house.Number, 0) - new Vector3(HouseMap.Cube / 2), to = Middle(house.Number, cube), way = to - from;
+        float least = MathF.Max(from.Y, to.Y) + .05f;
+        if (least > high) return null;
+        float top = float.Lerp(least, high, arc), up = MathF.Sqrt(top - from.Y), down = MathF.Sqrt(top - to.Y), turns = up / (up + down);
+        int steps = (int)(way.Length() / (HouseMap.Cube / 2)) + 2;
+        for (int i = 1; i < steps; i++)
+        {
+            float gone = i / (float)steps, off = (gone - turns) * (up + down);
+            Vector3 at = ((from + way * gone) with { Y = top - off * off } - corner) / HouseMap.Cube;
+            if (at.X < 0 || at.Y < 0 || at.Z < 0 || at.X >= HouseMap.Wide || at.Y >= HouseMap.High || at.Z >= HouseMap.Deep) continue;
+            int there = HouseMap.Index((int)at.X, (int)at.Y, (int)at.Z);
+            if (house[there] != Of.Nothing) return there;
+        }
+        return cube;
     }
 
     public FireKept? Keeps(House house)

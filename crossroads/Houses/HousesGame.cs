@@ -38,7 +38,10 @@ internal interface INearFire
     void Burning(House house, Span<int> cubes);
 
     /// <summary>A bucket of water goes over whatever of a part burns nearest to somebody.</summary>
-    void Pours(House house, int part, Vector3 from);
+    void Pours(House house, int part, Vector3 from, float high);
+
+    /// <summary>How many burning cubes of a part they would put out from there, as well as they can.</summary>
+    int Hits(House house, int part, Vector3 from, float high);
 
     void Leaves(House house);
 
@@ -114,7 +117,7 @@ internal sealed record WetFire(double Lasts = 1.84, double Under = .6, double Do
 /// </summary>
 internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
 {
-    internal const string Burnt = "burnt", Caught = "caught", Out = "out", Holed = "holed", Blown = "blown", Lost = "lost", Lit = "lit", TheBomb = "bomb", Torch = "torch", Water = "water", Burning = "burns", Taken = "taken", Brought = "brought", Hidden = "hidden";
+    internal const string Burnt = "burnt", Caught = "caught", Out = "out", Holed = "holed", Blown = "blown", Lost = "lost", Lit = "lit", TheBomb = "bomb", Torch = "torch", Water = "water", Burning = "burns", Taken = "taken", Brought = "brought", Hidden = "hidden", OutOfReach = "out of reach";
     internal const double Fuse = 3;
     /// <summary>How long a spark is on its way to the other house, in seconds.</summary>
     internal const double Flies = 3;
@@ -128,6 +131,8 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private readonly House[] houses;
     // For each house and part since when it burns near the player.
     private readonly double?[,] since = new double?[HouseMap.Houses.Length, HouseMap.Parts.Length];
+    // When somebody last called out that the roof of a house is too high for them.
+    private readonly double[] called = [.. HouseMap.Houses.Select(_ => double.NegativeInfinity)];
     // What the fire was at in each house as it was last near.
     private readonly FireKept?[] kept;
     private readonly int[] burning = new int[HouseMap.Parts.Length];
@@ -268,18 +273,30 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         if (part.Left != Left.Gone && TheLetter.Hide(HouseOf(part.Site).Number, moment)) Tell(Hidden, part, moment);
     }
 
-    internal void Pour(Ongoing one, string who, double moment)
+    internal void Pour(Ongoing one, string who, Vector3 from, float high, double moment)
     {
         SitePart part = one.Part;
         // A fire that lasts an hour far away would else be told of in hundreds of buckets.
         if (part.Site.IsNear) Tell(Water, part, moment, who);
-        if (part.Site.IsNear) near!.Pours(HouseOf(part.Site), PartOf(part), HouseMap.Middle(HouseOf(part.Site).Number, HouseMap.Wide / 2, 5, part.Name is HouseMap.Back or HouseMap.UpperBack ? -12 : HouseMap.Deep + 11));
+        if (part.Site.IsNear) near!.Pours(HouseOf(part.Site), PartOf(part), from, high);
         else if (Sites.Find(part, burns) is Ongoing fire && Throw(one, 3) < (Blazes(part.Site, moment) ? Far.DousesBlaze : Far.Douses) && !IsUnderFire(part))
         {
             Sites.End(fire);
             Tell(Out, part, moment);
         }
     }
+
+    /// <summary>The roof burns, and one of them sees that no bucket gets up there. They call it out near you, and once in ten minutes for each house.</summary>
+    internal void TooHigh(SitePart roof, string who, double moment)
+    {
+        ref double last = ref called[HouseOf(roof.Site).Number];
+        if (!roof.Site.IsNear || moment < last + 600) return;
+        last = moment;
+        Tell(OutOfReach, roof, moment, who);
+    }
+
+    /// <summary>How much of a fire water thrown from there would reach. Far away that isn't asked.</summary>
+    internal int Hits(SitePart part, Vector3 from, float high) => part.Site.IsNear ? near!.Hits(HouseOf(part.Site), PartOf(part), from, high) : 1;
 
     private bool IsUnderFire(SitePart part)
     {

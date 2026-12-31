@@ -257,10 +257,40 @@ public sealed class HousesGameTests
             Vector3[] are = [.. game.Neighbours.Seen().Select(one => one.Feet)];
             for (int who = 0; who < 2; who++) Assert.True(Vector3.Distance(were[who], are[who]) < .5f, $"the {Neighbours.Names[who]} jumps from {were[who]} to {are[who]} at {game.Clock.Now:0.0}");
             were = are;
-            foreach (int who in (int[])[0, 1]) Assert.True(game.Sites.Ongoing.Count(one => game.Neighbours.Kinds.Contains(one.Kind) && one.Much == who) <= 1);
+            foreach (int who in (int[])[0, 1]) Assert.True(game.Sites.Ongoing.Count(one => game.Neighbours.Kinds.Contains(one.Kind) && Neighbours.Who(one) == who) <= 1);
         }
         Assert.NotEmpty(near.Poured);
         Assert.Equal(near.Poured.Count, Told(game).Count(one => one.What == HousesGame.Water));
+    }
+
+    /// <summary>They throw at what they can reach, watch from the well while that is nothing, and throw again as soon as it is something.</summary>
+    [Fact]
+    public void Neighbours_leave_what_they_cant_reach_and_say_once_that_the_roof_is_too_high()
+    {
+        StandIn near = new();
+        near.Shielded.Add(HouseMap.UpperFront);
+        HousesGame game = new(near, neighbours: 2);
+        game.Step(.1, There);
+        game.Light(game.SiteOf(0).Part(HouseMap.UpperFront));
+        game.Light(game.SiteOf(0).Part(HouseMap.Front));
+        for (int i = 0; i < 1500; i++) game.Step(.1, There);
+        Assert.NotEmpty(near.Poured);
+        Assert.All(near.Poured, one => Assert.Equal((0, HousesGame.PartOf(game.SiteOf(0).Part(HouseMap.Front))), one));
+        Assert.DoesNotContain(Told(game), one => one.What == HousesGame.OutOfReach);
+
+        near.Shielded.Add(HouseMap.Front);
+        game.Light(game.SiteOf(0).Part(HouseMap.RoofFront));
+        for (int i = 0; i < 300; i++) game.Step(.1, There);
+        int thrown = near.Poured.Count;
+        Vector3[] stand = [.. game.Neighbours.Seen().Select(one => one.Feet)];
+        for (int i = 0; i < 300; i++) game.Step(.1, There);
+        Assert.Equal(thrown, near.Poured.Count);
+        Assert.Equal(stand, game.Neighbours.Seen().Select(one => one.Feet));
+        Assert.Single(Told(game), one => one.What == HousesGame.OutOfReach);
+
+        near.Shielded.Clear();
+        for (int i = 0; i < 300; i++) game.Step(.1, There);
+        Assert.True(near.Poured.Count > thrown);
     }
 
     [Fact]
@@ -459,7 +489,10 @@ public sealed class HousesGameTests
         }
 
         internal List<(int House, int Part)> Poured { get; } = [];
-        public void Pours(House house, int part, Vector3 from) => Poured.Add((house.Number, part));
+        /// <summary>The parts that no water gets to.</summary>
+        internal HashSet<string> Shielded { get; } = [];
+        public int Hits(House house, int part, Vector3 from, float high) => Shielded.Contains(HouseMap.Parts[part].Name) ? 0 : 1;
+        public void Pours(House house, int part, Vector3 from, float high) => Poured.Add((house.Number, part));
 
         internal bool Wet { get; private set; }
         public void Rains(bool falls) => Wet = falls;

@@ -91,6 +91,31 @@ public sealed class NearFireTests(ITestOutputHelper writes)
         }
     }
 
+    /// <summary>Water comes in through a window. It doesn't go through a wall, nor higher than somebody can throw it.</summary>
+    [Fact]
+    public void Water_gets_to_what_a_window_shows_and_to_a_roof_only_if_it_is_thrown_high_enough()
+    {
+        using Blaze blaze = new();
+        blaze.Play(1, There);
+        foreach (string part in (string[])[HouseMap.UpperFront, HouseMap.RoofFront]) blaze.Do(() => blaze.Fire.Lights(blaze.Game.Houses[0], HousesGame.PartOf(blaze.Part(0, part)), .3));
+        blaze.Play(3, There);
+        Assert.True(blaze.Burns(blaze.Part(0, HouseMap.UpperFront)) && blaze.Burns(blaze.Part(0, HouseMap.RoofFront)));
+        Vector3 before = HouseMap.Middle(0, 15, 5, HouseMap.Deep + 11), behind = HouseMap.Middle(0, HouseMap.Wide / 2, 5, -12);
+        Assert.True(Hits(HouseMap.UpperFront, before, 4.7f) > 0);
+        // The floor up there is lower than that, but so is the sill of every window.
+        Assert.Equal(0, Hits(HouseMap.UpperFront, behind, 3.4f));
+        Assert.Equal(0, Hits(HouseMap.UpperFront, before, 2));
+        Assert.Equal(0, Hits(HouseMap.RoofFront, before, 4.7f));
+        Assert.True(Hits(HouseMap.RoofFront, before, 9) > 0);
+
+        int Hits(string part, Vector3 from, float high)
+        {
+            int hits = 0;
+            blaze.Do(() => hits = blaze.Fire.Hits(blaze.Game.Houses[0], HousesGame.PartOf(blaze.Part(0, part)), from, high));
+            return hits;
+        }
+    }
+
     /// <summary>A torch is held to the ridge from outside. In the rain the thatch goes out again, and in the dry the roof burns off. A fire on the ground floor doesn't mind the rain.</summary>
     [Fact]
     public void Rain_puts_out_the_thatch_and_not_what_burns_indoors()

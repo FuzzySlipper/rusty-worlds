@@ -457,6 +457,7 @@ internal sealed class HousesScene : IScene
         {
             HousesGame.Torch => $"You hold your torch to the {part}.",
             HousesGame.Water => $"{(known.By is string who ? $"The {who} throws" : "You throw")} a bucket of water at the {part}.",
+            HousesGame.OutOfReach => $"The {known.By} calls out: the {part} is too high for a bucket. A pump would reach it.",
             HousesGame.Brought => $"The {known.By} has taken the letter out of the {whole[0]} house.",
             HousesGame.Hidden => $"The letter lies in the {whole[0]} house now.",
             HousesGame.Taken => "You have the letter.",
