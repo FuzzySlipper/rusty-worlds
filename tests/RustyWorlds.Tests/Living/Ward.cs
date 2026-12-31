@@ -166,7 +166,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal Action<Zone> Over { get; set; } = _ => { };
     bool IZoneRules.Spares(Zone zone, ActorId who) => Spared(zone, NameOf(who));
     bool IZoneRules.Avoids(Zone zone, ActorId who) => AvoidsIt(zone, NameOf(who));
-    bool IZoneRules.Ignores(Zone zone, ActorId who) => (IgnoresIt ?? ((zone, name) => !AvoidsIt(zone, name)))(zone, NameOf(who));
+    bool IZoneRules.Ignores(Zone zone, ActorId who) => IgnoresIt is not null ? IgnoresIt(zone, NameOf(who)) : !AvoidsIt(zone, NameOf(who));
     bool IZoneRules.KeepsOut(Zone zone, ActorId who) => KeepsOutOf(zone, NameOf(who));
     bool IZoneRules.IsAt(Zone zone, Vector3 feet) => Burns(feet);
     void IZoneRules.Ended(Zone zone) => Over(zone);

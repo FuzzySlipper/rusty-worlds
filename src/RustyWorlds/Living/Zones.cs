@@ -230,7 +230,7 @@ public sealed class Zones
     /// <summary>
     /// Where somebody goes who stands in a danger that they know of, or null when they don't: the nearest ground half a metre clear of everything they keep out of, by a way that
     /// leads into nothing else. Where there is no such way, it leads through another danger, but never into what keeps them out (<see cref="IZoneRules.KeepsOut"/>): then it is the
-    /// spot farthest from the danger, and they stay there. Ask it at every step before they walk, and send them there. It is worked out when something has changed.
+    /// spot farthest from the danger, and they stay there. Ask it at every step before they walk, and send them there. It is worked out when something has changed, for many people over a few steps.
     /// </summary>
     /// <param name="who">Who.</param>
     /// <param name="grid">The grid they walk by, with <see cref="ZoneCells"/>.</param>

@@ -277,6 +277,68 @@ public sealed class RoundZonesTests
         Assert.All((string[])["ann", "bob"], name => Assert.True(street.FeetOf(name).Z < -1.5f, $"{street}"));
     });
 
+    /// <summary>A shove is a step like any other. Whoever has been shown a way out through nothing else isn't shoved from the gas into a fire, and whoever has none but through the fire may go in.</summary>
+    [Fact]
+    public void From_one_danger_into_another_only_whoever_has_no_other_way() => Bed.Run(Only, bed =>
+    {
+        Street street = new(bed, [Gas, Wall, Strip], ["ann"]);
+        street.Ward.KeepsOutOf = static (zone, _) => zone.Kind == Wall;
+        street.Put("ann", new(0, 0, -2.8f));
+        street.Ward.Zones.Lay(Gas, Place, default);
+        street.Ward.Zones.Lay(Strip, Place, new(0, 0, -3.4f));
+        street.Step(static _ => null);
+        ActorId ann = street.Ward.Of("ann");
+        Assert.True(May(-3.3f));
+        Assert.True(street.Ward.Zones.WayOut(ann, street.Known, new(16, 1, 8))!.Value.Z > 3);
+        Assert.False(May(-3.3f));
+        Assert.True(May(-2.5f));
+
+        // Something comes to lie across the other way too. Of the two she takes the fire.
+        street.Ward.Zones.Lay(Wall, Place, new(0, 0, 3.4f));
+        street.Step(static _ => null);
+        Assert.True(street.Ward.Zones.WayOut(ann, street.Known, new(16, 1, 8))!.Value.Z < -4);
+        Assert.True(May(-3.3f));
+        street.Put("ann", new(0, 0, 2.8f));
+        Assert.False(May(3.2f));
+
+        bool May(float z) => street.Ward.Zones.MayStep(street.Ward.Roster.WalkerOf(ann), new(0, 0, z));
+    });
+
+    /// <summary>What everybody is asked at each step takes no new memory: a hundred people, twenty of them in gas between two wards, and five zones.</summary>
+    [Fact]
+    public void Asking_for_a_hundred_people_at_every_step_takes_no_new_memory() => Bed.Run(Only, bed =>
+    {
+        string[] names = [.. Enumerable.Range(0, 100).Select(static i => $"p{i}")];
+        Street street = new(bed, [Gas, Wall, Strip], names);
+        street.Ward.KeepsOutOf = static (zone, _) => zone.Kind == Wall;
+        street.Ward.AvoidsIt = static (_, name) => name[^1] != '7';
+        for (int i = 0; i < 100; i++) street.Put(names[i], i < 20 ? new(i % 5 * .8f - 1.6f, 0, i / 5 - 1.5f) : new(i % 20 - 9.5f, 0, 7 + i / 20 * .7f));
+        street.Ward.Zones.Lay(Gas, Place, default);
+        foreach ((ZoneKind kind, float z) in ((ZoneKind, float)[])[(Wall, -3.4f), (Wall, 3.4f), (Strip, -7), (Strip, -9)]) street.Ward.Zones.Lay(kind, Place, new(0, 0, z));
+        for (int i = 0; i < 5; i++) street.Step(static _ => null);
+        Walker[] walkers = [.. names.Select(name => street.Ward.Roster.WalkerOf(street.Ward.Of(name)))];
+        Ask(200);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int inside = Ask(200);
+        Assert.Equal((0, 18 * 200), (GC.GetAllocatedBytesForCurrentThread() - before, inside));
+
+        int Ask(int steps)
+        {
+            int inside = 0;
+            for (int step = 0; step < steps; step++)
+            {
+                foreach (Walker walker in walkers)
+                {
+                    if (street.Ward.Zones.WayOut(new(walker.Id), street.Known, new(16, 1, 8)) is not null) inside++;
+                    street.Ward.Zones.LeavesOut(walker);
+                    street.Ward.Zones.MayStep(walker, walker.Feet + new Vector3(0, 0, .05f));
+                }
+                street.Ward.Zones.Step();
+            }
+            return inside;
+        }
+    });
+
     [Fact]
     public void Whoever_is_within_as_a_ward_is_laid_may_leave_and_not_come_back() => Bed.Run(Lane, bed =>
     {

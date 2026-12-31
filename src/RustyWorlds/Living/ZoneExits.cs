@@ -18,16 +18,23 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
     private const float Clear = .5f;
 
     /// <summary>
-    /// How many spots are tried before it is taken that there is none, how far apart they lie at least, and for each metre from whoever looks, and how many cells a search for a way to
-    /// one may visit. Near ones are tried closely, and the ground behind a ward doesn't take up all the tries.
+    /// How many spots are tried before it is taken that there is none, how far apart they lie at least, and for each metre from whoever looks. Near ones are tried
+    /// closely, and the ground behind a ward doesn't take up all the tries.
     /// </summary>
     private const int Tries = 48;
     private const float Apart = .9f, Wider = .4f;
-    private const uint MostVisited = 4096;
 
     /// <summary>After how many looks it is looked again while a zone goes with somebody, for that one moves without a word.</summary>
     private const int Again = 60;
 
+    /// <summary>
+    /// After how many ways looked for in one step the others wait for the next. In the open the first way will do, and a crowd is served at once. Whoever is shut in takes many, and
+    /// eighteen of them at once would hold everything up for a moment that is seen.
+    /// </summary>
+    private const int AtOnce = 24;
+
+    private long looked;
+    private int searches;
     private readonly Dictionary<ActorId, Exit> exits = [];
     private readonly List<(float Far, Vector3 At)> spots = [];
     private readonly List<Vector3> tried = [];
@@ -59,6 +66,15 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
             return null;
         }
         if (exits.TryGetValue(who, out Exit known) && known.Laid == zones.Laid && known.Grid == grid.Revision && (look - known.Look < Again || !zones.AnyGoes)) return known.To;
+        if (looked != look) (looked, searches) = (look, 0);
+        if (searches >= AtOnce)
+        {
+            // They go on as before, or stand for a moment. Until they know better they go into nothing else.
+            if (exits.TryGetValue(who, out known)) return known.To;
+            Vector3 feet = roster.StandingOf(who).Feet;
+            exits[who] = new(feet, false, 0, 0, look);
+            return feet;
+        }
         using Timing timing = timedAs.Time();
         (Vector3 to, bool through) = Find(who, grid, search);
         exits[who] = new(to, through, zones.Laid, grid.Revision, look);
@@ -70,6 +86,8 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
         Walker walker = roster.WalkerOf(who);
         if (way?.Grid != grid) way = new(grid, .5f);
         ReadOnlyMemory<ulong> leavesOut = zones.LeavesOut(walker);
+        // As many cells as are looked at, and as many again for a way that leads round outside them. With fewer, somebody runs through a fire who had another way.
+        uint most = (uint)((2 * search.Rings + 1) * (2 * search.Rings + 1) * 2);
         spots.Clear();
         grid.StandIn(walker.Feet, search, (spots, walker.Feet), static (about, at) =>
         {
@@ -83,7 +101,7 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
             if (tried.Count >= Tries) break;
             if (Near(walker.Feet, at) || zones.Shunned(who, at, Clear) is not null) continue;
             tried.Add(at);
-            Into into = Leads(who, walker.Feet, at, leavesOut);
+            Into into = Leads(who, walker.Feet, at, most, leavesOut);
             if (into == Into.Nothing) return (at, false);
             if (into == Into.Danger) behind ??= at;
         }
@@ -99,7 +117,7 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
             if (tried.Count >= Tries || far < here + .3f) break;
             if (Near(walker.Feet, at)) continue;
             tried.Add(at);
-            if (Leads(who, walker.Feet, at, leavesOut) == Into.Nothing) return (at, false);
+            if (Leads(who, walker.Feet, at, most, leavesOut) == Into.Nothing) return (at, false);
         }
         return (walker.Feet, false);
     }
@@ -111,23 +129,24 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
         return false;
     }
 
-    private Into Leads(ActorId who, Vector3 from, Vector3 to, ReadOnlyMemory<ulong> leavesOut)
+    private Into Leads(ActorId who, Vector3 from, Vector3 to, uint mostVisited, ReadOnlyMemory<ulong> leavesOut)
     {
-        if (way!.Plan(way.Grid.Spatial, from, to, MostVisited, leavesOut) != NavigationPathOutcome.Reached) return Into.NoWay;
-        Into most = Into.Nothing;
+        searches++;
+        if (way!.Plan(way.Grid.Spatial, from, to, mostVisited, leavesOut) != NavigationPathOutcome.Reached) return Into.NoWay;
+        Into worst = Into.Nothing;
         Vector3 last = from;
         for (int i = 0; i < way.Points.Count; i++)
         {
             Vector3 next = way.Points[i];
             // Something may be thinner than a cell.
-            for (int part = 1; part <= 4; part++)
+            for (int part = 1; part <= 2; part++)
             {
-                Zones.Entry entry = zones.Enters(who, from, Vector3.Lerp(last, next, part / 4f));
+                Zones.Entry entry = zones.Enters(who, from, Vector3.Lerp(last, next, part / 2f));
                 if (entry == Zones.Entry.KeptOut) return Into.KeptOut;
-                if (entry == Zones.Entry.Danger) most = Into.Danger;
+                if (entry == Zones.Entry.Danger) worst = Into.Danger;
             }
             last = next;
         }
-        return most;
+        return worst;
     }
 }
