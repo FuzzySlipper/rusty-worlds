@@ -310,6 +310,14 @@ public sealed class WorksTests(ITestOutputHelper says)
         // The blow is played at another pace than the motion has: it is highest at .62 of the motion and at .73 of their time at it.
         Station early = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(0, .62f * 1.2f, InterruptWindow.Finishes))], move => table[move].Clip);
         Assert.True(!Can(early, .7f) && Can(early, .75f));
+        // Also on the way down. What is forbidden from a moment of the motion on, is so from when that moment is shown.
+        Crossroads.Bodily.Task blow = anvil.Tasks.Single(task => task.Does == Move.Hammers);
+        foreach (float from in (float[])[.1f, .3f, .5f, .7f, .8f, .95f, .99f])
+        {
+            Station stops = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(from * 1.2f, 1.2f, InterruptWindow.Finishes))], move => table[move].Clip);
+            Assert.All(Enumerable.Range(0, 1001).Select(i => i / 1000f).Where(into => MathF.Abs(blow.Along(into) - from) > .001f), into => Assert.Equal(blow.Along(into) < from, Can(stops, into)));
+        }
+        Assert.False(Can(anvil.Within([Marked(new InterruptWindow(1.14f, 1.2f, InterruptWindow.Finishes))], move => table[move].Clip), .97f));
         // Marks that say nothing leave a place as it is.
         Assert.Equal(anvil.Work.Does.Pieces[0].Stops, anvil.Within([Marked()], move => table[move].Clip).Work.Does.Pieces[0].Stops);
 

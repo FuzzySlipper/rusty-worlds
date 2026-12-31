@@ -45,7 +45,7 @@ internal sealed record Task(Move Does)
     internal float Along(float into) => Blow is not var (highest, by) ? into : into < by ? into / by * highest : highest + (into - by) / (1 - by) * (1 - highest);
 
     /// <summary>How far along their time at it they are when the move is so far along. It is <see cref="Along"/> the other way round.</summary>
-    private float When(float along) => Blow is not var (highest, by) ? along : along < highest ? along / highest * by : by + MathF.Sqrt((along - highest) / (1 - highest)) * (1 - by);
+    private float When(float along) => Blow is not var (highest, by) ? along : along < highest ? along / highest * by : by + (along - highest) / (1 - highest) * (1 - by);
 
     /// <summary>Those parts of their time at it in which both the place and the marks of the motion let them stop.</summary>
     /// <param name="own">What the place says, in their time.</param>
