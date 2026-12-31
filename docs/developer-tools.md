@@ -404,7 +404,7 @@ It needs the flying view (`FlyingView`), and says for that how far one sees from
 | `time.step 1` | Stops it, but for one step. A second has sixty |
 | `time.now` | Says how fast it goes, and what holds it if something does |
 
-**Faster is more steps, and never longer ones.** So the same things happen as at the world's own pace, down to the last digit: a raid that takes a minute is over in a second and ends the same way. You go faster too, so let go of the keys.
+**Faster is more steps, and never longer ones.** So the same things happen as at the world's own pace, down to the last digit: a raid that takes a minute is over in a second and ends the same way. A [fire near you](playing-in-words.md#again-exactly) doesn't yet. You go faster too, so let go of the keys.
 
 **A full scene may not reach sixty.** At most sixty steps are taken for one picture, so that there is time left to draw. `time.now` then says how fast it really goes.
 

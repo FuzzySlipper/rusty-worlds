@@ -221,11 +221,11 @@ Nothing now. Later, and only with Patch's yes:
 - **Nothing is missing.** A test goes through every key and every typed action, and fails if one has no partner and isn't on the list of those left out.
 - **Same result either way.** The same moves by key and by word end the same.
 - **Every scene can be played,** all seven, and each has one script in the default check.
-- **The same script twice** ends the same, also when it is left in the middle of a fight and gone on with.
+- **The same script twice** ends the same, also when it is left in the middle of a fight and gone on with. What has a fire near you in it [is the exception](#again-exactly).
 - **No peeking.** Someone behind a wall isn't mentioned until they come out.
 - **Stopping.** `go` stops when a wolf first comes into view and when it bites, but not because it is still there.
 - **Getting stuck** is noticed and said within a second or so of play.
-- **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose. Whatever can be typed in one can be typed in the other.
+- **Quick and watched agree.** A script from one ends the same in the other, and also on a machine made slow on purpose, unless [something burns near you](#again-exactly). Whatever can be typed in one can be typed in the other.
 - **The line stays out of the way.** While you type no key reaches the game, none stays held afterwards, and opening and closing it moves nothing.
 - **Blind play.** A small model plays each scene without help. What confused it is fixed in the words, not in its instructions.
 
