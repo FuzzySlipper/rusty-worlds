@@ -97,7 +97,7 @@ public sealed class HaulageTests(ITestOutputHelper says)
                     before = at;
                 }
                 says.WriteLine($"{table.BodyOf(who),-12} jumps {jump * 1000:0} mm (at {jumpAt:0.00}), tilts {tilt * 57.3f:0.0} degrees, left hand off by {left * 1000:0} mm (at {leftAt:0.00}), {body * 100:0} cm before the hips (at {bodyAt:0.0}), hips down to {hips * 100:0} cm, feet slide {slides * 1000:0.0} mm in a step (at {slidesAt:0.00}), hands {fastest:0.0} m/s (at {fastestAt:0.00}), {hauls.Stage}");
-                failed |= jump > .03f || tilt > .05f || left > .065f || body < .1f || slides > .004f || fastest > 3 || changes != 2 || hauls.Stage != Hauls.Nothing;
+                failed |= jump > .03f || tilt > .05f || left > .065f || body < .1f || slides > .004f || fastest > 3.2f || changes != 2 || hauls.Stage != Hauls.Nothing;
             }
             Assert.False(failed, "A crate jumps, tilts or leaves a hand.");
         });

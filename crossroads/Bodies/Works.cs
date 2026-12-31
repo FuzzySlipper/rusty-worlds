@@ -272,9 +272,10 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
             float much = share[(int)task.Does];
             if (much <= 0) continue;
             Hands its = task.At((float)along[(int)task.Does], up);
-            float far = much / (under += much);
-            far = far * far * (3 - 2 * far);
-            all = new(Grip.Mix(all.Right, its.Right, far), Grip.Mix(all.Left, its.Left, far), all.Out + (its.Out - all.Out) * far, all.Leans + (its.Leans - all.Leans) * far);
+            float part = much / (under += much), far = part * part * (3 - 2 * part);
+            // The deeper lean comes first and goes last. Else a hand would leave what it is on while they straighten up or bend.
+            float leans = its.Leans < all.Leans ? part * part : 1 - (1 - part) * (1 - part);
+            all = new(Grip.Mix(all.Right, its.Right, far), Grip.Mix(all.Left, its.Left, far), all.Out + (its.Out - all.Out) * far, all.Leans + (its.Leans - all.Leans) * leans);
             between = MathF.Min(between, MathF.Abs(2 * far - 1));
         }
         Vector3 over = Vector3.UnitY * (Over * (1 - between * between));
@@ -365,7 +366,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
             ],
         })
     {
-        Waits = (Axe(new(.1f, .9f, .35f), new(.7f, .35f, .5f)), Task.Other(Axe(new(.1f, .9f, .35f), new(.7f, .35f, .5f)), Apart)),
+        WaitsLeaning = .12f, Over = .07f, Waits = (Axe(new(.12f, .93f, .34f), new(.76f, .22f, .56f)), Task.Other(Axe(new(.12f, .93f, .34f), new(.76f, .22f, .56f)), Apart)),
         Stands = [new(new(0, .22f, LogAhead), new(.46f, .44f, .46f), Bark), new(new(0, (LogHigh + .44f) / 2, LogAhead), new(.22f, LogHigh - .44f, .22f), Cut)],
     };
 
@@ -389,7 +390,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
         new Task(Move.Saws) { Goes = [new(0, pushes), new(.5f, pulls)], Leaves = .3f, Keeps = holdsWood, Leans = .15f })
     {
         // The saw stays in the wood, also when they turn away and let go of it.
-        Waits = (pushes, holdsWood), WaitsLeaning = .45f, Over = 0, LetsGo = true, Closer = .17f,
+        Waits = (pushes, holdsWood), WaitsLeaning = .7f, Over = 0, LetsGo = true, Closer = .17f,
         Stands =
         [
             // The log, cut half through where the saw is.

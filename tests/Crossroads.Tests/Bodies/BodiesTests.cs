@@ -70,6 +70,37 @@ public sealed class BodiesTests
         });
     }
 
+    /// <summary>A person who waits stands on nearly straight legs, with the hips over the feet. The first motions of the villages had everybody on bent knees, leaning back.</summary>
+    [Fact]
+    public void WhoeverWaitsOrListensStandsUpright()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            MoveTable table = MoveTable.Read();
+            foreach ((string name, BodyFiles files) in table.Bodies)
+            {
+                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Village));
+                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
+                engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
+                AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+                foreach (Move move in (Move[])[Move.Idle, Move.Listen, Move.Nod, Move.Talk])
+                {
+                    JointPose[] pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, table[move].Clip, .3f, new(default, Quaternion.Identity, Vector3.One))).ToArray();
+                    foreach (string side in (string[])["_l", "_r"])
+                    {
+                        (Vector3 hip, Vector3 knee, Vector3 ankle) = (At("thigh" + side), At("calf" + side), At("foot" + side));
+                        float bent = 180 - MathF.Acos(Vector3.Dot(Vector3.Normalize(hip - knee), Vector3.Normalize(ankle - knee))) * 180 / MathF.PI;
+                        Assert.True(bent < 15, $"The {name} stands on a knee bent by {bent:0} degrees ({move}).");
+                    }
+                    float off = (At("thigh_l").Z + At("thigh_r").Z - At("foot_l").Z - At("foot_r").Z) / 2;
+                    Assert.True(MathF.Abs(off) < (move == Move.Talk ? .12f : .05f), $"The {name}'s hips are {off:0.00} m from over the ankles ({move}).");
+                    Vector3 At(string joint) => pose[Array.FindIndex(joints, one => one.Id == joint)].Model.Translation;
+                }
+            }
+        });
+    }
+
     /// <summary>The rammer is drawn by itself, so whoever holds it up has to reach it.</summary>
     [Fact]
     public void TheGunnerHoldsHisRammerInHisFists()

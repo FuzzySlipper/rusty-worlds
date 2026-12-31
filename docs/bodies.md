@@ -63,7 +63,8 @@ a body names the motions of another frame.
 A motion from Studio's library goes into `packs/village.pack.json` instead, by its number there. With `--village` the command makes only those. Studio's runner fits each to the frame, puts the feet down, and
 stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. `Marks.cs` reads the second for places of work, and also when the feet of
 the walk come down and leave the ground, for `Steps`. Studio's marks often have only the flat foot and not how it leaves over the toes. Such a one, down for less than half of the
-stride, says when it lands, and when it lifts is seen from the motion. One that slides is no use at all. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
+stride, says when it lands, and when it lifts is seen from the motion. One that slides is no use at all. A foot that is put down doesn't bend a knee more than the motion does,
+unless the pack asks for it with `"legStretch": 0.985`: the motions for work have that, because their hands were fitted with bent knees. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
 
 ## In the game's code
 
@@ -247,7 +248,8 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
 
 A motion comes from Motion Studio with its licence. Check each before it goes into a public repository, for the library once had some made from samples that mustn't be passed on. The walk, sitting down
 and getting up that Crossroads uses are there as `villager.walk_loop`, `villager.sit_down` and `villager.stand_up`. In the last two the hips stay over the origin, because the seat
-says where the body is: play them at `Settled.Into`, and not by the clock.
+says where the body is: play them at `Settled.Into`, and not by the clock. Packs that Studio made before 2026-12-31 have everybody who waits on knees bent by 20 degrees, leaning ahead or back.
+Make those again, and then look at the hands of whoever waits at their work: they stand a little higher and further back now.
 
 ## Near and far
 

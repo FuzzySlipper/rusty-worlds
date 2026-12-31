@@ -16,7 +16,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 0,
+            "maxSlideMmPerSec": 0.1,
             "minHeightMm": 0
           }
         ],
@@ -27,7 +27,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 0,
+            "maxSlideMmPerSec": 0.1,
             "minHeightMm": 0
           }
         ]
@@ -58,8 +58,8 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 32.5,
-            "minHeightMm": 2.4
+            "maxSlideMmPerSec": 0.2,
+            "minHeightMm": 0
           }
         ],
         "right": [
@@ -69,7 +69,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 32.5,
+            "maxSlideMmPerSec": 0.4,
             "minHeightMm": 0
           }
         ]
@@ -99,9 +99,9 @@
             "endSec": 1.6,
             "startNorm": 0,
             "endNorm": 1,
-            "zone": "heel",
+            "zone": "forefoot",
             "maxSlideMmPerSec": 0,
-            "minHeightMm": 2.6
+            "minHeightMm": 0
           }
         ],
         "right": [
@@ -110,7 +110,7 @@
             "endSec": 1.6,
             "startNorm": 0,
             "endNorm": 1,
-            "zone": "heel",
+            "zone": "forefoot",
             "maxSlideMmPerSec": 0,
             "minHeightMm": 0
           }
@@ -184,7 +184,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 2.4,
+            "maxSlideMmPerSec": 2.6,
             "minHeightMm": 0
           }
         ],
@@ -195,7 +195,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 3,
+            "maxSlideMmPerSec": 3.2,
             "minHeightMm": 0
           }
         ]
@@ -204,7 +204,7 @@
         "mode": "in_place",
         "totalDeltaM": [
           0,
-          -0.001,
+          0,
           0
         ],
         "horizontalDistanceM": 0,
@@ -791,7 +791,7 @@
         "mode": "in_place",
         "totalDeltaM": [
           0.001,
-          0,
+          0.001,
           0.006
         ],
         "horizontalDistanceM": 0.006,
@@ -833,7 +833,7 @@
         "mode": "in_place",
         "totalDeltaM": [
           -0.001,
-          0,
+          0.001,
           0
         ],
         "horizontalDistanceM": 0.001,
