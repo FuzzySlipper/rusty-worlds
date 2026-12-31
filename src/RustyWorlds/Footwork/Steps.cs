@@ -34,8 +34,11 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
 {
     /// <summary>The part of the clip's cadence at which one steps who goes nowhere, and the one at which one turns.</summary>
     private const float SlowCadence = .85f, TurnCadence = 1.25f;
-    /// <summary>How much longer than the clip's the steps get of one who is faster: no leg reaches further.</summary>
-    private const float Longest = 1.2f;
+    /// <summary>
+    /// How much longer than the clip's the steps get of one who walks faster, and of one who runs. In a walk that is longer the foot behind pulls the body down
+    /// before it is lifted, and with more steps in a run a foot misses its turn. At how many times the clip's pace a walk begins to be a run, and is one.
+    /// </summary>
+    private const float Longest = 1.05f, LongestRunning = 1.2f, BeginsToRun = 1.5f, Runs = 2;
     /// <summary>What counts as going, in metres a second, and as turning, in radians a second. How near a foot is there, in metres and radians.</summary>
     private const float Goes = .03f, LeastTurn = .05f, InPlace = .012f, Straight = .06f;
     /// <summary>The part of its turn within which a foot may still be lifted, and how little of a walk it must be for the turns to begin anew.</summary>
@@ -188,7 +191,7 @@ public sealed class Steps(Stride stride, StepsTuning tuning)
             if (first >= 0) (Planted, Phase) = (false, stride.Lifts[first]);
         }
         // Whoever is faster than the clip takes longer steps and more of them, and from some length on only more.
-        float cadence = (pace > 1 ? MathF.Max(MathF.Sqrt(pace), pace / Longest) : float.Lerp(turns ? TurnCadence : SlowCadence, 1, Walks)) / stride.Seconds;
+        float cadence = (pace > 1 ? MathF.Max(MathF.Sqrt(pace), pace / float.Lerp(Longest, LongestRunning, Math.Clamp((pace - BeginsToRun) / (Runs - BeginsToRun), 0, 1))) : float.Lerp(turns ? TurnCadence : SlowCadence, 1, Walks)) / stride.Seconds;
         cadence *= 1 + Hurries * Late(speed, cadence);
         Phase = Part(Phase + cadence * seconds);
         for (int side = 0; side < feet.Length; side++) Move(ref feet[side], side, cadence, seconds, !feet[1 - side].Up);

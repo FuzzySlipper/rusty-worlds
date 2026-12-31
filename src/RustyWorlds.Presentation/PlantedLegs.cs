@@ -58,10 +58,10 @@ public sealed class PlantedLegs
     /// <summary>How far a foot that is left behind rises over its ball before the body goes down for it, in radians, and in how many halvings that is looked for.</summary>
     private const float Rises = -1.3f;
     private const int Halvings = 7;
-    /// <summary>Over how many metres a walking body begins to go down before a leg is too short.</summary>
-    private const float GoesDownOver = .06f;
-    /// <summary>How high a foot is lifted when the body no longer goes down for it, in metres.</summary>
-    private const float LetGo = .006f;
+    /// <summary>Over how many metres a walking body begins to go down before a leg is too short. With much more, nobody has a straight leg under them.</summary>
+    private const float GoesDownOver = .02f;
+    /// <summary>How high a foot is lifted when the body no longer goes down for it, in metres. It makes room for one that comes down from the same height on.</summary>
+    private const float LetGo = .03f;
     /// <summary>The height at which the toes have come off the ground, in metres.</summary>
     private const float ToesFree = .02f;
     /// <summary>How far the heel is behind the ankle, as a part of how far the ball is before it.</summary>
