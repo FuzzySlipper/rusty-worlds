@@ -90,12 +90,7 @@ public sealed class Sites
     }
 
     /// <summary>What goes on with a part of this kind, or null.</summary>
-    public Ongoing? Find(SitePart part, OngoingKind kind)
-    {
-        // A game may ask at every step, so nothing is made for it.
-        foreach (Ongoing one in ongoing) if (one.Part == part && one.Kind == kind) return one;
-        return null;
-    }
+    public Ongoing? Find(SitePart part, OngoingKind kind) => ongoing.Find(one => one.Part == part && one.Kind == kind);
 
     /// <summary>Something is over before its moment: the fire is put out, the masons have gone home.</summary>
     public void End(Ongoing one)

@@ -545,7 +545,7 @@ internal sealed class LetterDay : IQuestRules, IJourneyRules
         // Where the room has burnt, the drawer has too.
         if (Paper.WasLostInItsDrawer && LetterMap.Flat(HouseMap.Middle(Paper.House, HouseMap.Wide / 2, 0, HouseMap.Deep / 2), feet) < SeesTheHouse) LearnsOfIt(LetterMap.You, How.Saw);
         // Near the player it is the Engine's fire that burns, and no list says when.
-        if (!now.HasMoved && HerHouseBurns) MovesNow();
+        if (!now.HasMoved && HerHouse.IsNear && HerHouseBurns) MovesNow();
         if (told)
         {
             told = false;
