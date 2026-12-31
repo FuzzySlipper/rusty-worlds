@@ -412,6 +412,38 @@
       "audit": {
         "strictHumanoid": false
       }
+    },
+    {
+      "id": "pumps",
+      "name": "Village-Pumps",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.pump_loop"
+      },
+      "finish": {
+        "loop": true,
+        "pinFeet": true,
+        "legStretch": 0.985
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "throws-water",
+      "name": "Village-Throws-Water",
+      "source": {
+        "kind": "seed",
+        "seedId": "villager.throws_water"
+      },
+      "finish": {
+        "loop": false,
+        "pinFeet": true
+      },
+      "audit": {
+        "strictHumanoid": false
+      }
     }
   ]
 }

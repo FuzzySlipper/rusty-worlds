@@ -91,6 +91,8 @@ Whoever was hit lies on the ground, which is shown like a bed without height (`B
 their feet, a little to the side, and pulls them up by the hand (`Raising`). Both motions begin at the same moment, and `Clasp` leads the two right hands to the middle between where the motions
 have them, or as near to that as both arms reach. So they meet whoever the two are. Neither goes anywhere until that is over. A save doesn't keep it: after loading both stand.
 
+What people do with something that goes by a clock of its own is led by that clock, and never the other way round. The bar of the pump by the two houses goes up and down (`Pumping`), those who have it are as far along their motion as the bar is (`into`), and `Bodies.Pumps` puts both hands on it. The two sides are half a stroke apart. A bucket (`Pail`) hangs from the right hand, and the rules of the fire say when its water leaves it. The motion is timed so that both arms are ahead just then, and `Bodies.Carries` has the left hand tip it. The time for the throw goes off what they have at the well, so they come as often as before.
+
 Whoever runs because they are afraid leans further ahead and holds their arms close: `Flees(id)`, said anew for every picture like `Speaks`. That motion has the same stride as the ordinary run,
 so one can go over into the other in the middle of a step. Its arms hold quite still, so half of the ordinary run swings them. A town says it of whoever runs home from a shot, the village of whoever runs from raiders.
 
@@ -272,7 +274,6 @@ that move, so `Bodies` changes the model itself.
 
 ## What is missing
 
-- Whoever works the firemen's pump only stands at it, and whoever throws a bucket of water does too.
 - Striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
   doesn't come down.
 - Whoever sleeps has their shoes on.

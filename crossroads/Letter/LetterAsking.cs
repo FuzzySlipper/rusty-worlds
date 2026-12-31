@@ -253,7 +253,7 @@ internal sealed class LetterAsking : IConversationRules, ITalkViewRules
     internal System.Numerics.Vector3? Stands(string who)
     {
         if (who != LetterMap.Weaver) return Paper.WhereIs(who).Feet;
-        foreach ((int one, System.Numerics.Vector3 feet, _, _) in game.Neighbours.Seen()) if (game.Neighbours.Helpers[one].Name == who) return feet;
+        foreach ((int one, System.Numerics.Vector3 feet, _, _, _) in game.Neighbours.Seen()) if (game.Neighbours.Helpers[one].Name == who) return feet;
         return null;
     }
 

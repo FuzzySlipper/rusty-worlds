@@ -40,6 +40,9 @@ internal enum Move
 
     // How one gets up from the ground with a hand from somebody, and how that one pulls. Both begin at the same moment.
     GetsUp, PullsUp,
+
+    // How one works a pump with both hands, one stroke over and over, and how one throws water from a bucket. The pump and the throw say how far they are.
+    Pumps, ThrowsWater,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>

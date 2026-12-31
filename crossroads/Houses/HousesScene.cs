@@ -32,7 +32,7 @@ internal sealed class HousesScene : IScene
     private const float Reach = 3, Throws = 7, Hand = 1.8f, Rests = 10;
     private const string Fuse = "a burning fuse", Drawer = "letter";
     private static readonly Color Grass = new(.30f, .42f, .24f, 1), Road = new(.46f, .40f, .31f, 1), Barn = new(.40f, .25f, .20f, 1), Hedge = new(.16f, .28f, .16f, 1), Stone = new(.5f, .5f, .48f, 1),
-        Paper = new(.93f, .90f, .78f, 1), Powder = new(.2f, .2f, .22f, 1), Glow = new(1, .5f, .12f, 1), Apron = new(.30f, .34f, .52f, 1), Shawl = new(.62f, .30f, .26f, 1), Pail = new(.55f, .56f, .60f, 1), Coat = new(.42f, .16f, .14f, 1), Brass = new(.66f, .50f, .22f, 1), Spout = new(.70f, .82f, .92f, 1);
+        Paper = new(.93f, .90f, .78f, 1), Powder = new(.2f, .2f, .22f, 1), Glow = new(1, .5f, .12f, 1), Apron = new(.30f, .34f, .52f, 1), Shawl = new(.62f, .30f, .26f, 1), Bucket = new(.55f, .56f, .60f, 1), Coat = new(.42f, .16f, .14f, 1), Brass = new(.66f, .50f, .22f, 1), Spout = new(.70f, .82f, .92f, 1);
     private static readonly Vector3 West = new(-16, -1, -14), East = new(66, 8, 24);
 
     // The barn and the long hedge stand so that nobody who is past them sees the houses.
@@ -450,7 +450,7 @@ internal sealed class HousesScene : IScene
         bodies.SeenFrom = seenFrom ?? feet;
         if (Game.Letter == LetterIs.InItsDrawer) world.Draw(id++, new Box(DrawerAt + new Vector3(0, .02f, HouseMap.Cube * .52f), new(.2f, .12f, .02f), Paper));
         if (Day is LetterDay day) DrawPeople(ref id, day);
-        foreach ((int who, Vector3 stands, Vector3 way, bool full) in Game.Neighbours.Seen())
+        foreach ((int who, Vector3 stands, Vector3 way, bool full, float? throws) in Game.Neighbours.Seen())
         {
             if (who == Firemen)
             {
@@ -458,9 +458,14 @@ internal sealed class HousesScene : IScene
                 continue;
             }
             float yaw = Facing.Yaw(way);
-            Person(ref id, FirstBody + (ulong)who, LooksLike[Game.Neighbours.Helpers[who].Name], Move.Stand, stands, yaw, who == 0 ? Apron : Shawl);
-            // The bucket hangs from the right hand, and is held out in front to throw.
-            world.Draw(id++, new Box(stands + (full ? way * .35f + Vector3.UnitY * .8f : new Vector3(-way.Z, 0, way.X) * .34f + Vector3.UnitY * .56f), new(.26f, .28f, .26f), Pail), yaw);
+            if (Person(ref id, FirstBody + (ulong)who, LooksLike[Game.Neighbours.Helpers[who].Name], throws is null ? Move.Stand : Move.ThrowsWater, stands, yaw, who == 0 ? Apron : Shawl, throws is float since ? Pail.Into(since) : null))
+            {
+                bodies.Carries(id, FirstBody + (ulong)who, throws, full);
+                id += (ulong)Pail.Full.Length;
+                if (throws - Pail.Swings is float flies and >= 0) Splash(ref id, stands, way, flies);
+            }
+            // Where nobody has a body the bucket is a box beside them, and is held out in front when it is full.
+            else world.Draw(id++, new Box(stands + (full ? way * .35f + Vector3.UnitY * .8f : new Vector3(-way.Z, 0, way.X) * .34f + Vector3.UnitY * .56f), new(.26f, .28f, .26f), Bucket), yaw);
         }
         foreach (Ongoing one in Game.Sites.Ongoing)
         {
@@ -503,15 +508,37 @@ internal sealed class HousesScene : IScene
     private const ulong FirstBody = 10_000;
 
     /// <summary>Somebody with their body, or a box in their coat's colour where there is none.</summary>
-    private void Person(ref ulong id, ulong body, string looks, Move does, Vector3 at, float yaw, Color coat)
+    /// <param name="into">How far along what they do they are, if the scene says that.</param>
+    /// <returns>Whether they have a body.</returns>
+    private bool Person(ref ulong id, ulong body, string looks, Move does, Vector3 at, float yaw, Color coat, float? into = null)
     {
         bool lies = does == Move.Lie;
-        if (bodies.Show(body, looks, does, at, lies ? yaw + MathF.PI : yaw, Game.Clock.Played)) return;
+        if (bodies.Show(body, looks, does, at, lies ? yaw + MathF.PI : yaw, Game.Clock.Played, into: into)) return true;
         world.Draw(id++, new Box(at + Vector3.UnitY * (lies ? .18f : .87f), lies ? new(.45f, .35f, 1.75f) : new(.45f, 1.75f, .35f), coat), yaw);
+        return false;
+    }
+
+    /// <summary>The water that somebody has thrown, on its way through the air.</summary>
+    /// <param name="flies">For how long it does.</param>
+    private void Splash(ref ulong id, Vector3 stands, Vector3 way, float flies)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            float fast = 5 + i * .5f, up = 1.2f + 2.6f * flies - 4.9f * flies * flies + i * .03f;
+            Vector3 aside = new Vector3(-way.Z, 0, way.X) * ((i % 3 - 1) * (.05f + flies * .5f));
+            world.Draw(id++, new Box(stands + way * (.75f + fast * flies) + aside + Vector3.UnitY * up, new Vector3(.12f, .1f, .3f) * (1 - flies * .8f), Spout), Facing.Yaw(way));
+        }
     }
 
     // Who of those that help comes with the pump.
     private const int Firemen = 2;
+
+    // How far each bar of the pump is from its middle, and how far apart those stand who have it, in metres.
+    private const float Bar = .54f, Elbows = .85f;
+
+    // How far the bars go now, from 0 to 1, and when that was so.
+    private float pumping;
+    private double pumped;
 
     /// <summary>The pump on its cart, three at each side of it, and the water when it runs.</summary>
     private void Draw(ref ulong id, Vector3 stands, Vector3 way, bool runs)
@@ -519,15 +546,18 @@ internal sealed class HousesScene : IScene
         float yaw = Facing.Yaw(way);
         Vector3 aside = new(-way.Z, 0, way.X);
         world.Draw(id++, new Box(stands + Vector3.UnitY * .55f, new(.8f, .7f, 1.3f), Brass), yaw);
+        // The bars come to rest in the middle.
+        pumping = Math.Clamp(pumping + (runs ? 1 : -1) * MathF.Max(0, (float)(Game.Clock.Played - pumped)) * 2, 0, 1);
+        pumped = Game.Clock.Played;
         for (int i = 0; i < Helper.Firemen.People; i++)
         {
             // They turn to it while it runs.
-            float side = i % 2 == 0 ? 1 : -1;
-            Person(ref id, FirstBody + 10 + (ulong)i, Pumpers[i], Move.Stand, stands + aside * side * .8f + way * (i / 2 - 1) * .75f, runs ? Facing.Yaw(aside * -side) : yaw, Coat);
+            float side = i % 2 == 0 ? 1 : -1, faces = Facing.Yaw(aside * -side), into = Pumping.Into(Game.Clock.Played, side < 0);
+            ulong body = FirstBody + 10 + (ulong)i;
+            if (Person(ref id, body, Pumpers[i], runs ? Move.Pumps : Move.Stand, stands + aside * side * (Bar + Pumping.Ahead) + way * (i / 2 - 1) * Elbows, runs ? faces : yaw, Coat, runs ? into : null)) bodies.Pumps(body, Pumping.High(into, pumping), faces);
         }
-        // Nobody has a motion for pumping yet, so what goes up and down is its two handles.
         foreach (float side in (ReadOnlySpan<float>)[-1, 1])
-            world.Draw(id++, new Box(stands + aside * side * .52f + Vector3.UnitY * (.98f + (runs ? side * .1f * (float)Math.Sin(Game.Clock.Now * 5) : 0)), new(.06f, .06f, 1.9f), Brass), yaw);
+            world.Draw(id++, new Box(stands + aside * side * Bar + Vector3.UnitY * Pumping.High(Pumping.Into(Game.Clock.Played, side < 0), pumping), new(.05f, .05f, 2 * Elbows + .6f), Brass), yaw);
         if (!runs) return;
         for (int i = 0; i < 5; i++)
         {
@@ -622,7 +652,7 @@ internal sealed class HousesScene : IScene
         }
         if (Game.Letter == LetterIs.InItsDrawer) things.Add(new Thing(Drawer, ThingKind.Something, DrawerAt - Vector3.UnitY * .1f, new(.25f, .25f)) { OnMap = Day is null });
         for (int i = 0; i < HouseMap.Houses.Length; i++) things.Add(new Thing($"{HouseMap.Houses[i].Name}-door", ThingKind.Place, HouseMap.Middle(i, HouseMap.Wide / 2, 0, HouseMap.Deep + 1) with { Y = 0 }, new(.8f, .5f)) { OnMap = Day is not null });
-        foreach ((int who, Vector3 stands, _, _) in Game.Neighbours.Seen()) things.Add(new Thing(Game.Neighbours.Helpers[who].Name, ThingKind.Someone, stands, new(.3f, 1.75f)));
+        foreach ((int who, Vector3 stands, _, _, _) in Game.Neighbours.Seen()) things.Add(new Thing(Game.Neighbours.Helpers[who].Name, ThingKind.Someone, stands, new(.3f, 1.75f)));
         things.Add(new Thing("well", ThingKind.Something, new(4, 0, 8.5f), new(.9f, .6f)));
         things.Add(new Thing("barn", ThingKind.Something, new(29, 0, 3), new(5, .6f)));
     }

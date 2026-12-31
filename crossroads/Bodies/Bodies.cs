@@ -612,6 +612,32 @@ internal sealed class Bodies : IDisposable
         world.Hang(first, id, "hand_r", what.Part with { Centre = where }, turn);
     }
 
+    /// <summary>They pump, for this picture only, and have the bar in both hands for as long as they do and face it.</summary>
+    /// <param name="high">How high the bar is.</param>
+    /// <param name="yaw">Which way one faces who stands at it.</param>
+    internal void Pumps(ulong id, float high, float yaw)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        float much = Eased(one.Busy[(int)Move.Pumps]) * Station.Stays(MathF.IEEERemainder(one.Walks!.Yaw - yaw, MathF.Tau));
+        (Grip right, Grip left) = Pumping.Hands(high);
+        (one.Right, one.Left) = (Reaches(right with { Weight = much }, true, 1), Reaches(left with { Weight = much }, false, 1));
+    }
+
+    /// <summary>They have a bucket in their right hand or throw water from it, for this picture only.</summary>
+    /// <param name="first">The number under which the scene draws the first piece of it.</param>
+    /// <param name="seconds">How long ago they began to throw, or null while they only carry it.</param>
+    /// <param name="full">Whether there is water in it.</param>
+    internal void Carries(ulong first, ulong id, float? seconds, bool full)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        (Grip right, Grip left, float tips) = Pail.Hands(seconds, one.Level!.Right.Up);
+        (one.Right, one.Left) = (Reaches(right, true, 1), Reaches(left, false, 1));
+        // It is where the right hand is, and tips as the left one has it.
+        Quaternion back = Quaternion.Inverse(one.Right.Turned), turn = Quaternion.CreateFromAxisAngle(Vector3.UnitX, tips);
+        Vector3 at = Sees(right.At);
+        foreach (Box part in full ? Pail.Full : Pail.Empty) world.Hang(first++, id, "hand_r", part with { Centre = Vector3.Transform(at + Vector3.Transform(part.Centre, turn) - one.Right.Wrist, back) }, back * turn);
+    }
+
     /// <summary>One of them pulls the other up, and their right hands clasp half way between where both motions have them, or as near to that as both arms get. Both were just shown.</summary>
     /// <param name="seconds">How long ago they began.</param>
     internal void Clasp(ulong pulls, ulong rises, float seconds)
@@ -679,7 +705,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp or Move.Pumps or Move.ThrowsWater;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)

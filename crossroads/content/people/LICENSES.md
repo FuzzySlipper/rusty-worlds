@@ -37,6 +37,8 @@ What Kimodo made, with the model `nvidia/Kimodo-SOMA-RP-v1.2`:
 | Village-Bed-Out-Left and -Right | `villager.bed_out`, `villager.bed_out_other` | 6 | A person lying on their back in bed sits up, swings their legs over the edge and stands up. |
 | Village-Pulled-Up | `villager.pulled_up` | 3 | A person lying on their back on the ground stretches up the right hand and is pulled up by it to their feet. |
 | Village-Pulls-Up | `villager.pulls_up` | 5 | A person bends down, reaches out the right hand to somebody lying on the ground, takes their hand and pulls them up to their feet. |
+| Village-Pumps | `villager.pump_loop` | 3 | A person lifts a barbell from the thighs to the chest with both hands and lowers it again, over and over in a quick rhythm, leaning forward each time it goes down. |
+| Village-Throws-Water | `villager.throws_water` | 1 | A person holding a bucket of water with both hands swings it back and throws the water forward at a fire. |
 
 The second of each pair for a bed is the first one with left and right exchanged. The two for pulling somebody up begin at the same moment, and the game leads the two hands to each other.
 

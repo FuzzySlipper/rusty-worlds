@@ -256,6 +256,9 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     // From when to when the hands leave it as one turns away, in radians.
     private const float Holds = .35f, Left = .7f;
 
+    /// <summary>How much of a hand stays on what it is at when somebody has turned away from it so far, from 0 to 1.</summary>
+    internal static float Stays(float turned) => 1 - Math.Clamp((MathF.Abs(turned) - Holds) / (Left - Holds), 0, 1);
+
     /// <summary>Where the hands go.</summary>
     /// <param name="works">What they are at. Whoever gets in has their hands go to what they begin with, and whoever gets out puts down what they have in them first.</param>
     /// <param name="up">How high their hands get.</param>
@@ -288,7 +291,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
             all = new(Grip.Mix(all.Right, lies.Right, far), Grip.Mix(all.Left, lies.Left, far), all.Out + (lies.Out - all.Out) * far, all.Leans);
             isIn = 1 - Task.Eased((works.Into - Down) / (1 - Down));
         }
-        if (LetsGo) isIn *= 1 - Math.Clamp((MathF.Abs(turned) - Holds) / (Left - Holds), 0, 1);
+        if (LetsGo) isIn *= Stays(turned);
         return new(all.Right with { Weight = all.Right.Weight * isIn }, all.Left with { Weight = all.Left.Weight * isIn }, all.Out * isIn, all.Leans * isIn);
     }
 

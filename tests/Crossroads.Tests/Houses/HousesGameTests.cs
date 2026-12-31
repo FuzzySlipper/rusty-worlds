@@ -333,6 +333,35 @@ public sealed class HousesGameTests
         Assert.Equal(Helper.Firemen.From, game.Neighbours.Seen().Single().Feet);
     }
 
+    /// <summary>The pump and the six at it take up room, and nobody with a bucket walks through them or throws from where they stand.</summary>
+    [Theory, InlineData(0), InlineData(1)]
+    public void Nobody_with_a_bucket_goes_where_the_pump_stands(int house)
+    {
+        StandIn near = new();
+        HousesGame game = new(near, helpers: [.. Helper.Two, Helper.Firemen]);
+        game.Step(.1, There);
+        foreach (string part in (string[])[HouseMap.Front, HouseMap.UpperFront, HouseMap.Back]) game.Light(game.SiteOf(house).Part(part));
+        for (int i = 0; i < 900; i++) game.Step(.1, There);
+        Assert.True(game.Neighbours.Tell(2, game.Clock.Now));
+        int thrown = 0, runs = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            game.Step(.1, There);
+            var all = game.Neighbours.Seen().ToArray();
+            if (all.FirstOrDefault(one => one.Who == 2) is not { Full: true } pump || game.Neighbours.Errand(2)?.What != Neighbours.Sprays) continue;
+            runs++;
+            Vector3 aside = new(-pump.Way.Z, 0, pump.Way.X);
+            foreach (var one in all.Where(one => one.Who != 2))
+            {
+                Vector3 off = one.Feet - pump.Feet;
+                (float across, float along) = (MathF.Abs(Vector3.Dot(off, aside)), MathF.Abs(Vector3.Dot(off, pump.Way)));
+                Assert.True(across > 1.4f || along > 1.4f, $"The {game.Neighbours.Helpers[one.Who].Name} is {across:0.0} m aside and {along:0.0} m along from the pump at {game.Clock.Now:0.0}");
+                if (one.Throws is >= 0) thrown++;
+            }
+        }
+        Assert.True(runs > 500 && thrown > 50, $"The pump ran in {runs} steps, and they threw in {thrown}.");
+    }
+
     [Fact]
     public void Whoever_is_to_help_again_while_a_house_burns_comes_without_waiting_for_more_to_catch()
     {
