@@ -367,10 +367,11 @@ internal sealed class NearFire : INearFire, IDisposable
             Until(known + after);
             foreach (FireSpot spot in engine.Fire.ReadBurning(trial).Span) if (CubeAt(house.Number, spot) is int cube) takes[HouseMap.Built[cube].Part] = true;
         }
-        // It may have lit something beside what it was held to. Where the house burns anyway, or was lit a moment ago by something else, that would have come from the fire, and later.
+        // It may have lit something beside what it was held to. Where the house burns anyway that would have come from the fire, and later. What something else has lit only a moment
+        // ago, like a bomb, burns whatever the torch does.
         bool alone = true;
-        for (int part = 0; part < cubes.Length; part++) alone &= cubes[part] == 0 || tried[house.Number, part];
-        for (int part = 0; part < cubes.Length; part++) if (alone || tried[house.Number, part]) cubes[part] = takes[part] ? 1 : 0;
+        for (int part = 0; part < cubes.Length; part++) alone &= burning[house.Number, part] == 0;
+        for (int part = 0; part < cubes.Length; part++) if (tried[house.Number, part] || alone && cubes[part] == 0) cubes[part] = takes[part] ? 1 : 0;
 
         // How long the fire burns until a time has been counted down, as it would have been here: a step of the game at a time, by which it may be one more or less.
         double Burns(double left)
