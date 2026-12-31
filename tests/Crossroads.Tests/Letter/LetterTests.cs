@@ -14,6 +14,23 @@ public sealed class LetterTests
     [Fact]
     public void Everything_in_it_can_come() => Assert.Empty(new Player().Day.Faults());
 
+    /// <summary>From everywhere where somebody of them stands to everywhere else, by the road.</summary>
+    [Fact]
+    public void Nobody_walks_through_a_hedge_or_a_wall()
+    {
+        Vector3[] all = [.. LetterMap.Places.Values.Select(static spot => spot.Feet), LetterMap.BeforeHerDoor.Feet, LetterMap.BeforeTheFarm.Feet, LetterMap.Away.Feet];
+        foreach (Vector3 from in all)
+            foreach (Vector3 to in all)
+            {
+                RustyWorlds.Roads.Road way = LetterMap.Way(from, to);
+                for (double along = 0; along <= way.Length; along += .1)
+                {
+                    Vector3 at = way.At(along).Feet;
+                    Assert.DoesNotContain(LetterMap.Boxes, box => !box.IsHidden && box.Centre.Y + box.Size.Y / 2 > .2f && Math.Abs(at.X - box.Centre.X) < box.Size.X / 2 + .2f && Math.Abs(at.Z - box.Centre.Z) < box.Size.Z / 2 + .2f);
+                }
+            }
+    }
+
     [Fact]
     public void Whoever_brings_it_before_she_moves_has_kept_their_word()
     {

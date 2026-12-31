@@ -465,6 +465,7 @@ internal sealed class HousesScene : IScene
         foreach ((string who, Color coat) in LetterMap.Coats)
         {
             Spot at = Game.TheLetter.WhereIs(who);
+            if (at.Feet.X > LetterMap.RoadEnds) continue;
             if (!day.IsUp(who))
             {
                 world.Draw(id++, new Box(at.Feet + Vector3.UnitY * .18f, new(.45f, .35f, 1.75f), coat), at.Yaw);
@@ -569,7 +570,9 @@ internal sealed class HousesScene : IScene
             foreach (string who in LetterMap.Places.Keys)
             {
                 bool up = day.IsUp(who);
-                things.Add(new Thing(up ? who : $"dead-{who}", up ? ThingKind.Someone : ThingKind.Something, Game.TheLetter.WhereIs(who).Feet, new(.3f, up ? 1.75f : .4f)));
+                Vector3 feet = Game.TheLetter.WhereIs(who).Feet;
+                if (feet.X > LetterMap.RoadEnds) continue;
+                things.Add(new Thing(up ? who : $"dead-{who}", up ? ThingKind.Someone : ThingKind.Something, feet, new(.3f, up ? 1.75f : .4f)));
             }
             if (Game.Letter == LetterIs.OnTheGround) things.Add(new Thing(Drawer, ThingKind.Something, Game.TheLetter.Fell, new(.2f, .2f)));
             for (int house = 0; house < HouseMap.Houses.Length; house++)

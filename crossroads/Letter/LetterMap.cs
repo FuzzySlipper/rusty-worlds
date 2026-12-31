@@ -30,6 +30,8 @@ internal static class LetterMap
     internal const int HerHouse = 0;
     internal static readonly Spot AtHerHouse = new(TheLetter.Street, new(-4.8f, 0, .2f), MathF.PI), BeforeHerDoor = new(TheLetter.Street, new(-3.2f, 0, -.6f), 0), AtTheFarm = new(TheLetter.Street, new(-62, 0, -1), MathF.PI),
         BeforeTheFarm = new(TheLetter.Street, new(-60.4f, 0, .4f), -MathF.PI / 2), Away = new(TheLetter.Street, new(300, 0, 4));
+    /// <summary>As far as the road goes in the east. Beyond it nobody is seen.</summary>
+    internal const float RoadEnds = 131;
 
     /// <summary>Where everybody belongs. The weaver is one of the neighbours and has a place there.</summary>
     internal static readonly IReadOnlyDictionary<string, Spot> Places = new Dictionary<string, Spot>
@@ -46,21 +48,25 @@ internal static class LetterMap
     internal static readonly Vector3 West = new(-70, -1, -14), East = new(66, 8, 24);
     internal static readonly Box[] Boxes =
     [
-        new(new(-2, -.5f, 5), new(144, 1, 46), Grass),
-        new(new(-2, .005f, RoadZ), new(144, .03f, 3.2f), Dirt),
+        // The road goes on past the hedge in the east, and so does whoever leaves by it.
+        new(new(29, -.5f, 5), new(206, 1, 46), Grass),
+        new(new(29, .005f, RoadZ), new(206, .03f, 3.2f), Dirt),
         new(new(29, 3, -6.5f), new(5, 6, 17), Barn),
-        new(new(38, 2.5f, 13), new(1.5f, 5, 24), Hedge),
+        new(new(38, 2.5f, 15.5f), new(1.5f, 5, 20), Hedge),
         new(new(-2, 1.5f, -16), new(144, 3, 1), Hedge),
         new(new(-2, 1.5f, 26), new(144, 3, 1), Hedge),
         new(new(-73, 1.5f, 5), new(1, 3, 43), Hedge),
-        new(new(68, 1.5f, 5), new(1, 3, 43), Hedge),
+        new(new(68, 1.5f, -7.25f), new(1, 3, 18.5f), Hedge),
+        new(new(68, 1.5f, 16), new(1, 3, 20), Hedge),
+        // Nobody but the player is kept in by this one.
+        new(new(68, 1.5f, RoadZ), new(1, 3, 4), Hedge) { IsHidden = true },
         // The two beside the road in the west leave it free, and one doesn't see far through between them.
         new(new(-26, 2.5f, -7), new(1.5f, 5, 18), Hedge),
         new(new(-34, 2.5f, 15.5f), new(1.5f, 5, 20), Hedge),
         new(new(4, .45f, 8.5f), new(1.2f, .9f, 1.2f), Stone),
         // The smithy with its anvil, the carter's cart, and the farm.
         new(new(62, 2, -7), new(8, 4, 7), Wall),
-        new(new(60.9f, .45f, -.9f), new(.8f, .9f, .4f), Iron),
+        new(new(60.9f, .45f, -.3f), new(.8f, .9f, .4f), Iron),
         new(new(54.4f, .7f, 9), new(2.4f, 1.4f, 1.5f), Wood),
         new(new(-63.5f, 2.5f, -7.5f), new(9, 5, 8), Wall),
         new(new(-57, .5f, -4), new(2, 1, 2), Wood),
