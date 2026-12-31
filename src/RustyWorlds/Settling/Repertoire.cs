@@ -10,20 +10,21 @@ public readonly record struct Piece(int Does, float Lasts, float Often = 1, int 
 {
     /// <summary>
     /// The parts of it in which it can be broken off, or null if that can be at any moment. Nobody stops with a hammer on its way down. A motion that comes with
-    /// marks says it there (<see cref="InterruptWindow.StopsOf"/>).
+    /// marks says it there (<see cref="InterruptWindow.StopsOf"/>). With none in it, it has to be gone through to its end.
     /// </summary>
     public Part[]? Stops { get; init; }
 
-    /// <summary>The next moment from here on at which it can be broken off: how far that is, as a part of the piece, and where in it. Null if there is none.</summary>
-    internal (float Far, float Into)? NextStop(float into)
+    /// <summary>The next moment from here on at which it can be broken off: how far that is, as a part of the piece, and where in it. Its end, if there is none.</summary>
+    internal (float Far, float Into) NextStop(float into)
     {
         if (Stops is null) return (0, into);
-        (float Far, float Into)? next = null;
+        if (Stops.Length == 0) return (1 - into, 1);
+        (float Far, float Into) next = (float.PositiveInfinity, into);
         foreach (Part part in Stops)
         {
             if (into >= part.From && into <= part.To) return (0, into);
             float far = part.From > into ? part.From - into : part.From + 1 - into;
-            if (next is null || far < next.Value.Far) next = (far, part.From);
+            if (far < next.Far) next = (far, part.From);
         }
         return next;
     }
@@ -51,6 +52,9 @@ public sealed class Repertoire(params Piece[] pieces)
         public float Into { get; internal set; }
     }
 
+    // So many seconds are nothing.
+    private const float Hair = 1e-4f;
+
     public IReadOnlyList<Piece> Pieces => pieces;
 
     /// <summary>Whether what they are at can be broken off now.</summary>
@@ -63,13 +67,12 @@ public sealed class Repertoire(params Piece[] pieces)
         for (int i = 0; i < 8; i++)
         {
             if (!at.Began) return true;
-            Piece piece = pieces[at.Piece];
-            (float Far, float Into)? next = piece.NextStop(at.Into);
-            float far = next is { } stop ? stop.Far * piece.Lasts : float.PositiveInfinity;
-            if (far <= MathF.Min(seconds, at.Left))
+            (float part, float into) = pieces[at.Piece].NextStop(at.Into);
+            float far = part * pieces[at.Piece].Lasts;
+            // The end of the last round may be a hair further than what is left of it, but the beginning of another round is never in it.
+            if (far <= seconds + Hair && far <= at.Left + (into < at.Into ? -Hair : Hair))
             {
-                at.Left -= far;
-                at.Into = next!.Value.Into;
+                (at.Left, at.Into) = (MathF.Max(0, at.Left - far), into);
                 return true;
             }
             // Something else may come before that, and that has moments of its own.
@@ -79,9 +82,6 @@ public sealed class Repertoire(params Piece[] pieces)
         }
         return CanStop(at);
     }
-
-    /// <summary>How long what they are at takes once, in seconds.</summary>
-    internal float Lasts(in At at) => at.Began ? pieces[at.Piece].Lasts : 0;
 
     /// <summary>They begin at the beginning with what they do most often, as whoever has just come does, or was kept from it. Nobody takes up their work with a pause.</summary>
     /// <param name="at">What they were at.</param>

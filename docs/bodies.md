@@ -194,7 +194,7 @@ A body may be drawn larger or smaller than its model, but the same in every dire
   the game says whether they are to be there, whether they stand ready, and whether something keeps them from it, such as somebody who speaks to them. Then they stop, wait as
   `Pauses`, and go on a moment after they are left alone, with whatever they do most often there. Give a `Piece` its `Stops`, the parts of it in which it can be broken off, and nobody stops with a hammer on its way
   down. A motion's `.marks.json` says where that is, as `interruptWindows`. Read those of the clip into `InterruptWindow`s, which have the same names, and `InterruptWindow.StopsOf` makes the `Stops` of
-  them: all of the motion but what is marked `commit_then_ack`. Where a motion has no such marks the game says it. They go on only once they stand ready again, so say that they don't while they are still turned to
+  them: all of the motion but what is marked `commit_then_ack`. A piece with an empty list is done to its end. Where a motion has no such marks the game says it. They go on only once they stand ready again, so say that they don't while they are still turned to
   somebody. While they are in and don't pause, show the clip of `Does` at `Into`.
 - **`Exchange`** says which of two speaks now, from their numbers and the time alone, so both sides agree without being told.
 

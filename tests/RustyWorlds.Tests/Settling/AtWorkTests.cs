@@ -119,15 +119,46 @@ public sealed class AtWorkTests
         Assert.False(one.IsAt);
     }
 
-    [Fact]
-    public void WhoeverIsSeenOnlyNowAndThenStopsAllTheSame()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1 / 60f)]
+    [InlineData(.37f)]
+    public void WhatCannotBeBrokenOffAnywhereIsDoneToItsEnd(float each)
     {
-        // Every look falls on the same part of a blow.
-        Work never = new(new(new Piece(Hammers, 1) { Stops = [] }));
+        Work whole = new(new(new Piece(Hammers, 1, Most: 3) { Stops = [] }));
+        for (int moment = 0; moment < 60; moment++)
+        {
+            AtWork one = new();
+            one.Put(true);
+            Go(ref one, whole, 2 + moment * Second);
+            float left = 1 - one.Into, went = 0;
+            for (; !one.Pauses && went < 3; went += each) one.Step(whole, true, true, true, Smith, each);
+            Assert.True(one.Pauses);
+            Assert.Equal(1, one.Into);
+            Assert.InRange(went, left - .001f, left + each + .001f);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhoeverGoesOverToSomethingShorterStopsWhereThatAllowsIt(bool goes)
+    {
+        // The long one can be broken off only at its beginning, and the short one only in its second half.
+        Work work = new(new(new Piece(Wipes, 4, Often: 2) { Stops = [new(0, .25f)] }, new Piece(Hammers, 1) { Stops = [new(.5f, 1)] }), new(3, 3));
         AtWork one = new();
-        one.Put(true);
-        Go(ref one, never, 3, kept: true, each: 1);
-        Assert.True(one.Pauses);
+        Go(ref one, work, 3.1f);
+        Assert.Equal((Settles.In, Wipes), (one.Stage, one.Does));
+        for (int i = 0; i < 600 && one.Into < .375f; i++) one.Step(work, true, true, false, Smith, Second);
+        // To the end of the long one and a quarter into the other.
+        one.Step(work, !goes, true, !goes, Smith, (1 - one.Into) * 4 + .25f);
+        Assert.Equal((Settles.In, false, Hammers), (one.Stage, one.Pauses, one.Does));
+        Assert.Equal(.25f, one.Into, .001f);
+        for (int i = 0; i < 14; i++) one.Step(work, !goes, true, !goes, Smith, Second);
+        Assert.Equal((Settles.In, false), (one.Stage, one.Pauses));
+        for (int i = 0; i < 3; i++) one.Step(work, !goes, true, !goes, Smith, Second);
+        Assert.Equal(goes ? Settles.GetsOut : Settles.In, one.Stage);
+        if (!goes) Assert.Equal((true, .5f), (one.Pauses, MathF.Round(one.Into, 3)));
     }
 
     [Theory]
@@ -224,6 +255,35 @@ public sealed class AtWorkTests
             for (int i = 0; i < 120 && !one.Pauses; i++) one.Step(marked, true, true, true, Smith, Second);
             Assert.True(one.Pauses);
             Assert.DoesNotContain(windows, window => window.Policy == InterruptWindow.Finishes && one.Into * 2 > window.StartSec + .001f && one.Into * 2 < window.EndSec - .001f);
+        }
+    }
+
+    [Fact]
+    public void WhateverThereIsToDoAndHoweverSeldomTheyAreLookedAtTheyStopOnlyWhereTheyMay()
+    {
+        Random random = new(13341);
+        for (int run = 0; run < 5000; run++)
+        {
+            Piece[] pieces = [.. Enumerable.Range(0, random.Next(1, 4)).Select(does => new Piece(does, .5f + 4 * random.NextSingle(), 1 + random.Next(3), 1, random.Next(1, 4)) { Stops = Some() })];
+            Work work = new(new(pieces), new(3, 3));
+            AtWork one = new();
+            one.Put(true);
+            ulong who = (ulong)random.Next(100);
+            float each = .01f + 3 * random.NextSingle(), went = 0;
+            Go(ref one, work, .1f + 10 * random.NextSingle(), each: .1f, who: who);
+            for (; !one.Pauses && went < 40; went += each) one.Step(work, true, true, true, who, each);
+            // Every piece has such a moment in each of its rounds, and so nobody goes on for longer than two of the longest.
+            Assert.True(one.Pauses && went <= 2 * 4.5f + each, $"Run {run}: after {went:0.0} s they still go on.");
+            Part[]? stops = pieces[one.Does].Stops;
+            float into = one.Into;
+            Assert.True(stops is null || (stops.Length == 0 ? into == 1 : stops.Any(part => into >= part.From && into <= part.To)), $"Run {run}: they stopped at {into:0.000} of {pieces[one.Does]}.");
+        }
+
+        Part[]? Some()
+        {
+            if (random.Next(5) == 0) return null;
+            float[] at = [.. Enumerable.Range(0, 2 * random.Next(3)).Select(_ => random.NextSingle()).Order()];
+            return [.. at.Chunk(2).Select(two => new Part(two[0], two[1]))];
         }
     }
 

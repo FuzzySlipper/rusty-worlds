@@ -15,7 +15,7 @@ public struct AtWork
 {
     private Settled place;
     private Repertoire.At at;
-    private float waits, free;
+    private float free;
 
     public readonly Settles Stage => place.Stage;
 
@@ -49,13 +49,8 @@ public struct AtWork
         bool goesOn = place.Stage == Settles.In;
         if (goesOn && !Pauses)
         {
-            if (wants && !kept)
-            {
-                waits = 0;
-                work.Does.Step(ref at, who, seconds);
-            }
-            // Somebody who never comes to a moment at which they could stop isn't waited for longer than two rounds.
-            else if (work.Does.StepToAStop(ref at, who, seconds) || (waits += seconds) > 2 * work.Does.Lasts(at)) (Pauses, waits, free) = (true, 0, 0);
+            if (wants && !kept) work.Does.Step(ref at, who, seconds);
+            else if (work.Does.StepToAStop(ref at, who, seconds)) (Pauses, free) = (true, 0);
         }
         else if (goesOn && wants)
         {
