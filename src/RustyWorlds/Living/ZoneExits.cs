@@ -24,7 +24,10 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
     private const int Tries = 48;
     private const float Apart = .9f, Wider = .4f;
 
-    /// <summary>After how many looks it is looked again while a zone goes with somebody, for that one moves without a word.</summary>
+    /// <summary>
+    /// After how many looks it is looked again while a zone goes with somebody, for that one moves without a word, and for whoever is held up on the way, because something has
+    /// thrown them to where it leads through another danger.
+    /// </summary>
     private const int Again = 60;
 
     /// <summary>
@@ -40,8 +43,8 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
     private readonly List<Vector3> tried = [];
     private WalkRoute? way;
 
-    /// <summary>Where somebody goes, whether through another danger because there is no other way, and of what zones, what grid and what look that was found.</summary>
-    private readonly record struct Exit(Vector3 To, bool Through, ulong Laid, ulong Grid, long Look);
+    /// <summary>Where somebody goes, whether through another danger because there is no other way, and of what zones, what they take them for, what grid and what look that was found.</summary>
+    private readonly record struct Exit(Vector3 To, bool Through, ulong Laid, ulong Takes, ulong Grid, long Look);
 
     /// <summary>What a way leads into that its walker isn't in yet. The higher counts for more.</summary>
     private enum Into { Nothing, Danger, KeptOut, NoWay }
@@ -63,19 +66,20 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
             exits.Remove(who);
             return null;
         }
-        if (exits.TryGetValue(who, out Exit known) && known.Laid == zones.Laid && known.Grid == grid.Revision && (look - known.Look < Again || !zones.AnyGoes)) return known.To;
+        ulong takes = zones.Takes(who);
+        bool has = exits.TryGetValue(who, out Exit known);
+        if (has && known.Laid == zones.Laid && known.Takes == takes && known.Grid == grid.Revision
+            && (look - known.Look < Again || !zones.AnyGoes && zones.HeldSince(who) is null)) return known.To;
         if (looked != look) (looked, searches) = (look, 0);
         if (searches >= AtOnce)
         {
             // They go on as before, or stand for a moment. Until they know better they go into nothing else.
-            if (exits.TryGetValue(who, out known)) return known.To;
-            Vector3 feet = roster.StandingOf(who).Feet;
-            exits[who] = new(feet, false, 0, 0, look);
-            return feet;
+            exits[who] = has ? known with { Through = false } : new(roster.StandingOf(who).Feet, false, 0, 0, 0, look);
+            return exits[who].To;
         }
         using Timing timing = timedAs.Time();
         (Vector3 to, bool through) = Find(who, grid, search);
-        exits[who] = new(to, through, zones.Laid, grid.Revision, look);
+        exits[who] = new(to, through, zones.Laid, takes, grid.Revision, look);
         return to;
     }
 

@@ -210,6 +210,19 @@ public sealed class Zones
         return false;
     }
 
+    /// <summary>A number for what somebody takes each zone for. It changes when they notice one, dare to go through, or are spared from now on, for which no grid changes.</summary>
+    internal ulong Takes(ActorId who)
+    {
+        ulong all = 14695981039346656037;
+        foreach (Zone zone in zones)
+        {
+            if (!zone.Kind.Shunned) continue;
+            uint one = (rules.KeepsOut(zone, who) ? 1u : 0) | (rules.Spares(zone, who) ? 2u : 0) | (rules.Avoids(zone, who) ? 4u : 0) | (rules.Ignores(zone, who) ? 8u : 0);
+            all = ((all ^ zone.Number) * 1099511628211 ^ one) * 1099511628211;
+        }
+        return all;
+    }
+
     /// <summary>Whether any zone goes with somebody.</summary>
     internal bool AnyGoes => zones.Exists(static zone => zone.With is not null);
 
@@ -230,7 +243,7 @@ public sealed class Zones
     /// <summary>
     /// Where somebody goes who stands in a danger that they know of, or null when they don't: the nearest ground half a metre clear of everything they keep out of, by a way that
     /// leads into nothing else. Where there is no such way, it leads through another danger, but never into what keeps them out (<see cref="IZoneRules.KeepsOut"/>): then it is the
-    /// spot farthest from the danger, and they stay there. Ask it at every step before they walk, and send them there. It is worked out when something has changed, for many people over a few steps.
+    /// spot farthest from the danger, and they stay there. Ask it at every step before they walk, and send them there. It is worked out when something has changed, also in what they know of or dare, for many people over a few steps.
     /// </summary>
     /// <param name="who">Who.</param>
     /// <param name="grid">The grid they walk by, with <see cref="ZoneCells"/>.</param>

@@ -322,6 +322,51 @@ public sealed class RoundZonesTests
         bool May(float z) => street.Ward.Zones.MayStep(street.Ward.Roster.WalkerOf(ann), new(0, 0, z));
     });
 
+    /// <summary>The fire beyond the gas was there all along, but she notices it only on her way there. No grid changes for that.</summary>
+    [Fact]
+    public void Whoever_notices_a_fire_before_them_on_the_way_out_turns_round() => Bed.Run(Only, bed =>
+    {
+        Street street = new(bed, [Gas, Strip], ["ann"]);
+        bool notices = false;
+        street.Ward.AvoidsIt = (zone, _) => zone.Kind == Gas || notices;
+        street.Put("ann", new(0, 0, -2.6f));
+        Zone gas = street.Ward.Zones.Lay(Gas, Place, default), fire = street.Ward.Zones.Lay(Strip, Place, new(0, 0, -3.4f));
+        Assert.True(Out() < -3);
+        for (int i = 0; i < 5; i++) street.Step(_ => new Vector3(0, 0, Out()));
+        ulong grid = street.Known.Revision;
+        notices = true;
+        Assert.True(Out() > 3);
+        for (int i = 0; i < 10 * 60 && gas.Holds(street.FeetOf("ann")); i++)
+        {
+            street.Step(_ => new Vector3(0, 0, Out()));
+            Assert.False(fire.Holds(street.FeetOf("ann")));
+        }
+        Assert.True(street.FeetOf("ann").Z > 2, street.ToString());
+        Assert.Equal(grid, street.Known.Revision);
+
+        float Out() => street.Ward.Zones.WayOut(street.Ward.Of("ann"), street.Known, new(16, 1, 8))?.Z ?? 9;
+    });
+
+    /// <summary>A blow throws her over a fire in the middle of the gas. The way out that she had lies behind it now.</summary>
+    [Fact]
+    public void Whoever_is_thrown_over_a_fire_finds_the_way_out_on_that_side() => Bed.Run(Only, bed =>
+    {
+        Street street = new(bed, [Gas, Strip], ["ann"]);
+        street.Put("ann", new(0, 0, -1.5f));
+        Zone gas = street.Ward.Zones.Lay(Gas, Place, default), fire = street.Ward.Zones.Lay(Strip, Place, default);
+        street.Step(static _ => null);
+        Assert.True(Out() < -3);
+        street.Put("ann", new(0, 0, 1.5f));
+        for (int i = 0; i < 10 * 60 && gas.Holds(street.FeetOf("ann")); i++)
+        {
+            street.Step(_ => new Vector3(0, 0, Out()));
+            Assert.False(fire.Holds(street.FeetOf("ann")));
+        }
+        Assert.True(street.FeetOf("ann").Z > 2, street.ToString());
+
+        float Out() => street.Ward.Zones.WayOut(street.Ward.Of("ann"), street.Known, new(16, 1, 8))?.Z ?? 9;
+    });
+
     /// <summary>What everybody is asked at each step takes no new memory: a hundred people, twenty of them in gas between two wards, and five zones.</summary>
     [Fact]
     public void Asking_for_a_hundred_people_at_every_step_takes_no_new_memory() => Bed.Run(Only, bed =>
