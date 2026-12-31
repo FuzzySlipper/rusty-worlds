@@ -89,6 +89,143 @@ public sealed class ZoneBoxesTests
         Vector3[] Dear(Vector3 by) => [.. Costs(bed, grid, by).Where(static cell => cell.Value > 1).Select(cell => grid.Middle(cell.Key.X, cell.Key.Z, 0) - by).Select(static at => new Vector3(MathF.Round(at.X, 2), 0, MathF.Round(at.Z, 2)))];
     });
 
+    /// <summary>
+    /// What a grid has of a zone it keeps for as long as nothing has changed there. Whatever happens, one zone at a time and with the ground under them, it has the same cells as one
+    /// that works everything out each time.
+    /// </summary>
+    [Theory]
+    [InlineData(.25, null), InlineData(.5, null), InlineData(.5, 3), InlineData(.8, null)]
+    public void They_are_what_they_would_be_if_worked_out_anew_after_each_change(double cell, int? keepsFor) => Bed.Run([], bed =>
+    {
+        ZoneKind tile = new("tile", Burns, ZoneShape.Box(new(3, 3), 4)), oil = new("oil", Burns, ZoneShape.Round(1.9f, 1.4f));
+        Ward ward = new([Burns], zones: [tile, oil]);
+        Dictionary<Zone, float> phases = [];
+        ward.BurnsIn = (zone, feet) => MathF.Sin(feet.X * 2 + phases.GetValueOrDefault(zone)) + MathF.Cos(feet.Z * 1.7f - phases.GetValueOrDefault(zone)) > .3f;
+        TestDoors doors = new(new Door(7, new(-.05f, 0, -1), new(.05f, 2.5f, 1), Shut: false));
+        CellByCell anew = new(ward);
+        WalkGrid listed = bed.Grid(1, Least, Most, cell, new ShutDoors(doors), anew), boxes = bed.Grid(2, Least, Most, cell, new ShutDoors(doors), new ZoneCells(ward.Zones, ward.Roster) { KeepsFor = keepsFor });
+        Random random = new(13347);
+        float R(float least, float most) => least + random.NextSingle() * (most - least);
+        Zone Any() => ward.Zones.All[random.Next(ward.Zones.All.Length)];
+        void Lay() => ward.Zones.Lay(random.Next(2) == 0 ? tile : oil, Place, new(MathF.Round(R(-9, 9)), 0, MathF.Round(R(-9, 9))), yaw: random.Next(2) == 0 ? 0 : R(-3, 3));
+        for (int i = 0; i < 6; i++) Lay();
+        HashSet<int> looks = [];
+        for (int turn = 0; turn < 60; turn++)
+        {
+            Zone one = Any();
+            switch (turn % 6)
+            {
+                case 0 or 3:
+                    phases[one] = R(0, 6);
+                    ward.Zones.Changed(one);
+                    break;
+                case 1:
+                    // Not so far that the grids hear of it. It counts from the next change on, whosever that is.
+                    ward.Zones.Move(one, one.At + new Vector3(.2f, 0, 0), one.Yaw);
+                    ward.Zones.Move(Any(), new(R(-9, 9), 0, R(-9, 9)), R(-3, 3));
+                    break;
+                case 2:
+                    ward.Zones.End(one);
+                    Lay();
+                    break;
+                case 4:
+                    // A wall, and something to climb.
+                    bed.Lay(Floor, new(new(R(-9, 0), 0, R(-9, 0)), new(R(1, 9), 3, R(1, 2))), new(new(R(-9, -5), 0, R(3, 5)), new(R(-3, 0), .2f, R(6, 9))));
+                    foreach (WalkGrid grid in (WalkGrid[])[listed, boxes]) grid.Derive(Least, Most);
+                    break;
+                default:
+                    doors.Shut(turn % 12 == 5);
+                    break;
+            }
+            anew.Revision++;
+            listed.Update();
+            boxes.Update();
+            Dictionary<PlanarNavCell, ulong> should = Costs(bed, listed), are = Costs(bed, boxes);
+            Assert.True(should.Count == are.Count && should.All(cost => are.TryGetValue(cost.Key, out ulong other) && other == cost.Value), $"Something else lies there after change {turn}.");
+            looks.Add(should.Values.Count(static cost => cost > 1));
+        }
+        Assert.True(looks.Count > 20, $"It looked {looks.Count} ways only.");
+    });
+
+    /// <summary>A game's own fire is dear to ask. Eight that burn side by side, as the tiles of a burning house do, are asked about where something has changed, and once at each spot.</summary>
+    [Fact]
+    public void The_game_is_asked_only_about_the_zone_that_changed_and_once_about_each_spot() => Bed.Run([], bed =>
+    {
+        ZoneKind tile = new("tile", Burns, ZoneShape.Box(new(3, 3), 4));
+        Ward ward = new([Burns], zones: [tile]);
+        List<(Zone Zone, Vector3 Feet)> asked = [];
+        float reach = .8f;
+        ward.BurnsIn = (zone, feet) =>
+        {
+            asked.Add((zone, feet));
+            return Vector3.Distance(feet, zone.At) < reach;
+        };
+        Zone[] zones = [.. Enumerable.Range(0, 8).Select(i => ward.Zones.Lay(tile, Place, new(i % 4 * 4 - 6, 0, i / 4 * 4 - 2)))];
+        WalkGrid grid = bed.Grid(1, Least, Most, .5, new ZoneCells(ward.Zones, ward.Roster) { KeepsFor = null });
+        int all = Asked(zones);
+        // Fourteen cells each way have 27 edges and middles each way within the zone's shape, where nine for every cell would be 1,764.
+        Assert.InRange(all, 8 * 500, 8 * 27 * 27);
+
+        reach = 1.6f;
+        ward.Zones.Changed(zones[2]);
+        Assert.True(grid.Update());
+        Assert.InRange(Asked(zones[2]), 1, 27 * 27);
+
+        // The Engine derives the same ground again, and then a step lies under the last.
+        grid.Derive(Least, Most);
+        Assert.Equal(0, Asked());
+        bed.Lay(Floor, new(new(7.5f, 0, 3), new(9, .2f, 5)));
+        grid.Derive(Least, Most);
+        Assert.InRange(Asked(zones[7]), 1, 27 * 27 * 2);
+
+        ward.Zones.End(zones[0]);
+        grid.Update();
+        Assert.Equal(0, Asked());
+
+        int Asked(params Zone[] about)
+        {
+            int count = asked.Count;
+            Assert.Equal(about.Order(Comparer<Zone>.Create(static (one, other) => one.Number.CompareTo(other.Number))), asked.Select(static one => one.Zone).Distinct());
+            Assert.Equal(count, asked.Select(static one => (one.Zone, MathF.Round(one.Feet.X, 2), one.Feet.Y, MathF.Round(one.Feet.Z, 2))).Distinct().Count());
+            asked.Clear();
+            return count;
+        }
+    });
+
+    /// <summary>Heat creeps on where the game has said nothing. Each zone has its turn, so none goes on for longer than it may with the edge that it had.</summary>
+    [Fact]
+    public void One_that_nothing_is_said_of_is_worked_out_anew_after_a_while() => Bed.Run([], bed =>
+    {
+        ZoneKind tile = new("tile", Burns, ZoneShape.Box(new(1.4f, 1.4f), 4));
+        Ward ward = new([Burns], zones: [tile]);
+        List<Zone> asked = [];
+        float reach = .4f;
+        ward.BurnsIn = (zone, feet) =>
+        {
+            if (asked.Count == 0 || asked[^1] != zone) asked.Add(zone);
+            return Vector3.Distance(feet, zone.At) < reach;
+        };
+        Zone[] zones = [.. Enumerable.Range(0, 10).Select(i => ward.Zones.Lay(tile, Place, new(i % 5 * 4 - 8, 0, i / 5 * 4 - 2)))];
+        WalkGrid grid = bed.Grid(1, Least, Most, .5, new ZoneCells(ward.Zones, ward.Roster) { KeepsFor = 3 });
+        int before = Costs(bed, grid).Values.Count(static cost => cost > 1);
+        reach = 1.3f;
+        HashSet<Zone> had = [];
+        for (int laying = 0; laying < 3; laying++)
+        {
+            asked.Clear();
+            ward.Zones.Changed(zones[0]);
+            grid.Update();
+            // The one that has changed, and a third of the ten.
+            Assert.Equal(5, asked.Count);
+            had.UnionWith(asked);
+        }
+        Assert.Equal(10, had.Count);
+        WalkGrid anew = bed.Grid(2, Least, Most, .5, new CellByCell(ward));
+        Dictionary<PlanarNavCell, ulong> now = Costs(bed, grid);
+        Assert.Equal(Costs(bed, anew), now);
+        Assert.True(now.Values.Count(static cost => cost > 1) > before);
+    });
+
     private static Dictionary<PlanarNavCell, ulong> Costs(Bed bed, WalkGrid grid, Vector3 by = default)
     {
         Dictionary<PlanarNavCell, ulong> all = [];
@@ -103,7 +240,7 @@ public sealed class ZoneBoxesTests
     /// <summary>A zone's cells one by one: each whose middle or edge the zone's shape covers, and that burns at one of nine spots or at none within the shape.</summary>
     private sealed class CellByCell(Ward ward) : IGridCells
     {
-        public ulong Revision => 1;
+        public ulong Revision { get; internal set; } = 1;
 
         public void AddTo(GridCells cells)
         {
@@ -116,7 +253,7 @@ public sealed class ZoneBoxesTests
                             Vector3 feet = cells.Middle(x, z) with { Y = support.StandingY };
                             if (!zone.Holds(feet, half)) continue;
                             Vector3[] spots = [.. from dx in (float[])[-half, 0, half] from dz in (float[])[-half, 0, half] let spot = feet + new Vector3(dx, 0, dz) where zone.Holds(spot) select spot];
-                            if (spots.Length == 0 || spots.Any(ward.Burns)) cells.Cost(support.Cell, 50);
+                            if (spots.Length == 0 || spots.Any(spot => ward.BurnsIn?.Invoke(zone, spot) ?? ward.Burns(spot))) cells.Cost(support.Cell, 50);
                         }
         }
     }

@@ -119,6 +119,9 @@ public sealed class Zone
     /// <summary>Where it was when the grids last heard of it.</summary>
     internal Vector3 Laid { get; set; }
 
+    /// <summary>How often the game has said that it is at other spots of its shape.</summary>
+    internal ulong Changes { get; set; }
+
     /// <summary>Into how many boxes the grids have it at the most, and the number of the first of them.</summary>
     internal int Boxes { get; set; }
     internal ulong FirstBox => ((ulong)Number + 1) * Walking.GridCells.FirstNumber;
@@ -177,7 +180,8 @@ public interface IZoneRules
 
     /// <summary>
     /// Whether it really is at a point within its shape. A game whose fire spreads by itself lays a zone over all it could reach and answers here by how hot it is there. Where
-    /// the answer changes it says so (<see cref="Zones.Changed"/>), so that people look for their way anew.
+    /// the answer changes it says so (<see cref="Zones.Changed"/>), so that people look for their way anew. It says so of each zone whose answers have changed: the grids go on with
+    /// what they have of the others.
     /// </summary>
     /// <param name="zone">The zone.</param>
     /// <param name="feet">Where somebody's feet are, in the coordinates of the zone's place.</param>

@@ -70,6 +70,9 @@ public sealed class GridCells
 
     internal ulong GridId => grid.Id;
 
+    /// <inheritdoc cref="WalkGrid.Ground"/>
+    internal ulong Ground => grid.Ground;
+
     /// <inheritdoc cref="WalkGrid.Past"/>
     internal Vector3? Past(Vector3 from, Vector3 way) => grid.Past(this, from, way);
 
@@ -216,6 +219,9 @@ public sealed class WalkGrid
     /// <summary>Goes up whenever routes may have changed: another derivation, or other cells. A route asked before is stale.</summary>
     public ulong Revision { get; private set; }
 
+    /// <summary>Goes up whenever <see cref="Column"/> may answer otherwise than before: another derivation, or other boxes as solid as a wall.</summary>
+    internal ulong Ground { get; private set; }
+
     /// <summary>The box the grid covers.</summary>
     public Vector3 Min { get; private set; }
     public Vector3 Max { get; private set; }
@@ -253,6 +259,7 @@ public sealed class WalkGrid
         columns.Clear();
         besideSolid.Clear();
         inSolid.Clear();
+        Ground++;
         Revision++;
     }
 
@@ -391,6 +398,7 @@ public sealed class WalkGrid
         // It looks only at what lies elsewhere than before, whatever its number was.
         if (boxes.Length + solids.Length + costs.Length + dear.Length > 0)
             spatial.SetNavigationAreas(new NavigationAreasRequest(Session, (NavigationArea[])[.. boxes, .. costs], (ulong[])[.. solids.Skip(boxes.Length).Select(box => box.Id), .. dear.Except(numbers)], Id));
+        if (!boxes.AsSpan().SequenceEqual(solids)) Ground++;
         solids = boxes;
         dear = numbers;
         besideSolid.Clear();
@@ -628,6 +636,7 @@ public sealed class WalkGrid
         ahead = default;
         (Usable, Pending) = (true, false);
         columns.Clear();
+        Ground++;
         foreach (GridCells part in handed) part.Revision = null;
     }
 

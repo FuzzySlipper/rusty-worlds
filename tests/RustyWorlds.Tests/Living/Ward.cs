@@ -160,6 +160,9 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     internal Func<Zone, string, bool>? IgnoresIt { get; set; }
     internal Func<Vector3, bool> Burns { get; set; } = _ => true;
 
+    /// <summary>The same for fires that each burn by themselves. It counts before <see cref="Burns"/>.</summary>
+    internal Func<Zone, Vector3, bool>? BurnsIn { get; set; }
+
     /// <summary>Where the ward's own middle lies in the scene, once the world's origin has moved.</summary>
     internal Vector3 Offset { get; set; }
     Vector3 IRosterRules.SceneOffset(string place) => Offset;
@@ -168,7 +171,7 @@ internal sealed class Ward : IActorMaker<Chart, string>, IRosterRules, IHarmRule
     bool IZoneRules.Avoids(Zone zone, ActorId who) => AvoidsIt(zone, NameOf(who));
     bool IZoneRules.Ignores(Zone zone, ActorId who) => IgnoresIt is not null ? IgnoresIt(zone, NameOf(who)) : !AvoidsIt(zone, NameOf(who));
     bool IZoneRules.KeepsOut(Zone zone, ActorId who) => KeepsOutOf(zone, NameOf(who));
-    bool IZoneRules.IsAt(Zone zone, Vector3 feet) => Burns(feet);
+    bool IZoneRules.IsAt(Zone zone, Vector3 feet) => BurnsIn?.Invoke(zone, feet) ?? Burns(feet);
     void IZoneRules.Ended(Zone zone) => Over(zone);
 
     /// <summary>They are left behind, and nobody sees them until someone asks.</summary>

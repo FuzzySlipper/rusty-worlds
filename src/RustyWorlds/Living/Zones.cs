@@ -126,13 +126,15 @@ public sealed class Zones
     }
 
     /// <summary>
-    /// It is at other spots of its shape than before (<see cref="IZoneRules.IsAt"/>), because the game's own fire has spread or gone out somewhere. The grids ask again, and
-    /// everybody looks for their way anew. So a game says it when a patch has changed, and not at every step.
+    /// It is at other spots of its shape than before (<see cref="IZoneRules.IsAt"/>), because the game's own fire has spread or gone out somewhere. The grids ask again, about this
+    /// zone and no other, and everybody looks for their way anew. So a game says it of each patch that has changed, and not at every step.
     /// </summary>
     public void Changed(Zone zone)
     {
         ArgumentNullException.ThrowIfNull(zone);
-        if (!zone.Over && zone.With is null) Laid++;
+        if (zone.Over || zone.With is not null) return;
+        zone.Changes++;
+        Laid++;
     }
 
     /// <summary>It is over now. Whoever was in it is free of it at once.</summary>

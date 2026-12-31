@@ -446,7 +446,7 @@ zones.FateChanged(change);                                                      
 
 - **The game answers six things** (`IZoneRules`), and each has an answer of its own to begin with: whom a zone spares, who keeps out of it, who takes no notice of it, whom it doesn't let in at all, whether it is at a certain spot, for a game whose own fire says where it burns, and what to do when it is over.
 - **Who keeps out is asked again and again,** so the answer can change. Somebody who hasn't seen it doesn't. Somebody who has waited long enough (`HeldSince`) no longer does, and goes through.
-- **A fire of the game's own** that burns at a few spots of a zone's shape is gone round just there: the grid asks `IsAt` for each cell. Say `zones.Changed(fire)` when a patch has spread or gone out, or the grid goes on with the old one.
+- **A fire of the game's own** that burns at a few spots of a zone's shape is gone round just there: the grid asks `IsAt` for each cell. Say `zones.Changed(fire)` when a patch has spread or gone out, and say it of each zone that it is true of: the grid keeps what it has of the others. Heat that creeps on without a word is noticed as well, but later: each zone is asked about again within eight layings of the zones (`ZoneCells.KeepsFor`). Whoever says it of every change sets that to null, and nothing is asked twice.
 - **How long somebody has been in one** is `Since`, for an effect that hurts more the longer they stay.
 - **Whose it is** goes with the harm (`Blow.By`). Where two of a kind lie on one spot, that is whoever laid the first of those that still burn.
 - **A campfire is `OfPlace`.** The game lays it each time it makes the place, and a save doesn't have it.
