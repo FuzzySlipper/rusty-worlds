@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Crossroads.Trade;
 using Rusty.Engine;
@@ -143,7 +144,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             new(Home, one => IsGuard(one) || IsPast(one) ? 0 : 3 * (1 - Bold(one.Who)), one => life.Folk.VisitorOf(one.Who) is null ? new(Home, Ends.On(one.At + StaysIn)) { InTown = new(life.Laid!.Name, AtHome(one.Who)) }
                 : new("runs from the village", Ends.On(one.At + StaysIn)) { Where = Whereabouts.At(life.WayOut) }),
             new(Looks, one => IsGuard(one) || IsPast(one) ? 0 : Hurt(one) is null ? 2 * Bold(one.Who) : .5, one => new("looks about", Ends.On(one.At + LooksFor)) { InTown = new(life.Laid!.Name, [new(Good.Stand, Near: Where(one).Feet)]) }),
-            new(Helps, one => IsGuard(one) || IsPast(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(Beside(one)) }) { Takes = 2 },
+            new(Helps, one => IsGuard(one) || IsPast(one) || Hurt(one) is null ? 0 : 4 * Bold(one.Who), one => new($"sees to {Hurt(one)}", Ends.When($"{Hurt(one)} is up again", one.At + LiesFor)) { Where = Whereabouts.At(one.Doing(Helps) == 0 ? AtTheFeet(Where(one)) : Beside(one)) }) { Takes = 2 },
             new(Fetches, one => IsGuard(one) || IsPast(one) || Guard is null || one.Doing(Comes) > 0 ? 0 : Hurt(one) is null ? .3 : 3, one => new(Fetches, Ends.When("the guard knows", one.At + AwayFor)) { Where = Whereabouts.At(PlaceOf(Guard!.Value)) }) { Takes = 1 },
             new(Comes, one => IsGuard(one) && !IsPast(one) ? 1 : 0, one => new(SeesToIt, Ends.On(one.At + SeesTo)) { Where = Whereabouts.At(Beside(one)) }),
             new(LetsBe, one => IsPast(one) ? 1 : IsGuard(one) ? 0 : Hurt(one) is null ? 1 : .2, _ => null),
@@ -268,7 +269,8 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
         if (bodily && !IsAfoot) Notices.Passes(now);
         string town = life.Laid!.Name;
         Vector3 bang = Bang(hit is ActorId near ? FeetOf(near) : life.Laid.Middle + Vector3.UnitZ);
-        Spot where = hit is ActorId one ? new(town, FeetOf(one)) : new(town, life.Laid.Middle);
+        // Which way they looked says how they lie there, and where their feet are.
+        Spot where = hit is ActorId one ? new(town, FeetOf(one), bodily ? life.Roster.StandingOf(one).Yaw : PlaceOf(one).Yaw) : new(town, life.Laid.Middle);
         string? name = hit is ActorId its ? life.NameOf(its) : null;
         Happening happened = life.Happened.Add(new Happening(0, at, "shot")
         {
@@ -569,12 +571,36 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
 
     internal bool Sleeps(ActorId who) => TownDay.At(life.Clock.Now).Part == DayPart.Night && !HasSetOut(who);
 
-    /// <summary>A spot beside whoever lies there, or beside the well when they know of nobody. Each has a side of their own, so that no two want the same.</summary>
+    /// <summary>A spot beside whoever lies there, or beside the well when they know of nobody. Each has a side of their own, so that no two want the same, and nobody has the one at the feet.</summary>
     private Spot Beside(Concern one)
     {
         Spot where = Where(one);
-        Vector3 side = Facing.Forward(LaidTown.Turned(0, 360f * (IndexOf(one.Who) is var its && its < TownLife.Names.Count ? its : its - TownLife.Names.Count + .5f) / TownLife.Names.Count));
-        return new(where.Place, where.Feet + side * (Hurt(one) is null ? 3 : 1.2f), Facing.Yaw(-side));
+        float among = (IndexOf(one.Who) is var its && its < TownLife.Names.Count ? its : its - TownLife.Names.Count + .5f) / TownLife.Names.Count;
+        if (Hurt(one) is null)
+        {
+            Vector3 way = Facing.Forward(LaidTown.Turned(0, 360 * among));
+            return new(where.Place, where.Feet + way * 3, Facing.Yaw(-way));
+        }
+        // They lie with the head where they looked, and it is their middle that the others stand about.
+        Vector3 side = Facing.Forward(LaidTown.Turned(where.Yaw, 300 * among - 140));
+        return new(where.Place, where.Feet + Facing.Forward(where.Yaw) * Halfway + side * 1.3f, Facing.Yaw(-side));
+    }
+
+    /// <summary>How far the middle of whoever lies there is from their feet, in metres.</summary>
+    private const float Halfway = .7f;
+
+    /// <summary>Where the first of those stands who help: at the feet of whoever lies there with the head where they looked, for from there one pulls somebody up.</summary>
+    internal static Spot AtTheFeet(in Spot lies)
+    {
+        (Vector3 feet, float yaw) = Raising.Pulls(lies.Feet, lies.Yaw + MathF.PI);
+        return new(lies.Place, feet, yaw);
+    }
+
+    /// <summary>Whether that spot is at the feet of somebody who lies there.</summary>
+    internal bool StandsAtTheFeet(in Spot spot)
+    {
+        foreach (Shot shot in shots) if (Lies(shot) && Vector3.Distance(AtTheFeet(shot.Where).Feet, spot.Feet) < .01f) return true;
+        return false;
     }
 
     private static Spot Where(Concern one) => one.Learned.Account.Where!.Value;
@@ -743,6 +769,7 @@ internal sealed class TownAnswers : INoticingRules, IKnowingRules, IResponseRule
             foreach (Shot shot in shots)
             {
                 if (shot.Hit != who || shot.IsOver) continue;
+                if (bodily) life.GetsUp(who, Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps && SetOut.Of(one.Who, life.Clock.Now)?.What == shot.Matter).Select(one => one.Who));
                 shot.IsOver = true;
                 foreach (Responded one in Responses.To(shot.Matter, life.Clock.Now).Where(one => one.Response == Helps).ToArray()) SetOut.End(one.Who, shot.Matter);
             }

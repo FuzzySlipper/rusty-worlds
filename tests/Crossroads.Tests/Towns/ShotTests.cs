@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Numerics;
+using Crossroads.Bodily;
 using Crossroads.Towns;
 using RustyWorlds.Actors;
 using RustyWorlds.Answering;
 using RustyWorlds.Noticing;
 using RustyWorlds.Towns;
+using RustyWorlds.Walking;
 using Xunit.Abstractions;
 using Shot = Crossroads.Towns.Shot;
 
@@ -49,6 +51,56 @@ public sealed class ShotTests(ITestOutputHelper output)
         Hours(game, .5);
         Assert.Equal([], game.NotThere());
         Assert.Empty(answers.SetOut.Read());
+    });
+
+    /// <summary>Whoever helps pulls them up by the hand, and neither goes anywhere before that is done. Without anybody at their feet they get up alone.</summary>
+    [Theory]
+    [InlineData(false), InlineData(true)]
+    public void Whoever_lies_there_is_pulled_up_and_only_then_do_both_go_on(bool alone) => TownPlay.Play(OldVillage.Lay(default), game =>
+    {
+        TownAnswers answers = game.Life.Answers;
+        Shot shot = ShotAt(game, 10);
+        ActorId hit = shot.Hit!.Value;
+        Spot stands = TownAnswers.AtTheFeet(shot.Where);
+        Standing lies = game.Of(hit);
+        ActorId? helper = null;
+        for (int i = 0; i < 60 / TownPlay.Seconds && helper is null; i++)
+        {
+            game.Step();
+            foreach (ActorId who in game.Life.People) if (who != hit && Vector3.Distance(game.Of(who).Feet, stands.Feet) < .02f) helper = who;
+        }
+        Assert.NotNull(helper);
+        game.Step(2);
+        Standing helps = game.Of(helper.Value);
+        output.WriteLine($"{game.Life.NameOf(helper.Value)} stands at the feet of {game.Life.NameOf(hit)}");
+        // They look at whoever lies there, whose head is where they looked when it hit them.
+        Assert.InRange(Vector3.Dot(Facing.Forward(helps.Yaw), Facing.Forward(lies.Yaw)), .99f, 1);
+        Assert.InRange(Vector3.Distance(helps.Feet, lies.Feet), .75f, .85f);
+        if (alone)
+        {
+            answers.HelpUp(hit);
+            game.Life.Answers.Shoot(null, helper);
+        }
+        else
+        {
+            for (int i = 0; i < 200 / TownPlay.Seconds && !answers.IsUp(hit); i++) game.Step();
+            Assert.True(answers.IsUp(hit));
+        }
+        Vector3 Feet() => game.Of(hit).Feet;
+        float up = Until(() => Vector3.Distance(Feet(), lies.Feet) > .01f || MathF.Abs(MathF.IEEERemainder(game.Of(hit).Yaw - lies.Yaw - MathF.PI, MathF.Tau)) > .05f);
+        output.WriteLine($"They go on after {up:0.0} s.");
+        Assert.InRange(up, Raising.Up - .1f, Raising.Up + 20);
+        if (alone) return;
+        float over = up + Until(() => Vector3.Distance(game.Of(helper.Value).Feet, helps.Feet) > .01f || MathF.Abs(MathF.IEEERemainder(game.Of(helper.Value).Yaw - helps.Yaw, MathF.Tau)) > .05f);
+        output.WriteLine($"The other goes on after {over:0.0} s.");
+        Assert.InRange(over, Raising.Over - .1f, Raising.Over + 5);
+
+        float Until(Func<bool> done)
+        {
+            float at = 0;
+            for (; at < 30 && !done(); at += TownPlay.Seconds) game.Step();
+            return at;
+        }
     });
 
     /// <summary>Both are given the same knowledge at the same moments: one village with the player in it, and one that is far away.</summary>

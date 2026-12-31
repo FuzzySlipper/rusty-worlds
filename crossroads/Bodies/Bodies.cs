@@ -227,8 +227,8 @@ internal sealed class Bodies : IDisposable
         Part legs = PartOf(joint => Under(joint, pelvis) && !Under(joint, spine) ? 1 : 0), upper = PartOf(joint => Under(joint, ribs) ? 1 : 0), heads = PartOf(joint => Under(joint, neck) ? 1 : 0);
         Part afraid = PartOf(joint => arms.Any(arm => Under(joint, arm)) ? ArmsInFear : 1);
         PlantedLegs planted = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), motions[(int)Move.Stand].Clip, motions[(int)Move.Stroll].Clip);
-        HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Flees or Move.LiesDownLeft or Move.LiesDownRight or Move.RisesLeft or Move.RisesRight or Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
-        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, [.. weights], legs, upper, heads, afraid, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, [LiesIn(Move.LiesDownLeft, 1), LiesIn(Move.LiesDownRight, 1), LiesIn(Move.RisesLeft, 0), LiesIn(Move.RisesRight, 0)], ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
+        HipsInClip?[] hips = [.. motions.Select((motion, move) => IsOnFeet((Move)move) || (Move)move is Move.Flees or Move.LiesDownLeft or Move.LiesDownRight or Move.RisesLeft or Move.RisesRight or Move.GetsUp or Move.Sit or Move.SitsDown or Move.StandsUp or Move.Lie ? planted.HipsIn(engine.Animation, mesh, motion.Clip) : null)];
+        return new(mesh, engine.Animation.CreateAnimatedMeshAppearance(new(mesh)), played, AnimationJoints.IndexOf(joints, "neck_01"), AnimationJoints.IndexOf(joints, "head"), spine, [.. weights], legs, upper, heads, afraid, planted, planted.RunIn(engine.Animation, mesh, motions[(int)Move.Hurry].Clip), hips, [LiesIn(Move.LiesDownLeft, 1), LiesIn(Move.LiesDownRight, 1), LiesIn(Move.RisesLeft, 0), LiesIn(Move.RisesRight, 0), LiesIn(Move.GetsUp, 0)], ThighOf(), BackOf(), ArmOf("r"), ArmOf("l"), new JointPose[joints.Length], FaceOf());
 
         Features FaceOf()
         {
@@ -422,8 +422,10 @@ internal sealed class Bodies : IDisposable
         bool onLeft = Vector3.Dot(feet - bed.At, left) > 0;
         (int down, int up) = onLeft ? ((int)Move.LiesDownLeft, (int)Move.RisesLeft) : ((int)Move.LiesDownRight, (int)Move.RisesRight);
         (Lying lies, Lying wakes) = (kind.Near.Lies[onLeft ? 0 : 1], kind.Near.Lies[onLeft ? 2 : 3]);
-        (Vector3 beside, float looks) = Beside(bed, lies, feet.Y);
-        Vector3 aside = left * (onLeft ? SitsOut : -SitsOut);
+        if (bed.IsGround) ((down, up), lies, wakes) = (((int)Move.GetsUp, (int)Move.GetsUp), kind.Near.Lies[4], kind.Near.Lies[4]);
+        // On the ground they lie where the motion has them, and stand where the game has their feet.
+        Vector3 aside = bed.IsGround ? default : left * (onLeft ? SitsOut : -SitsOut);
+        (Vector3 beside, float looks) = bed.IsGround ? (feet, bed.Yaw) : Beside(bed, lies, feet.Y);
         beside += aside;
         if (bed.Is.Stage == Settles.Out)
         {
@@ -437,14 +439,14 @@ internal sealed class Bodies : IDisposable
         float from = gets ? into * kind.Near.Moves[down].Lasts : rises ? (1 - into) * kind.Near.Moves[up].Lasts : float.MaxValue;
         // Their feet hold on to where they are for longer than the rest of them, since they still stand there while the back begins to bend.
         float stands = 1 - Eased(Math.Min(1, from / Turns)), held = 1 - Eased(Math.Min(1, from / LetsGo));
-        float wake = rises ? Eased(Math.Min(1, into * kind.Near.Moves[up].Lasts / Stirs)) : 0;
+        float wake = bed.IsGround ? 1 : rises ? Eased(Math.Min(1, into * kind.Near.Moves[up].Lasts / Stirs)) : 0;
         Does(one, kind, Move.Stand, seconds, 0, false);
         Array.Clear(one.Share);
         (one.Share[(int)Move.Stand], one.Share[down], one.Share[up]) = (stands, (1 - stands) * (1 - wake), (1 - stands) * wake);
         (one.Along[down], one.Along[up]) = (gets ? into : 1, rises ? into : 0);
 
         Steps steps = one.Walks ??= new(kind.Walks, onFoot, kind.Near.Run);
-        if (rises)
+        if (rises && !bed.IsGround)
         {
             (beside, looks) = Beside(bed, wakes, feet.Y);
             beside += aside;
@@ -463,21 +465,26 @@ internal sealed class Bodies : IDisposable
         one.Held = held;
         Level level = LevelOf(one, kind, feet);
         Lying rest = Lying.Mix(lies, wakes, wake);
-        (Vector3 at, float yaw) = Beside(bed, rest, feet.Y);
+        (Vector3 at, float yaw) = bed.IsGround ? (feet, bed.Yaw) : Beside(bed, rest, feet.Y);
         // Every bed is as high as it is. The body comes to that height while its legs are off the floor.
         float high = gets ? Eased(Math.Clamp((into - SitsOnIt) / SwingsIn, 0, 1)) : rises ? 1 - Eased(Math.Clamp((into - SwingsOut) / SwingsIn, 0, 1)) : 1;
         // They sit on its edge, and get to its middle and away from there while their legs are up.
         at += aside * (gets ? 1 - Eased(Math.Clamp((into - MovesIn) / Moves, 0, 1)) : rises ? Eased(Math.Clamp((into - MovesOut) / Moves, 0, 1)) : 0);
-        // It carries them wherever they sit on it, however short their legs are.
-        OfFeet<Vector3> hips = level.Hips[rises && wake > .5f ? up : down]!.At(rises ? into : gets ? into : 1);
-        at.Y += MathF.Max((bed.At.Y + HipsAbove - feet.Y - rest.Hips.Y) * high, bed.At.Y + SitsAbove - feet.Y - MathF.Min(hips.Left.Y, hips.Right.Y));
+        if (bed.IsGround) at.Y += float.Lerp(level.Planted.Hips.Left.Y - level.Hips[up]!.At(1).Left.Y, HipsAbove + .03f - rest.Hips.Y, high);
+        else
+        {
+            // It carries them wherever they sit on it, however short their legs are.
+            OfFeet<Vector3> hips = level.Hips[rises && wake > .5f ? up : down]!.At(rises ? into : gets ? into : 1);
+            at.Y += MathF.Max((bed.At.Y + HipsAbove - feet.Y - rest.Hips.Y) * high, bed.At.Y + SitsAbove - feet.Y - MathF.Min(hips.Left.Y, hips.Right.Y));
+        }
         one.Hips = HipsOf(one, level);
         Transform placed = new(Vector3.Lerp(at, steps.Feet, held), Upright(yaw + MathF.IEEERemainder(steps.Yaw - yaw, MathF.Tau) * held), Vector3.One);
         one.Stands = placed with { Translation = placed.Translation - Vector3.UnitY * (level.Planted.Lower(steps, placed, one.Hips) * held) };
         // Whoever sleeps has their eyes shut, and has them shut a little before that and after.
         one.Does = gets && into < FallsAsleep || rises && into > WakesUp ? Move.Stand : Move.Lie;
         (one.Feet, one.At, one.Fights, one.Right, one.Left, one.Out, one.Leans, one.Turned) = (feet, now, null, default, default, 0, 0, 0);
-        if (gets || rises)
+        if (bed.IsGround) one.Left = Props(one, level, rises ? into * Raising.Up : 0);
+        else if (gets || rises)
         {
             ReadOnlySpan<JointPose> pose = Pose(level, (Move)(rises ? up : down), into);
             float top = bed.At.Y - one.Stands.Translation.Y, much = 1 - stands;
@@ -505,6 +512,15 @@ internal sealed class Bodies : IDisposable
 
     /// <summary>How far the elbow and the wrist of an arm are at least above the bed that it lies on, in metres.</summary>
     private const float ArmAbove = .03f;
+
+    /// <summary>Whoever lies on the ground has the left hand beside them, and props themselves up on it to sit up. The motion has the elbow in the ground for that, so it is led out to the side, and the hand stays above it.</summary>
+    private Reaching Props(One one, Level level, float seconds)
+    {
+        float much = 1 - Eased(Math.Clamp((seconds - 1.5f) / .4f, 0, 1)), floor = .05f + one.Feet.Y - one.Stands.Translation.Y;
+        if (much <= 0) return default;
+        Transform hand = Pose(level, Move.GetsUp, (float)one.Along[(int)Move.GetsUp])[(int)level.Left.Hand].Model;
+        return new(hand.Translation with { Y = MathF.Max(floor, float.Lerp(floor, hand.Translation.Y, Eased(Math.Clamp(seconds / .4f, 0, 1)))) }, hand.Rotation, much, new(1.2f, .4f, -1.3f));
+    }
 
     /// <summary>They get nearer to how far from where the game has them they are to be drawn.</summary>
     private static void Goes(One one, Vector3 off, float most)
@@ -596,6 +612,44 @@ internal sealed class Bodies : IDisposable
         world.Hang(first, id, "hand_r", what.Part with { Centre = where }, turn);
     }
 
+    /// <summary>One of them pulls the other up, and their right hands clasp half way between where both motions have them, or as near to that as both arms get. Both were just shown.</summary>
+    /// <param name="seconds">How long ago they began.</param>
+    internal void Clasp(ulong pulls, ulong rises, float seconds)
+    {
+        float much = Eased(Math.Clamp((seconds - Raising.Meet) / Raising.Reach + 1, 0, 1)) * (1 - Eased(Math.Clamp((seconds - Raising.LetGo) / Raising.Reach, 0, 1)));
+        if (much <= 0 || !all.TryGetValue(pulls, out One? one) || !all.TryGetValue(rises, out One? other) || !one.IsShown || !other.IsShown) return;
+        (Vector3 mine, Vector3 from) = HandOf(one, Move.PullsUp);
+        (Vector3 theirs, Vector3 to) = HandOf(other, Move.GetsUp);
+        Vector3 at = (mine + theirs) / 2;
+        // Two arms' lengths from both shoulders are more than there is between them, so this comes to rest at once.
+        for (int i = 0; i < 4; i++) at = Within(Within(at, from, one.Level!.Right.Long), to, other.Level!.Right.Long);
+        Vector3 way = Vector3.Normalize((to - from) with { Y = 0 });
+        one.Right = Clasps(one, way);
+        other.Right = Clasps(other, -way);
+
+        (Vector3 Hand, Vector3 Shoulder) HandOf(One who, Move does)
+        {
+            ReadOnlySpan<JointPose> pose = Pose(who.Level!, does, (float)who.Along[(int)does]);
+            return (Of(who.Level!.Right.Hand, pose), Of(who.Level!.Right.Upper, pose));
+
+            Vector3 Of(uint joint, ReadOnlySpan<JointPose> pose) => who.Stands.Translation + Vector3.Transform(pose[(int)joint].Model.Translation, who.Stands.Rotation);
+        }
+
+        static Vector3 Within(Vector3 at, Vector3 shoulder, float far) => Vector3.Distance(at, shoulder) is var off && off > far * .97f ? shoulder + (at - shoulder) * (far * .97f / off) : at;
+
+        // The thumb is up and the fingers point to the other, and each has its palm on the other's.
+        Reaching Clasps(One who, Vector3 ahead)
+        {
+            Quaternion back = Quaternion.Inverse(who.Stands.Rotation);
+            Vector3 palm = new(-ahead.Z * Palm, 0, ahead.X * Palm);
+            (Vector3 wrist, Quaternion turned) = Fist.Holding(true, Vector3.Transform(at + palm - who.Stands.Translation, back), Vector3.UnitY, pointing: Vector3.Transform(ahead, back));
+            return new(wrist, turned, much, Fist.Points(true, false, default));
+        }
+    }
+
+    /// <summary>How far the middle of a hand is from the palm of another that it clasps, in metres.</summary>
+    private const float Palm = .02f;
+
     /// <summary>What there is to work with at a place where nobody is.</summary>
     internal void Lies(ulong first, Station station, Vector3 at, float yaw)
     {
@@ -625,7 +679,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts;
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp;
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)

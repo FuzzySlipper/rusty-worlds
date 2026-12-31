@@ -132,14 +132,24 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         internal void IsMoved()
         {
             IsOnTheirFeet();
+            Rises = null;
             (IsThere, Rest, Station, Works) = (false, null, null, default);
             (Hauls, Yard, Before, PutsBy) = (default, null, 0, false);
         }
         internal WalkRoute? Route { get; set; }
 
+        /// <summary>That they get up from the ground, or pull somebody up from it. They go nowhere until that is done.</summary>
+        internal GetsUpNow? Rises { get; set; }
+
         /// <summary>Until when they squeeze past others on their way.</summary>
         internal double SqueezesUntil { get; set; }
     }
+
+    /// <summary>Somebody is getting up from the ground, or pulls somebody up.</summary>
+    /// <param name="Pulls">Whether they are the one who pulls.</param>
+    /// <param name="Other">Who the other one is, or null for whoever gets up alone.</param>
+    /// <param name="For">For how long, in seconds.</param>
+    private readonly record struct GetsUpNow(bool Pulls, ActorId? Other, float For);
 
     /// <summary>A place where crates are carried from one side to the other, and where each of them is. The first <see cref="There"/> are on the far side.</summary>
     private sealed class Yard(string place, Spot at, Haulage what)
@@ -638,8 +648,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     private void Ask(Villager one)
     {
         one.Being = Reasons.Now(one.Who, Clock.Now);
-        // Where two meet has been looked up already, and how far apart they stand matters.
-        Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? loaf.Wants(one.Who) ? set : grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited)) is Vector3 free ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
+        // Where two meet has been looked up already, and how far apart they stand matters. So it does for whoever pulls another up, if there is room for them.
+        Spot? goal = one.Being?.Stay.Where?.Spot is Spot set ? loaf.Wants(one.Who) ? set : grid?.StandIn(set.Feet, new(2, 1), at => grid.Joined(at, entrance, MostVisited)) is Vector3 free && !(Answers.StandsAtTheFeet(set) && Vector3.Distance(free, set.Feet) < Cell) ? set with { Feet = free } : set : one.Being?.Seat is null ? null : Town!.SpotOf(one.Who);
         if (goal == one.Goal) return;
         (one.Goal, one.IsThere, one.Rest, one.Company) = (goal, false, null, null);
         Talk.Stands(one.Who, there: false);
@@ -660,6 +670,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         {
             if (Roster.PresenceOf(one.Who) != Presence.Awake) continue;
             Point(one);
+            if (IsGettingUp(one, seconds)) continue;
             Walker walker = Roster.WalkerOf(one.Who);
             // Whose hand is out for something stands and looks there.
             if (loaf.IsBusy(one.Who) && one.Goal is Spot meets)
@@ -705,6 +716,32 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             one.Comes = false;
             GoTo(one, walker, goal, Answers.HasSetOut(one.Who) ? TownAnswers.Runs : Walks, seconds);
         }
+    }
+
+    /// <summary>Whoever lay there gets up to where their feet are. If one of those who help stands there, that one pulls them up.</summary>
+    internal void GetsUp(ActorId who, IEnumerable<ActorId> helps)
+    {
+        if (!isHere || Of(who) is not Villager one || Roster.PresenceOf(who) != Presence.Awake) return;
+        // They lay with the head where they had looked, and so they look the other way once they are up.
+        Standing at = Roster.StandingOf(who);
+        Spot pulls = TownAnswers.AtTheFeet(new(Laid!.Name, at.Feet, at.Yaw));
+        Villager? helper = null;
+        foreach (ActorId other in helps)
+            if (Of(other) is Villager its && Answers.IsUp(other) && Roster.PresenceOf(other) == Presence.Awake && Roster.StandingOf(other) is var stands && Vector3.Distance(stands.Feet, pulls.Feet) < .1f && MathF.Abs(MathF.IEEERemainder(stands.Yaw - pulls.Yaw, MathF.Tau)) < .1f) helper = its;
+        Roster.Walk(who, at.Feet, at.Yaw + MathF.PI);
+        one.Rises = new(false, helper?.Who, 0);
+        if (helper is not null) helper.Rises = new(true, who, 0);
+    }
+
+    /// <summary>One more step of getting up or of pulling somebody up, and whether they are still at it.</summary>
+    private bool IsGettingUp(Villager one, float seconds)
+    {
+        if (one.Rises is not GetsUpNow rises) return false;
+        rises = rises with { For = rises.For + seconds };
+        // If one of them falls again the other lets go.
+        bool goesOn = rises.For < (rises.Pulls ? Raising.Over : Raising.Up) && Answers.IsUp(one.Who) && (!rises.Pulls || Answers.IsUp(rises.Other!.Value));
+        one.Rises = goesOn ? rises : null;
+        return goesOn;
     }
 
     /// <summary>One more step on the way to a spot.</summary>
@@ -1089,8 +1126,8 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             if (Bodied && Bodies is Bodies all)
             {
                 double now = Clock.Played;
-                // Whoever was hit lies with the head where they looked, and the move is told where the feet are.
-                if (!Answers.IsUp(one.Who) ? all.Show(id, one.Name, Move.Lie, at.Feet, at.Yaw + MathF.PI, now)
+                // Whoever was hit lies with the head where they looked.
+                if (!Answers.IsUp(one.Who) ? all.Show(id, one.Name, new Bedded(at.Feet, at.Yaw + MathF.PI, OnTheGround(null)) { IsGround = true }, at.Feet, now)
                     : ShowOnTheirFeetOrSeat(all, id, one, at, now)) continue;
             }
             if (rests is { How: Posture.Lies } bed)
@@ -1125,6 +1162,10 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
             world.Draw(id + 2, new Box(feet + Vector3.UnitY * 1.58f, new(.24f, .28f, .26f), skin), at.Yaw);
             world.Draw(id + 3, new Box(feet + Vector3.UnitY * 1.56f + before * .14f, new(.06f, .07f, .06f), skin), at.Yaw);
         }
+        // Both have to be drawn before their hands can meet.
+        if (Bodied && Bodies is Bodies both)
+            foreach (Villager one in people)
+                if (one.Rises is { Pulls: true, Other: ActorId other } pulls && Of(other) is { Rises: { Pulls: false } } raised) both.Clasp(DrawnAs(one), DrawnAs(raised), pulls.For);
     }
 
     // Who does what with whom is only shown, and so it goes by what is seen.
@@ -1255,8 +1296,19 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         return true;
     }
 
+    /// <summary>How far somebody has got up who lay on the ground, or that they lie there.</summary>
+    private static Settled OnTheGround(float? rises)
+    {
+        Settled lies = default;
+        lies.Put(rises is null ? Settles.In : Settles.GetsOut, (rises ?? 0) / Raising.Up);
+        return lies;
+    }
+
     private bool Shows(Bodies all, ulong id, Villager one, in Standing at, double now, bool talks, Move does, float? looks)
     {
+        if (one.Rises is GetsUpNow rises)
+            return rises.Pulls ? all.Show(id, one.Name, Move.PullsUp, at.Feet, at.Yaw, now, null, 0, rises.For / Raising.Over)
+                : all.Show(id, one.Name, new Bedded(at.Feet, at.Yaw, OnTheGround(rises.For)) { IsGround = true }, at.Feet, now);
         if (one.Station is Station station && one.Works.IsAt)
         {
             (Move Does, float Into)? shows = station.Shows(one.Works);

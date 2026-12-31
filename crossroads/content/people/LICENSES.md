@@ -38,7 +38,7 @@ What Kimodo made, with the model `nvidia/Kimodo-SOMA-RP-v1.2`:
 | Village-Pulled-Up | `villager.pulled_up` | 3 | A person lying on their back on the ground stretches up the right hand and is pulled up by it to their feet. |
 | Village-Pulls-Up | `villager.pulls_up` | 5 | A person bends down, reaches out the right hand to somebody lying on the ground, takes their hand and pulls them up to their feet. |
 
-The second of each pair for a bed is the first one with left and right exchanged. The two for pulling somebody up are in the files, but nobody does them yet.
+The second of each pair for a bed is the first one with left and right exchanged. The two for pulling somebody up begin at the same moment, and the game leads the two hands to each other.
 
 Hammering was also led by two poses, the hammer down and the hammer up. Both are single pictures of earlier takes of the same model for the same smith, one of them with the right arm of another take.
 Chopping and sawing were led the same way: the axe down and up are two pictures of one earlier take for the same work, and the saw back and ahead are pictures of

@@ -87,6 +87,10 @@ lie, and in the morning it goes the other way round. The motion leads the whole 
 They sit further out than they lie, so that their legs are before the bed, and get to its middle while the legs are up. Arms that they prop themselves up on are kept above it.
 Which side it is comes from where they stand. Whoever is spoken to at night gets up first.
 
+Whoever was hit lies on the ground, which is shown like a bed without height (`Bedded.IsGround`), and gets up from it with a motion of their own. If somebody helps them, the first who does stands at
+their feet, a little to the side, and pulls them up by the hand (`Raising`). Both motions begin at the same moment, and `Clasp` leads the two right hands to the middle between where the motions
+have them, or as near to that as both arms reach. So they meet whoever the two are. Neither goes anywhere until that is over. A save doesn't keep it: after loading both stand.
+
 Whoever runs because they are afraid leans further ahead and holds their arms close: `Flees(id)`, said anew for every picture like `Speaks`. That motion has the same stride as the ordinary run,
 so one can go over into the other in the middle of a step. Its arms hold quite still, so half of the ordinary run swings them. A town says it of whoever runs home from a shot, the village of whoever runs from raiders.
 
@@ -269,7 +273,7 @@ that move, so `Bodies` changes the model itself.
 ## What is missing
 
 - Whoever works the firemen's pump only stands at it, and whoever throws a bucket of water does too.
-- Helping somebody up, striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
+- Striking and kneeling have no motion outside the ring, and a raider's blow shows only the blade. The gunner on the causeway lifts his rammer, but it
   doesn't come down.
 - Whoever sleeps has their shoes on.
 - Faces blink, talk and sleep, and do nothing else: nobody smiles or frowns yet, though the bodies have shapes for it. In the ring they do nothing at all, and the plainer bodies have no face that could.

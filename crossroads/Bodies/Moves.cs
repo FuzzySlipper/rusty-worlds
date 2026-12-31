@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using RustyWorlds.Settling;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Bodily;
 
@@ -36,6 +37,9 @@ internal enum Move
 
     // How they get into bed and out of it, on the left and on the right of whoever lies there. The bed says how far they are.
     LiesDownLeft, LiesDownRight, RisesLeft, RisesRight,
+
+    // How one gets up from the ground with a hand from somebody, and how that one pulls. Both begin at the same moment.
+    GetsUp, PullsUp,
 }
 
 /// <summary>A seat, and how far whoever has it has got with sitting down on it or getting up.</summary>
@@ -46,7 +50,30 @@ internal readonly record struct Seated(Vector3 At, float Yaw, Settled Is);
 /// <summary>A bed, and how far whoever has it has got with getting in or out.</summary>
 /// <param name="At">The middle of its top.</param>
 /// <param name="Yaw">Which way the feet point of whoever lies there, in radians.</param>
-internal readonly record struct Bedded(Vector3 At, float Yaw, Settled Is);
+internal readonly record struct Bedded(Vector3 At, float Yaw, Settled Is)
+{
+    /// <summary>Whether it is no bed but the ground. Then they lie where the motion has them, and get up onto the spot where the game has their feet.</summary>
+    internal bool IsGround { get; init; }
+}
+
+/// <summary>Two of whom one pulls the other up from the ground by the hand.</summary>
+internal static class Raising
+{
+    /// <summary>How far apart they stand, how long it takes until the one is up, and until the other is upright again as well, in metres and seconds.</summary>
+    internal const float Apart = .78f, Up = 3.467f, Over = 4.667f;
+
+    /// <summary>How far to the side the one who pulls stands, in metres. Both use the right hand, and so neither has their head before that of the other.</summary>
+    private const float Aside = .18f;
+
+    /// <summary>Where the one who pulls stands, and turned to the other.</summary>
+    /// <param name="feet">Where the other will stand,</param>
+    /// <param name="yaw">and which way they will look then. While they lie there their feet point that way.</param>
+    internal static (Vector3 Feet, float Yaw) Pulls(Vector3 feet, float yaw) =>
+        (feet + Facing.Forward(yaw) * Apart + Facing.Forward(yaw + MathF.PI / 2) * Aside, yaw + MathF.PI);
+
+    /// <summary>When their hands meet and when they let go, and how long each hand is on its way to the other, in seconds.</summary>
+    internal const float Meet = 1.4f, LetGo = 2.75f, Reach = .45f;
+}
 
 /// <summary>The motion that plays a move.</summary>
 /// <param name="Clip">Its name in the file of motions.</param>

@@ -64,7 +64,9 @@
     "liesDownLeft": { "clip": "Village-Bed-In-Left", "once": true },
     "liesDownRight": { "clip": "Village-Bed-In-Right", "once": true },
     "risesLeft": { "clip": "Village-Bed-Out-Left", "once": true },
-    "risesRight": { "clip": "Village-Bed-Out-Right", "once": true }
+    "risesRight": { "clip": "Village-Bed-Out-Right", "once": true },
+    "getsUp": { "clip": "Village-Pulled-Up", "once": true },
+    "pullsUp": { "clip": "Village-Pulls-Up", "once": true }
   },
   "people": {
     "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "driver": "farmhand", "gunner": "raider", "clerk": "man", "storekeeper": "keeper", "factor": "raider", "baker": "maid", "mason": "weaver", "scout": "woman", "cook": "grandmother", "porter": "keeper", "raider": "raider", "robber": "robber", "outlaw": "raider", "trader": "maid", "enemy-sword": "guard", "enemy-axe": "farmhand", "enemy-fists": "man", "enemy-archer": "man", "enemy-gunner": "guard", "enemy-giant": "farmhand", "enemy-mage": "man", "enemy-spellsword": "guard", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother", "smith": "man", "carter": "farmhand"
