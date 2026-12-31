@@ -50,7 +50,7 @@ internal sealed class MarketScene : IScene
     {
         world = making.World([.. StreetMap.Boxes.Where(static box => box != StreetMap.Barrel && box != StreetMap.Well), .. Shut.Select(static box => box with { HasModel = false }), .. Stalls, .. Bales],
             cubes: new CubeScene(making.Engine, making.Drawn, [.. StreetMap.InCubes.Where(static one => one.Model != "well")], StreetMap.AlsoInCubes));
-        bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
+        bodies = new Bodies(making.Engine, world, MoveTable.Read());
         Game = making.Own(new MarketGame(making.Engine.Spatial, making.Engine.Crowd, Session, (id, parts) =>
         {
             WalkGrid grid = world.WaysOf(id, .25f, parts);

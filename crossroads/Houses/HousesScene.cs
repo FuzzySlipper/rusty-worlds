@@ -84,7 +84,7 @@ internal sealed class HousesScene : IScene
         engine = making.Engine;
         sky = new DaySky(engine);
         world = making.World(letter ? LetterMap.Boxes : Boxes, sky: sky, voxelSize: HouseMap.Cube);
-        bodies = Own(new Bodies(engine, world, MoveTable.Read()));
+        bodies = new Bodies(engine, world, MoveTable.Read());
         VoxelSceneMaterialBinding[] looks = [Of(Houses.Of.Timber, .50f, .36f, .22f), Of(Houses.Of.Thatch, .68f, .56f, .30f), Of(Houses.Of.Char, .055f, .05f, .05f)];
         falling = Own(engine.Dynamics.CreateWorld(new DynamicsWorldConfig(new Vector3(0, -9.81f, 0))));
         pieces = Own(engine.VoxelBodies.CreatePresentation(new VoxelBodyPresentationCreateRequest(looks) with { Drawing = VoxelBodyDrawing.Automatic, CornerOcclusion = .6f }));

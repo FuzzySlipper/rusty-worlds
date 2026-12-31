@@ -40,7 +40,7 @@ internal sealed class GateScene : IScene
     internal GateScene(Making making, GateSave? saved = null)
     {
         world = making.World(GateMap.StaticBoxes);
-        bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
+        bodies = new Bodies(making.Engine, world, MoveTable.Read());
         Game = new GateGame(making.Engine, Session, making.Play, saved);
         everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, GateGame.PersonSize, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
         Hotbar = saved?.Hotbar ?? new([.. new Asked?[4], new("strike")]);

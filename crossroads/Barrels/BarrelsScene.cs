@@ -40,7 +40,7 @@ internal sealed class BarrelsScene : IScene
     {
         world = making.World([.. StreetMap.Boxes.Where(box => box != StreetMap.Barrel), .. Shut.Select(box => box with { HasModel = false }), BarrelsGame.LowWall],
             cubes: new CubeScene(making.Engine, making.Drawn, StreetMap.InCubes, StreetMap.AlsoInCubes));
-        bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
+        bodies = new Bodies(making.Engine, world, MoveTable.Read());
         Game = new BarrelsGame(making.Engine.Spatial, Session);
         Ground = new WalkGround(Game.Barriers);
         grid = world.WaysOf(1, Game.Shut);

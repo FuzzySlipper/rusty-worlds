@@ -74,7 +74,7 @@ internal sealed class BreachScene : IScene
         engine = making.Engine;
         sky = new DaySky(engine);
         world = making.World(Boxes, sky: sky, voxelSize: BreachMap.Cube);
-        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
+        bodies = new Bodies(engine, world, MoveTable.Read());
         Game = new BreachGame(saved: saved);
         hits = Game.Hits.Count;
         VoxelSceneMaterialBinding[] looks = [Of(Breach.Of.Stone, .50f, .49f, .46f), Of(Breach.Of.Oak, .40f, .27f, .16f), Of(Breach.Of.New, .66f, .64f, .58f)];

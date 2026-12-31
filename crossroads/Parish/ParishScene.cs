@@ -96,7 +96,7 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
     {
         (engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World([], voxelSize: ClosedGroundVoxel);
-        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
+        bodies = new Bodies(engine, world, MoveTable.Read());
         doorsShut = new ShutDoors(closed);
         Ground = new WalkGround(new Barriers(engine.Spatial, Session, doorsShut));
         now = saved?.Played ?? 0;

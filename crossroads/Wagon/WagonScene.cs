@@ -83,7 +83,7 @@ internal sealed class WagonScene : IScene
         if (causeway?.Storm is not null) (sky, thunder) = (making.Own(new DownpourSky(engine)), making.Own(new DownpourThunder(engine)));
         if (flour) daySky = new DaySky(engine);
         world = making.World(flour ? FlourMap.Boxes : causeway?.Boxes ?? WagonMap.Boxes, sky: daySky, dark: sky is not null);
-        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
+        bodies = new Bodies(engine, world, MoveTable.Read());
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway, sightings: causeway is null && !flour, flour);
         if (saved is null && causeway?.From is double from) Game.PassTo(from);
         if (saved is null && flour) Game.PassTo(FlourMap.Enters);

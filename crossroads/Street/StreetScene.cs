@@ -49,7 +49,7 @@ internal sealed class StreetScene : IScene
         // The night has things of its own, and no models for them yet.
         CubeScene? cubes = night ? null : new(making.Engine, making.Drawn, StreetMap.InCubes, StreetMap.AlsoInCubes);
         world = making.World(night ? StreetMap.AtNight : StreetMap.DayBoxes, dark: night, cubes: cubes);
-        bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
+        bodies = new Bodies(making.Engine, world, MoveTable.Read());
         if (night) lights = making.Own(new NightLights(making.Engine));
         Street = new Street(making.Engine, Session, making.Play, saved, night);
         everyone = new RosterThings(Street.Ledger, Street.Roster, Street.Player, Street.Lying, (who, _) => new Thing(Street.NameOf(who), ThingKind.Someone, default, default));

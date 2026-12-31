@@ -240,6 +240,25 @@ public sealed class BodiesTests
         });
     }
 
+    /// <summary>A scene lets go of its world when it is left. If it had to think of its people as well, the Engine would keep them wherever that was forgotten.</summary>
+    [Fact]
+    public void WhoeverIsDrawnInAWorldIsLetGoWithIt()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            BoxWorld world = new(engine, []);
+            Bodies bodies = new(engine, world, MoveTable.Read());
+            bodies.Show(1, "Ada", Move.Stand, default, 0, 0);
+            world.Publish();
+            Assert.NotNull(bodies.MoverOf(1));
+            world.Dispose();
+            Assert.Null(bodies.MoverOf(1));
+            // Whoever lets go of them once more does no harm.
+            bodies.Dispose();
+        });
+    }
+
     [Fact]
     public void EverybodyWithANameHasABodyAndABeastHasNone()
     {

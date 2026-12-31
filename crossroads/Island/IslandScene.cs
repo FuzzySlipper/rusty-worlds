@@ -789,7 +789,6 @@ internal sealed class IslandScene : IScene
         routes?.Dispose();
         options.Dispose();
         life.Dispose();
-        bodies?.Dispose();
         flames?.Dispose();
         world.Dispose();
     }

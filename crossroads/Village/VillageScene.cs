@@ -48,7 +48,7 @@ internal sealed class VillageScene : IScene
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(VillageMap.Boxes);
-        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
+        bodies = new Bodies(engine, world, MoveTable.Read());
         Village = new Village(engine, Session, ruleset, play, saved, robbers: robbers);
         if (robbers) fire = making.Own(new Flames(engine));
         Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);

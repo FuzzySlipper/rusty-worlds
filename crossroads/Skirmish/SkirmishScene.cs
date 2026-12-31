@@ -41,7 +41,7 @@ internal sealed class SkirmishScene : IScene
     {
         sky = new DaySky(making.Engine);
         world = making.World(Field, sky: sky);
-        bodies = making.Own(new Bodies(making.Engine, world, MoveTable.Read()));
+        bodies = new Bodies(making.Engine, world, MoveTable.Read());
         Ground = new WalkGround(new Barriers(making.Engine.Spatial, Session));
         Battle = new Skirmish(Ground.Barriers, Skirmish.TenAndTen(), new() { Seed = saved?.Seed ?? seed, SeesYou = saved?.SeesYou ?? true, Hearts = true }, PlayerFeet, saved);
         grid = world.WaysOf(1, 1f);

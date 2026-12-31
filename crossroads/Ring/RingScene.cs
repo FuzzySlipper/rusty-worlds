@@ -67,7 +67,7 @@ internal sealed class RingScene : IScene
     {
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(Boxes);
-        bodies = making.Own(new Bodies(engine, world, MoveTable.Read()));
+        bodies = new Bodies(engine, world, MoveTable.Read());
         store = making.Own(new RingStore(engine));
         if (saved is null && store.Last is JsonObject last) Values.Take(last);
         Wrong = store.WrongOnes.Count;

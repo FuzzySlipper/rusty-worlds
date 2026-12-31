@@ -231,7 +231,8 @@ internal sealed class BoxWorld : IDisposable
             ReadOnlyMemory<Vector3>.Empty, ReadOnlyMemory<Triangle>.Empty, solid.ToArray()));
     }
 
-    private T Own<T>(T resource) where T : IDisposable
+    /// <summary>Notes something that belongs to what is drawn here, and is let go together with it.</summary>
+    internal T Own<T>(T resource) where T : IDisposable
     {
         owned.Push(resource);
         return resource;

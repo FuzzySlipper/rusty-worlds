@@ -121,12 +121,17 @@ internal sealed class Bodies : IDisposable
     // Whom the table was asked for already.
     private readonly Dictionary<string, Kind?> known = [];
     private readonly Dictionary<ulong, One> all = [];
+    private bool isGone;
 
+    /// <param name="engine">The Engine.</param>
+    /// <param name="world">Where they are drawn. They are let go together with it, so no scene has to see to that.</param>
+    /// <param name="table">Who has which body, and which motion plays each move.</param>
     internal Bodies(IEngineContext engine, BoxWorld world, MoveTable table)
     {
         (this.engine, this.world, this.table) = (engine, world, table);
         motions = [.. Enum.GetValues<Move>().Select(move => table[move])];
         world.Published += Play;
+        world.Own(this);
     }
 
     /// <summary>A body as the Engine has it, opened when somebody with it is first to be seen.</summary>
@@ -649,6 +654,8 @@ internal sealed class Bodies : IDisposable
 
     public void Dispose()
     {
+        if (isGone) return;
+        isGone = true;
         world.Published -= Play;
         foreach (One one in all.Values) one.Plays?.Dispose();
         all.Clear();
