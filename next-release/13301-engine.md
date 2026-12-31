@@ -7,7 +7,7 @@
 ## What looks, behaves or costs differently
 
 - A clip that moves morph targets now does so. Before, its weights were left out. A target that the game weighs itself takes the game's weight, as before (rusty-engine #13223).
-- Nothing else is known to. The ring fights, the skirmishes, fights at a door and the burning houses go exactly as they did, and Crossroads' street and its falling wall look and cost the same. The Engine's gains are for cubes of three or four centimetres, for places with very many of them, and for settings that Crossroads leaves off: a game with such cubes should measure its own.
+- The ring fights, the skirmishes and fights at a door go exactly as they did, and Crossroads' street and its falling wall look and cost the same. The Engine's gains are for cubes of three or four centimetres, for places with very many of them, and for settings that Crossroads leaves off: a game with such cubes should measure its own.
 
 ## What is new
 
