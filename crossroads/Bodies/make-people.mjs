@@ -1,14 +1,17 @@
 // Makes the bodies in crossroads/content/people and their motions again, from the recipes and the motion specs beside this file:
-//   STUDIO=/path/to/asset-studio node crossroads/Bodies/make-people.mjs [--motions] [name of a body ...]
+//   STUDIO=/path/to/asset-studio node crossroads/Bodies/make-people.mjs [--motions | --village] [name of a body ...]
 // With --motions it leaves the bodies as they are, which takes seconds instead of minutes.
+// With --village it makes only the motions of the pack, and leaves all others as they are, those of the fights among them.
+// What people do in a village comes from Studio's library of motions, by way of its pack runner (packs/village.pack.json).
 // Studio has to be built, with its GNM body installed (its docs/pipelines/parahuman-proxy.md says how).
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
 const studio = process.env.STUDIO, here = path.dirname(fileURLToPath(import.meta.url));
 if (!studio) throw new Error('Set STUDIO to the folder of an Asset Studio checkout.');
@@ -162,8 +165,10 @@ async function makeBody({ ask }, name) {
 
 // The motions are solved on this very frame, for with those of another one the feet sink in or float. A clip's name is its spec's.
 async function makeMotions({ ask }, name) {
+  if (process.argv.includes('--village')) return makePack(name);
   const at = joints(into(bodies[name].model));
   await bake('motions', bodies[name].motions, spec => seats.has(spec.name) ? sitOn(spec, seats.get(spec.name), at) : spec);
+  await makePack(name);
   if (bodies[name].fights) await bake('motions/fights', bodies[name].fights, spec => spec);
 
   async function bake(folder, out, fit) {
@@ -171,6 +176,19 @@ async function makeMotions({ ask }, name) {
     const made = await ask('motion.bake', { ...recipeOf(name), clips, out: file, rig: 'mpfb-123', skeletonOnly: true });
     console.log(out, made.clips.map(clip => clip.name).join(', '), `${fs.statSync(file).size} bytes`);
   }
+}
+
+// Studio's runner fits each motion of the pack to this frame, puts the feet down, and refuses one that slides, sinks or jerks. Whatever it objects to ends the command.
+async function makePack(name) {
+  const out = path.join(work, `${name}-village`), file = into(bodies[name].village);
+  const run = await promisify(execFile)(path.join(studio, 'bin/studio'), ['motion', 'build-pack', path.join(here, 'packs/village.pack.json'), '--reference-rig', into(bodies[name].model), '--out-dir', out, '--json'],
+    { cwd: studio, maxBuffer: 1 << 26 }).catch(failed => failed);
+  const report = path.join(out, 'pack-report.json'), { ok, clips } = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, 'utf8')) : { ok: false, clips: [] };
+  if (!ok) throw new Error(`${bodies[name].village}: ${clips.filter(clip => !clip.ok).map(clip => `${clip.name}: ${clip.issues.filter(issue => issue.startsWith('[error]')).join(' ')}`).join('\n') || run.stderr}`);
+  fs.copyFileSync(path.join(out, 'village.glb'), file);
+  // When each foot is down, and where a motion may be broken off: for whoever works on them, the game doesn't read it.
+  fs.copyFileSync(path.join(out, 'village.marks.json'), file.replace(/\.glb$/, '.marks.json'));
+  console.log(bodies[name].village, clips.map(clip => clip.name).join(', '), `${fs.statSync(file).size} bytes`);
 }
 
 // Three at a time.
@@ -183,8 +201,8 @@ async function all(work, names) {
 }
 
 try {
-  const asked = process.argv.slice(2).filter(word => word !== '--motions'), names = asked.length > 0 ? asked : Object.keys(bodies);
-  if (!process.argv.includes('--motions')) await all(makeBody, names);
+  const asked = process.argv.slice(2).filter(word => !word.startsWith('--')), names = asked.length > 0 ? asked : Object.keys(bodies);
+  if (!process.argv.includes('--motions') && !process.argv.includes('--village')) await all(makeBody, names);
   for (const name of names) if (!sameFrame(into(bodies[name].model), into(bodies[first(name)].model))) throw new Error(`${name} has another frame than ${first(name)}, and needs a file of motions of its own.`);
   await all(makeMotions, new Set(names.map(first)));
 } finally {
