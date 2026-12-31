@@ -423,6 +423,8 @@ internal sealed class Bodies : IDisposable
         (int down, int up) = onLeft ? ((int)Move.LiesDownLeft, (int)Move.RisesLeft) : ((int)Move.LiesDownRight, (int)Move.RisesRight);
         (Lying lies, Lying wakes) = (kind.Near.Lies[onLeft ? 0 : 1], kind.Near.Lies[onLeft ? 2 : 3]);
         (Vector3 beside, float looks) = Beside(bed, lies, feet.Y);
+        Vector3 aside = left * (onLeft ? SitsOut : -SitsOut);
+        beside += aside;
         if (bed.Is.Stage == Settles.Out)
         {
             Stands(one, kind, Move.Stand, feet, looks, now, null, null, default, beside - feet);
@@ -442,7 +444,11 @@ internal sealed class Bodies : IDisposable
         (one.Along[down], one.Along[up]) = (gets ? into : 1, rises ? into : 0);
 
         Steps steps = one.Walks ??= new(kind.Walks, onFoot, kind.Near.Run);
-        if (rises) (beside, looks) = Beside(bed, wakes, feet.Y);
+        if (rises)
+        {
+            (beside, looks) = Beside(bed, wakes, feet.Y);
+            beside += aside;
+        }
         if (!one.IsPlanted || rises && held <= 0)
         {
             steps.Appear(beside, looks);
@@ -460,16 +466,45 @@ internal sealed class Bodies : IDisposable
         (Vector3 at, float yaw) = Beside(bed, rest, feet.Y);
         // Every bed is as high as it is. The body comes to that height while its legs are off the floor.
         float high = gets ? Eased(Math.Clamp((into - SitsOnIt) / SwingsIn, 0, 1)) : rises ? 1 - Eased(Math.Clamp((into - SwingsOut) / SwingsIn, 0, 1)) : 1;
-        at.Y += (bed.At.Y + HipsAbove - feet.Y - rest.Hips.Y) * high;
+        // They sit on its edge, and get to its middle and away from there while their legs are up.
+        at += aside * (gets ? 1 - Eased(Math.Clamp((into - MovesIn) / Moves, 0, 1)) : rises ? Eased(Math.Clamp((into - MovesOut) / Moves, 0, 1)) : 0);
+        // It carries them wherever they sit on it, however short their legs are.
+        OfFeet<Vector3> hips = level.Hips[rises && wake > .5f ? up : down]!.At(rises ? into : gets ? into : 1);
+        at.Y += MathF.Max((bed.At.Y + HipsAbove - feet.Y - rest.Hips.Y) * high, bed.At.Y + SitsAbove - feet.Y - MathF.Min(hips.Left.Y, hips.Right.Y));
         one.Hips = HipsOf(one, level);
         Transform placed = new(Vector3.Lerp(at, steps.Feet, held), Upright(yaw + MathF.IEEERemainder(steps.Yaw - yaw, MathF.Tau) * held), Vector3.One);
         one.Stands = placed with { Translation = placed.Translation - Vector3.UnitY * (level.Planted.Lower(steps, placed, one.Hips) * held) };
         // Whoever sleeps has their eyes shut, and has them shut a little before that and after.
         one.Does = gets && into < FallsAsleep || rises && into > WakesUp ? Move.Stand : Move.Lie;
         (one.Feet, one.At, one.Fights, one.Right, one.Left, one.Out, one.Leans, one.Turned) = (feet, now, null, default, default, 0, 0, 0);
+        if (gets || rises)
+        {
+            ReadOnlySpan<JointPose> pose = Pose(level, (Move)(rises ? up : down), into);
+            float top = bed.At.Y - one.Stands.Translation.Y, much = 1 - stands;
+            if (rises) much *= wake;
+            (one.Right, one.Left) = (OnTop(level.Right, pose, top, much), OnTop(level.Left, pose, top, much));
+        }
         world.Draw(one.Id, level.Look, one.Stands);
         return true;
     }
+
+    /// <summary>Whoever props themselves up on a bed has the arm on it and not in it. An arm that is over it anyway is left alone.</summary>
+    /// <param name="top">How high the bed is, as the model has it.</param>
+    /// <param name="much">How much of the pose is that of the motion.</param>
+    private static Reaching OnTop(in Arm arm, ReadOnlySpan<JointPose> pose, float top, float much)
+    {
+        Transform hand = pose[(int)arm.Hand].Model;
+        Vector3 elbow = pose[(int)arm.Lower].Model.Translation, shoulder = pose[(int)arm.Upper].Model.Translation;
+        float deep = top + ArmAbove - MathF.Min(elbow.Y, hand.Translation.Y);
+        if (deep <= 0 || much <= 0) return default;
+        // The elbow goes out to the side as it comes up, for the upper arm stays as long as it is.
+        Vector3 aside = (elbow - shoulder) with { Y = 0 };
+        Vector3 points = elbow with { Y = MathF.Max(elbow.Y, top + ArmAbove) } + (aside.LengthSquared() > 1e-6f ? Vector3.Normalize(aside) * (2 * MathF.Max(0, top + ArmAbove - elbow.Y)) : default);
+        return new(hand.Translation with { Y = MathF.Max(hand.Translation.Y, top + ArmAbove) }, hand.Rotation, much * Eased(MathF.Min(1, deep / (2 * ArmAbove))), points);
+    }
+
+    /// <summary>How far the elbow and the wrist of an arm are at least above the bed that it lies on, in metres.</summary>
+    private const float ArmAbove = .03f;
 
     /// <summary>They get nearer to how far from where the game has them they are to be drawn.</summary>
     private static void Goes(One one, Vector3 off, float most)
@@ -487,6 +522,12 @@ internal sealed class Bodies : IDisposable
 
     /// <summary>How long it takes until somebody who lies there lies as they do who are about to get up, in seconds, and how far their hips are above what they lie on, in metres.</summary>
     private const float Stirs = .6f, HipsAbove = .1f;
+
+    /// <summary>How much further out than they lie somebody sits on the edge, so that their legs are before the bed and not in it, in metres, and when they begin to move in and out and for how long.</summary>
+    private const float SitsOut = .2f, MovesIn = .52f, MovesOut = .12f, Moves = .34f;
+
+    /// <summary>How far the joints of the hips are at least above what one sits on, in metres.</summary>
+    private const float SitsAbove = .06f;
 
     /// <summary>How long their feet hold on to the floor where they stood, when they begin to sit down on a bed and when they have got up from it, in seconds.</summary>
     private const float LetsGo = .6f;

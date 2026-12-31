@@ -83,7 +83,8 @@ Somebody on a chair is shown with the seat and how far they are into it (`Seated
 down. Nobody walks off before they are up. Whoever is talked to stays seated and looks up.
 
 A bed goes the same way, with the bed and how far they are into it (`Bedded`), and two motions for each side of it. They stand beside it, back up to the edge, sit down, swing their legs in and
-lie, and in the morning it goes the other way round. The motion leads the whole body here. The bed only says where the hips lie, and the feet hold on to the floor until the body sits.
+lie, and in the morning it goes the other way round. The motion leads the whole body here. The bed only says where the hips lie and how high they are at least, and the feet hold on to the floor until the body sits.
+They sit further out than they lie, so that their legs are before the bed, and get to its middle while the legs are up. Arms that they prop themselves up on are kept above it.
 Which side it is comes from where they stand. Whoever is spoken to at night gets up first.
 
 Whoever runs because they are afraid leans further ahead and holds their arms close: `Flees(id)`, said anew for every picture like `Speaks`. That motion has the same stride as the ordinary run,
@@ -249,7 +250,7 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
    sitting. Sitting feet are planted like standing ones, so the same person fits seats of different heights.
    Save its stage and `Into`, or `Put` it as `In` after loading for whoever is at their seat.
    A bed can have one too, with the longer times its motions need. Those go over the edge from standing beside it to lying, so put the hips of the clip on the bed once they lie, and the feet of the
-   clip on the floor while they stand. `Bodies.Lying` in Crossroads does it. Give the bed's top a height that nobody can step onto, or it counts as floor.
+   clip on the floor while they stand. `Bodies.Lying` in Crossroads does it. Measure whether a foot, a knee or an elbow goes through the bed on the way, for the shortest and the tallest (`BedsTests`): most motions sit down nearer to its middle than one can. Give the bed's top a height that nobody can step onto, or it counts as floor.
 8. For people who stand together, let `Exchange` say who speaks and a `Repertoire` what the other one does. In Crossroads `Bodies/Manners.cs` does it.
    It is a game's own, because it decides who knows whom.
 9. Give whoever works an `AtWork`, and each kind of work place a `Work` with the clips that fit there. Don't let anybody walk off before `IsAt` is false.

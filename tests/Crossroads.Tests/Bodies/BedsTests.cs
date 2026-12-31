@@ -63,6 +63,7 @@ public sealed class BedsTests(ITestOutputHelper says)
                 Settled sleeps = default;
                 Vector3[]? before = null;
                 (float most, string at, string where) = (0, "", "");
+                (float sunk, string deepest) = (-1, "");
                 (float lowest, float slides, float hips, float middle, float flat) = (9, 0, 0, 0, 0);
                 for (int step = 0; step < 60 * 14; step++)
                 {
@@ -78,6 +79,9 @@ public sealed class BedsTests(ITestOutputHelper says)
                     string when = $"{sleeps.Stage} {sleeps.Into:0.00} at {now:0.00} s";
                     for (int i = 0; before is not null && now > 1.8f && i < joints.Length; i++)
                         if (Vector3.Distance(joints[i], before[i]) is float far && far > most) (most, at) = (far, $"{look.Names[i]} {when}");
+                    // Whatever is over the bed is on it and not in it, from the first step to the last. Beside it the feet are on the floor.
+                    for (int i = 0; sleeps.IsAt && i < joints.Length; i++)
+                        if (MathF.Abs(joints[i].X) < .5f && MathF.Abs(joints[i].Z) < 1 && Top - joints[i].Y is float deep && deep > sunk) (sunk, deepest) = (deep, $"{look.Names[i]} {when}");
                     lowest = MathF.Min(lowest, joints.Min(one => one.Y));
                     // A foot that is flat on the floor stays where it is.
                     if (step == 0) flat = look.Feet.Max(foot => joints[foot].Y) + .008f;
@@ -94,6 +98,8 @@ public sealed class BedsTests(ITestOutputHelper says)
                     before = joints;
                 }
                 says.WriteLine($"cost {who}: jumps {most * 1000:0} mm in a picture ({at}), lowest {lowest * 1000:0} mm, a foot slides {slides * 1000:0} mm ({where}), hips {hips:0.00} over the bed and {middle:0.00} from its middle");
+                says.WriteLine($"cost {who}: nearest to the bed or deepest in it {-sunk * 1000:0} mm over it ({deepest})");
+                Assert.InRange(sunk, -1, .015f);
                 Assert.InRange(most, 0, .07f);
                 Assert.InRange(lowest, -.01f, .1f);
                 Assert.InRange(slides, 0, .015f);
