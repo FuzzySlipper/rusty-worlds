@@ -75,7 +75,7 @@ public sealed class ZoneKind(string name, EffectKind does, ZoneShape shape)
     /// What a metre through it is worth, in metres of way round it, or null for what the grid takes (<see cref="ZoneCells"/>). One that lets nobody in
     /// (<see cref="IZoneRules.KeepsOut"/>) needs far more than any way round is long, or people stand before it who could have gone round.
     /// </summary>
-    public uint? Costs { get; init; }
+    public uint? Costs { get; init => field = value != 0 ? value : throw new ArgumentOutOfRangeException(nameof(value)); }
 
     /// <summary>Whether it is over when its owner dies. Otherwise it goes on without them.</summary>
     public bool WithOwner { get; init; }

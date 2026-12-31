@@ -49,8 +49,6 @@ internal sealed class ZoneExits(Zones zones, Roster roster)
     /// <summary>Whether somebody may go from the danger they are in into another. Whoever was never asked about (<see cref="Of"/>) may.</summary>
     internal bool MayCross(ActorId who) => !exits.TryGetValue(who, out Exit exit) || exit.Through;
 
-    internal void Forget(ActorId who) => exits.Remove(who);
-
     /// <summary>Whoever has got out is forgotten.</summary>
     internal void Step()
     {
