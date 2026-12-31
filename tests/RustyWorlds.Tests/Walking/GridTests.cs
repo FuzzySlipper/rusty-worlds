@@ -366,12 +366,38 @@ public sealed class GridTests
         }
     });
 
+    /// <summary>What changes while a grid is being derived isn't in it when it comes, and it says so.</summary>
+    [Fact]
+    public void A_change_while_a_deferred_grid_is_on_its_way_is_still_known_when_it_has_come()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        Bed bed = host.Call(engine => Bed.On(engine, Wall));
+        WalkGrid grid = host.Call(_ => bed.Grid(1, Min, Max));
+        host.Call(_ =>
+        {
+            bed.Add(50, default, new Solid(new(-20, 0, 3), new(20, 3, 4)));
+            Assert.True(grid.CollisionChanged);
+            grid.Derive(grid.Min, grid.Max, deferred: true);
+            Assert.True(grid.Pending && !grid.CollisionChanged);
+            bed.Add(51, default, new Solid(new(-20, 0, 1), new(20, 3, 2)));
+            Assert.True(grid.Pending && grid.CollisionChanged);
+        });
+        Bed.Wait(() => host.Call(_ => { grid.Update(); return !grid.Pending; }));
+        host.Call(_ =>
+        {
+            Assert.True(grid.CollisionChanged);
+            grid.Derive(grid.Min, grid.Max);
+            Assert.False(grid.CollisionChanged);
+            bed.Dispose();
+        });
+    }
+
     /// <summary>
-    /// On voxel ground, <see cref="WalkGrid.CollisionChanged"/> watches static solid meshes only (not the session-wide voxel
-    /// <c>SourceRevision</c>). A game derives the grid again when it digs or builds under it, and the Engine reuses unchanged columns.
+    /// <see cref="WalkGrid.CollisionChanged"/> speaks for voxel ground as for meshes: what is dug or built in the grid's box, and what is loaded or let go there.
+    /// It doesn't speak for what changes elsewhere. The Engine derives only the columns that have changed.
     /// </summary>
     [Fact]
-    public void On_voxel_ground_digging_and_building_do_not_raise_CollisionChanged_and_the_game_derives_again()
+    public void On_voxel_ground_a_grid_knows_what_was_dug_and_built_in_it_and_not_what_changed_elsewhere()
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
@@ -404,9 +430,10 @@ public sealed class GridTests
             engine.Voxel.ApplyEdits(new VoxelEditTransaction(session, wall.ToArray()));
 
             Assert.True(engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision > sourceBefore);
-            Assert.False(grid.CollisionChanged);
-            // The game knows it built here and derives again; unchanged columns are reused.
+            Assert.True(grid.CollisionChanged);
+            // Unchanged columns are reused.
             grid.Derive(grid.Min, grid.Max);
+            Assert.False(grid.CollisionChanged);
             Assert.True(grid.Installed.DerivedColumnCount > 0 && grid.Installed.ReusedColumnCount > 0);
             Assert.Equal(NavigationPathOutcome.NoPath, engine.Spatial.EvaluateNavigationStep(new NavigationStepRequest(session, west, east, 1, 8192, 1)).Outcome);
 
@@ -417,16 +444,28 @@ public sealed class GridTests
                     doorway.Add(new(VoxelEditKind.Clear, new(7, y, z), 0));
             engine.Voxel.ApplyEdits(new VoxelEditTransaction(session, doorway.ToArray()));
 
-            Assert.False(grid.CollisionChanged);
+            Assert.True(grid.CollisionChanged);
             grid.Derive(grid.Min, grid.Max);
+            Assert.False(grid.CollisionChanged);
             Assert.True(grid.Installed.DerivedColumnCount > 0 && grid.Installed.ReusedColumnCount > 0);
             Assert.Equal(NavigationPathOutcome.Reached, engine.Spatial.EvaluateNavigationStep(new NavigationStepRequest(session, west, east, 1, 8192, 1)).Outcome);
 
-            // Admitting an unrelated chunk far outside the grid bumps SourceRevision without raising CollisionChanged.
+            // Admitting an unrelated chunk far outside the grid is another change to the session, and none to this grid.
             ulong sourceBeforeFar = engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision;
             engine.Voxel.ApplyResidency(new VoxelResidencyTransaction(session, new VoxelResidencyOperation[] { new(VoxelResidencyOperationKind.Admit, new(4, -1, 0), 0, (uint)floor.Length) }, floor));
             Assert.True(engine.Spatial.ReadProjection(new SpatialProjectionReadRequest(session)).SourceRevision > sourceBeforeFar);
             Assert.False(grid.CollisionChanged);
+
+            // Ground beside the box, within the reach of a body that stands at its edge, and then ground well away from it.
+            engine.Voxel.ApplyEdits(new VoxelEditTransaction(session, new VoxelEdit[] { new(VoxelEditKind.Set, new(0, 0, 8), 1) }));
+            Assert.True(grid.CollisionChanged);
+            grid.Derive(new(6, -2, 1), new(15, 4, 15));
+            engine.Voxel.ApplyEdits(new VoxelEditTransaction(session, new VoxelEdit[] { new(VoxelEditKind.Set, new(1, 0, 8), 1) }));
+            Assert.False(grid.CollisionChanged);
+
+            // The chunk it stands on is let go.
+            engine.Voxel.ApplyResidency(new VoxelResidencyTransaction(session, new VoxelResidencyOperation[] { new(VoxelResidencyOperationKind.Evict, new(0, -1, 0), 0, 0) }, default));
+            Assert.True(grid.CollisionChanged);
         });
     }
 

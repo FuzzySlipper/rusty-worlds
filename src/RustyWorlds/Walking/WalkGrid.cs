@@ -168,8 +168,6 @@ public sealed class WalkGrid
     /// <summary>What the parts say of a cell together, and whose word it is: none, more than one of them blocks it.</summary>
     private readonly record struct Rule(NavigationTraversalCell Cell, GridCells? By);
 
-    private ulong collision, pendingCollision;
-
     /// <param name="config">
     /// The Engine's own settings: the grid's id, its cells, the body that walks it, and how far above or below a floor a
     /// point may lie and still stand on it. A game whose walkers aim for the middle of a body sets SnapAbove past that.
@@ -239,11 +237,11 @@ public sealed class WalkGrid
     }
 
     /// <summary>
-    /// Whether the session's solid meshes have changed since the grid was derived. It asks the Engine. Voxel ground
-    /// edits and chunk loads don't count (the Engine's <c>SourceRevision</c> bumps for any chunk anywhere in the session):
-    /// a game on voxel ground calls <see cref="Derive(Vector3, Vector3, bool)"/> when it digs, builds, or loads terrain under the grid.
+    /// Whether the ground has changed in the grid's box, or within about a cell of it, since the grid was derived, or since that was asked for if it isn't done yet. It asks the
+    /// Engine. Solid meshes count and voxel ground too: what is dug, built, loaded or let go there. What changes elsewhere doesn't. Deriving the same box again then derives only the
+    /// columns that have changed. A grid that isn't there hasn't changed: see <see cref="Usable"/>.
     /// </summary>
-    public bool CollisionChanged => CollisionRevision != (Pending ? pendingCollision : collision);
+    public bool CollisionChanged => spatial.ReadCollisionNavigation(new CollisionNavigationReadRequest(Session, Id)).ChangedColumnCount > 0;
 
     /// <summary>
     /// Declares the grid invalid, as when what it covered has gone: it is out of date until derived again, and what the
@@ -329,9 +327,8 @@ public sealed class WalkGrid
         // The Engine keeps the boxes of whoever had this grid's number before.
         if (!derived) spatial.ClearNavigation(new NavigationClearRequest(Session, Id));
         derived = true;
-        ulong revision = CollisionRevision;
         CollisionNavigationReplaceReceipt receipt = spatial.ReplaceCollisionNavigation(new CollisionNavigationReplaceRequest(Session, min, max, Config, deferred));
-        (pendingMin, pendingMax, pendingAbout, pendingCollision) = (min, max, feet, revision);
+        (pendingMin, pendingMax, pendingAbout) = (min, max, feet);
         Pending = receipt.Pending;
         if (!Pending) TakeUp(receipt);
     }
@@ -615,8 +612,6 @@ public sealed class WalkGrid
         return feet with { Y = floor };
     }
 
-    private ulong CollisionRevision => spatial.ReadProjection(new SpatialProjectionReadRequest(Session)).CollisionRevision;
-
     private void TakeUp(CollisionNavigationReplaceReceipt receipt)
     {
         Install(receipt);
@@ -626,7 +621,7 @@ public sealed class WalkGrid
     /// <summary>Takes a grid for the one the Engine has now. It knows nothing of what the parts hand in until that is published.</summary>
     private void Install(CollisionNavigationReplaceReceipt receipt)
     {
-        (Min, Max, about, collision) = (pendingMin, pendingMax, pendingAbout, pendingCollision);
+        (Min, Max, about) = (pendingMin, pendingMax, pendingAbout);
         Installed = receipt;
         ahead = default;
         (Usable, Pending) = (true, false);
