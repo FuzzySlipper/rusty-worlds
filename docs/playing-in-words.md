@@ -114,7 +114,14 @@ A fight in words says nothing about whether the fight is too fast for a person.
 - **It never goes another way in silence.** Every ten commands, and when it is left, a game adds a short fingerprint of the whole world to its script. If the world comes out another one when the script is played again, you are told between which commands. With `--marks` there is a fingerprint after every command, and that finds the very one.
 - **It is promised on one version and one kind of machine.** A script of another version says so when it is opened. It may go differently, and its `expect` lines say whether that matters.
 
-**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today.
+**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today, and Crossroads does with one exception that we know of.
+
+**The exception, for now: a fire near you in the scene `houses` (#13323).** It has a clock of its own in the Engine, which the game can't set going yet.
+
+- **In a quick game it stands still.** What you light near you never burns there, and is said to be out some seconds later. A script that needs the fire rests or goes away, because fires far away go by the game's own clock.
+- **In the window it burns,** at normal speed on a machine with time to spare the same each time. Going fast it gets too little time, and a busy machine changes how it ends.
+
+**For whoever tests:** in a quick game without a window nothing burns near you, so a script there proves nothing about such a fire, neither that it works nor that it doesn't. Test it with the Engine and its time running, as `NearFireTests` does, or look at it in the window. When two runs end differently after something burned near you, that alone is no fault.
 
 If you ask for it, a game also keeps a fuller log for later study: each time what was known, what was on offer, what was chosen and what came of it. It has one line of data for each command.
 
@@ -131,7 +138,7 @@ They take the same commands, and a test types every one of them in both and comp
 
 A script begins with a world that waits, as every quick game does, whatever you had chosen in the window. While it plays, nothing moves between its lines.
 
-Going fast is several ordinary steps where there would be one. So a script ends the same at any pace, and on a slow machine too.
+Going fast is several ordinary steps where there would be one. So a script ends the same at any pace, and on a slow machine too, unless [something burns near you](#again-exactly).
 
 A quick game stays open between commands and closes itself after a quarter of an hour alone.
 
