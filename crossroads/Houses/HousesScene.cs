@@ -25,7 +25,7 @@ internal sealed class HousesScene : IScene
     private const float Reach = 3, Throws = 7, Hand = 1.8f, Rests = 10;
     private const string Fuse = "a burning fuse", Drawer = "letter";
     private static readonly Color Grass = new(.30f, .42f, .24f, 1), Road = new(.46f, .40f, .31f, 1), Barn = new(.40f, .25f, .20f, 1), Hedge = new(.16f, .28f, .16f, 1), Stone = new(.5f, .5f, .48f, 1),
-        Paper = new(.93f, .90f, .78f, 1), Powder = new(.2f, .2f, .22f, 1), Glow = new(1, .5f, .12f, 1), Apron = new(.30f, .34f, .52f, 1), Shawl = new(.62f, .30f, .26f, 1), Pail = new(.55f, .56f, .60f, 1);
+        Paper = new(.93f, .90f, .78f, 1), Powder = new(.2f, .2f, .22f, 1), Glow = new(1, .5f, .12f, 1), Apron = new(.30f, .34f, .52f, 1), Shawl = new(.62f, .30f, .26f, 1), Pail = new(.55f, .56f, .60f, 1), Coat = new(.42f, .16f, .14f, 1), Brass = new(.66f, .50f, .22f, 1), Spout = new(.70f, .82f, .92f, 1);
     private static readonly Vector3 West = new(-16, -1, -14), East = new(66, 8, 24);
 
     // The barn and the long hedge stand so that nobody who is past them sees the houses.
@@ -85,7 +85,7 @@ internal sealed class HousesScene : IScene
         {
             // There is no such fire where this runs, as in a browser perhaps. The list has it all then, and the scene says so.
         }
-        Game = new HousesGame(near, saved: saved, neighbours: Neighbours.Names.Length) { Shows = Shows, Falls = Falls };
+        Game = new HousesGame(near, saved: saved, helpers: [.. Helper.Two, Helper.Firemen]) { Shows = Shows, Falls = Falls };
         if (near is not null) near.Became = (house, cube, now) => Game.Became(Game.Houses[house], cube, now);
         engine.Voxel.ConfigureVertexOcclusion(new(Session, .6f));
         engine.Voxel.ApplyEdits(new(Session, Game.Houses.SelectMany(house => Enumerable.Range(0, HouseMap.Built.Length).Where(cube => house[cube] != Houses.Of.Nothing)
@@ -259,12 +259,16 @@ internal sealed class HousesScene : IScene
             {
                 LetterIs.WithYou => new(RefusalKind.AgainstTheRules, "You have it."),
                 LetterIs.InItsDrawer => Vector3.Distance(feet + Vector3.UnitY * eyes / 2, DrawerAt) > Hand ? new(RefusalKind.TooFar, $"You aren't at its drawer. That is upstairs at the back of the {HouseMap.Houses[Game.LetterIn].Name} house.") : null,
-                LetterIs.WithANeighbour => Game.Neighbours.Seen().Any(one => one.Who == 1 && Vector3.Distance(one.Feet, feet) < Hand) ? null : new(RefusalKind.TooFar, "The weaver has it, and isn't beside you."),
+                LetterIs.WithANeighbour => Game.Neighbours.Seen().Any(one => Game.Neighbours.Helpers[one.Who] == Helper.Weaver && Vector3.Distance(one.Feet, feet) < Hand) ? null : new(RefusalKind.TooFar, "The weaver has it, and isn't beside you."),
                 _ => new(RefusalKind.AgainstTheRules, "It is gone."),
             },
         });
         actions.Add(new("rest", "Rests for so many minutes, which pass at once. Without a number it is ten.", asked => Pass((asked.Much ?? Rests) * 60)) { Much = new("minutes", 1, 600) });
         actions.Add(new("neighbours", "The neighbours come with water when a house burns, or stay out of it.", _ => Game.Neighbours.Help = !Game.Neighbours.Help));
+        actions.Add(new("firemen", "Sends word to the firemen, six with a pump. They come down the road, and their water gets up to the roof.", _ => Game.Neighbours.Tell(Firemen, Game.Clock.Now))
+        {
+            Refuses = _ => !Game.AnythingBurns ? new(RefusalKind.AgainstTheRules, "Nothing burns.") : !Game.Neighbours.Help ? new(RefusalKind.AgainstTheRules, "Nobody helps now.") : Game.Neighbours.Errand(Firemen) is null ? null : new(RefusalKind.AgainstTheRules, "They know of it."),
+        });
         actions.Add(new("rain", "Has it rain, or stop.", _ => Game.Rains = !Game.Rains));
     }
 
@@ -273,6 +277,7 @@ internal sealed class HousesScene : IScene
     [new("houses", "The houses", page =>
     {
         page.Switch("The neighbours help", Game.Neighbours.Help, "words.do neighbours", "words.do neighbours", "They fetch water when a house burns, and one of them sees to the letter first.");
+        page.Button("Send for the firemen", PageLines.Command("words.do", "firemen"), "Six with a pump come down the road when something burns. Their water gets up to the roof, and no bucket does.");
         page.Switch("It rains", Game.Rains, "words.do rain", "words.do rain", "It rains on what lies open to the sky: thatch lasts longer, and may go out. What burns indoors burns on.");
         page.Says("Past the barn the houses burn by the list. Come back, and you see how far they are.");
     })];
@@ -349,6 +354,11 @@ internal sealed class HousesScene : IScene
         if (Game.Letter == LetterIs.InItsDrawer) world.Draw(id++, new Box(DrawerAt + new Vector3(0, .02f, HouseMap.Cube * .52f), new(.2f, .12f, .02f), Paper));
         foreach ((int who, Vector3 stands, Vector3 way, bool full) in Game.Neighbours.Seen())
         {
+            if (who == Firemen)
+            {
+                Draw(ref id, stands, way, full);
+                continue;
+            }
             float yaw = Facing.Yaw(way);
             world.Draw(id++, new Box(stands + Vector3.UnitY * .87f, new(.45f, 1.75f, .35f), who == 0 ? Apron : Shawl), yaw);
             world.Draw(id++, new Box(stands + way * .35f + Vector3.UnitY * (full ? .8f : .6f), new(.26f, .28f, .26f), Pail), yaw);
@@ -367,6 +377,29 @@ internal sealed class HousesScene : IScene
                 }
         }
         world.Publish();
+    }
+
+    // Who of those that help comes with the pump.
+    private const int Firemen = 2;
+
+    /// <summary>The pump on its cart, three at each side of it, and the water when it runs.</summary>
+    private void Draw(ref ulong id, Vector3 stands, Vector3 way, bool runs)
+    {
+        float yaw = Facing.Yaw(way);
+        Vector3 aside = new(-way.Z, 0, way.X);
+        world.Draw(id++, new Box(stands + Vector3.UnitY * .55f, new(.8f, .7f, 1.3f), Brass), yaw);
+        for (int i = 0; i < Helper.Firemen.People; i++)
+        {
+            // They go up and down at its beam while it runs.
+            float bows = runs ? .12f * (float)Math.Sin(Game.Clock.Now * 5 + (i % 2) * Math.PI) : 0;
+            world.Draw(id++, new Box(stands + aside * (i % 2 == 0 ? .8f : -.8f) + way * (i / 2 - 1) * .75f + Vector3.UnitY * (.87f + bows), new(.45f, 1.75f, .35f), Coat), yaw);
+        }
+        if (!runs) return;
+        for (int i = 0; i < 5; i++)
+        {
+            float gone = (float)((Game.Clock.Now * 1.4 + i / 5.0) % 1);
+            world.Draw(id++, new Box(stands + way * (.8f + gone * 2.4f) + Vector3.UnitY * (1.3f + gone * 5 - gone * gone * 1.5f), new(.12f, .12f, .3f), Spout), yaw);
+        }
     }
 
     private Vector3 MiddleOf(SitePart part)
@@ -403,7 +436,7 @@ internal sealed class HousesScene : IScene
 
     public JsonObject? Observe() => new()
     {
-        ["now"] = Game.Clock.Now, ["happened"] = Game.Happenings.Count, ["letter"] = Game.Letter.ToString(), ["help"] = Game.Neighbours.Help, ["rains"] = Game.Rains, ["neighbours"] = new JsonArray([.. Game.Neighbours.Seen().Select(one => (JsonNode?)JsonValue.Create($"{Neighbours.Names[one.Who]} {Game.Neighbours.Errand(one.Who)?.ToString() ?? "stands"} {one.Feet.X:0.0} {one.Feet.Z:0.0}"))]), ["pieces"] = kept.Bodies.Count, ["fire"] = near?.Read() is FireReadout fire ? new JsonObject { ["burning"] = fire.Burning, ["burnt"] = fire.Burnt } : null,
+        ["now"] = Game.Clock.Now, ["happened"] = Game.Happenings.Count, ["letter"] = Game.Letter.ToString(), ["help"] = Game.Neighbours.Help, ["rains"] = Game.Rains, ["neighbours"] = new JsonArray([.. Game.Neighbours.Seen().Select(one => (JsonNode?)JsonValue.Create($"{Game.Neighbours.Helpers[one.Who].Name} {Game.Neighbours.Errand(one.Who)?.ToString() ?? "stands"} {one.Feet.X:0.0} {one.Feet.Z:0.0}"))]), ["pieces"] = kept.Bodies.Count, ["fire"] = near?.Read() is FireReadout fire ? new JsonObject { ["burning"] = fire.Burning, ["burnt"] = fire.Burnt } : null,
         ["houses"] = new JsonArray([.. Game.Sites.All.Select(site => new JsonObject
         {
             ["name"] = site.Name, ["near"] = site.IsNear,
@@ -435,7 +468,7 @@ internal sealed class HousesScene : IScene
     {
         if (Game.Letter == LetterIs.InItsDrawer) things.Add(new Thing(Drawer, ThingKind.Something, DrawerAt - Vector3.UnitY * .1f, new(.25f, .25f)) { OnMap = true });
         for (int i = 0; i < HouseMap.Houses.Length; i++) things.Add(new Thing($"{HouseMap.Houses[i].Name}-door", ThingKind.Place, HouseMap.Middle(i, HouseMap.Wide / 2, 0, HouseMap.Deep + 1) with { Y = 0 }, new(.8f, .5f)));
-        foreach ((int who, Vector3 stands, _, _) in Game.Neighbours.Seen()) things.Add(new Thing(Neighbours.Names[who], ThingKind.Someone, stands, new(.3f, 1.75f)));
+        foreach ((int who, Vector3 stands, _, _) in Game.Neighbours.Seen()) things.Add(new Thing(Game.Neighbours.Helpers[who].Name, ThingKind.Someone, stands, new(.3f, 1.75f)));
         things.Add(new Thing("well", ThingKind.Something, new(4, 0, 8.5f), new(.9f, .6f)));
         things.Add(new Thing("barn", ThingKind.Something, new(29, 0, 3), new(5, .6f)));
     }
@@ -456,6 +489,7 @@ internal sealed class HousesScene : IScene
         return known.What switch
         {
             HousesGame.Torch => $"You hold your torch to the {part}.",
+            HousesGame.Water when known.By == Helper.Firemen.Name => $"The firemen pump water at the {part}.",
             HousesGame.Water => $"{(known.By is string who ? $"The {who} throws" : "You throw")} a bucket of water at the {part}.",
             HousesGame.OutOfReach => $"The {known.By} calls out: the {part} is too high for a bucket. A pump would reach it.",
             HousesGame.Brought => $"The {known.By} has taken the letter out of the {whole[0]} house.",

@@ -4,31 +4,28 @@ using RustyWorlds.Lasting;
 namespace Crossroads.Houses;
 
 /// <summary>
-/// Two people who live across the road. When a house catches fire they fetch water from the well, and one of them brings the letter to the other house first if the way up is
-/// still free. Each errand is one entry on the list of what goes on, near and far, and where they are follows from it. Only what a bucket does is another matter near you: there
-/// it goes over the fire itself.
+/// The people who come with water when a house catches fire: those who live across the road, and whoever else the scene has. Each errand is one entry on the list of what goes on,
+/// near and far, and where they are follows from it. So nobody is in two places, and no bucket counts twice when you come or go. Only what the water does is another matter near
+/// you: there it goes over the fire itself.
 /// </summary>
 internal sealed class Neighbours
 {
-    internal static readonly string[] Names = ["smith", "weaver"];
-    internal const string Hurries = "hurries", Pours = "pours", Saves = "saves", Hides = "hides", Again = "again", Watches = "watches";
-    /// <summary>How long it takes until a fire shows outside and they have found a bucket, how much longer the second does, how long it takes to fill one, to go up a stair or down again, and how often they look whether they can reach something by now, in seconds.</summary>
-    private const double Sees = 75, Later = 15, Fills = 3, Climbs = 12, Looks = 5;
-    /// <summary>How fast they run, and walk with a full bucket, in metres a second.</summary>
-    private const float Runs = 3, Walks = 2.2f;
-
-    /// <summary>How high they can throw what is in a bucket, and from how high up, in metres. The eaves are at 5.</summary>
-    private const float Reaches = 4.7f, Hands = 1.4f;
-    private const int Most = 16;
+    internal const string Hurries = "hurries", Pours = "pours", Saves = "saves", Hides = "hides", Again = "again", Sprays = "sprays", Watches = "watches", Leaves = "leaves";
+    /// <summary>How long it takes to go up a stair or down again, and how often they look whether they can reach something by now, in seconds.</summary>
+    private const double Climbs = 12, Looks = 5;
+    /// <summary>From how high up they throw, in metres.</summary>
+    private const float Hands = 1.4f;
+    /// <summary>Where one can stand to throw at a house: before its middle, before either window, and at the window in its outer side. Then the same behind it.</summary>
+    private const int Places = 4;
+    private const int Most = 64;
 
     private readonly HousesGame game;
-    private readonly int many;
-    private readonly OngoingKind hurries, pours, saves, hides, again, watches;
+    private readonly OngoingKind hurries, pours, saves, hides, again, sprays, watches, leaves;
 
-    internal Neighbours(HousesGame game, int many)
+    internal Neighbours(HousesGame game, IReadOnlyList<Helper> helpers)
     {
-        (this.game, this.many) = (game, many);
-        hurries = new(Hurries, (one, moment) => Sets(one, moment)) { MeetsWhatIsThere = true };
+        (this.game, Helpers) = (game, helpers);
+        hurries = new(Hurries, Sets) { MeetsWhatIsThere = true };
         pours = new(Pours, Pour) { MeetsWhatIsThere = true };
         saves = new(Saves, Save) { MeetsWhatIsThere = true };
         hides = new(Hides, (one, moment) =>
@@ -37,63 +34,89 @@ internal sealed class Neighbours
             Begin(again!, one.Part.Site.Part(HouseMap.Door), moment, Who(one));
         }) { MeetsWhatIsThere = true };
         again = new(Again, (one, moment) => Next(Who(one), moment)) { MeetsWhatIsThere = true };
-        watches = new(Watches, (one, moment) => Next(Who(one), moment)) { MeetsWhatIsThere = true };
-        Kinds = [hurries, pours, saves, hides, again, watches];
+        sprays = new(Sprays, Pour) { MeetsWhatIsThere = true };
+        watches = new(Watches, (one, moment) => Next(Who(one), moment, one)) { MeetsWhatIsThere = true };
+        leaves = new(Leaves, (one, moment) =>
+        {
+            // Something may have caught while they were on their way home.
+            if (Help && Helpers[Who(one)].Sees is not null && game.AnythingBurns) Begin(hurries!, one.Part, moment, Who(one));
+        }) { MeetsWhatIsThere = true };
+        Kinds = [hurries, pours, saves, hides, again, sprays, watches, leaves];
     }
 
+    internal IReadOnlyList<Helper> Helpers { get; }
     internal IReadOnlyList<OngoingKind> Kinds { get; }
 
     /// <summary>Whether they do anything about a fire. They finish what they are about.</summary>
     internal bool Help { get; set; } = true;
 
-    /// <summary>A part has caught fire. Whoever has nothing to do comes.</summary>
+    /// <summary>A part has caught fire. Whoever has nothing to do, and would see it, comes.</summary>
     internal void Hear(SitePart part, double moment)
     {
-        for (int who = 0; Help && who < many; who++)
-            if (Errand(who) is null) game.Sites.Begin(hurries, part, moment, moment + Sees + who * Later, who);
+        for (int who = 0; who < Helpers.Count; who++) if (Helpers[who].Sees is not null) Comes(who, part, moment);
     }
 
-    /// <summary>What somebody is about, or null while they stand by the well.</summary>
+    /// <summary>Somebody tells them of a fire, and they set out at once.</summary>
+    /// <returns>Whether they do. They don't if they are on their way or at work, or if nothing burns.</returns>
+    internal bool Tell(int who, double moment)
+    {
+        if (game.Sites.All.SelectMany(site => site.Parts).FirstOrDefault(game.Burns) is not SitePart part) return false;
+        return Comes(who, part, moment);
+    }
+
+    private bool Comes(int who, SitePart part, double moment)
+    {
+        if (!Help || Errand(who) is not null) return false;
+        Begin(hurries, part, moment, who);
+        return true;
+    }
+
+    /// <summary>What somebody is about, or null while they are where they belong.</summary>
     internal Ongoing? Errand(int who)
     {
         foreach (Ongoing one in game.Sites.Ongoing) if (IsOurs(one.Kind) && Who(one) == who) return one;
         return null;
     }
 
-    /// <summary>Everybody who can be seen now: who, where they stand, which way they look, and whether they have a full bucket.</summary>
+    /// <summary>Everybody who can be seen now: who, where they stand, which way they look, and whether they have water in their hands.</summary>
     internal IEnumerable<(int Who, Vector3 Feet, Vector3 Way, bool Full)> Seen()
     {
-        for (int who = 0; who < many; who++)
+        for (int who = 0; who < Helpers.Count; who++)
         {
-            if (Errand(who) is not Ongoing one || one.Kind == hurries || one.Kind == watches)
+            if (Errand(who) is not Ongoing one)
             {
-                yield return (who, Well(who), new(0, 0, -1), false);
+                yield return (who, Home(who), new(0, 0, -1), false);
                 continue;
             }
             (Vector3[] way, double waits, float fast) = WayOf(one);
+            if (one.Kind == hurries) waits = one.Next - one.Since - Long(way) / fast;
             double gone = (game.Clock.Now - one.Since - waits) * fast;
             // Inside a house nobody sees them.
             if ((one.Kind == hides || FromInside(one.Kind, one.Part)) && gone < 0 || (one.Kind == saves || one.Kind == hides) && gone > Long(way)) continue;
             (Vector3 at, Vector3 towards) = Along(way, (float)Math.Max(0, gone));
-            yield return (who, at, towards, one.Kind == pours && gone > 0);
+            if (one.Kind == sprays) towards = Vector3.Normalize(HouseMap.Middle(HouseOf(one.Part), HouseMap.Wide / 2, 0, HouseMap.Deep / 2) with { Y = 0 } - at);
+            yield return (who, at, towards, one.Kind == pours && gone > 0 || one.Kind == sprays);
         }
     }
 
-    private bool IsOurs(OngoingKind kind) => kind == hurries || kind == pours || kind == saves || kind == hides || kind == again || kind == watches;
-    internal static int Who(Ongoing one) => (int)one.Much % Most;
-    // Where they stand to throw is written with who it is.
-    private static int Spot(Ongoing one) => (int)one.Much / Most;
+    private bool IsOurs(OngoingKind kind) => Kinds.Contains(kind);
+    private int HouseOf(SitePart part) => game.Sites.All[0] == part.Site ? 0 : 1;
+    private Vector3 Home(int who) => Helpers[who].From ?? Helpers[who].Stands;
 
-    // The second looks after the letter first, if it is still there to be had.
+    // Who it is and where they stand to throw are one number. The place is nothing while they are by their water.
+    internal static int Who(Ongoing one) => (int)one.Much % Most;
+    private static int Place(Ongoing one) => (int)one.Much / Most;
+
+    // One of them looks after the letter first, if it is still there to be had.
     private void Sets(Ongoing one, double moment)
     {
-        if (Help && Who(one) == 1 && game.Letter == LetterIs.InItsDrawer && IsFree(game.LetterIn) && game.SiteOf(game.LetterIn).Parts.Any(game.Burns)) Begin(saves, game.SiteOf(game.LetterIn).Part(HouseMap.UpperBack), moment, 1);
+        if (Help && Helpers[Who(one)].SavesTheLetter && game.Letter == LetterIs.InItsDrawer && IsFree(game.LetterIn) && game.SiteOf(game.LetterIn).Parts.Any(game.Burns)) Begin(saves, game.SiteOf(game.LetterIn).Part(HouseMap.UpperBack), moment, Who(one));
         else Next(Who(one), moment);
     }
 
     private void Save(Ongoing one, double moment)
     {
-        int house = game.Sites.All[0] == one.Part.Site ? 0 : 1;
+        int house = HouseOf(one.Part);
         if (IsFree(house) && game.HandOver(Who(one), moment) && IsFree(1 - house)) Begin(hides, game.SiteOf(1 - house).Part(HouseMap.UpperBack), moment, Who(one));
         else Begin(again, one.Part.Site.Part(HouseMap.Door), moment, Who(one));
     }
@@ -109,78 +132,106 @@ internal sealed class Neighbours
 
     private void Pour(Ongoing one, double moment)
     {
-        if (game.Burns(one.Part)) game.Pour(one, Names[Who(one)], Throws(one.Kind, one.Part, Who(one), Spot(one)), Reaches, moment);
+        int who = Who(one);
+        if (game.Burns(one.Part)) game.Pour(one, Helpers[who], Throws(who, one.Part, Place(one)), moment);
+        if (Helpers[who].Stays) Next(who, moment, one);
         // To come back from the door means to come out of it.
-        Begin(again, one.Part.Name == HouseMap.Door ? one.Part.Site.Part(HouseMap.Front) : one.Part, moment, Who(one), Spot(one));
+        else Begin(again, one.Part.Name == HouseMap.Door ? one.Part.Site.Part(HouseMap.Front) : one.Part, moment, who, Place(one));
     }
 
     private bool FromInside(OngoingKind kind, SitePart part) => kind == again && part.Name == HouseMap.Door;
 
     /// <summary>
-    /// With the next bucket to what burns within a throw. What has burnt least comes first, because it can still be saved, and the two go to different ones. What they can't reach
-    /// they leave, and while that is all of it they stand by the well and watch.
+    /// With the next water to what burns within reach. What has burnt least comes first, because it can still be saved, and of those that have burnt alike the lowest, because
+    /// fire climbs. Two go to different ones. What they can't reach they leave, and while that is all of it they stand and watch.
     /// </summary>
-    private void Next(int who, double moment)
+    /// <param name="was">What they were about, for those who stay where they stood.</param>
+    private void Next(int who, double moment, Ongoing? was = null)
     {
-        if (!Help) return;
-        SitePart[] burning = [.. game.Sites.All.SelectMany(site => site.Parts).Where(part => part.Left != Left.Gone && game.Burns(part))];
-        if (burning.Length == 0) return;
-        if (burning.FirstOrDefault(IsTooHigh) is SitePart roof) game.TooHigh(roof, Names[who], moment);
-        SitePart[] low = [.. burning.Where(part => !IsTooHigh(part)).OrderBy(game.Spent)];
+        Helper helper = Helpers[who];
+        int stood = was is null ? 0 : Place(was);
+        SitePart[] burning = Help ? [.. game.Sites.All.SelectMany(site => site.Parts).Where(part => part.Left != Left.Gone && game.Burns(part))] : [];
+        if (burning.Length == 0)
+        {
+            if (stood > 0) Begin(again, was!.Part, moment, who, stood);
+            else if (helper.From is not null) Begin(leaves, game.Sites.All[0].Parts[0], moment, who);
+            return;
+        }
+        if (burning.FirstOrDefault(part => IsTooHigh(part, helper)) is SitePart roof && !IsReached(roof)) game.TooHigh(roof, helper.Name, moment);
+        SitePart[] low = [.. burning.Where(part => !IsTooHigh(part, helper)).OrderBy(game.Spent).ThenBy(part => HouseMap.FloorOf(HousesGame.PartOf(part)))];
+        if (stood > 0)
+            foreach (SitePart part in low)
+                if (part.Site == was!.Part.Site && stood > Places == IsBehind(part) && Hits(who, part, stood) > 0)
+                {
+                    Begin(sprays, part, moment, who, stood);
+                    return;
+                }
         for (int i = 0; i < low.Length; i++)
         {
             SitePart part = low[(who + i) % low.Length];
-            (int hits, int spot) = (0, 0);
-            for (int at = 0; at < Spots; at++) if (game.Hits(part, Throws(pours, part, who, at), Reaches) is var its && its > hits) (hits, spot) = (its, at);
+            (int hits, int place) = (0, 0);
+            for (int at = 1; at <= Places; at++) if (Hits(who, part, at + (IsBehind(part) ? Places : 0)) is var its && its > hits) (hits, place) = (its, at + (IsBehind(part) ? Places : 0));
             if (hits == 0) continue;
-            Begin(pours, part, moment, who, spot);
+            // From where they stand they reach nothing, and elsewhere they would.
+            if (stood > 0) Begin(again, was!.Part, moment, who, stood);
+            else Begin(pours, part, moment, who, place);
             return;
         }
-        Begin(watches, burning[0], moment, who);
+        Begin(watches, was?.Part ?? burning[0], moment, who, stood);
     }
 
-    private static bool IsTooHigh(SitePart part) => HouseMap.FloorOf(HousesGame.PartOf(part)) == 2;
-    private Vector3 Throws(OngoingKind kind, SitePart part, int who, int spot) => WayOf(kind, part, who, spot).Way[^1] + new Vector3(0, Hands, 0);
-
-    private void Begin(OngoingKind kind, SitePart part, double moment, int who, int spot = 0)
+    /// <summary>Whether somebody at work gets water that high.</summary>
+    private bool IsReached(SitePart part)
     {
-        (Vector3[] way, double waits, float fast) = WayOf(kind, part, who, spot);
+        for (int who = 0; who < Helpers.Count; who++) if (!IsTooHigh(part, Helpers[who]) && Errand(who) is Ongoing one && one.Kind != leaves) return true;
+        return false;
+    }
+
+    private static bool IsTooHigh(SitePart part, Helper helper) => HouseMap.Under(HousesGame.PartOf(part), helper.High) == 0;
+    private static bool IsBehind(SitePart part) => part.Name is HouseMap.Back or HouseMap.UpperBack or HouseMap.RoofBack;
+    private Vector3 Throws(int who, SitePart part, int place) => WayOf(pours, part, who, place).Way[^1] + new Vector3(0, Hands, 0);
+    private int Hits(int who, SitePart part, int place) => game.Hits(part, Helpers[who], Throws(who, part, place));
+
+    private void Begin(OngoingKind kind, SitePart part, double moment, int who, int place = 0)
+    {
+        (Vector3[] way, double waits, float fast) = WayOf(kind, part, who, place);
         double inside = kind == saves || kind == hides ? Climbs : 0;
-        game.Sites.Begin(kind, part, moment, moment + waits + Long(way) / fast + inside, who + Most * spot);
+        game.Sites.Begin(kind, part, moment, moment + waits + Long(way) / fast + inside, who + Most * place);
     }
 
     // Where they go.
 
-    private (Vector3[] Way, double Waits, float Fast) WayOf(Ongoing one) => WayOf(one.Kind, one.Part, Who(one), Spot(one));
+    private (Vector3[] Way, double Waits, float Fast) WayOf(Ongoing one) => WayOf(one.Kind, one.Part, Who(one), Place(one));
 
-    private (Vector3[] Way, double Waits, float Fast) WayOf(OngoingKind kind, SitePart part, int who, int spot)
+    private (Vector3[] Way, double Waits, float Fast) WayOf(OngoingKind kind, SitePart part, int who, int place)
     {
-        int house = game.Sites.All[0] == part.Site ? 0 : 1;
+        Helper helper = Helpers[who];
+        int house = HouseOf(part);
+        if (kind == hurries) return ([Home(who), helper.Stands], helper.Sees ?? 0, helper.Runs);
+        if (kind == leaves) return ([helper.Stands, Home(who)], 0, helper.Walks);
+        if (kind == saves) return ([helper.Stands, Doorstep(house)], 0, helper.Runs);
+        if (kind == hides) return ([Doorstep(1 - house), Doorstep(house)], Climbs, helper.Runs);
         bool inside = FromInside(kind, part);
-        Vector3[] there = inside ? [Well(who), Doorstep(house)] : [Well(who), .. To(house, part.Name, spot)];
-        if (kind == watches) return ([Well(who)], Looks, Runs);
-        if (kind == pours) return (there, Fills, Walks);
-        if (kind == saves) return ([Well(who), Doorstep(house)], 0, Runs);
-        if (kind == hides) return ([Doorstep(1 - house), Doorstep(house)], Climbs, Runs);
+        Vector3[] there = inside ? [helper.Stands, Doorstep(house)] : place == 0 ? [helper.Stands] : [helper.Stands, .. To(house, place)];
+        if (kind == watches) return ([there[^1]], Looks, helper.Runs);
+        if (kind == sprays) return ([there[^1]], helper.Fills, helper.Runs);
+        if (kind == pours) return (there, helper.Fills, helper.Walks);
         Array.Reverse(there);
-        return (there, inside ? Climbs : 0, Runs);
+        // What is dragged there is dragged back.
+        return (there, inside ? Climbs : 0, helper.Stays ? helper.Walks : helper.Runs);
     }
 
-    private static Vector3 Well(int who) => new(who == 0 ? 3.1f : 4.9f, 0, 7.4f);
     private static Vector3 Doorstep(int house) => HouseMap.Middle(house, HouseMap.Wide / 2, 0, HouseMap.Deep + 2) with { Y = 0 };
 
-    /// <summary>In how many places they can stand to throw at a part: before the middle, before either window, and at the window in the outer side.</summary>
-    private const int Spots = 4;
-
-    /// <summary>To where a part is within a throw: before the house, or round its outer side to the back.</summary>
-    private static Vector3[] To(int house, string part, int spot)
+    /// <summary>To one of the places, before the house or round its outer side to the back.</summary>
+    private static Vector3[] To(int house, int place)
     {
-        bool back = part is HouseMap.Back or HouseMap.UpperBack;
-        int x = spot switch { 1 => 4, 2 => 15, _ => HouseMap.Wide / 2 };
-        Vector3 before = HouseMap.Middle(house, HouseMap.Wide / 2, 0, HouseMap.Deep + 11) with { Y = 0 }, front = HouseMap.Middle(house, x, 0, HouseMap.Deep + 11) with { Y = 0 }, behind = HouseMap.Middle(house, x, 0, -12) with { Y = 0 };
-        float side = house == 0 ? -8.5f : 8.5f;
-        if (spot == 3) return [new(side, 0, before.Z), new(side, 0, HouseMap.Middle(house, 0, 0, back ? 5 : 18).Z)];
-        return back ? [new(side, 0, before.Z), new(side, 0, behind.Z), behind] : [front];
+        bool behind = place > Places;
+        int which = behind ? place - Places : place, x = which switch { 2 => 4, 3 => 15, _ => HouseMap.Wide / 2 };
+        Vector3 at = HouseMap.Middle(house, x, 0, behind ? -12 : HouseMap.Deep + 11) with { Y = 0 };
+        float side = house == 0 ? -8.5f : 8.5f, before = HouseMap.Middle(house, 0, 0, HouseMap.Deep + 11).Z;
+        if (which == Places) return [new(side, 0, before), new(side, 0, HouseMap.Middle(house, 0, 0, behind ? 5 : 18).Z)];
+        return behind ? [new(side, 0, before), new(side, 0, at.Z), at] : [at];
     }
 
     private static float Long(Vector3[] way)
@@ -195,6 +246,7 @@ internal sealed class Neighbours
         for (int i = 1; i < way.Length; i++)
         {
             float leg = Vector3.Distance(way[i - 1], way[i]);
+            if (leg == 0) continue;
             if (gone < leg || i == way.Length - 1) return (Vector3.Lerp(way[i - 1], way[i], Math.Min(1, gone / leg)), Vector3.Normalize(way[i] - way[i - 1]));
             gone -= leg;
         }

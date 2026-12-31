@@ -50,7 +50,7 @@ internal sealed class TheLetter : IActorMaker<string, string>, IRosterRules, IHi
         goods = new Belongings(store, new Ownership(things, ledger, marks, this), marks, _ => Paper, 10, Warn, histories: histories);
         roster = new Roster(store, ledger, this, now);
         Contents = new Contents(things, ledger, roster, goods.Containers, goods);
-        (you, weaver) = (ledger.Know(ActorOrigin.Named(You)), ledger.Know(ActorOrigin.Named(Neighbours.Names[1])));
+        (you, weaver) = (ledger.Know(ActorOrigin.Named(You)), ledger.Know(ActorOrigin.Named(Helper.Weaver.Name)));
         foreach (ActorId who in (ActorId[])[you, weaver]) roster.Send(who, Whereabouts.At(new(Street, default)));
         for (int i = 0; i < Drawers.Length; i++)
             things.Add(Drawers[i], new(Street, DrawerOf(i)), Box, drawer => drawer.Give(new HoldsThings(Contents)));
@@ -168,7 +168,7 @@ internal sealed class TheLetter : IActorMaker<string, string>, IRosterRules, IHi
 
     // What the history calls them.
 
-    public string Call(in Holder who) => who.Person is ActorId person ? person == you ? You : $"the {Neighbours.Names[1]}" : $"the drawer upstairs in the {who.Thing!.Split(' ')[0]} house";
+    public string Call(in Holder who) => who.Person is ActorId person ? person == you ? You : $"the {Helper.Weaver.Name}" : $"the drawer upstairs in the {who.Thing!.Split(' ')[0]} house";
     /// <summary>The drawer says it all.</summary>
     public string? Call(in Spot at) => null;
     public void Warn(string what) => throw new InvalidOperationException(what);

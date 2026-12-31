@@ -50,6 +50,28 @@ internal static class HouseMap
     /// <summary>Every cube of a house as it was built: what it is of, and which of <see cref="Parts"/> it belongs to.</summary>
     internal static readonly (Of Of, byte Part)[] Built = Build();
 
+    // For each part, how many of its cubes lie in each layer.
+    private static readonly int[,] Layers = Count();
+
+    /// <summary>How much of a part lies no higher above the ground than so many metres, from nothing to 1.</summary>
+    internal static double Under(int part, float high)
+    {
+        (int under, int all) = (0, 0);
+        for (int y = 0; y < High; y++)
+        {
+            all += Layers[part, y];
+            if ((y + .5f) * Cube <= high) under += Layers[part, y];
+        }
+        return under / (double)all;
+    }
+
+    private static int[,] Count()
+    {
+        int[,] layers = new int[Parts.Length, High];
+        for (int i = 0; i < Built.Length; i++) if (Built[i].Of != Of.Nothing) layers[Built[i].Part, i / Wide % High]++;
+        return layers;
+    }
+
     /// <summary>The middle of a cube in the scene.</summary>
     internal static Vector3 Middle(int house, int x, int y, int z) => new Vector3(Houses[house].X + x + .5f, y + .5f, Houses[house].Z + z + .5f) * Cube;
 

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Causeway;
 using Crossroads.Flour;
+using Crossroads.Houses;
 using Crossroads.Island;
 using Crossroads.Parish;
 using Crossroads.Player;
@@ -74,7 +75,7 @@ public sealed class KeysAndWordsTests
         if (scene != "water") left = [.. left.Except(InTheWater)];
         if (scene != "field") left = [.. left.Except(["field"])];
         if (scene != "gate") left = [.. left.Except(["gate"])];
-        if (scene != "houses") left = [.. left.Except(["neighbours"])];
+        if (scene != "houses") left = [.. left.Except(["neighbours", "firemen"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
         if (scene != "street") left = [.. left.Except(["release", "stealing"])];
         Assert.Empty(asked.Except(listed));
@@ -439,6 +440,12 @@ public sealed class KeysAndWordsTests
                     break;
                 // The first wagon has arrived by then.
                 case "wagon" when scene == "breach": Assert.Null(stage.Ask(new("rest", Much: 1))); Settle(); break;
+                // They come only if something burns, and if anybody may help.
+                case "firemen" when stage.Scene is HousesScene { Game: var houses }:
+                    houses.Neighbours.Help = true;
+                    houses.Light(houses.SiteOf(1).Part(HouseMap.Front));
+                    Settle();
+                    break;
                 // The letter lies upstairs.
                 case "take" when scene == "houses": Assert.Null(stage.Ask(new("go", "letter"))); Settle(); break;
                 // What they threw has had all of them go off.

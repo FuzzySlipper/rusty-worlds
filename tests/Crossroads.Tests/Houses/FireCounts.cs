@@ -10,16 +10,22 @@ using Xunit.Abstractions;
 
 namespace Crossroads.Tests.Houses;
 
+/// <summary>Who puts the fire out.</summary>
+internal enum Who { Nobody, Two, Six }
+
 /// <summary>What came of one fire: for each part of both houses when it caught and when it was gone, in seconds from the first flame, or null.</summary>
 internal sealed record Burnt(double?[] Caught, double?[] Gone, double Over)
 {
     private static readonly int parts = HouseMap.Parts.Length;
     private static double Longest(FirePace pace) => 1800 * Math.Max(pace.Burns, pace.Catches);
 
+    /// <summary>Nobody, the two with their buckets, or six with a pump who live there and see it when the first of those two would.</summary>
+    private static Helper[] Come(Who helps) => helps switch { Who.Two => Helper.Two, Who.Six => [Helper.Firemen with { From = null, Sees = 75 }], _ => [] };
+
     /// <summary>One fire to its end, with the player beside it all the time.</summary>
-    internal static Burnt Near(ulong seed, string part, int neighbours, FirePace pace, double? rains = null)
+    internal static Burnt Near(ulong seed, string part, Who helps, FirePace pace, double? rains = null)
     {
-        using Blaze blaze = new(seed, neighbours: neighbours, pace: pace);
+        using Blaze blaze = new(seed, helpers: Come(helps), pace: pace);
         blaze.Do(() => blaze.Game.Rains = rains <= 0);
         // The thatch is wet by then.
         blaze.Play(20, Blaze.There);
@@ -35,9 +41,9 @@ internal sealed record Burnt(double?[] Caught, double?[] Gone, double Over)
     }
 
     /// <summary>The same with nobody there.</summary>
-    internal static Burnt Far(ulong seed, string part, FarFire far, int neighbours, FirePace pace, double? rains = null)
+    internal static Burnt Far(ulong seed, string part, FarFire far, Who helps, FirePace pace, double? rains = null)
     {
-        HousesGame game = new(far: far, seed: seed, neighbours: neighbours, pace: pace) { Rains = rains <= 0 };
+        HousesGame game = new(far: far, seed: seed, helpers: Come(helps), pace: pace) { Rains = rains <= 0 };
         game.Light(game.SiteOf(0).Part(part));
         if (rains > 0)
         {
@@ -78,33 +84,34 @@ public sealed class FireCounts(ITestOutputHelper says)
 {
     private static readonly int Fires = int.Parse(Environment.GetEnvironmentVariable("HOUSE_FIRES") ?? "2", CultureInfo.InvariantCulture);
     private static readonly string[] Lit = [HouseMap.Front, HouseMap.Back, HouseMap.UpperBack];
-    private int neighbours;
+    private Who helps;
 
     private sealed record Fired(FirePace Pace, Burnt[] Near);
 
     /// <summary>
     /// Finds the numbers of the rule for far away (<see cref="FarFire"/>) from fires that somebody stands beside, and says how well they do on others. Run it again whenever
     /// those have changed: what it says at the end goes into <see cref="FarFire"/>. It fits to one half of the fires and compares with the other.
-    /// With the neighbours there it only looks for what a bucket does, and leaves the fire as it is.
+    /// With people at work it only looks for what their water does, and leaves the fire as it is.
     /// </summary>
     [Theory]
-    [InlineData(0)]
-    [InlineData(2)]
-    public void Fits_far_to_near(int neighbours)
+    [InlineData(nameof(Who.Nobody))]
+    [InlineData(nameof(Who.Two))]
+    [InlineData(nameof(Who.Six))]
+    public void Fits_far_to_near(string helpers)
     {
-        this.neighbours = neighbours;
+        helps = Enum.Parse<Who>(helpers);
         Fired[] all = Fires < 20 ? [Near(new(), Fires)] : [Near(new(), Fires), Near(new(Burns: 10), Fires / 4)];
         int tries = Fires < 20 ? 20 : 1500;
         FarFire now = new();
         (double Off, FarFire Values) best = (Off(all, 0, now), now);
-        Say($"{neighbours} neighbours. As it is it is off by {best.Off:0.000}, and by {Off(all, 1, now):0.000} on the other half: {now}");
+        Say($"{helps} at work. As it is it is off by {best.Off:0.000}, and by {Off(all, 1, now):0.000} on the other half: {now}");
         Judge(all, now);
         for (int i = 0; i < tries; i++)
         {
             // First from far about, then ever closer to the best.
             double wide = Math.Max(.03, .5 * (1 - i / (tries * .8)));
             int draw = 0;
-            FarFire was = best.Values, values = neighbours > 0 ? was with { Douses = Near(was.Douses, 0, 1), DousesBlaze = Near(was.DousesBlaze, 0, 1) } : new(Near(was.Walls, 60, 200), Near(was.Grows, 5, 200), Near(was.GrowsAlone, 200, 1500), Near(was.Roofs, 20, 90), Near(was.RoofGrows, 5, 90), Near(was.RoofGrowsAlone, 20, 400), Near(was.Up, 5, 60), Near(was.Eaves, 5, 120), Near(was.Beside, 40, 250), Near(was.Down, 5, 400), Near(was.Over, 5, 400), (int)Math.Round(Near(was.Many, 2, 6)), Near(was.Well, 5, 200), was.Douses, was.DousesBlaze);
+            FarFire was = best.Values, values = helps != Who.Nobody ? was with { Douses = Near(was.Douses, 3, 200), Dries = Near(was.Dries, 5, 300), DriesHot = Near(was.DriesHot, 2, 120), Smoulders = Near(was.Smoulders, 100, 5000) } : new(Near(was.Walls, 60, 200), Near(was.Grows, 5, 200), Near(was.GrowsAlone, 200, 1500), Near(was.Roofs, 20, 90), Near(was.RoofGrows, 5, 90), Near(was.RoofGrowsAlone, 20, 400), Near(was.Up, 5, 60), Near(was.Eaves, 5, 120), Near(was.Beside, 40, 250), Near(was.Down, 5, 400), Near(was.Over, 5, 400), (int)Math.Round(Near(was.Many, 2, 6)), Near(was.Well, 5, 200), was.Douses, was.Dries, was.DriesHot, was.Smoulders);
             double off = Off(all, 0, values);
             if (off < best.Off) best = (off, values);
 
@@ -152,7 +159,7 @@ public sealed class FireCounts(ITestOutputHelper says)
         Say($"In the dry:");
         Compare(HouseMap.RoofBack, dry, now, null);
 
-        Burnt[] Burn(string part, double? rains) => Kept(string.Create(CultureInfo.InvariantCulture, $"{part.Replace(' ', '-')}-{(rains is null ? "dry" : "wet")}"), int.Parse(many, CultureInfo.InvariantCulture), i => Burnt.Near((ulong)i + 1, part, 0, new(), rains));
+        Burnt[] Burn(string part, double? rains) => Kept(string.Create(CultureInfo.InvariantCulture, $"{part.Replace(' ', '-')}-{(rains is null ? "dry" : "wet")}"), int.Parse(many, CultureInfo.InvariantCulture), i => Burnt.Near((ulong)i + 1, part, Who.Nobody, new(), rains));
 
         double Off(WetFire values, int half)
         {
@@ -180,7 +187,7 @@ public sealed class FireCounts(ITestOutputHelper says)
         static Burnt[] Away(string part, FarFire values, double? rains, int from, int howMany)
         {
             Burnt[] all = new Burnt[howMany];
-            Parallel.For(0, howMany, i => all[i] = Burnt.Far((ulong)(from + i), part, values, 0, new(), rains));
+            Parallel.For(0, howMany, i => all[i] = Burnt.Far((ulong)(from + i), part, values, Who.Nobody, new(), rains));
             return all;
         }
 
@@ -190,7 +197,7 @@ public sealed class FireCounts(ITestOutputHelper says)
     /// <summary>The fires near, on as many threads as there is work for. HOUSE_FIRES_FILE keeps them for the next time.</summary>
     private Fired Near(FirePace pace, int many)
     {
-        return new(pace, Kept(string.Create(CultureInfo.InvariantCulture, $"{neighbours}-{pace.Burns}-{pace.Catches}"), many, i => Burnt.Near((ulong)i + 1, Lit[i % Lit.Length], neighbours, pace)));
+        return new(pace, Kept(string.Create(CultureInfo.InvariantCulture, $"{helps}-{pace.Burns}-{pace.Catches}"), many, i => Burnt.Near((ulong)i + 1, Lit[i % Lit.Length], helps, pace)));
     }
 
     private Burnt[] Kept(string name, int many, Func<int, Burnt> burn)
@@ -210,7 +217,7 @@ public sealed class FireCounts(ITestOutputHelper says)
     private Burnt[] Far(int lit, FarFire far, FirePace pace, int from, int many)
     {
         Burnt[] all = new Burnt[many];
-        Parallel.For(0, many, i => all[i] = Burnt.Far((ulong)(from + i), Lit[lit], far, neighbours, pace));
+        Parallel.For(0, many, i => all[i] = Burnt.Far((ulong)(from + i), Lit[lit], far, helps, pace));
         return all;
     }
 

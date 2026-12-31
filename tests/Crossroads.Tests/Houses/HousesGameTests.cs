@@ -26,7 +26,7 @@ public sealed class HousesGameTests
 
         string[] Burn(int pieces, bool saves)
         {
-            HousesGame game = new(neighbours: neighbours);
+            HousesGame game = new(helpers: Helper.Two[..neighbours]);
             game.Light(game.SiteOf(0).Part(HouseMap.Back));
             List<string> told = [];
             for (int i = 0; i < pieces; i++)
@@ -36,7 +36,7 @@ public sealed class HousesGameTests
                 List<RustyWorlds.Playing.Happening> since = [];
                 game.Happenings.Since(before, since);
                 told.AddRange(since.Select(one => string.Create(CultureInfo.InvariantCulture, $"{one.At:0.0000} {one.What} {one.With}")));
-                if (saves) game = new(saved: Again(game.Save(Away, 0)), neighbours: neighbours);
+                if (saves) game = new(saved: Again(game.Save(Away, 0)), helpers: Helper.Two[..neighbours]);
             }
             return [.. told, .. game.Houses.Select(house => house.Written()), $"{game.Letter} {game.LetterSince:0.0000}"];
         }
@@ -91,13 +91,13 @@ public sealed class HousesGameTests
     public void A_neighbour_brings_the_letter_next_door_and_it_burns_where_it_is_then()
     {
         // Water does nothing here, and the fire goes over late.
-        HousesGame game = new(far: new(Douses: 0, DousesBlaze: 0, Down: 1e6, Over: 1e6, Under: 1e6), neighbours: 2);
+        HousesGame game = new(far: new(Douses: 0, Down: 1e6, Over: 1e6, Under: 1e6), helpers: Helper.Two);
         game.Light(game.SiteOf(0).Part(HouseMap.RoofBack));
         // By now they are inside, on the stair.
         game.Pass(100);
         Assert.Equal((LetterIs.InItsDrawer, 0), (game.Letter, game.LetterIn));
         Assert.Equal([0], game.Neighbours.Seen().Select(one => one.Who));
-        game = new(far: game.Far, saved: Again(game.Save(Away, 0)), neighbours: 2);
+        game = new(far: game.Far, saved: Again(game.Save(Away, 0)), helpers: Helper.Two);
         game.Pass(60);
         Assert.Equal((LetterIs.InItsDrawer, 1), (game.Letter, game.LetterIn));
         Assert.Equal(["brought left's upper back weaver", "hidden right's upper back "], Told(game).Where(one => one.What is HousesGame.Brought or HousesGame.Hidden).Select(one => $"{one.What} {one.With} {one.By}"));
@@ -117,7 +117,7 @@ public sealed class HousesGameTests
     [Fact]
     public void The_letters_history_says_who_had_it_and_where_and_when_it_burned()
     {
-        HousesGame game = new(far: new(Douses: 0, DousesBlaze: 0, Down: 1e6, Over: 1e6, Under: 1e6), neighbours: 2);
+        HousesGame game = new(far: new(Douses: 0, Down: 1e6, Over: 1e6, Under: 1e6), helpers: Helper.Two);
         game.Light(game.SiteOf(0).Part(HouseMap.RoofBack));
         while (game.Letter == LetterIs.InItsDrawer) game.Pass(1);
         // It is in the weaver's hands while the game is saved.
@@ -137,7 +137,7 @@ public sealed class HousesGameTests
         Assert.Equal([true, true, false, false], lines.Select(line => line.Where!.Value.Feet.X < 0));
         Assert.Equal((LetterIs.Burnt, 1, lost), (game.Letter, game.LetterIn, game.LetterSince));
 
-        void Load() => game = new(far: game.Far, saved: Again(game.Save(Away, 0)), neighbours: 2);
+        void Load() => game = new(far: game.Far, saved: Again(game.Save(Away, 0)), helpers: Helper.Two);
     }
 
     /// <summary>With you it outlasts both houses, and after a load you still have it.</summary>
@@ -169,13 +169,13 @@ public sealed class HousesGameTests
 
         static string[] Errands(string does, bool rains)
         {
-            HousesGame game = new(new StandIn(), neighbours: 2) { Rains = rains };
+            HousesGame game = new(new StandIn(), helpers: Helper.Two) { Rains = rains };
             game.Step(.5, There);
             game.Bomb(game.SiteOf(0).Part(HouseMap.Front));
             double gone = game.Clock.Now + HousesGame.Fuse;
             while (game.Clock.Now < gone) game.Step(.5, There);
             Assert.True(game.Burns(game.SiteOf(0).Part(HouseMap.Front)));
-            if (does == "save") game = new(new StandIn(), saved: Again(game.Save(There, 0)), neighbours: 2);
+            if (does == "save") game = new(new StandIn(), saved: Again(game.Save(There, 0)), helpers: Helper.Two);
             if (does == "rest") game.Pass(1);
             else for (int i = 0; i < 2; i++) game.Step(.5, does == "leave" ? Away : There);
             return [.. game.Sites.Ongoing.Where(one => one.What == Neighbours.Hurries).OrderBy(one => one.Much).Select(one => string.Create(CultureInfo.InvariantCulture, $"{one.What} {one.Much} {one.Since - gone + HousesGame.Fuse:0.00}"))];
@@ -235,7 +235,7 @@ public sealed class HousesGameTests
     [Fact]
     public void Nobody_goes_up_for_the_letter_when_the_way_burns()
     {
-        HousesGame game = new(neighbours: 2);
+        HousesGame game = new(helpers: Helper.Two);
         game.Light(game.SiteOf(0).Part(HouseMap.Stair));
         game.Pass(140);
         Assert.Equal((LetterIs.InItsDrawer, 0), (game.Letter, game.LetterIn));
@@ -246,7 +246,7 @@ public sealed class HousesGameTests
     public void Neighbours_go_on_with_their_errands_while_the_player_comes_and_goes()
     {
         StandIn near = new();
-        HousesGame game = new(near, neighbours: 2);
+        HousesGame game = new(near, helpers: Helper.Two);
         game.Step(.1, There);
         game.Light(game.SiteOf(0).Part(HouseMap.Stair));
         Vector3[] were = [.. game.Neighbours.Seen().Select(one => one.Feet)];
@@ -255,7 +255,7 @@ public sealed class HousesGameTests
             game.Step(.1, i / 100 % 2 == 0 ? There : Away);
             Assert.Equal([0, 1], game.Neighbours.Seen().Select(one => one.Who));
             Vector3[] are = [.. game.Neighbours.Seen().Select(one => one.Feet)];
-            for (int who = 0; who < 2; who++) Assert.True(Vector3.Distance(were[who], are[who]) < .5f, $"the {Neighbours.Names[who]} jumps from {were[who]} to {are[who]} at {game.Clock.Now:0.0}");
+            for (int who = 0; who < 2; who++) Assert.True(Vector3.Distance(were[who], are[who]) < .5f, $"the {Helper.Two[who].Name} jumps from {were[who]} to {are[who]} at {game.Clock.Now:0.0}");
             were = are;
             foreach (int who in (int[])[0, 1]) Assert.True(game.Sites.Ongoing.Count(one => game.Neighbours.Kinds.Contains(one.Kind) && Neighbours.Who(one) == who) <= 1);
         }
@@ -269,7 +269,7 @@ public sealed class HousesGameTests
     {
         StandIn near = new();
         near.Shielded.Add(HouseMap.UpperFront);
-        HousesGame game = new(near, neighbours: 2);
+        HousesGame game = new(near, helpers: Helper.Two);
         game.Step(.1, There);
         game.Light(game.SiteOf(0).Part(HouseMap.UpperFront));
         game.Light(game.SiteOf(0).Part(HouseMap.Front));
@@ -291,6 +291,70 @@ public sealed class HousesGameTests
         near.Shielded.Clear();
         for (int i = 0; i < 300; i++) game.Step(.1, There);
         Assert.True(near.Poured.Count > thrown);
+    }
+
+    /// <summary>The firemen come when somebody tells them, once however often they are told, and go home when nothing burns any more. Nobody jumps meanwhile, and no throw counts twice.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void The_firemen_come_when_they_are_told_and_once_while_the_player_comes_and_goes(int each)
+    {
+        StandIn near = new();
+        HousesGame game = new(near, helpers: [Helper.Firemen]);
+        game.Step(.1, There);
+        Assert.False(game.Neighbours.Tell(0, game.Clock.Now));
+        SitePart roof = game.SiteOf(0).Part(HouseMap.RoofFront), upper = game.SiteOf(0).Part(HouseMap.UpperFront);
+        game.Light(roof);
+        for (int i = 0; i < 1000; i++) game.Step(.1, There);
+        Assert.Null(game.Neighbours.Errand(0));
+        Assert.True(game.Neighbours.Tell(0, game.Clock.Now));
+        Assert.False(game.Neighbours.Tell(0, game.Clock.Now));
+        double told = game.Clock.Now;
+        Vector3 was = game.Neighbours.Seen().Single().Feet;
+        for (int i = 0; i < 1200; i++)
+        {
+            game.Step(.1, each == 1 || i / each % 2 == 0 ? There : Away);
+            if (game.Burns(roof) && roof.Left == Left.Gone) break;
+            Vector3 now = game.Neighbours.Seen().Single().Feet;
+            Assert.True(Vector3.Distance(was, now) < .5f, $"They jump from {was} to {now} at {game.Clock.Now:0.0}");
+            was = now;
+            Assert.True(game.Sites.Ongoing.Count(one => game.Neighbours.Kinds.Contains(one.Kind)) <= 1);
+        }
+        // They had some sixty metres to go.
+        Assert.NotEmpty(near.Poured);
+        Assert.Equal(near.Poured.Count, Told(game).Count(one => one.What == HousesGame.Water));
+        Assert.True(Told(game).First(one => one.What == HousesGame.Water).At > told + 20);
+        Assert.DoesNotContain(Told(game), one => one.What == HousesGame.OutOfReach);
+
+        near.GoesOut();
+        for (int i = 0; i < 1200; i++) game.Step(.1, There);
+        Assert.Null(game.Neighbours.Errand(0));
+        Assert.Equal(Helper.Firemen.From, game.Neighbours.Seen().Single().Feet);
+    }
+
+    /// <summary>Far away a bucket puts out some of a fire, and that catches again when it has dried. Whoever throws more in the same time gets it out.</summary>
+    [Fact]
+    public void Far_away_water_sets_a_fire_back_for_a_while_and_enough_of_it_puts_it_out()
+    {
+        Assert.Equal((0, 0), Lost(0, Helper.Firemen with { From = null, Sees = 5 }));
+        (int withLittle, _) = Lost(.1, Helper.Firemen with { From = null, Sees = 5 });
+        (int without, _) = Lost(0);
+        Assert.True(without >= 8);
+        Assert.True(withLittle <= without);
+
+        static (int Lost, int Never) Lost(double water, params Helper[] helpers)
+        {
+            int lost = 0;
+            for (ulong seed = 1; seed <= 8; seed++)
+            {
+                HousesGame game = new(seed: seed, helpers: helpers, pace: new(Water: water == 0 && helpers.Length > 0 ? 1 : water));
+                game.Light(game.SiteOf(0).Part(HouseMap.UpperBack));
+                game.Pass(3600);
+                lost += game.Sites.All.Sum(site => site.Parts.Count(part => part.Left == Left.Gone));
+                Assert.False(game.AnythingBurns);
+            }
+            return (lost, 0);
+        }
     }
 
     [Fact]
@@ -491,8 +555,9 @@ public sealed class HousesGameTests
         internal List<(int House, int Part)> Poured { get; } = [];
         /// <summary>The parts that no water gets to.</summary>
         internal HashSet<string> Shielded { get; } = [];
-        public int Hits(House house, int part, Vector3 from, float high) => Shielded.Contains(HouseMap.Parts[part].Name) ? 0 : 1;
-        public void Pours(House house, int part, Vector3 from, float high) => Poured.Add((house.Number, part));
+        internal void GoesOut() => burning.Clear();
+        public int Hits(House house, int part, Vector3 from, float high, float wide) => Shielded.Contains(HouseMap.Parts[part].Name) ? 0 : 1;
+        public void Pours(House house, int part, Vector3 from, float high, float wide) => Poured.Add((house.Number, part));
 
         internal bool Wet { get; private set; }
         public void Rains(bool falls) => Wet = falls;

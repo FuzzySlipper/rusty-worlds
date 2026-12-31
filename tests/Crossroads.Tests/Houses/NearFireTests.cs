@@ -75,7 +75,7 @@ public sealed class NearFireTests(ITestOutputHelper writes)
 
         static string[] Play(bool saves)
         {
-            using Blaze blaze = new(neighbours: 2);
+            using Blaze blaze = new(helpers: Helper.Two);
             blaze.Do(() => blaze.Game.Rains = true);
             blaze.Play(1, There);
             blaze.Do(() =>
@@ -111,7 +111,7 @@ public sealed class NearFireTests(ITestOutputHelper writes)
         int Hits(string part, Vector3 from, float high)
         {
             int hits = 0;
-            blaze.Do(() => hits = blaze.Fire.Hits(blaze.Game.Houses[0], HousesGame.PartOf(blaze.Part(0, part)), from, high));
+            blaze.Do(() => hits = blaze.Fire.Hits(blaze.Game.Houses[0], HousesGame.PartOf(blaze.Part(0, part)), from, high, NearFire.Splash));
             return hits;
         }
     }
@@ -172,12 +172,12 @@ internal sealed class Blaze : IDisposable
     private readonly SpatialSession drawn;
     private readonly FarFire? far;
     private readonly ulong seed;
-    private readonly int neighbours;
+    private readonly IReadOnlyList<Helper>? helpers;
     private readonly FirePace? pace;
 
-    internal Blaze(ulong seed = 1, FarFire? far = null, int neighbours = 0, FirePace? pace = null)
+    internal Blaze(ulong seed = 1, FarFire? far = null, IReadOnlyList<Helper>? helpers = null, FirePace? pace = null)
     {
-        (this.seed, this.far, this.neighbours, this.pace) = (seed, far, neighbours, pace);
+        (this.seed, this.far, this.helpers, this.pace) = (seed, far, helpers, pace);
         drawn = host.Call(engine => engine.Spatial.CreateSession(new SpatialSessionConfig(HouseMap.Cube, 16, VoxelSurfaceMode.GreedyCubes)));
         (Fire, Game) = Begin(null);
     }
@@ -247,7 +247,7 @@ internal sealed class Blaze : IDisposable
     private (NearFire, HousesGame) Begin(HousesSave? saved) => host.Call(engine =>
     {
         NearFire fire = new(engine, drawn, seed, pace);
-        HousesGame game = new(fire, far, seed, saved, neighbours, pace);
+        HousesGame game = new(fire, far, seed, saved, helpers, pace);
         game.Shows = (house, cube, now) => fire.Changes(house.Number, cube, now);
         fire.Became = (house, cube, now) => game.Became(game.Houses[house], cube, now);
         return (fire, game);

@@ -149,24 +149,24 @@ internal sealed class NearFire : INearFire, IDisposable
     /// <summary>Water over what is about a point: it puts out what burns there, and what is wet doesn't catch before it is dry.</summary>
     internal void Wets(Vector3 at, float reach) => engine.Fire.Wet(fire, at, new(reach), 2);
 
-    /// <summary>How far about it one bucket wets, in metres.</summary>
+    /// <summary>How far about it your own bucket wets, in metres.</summary>
     internal const float Splash = 1.1f;
 
     /// <summary>
     /// A bucket goes where it does most: of all burning cubes of the part they throw at the one that has the most fire about it. It lands on the first thing in its way, so a wall
     /// shields what is behind it, but not behind its windows.
     /// </summary>
-    public void Pours(House house, int part, Vector3 from, float high)
+    public void Pours(House house, int part, Vector3 from, float high, float wide)
     {
-        if (Best(house, part, from, high) is (> 0, var at)) Wets(at, Splash);
+        if (Best(house, part, from, high, wide) is (> 0, var at)) Wets(at, wide);
     }
 
-    public int Hits(House house, int part, Vector3 from, float high) => Best(house, part, from, high).Hits;
+    public int Hits(House house, int part, Vector3 from, float high, float wide) => Best(house, part, from, high, wide).Hits;
 
     /// <summary>How many of the burning cubes of a part it tries to throw at, and how many ways to throw at each: flat, or high up so that it comes down behind something.</summary>
     private const int Aims = 60, Arcs = 3;
 
-    private (int Hits, Vector3 At) Best(House house, int part, Vector3 from, float high)
+    private (int Hits, Vector3 At) Best(House house, int part, Vector3 from, float high, float wide)
     {
         (int Hits, float Away, Vector3 At) best = (0, 0, default);
         aims.Clear();
@@ -180,7 +180,7 @@ internal sealed class NearFire : INearFire, IDisposable
                 Vector3 at = Middle(house.Number, lands);
                 int hits = 0;
                 foreach (int other in aims)
-                    if (Vector3.Abs(Middle(house.Number, other) - at) is var off && MathF.Max(off.X, MathF.Max(off.Y, off.Z)) <= Splash) hits++;
+                    if (Vector3.Abs(Middle(house.Number, other) - at) is var off && MathF.Max(off.X, MathF.Max(off.Y, off.Z)) <= wide) hits++;
                 float away = Vector3.Distance(from, at);
                 if (hits > best.Hits || hits == best.Hits && away < best.Away) best = (hits, away, at);
             }
@@ -193,9 +193,9 @@ internal sealed class NearFire : INearFire, IDisposable
     private static int? LandsOn(House house, Vector3 from, int cube, float high, float arc)
     {
         Vector3 corner = Middle(house.Number, 0) - new Vector3(HouseMap.Cube / 2), to = Middle(house.Number, cube), way = to - from;
-        float least = MathF.Max(from.Y, to.Y) + .05f;
+        float least = MathF.Max(from.Y, to.Y);
         if (least > high) return null;
-        float top = float.Lerp(least, high, arc), up = MathF.Sqrt(top - from.Y), down = MathF.Sqrt(top - to.Y), turns = up / (up + down);
+        float top = float.Lerp(least, high, arc) + .05f, up = MathF.Sqrt(top - from.Y), down = MathF.Sqrt(top - to.Y), turns = up / (up + down);
         int steps = (int)(way.Length() / (HouseMap.Cube / 2)) + 2;
         for (int i = 1; i < steps; i++)
         {
