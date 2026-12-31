@@ -236,7 +236,7 @@ A body may be drawn larger or smaller than its model, but the same in every dire
 - **Blows** outside the ring are Crossroads' own, in `Bodies/Weapon.cs`. A `Weapon` is what is seen of a sword, a cudgel, a knife, a hammer or bare fists, and which motions strike with it by turns. The motions
   are the ring's own, baked for every body. `Blowing` stretches each to the seconds that the village's rules give a blow for winding up and coming back, so the blade is out in the step in which it hits. The
   hands go along the paths that the ring has for a man, turned to the length of each arm, the weapon hangs on the right hand and its fingers close round the handle. A blow that is broken off eases out instead of
-  jumping back. `WeaponTests` measures all five weapons on all ten bodies: how far the handle is from the hand, and how fast the hand is at most.
+  jumping back. `WeaponTests` measures all five weapons on all ten bodies: that it is in the right hand and its handle amid the bent fingers, and how fast the hand is at most.
 - **`Face`** is what a face does by itself: when somebody blinks, how far their mouth is open and how round it is while they speak, and that their eyes are shut while they sleep. Keep one for everybody whose
   face can be seen, call `Step` with whether they sleep and whether they speak, and put `Shut`, `Open` and `Round` on the shapes your faces have for that. Each goes from 0 to 1. Take less of `Open` if your
   shape for it is a yawn. From a few metres away nobody sees a face, so leave out whoever is far, and give them all the time at once when they come near again.
