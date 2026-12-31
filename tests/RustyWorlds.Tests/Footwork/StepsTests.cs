@@ -44,6 +44,14 @@ public sealed class StepsTests
         Assert.InRange(taken, 12, 32);
     }
 
+    [Theory, InlineData(2.4f), InlineData(3), InlineData(4)]
+    public void WhoeverIsFastTakesMoreStepsAndNotEverLongerOnes(float speed)
+    {
+        (_, float farthest, int taken, _) = Walk(600, t => (North(speed * t), 0, null));
+        Assert.InRange(farthest, .1f, .8f);
+        Assert.InRange(taken, 5 * speed, 14 * speed);
+    }
+
     [Fact]
     public void WhoeverStopsBringsTheirFeetTogetherAndThenStands()
     {

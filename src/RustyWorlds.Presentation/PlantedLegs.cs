@@ -53,6 +53,8 @@ public sealed class PlantedLegs
 
     /// <summary>The part of a leg's whole length that the hip may be off the ankle. The body goes lower before it is more.</summary>
     private const float Stretches = .996f;
+    /// <summary>How far the body goes down at the most, as a part of a leg's length, and over how many metres it stops doing so. A foot that is still out of reach then comes off the ground, as in a run.</summary>
+    private const float Stoops = .12f, StoopsOver = .03f;
     /// <summary>How far a foot that is left behind rises over its ball before the body goes down for it, in radians, and in how many halvings that is looked for.</summary>
     private const float Rises = -1.3f;
     private const int Halvings = 7;
@@ -149,7 +151,7 @@ public sealed class PlantedLegs
         return new(at);
     }
 
-    /// <summary>How much lower than its clips have it the whole body has to be, in metres, so that both legs get to where the feet are: a wide step takes it down.</summary>
+    /// <summary>How much lower than its clips have it the whole body has to be, in metres, so that both legs get to where the feet are: a wide step takes it down, but nobody to their knees.</summary>
     /// <param name="steps">The feet, as they are in this picture.</param>
     /// <param name="placed">Where the model is without it.</param>
     /// <param name="hips">Where its clips have the hips now, in the model.</param>
@@ -157,7 +159,8 @@ public sealed class PlantedLegs
     {
         // The one leg takes over from the other as softly as each begins.
         float softness = GoesDownOver * steps.Walks * steps.Walks * (3 - 2 * steps.Walks), one = Needs(left, steps.Of(0), placed, hips.Left), other = Needs(right, steps.Of(1), placed, hips.Right);
-        return MathF.Max(0, other + Softly(one - other, softness));
+        float down = MathF.Max(0, other + Softly(one - other, softness));
+        return down - Softly(down - MathF.Min(left.Long, right.Long) * Stoops, StoopsOver);
 
         float Needs(Leg leg, in Foot foot, in Transform placed, Vector3 hip)
         {

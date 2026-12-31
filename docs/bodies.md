@@ -134,6 +134,8 @@ legs.Pose(steps, placed, hips, 1, chains, turns);
 - **Give everything for `SetPose` at once.** The Engine replaces all chains and turns of a body with each call, so a head that turns goes behind the four turns.
 - **When the scene's origin moves,** call `MoveOrigin` with the same way as everything else. Otherwise they are taken for put somewhere else, and stand still for a moment.
 - Whoever gets further than anybody can walk is put there and stands. So a jump in time needs nothing.
+- Whoever hurries takes more steps, and from some length on not longer ones. The body goes down by an eighth of a leg at the most. A foot that is still out of reach then, as after a
+  sharp turn at a run, comes off the ground. It is a fast walk all the same, and a run needs a clip of its own.
 - A sill or a step is not a slope: the feet are put on the floor and the body rises softly.
 - It makes no garbage. A hundred people cost about 1.2 ms in a picture with their legs planted, and .2 ms with the clips alone, in a debug build on one core.
   Whoever is far off can go without.
