@@ -6,6 +6,7 @@ using Rusty.Engine;
 using Rusty.Engine.Debugging;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
+using RustyWorlds.Actors;
 using RustyWorlds.Holding;
 using RustyWorlds.Moving;
 using RustyWorlds.Playing;
@@ -589,4 +590,50 @@ public sealed class HandsMotionTests
             for (int i = 0; i < 30; i++) stage.Step(default, Tick60);
             Assert.Equal(cuesBefore + 1, Game().Motion.CueCount);
         });
+
+    [Fact]
+    public void A_blow_you_dont_stop_pushes_you_back_and_hands_and_eyes_lag_behind() => Loaded.Play("hands", stage =>
+    {
+        HoldingGame game = ((HoldingScene)stage.Scene).Game;
+        game.Motion.Amounts = new MotionAmounts { ViewBlow = 1f, HandBlow = 1f };
+
+        // The post pushes whoever doesn't guard, away from itself, and that is no walking.
+        stage.Player.LookAt(HoldingGame.TargetStart + Vector3.UnitY * 1.2f);
+        Vector3 stood = stage.Player.Feet, away = Vector3.Normalize(stood - HoldingGame.TargetStart);
+        long steps = stage.Player.OnFoot.TotalSteps;
+        Assert.Null(stage.Ask(new("dummy")));
+        for (int i = 0; i < 160 && game.Motion.LastCue?.Outcome != BlowOutcome.Hurt; i++) stage.Step(default, Tick60);
+        Assert.Equal(BlowOutcome.Hurt, game.Motion.LastCue?.Outcome);
+        Assert.Null(stage.Ask(new("dummy")));
+        for (int i = 0; i < 60; i++) stage.Step(default, Tick60);
+        Assert.InRange(Vector3.Dot(stage.Player.Feet - stood, away), .3f, .4f);
+        Assert.Equal(steps, stage.Player.OnFoot.TotalSteps);
+
+        // A push alone, with no blow in it. They look north and are driven east, so hands and eyes stay behind to the left.
+        (float Hand, float Eyes) Pushed(bool hidden)
+        {
+            stage.Player.Place(HoldingGame.PlayerStart, 0f, onFloor: true);
+            stage.Look();
+            game.CutMotion();
+            game.HideView = hidden;
+            long cues = game.Motion.CueCount;
+            game.PlayerDoing.Takes(HitDoes.Jolt, new(.35f, 0f, 0f), new ReelValues());
+            (float hand, float eyes) = (0f, 0f);
+            for (int i = 0; i < 20; i++)
+            {
+                stage.Step(default, Tick60);
+                if (MathF.Abs(game.Motion.RightHand.Position.X) > MathF.Abs(hand)) hand = game.Motion.RightHand.Position.X;
+                if (MathF.Abs(game.Motion.ViewOffset.LocalPosition.X) > MathF.Abs(eyes)) eyes = game.Motion.ViewOffset.LocalPosition.X;
+            }
+            Assert.InRange(stage.Player.Feet.X - HoldingGame.PlayerStart.X, .3f, .36f);
+            Assert.Equal(cues, game.Motion.CueCount);
+            return (hand, eyes);
+        }
+
+        (float hand, float eyes) = Pushed(hidden: false);
+        Assert.True(hand < -.005f, $"The hands should lag to the left, and went {hand}.");
+        Assert.True(eyes < -.001f, $"The eyes should lag to the left, and went {eyes}.");
+        // Hidden hands don't move, and the eyes do all the same.
+        Assert.Equal((0f, eyes), Pushed(hidden: true));
+    });
 }

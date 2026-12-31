@@ -120,6 +120,7 @@ internal sealed class HoldingScene : IScene
     public void Look(Vector3 forward) => game.Look(forward);
     public void Look(in Gaze gaze, Vector3 feet) => game.Look(in gaze);
     public void SeenFrom(Vector3? eyes) => game.SeenFrom(eyes);
+    public Vector3 Pushes() => game.PlayerDoing.Goes();
     public void SteppedBody(in MoveStep step, float seconds) => game.StepBody(in step, seconds, WalkSpeed, SprintSpeed);
     public void ViewCut() => game.CutMotion();
     public void Step(float seconds, Vector3 playerFeet) => game.Step(seconds, playerFeet);
@@ -196,7 +197,7 @@ internal sealed class HoldingScene : IScene
             Takes = Changing,
         });
         actions.Add(new("hide-hands", "Hide or show the first-person viewmodel.", _ => game.HideView = !game.HideView));
-        actions.Add(new("dummy", "Have the near post slowly strike back so guard and ward have a live use.", _ => game.ToggleDummy()));
+        actions.Add(new("dummy", "Have the near post slowly strike back so guard and ward have a live use. A blow you don't stop pushes you back.", _ => game.ToggleDummy()));
     }
 
     public IReadOnlyList<DeveloperPage> Pages => pages ??=

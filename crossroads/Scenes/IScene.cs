@@ -58,6 +58,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Receives the authoritative settled <see cref="SwimStep"/> right after the body steps in water.</summary>
     void SteppedWater(in SwimStep step) { }
 
+    /// <summary>How far a blow pushes the player in this step, in metres. It is asked for once before each step, and walls stop it.</summary>
+    Vector3 Pushes() => default;
+
     /// <summary>Receives the authoritative settled <see cref="MoveStep"/> right after the body steps on foot.</summary>
     void SteppedBody(in MoveStep step, float seconds) { }
 

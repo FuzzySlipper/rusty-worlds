@@ -1014,7 +1014,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         Func<Vector3, RustyWorlds.Actors.Spot>? toSpot = toScene is not null
             ? v => Scene.RecoverySpot(v, playerYaw) ?? new RustyWorlds.Actors.Spot(Scene.Place, v, playerYaw)
             : null;
-        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), ground: Scene.Ground, place: Scene.Place,
+        using (walking.Time()) Player.Step(frame, seconds, Scene.Obstacles, Scene.Water(was), shove: Scene.Pushes(), ground: Scene.Ground, place: Scene.Place,
             collidersPending: Scene.Loads, groundRevision: Scene.GroundRevision, waterFact: Scene.WaterAt(was), verticalIntent: Scene.SwimVertical,
             toScene: toScene, toSpot: toSpot, closedVolumes: Scene.ClosedVolumes);
         if (Player.Size != size) Scene.Reshape(Player.Size);

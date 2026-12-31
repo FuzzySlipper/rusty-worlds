@@ -103,7 +103,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         Hands = ActorHands.Left, As = Reaching.Spell,
         Cast = new(CastTo.Oneself) { Harms = false, FlinchBreaks = false, Slows = false, Holds = float.PositiveInfinity, HandsFree = false },
     };
-    private static readonly Attack DummyAttack = new(DummySwing, 2.6f, .75f, .70f) { Hands = ActorHands.Right, Lasts = .08f };
+    private static readonly Attack DummyAttack = new(DummySwing, 2.6f, .75f, .70f) { Hands = ActorHands.Right, Lasts = .08f, Push = .35f };
 
     private static readonly Dictionary<string, Attack> AllAttacks = new()
     {
@@ -471,13 +471,13 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
         if (ReloadElapsed > 0f && !RifleLoaded) ReloadPaused = true;
     }
 
-    /// <summary>Feeds the resolved <see cref="OnFoot"/> step into <see cref="Motion"/> so gait and landing stay strictly driven by deliberate movement.</summary>
+    /// <summary>Feeds the resolved <see cref="OnFoot"/> step into <see cref="Motion"/> so gait and landing stay strictly driven by deliberate movement, and hands and eyes lag behind a push.</summary>
     internal void StepBody(in MoveStep move, float seconds, float walkSpeed, float sprintSpeed)
     {
         lastBodyStep = move;
         bodySteppedThisTick = true;
         ActionCalm calm = ActionCalm.From(Hands, PlayerDoing, aiming: Aiming ? 1f : 0f, crouched: move.Stance == CharacterStance.Crouched);
-        Motion.Step(in move, walkSpeed, sprintSpeed, seconds, in calm);
+        Motion.Step(in move, walkSpeed, sprintSpeed, seconds, in calm, look: aim, shown: HideView ? ActorHands.None : ActorHands.Both);
     }
 
     internal void CutMotion() => Motion.Cut();
@@ -684,6 +684,9 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
                 return null;
             }
             Motion.Trigger(new BlowCue(BlowOutcome.Hurt, ActorHands.Both, localDir, Weight: 1.2f));
+            // It only pushes: here nobody flinches out of their own blow.
+            Vector3 away = fromTarget with { Y = 0 };
+            if (away.LengthSquared() > 1e-6f) PlayerDoing.Takes(HitDoes.Jolt, Vector3.Normalize(away) * attack.Push, new ReelValues());
             Sound("hit");
             TellStatus("Dummy struck you — hold right-click to guard or press V for ward.");
             return new(1, attack.Name, who);
