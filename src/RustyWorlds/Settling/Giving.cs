@@ -32,8 +32,6 @@ public readonly record struct Gift(float Reaches, float DrawsBack, float Waits =
 /// </summary>
 public struct Giving
 {
-    private float waited;
-
     public Gives Stage { get; private set; }
 
     /// <summary>How far along they are in reaching out or drawing back, from 0 to 1. While they reach out it goes backwards when they are called away.</summary>
@@ -45,16 +43,22 @@ public struct Giving
     /// <summary>Whether their hands are out. Until they aren't, neither can walk or turn away.</summary>
     public readonly bool IsBusy => Stage is Gives.Reaches or Gives.DrawsBack;
 
+    /// <summary>For how long one of them has waited for the other now, in seconds.</summary>
+    public float Waited { get; private set; }
+
     /// <summary>Whether one of them waited in vain. It stays so until the game doesn't want it any more, and nothing begins before that.</summary>
     public bool GaveUp { get; private set; }
 
     /// <summary>They are so far at once: when a save is gone on from.</summary>
     /// <param name="stage">What they are at.</param>
     /// <param name="into">How far along, for two who reach out or draw back.</param>
-    public void Put(Gives stage, float into = 0)
+    /// <param name="waited">For how long one of them has waited, for two who come.</param>
+    /// <param name="gaveUp">Whether one of them had waited in vain, and the game still wanted it.</param>
+    public void Put(Gives stage, float into = 0, float waited = 0, bool gaveUp = false)
     {
         this = default;
         (Stage, Into) = (stage, IsBusyAt(stage) ? Math.Clamp(into, 0, 1) : 0);
+        (Waited, GaveUp) = (stage == Gives.Comes ? MathF.Max(0, waited) : 0, stage == Gives.Nothing && gaveUp);
     }
 
     /// <param name="gift">How it is given.</param>
@@ -67,7 +71,7 @@ public struct Giving
     public bool Step(in Gift gift, bool wants, bool giver, bool taker, bool kept, float seconds)
     {
         if (!wants) GaveUp = false;
-        if (Stage == Gives.Nothing && wants && !GaveUp) (Stage, waited) = (Gives.Comes, 0);
+        if (Stage == Gives.Nothing && wants && !GaveUp) (Stage, Waited) = (Gives.Comes, 0);
         if (Stage == Gives.Comes && !wants) Stage = Gives.Nothing;
         bool can = wants && giver && taker && !kept;
         switch (Stage)
@@ -76,8 +80,8 @@ public struct Giving
                 (Stage, Into) = (Gives.Reaches, 0);
                 break;
             case Gives.Comes when giver != taker:
-                waited += seconds;
-                if (waited >= gift.Waits) (Stage, GaveUp) = (Gives.Nothing, true);
+                Waited += seconds;
+                if (Waited >= gift.Waits) (Stage, Waited, GaveUp) = (Gives.Nothing, 0, true);
                 return false;
         }
         switch (Stage)
@@ -89,7 +93,7 @@ public struct Giving
                 return true;
             case Gives.Reaches:
                 Into -= seconds / gift.Reaches;
-                if (Into <= 0) (Stage, Into, waited) = (wants ? Gives.Comes : Gives.Nothing, 0, 0);
+                if (Into <= 0) (Stage, Into, Waited) = (wants ? Gives.Comes : Gives.Nothing, 0, 0);
                 return false;
             case Gives.DrawsBack:
                 Into += seconds / gift.DrawsBack;

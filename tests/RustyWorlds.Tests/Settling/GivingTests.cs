@@ -123,6 +123,31 @@ public sealed class GivingTests
     }
 
     [Fact]
+    public void WhoeverWaitsWaitsAsLongWithASaveInBetweenAndDoesNotBeginAgainAfterwards()
+    {
+        Gift gift = Loaf with { Waits = 5 };
+        Giving straight = default, saved = default;
+        int ends = 0;
+        for (int step = 1; step <= 60 * 8; step++)
+        {
+            straight.Step(gift, true, true, false, false, Second);
+            saved.Step(gift, true, true, false, false, Second);
+            // Somebody saves and loads in every step.
+            Giving loaded = default;
+            loaded.Put(saved.Stage, saved.Into, saved.Waited, saved.GaveUp);
+            saved = loaded;
+            Assert.Equal((straight.Stage, straight.GaveUp, straight.Waited), (saved.Stage, saved.GaveUp, saved.Waited));
+            if (ends == 0 && saved.GaveUp) ends = step;
+        }
+        Assert.InRange(ends * Second, 4.95f, 5.05f);
+        // The other comes after all, but nobody waits for them any more until the game wants it anew.
+        for (int step = 0; step < 60 * 5; step++) Assert.False(saved.Step(gift, true, true, true, false, Second) || saved.Meets);
+        saved.Step(gift, false, true, true, false, Second);
+        saved.Step(gift, true, true, true, false, Second);
+        Assert.Equal(Gives.Reaches, saved.Stage);
+    }
+
+    [Fact]
     public void TheyStandFaceToFace()
     {
         Vector3 middle = new(3, 1, -2);
