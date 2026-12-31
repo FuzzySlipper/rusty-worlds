@@ -36,7 +36,9 @@ public sealed class KeysAndWordsTests
         AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"],
         InTheHands = ["equip", "sheathe", "hide-hands", "dummy"], InTheWater = ["policy", "dive", "surface", "water-breathing", "protect", "revive"],
         // What is at the wagon, far from the yard, and what one says to somebody only once they have said something: that has tests of its own.
-        AwayFromTheBaker = ["take", "put", "shut", "open", "shove", "clear", "promise", "refuse", "later", "give-back", "it-is-here", "has-it-come", "pay", "who-cleared"];
+        AwayFromTheBaker = ["take", "put", "shut", "open", "shove", "clear", "promise", "refuse", "later", "give-back", "it-is-here", "has-it-come", "pay", "who-cleared"],
+        // The same of the letter: these come once something else has been said or done, or belong to somebody who stands elsewhere.
+        LaterWithTheLetter = ["refuse", "later", "hand-over", "she-has-it", "bring-back", "it-is-gone", "what-came-of-it", "pay", "where-is-she", "where-is-the-letter", "sell", "buy-back", "burn-letter"];
 
     // The causeway on three of its mornings.
     private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
@@ -75,7 +77,8 @@ public sealed class KeysAndWordsTests
         if (scene != "water") left = [.. left.Except(InTheWater)];
         if (scene != "field") left = [.. left.Except(["field"])];
         if (scene != "gate") left = [.. left.Except(["gate"])];
-        if (scene != "houses") left = [.. left.Except(["neighbours", "firemen"])];
+        if (scene is not ("houses" or "letter")) left = [.. left.Except(["neighbours", "firemen"])];
+        if (scene != "letter") left = [.. left.Except(["befalls"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
         if (scene != "street") left = [.. left.Except(["release", "stealing"])];
         Assert.Empty(asked.Except(listed));
@@ -397,7 +400,8 @@ public sealed class KeysAndWordsTests
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
                 "aim" when scene == "breach" => new(action.Name, "stretch"),
-                "light" or "douse" or "bomb" when scene == "houses" => new(action.Name, "left-front"),
+                "befalls" => new(action.Name, "she-moves"),
+                "light" or "douse" or "bomb" when scene is "houses" or "letter" => new(action.Name, "left-front"),
                 "policy" when scene == "water" => new(action.Name, "immediate"),
                 "stealing" when scene == "street" => new(action.Name, "policy"),
                 _ => new(action.Name),
@@ -406,6 +410,7 @@ public sealed class KeysAndWordsTests
             if (action.Name is "fire" or "raise" or "sorry" or "ask" or "who-told" && scene == "island") continue;
             // What one does with the things of the street is tried by day.
             if (scene == "night" && !AtNight.Contains(action.Name)) continue;
+            if (scene == "letter" && LaterWithTheLetter.Contains(action.Name)) continue;
             if (scene == "flour" && AwayFromTheBaker.Contains(action.Name)) continue;
             // Under the rules in which anyone can die nobody lies there beaten.
             // By the table there is no storm that anybody could push.
@@ -416,7 +421,7 @@ public sealed class KeysAndWordsTests
                 InTheShop(action.Name);
                 asked = WithGear(action.Name) ?? asked;
             }
-            string? by = scene == "island" ? null : scene == "houses" ? action.Name switch { "light" or "douse" or "bomb" or "deal" => "left-door", _ => null } : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
+            string? by = scene == "island" ? null : scene is "houses" or "letter" ? action.Name switch { "light" or "douse" or "bomb" or "deal" => "left-door", _ => null } : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" => "guard", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
@@ -433,7 +438,7 @@ public sealed class KeysAndWordsTests
             {
                 // The ring has just brought them to the spot it knows.
                 case "anchor": Assert.Null(stage.Ask(new("go", "south", 1))); Settle(); break;
-                case "put":
+                case "put" when scene != "letter":
                 case "take" when inVillage:
                     Assert.Null(stage.Ask(new("search", by)));
                     Settle();
@@ -446,8 +451,8 @@ public sealed class KeysAndWordsTests
                     houses.Light(houses.SiteOf(1).Part(HouseMap.Front));
                     Settle();
                     break;
-                // The letter lies upstairs.
-                case "take" when scene == "houses": Assert.Null(stage.Ask(new("go", "letter"))); Settle(); break;
+                // The letter lies upstairs, or where it has just been put down.
+                case "take" when scene is "houses" or "letter": Assert.Null(stage.Ask(new("go", "letter"))); Settle(); break;
                 // What they threw has had all of them go off.
                 case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
                 // Nobody waits a minute while somebody burns.
@@ -500,8 +505,8 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // The guard of the island says the same again to whoever has just used them, for that is to talk to them.
-            // Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard, and what comes of a shot in the village is seen once time passes.
-            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or "log" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
+            // With the people of the letter it is only a good day. Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard, and what comes of a shot in the village is seen once time passes.
+            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or "log" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && !(scene == "letter" && action.Name is ("use" or "talk")) && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
             // Clear the closed-ground mound before later movement actions run.

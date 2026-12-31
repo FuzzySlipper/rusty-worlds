@@ -1,4 +1,5 @@
 using System.Numerics;
+using Crossroads.Letter;
 using RustyWorlds.Containers;
 using RustyWorlds.Lasting;
 using RustyWorlds.Playing;
@@ -6,15 +7,16 @@ using RustyWorlds.Time;
 
 namespace Crossroads.Houses;
 
-/// <summary>Where the letter is: in a drawer, with the player, with a neighbour who brings it away, or nowhere any more.</summary>
-internal enum LetterIs { InItsDrawer, WithYou, Burnt, Broken, WithANeighbour }
+/// <summary>Where the letter is: in a drawer, with the player, with a neighbour who brings it away, or nowhere any more. Where it has a story, also on the ground or with somebody in that.</summary>
+internal enum LetterIs { InItsDrawer, WithYou, Burnt, Broken, WithANeighbour, OnTheGround, WithSomebody }
 
 /// <summary>What a save has of the houses.</summary>
 /// <param name="Cubes">Each house, cube by cube.</param>
 /// <param name="NobodyHelps">Whether the neighbours were told to keep out of it.</param>
 /// <param name="Rains">Whether it rains.</param>
+/// <param name="Day">What the people of the letter are about, where there are any.</param>
 /// <param name="Fires">What the fire was at in each house as the player last was near it, or null where none was.</param>
-internal sealed record HousesSave(ClockState Clock, SitesState Sites, string[] Cubes, LetterSave Letter, Vector3 Feet, float Yaw, FireKept?[]? Fires = null, bool NobodyHelps = false, bool Rains = false);
+internal sealed record HousesSave(ClockState Clock, SitesState Sites, string[] Cubes, LetterSave Letter, Vector3 Feet, float Yaw, FireKept?[]? Fires = null, bool NobodyHelps = false, bool Rains = false, DaySave? Day = null);
 
 /// <summary>What a fire near the player was at in a house, to go on with there later.</summary>
 /// <param name="Bytes">In the words of whoever burns it.</param>
@@ -166,7 +168,8 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     /// <param name="helpers">Who comes with water when something burns. Left out, nobody.</param>
     /// <param name="pace">How fast it burns. The fire near the player has to be given the same.</param>
     /// <param name="seed">What the throws of the far fire go by, so that a hundred fires aren't one.</param>
-    internal HousesGame(INearFire? near = null, FarFire? far = null, ulong seed = 1, HousesSave? saved = null, IReadOnlyList<Helper>? helpers = null, FirePace? pace = null)
+    /// <param name="letter">Whether the letter is somebody's who asks you to take it to his sister (<see cref="LetterDay"/>), and doesn't only lie there.</param>
+    internal HousesGame(INearFire? near = null, FarFire? far = null, ulong seed = 1, HousesSave? saved = null, IReadOnlyList<Helper>? helpers = null, FirePace? pace = null, bool letter = false)
     {
         (this.near, Far, Seed, Pace) = (near, far ?? new(), seed, pace ?? new());
         houses = [.. HouseMap.Houses.Select((_, i) => new House(i, saved?.Cubes[i]))];
@@ -184,9 +187,12 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         kept = [.. houses.Select((_, i) => saved?.Fires?[i])];
         foreach (House house in houses) Sites.Add(HouseMap.PlanOf(house.Name));
         if (saved is not null) Sites.Restore(saved.Sites);
-        Clock = new(this, [new Due("sites", () => Sites.NextAt, Sites.SettleAt)], saved?.Clock ?? new ClockState(0));
-        TheLetter = new(saved?.Letter, Clock.Now);
+        Day = letter ? new LetterDay(this, saved?.Day) : null;
+        ClockState now = saved?.Clock ?? new ClockState(0);
+        TheLetter = new(saved?.Letter, now.Now, Day?.People);
+        Clock = new(this, [new Due("sites", () => Sites.NextAt, Sites.SettleAt), .. Day?.Lines ?? []], now);
         Rains = saved?.Rains == true;
+        if (saved is null) Day?.Begin();
     }
 
     internal FarFire Far { get; }
@@ -196,6 +202,9 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     internal Clock Clock { get; }
     internal IReadOnlyList<House> Houses => houses;
     internal TheLetter TheLetter { get; }
+
+    /// <summary>The people whose letter it is, where it has a story.</summary>
+    internal LetterDay? Day { get; }
     internal LetterIs Letter => TheLetter.Is;
     internal double LetterSince => TheLetter.Since;
 
@@ -226,7 +235,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         Notices();
         // As these are read the fire is written down, and what it has done by then is in the cubes.
         SitesState sites = Sites.Read();
-        return new(Clock.Read(), sites, [.. houses.Select(house => house.Written())], TheLetter.Read(), feet, yaw, kept, !Neighbours.Help, Rains);
+        return new(Clock.Read(), sites, [.. houses.Select(house => house.Written())], TheLetter.Read(), feet, yaw, kept, !Neighbours.Help, Rains, Day?.Now);
     }
 
     internal Site SiteOf(int house) => Sites.All[house];
@@ -421,6 +430,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         Meets(feet);
         Notices();
         Clock.Step(seconds);
+        Day?.Step(feet);
     }
 
     /// <summary>
@@ -483,6 +493,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private void GoesOff(Ongoing one, double moment)
     {
         Tell(Blown, one.Part, moment);
+        Day?.Blast(HouseOf(one.Part.Site).Number, one.Part, moment);
         blown = one.Part;
         if (one.Part.Left != Left.Gone) Sites.Set(one.Part, one.Part.Left == Left.Through ? Left.Gone : Left.Through, moment);
         blown = null;
@@ -711,7 +722,8 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
 
     internal void Tell(string what, SitePart part, double moment, string? by = null)
     {
-        Happenings.Add(new(0, moment, what) { With = part.ToString(), By = by });
+        // Where people live at both ends of the road, nobody there is told what goes on at the houses.
+        if (Day?.IsNear(HouseOf(part.Site).Number) != false) Happenings.Add(new(0, moment, what) { With = part.ToString(), By = by });
         if (what == Caught) Neighbours.Hear(part, moment);
     }
 }

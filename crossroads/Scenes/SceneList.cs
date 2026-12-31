@@ -66,6 +66,8 @@ internal static class SceneList
         ("breach", "A wall across a road, a gun that fires at it, and a messenger and a wagon that wait before it. The first shot lets the messenger through and the second the wagon. Then two masons close it in some days. Walk off round the hedge, or rest: all of it goes on.", making => new BreachScene(making)),
         ("skirmish", "Ten against ten in the open, and ten more behind each who march in when a third of the first are down. You are one of the blue. Near you they are people who fight, and far away the same soldiers are only counted. Walk in, strike somebody down, leave and come back: it goes on without you, with just those who are left.", making => new SkirmishScene(making)),
         ("houses", "Two timber houses by a road. Set one alight or lay a bomb by it, put it out again, or walk off past the barn: it burns on while nobody is there. In the left one a letter lies upstairs at the back.", making => new HousesScene(making)),
+        ("letter", "The road of the two houses, with a smithy at one end and a farm at the other. The smith has a letter for his sister, and she moves on this very day. Take it to her, put it off, sell it, burn it or lose it. Her house can burn and people can die, and somebody else goes on with it as long as anybody can. The page of this place in the developer menu says how to bring each of these about.",
+            making => new HousesScene(making, letter: true)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
@@ -107,11 +109,12 @@ internal static class SceneList
         "breach" => BreachScene.From(text),
         "skirmish" => SkirmishScene.From(text),
         "houses" => HousesScene.From(text),
+        "letter" => HousesScene.From(text, letter: true),
         "battle-bridge" or "battle-field" => BattleScene.From(text, field: name == "battle-field"),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses";
+    internal static bool IsSaved(string name) => name is "village" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

@@ -2,16 +2,22 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Crossroads.Letter;
 using Crossroads.Saving;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Input;
+using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Conversing;
 using RustyWorlds.Developing;
 using RustyWorlds.Handling;
 using RustyWorlds.Lasting;
 using RustyWorlds.Playing;
 using RustyWorlds.Pressing;
+using RustyWorlds.Questing;
+using RustyWorlds.Reading;
+using RustyWorlds.Time;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Houses;
@@ -69,11 +75,12 @@ internal sealed class HousesScene : IScene
     /// <param name="making">What it is made of.</param>
     /// <param name="saved">How it was.</param>
     /// <param name="withoutFire">Whether to do as if the Engine had no fire here.</param>
-    internal HousesScene(Making making, HousesSave? saved = null, bool withoutFire = false)
+    /// <param name="letter">Whether the letter is somebody's and has a story, on a longer road (<see cref="LetterDay"/>).</param>
+    internal HousesScene(Making making, HousesSave? saved = null, bool withoutFire = false, bool letter = false)
     {
         engine = making.Engine;
         sky = new DaySky(engine);
-        world = making.World(Boxes, sky: sky, voxelSize: HouseMap.Cube);
+        world = making.World(letter ? LetterMap.Boxes : Boxes, sky: sky, voxelSize: HouseMap.Cube);
         VoxelSceneMaterialBinding[] looks = [Of(Houses.Of.Timber, .50f, .36f, .22f), Of(Houses.Of.Thatch, .68f, .56f, .30f), Of(Houses.Of.Char, .055f, .05f, .05f)];
         falling = Own(engine.Dynamics.CreateWorld(new DynamicsWorldConfig(new Vector3(0, -9.81f, 0))));
         pieces = Own(engine.VoxelBodies.CreatePresentation(new VoxelBodyPresentationCreateRequest(looks) with { Drawing = VoxelBodyDrawing.Automatic, CornerOcclusion = .6f }));
@@ -85,7 +92,7 @@ internal sealed class HousesScene : IScene
         {
             // There is no such fire where this runs, as in a browser perhaps. The list has it all then, and the scene says so.
         }
-        Game = new HousesGame(near, saved: saved, helpers: [.. Helper.Two, Helper.Firemen]) { Shows = Shows, Falls = Falls };
+        Game = new HousesGame(near, saved: saved, helpers: letter ? LetterMap.Neighbours : [.. Helper.Two, Helper.Firemen], letter: letter) { Shows = Shows, Falls = Falls };
         if (near is not null) near.Became = (house, cube, now) => Game.Became(Game.Houses[house], cube, now);
         engine.Voxel.ConfigureVertexOcclusion(new(Session, .6f));
         engine.Voxel.ApplyEdits(new(Session, Game.Houses.SelectMany(house => Enumerable.Range(0, HouseMap.Built.Length).Where(cube => house[cube] != Houses.Of.Nothing)
@@ -99,8 +106,9 @@ internal sealed class HousesScene : IScene
         });
         Ground = new WalkGround(new Barriers(engine.Spatial, Session));
         grid = world.WaysOf(1, .25f, 4, []);
-        PlayerFeet = feet = saved?.Feet ?? new(0, 0, 11);
-        PlayerYawDegrees = (saved?.Yaw ?? 0) * 180 / MathF.PI;
+        PlayerFeet = feet = saved?.Feet ?? (letter ? LetterMap.Start : new(0, 0, 11));
+        PlayerYawDegrees = (saved?.Yaw ?? (letter ? LetterMap.Looks : 0)) * 180 / MathF.PI;
+        Keys = letter ? WithPeople() : [.. Hands, Key.Of(Scenes.Keys.Take, new Asked("take")), Key.Of(Scenes.Keys.Rest, new Asked("rest"))];
         making.Play.Takes(Fuse, () => Game.BombWaits, canAct: true);
 
         VoxelSceneMaterialBinding Of(Of of, float red, float green, float blue) =>
@@ -118,7 +126,15 @@ internal sealed class HousesScene : IScene
     public WalkGround Ground { get; }
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
-    public string Place => Scenes.Keys.Houses;
+    public string Place => Day is null ? Scenes.Keys.Houses : Scenes.Keys.Letter;
+    private LetterDay? Day => Game.Day;
+    public (Quests, Clock)? Wanted => Day is LetterDay day ? (day.Quests, Game.Clock) : null;
+    public Journal? Journal => Day?.Journal;
+    public ITalkViewRules? Talking => Day?.Asking;
+    public void Talks(Func<string, bool> open)
+    {
+        if (Day is LetterDay day) day.Asking.Opens = open;
+    }
     public ulong GroundRevision { get; private set; }
     public void IsSeen(bool seen) => sky.IsSeen(seen);
 
@@ -126,14 +142,14 @@ internal sealed class HousesScene : IScene
     public Contents Contents => Game.TheLetter.Contents;
     public void Look(Vector3 forward) => looking = forward;
     public void Reshape(BodySize player) => eyes = player.Height * .93f;
-    public string Said(double at) => Hour(at);
+    public string Said(double at) => Day is null ? Hour(at) : LetterMap.When(at);
 
     /// <summary>The ways through the houses change with their walls, and are looked for again when somebody asks.</summary>
     public WalkGrid Grid
     {
         get
         {
-            if (!grid.Usable || grid.CollisionChanged) grid.Derive(West, East);
+            if (!grid.Usable || grid.CollisionChanged) grid.Derive(Day is null ? West : LetterMap.West, Day is null ? East : LetterMap.East);
             return grid;
         }
     }
@@ -146,7 +162,8 @@ internal sealed class HousesScene : IScene
         Follow();
         if (kept.Bodies.Count > 0) engine.Dynamics.Step(new(falling, seconds, 1, default));
         near?.Draws(seconds);
-        sky.Rains(Game.Rains ? NearFire.Rainfall : 0, IsUnderRoof());
+        // Where the sky goes by the hour it never rains.
+        if (Day is null) sky.Rains(Game.Rains ? NearFire.Rainfall : 0, IsUnderRoof());
     }
 
     /// <summary>Whether anything of a house is left over the player's head.</summary>
@@ -239,14 +256,19 @@ internal sealed class HousesScene : IScene
 
     // What the player does.
 
-    public IReadOnlyList<Key> Keys { get; } =
+    public IReadOnlyList<Key> Keys { get; }
+    private static readonly Key[] Hands = [Key.Of(Scenes.Keys.SetFire, new Asked("light")), Key.Of(Scenes.Keys.ThrowWater, new Asked("douse")), Key.Of(Scenes.Keys.LayBomb, new Asked("bomb"))];
+
+    // One key takes the letter when it is within reach, and talks to somebody otherwise, who then has all there is to say on a screen of its own.
+    private Key[] WithPeople() =>
     [
-        Key.Of(Scenes.Keys.SetFire, new Asked("light")), Key.Of(Scenes.Keys.ThrowWater, new Asked("douse")), Key.Of(Scenes.Keys.LayBomb, new Asked("bomb")), Key.Of(Scenes.Keys.Take, new Asked("take")),
-        Key.Of(Scenes.Keys.Rest, new Asked("rest")),
+        .. Hands, Key.Of(Scenes.Keys.Use, new Asked("use")) with { Actions = ["use", "take", "talk", .. Day!.Asking.Conversations.Verbs.Select(verb => verb.Name)] },
+        Key.Of(Scenes.Keys.PutLetter, new Asked("put")), Key.Of(Scenes.Keys.BurnLetter, new Asked("burn-letter")), Key.Of(Scenes.Keys.Rest, new Asked("rest")), Key.Of(Scenes.Keys.Journal, new Asked(Notebook.OpenAction)),
     ];
 
     public void Offer(Actions actions)
     {
+        if (Day is LetterDay day) OfferPeople(actions, day);
         actions.Add(new("light", "Holds your torch to what you point at, or to a part that you name.", asked => At(asked, Reach, Light)) { On = ActsOn.AChoice, Choices = Parts, Refuses = asked => Far(asked, Reach) });
         actions.Add(new("douse", "Throws a bucket of water over what you point at, or over a part that you name.", asked => At(asked, Throws, Douse)) { On = ActsOn.AChoice, Choices = Parts, Refuses = asked => Far(asked, Throws) });
         actions.Add(new("bomb", "Lays a bomb by what you point at, or by a part that you name. It goes off three seconds later, wherever you are by then.", asked => At(asked, Reach, (part, _) => Game.Bomb(part)))
@@ -255,25 +277,75 @@ internal sealed class HousesScene : IScene
         });
         actions.Add(new("take", "Takes the letter out of its drawer, upstairs at the back of a house, or from the neighbour who has it.", _ => Game.TakeLetter(feet))
         {
-            Refuses = _ => Game.Letter switch
+            Refuses = _ => Day is not null ? CantTake() : Game.Letter switch
             {
                 LetterIs.WithYou => new(RefusalKind.AgainstTheRules, "You have it."),
-                LetterIs.InItsDrawer => Vector3.Distance(feet + Vector3.UnitY * eyes / 2, DrawerAt) > Hand ? new(RefusalKind.TooFar, $"You aren't at its drawer. That is upstairs at the back of the {HouseMap.Houses[Game.LetterIn].Name} house.") : null,
-                LetterIs.WithANeighbour => Game.Neighbours.Seen().Any(one => Game.Neighbours.Helpers[one.Who] == Helper.Weaver && Vector3.Distance(one.Feet, feet) < Hand) ? null : new(RefusalKind.TooFar, "The weaver has it, and isn't beside you."),
+                LetterIs.InItsDrawer => IsAtItsDrawer ? null : new(RefusalKind.TooFar, $"You aren't at its drawer. That is upstairs at the back of the {HouseMap.Houses[Game.LetterIn].Name} house."),
+                LetterIs.WithANeighbour => IsByTheWeaver ? null : new(RefusalKind.TooFar, "The weaver has it, and isn't beside you."),
                 _ => new(RefusalKind.AgainstTheRules, "It is gone."),
             },
         });
-        actions.Add(new("rest", "Rests for so many minutes, which pass at once. Without a number it is ten.", asked => Pass((asked.Much ?? Rests) * 60)) { Much = new("minutes", 1, 600) });
+        if (Day is null) actions.Add(new("rest", "Rests for so many minutes, which pass at once. Without a number it is ten.", asked => Pass((asked.Much ?? Rests) * 60)) { Much = new("minutes", 1, 600) });
+        else actions.Add(new("rest", "Rests for so many hours, which pass at once. Without a number it is one.", asked => Pass((asked.Much ?? 1) * LetterMap.Hour)) { Much = new("hours", .1, 24) });
         actions.Add(new("neighbours", "The neighbours come with water when a house burns, or stay out of it.", _ => Game.Neighbours.Help = !Game.Neighbours.Help));
         actions.Add(new("firemen", "Sends word to the firemen, six with a pump. They come down the road, and their water gets up to the roof.", _ => Game.Neighbours.Tell(Firemen, Game.Clock.Now))
         {
             Refuses = _ => !Game.AnythingBurns ? new(RefusalKind.AgainstTheRules, "Nothing burns.") : !Game.Neighbours.Help ? new(RefusalKind.AgainstTheRules, "Nobody helps now.") : Game.Neighbours.Errand(Firemen) is null ? null : new(RefusalKind.AgainstTheRules, "They know of it."),
         });
-        actions.Add(new("rain", "Has it rain, or stop.", _ => Game.Rains = !Game.Rains));
+        if (Day is null) actions.Add(new("rain", "Has it rain, or stop.", _ => Game.Rains = !Game.Rains));
     }
 
+    /// <summary>What one can do besides where people live.</summary>
+    private void OfferPeople(Actions actions, LetterDay day)
+    {
+        LetterAsking asking = day.Asking;
+        actions.Add(new("use", "Takes the letter if it is within your reach, and otherwise talks to whoever stands nearest.", _ =>
+        {
+            if (CantTake() is null) Game.TakeLetter(feet);
+            else asking.Talk(asking.Nearest()!);
+        }) { Refuses = _ => CantTake() is null || asking.Nearest() is not null ? null : new(RefusalKind.TooFar, "Nobody stands near enough to talk to, and there is nothing to take.") });
+        actions.Add(new("talk", "Talks to somebody.", asked => asking.Talk(Named(asked)))
+        {
+            On = ActsOn.WhatIsSeen, Nearest = true, Reach = LetterAsking.Range, Fits = thing => IsSomebody(thing) && asking.WhyNot(thing.Name) is null, Unfit = thing => IsSomebody(thing) ? asking.WhyNot(thing.Name) : null,
+        });
+        foreach (Verb verb in asking.Conversations.Verbs)
+            actions.Add(new(verb.Name, verb.Says, asked => asking.Ask(Named(asked), verb.Name))
+            {
+                On = ActsOn.WhatIsSeen, Nearest = true, Reach = LetterAsking.Range, Fits = thing => IsSomebody(thing) && asking.Offers(thing.Name, verb.Name),
+                Unfit = thing => IsSomebody(thing) ? asking.WhyNot(thing.Name) ?? $"There is no saying that to the {thing.Name} now." : null,
+                Refuses = asked => (asked.Id ?? asked.To) is string who && asking.WhyNot(who, verb.Name) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
+            });
+        actions.Add(new("put", "Puts the letter down: into the drawer beside you, or on the ground where you stand.", _ => day.PutsDown(DrawerBeside)) { Refuses = _ => WithoutIt() });
+        actions.Add(new("burn-letter", "Holds your torch to the letter that you have.", _ => day.Burns()) { Refuses = _ => WithoutIt() });
+        actions.Add(new("befalls", "Has one of the things happen that the smith's letter can be lost by.", asked => LetterWords.Befalls(Game, asked.To!))
+        {
+            On = ActsOn.AChoice, NeedsOne = true, Choices = () => LetterWords.Losses.Select(static loss => loss.Name), Refuses = asked => asked.To is string loss && LetterWords.WhyNot(Game, loss) is string why ? new(RefusalKind.AgainstTheRules, why) : null,
+        });
+
+        static string Named(in Asked asked) => (asked.Id ?? asked.To)!;
+        static bool IsSomebody(Thing thing) => thing.Kind == ThingKind.Someone && (thing.Name == LetterMap.Weaver || LetterMap.Places.ContainsKey(thing.Name));
+        Refusal? WithoutIt() => Game.Letter == LetterIs.WithYou ? null : new(RefusalKind.AgainstTheRules, "You don't have the letter.");
+    }
+
+    private bool IsAtItsDrawer => IsAt(Game.LetterIn);
+    private bool IsAt(int house) => Vector3.Distance(feet + Vector3.UnitY * eyes / 2, DrawerOf(house)) <= Hand;
+    private bool IsByTheWeaver => Game.Neighbours.Seen().Any(one => Game.Neighbours.Helpers[one.Who] == Helper.Weaver && Vector3.Distance(one.Feet, feet) < Hand);
+
+    /// <summary>The house at whose drawer the player stands, as long as that is there.</summary>
+    private int? DrawerBeside => Enumerable.Range(0, HouseMap.Houses.Length).Where(house => IsAt(house) && Game.TheLetter.HasDrawer(house)).Select(static house => (int?)house).FirstOrDefault();
+
+    // Where the letter is somebody's, nobody says where it is but those who know.
+    private Refusal? CantTake() => Game.Letter switch
+    {
+        LetterIs.WithYou => new(RefusalKind.AgainstTheRules, "You have it."),
+        LetterIs.InItsDrawer when IsAtItsDrawer => null,
+        LetterIs.WithANeighbour when IsByTheWeaver => null,
+        LetterIs.OnTheGround when Vector3.Distance(Game.TheLetter.Fell, feet) < Hand => null,
+        _ => new(RefusalKind.TooFar, "There is no letter within your reach."),
+    };
+
     /// <summary>What the developer menu has for this place.</summary>
-    public IReadOnlyList<DeveloperPage> Pages => pages ??=
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= Day is not null ? [LetterWords.Page(Game)] :
     [new("houses", "The houses", page =>
     {
         page.Switch("The neighbours help", Game.Neighbours.Help, "words.do neighbours", "words.do neighbours", "They fetch water when a house burns, and one of them sees to the letter first.");
@@ -283,7 +355,8 @@ internal sealed class HousesScene : IScene
     })];
     private DeveloperPage[]? pages;
 
-    private Vector3 DrawerAt => HouseMap.Middle(Game.LetterIn, HouseMap.Drawer.X, HouseMap.Drawer.Y, HouseMap.Drawer.Z);
+    private Vector3 DrawerAt => DrawerOf(Game.LetterIn);
+    private static Vector3 DrawerOf(int house) => HouseMap.Middle(house, HouseMap.Drawer.X, HouseMap.Drawer.Y, HouseMap.Drawer.Z);
     private IEnumerable<string> Parts() => Game.Sites.All.SelectMany(site => site.Parts).Where(part => part.Left != Left.Gone).Select(Named);
     private static string Named(SitePart part) => $"{part.Site.Name}-{part.Name}".Replace(' ', '-');
 
@@ -356,6 +429,7 @@ internal sealed class HousesScene : IScene
     {
         ulong id = 1;
         if (Game.Letter == LetterIs.InItsDrawer) world.Draw(id++, new Box(DrawerAt + new Vector3(0, .02f, HouseMap.Cube * .52f), new(.2f, .12f, .02f), Paper));
+        if (Day is LetterDay day) DrawPeople(ref id, day);
         foreach ((int who, Vector3 stands, Vector3 way, bool full) in Game.Neighbours.Seen())
         {
             if (who == Firemen)
@@ -381,6 +455,24 @@ internal sealed class HousesScene : IScene
                 }
         }
         world.Publish();
+    }
+
+    /// <summary>The people of the letter, standing, walking or dead, and the letter where somebody has it or where it fell.</summary>
+    private void DrawPeople(ref ulong id, LetterDay day)
+    {
+        sky.IsHour(LetterMap.HourOf(Game.Clock.Now));
+        if (Game.Letter == LetterIs.OnTheGround) world.Draw(id++, new Box(Game.TheLetter.Fell + new Vector3(0, .04f, 0), new(.24f, .02f, .16f), Paper));
+        foreach ((string who, Color coat) in LetterMap.Coats)
+        {
+            Spot at = Game.TheLetter.WhereIs(who);
+            if (!day.IsUp(who))
+            {
+                world.Draw(id++, new Box(at.Feet + Vector3.UnitY * .18f, new(.45f, .35f, 1.75f), coat), at.Yaw);
+                continue;
+            }
+            world.Draw(id++, new Box(at.Feet + Vector3.UnitY * .87f, new(.45f, 1.75f, .35f), coat), at.Yaw);
+            if (Game.TheLetter.With == who) world.Draw(id++, new Box(at.Feet + new Vector3(MathF.Sin(at.Yaw), 0, -MathF.Cos(at.Yaw)) * .24f + Vector3.UnitY * 1.15f, new(.2f, .13f, .02f), Paper), at.Yaw);
+        }
     }
 
     // Who of those that help comes with the pump.
@@ -418,13 +510,15 @@ internal sealed class HousesScene : IScene
 
     public string Notice(Func<InputAction, string, string> key)
     {
-        List<string> lines = [$"{Hour(Game.Clock.Now)}. {Game.Letter switch { LetterIs.WithYou => "You have the letter.", LetterIs.InItsDrawer => $"The letter lies upstairs in the {HouseMap.Houses[Game.LetterIn].Name} house.", LetterIs.WithANeighbour => "The weaver has the letter.", _ => $"The letter was lost with the {HouseMap.Houses[Game.LetterIn].Name} house at {Hour(Game.LetterSince)}." }}"];
+        List<string> lines = [Day is not null ? LetterWords.Notice(Game) : $"{Hour(Game.Clock.Now)}. {Game.Letter switch { LetterIs.WithYou => "You have the letter.", LetterIs.InItsDrawer => $"The letter lies upstairs in the {HouseMap.Houses[Game.LetterIn].Name} house.", LetterIs.WithANeighbour => "The weaver has the letter.", _ => $"The letter was lost with the {HouseMap.Houses[Game.LetterIn].Name} house at {Hour(Game.LetterSince)}." }}"];
         foreach (Site site in Game.Sites.All)
-            if (Told(site) is { Length: > 0 } says) lines.Add(says);
+            if (IsTold(site) && Told(site) is { Length: > 0 } says) lines.Add(says);
         if (Game.Rains) lines[0] += " It rains.";
         if (near is null) lines.Add("There is no fire here that burns cube by cube. What burns goes by the list that it goes by elsewhere when nobody is near.");
         return string.Join('\n', lines);
     }
+
+    private bool IsTold(Site site) => Day?.IsNear(site == Game.Sites.All[0] ? 0 : 1) != false;
 
     private string Told(Site site)
     {
@@ -435,12 +529,12 @@ internal sealed class HousesScene : IScene
 
     private static string Hour(double at) => TimeSpan.FromSeconds(10 * 3600 + at).ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture);
 
-    public string Help(Func<InputAction, string, string> key) =>
+    public string Help(Func<InputAction, string, string> key) => Day is not null ? LetterWords.Help(key) :
         $"{key(Scenes.Keys.SetFire, " holds a torch to what you point at. ")}{key(Scenes.Keys.ThrowWater, " throws water. ")}{key(Scenes.Keys.LayBomb, " lays a bomb. ")}{key(Scenes.Keys.Take, " takes the letter. ")}{key(Scenes.Keys.Rest, " rests ten minutes.")}".Trim();
 
     public JsonObject? Observe() => new()
     {
-        ["now"] = Game.Clock.Now, ["happened"] = Game.Happenings.Count, ["letter"] = Game.Letter.ToString(), ["help"] = Game.Neighbours.Help, ["rains"] = Game.Rains, ["neighbours"] = new JsonArray([.. Game.Neighbours.Seen().Select(one => (JsonNode?)JsonValue.Create($"{Game.Neighbours.Helpers[one.Who].Name} {Game.Neighbours.Errand(one.Who)?.ToString() ?? "stands"} {one.Feet.X:0.0} {one.Feet.Z:0.0}"))]), ["pieces"] = kept.Bodies.Count, ["fire"] = near?.Read() is FireReadout fire ? new JsonObject { ["burning"] = fire.Burning, ["burnt"] = fire.Burnt } : null,
+        ["now"] = Game.Clock.Now, ["day"] = Day?.Read(), ["happened"] = Game.Happenings.Count, ["letter"] = Game.Letter.ToString(), ["help"] = Game.Neighbours.Help, ["rains"] = Game.Rains, ["neighbours"] = new JsonArray([.. Game.Neighbours.Seen().Select(one => (JsonNode?)JsonValue.Create($"{Game.Neighbours.Helpers[one.Who].Name} {Game.Neighbours.Errand(one.Who)?.ToString() ?? "stands"} {one.Feet.X:0.0} {one.Feet.Z:0.0}"))]), ["pieces"] = kept.Bodies.Count, ["fire"] = near?.Read() is FireReadout fire ? new JsonObject { ["burning"] = fire.Burning, ["burnt"] = fire.Burnt } : null,
         ["houses"] = new JsonArray([.. Game.Sites.All.Select(site => new JsonObject
         {
             ["name"] = site.Name, ["near"] = site.IsNear,
@@ -452,12 +546,12 @@ internal sealed class HousesScene : IScene
 
     public string Written() => JsonSerializer.Serialize(Game.Save(feet, MathF.Atan2(looking.X, -looking.Z)), AsJson.Whole);
     public string Everything() => Written();
-    public Func<Making, IScene> Kept() => From(Written());
+    public Func<Making, IScene> Kept() => From(Written(), Day is not null);
 
-    internal static Func<Making, IScene> From(string text)
+    internal static Func<Making, IScene> From(string text, bool letter = false)
     {
         HousesSave saved = JsonSerializer.Deserialize<HousesSave>(text, AsJson.Whole)!;
-        return making => new HousesScene(making, saved);
+        return making => new HousesScene(making, saved, letter: letter);
     }
 
     public void Dispose()
@@ -470,8 +564,22 @@ internal sealed class HousesScene : IScene
 
     public void About(List<Thing> things)
     {
-        if (Game.Letter == LetterIs.InItsDrawer) things.Add(new Thing(Drawer, ThingKind.Something, DrawerAt - Vector3.UnitY * .1f, new(.25f, .25f)) { OnMap = true });
-        for (int i = 0; i < HouseMap.Houses.Length; i++) things.Add(new Thing($"{HouseMap.Houses[i].Name}-door", ThingKind.Place, HouseMap.Middle(i, HouseMap.Wide / 2, 0, HouseMap.Deep + 1) with { Y = 0 }, new(.8f, .5f)));
+        if (Day is LetterDay day)
+        {
+            foreach (string who in LetterMap.Places.Keys)
+            {
+                bool up = day.IsUp(who);
+                things.Add(new Thing(up ? who : $"dead-{who}", up ? ThingKind.Someone : ThingKind.Something, Game.TheLetter.WhereIs(who).Feet, new(.3f, up ? 1.75f : .4f)));
+            }
+            if (Game.Letter == LetterIs.OnTheGround) things.Add(new Thing(Drawer, ThingKind.Something, Game.TheLetter.Fell, new(.2f, .2f)));
+            for (int house = 0; house < HouseMap.Houses.Length; house++)
+                if (Game.TheLetter.HasDrawer(house)) things.Add(new Thing($"{HouseMap.Houses[house].Name}-drawer", ThingKind.Place, DrawerOf(house) - Vector3.UnitY * .2f, new(.3f, .2f)) { OnMap = true });
+            things.Add(new Thing("smithy", ThingKind.Place, LetterMap.Start, new(.8f, .5f)) { OnMap = true });
+            // Where the farm is the player knows once somebody has told them.
+            things.Add(new Thing("farm", ThingKind.Place, new(-60, 0, 1.6f), new(.8f, .5f)) { OnMap = day.KnowsTheFarm });
+        }
+        if (Game.Letter == LetterIs.InItsDrawer) things.Add(new Thing(Drawer, ThingKind.Something, DrawerAt - Vector3.UnitY * .1f, new(.25f, .25f)) { OnMap = Day is null });
+        for (int i = 0; i < HouseMap.Houses.Length; i++) things.Add(new Thing($"{HouseMap.Houses[i].Name}-door", ThingKind.Place, HouseMap.Middle(i, HouseMap.Wide / 2, 0, HouseMap.Deep + 1) with { Y = 0 }, new(.8f, .5f)) { OnMap = Day is not null });
         foreach ((int who, Vector3 stands, _, _) in Game.Neighbours.Seen()) things.Add(new Thing(Game.Neighbours.Helpers[who].Name, ThingKind.Someone, stands, new(.3f, 1.75f)));
         things.Add(new Thing("well", ThingKind.Something, new(4, 0, 8.5f), new(.9f, .6f)));
         things.Add(new Thing("barn", ThingKind.Something, new(29, 0, 3), new(5, .6f)));
@@ -480,7 +588,8 @@ internal sealed class HousesScene : IScene
     public void Here(List<Fact> facts)
     {
         facts.Add(new Fact("rain", Game.Rains, Game.Rains ? "it rains" : ""));
-        foreach (Site site in Game.Sites.All) if (Told(site) is { Length: > 0 } says) facts.Add(new Fact($"{site.Name} house", says, says[..^1]));
+        if (Day is not null) LetterWords.Here(Game, facts);
+        foreach (Site site in Game.Sites.All) if (IsTold(site) && Told(site) is { Length: > 0 } says) facts.Add(new Fact($"{site.Name} house", says, says[..^1]));
     }
 
     public long Happened => Game.Happenings.Count;
@@ -488,7 +597,8 @@ internal sealed class HousesScene : IScene
 
     public string Say(Happening known)
     {
-        string[] whole = known.With!.Split("'s ", 2);
+        if (known.With is null) return LetterWords.Say(known);
+        string[] whole = known.With.Split("'s ", 2);
         string part = $"{Called[whole[1]]} of the {whole[0]} house";
         return known.What switch
         {

@@ -53,6 +53,12 @@ public sealed class ScriptTests
     [Fact]
     public void What_became_of_the_lost_ring_goes_as_its_script_expects() => Play(Script("lost-ring"), marks: false);
 
+    /// <summary>The letter without you, and the letter burnt and sold. Brought to her it is the scene's own script.</summary>
+    [Theory]
+    [InlineData("letter-no")]
+    [InlineData("letter-lost")]
+    public void The_letter_goes_as_its_other_scripts_expect(string script) => Play(Script(script), marks: false);
+
     /// <summary>The clerk's note with the bell's rope cut. With the bells it is the scene's own script.</summary>
     [Fact]
     public void With_the_rope_cut_the_clerks_note_goes_as_its_script_expects() => Play(Script("note-cut"), marks: false);
