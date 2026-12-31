@@ -263,7 +263,7 @@ public sealed class HandsMotionTests
             Assert.Equal(0f, rightDuringBolt, 4);
             Assert.True(leftDuringBolt > 0.005f, $"Expected left-hand jolt on bolt, got {leftDuringBolt}");
 
-            // Sparring dummy: right-hand guard -> Blocked (Right); left-hand ward -> Blocked (Left); unblocked -> Hurt (None).
+            // Sparring dummy: right-hand guard -> Blocked (Right); left-hand ward -> Blocked (Left); unblocked -> Hurt (Both).
             stage.Player.Place(HoldingGame.PlayerStart, 0f, onFloor: true);
             stage.Player.LookAt(HoldingGame.TargetStart + Vector3.UnitY * 1.2f);
             Assert.Null(stage.Ask(new("dummy")));
@@ -284,6 +284,8 @@ public sealed class HandsMotionTests
             for (int i = 0; i < 280 && game.Motion.LastCue?.Outcome != BlowOutcome.Hurt; i++)
                 stage.Step(default, Tick60);
             Assert.Equal(BlowOutcome.Hurt, game.Motion.LastCue?.Outcome);
+            Assert.Equal(ActorHands.Both, game.Motion.LastCue?.Hand);
+            Assert.True(game.Motion.LastCue?.LocalDirection.Z > 0.5f);
             Assert.Null(stage.Ask(new("dummy")));
 
             // Opt-in hitstop via PlayTime.Changes slows world speed briefly on heavy staff hit and returns to 1.0 cleanly.

@@ -285,6 +285,124 @@ public sealed class BodyMotionTests
         Assert.Equal(HandOffset.None, spam.LeftHand);
     }
 
+    [Theory]
+    [InlineData(0f, 0f, 1f, 0, -1)] // From in front: it drives one back, and hands and eyes stay ahead.
+    [InlineData(0f, 0f, -1f, 0, 1)] // From behind.
+    [InlineData(0f, 1f, 0f, -1, 0)] // From the left.
+    [InlineData(0f, -1f, 0f, 1, 0)] // From the right.
+    [InlineData(90f, 0f, 1f, -1, 0)] // The first shove again, for somebody who looks along +X: it goes to their right.
+    [InlineData(90f, -1f, 0f, 0, -1)] // And one that drives them back.
+    public void Hands_and_view_lag_behind_a_shove_from_any_side_at_every_step_rate(float turned, float x, float z, int right, int back)
+    {
+        Vector3 look = turned == 0f ? -Vector3.UnitZ : Vector3.UnitX;
+        (Vector3 hand20, Vector3 left20, Vector3 view20) = Shoved(20);
+        (Vector3 hand144, Vector3 left144, Vector3 view144) = Shoved(144);
+        foreach (Vector3 way in (ReadOnlySpan<Vector3>)[hand20, left20, view20, hand144, left144, view144])
+        {
+            Assert.Equal(right, MathF.Abs(way.X) < 1e-5f ? 0 : Math.Sign(way.X));
+            Assert.Equal(back, MathF.Abs(way.Z) < 1e-5f ? 0 : Math.Sign(way.Z));
+            Assert.InRange(way.Length(), .004f, .05f);
+        }
+        Assert.InRange((hand20 - hand144).Length(), 0f, .003f);
+        Assert.InRange((view20 - view144).Length(), 0f, .003f);
+
+        // Knocked back for .3 s, slower and slower, and then left alone: where the hands and the eyes are after .15 s, at both step rates.
+        (Vector3 Right, Vector3 Left, Vector3 View) Shoved(int hz)
+        {
+            BodyMotion motion = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+            (Vector3, Vector3, Vector3) at = default;
+            for (int i = 0; i < hz * 1.5; i++)
+            {
+                double from = Gone(i / (double)hz), to = Gone((i + 1) / (double)hz);
+                MoveStep move = new() { Grounded = true, ShovedDisplacement = new Vector3(x, 0f, z) * (float)(to - from), Shoved = (float)(to - from) };
+                motion.Step(in move, Walk, Sprint, 1f / hz, look: look);
+                if ((int)Math.Ceiling(.15 * hz - 1e-6) == i + 1) at = (motion.RightHand.Position, motion.LeftHand.Position, motion.ViewOffset.LocalPosition);
+            }
+            Assert.Equal(HandOffset.None, motion.RightHand);
+            Assert.Equal(HandOffset.None, motion.LeftHand);
+            Assert.Equal(ViewOffset.None, motion.ViewOffset);
+            Assert.Equal(0f, motion.GaitDistance);
+            return at;
+        }
+
+        static double Gone(double seconds) => seconds >= .3 ? .6 : .6 - .6 * Math.Pow(1 - seconds / .3, 2);
+    }
+
+    [Fact]
+    public void A_shove_moves_only_the_hands_that_are_shown_stays_bounded_and_does_nothing_at_zero_or_without_a_look()
+    {
+        MoveStep shoved = new() { Grounded = true, ShovedDisplacement = new(0f, 0f, .05f), Shoved = .05f };
+        BodyMotion hidden = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+        BodyMotion leftShown = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+        BodyMotion unknown = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+        BodyMotion none = new(amounts: MotionAmounts.None);
+        BodyMotion hard = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+        MoveStep thrown = shoved with { ShovedDisplacement = new(8f, 0f, 0f), Shoved = 8f };
+        for (int i = 0; i < 12; i++)
+        {
+            hidden.Step(in shoved, Walk, Sprint, Tick60, look: -Vector3.UnitZ, shown: ActorHands.None);
+            leftShown.Step(in shoved, Walk, Sprint, Tick60, look: -Vector3.UnitZ, shown: ActorHands.Left);
+            unknown.Step(in shoved, Walk, Sprint, Tick60);
+            none.Step(in shoved, Walk, Sprint, Tick60, look: -Vector3.UnitZ);
+            hard.Step(in thrown, Walk, Sprint, Tick60, look: -Vector3.UnitZ);
+            Assert.True(hard.RightHand.Position.Length() <= hard.Tuning.MaxHandShiftMetres + 1e-4f);
+            Assert.True(hard.RightHand.Rotation.Length() <= hard.Tuning.MaxHandTurnDegrees + 1e-2f);
+            Assert.True(hard.ViewOffset.LocalPosition.Length() <= .05f + 1e-4f);
+            Assert.True(MathF.Abs(hard.ViewOffset.RollDegrees) <= hard.Tuning.MaxViewRollDegrees + 1e-3f);
+        }
+        Assert.Equal((HandOffset.None, HandOffset.None), (hidden.RightHand, hidden.LeftHand));
+        Assert.True(hidden.ViewOffset.LocalPosition.Z < -.002f);
+        Assert.Equal(HandOffset.None, leftShown.RightHand);
+        Assert.True(leftShown.LeftHand.Position.Z < -.005f);
+        foreach (BodyMotion still in (BodyMotion[])[unknown, none])
+            Assert.Equal((HandOffset.None, HandOffset.None, ViewOffset.None), (still.RightHand, still.LeftHand, still.ViewOffset));
+    }
+
+    [Fact]
+    public void Blows_follow_their_direction_and_keep_their_feel_from_the_front_the_side_and_without_one()
+    {
+        foreach (BlowOutcome outcome in Enum.GetValues<BlowOutcome>())
+        {
+            // The usual way is a blow that comes from in front, or one of one's own that goes forward.
+            Vector3 usual = outcome is BlowOutcome.Hurt or BlowOutcome.Blocked ? Vector3.UnitZ : -Vector3.UnitZ;
+            (HandOffset hand, ViewOffset view) = After(outcome, usual);
+            (HandOffset none, ViewOffset noneView) = After(outcome, Vector3.Zero);
+            (HandOffset other, ViewOffset otherView) = After(outcome, -usual);
+            (HandOffset side, _) = After(outcome, Vector3.UnitX);
+            Assert.Equal((hand, view), (none, noneView));
+            Assert.Equal(hand.Position.Z, side.Position.Z, 5);
+            Assert.True(MathF.Abs(hand.Position.Z) > 1e-4f);
+            Assert.Equal(-hand.Position.Z, other.Position.Z, 5);
+            Assert.Equal(-view.LocalPosition.Z, otherView.LocalPosition.Z, 5);
+            Assert.Equal(hand.Position.Y, other.Position.Y, 5);
+        }
+
+        static (HandOffset, ViewOffset) After(BlowOutcome outcome, Vector3 way)
+        {
+            BodyMotion motion = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+            motion.Trigger(new BlowCue(outcome, ActorHands.Both, way, .5f));
+            motion.Step(new MoveStep { Grounded = true }, Walk, Sprint, Tick60);
+            return (motion.RightHand, motion.ViewOffset);
+        }
+    }
+
+    [Fact]
+    public void A_hurt_that_names_no_hand_rocks_only_the_view()
+    {
+        BodyMotion hidden = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f }), seen = new(amounts: new MotionAmounts { HandBlow = 1f, ViewBlow = 1f });
+        hidden.Trigger(new BlowCue(BlowOutcome.Hurt, ActorHands.None, Vector3.UnitZ, 1.2f));
+        seen.Trigger(new BlowCue(BlowOutcome.Hurt, ActorHands.Both, Vector3.UnitZ, 1.2f));
+        for (int i = 0; i < 6; i++)
+        {
+            hidden.Step(new MoveStep { Grounded = true }, Walk, Sprint, Tick60);
+            seen.Step(new MoveStep { Grounded = true }, Walk, Sprint, Tick60);
+            Assert.Equal((HandOffset.None, HandOffset.None), (hidden.RightHand, hidden.LeftHand));
+            Assert.Equal(seen.ViewOffset, hidden.ViewOffset);
+            Assert.NotEqual(ViewOffset.None, hidden.ViewOffset);
+            Assert.True(seen.RightHand.Position.Length() > .001f && seen.LeftHand.Position.Length() > .001f);
+        }
+    }
+
     [Fact]
     public void Optional_hitstop_uses_PlayTime_Changes_and_opts_out_cleanly_at_zero()
     {

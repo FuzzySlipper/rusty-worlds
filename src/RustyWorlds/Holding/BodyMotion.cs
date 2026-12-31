@@ -162,8 +162,8 @@ public enum BlowOutcome
 /// Purely visual: never changes authoritative <see cref="Gaze"/>, strike geometry, damage, sound or ammo.
 /// </summary>
 /// <param name="Outcome">What happened at contact or release.</param>
-/// <param name="Hand">Which hand(s) acted or caught the blow (<see cref="ActorHands.Right"/>, <see cref="ActorHands.Left"/>, <see cref="ActorHands.Both"/> or <see cref="ActorHands.None"/> for incoming hits).</param>
-/// <param name="LocalDirection">Blow travel direction in camera space (+X right, +Y up, -Z forward; e.g. a cut from right to left is (-1, 0, 0), a blow coming from your left toward your right is (+1, 0, 0)).</param>
+/// <param name="Hand">Which hand(s) acted or caught the blow (<see cref="ActorHands.Right"/>, <see cref="ActorHands.Left"/>, <see cref="ActorHands.Both"/> or <see cref="ActorHands.None"/> when only the view should move, as while the hands are hidden). An incoming <see cref="BlowOutcome.Hurt"/> that names a hand moves both.</param>
+/// <param name="LocalDirection">Blow travel direction in camera space (+X right, +Y up, -Z forward; e.g. a cut from right to left is (-1, 0, 0), a blow coming from your left toward your right is (+1, 0, 0), one from in front of you is (0, 0, +1) and one from behind is (0, 0, -1)). Zero when it has none.</param>
 /// <param name="Weight">Relative blow strength or weapon weight (e.g. 0.7 light blade, 1.4 heavy staff, 1.0 shot; clamped to [0, 3]).</param>
 /// <param name="Killing">True when the blow finished the target for slightly firmer feedback.</param>
 public readonly record struct BlowCue(
@@ -322,6 +322,12 @@ public sealed class BodyMotion
     private const float MaxSpringSubStep = 1f / 120f;
     private const float CalmBlendSeconds = .12f;
 
+    // How strongly a shove pulls at hands and view, for each metre a second of it: in m/s² and in degrees/s².
+    private const float HandShoveShare = 4f;
+    private const float HandShoveTurn = 400f;
+    private const float ViewShoveShare = 1.6f;
+    private const float ViewShoveTurn = 170f;
+
     private readonly BodyMotionTuning tuning;
     private readonly HeadBob stepBob;
     private readonly HeadBob landBob;
@@ -413,12 +419,21 @@ public sealed class BodyMotion
     /// Advances gait, calming blends, landing dip, per-hand/view blow springs and optional hitstop by one resolved world step.
     /// Calling with <paramref name="seconds"/> &lt;= 0 (held world, zero-step redraw or pause) changes nothing and replays nothing.
     /// </summary>
+    /// <param name="move">What came of the step on foot.</param>
+    /// <param name="walkSpeed">The game's walking speed, in metres a second.</param>
+    /// <param name="sprintSpeed">The game's running speed, in metres a second.</param>
+    /// <param name="seconds">How long the step was.</param>
+    /// <param name="calm">What calms the motion.</param>
+    /// <param name="look">Which way the camera looks in the world. With it, hands and view lag behind a shove (<see cref="MoveStep.ShovedDisplacement"/>); left out, a shove moves neither.</param>
+    /// <param name="shown">The hands that can be seen. A shove doesn't move the others, so that they don't jump when they come back.</param>
     public void Step(
         in MoveStep move,
         float walkSpeed,
         float sprintSpeed,
         float seconds,
-        in ActionCalm calm = default)
+        in ActionCalm calm = default,
+        Vector3 look = default,
+        ActorHands shown = ActorHands.Both)
     {
         if (!float.IsFinite(seconds) || seconds <= 0f) return;
 
@@ -482,7 +497,7 @@ public sealed class BodyMotion
         }
 
         // 6. Advance per-hand and view blow springs in bounded sub-steps (update-rate invariant).
-        StepSprings(seconds);
+        StepSprings(seconds, LagBehind(move.ShovedDisplacement / seconds, look), shown);
 
         // 7. Decay optional impact catch deterministically in perceived seconds without wall-clock drift.
         if (hitstopRemaining > 0f)
@@ -509,6 +524,12 @@ public sealed class BodyMotion
         Vector3 dir = cue.LocalDirection.LengthSquared() > 1e-6f
             ? Vector3.Normalize(cue.LocalDirection)
             : -Vector3.UnitZ;
+
+        // Whether hands and view go back toward the chest, or forward. The amounts below are for a blow of one's own that goes forward, and for one that comes from
+        // in front. A blow the other way turns them round, one from the side or without a direction doesn't.
+        bool incoming = cue.Outcome is BlowOutcome.Hurt or BlowOutcome.Blocked;
+        float against = cue.LocalDirection.LengthSquared() > 1e-6f ? MathF.Max(0f, incoming ? -dir.Z : dir.Z) : 0f;
+        float back = 1f - 2f * against;
 
         float killBoost = cue.Killing ? 1.25f : 1f;
         float strength = weight * killBoost;
@@ -590,8 +611,16 @@ public sealed class BodyMotion
                 break;
         }
 
-        // Aiming calms hand jolts cleanly without erasing them unless tuned out.
-        float aimCalm = float.Lerp(1f, MathF.Max(.35f, tuning.AimHandScale), smoothedAim);
+        vShift.Z *= back;
+        hPos.Z *= back;
+        if (incoming)
+        {
+            // Nodding goes with it: whoever is struck from behind nods the other way.
+            vAng.X *= back;
+            hRot.X *= back;
+        }
+
+        float aimCalm = AimCalm();
         hPos *= aimCalm;
         hRot *= aimCalm;
 
@@ -599,8 +628,9 @@ public sealed class BodyMotion
         viewShift.AddVelocity(vShift, tuning.MaxViewShiftMetres * tuning.ViewSpringFrequency * 1.5f);
         viewAngles.AddVelocity(vAng, tuning.MaxViewRollDegrees * tuning.ViewSpringFrequency * 1.5f);
 
-        bool hitsRight = cue.Outcome == BlowOutcome.Hurt || cue.Hand is ActorHands.Right or ActorHands.Both;
-        bool hitsLeft = cue.Outcome == BlowOutcome.Hurt || cue.Hand is ActorHands.Left or ActorHands.Both;
+        bool hurtsBoth = cue.Outcome == BlowOutcome.Hurt && cue.Hand != ActorHands.None;
+        bool hitsRight = hurtsBoth || cue.Hand is ActorHands.Right or ActorHands.Both;
+        bool hitsLeft = hurtsBoth || cue.Hand is ActorHands.Left or ActorHands.Both;
         float maxHPosVel = tuning.MaxHandShiftMetres * tuning.HandSpringFrequency * 1.6f;
         float maxHRotVel = tuning.MaxHandTurnDegrees * tuning.HandSpringFrequency * 1.6f;
 
@@ -659,20 +689,49 @@ public sealed class BodyMotion
     /// <summary>Scene origin shifted: earns no travel, no landing and causes no phase jump.</summary>
     public void MoveOrigin() { }
 
-    private void StepSprings(float seconds)
+    /// <summary>Aiming calms hand jolts cleanly without erasing them unless tuned out.</summary>
+    private float AimCalm() => float.Lerp(1f, MathF.Max(.35f, tuning.AimHandScale), smoothedAim);
+
+    /// <summary>The way that hands and eyes lag behind a shove, in camera space: against its speed, in metres a second.</summary>
+    private static Vector3 LagBehind(Vector3 shove, Vector3 look)
     {
+        Vector2 ahead = new(look.X, look.Z);
+        float length = ahead.Length();
+        if (!float.IsFinite(length) || length < 1e-4f || !float.IsFinite(shove.X) || !float.IsFinite(shove.Z)) return Vector3.Zero;
+        ahead /= length;
+        return new Vector3(shove.X * ahead.Y - shove.Z * ahead.X, 0f, shove.X * ahead.X + shove.Z * ahead.Y);
+    }
+
+    private void StepSprings(float seconds, Vector3 lag, ActorHands shown)
+    {
+        // A shove pulls for as long as it lasts, and by how far it goes, so that the length of a step makes no difference.
+        float calm = AimCalm();
+        Vector3 handPull = Pull(lag * (HandShoveShare * calm), tuning.HandSpringFrequency, tuning.MaxHandShiftMetres);
+        Vector3 handTurn = Pull(new Vector3(-lag.Z, lag.X, -lag.X) * (HandShoveTurn * calm), tuning.HandSpringFrequency, tuning.MaxHandTurnDegrees);
+        Vector3 viewPull = Pull(lag * ViewShoveShare, tuning.ViewSpringFrequency, tuning.MaxViewShiftMetres);
+        Vector3 viewTurn = Pull(new Vector3(-lag.Z * .15f, lag.X * .13f, -lag.X) * ViewShoveTurn, tuning.ViewSpringFrequency, tuning.MaxViewRollDegrees);
+        Vector3 rightPull = shown is ActorHands.Right or ActorHands.Both ? handPull : Vector3.Zero, rightTurn = shown is ActorHands.Right or ActorHands.Both ? handTurn : Vector3.Zero;
+        Vector3 leftPull = shown is ActorHands.Left or ActorHands.Both ? handPull : Vector3.Zero, leftTurn = shown is ActorHands.Left or ActorHands.Both ? handTurn : Vector3.Zero;
+
         float remaining = seconds;
         while (remaining > 1e-6f)
         {
             float dt = MathF.Min(remaining, MaxSpringSubStep);
             remaining -= dt;
-            rightPos.Step(dt, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandShiftMetres);
-            rightRot.Step(dt, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandTurnDegrees);
-            leftPos.Step(dt, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandShiftMetres);
-            leftRot.Step(dt, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandTurnDegrees);
-            viewShift.Step(dt, tuning.ViewSpringFrequency, tuning.ViewSpringDamping, tuning.MaxViewShiftMetres);
-            viewAngles.Step(dt, tuning.ViewSpringFrequency, tuning.ViewSpringDamping, tuning.MaxViewRollDegrees);
+            rightPos.Step(dt, rightPull, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandShiftMetres);
+            rightRot.Step(dt, rightTurn, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandTurnDegrees);
+            leftPos.Step(dt, leftPull, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandShiftMetres);
+            leftRot.Step(dt, leftTurn, tuning.HandSpringFrequency, tuning.HandSpringDamping, tuning.MaxHandTurnDegrees);
+            viewShift.Step(dt, viewPull, tuning.ViewSpringFrequency, tuning.ViewSpringDamping, tuning.MaxViewShiftMetres);
+            viewAngles.Step(dt, viewTurn, tuning.ViewSpringFrequency, tuning.ViewSpringDamping, tuning.MaxViewRollDegrees);
         }
+    }
+
+    /// <summary>A pull no stronger than what holds the spring at its bound.</summary>
+    private static Vector3 Pull(Vector3 pull, float omega, float bound)
+    {
+        float most = omega * omega * bound, length = pull.Length();
+        return length > most ? pull * (most / length) : pull;
     }
 
     private float CurrentLandingDip()
@@ -821,10 +880,10 @@ public sealed class BodyMotion
                 Velocity *= maxVelocity / len;
         }
 
-        public void Step(float dt, float omega, float zeta, float maxAbs)
+        public void Step(float dt, Vector3 pull, float omega, float zeta, float maxAbs)
         {
-            if (Value == Vector3.Zero && Velocity == Vector3.Zero) return;
-            Vector3 accel = -(omega * omega) * Value - (2f * zeta * omega) * Velocity;
+            if (Value == Vector3.Zero && Velocity == Vector3.Zero && pull == Vector3.Zero) return;
+            Vector3 accel = pull - (omega * omega) * Value - (2f * zeta * omega) * Velocity;
             Velocity += accel * dt;
             Value += Velocity * dt;
 
@@ -834,7 +893,7 @@ public sealed class BodyMotion
                 Value *= maxAbs / len;
                 Velocity *= .5f;
             }
-            if (Value.LengthSquared() < 1e-10f && Velocity.LengthSquared() < 1e-8f)
+            if (pull == Vector3.Zero && Value.LengthSquared() < 1e-10f && Velocity.LengthSquared() < 1e-8f)
             {
                 Value = Vector3.Zero;
                 Velocity = Vector3.Zero;

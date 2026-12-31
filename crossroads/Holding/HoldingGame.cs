@@ -683,7 +683,7 @@ internal sealed class HoldingGame : IActorMaker<HoldingKept, string>, IRosterRul
                 TellStatus("Your ward absorbed the dummy's blow.");
                 return null;
             }
-            Motion.Trigger(new BlowCue(BlowOutcome.Hurt, ActorHands.None, localDir, Weight: 1.2f));
+            Motion.Trigger(new BlowCue(BlowOutcome.Hurt, ActorHands.Both, localDir, Weight: 1.2f));
             Sound("hit");
             TellStatus("Dummy struck you — hold right-click to guard or press V for ward.");
             return new(1, attack.Name, who);
