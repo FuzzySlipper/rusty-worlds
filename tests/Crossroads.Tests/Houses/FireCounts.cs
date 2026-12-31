@@ -110,7 +110,7 @@ public sealed class FireCounts(ITestOutputHelper says)
             // First from far about, then ever closer to the best.
             double wide = Math.Max(.03, .5 * (1 - i / (tries * .8)));
             int draw = 0;
-            FarFire was = best.Values, values = works ? was with { Douses = Near(was.Douses, 10, 120), Share = Near(was.Share, .05, .6), Spreads = Near(was.Spreads, 10, 60), Again = Near(was.Again, 20, 500), Smoulders = Near(was.Smoulders, 100, 5000) } : new(Near(was.Walls, 60, 200), Near(was.Grows, 5, 200), Near(was.GrowsAlone, 200, 1500), Near(was.Roofs, 20, 90), Near(was.RoofGrows, 5, 90), Near(was.RoofGrowsAlone, 20, 400), Near(was.Up, 5, 60), Near(was.Eaves, 5, 120), Near(was.Beside, 40, 250), Near(was.Down, 5, 400), Near(was.Over, 5, 400), (int)Math.Round(Near(was.Many, 2, 6)), Near(was.Well, 5, 200), was.Douses, was.Share, was.Spreads, was.Again, was.Smoulders);
+            FarFire was = best.Values, values = works ? was with { Douses = Near(was.Douses, 10, 120), Share = Near(was.Share, .05, .6), Regains = Near(was.Regains, 15, 400), Again = Near(was.Again, 20, 1500), Smoulders = Near(was.Smoulders, 100, 8000) } : new(Near(was.Walls, 60, 200), Near(was.Grows, 5, 200), Near(was.GrowsAlone, 200, 1500), Near(was.Roofs, 20, 90), Near(was.RoofGrows, 5, 90), Near(was.RoofGrowsAlone, 20, 400), Near(was.Up, 5, 60), Near(was.Eaves, 5, 120), Near(was.Beside, 40, 250), Near(was.Down, 5, 400), Near(was.Over, 5, 400), (int)Math.Round(Near(was.Many, 2, 6)), Near(was.Well, 5, 200), was.Douses, was.Share, was.Spreads, was.Regains, was.Again, was.Smoulders);
             double off = Off(fires, 0, values);
             if (off < best.Off) best = (off, values);
 

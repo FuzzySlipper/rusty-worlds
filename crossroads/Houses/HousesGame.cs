@@ -79,10 +79,11 @@ internal sealed record FirePace(double Burns = 1, double Catches = 1, double Wat
 /// <param name="Douses">How many burning cubes a throw of the usual width puts out at the most.</param>
 /// <param name="Share">How much of what burns in a part it puts out, while that is less.</param>
 /// <param name="Spreads">How fast a fire goes over a part: after so long nearly three times as much of it burns, as long as that is little.</param>
+/// <param name="Regains">The same after somebody has put some of it out: what is wet is slower to burn again.</param>
 /// <param name="Again">How long it takes on the whole until something that was put out catches again from what burns beside it.</param>
 /// <param name="Smoulders">How long the last of it burns on the whole where no water gets to.</param>
 /// <param name="Under">When the room under a roof catches from it, in a house that doesn't blaze.</param>
-internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = 50, double Share = .25, double Spreads = 22, double Again = 120, double Smoulders = 1200, double Under = 105)
+internal sealed record FarFire(double Walls = 122, double Grows = 18, double GrowsAlone = 756, double Roofs = 53, double RoofGrows = 5, double RoofGrowsAlone = 83, double Up = 28, double Eaves = 13, double Beside = 93, double Down = 350, double Over = 31, int Many = 4, double Well = 68, double Douses = 50, double Share = .25, double Spreads = 22, double Regains = 100, double Again = 300, double Smoulders = 2500, double Under = 105)
 {
     /// <summary>How it differs in the rain.</summary>
     internal WetFire Wet { get; init; } = new();
@@ -314,12 +315,12 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private int Cubes(SitePart part) => HouseOf(part.Site).Built(PartOf(part));
 
     /// <summary>How much of a part would burn by now if nobody had put any of it out, far away.</summary>
-    private double Undisturbed(SitePart part, Ongoing fire, double moment) => Grown(FarFire.Catches, moment - fire.Since, AtMost(part, moment));
+    private double Undisturbed(SitePart part, Ongoing fire, double moment) => Grown(FarFire.Catches, (moment - fire.Since) / Far.Spreads, AtMost(part, moment));
 
     private double AtMost(SitePart part, double moment) => FarFire.AllOver(Pace.Burns) * (HouseMap.FloorOf(PartOf(part)) == 0 && !Blazes(part.Site, moment) ? FarFire.Cool : 1);
 
     /// <summary>A fire that has taken so much of a part goes over it, fast at first and then ever slower, as far as it gets.</summary>
-    private double Grown(double from, double seconds, double most) => from >= most ? most : most / (1 + (most / from - 1) * Math.Exp(-seconds / Far.Spreads));
+    private static double Grown(double from, double times, double most) => from >= most ? most : most / (1 + (most / from - 1) * Math.Exp(-times));
 
     /// <summary>How much of a part burns, far away.</summary>
     private double Alight(SitePart part, Ongoing fire, double moment) => Sites.Find(part, doused)?.Much ?? Undisturbed(part, fire, moment);
@@ -331,7 +332,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
     private double Vigour(SitePart part, Ongoing fire, double moment) => Sites.Find(part, doused) is Ongoing less ? Math.Min(1, less.Much / Undisturbed(part, fire, moment)) : 1;
 
     /// <summary>Whether somebody's water keeps a fire down, so that it doesn't heat the house. That goes by what would burn in a hot one.</summary>
-    private bool IsKeptDown(SitePart part, double moment) => Sites.Find(part, burns) is Ongoing fire && Sites.Find(part, doused) is Ongoing less && less.Much < FarFire.Tamed * Grown(FarFire.Catches, moment - fire.Since, FarFire.AllOver(Pace.Burns));
+    private bool IsKeptDown(SitePart part, double moment) => Sites.Find(part, burns) is Ongoing fire && Sites.Find(part, doused) is Ongoing less && less.Much < FarFire.Tamed * Grown(FarFire.Catches, (moment - fire.Since) / Far.Spreads, FarFire.AllOver(Pace.Burns));
 
     /// <summary>How much of a fire is higher than somebody's water gets. That is nothing before the fire has gone up the walls.</summary>
     private double Shielded(SitePart part, Ongoing fire, Helper helper, double moment)
@@ -353,7 +354,7 @@ internal sealed class HousesGame : ISiteRules, ITimeRules, INearSites
         SitePart part = one.Part;
         if (Sites.Find(part, burns) is Ongoing fire)
         {
-            double now = Grown(one.Much, FarFire.Looks, AtMost(part, moment));
+            double now = Grown(one.Much, FarFire.Looks / Far.Regains, AtMost(part, moment));
             if (now < Undisturbed(part, fire, moment) * .95) one.GoesOn(moment + FarFire.Looks, now);
             return;
         }
