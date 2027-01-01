@@ -5,6 +5,7 @@ using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Presentation;
 using RustyWorlds.Settling;
 using RustyWorlds.Walking;
 using Xunit;
@@ -21,12 +22,12 @@ public sealed class PresentTests(ITestOutputHelper says)
     private const ulong AsLoaf = 1000;
 
     /// <summary>Where the middle of the loaf is that hangs on somebody's right hand in the last picture, and which way it points. It has to be this one's hand, and no other.</summary>
-    private static (Vector3 Middle, Vector3 Along, Vector3 Wrist) Loaf(IEngineContext engine, BoxWorld world, Bodies bodies, ulong id, int hand)
+    private static (Vector3 Middle, Vector3 Along, Vector3 Wrist) Loaf(IEngineContext engine, BoxWorld world, Bodies bodies, ulong id, int hand, in MotionBankHandFrame rightHand)
     {
         (ulong by, string joint, Transform hangs) = Assert.NotNull(world.HangsOn(AsLoaf));
         Assert.Equal((id, "hand_r"), (by, joint));
         // What the hand closes about is in the loaf, and not beside it.
-        Vector3 grip = Vector3.Abs(Vector3.Transform(Fist.Holds(true, default).At - hangs.Translation, Quaternion.Inverse(hangs.Rotation)));
+        Vector3 grip = Vector3.Abs(Vector3.Transform(Fist.Holds(rightHand, default).At - hangs.Translation, Quaternion.Inverse(hangs.Rotation)));
         Assert.True(grip.X <= hangs.Scale.X / 2 && grip.Y <= hangs.Scale.Y / 2 && grip.Z <= hangs.Scale.Z / 2, $"The hand is at {grip:0.000} in it.");
         Assert.Equal(what.Part.Size, hangs.Scale);
         Transform right = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(id)!, bodies.PlaceOf(id), true)).Span[hand].World;
@@ -46,7 +47,7 @@ public sealed class PresentTests(ITestOutputHelper says)
             int[] hands = new int[people.Length], left = new int[people.Length], right = new int[people.Length];
             for (int i = 0; i < people.Length; i++)
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(people[i])!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(people[i])!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 (hands[i], left[i], right[i]) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "foot_l"), (int)AnimationJoints.IndexOf(all, "foot_r"));
@@ -70,7 +71,8 @@ public sealed class PresentTests(ITestOutputHelper says)
                     Shows(one, people[a], giver, Move.Gives, !isTakers);
                     Shows(other, people[b], taker, Move.Takes, isTakers);
                     world.Publish();
-                    var now = Loaf(engine, world, bodies, isTakers ? other : one, hands[isTakers ? b : a]);
+                    int holderIdx = isTakers ? b : a;
+                    var now = Loaf(engine, world, bodies, isTakers ? other : one, hands[holderIdx], bodies.HandFrameOf(people[holderIdx], true));
                     if (was is var (middle, along, _))
                     {
                         float far = Vector3.Distance(now.Middle, middle);
@@ -112,10 +114,11 @@ public sealed class PresentTests(ITestOutputHelper says)
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
                 id++;
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 (int hand, int hips) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "pelvis"));
+                MotionBankHandFrame rightHand = bodies.HandFrameOf(who, true);
                 (Vector3 least, Vector3 most) = (new(9), new(-9));
                 Vector3 feet = default;
                 float yaw = 0;
@@ -132,7 +135,7 @@ public sealed class PresentTests(ITestOutputHelper says)
                     if (step < 30) continue;
                     // They ease in and out of a walk, so it is measured from the middle of their body and not from where the game has them.
                     Vector3 body = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(id)!, bodies.PlaceOf(id), true)).Span[hips].World.Translation with { Y = 0 };
-                    Vector3 at = Vector3.Transform(Loaf(engine, world, bodies, id, hand).Middle - body, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+                    Vector3 at = Vector3.Transform(Loaf(engine, world, bodies, id, hand, rightHand).Middle - body, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
                     (least, most) = (Vector3.Min(least, at), Vector3.Max(most, at));
                 }
                 Vector3 about = most - least;

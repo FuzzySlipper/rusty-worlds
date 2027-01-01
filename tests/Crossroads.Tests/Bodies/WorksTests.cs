@@ -4,6 +4,8 @@ using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using RustyWorlds.Motion;
+using RustyWorlds.Presentation;
 using RustyWorlds.Settling;
 using Xunit;
 using Xunit.Abstractions;
@@ -42,10 +44,11 @@ public sealed class WorksTests(ITestOutputHelper says)
             (Vector3 least, Vector3 most) = (new(-.2f, 0, -1.05f), new(.2f, .8f, -.55f));
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 (int right, int left, int head) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"), (int)AnimationJoints.IndexOf(all, "head"));
+                MotionBankHandFrame rightHand = bodies.HandFrameOf(who, true), leftHand = bodies.HandFrameOf(who, false);
                 AtWork works = default;
                 works.Put(true);
                 Vector3[]? before = null;
@@ -61,7 +64,7 @@ public sealed class WorksTests(ITestOutputHelper says)
                     bodies.Works(100, 1, anvil, works, default, 0);
                     world.Publish();
                     ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
-                    Piece[] hammer = Held(anvil.Tools[0].Parts, true, pose[right].World), tongs = Held(anvil.Tools[1].Parts, false, pose[left].World);
+                    Piece[] hammer = Held(anvil.Tools[0].Parts, rightHand, pose[right].World), tongs = Held(anvil.Tools[1].Parts, leftHand, pose[left].World);
                     if (step < 30) continue;
                     bool hammers = shows is { Does: Move.Hammers };
                     // The lower end of the hammer's head, and the top of the iron. It hits between two pictures, so the nearer one counts, and the last blow before a rest has no second.
@@ -117,10 +120,11 @@ public sealed class WorksTests(ITestOutputHelper says)
             bool failed = false;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 (int right, int left) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"));
+                MotionBankHandFrame rightHand = bodies.HandFrameOf(who, true), leftHand = bodies.HandFrameOf(who, false);
                 AtWork works = default;
                 works.Put(true);
                 Vector3[]? before = null;
@@ -141,7 +145,7 @@ public sealed class WorksTests(ITestOutputHelper says)
                     Deep("left hand", now[1]);
                     foreach (Tool tool in counter.Tools)
                     {
-                        Piece[] held = Held(tool.Parts, tool.Right, pose[tool.Right ? right : left].World);
+                        Piece[] held = Held(tool.Parts, tool.Right ? rightHand : leftHand, pose[tool.Right ? right : left].World);
                         bool has = bodies.Has(1, counter, tool);
                         if (has)
                         {
@@ -200,10 +204,11 @@ public sealed class WorksTests(ITestOutputHelper says)
             float top = chops ? wood.Centre.Y + wood.Size.Y / 2 : stands[0].Centre.Y + stands[0].Size.Y / 2;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 (int right, int left, int head) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"), (int)AnimationJoints.IndexOf(all, "head"));
+                MotionBankHandFrame rightHand = bodies.HandFrameOf(who, true), leftHand = bodies.HandFrameOf(who, false);
                 AtWork works = default;
                 works.Put(true);
                 (float off, float offAt, float skull, float skullAt, float fastest, float fastestAt, float hits, float misses, int times) = (0, 0, 9, 0, 0, 0, 99, 0, 0);
@@ -219,8 +224,8 @@ public sealed class WorksTests(ITestOutputHelper says)
                     world.Publish();
                     if (step < 30) continue;
                     ReadOnlySpan<JointPose> pose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).Span;
-                    Piece[] held = Held(tool.Parts, true, pose[right].World);
-                    (Vector3 at, Vector3 along) = Fist.Held(false, pose[left].World.Translation, pose[left].World.Rotation);
+                    Piece[] held = Held(tool.Parts, rightHand, pose[right].World);
+                    (Vector3 at, Vector3 along) = Fist.Held(leftHand, pose[left].World.Translation, pose[left].World.Rotation);
                     bool does = shows is { } now && now.Does == (chops ? Move.Chops : Move.Saws);
                     float into = shows?.Into ?? 0;
                     if (chops)
@@ -285,9 +290,10 @@ public sealed class WorksTests(ITestOutputHelper says)
             bool failed = false;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 int right = (int)AnimationJoints.IndexOf(engine.Animation.ReadJoints(mesh).ToArray(), "hand_r");
+                MotionBankHandFrame rightHand = bodies.HandFrameOf(who, true);
                 foreach (float turns in (float[])[.2f, -.2f, .34f, -.34f, .5f, 1.6f, -1.6f, 3])
                 {
                     AtWork works = default;
@@ -313,7 +319,7 @@ public sealed class WorksTests(ITestOutputHelper says)
                         (Vector3 middle, Quaternion turned) = Bodies.Lies(saw, saw.Parts[1], station.Feet(works, default, 0), 0);
                         if (has)
                         {
-                            Piece held = Held(saw.Parts, true, wrist)[1];
+                            Piece held = Held(saw.Parts, rightHand, wrist)[1];
                             (middle, turned) = (held.At, held.Turned);
                         }
                         for (int i = 0; i < 60; i++)
@@ -354,10 +360,11 @@ public sealed class WorksTests(ITestOutputHelper says)
             float worst = 0;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 (int right, int left) = ((int)AnimationJoints.IndexOf(all, "hand_r"), (int)AnimationJoints.IndexOf(all, "hand_l"));
+                MotionBankHandFrame rightHand = bodies.HandFrameOf(who, true), leftHand = bodies.HandFrameOf(who, false);
                 AtWork works = default;
                 int changes = 0;
                 Vector3[]? before = null;
@@ -380,7 +387,7 @@ public sealed class WorksTests(ITestOutputHelper says)
                         if (has != had[i])
                         {
                             changes++;
-                            foreach ((Piece held, Box part) in Held(tool.Parts, tool.Right, pose[tool.Right ? right : left].World).Zip(tool.Parts)) jumps = MathF.Max(jumps, Vector3.Distance(held.At, Bodies.Lies(tool, part, default, 0).Centre));
+                            foreach ((Piece held, Box part) in Held(tool.Parts, tool.Right ? rightHand : leftHand, pose[tool.Right ? right : left].World).Zip(tool.Parts)) jumps = MathF.Max(jumps, Vector3.Distance(held.At, Bodies.Lies(tool, part, default, 0).Centre));
                         }
                         had[i] = has;
                     }
@@ -417,7 +424,7 @@ public sealed class WorksTests(ITestOutputHelper says)
             float worst = 0;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 int[] feet = [.. ((string[])["foot_l", "foot_r", "ball_l", "ball_r"]).Select(name => (int)AnimationJoints.IndexOf(all, name))];
@@ -462,28 +469,29 @@ public sealed class WorksTests(ITestOutputHelper says)
         Station anvil = Station.Of("anvil")!;
         // The hammer lies on the iron at the beginning and the end of a blow, and there one may stop.
         Assert.True(Can(anvil, .03f) && Can(anvil, .97f) && !Can(anvil, .5f));
-        // What is shipped says something about this motion, and it is read.
-        Assert.All(table.Marks.Values, marks => Assert.NotNull(Of(marks).Stops));
-        // A motion whose marks have the end of the blow gone through takes that from the place, also where only one body's has them so.
-        WrittenMarks changed = Marked(new InterruptWindow(.9f, 1.2f, InterruptWindow.Finishes));
-        Station other = anvil.Within([table.Marks.Values.First(), changed], move => table[move].Clip);
+        // What is shipped says something about this motion, and it is read from bank.runtime.json.
+        Assert.All(table.Bank.Frames.Values, frame => Assert.NotNull(frame.Clips["Village-Hammer"].Stops));
+        // A motion whose marks have the end of the blow gone through takes that from the place, also where only one frame's has them so.
+        Func<Move, Part[]?> firstFrame = move => table.Bank.Frames.Values.First().TryGetClip(table[move].Clip, out MotionBankClip? meta) ? meta.Stops : null;
+        Func<Move, Part[]?> changed = Marked(new InterruptWindow(.9f, 1.2f, InterruptWindow.Finishes));
+        Station other = anvil.Within([firstFrame, changed]);
         Assert.True(Can(other, .03f) && !Can(other, .97f));
         // The blow is played at another pace than the motion has: it is highest at .62 of the motion and at .73 of their time at it.
-        Station early = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(0, .62f * 1.2f, InterruptWindow.Finishes))], move => table[move].Clip);
+        Station early = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(0, .62f * 1.2f, InterruptWindow.Finishes))]);
         Assert.True(!Can(early, .7f) && Can(early, .75f));
         // Also on the way down. What is forbidden from a moment of the motion on, is so from when that moment is shown.
         Crossroads.Bodily.Task blow = anvil.Tasks.Single(task => task.Does == Move.Hammers);
         foreach (float from in (float[])[.1f, .3f, .5f, .7f, .8f, .95f, .99f])
         {
-            Station stops = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(from * 1.2f, 1.2f, InterruptWindow.Finishes))], move => table[move].Clip);
+            Station stops = (anvil with { Work = new(new(new RustyWorlds.Settling.Piece((int)Move.Hammers, 1.2f))) }).Within([Marked(new InterruptWindow(from * 1.2f, 1.2f, InterruptWindow.Finishes))]);
             Assert.All(Enumerable.Range(0, 1001).Select(i => i / 1000f).Where(into => MathF.Abs(blow.Along(into) - from) > .001f), into => Assert.Equal(blow.Along(into) < from, Can(stops, into)));
         }
-        Assert.False(Can(anvil.Within([Marked(new InterruptWindow(1.14f, 1.2f, InterruptWindow.Finishes))], move => table[move].Clip), .97f));
+        Assert.False(Can(anvil.Within([Marked(new InterruptWindow(1.14f, 1.2f, InterruptWindow.Finishes))]), .97f));
         // Marks that say nothing leave a place as it is.
-        Assert.Equal(anvil.Work.Does.Pieces[0].Stops, anvil.Within([Marked()], move => table[move].Clip).Work.Does.Pieces[0].Stops);
+        Assert.Equal(anvil.Work.Does.Pieces[0].Stops, anvil.Within([Marked()]).Work.Does.Pieces[0].Stops);
 
-        static ClipMarks Of(WrittenMarks marks) => marks.Clips.Single(one => one.Name == "Village-Hammer");
-        static WrittenMarks Marked(params InterruptWindow[] windows) => new([new("Village-Hammer", null, 1.2f, windows)]);
+        static Func<Move, Part[]?> Marked(params InterruptWindow[] windows) =>
+            move => move == Move.Hammers && windows.Length > 0 ? InterruptWindow.StopsOf(windows, 1.2f) : null;
         static bool Can(Station station, float into) => station.Work.Does.Pieces[0].Stops!.Any(part => into >= part.From && into <= part.To);
     }
 
@@ -519,9 +527,9 @@ public sealed class WorksTests(ITestOutputHelper says)
         });
     }
 
-    private static Piece[] Held(Box[] tool, bool right, Transform hand) => [.. tool.Select(part =>
+    private static Piece[] Held(Box[] tool, MotionBankHandFrame handFrame, Transform hand) => [.. tool.Select(part =>
     {
-        (Vector3 at, Quaternion turned) = Fist.Holds(right, part.Centre);
+        (Vector3 at, Quaternion turned) = Fist.Holds(handFrame, part.Centre);
         return new Piece(hand.Translation + Vector3.Transform(at, hand.Rotation), hand.Rotation * turned, part.Size);
     })];
 }

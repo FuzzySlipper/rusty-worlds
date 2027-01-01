@@ -3,7 +3,7 @@
   "id": "village",
   "version": "1.0.0",
   "description": "What people do in a village.",
-  "rig": "mpfb-123",
+  "rig": "ue5-core-82",
   "fps": 30,
   "clips": [
     {

@@ -1233,6 +1233,64 @@ public sealed class MotionBankBoundProp
     }
 }
 
+/// <summary>
+/// Rig-agnostic anatomical hand coordinate basis in <c>hand_{l,r}</c> bone-local space, derived once from
+/// the skeleton's rest pose (<c>hand</c>, <c>middle_01</c>, <c>index_01</c>, <c>pinky_01</c>).
+/// Works identically across canonical <c>ue5-core-82</c>, <c>fp-view-68</c>, and legacy <c>mpfb-123</c> rigs
+/// without hardcoding bone-local axes.
+/// </summary>
+/// <param name="ThumbSide">Unit vector in hand-local space pointing across the knuckles toward the thumb/index side.</param>
+/// <param name="Fingers">Unit vector in hand-local space pointing along the palm toward the middle knuckle.</param>
+/// <param name="Palm">Unit vector in hand-local space pointing outward from the palm surface.</param>
+/// <param name="IsRight">True for a right hand (<c>Cross(ThumbSide, Fingers) == Palm</c>), false for a left hand (<c>Cross(Fingers, ThumbSide) == Palm</c>).</param>
+public readonly record struct MotionBankHandFrame(
+    Vector3 ThumbSide,
+    Vector3 Fingers,
+    Vector3 Palm,
+    bool IsRight)
+{
+    /// <summary>Converts an anatomical hand-space vector <c>(thumbSide, fingers, palm)</c> into hand-bone-local coordinates.</summary>
+    public Vector3 ToBoneLocal(Vector3 anatomical) =>
+        ThumbSide * anatomical.X + Fingers * anatomical.Y + Palm * anatomical.Z;
+
+    /// <summary>Converts a hand-bone-local vector into anatomical <c>(thumbSide, fingers, palm)</c> coordinates.</summary>
+    public Vector3 FromBoneLocal(Vector3 boneLocal) =>
+        new(Vector3.Dot(boneLocal, ThumbSide), Vector3.Dot(boneLocal, Fingers), Vector3.Dot(boneLocal, Palm));
+
+    /// <summary>
+    /// Derives a <see cref="MotionBankHandFrame"/> from a skeleton's rest pose.
+    /// Returns <see langword="null"/> when any required finger landmark is absent or degenerate.
+    /// </summary>
+    public static MotionBankHandFrame? TryFromRestPose(
+        ReadOnlySpan<JointPose> restPose,
+        uint hand,
+        uint middle01,
+        uint index01,
+        uint pinky01,
+        bool isRight)
+    {
+        if (hand >= (uint)restPose.Length || middle01 >= (uint)restPose.Length
+            || index01 >= (uint)restPose.Length || pinky01 >= (uint)restPose.Length)
+            return null;
+
+        Transform handPose = restPose[(int)hand].Model;
+        Quaternion invHand = Quaternion.Inverse(handPose.Rotation);
+        Vector3 mid = Vector3.Transform(restPose[(int)middle01].Model.Translation - handPose.Translation, invHand);
+        Vector3 idx = Vector3.Transform(restPose[(int)index01].Model.Translation - handPose.Translation, invHand);
+        Vector3 pnk = Vector3.Transform(restPose[(int)pinky01].Model.Translation - handPose.Translation, invHand);
+
+        if (mid.LengthSquared() < 1e-8f) return null;
+        Vector3 fingers = Vector3.Normalize(mid);
+        Vector3 across = idx - pnk;
+        across -= fingers * Vector3.Dot(across, fingers);
+        if (across.LengthSquared() < 1e-8f) return null;
+        Vector3 thumbSide = Vector3.Normalize(across);
+        Vector3 palmCross = isRight ? Vector3.Cross(thumbSide, fingers) : Vector3.Cross(fingers, thumbSide);
+        if (palmCross.LengthSquared() < 1e-8f) return null;
+        return new MotionBankHandFrame(thumbSide, fingers, Vector3.Normalize(palmCross), isRight);
+    }
+}
+
 /// <summary>One arm's resolved IK, forearm (<see cref="JointTwistKind.Follow"/>), and optional upper-arm (<see cref="JointTwistKind.Counter"/>) twist topology.</summary>
 public readonly record struct MotionBankArm(
     uint Upper,
@@ -1247,6 +1305,9 @@ public readonly record struct MotionBankArm(
 
     /// <summary>Optional distal upper-arm counter-twist (e.g. <c>upperarm_twist_02_*</c>, <see cref="JointTwistKind.Counter"/>).</summary>
     public JointTwist? UpperTwist02 { get; init; }
+
+    /// <summary>Optional rig-agnostic anatomical hand basis derived from the skeleton's rest pose.</summary>
+    public MotionBankHandFrame? HandFrame { get; init; }
 
     /// <summary>
     /// Writes this arm's available twists into <paramref name="destination"/> (forearm <c>Follow</c> twists first,
@@ -1528,6 +1589,15 @@ public sealed class MotionBankRigMap
                 return new JointTwist(j, lower, hand, share, JointTwistKind.Follow);
             }
 
+            bool isRight = string.Equals(canonicalLimb.End, Ue5HumanoidRig.RightArm.End, StringComparison.Ordinal);
+            string suffix = isRight ? "_r" : "_l";
+            MotionBankHandFrame? handFrame =
+                index.TryGetValue($"middle_01{suffix}", out uint mid01)
+                && index.TryGetValue($"index_01{suffix}", out uint idx01)
+                && index.TryGetValue($"pinky_01{suffix}", out uint pnk01)
+                    ? MotionBankHandFrame.TryFromRestPose(rest, hand, mid01, idx01, pnk01, isRight)
+                    : null;
+
             return new MotionBankArm(
                 upper,
                 lower,
@@ -1538,6 +1608,7 @@ public sealed class MotionBankRigMap
             {
                 UpperTwist01 = FindCanonical(expectedUpper01),
                 UpperTwist02 = FindCanonical(expectedUpper02),
+                HandFrame = handFrame,
             };
         }
 

@@ -5,6 +5,7 @@ using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Presentation;
 using RustyWorlds.Settling;
 using RustyWorlds.Walking;
 using Xunit;
@@ -31,10 +32,11 @@ public sealed class HaulageTests(ITestOutputHelper says)
             bool failed = false;
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 int[] joints = [.. ((string[])["hand_r", "hand_l", "foot_r", "foot_l", "pelvis", "head"]).Select(name => (int)AnimationJoints.IndexOf(all, name))];
+                MotionBankHandFrame leftHand = bodies.HandFrameOf(who, false);
                 Hauling hauls = default;
                 Vector3 feet = Haulage.StandsAt(crate).Feet;
                 (float jump, float tilt, float left, float slides, float body, float fastest, float hips) = (0, 0, 0, 0, 9, 0, 9);
@@ -71,7 +73,7 @@ public sealed class HaulageTests(ITestOutputHelper says)
                         middle = now;
                         Quaternion turn = right.Rotation * bodies.HeldTurned(1);
                         tilt = MathF.Max(tilt, MathF.Acos(Math.Clamp(Vector3.Transform(Vector3.UnitY, turn).Y, -1, 1)));
-                        (Vector3 fist, _) = Fist.Held(false, pose[joints[1]].World.Translation, pose[joints[1]].World.Rotation);
+                        (Vector3 fist, _) = Fist.Held(leftHand, pose[joints[1]].World.Translation, pose[joints[1]].World.Rotation);
                         // The left palm on the other side.
                         Vector3 its = Vector3.Transform(fist - now, Quaternion.Inverse(turn));
                         if (MathF.Abs(MathF.Abs(its.X) - what.Size.X / 2 - .02f) + new Vector2(its.Y - .07f, its.Z + (its.Z > 0 ? -.03f : .03f)).Length() is float off && off > left) (left, leftAt) = (off, when);

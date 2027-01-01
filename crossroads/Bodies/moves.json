@@ -1,16 +1,4 @@
 {
-  "bodies": {
-    "man": { "model": "people/man.glb", "far": "people/man-far.glb", "motions": "people/tall-man-motions.glb", "village": "people/tall-man-village.glb", "fights": "people/tall-man-fights.glb" },
-    "guard": { "model": "people/guard.glb", "far": "people/guard-far.glb", "motions": "people/tall-man-motions.glb", "village": "people/tall-man-village.glb", "fights": "people/tall-man-fights.glb" },
-    "farmhand": { "model": "people/farmhand.glb", "far": "people/farmhand-far.glb", "motions": "people/tall-man-motions.glb", "village": "people/tall-man-village.glb", "fights": "people/tall-man-fights.glb" },
-    "keeper": { "model": "people/keeper.glb", "far": "people/keeper-far.glb", "motions": "people/short-man-motions.glb", "village": "people/short-man-village.glb" },
-    "raider": { "model": "people/raider.glb", "far": "people/raider-far.glb", "motions": "people/short-man-motions.glb", "village": "people/short-man-village.glb" },
-    "robber": { "model": "people/robber.glb", "far": "people/robber-far.glb", "motions": "people/tall-man-motions.glb", "village": "people/tall-man-village.glb" },
-    "woman": { "model": "people/woman.glb", "far": "people/woman-far.glb", "motions": "people/short-woman-motions.glb", "village": "people/short-woman-village.glb" },
-    "grandmother": { "model": "people/grandmother.glb", "far": "people/grandmother-far.glb", "motions": "people/short-woman-motions.glb", "village": "people/short-woman-village.glb" },
-    "maid": { "model": "people/maid.glb", "far": "people/maid-far.glb", "motions": "people/tall-woman-motions.glb", "village": "people/tall-woman-village.glb" },
-    "weaver": { "model": "people/weaver.glb", "far": "people/weaver-far.glb", "motions": "people/tall-woman-motions.glb", "village": "people/tall-woman-village.glb" }
-  },
   "moves": {
     "stand": { "clip": "Standing-Idle" },
     "walk": { "clip": "Walk", "goes": true },
@@ -73,8 +61,5 @@
     "strikesRight": { "clip": "Village-Cut-Right", "once": true },
     "stabs": { "clip": "Village-Thrust", "once": true },
     "punches": { "clip": "Village-Punch", "once": true }
-  },
-  "people": {
-    "Ada": "maid", "Bram": "keeper", "Cora": "woman", "Dell": "farmhand", "Edda": "grandmother", "Finn": "man", "Greta": "weaver", "Holm": "guard", "Ines": "woman", "Joss": "man", "Kaya": "weaver", "Lorn": "farmhand", "Tam": "farmhand", "Wil": "man", "Nan": "grandmother", "Hob": "keeper", "Meg": "woman", "Rafe": "farmhand", "Sib": "maid", "Jory": "man", "Alys": "weaver", "Dunn": "keeper", "Peg": "woman", "Cole": "farmhand", "Ivy": "maid", "Ned": "man", "Maud": "grandmother", "guard": "guard", "watchman": "guard", "keeper": "weaver", "neighbour": "woman", "cousin": "keeper", "traveller": "man", "driver": "farmhand", "gunner": "raider", "clerk": "man", "storekeeper": "keeper", "factor": "raider", "baker": "maid", "mason": "weaver", "scout": "woman", "cook": "grandmother", "porter": "keeper", "raider": "raider", "robber": "robber", "outlaw": "raider", "trader": "maid", "enemy-sword": "guard", "enemy-axe": "farmhand", "enemy-fists": "man", "enemy-archer": "man", "enemy-gunner": "guard", "enemy-giant": "farmhand", "enemy-mage": "man", "enemy-spellsword": "guard", "folk-1": "farmhand", "folk-2": "maid", "folk-3": "man", "folk-4": "grandmother", "smith": "man", "carter": "farmhand"
   }
 }

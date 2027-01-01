@@ -1,0 +1,26 @@
+{
+  "schema": "motion-pack/1",
+  "id": "sit",
+  "version": "1.0.0",
+  "description": "Seat-fitted (0.48 m) sitting pose for frame short-man. Temporary per-frame pack until studio motion build-pack supports per-frame sitOn seat-height fitting.",
+  "rig": "ue5-core-82",
+  "fps": 30,
+  "clips": [
+    {
+      "id": "sit",
+      "name": "Sit",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/sit-short-man.motion.json"
+      },
+      "finish": {
+        "enabled": false,
+        "loop": true
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    }
+  ]
+}

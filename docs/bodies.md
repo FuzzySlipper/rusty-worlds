@@ -11,58 +11,60 @@ These are still boxes on purpose: the animals and the rat in the ring, those who
 
 | File | What it is |
 | --- | --- |
+| `crossroads/Bodies/bank.json` | Single `motion-bank/1` source of truth (`"rig": "ue5-core-82"`): the 4 skeleton frames, 10 bodies, cast bindings, LOD budgets, pack lists, and domain activities |
 | `crossroads/Bodies/recipes/*.json` | One recipe for each body: its shape, clothes, hair and colours, as Studio's Parahuman editor saves them |
-| `crossroads/Bodies/motions/*.motion.json` | One spec for each motion, made with the handles of Studio's Motion Studio |
-| `crossroads/Bodies/motions/fights/*.motion.json` | The same for the ring: guard, blows, spells, flinching, staggering and falling |
-| `crossroads/Bodies/packs/village.pack.json` | What people do in a village while they stand, chosen from Studio's library of motions |
-| `crossroads/Bodies/make-people.mjs` | The one command that makes all models again |
-| `crossroads/content/people/` | What it made, and [where it all comes from](../crossroads/content/people/LICENSES.md) |
-| `crossroads/Bodies/moves.json` | The table: which bodies there are with their files, which motion plays which move, and who has which body |
-| `crossroads/Bodies/Bodies.cs` | Draws them |
+| `crossroads/Bodies/motions/*.motion.json` | One spec for each core procedural motion (`stand`, `walk`, `sit`, `lie`, `raise`), made with Motion Studio's handles |
+| `crossroads/Bodies/motions/fights/*.motion.json` | The same for the ring: guard, blows, spells, flinching, staggering, kneeling and falling |
+| `crossroads/Bodies/packs/*.pack.json` | `motion-pack/1` clip bundles (`base`, per-frame `sit-*`, `village`, and `fights`), baked onto every one of the four frames |
+| `crossroads/Bodies/build-bank.mjs` | Runs `studio motion build-bank` on `bank.json` and applies narrow, documented workarounds for current Asset Studio gaps |
+| `crossroads/content/people/` | Compiled `bank.runtime.json`, near/far `ue5-core-82` body GLBs, `motions/<frame>-<pack>.glb` + `.marks.json`, and [LICENSES.md](../crossroads/content/people/LICENSES.md) |
+| `crossroads/Bodies/moves.json` | Crossroads' per-move gameplay rules (`goes`, `goesLeft`, `seat`, `laid`, `steps`, `fights`, `once`) mapped to clip names in `bank.runtime.json` |
+| `crossroads/Bodies/Bodies.cs` | Loads `bank.runtime.json` via `RustyWorlds.Presentation.MotionBank` (with all 16 `Ue5HumanoidRig` `Follow` + `Counter` limb twists and rig-agnostic `MotionBankHandFrame`) and draws every person |
 | `crossroads/Bodies/Manners.cs` | Says what people do with their hands and heads who stand or sit together |
-| `crossroads/Bodies/Fighting.cs` | What a fight says about a body: the move, and where the hands are |
+| `crossroads/Bodies/Fighting.cs` | What a fight says about a body: the move, and where the hands are (via `MotionBankHandFrame`) |
 | `crossroads/Ring/FightingBody.cs` | Says that for an enemy in the ring |
 
 ## A new body
 
 1. Make it in Studio's Parahuman editor and save its recipe as `recipes/<name>.json`. Set `frame.basis` to `gnm`, and `pose` to
    `{ "name": "bind", "rotations": {} }`.
-2. Add it to `bodies` in `moves.json` with its three files: the `model`, a plainer one for `far` away, and its `motions`.
-3. Run the command. It makes three at a time, and all ten take about two minutes. With names behind it, it makes only those.
+2. Add it to `bodies` and `cast` in `crossroads/Bodies/bank.json` under one of the four `frames` (`tall-man`, `short-man`, `short-woman`, `tall-woman`).
+   If the recipe introduces a new `outfit.top` or `outfit.bottom` piece name, add `"garment.<name>"` to `lod.near.keepCovered` in `bank.json`.
+3. Rebuild the motion bank:
 
    ```bash
-   STUDIO=/path/to/asset-studio node crossroads/Bodies/make-people.mjs
+   STUDIO=/path/to/asset-studio node crossroads/Bodies/build-bank.mjs
    ```
 
-   It says how much shape each piece lost when it was thinned out. Look at anything that lost more than a centimetre.
-   Bodies are thinned out to 36,000 triangles. With 18,000 the waistcoat got a hole, and skin came through the shirt. The far one has 6,000.
-   With 2,500 pieces of clothing lost up to 20 cm.
-   Near by, the top and the trousers or skirt are kept whole under what covers them, because an arm that goes up shows what was hidden under it. Look at
+   `studio motion build-bank` exports every body on canonical `ue5-core-82`, builds near (36,000 tris, 1024 px, 8 face morphs) and far (`plainFar`: 6,000 tris, 256 px, 0 morphs) LODs, verifies `sameFrame` rest-skeleton signatures across every body sharing a frame (and between near and far LODs), bakes all four packs (`base`, `sit`, `village`, `fights`) onto all four frames, and emits `content/people/bank.runtime.json` and `LICENSES.md`.
+   With `--motions-only` it skips body exports and only rebuilds clip packs.
+   Near by, the top and the trousers or skirt are kept whole under what covers them (`keepCovered`), because an arm that goes up shows what was hidden under it. Look at
    a new body in its widest moves, with an arm up and in a deep step. If the legs come through a tunic there, give its hem some `outfit.hemFlare`.
-4. Say in `people` who has it: by their whole name, or by its first part for "Tam Birch" and "raider-3". Whoever isn't there has no body, and
+4. Say in `cast` in `bank.json` who has it: by their whole name, or by its first part for `"Tam Birch"` and `"raider-3"`. Whoever isn't there has no body, and
    the scene draws them in its own way.
 
 The cheapest way to another person is other clothes, hair and colours on a frame there is already: the same height, build and face shape. Those
-bodies have their joints in the same places, so one file of motions does for all of them. The ten stand on four frames. The command stops when
-a body names the motions of another frame.
+bodies have their joints in the same places, so one set of clip packs does for all of them. The ten stand on four frames, and `studio motion build-bank`
+stops if a body's `rigSignature` diverges from its frame's reference body.
 
 ## A new motion
 
-1. Make it in Motion Studio and save its spec in `motions/`. The `name` in it is the clip's name.
-2. Run the command. With `--motions` it leaves the bodies alone and takes two seconds for a frame. It solves every motion on every frame's own bones, into one file for each. With the motions of another frame the
-   feet sink into the ground or float, and the fingers are bent wrong. We tried that with two bodies 30 cm apart in height.
-3. Give a move that clip in `moves.json`. Three things can stand beside it:
-   - `goes`: it goes somewhere. The game measures how far the feet take each body, and plays it as fast as somebody really gets on.
-   - `seat`: how high the seat is, in metres. The command lowers the hips onto it and bends the knees until the feet are on the floor.
-   - `laid`: Motion Studio's handles can't lay a body down, so a motion for lying is made upright. The game turns it onto its back, with the
-     middle of the body this many metres above the bed.
-4. Run `BodiesTests` and `FeetTests`. They say which body has its feet off the ground, and where one slides.
+1. Make it in Motion Studio and save its spec in `motions/` (or `motions/fights/`), or add a Golden Seed from Studio's library into `packs/village.pack.json`.
+2. Add the clip entry to the relevant `packs/*.pack.json` and declare its activity in `bank.json` and per-move flags in `moves.json` (`goes`, `seat`, `laid`, `steps`, `fights`, `once`).
+3. Run `STUDIO=/path/to/asset-studio node crossroads/Bodies/build-bank.mjs --motions-only`.
+   `MotionBankManifest` reads `footContacts` (with `maxSlideMmPerSec`) and `interruptWindows` (with `policy`) directly from `bank.runtime.json` — no separate `.marks.json` parser is needed in game code.
+4. Run `BodiesTests`, `FeetTests`, `WorksTests`, and `FightingBodyTests`. They verify every body's feet, hip height, seat/bed/tool/weapon hand accuracy, 0 bytes GC allocation, all 16 `Ue5HumanoidRig` twists, and third-person combat on all four frames.
 
-A motion from Studio's library goes into `packs/village.pack.json` instead, by its number there. With `--village` the command makes only those. Studio's runner fits each to the frame, puts the feet down, and
-stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. `Marks.cs` reads the second for places of work, and also when the feet of
-the walk come down and leave the ground, for `Steps`. Studio's marks often have only the flat foot and not how it leaves over the toes. Such a one, down for less than half of the
-stride, says when it lands, and when it lifts is seen from the motion. One that slides is no use at all. A foot that is put down doesn't bend a knee more than the motion does,
-unless the pack asks for it with `"legStretch": 0.985`: the motions for work have that, because their hands were fitted with bent knees.
+## Current Asset Studio pipeline gaps (worked around in `build-bank.mjs`)
+
+Shaking out `studio motion build-bank` live on Crossroads surfaced concrete upstream gaps that `crossroads/Bodies/build-bank.mjs` works around in isolation until fixed in Asset Studio:
+
+1. **`motion.bake` on `ue5-core-82` ignores `referenceRig` proportions (`apps/node-worker/src/motion.ts:2249`):** `fitParahumanRestToSkeleton` is called with `{ positionsOnly: isFirstPersonBake }` instead of also enabling `positionsOnly` for `ue5-core-82`. Because `ue5-core-82` bone rest rotations differ from MPFB by 90–136°, `fitParahumanRestToSkeleton` returns `null`, `motion.bake` solves every `kind: "spec"` clip on the default `mpfb-wayfarer` skeleton (`pelvis.Y = 0.8751 m`, straight rest legs), and `retargetCanonicalHumanoid` (`soma-retarget.ts:764`) skips rest-axis alignment (`srcIsParahumanFamily = true`) — introducing both a `framePelvisY / 0.8751` pelvis-height rescale and an ~8° GNM thigh/calf rest-angle error on `Sit`, `Village-Idle`, `Village-Listen`, `Village-Nod`, and `Slam`. Workaround: `build-bank.mjs` bakes GNM procedural specs on each frame's recipe in `mpfb-123` and converts 1:1 via `studio motion retarget --rig ue5-core-82`.
+2. **Dropped `.marks.json` fields in `motion_bank.go`:** `runtimeFootContactSpan` (`motion_bank.go:113-119`) omits `maxSlideMmPerSec`, and `runtimeInterruptWindow` (`motion_bank.go:126-131`) omits `policy` when writing `bank.runtime.json`. Workaround: `build-bank.mjs` restores both fields from each pack's `.marks.json`.
+3. **Unscaled `strideM` fallback for `in_place` loops (`motion_bank.go:1322-1327`):** When `rootMotion.horizontalDistanceM == 0`, `build-bank` falls back to the unscaled Golden Seed constant (`1.44 m` / `2.3 m`) across all frames regardless of height (`1.56 m` to `1.86 m`). Workaround: `build-bank.mjs` clears unscaled `in_place` `strideM` so `PlantedLegs` measures per-frame stride.
+4. **`keepCoveredAuto` omits `"garment."` prefix (`motion_bank.go:1702-1710`):** `parahuman.light_copy` matches mesh names like `"garment.shirt"`, whereas `keepCoveredAuto` passes `"shirt"`. Workaround: `bank.json` sets `"keepCoveredAuto": false` and lists `"garment.*"` explicitly in `lod.near.keepCovered`.
+5. **No per-frame `sitOn` seat-height fitting in `build-pack`:** Sitting clips need per-frame `pelvis.height` and knee/hip bend fitted to a `0.48 m` seat. Workaround: per-frame `packs/sit-<frame>.pack.json` specs.
+6. **Cache/report clutter & sequential body exports (`motion_bank.go:1016, 1031`):** `build-bank` writes `.bank-cache/` and `bank-report.json` directly into `--out-dir` with no `--cache-dir` flag, and exports all 10 Parahuman bodies sequentially on one worker (~4m50s vs ~2m parallel). Workaround: `build-bank.mjs` removes `.bank-cache/` and `bank-report.json` after a clean build.
 
 ## In the game's code
 
@@ -122,8 +124,7 @@ bodies.Show(id, "enemy-sword", new Fighting(Move.Above, into) { Right = sword, L
   last digit with and without a body.
 - On the ring's page "They are drawn as" changes between people and the boxes they once were.
 
-The motions for the ring are in a file of their own, `fights` in the table. A body that has one brings it along into every scene: the Engine has each
-model only once, and one that is on show already takes no more motions. So the ring couldn't be opened from a village that hadn't loaded them.
+The motions for the ring are in a pack of their own, `fights` in `bank.json`, baked for all four frames (`tall-man`, `short-man`, `short-woman`, `tall-woman`). Every body brings its frame's packs along into every scene through `MotionBank`: the Engine has each model only once, and one that is on show already takes no more motions. So the ring opens cleanly from any scene that has already shown those bodies.
 
 Four of them are for whoever loses heart: `shies`, `run`, `runsLooking` and `kneel`. Both runs go as fast as he really gets on and step for step alike, so he can look back in the middle of
 one. Kneeling has three parts of a second each, for letting go and going down, for kneeling, and for getting up. In these his arms are the motion's own, and his weapon goes along with his hand.
@@ -284,4 +285,4 @@ that move, so `Bodies` changes the model itself.
   as long as it lies there.
 - Whoever sleeps lies quite still, without a blanket, and doesn't turn over.
 - Everybody has the same walk and the same two runs, fitted to their body.
-- Only the bodies on the man's frame have the motions for a fight. Your own hands in the ring are still boxes, and so are all weapons.
+- Your own hands in the ring are still boxes, and so are all weapons. (`FieldOfWar` soldiers remain on legacy `mpfb-123` until migrated separately.)

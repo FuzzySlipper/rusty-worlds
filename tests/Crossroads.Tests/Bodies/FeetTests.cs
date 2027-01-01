@@ -1,10 +1,12 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Footwork;
+using RustyWorlds.Motion;
 using RustyWorlds.Presentation;
 using RustyWorlds.Settling;
 using RustyWorlds.Walking;
@@ -25,7 +27,7 @@ public sealed class FeetTests(ITestOutputHelper says)
     /// <summary>The ankles and balls as they are drawn, and how high the lower one of the ankles is when both stand.</summary>
     private sealed class Look(IEngineContext engine, Bodies bodies, MoveTable table, string who)
     {
-        private readonly uint[] joints = Joints(engine, table.Bodies[table.BodyOf(who)!].Model);
+        private readonly uint[] joints = Joints(engine, table.ModelOf(table.BodyOf(who)!));
 
         private static uint[] Joints(IEngineContext engine, string model)
         {
@@ -187,25 +189,44 @@ public sealed class FeetTests(ITestOutputHelper says)
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
             foreach (string who in OneOfEach(table)) says.WriteLine($"{table.BodyOf(who),-12} lands and lifts at {Seen(table, who)}");
-            string village = table.Bodies[table.BodyOf("Holm")!].Village;
-            (float lands, float lifts) = Seen(Marked(new Contact(.3f, .7f), new Contact(.75f, .85f)), "Holm");
+            string frameId = table.Bank.Body(table.BodyOf("Holm")!).Frame;
+            string rawBankJson;
+            using (Stream s = typeof(MoveTable).Assembly.GetManifestResourceStream("bank.runtime.json")!)
+            using (StreamReader reader = new(s))
+                rawBankJson = reader.ReadToEnd();
+            (float lands, float lifts) = Seen(Marked(new MotionBankFootContactSpan(0, 0, .3f, .7f), new MotionBankFootContactSpan(0, 0, .75f, .85f)), "Holm");
             Assert.Equal(.3f, lands, .025f);
             Assert.Equal(.85f, lifts, .025f);
-            (lands, lifts) = Seen(Marked(new Contact(.2f, .95f)), "Holm");
+            (lands, lifts) = Seen(Marked(new MotionBankFootContactSpan(0, 0, .2f, .95f)), "Holm");
             Assert.Equal(.2f, lands, .025f);
             Assert.Equal(.95f, lifts, .025f);
             // The flat foot alone says when it lands, and one that slides says nothing.
-            (float landsAnyway, float liftsAnyway) = Seen(table with { Marks = new Dictionary<string, WrittenMarks>() }, "Holm");
-            (lands, lifts) = Seen(Marked(new Contact(.3f, .6f)), "Holm");
+            (float landsAnyway, float liftsAnyway) = Seen(Marked(), "Holm");
+            (lands, lifts) = Seen(Marked(new MotionBankFootContactSpan(0, 0, .3f, .6f)), "Holm");
             Assert.Equal(.3f, lands, .025f);
             Assert.Equal(liftsAnyway, lifts, .025f);
-            (lands, lifts) = Seen(Marked(new Contact(.1f, .7f, 400)), "Holm");
+            (lands, lifts) = Seen(Marked(new MotionBankFootContactSpan(0, 0, .1f, .7f, null, 400)), "Holm");
             Assert.Equal((landsAnyway, liftsAnyway), (lands, lifts));
 
-            MoveTable Marked(params Contact[] left)
+            MoveTable Marked(params MotionBankFootContactSpan[] left)
             {
-                Contact[] right = [.. left.Select(one => one with { StartNorm = one.StartNorm + .5f, EndNorm = one.EndNorm + .5f })];
-                return table with { Marks = new Dictionary<string, WrittenMarks> { [village] = new([new ClipMarks(table[Move.Stroll].Clip, new(left, right))]) } };
+                JsonObject root = JsonNode.Parse(rawBankJson)!.AsObject();
+                JsonObject clipNode = root["frames"]![frameId]!["clips"]![table[Move.Stroll].Clip]!.AsObject();
+                if (left.Length == 0)
+                {
+                    clipNode.Remove("footContacts");
+                }
+                else
+                {
+                    JsonArray leftArr = [], rightArr = [];
+                    foreach (MotionBankFootContactSpan span in left)
+                    {
+                        leftArr.Add(new JsonObject { ["startSec"] = 0f, ["endSec"] = 0f, ["startNorm"] = span.StartNorm, ["endNorm"] = span.EndNorm, ["maxSlideMmPerSec"] = span.MaxSlideMmPerSec });
+                        rightArr.Add(new JsonObject { ["startSec"] = 0f, ["endSec"] = 0f, ["startNorm"] = span.StartNorm + .5f, ["endNorm"] = span.EndNorm + .5f, ["maxSlideMmPerSec"] = span.MaxSlideMmPerSec });
+                    }
+                    clipNode["footContacts"] = new JsonObject { ["left"] = leftArr, ["right"] = rightArr };
+                }
+                return table.WithBank(MotionBankManifest.Parse(root.ToJsonString()));
             }
 
             (float Lands, float Lifts) Seen(MoveTable marked, string who)
@@ -278,7 +299,7 @@ public sealed class FeetTests(ITestOutputHelper says)
         host.Call(engine =>
         {
             using BoxWorld world = new(engine, []);
-            using ContentReference file = engine.Content.OpenReference(new("people/man.glb")), clips = engine.Content.OpenReference(new("people/tall-man-village.glb"));
+            using ContentReference file = engine.Content.OpenReference(new("people/man.glb")), clips = engine.Content.OpenReference(new("people/motions/tall-man-village.glb"));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
             engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "test"));
             PlantedLegs legs = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), "Village-Idle", "Village-Walk");
@@ -398,13 +419,12 @@ public sealed class FeetTests(ITestOutputHelper says)
         host.Call(engine =>
         {
             MoveTable table = MoveTable.Read();
+            using MotionBank bank = new(engine, table.Bank, MoveTable.ContentPrefix);
             foreach (string who in OneOfEach(table))
             {
-                BodyFiles files = table.Bodies[table.BodyOf(who)!];
-                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Village));
-                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
-                engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
-                AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
+                MotionBankLoadedBody loaded = bank.OpenBody(table.BodyOf(who)!, loadFar: false);
+                RenderResource mesh = loaded.Near.Mesh;
+                AnimationJointInfo[] all = loaded.Near.Joints.ToArray();
                 uint[] balls = [AnimationJoints.IndexOf(all, "ball_l"), AnimationJoints.IndexOf(all, "ball_r")];
                 float stride = PlantedLegs.Of(engine.Animation, mesh, new("thigh_l", "calf_l", "foot_l", "ball_l"), new("thigh_r", "calf_r", "foot_r", "ball_r"), "Village-Idle", "Village-Walk").Stride.Far;
                 Vector3?[] before = new Vector3?[2];
@@ -443,7 +463,7 @@ public sealed class FeetTests(ITestOutputHelper says)
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
             using Bodies bodies = new(engine, world, table);
-            string[] fighters = [.. table.People.Where(one => table.Bodies[one.Value].Fights is not null).Select(one => one.Key).Take(8)];
+            string[] fighters = [.. table.People.Keys.Take(8)];
             double planted = Cost(Move.Stand, 1), played = Cost(Move.Run, 1000);
             says.WriteLine($"the cost of {many}: {planted:0.00} ms a picture with their feet on the ground, and {played:0.00} ms when a clip is only played");
             // A picture has 16.7 ms. The usual cost is a small part of this, which only a mistake gets near.

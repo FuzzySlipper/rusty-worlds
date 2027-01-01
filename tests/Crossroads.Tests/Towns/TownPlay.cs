@@ -70,7 +70,7 @@ internal sealed class TownPlay : IDisposable
     internal int Joint(string who, string name)
     {
         MoveTable table = MoveTable.Read();
-        using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+        using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
         using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
         return (int)AnimationJoints.IndexOf(engine.Animation.ReadJoints(mesh).ToArray(), name);
     }

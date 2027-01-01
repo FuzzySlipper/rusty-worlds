@@ -1,0 +1,74 @@
+{
+  "schema": "motion-pack/1",
+  "id": "base",
+  "version": "1.0.0",
+  "description": "Core procedural stance, locomotion, lying, and rammer-raise clips shared across all Crossroads frames.",
+  "rig": "ue5-core-82",
+  "fps": 30,
+  "clips": [
+    {
+      "id": "stand",
+      "name": "Standing-Idle",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/stand.motion.json"
+      },
+      "finish": {
+        "enabled": false,
+        "loop": true
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "walk",
+      "name": "Walk",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/walk.motion.json"
+      },
+      "finish": {
+        "enabled": false,
+        "loop": true
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "lie",
+      "name": "Lie",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/lie.motion.json"
+      },
+      "finish": {
+        "enabled": false,
+        "loop": true
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    },
+    {
+      "id": "raise",
+      "name": "Raise",
+      "source": {
+        "kind": "spec",
+        "path": "../motions/raise.motion.json"
+      },
+      "finish": {
+        "enabled": false,
+        "loop": true
+      },
+      "audit": {
+        "strictHumanoid": false,
+        "loop": true
+      }
+    }
+  ]
+}

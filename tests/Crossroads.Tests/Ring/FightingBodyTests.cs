@@ -6,6 +6,7 @@ using Crossroads.Tests.Scenes;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
+using RustyWorlds.Presentation;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -32,10 +33,11 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
             using Bodies bodies = new(engine, world, table);
-            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf($"enemy-{who}")!].Model));
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf($"enemy-{who}")!)));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
             AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
             int right = Array.FindIndex(joints, joint => joint.Id == "hand_r"), left = Array.FindIndex(joints, joint => joint.Id == "hand_l");
+            MotionBankHandFrame rightHand = bodies.HandFrameOf($"enemy-{who}", true), leftHand = bodies.HandFrameOf($"enemy-{who}", false);
             float large = he.Kind.Body.Height / 1.8f;
             float most = 0;
             string where = "";
@@ -57,7 +59,7 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
                 if (fromLeft && !he.Holds && he.Is != DoingIs.Strike) continue;
                 bool ofLeft = he.Kind.Holds == Held.Bow || fromLeft;
                 Transform wrist = pose[ofLeft ? left : right].World;
-                Vector3 fist = wrist.Translation + (Fist.Held(!ofLeft, Vector3.Zero, wrist.Rotation).At * large);
+                Vector3 fist = wrist.Translation + (Fist.Held(ofLeft ? leftHand : rightHand, Vector3.Zero, wrist.Rotation).At * large);
                 // Asked of the fight itself, and not of what the body was told.
                 Vector3 hand = he.ArmDrawn().Hand;
                 float off = Vector3.Distance(fist, he.Feet + Vector3.Transform(hand with { Z = -hand.Z }, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -he.Yaw)));
@@ -147,6 +149,70 @@ public sealed class FightingBodyTests(ITestOutputHelper output)
                 }
             }
             Assert.All(least, bytes => Assert.Equal(0, bytes));
+        });
+    }
+
+    /// <summary>
+    /// All four Crossroads frames (tall-man, short-man, short-woman, tall-woman) ship the full third-person combat pack
+    /// and place weapon hands within 1 cm of the fight's grip targets on canonical <c>ue5-core-82</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("Finn", "tall-man")]
+    [InlineData("Bram", "short-man")]
+    [InlineData("Cora", "short-woman")]
+    [InlineData("Ada", "tall-woman")]
+    public void EveryFrameFightsCleanlyThroughMotionBank(string castName, string expectedFrame)
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using BoxWorld world = new(engine, []);
+            MoveTable table = MoveTable.Read();
+            string? bodyId = table.BodyOf(castName);
+            Assert.NotNull(bodyId);
+            Assert.Equal(expectedFrame, table.Bank.Body(bodyId).Frame);
+
+            using Bodies bodies = new(engine, world, table);
+            Assert.Equal(16, bodies.TwistsOf(castName).Count);
+
+            MotionBankHandFrame rightHand = bodies.HandFrameOf(castName, true);
+            MotionBankHandFrame leftHand = bodies.HandFrameOf(castName, false);
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf(bodyId)));
+            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
+            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            int rightIdx = Array.FindIndex(joints, j => j.Id == "hand_r");
+            int leftIdx = Array.FindIndex(joints, j => j.Id == "hand_l");
+
+            // Exercise combat clips (strikes, guards, spells, stagger, fall, kneel) and verify 1 cm right-hand grip accuracy.
+            Move[] combatMoves = [Move.Ready, Move.Guards, Move.Above, Move.Slam, Move.FromRight, Move.Thrust, Move.Punch, Move.HookLeft, Move.Aim, Move.Bolt, Move.Fireball, Move.Flinch, Move.Stagger, Move.Fall, Move.Kneel];
+            Vector3 targetRight = new(.28f, 1.15f, .42f);
+            Vector3 targetAlong = Vector3.Normalize(new(.1f, .4f, .9f));
+            double now = 0;
+            float worstErr = 0;
+            foreach (Move move in combatMoves)
+            {
+                bool driveGrip = move is not (Move.Fall or Move.Stagger or Move.Kneel or Move.Bolt or Move.Fireball);
+                Fighting does = driveGrip
+                    ? new(move, Fighting.Part(1, 0.5f)) { Right = new(targetRight, targetAlong) }
+                    : new(move, Fighting.Part(1, 0.5f));
+                for (int step = 0; step < 15; step++, now += 1 / 60d)
+                {
+                    Assert.True(bodies.Show(1, castName, does, default, 0, now));
+                    world.Publish();
+                }
+                JointPose[] pose = engine.Animation.SampleJointPose(
+                    AnimationPoseSampleRequest.OfCurrentPlayback(bodies.MoverOf(1)!, bodies.PlaceOf(1), true)).ToArray();
+                Assert.True(float.IsFinite(pose[rightIdx].World.Translation.Y) && float.IsFinite(pose[leftIdx].World.Translation.Y));
+                if (driveGrip)
+                {
+                    Transform wrist = pose[rightIdx].World;
+                    Vector3 fist = wrist.Translation + Fist.Held(rightHand, Vector3.Zero, wrist.Rotation).At;
+                    Vector3 expected = targetRight with { Z = -targetRight.Z };
+                    worstErr = MathF.Max(worstErr, Vector3.Distance(fist, expected));
+                }
+            }
+            output.WriteLine($"{castName} ({expectedFrame}): max combat right-hand grip error = {worstErr * 1000:0.0} mm");
+            Assert.True(worstErr < .01f, $"{castName} ({expectedFrame}) combat hand off by {worstErr * 100:0.00} cm.");
         });
     }
 }

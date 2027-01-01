@@ -348,6 +348,43 @@ public sealed class StepsTests
     }
 
     [Fact]
+    public void WhoeverStopsDeadInARunWithWideStanceBringsTrailingFootBackPromptly()
+    {
+        // Wide-stance rigs whose walk mid-stance sits slightly behind rest hips (e.g. ue5-core-82 tall-man)
+        // must still hurry a trailing foot home if it lifts right as the run blend reaches zero.
+        Stride walk = new(
+            1.393f,
+            1.1f,
+            new(.818f, .333f),
+            new(.242f, .727f),
+            new(new(new(-.186f, 0, -.011f), 0), new(new(.187f, 0, -.011f), 0)),
+            new(new(new(-.074f, 0, .108f), 0), new(new(.073f, 0, .115f), 0)));
+        Stride run = new(
+            2.103f,
+            .467f,
+            new(.729f, .250f),
+            new(.396f, .896f),
+            walk.Stands,
+            walk.Walks);
+        for (int later = 0; later < 45; later++)
+        {
+            Steps steps = new(walk, new(), run);
+            steps.Appear(default, 0);
+            Goes(steps, _ => 4f, 2);
+            Vector3 at = steps.Feet;
+            for (int step = 0; step < later; step++) steps.Step(at += Facing.Forward(0) * 4f / 60, 0, 1 / 60f);
+            for (int step = 0; step < 90; step++)
+            {
+                steps.Step(at, 0, 1 / 60f);
+                if (step > 30)
+                    for (int side = 0; side < 2; side++)
+                        Assert.True(Vector3.Distance(steps.Of(side).Sole.At, steps.Feet) < .35f,
+                            $"Stopped {later} pictures later, and after {step} more foot {side} is {Vector3.Distance(steps.Of(side).Sole.At, steps.Feet):0.00} m off.");
+            }
+        }
+    }
+
+    [Fact]
     public void ALargerBodyTakesLongerStepsAndNotMore()
     {
         Stride large = Stride.Usual.Scaled(1.2f);

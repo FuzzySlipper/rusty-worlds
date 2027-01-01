@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RustyWorlds.Motion;
 using RustyWorlds.Settling;
 using RustyWorlds.Walking;
 
@@ -82,55 +83,85 @@ internal static class Raising
 }
 
 /// <summary>The motion that plays a move.</summary>
-/// <param name="Clip">Its name in the file of motions.</param>
+/// <param name="Clip">Its name in the motion bank.</param>
 /// <param name="Goes">Whether it goes somewhere. Then it plays as fast as somebody really gets on, so that the feet don't slide, and otherwise by the clock.</param>
 /// <param name="Laid">For one that is made upright and played on one's back: how far the middle of the body is above what it lies on, in metres.</param>
 /// <param name="Seat">For sitting: how high the seat is for which it was made, in metres. Feet are on the floor at a seat of that height.</param>
 /// <param name="GoesLeft">The same, for one that goes to their left. Backwards it goes to the right.</param>
 /// <param name="Steps">Whether their legs walk under it when they get on.</param>
 /// <param name="Once">Whether it is done once, from its beginning to its end, and not over and over.</param>
-/// <param name="Fights">Whether it is in the file with the motions of a fight, which not every body has.</param>
+/// <param name="Fights">Whether it belongs to a fight.</param>
 internal sealed record Motion(string Clip, bool Goes = false, bool GoesLeft = false, float? Laid = null, float Seat = 0, bool Steps = false, bool Fights = false, bool Once = false);
 
 /// <summary>
-/// A body, a plainer one for when it is far away, and the files with its motions, which bodies with the same bones share. Those of a fight are in one of their
-/// own, for whoever can fight, so that nobody else has to load them. What people do in a village comes from Studio's library, in a file of its own too.
+/// Crossroads' compiled <c>motion-bank-runtime/1</c> manifest (<c>bank.runtime.json</c>) paired with the game's
+/// move-behaviour rules (<c>moves.json</c>). Bodies, skeleton frames, clip packs, cast bindings, foot contacts,
+/// and interrupt windows all come from <see cref="Bank"/>.
 /// </summary>
-internal sealed record BodyFiles(string Model, string Far, string Motions, string Village, string? Fights = null);
-
-/// <summary>The table: the bodies by their names, which motion plays each move, and who has which body.</summary>
-internal sealed record MoveTable(Dictionary<string, BodyFiles> Bodies, Dictionary<string, Motion> Moves, Dictionary<string, string> People)
+internal sealed record MoveTable(MotionBankManifest Bank, IReadOnlyDictionary<string, Motion> Moves)
 {
-    /// <summary>What is written down beside each file of motions for a village, by the name of that file.</summary>
-    [JsonIgnore]
-    internal IReadOnlyDictionary<string, WrittenMarks> Marks { get; init; } = new Dictionary<string, WrittenMarks>();
+    /// <summary>Content directory prefix where <c>bank.runtime.json</c> and its relative assets live.</summary>
+    internal const string ContentPrefix = "people";
 
-    /// <summary>What stands in the program's own moves.json. A move without a motion is an error at once, and not when somebody first makes it.</summary>
+    /// <summary>All bodies declared in the compiled motion bank.</summary>
+    internal IReadOnlyDictionary<string, MotionBankBody> Bodies => Bank.Bodies;
+
+    /// <summary>All cast bindings declared in the compiled motion bank.</summary>
+    internal IReadOnlyDictionary<string, string> People => Bank.Cast;
+
+    /// <summary>Resolves a bank-relative asset path under <see cref="ContentPrefix"/>.</summary>
+    internal static string ContentPath(string relativePath) => MotionBankManifest.ResolveContentPath(relativePath, ContentPrefix);
+
+    /// <summary>Resolves the near-LOD content path of a body id.</summary>
+    internal string ModelOf(string bodyId) => ContentPath(Bank.Body(bodyId).NearGlb);
+
+    /// <summary>Reads the embedded <c>bank.runtime.json</c> and <c>moves.json</c> and validates every move against every frame.</summary>
     internal static MoveTable Read()
     {
-        using Stream file = typeof(MoveTable).Assembly.GetManifestResourceStream("moves.json")!;
-        MoveTable read = JsonSerializer.Deserialize(file, WrittenMoves.Default.MoveTable)!;
-        MoveTable table = read with { Moves = new(read.Moves, StringComparer.OrdinalIgnoreCase), Marks = read.Bodies.Values.Select(body => body.Village).Distinct().ToDictionary(village => village, MarksOf) };
+        MotionBankManifest bank = ReadBank();
+        using Stream movesStream = typeof(MoveTable).Assembly.GetManifestResourceStream("moves.json")
+            ?? throw new InvalidDataException("Embedded moves.json resource is missing.");
+        RawMoves raw = JsonSerializer.Deserialize(movesStream, WrittenMoves.Default.RawMoves)
+            ?? throw new InvalidDataException("moves.json is empty.");
+        Dictionary<string, Motion> moves = new(raw.Moves, StringComparer.OrdinalIgnoreCase);
         foreach (Move move in Enum.GetValues<Move>())
-            if (!table.Moves.ContainsKey($"{move}")) throw new InvalidDataException($"moves.json has no motion for \"{move}\".");
-        foreach ((string who, string body) in table.People)
-            if (!table.Bodies.ContainsKey(body)) throw new InvalidDataException($"moves.json gives {who} the body \"{body}\", which it doesn't have.");
-        return table;
+        {
+            if (!moves.TryGetValue($"{move}", out Motion? motion))
+                throw new InvalidDataException($"moves.json has no motion for \"{move}\".");
+            foreach (MotionBankFrame frame in bank.Frames.Values)
+            {
+                if (!frame.Clips.ContainsKey(motion.Clip))
+                    throw new InvalidDataException($"bank.runtime.json frame \"{frame.Id}\" has no clip \"{motion.Clip}\" for move \"{move}\".");
+            }
+        }
+        return new(bank, moves);
     }
 
-    private static WrittenMarks MarksOf(string village)
+    internal static MotionBankManifest ReadBank()
     {
-        string name = Path.ChangeExtension(Path.GetFileName(village), ".marks.json");
-        using Stream file = typeof(MoveTable).Assembly.GetManifestResourceStream(name) ?? throw new InvalidDataException($"There is no {name} for {village}. make-people.mjs --village writes both.");
-        return JsonSerializer.Deserialize(file, WrittenMarksContext.Default.WrittenMarks)!;
+        using Stream stream = typeof(MoveTable).Assembly.GetManifestResourceStream("bank.runtime.json")
+            ?? throw new InvalidDataException("Embedded bank.runtime.json resource is missing. Run crossroads/Bodies/build-bank.mjs.");
+        using MemoryStream copy = new();
+        stream.CopyTo(copy);
+        return MotionBankManifest.Parse(copy.ToArray());
     }
 
     internal Motion this[Move move] => Moves[$"{move}"];
 
-    /// <summary>Which body somebody has: what stands there for their whole name, or for its first part, such as "Tam" of "Tam Birch" and "raider" of "raider-3". Whoever isn't there has none.</summary>
-    internal string? BodyOf(string who) => People.TryGetValue(who, out string? body) || who.IndexOfAny([' ', '-']) is > 0 and int end && People.TryGetValue(who[..end], out body) ? body : null;
+    /// <summary>Which body somebody has: what stands in <c>bank.runtime.json</c> for their whole name, or for its first part, such as "Tam" of "Tam Birch" and "raider" of "raider-3". Whoever isn't there has none.</summary>
+    internal string? BodyOf(string who)
+    {
+        if (string.IsNullOrEmpty(who)) return null;
+        if (Bank.Cast.TryGetValue(who, out string? body)) return body;
+        return who.IndexOfAny([' ', '-']) is > 0 and int end && Bank.Cast.TryGetValue(who[..end], out body) ? body : null;
+    }
+
+    /// <summary>Returns a copy of this table backed by a different <see cref="MotionBankManifest"/> (used by tests overriding foot contacts or marks).</summary>
+    internal MoveTable WithBank(MotionBankManifest bank) => this with { Bank = bank };
+
+    internal sealed record RawMoves(Dictionary<string, Motion> Moves);
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(MoveTable))]
+[JsonSerializable(typeof(MoveTable.RawMoves))]
 internal sealed partial class WrittenMoves : JsonSerializerContext;

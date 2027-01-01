@@ -1,6 +1,7 @@
 using System.Numerics;
 using Crossroads.Scenes;
 using Rusty.Engine;
+using RustyWorlds.Motion;
 using RustyWorlds.Settling;
 using RustyWorlds.Walking;
 
@@ -206,15 +207,19 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     /// <summary>Where both hands are while they stand there and do none of it, so that nothing they hold is inside of something.</summary>
     private (Grip Right, Grip Left) Waits { get; init; }
 
-    /// <summary>The same place where nobody stops at a time at which what is written down beside the motions says they have to go on. It has a say about each body's own file.</summary>
+    /// <summary>The same place where nobody stops at a time at which what is written down in the motion bank says they have to go on. It has a say about each frame's own clips.</summary>
     /// <param name="clip">The name of the motion that shows a move.</param>
-    internal Station Within(IEnumerable<WrittenMarks> marks, Func<Move, string> clip) => this with
+    internal Station Within(IEnumerable<MotionBankFrame> frames, Func<Move, string> clip) =>
+        Within(frames.Select<MotionBankFrame, Func<Move, Part[]?>>(frame => move => frame.TryGetClip(clip(move), out MotionBankClip? meta) ? meta.Stops : null));
+
+    /// <summary>The same place intersected with one or more per-move interrupt-window stop tables.</summary>
+    internal Station Within(IEnumerable<Func<Move, Part[]?>> stopsByMove) => this with
     {
         Work = Work with
         {
             Does = new([.. Work.Does.Pieces.Select(piece => piece with
             {
-                Stops = marks.Select(one => Array.Find(one.Clips, its => its.Name == clip((Move)piece.Does))?.Stops).Aggregate(piece.Stops, (own, marked) => Task.Stops(own, marked, TaskOf((Move)piece.Does))),
+                Stops = stopsByMove.Select(of => of((Move)piece.Does)).Aggregate(piece.Stops, (own, marked) => Task.Stops(own, marked, TaskOf((Move)piece.Does))),
             })]),
         },
     };
@@ -423,7 +428,7 @@ internal sealed record Station(Work Work, Tool[] Tools, params Task[] Tasks)
     private static readonly MoveTable moves = MoveTable.Read();
     private static readonly Station smithy = Marked(anvil), shop = Marked(counter), inn = Marked(bar), post = Marked(watch), block = Marked(chopping), trestle = Marked(sawing);
 
-    private static Station Marked(Station station) => station.Within(moves.Marks.Values, move => moves[move].Clip);
+    private static Station Marked(Station station) => station.Within(moves.Bank.Frames.Values, move => moves[move].Clip);
 
     /// <summary>What there is to do at a place by its name in the plan of the town, or null where they only stand.</summary>
     internal static Station? Of(string? place) => place switch

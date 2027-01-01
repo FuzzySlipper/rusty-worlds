@@ -1,5 +1,6 @@
 using System.Numerics;
 using RustyWorlds.Actors;
+using RustyWorlds.Presentation;
 
 namespace Crossroads.Bodily;
 
@@ -55,11 +56,23 @@ internal readonly record struct Fighting(Move Move, float? Into = null)
     internal float Large { get; init; } = 1;
 }
 
-/// <summary>How a hand of Studio's skeleton holds something. A hand's own Y goes along the fingers and Z out of the palm, and a right hand's X to the thumb.</summary>
+/// <summary>
+/// How a humanoid hand holds something, expressed in anatomical <see cref="MotionBankHandFrame"/> coordinates
+/// (thumb-side, fingers, palm) so it works identically across canonical <c>ue5-core-82</c>, <c>fp-view-68</c>,
+/// and legacy <c>mpfb-123</c> skeletons without hardcoding hand-bone axes.
+/// </summary>
 internal static class Fist
 {
-    /// <summary>Where the middle of a handle is in a closed right hand, in metres from the wrist, and which way it comes out by the thumb.</summary>
-    private static readonly Vector3 Middle = new(-.01f, .085f, .028f), Out = Vector3.Normalize(new(.78f, .24f, .58f));
+    /// <summary>
+    /// Where the middle of a handle sits in a closed fist, in metres from the wrist in anatomical
+    /// <c>(thumbSide, fingers, palm)</c> coordinates, and which way the handle exits by the thumb.
+    /// </summary>
+    private static readonly Vector3 AnatomicalMiddle = new(.005f, .0849f, .0297f);
+    private static readonly Vector3 AnatomicalOut = Vector3.Normalize(new(.9625f, .268f, .0423f));
+
+    /// <summary>Canonical right-handed anatomical frame used where the bone frame cancels out (e.g. a tool lying at rest).</summary>
+    internal static MotionBankHandFrame Canonical(bool right) =>
+        new(right ? Vector3.UnitX : -Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, right);
 
     /// <summary>How far a wrist bends, in radians. Past that the handle lies askew in the fist.</summary>
     private const float Bends = .9f;
@@ -75,27 +88,29 @@ internal static class Fist
     internal static Vector3 For(bool right, Vector3 of) => right ? of : of with { X = -of.X };
 
     /// <summary>How a hand has to be turned and where its wrist has to be, both as the model has it, for the middle of its fist to be just there.</summary>
-    internal static (Vector3 Wrist, Quaternion Turned) Holding(bool right, Vector3 at, Vector3 along, bool elbowUp = false, Vector3 pointing = default, Vector3 elbows = default)
+    internal static (Vector3 Wrist, Quaternion Turned) Holding(in MotionBankHandFrame frame, Vector3 at, Vector3 along, bool elbowUp = false, Vector3 pointing = default, Vector3 elbows = default)
     {
+        Vector3 localMiddle = frame.ToBoneLocal(AnatomicalMiddle), localOut = frame.ToBoneLocal(AnatomicalOut), localFingers = frame.Fingers;
         // The way the forearm comes, from an elbow that is about half way and out to the side.
-        Vector3 shoulder = For(right, Shoulder), elbow = (shoulder + at) / 2 + Vector3.Normalize(Points(right, elbowUp, elbows) - (shoulder + at) / 2) * .16f;
-        Vector3 forearm = Vector3.Normalize(at - elbow), thumb = For(right, Out);
+        Vector3 shoulder = For(frame.IsRight, Shoulder), elbow = (shoulder + at) / 2 + Vector3.Normalize(Points(frame.IsRight, elbowUp, elbows) - (shoulder + at) / 2) * .16f;
+        Vector3 forearm = Vector3.Normalize(at - elbow);
         // Where a weapon goes on in line with the arm, the fingers point down.
-        Quaternion turned = Basis(along, pointing == default ? forearm - Vector3.UnitY * .35f : pointing) * Quaternion.Conjugate(Basis(thumb, Vector3.UnitY));
-        Vector3 fingers = Vector3.Transform(Vector3.UnitY, turned), about = Vector3.Cross(fingers, forearm);
+        Quaternion turned = Basis(along, pointing == default ? forearm - Vector3.UnitY * .35f : pointing) * Quaternion.Conjugate(Basis(localOut, localFingers));
+        Vector3 fingers = Vector3.Transform(localFingers, turned), about = Vector3.Cross(fingers, forearm);
         float bent = MathF.Acos(Math.Clamp(Vector3.Dot(fingers, forearm), -1, 1));
         if (bent > Bends && about.LengthSquared() > 1e-8f) turned = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Normalize(about), bent - Bends) * turned);
-        return (at - Vector3.Transform(For(right, Middle), turned), turned);
+        return (at - Vector3.Transform(localMiddle, turned), turned);
     }
 
     /// <summary>What a hand holds that is turned so, as the model has it.</summary>
-    internal static (Vector3 At, Vector3 Along) Held(bool right, Vector3 wrist, Quaternion turned) => (wrist + Vector3.Transform(For(right, Middle), turned), Vector3.Transform(For(right, Out), turned));
+    internal static (Vector3 At, Vector3 Along) Held(in MotionBankHandFrame frame, Vector3 wrist, Quaternion turned) =>
+        (wrist + Vector3.Transform(frame.ToBoneLocal(AnatomicalMiddle), turned), Vector3.Transform(frame.ToBoneLocal(AnatomicalOut), turned));
 
     /// <summary>Where something is and how it is turned as the hand has it that holds it. It is given as the handle has it: X goes along the handle and out by the thumb, and Y to where the fingers point.</summary>
-    internal static (Vector3 At, Quaternion Turned) Holds(bool right, Vector3 part)
+    internal static (Vector3 At, Quaternion Turned) Holds(in MotionBankHandFrame frame, Vector3 part)
     {
-        Quaternion turned = Basis(For(right, Out), Vector3.UnitY);
-        return (For(right, Middle) + Vector3.Transform(part, turned), turned);
+        Quaternion turned = Basis(frame.ToBoneLocal(AnatomicalOut), frame.Fingers);
+        return (frame.ToBoneLocal(AnatomicalMiddle) + Vector3.Transform(part, turned), turned);
     }
 
     /// <summary>The turn that has X go one way and Y as near as it can to another.</summary>

@@ -8,6 +8,8 @@ using Crossroads.Tests.Scenes;
 using Crossroads.Towns;
 using Rusty.Engine;
 using Rusty.Engine.Testing;
+using RustyWorlds.Motion;
+using RustyWorlds.Presentation;
 using RustyWorlds.Settling;
 using Xunit;
 
@@ -35,9 +37,7 @@ public sealed class BodiesTests
                     ulong id = 0;
                     foreach (string who in people)
                         foreach (float off in (float[])[0, 100])
-                            // Only some of them have the motions for a fight.
-                            if (table[move].Fights && table.Bodies[table.BodyOf(who)!].Fights is null) id++;
-                            else Assert.True(bodies.Show(id++, who, move, new Vector3(off, 0, move == Move.Walk ? step / 45f : 0), 0, now));
+                            Assert.True(bodies.Show(id++, who, move, new Vector3(off, 0, move == Move.Walk ? step / 45f : 0), 0, now));
                     world.Publish();
                 }
         });
@@ -52,19 +52,20 @@ public sealed class BodiesTests
         host.Call(engine =>
         {
             MoveTable table = MoveTable.Read();
-            foreach ((string name, BodyFiles files) in table.Bodies)
+            using MotionBank bank = new(engine, table.Bank, MoveTable.ContentPrefix);
+            string clip = table.Moves[move].Clip;
+            foreach (string name in table.Bodies.Keys)
             {
-                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(table.Moves[move].Clip.StartsWith("Village-") ? files.Village : files.Motions));
-                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
-                engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
-                AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+                MotionBankLoadedBody body = bank.OpenBody(name, loadFar: false);
+                RenderResource mesh = body.Near.Mesh;
+                AnimationJointInfo[] joints = body.Near.Joints.ToArray();
                 int left = Array.FindIndex(joints, joint => joint.Id == "foot_l"), right = Array.FindIndex(joints, joint => joint.Id == "foot_r");
-                float Lower(string clip, float at)
+                float Lower(string clipName, float at)
                 {
-                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clip, at, new(default, Quaternion.Identity, Vector3.One))).Span;
+                    ReadOnlySpan<JointPose> pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, clipName, at, new(default, Quaternion.Identity, Vector3.One))).Span;
                     return MathF.Min(pose[left].Model.Translation.Y, pose[right].Model.Translation.Y);
                 }
-                float ankles = Lower("", 0), lowest = Enumerable.Range(0, 32).Min(i => Lower(table.Moves[move].Clip, i / 32f));
+                float ankles = Lower("", 0), lowest = Enumerable.Range(0, 32).Min(i => Lower(clip, i / 32f));
                 Assert.True(MathF.Abs(lowest - ankles) < .015f, $"The {name}'s lower ankle comes down to {lowest:0.000} m, and belongs at {ankles:0.000} m.");
             }
         });
@@ -78,12 +79,12 @@ public sealed class BodiesTests
         host.Call(engine =>
         {
             MoveTable table = MoveTable.Read();
-            foreach ((string name, BodyFiles files) in table.Bodies)
+            using MotionBank bank = new(engine, table.Bank, MoveTable.ContentPrefix);
+            foreach (string name in table.Bodies.Keys)
             {
-                using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Village));
-                using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
-                engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
-                AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+                MotionBankLoadedBody body = bank.OpenBody(name, loadFar: false);
+                RenderResource mesh = body.Near.Mesh;
+                AnimationJointInfo[] joints = body.Near.Joints.ToArray();
                 foreach (Move move in (Move[])[Move.Idle, Move.Listen, Move.Nod, Move.Talk])
                 {
                     JointPose[] pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, table[move].Clip, .3f, new(default, Quaternion.Identity, Vector3.One))).ToArray();
@@ -109,11 +110,10 @@ public sealed class BodiesTests
         host.Call(engine =>
         {
             MoveTable table = MoveTable.Read();
-            BodyFiles files = table.Bodies[table.BodyOf(SmallFight.Gunner.Name)!];
-            using ContentReference model = engine.Content.OpenReference(new(files.Model)), clips = engine.Content.OpenReference(new(files.Motions));
-            using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model)), pack = engine.Animation.OpenAnimationClipPackFromContent(new(clips));
-            engine.Animation.AssociateAnimationClipPack(new(mesh, pack, "test", "MIT"));
-            AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
+            using MotionBank bank = new(engine, table.Bank, MoveTable.ContentPrefix);
+            MotionBankLoadedBody body = bank.OpenBody(table.BodyOf(SmallFight.Gunner.Name)!, loadFar: false);
+            RenderResource mesh = body.Near.Mesh;
+            AnimationJointInfo[] joints = body.Near.Joints.ToArray();
             JointPose[] pose = engine.Animation.SampleModelJointPose(AnimationModelPoseSampleRequest.OfClip(mesh, table[Move.Raise].Clip, 0, new(default, Quaternion.Identity, Vector3.One))).ToArray();
             foreach (string knuckle in (string[])["middle_01_l", "middle_01_r"])
             {
@@ -133,7 +133,7 @@ public sealed class BodiesTests
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
             using Bodies bodies = new(engine, world, table);
-            using ContentReference model = engine.Content.OpenReference(new(table.Bodies["man"].Model));
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf("man")));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
             AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
             int hand = Array.FindIndex(joints, joint => joint.Id == "hand_l"), hips = Array.FindIndex(joints, joint => joint.Id == "pelvis");
@@ -164,7 +164,7 @@ public sealed class BodiesTests
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
             using Bodies bodies = new(engine, world, table);
-            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("Finn")!].Model));
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf("Finn")!)));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
             int hips = Array.FindIndex(engine.Animation.ReadJoints(mesh).ToArray(), joint => joint.Id == "pelvis");
             // How high the hips are over the feet in what is shown, before the model itself is laid down.
@@ -191,7 +191,7 @@ public sealed class BodiesTests
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
             using Bodies bodies = new(engine, world, table);
-            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("watchman")!].Model));
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf("watchman")!)));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
             int head = Array.FindIndex(engine.Animation.ReadJoints(mesh).ToArray(), joint => joint.Id == "head");
             Quaternion Looking(float? way)
@@ -224,7 +224,7 @@ public sealed class BodiesTests
         {
             using BoxWorld world = new(engine, []);
             MoveTable table = MoveTable.Read();
-            using ContentReference model = engine.Content.OpenReference(new(table.Bodies[table.BodyOf("Cora")!].Model));
+            using ContentReference model = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf("Cora")!)));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(model));
             AnimationJointInfo[] joints = engine.Animation.ReadJoints(mesh).ToArray();
             int head = Array.FindIndex(joints, joint => joint.Id == "head"), hips = Array.FindIndex(joints, joint => joint.Id == "pelvis"), hand = Array.FindIndex(joints, joint => joint.Id == "hand_r");
@@ -352,6 +352,51 @@ public sealed class BodiesTests
                 if (step % 3 != 1) bodies.Show(1, "Finn", Move.Stand, default, 0, step);
                 else world.Draw(1, new Box(default, Vector3.One, new(1, 1, 1, 1)), 0);
                 world.Publish();
+            }
+        });
+    }
+
+    /// <summary>
+    /// Verifies Crossroads' shipped <c>bank.runtime.json</c> opens cleanly through <see cref="MotionBank.Open"/>
+    /// on canonical <c>ue5-core-82</c>, resolves all 16 <see cref="Ue5HumanoidRig"/> Follow+Counter twists and
+    /// rig-derived <see cref="MotionBankHandFrame"/> axes, and ships all four frames with combat clips.
+    /// </summary>
+    [Fact]
+    public void ShippedMotionBankLoadsUe5Core82WithAllSixteenTwistsAcrossAllFourFrames()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            using MotionBank bank = MotionBank.Open(engine, "people/bank.runtime.json");
+            Assert.Equal("ue5-core-82", bank.Manifest.Rig);
+            Assert.Equal(4, bank.Manifest.Frames.Count);
+            Assert.Equal(10, bank.Manifest.Bodies.Count);
+
+            foreach (MotionBankFrame frame in bank.Manifest.Frames.Values)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(frame.RigSignature));
+                Assert.Contains(frame.ClipPacks, p => p.PackId == "base");
+                Assert.Contains(frame.ClipPacks, p => p.PackId == "village");
+                Assert.Contains(frame.ClipPacks, p => p.PackId == "fights");
+            }
+
+            foreach (string bodyId in bank.Manifest.Bodies.Keys)
+            {
+                MotionBankLoadedBody loaded = bank.OpenBody(bodyId, loadFar: true);
+                Assert.Equal(82, loaded.Near.Joints.Length);
+                Assert.NotNull(loaded.Far);
+                Assert.Equal(82, loaded.Far!.Joints.Length);
+                Assert.True(loaded.Near.Rig.Face.HasBlinkAndSpeech);
+                Assert.False(loaded.Far.Rig.Face.HasBlinkAndSpeech);
+
+                // All 16 canonical Ue5HumanoidRig twists: 8 Follow (forearms + calves) and 8 Counter (upperarms + thighs).
+                Assert.Equal(16, loaded.Near.Rig.Twists.Count);
+                Assert.Equal(8, loaded.Near.Rig.Twists.Count(t => t.Kind == JointTwistKind.Follow));
+                Assert.Equal(8, loaded.Near.Rig.Twists.Count(t => t.Kind == JointTwistKind.Counter));
+
+                // Rig-agnostic anatomical hand frames resolve on both arms.
+                Assert.NotNull(loaded.Near.Rig.RightArm?.HandFrame);
+                Assert.NotNull(loaded.Near.Rig.LeftArm?.HandFrame);
             }
         });
     }

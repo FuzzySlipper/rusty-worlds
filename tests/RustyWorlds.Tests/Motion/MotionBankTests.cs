@@ -1481,6 +1481,52 @@ public sealed class MotionBankTests
         });
     }
 
+    [Fact]
+    public void HandFrameDerivesIdenticalAnatomicalGripAcrossUe5AndMpfbHandAxes()
+    {
+        // Same physical hand landmarks in model space, expressed under two differently rotated hand bone frames:
+        // MPFB (+Y fingers, +X thumb, +Z palm) vs UE5 (-X fingers, +Z thumb, -Y palm on right; +X/-Z/+Y on left).
+        foreach (bool isRight in (bool[])[true, false])
+        {
+            float sx = isRight ? 1f : -1f;
+            Vector3 handPos = new(-0.55f * sx, 1.38f, 0.02f);
+            Vector3 middlePos = handPos + new Vector3(-0.10f * sx, 0f, 0f);
+            Vector3 indexPos = handPos + new Vector3(-0.095f * sx, 0f, 0.035f);
+            Vector3 pinkyPos = handPos + new Vector3(-0.090f * sx, 0f, -0.035f);
+
+            Quaternion mpfbHandRot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, isRight ? MathF.PI / 2f : -MathF.PI / 2f);
+            Quaternion ue5HandRot = Quaternion.Normalize(Quaternion.CreateFromYawPitchRoll(0.35f * sx, -0.52f, 1.85f * sx));
+
+            JointPose[] PoseWith(Quaternion handRot) =>
+            [
+                new(new(handPos, handRot, Vector3.One), new(handPos, handRot, Vector3.One)),
+                new(new(middlePos, handRot, Vector3.One), new(middlePos, handRot, Vector3.One)),
+                new(new(indexPos, handRot, Vector3.One), new(indexPos, handRot, Vector3.One)),
+                new(new(pinkyPos, handRot, Vector3.One), new(pinkyPos, handRot, Vector3.One)),
+            ];
+
+            MotionBankHandFrame mpfb = Assert.NotNull(MotionBankHandFrame.TryFromRestPose(PoseWith(mpfbHandRot), 0, 1, 2, 3, isRight));
+            MotionBankHandFrame ue5 = Assert.NotNull(MotionBankHandFrame.TryFromRestPose(PoseWith(ue5HandRot), 0, 1, 2, 3, isRight));
+
+            // Orthonormal basis with expected handedness.
+            Assert.Equal(1f, mpfb.ThumbSide.Length(), 4);
+            Assert.Equal(1f, ue5.Fingers.Length(), 4);
+            Assert.Equal(0f, Vector3.Dot(ue5.ThumbSide, ue5.Fingers), 4);
+            Assert.Equal(0f, Vector3.Dot(ue5.Fingers, ue5.Palm), 4);
+            Assert.Equal(0f, Vector3.Dot(ue5.ThumbSide, ue5.Palm), 4);
+
+            // Converting the same anatomical grip point into bone-local space and transforming by each bone's model
+            // rotation yields the EXACT same model-space point on both rigs.
+            Vector3 anatomical = new(0.005f, 0.085f, 0.030f);
+            Vector3 worldMpfb = handPos + Vector3.Transform(mpfb.ToBoneLocal(anatomical), mpfbHandRot);
+            Vector3 worldUe5 = handPos + Vector3.Transform(ue5.ToBoneLocal(anatomical), ue5HandRot);
+            Assert.True(Vector3.Distance(worldMpfb, worldUe5) < 1e-5f, $"Expected identical world grip point, diff={Vector3.Distance(worldMpfb, worldUe5)}");
+
+            Vector3 roundTrip = ue5.FromBoneLocal(ue5.ToBoneLocal(anatomical));
+            Assert.True(Vector3.Distance(anatomical, roundTrip) < 1e-5f);
+        }
+    }
+
     // ── Minimal in-memory UE5-core-shaped GLB builders for self-contained EngineTestHost tests ─
 
     private readonly record struct TestJoint(string Name, string? Parent, Vector3 LocalPos);

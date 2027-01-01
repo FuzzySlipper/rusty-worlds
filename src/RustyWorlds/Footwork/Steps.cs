@@ -270,16 +270,18 @@ public sealed class Steps(Stride stride, StepsTuning tuning, Stride? run = null)
         foot.Is = foot.Is with { Lift = 0, Roll = (foot.Stayed ? MathF.Min(0, roll) : roll) * rolls, Down = true };
     }
 
-    /// <summary>How much too far behind the body a foot is that is down, from 0 to 1. Whoever sets off all at once takes a quick, short first step.</summary>
+    /// <summary>How much too far behind the body a foot is that is down, or still swinging back after a stop, from 0 to 1. Whoever sets off all at once takes a quick, short first step, and whoever stops dead brings a trailing foot back promptly.</summary>
     private float Late(float speed, float cadence)
     {
         float far = 0;
         for (int side = 0; side < feet.Length; side++)
         {
-            if (feet[side].Up) continue;
+            if (feet[side].Up && Walks >= HardlyWalks) continue;
             Vector3 off = Feet - feet[side].Is.Sole.At;
             float stands = (1 - Part(stride.Lands[side] - stride.Lifts[side])) / cadence;
-            far = MathF.Max(far, new Vector2(off.X, off.Z).Length() - speed * stands / 2 - new Vector2(stride.Walks[side].At.X, stride.Walks[side].At.Z).Length());
+            float reach = new Vector2(stride.Walks[side].At.X, stride.Walks[side].At.Z).Length();
+            if (feet[side].Up) reach = MathF.Max(reach, new Vector2(stride.Stands[side].At.X, stride.Stands[side].At.Z).Length());
+            far = MathF.Max(far, new Vector2(off.X, off.Z).Length() - speed * stands / 2 - reach);
         }
         return Math.Clamp((far - LeftBehind) / FarBehind, 0, 1);
     }

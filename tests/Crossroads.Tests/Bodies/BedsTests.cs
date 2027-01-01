@@ -30,7 +30,7 @@ public sealed class BedsTests(ITestOutputHelper says)
         internal Joints(IEngineContext engine, Bodies bodies, MoveTable table, string who)
         {
             (this.engine, this.bodies) = (engine, bodies);
-            using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+            using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
             using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
             AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
             which = [.. Names.Select(name => (int)AnimationJoints.IndexOf(all, name))];

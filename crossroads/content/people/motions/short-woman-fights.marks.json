@@ -1,0 +1,862 @@
+{
+  "schema": "motion-marks/1",
+  "rig": "ue5-core-82",
+  "clips": [
+    {
+      "id": "ready",
+      "name": "Ready",
+      "duration": 2.4,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 2.4,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 5,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "guard",
+      "name": "Guard",
+      "duration": 2,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 2,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 0.7,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "sidestep",
+      "name": "Sidestep",
+      "duration": 1,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0.633,
+            "endSec": 0.867,
+            "startNorm": 0.633,
+            "endNorm": 0.867,
+            "zone": "heel",
+            "maxSlideMmPerSec": 110.4,
+            "minHeightMm": 13.9
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.267,
+            "startNorm": 0,
+            "endNorm": 0.267,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 439.6,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "cut_above",
+      "name": "Cut-Above",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 1.4,
+            "endSec": 2.733,
+            "startNorm": 0.467,
+            "endNorm": 0.911,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 463.2,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "slam",
+      "name": "Slam",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 2.1,
+            "endSec": 2.667,
+            "startNorm": 0.7,
+            "endNorm": 0.889,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 478.8,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "cut_right",
+      "name": "Cut-Right",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 1.467,
+            "endSec": 1.8,
+            "startNorm": 0.489,
+            "endNorm": 0.6,
+            "zone": "heel",
+            "maxSlideMmPerSec": 391.5,
+            "minHeightMm": 12.1
+          },
+          {
+            "startSec": 2.033,
+            "endSec": 2.7,
+            "startNorm": 0.678,
+            "endNorm": 0.9,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 439.7,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "thrust",
+      "name": "Thrust",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 2.267,
+            "endSec": 2.7,
+            "startNorm": 0.756,
+            "endNorm": 0.9,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 242.2,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "punch",
+      "name": "Punch",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 1.2,
+            "endSec": 2.767,
+            "startNorm": 0.4,
+            "endNorm": 0.922,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 358.6,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "hook_right",
+      "name": "Hook-Right",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 1.167,
+            "endSec": 2.833,
+            "startNorm": 0.389,
+            "endNorm": 0.944,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 312.3,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "hook_left",
+      "name": "Hook-Left",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.9,
+            "endSec": 2.8,
+            "startNorm": 0.3,
+            "endNorm": 0.933,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 244.5,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "aim",
+      "name": "Aim",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0.233,
+            "endSec": 2.8,
+            "startNorm": 0.078,
+            "endNorm": 0.933,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 650.1,
+            "minHeightMm": 0.1
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.7,
+            "startNorm": 0,
+            "endNorm": 0.233,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 413.3,
+            "minHeightMm": 0
+          },
+          {
+            "startSec": 2.467,
+            "endSec": 3,
+            "startNorm": 0.822,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 553.9,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "bolt",
+      "name": "Bolt",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.667,
+            "endSec": 2.633,
+            "startNorm": 0.222,
+            "endNorm": 0.878,
+            "zone": "heel",
+            "maxSlideMmPerSec": 902.9,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "fireball",
+      "name": "Fireball",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.133,
+            "endSec": 0.4,
+            "startNorm": 0.044,
+            "endNorm": 0.133,
+            "zone": "heel",
+            "maxSlideMmPerSec": 245.8,
+            "minHeightMm": 11.9
+          },
+          {
+            "startSec": 0.967,
+            "endSec": 2.7,
+            "startNorm": 0.322,
+            "endNorm": 0.9,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 1926.6,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "holds_spell",
+      "name": "Holds-Spell",
+      "duration": 2.4,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 2.4,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 5.8,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "beam",
+      "name": "Beam",
+      "duration": 2.9,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 2.9,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 251.3,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "ward",
+      "name": "Ward",
+      "duration": 2.9,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.1,
+            "endSec": 2.833,
+            "startNorm": 0.034,
+            "endNorm": 0.977,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 162.1,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "flinch",
+      "name": "Flinch",
+      "duration": 1,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 1,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 56.8,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "stagger",
+      "name": "Stagger",
+      "duration": 1,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.333,
+            "endSec": 0.867,
+            "startNorm": 0.333,
+            "endNorm": 0.867,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 139,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "stagger_left",
+      "name": "Stagger-Left",
+      "duration": 1,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.433,
+            "endSec": 0.867,
+            "startNorm": 0.433,
+            "endNorm": 0.867,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 442.1,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "stagger_right",
+      "name": "Stagger-Right",
+      "duration": 1,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 0.4,
+            "endSec": 0.6,
+            "startNorm": 0.4,
+            "endNorm": 0.6,
+            "zone": "toe",
+            "maxSlideMmPerSec": 575.9,
+            "minHeightMm": 8.2
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 1,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 932.4,
+            "minHeightMm": 0
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "fall",
+      "name": "Fall",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [
+          {
+            "startSec": 2.6,
+            "endSec": 2.767,
+            "startNorm": 0.867,
+            "endNorm": 0.922,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 720.7,
+            "minHeightMm": 4.8
+          }
+        ],
+        "right": [
+          {
+            "startSec": 2.533,
+            "endSec": 2.767,
+            "startNorm": 0.844,
+            "endNorm": 0.922,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 213.4,
+            "minHeightMm": 3.5
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "shy",
+      "name": "Shy",
+      "duration": 0.9,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.9,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 35.5,
+            "minHeightMm": -0.1
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "run",
+      "name": "Run",
+      "duration": 0.62,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": []
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "run_looks_back",
+      "name": "Run-Looks-Back",
+      "duration": 0.62,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": []
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    },
+    {
+      "id": "kneel",
+      "name": "Kneel",
+      "duration": 3,
+      "marks": {},
+      "events": [],
+      "footContacts": {
+        "left": [],
+        "right": [
+          {
+            "startSec": 0.767,
+            "endSec": 0.867,
+            "startNorm": 0.256,
+            "endNorm": 0.289,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": -57
+          },
+          {
+            "startSec": 2.167,
+            "endSec": 2.267,
+            "startNorm": 0.722,
+            "endNorm": 0.756,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": -57.4
+          }
+        ]
+      },
+      "rootMotion": {
+        "mode": "in_place",
+        "totalDeltaM": [
+          0,
+          0,
+          0
+        ],
+        "horizontalDistanceM": 0,
+        "avgSpeedMps": 0,
+        "netYawDeg": 0
+      }
+    }
+  ]
+}

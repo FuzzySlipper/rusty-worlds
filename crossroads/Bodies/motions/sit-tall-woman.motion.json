@@ -1,0 +1,82 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "sit-tall-woman",
+  "name": "Sit",
+  "description": "Sitting upright fitted to 0.48 m seat for frame tall-woman (auto-generated from sit.motion.json by build-bank.mjs).",
+  "fps": 10,
+  "duration": 4,
+  "loop": true,
+  "stance": {
+    "from": "relaxed",
+    "values": {
+      "pelvis.height": -0.31061,
+      "spine.bend": 6,
+      "head.nod": 2,
+      "L.leg.raise": 77.7209,
+      "L.leg.out": 7,
+      "L.leg.twist": 6,
+      "L.knee.bend": 77.7209,
+      "L.ankle.bend": 0,
+      "L.arm.raise": 22,
+      "L.arm.direction": 88,
+      "L.elbow.bend": 32,
+      "L.forearm.turn": -60,
+      "L.hand.curl": 0.25,
+      "R.leg.raise": 77.7209,
+      "R.leg.out": 7,
+      "R.leg.twist": 6,
+      "R.knee.bend": 77.7209,
+      "R.ankle.bend": 0,
+      "R.arm.raise": 22,
+      "R.arm.direction": 88,
+      "R.elbow.bend": 32,
+      "R.forearm.turn": -60,
+      "R.hand.curl": 0.25,
+      "L.wrist.bend": -32,
+      "R.wrist.bend": -32,
+      "L.arm.twist": -22,
+      "R.arm.twist": -22
+    }
+  },
+  "layers": [
+    {
+      "track": "spine.bend",
+      "mode": "add",
+      "ease": "inOut",
+      "keys": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          1.2
+        ],
+        [
+          4,
+          0
+        ]
+      ]
+    },
+    {
+      "track": "head.nod",
+      "mode": "add",
+      "ease": "inOut",
+      "keys": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          -1
+        ],
+        [
+          4,
+          0
+        ]
+      ]
+    }
+  ]
+}

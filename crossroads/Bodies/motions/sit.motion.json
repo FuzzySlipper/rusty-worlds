@@ -3,7 +3,7 @@
   "rig": "parahuman-mpfb-123-v1",
   "id": "sit",
   "name": "Sit",
-  "description": "Sitting upright with the hands on the thighs, breathing. The origin is under the hips. How low the hips come and how far the knees bend is fitted to each body by make-people.mjs.",
+  "description": "Sitting upright with the hands on the thighs, breathing. The origin is under the hips. How low the hips come and how far the knees bend is fitted to each frame by build-bank.mjs.",
   "fps": 10,
   "duration": 4.0,
   "loop": true,

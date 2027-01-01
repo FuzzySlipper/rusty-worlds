@@ -1,0 +1,5 @@
+## What is new
+
+- `MotionBankHandFrame` (`RustyWorlds.Presentation`) and `MotionBankArm.HandFrame` derive a rig-agnostic anatomical hand basis `(ThumbSide, Fingers, Palm)` from a skeleton's rest pose (`hand_{l,r}`, `middle_01_{l,r}`, `index_01_{l,r}`, `pinky_01_{l,r}`). Games that orient held tools or weapons programmatically work identically across canonical `ue5-core-82`, `fp-view-68`, and legacy `mpfb-123` hand bone axes with zero per-step allocations.
+- `Steps` (`RustyWorlds.Footwork`) now keeps recovery cadence brisk when a trailing foot is still swinging back under a stopped body (`Walks < HardlyWalks`), preventing a foot that lifts right as a run blend hits zero from lingering stretched out behind wide-stance skeletons.
+- Crossroads' people and third-person combat animations are now built via Asset Studio's `motion-bank/1` pipeline (`crossroads/Bodies/bank.json`, `rig: "ue5-core-82"`) and loaded through `RustyWorlds.Presentation.MotionBank` with all 16 `Ue5HumanoidRig` `Follow` + `Counter` limb twists across all four frames (`tall-man`, `short-man`, `short-woman`, `tall-woman`).

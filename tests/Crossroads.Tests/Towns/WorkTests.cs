@@ -126,7 +126,7 @@ public sealed class WorkTests
                 foreach (Box part in anvil.Tools[tool].Parts)
                 {
                     Transform hand = pose[hands[tool]].World;
-                    Vector3 held = hand.Translation + Vector3.Transform(Fist.Holds(anvil.Tools[tool].Right, part.Centre).At, hand.Rotation);
+                    Vector3 held = hand.Translation + Vector3.Transform(Fist.Holds(bodies.HandFrameOf(name, anvil.Tools[tool].Right), part.Centre).At, hand.Rotation);
                     float far = Vector3.Distance(held, Bodies.Lies(anvil.Tools[tool], part, spot.Feet, spot.Yaw).Centre);
                     if (far > jumps) (jumps, when) = (far, $"{(tool == 0 ? "the hammer" : "the tongs")} at {works.Stage} {works.Into:0.00}, turned {MathF.IEEERemainder(game.Of(smith).Yaw - spot.Yaw, MathF.Tau):0.00}");
                 }

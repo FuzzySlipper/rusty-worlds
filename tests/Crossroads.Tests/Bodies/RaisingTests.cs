@@ -29,7 +29,7 @@ public sealed class RaisingTests(ITestOutputHelper says)
             string[] people = [.. table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First())];
             int[][] joints = [.. people.Select(who =>
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 return names.Select(name => (int)AnimationJoints.IndexOf(all, name)).ToArray();

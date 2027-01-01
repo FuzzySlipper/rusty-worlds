@@ -109,7 +109,7 @@ public sealed class WaterTests(ITestOutputHelper says)
             List<string> failed = [];
             foreach (string who in table.People.GroupBy(one => one.Value, one => one.Key).Select(those => those.First()))
             {
-                using ContentReference file = engine.Content.OpenReference(new(table.Bodies[table.BodyOf(who)!].Model));
+                using ContentReference file = engine.Content.OpenReference(new(table.ModelOf(table.BodyOf(who)!)));
                 using RenderResource mesh = engine.Animation.OpenAnimatedMeshFromContent(new(file));
                 AnimationJointInfo[] all = engine.Animation.ReadJoints(mesh).ToArray();
                 int[] joints = [.. names.Select(name => (int)AnimationJoints.IndexOf(all, name))], fingers = [.. middle.Select(name => (int)AnimationJoints.IndexOf(all, name))];
