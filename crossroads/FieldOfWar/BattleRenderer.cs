@@ -1,9 +1,24 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Rusty.Engine;
+using RustyWorlds.Presentation;
 
 namespace Crossroads.FieldOfWar;
 
 internal enum ShadowsMode : byte { Near50m, All, Off }
+
+internal enum WeaponStance : byte
+{
+    MusketShoulder,
+    MusketLoad,
+    MusketAim,
+    MusketMelee,
+    MusketWaver,
+    SwordStand,
+    SwordCombat,
+    RammerHold,
+    FlagStand,
+}
 
 /// <summary>
 /// One recorded visibility or tier transition (lead's Addition #3), used to count visible pop-in and photograph the worst 3.
@@ -25,7 +40,9 @@ internal readonly record struct PopEvent(
 
 /// <summary>
 /// Decides for every soldier whether it is drawn, which tier (Near parahuman / Mid merged / Far static) it uses,
-/// whether it casts shadows, and whether its animation is paused.
+/// whether it casts shadows, how its weapon is attached to <c>hand_r</c> via <see cref="HeldProp"/> +
+/// <see cref="MeshJointAttachment"/> (and dropped cleanly on <see cref="SoldierAct.Fall"/>), and drives chained
+/// volley &amp; melee combat animations via zero-allocation <see cref="MotionSequence"/>.
 /// Implements the docs/battles.md importance order + melee body-occlusion + batched PowderSmoke.ReadAlong culling + pop-in counter.
 /// </summary>
 internal sealed class BattleRenderer : IDisposable
@@ -43,6 +60,119 @@ internal sealed class BattleRenderer : IDisposable
     private const int SamplesPerCompany = 5;
     private const int MaxSmokeLines = 256;
 
+    private readonly struct WeaponGripSet
+    {
+        internal readonly PropGrip MusketShoulder;
+        internal readonly PropGrip MusketLoad;
+        internal readonly PropGrip MusketAim;
+        internal readonly PropGrip MusketMelee;
+        internal readonly PropGrip MusketWaver;
+        internal readonly PropGrip SwordStand;
+        internal readonly PropGrip SwordCombat;
+        internal readonly PropGrip RammerHold;
+        internal readonly PropGrip FlagStand;
+
+        internal WeaponGripSet(SoldierLooks looks, SoldierLooks.SkinnedAsset asset)
+        {
+            MotionBankHandFrame hand = asset.RightHandFrame;
+            // Anatomical closed-fist center (thumbSide, fingers, palm) matching Fist.AnatomicalMiddle.
+            Vector3 fist = new(0.005f, 0.085f, 0.030f);
+
+            // Sample exact model-space hand poses in the real clips so every stance aligns accurately in soldier
+            // model space (+Z forward, +Y up, -X right) while remaining 100% rig-agnostic through MotionBankHandFrame.
+            (Transform standHandR, _) = looks.SampleHandsInClip(asset, "Standing-Idle", 0.0f);
+            (Transform loadHandR, _) = looks.SampleHandsInClip(asset, "Load", 0.15f);
+            (Transform aimHandR, Transform aimHandL) = looks.SampleHandsInClip(asset, "Aim", 0.50f);
+            (Transform readyHandR, _) = looks.SampleHandsInClip(asset, "Ready", 0.50f);
+
+            static PropGrip AlignInModel(
+                in MotionBankHandFrame handFrame,
+                in Transform clipHandR,
+                Vector3 gripOrigin,
+                Vector3 desiredShaftModel,
+                Vector3 desiredTopModel)
+            {
+                Quaternion invHand = Quaternion.Inverse(Quaternion.Normalize(clipHandR.Rotation));
+                Vector3 anatShaft = handFrame.FromBoneLocal(Vector3.Transform(Vector3.Normalize(desiredShaftModel), invHand));
+                Vector3 anatTop = handFrame.FromBoneLocal(Vector3.Transform(Vector3.Normalize(desiredTopModel), invHand));
+                return PropGrip.FromHandFrame(handFrame, gripOrigin, anatShaft, anatTop);
+            }
+
+            // Musket Shoulder Arms (Stand / March): upright at right shoulder, bayonet skyward.
+            MusketShoulder = AlignInModel(
+                hand, standHandR, fist,
+                desiredShaftModel: new Vector3(0.04f, 0.99f, 0.08f),
+                desiredTopModel: new Vector3(0f, -0.08f, 0.99f));
+
+            // Musket Load: held cleanly upright in front of the soldier while pouring/ramming.
+            MusketLoad = AlignInModel(
+                hand, loadHandR, new Vector3(0.01f, 0.085f, 0.035f),
+                desiredShaftModel: new Vector3(0.05f, 0.96f, 0.25f),
+                desiredTopModel: new Vector3(0f, -0.25f, 0.96f));
+
+            // Musket Aim / Fire: align barrel directly along the soldier's two-handed aiming line from hand_r toward
+            // extended hand_l (clamped gently forward), barrel sights dead up (+Y)!
+            Vector3 twoHandAim = aimHandL.Translation - aimHandR.Translation;
+            Vector3 aimShaft = twoHandAim.LengthSquared() > 0.02f
+                ? Vector3.Normalize(new Vector3(twoHandAim.X * 0.45f, Math.Clamp(twoHandAim.Y, -0.06f, 0.06f), MathF.Max(0.25f, twoHandAim.Z)))
+                : new Vector3(0.02f, 0.01f, 1.0f);
+            MusketAim = AlignInModel(
+                hand, aimHandR, fist,
+                desiredShaftModel: aimShaft,
+                desiredTopModel: Vector3.UnitY);
+
+            // Musket Melee (Ready / Thrust / Cut-Right / Cut-Above / Guard): bayonet leveled forward & slightly up
+            // straight at opposing fighters (not tilted into the sky!).
+            MusketMelee = AlignInModel(
+                hand, readyHandR, fist,
+                desiredShaftModel: new Vector3(0.10f, 0.16f, 0.98f),
+                desiredTopModel: Vector3.UnitY);
+
+            // Musket Waver: slightly canted high guard / recoil angle.
+            MusketWaver = AlignInModel(
+                hand, readyHandR, fist,
+                desiredShaftModel: new Vector3(0.16f, 0.34f, 0.92f),
+                desiredTopModel: Vector3.UnitY);
+
+            // Officer sabre: hilt gripped cleanly in fist, blade raised smartly forward & up.
+            SwordStand = AlignInModel(
+                hand, standHandR, fist,
+                desiredShaftModel: new Vector3(-0.08f, 0.28f, 0.95f),
+                desiredTopModel: Vector3.UnitY);
+
+            SwordCombat = AlignInModel(
+                hand, readyHandR, fist,
+                desiredShaftModel: new Vector3(0.04f, 0.46f, 0.88f),
+                desiredTopModel: Vector3.UnitY);
+
+            // Artillery sponge & rammer pole: angled forward toward the bronze 12-pounder barrel.
+            RammerHold = AlignInModel(
+                hand, loadHandR, fist,
+                desiredShaftModel: new Vector3(0.06f, 0.28f, 0.95f),
+                desiredTopModel: Vector3.UnitY);
+
+            // Regimental flag: staff held dead vertical in hand_r, banner flying cleanly.
+            FlagStand = AlignInModel(
+                hand, standHandR, new Vector3(0.01f, 0.085f, 0.035f),
+                desiredShaftModel: new Vector3(0f, 1.0f, 0.02f),
+                desiredTopModel: new Vector3(0f, -0.02f, 1.0f));
+        }
+
+        internal PropGrip For(WeaponStance stance) => stance switch
+        {
+            WeaponStance.MusketShoulder => MusketShoulder,
+            WeaponStance.MusketLoad => MusketLoad,
+            WeaponStance.MusketAim => MusketAim,
+            WeaponStance.MusketMelee => MusketMelee,
+            WeaponStance.MusketWaver => MusketWaver,
+            WeaponStance.SwordStand => SwordStand,
+            WeaponStance.SwordCombat => SwordCombat,
+            WeaponStance.RammerHold => RammerHold,
+            WeaponStance.FlagStand => FlagStand,
+            _ => MusketShoulder,
+        };
+    }
+
     internal sealed class DrawState
     {
         internal SoldierTier Tier = SoldierTier.None;
@@ -56,6 +186,19 @@ internal sealed class BattleRenderer : IDisposable
         internal float Transmittance = 1f;
         internal float Priority;
         internal readonly SoldierLooks.AnimatedSlot Anim = new();
+        internal readonly MotionSequence Sequence = new();
+        internal MotionFrame CurrentFrame = MotionFrame.None;
+        internal HeldProp? Prop;
+        internal WeaponStance LastStance = (WeaponStance)255;
+        internal SoldierAct LastAct = (SoldierAct)255;
+        internal int LastFireCount;
+        internal int LastHitReactionCount;
+        internal bool SequenceInitialized;
+        internal bool WeaponAttachedInEngine;
+        internal ulong AttachedPropId;
+        internal ulong AttachedBearerId;
+        internal string? AttachedJoint;
+        internal SoldierTier AttachedTier;
     }
 
     private static long nextSceneTag;
@@ -64,13 +207,39 @@ internal sealed class BattleRenderer : IDisposable
     private readonly SoldierLooks skinned;
     private readonly FarFigures statics;
     private readonly List<DrawState> states = new(1300);
-    private readonly List<AppearanceFact> facts = new(1400);
+    private readonly List<AppearanceFact> facts = new(1600);
     private readonly List<int> activeIndices = new(1300);
     private readonly List<int> nearbyIndices = new(128);
     private readonly PowderSmokeLine[] smokeLines = new PowderSmokeLine[MaxSmokeLines];
     private readonly float[] smokeResults = new float[MaxSmokeLines];
     private readonly int[] smokeCompanyForLine = new int[MaxSmokeLines];
     private readonly List<PopEvent> worstPops = new(16);
+
+    // Pre-allocated buffers for MeshJointAttachment publication via PublishChanges (0 allocs in steady state).
+    private AppearanceFact[] weaponChangeFacts = new AppearanceFact[256];
+    private MeshJointAttachment[] weaponJointAttachments = new MeshJointAttachment[256];
+    private int weaponChangeCount;
+
+    // Pre-computed anatomical PropGrip sets per soldier mesh asset.
+    private readonly WeaponGripSet[,] nearGrips = new WeaponGripSet[2, 2];
+    private readonly WeaponGripSet[,] mid22Grips = new WeaponGripSet[2, 2];
+    private readonly WeaponGripSet[] mid125Grips = new WeaponGripSet[2];
+
+    // Pre-allocated ClipStep[] chains shared by all soldiers (0 bytes allocated per frame).
+    private readonly ClipStep[] standChain;
+    private readonly ClipStep[] marchChain;
+    private readonly ClipStep[] loadChain;
+    private readonly ClipStep[] aimVolleyChain;
+    private readonly ClipStep[] fireRecoilChain;
+    private readonly ClipStep[] fallChain;
+    private readonly ClipStep[] flinchReactionChain;
+    private readonly ClipStep[] staggerReactionChain;
+    private readonly ClipStep[] staggerLeftReactionChain;
+    private readonly ClipStep[] staggerRightReactionChain;
+    private readonly ClipStep[][] meleeComboChains;
+    private readonly ClipStep[] officerMeleeComboChain;
+    private readonly float fallClipDuration;
+    private readonly float loadClipDuration;
 
     // Static props: terrain, 12-pounder gun, camp tents & campfires.
     private const ulong TerrainObjectId = 1;
@@ -80,6 +249,8 @@ internal sealed class BattleRenderer : IDisposable
     private readonly List<(ulong Id, Appearance Look, Transform Pose, bool CastsShadow)> campProps = [];
 
     private double lastSmokeQuery = -10.0;
+    private double lastPublishTime;
+    private bool hasLastPublishTime;
     private double suppressPopUntil = 0.6;
     private bool firstPublishDone;
     private bool suppressNextPublish;
@@ -90,6 +261,85 @@ internal sealed class BattleRenderer : IDisposable
     {
         (this.engine, this.skinned, this.statics) = (engine, skinned, statics);
         BuildCampProps();
+
+        for (int s = 0; s < 2; s++)
+        {
+            BattleSide side = (BattleSide)s;
+            for (int v = 0; v < 2; v++)
+            {
+                nearGrips[s, v] = new WeaponGripSet(skinned, skinned.AssetOf(side, SoldierTier.Near, RigMode.Pruned22, v));
+                mid22Grips[s, v] = new WeaponGripSet(skinned, skinned.AssetOf(side, SoldierTier.Mid, RigMode.Pruned22, v));
+            }
+            mid125Grips[s] = new WeaponGripSet(skinned, skinned.AssetOf(side, SoldierTier.Mid, RigMode.Full125, 0));
+        }
+
+        SoldierLooks.SkinnedAsset refAsset = skinned.ReferenceAsset;
+        float standDur = refAsset.ClipDuration("Standing-Idle", 8.0f);
+        float walkDur = refAsset.ClipDuration("Walk", 1.067f);
+        loadClipDuration = refAsset.ClipDuration("Load", 4.0f);
+        float aimDur = refAsset.ClipDuration("Aim", 3.0f);
+        fallClipDuration = refAsset.ClipDuration("Fall", 3.0f);
+        float lieDur = refAsset.ClipDuration("Lie", 5.0f);
+        float flinchDur = refAsset.ClipDuration("Flinch", 1.0f);
+        float staggerDur = refAsset.ClipDuration("Stagger", 1.0f);
+        float staggerLeftDur = refAsset.ClipDuration("Stagger-Left", 1.0f);
+        float staggerRightDur = refAsset.ClipDuration("Stagger-Right", 1.0f);
+        float readyDur = refAsset.ClipDuration("Ready", 2.4f);
+        float guardDur = refAsset.ClipDuration("Guard", 2.0f);
+        float thrustDur = refAsset.ClipDuration("Thrust", 3.0f);
+        float cutRightDur = refAsset.ClipDuration("Cut-Right", 3.0f);
+        float cutAboveDur = refAsset.ClipDuration("Cut-Above", 3.0f);
+
+        standChain = [new ClipStep("Standing-Idle", standDur, Rate: 1.0f, CrossfadeSeconds: 0.20f, Loop: true)];
+        marchChain = [new ClipStep("Walk", walkDur, Rate: 1.05f, CrossfadeSeconds: 0.16f, Loop: true)];
+        loadChain = [new ClipStep("Load", loadClipDuration, Rate: 0.90f, CrossfadeSeconds: 0.18f, Loop: true)];
+        // Line volley Aim raises musket (0..1/3) and holds level aim (1/3..2/3) until the shot fires FireRecoilChain!
+        aimVolleyChain = [new ClipStep("Aim", aimDur, Rate: 0.85f, CrossfadeSeconds: 0.18f, Loop: false, HoldEnd: true)];
+        // Short recoil impulse at the exact volley shot moment (~0.65 s), then MotionSequence resumes Load!
+        fireRecoilChain = [new ClipStep("Flinch", flinchDur, Rate: 1.55f, CrossfadeSeconds: 0.06f, Loop: false, HoldEnd: false)];
+        // Fall clip is 3 parts (0..1/3 fall, 1/3..2/3 lie, 2/3..1 get up): play the fall down-stroke then hold Lie!
+        fallChain =
+        [
+            new ClipStep("Fall", fallClipDuration * 0.35f, Rate: 1.15f, CrossfadeSeconds: 0.10f, Loop: false, HoldEnd: false),
+            new ClipStep("Lie", lieDur * 0.08f, Rate: 1.0f, CrossfadeSeconds: 0.18f, Loop: false, HoldEnd: true),
+        ];
+
+        flinchReactionChain = [new ClipStep("Flinch", flinchDur, Rate: 1.35f, CrossfadeSeconds: 0.08f, Loop: false, HoldEnd: false)];
+        staggerReactionChain = [new ClipStep("Stagger", staggerDur, Rate: 1.25f, CrossfadeSeconds: 0.08f, Loop: false, HoldEnd: false)];
+        staggerLeftReactionChain = [new ClipStep("Stagger-Left", staggerLeftDur, Rate: 1.25f, CrossfadeSeconds: 0.08f, Loop: false, HoldEnd: false)];
+        staggerRightReactionChain = [new ClipStep("Stagger-Right", staggerRightDur, Rate: 1.25f, CrossfadeSeconds: 0.08f, Loop: false, HoldEnd: false)];
+
+        // Varied looping melee combat combos (3-equal-thirds combat clips sped up to crisp ~1.5-1.7 s tempo).
+        meleeComboChains =
+        [
+            [
+                new ClipStep("Ready", MathF.Min(0.65f, readyDur), Rate: 1.10f, CrossfadeSeconds: 0.14f),
+                new ClipStep("Thrust", thrustDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Guard", guardDur, Rate: 1.45f, CrossfadeSeconds: 0.14f),
+                new ClipStep("Cut-Right", cutRightDur, Rate: 1.80f, CrossfadeSeconds: 0.12f),
+            ],
+            [
+                new ClipStep("Guard", guardDur, Rate: 1.50f, CrossfadeSeconds: 0.14f),
+                new ClipStep("Cut-Above", cutAboveDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Ready", MathF.Min(0.60f, readyDur), Rate: 1.10f, CrossfadeSeconds: 0.14f),
+                new ClipStep("Thrust", thrustDur, Rate: 1.90f, CrossfadeSeconds: 0.12f),
+            ],
+            [
+                new ClipStep("Thrust", thrustDur, Rate: 1.95f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Cut-Right", cutRightDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Guard", guardDur, Rate: 1.55f, CrossfadeSeconds: 0.14f),
+                new ClipStep("Cut-Above", cutAboveDur, Rate: 1.80f, CrossfadeSeconds: 0.12f),
+            ],
+        ];
+
+        officerMeleeComboChain =
+        [
+            new ClipStep("Ready", MathF.Min(0.55f, readyDur), Rate: 1.10f, CrossfadeSeconds: 0.14f),
+            new ClipStep("Cut-Right", cutRightDur, Rate: 1.90f, CrossfadeSeconds: 0.12f),
+            new ClipStep("Cut-Above", cutAboveDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
+            new ClipStep("Guard", guardDur, Rate: 1.45f, CrossfadeSeconds: 0.14f),
+            new ClipStep("Thrust", thrustDur, Rate: 1.90f, CrossfadeSeconds: 0.12f),
+        ];
     }
 
     internal ShadowsMode Shadows { get; set; } = ShadowsMode.Near50m;
@@ -109,6 +359,8 @@ internal sealed class BattleRenderer : IDisposable
     internal int DrawnMid { get; private set; }
     internal int DrawnFar { get; private set; }
     internal int DrawnWeapons { get; private set; }
+    internal int HeldWeaponsAttached { get; private set; }
+    internal int DroppedWeaponsDrawn { get; private set; }
     internal int DrawnShadows { get; private set; }
     internal int CulledBySmoke { get; private set; }
     internal int CulledByBodies { get; private set; }
@@ -123,6 +375,28 @@ internal sealed class BattleRenderer : IDisposable
     internal int AnimCreatedTotal => skinned.TotalCreated;
     internal int AnimDisposedTotal => skinned.TotalDisposed;
     internal int LiveFactCount => facts.Count;
+
+    // Inspection helpers for real-Engine tests.
+    internal ReadOnlySpan<AppearanceFact> LastPublishedFacts => CollectionsMarshal.AsSpan(facts);
+    internal ReadOnlySpan<MeshJointAttachment> LastPublishedJointAttachments => weaponJointAttachments.AsSpan(0, weaponChangeCount);
+    internal ulong PublishedObjectIdOf(ulong localId) => ObjId(localId);
+
+    internal string ActiveClipOf(int soldierIndex) =>
+        (uint)soldierIndex < (uint)states.Count ? states[soldierIndex].CurrentFrame.Clip : "";
+
+    internal bool IsWeaponAttachedOf(int soldierIndex) =>
+        (uint)soldierIndex < (uint)states.Count && states[soldierIndex].WeaponAttachedInEngine;
+
+    internal string? AttachedJointOf(int soldierIndex) =>
+        (uint)soldierIndex < (uint)states.Count ? states[soldierIndex].AttachedJoint : null;
+
+    internal bool IsWeaponDroppedOf(int soldierIndex) =>
+        (uint)soldierIndex < (uint)states.Count && states[soldierIndex].Prop is { IsDropped: true };
+
+    internal Transform? DroppedWeaponTransformOf(int soldierIndex) =>
+        (uint)soldierIndex < (uint)states.Count && states[soldierIndex].Prop is { IsDropped: true } prop
+            ? prop.DroppedTransform
+            : null;
 
     // Pop-in telemetry (lead's Addition #3): separates true plain-sight pops (T > 0.10) from normal smoke-edge reveals (0.04 < T <= 0.10).
     internal int TotalShowHideTransitions { get; private set; }
@@ -158,7 +432,10 @@ internal sealed class BattleRenderer : IDisposable
     {
         for (int i = 0; i < states.Count; i++) skinned.ResetSlot(states[i].Anim);
         states.Clear();
+        weaponChangeCount = 0;
         lastSmokeQuery = -10.0;
+        lastPublishTime = 0.0;
+        hasLastPublishTime = false;
         suppressPopUntil = 0.0;
         firstPublishDone = false;
         hasLastEye = false;
@@ -214,6 +491,12 @@ internal sealed class BattleRenderer : IDisposable
         lastEye = eye;
         hasLastEye = true;
 
+        double rawDt = hasLastPublishTime ? cast.Time - lastPublishTime : 0.0;
+        bool jumpedAhead = rawDt > 1.0;
+        float stepDt = rawDt <= 0.0 ? 0f : (jumpedAhead ? 0.016f : (float)rawDt);
+        lastPublishTime = cast.Time;
+        hasLastPublishTime = true;
+
         // 1. Batched zero-alloc PowderSmoke.ReadAlong at 5 Hz across all companies (plus immediate query on first frame or camera teleport).
         if (allowSmokeQuery && (cast.Time - lastSmokeQuery >= SmokeQueryInterval || !firstPublishDone || teleported))
         {
@@ -234,6 +517,7 @@ internal sealed class BattleRenderer : IDisposable
             {
                 st.Shown = false;
                 st.Tier = SoldierTier.None;
+                st.WeaponAttachedInEngine = false;
                 continue;
             }
 
@@ -357,8 +641,9 @@ internal sealed class BattleRenderer : IDisposable
             activeIndices.Sort((a, b) => states[b].Priority.CompareTo(states[a].Priority));
         }
 
-        // 5. Build AppearanceFact snapshot (terrain + cannon + camp props + soldiers + flags).
+        // 5. Build AppearanceFact snapshot (terrain + cannon + camp props + soldiers + joint-attached/dropped weapons & flags).
         facts.Clear();
+        weaponChangeCount = 0;
         facts.Add(new AppearanceFact(ObjId(TerrainObjectId), false, 0, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One), terrainLook, true, RenderLayer.Scene, ShadowCasting.None));
         Quaternion cannonTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI - cast.GunYaw);
         facts.Add(new AppearanceFact(ObjId(CannonObjectId), false, 0, new Transform(cast.GunPosition, cannonTurn, Vector3.One), statics.Cannon, true, RenderLayer.Scene,
@@ -376,6 +661,8 @@ internal sealed class BattleRenderer : IDisposable
         DrawnMid = 0;
         DrawnFar = 0;
         DrawnWeapons = 0;
+        HeldWeaponsAttached = 0;
+        DroppedWeaponsDrawn = 0;
         DrawnShadows = 0;
         GunCrewDrawn = 0;
         OfficersAndFlagsDrawn = 0;
@@ -423,7 +710,19 @@ internal sealed class BattleRenderer : IDisposable
             st.Initialized = true;
 
             Quaternion turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI - s.Yaw);
-            Transform pose = new(s.Position, turn, new Vector3(s.Scale));
+            Transform pose;
+            if (s.Act == SoldierAct.Fall && tier is SoldierTier.Near or SoldierTier.Mid)
+            {
+                // Fall/Lie clips keep the skeleton upright in model space; tip smoothly backward onto the ground.
+                float fallDown = Math.Clamp(s.ActPhase, 0f, 1f);
+                float easedDown = fallDown * fallDown * (3f - 2f * fallDown);
+                Quaternion layBack = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -easedDown * MathF.PI * 0.5f);
+                pose = new(s.Position + Vector3.UnitY * (0.12f * s.Scale * easedDown), Quaternion.Normalize(turn * layBack), new Vector3(s.Scale));
+            }
+            else
+            {
+                pose = new(s.Position, turn, new Vector3(s.Scale));
+            }
 
             if (wantShow)
             {
@@ -448,6 +747,7 @@ internal sealed class BattleRenderer : IDisposable
                 {
                     DrawnFar++;
                     look = statics.Soldier(s.Side, PoseOf(s));
+                    st.WeaponAttachedInEngine = false;
                 }
                 else
                 {
@@ -458,35 +758,49 @@ internal sealed class BattleRenderer : IDisposable
 
                 bool castsShadow = Shadows == ShadowsMode.All || (Shadows == ShadowsMode.Near50m && st.Distance <= ShadowCutoff);
                 if (castsShadow) DrawnShadows++;
-                facts.Add(new AppearanceFact(ObjId(s.ObjectId), false, 0, pose, look, true, RenderLayer.Scene, castsShadow ? ShadowCasting.Cast : ShadowCasting.None));
+                ulong bearerObjId = ObjId(s.ObjectId);
+                facts.Add(new AppearanceFact(bearerObjId, false, 0, pose, look, true, RenderLayer.Scene, castsShadow ? ShadowCasting.Cast : ShadowCasting.None));
 
-                if (s.FlagObjectId != 0 && s.Act != SoldierAct.Fall)
+                if (tier == SoldierTier.Far)
                 {
-                    Vector3 flagPos = s.Position + Vector3.Transform(new Vector3(0.35f, 0f, 0.25f), turn);
-                    facts.Add(new AppearanceFact(ObjId(s.FlagObjectId), false, 0, new Transform(flagPos, turn, Vector3.One),
-                        s.Side == BattleSide.Blue ? statics.BlueFlag : statics.RedFlag, true, RenderLayer.Scene, ShadowCasting.None));
+                    // Far static soldiers have muskets baked in; only distant flag bearers get an upright static banner.
+                    if (s.FlagObjectId != 0 && s.Act != SoldierAct.Fall)
+                    {
+                        Vector3 flagPos = s.Position + Vector3.Transform(new Vector3(0.35f, 0f, 0.25f), turn);
+                        facts.Add(new AppearanceFact(ObjId(s.FlagObjectId), false, 0, new Transform(flagPos, turn, Vector3.One),
+                            s.Side == BattleSide.Blue ? statics.BlueFlag : statics.RedFlag, true, RenderLayer.Scene, ShadowCasting.None));
+                    }
                 }
-                else if (tier is SoldierTier.Near or SoldierTier.Mid && s.Role != BattleRole.FlagBearer)
+                else
                 {
-                    // Every Near/Mid soldier carries a musket+bayonet (or officer sword / artillery rammer); Far static poses already have muskets baked in.
-                    (Appearance weaponLook, Transform weaponPose) = WeaponFor(s, tier, turn);
-                    ShadowCasting weaponShadow = tier == SoldierTier.Near && Shadows != ShadowsMode.Off ? ShadowCasting.Cast : ShadowCasting.None;
-                    facts.Add(new AppearanceFact(ObjId(s.WeaponObjectId), false, 0, weaponPose, weaponLook, true, RenderLayer.Scene, weaponShadow));
-                    DrawnWeapons++;
+                    // Near and Mid soldiers hold their weapon/flag attached to hand_r via HeldProp + MeshJointAttachment,
+                    // and detach/drop it onto the ground when they fall.
+                    PublishSkinnedWeapon(s, co, st, tier, bearerObjId, turn, stepDt);
                 }
             }
-            else if (st.Anim.Instance is not null && tier is SoldierTier.Near or SoldierTier.Mid)
+            else
             {
-                // Keep hidden skinned instance retained with Visible=false (and Pause below) so re-showing has zero creation churn.
-                Appearance look = skinned.AppearanceOf(s.Side, st.Anim.Tier, st.Anim.Rig, st.Anim.Variant);
-                facts.Add(new AppearanceFact(ObjId(s.ObjectId), false, 0, pose, look, false, RenderLayer.Scene, ShadowCasting.None));
+                st.WeaponAttachedInEngine = false;
+                if (st.Anim.Instance is not null && tier is SoldierTier.Near or SoldierTier.Mid)
+                {
+                    // Keep hidden skinned instance retained with Visible=false (and Pause below) so re-showing has zero creation churn.
+                    Appearance look = skinned.AppearanceOf(s.Side, st.Anim.Tier, st.Anim.Rig, st.Anim.Variant);
+                    facts.Add(new AppearanceFact(ObjId(s.ObjectId), false, 0, pose, look, false, RenderLayer.Scene, ShadowCasting.None));
+                }
             }
         }
 
-        engine.Graphics.PublishSnapshot(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(facts));
+        engine.Graphics.PublishSnapshot(CollectionsMarshal.AsSpan(facts));
+        if (weaponChangeCount > 0)
+        {
+            engine.Graphics.PublishChanges(new AppearanceChangesRequest(
+                weaponChangeFacts.AsMemory(0, weaponChangeCount),
+                ReadOnlyMemory<ulong>.Empty,
+                weaponJointAttachments.AsMemory(0, weaponChangeCount)));
+        }
         firstPublishDone = true;
 
-        // 6. Sync skinned AnimationInstances AFTER PublishSnapshot (and explicitly Pause hidden/fallen/still figures!).
+        // 6. Step MotionSequence and sync skinned AnimationInstances AFTER PublishSnapshot (pausing hidden/fallen/still figures).
         ActiveSkinnedPlaying = 0;
         ActiveSkinnedPaused = 0;
         for (int i = 0; i < soldiers.Count; i++)
@@ -499,9 +813,17 @@ internal sealed class BattleRenderer : IDisposable
                 if (st.Anim.Instance is not null) skinned.ResetSlot(st.Anim);
                 continue;
             }
-            (string clip, float rate, bool holdEnd, bool isStill) = ClipFor(s);
+            if (st.Tier is not (SoldierTier.Near or SoldierTier.Mid))
+            {
+                if (st.Anim.Instance is not null) skinned.ResetSlot(st.Anim);
+                continue;
+            }
+
+            MotionFrame frame = StepSoldierSequence(s, co, st, stepDt, jumpedAhead);
+            st.CurrentFrame = frame;
+            bool isStill = s.Act == SoldierAct.Stand && !st.Sequence.IsInterrupted;
             bool pauseStill = PauseStill && isStill && st.Distance > 30f;
-            skinned.SyncAnimation(st.Anim, ObjId(s.ObjectId), s.Side, st.Tier, Rig, s.Variant, st.Shown, clip, rate, holdEnd, s.ActPhase, pauseStill);
+            skinned.SyncAnimation(st.Anim, ObjId(s.ObjectId), s.Side, st.Tier, Rig, s.Variant, st.Shown, frame, st.Sequence.IsCompleted, pauseStill);
             if (st.Anim.Instance is not null)
             {
                 if (st.Anim.Paused) ActiveSkinnedPaused++;
@@ -627,68 +949,295 @@ internal sealed class BattleRenderer : IDisposable
             (e.VisiblePop ? 10_000f : 0f) + (e.Kind != "tier" ? 2_000f : 0f) + e.ApproxHeightPx * e.Transmittance;
     }
 
-    private (Appearance Look, Transform Pose) WeaponFor(BattleCast.Soldier s, SoldierTier tier, Quaternion bodyTurn)
+    private void PublishSkinnedWeapon(
+        BattleCast.Soldier s,
+        BattleCast.Company co,
+        DrawState st,
+        SoldierTier tier,
+        ulong bearerObjId,
+        Quaternion bodyTurn,
+        float stepDt)
     {
-        Appearance look = s.Role switch
-        {
-            BattleRole.Officer => statics.Sword,
-            BattleRole.GunCrew => statics.Rammer,
-            _ => tier == SoldierTier.Near ? statics.MusketNear : statics.MusketMid,
-        };
+        bool isFlag = s.Role == BattleRole.FlagBearer && s.FlagObjectId != 0;
+        ulong propObjId = ObjId(isFlag ? s.FlagObjectId : s.WeaponObjectId);
+        Appearance look = isFlag
+            ? (s.Side == BattleSide.Blue ? statics.HeldBlueFlag : statics.HeldRedFlag)
+            : s.Role switch
+            {
+                BattleRole.Officer => statics.Sword,
+                BattleRole.GunCrew => statics.Rammer,
+                _ => tier == SoldierTier.Near ? statics.MusketNear : statics.MusketMid,
+            };
 
-        // Soldier local space: +Z forward, +Y up, -X right hand, +X left hand.
-        Vector3 localOffset;
-        Quaternion localRot;
+        ShadowCasting weaponShadow = !isFlag && tier == SoldierTier.Near && Shadows != ShadowsMode.Off
+            ? ShadowCasting.Cast
+            : ShadowCasting.None;
+
+        WeaponStance stance = StanceFor(s, co, st);
+        ref readonly WeaponGripSet grips = ref GripSetOf(s.Side, tier, Rig, s.Variant);
+        PropGrip targetGrip = grips.For(stance);
+
+        if (st.Prop is null)
+        {
+            st.Prop = new HeldProp(targetGrip);
+            st.LastStance = stance;
+        }
+
         if (s.Act == SoldierAct.Fall)
         {
-            localOffset = new Vector3(-0.34f, 0.06f, 0.24f);
-            localRot = Quaternion.CreateFromYawPitchRoll(0.45f, 0f, MathF.PI * 0.5f);
+            if (st.Prop.IsHeld)
+            {
+                float clearance = isFlag ? 0.045f : 0.035f;
+                if (skinned.TryReadRightHandWorld(st.Anim, out Transform handWorld))
+                {
+                    Vector3 estWorld = st.Prop.CurrentGrip.PlaceInWorld(handWorld).Translation;
+                    float groundY = FieldLand.MeshHeight(estWorld.X, estWorld.Z);
+                    st.Prop.DropFromJointPose(handWorld, groundY, MathF.PI * 0.5f, clearance);
+                }
+                else
+                {
+                    // Fallback if the soldier fell while culled or before their first animated pose sample.
+                    Vector3 dropPos = s.Position + Vector3.Transform(new Vector3(-0.34f, 0f, 0.24f) * s.Scale, bodyTurn);
+                    float groundY = FieldLand.MeshHeight(dropPos.X, dropPos.Z);
+                    float dropYaw = MathF.PI - s.Yaw + 0.45f + (FieldLand.Unit(s.Index, s.CompanyId, 83) - 0.5f) * 0.7f;
+                    st.Prop.Drop(dropPos, dropYaw, groundY, MathF.PI * 0.5f, clearance);
+                }
+            }
+            st.WeaponAttachedInEngine = false;
+            st.AttachedJoint = null;
+            facts.Add(st.Prop.BuildDroppedFact(propObjId, look, visible: true, RenderLayer.Scene, weaponShadow));
+            DroppedWeaponsDrawn++;
+            if (!isFlag) DrawnWeapons++;
+            return;
         }
-        else if (s.Role == BattleRole.Officer)
+
+        if (st.Prop.IsDropped)
         {
-            localOffset = new Vector3(-0.28f, 1.24f, 0.24f);
-            localRot = Quaternion.CreateFromYawPitchRoll(-0.12f, -0.58f, 0f);
+            st.Prop.Pickup(targetGrip);
+            st.LastStance = stance;
         }
-        else if (s.Role == BattleRole.GunCrew)
+        else if (stance != st.LastStance)
         {
-            float bob = MathF.Sin(s.ActPhase * MathF.PI * 2f) * 0.14f;
-            localOffset = new Vector3(-0.14f, 1.18f, 0.28f + bob);
-            localRot = Quaternion.CreateFromYawPitchRoll(0.18f, -0.22f, 0f);
+            st.Prop.SwitchGrip(targetGrip, blendSeconds: 0.14f);
+            st.LastStance = stance;
         }
-        else
+
+        st.Prop.Step(stepDt);
+
+        PropAttachment att = st.Prop.BuildAttachment(propObjId, bearerObjId, look, visible: true, RenderLayer.Scene, weaponShadow);
+        facts.Add(att.Fact);
+        HeldWeaponsAttached++;
+        if (!isFlag) DrawnWeapons++;
+
+        bool needsBinding = !st.WeaponAttachedInEngine
+            || st.AttachedPropId != propObjId
+            || st.AttachedBearerId != bearerObjId
+            || st.AttachedTier != tier
+            || !string.Equals(st.AttachedJoint, att.JointAttachment.Joint, StringComparison.Ordinal)
+            || st.Prop.ConsumeJointChanged();
+
+        if (needsBinding)
         {
+            EnqueueJointAttachment(att.Fact, att.JointAttachment);
+            st.WeaponAttachedInEngine = true;
+            st.AttachedPropId = propObjId;
+            st.AttachedBearerId = bearerObjId;
+            st.AttachedTier = tier;
+            st.AttachedJoint = att.JointAttachment.Joint;
+        }
+    }
+
+    private void EnqueueJointAttachment(in AppearanceFact fact, in MeshJointAttachment attachment)
+    {
+        if (weaponChangeCount == weaponJointAttachments.Length)
+        {
+            int nextSize = weaponJointAttachments.Length * 2;
+            Array.Resize(ref weaponChangeFacts, nextSize);
+            Array.Resize(ref weaponJointAttachments, nextSize);
+        }
+        weaponChangeFacts[weaponChangeCount] = fact;
+        weaponJointAttachments[weaponChangeCount] = attachment;
+        weaponChangeCount++;
+    }
+
+    private ref readonly WeaponGripSet GripSetOf(BattleSide side, SoldierTier tier, RigMode rig, int variant)
+    {
+        int s = (int)side;
+        int v = variant & 1;
+        if (tier == SoldierTier.Near) return ref nearGrips[s, v];
+        return ref (rig == RigMode.Full125 ? ref mid125Grips[s] : ref mid22Grips[s, v]);
+    }
+
+    private static WeaponStance StanceFor(BattleCast.Soldier s, BattleCast.Company co, DrawState st)
+    {
+        if (s.Role == BattleRole.FlagBearer) return WeaponStance.FlagStand;
+        if (s.Role == BattleRole.GunCrew) return WeaponStance.RammerHold;
+        if (s.Role == BattleRole.Officer)
+            return co.IsMelee || s.Act is SoldierAct.Aim or SoldierAct.Melee or SoldierAct.Waver
+                ? WeaponStance.SwordCombat
+                : WeaponStance.SwordStand;
+
+        if (co.IsMelee || s.Act == SoldierAct.Melee) return WeaponStance.MusketMelee;
+        return s.Act switch
+        {
+            SoldierAct.Aim => WeaponStance.MusketAim,
+            SoldierAct.Load => st.Sequence.IsInterrupted ? WeaponStance.MusketAim : WeaponStance.MusketLoad,
+            SoldierAct.Waver => WeaponStance.MusketWaver,
+            _ => WeaponStance.MusketShoulder,
+        };
+    }
+
+    private MotionFrame StepSoldierSequence(BattleCast.Soldier s, BattleCast.Company co, DrawState st, float stepDt, bool jumpedAhead)
+    {
+        if (!st.SequenceInitialized)
+        {
+            st.SequenceInitialized = true;
+            st.LastAct = s.Act;
+            st.LastFireCount = s.FireCount;
+            st.LastHitReactionCount = s.HitReactionCount;
+            StartInitialChain(s, co, st);
+            return st.Sequence.Step(0f);
+        }
+
+        if (s.Act == SoldierAct.Fall)
+        {
+            if (st.LastAct != SoldierAct.Fall)
+            {
+                st.LastAct = SoldierAct.Fall;
+                st.Sequence.Start(fallChain, loopChain: false);
+                if (s.ActPhase > 0.15f)
+                    return st.Sequence.Step(s.ActPhase * 2.0f);
+                return st.Sequence.Step(stepDt);
+            }
+            return st.Sequence.Step(stepDt);
+        }
+
+        if (co.IsMelee && s.Role != BattleRole.FlagBearer)
+        {
+            if (st.LastAct == SoldierAct.Fall)
+            {
+                StartMeleeCombo(s, co, st, stagger: false);
+            }
+            st.LastAct = s.Act;
+            if (s.HitReactionCount != st.LastHitReactionCount)
+            {
+                st.LastHitReactionCount = s.HitReactionCount;
+                if (!jumpedAhead)
+                    st.Sequence.Interrupt(ReactionChainFor(s.HitReactionKind), resumeBase: true);
+            }
+            return st.Sequence.Step(stepDt);
+        }
+
+        // Line infantry volley drill (Load -> Aim -> Fire/Recoil -> Load) & other battlefield roles.
+        if (s.FireCount != st.LastFireCount)
+        {
+            st.LastFireCount = s.FireCount;
+            st.LastAct = s.Act;
+            st.Sequence.SetBase(loadChain, loopChain: false);
+            if (!jumpedAhead)
+                st.Sequence.Interrupt(fireRecoilChain, resumeBase: true);
+            else
+                st.Sequence.ClearInterrupt();
+            return st.Sequence.Step(stepDt);
+        }
+
+        if (s.HitReactionCount != st.LastHitReactionCount)
+        {
+            st.LastHitReactionCount = s.HitReactionCount;
+            if (!jumpedAhead)
+                st.Sequence.Interrupt(ReactionChainFor(s.HitReactionKind), resumeBase: true);
+        }
+
+        if (s.Act != st.LastAct)
+        {
+            SoldierAct prev = st.LastAct;
+            st.LastAct = s.Act;
             switch (s.Act)
             {
                 case SoldierAct.Aim:
-                    // Butt into right shoulder, barrel & bayonet leveled straight forward past extended left hand.
-                    localOffset = new Vector3(-0.12f, 1.43f, 0.36f);
-                    localRot = Quaternion.CreateFromYawPitchRoll(0.06f, -0.02f, 0f);
+                    st.Sequence.SetBase(aimVolleyChain, loopChain: false);
                     break;
                 case SoldierAct.Load:
-                    // Held upright in front of left chest/hand for pouring & ramming.
-                    localOffset = new Vector3(0.14f, 0.72f, 0.32f);
-                    localRot = Quaternion.CreateFromYawPitchRoll(0.08f, -1.42f, 0f);
+                    st.Sequence.SetBase(loadChain, loopChain: false);
                     break;
-                case SoldierAct.Melee:
-                    // Two-handed bayonet guard thrusting forward in the shoulder-to-shoulder melee.
-                    float thrust = MathF.Sin(s.ActPhase * MathF.PI * 2f) * 0.12f;
-                    localOffset = new Vector3(-0.08f, 1.10f, 0.36f + thrust);
-                    localRot = Quaternion.CreateFromYawPitchRoll(0.22f, -0.14f, -0.10f);
+                case SoldierAct.March:
+                    st.Sequence.SetBase(marchChain, loopChain: false);
+                    break;
+                case SoldierAct.Stand:
+                    st.Sequence.SetBase(standChain, loopChain: false);
                     break;
                 case SoldierAct.Waver:
-                    localOffset = new Vector3(-0.10f, 1.22f, 0.28f);
-                    localRot = Quaternion.CreateFromYawPitchRoll(0.28f, -0.46f, 0.15f);
-                    break;
-                default: // Stand / March: shoulder-arms upright at right shoulder (forest of bayonets)
-                    localOffset = new Vector3(-0.24f, 1.06f, 0.06f);
-                    localRot = Quaternion.CreateFromYawPitchRoll(0f, -1.48f, 0f);
+                    // GunCrew and other roles without explicit HitReactionCount still trigger a crisp recoil/stagger on Waver.
+                    if (prev != SoldierAct.Waver && !st.Sequence.IsInterrupted && !jumpedAhead)
+                        st.Sequence.Interrupt(ReactionChainFor((byte)(s.Index & 1)), resumeBase: true);
                     break;
             }
         }
 
-        Vector3 worldPos = s.Position + Vector3.Transform(localOffset * s.Scale, bodyTurn);
-        return (look, new Transform(worldPos, bodyTurn * localRot, new Vector3(s.Scale)));
+        return st.Sequence.Step(stepDt);
     }
+
+    private void StartInitialChain(BattleCast.Soldier s, BattleCast.Company co, DrawState st)
+    {
+        if (s.Act == SoldierAct.Fall)
+        {
+            st.Sequence.Start(fallChain, loopChain: false);
+            if (s.ActPhase > 0.05f)
+                st.Sequence.Step(s.ActPhase * 2.0f);
+            return;
+        }
+
+        if (co.IsMelee && s.Role != BattleRole.FlagBearer)
+        {
+            StartMeleeCombo(s, co, st, stagger: true);
+            return;
+        }
+
+        switch (s.Act)
+        {
+            case SoldierAct.Aim:
+                st.Sequence.Start(aimVolleyChain, loopChain: false);
+                st.Sequence.Step(s.ActPhase * 1.2f);
+                break;
+            case SoldierAct.Load:
+                st.Sequence.Start(loadChain, loopChain: false);
+                st.Sequence.Step(s.ActPhase * loadClipDuration);
+                break;
+            case SoldierAct.March:
+                st.Sequence.Start(marchChain, loopChain: false);
+                st.Sequence.Step(s.ActPhase);
+                break;
+            case SoldierAct.Waver:
+                st.Sequence.Start(loadChain, loopChain: false);
+                st.Sequence.Interrupt(ReactionChainFor((byte)(s.Index & 1)), resumeBase: true);
+                break;
+            default:
+                st.Sequence.Start(standChain, loopChain: false);
+                st.Sequence.Step(s.ActPhase * 4.0f);
+                break;
+        }
+    }
+
+    private void StartMeleeCombo(BattleCast.Soldier s, BattleCast.Company co, DrawState st, bool stagger)
+    {
+        ClipStep[] combo = s.Role == BattleRole.Officer
+            ? officerMeleeComboChain
+            : CombatTiming.SelectCombo<ClipStep[]>(meleeComboChains, (uint)(s.Index + (co.Side == BattleSide.Red ? 1 : 0)));
+        st.Sequence.Start(combo, loopChain: true);
+        if (stagger)
+        {
+            float staggerSeconds = FieldLand.Unit(s.Index, co.Id, 61) * 5.2f;
+            st.Sequence.Step(staggerSeconds);
+        }
+    }
+
+    private ClipStep[] ReactionChainFor(byte kind) => (kind & 3) switch
+    {
+        1 => staggerReactionChain,
+        2 => staggerLeftReactionChain,
+        3 => staggerRightReactionChain,
+        _ => flinchReactionChain,
+    };
 
     private static SoldierPose PoseOf(BattleCast.Soldier s) => s.Act switch
     {
@@ -698,17 +1247,6 @@ internal sealed class BattleRenderer : IDisposable
         SoldierAct.March => ((int)(s.ActPhase * 2f) & 1) == 0 ? SoldierPose.StrideLeft : SoldierPose.StrideRight,
         SoldierAct.Melee => SoldierPose.Aim,
         _ => SoldierPose.Stand,
-    };
-
-    private static (string Clip, float Rate, bool HoldEnd, bool IsStill) ClipFor(BattleCast.Soldier s) => s.Act switch
-    {
-        SoldierAct.Fall => ("Fall", 1f, true, false),
-        SoldierAct.March => ("Walk", 1.05f, false, false),
-        SoldierAct.Aim => ("Aim", 0.8f, false, false),
-        SoldierAct.Load => ("Load", 0.9f, false, false),
-        SoldierAct.Waver => ((s.Index & 1) == 0 ? "Stagger" : "Flinch", 1f, false, false),
-        SoldierAct.Melee => ("Ready", 1f, false, false),
-        _ => ("Standing-Idle", 1f, false, true),
     };
 
     public void Dispose()

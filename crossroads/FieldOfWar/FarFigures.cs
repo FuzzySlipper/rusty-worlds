@@ -57,8 +57,10 @@ internal sealed class FarFigures : IDisposable
         Sword = BuildAppearance(BuildSword());
         Rammer = BuildAppearance(BuildRammer());
         Cannon = BuildAppearance(BuildCannon());
-        BlueFlag = BuildAppearance(BuildFlag(Paint.BlueCoat));
-        RedFlag = BuildAppearance(BuildFlag(Paint.RedCoat));
+        BlueFlag = BuildAppearance(BuildFlag(Paint.BlueCoat, heldOriginY: 0f));
+        RedFlag = BuildAppearance(BuildFlag(Paint.RedCoat, heldOriginY: 0f));
+        HeldBlueFlag = BuildAppearance(BuildFlag(Paint.BlueCoat, heldOriginY: 1.08f));
+        HeldRedFlag = BuildAppearance(BuildFlag(Paint.RedCoat, heldOriginY: 1.08f));
         Tent = BuildAppearance(BuildTent());
         Campfire = BuildAppearance(BuildCampfire());
     }
@@ -71,6 +73,8 @@ internal sealed class FarFigures : IDisposable
     internal Appearance Cannon { get; }
     internal Appearance BlueFlag { get; }
     internal Appearance RedFlag { get; }
+    internal Appearance HeldBlueFlag { get; }
+    internal Appearance HeldRedFlag { get; }
     internal Appearance Tent { get; }
     internal Appearance Campfire { get; }
 
@@ -157,47 +161,51 @@ internal sealed class FarFigures : IDisposable
         return b;
     }
 
-    /// <summary>Flintlock musket with socket bayonet for Near soldiers (60 tris: walnut stock, steel barrel, bayonet; grip at origin, muzzle +Z).</summary>
+    /// <summary>Flintlock musket with socket bayonet for Near soldiers (60 tris: walnut stock, steel barrel, bayonet; grip at origin, muzzle +Y, top of barrel +Z).</summary>
     private static Builder BuildMusketNear()
     {
         Builder b = new();
-        // Buttstock angled slightly down behind the wrist (-Z), fore-stock extending forward (+Z)
-        b.Box(Paint.Wood, new(0, -0.045f, -0.22f), new(0.046f, 0.105f, 0.34f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.16f));
-        b.Box(Paint.Wood, new(0, -0.005f, 0.36f), new(0.042f, 0.056f, 0.96f));
+        // Buttstock angled slightly down (-Z) behind the wrist (-Y), fore-stock extending toward muzzle (+Y)
+        b.Box(Paint.Wood, new(0, -0.22f, -0.045f), new(0.046f, 0.34f, 0.105f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.16f));
+        b.Box(Paint.Wood, new(0, 0.36f, -0.005f), new(0.042f, 0.96f, 0.056f));
         // Brass/steel lockplate + long dark iron barrel + triangular steel bayonet out front
-        b.Box(Paint.Gold, new(-0.022f, 0.008f, 0.02f), new(0.018f, 0.036f, 0.12f));
-        b.Box(Paint.Steel, new(0, 0.026f, 0.50f), new(0.032f, 0.032f, 1.16f));
-        b.Box(Paint.Steel, new(0.022f, 0.012f, 1.24f), new(0.018f, 0.026f, 0.44f));
+        b.Box(Paint.Gold, new(0.022f, 0.02f, 0.008f), new(0.018f, 0.12f, 0.036f));
+        b.Box(Paint.Steel, new(0, 0.50f, 0.026f), new(0.032f, 1.16f, 0.032f));
+        b.Box(Paint.Steel, new(-0.022f, 1.24f, 0.012f), new(0.018f, 0.44f, 0.026f));
         return b;
     }
 
-    /// <summary>Single-part, single-material musket + bayonet for Mid soldiers (36 tris, 1 draw call; grip at origin, muzzle +Z).</summary>
+    /// <summary>Single-part, single-material musket + bayonet for Mid soldiers (36 tris, 1 draw call; grip at origin, muzzle +Y, top of barrel +Z).</summary>
     private static Builder BuildMusketMid()
     {
         Builder b = new();
-        b.Box(Paint.Gunmetal, new(0, -0.035f, -0.20f), new(0.048f, 0.10f, 0.34f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.14f));
-        b.Box(Paint.Gunmetal, new(0, 0.012f, 0.46f), new(0.040f, 0.052f, 1.16f));
-        b.Box(Paint.Gunmetal, new(0.016f, 0.012f, 1.22f), new(0.020f, 0.026f, 0.42f));
+        b.Box(Paint.Gunmetal, new(0, -0.20f, -0.035f), new(0.048f, 0.34f, 0.10f), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.14f));
+        b.Box(Paint.Gunmetal, new(0, 0.46f, 0.012f), new(0.040f, 1.16f, 0.052f));
+        b.Box(Paint.Gunmetal, new(-0.016f, 1.22f, 0.012f), new(0.020f, 0.42f, 0.026f));
         return b;
     }
 
-    /// <summary>Officer's steel sabre (36 tris, hilt at origin, blade +Z).</summary>
+    /// <summary>Officer's steel sabre (48 tris, hilt gripped at origin, blade +Y, edge +Z).</summary>
     private static Builder BuildSword()
     {
         Builder b = new();
-        b.Box(Paint.Gold, new(0, 0, -0.04f), new(0.036f, 0.042f, 0.14f));
-        b.Box(Paint.Gold, new(0, 0.01f, 0.04f), new(0.11f, 0.04f, 0.025f));
-        b.Box(Paint.Steel, new(0, 0.01f, 0.48f), new(0.018f, 0.036f, 0.88f));
+        // Brass grip & pommel extending slightly below the fist (-Y)
+        b.Box(Paint.Gold, new(0, -0.04f, 0), new(0.034f, 0.15f, 0.040f));
+        // Brass crossguard & knuckle-bow protecting the fingers (+Z)
+        b.Box(Paint.Gold, new(0, 0.05f, 0.015f), new(0.11f, 0.026f, 0.055f));
+        b.Box(Paint.Gold, new(0, -0.02f, 0.052f), new(0.020f, 0.14f, 0.016f));
+        // Steel sabre blade along +Y with edge along +Z
+        b.Box(Paint.Steel, new(0, 0.50f, 0.008f), new(0.016f, 0.88f, 0.036f));
         return b;
     }
 
-    /// <summary>Artillery sponge &amp; rammer pole for the 12-pounder gun crew (36 tris, centered at grip, head +Z).</summary>
+    /// <summary>Artillery sponge &amp; rammer pole for the 12-pounder gun crew (36 tris, gripped at origin, sponge head +Y, rammer head -Y).</summary>
     private static Builder BuildRammer()
     {
         Builder b = new();
-        b.Box(Paint.Wood, new(0, 0, 0.25f), new(0.040f, 0.040f, 2.05f));
-        b.Box(Paint.Canvas, new(0, 0, 1.32f), new(0.13f, 0.13f, 0.26f));
-        b.Box(Paint.Bronze, new(0, 0, -0.80f), new(0.11f, 0.11f, 0.14f));
+        b.Box(Paint.Wood, new(0, 0.25f, 0), new(0.040f, 2.05f, 0.040f));
+        b.Box(Paint.Canvas, new(0, 1.32f, 0), new(0.13f, 0.26f, 0.13f));
+        b.Box(Paint.Bronze, new(0, -0.80f, 0), new(0.11f, 0.14f, 0.11f));
         return b;
     }
 
@@ -233,14 +241,14 @@ internal sealed class FarFigures : IDisposable
         return b;
     }
 
-    private static Builder BuildFlag(Paint coat)
+    private static Builder BuildFlag(Paint coat, float heldOriginY)
     {
         Builder b = new();
-        b.Box(Paint.Wood, new(0, 1.90f, 0), new(0.055f, 3.80f, 0.055f));
-        b.Box(Paint.Gold, new(0, 3.86f, 0), new(0.10f, 0.18f, 0.10f));
-        b.Box(coat, new(0.76f, 3.22f, 0), new(1.48f, 0.96f, 0.04f));
-        b.Box(Paint.Gold, new(0.76f, 3.22f, 0), new(1.52f, 0.16f, 0.05f));
-        b.Box(Paint.Gold, new(0.76f, 3.22f, 0), new(0.16f, 1.00f, 0.05f));
+        b.Box(Paint.Wood, new(0, 1.90f - heldOriginY, 0), new(0.055f, 3.80f, 0.055f));
+        b.Box(Paint.Gold, new(0, 3.86f - heldOriginY, 0), new(0.10f, 0.18f, 0.10f));
+        b.Box(coat, new(0.76f, 3.22f - heldOriginY, 0), new(1.48f, 0.96f, 0.04f));
+        b.Box(Paint.Gold, new(0.76f, 3.22f - heldOriginY, 0), new(1.52f, 0.16f, 0.05f));
+        b.Box(Paint.Gold, new(0.76f, 3.22f - heldOriginY, 0), new(0.16f, 1.00f, 0.05f));
         return b;
     }
 

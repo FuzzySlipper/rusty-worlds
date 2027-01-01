@@ -1,7 +1,9 @@
+using System.Numerics;
 using System.Text.Json.Nodes;
 using Crossroads.FieldOfWar;
 using Crossroads.Scenes;
 using Crossroads.Tests.Scenes;
+using Rusty.Engine;
 using Rusty.Engine.Testing;
 using Xunit;
 
@@ -190,6 +192,233 @@ public sealed class FieldOfWarTests
                 stats = scene.StatsJson();
                 Assert.Equal(0, stats["clouds"]!.GetValue<int>());
                 Assert.Equal(0, stats["culledBySmoke"]!.GetValue<int>());
+            }
+        });
+    }
+
+    [Fact]
+    public void Near_and_mid_soldiers_attach_weapons_to_hand_r_and_drop_them_on_fall()
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "field-of-war");
+        host.Call(_ =>
+        {
+            using (product)
+            {
+                window.GoOn();
+                FieldOfWarScene scene = Assert.IsType<FieldOfWarScene>(product.Stage.Scene);
+                product.Stage.Play.Waits = false;
+                scene.SetSmoke(false);
+                scene.SetCull(false);
+
+                window.Update(4);
+                Assert.NotNull(scene.Looks);
+                SoldierLooks looks = scene.Looks!;
+                Assert.NotNull(scene.Renderer);
+                BattleRenderer renderer = scene.Renderer!;
+                BattleCast cast = scene.Cast;
+
+                // Near (125j) and Mid125 (125j) derive MotionBankHandFrame from finger landmarks; pruned Mid22 keeps an orthonormal fallback.
+                Assert.True(looks.AssetOf(BattleSide.Blue, SoldierTier.Near, RigMode.Pruned22, 0).DerivedHandFrameFromFingers);
+                Assert.True(looks.AssetOf(BattleSide.Red, SoldierTier.Near, RigMode.Pruned22, 1).DerivedHandFrameFromFingers);
+                Assert.True(looks.AssetOf(BattleSide.Blue, SoldierTier.Mid, RigMode.Full125, 0).DerivedHandFrameFromFingers);
+                Assert.False(looks.AssetOf(BattleSide.Blue, SoldierTier.Mid, RigMode.Pruned22, 0).DerivedHandFrameFromFingers);
+                Assert.InRange(looks.AssetOf(BattleSide.Blue, SoldierTier.Mid, RigMode.Pruned22, 0).RightHandFrame.ThumbSide.Length(), 0.99f, 1.01f);
+
+                bool sawNearMusket = false, sawMidMusket = false, sawOfficerSword = false, sawFlagBearer = false, sawGunCrewRammer = false;
+                foreach (string vantage in (string[])["line", "melee", "hill"])
+                {
+                    scene.SetView(vantage);
+                    window.Update(4);
+
+                    Dictionary<ulong, AppearanceFact> byId = new();
+                    foreach (AppearanceFact fact in renderer.LastPublishedFacts)
+                        byId[fact.ObjectId] = fact;
+
+                    for (int i = 0; i < cast.Soldiers.Count; i++)
+                    {
+                        BattleCast.Soldier s = cast.Soldiers[i];
+                        if (s.Act == SoldierAct.Fall) continue;
+                        if (!renderer.IsWeaponAttachedOf(i)) continue;
+
+                        Assert.Equal("hand_r", renderer.AttachedJointOf(i));
+                        ulong bearerId = renderer.PublishedObjectIdOf(s.ObjectId);
+                        ulong propId = renderer.PublishedObjectIdOf(s.Role == BattleRole.FlagBearer ? s.FlagObjectId : s.WeaponObjectId);
+                        Assert.True(byId.TryGetValue(propId, out AppearanceFact propFact), $"Missing published weapon fact for soldier {i} ({s.Role})");
+                        Assert.True(propFact.HasParentObject, $"Weapon for {s.Role} must be parented to bearer (not floating world pose).");
+                        Assert.Equal(bearerId, propFact.ParentObjectId);
+
+                        if (s.Role == BattleRole.GunCrew) sawGunCrewRammer = true;
+                        else if (s.Role == BattleRole.Officer) sawOfficerSword = true;
+                        else if (s.Role == BattleRole.FlagBearer) sawFlagBearer = true;
+                        else if (vantage == "line" && s.Role == BattleRole.Rank)
+                        {
+                            float dist = Vector3.Distance(s.Position, scene.PlayerFeet);
+                            if (dist < 30f) sawNearMusket = true;
+                            else if (dist is > 55f and < 160f) sawMidMusket = true;
+                        }
+                    }
+                }
+
+                Assert.True(sawNearMusket, "Expected Near rank soldiers with hand_r-attached muskets.");
+                Assert.True(sawMidMusket, "Expected Mid rank soldiers with hand_r-attached muskets.");
+                Assert.True(sawOfficerSword, "Expected Officer with hand_r-attached sword.");
+                Assert.True(sawFlagBearer, "Expected FlagBearer with hand_r-attached flag.");
+                Assert.True(sawGunCrewRammer, "Expected GunCrew with hand_r-attached rammer.");
+
+                // Verify switching to Full125 mid rig also preserves hand_r attachment cleanly.
+                scene.SetRig("full125");
+                scene.SetView("front");
+                window.Update(3);
+                Assert.True(scene.StatsJson()["heldWeaponsAttached"]!.GetValue<int>() > 100);
+                scene.SetRig("pruned");
+
+                // Advance timeline so casualties occur in both the line and melee pocket, and verify dropped weapons rest flat on the ground.
+                scene.SetView("melee");
+                scene.Advance(130);
+                window.Update(6);
+
+                Dictionary<ulong, AppearanceFact> afterFallById = new();
+                foreach (AppearanceFact fact in renderer.LastPublishedFacts)
+                    afterFallById[fact.ObjectId] = fact;
+
+                int verifiedDropped = 0;
+                for (int i = 0; i < cast.Soldiers.Count; i++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[i];
+                    if (s.Act != SoldierAct.Fall || !renderer.IsWeaponDroppedOf(i)) continue;
+
+                    Assert.False(renderer.IsWeaponAttachedOf(i));
+                    ulong propId = renderer.PublishedObjectIdOf(s.Role == BattleRole.FlagBearer ? s.FlagObjectId : s.WeaponObjectId);
+                    Assert.True(afterFallById.TryGetValue(propId, out AppearanceFact droppedFact));
+                    Assert.False(droppedFact.HasParentObject, "Dropped weapon on fallen soldier must be detached from hand.");
+                    float groundY = FieldLand.MeshHeight(droppedFact.Transform.Translation.X, droppedFact.Transform.Translation.Z);
+                    Assert.InRange(droppedFact.Transform.Translation.Y - groundY, 0.01f, 0.12f);
+                    Vector3 shaftWorld = Vector3.Transform(Vector3.UnitY, droppedFact.Transform.Rotation);
+                    Assert.True(MathF.Abs(shaftWorld.Y) < 0.08f, $"Expected dropped weapon lying flat on ground, got shaft.Y={shaftWorld.Y:F3}");
+                    verifiedDropped++;
+                }
+                Assert.True(verifiedDropped >= 2, $"Expected dropped weapons on fallen Near/Mid soldiers, found {verifiedDropped}.");
+                Assert.True(scene.StatsJson()["droppedWeaponsDrawn"]!.GetValue<int>() >= 2);
+            }
+        });
+    }
+
+    [Fact]
+    public void Line_infantry_chains_load_aim_fire_recoil_and_back_to_load_via_MotionSequence()
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "field-of-war");
+        host.Call(_ =>
+        {
+            using (product)
+            {
+                window.GoOn();
+                FieldOfWarScene scene = Assert.IsType<FieldOfWarScene>(product.Stage.Scene);
+                product.Stage.Play.Waits = false;
+                scene.SetSmoke(false);
+                scene.SetCull(false);
+                scene.SetView("line");
+                window.Update(3);
+
+                Assert.NotNull(scene.Renderer);
+                BattleRenderer renderer = scene.Renderer!;
+                BattleCast cast = scene.Cast;
+
+                // Pick a front-rank Near blue line infantryman who stays alive throughout the first volley cycle.
+                BattleCast.Soldier? tracked = null;
+                for (int i = 0; i < cast.Soldiers.Count; i++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[i];
+                    if (s.Side == BattleSide.Blue && s.Role == BattleRole.Rank && !s.IsReserve && s.FallTime > 60f
+                        && Vector3.Distance(s.Position, scene.PlayerFeet) < 25f)
+                    {
+                        tracked = s;
+                        break;
+                    }
+                }
+                Assert.NotNull(tracked);
+
+                List<string> transitions = [];
+                string prev = "";
+                // Step ~24 seconds of admitted Engine time (60 Hz => ~1,440 frames) to span a full 21 s volley cycle.
+                for (int step = 0; step < 360; step++)
+                {
+                    window.Update(4);
+                    string clip = renderer.ActiveClipOf(tracked!.Index);
+                    if (clip.Length > 0 && clip != prev)
+                    {
+                        transitions.Add(clip);
+                        prev = clip;
+                    }
+                }
+
+                // Verify the soldier chained Load -> Aim -> Flinch (fire recoil) -> Load!
+                int loadBeforeAim = transitions.IndexOf("Load");
+                int aimIdx = loadBeforeAim >= 0 ? transitions.IndexOf("Aim", loadBeforeAim + 1) : transitions.IndexOf("Aim");
+                int recoilIdx = aimIdx >= 0 ? transitions.IndexOf("Flinch", aimIdx + 1) : -1;
+                int loadAfterRecoil = recoilIdx >= 0 ? transitions.IndexOf("Load", recoilIdx + 1) : -1;
+
+                Assert.True(aimIdx >= 0 && recoilIdx > aimIdx && loadAfterRecoil > recoilIdx,
+                    $"Expected Load -> Aim -> Flinch -> Load volley drill sequence, observed: [{string.Join(" -> ", transitions)}]");
+            }
+        });
+    }
+
+    [Fact]
+    public void Melee_pocket_soldiers_cycle_combat_attacks_guards_and_hit_reactions()
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "field-of-war");
+        host.Call(_ =>
+        {
+            using (product)
+            {
+                window.GoOn();
+                FieldOfWarScene scene = Assert.IsType<FieldOfWarScene>(product.Stage.Scene);
+                product.Stage.Play.Waits = false;
+                scene.SetSmoke(false);
+                scene.SetCull(false);
+                scene.SetView("melee");
+                window.Update(3);
+
+                Assert.NotNull(scene.Renderer);
+                BattleRenderer renderer = scene.Renderer!;
+                BattleCast cast = scene.Cast;
+
+                List<int> meleeIndices = [];
+                for (int i = 0; i < cast.Soldiers.Count; i++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[i];
+                    if (cast.Companies[s.CompanyId].IsMelee && s.Role != BattleRole.FlagBearer)
+                        meleeIndices.Add(i);
+                }
+                Assert.True(meleeIndices.Count >= 36);
+
+                HashSet<string> observedClips = new(StringComparer.Ordinal);
+                // Step ~8 seconds (480 frames at 60 Hz) so melee combos cycle attacks, guards, and hit reactions.
+                for (int step = 0; step < 120; step++)
+                {
+                    window.Update(4);
+                    for (int k = 0; k < meleeIndices.Count; k++)
+                    {
+                        string clip = renderer.ActiveClipOf(meleeIndices[k]);
+                        if (clip.Length > 0) observedClips.Add(clip);
+                    }
+                }
+
+                Assert.Contains("Thrust", observedClips);
+                Assert.Contains("Cut-Right", observedClips);
+                Assert.Contains("Cut-Above", observedClips);
+                Assert.Contains("Guard", observedClips);
+                Assert.Contains("Flinch", observedClips);
+                Assert.True(
+                    observedClips.Contains("Stagger") || observedClips.Contains("Stagger-Left") || observedClips.Contains("Stagger-Right"),
+                    $"Expected Stagger reaction clips in melee pocket, observed: [{string.Join(", ", observedClips)}]");
+
+                // Steady-state frame with no tier/visibility changes should emit zero redundant PublishChanges joint bindings.
+                window.Update(2);
+                Assert.Equal(0, renderer.LastPublishedJointAttachments.Length);
             }
         });
     }

@@ -99,6 +99,10 @@ internal sealed class FieldOfWarScene : IScene
     public Vector3? LooksAt => looksAt;
     public string Place => Keys.FieldOfWar;
 
+    internal BattleCast Cast => cast;
+    internal BattleRenderer? Renderer => renderer;
+    internal SoldierLooks? Looks => soldierLooks;
+
     public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => setDown = to;
     public void Look(Vector3 forward) => lookForward = forward;
     public void SeenFrom(Vector3? eyes) => seenFrom = eyes;
@@ -345,6 +349,21 @@ internal sealed class FieldOfWarScene : IScene
         return $"Moved to {v.Name}: {v.Description}";
     }
 
+    internal string SetLook(float x, float z, float targetX, float targetZ, float targetAbove = 1.2f)
+    {
+        Vector3 feet = FieldLand.Point(x, z);
+        Vector3 target = FieldLand.Point(targetX, targetZ, targetAbove);
+        currentVantage = "custom";
+        playerFeet = feet;
+        looksAt = target;
+        lookForward = Vector3.Normalize(target - (feet + Vector3.UnitY * 1.65f));
+        float yaw = MathF.Atan2(lookForward.X, -lookForward.Z);
+        setDown?.Invoke(feet, yaw);
+        renderer?.ResetPopTracking(cast.Time, graceSeconds: 0.5);
+        ResetTimings();
+        return string.Create(CultureInfo.InvariantCulture, $"Moved camera to ({x:0.#}, {z:0.#}) looking at ({targetX:0.#}, {targetZ:0.#}, +{targetAbove:0.#}).");
+    }
+
     internal string FireVolley()
     {
         cast.TriggerImmediateVolley(powder, emitParticles: true);
@@ -444,6 +463,8 @@ internal sealed class FieldOfWarScene : IScene
             ["drawnMid"] = renderer?.DrawnMid ?? 0,
             ["drawnFar"] = renderer?.DrawnFar ?? 0,
             ["drawnWeapons"] = renderer?.DrawnWeapons ?? 0,
+            ["heldWeaponsAttached"] = renderer?.HeldWeaponsAttached ?? 0,
+            ["droppedWeaponsDrawn"] = renderer?.DroppedWeaponsDrawn ?? 0,
             ["drawnShadows"] = renderer?.DrawnShadows ?? 0,
             ["culledBySmoke"] = renderer?.CulledBySmoke ?? 0,
             ["culledByBodies"] = renderer?.CulledByBodies ?? 0,
@@ -563,6 +584,9 @@ internal sealed class FieldOfWarDebugModule(Func<Stage> stage) : IDebugCommandMo
 
     [DebugCommand("battle.view", Description = "Move to a named vantage: front, line, melee, smoke, hill, camp, or overview.")]
     public DebugCommandResult View(string name) => Run(s => s.SetView(name));
+
+    [DebugCommand("battle.look", Description = "Place the camera at ground (x, z) looking at (tx, tz, above).")]
+    public DebugCommandResult LookAt(float x, float z, float tx, float tz, float above = 1.2f) => Run(s => s.SetLook(x, z, tx, tz, above));
 
     [DebugCommand("battle.volley", Description = "Fire an immediate volley from all front-line companies.")]
     public DebugCommandResult Volley() => Run(s => s.FireVolley());

@@ -58,6 +58,11 @@ internal sealed class BattleCast
         internal float FallTime = float.PositiveInfinity;
         internal float WaverUntil;
         internal int LastVolleyFired = -1;
+        internal int FireCount;
+        internal double LastFiredAt = double.NegativeInfinity;
+        internal int HitReactionCount;
+        internal byte HitReactionKind;
+        internal int LastMeleeHitCycle = -1;
         internal bool IsMarchingRelief;
     }
 
@@ -188,7 +193,7 @@ internal sealed class BattleCast
             if (role == BattleRole.FlagBearer) z = FieldLand.MeleeCentre.Y + (blue ? 4.85f : -4.25f);
             float yaw = facing + (FieldLand.Unit(i, blue ? 1 : 2, 13) - 0.5f) * 0.40f;
             Soldier s = AddSoldier(co, side, role, false, i, FieldLand.Point(x, z), yaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
-            s.Act = SoldierAct.Melee;
+            s.Act = role == BattleRole.FlagBearer ? SoldierAct.Stand : SoldierAct.Melee;
             // A couple deterministic casualties later in the timeline so melee also has fallen bodies.
             if (i >= 16) s.FallTime = 45f + (i - 16) * 55f;
         }
@@ -333,6 +338,8 @@ internal sealed class BattleCast
                 if (s.Role != BattleRole.Rank || Time >= s.FallTime) continue;
                 bool emitSectionCloud = (rankFired % SmokeSectionSize) == 0;
                 FireMusket(s, co, powder, emitParticles, emitSectionCloud, SmokeSectionSize);
+                s.FireCount++;
+                s.LastFiredAt = Time;
                 rankFired++;
             }
             co.VolleysFired++;
@@ -453,12 +460,41 @@ internal sealed class BattleCast
             if (Time >= s.FallTime)
             {
                 s.Act = SoldierAct.Fall;
-                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 1.1), 0f, 0.96f);
+                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 0.85), 0f, 1f);
                 continue;
             }
-            // Cycle deterministically between Ready, Flinch, and Stagger so the melee looks alive without full combat AI.
-            double cycle = (Time + i * 1.37 + (co.Side == BattleSide.Red ? 0.65 : 0)) % 7.5;
-            s.Act = cycle > 6.3 ? SoldierAct.Waver : SoldierAct.Melee;
+            if (s.Role == BattleRole.FlagBearer)
+            {
+                // Regimental standard bearer holds the flag upright behind the crush, occasionally flinching from nearby blows.
+                double flagPeriod = 9.0;
+                double flagClock = Time + (co.Side == BattleSide.Red ? 3.5 : 1.2);
+                int flagCycle = (int)Math.Floor(flagClock / flagPeriod);
+                double flagInto = flagClock - flagCycle * flagPeriod;
+                if (flagInto >= flagPeriod - 1.0 && s.LastMeleeHitCycle != flagCycle)
+                {
+                    s.LastMeleeHitCycle = flagCycle;
+                    s.HitReactionCount++;
+                    s.HitReactionKind = 0; // Flinch
+                }
+                s.Act = flagInto >= flagPeriod - 1.0 ? SoldierAct.Waver : SoldierAct.Stand;
+                s.ActPhase = (float)((Time * 0.25 + i * 0.17) % 1.0);
+                continue;
+            }
+
+            // Deterministic staggered hit-reaction beats when opposing front-rank blows connect (every 4.8-7.4 s per fighter).
+            double hitPeriod = 4.8 + FieldLand.Unit(s.Index, co.Id, 71) * 2.6;
+            double hitOffset = FieldLand.Unit(s.Index, co.Id, 72) * hitPeriod + (co.Side == BattleSide.Red ? 0.85 : 0.0);
+            double hitClock = Time + hitOffset;
+            int hitCycle = (int)Math.Floor(hitClock / hitPeriod);
+            double hitInto = hitClock - hitCycle * hitPeriod;
+            if (hitCycle > 0 && hitInto < 0.85 && s.LastMeleeHitCycle != hitCycle)
+            {
+                s.LastMeleeHitCycle = hitCycle;
+                s.HitReactionCount++;
+                s.HitReactionKind = (byte)((s.Index + hitCycle) & 3); // 0=Flinch, 1=Stagger, 2=Stagger-Left, 3=Stagger-Right
+            }
+
+            s.Act = hitCycle > 0 && hitInto < 0.85 ? SoldierAct.Waver : SoldierAct.Melee;
             s.ActPhase = (float)((Time * 0.45 + i * 0.31) % 1.0);
         }
     }
@@ -507,10 +543,15 @@ internal sealed class BattleCast
             if (Time >= s.FallTime)
             {
                 s.Act = SoldierAct.Fall;
-                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 1.1), 0f, 0.96f);
+                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 0.85), 0f, 1f);
                 continue;
             }
-            if (s.Role is BattleRole.Officer or BattleRole.FlagBearer)
+            if (s.Role == BattleRole.FlagBearer)
+            {
+                s.Act = Time < s.WaverUntil ? SoldierAct.Waver : SoldierAct.Stand;
+                continue;
+            }
+            if (s.Role == BattleRole.Officer)
             {
                 s.Act = aiming ? SoldierAct.Aim : SoldierAct.Stand;
                 continue;
@@ -521,6 +562,8 @@ internal sealed class BattleCast
                 if (into >= VolleyCycle - Straggle - 0.5 + late)
                 {
                     s.LastVolleyFired = volleyIndex;
+                    s.FireCount++;
+                    s.LastFiredAt = Time;
                     // Batch 1 heavy smoke cloud per SmokeSectionSize (6) muskets instead of 1 tiny puff per man so the
                     // Engine's 384-cloud cap fills the valley and melee instead of evicting clouds immediately.
                     int rankSlot = Math.Max(0, s.SlotInCompany - 2);
@@ -559,7 +602,12 @@ internal sealed class BattleCast
                 for (int j = 0; j < opp.Count; j++)
                 {
                     if (FieldLand.Unit(opp.FirstSoldier + j, volleyIndex, 39) < 0.18f)
-                        soldiers[opp.FirstSoldier + j].WaverUntil = (float)Time + 1.8f;
+                    {
+                        Soldier target = soldiers[opp.FirstSoldier + j];
+                        target.WaverUntil = (float)Time + 1.8f;
+                        target.HitReactionCount++;
+                        target.HitReactionKind = (byte)((target.Index + volleyIndex) & 1); // Flinch or Stagger
+                    }
                 }
             }
         }
