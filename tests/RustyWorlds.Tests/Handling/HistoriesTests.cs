@@ -5,6 +5,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Lasting;
 using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
 
@@ -544,5 +545,51 @@ public sealed class HistoriesTests
         Assert.Equal(It, Larder.NameOf(In("chest").Lots[0]));
         Assert.Null(Histories.WhatIsWrongAfter(It, () => Deal(new("sold")), "sold"));
         Assert.Empty(game.Warned);
+    }
+
+    public static TheoryData<bool, bool, Holds> StashHazards()
+    {
+        TheoryData<bool, bool, Holds> all = [];
+        foreach (bool obliterate in new[] { false, true })
+            foreach (bool single in new[] { true, false })
+                foreach (Holds holds in Enum.GetValues<Holds>())
+                    all.Add(obliterate, single, holds);
+        return all;
+    }
+
+    [Theory, MemberData(nameof(StashHazards))]
+    public void A_followed_item_in_a_site_stash_ends_cleanly_when_destroyed_by_a_hazard(bool obliterate, bool single, Holds holds)
+    {
+        Follow(single, holds);
+        StashSiteRules siteRules = new();
+        Sites sites = new(siteRules, []);
+        Site house = sites.Add(new SitePlan("house", new PartPlan("room")));
+        StashRules stashRules = new(obliterate);
+        Stashes stashes = new(sites, game.Contents, stashRules);
+        stashes.Bind("chest", house.Part("room"), Owner.Of(game.Player), "chest");
+
+        Assert.Null(Histories.WhatIsWrongAfter(It, () =>
+        {
+            game.Village.Roster.Step(15);
+            sites.Set(house.Part("room"), Left.Gone, 15);
+            stashes.PartChanged(house.Part("room"), Left.Whole, 15, "fire");
+        }, Became.Burnt));
+        Assert.Equal((Became.Burnt, true, "chest", 15d, "house fire"), (Its.Last.What, Its.IsOver, Its.Last.InName, Its.Last.At, Its.Last.Because));
+        Assert.Empty(game.Warned);
+    }
+
+    private sealed class StashSiteRules : ISiteRules
+    {
+        public bool Is(SitePart part, string asked) => false;
+        public void Changed(SitePart part, Left was, double moment) { }
+        public void Answers(SitePart part, string asked, bool now, double moment) { }
+    }
+
+    private sealed class StashRules(bool obliterate) : IStashRules
+    {
+        public StashExposure OnPartChanged(Stash stash, SitePart part, Left was, double moment, string? hazard) =>
+            part.Left != Left.Gone ? StashExposure.None
+                : obliterate ? StashExposure.Obliterate(new Cause(Became.Burnt, Because: "house fire"), "fire")
+                : StashExposure.Damage(new Cause(Became.Burnt, Because: "house fire"), "fire");
     }
 }
