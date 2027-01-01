@@ -87,6 +87,17 @@ public interface ITypedGame
 
     /// <summary>What the player has read and written, or null in a game without. Whoever types reads it there, and writes notes.</summary>
     Journal? Journal => null;
+
+    /// <summary>
+    /// Current screen and input focus for blind observation, or null to derive it from <see cref="Loads"/>, <see cref="Loading"/>,
+    /// and <see cref="Time"/>. Games with open panels (pack, journal, map, conversation) can return <see cref="FocusState.OnScreen"/>.
+    /// </summary>
+    FocusState? Focus => null;
+
+    /// <summary>
+    /// Player-known secondhand reports, tracks, or sightings with age and source (never live ground truth of hidden targets).
+    /// </summary>
+    IReadOnlyList<Reported> Reports => [];
 }
 
 /// <summary>
@@ -164,6 +175,20 @@ public sealed class Typist
 
     /// <summary>Told of everything the player notices as it happens, also while a command goes on.</summary>
     internal Action<Told>? Tells { get; set; }
+
+    /// <summary>Multicast notice hook for blind observation sessions, independent of <see cref="Tells"/>.</summary>
+    internal event Action<Told>? Noticed;
+
+    /// <summary>Current alerts buffered for the command in flight or last completed.</summary>
+    internal IReadOnlyList<Alert> CurrentAlerts => news;
+
+    /// <summary>Reads how things stand right now without spending game time, mutating the script, or clearing unread events.</summary>
+    internal Now PeekNow()
+    {
+        Elsewhere();
+        TakeMap();
+        return Stand();
+    }
 
     /// <summary>
     /// Whether each answer gives the world's mark, and the script has them all. Otherwise it has one every ten commands, so that
@@ -515,6 +540,7 @@ public sealed class Typist
                 After = Math.Round(took, 2), Who = what.Who, By = what.By, With = what.With, Why = what.Why, Much = what.Much, Of = what.Of, Heard = one.Heard is Vector3 from ? Bearing.Of(from, game.Yaw) : null,
             });
             Tells?.Invoke(happened[^1]);
+            Noticed?.Invoke(happened[^1]);
             said.Add(one.Said);
             hurt |= what.Hurts && what.Who == sight.Rules.Self;
         }

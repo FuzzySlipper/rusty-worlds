@@ -237,6 +237,25 @@ When a game adopts typed play or agent-native QA:
 - Judging how hard a fight is, or making a model aim badly on purpose.
 - Tales' larger tools for running many models, notebooks and scores. They can come later if the simple version earns it.
 
+## Agent-native QA loop (two channels)
+
+When an AI agent or automated harness plays a scene through `RustyWorlds.Playing`, Worlds splits what the player sees from what the test runner checks into two strictly separate channels:
+
+- **Channel 1 — Player-blind observation & action (`AgentSession`, `Observation`, `RequestStatus`):**
+  - `AgentSession.Observe()` captures one concise, JSON-serializable `Observation` snapshot (`AnswerWords.Json` / `Observation.ToJson()`): current scene, elapsed time, facing, input focus (`FocusState`: `World`, `Screen`, `Modal`, or `Loading`), player facts, visible and remembered things (`Sees`, `Knows`), secondhand reports or tracks with age and source (`Reported.From(SightingRecord, ...)` / `Reported.From(Learned, ...)`), available and refused actions with stable player-known targets (`AvailableAction`), active holds (`ActiveHolds`), and numbered events noticed since the previous acknowledged observation (`Changes`).
+  - Observing spends **zero game time** and **never drops unread events** (`Peek()` and `ObserveSince(cursor)` read non-destructively; `Act(...)` keeps unread events intact until `Observe()` or `Acknowledge(...)`).
+  - `AgentSession.Status(requestId)` answers "what became of request X?" (`Unknown`, `Pending`, `InProgress`, `Completed`, `Refused`, `CutShort`) at zero game time, and re-submitting the same `requestId` for the same command returns the cached result without double-executing.
+  - Strictly player-blind: never exposes hidden moving parties, unforecast weather, objects behind walls, internal IDs, or NPC/guard beliefs — not even in offered verbs or refusal text.
+- **Channel 2 — Test-runner truth, continuous invariant oracles & repros (`QaRunner`, `QaTruth`, `QaOracles`, `QaRepro`):**
+  - `QaRunner` wraps a Channel 1 `AgentSession` (`runner.Agent`, safe to hand to an agent) alongside separate runner-only ground truth (`QaTruth`, with helpers `ReadStock`, `ReadCarrying`, `ReadActors`, `ReadWitnesses`) that Channel 1 never sees.
+  - Continuous per-step invariant oracles (`QaOracles.Standard(...)` or individual oracles):
+    - `QaOracles.ItemConservation`: catches duplicated or vanished items across containers without an explicit `QaStockCause` (and optional `Histories` `Became.Lost` entries).
+    - `QaOracles.NoOrphanedCarryingBodies`: catches held objects whose carrier left/disappeared, `Carrying` bodies whose world thing vanished, airborne/settling entries without a live physics body, or non-finite poses.
+    - `QaOracles.NoStuckOrOutOfPlaceActors`: catches stuck walking (`GoingState.Stuck`), stuck/out-of-place actors, missing places, and non-finite coordinates.
+    - `QaOracles.NoSilentRefusals`: catches blank refusal reasons and non-aside, non-plain commands silently swallowed with zero elapsed time, zero world change, zero events, and no outcome.
+  - `QaRunner.CaptureRepro()` records build/version/seed/starting state, command log, world fingerprints, per-step observations, and the first violation or diff into a JSON-serializable `QaRepro` (with `ToScript()` export and `QaRunner.Replay(...)` first-diff comparison) so a short failing QA run promotes directly into a named regression test.
+  - Works identically against lightweight synthetic fixtures (`YardGame`) and full Crossroads scenes (`street`, `wagon`).
+
 ## Design direction
 
 1. **Agent-native playtesting is welcome in the dev/QA loop.** Keep the fast default push check (`check.sh`) deterministic and script-only, while allowing agent QA testers and models to play scenes on demand or in dedicated QA runs so the dev loop doesn't have to wait on manual playtesting.
