@@ -15,7 +15,8 @@
       "tasks": [
         10624
       ],
-      "checked": "472627d4d"
+      "checked": "ef0cb9d9a",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",

@@ -14,7 +14,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallCombatRules.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallPhysicalHarm.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "ef0cb9d9a",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
