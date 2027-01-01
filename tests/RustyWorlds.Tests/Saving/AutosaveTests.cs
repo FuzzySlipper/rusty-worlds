@@ -131,7 +131,7 @@ public sealed class AutosaveTests
     }
 
     [Fact]
-    public void Looking_at_every_step_costs_no_memory()
+    public void Looking_at_every_step_costs_no_memory() => Memory.None(() =>
     {
         Autosave autosave = Make();
         falls = true;
@@ -145,8 +145,8 @@ public sealed class AutosaveTests
             autosave.Passed(1 / 60d);
             autosave.Look();
         }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    }
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
 
     [Fact]
     public void A_free_slot_comes_first_and_then_the_oldest()

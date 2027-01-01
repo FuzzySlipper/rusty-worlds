@@ -76,19 +76,21 @@ public sealed class CompassTests
 
     /// <summary>A fix that must not be lost: turning the head makes no work for the memory.</summary>
     [Fact]
-    public void Turning_the_head_uses_no_new_memory()
+    public void Turning_the_head_uses_no_new_memory() => Memory.None(() =>
     {
-        Assert.Null(book.Add(Atlas.Field, new(5, 0, 5), "Mushrooms"));
-        Compass it = new(book);
+        Atlas freshAtlas = new();
+        MapBook freshBook = new(freshAtlas);
+        Assert.Null(freshBook.Add(Atlas.Field, new(5, 0, 5), "Mushrooms"));
+        Compass it = new(freshBook);
         for (int i = 0; i < 4; i++) Turn(i);
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 600; i++) Turn(i);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
 
         void Turn(int i)
         {
-            atlas.Here = atlas.Here with { Yaw = i * .01f };
+            freshAtlas.Here = freshAtlas.Here with { Yaw = i * .01f };
             it.Look();
         }
-    }
+    });
 }

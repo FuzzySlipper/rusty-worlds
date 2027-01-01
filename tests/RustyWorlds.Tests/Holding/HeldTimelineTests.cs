@@ -216,7 +216,7 @@ public sealed class HeldTimelineTests
     });
 
     [Fact]
-    public void Timeline_sampling_is_side_effect_free_and_allocates_nothing()
+    public void Timeline_sampling_is_side_effect_free_and_allocates_nothing() => Memory.None(() =>
     {
         Doing doing = new();
         ArmClip clip = new("slash", new ClipMarks(0f, 0.3f, 0.5f, 1f));
@@ -237,6 +237,6 @@ public sealed class HeldTimelineTests
         long bytesAfter = GC.GetAllocatedBytesForCurrentThread();
 
         Assert.Equal(intoBefore, doing.Of(Hands.Right).Into, 6);
-        Assert.Equal(0L, bytesAfter - bytesBefore);
-    }
+        return bytesAfter - bytesBefore;
+    });
 }

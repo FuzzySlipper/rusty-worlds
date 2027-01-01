@@ -870,8 +870,9 @@ public sealed class TwoHandsTests
     // 14. Zero per-step heap allocation with many two-handed actors on real Engine Barriers.
 
     [Fact]
-    public void Stepping_many_two_handed_actors_allocates_zero_bytes()
+    public void Stepping_many_two_handed_actors_allocates_zero_bytes() => Memory.None(() =>
     {
+        long allocated = 0;
         Bed.Run([], bed =>
         {
             Barriers barriers = new(bed.Engine.Spatial, bed.Session);
@@ -899,10 +900,10 @@ public sealed class TwoHandsTests
             // Measure 12 steps while all 12 actors are actively advancing in BOTH hands (before shots spawn).
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 12; i++) rig.Strikes.Step(Tick);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0, allocated);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         });
-    }
+        return allocated;
+    });
 
     // 15. Review regression R13181-1: ready left spell pending release pays before a later right cast in long and short steps.
 
