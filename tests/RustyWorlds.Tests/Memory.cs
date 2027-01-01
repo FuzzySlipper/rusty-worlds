@@ -9,7 +9,7 @@ internal static class Memory
     internal static long Least(int tries, Action once)
     {
         long least = long.MaxValue;
-        for (int i = 0; i < tries && least > 0; i++)
+        for (int i = 0; i < tries; i++)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             once();

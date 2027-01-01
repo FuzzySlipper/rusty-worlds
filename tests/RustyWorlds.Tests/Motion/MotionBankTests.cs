@@ -320,13 +320,17 @@ public sealed class MotionBankTests
             hammer.CopyFingerOverrides(overrideBuf, 0.5f);
             _ = hammer.PlaceInWorld(handPose);
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            rig.Face.Write(face, morphBuf);
-            int written = hammer.CopyFingerOverrides(overrideBuf, 0.5f);
-            (Vector3 worldPos, _, _) = hammer.PlaceInWorld(handPose);
-            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            int written = 0;
+            Vector3 worldPos = default;
+            Memory.None(() =>
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                rig.Face.Write(face, morphBuf);
+                written = hammer.CopyFingerOverrides(overrideBuf, 0.5f);
+                (worldPos, _, _) = hammer.PlaceInWorld(handPose);
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            });
 
-            Assert.Equal(0, allocated);
             Assert.Equal(1, written);
             Assert.Equal(0.5f, overrideBuf[0].Weight);
             Assert.Equal(0.52f, worldPos.X, 1e-4f);
