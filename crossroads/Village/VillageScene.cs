@@ -35,6 +35,7 @@ internal sealed class VillageScene : IScene
 
     private readonly BoxWorld world;
     private readonly Bodies bodies;
+    private readonly VillageCombat combat;
     private readonly Manners manners = new();
     private readonly RosterThings everyone;
     private Vector3 looking = -Vector3.UnitZ;
@@ -50,6 +51,7 @@ internal sealed class VillageScene : IScene
         world = making.World(VillageMap.Boxes);
         bodies = new Bodies(engine, world, MoveTable.Read());
         Village = new Village(engine, Session, ruleset, play, saved, robbers: robbers);
+        combat = new VillageCombat(engine, world, bodies, Village);
         if (robbers) fire = making.Own(new Flames(engine));
         Hotbar = saved?.Hotbar ?? new([new("strike-hard"), new("shoot"), new("rest", Much: 6), new("apply", "bandage")]);
         OwnCommands = saved?.OwnCommands;
@@ -64,6 +66,9 @@ internal sealed class VillageScene : IScene
     }
 
     internal Village Village { get; }
+    internal VillageCombat Combat => combat;
+    internal BoxWorld World => world;
+    internal Bodies Bodies => bodies;
 
     // The robber's fire, in a village that has one.
     private readonly Flames? fire;
@@ -130,6 +135,7 @@ internal sealed class VillageScene : IScene
         asks = null;
         Village.Step(seconds, playerFeet, Facing.Yaw(looking));
         Village.Pressed = false;
+        combat.Step();
     }
 
     private Hotbar? hotbar, own;
@@ -218,6 +224,9 @@ internal sealed class VillageScene : IScene
         {
             if (who == Village.Player || !Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) || actor.Has<OutOfSight>()) continue;
             Standing standing = Village.Roster.StandingOf(who);
+            ulong bodyId = FirstBody + who.Value;
+            string name = Village.NameOf(who);
+            if (standing.Fate == Fate.Dead && combat.TryShowDead(who, bodyId, name, in standing)) continue;
             Color color = ColorOf(actor.Get<Side>().Name, actor.Get<Trade>().Kind);
             (float wide, float tall) = (standing.Body.Radius * 1.5f, standing.Body.Height);
             bool lies = standing.Fate != Fate.Alive;
@@ -226,17 +235,14 @@ internal sealed class VillageScene : IScene
             bool strikes = attack is not null && doing.Into >= attack.WindUp;
             actor.TryGet(out IMind? mind);
             Weapon? weapon = WeaponOf(attack?.Name, actor.Get<Trade>().Kind, mind);
-            Blowing? blow = attack is null || weapon is null ? null : new(weapon.After(doing.Count), (float)doing.Into, attack.WindUp, attack.Recovery);
+            Blowing? blow = VillageCombat.SelectBlow(doing, weapon);
             // Everyone keeps a number of their own, by which their body goes on moving from one picture to the next.
             (Move does, float? looks) = lies ? (Move.Lie, null) : blow is { } at ? (at.Move, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
-            if (bodies.Show(FirstBody + who.Value, Village.NameOf(who), does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks, into: lies ? null : blow?.Along))
+            if (bodies.Show(bodyId, name, does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks, into: lies ? null : blow?.Along))
             {
-                if (!lies && mind is Townsperson { Flees: true }) bodies.Flees(FirstBody + who.Value);
-                if (!lies && weapon is not null)
-                {
-                    bodies.Wields(id, FirstBody + who.Value, weapon, blow);
-                    id += Weapon.Most;
-                }
+                if (!lies && mind is Townsperson { Flees: true }) bodies.Flees(bodyId);
+                if (!lies) combat.ShowAlive(who, bodyId, name, weapon, in blow);
+                else combat.MarkNotAlive(who);
                 // A light says that whoever lies there can be helped up.
                 if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
             }
@@ -255,6 +261,8 @@ internal sealed class VillageScene : IScene
             float health = (float)Village.HealthOf(who);
             if (health < 1) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * (tall + .2f), new(.7f * health, LabelHeight, LabelHeight), health < .35f ? Low : Health), Facing.Yaw(looking));
         }
+        combat.DrawDroppedWeapons();
+        combat.PruneRemoved();
         world.Draw(id++, VillageMap.Signpost);
         if (fire is not null) id = DrawCamp(id);
         foreach (Shot shot in Village.Strikes.Shots) world.Draw(id++, new Box(shot.At, new(.05f, .05f, .7f), Arrow), Facing.Yaw(shot.Way));
@@ -309,6 +317,7 @@ internal sealed class VillageScene : IScene
 
     public void Dispose()
     {
+        combat.Dispose();
         fire?.Dispose();
         world.Dispose();
     }
@@ -316,7 +325,7 @@ internal sealed class VillageScene : IScene
     /// <summary>What somebody has in their hand. Those who live by it always do, and the others while they fight.</summary>
     private static Weapon? WeaponOf(string? strikes, string kind, IMind? mind) => (strikes, kind) switch
     {
-        ("sword", _) or (null, "raider") => Weapon.Sword,
+        ("sword" or "heavy sword", _) or (null, "raider") => Weapon.Sword,
         ("cudgel", _) or (null, "robber") => Weapon.Cudgel,
         ("knife", _) or (null, "outlaw") => Weapon.Knife,
         (null, "guard") => mind is Townsperson { Fights: true } ? Weapon.Sword : null,
