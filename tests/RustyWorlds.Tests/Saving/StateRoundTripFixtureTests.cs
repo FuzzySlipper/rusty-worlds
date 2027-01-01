@@ -263,6 +263,32 @@ public sealed class StateRoundTripFixtureTests
                 Blocked: true),
             new ClimbStaminaState(Current: 0f, Maximum: 100f),
             """{"Current":42.5,"Maximum":120}"""),
+
+        new(
+            nameof(PracticeState),
+            typeof(PracticeState),
+            new PracticeState(
+                Entries:
+                [
+                    new SkillPracticeState(Alice, "lockpicking", Attempts: 3, Successes: 2, QualifyingUses: 5, EffectiveUses: 3.5, LastAcceptedAt: 120.5, RecentAt: [90.0, 120.5]),
+                ]),
+            new PracticeState([]),
+            """{"Entries":[{"Who":{"Value":11},"Skill":"lockpicking","Attempts":3,"Successes":2,"QualifyingUses":5,"EffectiveUses":3.5}]}"""),
+
+        new(
+            nameof(MechanismsState),
+            typeof(MechanismsState),
+            new MechanismsState(
+                Triggers:
+                [
+                    new MechanismTriggerState("lever-1", On: true, Discovered: true, RemainingSeconds: 4.5f),
+                ],
+                Targets:
+                [
+                    new MechanismTargetState("secret-wall", DesiredOpen: true, Progress: 0.75f, Discovered: true),
+                ]),
+            new MechanismsState([], []),
+            """{"Triggers":[{"Id":"lever-1","On":true,"Discovered":true}],"Targets":[{"Id":"secret-wall","DesiredOpen":true,"Progress":0.75,"Discovered":true}]}"""),
     ];
 
     public static TheoryData<string> FixtureNames => [.. Fixtures.Select(f => f.Name)];
@@ -416,6 +442,36 @@ public sealed class StateRoundTripFixtureTests
         Assert.Equal(
             StateSnapshot.Write(savedStamina, SavedJson.Default.ClimbStaminaState),
             StateSnapshot.Write(restoredStamina.Read(), SavedJson.Default.ClimbStaminaState));
+
+        // 6. Practice (PracticeState)
+        Practice practice = new(new PracticeRule(MinInterval: 5, MaxPerWindow: 3, WindowSeconds: 60, AttemptWeight: 0.5, SuccessWeight: 1.0));
+        practice.Record(Alice, "blade", PracticeOutcome.Attempt, 10.0);
+        practice.Record(Alice, "blade", PracticeOutcome.Success, 20.0);
+        PracticeState savedPractice = StateSnapshot.RoundTrip(practice.Read(), SavedJson.Default.PracticeState);
+        Practice restoredPractice = new(new PracticeRule(MinInterval: 5, MaxPerWindow: 3, WindowSeconds: 60, AttemptWeight: 0.5, SuccessWeight: 1.0));
+        restoredPractice.Restore(savedPractice);
+        Assert.Equal(
+            StateSnapshot.Write(savedPractice, SavedJson.Default.PracticeState),
+            StateSnapshot.Write(restoredPractice.Read(), SavedJson.Default.PracticeState));
+
+        // 7. Mechanisms (MechanismsState)
+        ClosedWays mechWays = new();
+        Mechanisms mechanisms = new(mechWays);
+        mechanisms.AddTrigger(new MechanismTriggerSpec("catch", TriggerMode.TimedReset, ResetAfter: 10f, Hidden: true));
+        mechanisms.AddTarget(new MechanismTargetSpec("wall", TargetKind.MovingWall, TravelSeconds: 2f, Hidden: true) { Way = new Door(999, Vector3.Zero, Vector3.One, true) });
+        mechanisms.Link("catch", "wall");
+        mechanisms.Discover("catch");
+        mechanisms.Activate("catch");
+        mechanisms.Step(1f);
+        MechanismsState savedMechanisms = StateSnapshot.RoundTrip(mechanisms.Read(), SavedJson.Default.MechanismsState);
+        Mechanisms restoredMechanisms = new(new ClosedWays());
+        restoredMechanisms.AddTrigger(new MechanismTriggerSpec("catch", TriggerMode.TimedReset, ResetAfter: 10f, Hidden: true));
+        restoredMechanisms.AddTarget(new MechanismTargetSpec("wall", TargetKind.MovingWall, TravelSeconds: 2f, Hidden: true) { Way = new Door(999, Vector3.Zero, Vector3.One, true) });
+        restoredMechanisms.Link("catch", "wall");
+        restoredMechanisms.Restore(savedMechanisms);
+        Assert.Equal(
+            StateSnapshot.Write(savedMechanisms, SavedJson.Default.MechanismsState),
+            StateSnapshot.Write(restoredMechanisms.Read(), SavedJson.Default.MechanismsState));
     });
 
     private sealed class PlainJourneys : IJourneyRules

@@ -11,6 +11,7 @@ namespace RustyWorlds.Handling;
 public sealed class ClosedWays : IDoors
 {
     private readonly List<ClosesWay> ways = [];
+    private readonly List<Door> extra = [];
     private readonly List<Door> all = [];
     private ulong read;
 
@@ -23,6 +24,7 @@ public sealed class ClosedWays : IDoors
             if (read == Revision) return all;
             all.Clear();
             foreach (ClosesWay way in ways) way.AddTo(all);
+            foreach (Door door in extra) all.Add(door);
             read = Revision;
             return all;
         }
@@ -37,6 +39,31 @@ public sealed class ClosedWays : IDoors
     internal void Take(ClosesWay way)
     {
         if (ways.Remove(way)) Revision++;
+    }
+
+    internal void SetExtra(in Door door)
+    {
+        for (int i = 0; i < extra.Count; i++)
+        {
+            if (extra[i].Key != door.Key) continue;
+            if (extra[i] == door) return;
+            extra[i] = door;
+            Revision++;
+            return;
+        }
+        extra.Add(door);
+        Revision++;
+    }
+
+    internal void RemoveExtra(ulong key)
+    {
+        for (int i = 0; i < extra.Count; i++)
+        {
+            if (extra[i].Key != key) continue;
+            extra.RemoveAt(i);
+            Revision++;
+            return;
+        }
     }
 
     internal void Changed() => Revision++;
