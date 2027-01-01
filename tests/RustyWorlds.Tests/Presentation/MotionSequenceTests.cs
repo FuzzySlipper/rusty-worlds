@@ -267,13 +267,160 @@ public sealed class MotionSequenceTests
     }
 
     [Fact]
+    public void SaveAndRestorePreservePausedBaseCursorAcrossActiveInterruptAndResumption()
+    {
+        // Interrupt Musket_Load at 0.2s vs 0.8s with the exact same Flinch reaction;
+        // saved snapshots must capture distinct paused base cursors and reproduce every subsequent frame identically.
+        MotionSequence earlyOriginal = new();
+        earlyOriginal.Start(MusketDrill, loopChain: true);
+        earlyOriginal.Step(0.2f);
+        earlyOriginal.Interrupt(FlinchReaction, resumeBase: true);
+        earlyOriginal.Step(0.1f);
+
+        MotionSequence lateOriginal = new();
+        lateOriginal.Start(MusketDrill, loopChain: true);
+        lateOriginal.Step(0.8f);
+        lateOriginal.Interrupt(FlinchReaction, resumeBase: true);
+        lateOriginal.Step(0.1f);
+
+        MotionSequenceState earlyState = earlyOriginal.Save();
+        MotionSequenceState lateState = lateOriginal.Save();
+        Assert.NotEqual(earlyState, lateState);
+        Assert.Equal(0.2f, earlyState.BaseElapsed, 1e-5f);
+        Assert.Equal(0.8f, lateState.BaseElapsed, 1e-5f);
+        Assert.True(earlyState.InterruptActive);
+        Assert.True(lateState.InterruptActive);
+
+        MotionSequence earlyRestored = new();
+        earlyRestored.Restore(earlyState, MusketDrill, FlinchReaction);
+        MotionSequence lateRestored = new();
+        lateRestored.Restore(lateState, MusketDrill, FlinchReaction);
+
+        Assert.Equal(earlyOriginal.Current, earlyRestored.Current);
+        Assert.Equal(lateOriginal.Current, lateRestored.Current);
+
+        // Step both pairs across the end of Flinch and through Musket_Load -> Musket_Aim resumption.
+        float[] steps = [0.08f, 0.12f, 0.15f, 0.25f, 0.30f];
+        foreach (float dt in steps)
+        {
+            MotionFrame origEarly = earlyOriginal.Step(dt);
+            MotionFrame restEarly = earlyRestored.Step(dt);
+            Assert.Equal(origEarly, restEarly);
+
+            MotionFrame origLate = lateOriginal.Step(dt);
+            MotionFrame restLate = lateRestored.Step(dt);
+            Assert.Equal(origLate, restLate);
+        }
+
+        // The two resumed sequences must have diverged onto different poses/steps.
+        Assert.NotEqual(earlyRestored.Current, lateRestored.Current);
+    }
+
+    [Fact]
+    public void LoopingChainCatchUpStepMatchesSplitUpdatesAcrossMultipleCycles()
+    {
+        ClipStep[] twoShort =
+        [
+            new("Step_A", DurationSeconds: 0.125f, Rate: 1f, CrossfadeSeconds: 0.05f),
+            new("Step_B", DurationSeconds: 0.125f, Rate: 1f, CrossfadeSeconds: 0.05f),
+        ];
+
+        MotionSequence catchUp = new();
+        catchUp.Start(twoShort, loopChain: true);
+        MotionFrame single = catchUp.Step(0.4375f);
+
+        MotionSequence split = new();
+        split.Start(twoShort, loopChain: true);
+        MotionFrame incremental = MotionFrame.None;
+        for (int i = 0; i < 7; i++)
+            incremental = split.Step(0.0625f);
+
+        Assert.Equal("Step_B", single.Clip);
+        Assert.Equal(0.5f, single.NormalizedTime, 1e-4f);
+        Assert.Equal(incremental.Clip, single.Clip);
+        Assert.Equal(incremental.NormalizedTime, single.NormalizedTime, 1e-4f);
+        Assert.Equal(split.StepIndex, catchUp.StepIndex);
+
+        // Zero-duration looping chain must still terminate cleanly without hanging.
+        ClipStep[] zeroLoop = [new("Zero_A", DurationSeconds: 0f), new("Zero_B", DurationSeconds: 0f)];
+        MotionSequence guard = new();
+        guard.Start(zeroLoop, loopChain: true);
+        MotionFrame z = guard.Step(0.5f);
+        Assert.True(z.HasClip);
+    }
+
+    [Fact]
+    public void CombatTimingLiveDoingSamplingIsMonotonicAcrossCommitmentAndStrikeEntry()
+    {
+        // Same Cut timing from DoingTests: Back=0.4, Holds=0.2, Commits=0.45, Strike=0.1, Recovery=0.5.
+        BlowTimes cut = new(Back: 0.4f, Strike: 0.1f, Recovery: 0.5f) { Holds = 0.2f, Commits = 0.45f };
+        Doing doing = new();
+        doing.Begin(cut);
+
+        float prevHandClip = -1f;
+        float prevDoingClip = -1f;
+        float prevTimesClip = -1f;
+        bool sawWarning = false, sawCommitted = false, sawStrike = false, sawRecovery = false;
+
+        // Step in fine 0.01s increments from t = 0 through the entire 1.2s blow (0.44 -> 0.45 commit -> 0.60 strike -> 0.70 recovery).
+        for (int step = 0; step < 119; step++)
+        {
+            float left = 0.01f;
+            while (left > 1e-6f)
+            {
+                DoingStep res = doing.Step(left);
+                left = res.Left;
+                if (res.Ends) doing.Next();
+            }
+
+            HandState hand = doing.Of(Hands.Right);
+            StrikeSample sHand = CombatTiming.Sample(in hand);
+            StrikeSample sDoing = CombatTiming.Sample(doing, Hands.Right);
+            StrikeSample sTimes = CombatTiming.Sample(in hand, in cut);
+
+            Assert.True(sHand.ClipNormalizedTime >= prevHandClip - 1e-5f,
+                $"Sample(HandState) rewound at t={(step + 1) * 0.01f:F2}s ({hand.Is}): {prevHandClip:F4} -> {sHand.ClipNormalizedTime:F4}");
+            Assert.True(sDoing.ClipNormalizedTime >= prevDoingClip - 1e-5f,
+                $"Sample(Doing) rewound at t={(step + 1) * 0.01f:F2}s ({hand.Is}): {prevDoingClip:F4} -> {sDoing.ClipNormalizedTime:F4}");
+            Assert.True(sTimes.ClipNormalizedTime >= prevTimesClip - 1e-5f,
+                $"Sample(HandState, BlowTimes) rewound at t={(step + 1) * 0.01f:F2}s ({hand.Is}): {prevTimesClip:F4} -> {sTimes.ClipNormalizedTime:F4}");
+
+            // Sample(Doing) and Sample(HandState, BlowTimes) must agree identically across the whole blow.
+            Assert.Equal(sTimes, sDoing);
+
+            // At t = 0.45s (right after commitment), none of the samplers may rewind to 0.
+            if (step == 44) // t = 0.45s
+            {
+                Assert.Equal(DoingIs.Committed, hand.Is);
+                Assert.Equal(StrikePhase.WindUp, sHand.Phase);
+                Assert.True(sHand.ClipNormalizedTime >= 0.30f, $"Expected committed HandState clip >= 0.30, got {sHand.ClipNormalizedTime:F4}");
+                Assert.Equal(0.25f, sDoing.ClipNormalizedTime, 0.01f); // 0.45 / 0.60 * (1/3) = 0.25
+            }
+
+            if (hand.Is == DoingIs.Warning) sawWarning = true;
+            if (hand.Is == DoingIs.Committed) sawCommitted = true;
+            if (hand.Is == DoingIs.Strike) sawStrike = true;
+            if (hand.Is == DoingIs.Recovery) sawRecovery = true;
+
+            prevHandClip = sHand.ClipNormalizedTime;
+            prevDoingClip = sDoing.ClipNormalizedTime;
+            prevTimesClip = sTimes.ClipNormalizedTime;
+        }
+
+        Assert.True(sawWarning && sawCommitted && sawStrike && sawRecovery);
+    }
+
+    [Fact]
     public void SteadyStateStepInterruptAndCombatTimingAllocateZeroBytes()
     {
         MotionSequence seq = new();
         seq.Start(MusketDrill, loopChain: true);
         ReadOnlyMemory<ClipStep> drill = MusketDrill;
         ReadOnlyMemory<ClipStep> flinch = FlinchReaction;
-        BlowTimes times = new(0.3f, 0.2f, 0.5f);
+        BlowTimes times = new(0.3f, 0.2f, 0.5f) { Holds = 0.1f, Commits = 0.35f };
+        Doing doing = new();
+        doing.Begin(times);
+        doing.Step(0.36f); // In Committed phase.
         string[] combo = ["Slash_A", "Slash_B"];
 
         // Warm up JIT and cache paths.
@@ -281,7 +428,9 @@ public sealed class MotionSequenceTests
         {
             MotionFrame frame = seq.Step(1f / 60f);
             _ = frame.ToClipLayer(0u);
+            _ = seq.Save();
             _ = CombatTiming.Sample(i * 0.01f, times);
+            _ = CombatTiming.Sample(doing, Hands.Right);
             _ = CombatTiming.SelectCombo(combo, (uint)i);
         }
 
@@ -293,10 +442,13 @@ public sealed class MotionSequenceTests
                 if (i == 30) seq.Interrupt(flinch, resumeBase: true);
                 if (i == 90) seq.Start(drill, loopChain: true);
                 MotionFrame frame = seq.Step(1f / 60f);
+                MotionSequenceState saved = seq.Save();
+                if (i == 45) seq.Restore(saved, drill, flinch);
                 AnimationClipLayer layer = frame.ToClipLayer(0u);
                 StrikeSample strike = CombatTiming.Sample(frame.NormalizedTime, times);
+                StrikeSample live = CombatTiming.Sample(doing, Hands.Right);
                 string clip = CombatTiming.SelectCombo(combo, (uint)i);
-                if (layer.Weight < 0f || strike.ClipNormalizedTime < 0f || clip.Length == 0)
+                if (layer.Weight < 0f || strike.ClipNormalizedTime < 0f || live.ClipNormalizedTime < 0f || clip.Length == 0)
                     throw new InvalidOperationException();
             }
             return GC.GetAllocatedBytesForCurrentThread() - before;

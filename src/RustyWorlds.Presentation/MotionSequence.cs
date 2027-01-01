@@ -114,6 +114,24 @@ public readonly record struct MotionFrame(
 }
 
 /// <summary>
+/// Plain value snapshot of a <see cref="MotionSequence"/> capturing both the paused base chain cursor and any active
+/// priority interrupt cursor so games can save and restore mid-reaction without losing the paused base pose.
+/// </summary>
+public readonly record struct MotionSequenceState(
+    bool HasBase,
+    bool BaseLoopChain,
+    int BaseIndex,
+    float BaseElapsed,
+    bool BaseCompleted,
+    bool InterruptActive,
+    bool InterruptResumeBase,
+    int InterruptIndex,
+    float InterruptElapsed,
+    bool InterruptCompleted,
+    bool Dirty,
+    bool LastChanged = false);
+
+/// <summary>
 /// Reusable, zero-allocation clip-chaining and priority hit-reaction state machine for third-person combat,
 /// weapon drills (e.g. <c>Load -&gt; Aim -&gt; Fire -&gt; Load</c>), and action chains.
 /// </summary>
@@ -157,6 +175,81 @@ public sealed class MotionSequence
 
     /// <summary>Most recently computed <see cref="MotionFrame"/> without advancing time.</summary>
     public MotionFrame Current => current;
+
+    /// <summary>
+    /// Captures both the base chain cursor and any active priority interrupt cursor as a plain value snapshot.
+    /// Allocates 0 bytes.
+    /// </summary>
+    public MotionSequenceState Save() =>
+        new(
+            !baseSteps.IsEmpty,
+            baseLoopChain,
+            baseIndex,
+            baseElapsed,
+            baseCompleted,
+            interruptActive,
+            interruptResumeBase,
+            interruptIndex,
+            interruptElapsed,
+            interruptCompleted,
+            dirty,
+            current.Changed);
+
+    /// <summary>
+    /// Restores both cursors, completion flags, and loop/resume settings from a previously captured
+    /// <see cref="MotionSequenceState"/> alongside caller-supplied clip chains. Allocates 0 bytes.
+    /// </summary>
+    public void Restore(
+        in MotionSequenceState state,
+        ReadOnlyMemory<ClipStep> baseChain = default,
+        ReadOnlyMemory<ClipStep> reactionChain = default)
+    {
+        if (state.HasBase)
+        {
+            if (baseChain.IsEmpty)
+                throw new ArgumentException("Saved state requires a non-empty base chain.", nameof(baseChain));
+            if ((uint)state.BaseIndex >= (uint)baseChain.Length)
+                throw new ArgumentOutOfRangeException(nameof(state), state.BaseIndex, "Saved base step index is out of range for the provided base chain.");
+        }
+
+        if (state.InterruptActive)
+        {
+            if (reactionChain.IsEmpty)
+                throw new ArgumentException("Saved state requires a non-empty reaction chain while an interrupt is active.", nameof(reactionChain));
+            if ((uint)state.InterruptIndex >= (uint)reactionChain.Length)
+                throw new ArgumentOutOfRangeException(nameof(state), state.InterruptIndex, "Saved interrupt step index is out of range for the provided reaction chain.");
+        }
+
+        baseSteps = state.HasBase ? baseChain : ReadOnlyMemory<ClipStep>.Empty;
+        baseLoopChain = state.HasBase && state.BaseLoopChain;
+        baseIndex = state.HasBase ? state.BaseIndex : 0;
+        baseElapsed = state.HasBase && float.IsFinite(state.BaseElapsed) && state.BaseElapsed > 0f ? state.BaseElapsed : 0f;
+        baseCompleted = state.HasBase && state.BaseCompleted;
+
+        interruptSteps = state.InterruptActive ? reactionChain : ReadOnlyMemory<ClipStep>.Empty;
+        interruptActive = state.InterruptActive;
+        interruptResumeBase = state.InterruptActive && state.InterruptResumeBase;
+        interruptIndex = state.InterruptActive ? state.InterruptIndex : 0;
+        interruptElapsed = state.InterruptActive && float.IsFinite(state.InterruptElapsed) && state.InterruptElapsed > 0f ? state.InterruptElapsed : 0f;
+        interruptCompleted = state.InterruptActive && state.InterruptCompleted;
+
+        dirty = state.Dirty;
+
+        if (interruptActive)
+        {
+            ClipStep step = interruptSteps.Span[interruptIndex];
+            current = BuildFrame(step, ComputeNormalized(step, interruptElapsed, interruptCompleted), state.LastChanged);
+        }
+        else if (!baseSteps.IsEmpty)
+        {
+            ClipStep step = baseSteps.Span[baseIndex];
+            current = BuildFrame(step, ComputeNormalized(step, baseElapsed, baseCompleted), state.LastChanged);
+        }
+        else
+        {
+            current = MotionFrame.None;
+        }
+    }
 
     /// <summary>
     /// Starts a new base clip chain from step 0 and clears any active interrupt.
@@ -368,6 +461,17 @@ public sealed class MotionSequence
             return true;
         }
 
+        // Preserve full elapsed time across arbitrarily large catch-up steps on positive-duration looping chains
+        // while keeping a finite transition bound against degenerate zero-duration loops.
+        if (loopChain && remainingDt > 0f && TryComputeCycleRealSeconds(steps, out float cycleRealSeconds))
+        {
+            if (remainingDt >= cycleRealSeconds)
+            {
+                remainingDt %= cycleRealSeconds;
+                changed = true;
+            }
+        }
+
         int maxTransitions = steps.Length + 1;
         while (maxTransitions-- > 0)
         {
@@ -463,6 +567,21 @@ public sealed class MotionSequence
 
         remainingDt = 0f;
         return completed;
+    }
+
+    private static bool TryComputeCycleRealSeconds(ReadOnlySpan<ClipStep> steps, out float totalRealSeconds)
+    {
+        totalRealSeconds = 0f;
+        for (int i = 0; i < steps.Length; i++)
+        {
+            ClipStep step = steps[i];
+            if (step.Loop || step.HoldEnd) return false;
+            float duration = float.IsFinite(step.DurationSeconds) && step.DurationSeconds > 0f ? step.DurationSeconds : 0f;
+            if (duration <= 0f) continue;
+            if (!float.IsFinite(step.Rate) || step.Rate <= 0f) return false;
+            totalRealSeconds += duration / step.Rate;
+        }
+        return totalRealSeconds > 0f && float.IsFinite(totalRealSeconds);
     }
 
     private static float ComputeNormalized(in ClipStep step, float elapsed, bool completed)
@@ -565,19 +684,104 @@ public static class CombatTiming
     }
 
     /// <summary>
-    /// Maps a live <see cref="HandState"/> from <see cref="Doing"/> directly onto its 3-equal-thirds combat clip pose.
-    /// Synchronizes seamlessly with held wind-ups, instant strikes, and extended parry-open recoveries.
+    /// Maps a live <see cref="HandState"/> from <see cref="Doing"/> onto its 3-equal-thirds combat clip pose.
+    /// When <see cref="HandState.Attack"/> is present, maps wind-up continuously across
+    /// <see cref="DoingIs.Warning"/> and <see cref="DoingIs.Committed"/> via <see cref="Attack.WindUp"/>;
+    /// otherwise holds committed wind-up at full draw (<c>1/3</c>) rather than rewinding when
+    /// <see cref="HandState.Over"/> restarts at commitment.
     /// </summary>
     public static StrikeSample Sample(in HandState hand)
     {
-        float p = Math.Clamp(hand.Over, 0f, 1f);
-        return hand.Is switch
+        switch (hand.Is)
         {
-            DoingIs.Warning or DoingIs.Committed => new StrikeSample(StrikePhase.WindUp, p * OneThird, p),
-            DoingIs.Strike => new StrikeSample(StrikePhase.Active, OneThird + p * OneThird, p),
-            DoingIs.Recovery => new StrikeSample(StrikePhase.Recovery, TwoThirds + p * OneThird, p),
-            _ => new StrikeSample(StrikePhase.Ready, 0f, 0f),
+            case DoingIs.Warning:
+            case DoingIs.Committed:
+            {
+                if (hand.Attack is Attack attack)
+                {
+                    float windUp = attack.WindUp;
+                    if (hand.Is == DoingIs.Committed && float.IsFinite(hand.Until))
+                        windUp = MathF.Max(windUp, hand.Into + hand.Until);
+                    float p = windUp > 0f ? Math.Clamp(hand.Into / windUp, 0f, 1f) : 1f;
+                    return new StrikeSample(StrikePhase.WindUp, p * OneThird, p);
+                }
+
+                // Without Attack or explicit BlowTimes, Doing.Over resets to 0 on Committed; hold peak wind-up instead of rewinding.
+                float fallback = hand.Is == DoingIs.Committed ? 1f : Math.Clamp(hand.Over, 0f, 1f);
+                return new StrikeSample(StrikePhase.WindUp, fallback * OneThird, fallback);
+            }
+            case DoingIs.Strike:
+            {
+                float p = Math.Clamp(hand.Over, 0f, 1f);
+                return new StrikeSample(StrikePhase.Active, OneThird + p * OneThird, p);
+            }
+            case DoingIs.Recovery:
+            {
+                float p = Math.Clamp(hand.Over, 0f, 1f);
+                return new StrikeSample(StrikePhase.Recovery, TwoThirds + p * OneThird, p);
+            }
+            default:
+                return new StrikeSample(StrikePhase.Ready, 0f, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Maps a live <see cref="HandState"/> paired with its <see cref="BlowTimes"/> continuously and monotonically
+    /// across <see cref="DoingIs.Warning"/> -&gt; <see cref="DoingIs.Committed"/> -&gt; <see cref="DoingIs.Strike"/> -&gt; <see cref="DoingIs.Recovery"/>.
+    /// </summary>
+    public static StrikeSample Sample(in HandState hand, in BlowTimes times)
+    {
+        switch (hand.Is)
+        {
+            case DoingIs.Warning:
+            case DoingIs.Committed:
+            {
+                float windUp = times.Back + times.Holds;
+                if (hand.Is == DoingIs.Committed && float.IsFinite(hand.Until))
+                    windUp = MathF.Max(windUp, hand.Into + hand.Until);
+                float p = windUp > 0f ? Math.Clamp(hand.Into / windUp, 0f, 1f) : 1f;
+                return new StrikeSample(StrikePhase.WindUp, p * OneThird, p);
+            }
+            case DoingIs.Strike:
+            {
+                float p = Math.Clamp(hand.Over, 0f, 1f);
+                return new StrikeSample(StrikePhase.Active, OneThird + p * OneThird, p);
+            }
+            case DoingIs.Recovery:
+            {
+                float p = Math.Clamp(hand.Over, 0f, 1f);
+                return new StrikeSample(StrikePhase.Recovery, TwoThirds + p * OneThird, p);
+            }
+            default:
+                return new StrikeSample(StrikePhase.Ready, 0f, 0f);
+        }
+    }
+
+    /// <summary>
+    /// Maps a live <see cref="Doing"/> hand lane continuously across wind-up, commitment, strike, and recovery,
+    /// reading the active <see cref="BlowTimes"/> from <see cref="Doing.State"/> when driven directly via
+    /// <see cref="Doing.Begin(in BlowTimes)"/>. Allocates 0 bytes.
+    /// </summary>
+    public static StrikeSample Sample(Doing doing, Hands hand = Hands.Right)
+    {
+        ArgumentNullException.ThrowIfNull(doing);
+        HandState handState = doing.Of(hand);
+        if (handState.Attack is not null || handState.Is is not (DoingIs.Warning or DoingIs.Committed))
+            return Sample(in handState);
+
+        DoingState state = doing.State;
+        BlowState? blow = hand switch
+        {
+            Hands.Left => state.Left ?? (state.Blow is { Hands: Hands.Both } both ? both : null),
+            Hands.None => state.None,
+            _ => state.Blow ?? state.Left,
         };
+        if (blow is BlowState active)
+        {
+            BlowTimes activeTimes = active.Times;
+            return Sample(in handState, in activeTimes);
+        }
+        return Sample(in handState);
     }
 
     /// <summary>Selects a clip name from <paramref name="clips"/> by alternating across <paramref name="swingCount"/>.</summary>

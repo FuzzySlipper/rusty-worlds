@@ -366,10 +366,18 @@ public sealed class HeldProp
         Transform worldProp = grip.PlaceInWorld(jointWorldTransform);
         Vector3 shaftWorld = Vector3.Transform(Vector3.UnitY, worldProp.Rotation);
         float horizLenSq = shaftWorld.X * shaftWorld.X + shaftWorld.Z * shaftWorld.Z;
+
+        // DropTransform applies R_Y(yaw) * R_Z(rollRadians). Under R_Z(rollRadians), local +Y maps to
+        // (-sin(roll), cos(roll), 0), and then R_Y(yaw) maps it to (-sin(roll)*cos(yaw), cos(roll), sin(roll)*sin(yaw)).
+        // Solve yaw so the dropped horizontal shaft projection aligns with the pre-drop horizontal shaft heading.
+        float sinRoll = MathF.Sin(rollRadians);
         float yaw;
-        if (horizLenSq > 1e-6f)
+        if (MathF.Abs(sinRoll) > 1e-6f)
         {
-            yaw = MathF.Atan2(shaftWorld.X, shaftWorld.Z);
+            Vector3 targetDir = horizLenSq > 1e-6f
+                ? shaftWorld
+                : Vector3.Transform(Vector3.UnitZ, worldProp.Rotation);
+            yaw = MathF.Atan2(targetDir.Z * sinRoll, -targetDir.X * sinRoll);
         }
         else
         {

@@ -132,10 +132,13 @@ public sealed class HumanoidRagdollTests
                     impulse: new Vector3(140f, 15f, -35f),
                     torque: new Vector3(0f, 8f, -12f));
 
-                // Simulate 3.0 seconds at 60 Hz (180 frames) and inspect bone validity + settling.
+                // Simulate at 60 Hz until Engine reports IsResting == true (bounded at 10 s / 600 steps),
+                // verifying IsResting is false while actively falling/knocked back and becomes true upon settling.
                 const float dt = 1f / 60f;
-                Vector3 pelvisAt250 = Vector3.Zero;
-                for (int step = 0; step < 180; step++)
+                const int maxSteps = 600;
+                bool sawActiveMotion = false;
+                int restedAtStep = -1;
+                for (int step = 0; step < maxSteps; step++)
                 {
                     engine.Dynamics.Step(new DynamicsStepRequest(world!, dt, 1, ReadOnlyMemory<DynamicsAction>.Empty));
                     ragdoll.ReadPose(engine.Dynamics);
@@ -149,10 +152,22 @@ public sealed class HumanoidRagdollTests
                         Assert.True(bones[b].Translation.Length() < 40f, $"Bone {b} exploded at step {step}: {bones[b].Translation}");
                     }
 
-                    if (step == 150) pelvisAt250 = ragdoll.RootPosition;
+                    if (step < 30 && !ragdoll.IsResting)
+                        sawActiveMotion = true;
+
+                    if (step >= 30 && ragdoll.IsResting)
+                    {
+                        restedAtStep = step;
+                        break;
+                    }
                 }
 
                 Vector3 finalPelvis = ragdoll.RootPosition;
+                // Must report active (IsResting == false) while falling/knocked back and reach true Engine sleep within the bounded window.
+                Assert.True(sawActiveMotion, "Expected IsResting == false during active fall and strike knockback.");
+                Assert.True(ragdoll.IsResting && restedAtStep >= 0,
+                    $"Expected Engine to report IsResting == true within {maxSteps} steps ({maxSteps * dt:F1}s), finalPelvis={finalPelvis}.");
+
                 // Pelvis dropped from standing height (~0.98m) to near the ground (y=0) without falling through the floor.
                 Assert.True(finalPelvis.Y < initialPelvis.Y - 0.35f,
                     $"Expected pelvis to collapse toward ground: initialY={initialPelvis.Y:F3}, finalY={finalPelvis.Y:F3}");
@@ -161,11 +176,6 @@ public sealed class HumanoidRagdollTests
                 // Chest strike impulse (+X) knocked the body visibly in +X.
                 Assert.True(finalPelvis.X > initialPelvis.X + 0.25f,
                     $"Expected +X strike impulse to knock body sideways: initialX={initialPelvis.X:F3}, finalX={finalPelvis.X:F3}");
-
-                // Body has either entered Engine sleep or settled to low drift over the last 0.5s.
-                float tailDrift = Vector3.Distance(pelvisAt250, finalPelvis);
-                Assert.True(ragdoll.IsResting || tailDrift < 0.20f,
-                    $"Expected ragdoll to settle (IsResting={ragdoll.IsResting}, tailDrift={tailDrift:F4}m).");
 
                 // Active drive + blend adjustment work cleanly without Engine errors.
                 DynamicsRagdollLinkDrive[] drives = new DynamicsRagdollLinkDrive[rig.LinkCount];
