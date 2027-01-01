@@ -6,6 +6,8 @@ internal enum BattleRole : byte { Rank, Officer, FlagBearer, GunCrew, Melee, Res
 
 internal enum SoldierAct : byte { Stand, March, Load, Aim, Waver, Melee, Fall }
 
+internal enum MeleeIntent : byte { Ready, Attack, Guard, HitFlinch, HitStagger, FinishingFall }
+
 internal enum ReserveMode : byte { Static, Merged, Off }
 
 /// <summary>
@@ -36,6 +38,13 @@ internal sealed class BattleCast
     private const float ReliefEvery = 52f;
     private const float MarchSpeed = 1.45f;
     private const float MuzzleReach = 1.42f, MuzzleHeight = 1.40f;
+    // Melee attack clip plays at 1.85x (3.0 s -> 1.62 s); active connect window is [0.54..1.08 s], connect lands at 0.68 s.
+    internal const float MeleeAttackConnectSeconds = 0.68f;
+    internal const float MeleeAttackDurationSeconds = 1.62f;
+    internal const float MeleeGuardStartSeconds = 0.14f;
+    internal const float MeleeGuardEndSeconds = 1.45f;
+    internal const float MeleeHitReactionEndSeconds = 1.48f;
+    internal const float MeleeFinishingStaggerSeconds = 0.45f;
 
     internal sealed class Soldier
     {
@@ -62,7 +71,13 @@ internal sealed class BattleCast
         internal double LastFiredAt = double.NegativeInfinity;
         internal int HitReactionCount;
         internal byte HitReactionKind;
-        internal int LastMeleeHitCycle = -1;
+        internal int MeleeOpponentIndex = -1;
+        internal int MeleePairId = -1;
+        internal int MeleeBoutSequence;
+        internal int MeleeActionToken;
+        internal MeleeIntent MeleeAction;
+        internal byte MeleeAttackKind; // 0=Thrust, 1=Cut-Right, 2=Cut-Above
+        internal bool IsFinishingFall;
         internal bool IsMarchingRelief;
     }
 
@@ -93,6 +108,20 @@ internal sealed class BattleCast
     private readonly List<Soldier> soldiers = new(1300);
     private readonly List<Company> companies = new(40);
     private readonly List<(double At, Vector3 Where)> pendingBalls = [];
+    private readonly List<MeleePair> meleePairs = new(MeleePerSide);
+
+    private sealed class MeleePair
+    {
+        internal int PairId;
+        internal int BlueIndex;
+        internal int RedIndex;
+        internal double BeatPeriod;
+        internal double PhaseOffset;
+        internal int LastBoutIndex = -1;
+        internal bool ConnectResolved;
+        internal bool FinishingAttackStarted;
+        internal bool FinishingConnectResolved;
+    }
 
     private int gunRounds;
     private double lastGunShot = double.NegativeInfinity;
@@ -124,6 +153,7 @@ internal sealed class BattleCast
         soldiers.Clear();
         companies.Clear();
         pendingBalls.Clear();
+        meleePairs.Clear();
         Time = 0;
         gunRounds = 0;
         lastGunShot = double.NegativeInfinity;
@@ -153,8 +183,9 @@ internal sealed class BattleCast
         }
 
         // 2. Shoulder-to-shoulder 40-man melee pocket sandwiched between west upwind firing companies and east main lines.
-        BuildMeleeCompany(BattleSide.Blue, ref nextObjId, ref nextWeaponId, ref nextFlagId);
-        BuildMeleeCompany(BattleSide.Red, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        Company blueMelee = BuildMeleeCompany(BattleSide.Blue, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        Company redMelee = BuildMeleeCompany(BattleSide.Red, ref nextObjId, ref nextWeaponId, ref nextFlagId);
+        PairMeleeFighters(blueMelee, redMelee);
 
         // 3. Front-line companies: remaining (FieldCount - 45) soldiers split evenly across Blue & Red,
         // with at least 1 upwind west flanking company and 1+ east main-line companies on each side.
@@ -169,7 +200,7 @@ internal sealed class BattleCast
         BuildCampReserves(BattleSide.Red, FieldLand.RedCamp, MathF.PI, ref nextObjId, ref nextWeaponId, ref nextFlagId);
     }
 
-    private void BuildMeleeCompany(BattleSide side, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
+    private Company BuildMeleeCompany(BattleSide side, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
     {
         bool blue = side == BattleSide.Blue;
         float facing = blue ? 0f : MathF.PI;
@@ -194,9 +225,45 @@ internal sealed class BattleCast
             float yaw = facing + (FieldLand.Unit(i, blue ? 1 : 2, 13) - 0.5f) * 0.40f;
             Soldier s = AddSoldier(co, side, role, false, i, FieldLand.Point(x, z), yaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
             s.Act = role == BattleRole.FlagBearer ? SoldierAct.Stand : SoldierAct.Melee;
-            // A couple deterministic casualties later in the timeline so melee also has fallen bodies.
-            if (i >= 16) s.FallTime = 45f + (i - 16) * 55f;
+            // Deterministic melee casualties staggered between Blue & Red so every casualty's paired opponent is alive to deliver the finishing blow.
+            if (i >= 16) s.FallTime = (blue ? 45f : 72f) + (i - 16) * 55f;
         }
+        return co;
+    }
+
+    private void PairMeleeFighters(Company blueCo, Company redCo)
+    {
+        // Pair Blue Officer (slot 0) <-> Red Officer (slot 0), and Blue rankers (slots 2..19) <-> Red rankers (slots 19..2)
+        // so Blue front-rank fighters (including casualties 16..19) face living Red front-rank opponents (slots 5..2),
+        // and Red casualties (16..19) face living Blue opponents (slots 5..2). Slot 1 on each side is the FlagBearer.
+        AddMeleePair(blueCo.FirstSoldier + 0, redCo.FirstSoldier + 0);
+        for (int slot = 2; slot < MeleePerSide; slot++)
+        {
+            int redSlot = (MeleePerSide + 1) - slot; // 2->19, ..., 19->2
+            AddMeleePair(blueCo.FirstSoldier + slot, redCo.FirstSoldier + redSlot);
+        }
+    }
+
+    private void AddMeleePair(int blueIdx, int redIdx)
+    {
+        int pairId = meleePairs.Count;
+        Soldier blue = soldiers[blueIdx];
+        Soldier red = soldiers[redIdx];
+        blue.MeleeOpponentIndex = redIdx;
+        red.MeleeOpponentIndex = blueIdx;
+        blue.MeleePairId = pairId;
+        red.MeleePairId = pairId;
+
+        double period = 2.25 + FieldLand.Unit(pairId, 0, 71) * 0.65;
+        double offset = FieldLand.Unit(pairId, 1, 72) * period;
+        meleePairs.Add(new MeleePair
+        {
+            PairId = pairId,
+            BlueIndex = blueIdx,
+            RedIndex = redIdx,
+            BeatPeriod = period,
+            PhaseOffset = offset,
+        });
     }
 
     private void BuildFrontCompanies(BattleSide side, int totalMen, float lineZ, float facingYaw, ref ulong nextObjId, ref ulong nextWeaponId, ref ulong nextFlagId)
@@ -419,7 +486,8 @@ internal sealed class BattleCast
             nextReliefAt += ReliefEvery;
         }
 
-        // 3. Step every company & soldier deterministically.
+        // 3. Step every company & soldier deterministically (coordinated opposing melee pairs run once per step).
+        StepMeleePairs();
         for (int c = 0; c < companies.Count; c++)
         {
             Company co = companies[c];
@@ -430,7 +498,7 @@ internal sealed class BattleCast
             }
             if (co.IsMelee)
             {
-                StepMeleeCompany(co);
+                StepMeleeFlags(co);
                 continue;
             }
             if (co.IsReserve)
@@ -452,50 +520,156 @@ internal sealed class BattleCast
         }
     }
 
-    private void StepMeleeCompany(Company co)
+    private void StepMeleeFlags(Company co)
     {
+        // Only the FlagBearer (slot 1) is unpaired; all duelists are coordinated pairwise in StepMeleePairs.
         for (int i = 0; i < co.Count; i++)
         {
             Soldier s = soldiers[co.FirstSoldier + i];
-            if (Time >= s.FallTime)
+            if (s.Role != BattleRole.FlagBearer) continue;
+            s.Act = SoldierAct.Stand;
+            s.ActPhase = (float)((Time * 0.25 + i * 0.17) % 1.0);
+        }
+    }
+
+    private void StepMeleePairs()
+    {
+        for (int p = 0; p < meleePairs.Count; p++)
+        {
+            MeleePair pair = meleePairs[p];
+            Soldier blue = soldiers[pair.BlueIndex];
+            Soldier red = soldiers[pair.RedIndex];
+
+            // Check if either fighter has a scheduled finishing casualty window: the living opponent launches
+            // an unmistakable finishing strike whose connect beat triggers Stagger -> Fall on the victim!
+            Soldier? victim = null;
+            Soldier? killer = null;
+            if (float.IsFinite(blue.FallTime) && Time >= blue.FallTime - MeleeAttackConnectSeconds)
             {
-                s.Act = SoldierAct.Fall;
-                s.ActPhase = Math.Clamp((float)((Time - s.FallTime) / 0.85), 0f, 1f);
-                continue;
+                victim = blue;
+                killer = red;
             }
-            if (s.Role == BattleRole.FlagBearer)
+            else if (float.IsFinite(red.FallTime) && Time >= red.FallTime - MeleeAttackConnectSeconds)
             {
-                // Regimental standard bearer holds the flag upright behind the crush, occasionally flinching from nearby blows.
-                double flagPeriod = 9.0;
-                double flagClock = Time + (co.Side == BattleSide.Red ? 3.5 : 1.2);
-                int flagCycle = (int)Math.Floor(flagClock / flagPeriod);
-                double flagInto = flagClock - flagCycle * flagPeriod;
-                if (flagInto >= flagPeriod - 1.0 && s.LastMeleeHitCycle != flagCycle)
+                victim = red;
+                killer = blue;
+            }
+
+            if (victim is not null && killer is not null)
+            {
+                double sinceFinishStart = Time - (victim.FallTime - MeleeAttackConnectSeconds);
+                if (!pair.FinishingAttackStarted)
                 {
-                    s.LastMeleeHitCycle = flagCycle;
-                    s.HitReactionCount++;
-                    s.HitReactionKind = 0; // Flinch
+                    pair.FinishingAttackStarted = true;
+                    killer.MeleeBoutSequence++;
+                    killer.MeleeAttackKind = (byte)(pair.PairId % 3);
+                    killer.MeleeAction = MeleeIntent.Attack;
+                    killer.MeleeActionToken++;
+                    killer.Act = SoldierAct.Melee;
                 }
-                s.Act = flagInto >= flagPeriod - 1.0 ? SoldierAct.Waver : SoldierAct.Stand;
-                s.ActPhase = (float)((Time * 0.25 + i * 0.17) % 1.0);
+
+                if (Time >= victim.FallTime)
+                {
+                    if (!pair.FinishingConnectResolved)
+                    {
+                        pair.FinishingConnectResolved = true;
+                        victim.MeleeBoutSequence++;
+                        victim.MeleeAction = MeleeIntent.FinishingFall;
+                        victim.MeleeActionToken++;
+                        victim.IsFinishingFall = true;
+                    }
+                    victim.Act = SoldierAct.Fall;
+                    // Hold upright briefly during Stagger (0..MeleeFinishingStaggerSeconds), then lay flat during Fall (0.85 s).
+                    victim.ActPhase = Math.Clamp((float)((Time - victim.FallTime - MeleeFinishingStaggerSeconds) / 0.85), 0f, 1f);
+                }
+                else
+                {
+                    victim.Act = SoldierAct.Melee;
+                    if (victim.MeleeAction != MeleeIntent.Ready)
+                    {
+                        victim.MeleeAction = MeleeIntent.Ready;
+                        victim.MeleeActionToken++;
+                    }
+                }
+
+                // After finishing blow follow-through completes, killer stays alert in Ready/Guard stance.
+                if (sinceFinishStart >= MeleeAttackDurationSeconds)
+                {
+                    if (killer.MeleeAction != MeleeIntent.Guard)
+                    {
+                        killer.MeleeAction = MeleeIntent.Guard;
+                        killer.MeleeActionToken++;
+                    }
+                }
+                killer.Act = SoldierAct.Melee;
+                killer.ActPhase = (float)((Time * 0.45 + killer.Index * 0.31) % 1.0);
                 continue;
             }
 
-            // Deterministic staggered hit-reaction beats when opposing front-rank blows connect (every 4.8-7.4 s per fighter).
-            double hitPeriod = 4.8 + FieldLand.Unit(s.Index, co.Id, 71) * 2.6;
-            double hitOffset = FieldLand.Unit(s.Index, co.Id, 72) * hitPeriod + (co.Side == BattleSide.Red ? 0.85 : 0.0);
-            double hitClock = Time + hitOffset;
-            int hitCycle = (int)Math.Floor(hitClock / hitPeriod);
-            double hitInto = hitClock - hitCycle * hitPeriod;
-            if (hitCycle > 0 && hitInto < 0.85 && s.LastMeleeHitCycle != hitCycle)
+            // Coordinated live bout between Blue and Red: alternating turns driven by a shared pair clock.
+            double clock = Time + pair.PhaseOffset;
+            int boutIndex = (int)Math.Floor(clock / pair.BeatPeriod);
+            double into = clock - boutIndex * pair.BeatPeriod;
+
+            bool blueAttacks = (boutIndex & 1) == 0;
+            Soldier attacker = blueAttacks ? blue : red;
+            Soldier defender = blueAttacks ? red : blue;
+            bool defenderBlocks = FieldLand.Unit(pair.PairId, boutIndex, 75) < 0.45f;
+
+            if (boutIndex != pair.LastBoutIndex)
             {
-                s.LastMeleeHitCycle = hitCycle;
-                s.HitReactionCount++;
-                s.HitReactionKind = (byte)((s.Index + hitCycle) & 3); // 0=Flinch, 1=Stagger, 2=Stagger-Left, 3=Stagger-Right
+                pair.LastBoutIndex = boutIndex;
+                pair.ConnectResolved = false;
+
+                attacker.MeleeBoutSequence = boutIndex;
+                attacker.MeleeAttackKind = (byte)((pair.PairId + boutIndex) % 3); // 0=Thrust, 1=Cut-Right, 2=Cut-Above
+                attacker.MeleeAction = MeleeIntent.Attack;
+                attacker.MeleeActionToken++;
+
+                defender.MeleeBoutSequence = boutIndex;
+                defender.MeleeAction = defenderBlocks ? MeleeIntent.Guard : MeleeIntent.Ready;
+                defender.MeleeActionToken++;
             }
 
-            s.Act = hitCycle > 0 && hitInto < 0.85 ? SoldierAct.Waver : SoldierAct.Melee;
-            s.ActPhase = (float)((Time * 0.45 + i * 0.31) % 1.0);
+            // Attacker finishes strike after MeleeAttackDurationSeconds and returns to Ready before next bout.
+            if (into >= MeleeAttackDurationSeconds && attacker.MeleeAction == MeleeIntent.Attack)
+            {
+                attacker.MeleeAction = MeleeIntent.Ready;
+                attacker.MeleeActionToken++;
+            }
+
+            if (defenderBlocks)
+            {
+                // Defender holds Guard across the incoming strike, then returns to Ready.
+                if (into >= MeleeGuardEndSeconds && defender.MeleeAction == MeleeIntent.Guard)
+                {
+                    defender.MeleeAction = MeleeIntent.Ready;
+                    defender.MeleeActionToken++;
+                }
+            }
+            else
+            {
+                // Unblocked blow connects right inside the attacker's active strike third -> triggers coordinated hit reaction!
+                if (into >= MeleeAttackConnectSeconds && !pair.ConnectResolved)
+                {
+                    pair.ConnectResolved = true;
+                    byte reactKind = (byte)((pair.PairId + boutIndex) & 3); // 0=Flinch, 1=Stagger, 2=Stagger-Left, 3=Stagger-Right
+                    defender.HitReactionKind = reactKind;
+                    defender.HitReactionCount++;
+                    defender.MeleeAction = reactKind == 0 ? MeleeIntent.HitFlinch : MeleeIntent.HitStagger;
+                    defender.MeleeActionToken++;
+                }
+                else if (into >= MeleeHitReactionEndSeconds && defender.MeleeAction is MeleeIntent.HitFlinch or MeleeIntent.HitStagger)
+                {
+                    defender.MeleeAction = MeleeIntent.Ready;
+                    defender.MeleeActionToken++;
+                }
+            }
+
+            attacker.Act = SoldierAct.Melee;
+            attacker.ActPhase = (float)((Time * 0.45 + attacker.Index * 0.31) % 1.0);
+            defender.Act = defender.MeleeAction is MeleeIntent.HitFlinch or MeleeIntent.HitStagger ? SoldierAct.Waver : SoldierAct.Melee;
+            defender.ActPhase = (float)((Time * 0.45 + defender.Index * 0.31) % 1.0);
         }
     }
 

@@ -454,6 +454,91 @@ public sealed class FieldOfWarTests
     }
 
     [Fact]
+    public void Late_automatic_volley_stragglers_hold_level_aim_immediately_before_discharge()
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "field-of-war");
+        host.Call(_ =>
+        {
+            using (product)
+            {
+                window.GoOn();
+                FieldOfWarScene scene = Assert.IsType<FieldOfWarScene>(product.Stage.Scene);
+                product.Stage.Play.Waits = false;
+                scene.SetSmoke(false);
+                scene.SetCull(false);
+                // Frame Blue East companies (Near) without calling FireVolley() manually.
+                scene.SetLook(22f, 38f, 15f, 42f, 1.25f);
+                window.Update(4);
+
+                Assert.NotNull(scene.Renderer);
+                BattleRenderer renderer = scene.Renderer!;
+                BattleCast cast = scene.Cast;
+
+                // Track exact time each Near/Mid rank soldier enters Aim, their barrel direction immediately prior to
+                // their automatic volley 0 discharge, and verify late stragglers (aiming > 3.1 s, including soldier 102 at ~3.37 s!).
+                double[] aimEnteredAt = new double[cast.Soldiers.Count];
+                Array.Fill(aimEnteredAt, double.NegativeInfinity);
+                Vector3[] lastAimDir = new Vector3[cast.Soldiers.Count];
+                bool[] hasLastAimDir = new bool[cast.Soldiers.Count];
+                int[] prevFireCount = new int[cast.Soldiers.Count];
+                int lateStragglersVerified = 0;
+                bool verifiedSoldier102 = false;
+
+                // Step automatically in 1-frame (1/60 s) increments across a full 22 s volley cycle.
+                for (int frame = 0; frame < 1350; frame++)
+                {
+                    window.Update(1);
+                    double now = cast.Time;
+
+                    for (int i = 0; i < cast.Soldiers.Count; i++)
+                    {
+                        BattleCast.Soldier s = cast.Soldiers[i];
+                        if (s.Role != BattleRole.Rank || s.IsReserve || s.Act == SoldierAct.Fall) continue;
+
+                        if (s.Act == SoldierAct.Aim && double.IsNegativeInfinity(aimEnteredAt[i]))
+                            aimEnteredAt[i] = now;
+                        else if (s.Act == SoldierAct.Load && s.FireCount == prevFireCount[i])
+                            aimEnteredAt[i] = double.NegativeInfinity;
+
+                        if (s.FireCount > prevFireCount[i])
+                        {
+                            double aimDuration = now - aimEnteredAt[i];
+                            prevFireCount[i] = s.FireCount;
+
+                            if (aimDuration >= 3.10 && hasLastAimDir[i])
+                            {
+                                Vector3 forward = new(MathF.Sin(s.Yaw), 0f, -MathF.Cos(s.Yaw));
+                                Vector3 preDir = lastAimDir[i];
+                                float dotFwd = Vector3.Dot(preDir, forward);
+                                Assert.True(MathF.Abs(preDir.Y) < 0.25f && dotFwd > 0.85f,
+                                    $"Late straggler soldier {i} lost level Aim after {aimDuration:F3} s just before automatic discharge: dir={preDir}, fwd={forward}, dot={dotFwd:F3}");
+                                lateStragglersVerified++;
+                                if (i == 102) verifiedSoldier102 = true;
+                            }
+                            aimEnteredAt[i] = double.NegativeInfinity;
+                            hasLastAimDir[i] = false;
+                            continue;
+                        }
+
+                        if (s.Act == SoldierAct.Aim && renderer.ActiveClipOf(i) == "Aim"
+                            && renderer.TryResolveAttachedWeaponWorldDirection(s, i, out Vector3 curDir))
+                        {
+                            lastAimDir[i] = curDir;
+                            hasLastAimDir[i] = true;
+                        }
+                    }
+                }
+
+                Assert.True(lateStragglersVerified >= 5,
+                    $"Expected >=5 late automatic volley stragglers (>3.1 s in Aim) verified right before discharge, got {lateStragglersVerified}.");
+                Assert.True(verifiedSoldier102,
+                    "Expected default late-straggler soldier 102 (~3.37 s in Aim) to be verified immediately before automatic discharge.");
+            }
+        });
+    }
+
+    [Fact]
     public void Melee_pocket_soldiers_cycle_combat_attacks_guards_and_hit_reactions()
     {
         using EngineTestHost host = Loaded.Host();
@@ -479,19 +564,52 @@ public sealed class FieldOfWarTests
                 {
                     BattleCast.Soldier s = cast.Soldiers[i];
                     if (cast.Companies[s.CompanyId].IsMelee && s.Role != BattleRole.FlagBearer)
+                    {
                         meleeIndices.Add(i);
+                        Assert.True(s.MeleeOpponentIndex >= 0, $"Melee fighter {i} missing paired opponent.");
+                        BattleCast.Soldier opp = cast.Soldiers[s.MeleeOpponentIndex];
+                        Assert.NotEqual(s.Side, opp.Side);
+                        Assert.Equal(i, opp.MeleeOpponentIndex);
+                    }
                 }
-                Assert.True(meleeIndices.Count >= 36);
+                Assert.Equal(38, meleeIndices.Count);
+
+                static bool IsAttackClip(string clip) => clip is "Thrust" or "Cut-Right" or "Cut-Above";
+                static bool IsReactionClip(string clip) => clip is "Flinch" or "Stagger" or "Stagger-Left" or "Stagger-Right";
 
                 HashSet<string> observedClips = new(StringComparer.Ordinal);
-                // Step ~8 seconds (480 frames at 60 Hz) so melee combos cycle attacks, guards, and hit reactions.
-                for (int step = 0; step < 120; step++)
+                int[] prevHitCount = new int[cast.Soldiers.Count];
+                for (int i = 0; i < cast.Soldiers.Count; i++) prevHitCount[i] = cast.Soldiers[i].HitReactionCount;
+
+                int coordinatedBlocks = 0;
+                int coordinatedHits = 0;
+
+                // Step ~8 seconds in fine 2-frame (1/30 s) steps to verify paired attacker/defender coordination.
+                for (int step = 0; step < 240; step++)
                 {
-                    window.Update(4);
+                    window.Update(2);
                     for (int k = 0; k < meleeIndices.Count; k++)
                     {
-                        string clip = renderer.ActiveClipOf(meleeIndices[k]);
+                        int idx = meleeIndices[k];
+                        BattleCast.Soldier s = cast.Soldiers[idx];
+                        BattleCast.Soldier opp = cast.Soldiers[s.MeleeOpponentIndex];
+                        string clip = renderer.ActiveClipOf(idx);
+                        string oppClip = renderer.ActiveClipOf(opp.Index);
                         if (clip.Length > 0) observedClips.Add(clip);
+
+                        // Whenever a fighter begins a hit reaction, their paired opponent MUST be actively attacking (never Guard/Ready)!
+                        if (s.HitReactionCount > prevHitCount[idx])
+                        {
+                            prevHitCount[idx] = s.HitReactionCount;
+                            Assert.True(IsAttackClip(oppClip),
+                                $"Melee fighter {idx} reacted ({clip}) while paired opponent {opp.Index} was in '{oppClip}' instead of an attack clip.");
+                            Assert.True(IsReactionClip(clip),
+                                $"Expected melee fighter {idx} to enter a hit reaction clip on connect, got '{clip}'.");
+                            coordinatedHits++;
+                        }
+
+                        if (IsAttackClip(clip) && oppClip == "Guard")
+                            coordinatedBlocks++;
                     }
                 }
 
@@ -503,10 +621,101 @@ public sealed class FieldOfWarTests
                 Assert.True(
                     observedClips.Contains("Stagger") || observedClips.Contains("Stagger-Left") || observedClips.Contains("Stagger-Right"),
                     $"Expected Stagger reaction clips in melee pocket, observed: [{string.Join(", ", observedClips)}]");
+                Assert.True(coordinatedHits >= 8, $"Expected >=8 coordinated attack->hit-reaction exchanges, got {coordinatedHits}.");
+                Assert.True(coordinatedBlocks >= 8, $"Expected >=8 coordinated attack->guard exchanges, got {coordinatedBlocks}.");
+
+                // Now advance right up to the first melee casualty (Blue slot 16, FallTime = 45 s) and verify the paired
+                // Red opponent launches a finishing attack that drives Stagger -> Fall -> Lie + dropped weapon!
+                BattleCast.Soldier? firstCasualty = null;
+                for (int k = 0; k < meleeIndices.Count; k++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[meleeIndices[k]];
+                    if (s.Side == BattleSide.Blue && MathF.Abs(s.FallTime - 45f) < 0.5f)
+                    {
+                        firstCasualty = s;
+                        break;
+                    }
+                }
+                Assert.NotNull(firstCasualty);
+                BattleCast.Soldier killer = cast.Soldiers[firstCasualty!.MeleeOpponentIndex];
+
+                double advanceTo = Math.Max(0.5, 44.0 - cast.Time);
+                scene.Advance(advanceTo);
+                window.Update(2);
+
+                bool sawFinishingAttackBeforeFall = false;
+                List<string> casualtyTransitions = [];
+                string prevCasualtyClip = "";
+
+                for (int step = 0; step < 200; step++)
+                {
+                    window.Update(1);
+                    string killerClip = renderer.ActiveClipOf(killer.Index);
+                    string victimClip = renderer.ActiveClipOf(firstCasualty.Index);
+                    if (cast.Time < firstCasualty.FallTime && IsAttackClip(killerClip))
+                        sawFinishingAttackBeforeFall = true;
+                    if (cast.Time >= firstCasualty.FallTime && victimClip.Length > 0 && victimClip != prevCasualtyClip)
+                    {
+                        casualtyTransitions.Add(victimClip);
+                        prevCasualtyClip = victimClip;
+                    }
+                }
+
+                Assert.True(sawFinishingAttackBeforeFall,
+                    $"Expected paired opponent {killer.Index} to launch finishing strike before casualty {firstCasualty.Index} fell.");
+                int staggerIdx = casualtyTransitions.IndexOf("Stagger");
+                int fallIdx = staggerIdx >= 0 ? casualtyTransitions.IndexOf("Fall", staggerIdx + 1) : -1;
+                int lieIdx = fallIdx >= 0 ? casualtyTransitions.IndexOf("Lie", fallIdx + 1) : -1;
+                Assert.True(staggerIdx >= 0 && fallIdx > staggerIdx && lieIdx > fallIdx,
+                    $"Expected finishing blow Stagger -> Fall -> Lie chain, observed: [{string.Join(" -> ", casualtyTransitions)}]");
+                Assert.True(renderer.IsWeaponDroppedOf(firstCasualty.Index),
+                    "Expected fallen melee casualty to detach and drop weapon onto the ground.");
 
                 // Steady-state frame with no tier/visibility changes should emit zero redundant PublishChanges joint bindings.
                 window.Update(2);
                 Assert.Equal(0, renderer.LastPublishedJointAttachments.Length);
+            }
+        });
+    }
+
+    [Fact]
+    public void Steady_state_step_and_publish_allocate_zero_bytes()
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "field-of-war");
+        host.Call(_ =>
+        {
+            using (product)
+            {
+                window.GoOn();
+                FieldOfWarScene scene = Assert.IsType<FieldOfWarScene>(product.Stage.Scene);
+                product.Stage.Play.Waits = false;
+                scene.SetSmoke(false);
+                scene.SetCull(false);
+                scene.SetView("melee");
+                // Warm up all AnimationInstances, HeldProps, MotionSequences, and internal snapshot buffers.
+                window.Update(90);
+
+                // Measure repeated steady-state frames covering BattleCast.Step + BattleRenderer.Publish (including
+                // MotionSequence stepping, HeldProp updates/attachments, and SoldierLooks.SyncAnimation), isolated from
+                // Window/UI harness allocations.
+                const int framesPerTrial = 30;
+                long leastAllocated = long.MaxValue;
+                Vector3 feet = scene.PlayerFeet;
+
+                for (int trial = 0; trial < 5; trial++)
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    for (int f = 0; f < framesPerTrial; f++)
+                    {
+                        scene.Step(1f / 60f, feet);
+                        scene.Publish();
+                    }
+                    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                    if (allocated < leastAllocated) leastAllocated = allocated;
+                }
+
+                Assert.Equal(0L, leastAllocated);
             }
         });
     }

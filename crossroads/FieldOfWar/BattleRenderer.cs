@@ -203,8 +203,10 @@ internal sealed class BattleRenderer : IDisposable
         internal HeldProp? Prop;
         internal WeaponStance LastStance = (WeaponStance)255;
         internal SoldierAct LastAct = (SoldierAct)255;
+        internal SoldierAct LastBaseAct = (SoldierAct)255;
         internal int LastFireCount;
         internal int LastHitReactionCount;
+        internal int LastMeleeActionToken = -1;
         internal bool SequenceInitialized;
         internal bool WeaponAttachedInEngine;
         internal ulong AttachedPropId;
@@ -226,6 +228,7 @@ internal sealed class BattleRenderer : IDisposable
     private readonly float[] smokeResults = new float[MaxSmokeLines];
     private readonly int[] smokeCompanyForLine = new int[MaxSmokeLines];
     private readonly List<PopEvent> worstPops = new(16);
+    private readonly Comparison<int> sortByPriority;
 
     // Pre-allocated buffers for MeshJointAttachment publication via PublishChanges (0 allocs in steady state).
     private AppearanceFact[] weaponChangeFacts = new AppearanceFact[256];
@@ -244,12 +247,14 @@ internal sealed class BattleRenderer : IDisposable
     private readonly ClipStep[] aimVolleyChain;
     private readonly ClipStep[] fireRecoilChain;
     private readonly ClipStep[] fallChain;
+    private readonly ClipStep[] finishingFallChain;
     private readonly ClipStep[] flinchReactionChain;
     private readonly ClipStep[] staggerReactionChain;
     private readonly ClipStep[] staggerLeftReactionChain;
     private readonly ClipStep[] staggerRightReactionChain;
-    private readonly ClipStep[][] meleeComboChains;
-    private readonly ClipStep[] officerMeleeComboChain;
+    private readonly ClipStep[] readyChain;
+    private readonly ClipStep[] guardChain;
+    private readonly ClipStep[][] meleeAttackChains;
     private readonly float fallClipDuration;
     private readonly float loadClipDuration;
 
@@ -272,6 +277,7 @@ internal sealed class BattleRenderer : IDisposable
     internal BattleRenderer(IEngineContext engine, SoldierLooks skinned, FarFigures statics)
     {
         (this.engine, this.skinned, this.statics) = (engine, skinned, statics);
+        sortByPriority = (a, b) => states[b].Priority.CompareTo(states[a].Priority);
         BuildCampProps();
 
         for (int s = 0; s < 2; s++)
@@ -305,13 +311,21 @@ internal sealed class BattleRenderer : IDisposable
         standChain = [new ClipStep("Standing-Idle", standDur, Rate: 1.0f, CrossfadeSeconds: 0.20f, Loop: true)];
         marchChain = [new ClipStep("Walk", walkDur, Rate: 1.05f, CrossfadeSeconds: 0.16f, Loop: true)];
         loadChain = [new ClipStep("Load", loadClipDuration, Rate: 0.90f, CrossfadeSeconds: 0.18f, Loop: true)];
-        // Line volley Aim raises musket (0..1/3) and holds level aim (1/3..2/3) until the shot fires FireRecoilChain!
-        aimVolleyChain = [new ClipStep("Aim", aimDur, Rate: 0.85f, CrossfadeSeconds: 0.18f, Loop: false, HoldEnd: true)];
+        // Aim clip is 3 equal thirds: [0..1/3] raise (0..1.92 s at 0.52x), [1/3..2/3] dead-level hold (1.92..3.85 s).
+        // All automatic volley shots fire 2.60..3.45 s after entering Aim, staying squarely inside the level hold until FireCount triggers Flinch!
+        aimVolleyChain = [new ClipStep("Aim", aimDur, Rate: 0.52f, CrossfadeSeconds: 0.18f, Loop: false, HoldEnd: true)];
         // Short recoil impulse at the exact volley shot moment (~0.65 s), then MotionSequence resumes Load!
         fireRecoilChain = [new ClipStep("Flinch", flinchDur, Rate: 1.55f, CrossfadeSeconds: 0.06f, Loop: false, HoldEnd: false)];
         // Fall clip is 3 parts (0..1/3 fall, 1/3..2/3 lie, 2/3..1 get up): play the fall down-stroke then hold Lie!
         fallChain =
         [
+            new ClipStep("Fall", fallClipDuration * 0.35f, Rate: 1.15f, CrossfadeSeconds: 0.10f, Loop: false, HoldEnd: false),
+            new ClipStep("Lie", lieDur * 0.08f, Rate: 1.0f, CrossfadeSeconds: 0.18f, Loop: false, HoldEnd: true),
+        ];
+        // Melee finishing blow chains a staggered hit reaction directly into Fall -> Lie (HoldEnd)!
+        finishingFallChain =
+        [
+            new ClipStep("Stagger", staggerDur * 0.65f, Rate: 1.45f, CrossfadeSeconds: 0.06f, Loop: false, HoldEnd: false),
             new ClipStep("Fall", fallClipDuration * 0.35f, Rate: 1.15f, CrossfadeSeconds: 0.10f, Loop: false, HoldEnd: false),
             new ClipStep("Lie", lieDur * 0.08f, Rate: 1.0f, CrossfadeSeconds: 0.18f, Loop: false, HoldEnd: true),
         ];
@@ -321,36 +335,23 @@ internal sealed class BattleRenderer : IDisposable
         staggerLeftReactionChain = [new ClipStep("Stagger-Left", staggerLeftDur, Rate: 1.25f, CrossfadeSeconds: 0.08f, Loop: false, HoldEnd: false)];
         staggerRightReactionChain = [new ClipStep("Stagger-Right", staggerRightDur, Rate: 1.25f, CrossfadeSeconds: 0.08f, Loop: false, HoldEnd: false)];
 
-        // Varied looping melee combat combos (3-equal-thirds combat clips sped up to crisp ~1.5-1.7 s tempo).
-        meleeComboChains =
+        // Coordinated pairwise melee action chains (attacks run at 1.85x => 1.62 s matching BattleCast.MeleeAttackConnectSeconds = 0.68 s).
+        readyChain = [new ClipStep("Ready", readyDur, Rate: 1.05f, CrossfadeSeconds: 0.14f, Loop: true)];
+        guardChain = [new ClipStep("Guard", guardDur, Rate: 1.30f, CrossfadeSeconds: 0.10f, Loop: true)];
+        meleeAttackChains =
         [
             [
-                new ClipStep("Ready", MathF.Min(0.65f, readyDur), Rate: 1.10f, CrossfadeSeconds: 0.14f),
-                new ClipStep("Thrust", thrustDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
-                new ClipStep("Guard", guardDur, Rate: 1.45f, CrossfadeSeconds: 0.14f),
-                new ClipStep("Cut-Right", cutRightDur, Rate: 1.80f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Thrust", thrustDur, Rate: 1.85f, CrossfadeSeconds: 0.10f),
+                new ClipStep("Ready", readyDur, Rate: 1.05f, CrossfadeSeconds: 0.14f, Loop: true),
             ],
             [
-                new ClipStep("Guard", guardDur, Rate: 1.50f, CrossfadeSeconds: 0.14f),
-                new ClipStep("Cut-Above", cutAboveDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
-                new ClipStep("Ready", MathF.Min(0.60f, readyDur), Rate: 1.10f, CrossfadeSeconds: 0.14f),
-                new ClipStep("Thrust", thrustDur, Rate: 1.90f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Cut-Right", cutRightDur, Rate: 1.85f, CrossfadeSeconds: 0.10f),
+                new ClipStep("Ready", readyDur, Rate: 1.05f, CrossfadeSeconds: 0.14f, Loop: true),
             ],
             [
-                new ClipStep("Thrust", thrustDur, Rate: 1.95f, CrossfadeSeconds: 0.12f),
-                new ClipStep("Cut-Right", cutRightDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
-                new ClipStep("Guard", guardDur, Rate: 1.55f, CrossfadeSeconds: 0.14f),
-                new ClipStep("Cut-Above", cutAboveDur, Rate: 1.80f, CrossfadeSeconds: 0.12f),
+                new ClipStep("Cut-Above", cutAboveDur, Rate: 1.85f, CrossfadeSeconds: 0.10f),
+                new ClipStep("Ready", readyDur, Rate: 1.05f, CrossfadeSeconds: 0.14f, Loop: true),
             ],
-        ];
-
-        officerMeleeComboChain =
-        [
-            new ClipStep("Ready", MathF.Min(0.55f, readyDur), Rate: 1.10f, CrossfadeSeconds: 0.14f),
-            new ClipStep("Cut-Right", cutRightDur, Rate: 1.90f, CrossfadeSeconds: 0.12f),
-            new ClipStep("Cut-Above", cutAboveDur, Rate: 1.85f, CrossfadeSeconds: 0.12f),
-            new ClipStep("Guard", guardDur, Rate: 1.45f, CrossfadeSeconds: 0.14f),
-            new ClipStep("Thrust", thrustDur, Rate: 1.90f, CrossfadeSeconds: 0.12f),
         ];
     }
 
@@ -678,7 +679,7 @@ internal sealed class BattleRenderer : IDisposable
 
         if (Budget > 0 && activeIndices.Count > Budget)
         {
-            activeIndices.Sort((a, b) => states[b].Priority.CompareTo(states[a].Priority));
+            activeIndices.Sort(sortByPriority);
         }
 
         // 5. Build AppearanceFact snapshot (terrain + cannon + camp props + soldiers + joint-attached/dropped weapons & flags).
@@ -1146,10 +1147,40 @@ internal sealed class BattleRenderer : IDisposable
         {
             st.SequenceInitialized = true;
             st.LastAct = s.Act;
+            st.LastBaseAct = s.Act == SoldierAct.Waver ? SoldierAct.Load : s.Act;
             st.LastFireCount = s.FireCount;
             st.LastHitReactionCount = s.HitReactionCount;
+            st.LastMeleeActionToken = s.MeleeActionToken;
             StartInitialChain(s, co, st);
             return st.Sequence.Step(0f);
+        }
+
+        if (co.IsMelee && s.Role != BattleRole.FlagBearer)
+        {
+            if (s.Act == SoldierAct.Fall)
+            {
+                if (st.LastAct != SoldierAct.Fall)
+                {
+                    st.LastAct = SoldierAct.Fall;
+                    st.LastMeleeActionToken = s.MeleeActionToken;
+                    st.Sequence.Start(s.IsFinishingFall ? finishingFallChain : fallChain, loopChain: false);
+                    if (s.ActPhase > 0.15f)
+                        return st.Sequence.Step(2.4f);
+                    return st.Sequence.Step(stepDt);
+                }
+                return st.Sequence.Step(stepDt);
+            }
+
+            if (st.LastAct == SoldierAct.Fall || s.MeleeActionToken != st.LastMeleeActionToken)
+            {
+                st.LastAct = s.Act;
+                st.LastMeleeActionToken = s.MeleeActionToken;
+                st.LastHitReactionCount = s.HitReactionCount;
+                ApplyMeleeAction(s, st, jumpedAhead);
+                return st.Sequence.Step(stepDt);
+            }
+            st.LastAct = s.Act;
+            return st.Sequence.Step(stepDt);
         }
 
         if (s.Act == SoldierAct.Fall)
@@ -1165,27 +1196,12 @@ internal sealed class BattleRenderer : IDisposable
             return st.Sequence.Step(stepDt);
         }
 
-        if (co.IsMelee && s.Role != BattleRole.FlagBearer)
-        {
-            if (st.LastAct == SoldierAct.Fall)
-            {
-                StartMeleeCombo(s, co, st, stagger: false);
-            }
-            st.LastAct = s.Act;
-            if (s.HitReactionCount != st.LastHitReactionCount)
-            {
-                st.LastHitReactionCount = s.HitReactionCount;
-                if (!jumpedAhead)
-                    st.Sequence.Interrupt(ReactionChainFor(s.HitReactionKind), resumeBase: true);
-            }
-            return st.Sequence.Step(stepDt);
-        }
-
         // Line infantry volley drill (Load -> Aim -> Fire/Recoil -> Load) & other battlefield roles.
         if (s.FireCount != st.LastFireCount)
         {
             st.LastFireCount = s.FireCount;
             st.LastAct = s.Act;
+            st.LastBaseAct = SoldierAct.Load;
             st.Sequence.SetBase(loadChain, loopChain: false);
             if (!jumpedAhead)
                 st.Sequence.Interrupt(fireRecoilChain, resumeBase: true);
@@ -1205,25 +1221,31 @@ internal sealed class BattleRenderer : IDisposable
         {
             SoldierAct prev = st.LastAct;
             st.LastAct = s.Act;
-            switch (s.Act)
+            if (s.Act == SoldierAct.Waver)
             {
-                case SoldierAct.Aim:
-                    st.Sequence.SetBase(aimVolleyChain, loopChain: false);
-                    break;
-                case SoldierAct.Load:
-                    st.Sequence.SetBase(loadChain, loopChain: false);
-                    break;
-                case SoldierAct.March:
-                    st.Sequence.SetBase(marchChain, loopChain: false);
-                    break;
-                case SoldierAct.Stand:
-                    st.Sequence.SetBase(standChain, loopChain: false);
-                    break;
-                case SoldierAct.Waver:
-                    // GunCrew and other roles without explicit HitReactionCount still trigger a crisp recoil/stagger on Waver.
-                    if (prev != SoldierAct.Waver && !st.Sequence.IsInterrupted && !jumpedAhead)
-                        st.Sequence.Interrupt(ReactionChainFor((byte)(s.Index & 1)), resumeBase: true);
-                    break;
+                // GunCrew and other roles without explicit HitReactionCount still trigger a crisp recoil/stagger on Waver.
+                // Preserve LastBaseAct so returning from a brief Waver interrupt resumes Aim/Load without rewinding!
+                if (prev != SoldierAct.Waver && !st.Sequence.IsInterrupted && !jumpedAhead)
+                    st.Sequence.Interrupt(ReactionChainFor((byte)(s.Index & 1)), resumeBase: true);
+            }
+            else if (s.Act != st.LastBaseAct)
+            {
+                st.LastBaseAct = s.Act;
+                switch (s.Act)
+                {
+                    case SoldierAct.Aim:
+                        st.Sequence.SetBase(aimVolleyChain, loopChain: false);
+                        break;
+                    case SoldierAct.Load:
+                        st.Sequence.SetBase(loadChain, loopChain: false);
+                        break;
+                    case SoldierAct.March:
+                        st.Sequence.SetBase(marchChain, loopChain: false);
+                        break;
+                    case SoldierAct.Stand:
+                        st.Sequence.SetBase(standChain, loopChain: false);
+                        break;
+                }
             }
         }
 
@@ -1234,15 +1256,15 @@ internal sealed class BattleRenderer : IDisposable
     {
         if (s.Act == SoldierAct.Fall)
         {
-            st.Sequence.Start(fallChain, loopChain: false);
+            st.Sequence.Start(s.IsFinishingFall ? finishingFallChain : fallChain, loopChain: false);
             if (s.ActPhase > 0.05f)
-                st.Sequence.Step(s.ActPhase * 2.0f);
+                st.Sequence.Step(2.4f);
             return;
         }
 
         if (co.IsMelee && s.Role != BattleRole.FlagBearer)
         {
-            StartMeleeCombo(s, co, st, stagger: true);
+            ApplyMeleeAction(s, st, jumpedAhead: false);
             return;
         }
 
@@ -1250,7 +1272,7 @@ internal sealed class BattleRenderer : IDisposable
         {
             case SoldierAct.Aim:
                 st.Sequence.Start(aimVolleyChain, loopChain: false);
-                st.Sequence.Step(s.ActPhase * 1.2f);
+                st.Sequence.Step(s.ActPhase * 2.6f);
                 break;
             case SoldierAct.Load:
                 st.Sequence.Start(loadChain, loopChain: false);
@@ -1271,16 +1293,31 @@ internal sealed class BattleRenderer : IDisposable
         }
     }
 
-    private void StartMeleeCombo(BattleCast.Soldier s, BattleCast.Company co, DrawState st, bool stagger)
+    private void ApplyMeleeAction(BattleCast.Soldier s, DrawState st, bool jumpedAhead)
     {
-        ClipStep[] combo = s.Role == BattleRole.Officer
-            ? officerMeleeComboChain
-            : CombatTiming.SelectCombo<ClipStep[]>(meleeComboChains, (uint)(s.Index + (co.Side == BattleSide.Red ? 1 : 0)));
-        st.Sequence.Start(combo, loopChain: true);
-        if (stagger)
+        switch (s.MeleeAction)
         {
-            float staggerSeconds = FieldLand.Unit(s.Index, co.Id, 61) * 5.2f;
-            st.Sequence.Step(staggerSeconds);
+            case MeleeIntent.Attack:
+                ClipStep[] attack = CombatTiming.SelectCombo<ClipStep[]>(meleeAttackChains, s.MeleeAttackKind);
+                st.Sequence.Start(attack, loopChain: false);
+                break;
+            case MeleeIntent.Guard:
+                st.Sequence.Start(guardChain, loopChain: false);
+                break;
+            case MeleeIntent.HitFlinch:
+            case MeleeIntent.HitStagger:
+                st.Sequence.SetBase(readyChain, loopChain: false);
+                if (!jumpedAhead)
+                    st.Sequence.Interrupt(ReactionChainFor(s.HitReactionKind), resumeBase: true);
+                else
+                    st.Sequence.ClearInterrupt();
+                break;
+            case MeleeIntent.FinishingFall:
+                st.Sequence.Start(finishingFallChain, loopChain: false);
+                break;
+            default:
+                st.Sequence.Start(readyChain, loopChain: false);
+                break;
         }
     }
 
