@@ -25,6 +25,15 @@ public static class AnswerWords
     /// <summary>The whole answer on one line, for a program.</summary>
     public static string Json(Answer answer) => JsonSerializer.Serialize(answer, Plain);
 
+    /// <summary>A player-blind observation snapshot on one line, for an agent or tool.</summary>
+    public static string Json(Observation observation) => JsonSerializer.Serialize(observation, Plain);
+
+    /// <summary>A request-status answer on one line, for an agent checking uncertain delivery.</summary>
+    public static string Json(RequestStatus status) => JsonSerializer.Serialize(status, Plain);
+
+    /// <summary>A recorded QA repro on one line, for saving or promoting into a regression test.</summary>
+    public static string Json(QaRepro repro) => JsonSerializer.Serialize(repro, Plain);
+
     /// <summary>The answer as a player reads it: first what came of the command, and then how things are now.</summary>
     public static string Of(Answer answer)
     {
