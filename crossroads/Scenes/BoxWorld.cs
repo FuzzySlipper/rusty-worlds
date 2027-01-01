@@ -189,16 +189,28 @@ internal sealed class BoxWorld : IDisposable
         drawn.Add(new AppearanceFact(FirstDrawnId + id, false, 0, pose, appearance, true, layer));
     }
 
-    /// <summary>Draws something else than a box this time only, such as a body.</summary>
-    internal void Draw(ulong id, Appearance look, in Transform at) => drawn.Add(new AppearanceFact(IdOf(id), false, 0, at, look, true, RenderLayer.Scene));
+    /// <summary>Draws something else than a box this time only, such as a body or a held weapon.</summary>
+    internal void Draw(ulong id, Appearance look, in Transform at, RenderLayer layer = RenderLayer.Scene) => drawn.Add(new AppearanceFact(IdOf(id), false, 0, at, look, true, layer));
+
+    /// <summary>Draws an already-built fact this time only, such as first-person arms whose own object id and viewmodel transform are fixed.</summary>
+    internal void Draw(in AppearanceFact fact) => drawn.Add(fact);
 
     /// <summary>Draws a box this time only that hangs on a joint of a body, such as a tool in a hand. It goes wherever the joint goes.</summary>
     /// <param name="by">The number under which the scene draws the body.</param>
     /// <param name="box">As the joint has it.</param>
-    internal void Hang(ulong id, ulong by, string joint, Box box, Quaternion turn)
+    internal void Hang(ulong id, ulong by, string joint, Box box, Quaternion turn, RenderLayer layer = RenderLayer.Scene)
     {
         if (!colors.TryGetValue((box.Color, box.Shines), out Appearance? appearance)) (_, appearance) = Cube(box.Color, box.Shines);
-        AppearanceFact fact = new(FirstDrawnId + id, true, IdOf(by), new(box.Centre, turn, box.Size), appearance, true, RenderLayer.Scene);
+        Transform at = new(box.Centre, turn, box.Size);
+        Hang(id, by, joint, appearance, in at, layer);
+    }
+
+    /// <summary>Draws an appearance this time only that hangs on a joint of a body, such as a weapon on <c>weapon_r</c>.</summary>
+    /// <param name="by">The number under which the scene draws the body.</param>
+    /// <param name="at">Local transform on the joint.</param>
+    internal void Hang(ulong id, ulong by, string joint, Appearance look, in Transform at, RenderLayer layer = RenderLayer.Scene)
+    {
+        AppearanceFact fact = new(FirstDrawnId + id, true, IdOf(by), at, look, true, layer);
         drawn.Add(fact);
         hangs[id] = (by, joint, fact.Transform);
         if (hung.TryGetValue(id, out var was) && was.By == by && was.Joint == joint) return;
@@ -218,6 +230,12 @@ internal sealed class BoxWorld : IDisposable
     /// made the one before it still has its bodies, and only one thing can move each number.
     /// </summary>
     internal ulong IdOf(ulong id) => firstLook + id;
+
+    /// <summary>The snapshot facts that were just published (valid during <see cref="Published"/>).</summary>
+    internal ReadOnlySpan<AppearanceFact> Snapshot => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn);
+
+    /// <summary>The object id under which a box or appearance hung via <see cref="Hang"/> is published.</summary>
+    internal static ulong HungIdOf(ulong id) => FirstDrawnId + id;
 
     /// <summary>Everything that is drawn is on the picture now. Only what is there can be animated.</summary>
     internal event Action? Published;
@@ -243,8 +261,8 @@ internal sealed class BoxWorld : IDisposable
         held = 0;
         (hung, hangs) = (hangs, hung);
         hangs.Clear();
-        drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
         Published?.Invoke();
+        drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
     }
 
     public void Dispose()

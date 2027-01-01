@@ -1,0 +1,163 @@
+{
+  "schema": "motion-marks/1",
+  "rig": "fp-view-68",
+  "clips": [
+    {
+      "id": "fps-sword-idle",
+      "name": "FPS_Sword_Idle",
+      "duration": 2.4,
+      "marks": {
+        "end": 2.4,
+        "start": 0
+      },
+      "events": []
+    },
+    {
+      "id": "fps-sword-slash-rl",
+      "name": "FPS_Sword_Slash_RL",
+      "duration": 0.65,
+      "marks": {
+        "end": 0.65,
+        "recover": 0.42,
+        "start": 0,
+        "strike": 0.14
+      },
+      "events": [
+        {
+          "name": "SwingStart",
+          "time": 0.07
+        },
+        {
+          "name": "Hit",
+          "time": 0.14
+        },
+        {
+          "name": "Recover",
+          "time": 0.42
+        }
+      ],
+      "cameraImpulses": [
+        {
+          "decaySec": 0.18,
+          "fovKickDeg": 1.4,
+          "pitchDeg": -1.4,
+          "rollDeg": 2.4,
+          "time": 0.14,
+          "yawDeg": -2.2
+        }
+      ]
+    },
+    {
+      "id": "fps-sword-slash-lr",
+      "name": "FPS_Sword_Slash_LR",
+      "duration": 0.65,
+      "marks": {
+        "end": 0.65,
+        "recover": 0.42,
+        "start": 0,
+        "strike": 0.14
+      },
+      "events": [
+        {
+          "name": "SwingStart",
+          "time": 0.07
+        },
+        {
+          "name": "Hit",
+          "time": 0.14
+        },
+        {
+          "name": "Recover",
+          "time": 0.42
+        }
+      ],
+      "cameraImpulses": [
+        {
+          "decaySec": 0.18,
+          "fovKickDeg": 1.4,
+          "pitchDeg": -1.2,
+          "rollDeg": -2.4,
+          "time": 0.14,
+          "yawDeg": 2.2
+        }
+      ]
+    },
+    {
+      "id": "fps-sword-overhead",
+      "name": "FPS_Sword_Overhead",
+      "duration": 0.85,
+      "marks": {
+        "end": 0.85,
+        "recover": 0.56,
+        "start": 0,
+        "strike": 0.22
+      },
+      "events": [
+        {
+          "name": "SwingStart",
+          "time": 0.12
+        },
+        {
+          "name": "Hit",
+          "time": 0.22
+        },
+        {
+          "name": "Recover",
+          "time": 0.56
+        }
+      ],
+      "cameraImpulses": [
+        {
+          "decaySec": 0.22,
+          "fovKickDeg": 2,
+          "pitchDeg": -2.6,
+          "rollDeg": 1.2,
+          "time": 0.22,
+          "yawDeg": 0
+        }
+      ]
+    },
+    {
+      "id": "fps-sword-guard",
+      "name": "FPS_Sword_Guard",
+      "duration": 0.4,
+      "marks": {
+        "end": 0.4,
+        "start": 0
+      },
+      "events": []
+    },
+    {
+      "id": "fps-sword-guard-jolt",
+      "name": "FPS_Sword_Guard_Jolt",
+      "duration": 0.25,
+      "marks": {
+        "end": 0.25,
+        "start": 0,
+        "strike": 0.06
+      },
+      "events": [],
+      "cameraImpulses": [
+        {
+          "decaySec": 0.14,
+          "fovKickDeg": -1,
+          "pitchDeg": 1.6,
+          "rollDeg": -2.2,
+          "time": 0.02,
+          "yawDeg": -1
+        }
+      ]
+    },
+    {
+      "id": "fps-sword-open",
+      "name": "FPS_Sword_Open",
+      "duration": 0.7,
+      "marks": {
+        "end": 0.7,
+        "recover": 0.35,
+        "start": 0
+      },
+      "events": []
+    }
+  ]
+}

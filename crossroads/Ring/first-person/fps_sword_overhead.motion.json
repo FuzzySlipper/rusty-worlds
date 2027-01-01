@@ -1,0 +1,98 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "fps_sword_overhead",
+  "name": "FPS_Sword_Overhead",
+  "description": "Above heavy blow: high overhead raise -> steep downward cleave -> held low finish -> unhurried return.",
+  "fps": 60,
+  "duration": 0.85,
+  "loop": false,
+  "stance": "relaxed",
+  "anchor": "./fps_sword_ready.pose.json",
+  "marks": {
+    "start": 0,
+    "strike": 0.22,
+    "recover": 0.56,
+    "end": 0.85
+  },
+  "events": [
+    { "time": 0.12, "name": "SwingStart" },
+    { "time": 0.22, "name": "Hit" },
+    { "time": 0.56, "name": "Recover" }
+  ],
+  "cameraImpulses": [
+    { "time": 0.22, "pitchDeg": -2.6, "yawDeg": 0.0, "rollDeg": 1.2, "fovKickDeg": 2.0, "decaySec": 0.22 }
+  ],
+  "layers": [
+    {
+      "weaponIk": "R",
+      "curve": "eased",
+      "label": "Heavy Overhead Cleave",
+      "keys": [
+        {
+          "t": 0.0,
+          "pos": [36, -28, 0.42],
+          "aim": [-8, 56],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.05, 0.62],
+          "lockOffHand": false,
+          "ease": "out"
+        },
+        {
+          "t": 0.13,
+          "pos": [26, -2, 0.44],
+          "aim": [-8, 60],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.20, -0.25, 0.94],
+          "lockOffHand": false,
+          "ease": "linear"
+        },
+        {
+          "t": 0.165,
+          "pos": [24, 0, 0.44],
+          "aim": [-8, 62],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.20, -0.25, 0.94],
+          "lockOffHand": false,
+          "ease": "linear"
+        },
+        {
+          "t": 0.265,
+          "pos": [18, -38, 0.46],
+          "aim": [-16, -8],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.12, -0.94, 0.30],
+          "lockOffHand": false,
+          "ease": "out"
+        },
+        {
+          "t": 0.30,
+          "pos": [20, -37, 0.45],
+          "aim": [-14, -4],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.12, -0.94, 0.30],
+          "lockOffHand": false,
+          "ease": "linear"
+        },
+        {
+          "t": 0.56,
+          "pos": [22, -36, 0.44],
+          "aim": [-14, 0],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.12, -0.94, 0.30],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 0.85,
+          "pos": [36, -28, 0.42],
+          "aim": [-8, 56],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.05, 0.62],
+          "lockOffHand": false,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}

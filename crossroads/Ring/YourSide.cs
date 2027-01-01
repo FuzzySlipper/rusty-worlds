@@ -86,7 +86,10 @@ internal sealed class YourSide(RingFight fight, uint dice)
     internal GuardIs GuardIs => OwnGuard.Does;
 
     /// <summary>Whether you draw back for a blow that is still to fall.</summary>
-    private bool DrawsBack => doing.IsUnderWay;
+    internal bool DrawsBack => doing.IsUnderWay;
+
+    /// <summary>How far through the current blow windup or recovery you are, from 0 to 1.</summary>
+    internal float Over => doing.Over;
     internal Blow Blow { get; private set; }
     internal bool Hard { get; private set; }
 

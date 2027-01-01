@@ -1,0 +1,70 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "fps_sword_idle",
+  "name": "FPS_Sword_Idle",
+  "description": "Gentle breathing ready sway on the sword ready anchor.",
+  "fps": 60,
+  "duration": 2.4,
+  "loop": true,
+  "stance": "relaxed",
+  "anchor": "./fps_sword_ready.pose.json",
+  "marks": {
+    "start": 0,
+    "end": 2.4
+  },
+  "layers": [
+    {
+      "weaponIk": "R",
+      "curve": "eased",
+      "label": "Ready Breathing Sway",
+      "keys": [
+        {
+          "t": 0.0,
+          "pos": [36, -28, 0.42],
+          "aim": [-8, 56],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.05, 0.62],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 0.6,
+          "pos": [35.2, -26.8, 0.424],
+          "aim": [-7, 57.5],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.06, 0.62],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 1.2,
+          "pos": [36.4, -27.6, 0.422],
+          "aim": [-8.8, 55.2],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.04, 0.62],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 1.8,
+          "pos": [36.8, -28.8, 0.418],
+          "aim": [-9.2, 54.8],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.04, 0.62],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 2.4,
+          "pos": [36, -28, 0.42],
+          "aim": [-8, 56],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.05, 0.62],
+          "lockOffHand": false,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}
