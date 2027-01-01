@@ -76,6 +76,9 @@ public sealed class WaysOutTests
         ["Roster.LeaveOut"] = "nobody is gone: they are away",
         ["Roster.Drop"] = "only the parts of somebody who is away",
         ["Roster.OpenAsKept"] = "only the parts of somebody who is away",
+        // Lasting site stashes.
+        ["Stashes.DamageItems"] = "a stash hit by a site hazard (HistoriesTests.A_followed_item_in_a_site_stash_ends_cleanly_when_destroyed_by_a_hazard)",
+        ["Stashes.RemoveStash"] = "a stash obliterated or removed empty by a site hazard (HistoriesTests.A_followed_item_in_a_site_stash_ends_cleanly_when_destroyed_by_a_hazard)",
     };
 
     [Fact]

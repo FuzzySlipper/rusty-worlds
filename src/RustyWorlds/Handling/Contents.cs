@@ -151,8 +151,14 @@ public sealed class Contents
     }
 
     internal double Now => roster.Now;
+    internal Things Things => things;
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
+
+    internal void NotifyGone(IReadOnlyList<EntityId> items)
+    {
+        if (items.Count > 0) rules.Gone(items);
+    }
 
     /// <summary>What has become of whatever is followed, or null in a game that follows nothing.</summary>
     public Histories? Histories => containers.Histories;
