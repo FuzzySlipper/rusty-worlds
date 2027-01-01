@@ -1441,6 +1441,18 @@ public sealed class MotionBankRigMap
             return [.. list];
         }
 
+        // Resolve all present canonical Ue5HumanoidRig.Twists through Engine's RigTwist.Resolve (skipping absent joints cleanly).
+        List<RigTwist> presentCanonicalTwists = new(Ue5HumanoidRig.Twists.Count);
+        for (int i = 0; i < Ue5HumanoidRig.Twists.Count; i++)
+        {
+            RigTwist rt = Ue5HumanoidRig.Twists[i];
+            if (index.ContainsKey(rt.Joint) && index.ContainsKey(rt.From) && index.ContainsKey(rt.To))
+                presentCanonicalTwists.Add(rt);
+        }
+        JointTwist[] canonicalTwists = presentCanonicalTwists.Count > 0
+            ? RigTwist.Resolve(joints, presentCanonicalTwists)
+            : [];
+
         MotionBankArm? BuildArm(RigLimb canonicalLimb, MotionBankArmNames? mapped)
         {
             if (Find(mapped?.Upper, canonicalLimb.Upper) is not { } upper
@@ -1454,10 +1466,10 @@ public sealed class MotionBankRigMap
             float forearmLenSq = forearm.LengthSquared();
             float reach = Vector3.Distance(shoulder, elbow) + forearm.Length();
 
-            RigTwist? canonicalLower01 = null;
-            RigTwist? canonicalLower02 = null;
-            RigTwist? canonicalUpper01 = null;
-            RigTwist? canonicalUpper02 = null;
+            RigTwist? expectedLower01 = null;
+            RigTwist? expectedLower02 = null;
+            RigTwist? expectedUpper01 = null;
+            RigTwist? expectedUpper02 = null;
             for (int i = 0; i < Ue5HumanoidRig.Twists.Count; i++)
             {
                 RigTwist rt = Ue5HumanoidRig.Twists[i];
@@ -1465,32 +1477,55 @@ public sealed class MotionBankRigMap
                     && string.Equals(rt.From, canonicalLimb.Lower, StringComparison.Ordinal)
                     && string.Equals(rt.To, canonicalLimb.End, StringComparison.Ordinal))
                 {
-                    if (canonicalLower01 is null) canonicalLower01 = rt;
-                    else if (canonicalLower02 is null) canonicalLower02 = rt;
+                    if (expectedLower01 is null) expectedLower01 = rt;
+                    else if (expectedLower02 is null) expectedLower02 = rt;
                 }
                 else if (rt.Kind == JointTwistKind.Counter
                     && string.Equals(rt.From, canonicalLimb.Upper, StringComparison.Ordinal)
                     && string.Equals(rt.To, canonicalLimb.Lower, StringComparison.Ordinal))
                 {
-                    if (canonicalUpper01 is null) canonicalUpper01 = rt;
-                    else if (canonicalUpper02 is null) canonicalUpper02 = rt;
+                    if (expectedUpper01 is null) expectedUpper01 = rt;
+                    else if (expectedUpper02 is null) expectedUpper02 = rt;
                 }
             }
 
-            JointTwist? ForearmTwist(string? mappedTwist, RigTwist? canonical)
+            JointTwist? FindCanonical(RigTwist? expected)
             {
-                uint? twistIdx = canonical is not null ? Find(mappedTwist, canonical.Joint) : Find(mappedTwist);
-                if (twistIdx is not { } j) return null;
-                float share = forearmLenSq > 1e-8f
-                    ? Math.Clamp(Vector3.Dot(rest[j].Model.Translation - elbow, forearm) / forearmLenSq, 0f, 1f)
-                    : canonical?.Share ?? 0.5f;
-                return new JointTwist(j, lower, hand, share, JointTwistKind.Follow);
+                if (expected is null) return null;
+                uint expectedFrom = expected.Kind == JointTwistKind.Follow ? lower : upper;
+                uint expectedTo = expected.Kind == JointTwistKind.Follow ? hand : lower;
+                for (int i = 0; i < canonicalTwists.Length; i++)
+                {
+                    if (ReferenceEquals(presentCanonicalTwists[i], expected)
+                        && canonicalTwists[i].From == expectedFrom
+                        && canonicalTwists[i].To == expectedTo)
+                    {
+                        return canonicalTwists[i];
+                    }
+                }
+                return null;
             }
 
-            JointTwist? UpperTwist(RigTwist? canonical)
+            JointTwist? ForearmTwist(string? mappedTwist, RigTwist? expectedCanonical)
             {
-                if (canonical is null || !index.TryGetValue(canonical.Joint, out uint j)) return null;
-                return new JointTwist(j, upper, lower, canonical.Share, canonical.Kind);
+                if (string.IsNullOrWhiteSpace(mappedTwist))
+                    return FindCanonical(expectedCanonical);
+
+                if (!index.TryGetValue(mappedTwist, out uint j))
+                    return FindCanonical(expectedCanonical);
+
+                for (int i = 0; i < canonicalTwists.Length; i++)
+                {
+                    JointTwist tw = canonicalTwists[i];
+                    if (tw.Joint == j && tw.From == lower && tw.To == hand && tw.Kind == JointTwistKind.Follow)
+                        return tw;
+                }
+
+                // Custom/non-canonical mapped arm twist: derive twist share geometrically from rest pose.
+                float share = forearmLenSq > 1e-8f
+                    ? Math.Clamp(Vector3.Dot(rest[j].Model.Translation - elbow, forearm) / forearmLenSq, 0f, 1f)
+                    : 0.5f;
+                return new JointTwist(j, lower, hand, share, JointTwistKind.Follow);
             }
 
             return new MotionBankArm(
@@ -1498,11 +1533,11 @@ public sealed class MotionBankRigMap
                 lower,
                 hand,
                 reach,
-                ForearmTwist(mapped?.Twist01, canonicalLower01),
-                ForearmTwist(mapped?.Twist02, canonicalLower02))
+                ForearmTwist(mapped?.Twist01, expectedLower01),
+                ForearmTwist(mapped?.Twist02, expectedLower02))
             {
-                UpperTwist01 = UpperTwist(canonicalUpper01),
-                UpperTwist02 = UpperTwist(canonicalUpper02),
+                UpperTwist01 = FindCanonical(expectedUpper01),
+                UpperTwist02 = FindCanonical(expectedUpper02),
             };
         }
 
@@ -1545,18 +1580,7 @@ public sealed class MotionBankRigMap
         MotionBankArm? leftArm = BuildArm(Ue5HumanoidRig.LeftArm, boneMap?.LeftArm);
         MotionBankArm? rightArm = BuildArm(Ue5HumanoidRig.RightArm, boneMap?.RightArm);
 
-        // Resolve all present Ue5HumanoidRig.Twists (8 Counter + 8 Follow on ue5-core-82), skipping absent joints cleanly.
-        List<JointTwist> resolvedTwists = new(Ue5HumanoidRig.Twists.Count);
-        for (int i = 0; i < Ue5HumanoidRig.Twists.Count; i++)
-        {
-            RigTwist rt = Ue5HumanoidRig.Twists[i];
-            if (index.TryGetValue(rt.Joint, out uint tj)
-                && index.TryGetValue(rt.From, out uint tf)
-                && index.TryGetValue(rt.To, out uint tt))
-            {
-                resolvedTwists.Add(new JointTwist(tj, tf, tt, rt.Share, rt.Kind));
-            }
-        }
+        List<JointTwist> resolvedTwists = [.. canonicalTwists];
 
         static void AppendCustomArmTwists(List<JointTwist> list, MotionBankArm? arm)
         {

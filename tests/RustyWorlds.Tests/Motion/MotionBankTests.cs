@@ -1158,6 +1158,100 @@ public sealed class MotionBankTests
     }
 
     [Fact]
+    public void CanonicalArmAndRigTwistsAgreeViaRigTwistResolveEvenWithOffRatioRestGeometry()
+    {
+        // Regression R13412-1: place lowerarm_twist_01_r at 0.15 m along a 0.25 m forearm (60% geometric ratio)
+        // and lowerarm_twist_02_r at 0.10 m (40% geometric ratio). Both MotionBankRigMap.Twists AND
+        // MotionBankRigMap.RightArm must return the exact RigTwist.Resolve results (0.8f and 0.2f),
+        // while a custom boneMap arm twist still derives its share geometrically (0.6f).
+        TestJoint[] offRatioUe5Joints = [.. FullUe5TwistsJoints.Select(j => j.Name switch
+        {
+            "lowerarm_twist_01_r" => j with { LocalPos = new(-0.15f, 0f, 0f) },
+            "lowerarm_twist_02_r" => j with { LocalPos = new(-0.10f, 0f, 0f) },
+            _ => j,
+        })];
+
+        TestJoint[] customArmJoints =
+        [
+            new("root", null, Vector3.Zero),
+            new("pelvis", "root", new(0f, 0.95f, 0f)),
+            new("arm_upper_r", "pelvis", new(-0.15f, 0.45f, 0f)),
+            new("arm_lower_r", "arm_upper_r", new(-0.28f, 0f, 0f)),
+            new("arm_twist_01_r", "arm_lower_r", new(-0.15f, 0f, 0f)), // 0.15 / 0.25 = 0.60
+            new("arm_hand_r", "arm_lower_r", new(-0.25f, 0f, 0f)),
+        ];
+
+        const string manifestJson = """
+            {
+              "schema": "motion-bank-runtime/1",
+              "bankId": "off-ratio-twists-test",
+              "version": "1.0.0",
+              "rig": "ue5-core-82",
+              "frames": {
+                "ue5": { "heightM": 1.78, "clipPacks": [] },
+                "custom": {
+                  "heightM": 1.70,
+                  "clipPacks": [],
+                  "boneMap": {
+                    "rightArm": {
+                      "upper": "arm_upper_r",
+                      "lower": "arm_lower_r",
+                      "hand": "arm_hand_r",
+                      "twist01": "arm_twist_01_r"
+                    }
+                  }
+                }
+              },
+              "bodies": {
+                "off_ratio": { "frame": "ue5",    "nearGlb": "off_ratio.glb" },
+                "custom":    { "frame": "custom", "nearGlb": "custom.glb" }
+              }
+            }
+            """;
+
+        Dictionary<string, ReadOnlyMemory<byte>> content = new(StringComparer.Ordinal)
+        {
+            ["offratio/bank.runtime.json"] = Encoding.UTF8.GetBytes(manifestJson),
+            ["offratio/off_ratio.glb"] = BuildBodyGlb(offRatioUe5Joints, []),
+            ["offratio/custom.glb"] = BuildBodyGlb(customArmJoints, []),
+        };
+
+        using EngineTestHost host = EngineTestHost.Create(new() { Content = content });
+        host.Call(engine =>
+        {
+            using MotionBank bank = MotionBank.Open(engine, "offratio/bank.runtime.json");
+
+            // Canonical UE5 skeleton with off-ratio twist rest placement: rig.Twists and rig.RightArm agree bit-for-bit with RigTwist.Resolve.
+            MotionBankLoadedBody offRatio = bank.OpenBody("off_ratio");
+            MotionBankRigMap rig = offRatio.Near.Rig;
+            JointTwist[] resolved = RigTwist.Resolve(offRatio.Near.Joints.Span, Ue5HumanoidRig.Twists);
+            Assert.Equal(resolved.Length, rig.Twists.Count);
+            for (int i = 0; i < resolved.Length; i++) Assert.Equal(resolved[i], rig.Twists[i]);
+
+            MotionBankArm rightArm = rig.RightArm!.Value;
+            JointTwist expectedLower01 = Assert.Single(rig.Twists, t => t.Joint == rightArm.Twist01!.Value.Joint);
+            JointTwist expectedLower02 = Assert.Single(rig.Twists, t => t.Joint == rightArm.Twist02!.Value.Joint);
+            JointTwist expectedUpper01 = Assert.Single(rig.Twists, t => t.Joint == rightArm.UpperTwist01!.Value.Joint);
+            JointTwist expectedUpper02 = Assert.Single(rig.Twists, t => t.Joint == rightArm.UpperTwist02!.Value.Joint);
+            Assert.Equal(expectedLower01, rightArm.Twist01!.Value);
+            Assert.Equal(expectedLower02, rightArm.Twist02!.Value);
+            Assert.Equal(expectedUpper01, rightArm.UpperTwist01!.Value);
+            Assert.Equal(expectedUpper02, rightArm.UpperTwist02!.Value);
+            Assert.Equal(0.8f, rightArm.Twist01.Value.Share, 1e-6f);
+            Assert.Equal(0.2f, rightArm.Twist02.Value.Share, 1e-6f);
+
+            // Custom boneMap arm twist keeps geometric share derivation (0.15 / 0.25 = 0.6) and agrees with rig.Twists.
+            MotionBankLoadedBody custom = bank.OpenBody("custom");
+            MotionBankArm customArm = custom.Near.Rig.RightArm!.Value;
+            Assert.NotNull(customArm.Twist01);
+            Assert.Equal(0.6f, customArm.Twist01!.Value.Share, 1e-5f);
+            Assert.Equal(JointTwistKind.Follow, customArm.Twist01.Value.Kind);
+            Assert.Single(custom.Near.Rig.Twists);
+            Assert.Equal(customArm.Twist01.Value, custom.Near.Rig.Twists[0]);
+        });
+    }
+
+    [Fact]
     public void SetPosePreservesCounterTwistsAcrossMultiPartAssembliesWithZeroAllocations()
     {
         // Reordered garment subset with upper-arm Counter twists + forearm Follow twists + leg twists in a different joint order.
