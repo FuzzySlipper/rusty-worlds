@@ -32,9 +32,14 @@
   },
   "compare": "These are two different games. Dagger rolls dice on any wall; Wandering lets the player see beforehand what will hold and how far their stamina reaches. Its caves are shaped around that limit, so changing one side's rule would break it.",
   "worlds": {
-    "plan": "candidate",
-    "reason": "Both games climb, by rules that clash: Dagger rolls dice on any wall, and Wandering shows what will hold and spends stamina. Wandering's caves are shaped around its rule. If one is chosen, Wandering's is the stronger base.",
+    "plan": "planned",
+    "core": "Geometry-agnostic hold-profile analysis (ClimbHolds), IClimbHoldQuery + RayClimbHoldQuery over Engine CastRay with caller surface-grip callback, and the Climbing Prepare/Settle state machine with IClimbRules and ClimbSaveState.",
+    "reason": "Spike #13402 confirmed Wandering's natural-rock climbing already runs on Engine CastRay + CharacterMovementMode.Climbing with only two voxel-specific lines; putting a thin geometry-agnostic core in RustyWorlds.Moving serves both Wandering (keeping its overworld voxel PlayerClimb.Find behind IClimbHoldQuery) and Dagger (replacing classic dice rolls with real holds + Climbing skill/stamina scaling).",
     "startFrom": "wandering",
-    "notes": "Task 11308 moves Wandering's climb from E to F so that E can become the use key."
+    "tasks": [
+      13402,
+      13404
+    ],
+    "notes": "Wandering keeps its voxel overworld PlayerClimb.Find and water-exit StepsOut locally; Dagger plugs Climbing skill, spell speed, and mesh-grip classification into RayClimbHoldQuery + IClimbRules."
   }
 }
