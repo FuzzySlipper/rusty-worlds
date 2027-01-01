@@ -559,20 +559,39 @@ public sealed class FieldOfWarTests
                 BattleRenderer renderer = scene.Renderer!;
                 BattleCast cast = scene.Cast;
 
-                List<int> meleeIndices = [];
+                List<int> pairedDuelists = [];
+                List<int> unpairedSupports = [];
                 for (int i = 0; i < cast.Soldiers.Count; i++)
                 {
                     BattleCast.Soldier s = cast.Soldiers[i];
-                    if (cast.Companies[s.CompanyId].IsMelee && s.Role != BattleRole.FlagBearer)
+                    if (!cast.Companies[s.CompanyId].IsMelee || s.Role == BattleRole.FlagBearer) continue;
+
+                    if (s.MeleeOpponentIndex >= 0)
                     {
-                        meleeIndices.Add(i);
-                        Assert.True(s.MeleeOpponentIndex >= 0, $"Melee fighter {i} missing paired opponent.");
+                        pairedDuelists.Add(i);
                         BattleCast.Soldier opp = cast.Soldiers[s.MeleeOpponentIndex];
                         Assert.NotEqual(s.Side, opp.Side);
                         Assert.Equal(i, opp.MeleeOpponentIndex);
+
+                        // Every paired front-line duelist must stand nearby and face their opponent directly (no 7 m cross-rank pairing!).
+                        float pairDist = Vector3.Distance(s.Position, opp.Position);
+                        Assert.True(pairDist <= 2.3f,
+                            $"Paired melee fighters {i} and {opp.Index} are too far apart ({pairDist:F2} m).");
+                        Vector3 toOpp = Vector3.Normalize(new Vector3(opp.Position.X - s.Position.X, 0f, opp.Position.Z - s.Position.Z));
+                        Vector3 forward = new(MathF.Sin(s.Yaw), 0f, -MathF.Cos(s.Yaw));
+                        float facingDot = Vector3.Dot(forward, toOpp);
+                        Assert.True(facingDot > 0.85f,
+                            $"Paired melee fighter {i} is not facing opponent {opp.Index} (dot={facingDot:F3}).");
+                    }
+                    else
+                    {
+                        unpairedSupports.Add(i);
+                        Assert.True(float.IsPositiveInfinity(s.FallTime),
+                            $"Unpaired rear support melee fighter {i} should not have a standalone FallTime without a facing attacker.");
                     }
                 }
-                Assert.Equal(38, meleeIndices.Count);
+                Assert.Equal(14, pairedDuelists.Count); // 7 front-line pairs (2 officers + 12 front-rankers)
+                Assert.Equal(24, unpairedSupports.Count); // 24 rear-rank supports
 
                 static bool IsAttackClip(string clip) => clip is "Thrust" or "Cut-Right" or "Cut-Above";
                 static bool IsReactionClip(string clip) => clip is "Flinch" or "Stagger" or "Stagger-Left" or "Stagger-Right";
@@ -584,23 +603,32 @@ public sealed class FieldOfWarTests
                 int coordinatedBlocks = 0;
                 int coordinatedHits = 0;
 
-                // Step ~8 seconds in fine 2-frame (1/30 s) steps to verify paired attacker/defender coordination.
+                // Step ~8 seconds in fine 2-frame (1/30 s) steps to verify nearby facing attacker/defender coordination.
                 for (int step = 0; step < 240; step++)
                 {
                     window.Update(2);
-                    for (int k = 0; k < meleeIndices.Count; k++)
+                    for (int k = 0; k < unpairedSupports.Count; k++)
                     {
-                        int idx = meleeIndices[k];
+                        int uIdx = unpairedSupports[k];
+                        string uClip = renderer.ActiveClipOf(uIdx);
+                        Assert.False(IsReactionClip(uClip),
+                            $"Unpaired rear-rank fighter {uIdx} emitted phantom hit reaction '{uClip}' without a facing attacker.");
+                    }
+                    for (int k = 0; k < pairedDuelists.Count; k++)
+                    {
+                        int idx = pairedDuelists[k];
                         BattleCast.Soldier s = cast.Soldiers[idx];
                         BattleCast.Soldier opp = cast.Soldiers[s.MeleeOpponentIndex];
                         string clip = renderer.ActiveClipOf(idx);
                         string oppClip = renderer.ActiveClipOf(opp.Index);
                         if (clip.Length > 0) observedClips.Add(clip);
 
-                        // Whenever a fighter begins a hit reaction, their paired opponent MUST be actively attacking (never Guard/Ready)!
+                        // Whenever a fighter begins a hit reaction, their nearby facing opponent MUST be actively attacking!
                         if (s.HitReactionCount > prevHitCount[idx])
                         {
                             prevHitCount[idx] = s.HitReactionCount;
+                            float dist = Vector3.Distance(s.Position, opp.Position);
+                            Assert.True(dist <= 2.3f, $"Hit reaction between distant fighters ({dist:F2} m).");
                             Assert.True(IsAttackClip(oppClip),
                                 $"Melee fighter {idx} reacted ({clip}) while paired opponent {opp.Index} was in '{oppClip}' instead of an attack clip.");
                             Assert.True(IsReactionClip(clip),
@@ -621,15 +649,15 @@ public sealed class FieldOfWarTests
                 Assert.True(
                     observedClips.Contains("Stagger") || observedClips.Contains("Stagger-Left") || observedClips.Contains("Stagger-Right"),
                     $"Expected Stagger reaction clips in melee pocket, observed: [{string.Join(", ", observedClips)}]");
-                Assert.True(coordinatedHits >= 8, $"Expected >=8 coordinated attack->hit-reaction exchanges, got {coordinatedHits}.");
-                Assert.True(coordinatedBlocks >= 8, $"Expected >=8 coordinated attack->guard exchanges, got {coordinatedBlocks}.");
+                Assert.True(coordinatedHits >= 5, $"Expected >=5 coordinated front-line attack->hit-reaction exchanges, got {coordinatedHits}.");
+                Assert.True(coordinatedBlocks >= 5, $"Expected >=5 coordinated front-line attack->guard exchanges, got {coordinatedBlocks}.");
 
-                // Now advance right up to the first melee casualty (Blue slot 16, FallTime = 45 s) and verify the paired
-                // Red opponent launches a finishing attack that drives Stagger -> Fall -> Lie + dropped weapon!
+                // Now advance right up to the first front-line melee casualty (Blue slot 2, FallTime = 45 s) and verify their
+                // directly facing Red opponent (~1.74 m away) launches the finishing attack driving Stagger -> Fall -> Lie + dropped weapon!
                 BattleCast.Soldier? firstCasualty = null;
-                for (int k = 0; k < meleeIndices.Count; k++)
+                for (int k = 0; k < pairedDuelists.Count; k++)
                 {
-                    BattleCast.Soldier s = cast.Soldiers[meleeIndices[k]];
+                    BattleCast.Soldier s = cast.Soldiers[pairedDuelists[k]];
                     if (s.Side == BattleSide.Blue && MathF.Abs(s.FallTime - 45f) < 0.5f)
                     {
                         firstCasualty = s;
@@ -638,6 +666,14 @@ public sealed class FieldOfWarTests
                 }
                 Assert.NotNull(firstCasualty);
                 BattleCast.Soldier killer = cast.Soldiers[firstCasualty!.MeleeOpponentIndex];
+                float casualtyPairDist = Vector3.Distance(firstCasualty.Position, killer.Position);
+                Assert.True(casualtyPairDist <= 2.3f,
+                    $"Finishing blow killer {killer.Index} and casualty {firstCasualty.Index} are too far apart ({casualtyPairDist:F2} m).");
+                Vector3 killerToVictim = Vector3.Normalize(new Vector3(firstCasualty.Position.X - killer.Position.X, 0f, firstCasualty.Position.Z - killer.Position.Z));
+                Vector3 killerFwd = new(MathF.Sin(killer.Yaw), 0f, -MathF.Cos(killer.Yaw));
+                Vector3 victimFwd = new(MathF.Sin(firstCasualty.Yaw), 0f, -MathF.Cos(firstCasualty.Yaw));
+                Assert.True(Vector3.Dot(killerFwd, killerToVictim) > 0.85f && Vector3.Dot(victimFwd, -killerToVictim) > 0.85f,
+                    $"Finishing blow pair ({killer.Index} -> {firstCasualty.Index}) are not facing each other.");
 
                 double advanceTo = Math.Max(0.5, 44.0 - cast.Time);
                 scene.Advance(advanceTo);

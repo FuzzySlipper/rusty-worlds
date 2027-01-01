@@ -209,38 +209,67 @@ internal sealed class BattleCast
 
         for (int i = 0; i < MeleePerSide; i++)
         {
-            // Tight shoulder-to-shoulder crush: 4 staggered ranks of 5 fighters across ~3.6 m width × ~8.5 m total clash depth.
-            // Blue stands from z=+4.4 down to +1.1 (camera at +3.85 sits right inside the crush); Red clashes at z=-0.5 to -3.8.
-            int row = i / 5;
-            int col = i % 5;
-            float jitterX = (FieldLand.Unit(i, blue ? 1 : 2, 11) - 0.5f) * 0.22f;
-            float jitterZ = (FieldLand.Unit(i, blue ? 1 : 2, 12) - 0.5f) * 0.22f;
-            float x = FieldLand.MeleeCentre.X + (col - 2f) * 0.84f + (row & 1) * 0.20f + jitterX;
-            float z = blue
-                ? FieldLand.MeleeCentre.Y + 4.45f - row * 1.08f + jitterZ
-                : FieldLand.MeleeCentre.Y - 0.55f - row * 1.08f + jitterZ;
             BattleRole role = i == 0 ? BattleRole.Officer : i == 1 ? BattleRole.FlagBearer : BattleRole.Melee;
-            if (role == BattleRole.Officer) x = FieldLand.MeleeCentre.X + (blue ? 2.35f : -2.35f);
-            if (role == BattleRole.FlagBearer) z = FieldLand.MeleeCentre.Y + (blue ? 4.85f : -4.25f);
-            float yaw = facing + (FieldLand.Unit(i, blue ? 1 : 2, 13) - 0.5f) * 0.40f;
+            float x, z;
+            if (role == BattleRole.Officer)
+            {
+                // Blue and Red officers stand directly opposite each other on the east flank of the clash (~1.75 m apart).
+                x = FieldLand.MeleeCentre.X + 2.85f;
+                z = FieldLand.MeleeCentre.Y + (blue ? 1.10f : -0.65f);
+            }
+            else if (role == BattleRole.FlagBearer)
+            {
+                x = FieldLand.MeleeCentre.X;
+                z = FieldLand.MeleeCentre.Y + (blue ? 4.45f : -3.95f);
+            }
+            else
+            {
+                // 3 ranks × 6 files (slots 2..7 front clash rank directly facing opposite side's slots 2..7 at ~1.74 m;
+                // slots 8..13 second rank and slots 14..19 third rank pressing right behind).
+                int ranker = i - 2;
+                int rank = ranker / 6;
+                int col = ranker % 6;
+                float jitterX = (FieldLand.Unit(i, blue ? 1 : 2, 11) - 0.5f) * 0.14f;
+                float jitterZ = (FieldLand.Unit(i, blue ? 1 : 2, 12) - 0.5f) * 0.14f;
+                float rankShiftX = rank == 0 ? 0f : (rank == 1 ? 0.18f : -0.14f);
+                x = FieldLand.MeleeCentre.X + (col - 2.5f) * 0.84f + rankShiftX + jitterX;
+                z = blue
+                    ? FieldLand.MeleeCentre.Y + 1.12f + rank * 1.14f + jitterZ
+                    : FieldLand.MeleeCentre.Y - 0.62f - rank * 1.14f + jitterZ;
+            }
+
+            float yaw = facing + (FieldLand.Unit(i, blue ? 1 : 2, 13) - 0.5f) * 0.20f;
             Soldier s = AddSoldier(co, side, role, false, i, FieldLand.Point(x, z), yaw, ref nextObjId, ref nextWeaponId, ref nextFlagId);
             s.Act = role == BattleRole.FlagBearer ? SoldierAct.Stand : SoldierAct.Melee;
-            // Deterministic melee casualties staggered between Blue & Red so every casualty's paired opponent is alive to deliver the finishing blow.
-            if (i >= 16) s.FallTime = (blue ? 45f : 72f) + (i - 16) * 55f;
+
+            // Deterministic front-rank casualties on non-overlapping columns so every victim's directly facing
+            // opponent (~1.74 m away) is alive to deliver the finishing blow!
+            if (blue)
+            {
+                if (i == 2) s.FallTime = 45f;
+                else if (i == 5) s.FallTime = 115f;
+                else if (i == 7) s.FallTime = 185f;
+            }
+            else
+            {
+                if (i == 3) s.FallTime = 72f;
+                else if (i == 6) s.FallTime = 142f;
+                else if (i == 4) s.FallTime = 212f;
+            }
         }
         return co;
     }
 
     private void PairMeleeFighters(Company blueCo, Company redCo)
     {
-        // Pair Blue Officer (slot 0) <-> Red Officer (slot 0), and Blue rankers (slots 2..19) <-> Red rankers (slots 19..2)
-        // so Blue front-rank fighters (including casualties 16..19) face living Red front-rank opponents (slots 5..2),
-        // and Red casualties (16..19) face living Blue opponents (slots 5..2). Slot 1 on each side is the FlagBearer.
+        // Pair ONLY nearby, directly facing front-line opponents (~1.74 m apart, zero intervening ranks):
+        //   - Slot 0 (Blue Officer) <-> Slot 0 (Red Officer) on the east flank
+        //   - Slots 2..7 (Blue front rank) <-> Slots 2..7 (Red front rank) column-for-column
+        // Rear support ranks (slots 8..19) hold press/guard stances behind the front line without phantom hit reactions.
         AddMeleePair(blueCo.FirstSoldier + 0, redCo.FirstSoldier + 0);
-        for (int slot = 2; slot < MeleePerSide; slot++)
+        for (int slot = 2; slot <= 7; slot++)
         {
-            int redSlot = (MeleePerSide + 1) - slot; // 2->19, ..., 19->2
-            AddMeleePair(blueCo.FirstSoldier + slot, redCo.FirstSoldier + redSlot);
+            AddMeleePair(blueCo.FirstSoldier + slot, redCo.FirstSoldier + slot);
         }
     }
 
@@ -253,6 +282,12 @@ internal sealed class BattleCast
         red.MeleeOpponentIndex = blueIdx;
         blue.MeleePairId = pairId;
         red.MeleePairId = pairId;
+
+        // Orient each paired front-line duelist directly toward their facing opponent.
+        float dx = red.Position.X - blue.Position.X;
+        float dz = red.Position.Z - blue.Position.Z;
+        blue.Yaw = MathF.Atan2(dx, -dz);
+        red.Yaw = MathF.Atan2(-dx, dz);
 
         double period = 2.25 + FieldLand.Unit(pairId, 0, 71) * 0.65;
         double offset = FieldLand.Unit(pairId, 1, 72) * period;
@@ -498,7 +533,7 @@ internal sealed class BattleCast
             }
             if (co.IsMelee)
             {
-                StepMeleeFlags(co);
+                StepMeleeUnpaired(co);
                 continue;
             }
             if (co.IsReserve)
@@ -520,15 +555,38 @@ internal sealed class BattleCast
         }
     }
 
-    private void StepMeleeFlags(Company co)
+    private void StepMeleeUnpaired(Company co)
     {
-        // Only the FlagBearer (slot 1) is unpaired; all duelists are coordinated pairwise in StepMeleePairs.
+        // FlagBearer (slot 1) holds the standard upright; rear melee support ranks (slots 8..19) press forward in
+        // Ready/Guard/over-shoulder bayonet thrust stances without phantom hit reactions from distant opponents.
         for (int i = 0; i < co.Count; i++)
         {
             Soldier s = soldiers[co.FirstSoldier + i];
-            if (s.Role != BattleRole.FlagBearer) continue;
-            s.Act = SoldierAct.Stand;
-            s.ActPhase = (float)((Time * 0.25 + i * 0.17) % 1.0);
+            if (s.MeleeOpponentIndex >= 0) continue;
+            if (s.Role == BattleRole.FlagBearer)
+            {
+                s.Act = SoldierAct.Stand;
+                s.ActPhase = (float)((Time * 0.25 + i * 0.17) % 1.0);
+                continue;
+            }
+
+            double period = 2.8 + FieldLand.Unit(s.Index, co.Id, 77) * 1.1;
+            double clock = Time + FieldLand.Unit(s.Index, co.Id, 78) * period;
+            int cycle = (int)Math.Floor(clock / period);
+            double into = clock - cycle * period;
+
+            MeleeIntent wanted = into < 1.35
+                ? ((cycle + s.SlotInCompany) % 3 == 0 ? MeleeIntent.Attack : MeleeIntent.Guard)
+                : MeleeIntent.Ready;
+            if (wanted != s.MeleeAction || (wanted == MeleeIntent.Attack && cycle != s.MeleeBoutSequence))
+            {
+                s.MeleeBoutSequence = cycle;
+                s.MeleeAction = wanted;
+                s.MeleeAttackKind = 0; // Bayonet Thrust over front-rank shoulders
+                s.MeleeActionToken++;
+            }
+            s.Act = SoldierAct.Melee;
+            s.ActPhase = (float)((Time * 0.45 + i * 0.31) % 1.0);
         }
     }
 
