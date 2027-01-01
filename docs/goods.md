@@ -1,6 +1,6 @@
 # Goods
 
-Patch agreed to this page on 2026-12-27 ("As suggested. All five answers as written"). It covers what you have on you, and finding, making and trading things. [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. Crossroads comes first, in [six steps](#six-steps) (#13042), with shops and trading at the front. No game changes until he agrees to that too. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it.
+Shared design guide for inventory deals, trading, stock flows, wear, and promises in Worlds and Crossroads (#13042). [Starting direction](#design-direction) is summarized below.
 
 **The idea:** goods never appear, vanish or change hands by halves. Buying a loaf, baking it, eating it, finding it in a chest and unloading a wagon full of flour are all the same thing: some goods go from here to there, at one moment, all together or not at all. "There" may be nowhere, as with the loaf you eat. Whatever takes longer, such as a repair or a loan, is two of those moments and a promise in between.
 
@@ -123,22 +123,22 @@ The village on the island, with its twelve people.
 
 If you had slept through both days, or saved in the middle, the village would have had the same two days, but for what you did yourself: the tree would still lie there.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-27 he took all five answers as this page suggested them.
+Starting defaults (each game can tune or override them):
 
-1. **A shop can run out of money** in Crossroads and Chaos, where a till is a container like any other. Dagger's shops go on paying for everything, or you would stand there with your loot and nobody to buy it.
-2. **Goods come from somewhere, and the price notices, only where a story hangs on it,** such as grain in Chaos and flour in Crossroads. There a shortage makes it dearer. Everything else is simply there again in the morning, and Dagger's prices move as they do today. It shouldn't become a game about trade routes by accident.
-3. **What is too heavy can't be bought or stolen,** in Dagger either. There the shops never ask today, which is an oversight: Daggerfall Unity does ask. And when your limit drops, through an illness for example, you walk slowly. Today you can't walk at all in Dagger until you put something down.
-4. **Food can spoil in Worlds,** and Crossroads tries it with raw meat. Bread, rations and anything dried keep. Wandering takes it if he likes it there, and Dagger doesn't need it, because nobody carries food there.
-5. **In Wandering a torch burns down** after a good long time and leaves a stub you can see, because people mark their way through caves with torches. The lantern at your hip stays as it is and burns for ever. A dungeon you have to leave because of oil is a different game.
+1. **A shop can run out of money** in Crossroads and Chaos, where a till is a container like any other. Dagger's shops can keep paying indefinitely so players aren't stuck with unsellable loot.
+2. **Supply-chain pricing where it matters to play,** such as grain in Chaos and flour in Crossroads where a shortage raises prices. Everyday items can simply restock on schedule so a game doesn't accidentally turn into a trade-route sim.
+3. **Carry limits checked on buying and stealing too** (matching Daggerfall Unity). When a limit drops (for example from illness), walking slowly is preferable to being frozen in place until dropping gear.
+4. **Food spoilage is available in Worlds** (tried with raw meat in Crossroads; bread, rations, and dried goods keep) — optional for each game.
+5. **In Wandering a torch burns down** over time and leaves a visible stub (useful for marking caves), while the hip lantern burns indefinitely.
 
 ## Six steps
 
-Each is a short branch of its own under #13042, reviewed, released, and playable by typing.
+Implemented in six slices under #13042, each playable by typing.
 
 1. **The deal underneath** ([built](#the-deal-in-code)). Goods from here to there in one edit or not at all, between any two holders, loaded or not. Two full packs can swap. One limit that everything asks. The street's shop goes by it.
-2. **Price, money and a shop in the village** ([built](#the-shops-in-the-villages)). A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so. Patch plays it here, before the third step is finished.
+2. **Price, money and a shop in the village** ([built](#the-shops-in-the-villages)). A price as a list of parts, change, a till that can be empty, buying, selling, swapping and stealing, and a keeper who is there when her day says so.
 3. **What the days bring and take** ([built](#the-daily-bread-in-the-villages)). The wagon with flour, the baker, twelve people who eat, a shelf made new each morning, bread that gets dearer when flour is short.
 4. **What the land gives** ([built](#what-the-land-gives-on-the-islands)). A bush that grows back, a deer that holds its meat and hide, chests decided once, raw meat that goes off.
 5. **What you wear and use** ([built](#what-you-wear-and-hold-on-the-islands)). A coat, a sword that gets notches, a torch, a lantern.
@@ -350,7 +350,7 @@ The rest needs nothing of its own:
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches.
+Good regression cases to keep covered with tests as games switch over.
 
 | What was fixed | Where |
 | --- | --- |

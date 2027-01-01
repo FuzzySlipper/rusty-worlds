@@ -1,10 +1,10 @@
 # People
 
-Patch agreed to this page on 2026-12-26 ("Yes to all, build"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. Crossroads comes first, in [two steps](#what-crossroads-has-to-show): the clerk's note is there to be played (#12843), and the night in the street comes after he has played the scene from [noticing](noticing.md). That page goes together with this one and says how somebody comes to know something. Neither game changes until he agrees to that too.
+Design guide for people in Worlds and Crossroads (works alongside [noticing](noticing.md)). Early direction and open tradeoffs are noted below; leave room for implementation judgment as games adopt pieces of it.
 
 **The idea:** a person is an [actor](actors.md) with a life: a home, work, a day, people of their own and somebody they serve. Where they are at any hour follows from that life and from what has happened to them. What they do about something follows from what they know, never from what is true. Word goes from one to another as fast as somebody carries it, and what they feel has reasons they can name.
 
-The measure is what Patch said about Wandering's towns on 2026-12-12: everybody has a day and a name, as in Ultima 7, and it isn't a colony simulation as in Dwarf Fortress or Rimworld. This page takes that for all three games. A village seems to live because everyone in it has a reason to be where they are. It doesn't live a secret life that eats the machine.
+An early rough feel was giving everyone a day and a name without turning the whole thing into a heavy colony simulation, so a village feels alive without eating the machine. Treat that as a starting feel rather than a rule: if a lighter rules-based simulation turns out easier to tune than hand-crafted schedules, follow what works better in practice.
 
 What you would notice first:
 
@@ -69,7 +69,7 @@ There is a list of reasons to be somewhere. The first that applies wins:
 - Nobody vanishes or appears before your eyes, except through a door.
 - **Not all in one instant.** The town's changes at eight o'clock are spread over the next seconds, a few a step. A change of the ground makes nobody look for a new way whose own way it doesn't touch. In Port Lee both together stopped the game for a third to half a second (rusty-wandering #12696).
 
-**While they stand,** they keep the way their place faces, never into a wall or a corner. They glance about a little, and turn to you only when you talk to them. That is Patch's rule for both games.
+**While they stand,** they keep the way their place faces, never into a wall or a corner. By default they glance about a little and turn to you when you talk to them.
 
 ### The list, in code
 
@@ -390,20 +390,20 @@ If you had held up the brother at the well, the guard would have come all the sa
 
 The times are those of a world in which a second is a second. In Wandering a day takes 20 minutes, so a run down the street is half an hour on its clock. That does no harm: ways are counted in seconds of play, as [journeys](journeys.md) are, and talk in hours of the world.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-26 he was asked these six questions, and took all six suggestions:
+Starting defaults and tradeoffs for this system (each game can tune or override them):
 
-1. **A family holds something against you only once somebody has told them,** in all games. In Dagger the whole family knows at once today. You can get away before word does, or talk to them first, and a deed that nobody saw stays yours, as today. Whoever lives in the same house hears of it the same evening.
-2. **What people tell each other may be wrong,** everywhere. It loses detail on the way, and somebody can guess wrongly or lie. In Dagger the court still goes by those who saw it and not by talk, so no rumour puts you in prison.
-3. **Wandering's people come to know you, in a small way.** They know you again, remember a kindness and a fright, and tell news of what has really happened. Nobody becomes your enemy, and there are no feuds.
-4. **Fear is something of its own beside liking.** So a town can obey a lord it hates, and somebody can give way to you and still tell on you later.
-5. **Whatever is sent on purpose has somebody you can meet and stop:** a rider, a letter, a girl who runs for the guard. Gossip goes by itself at the speed of travellers, with nobody to stop. A person for every rumour would fill the roads with messengers.
-6. **Nothing happens to people without a cause you could find.** They move, fall out, lose their work or take over a shop because something happened, and somebody can tell you what. Nobody marries, has children or ages by themselves. That keeps it at Ultima 7. A game can add more later.
+1. **A family holds something against you only once somebody has told them.** You can get away before word does, or talk to them first, and an unseen deed stays unseen. Whoever lives in the same house typically hears of it the same evening.
+2. **What people tell each other may be wrong.** Word can lose detail on the way, and somebody can guess wrongly or lie. Games like Dagger can still keep courts bound to witnesses rather than rumour.
+3. **Wandering's people come to know you, in a small way.** They recognize you again, remember a kindness or a fright, and tell news of what actually happened, without turning into full feuds unless the game wants that.
+4. **Fear is separate from liking.** So a town can obey a lord it hates, and somebody can give way to you and still tell on you later.
+5. **Deliberate messages have somebody physical you can meet and stop** (a rider, a letter, someone running for the guard), while general gossip spreads abstractly at travel speed so roads aren't flooded with messengers.
+6. **Changes have traceable causes.** People move, fall out, lose their work, or take over a shop because something happened that someone can explain. Autonomous life-sim events (marriage, children, aging) are left out of the base layer, though any game can layer them on later.
 
-**What stays as he decided it before:** townspeople can be downed and never killed by chance, wherever a game protects them. They turn to you only when you talk to them, and nobody stands facing a corner. They use doors and shops from the start. Beds and tools come with their day, and that is here.
+**Shared baselines:** where a game protects townspeople, they are downed rather than killed by chance; standing people avoid facing corners and turn when talked to; beds and work spots tie into their daily routine.
 
-**Two features of this piece were to stay with the games,** as the feature list has it: who lives in a town, and who takes over. The first does. Of the second only the small part comes here that the list itself names: a post, who holds it, and the day it passes on.
+**Scope note:** who lives in a town stays with each game, and of succession Worlds only provides the small shared piece (a post, who holds it, and when it passes on).
 
 ## Where noticing ends and this begins
 
@@ -512,7 +512,7 @@ Each is run with you watching, with you far away, with a save after the bells, a
 - **The shot.** Everybody's record and everybody's answer come out as in the table. A test names the first line that differs.
 - **The brother is held up.** The guard comes for the bang, and has no name.
 - **The guest tells it first,** and says that it was the pedlar. The guard then has a false account of the same shot, from the guest, and goes after the pedlar. The guest still knows that it was himself. In the morning Mara is asked, and the guard has two accounts with two sources.
-- **You ask them the next day,** each by themselves, what they saw or heard and from whom they have the rest. This is for Patch to play.
+- **You ask them the next day,** each by themselves, what they saw or heard and from whom they have the rest.
 - **A week later** the shopkeeper still minds, one kindness has faded, and the cousin has given the counter back.
 - **The house can't be lived in.** The three ask at the inn, where two beds are free, and the third goes to the shop. The same two sleep at the inn whoever is asked about first, also when a guest is called away that evening, and after loading.
 - **Three hundred more** who are only a number, twenty of whom become somebody in turn. What it costs is measured on a machine with nothing else running.
@@ -532,7 +532,7 @@ These are reckoned and not measured.
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before a game switches. More of them, about walking and doors, are in [actors](actors.md#fixes-that-must-not-be-lost) and [things](things.md#fixes-that-must-not-be-lost).
+Good regression cases to cover with tests as games switch over. More of them, about walking and doors, are in [actors](actors.md#fixes-that-must-not-be-lost) and [things](things.md#fixes-that-must-not-be-lost).
 
 | What was fixed | Where |
 | --- | --- |
@@ -565,7 +565,7 @@ Each becomes a test in Worlds before a game switches. More of them, about walkin
 
 ## Left out
 
-- **A life that goes on by itself:** falling in love, having children, growing old, getting rich. A game can add moments of its own on the clock, and nothing here stands in the way. See the [sixth decision](#what-patch-has-decided).
+- **A life that goes on by itself:** falling in love, having children, growing old, getting rich. A game can add moments of its own on the clock, and nothing here stands in the way. See [design direction](#design-direction).
 - **Needs** such as hunger that drive people from hour to hour. The day has a meal in it because the list says so.
 - **Real conversations between people.** You see two who stand together, and what one knew the other knows.
 - **What a crowd does as a crowd,** such as a panic in a gate. That belongs to walking.

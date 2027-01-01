@@ -1,6 +1,6 @@
 # A fight that goes on without you
 
-Patch chose this trial on 2026-12-25 (#12740). It was to show whether his new game, Chaos and Opportunity, can be built on the idea. **It can, as far as this trial goes,** and [what it shows](#what-it-shows-for-the-new-game) says how far that is. The planner drew it up as the last part of the draft that the [wagon](journeys.md) came from, and [below](#what-differs-from-the-draft) is where this page differs from it. The scene is `causeway` in Crossroads. The code is in `crossroads/Causeway`, and the wagon's in `crossroads/Wagon`.
+Notes from three Crossroads trials (`causeway`, `Border`, `skirmish`) testing near/far continuity for Chaos and Opportunity and Worlds (#12740). [Below](#what-differs-from-the-draft) notes where this page differs from the original draft. The code is in `crossroads/Causeway`, and the wagon's in `crossroads/Wagon`.
 
 **The idea:** a small fight has its own short list of what happens when. It goes through that list whether or not you are there. You can walk into it halfway, change something and leave, and it goes on from what you did.
 
@@ -56,7 +56,7 @@ In this order: people live on, wounds kill, the gunner's blow falls, the gate an
 
 **Before the days pass,** the wagon goes back to its road as ever, and an arrow of yours that is still flying comes down first. Nothing may be left that only a step of play can finish. That is why the gunner's blow is a moment on the list too: if you lie down while his rammer is in the air, it falls on you all the same.
 
-**If the ground is slow,** only the ground beneath you holds the world, and you see that it loads. The gun on a hill that isn't ready fires on time all the same.
+**If the ground is slow,** in Trial 1 only the ground beneath you holds the world, and the gun on a distant hill fires on time anyway. (For actor fights crossing the near/far border, [Trial 2 below](#a-fight-half-near-and-half-far) revises this so slow ground holds the world as soon as a fighting pair should come near.)
 
 ## What is Worlds' and what stays in the scene
 

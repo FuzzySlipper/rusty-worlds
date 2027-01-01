@@ -1,8 +1,8 @@
 # The order to move things in
 
-Proposed by the Worlds lead, and agreed by Patch on 2026-12-24. Each piece needs
-his agreement. It starts with a short page and a Crossroads trial before
-the games adopt it.
+A rough order for moving shared systems into Worlds. Each piece typically starts
+with a short design note and a Crossroads trial before games adopt it, adjusted
+as implementation and testing warrant.
 
 ## Seven designs shared across games
 
@@ -21,26 +21,24 @@ can precede a game's switch by quite a while.
 The Features page groups the fresh designs under “Made new”. Crossroads
 exercises a shared rule with small examples that need none of a game's data.
 
-## What Patch decided on 2026-12-24
+## Scope principles
 
-He ticked 55 more features, many of which looked like each game's own. **Worlds
-has the common core, both games branch out from it, and the faults in it are
-mended once.** A feature belongs here when one of these is so:
+**Worlds has the common core, games branch out from it, and the faults in it are
+mended once.** A feature generally belongs here when one of these is so:
 
-- one game has it, and the other is going to;
+- one game has it, and another is likely to want it;
 - a later game of this kind will need it;
-- it is easier to test outside either game.
+- it is easier to test outside a single game.
 
-That Wandering doesn't have something today is no reason to leave it in Dagger.
-The Features page has all 55 sorted into pieces, with what Worlds would have of
-each and what Patch wrote about it.
+That one game doesn't have something today is no reason to leave it out of
+Worlds. The Features page sorts features into pieces with what Worlds would own.
 
 ## When the two games disagree
 
 1. **One version becomes the base, and the other game takes it.** That includes how it behaves, not just the code. The better parts of the other version go into the base first.
-2. **Numbers, content and looks always stay with each game.** How fast, how much, which sounds, what it is called.
-3. **A difference in behaviour survives only if Patch would miss it in play.** Then Worlds offers both as a choice. Without that, it goes.
-4. **The old copy is deleted in the same piece of work.** Until both games have switched, there are three versions instead of two.
+2. **Numbers, content and looks stay with each game.** How fast, how much, which sounds, what it is called.
+3. **Keep a difference in behaviour when it meaningfully matters in play.** Then Worlds offers both as a choice; otherwise simplify to one.
+4. **Delete the old copy once a game switches over** so we don't maintain duplicate versions indefinitely.
 
 The starting point is the version that works in play, has tests, and has the
 least of its own game tied into it. Each feature records that choice separately

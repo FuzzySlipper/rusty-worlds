@@ -2,7 +2,7 @@
 
 For whoever builds [fighting](fighting.md), or takes it into a game.
 
-**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), [how a shot ended](#how-a-shot-ended), [how it goes through cover](#how-a-shot-goes-through-cover), and [how something is cast](#how-something-is-cast). Patch chose this on 2026-12-27: the ring's enemy becomes shared code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. The rest of the page is still a proposal.
+**What is built,** and can be taken from Worlds: [the guard](#how-a-game-takes-the-guard), [what somebody is doing](#one-state-and-the-animation-after-it), [the nine steps](#how-a-game-takes-the-nine-steps) with the push, the flinch and the stagger, [an enemy's blow at you](#how-an-enemy-comes-at-you), [whose turn it is](#whose-turn-it-is), [how a shot ended](#how-a-shot-ended), [how it goes through cover](#how-a-shot-goes-through-cover), and [how something is cast](#how-something-is-cast). The ring's enemy uses shared Worlds code, and Crossroads' ring runs on it. For whoever is in a roster `Strikes` does all of it, but for passing the time of the guards. One soldier with one blow out of a game's file, with everything that the game answers for him, is `tests/RustyWorlds.Tests/Actors/OneSoldierTests.cs`. Unbuilt sections below are design proposals and can evolve during implementation.
 
 ## One place, and where a game hooks in
 
@@ -77,7 +77,7 @@ person.Add(Aims.ByCrosshair);
 - ask in a step whether somebody is the player. What is special about first person is in those two values, and what is special about steering is over before the blow begins
 - change something when it is told what happened. If a hit has consequences for the fight, it is a step. If they start another blow, that one goes down the road after this one
 
-**How that is kept.** Worlds will bring a test that each game runs with its usual check. It isn't built. It reads the built game and fails, with file and line, when anything outside the road lowers health, looks for bodies in order to strike them, reads the length or the end of an animation inside a fight, or compares somebody with the player inside a step. Exceptions are on a list in the game, each with a reason. Dagger begins with all of today's places on it. The list may only get shorter, and Dagger's change is done when nothing old is left on it.
+**How to keep that clean (optional idea, not built):** a static check could scan a game's build for stray health writes, separate hit searches, animation timing queries inside combat, or player-ID checks inside hit steps, with an allowlist that shrinks as a game migrates. Use judgment on whether that's worth building once games migrate.
 
 ### What a guard does is the game's to say
 
@@ -585,7 +585,7 @@ What Patch asked for on 2026-12-04 comes along as tests: a press always shows a 
 
 ## Fixes that must not be lost
 
-Each becomes a test before a game switches.
+Good regression cases to keep covered with tests as games switch over.
 
 | What was fixed | Where |
 | --- | --- |

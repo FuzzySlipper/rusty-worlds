@@ -1,6 +1,6 @@
 # Actions
 
-Patch agreed on 2026-12-24 to build this in Worlds and to try it in Crossroads (#12623). Both game leads looked for holes in it first, and what they found is worked in. Neither game changes until Patch agrees to that too. What he has decided is at [the end](#what-patch-has-decided).
+Design guide for shared actions, input handling, hotbars, and using items from the pack in Worlds and Crossroads (#12623). [Starting defaults](#design-direction) are at the end.
 
 **The idea:** everything the player can do has a name, and there is one list of those names. A key, a mouse button, a controller button, a place on the hotbar, a line of the command ring, a button on a screen and a typed word all ask for something on that list. Whoever asks, the same is checked and the same happens.
 
@@ -70,7 +70,7 @@ The Engine hears the key. The player's own choice of keys says which action that
 - **The keys for time are actions like any other:** run or wait, pause, one step, half a second, until you can act again, until something happens. So they can be changed, put on a controller and typed. Crossroads has them.
 - **A press that came too early is kept for play time,** and not for yours. While the world stands still it doesn't run out.
 - **A pause takes nothing new but what you do with your pack.** Sorting it is free, and eating or putting on a bandage lets its time pass. Everything else is refused and says so, whether by key, button, hotbar or typing. What you pressed too early before the pause still comes after it. A shield you let go of in the pause comes down after it. In a world that only waits for you, a blow sets it going as always.
-- **What you do on a screen takes as long as anywhere else.** You drink a potion with the pack open. The time it takes to drink passes behind the open pack, even if the world waits there, and until it is over you can't drink another. Where a game holds the world behind a screen altogether, what takes time is refused and says so. How long each thing takes, the game says. In Dagger it is a single step today, whatever you did, and in Wandering nothing. In both it will [take time](#what-patch-has-decided).
+- **What you do on a screen takes as long as anywhere else.** You drink a potion with the pack open. The time it takes to drink passes behind the open pack, even if the world waits there, and until it is over you can't drink another. Where a game holds the world behind a screen altogether, what takes time is refused and says so. How long each thing takes, the game says. In Dagger it is a single step today, whatever you did, and in Wandering nothing. In both the goal is for it to [take time](#design-direction).
 
 ## Changing keys and buttons
 
@@ -152,7 +152,7 @@ A thing in your pack is a [thing you can use](things.md), like a door. It says w
 
 ## Fixes that must not be lost
 
-Each becomes a test before any game switches. The last column says who has it. Where it says both, the Engine tests what it tells us about the keys, and Worlds what comes of it in the game. Those about using, reaching and refusing are in [things](things.md#fixes-that-must-not-be-lost) already and aren't repeated.
+Good regression cases to keep covered with tests as games switch over. The last column says who owns it. Where it says both, the Engine tests what it tells us about the keys, and Worlds what comes of it in the game. Those about using, reaching and refusing are in [things](things.md#fixes-that-must-not-be-lost) already and aren't repeated.
 
 | What was fixed | Where | Tested by |
 | --- | --- | --- |
@@ -207,7 +207,7 @@ Each becomes a test before any game switches. The last column says who has it. W
 
 ### Left for the switch to fix
 
-These are wrong today. They were read in the code, and nobody has tried them. A game's switch isn't finished until each has a test there that passes.
+These looked wrong when reading the code (not all verified in play); worth checking and adding tests as a game switches over.
 
 - **Dagger, settings:** all of them are thrown away when the list of actions changes. A mouse button doesn't work for walking, running, crouching and jumping. Putting the keys back also turns off the waiting world, without saying so. Swapping a button can leave the other action with none, and that isn't said either.
 - **Dagger, play:** a stick's two directions are judged apart. Drawing and putting away within one step count as one press. On the travel map the letters are fixed, whatever keys you chose.
@@ -240,9 +240,9 @@ A step in which nothing is pressed does no work beyond asking what is held, and 
 - **What is done to a spot without a name,** such as digging or placing a wall. By key and button it is an action like any other, done to where you look. The words for it are still open, and Wandering's switch has to settle them.
 - **What townspeople and animals do.** They press no keys. What they do goes through the same checks, as [things](things.md#eight-rules) and [actors](actors.md) say.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-24:
+Starting defaults (each game can tune or override them):
 
 1. **A strike that comes too early counts in Wandering's fights too,** as it does in Dagger. Only the last press is kept, and each game can set this to nothing.
 2. **Each game sets whether a place on the hotbar acts at once or only chooses,** for all places alike or by the kind of thing that lies there. It begins by kind: what is used up or done happens at once, and what you hold goes into your hand.

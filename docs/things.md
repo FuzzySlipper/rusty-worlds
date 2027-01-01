@@ -1,6 +1,6 @@
 # Things you can use
 
-Patch agreed on 2026-12-24 to try this in Crossroads (#12476), after playing by typing. Both game leads looked for holes in it first, and what they found is worked in. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Design guide for usable objects, doors, searching, and ownership in Worlds and Crossroads (#12476). [Starting direction](#design-direction) is at the end.
 
 **The idea:** a door, a chest, a lever, a boat, a body on the floor and a shopkeeper are all things you can use. Each says what can be done with it now, and why not. One key does the first of those. A typed word, a townsperson and a creature go the same way. A thing can also belong to someone, and people act on that.
 
@@ -117,7 +117,7 @@ A thing can belong to a person, a household, a shop, a town, you, or nobody. In 
 
 ## Fixes that must not be lost
 
-Each becomes a test in Worlds before any game switches.
+Good regression cases to keep covered with tests as games switch over.
 
 | What was fixed | Where |
 | --- | --- |
@@ -159,7 +159,7 @@ Each becomes a test in Worlds before any game switches.
 
 ### Left for the switch to fix
 
-These are wrong in Dagger today and don't get a fix of their own there. Dagger's switch isn't finished until each has a test in Dagger that passes.
+These looked wrong in Dagger and were left for the shared implementation; worth checking and covering with tests as Dagger switches over.
 
 - **A shut door stops everyone.** You can't open a chest, search a body, or aim a blow or a spell at someone behind it, and nobody sees you steal through it. Patch left this to Worlds on 2026-12-24.
 - **A door that only a lever moves** doesn't say "Open".
@@ -247,9 +247,9 @@ Named checks:
 - **Riding, and boats under way.** Getting on is a use. What comes after isn't.
 - **A whole place changed by a quest,** such as a burnt village in place of a whole one, with what lay there. That belongs to places and quests.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-24:
+Starting defaults (each game can tune or override them):
 
 1. **Pressing the key does the plain thing, and holding it shows the rest,** in both games. Dagger's crouching stays as a short way to the quiet one.
 2. **The words say whose a thing is before you touch it,** in both games. That makes stealing by mistake nearly impossible, and it tells you more than your character might know.

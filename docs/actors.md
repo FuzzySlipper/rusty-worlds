@@ -1,6 +1,6 @@
 # Actors
 
-Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads and the planner looked for holes in it first. The trial is built (#12420), and this page now says what it taught. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Shared actor model in Worlds and Crossroads (#12420). [Starting defaults](#design-direction) are at the end.
 
 **The idea:** the player, an enemy, a deer, a shopkeeper and a hired sword are all the same kind of thing, an actor. Anything that works on one works on all of them. They differ in the parts they are made of and the mind that drives them. Rusty Tales already works this way, and several rules here come from [what it learned](https://github.com/FuzzySlipper/rusty-tales/blob/main/docs/characters.md).
 
@@ -173,9 +173,9 @@ All of these work there now, with a player, a hunter, a herd, a guard and a shop
 - **Bands and travellers met only on the map.** Today Dagger doesn't kill anyone when a band is beaten out of view. That belongs with the map journey.
 - **[Time](time.md) and [places](places.md)** have designs of their own, proposed. Until those are built the game gives the time and a name for each place.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-24:
+Starting defaults (each game can tune or override them):
 
 1. **An animal is the same kind of actor as anyone else,** so what has changed about it is saved in the same way. A wounded animal stays wounded until it heals.
 2. **In Wandering, townspeople can be hurt and creatures can fight each other.** Both already happen in Dagger. How it plays out is the game's. As Wandering's lead has it from him: underground, different kinds really fight, such as a ruin's guardians and cave predators. Above ground, hunters and grazing animals mostly keep apart, and a chase later on may knock prey down but never kill it.

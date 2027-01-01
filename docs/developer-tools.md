@@ -1,6 +1,6 @@
 # Tools for whoever makes the game
 
-Patch asked for this on 2026-12-26: the most useful developer tools of both games, in Worlds, so that every game has them. Crossroads tries them first, and neither game changes yet.
+Shared developer tools in Worlds and Crossroads, modular so each game can adopt what it wants.
 
 There are several and a menu for them, and a game can take each by itself.
 

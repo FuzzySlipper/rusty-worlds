@@ -1,6 +1,6 @@
 # Saving by itself
 
-Patch asked for this on 2026-12-25 (#12805): autosave that a game can switch on, with slots of its own and reasons to choose from. Crossroads tries it. Neither game has to take it.
+Shared autosave trigger and slot-selection helper in Worlds and Crossroads (#12805). Optional for any game.
 
 **The idea:** Worlds says when a save is due and which slot it goes to. The game makes it, exactly as it makes any other save. Worlds has no file, no format and no list of saves.
 
@@ -111,9 +111,9 @@ In words, or in the line that the key beside the 1 opens:
 | `autosave off`, `autosave on` | The player's switch |
 | `autosave fails`, `autosave works` | For trying it: from now on writing fails, or works again |
 
-## What Patch may want to decide
+## Default tuning choices
 
-Nothing has to wait for this. Crossroads does what is suggested.
+Each game can choose its own defaults (Crossroads uses the suggestions below):
 
 1. **Saves in a fight?** Each game chooses. Suggested, and so in Crossroads: none while somebody is after you.
 2. **How many, and how often?** Suggested: three, every ten minutes of play and at least one minute apart. Crossroads is faster, so that you see it.

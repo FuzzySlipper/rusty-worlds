@@ -1,6 +1,6 @@
 # A battle, from inside
 
-**Patch answered the nine questions on 2026-12-30 (#13225).** [What he decided](#what-patch-has-decided) stands further down, and the page has been changed to go with it. Nothing here is built. The full design comes after [three small trials](#three-trials-before-the-design).
+Early design notes for large battles. Nothing here is locked down yet; the full design evolves out of [three small trials](#three-trials-before-the-design) and implementation judgment.
 
 **The idea:** two sides fight over something, with or without you. You are one person in it. You have a place, a few people beside you and never a view of the whole. Everything else is there to make that half hour true, and what you do in it counts for what one person can do.
 
@@ -242,25 +242,23 @@ Two lords fall out over a ford. You have been hired, or you are passing by.
 - **Your hired people** come along, if they are the kind who would.
 - **Its wars** already know which regions fight. A battle would be one more thing that can happen there.
 
-Wandering gets none of this. It has no powers at war, and that is meant to be so.
+Wandering does not currently plan to use this system.
 
-## What Patch has decided
+## Starting direction
 
-On 2026-12-30:
+Initial preferences and working assumptions to guide the trials (adjust as playtesting and implementation show what works best):
 
-1. **How big:** 200 to 400 in view and about 30 around you who really fight, in an absurd amount of smoke. What is drawn goes by what matters: a gun crew on the hill yes, somebody ten metres off in the middle of a melee not always. Each side has [a camp and reserves](#the-front-and-the-reserve) in plain sight, who come in as others fall. So the pace is slow, and a battle can last days. Sieges and trenches work the same way.
-2. **Turning it:** you tip the balance, and seldom more. Even sides: you make the difference. Much weaker: only by a great deed. Hopeless: you can only lose with them, and that has to be worth something. Winning isn't the only measure.
-3. **It doesn't wait for you.** It begins when its people are there, and you hear of it early enough to come.
-4. **When you fall, in Chaos:** you wake up later, and where depends on who held the ground. Your own side carries you to a tent. The other takes you prisoner and keeps what you had. If nobody held it, you wake up where you lay, with empty pockets. Dagger keeps its own way of dying.
-5. **You don't have to choose a side,** and [what you wear](#whose-coat-you-wear) speaks for you. That goes into the data of things, and people respond to it. The screen may say whom they take you for.
-6. **How much you lead:** up to about eight people who follow you, and five short orders on the radial: with me, stay here, over there, at them, get back. They have hearts of their own and may refuse. You can ask an officer to do something with his company, and he decides. You never move companies yourself.
-7. **How long, and how fast:** 20 to 40 minutes for a piece of it, and one second for you is one second for everybody while you are in it.
-8. **How hard:** no volley and no cannonball hits you unannounced, and no stray bullet at all. You are one of many, and a lucky one. If you stand upright in front of a line that is about to fire, you are hit. Each game can set it harder.
-9. **What is left behind:** all that matters. The dead lie there until somebody fetches them, the wounded call and can be carried, weapons and powder can be picked up, and broken walls stay broken until they are mended. No more blood than in the rest of the game.
+1. **Scale:** roughly 200 to 400 in view and around 30 near you really fighting, with heavy smoke. Prioritise drawing what matters (for example a gun crew on a hill over an occluded fighter in a dense melee). Camps and reserves in sight feed the line over time, so larger engagements can play out slowly over days. Sieges and trenches can follow the same pattern.
+2. **Player impact:** aim for the player to tip the balance rather than solo an army — making the difference on even sides, needing a big play when outmatched, and keeping lost causes meaningful.
+3. **World timing:** battles run on their own schedule rather than waiting for the player, with enough lead time to hear about them and arrive.
+4. **Falling in Chaos:** waking up later depending on who held the ground (carried to a tent, taken prisoner, or waking up looted where you fell). Dagger keeps its own death rules.
+5. **Sides and coats:** players shouldn't have to lock into a side; [what you wear](#whose-coat-you-wear) can signal allegiance in item data, with optional UI feedback on who people take you for.
+6. **Followers:** up to around eight followers with simple radial orders (with me, stay here, over there, at them, get back), with morale of their own. Players can ask an officer to act rather than directly micromanaging whole companies.
+7. **Pacing:** aim for 20 to 40 minutes for an engagement slice at 1:1 time.
+8. **Fairness:** avoid unannounced volleys/cannonballs or random stray bullets by default (games can tune difficulty higher).
+9. **Aftermath:** keep what matters persistent (dead, wounded, gear/powder, broken walls) without adding extra gore beyond the rest of the game.
 
-**And companies are counters with a strength,** which wear each other down. When you see one, its strength is so many people. That is [how the page has it now](#companies).
-
-**Taken for granted here, until he says otherwise:** one point of strength is one soldier, so that whoever you strike down is really missing. And the words on the screen are each game's choice.
+**Companies as strength counters:** companies wear each other down as counters and expand into individual fighters when near, as sketched under [companies](#companies). As a working starting point, one point of strength maps to one soldier, and HUD wording is up to each game.
 
 ## Three trials before the design
 

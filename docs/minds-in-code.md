@@ -1,6 +1,6 @@
 # How enemies think, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](minds.md#what-patch-has-decided), stands on [the page about minds](minds.md). He agreed to that page on 2026-12-29 (#13201). **Built so far** are the choice itself, `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203), and `Courage` and `Yields` (#13205). Where something else isn't built yet, its names are suggestions.
+For whoever builds it. The player-facing design and [starting defaults](minds.md#starting-defaults) are on [the page about minds](minds.md). **Built so far** are the choice itself, `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203), and `Courage` and `Yields` (#13205). Where something else isn't built yet, its names and structure are suggestions.
 
 ## What is there already, and what becomes of it
 
@@ -98,7 +98,7 @@ A pair has one line on the clock with its next moment, as [the trial of the bord
 
 ## Fixes that must not be lost
 
-Each becomes a test before a game switches. [Blows](fighting-in-code.md#fixes-that-must-not-be-lost) and [noticing](noticing.md) have lists of their own.
+Good regression cases to keep covered with tests as games switch over. [Blows](fighting-in-code.md#fixes-that-must-not-be-lost) and [noticing](noticing.md) have lists of their own.
 
 | What was fixed | Where |
 | --- | --- |

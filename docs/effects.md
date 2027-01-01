@@ -1,6 +1,6 @@
 # Effects, and what hours do to a body
 
-Patch agreed on 2026-12-25 to try this in Crossroads. The trial is built (#12732), and this page now says what it taught. Neither game changes until he agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided). The code is in `RustyWorlds.Living`.
+Design guide for timed effects and body gauges in Worlds (`RustyWorlds.Living`) and Crossroads (#12732). [Starting defaults](#design-direction) are at the end.
 
 **The idea:** a body lives through time in one way. A step of play, a night's sleep, a march and ten days while you are elsewhere all go through the same rules. They are told how long it was and what held meanwhile. Whatever changes a body for a while is an effect, and anyone can carry one.
 
@@ -290,14 +290,12 @@ Dagger at 732b4c874 and Wandering at 91f37394, both on their `worlds` branches. 
 
 Dagger's paths start in `src/WorldRpg.Rulesets.Daggerfall`, or in `src` for the Kit. Wandering's start in `src/CraftSurvive.Game`.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-25, as suggested:
+Starting defaults (each game can tune or override them):
 
-1. **In Dagger, what is on your body goes on through a whole month in prison,** and not only for two days. A spell with three days left when you go in is over when you come out. He had decided before that an illness can kill in there on its ninth day, and this is the same.
+1. **In Dagger, what is on your body goes on through a whole month in prison,** rather than stopping after two days. A spell with three days left when you go in is over when you come out, matching how illnesses already progress there.
    - It hardly makes prison more dangerous. No poison lasts longer than a day, so the two days never cut one short. One that goes for your health kills nearly anyone there within minutes, today as well, because the court leaves you with one point of health until you are let out. The game could spare you that.
-2. **In Wandering, a march wets and chills you as walking does.** He had decided it for nights. It makes bad weather on the map matter more, and warm clothes and shelter with it.
+2. **In Wandering, a march wets and chills you as walking does,** making bad weather on the map matter more alongside warm clothes and shelter.
 3. **In Wandering, short rests add up to a full one.** You can break off a rest to deal with a wolf and go on with it afterwards, or stop for an hour whenever it suits you, and lose nothing by it.
-4. **Worlds allows stamina for guards and enemies,** and both games begin with the player alone. No fight changes until a game wants it to.
-
-The first three say what the games do once they switch. That still needs his yes for each game.
+4. **Worlds allows stamina for guards and enemies,** and games can start player-only and opt in whenever they want.

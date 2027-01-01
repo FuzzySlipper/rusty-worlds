@@ -1,6 +1,6 @@
 # Fighting
 
-This is a proposal, and parts of it are built. The [four border cases](#what-crossroads-has-to-show) have been tried and hold, and [the ring](#the-ring) can be played. A game can take from Worlds [the guard](fighting-in-code.md#how-a-game-takes-the-guard), [what somebody is doing](#what-somebody-is-doing), and [the nine steps from a hit to a wound](#from-the-hit-to-the-wound) with the push, the flinch and the stagger, and [an enemy's blow at you](#an-enemys-blow-at-you) with its curve, how he turns and when he commits himself, and [whose turn it is](#who-may-hurt-you-next). Patch chose on 2026-12-27 that the ring's enemy becomes shared code. Nothing else is built until Patch agrees. He has answered every question so far ([what he decided](#decided-so-far)), and none is open. The numbers are first guesses, and the ring is there to find better ones.
+Design guide and proposal for shared combat in Worlds; parts of it are already built and in Crossroads' [ring](#the-ring) (including [the guard](fighting-in-code.md#how-a-game-takes-the-guard), [what somebody is doing](#what-somebody-is-doing), [the nine steps from a hit to a wound](#from-the-hit-to-the-wound), [an enemy's blow at you](#an-enemys-blow-at-you), and [whose turn it is](#who-may-hurt-you-next)). Treat unbuilt sections and tuning numbers as starting proposals with room for implementation judgment and playtesting.
 
 New since then:
 
@@ -20,28 +20,19 @@ What you would notice first:
 - In Dagger a step aside or back gets you out of an enemy's blow. Others can block and push as you do.
 - In both, a fight is still going on when you load a save made in the middle of it. An arrow that was in the air still lands.
 
-## Decided so far
+## Starting direction
 
-Patch, on 2026-12-25:
+Working defaults from early trials (adjust as implementation and playtesting warrant):
 
-1. **A guard is certain** from the front, and not a chance. As suggested.
-2. **Blows can push you,** and very heavy ones stagger you. As suggested, and tried in Crossroads first.
-3. **Anyone can block who can show a guard,** person or creature. It is a switch on each character.
-4. **Wandering's accuracy, evasion and agility** change as suggested, and stay easy for the game to change later.
+1. **A guard is certain** from the front rather than a dice roll.
+2. **Blows can push you,** and very heavy ones stagger you.
+3. **Anyone can block who can show a guard,** person or creature (per-character toggle).
+4. **Wandering's accuracy, evasion and agility** stay easy for the game to tune or rework.
+5. **How an enemy turns in a fight is data,** not a fixed rule: a game that wants hard fights has them turn fast, while a calmer one turns smoothly ([how he turns](#how-he-turns)).
+6. **What somebody is doing is one state** that changes at once, with times from the game's files; the animation follows it and may be a few frames late ([what somebody is doing](#what-somebody-is-doing)).
+7. **A guard costs nothing at first** and then more and more, rewarding timed blocks over perpetual turtling ([what a guard costs](#what-a-guard-costs)).
 
-5. **How an enemy turns in a fight is a set of values** and not a rule. A game that wants hard fights has them turn fast, one that wants a calm walk has them turn smoothly ([how he turns](#how-he-turns)). This takes the place of what he decided on 2026-12-24, that nobody turns during a blow.
-
-6. **What somebody is doing is one state** that changes at once, with times from the game's files. The animation follows it and may be a few frames late. That an enemy in Dagger flinches and hits you all the same was never meant ([what somebody is doing](#what-somebody-is-doing)).
-
-7. **A guard costs nothing at first** and then more and more. Raised in time it can go on for ever, held all the time it can't ([what a guard costs](#what-a-guard-costs)). He decided this after playing the ring with a flat cost.
-
-He also said yes to building [the ring](#the-ring), and to trying the [four border cases](#what-crossroads-has-to-show) with the blows that Worlds has today.
-
-He wants the circle round a fighter moved over from Dagger, and enemies you can't see to strike less often and miss more. It mustn't get cartoonish, and it mustn't pay to look away. [Whose turn it is](#whose-turn-it-is) is the proposal for that. It can be tried in [the ring](#several-at-once-in-the-ring), and he hasn't yet.
-
-For an enemy's blow at you he had the idea of the [smear](#the-smear). For [your blow at them](#your-blow-at-them) the crosshair decides who is hit, and the blade which way they go.
-
-He wants all of a fight's rules in one place, with what is special for a first-person player in there too. Fighting gets a longer design phase than the other pieces.
+Also in scope: moving the melee circle over from Dagger, having out-of-view enemies attack less often and miss more (without rewarding looking away — [whose turn it is](#whose-turn-it-is)), using the [smear](#the-smear) for enemy blows, and letting the crosshair decide [your blow at them](#your-blow-at-them) while the blade direction drives hit reactions.
 
 ## Why
 
@@ -123,13 +114,13 @@ He wants all of a fight's rules in one place, with what is special for a first-p
 So two things help, and it takes both:
 
 1. **He comes in with the blow.** While he threatens you he stands 2.4 m away. The blow brings him to 1.8 m, and then he goes out again.
-2. **The blow reaches further at its climax,** like the smear in a cartoon. That is Patch's idea.
+2. **The blow reaches further at its climax,** like a smear in a cartoon.
 
 If he only came in, he would have to come up to 1.2 m. If the blow only reached further, it would hit you from 2.4 m with the blade a whole metre short.
 
 ### Each blow has its own shape
 
-**That is what gives a blow its character.** Patch, after playing the first ring: "when this collision is handled too nebulously as a cone in fp melee then enemy blows have no character". So there are no cones.
+**That is what gives a blow its character.** Handling first-person melee collision as a nebulous cone makes enemy blows feel generic, so enemy blows use explicit shapes instead of cones.
 
 | | Where it counts | What gets you out | What it is like |
 | --- | --- | --- | --- |
@@ -243,7 +234,7 @@ Both sets are first guesses for [the ring](#the-ring).
 
 ## Your blow at them
 
-**The crosshair decides whom you hit.** This is Patch's rule. The weapon in your hand is there for the look and the feel, and has no say. At the hit point one line goes straight out from your eyes, as far as the weapon reaches. Whoever is under the crosshair and in reach is struck, and nobody else can catch the blow before them. The place on the body is where the line meets it.
+**The crosshair decides whom you hit.** By default, the weapon in your hand is for look and feel rather than hitboxes. At the hit point one line goes straight out from your eyes, as far as the weapon reaches. Whoever is under the crosshair and in reach is struck, and nobody else can catch the blow before them. The place on the body is where the line meets it.
 
 - **If nobody is under the crosshair,** the line is tried once more, 10 cm thick. So a blow that just grazes somebody still counts. That is a value of the weapon. It never turns your view or the blow.
 - **It doesn't add up with [pointing help](actions.md).** That help turns your view before the blow, by as much as you have set for your mouse or controller. If it has brought somebody under the crosshair, the thicker line is never asked for.
@@ -594,7 +585,7 @@ It began as a place to try things. What has held there moves to Worlds piece by 
 
 ### Enemies who answer, in the ring
 
-The second step of [how enemies think](minds.md) (#13204). It is there for Patch to judge: is it better, or only busier? To begin with it is off, and then every fight is as it was, blow for blow.
+The second step of [how enemies think](minds.md) (#13204): a toggleable trial in the ring to test whether reactive choices feel better or just busier. To begin with it is off, and then every fight is as it was, blow for blow.
 
 **Above the sliders,** in this order: `They answer to what you do`, `Reasons over his head`, the enemy, and whether `He fights` in the adventurous or the tactical way. A line under them says what to look for.
 
@@ -616,7 +607,7 @@ The second step of [how enemies think](minds.md) (#13204). It is there for Patch
 
 ### Enemies who can lose heart, in the ring
 
-The third step of [how enemies think](minds.md#2-courage) (#13205). It is there for Patch to judge: can you see that somebody wavers before he breaks? To begin with it is off, and then every fight is as it was, blow for blow.
+The third step of [how enemies think](minds.md#2-courage) (#13205): a toggleable trial in the ring to test whether wavering reads clearly before an enemy breaks. To begin with it is off, and then every fight is as it was, blow for blow.
 
 **Above the sliders** are `They can lose heart` and `The gate behind them`, open or shut. With `Reasons over his head` you read how his heart stands, and why. While it is on, a fight has an end: whoever is down stays down, and four seconds after nobody is left a new one begins.
 
@@ -706,7 +697,7 @@ What is in it:
 - **Your blow at him** in the same room, with a switch: the crosshair alone, or the crosshair and a width. Sliders for how thick the second line is and how wide the blow, and a switch for whether the crosshair shows reach. He is thrown the way of your blade, and you see it in the room.
 - **It writes down the values you settle on,** as the set a game takes over.
 
-A made-up player who reacts after a quarter of a second does the same exercises a hundred times over. That shows whether a blow can be escaped at all, and catches it later when somebody changes a time. How it feels only Patch can say.
+A made-up player who reacts after a quarter of a second does the same exercises a hundred times over. That shows whether a blow can be escaped at all, and catches it later when somebody changes a time; playtesting settles how it feels.
 
 The ring needs a blow with a commitment, a curve and a hit point, for one enemy. Saving, the far fight and the nine steps aren't needed for it.
 

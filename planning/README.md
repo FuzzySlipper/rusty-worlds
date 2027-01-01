@@ -28,11 +28,11 @@ file. How they differ goes inside it.
 | `games.chaos` | Optional third game on the feature page. Omit if it has not been checked |
 | `compare` | How the two differ where it matters for sharing. Leave out if only one has it |
 | `worlds.plan` | `planned`, `candidate`, `stays`, `engine` |
-| `worlds.marked` | The date Patch ticked it to move on the page. Take it out once `reason` has been rewritten to match |
+| `worlds.marked` | Optional date when a feature was marked to move on the page. Take it out once `reason` has been rewritten to match |
 | `worlds.piece` | The piece it was sorted into, from `planning/pieces.json` |
 | `worlds.core` | What Worlds would have of it, in a sentence or two: the common part both games branch out from |
-| `worlds.question` | What Patch has to decide first. Take it out once it is answered and `reason` says so |
-| `worlds.said` | What Patch wrote about it on the page, in his own words. Only the page changes it |
+| `worlds.question` | Open design question to settle before or during the move. Take it out once answered and `reason` says so |
+| `worlds.said` | Notes typed about it on the page, in their own words. Only the page changes it |
 | `worlds.design` | The page in `docs` that says how Worlds does it, when it has a design of its own |
 | `worlds.reason` | Why |
 | `worlds.startFrom` | `dagger`, `wandering` or `both`: whose version is the better start. `neither`: Worlds makes it new, which the page shows under "Made new". Leave out for `stays` and `engine` |
@@ -60,14 +60,13 @@ distinguish later additions and missing work in `worlds.notes`.
 
 ## What the plans mean
 
-- **planned:** Patch wants it in Worlds. That is not yet a go-ahead to build it:
-  that comes with its Den task.
-- **candidate:** worth moving in someone's judgement. Nobody has decided.
+- **planned:** intended for Worlds.
+- **candidate:** worth moving in someone's judgement, not yet scheduled.
 - **stays:** belongs to the game.
 - **engine:** belongs in Rusty Engine.
 
-Only Patch turns a candidate into a plan. [order.md](order.md) proposes what to move first and
-what happens when the games disagree.
+[order.md](order.md) outlines what to move first and how to handle differences
+when the games disagree.
 
 ## Progress is not kept here
 

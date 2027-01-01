@@ -1,6 +1,6 @@
 # Time
 
-Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads looked for holes in it first. The trial is built (#12446, #12452), and this page now says what it taught. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Shared clock and play-time design guide in Worlds and Crossroads (#12446, #12452). [Starting defaults](#design-direction) are at the end.
 
 **The idea:** there is one clock and one way to move it. When hours pass at once, the clock goes to the next thing that is due, lets it happen, and goes on, until the hours are up or something wants the player.
 
@@ -127,7 +127,7 @@ A rest or a journey may have no length: a march until you arrive, or a rest unti
 ## What each game would change
 
 - **Dagger already lets a player choose a waiting world.** One place decides it, but that place knows eleven screens and questions by name and goes through them again to say why the world is still. Each would add its own line instead.
-- **Dagger keeps its clock and its list.** What is on the list says when it next wants to be told, where it now works out what it missed. Prison, lessons and becoming a vampire go day by day like everything else, which [you would notice](#what-patch-has-decided). It keeps minutes as its rounds. It no longer stops working out effects after two days: Patch decided that what is on your body goes on through a whole month in prison, as [effects](effects.md#what-patch-has-decided) has it. What follows a lesson inside a quest moves to the end of the lesson. Healing goes by time rested, so two minutes across the hour no longer count as an hour.
+- **Dagger keeps its clock and its list.** What is on the list says when it next wants to be told, where it now works out what it missed. Prison, lessons and becoming a vampire go day by day like everything else ([design direction](#design-direction)). It keeps minutes as its rounds. Effects continue through a full month in prison rather than stopping after two days ([effects](effects.md#design-direction)). What follows a lesson inside a quest moves to the end of the lesson. Healing goes by time rested, so two minutes across the hour no longer count as an hour.
 - **Wandering gains a world that can wait.** Today more than a dozen of its files ask for themselves whether the game is paused or the map or a town is open.
 - **Wandering gains the list.** Sleeping, camping, marching, detours and the inn all use it. Hunger, warmth, wetness, tiredness and the ground follow from it, so weather counts wherever you are. Its map journey keeps running before your eyes at one, two or four times the speed. Pods, seals and the workings of a ruin change to world time, so they go on while you sleep. What may happen on a march is rolled at fixed moments, where it now goes by the length of each frame, so that watching a march can't change it. Its save has to keep hunger, wounds and the pack in one part. How it divides them today hasn't been checked.
 - **The games keep** the length of a day, the calendar and its names, what each hour costs or heals, what may interrupt, and how passing time looks on the screen.
@@ -200,13 +200,11 @@ So the fortnight takes about a quarter of the time it may. The month by the minu
 - **The journey itself:** the way, the pace and the stops.
 - **A world that lives on its own while you are away,** such as wars and trade. It can use the same clock, but each game decides how much of it there is.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-24:
+Starting defaults (each game can tune or override them):
 
 1. **In Wandering, something can wake you at night, and the night's weather counts.** Today only the start is checked: no enemy near, and night. After that a bare ridge is as good as a cave.
 2. **Wandering lets you wait an hour or two on foot,** without lying down. Dagger does already.
 3. **In Dagger, a month in prison goes by day by day.** An illness can kill you on its ninth day, a werewolf changes in the cell at the full moon, and a quest can move on without you. The game can still spare you any of them.
 4. **A world that waits for you is central to how time works,** and not a pause added on top. What stops or moves the world is decided in one place. An action that takes time lets that time pass by itself. You can also pass time by hand, look around while the world stands still, and use every screen.
-
-The first three say what the games do once they switch. That still needs his yes for each game.

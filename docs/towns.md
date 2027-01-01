@@ -1,6 +1,6 @@
 # Towns
 
-Patch asked for this page on 2026-12-27 and agreed to it the same day ("yes build all as suggested they all look sensible"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it (#12969). Crossroads comes first, and no game changes yet. The leads of Dagger and Wandering and the session that builds Chaos have read it for holes, and what they found is in it. Numbers are first guesses unless the page says where they come from.
+Shared town-query and block-town generation design guide in Worlds and Crossroads (#12969). [Starting direction](#design-direction) is summarized below. Numbers are starting guesses unless the page says where they come from.
 
 **The idea:** there are two questions about a town, and they have little to do with each other. *What is there?* has an answer in every game, whether the town was drawn in 1996 or a minute ago. *How did it come about?* only concerns games that make up new towns. So this is two pieces, and a game can take one without the other.
 
@@ -96,15 +96,15 @@ Redgate in Chaos, an afternoon in the war.
 
 In Dagger no house ever falls. What changes there are its city gates, which shut at night.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-27, all five as suggested.
+Starting defaults (each game can adopt either piece independently):
 
-1. **Dagger takes only the first piece.** It gets an adapter that reads its old plans and fills in what a town says. Its towns stay exactly as they are, and it has nothing to do with blocks and rules. The adapter is built when Dagger takes the first shared thing that needs it, which will probably be people's days, and not before.
-2. **What a town says comes first.** It is the smaller piece, all three games use it, and people's days wait for it. Making up towns comes right after. Chaos waits for neither: its two towns stay laid by hand, and can say about themselves what this page asks for.
-3. **Square blocks are good enough for Chaos.** Patch wanted to see a walled town from Crossroads before Chaos built on it. He saw the pictures of the walled village on 2026-12-27 and said: "Good enough / Chaos may build towns from blocks, in its own style and details". The other way, streets that wind as they like with houses along them, looks more like an old town. It is a good deal more work, and harder to keep free of doors that open onto nothing.
-4. **Walls and gates come with it from the start.** Chaos needs them, and it is easier than adding them later.
-5. **Wandering keeps its towns to the last house if it ever switches.** Then nothing Patch knows there moves, and it is the best proof that nothing was lost on the way. It doesn't come by itself: the game has to be able to say in which order the blocks are tried and by which dice. If a few towns still come out differently, their plans are kept as they are today, which Wandering can do already.
+1. **Dagger takes only the first piece.** It gets an adapter that reads its old plans and fills in what a town says, leaving its layouts untouched until a shared system (such as people's days) needs it.
+2. **What a town says comes first.** It is the smaller piece, all three games can use it, and people's days build on it. Making up towns comes right after. Hand-laid towns (like Chaos's first two) can answer what a town says without using the block generator.
+3. **Square blocks are a practical default for generated towns** (and Chaos can build on them in its own style and details). Freeform winding streets are harder to keep free of broken doorways, though a second generator can always be added later if needed.
+4. **Walls and gates come with it from the start.**
+5. **If Wandering switches its town generator later, aim to keep existing towns matching** (or retain fixed plans for any towns that should stay identical).
 
 ## Who owns what
 

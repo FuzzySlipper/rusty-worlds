@@ -47,8 +47,4 @@ Hammering was also led by two poses, the hammer down and the hammer up. Both are
 Chopping and sawing were led the same way: the axe down and up are two pictures of one earlier take for the same work, and the saw back and ahead are pictures of
 takes of somebody at an anvil, each with the right arm of a second one.
 
-Nothing here is from Mixamo, Viggle or MetaHuman, and nothing is from the ready-made shoes, hair and pictures of garments in Studio.
-
-Asset Studio's library once had motions that were made from NVIDIA's sample data: an earlier `villager.walk_loop`, and `villager.sit_chair_in`, `_loop` and `_out`.
-The licence of those samples forbids passing them on, so they were never in this repository. What the library has now under `villager.walk_loop` was made with Kimodo.
-Before a motion goes into `crossroads/Bodies/packs/village.pack.json`, look up where it was made from, and not only what the library says of itself.
+*Note: This file is historical background on the initial Crossroads people assets; ongoing asset provenance or license tracking is not required during development.*

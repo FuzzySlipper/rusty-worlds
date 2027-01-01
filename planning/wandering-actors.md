@@ -1,6 +1,7 @@
 # Wandering's animals and people become actors
 
-**Patch agreed to this plan on 2026-12-24:** all seven steps in this order, with the four suggestions as written. The outline for whoever builds it is on Den task #12588 (`rusty-craftsurvive`), with the same step numbers.
+Implementation outline for moving Wandering's animals and people onto Worlds
+actors (tracked on Den task #12588 in `rusty-craftsurvive`).
 
 Everyone in Wandering becomes the same kind of thing. Any weapon then reaches anyone, every kill pays the same way, and what happens to someone stays with them. **You'll notice the first step most: hunting works again.** Since 15 December no weapon has hit a grazing animal, and killing a hunting creature has paid nothing.
 
@@ -31,12 +32,12 @@ First, long runs of the game as it is now are recorded. They are played again af
 6. **Townspeople can be hurt.**
 7. **The explorers on the road.**
 
-## What Patch decided
+## Starting rules
 
 1. **Striking a townsperson** sends those nearby indoors for an hour of their day. Nobody fights back or holds it against you yet. That comes when people learn to remember.
 2. **The three explorers** are protected like townspeople, though they don't live in a town.
 3. **Townspeople and explorers are hit only if you aim right at them,** with a blade as with a gun. A gun otherwise hits the nearest one roughly where you aim, so a shot at a creature could take a bystander.
-4. **Cave life and ruin life fight when they meet.** Cave life keeps clear of ruins, so that will be rare, and nothing is moved closer. Patch sees a few fights first and then says whether he wants more.
+4. **Cave life and ruin life fight when they meet.** Cave life keeps clear of ruins, so that will be rare, and nothing is moved closer to start; tune encounter frequency later based on playtesting.
 
 **Numbers to start with,** easy to change once you have played:
 

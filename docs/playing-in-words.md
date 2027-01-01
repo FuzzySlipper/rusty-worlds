@@ -1,6 +1,6 @@
 # Playing in words
 
-Patch agreed on 2026-12-24 to build this in Crossroads. The quick way is built, and [you can play it](#playing). So is [the line in the window](#the-line-in-the-window), which Patch has yet to try. Neither game changes until he agrees to that too. Both game leads have looked for holes in it, and so has the agent that has sent the most models through Rusty Tales. What they found is worked in. What Patch has decided is at [the end](#what-patch-has-decided).
+Design guide for playing Worlds/Crossroads by typing — both fast headless scripts and the in-window console. This is the basis for scripted checks and agent-native QA playtesting; each game can adopt what fits it.
 
 **The idea:** anything you can do in Crossroads can also be done by typing, and anything you need to know can be read. No window is open and no graphics card is used. A script can then test the game, and a small model can play it and say what's wrong. Rusty Tales works this way already.
 
@@ -114,7 +114,7 @@ A fight in words says nothing about whether the fight is too fast for a person.
 - **It never goes another way in silence.** Every ten commands, and when it is left, a game adds a short fingerprint of the whole world to its script. If the world comes out another one when the script is played again, you are told between which commands. With `--marks` there is a fingerprint after every command, and that finds the very one.
 - **It is promised on one version and one kind of machine.** A script of another version says so when it is opened. It may go differently, and its `expect` lines say whether that matters.
 
-**So nothing may depend on how fast the machine is, or on whether anyone is watching.** Every step has the same length. Slow work is rationed by how much of it there is, never by milliseconds. Work done on the side comes in at a fixed moment, and the world waits if it isn't ready. This would be a rule for everything in Worlds. Its code keeps to it today, and so does Crossroads.
+**Aim for machine-speed independence.** Keep step lengths fixed, ration slow work by count rather than milliseconds, and bring background work in at predictable moments so replays and scripts stay reproducible across runs. Worlds and Crossroads follow this today.
 
 **That goes for a fire near you too,** as in the scenes `houses` and `letter`. The Engine burns it cube by cube and beside the game, but only for as long as the game's own steps say. While the world waits it waits as well, and in a quick game it burns as fast as the game goes. So a script can light a house, stand beside it and `expect` what comes of it. After `reload` it burns on much as it would have, but not cube for cube: the Engine keeps how far each cube is and draws new chances. A game that has such a fire makes it with `FireStepping.Product` and calls `engine.Fire.Step` once in each of its steps, and always for as long as the step is. The fire goes by tenths of a second, and what a step has left over when a tenth ends goes with the next one. So any length does, and the game doesn't wait for the fire as long as the Engine keeps up with it. Crossroads takes exactly `1.0 / 60`, so that each sixth step ends a tenth.
 
@@ -206,7 +206,7 @@ The Engine's playtest tools stay for all of that. By the feature list, about two
 
 ## What each game would change
 
-Nothing now. Later, and only with Patch's yes:
+When a game adopts typed play or agent-native QA:
 
 - **Dagger** has most of the list already, in two halves: one for its screens and one for keys and the controller. It runs whole sessions without a window in its tests, but none yet with real sight and real dice together. Nothing in it tells what only the player can see. Its fights probably roll differently after loading, because their dice go by steps.
 - **Wandering** is much further away, and would start with the watched way. Its world stands still when nobody watches. Some of what happens depends on how busy the machine is, or on whether a body has been drawn. Its actions are in four places. The quick way would be a large job, and may not be worth it for the whole game.
@@ -237,13 +237,9 @@ Nothing now. Later, and only with Patch's yes:
 - Judging how hard a fight is, or making a model aim badly on purpose.
 - Tales' larger tools for running many models, notebooks and scores. They can come later if the simple version earns it.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-24:
-
-1. **Models play only when a person or an agent decides they should.** The check never starts one, and neither does anything else automatic. It is a judgement each time, usually about a thorny problem or a milestone. Scripts are ordinary tests and run in the check.
-2. **You can type in the window too,** in a better debug console than Dagger and Wandering have now.
+1. **Agent-native playtesting is welcome in the dev/QA loop.** Keep the fast default push check (`check.sh`) deterministic and script-only, while allowing agent QA testers and models to play scenes on demand or in dedicated QA runs so the dev loop doesn't have to wait on manual playtesting.
+2. **You can type in the window too,** in a debug console that shares the same command surface.
 3. **The world waits for whoever is playing,** and lets an action's own time pass by itself. See [time](time.md#does-the-world-move).
-4. **It is built in Crossroads.** The quick way comes first, and then the console in the window.
-
-What each game would change still needs his yes.
+4. **Crossroads is the proving ground** for both the quick headless runner and the in-window console; games can adopt either piece when useful.

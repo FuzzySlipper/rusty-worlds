@@ -1,7 +1,9 @@
 # Rusty Worlds design
 
-This is the agreed design. It says how Worlds is meant to work, not how much of
-it exists: Den project `rusty-worlds` holds the tasks and their state.
+This is the shared design guide for Worlds. It describes intent and direction
+rather than rigid rules, leaving room for judgment during implementation, and it
+does not track progress: Den project `rusty-worlds` holds the tasks and their
+state.
 
 ## What it is for
 
@@ -24,9 +26,11 @@ games depend on the result.
 | Rusty Worlds | Behaviour built on that | The pack waits, keeps apart, and goes through when the door opens |
 | Game | Content, rules, tuning, world, saves, look | Which doors exist, who may open them, how fast a rat runs |
 
-Games keep calling the Engine directly. Worlds never wraps it: a second copy of
-an Engine type is one more thing to change at every Engine move. Something the
-Engine lacks is asked for there, not worked around here.
+Games keep calling the Engine directly. Worlds avoids wrapping it: a second copy
+of an Engine type is one more thing to change at every Engine move. When the
+Engine lacks something, ask for it there; if a temporary workaround is needed in
+the meantime, keep it narrow and linked to the Engine task so it can be removed
+later.
 
 ## What belongs here
 
@@ -130,7 +134,7 @@ the game.
 
 ### Moving versions
 
-Patch decided on 2026-12-24 that Worlds runs ahead of the games.
+Worlds runs ahead of the games.
 
 - **Worlds and Crossroads go first,** with newer Engine versions as well as with
   features. They never wait for a game. Crossroads is where something is proven.
@@ -298,11 +302,11 @@ replace, or do nothing. An effect restored from a save carries on; it isn't
 applied a second time. [effects.md](effects.md) has the design, on trial in
 Crossroads, and what hours that pass do to a body.
 
-### Actors, on trial
+### Actors
 
-One kind of actor for the player, creatures, animals and people is being tried in
-Crossroads. [actors.md](actors.md) has the design. Systems such as walking go on
-asking only for the facts they use, so they work with or without it.
+One kind of actor for the player, creatures, animals and people. [actors.md](actors.md)
+has the design. Systems such as walking go on asking only for the facts they
+use, so they work with or without it.
 
 ### Not decided
 

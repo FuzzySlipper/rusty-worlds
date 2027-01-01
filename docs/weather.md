@@ -1,6 +1,6 @@
 # Weather
 
-Patch asked for this page on 2026-12-26 (#12841) and agreed to it the same day ("Yes to all, build"). [What he decided](#what-patch-has-decided) comes after everything he needed to read, and what follows that is for whoever builds it. [What is built so far](#what-is-built-so-far) is listed at the end (#12850). No game changes yet. Numbers are first guesses unless the page says where they come from.
+Shared weather system for Worlds and Crossroads. [Starting direction](#design-direction) is summarized below, and [what is built so far](#what-is-built-so-far) is at the end. Numbers are starting guesses unless the page says where they come from.
 
 **The idea:** weather is a front: a wide patch of rain, snow, fog or sand that is born somewhere, crosses the land and fades. The Engine already knows what a front does over hills, at any place and any hour. Worlds decides which fronts come, and says in one place what they mean for whoever is out in them.
 
@@ -122,7 +122,7 @@ For you to judge are two things: whether it feels right to see rain coming and b
 - **Wandering's fronts,** the same as in the game today for a handful of worlds, down to the hour and the metre.
 - **A push at any moment** changes nothing that was before it.
 
-## What Patch has decided
+## Design direction
 
 On 2026-12-26 he was asked these five questions, and took all five suggestions:
 
@@ -273,7 +273,7 @@ The Engine's own page gives a few hundredths of a millisecond for one place and 
 - **Which fronts come,** in all three ways, and fronts that a game lays down by hand (`RustyWorlds.Weather`). Wandering's come out as they were: 77 of them, recorded with its own code in four worlds. Dagger's table comes out within its odds over a hundred years.
 - **One answer to what the weather is** (`Skies`), now, before or later: which fronts are over a place, since when and until when, what is coming, what a route meets, and how much has fallen since an hour. A thousand forecasts have been checked against what came.
 - **Pushing** (`PushedFronts`): turning, weakening or strengthening, and calling. It is the only thing in a save.
-- **Weather at once, for whoever works on a game** (`PushedFronts.Have`): the [developer's command](developer-tools.md#jumping-about) `jump.weather` and its page in the menu. In play nothing appears out of a clear sky, as Patch decided.
+- **Weather at once, for whoever works on a game** (`PushedFronts.Have`): the [developer's command](developer-tools.md#jumping-about) `jump.weather` and its page in the menu. In normal play, fronts travel in rather than appearing out of a clear sky.
 - **How much it hides and drowns** (`WeatherHides`), for [noticing](noticing.md) and for the picture from the same numbers. Whoever is hidden from you by the rain is hidden from everybody else as well.
 - **The rain that falls round you** (`Rainfall`): how many drops, how fast and how slanted.
 - **Lightning** (`WeatherKind.StrikesAnHour`, `Lightning`). Each strike's moment and place follow from the seed and its front. Where a front is weaker fewer strike, and a storm that is pushed away takes its lightning along. By the day the weather at the very place counts, however small its climate. No kind has any unless the game says so, and nothing of it is in a save.
@@ -282,7 +282,7 @@ The Engine's own page gives a few hundredths of a millisecond for one place and 
 - **How bright a flash is** (`LightningFlash`), by how far off it was. It lights up twice at the most, because light that flickers more than three times in a second can bring on a fit. A game can offer to have it light up once. Asked about no distance at all, it says how bright the storm's own cloud is, which the Engine lights from within (`CameraView.SetCloudLight`) and dims by how far off it is. The land needs a light of the game's own beside that. If that is a directional one, the game also says where the sky's sun is (`SkySunDirection`), or the Engine takes the brightest light for the sun and draws a second one where it struck.
 - **The trial,** in Crossroads. `downpour` is the morning of the table above. In `downpour-early` the storm comes sooner, `downpour-by-day` has Dagger's way, and `downpour-near` begins at 09:34, right before the first drops. The page says when the rain gets there, how long it lasts, and that it is over. All of it can be tried from its page in the [developer menu](developer-tools.md#the-menu): just before the rain, any later hour, time 16 times as fast for everybody but you, and somebody who pushes the storm away. Lying down lets five minutes pass. What everybody does, the marks, the sacks and the scout's way come out the same with you near, with you far away, with a save in the rain and with the hours passing at once.
 - **Lightning in the trial.** The storm flashes on its way here about once a minute, each time in the cloud over the strike and nowhere else in the sky (in the rain, the air about you takes the light of a strike close by), and ten strikes come down within two kilometres of the depot while it is over it. The one at 09:37:21 splits the old tree in the field north-west of the depot, and nothing and nobody else is ever hit. Push the storm away before it gets here and the tree stays whole. The page in the developer menu has the moment just before that, and lightning up to twelve kilometres off, to count the seconds. For whoever plays by typing each strike near the depot is told with its direction, its distance and how long its thunder takes.
-- **The first sounds in Crossroads are its thunder:** one near, one far and one between. `crossroads/Causeway/thunder-sounds.py` makes them out of noise, so they come from nobody else and need no licence.
+- **The first sounds in Crossroads are its thunder:** one near, one far and one between, synthesized from noise by `crossroads/Causeway/thunder-sounds.py`.
 
 **Found out while building it:**
 

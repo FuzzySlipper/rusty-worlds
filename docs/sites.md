@@ -1,6 +1,6 @@
 # What goes on where you aren't
 
-**Patch agreed to it on 2026-12-30 (#13250), and [what he decided](#what-patch-has-decided) stands further down. A [trial](#the-trial) comes first, and [what is built of it](#what-worlds-has-of-it) stands there too.** A house that burns should go on burning when you walk away, and the same thing underneath should also carry gunfire, sieges, floods, tearing down, building and mending.
+Design guide for lasting site changes (`Sites` in `RustyWorlds.Lasting`, #13250) — houses burning, breaches, repairs, and similar multi-part changes that continue while you are away. [Starting direction](#design-direction) and [what is built](#what-worlds-has-of-it) are below.
 
 **The idea:** a house, a gate, a bridge or a river bank is a **site** with a few **parts**. What happens to a part is written down, with the moment at which it goes on. Near you it happens cube by cube. Far away it happens part by part. There is only ever one of the two.
 
@@ -121,18 +121,18 @@ The three trials of the battles go on without this. The first piece that needs i
 - **If a part is finished at the very moment a shot lands,** it is finished first, and then hit.
 - **Some places stay ruins,** because nobody is left to pay for them.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-30, all as suggested, with two things of his own:
+Starting defaults (each game can tune or override them):
 
-1. **How far a fire may go while you aren't there:** to the next house if that is near and the wind is right, and on to the one after. Wind, rain, gaps, stone walls and people stop it. A game can set a limit, and **Chaos has none, "since thats the fun of it there".**
-2. **People do something about it by themselves,** if they are awake, alive and not in the middle of a battle. **Chaos also gets firemen,** people whose work it is, so that not everything burns down while you are away.
-3. **People you never saw may die in it, in Chaos,** but seldom: most get out, and you hear of the others. In Wandering nobody dies in a fire by chance. Whoever is protected doesn't die of it, in any game.
+1. **How far a fire may go while you aren't there:** to the next house if that is near and the wind is right, and on to the one after. Wind, rain, gaps, stone walls and people stop it. A game can set a limit, and Chaos can leave it uncapped.
+2. **People do something about it by themselves,** if they are awake, alive and not in the middle of a battle. Chaos can also add dedicated firemen so not everything burns down while you are away.
+3. **People you never saw may die in it, in Chaos,** though most get out and you hear of the others. In Wandering nobody dies in a fire by chance. Whoever is protected doesn't die of it, in any game.
 4. **What can burn burns, also what is yours.** Metal stays and lies in the ashes. You hear of it as of anything else, from whoever tells you: smoke on the hill, a neighbour, or a late letter. A game can also tell you at once.
 5. **It is built up again** as long as people live there: a gate in days, a roof in a week or two, a house in a month, and you see it going on. What nobody needs stays a ruin.
 6. **The desktop comes first.** The browser is for trying things out, and nothing here gets more complicated for its sake. If the Engine's fire runs there in a clean and simple way, good. If not, fire doesn't spread there, and the rest works.
 
-**The Engine learns to write down a fire and go on with it** (rusty-engine #13252). Patch told its lead to go ahead.
+**Engine follow-up:** reading and restoring per-cube fire state is tracked on `rusty-engine #13252`.
 
 ## What Worlds has of it
 
@@ -269,7 +269,7 @@ In Crossroads, in this order. Each is worth having by itself.
 | **To stop without losing the last cubes** | Possible, if a game asks in the right order. Chaos loses a few today |
 | **To have the holes there before anybody sees the house** | Possible and cheap: take the cubes out first, and then make the house once |
 
-**So one piece is missing in the Engine:** reading and putting back what each cube of a fire is at. Its lead calls it a contained piece of a few hours, and Patch has [said yes to it](#what-patch-has-decided). It will go on closely and not exactly the same. The first trial begins before that is there, with the fire lit anew.
+**So one piece is missing in the Engine:** reading and putting back what each cube of a fire is at (tracked on `rusty-engine #13252`). It will go on closely rather than bit-for-bit. The first trial begins before that is there, with the fire lit anew.
 
 **What is there already** is most of the rest: the clock's list and how [a gun, a shot and a burning store](far-fights.md) go on without you, wagons that wait for a gate, things that are followed until their end, stores, weather at any place and hour, and people who tell each other.
 

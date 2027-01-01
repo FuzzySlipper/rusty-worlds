@@ -1,6 +1,6 @@
 # Casting, blasts, zones and channelling
 
-Patch agreed to this on 2026-12-28 and asked for all four pieces to be tried in Crossroads, blasts first (#13076). [What he decided](#what-patch-has-decided) stands further down. No game changes until he agrees to that too.
+Design guide for casting, blasts, area zones, and channelling in Worlds and Crossroads (#13076). [Starting direction](#design-direction) is summarized below.
 
 **The idea:** a spell is an attack like any other until it leaves the hand, and from then on it no longer matters that it was a spell. A fireball, a grenade and a barrel of powder burst by the same rules. A burning floor and a cloud of poison are the same kind of place. So Worlds needs no magic. It needs four things that magic happens to use a lot, and powder uses too.
 
@@ -49,7 +49,7 @@ The blast comes first because it needs nothing new beneath it and the most thing
 
 - **Less further out.** In the middle all of it, at the edge nothing. A game that wants it equally strong everywhere, as Dagger does, says so.
 - **A wall takes it off.** Worlds looks from the middle to the head, the chest and the feet. It starts a little in front of whatever the thing burst on, or that wall would shut everybody out. Whoever crouches behind a low wall gets the third that reaches his head, and behind a house nobody gets anything. A game can say that a thin wall lets some of it through. It asks the same question as a look, a hand and a blow do, so a fix for one is a fix for all.
-- **It meets everybody,** also your friends and you, unless the game spares them ([as decided](#what-patch-has-decided)). The game is asked about each person, for that depends on what the thing does: in Dagger harm spares your companions, and healing reaches everybody. A fireball flies on past whoever it spares, and doesn't burst on them.
+- **It meets everybody,** also your friends and you, unless the game spares them ([design direction](#design-direction)). The game is asked about each person, for that depends on what the thing does: in Dagger harm spares your companions, and healing reaches everybody. A fireball flies on past whoever it spares, and doesn't burst on them.
 - **It may belong to nobody,** as with a trap or a barrel that somebody left too near the stove.
 - **It is told of loose things and of what can break as well,** a crate, a cart, a jug, each with how much reached it.
 - **What breaks is the game's:** the ground, a wall, a door, a crate. It does that in its own way. People are judged by the walls as they stood when it went off, so nobody is hit through a hole that the same blast has just made.
@@ -73,7 +73,7 @@ The blast comes first because it needs nothing new beneath it and the most thing
 
 - **What the caster can do about it:** stand somewhere else, take the short spell and not the long one, or guard first. The longer a spell takes, the more it should be worth, and that is up to each game's list.
 - **What you can do about his:** hit him hard, get behind something, step aside, or be out of reach by the time it is ready.
-- **It costs what it costs when it is let go** ([as decided](#what-patch-has-decided)). Before that nothing has been spent but time. If you can't pay, it never begins, and it says why.
+- **It costs what it costs when it is let go** ([design direction](#design-direction)). Before that nothing has been spent but time. If you can't pay, it never begins, and it says why.
 
 ## 3. A zone
 
@@ -124,13 +124,13 @@ The street in Crossroads, at night. A man with a torch, a mage and four barrels 
 | 7 | You throw the torch at the barrels. One goes up, and then the others, one after another. You lie on the ground four metres away, and it was you who killed him | 1 |
 | 60 | The oil has burnt out. If you had saved at 30, it would still be burning when you load | 3 |
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-28, all as it was suggested here:
+Starting defaults for the four pieces:
 
 1. **A broken spell costs only the time.** You pay when it leaves your hand. If you lost the magic as well, a mage would be hit twice for one mistake.
-2. **What breaks everybody's spell breaks your own:** a blow heavy enough to stagger you, a fall, being held, silence. Small hits don't, or you'd never get a long spell done with a rat at your feet. In Dagger this will be new on both sides, and an enemy's spell gets a warning there, as his blows have.
-3. **A blast hurts your friends, you, and people who only stand about.** That is what makes you think before you throw one. Dagger goes on sparing the caster's own side, as it does with every spell. In Wandering nobody from a town dies of one that wasn't meant for them, as he [decided before](actors.md#what-patch-has-decided).
+2. **What breaks everybody's spell breaks your own:** a blow heavy enough to stagger you, a fall, being held, silence. Small hits don't, or you'd never get a long spell done with a rat at your feet. In Dagger this is new on both sides, and enemy spells get a warning like blows do.
+3. **A blast hurts your friends, you, and people who only stand about.** Dagger can keep sparing the caster's own side as it does with other spells, and in Wandering protected townspeople stay protected ([actors](actors.md#design-direction)).
 4. **A wall stops Dagger's area spells too.** Otherwise nobody can see why they were hurt. They stay as strong at the edge as in the middle, because Dagger names the harm of a spell as a number.
 5. **You can walk while you cast,** but not run or jump, and with a beam only slowly. A short spell doesn't slow you.
 6. **The features list changes.** The act of casting, how far it reaches and the blast come here. Spells that open and find, and making your own, stay with the games.

@@ -1,6 +1,6 @@
 # Places
 
-Patch agreed on 2026-12-24 to try this in Crossroads. Both game leads looked for holes in it first. The trial is built (#12506), and this page now says what it taught. Neither game changes until Patch agrees to that too. What he has decided so far is at [the end](#what-patch-has-decided).
+Shared places and crossings design guide in Worlds and Crossroads (#12506). [Starting direction](#design-direction) is at the end.
 
 **The idea:** everywhere you can be is a place: the open land, a town, a house, a cave, a ship. A place has a name, lies inside another place, says what it is like, and remembers what has changed in it. There is one way to get from one to another.
 
@@ -251,9 +251,9 @@ dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD 
 - **Locks, opening hours and who may enter.** The game answers the question; [things you can use](things.md) covers the door itself.
 - **Maps of places,** and what the player has discovered.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-24:
+Starting defaults (each game can tune or override them):
 
 1. **Enemies may follow you through a door,** those close behind you, a moment later. Each game says who does it and how far. In Wandering, creatures already follow you out of caves and towers, because those are joined to the land. Through a door nobody follows in either game today, so this makes fleeing harder, houses stop being safe, and guards can come in after a thief.
 2. **In Dagger's wilds, the land you are really in decides whose law it is.** Today it is the last town's. Crossing a border on foot can then start or end a hunt for you.

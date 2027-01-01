@@ -1,6 +1,6 @@
 # How enemies think and fight together
 
-Patch agreed to this on 2026-12-29 (#13201). [What he decided](#what-patch-has-decided) stands further down. The list and the choice are built (#13203), and the enemies in Crossroads' ring use them to do exactly what they did before. With a switch in the ring they [answer to what you do](fighting.md#enemies-who-answer-in-the-ring) (#13204), for Patch to try. With another they can [lose heart](fighting.md#enemies-who-can-lose-heart-in-the-ring) (#13205), also for him to try. Company isn't built yet, and no game changes until he agrees to that too. How it is to be built, and the [fixes that must not be lost](minds-in-code.md#fixes-that-must-not-be-lost), are on [a second page](minds-in-code.md).
+Shared combat-AI design guide for Worlds and Crossroads. Choice (`Chooser`, #13203), reactive ring trial (#13204), and courage/morale (#13205) are built; group coordination is still ahead. Implementation notes and regression cases are on [a second page](minds-in-code.md).
 
 **The idea:** everybody has a short list of what they could do now. They take what is worth most to them, stay with it, and look again when something has happened. Courage and company don't decide anything themselves. They only change what each choice is worth. So there is one system, and not one for fighting, one for packs and one for running away.
 
@@ -109,12 +109,12 @@ What people [feel about each other](people.md) for days is one share of it, and 
 He runs where he has somewhere to go: home, to his friends, or just away, trying other directions if the first is shut. Then one of three things happens:
 
 - **He is cornered.** Then he yields, if his kind does, or turns and fights without wavering again.
-- **He gets away and finds his heart again.** He has to be clearly above the line and to have rested some seconds. Then he may come back, [once](#what-patch-has-decided).
+- **He gets away and finds his heart again.** He has to be clearly above the line and to have rested some seconds. Then he may come back, [at most once](#starting-defaults).
 - **He is gone.** He leaves you alone for as long as the game says, unless you strike him.
 
 ### Yielding
 
-Only people do it, and seldom, and it [can be trusted](#what-patch-has-decided). He drops what he holds, kneels, and everybody can see it. From then on:
+Only people do it, and seldom, and it [can be trusted](#starting-defaults). He drops what he holds, kneels, and everybody can see it. From then on:
 
 - **Nobody picks him as a foe,** your companion included. Your own blow goes past him unless you aim at him, as it does with townspeople.
 - **He is out of this fight** and strikes nobody. Only if he is struck again does he run, or fight if he can't.
@@ -140,7 +140,7 @@ Only people do it, and seldom, and it [can be trusted](#what-patch-has-decided).
 
 **The leader** is somebody the game names, or nobody. When he falls, those who know it lose heart. For a second or two nobody gets anything new to do. Then a deputy takes over, or they go on without anybody covering or fetching help.
 
-**They call their plans aloud,** and [what they call is true](#what-patch-has-decided). That is how the others learn of it, and it warns you too.
+**They call their plans aloud,** and [what they call is true](#starting-defaults). That is how the others learn of it, and it warns you too.
 
 **They don't hit their own.** Blades go past their own side, as decided. Whoever shoots waits while a friend is in the line, and after about a second looks for another. A mage doesn't burst a fireball where his friends stand.
 
@@ -233,16 +233,16 @@ Each game sets this, beside [what the fighting page has](fighting.md#each-game-c
 
 **What no setting changes:** they know only what they have noticed, they need time to see it, and they pay for what they do. Harder never means that they cheat.
 
-## What Patch has decided
+## Starting defaults
 
-On 2026-12-29, all as it was suggested here:
+Working design direction for combat minds (games can tune or opt into pieces independently):
 
-1. **People may yield, and you can trust it.** It happens seldom, only people do it, and nobody who has yielded stabs you in the back. If that happened once, you would never spare anybody again. It also changes whom a blow touches: yours goes past somebody who has yielded unless you aim at them, as it does with townspeople today, and your companion lets them be.
-2. **They call their plans aloud, and what they call is always true.** "Round the side!" tells his friends and warns you, so it is fair without looking kind. The words are each game's, and animals only have a howl.
-3. **A companion really takes some of them off you.** Whoever goes for him isn't at you, and doesn't use up your enemies' turns. With a companion a fight then gets easier, and a game that doesn't want that sends more.
-4. **Most raiders break when their leader and one more are down,** soldiers later, and a few never. Then many fights end with somebody running.
-5. **Those who ran come back once at most,** with others if they find some, and never out of nowhere. You hear or see them come.
-6. **They don't learn your habits within a fight,** at least for now. They already answer to what you do at the moment, and more would soon feel unfair.
+1. **People may yield, and yielding is trustworthy.** It happens seldom, only people do it, and somebody who yielded won't backstab you. Player blows pass over yielded people unless aimed directly at them, and companions leave them alone.
+2. **Plans called aloud are truthful.** Shouts like "Round the side!" coordinate allies while telegraphing fairly to the player; wording belongs to each game.
+3. **Companions genuinely draw attention.** Attackers focusing on a companion aren't spending turns on the player; games tune encounter size accordingly.
+4. **Typical break points:** raiders generally break when their leader and one more go down, disciplined soldiers later, and some enemies never.
+5. **Fleeing enemies return once at most** (with help if they found some), arriving physically so you can see or hear them coming.
+6. **No mid-fight habit learning in the first pass.** Enemies react to what you are doing right now; longer-term adaptation can be revisited later if playtesting calls for it.
 
 ## What it should cost
 
@@ -253,8 +253,8 @@ Less than today, because nobody is asked at every step any more. **The aim:** fo
 All in Crossroads. Each is a short branch and can be played by itself.
 
 1. **The ring, unchanged.** The enemy there gets a list in which all blows are worth the same. The ring's 168 seeded fights have to come out as before, blow for blow. That shows that the ring's feel hasn't changed.
-2. **The ring, with reasons.** A switch lets him go by what you do. The reasons stand over his head. Beside the soldier there are a rat, the mage and a big beast. Patch says whether it is better or only busier.
-3. **Heart, in the ring.** He wavers, runs, or yields. A slider for each number. It is built (#13205). For Patch to judge: can you see that somebody wavers before he breaks?
+2. **The ring, with reasons.** A switch lets him go by what you do. The reasons stand over his head. Beside the soldier there are a rat, the mage and a big beast, to test whether it feels better or just busier.
+3. **Heart, in the ring.** He wavers, runs, or yields. A slider for each number. It is built (#13205), to test whether wavering reads clearly before breaking.
 4. **The yard,** with the four raiders, a cart, a well and a gate. V shows from above who has which part, place and turn. Then the wolves and the companion on the road.
 5. **The yard without you,** watched from the hill, then far away, and some hundred of each counted against each other.
 
@@ -270,7 +270,7 @@ All in Crossroads. Each is a short branch and can be played by itself.
 
 **A save keeps** what somebody is doing, when he looks next, his dice, what he saw in this fight, his part in the group, and who ran or yielded. So loading changes nobody's mind.
 
-**What each game would change** is still open. Each needs Patch's own yes, and can take the choice without courage, and both without the group.
+**What each game might adopt** (each game can take the choice without courage, and both without group coordination):
 
 - **Dagger:** the three who weigh things get the shared list and keep their numbers. After them its lead would take a human fighter with a sword, such as the city watch. Everybody else keeps the original's pattern, and rats may do so for good.
 - **Wandering:** packs choose together and lose heart. Its lead would begin with the drift-runner of the snow, then the hounds and rats of the caves. What was built in the ruins never loses heart. If some of it withdraws, that is what it does, and not fear.

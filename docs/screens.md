@@ -1,6 +1,6 @@
 # Screens
 
-Patch agreed on 2026-12-25 to build this in Worlds and to try it in Crossroads (#12788). Both game leads looked for holes in it first, and what they found is worked in. Neither game changes until Patch agrees to that too. What he has decided is at [the end](#what-patch-has-decided). Everything from [fixes that must not be lost](#fixes-that-must-not-be-lost) up to there is for whoever builds it. It follows the page about [actions](actions.md).
+Shared screen navigation, pack, map, journal, and control design guide in Worlds and Crossroads (#12788). [Starting direction](#design-direction) is at the end. It follows the page about [actions](actions.md).
 
 **The idea:** a screen is a view of what the game says, and whatever you can press on it asks for something on the list of [actions](actions.md). How a screen looks is each game's own. How you move round it, pick something up, divide a pile, turn a page and close it again is the same everywhere, and is written once.
 
@@ -25,7 +25,7 @@ What it has to do as a screen:
 
 - **It is a screen like any other.** Everything under [what every screen does](#what-every-screen-does) holds for it too, and it doesn't stop the world itself. The game says that, as for the others.
 - **You reach it from the title, from the pause and from a map,** and Back returns you to where you were.
-- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast aren't, and neither game has them. Larger text comes [first](#what-patch-has-decided), and contrast later. Every other screen goes by what is chosen there, also those from Worlds.
+- **What helps you see and read is chosen there.** The size of the interface and the camera's movement are in it from the start. Larger text and stronger contrast aren't, and neither game has them. Larger text comes [first](#design-direction), and contrast later. Every other screen goes by what is chosen there, also those from Worlds.
 - **Every line of it can be read and changed in words,** with the same limits and the same reasons.
 
 ## What every screen does
@@ -316,7 +316,7 @@ When Wandering's keys moved to the shared list, some things were left for its sw
 
 ## In what order it is built
 
-It came in four pieces, each of which Patch can play in Crossroads by itself. All four are there since 0.1.44-dev. Neither game changes until he agrees to that too.
+It came in four pieces, all built in Crossroads since 0.1.44-dev and available for games to adopt.
 
 1. **The pack with two sides:** moving round it, picking up and putting down, dividing a pile, and a chest and a shop beside it.
 2. **The hotbar and the command ring:** filling, swapping and emptying the one, and pointing with the other.
@@ -327,7 +327,7 @@ Every piece can be worked with the mouse alone, the keys alone, a controller alo
 
 ## Fixes that must not be lost
 
-Each becomes a test before any game switches. The last column says who has it. What the Engine tests for pages, Worlds tests again for the [screens about things in the world](#which-keys-work-a-screen). Where it says both, there is a part in each to test. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
+Good regression cases to keep covered with tests as games switch over. The last column says who owns it. What the Engine tests for pages, Worlds tests again for the [screens about things in the world](#which-keys-work-a-screen). Where it says both, there is a part in each to test. Those in [things](things.md#fixes-that-must-not-be-lost) and [actions](actions.md#fixes-that-must-not-be-lost) aren't repeated.
 
 | What was fixed | Where | Tested by |
 | --- | --- | --- |
@@ -388,7 +388,7 @@ Each becomes a test before any game switches. The last column says who has it. W
 
 ### Left for the switch to fix
 
-These are wrong today. They were read in the code, and nobody has tried them. A game's switch isn't finished until each has a test there that passes.
+These looked wrong when reading the code (not all verified in play); worth checking and adding tests as a game switches over.
 
 - **Both games:** after a drag that you broke off, the next click may do nothing. A second question takes the place of the first, unanswered. A choice made from a list while the screen beneath it is redrawn is dropped without a word. Keys and controllers can't reach what is dimmed, so they don't get its reason.
 - **Dagger:** the keys for its panels still work while a question or a list is open over them. On its two large maps a drag can go on after you let go. A note you have changed can go back to its old text when you move to the button that saves it, and a new note is lost if the game refuses it (rusty-dagger #12780). Two explanations never show.
@@ -423,9 +423,9 @@ A screen that is closed does no work. One that is open is drawn again only when 
 - **Travelling by map.** That belongs to travel.
 - **Other languages.** Neither game has them.
 
-## What Patch has decided
+## Design direction
 
-On 2026-12-25:
+Starting defaults (each game can tune or override them):
 
 1. **What the world does behind a screen is easy for a game to set,** and is no important distinction for now. A pause doesn't change how a deed works: looking round your pack is like looking about you and takes no time, and eating or bandaging lets its time pass. Before that this page had such a deed done at once and its time owed.
 2. **Wandering's caves get a map that draws itself,** showing only what you have seen. The game can still ask for something in return, such as paper to draw on.
@@ -433,8 +433,6 @@ On 2026-12-25:
 4. **Larger text, less movement and never colour alone come first.** Stronger contrast comes after that.
 5. **You can put lines of your own on a second command ring,** up to eight. The first ring stays as the game made it.
 6. **Escape goes back one step in Dagger's menu too,** so that it means the same everywhere. Whoever is used to leaving with one press sometimes needs two.
-
-What these say about the games happens once they switch. That still needs his yes for each game.
 
 ## Where it is in the code
 

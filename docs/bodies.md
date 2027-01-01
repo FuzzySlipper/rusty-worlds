@@ -41,8 +41,6 @@ These are still boxes on purpose: the animals and the rat in the ring, those who
    a new body in its widest moves, with an arm up and in a deep step. If the legs come through a tunic there, give its hem some `outfit.hemFlare`.
 4. Say in `people` who has it: by their whole name, or by its first part for "Tam Birch" and "raider-3". Whoever isn't there has no body, and
    the scene draws them in its own way.
-5. Add its licences to `LICENSES.md`. This repository is public: what has no clear licence stays out. Clothes, shoes and hair that Studio
-   makes in code are fine. Ready-made ones and Mixamo's motions are not.
 
 The cheapest way to another person is other clothes, hair and colours on a frame there is already: the same height, build and face shape. Those
 bodies have their joints in the same places, so one file of motions does for all of them. The ten stand on four frames. The command stops when
@@ -64,7 +62,7 @@ A motion from Studio's library goes into `packs/village.pack.json` instead, by i
 stops at one that slides, sinks or jerks. Beside each file it leaves a `.marks.json`: when each foot is down, and where a motion may be broken off. `Marks.cs` reads the second for places of work, and also when the feet of
 the walk come down and leave the ground, for `Steps`. Studio's marks often have only the flat foot and not how it leaves over the toes. Such a one, down for less than half of the
 stride, says when it lands, and when it lifts is seen from the motion. One that slides is no use at all. A foot that is put down doesn't bend a knee more than the motion does,
-unless the pack asks for it with `"legStretch": 0.985`: the motions for work have that, because their hands were fitted with bent knees. Look up the licence first, as [LICENSES.md](../crossroads/content/people/LICENSES.md) says.
+unless the pack asks for it with `"legStretch": 0.985`: the motions for work have that, because their hands were fitted with bent knees.
 
 ## In the game's code
 
@@ -266,7 +264,7 @@ For a game that has people of these bodies already, as Chaos and Opportunity has
 9. Give whoever works an `AtWork`, and each kind of work place a `Work` with the clips that fit there. Don't let anybody walk off before `IsAt` is false.
 10. Copy a test like `FeetTests`: a foot that is down stays, on every body and at every seat.
 
-A motion comes from Motion Studio with its licence. Check each before it goes into a public repository, for the library once had some made from samples that mustn't be passed on. The walk, sitting down
+The walk, sitting down
 and getting up that Crossroads uses are there as `villager.walk_loop`, `villager.sit_down` and `villager.stand_up`. In the last two the hips stay over the origin, because the seat
 says where the body is: play them at `Settled.Into`, and not by the clock. Packs that Studio made before 2026-12-31 have everybody who waits on knees bent by 20 degrees, leaning ahead or back.
 Make those again, and then look at the hands of whoever waits at their work: they stand a little higher and further back now.

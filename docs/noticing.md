@@ -1,6 +1,6 @@
 # Noticing
 
-Patch asked for this on 2026-12-26: a developed system for perception, for sneaking and just as much for how things in Chaos and Opportunity play into each other. He [agreed to it the same day](#what-patch-has-decided). What its trial needs is built (#12844) and can be played: the [street at night](#getting-past-to-play) in Crossroads. [What isn't built yet](#what-isnt-built-yet) is listed. No game uses it so far. The numbers are first guesses, and the street is there to find better ones.
+Shared perception design guide for Worlds and Crossroads (covering sneaking and how events feed into [people](people.md)). What the Crossroads trial needs is built (#12844) in the [street at night](#getting-past-to-play). [What isn't built yet](#what-isnt-built-yet) is listed below. The numbers are starting guesses meant to be tuned through play and testing.
 
 **The idea:** something gives itself away. Somebody takes it in, or doesn't. From then on they know something: what, where, since when, how sure they are, and how they learned it. That is the same for a guard who hears a shot, a wolf that smells blood, a shopkeeper who finds a loaf missing and a scout who sees dust. You sneaking past is one case of it.
 
@@ -80,7 +80,7 @@ For someone awake who looks your way, the seconds from their first glimpse of yo
 | **At night, crouched** | 4.5 | 57 | never | never | 12 m |
 | **At night, with a lantern** | 0.5 | 0.6 | 2.5 | 16 | 60 m |
 
-- **They are uneasy for at least half a second before they know,** however near you are, and you see or hear it on them. [Stepping into a doorway](#stepping-into-a-doorway) shows how. Only touching or striking somebody skips it. How long it is, is a number of the game's, and it can be nothing.
+- **They are uneasy for a short warning window before they know** (0.5 s in the initial table, tuned to 1.2 s in Crossroads' `night` scene), however near you are, and you see or hear it on them. [Stepping into a doorway](#stepping-into-a-doorway) shows how. Only touching or striking somebody skips it. The duration is a game setting and can be 0.
 - **"Never beyond" isn't a set distance.** It is where less comes in than fades. Run, or light a lamp, and it moves. Whatever lies beyond it doesn't have to be looked at, which also keeps the cost down.
 - **It is for a street or a wood,** where there is much to look at. [In the open](#in-the-open) one is seen much farther off.
 - **From the corner of the eye it takes about three times as long,** and behind their back they see nothing. They still hear.
@@ -141,7 +141,7 @@ A guard is calm and looks your way. It is day, and you walk into a doorway 5 met
 Everybody is **unaware**, **uneasy** or **knows**, towards each thing. Uneasy means: something is there, over there somewhere.
 
 - **What somebody uneasy does is the game's:** listen, call out, come and look.
-- **Fighting asks for this.** A blow counts for more against someone who doesn't know about you, and here is the answer to whether they do. As long as somebody is only uneasy, it is still a blow against somebody unaware, [as Patch decided](#what-patch-has-decided). The two aren't joined yet.
+- **Fighting asks for this.** A blow counts for more against someone who doesn't know about you, and here is the answer to whether they do. As long as somebody is only uneasy, it still counts as a blow against somebody unaware ([starting defaults](#starting-defaults)). The two aren't joined yet.
 
 ### What a game adds
 
@@ -262,7 +262,7 @@ What somebody knows takes about a hundred bytes for each thing. A hundred people
 ## Being seen must never feel arbitrary
 
 - **They show it.** A head that turns, a step that stops, "Who's there?", a hand on the hilt. An animal lifts its head and pricks its ears. Each game has its own signs, and has to have one for uneasy and one for knowing.
-- **Noticing by itself turns nobody round.** Townspeople who stand somewhere glance about a little and turn to you only when you talk to them, as Patch wants it. Signs come from those to whom you matter: a guard at night, not a neighbour at noon.
+- **Noticing by itself turns nobody round.** By default, standing townspeople glance about a little and turn to you only when you talk to them. Signs come from those to whom you matter: a guard at night, not a neighbour at noon.
 - **Whoever you can't see lets you hear it.** Splinter Cell halved the hearing of guards who weren't in the picture, because being caught by them felt unfair. We'd rather not: then it would pay to look away, which [fighting](fighting.md#whom-you-know-about) rules out. Instead they speak up.
 - **A mark at the edge of the picture** can show from which side somebody is getting uneasy, and how far along they are. It is the mark that [fighting](fighting.md#whom-you-know-about) proposes for whoever strikes from outside the picture, and has the same switch.
 - **It can be explained in one sentence,** as [fighting](fighting.md) does it for a blow: "The guard saw you: 12 m, crouched, but in the light of the lantern."
@@ -370,7 +370,7 @@ Dagger's lead asked that every number be Dagger's own, so that the original's ru
 
 **So it can be written, and it stays the same however time is cut,** because each draw belongs to its minute of the clock and not to a step. It needs two things from Worlds: that the half second can be nothing, and that a game can bring a sum of its own.
 
-**What it can't have is a warning.** Whoever is seen at once was never nearly seen, so nobody looks uneasy first. That is what the [second answer](#what-patch-has-decided) is about. Going from one to the other means changing numbers, not code.
+**What it can't have is a warning.** Whoever is seen at once was never nearly seen, so nobody looks uneasy first. See [starting defaults](#starting-defaults). Going from one to the other means changing numbers, not code.
 
 ## Fixes that must not be lost
 
@@ -456,14 +456,14 @@ What somebody wears can belong to a side, with each piece counting for as much a
 - **Smell and touch as senses with rules of their own.** A game can give a smell as a sound that carries with the wind.
 - **Dagger and Wandering.** Nothing changes in either for now.
 
-## What Patch has decided
+## Starting defaults
 
-He was asked on 2026-12-26 and agreed to every suggestion ("Yes to all, build"):
+Initial settings and assumptions for this system (each game can tune them):
 
-1. **How much chance?** A quarter more or less than usual, and none for the creatures of Wandering that are meant as puzzles.
-2. **Enemies in Dagger will need a moment to see you even when you stand in front of them,** with light, crouching and running counting, and a torch in your hand too. Today they see you at once, up to 100 metres away, as in the original. At 10 metres by day it is half a second, so you would notice it mostly at night and from afar.
-3. **There is a mark at the edge of the picture** for somebody getting uneasy, with a switch and on at first. Heads, voices and ears are there in any case.
-4. **A blow counts as one against somebody unaware while he is only uneasy,** until he knows where you are. Otherwise the half second before he is sure would take your blow away.
-5. **People remember whom they merely saw pass,** for a day and roughly. Then you can ask in the morning who was in the street, and so can the guard about you.
+1. **How much chance?** Around ±25% variance by default, and 0% for puzzle-style creatures in Wandering.
+2. **Enemies in Dagger need a moment to see you even from the front,** factoring in light, crouching, running, and carried light (starting around 0.5 s at 10 m by day, most noticeable at night and at range).
+3. **Edge-of-screen uneasy indicator** on by default with a setting to turn it off, alongside head turns, voices, and animal ears.
+4. **An uneasy target still counts as unaware for combat bonuses** until they actually spot you, so the warning window doesn't punish stealth strikes.
+5. **People roughly remember passersby for a day** so you (or a guard) can ask who was in the street.
 
-Whether people may be wrong about each other, and suspect somebody who didn't do it, was asked [on the People page](people.md#what-patch-has-decided), and he has said yes.
+People can also be mistaken about each other (see [People](people.md#design-direction)).

@@ -1,6 +1,6 @@
 # Quests, in code
 
-For whoever builds it. What it is for the player, and [what Patch has decided](quests.md#what-patch-has-decided), stands on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212) [asking and answering](#built-asking-and-answering) (#13213) and [whom and what a quest needs](#built-whom-and-what-it-needs) (#13215). Of the rest nothing is, unless it says that it exists today, and its names may change in the building.
+For whoever builds it. The player-facing design and [design direction](quests.md#design-direction) are on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212), [asking and answering](#built-asking-and-answering) (#13213), and [whom and what a quest needs](#built-whom-and-what-it-needs) (#13215). Of the rest nothing is built unless it says it exists today, and its names may change in the building.
 
 ## What is there already, and what a quest does with it
 
@@ -410,7 +410,7 @@ None of this is built, as nothing needs it unless Dagger ever switches.
 
 ## Fixes that must not be lost
 
-Each becomes a test before a game switches. Dagger's history and tasks were read at `472627d4d`. For the rows with a star, only the title and the present code were looked at. A mend whose message says nothing of quests may be missing here.
+Good regression cases to keep covered with tests as games switch over. Dagger's history and tasks were read at `472627d4d`. For the rows with a star, only the title and the present code were looked at. A mend whose message says nothing of quests may be missing here.
 
 | What was fixed | Where |
 | --- | --- |

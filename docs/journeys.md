@@ -1,6 +1,6 @@
 # Journeys
 
-Patch wants this built in Worlds and tried in Crossroads (#12684). The planner drew it up as one wagon on a bent road, and [the end](#what-differs-from-the-draft) says where this page differs from that draft. The code is in `RustyWorlds.Roads`, and the scene is `wagon`.
+Design guide for `RustyWorlds.Roads` and the Crossroads `wagon` scene (#12684). [The end](#what-differs-from-the-draft) notes where the implementation differs from the original draft.
 
 **The idea:** a wagon that has set out travels on, whether or not anybody watches. The journey says how far it has come, near you and far away. Near you it is also a body on real ground, and that body goes where the journey has it. It is one wagon with the same grain all the time, and it arrives at the same moment whoever looks.
 
@@ -82,7 +82,7 @@ If you step in front of it in the gateway, it stops there, and the gate stays op
 
 - **A gate.** The game is asked whether the wagon may pass. If not, it waits there, and whoever opens the gate says so.
 - **The end of the road.** The game is told, and unloads as much as there is room for. Then the journey is over. What didn't fit stays on the wagon, and nobody waits for room.
-- **Nobody holds the reins.** The game names who takes over and how long that takes. The others keep the new driver company from then on. If there is nobody, the journey is over. The wagon is then a thing that stands in that place with its grain, to be searched. Only the dead, the removed and those whom the game sends somewhere else are lost to a journey. Someone who is merely down still holds the reins.
+- **Nobody holds the reins.** The game names who takes over and how long that takes. The others keep the new driver company from then on. If there is nobody, the journey is over. The wagon is then a thing that stands in that place with its grain, to be searched. Currently, only the dead, the removed and those whom the game sends somewhere else are lost to a journey; a driver who is merely downed and recovers isn't tracked separately by the ledger yet (see [Left out](#left-out)).
 - **Somebody died on the way, and nobody has noticed.** What a wound does to someone who is away is only worked out when somebody looks at them. So before anything happens to a journey, it looks at all its people. The dead lie where the wagon was when they died. If it was the driver, the wagon stopped there and then, and the next one took over from that moment. So it can't happen that the grain has arrived and the driver turns out to have died two days before.
 - **The game ends the journey on the road (`End`).** When a bridge collapses under a wagon or an event cuts one journey short, `Journeys.End(one)` settles anything due for that journey strictly before the roster's present moment (losses of reins, gates, or arrival), leaves everyone still on it off `DirectedBy`/`InCompanyOf` at where they stand on the road (or where their bodies already stand in play), removes only that journey without touching any other, and calls `IJourneyRules.Ended` (`journey.People` stays populated so a game can tell this apart from losing all drivers). It works near and far, and may be called from inside a rule or `MayPass`.
 
@@ -224,4 +224,4 @@ The village's way to the town would be a first use. It is 16 kilometres each way
 - A driver who goes down and gets up again on the way. The ledger only keeps what became of someone last, so the wagon goes on as if nothing had happened. In this scene people die or stay on their feet.
 - Raiders. Nobody but you takes grain here.
 - A wagon that is unloaded later, when the store has room again.
-- How fast time runs in a game. That is Patch's to decide for his new one.
+- How fast time runs in a game (each game's own tuning).
