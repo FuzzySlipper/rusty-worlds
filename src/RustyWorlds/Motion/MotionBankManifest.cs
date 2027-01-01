@@ -153,7 +153,10 @@ public sealed class MotionBankManifest
                     p.Glb ?? "",
                     p.Marks,
                     string.IsNullOrWhiteSpace(p.License) ? "-" : p.License,
-                    p.Clips ?? []))];
+                    p.Clips ?? [])
+                {
+                    BindByJointNames = p.BindByJointNames,
+                })];
 
             Dictionary<string, MotionBankClip> clips = new(rf.Clips?.Count ?? 0, StringComparer.Ordinal);
             if (rf.Clips is not null)
@@ -165,11 +168,7 @@ public sealed class MotionBankManifest
                         throw new InvalidDataException($"Clip '{clipName}' on frame '{frameId}' has negative durationSec ({rc.DurationSec}).");
                     if (rc.StrideM < 0)
                         throw new InvalidDataException($"Clip '{clipName}' on frame '{frameId}' has negative strideM ({rc.StrideM}).");
-                    MotionBankFootContacts? contacts = rc.FootContacts is null
-                        ? null
-                        : new MotionBankFootContacts(
-                            ConvertContacts(rc.FootContacts.Left),
-                            ConvertContacts(rc.FootContacts.Right));
+                    MotionBankFootContacts? contacts = ConvertFootContacts(rc.FootContacts);
                     MotionBankInterruptWindow[] windows = rc.InterruptWindows is null
                         ? []
                         : [.. rc.InterruptWindows.Select(w => new MotionBankInterruptWindow(
@@ -231,7 +230,9 @@ public sealed class MotionBankManifest
                 rf.HeightM,
                 packs,
                 clips,
-                props);
+                props,
+                rf.BindByJointNames,
+                ConvertBoneMap(frameId, rf.BoneMap));
         }
 
         Dictionary<string, MotionBankBody> bodies = new(raw.Bodies?.Count ?? 0, StringComparer.Ordinal);
@@ -242,15 +243,32 @@ public sealed class MotionBankManifest
                 if (rb is null) continue;
                 if (string.IsNullOrWhiteSpace(rb.Frame) || !frames.ContainsKey(rb.Frame))
                     throw new InvalidDataException($"Body '{bodyId}' references unknown frame '{rb.Frame ?? ""}'.");
-                if (string.IsNullOrWhiteSpace(rb.NearGlb))
-                    throw new InvalidDataException($"Body '{bodyId}' requires a non-empty 'nearGlb'.");
+                string bodyLicense = string.IsNullOrWhiteSpace(rb.License) ? "-" : rb.License;
+
+                RawBodyPart[]? rawNear = rb.NearParts is { Length: > 0 } ? rb.NearParts : rb.Parts;
+                (MotionBankBodyPart[] nearParts, int primaryNear) = ConvertParts(
+                    bodyId, "near", rawNear, rb.NearGlb, rb.BindByJointNames, bodyLicense, rb.Attribution, required: true);
+                (MotionBankBodyPart[] farParts, int primaryFar) = ConvertParts(
+                    bodyId, "far", rb.FarParts, rb.FarGlb, rb.BindByJointNames, bodyLicense, rb.Attribution, required: false);
+
+                string nearGlb = !string.IsNullOrWhiteSpace(rb.NearGlb) ? rb.NearGlb : nearParts[primaryNear].Glb;
+                string? farGlb = !string.IsNullOrWhiteSpace(rb.FarGlb)
+                    ? rb.FarGlb
+                    : farParts.Length > 0 ? farParts[primaryFar].Glb : null;
+
                 bodies[bodyId] = new MotionBankBody(
                     bodyId,
                     rb.Frame,
-                    rb.NearGlb,
-                    string.IsNullOrWhiteSpace(rb.FarGlb) ? null : rb.FarGlb,
-                    string.IsNullOrWhiteSpace(rb.License) ? "-" : rb.License,
-                    rb.Attribution);
+                    nearGlb,
+                    farGlb,
+                    bodyLicense,
+                    rb.Attribution)
+                {
+                    NearParts = nearParts,
+                    FarParts = farParts,
+                    PrimaryNearPartIndex = primaryNear,
+                    PrimaryFarPartIndex = primaryFar,
+                };
             }
         }
 
@@ -390,6 +408,142 @@ public sealed class MotionBankManifest
             provenance);
     }
 
+    private static (MotionBankBodyPart[] Parts, int PrimaryIndex) ConvertParts(
+        string bodyId,
+        string lod,
+        RawBodyPart[]? rawParts,
+        string? singleGlb,
+        bool defaultBindByJointNames,
+        string defaultLicense,
+        string? defaultAttribution,
+        bool required)
+    {
+        if (rawParts is { Length: > 0 })
+        {
+            MotionBankBodyPart[] parts = new MotionBankBodyPart[rawParts.Length];
+            HashSet<string> seenIds = new(rawParts.Length, StringComparer.Ordinal);
+            int primary = -1;
+            for (int i = 0; i < rawParts.Length; i++)
+            {
+                RawBodyPart rp = rawParts[i]
+                    ?? throw new InvalidDataException($"Body '{bodyId}' has a null {lod} part at index {i}.");
+                if (string.IsNullOrWhiteSpace(rp.Glb))
+                    throw new InvalidDataException($"Body '{bodyId}' {lod} part at index {i} requires a non-empty 'glb'.");
+                string id = !string.IsNullOrWhiteSpace(rp.Id)
+                    ? rp.Id
+                    : !string.IsNullOrWhiteSpace(rp.Slot) ? rp.Slot : $"part_{i}";
+                if (!seenIds.Add(id))
+                    throw new InvalidDataException($"Body '{bodyId}' declares duplicate {lod} part id '{id}'.");
+                if (rp.Primary)
+                {
+                    if (primary >= 0)
+                        throw new InvalidDataException($"Body '{bodyId}' marks more than one {lod} part as 'primary'.");
+                    primary = i;
+                }
+                parts[i] = new MotionBankBodyPart(
+                    id,
+                    rp.Glb,
+                    string.IsNullOrWhiteSpace(rp.Slot) ? null : rp.Slot,
+                    rp.BindByJointNames || defaultBindByJointNames,
+                    string.IsNullOrWhiteSpace(rp.License) ? defaultLicense : rp.License,
+                    rp.Attribution ?? defaultAttribution);
+            }
+            return (parts, primary >= 0 ? primary : 0);
+        }
+
+        if (!string.IsNullOrWhiteSpace(singleGlb))
+            return ([new MotionBankBodyPart("body", singleGlb, null, defaultBindByJointNames, defaultLicense, defaultAttribution)], 0);
+
+        if (required)
+            throw new InvalidDataException($"Body '{bodyId}' requires a non-empty 'nearGlb' or non-empty 'nearParts'/'parts'.");
+        return ([], 0);
+    }
+
+    private static MotionBankBoneMap? ConvertBoneMap(string frameId, RawBoneMap? raw)
+    {
+        if (raw is null) return null;
+        MotionBankArmNames? leftArm = ConvertArm(frameId, "leftArm", raw.LeftArm);
+        MotionBankArmNames? rightArm = ConvertArm(frameId, "rightArm", raw.RightArm);
+        MotionBankLegNames? leftLeg = ConvertLeg(frameId, "leftLeg", raw.LeftLeg);
+        MotionBankLegNames? rightLeg = ConvertLeg(frameId, "rightLeg", raw.RightLeg);
+        MotionBankLegPair[]? pairs = null;
+        if (raw.LegPairs is { Length: > 0 })
+        {
+            pairs = new MotionBankLegPair[raw.LegPairs.Length];
+            HashSet<string> seen = new(raw.LegPairs.Length, StringComparer.Ordinal);
+            for (int i = 0; i < raw.LegPairs.Length; i++)
+            {
+                RawLegPair p = raw.LegPairs[i]
+                    ?? throw new InvalidDataException($"Frame '{frameId}' boneMap.legPairs[{i}] is null.");
+                string pairId = string.IsNullOrWhiteSpace(p.Id) ? $"pair_{i}" : p.Id;
+                if (!seen.Add(pairId))
+                    throw new InvalidDataException($"Frame '{frameId}' boneMap.legPairs declares duplicate id '{pairId}'.");
+                MotionBankLegNames l = ConvertLeg(frameId, $"legPairs[{pairId}].left", p.Left)
+                    ?? throw new InvalidDataException($"Frame '{frameId}' boneMap.legPairs['{pairId}'] requires 'left'.");
+                MotionBankLegNames r = ConvertLeg(frameId, $"legPairs[{pairId}].right", p.Right)
+                    ?? throw new InvalidDataException($"Frame '{frameId}' boneMap.legPairs['{pairId}'] requires 'right'.");
+                pairs[i] = new MotionBankLegPair(pairId, l, r);
+            }
+        }
+        MotionBankFaceMorphNames? face = raw.FaceMorphs is null
+            ? null
+            : new MotionBankFaceMorphNames(
+                raw.FaceMorphs.BlinkLeft,
+                raw.FaceMorphs.BlinkRight,
+                raw.FaceMorphs.MouthOpen,
+                raw.FaceMorphs.MouthOh,
+                raw.FaceMorphs.MouthSmile,
+                raw.FaceMorphs.MouthFrown,
+                raw.FaceMorphs.BrowUp,
+                raw.FaceMorphs.BrowFurrow);
+        return new MotionBankBoneMap(
+            raw.Pelvis,
+            raw.Spine01,
+            raw.Spine02,
+            raw.Neck01,
+            raw.Head,
+            raw.EyeLeft,
+            raw.EyeRight,
+            leftArm,
+            rightArm,
+            leftLeg,
+            rightLeg,
+            pairs,
+            face);
+
+        static MotionBankArmNames? ConvertArm(string fId, string label, RawArmNames? arm)
+        {
+            if (arm is null) return null;
+            if (string.IsNullOrWhiteSpace(arm.Upper) || string.IsNullOrWhiteSpace(arm.Lower) || string.IsNullOrWhiteSpace(arm.Hand))
+                throw new InvalidDataException($"Frame '{fId}' boneMap.{label} requires non-empty upper, lower and hand joints.");
+            return new MotionBankArmNames(arm.Upper, arm.Lower, arm.Hand, arm.Twist01, arm.Twist02);
+        }
+
+        static MotionBankLegNames? ConvertLeg(string fId, string label, RawLegNames? leg)
+        {
+            if (leg is null) return null;
+            if (string.IsNullOrWhiteSpace(leg.Thigh) || string.IsNullOrWhiteSpace(leg.Calf) || string.IsNullOrWhiteSpace(leg.Foot))
+                throw new InvalidDataException($"Frame '{fId}' boneMap.{label} requires non-empty thigh, calf and foot joints.");
+            return new MotionBankLegNames(leg.Thigh, leg.Calf, leg.Foot, string.IsNullOrWhiteSpace(leg.Ball) ? null : leg.Ball, leg.BendSign == 0f ? 1f : leg.BendSign);
+        }
+    }
+
+    private static MotionBankFootContacts? ConvertFootContacts(RawFootContacts? raw)
+    {
+        if (raw is null) return null;
+        Dictionary<string, MotionBankFootContacts>? pairs = null;
+        if (raw.Pairs is { Count: > 0 })
+        {
+            pairs = new Dictionary<string, MotionBankFootContacts>(raw.Pairs.Count, StringComparer.Ordinal);
+            foreach ((string pairId, RawFootContacts pairRaw) in raw.Pairs)
+            {
+                if (pairRaw is null) continue;
+                pairs[pairId] = new MotionBankFootContacts(ConvertContacts(pairRaw.Left), ConvertContacts(pairRaw.Right));
+            }
+        }
+        return new MotionBankFootContacts(ConvertContacts(raw.Left), ConvertContacts(raw.Right)) { Pairs = pairs };
+    }
+
     private static MotionBankFootContactSpan[] ConvertContacts(RawFootContactSpan[]? list) =>
         list is null
             ? []
@@ -421,7 +575,9 @@ public sealed class MotionBankFrame
         float heightM,
         IReadOnlyList<MotionBankClipPack> clipPacks,
         IReadOnlyDictionary<string, MotionBankClip> clips,
-        IReadOnlyDictionary<string, MotionBankProp> props)
+        IReadOnlyDictionary<string, MotionBankProp> props,
+        bool bindByJointNames = false,
+        MotionBankBoneMap? boneMap = null)
     {
         Id = id;
         RigSignature = rigSignature;
@@ -430,6 +586,8 @@ public sealed class MotionBankFrame
         ClipPacks = clipPacks;
         Clips = clips;
         Props = props;
+        BindByJointNames = bindByJointNames;
+        BoneMap = boneMap;
     }
 
     public string Id { get; }
@@ -439,6 +597,8 @@ public sealed class MotionBankFrame
     public IReadOnlyList<MotionBankClipPack> ClipPacks { get; }
     public IReadOnlyDictionary<string, MotionBankClip> Clips { get; }
     public IReadOnlyDictionary<string, MotionBankProp> Props { get; }
+    public bool BindByJointNames { get; }
+    public MotionBankBoneMap? BoneMap { get; }
 
     public bool TryGetClip(string clipName, out MotionBankClip clip) => Clips.TryGetValue(clipName, out clip!);
     public bool TryGetProp(string propKey, out MotionBankProp prop) => Props.TryGetValue(propKey, out prop!);
@@ -449,7 +609,10 @@ public sealed record MotionBankClipPack(
     string Glb,
     string? Marks,
     string License,
-    IReadOnlyList<string> Clips);
+    IReadOnlyList<string> Clips)
+{
+    public bool BindByJointNames { get; init; }
+}
 
 public sealed record MotionBankFootContactSpan(
     float StartSec,
@@ -461,7 +624,11 @@ public sealed record MotionBankFootContactSpan(
 
 public sealed record MotionBankFootContacts(
     IReadOnlyList<MotionBankFootContactSpan> Left,
-    IReadOnlyList<MotionBankFootContactSpan> Right);
+    IReadOnlyList<MotionBankFootContactSpan> Right)
+{
+    /// <summary>Optional per-leg-pair foot contacts for quadruped or multi-legged rigs (keyed by leg pair id, e.g. <c>"front"</c>, <c>"hind"</c>).</summary>
+    public IReadOnlyDictionary<string, MotionBankFootContacts>? Pairs { get; init; }
+}
 
 public sealed record MotionBankInterruptWindow(
     string Phase,
@@ -544,14 +711,26 @@ public sealed class MotionBankClip
     /// Refines a measured <see cref="Stride"/> using this clip's pre-measured stride length, duration,
     /// and foot-contact intervals from <c>bank.runtime.json</c>. Leaves fields untouched when absent or degenerate.
     /// </summary>
-    public Stride ApplyToStride(Stride seen)
+    public Stride ApplyToStride(Stride seen) => ApplyToStride(seen, legPairId: null);
+
+    /// <summary>
+    /// Refines a measured <see cref="Stride"/> for a specific leg pair (e.g. <c>"front"</c> or <c>"hind"</c> on a quadruped)
+    /// using this clip's per-pair foot contacts when present, falling back to default left/right contacts.
+    /// </summary>
+    public Stride ApplyToStride(Stride seen, string? legPairId)
     {
         Stride updated = seen;
         if (StrideM > 0.05f) updated = updated with { Far = StrideM };
         if (DurationSec > 0.05f) updated = updated with { Seconds = DurationSec };
-        if (FootContacts is null) return updated;
-        (float leftLands, float leftLifts) = ResolveStance(FootContacts.Left, updated, 0);
-        (float rightLands, float rightLifts) = ResolveStance(FootContacts.Right, updated, 1);
+        MotionBankFootContacts? contacts = FootContacts;
+        if (contacts is not null && !string.IsNullOrEmpty(legPairId) && contacts.Pairs is not null
+            && contacts.Pairs.TryGetValue(legPairId, out MotionBankFootContacts? pairContacts))
+        {
+            contacts = pairContacts;
+        }
+        if (contacts is null) return updated;
+        (float leftLands, float leftLifts) = ResolveStance(contacts.Left, updated, 0);
+        (float rightLands, float rightLifts) = ResolveStance(contacts.Right, updated, 1);
         return updated with { Lands = new(leftLands, rightLands), Lifts = new(leftLifts, rightLifts) };
     }
 
@@ -623,13 +802,86 @@ public sealed class MotionBankProp
     public string? WeaponRigPath { get; }
 }
 
+/// <summary>One skinned mesh piece of a multi-part body sharing its frame's skeleton (e.g. head, hair, garment, hat, beard).</summary>
+public sealed record MotionBankBodyPart(
+    string Id,
+    string Glb,
+    string? Slot = null,
+    bool BindByJointNames = false,
+    string License = "-",
+    string? Attribution = null);
+
+/// <summary>Arm joint names for a custom humanoid or creature rig.</summary>
+public sealed record MotionBankArmNames(
+    string Upper,
+    string Lower,
+    string Hand,
+    string? Twist01 = null,
+    string? Twist02 = null);
+
+/// <summary>Leg joint names for a custom humanoid or creature rig. <paramref name="Ball"/> may be null for 3-bone legs without a separate toe/ball joint.</summary>
+public readonly record struct MotionBankLegNames(
+    string Thigh,
+    string Calf,
+    string Foot,
+    string? Ball = null,
+    float BendSign = 1f)
+{
+    /// <summary>Effective knee/hock bend sign (+1 forward, -1 backward), defaulting to +1 when unset (0).</summary>
+    public float EffectiveBendSign => BendSign == 0f ? 1f : BendSign;
+}
+
+/// <summary>A named left/right pair of legs on a rig (e.g. <c>"hind"</c> and <c>"front"</c> on a quadruped).</summary>
+public sealed record MotionBankLegPair(
+    string Id,
+    MotionBankLegNames Left,
+    MotionBankLegNames Right);
+
+/// <summary>Optional custom facial morph target names for rigs that do not use canonical <c>humanoid-v2</c> names.</summary>
+public sealed record MotionBankFaceMorphNames(
+    string? BlinkLeft = null,
+    string? BlinkRight = null,
+    string? MouthOpen = null,
+    string? MouthOh = null,
+    string? MouthSmile = null,
+    string? MouthFrown = null,
+    string? BrowUp = null,
+    string? BrowFurrow = null);
+
+/// <summary>Optional explicit bone and facial morph mapping for custom humanoid or creature rigs.</summary>
+public sealed record MotionBankBoneMap(
+    string? Pelvis = null,
+    string? Spine01 = null,
+    string? Spine02 = null,
+    string? Neck01 = null,
+    string? Head = null,
+    string? EyeLeft = null,
+    string? EyeRight = null,
+    MotionBankArmNames? LeftArm = null,
+    MotionBankArmNames? RightArm = null,
+    MotionBankLegNames? LeftLeg = null,
+    MotionBankLegNames? RightLeg = null,
+    IReadOnlyList<MotionBankLegPair>? LegPairs = null,
+    MotionBankFaceMorphNames? FaceMorphs = null);
+
 public sealed record MotionBankBody(
     string Id,
     string Frame,
     string NearGlb,
     string? FarGlb,
     string License,
-    string? Attribution);
+    string? Attribution)
+{
+    public IReadOnlyList<MotionBankBodyPart> NearParts { get; init; } =
+        string.IsNullOrWhiteSpace(NearGlb) ? [] : [new MotionBankBodyPart("body", NearGlb, null, false, License, Attribution)];
+
+    public IReadOnlyList<MotionBankBodyPart> FarParts { get; init; } =
+        string.IsNullOrWhiteSpace(FarGlb) ? [] : [new MotionBankBodyPart("body", FarGlb, null, false, License, Attribution)];
+
+    public int PrimaryNearPartIndex { get; init; }
+    public int PrimaryFarPartIndex { get; init; }
+    public bool IsMultiPart => NearParts.Count > 1;
+}
 
 public sealed record MotionBankStation(
     string Id,
@@ -755,9 +1007,65 @@ internal sealed class RawFrame
     public string? RigSignature { get; set; }
     public string? ReferenceGlb { get; set; }
     public float HeightM { get; set; }
+    public bool BindByJointNames { get; set; }
+    public RawBoneMap? BoneMap { get; set; }
     public RawClipPack[]? ClipPacks { get; set; }
     public Dictionary<string, RawClip>? Clips { get; set; }
     public Dictionary<string, RawProp>? Props { get; set; }
+}
+
+internal sealed class RawBoneMap
+{
+    public string? Pelvis { get; set; }
+    public string? Spine01 { get; set; }
+    public string? Spine02 { get; set; }
+    public string? Neck01 { get; set; }
+    public string? Head { get; set; }
+    public string? EyeLeft { get; set; }
+    public string? EyeRight { get; set; }
+    public RawArmNames? LeftArm { get; set; }
+    public RawArmNames? RightArm { get; set; }
+    public RawLegNames? LeftLeg { get; set; }
+    public RawLegNames? RightLeg { get; set; }
+    public RawLegPair[]? LegPairs { get; set; }
+    public RawFaceMorphNames? FaceMorphs { get; set; }
+}
+
+internal sealed class RawArmNames
+{
+    public string? Upper { get; set; }
+    public string? Lower { get; set; }
+    public string? Hand { get; set; }
+    public string? Twist01 { get; set; }
+    public string? Twist02 { get; set; }
+}
+
+internal sealed class RawLegNames
+{
+    public string? Thigh { get; set; }
+    public string? Calf { get; set; }
+    public string? Foot { get; set; }
+    public string? Ball { get; set; }
+    public float BendSign { get; set; }
+}
+
+internal sealed class RawLegPair
+{
+    public string? Id { get; set; }
+    public RawLegNames? Left { get; set; }
+    public RawLegNames? Right { get; set; }
+}
+
+internal sealed class RawFaceMorphNames
+{
+    public string? BlinkLeft { get; set; }
+    public string? BlinkRight { get; set; }
+    public string? MouthOpen { get; set; }
+    public string? MouthOh { get; set; }
+    public string? MouthSmile { get; set; }
+    public string? MouthFrown { get; set; }
+    public string? BrowUp { get; set; }
+    public string? BrowFurrow { get; set; }
 }
 
 internal sealed class RawClipPack
@@ -766,6 +1074,7 @@ internal sealed class RawClipPack
     public string? Glb { get; set; }
     public string? Marks { get; set; }
     public string? License { get; set; }
+    public bool BindByJointNames { get; set; }
     public string[]? Clips { get; set; }
 }
 
@@ -789,6 +1098,7 @@ internal sealed class RawFootContacts
 {
     public RawFootContactSpan[]? Left { get; set; }
     public RawFootContactSpan[]? Right { get; set; }
+    public Dictionary<string, RawFootContacts>? Pairs { get; set; }
 }
 
 internal sealed class RawFootContactSpan
@@ -835,6 +1145,21 @@ internal sealed class RawBody
     public string? Frame { get; set; }
     public string? NearGlb { get; set; }
     public string? FarGlb { get; set; }
+    public bool BindByJointNames { get; set; }
+    public RawBodyPart[]? Parts { get; set; }
+    public RawBodyPart[]? NearParts { get; set; }
+    public RawBodyPart[]? FarParts { get; set; }
+    public string? License { get; set; }
+    public string? Attribution { get; set; }
+}
+
+internal sealed class RawBodyPart
+{
+    public string? Id { get; set; }
+    public string? Glb { get; set; }
+    public string? Slot { get; set; }
+    public bool Primary { get; set; }
+    public bool BindByJointNames { get; set; }
     public string? License { get; set; }
     public string? Attribution { get; set; }
 }

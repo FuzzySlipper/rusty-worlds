@@ -23,6 +23,28 @@ public enum Reaching
 }
 
 /// <summary>
+/// Identifies a single solid collider in the spatial session that belongs to an endpoint actor or thing
+/// (such as a shopkeeper's walking box) so <see cref="Barriers"/> can exclude only that endpoint during
+/// <see cref="Reaching.Look"/> or <see cref="Reaching.Hand"/> while still stopping on real walls, shut doors,
+/// and other solids.
+/// </summary>
+public readonly record struct EndpointCollider(SpatialHitKind Kind, ulong Id)
+{
+    /// <summary>An entity collider (<see cref="SpatialHitKind.Entity"/>) with the given entity id.</summary>
+    public static EndpointCollider Entity(ulong entity) => new(SpatialHitKind.Entity, entity);
+
+    /// <summary>A static-mesh collider (<see cref="SpatialHitKind.StaticMesh"/>) with the given instance id.</summary>
+    public static EndpointCollider StaticMesh(ulong instance) => new(SpatialHitKind.StaticMesh, instance);
+
+    /// <summary>Whether this reference identifies a collider (non-zero id and entity or static-mesh kind).</summary>
+    public bool IsSet => Id != 0 && Kind is SpatialHitKind.Entity or SpatialHitKind.StaticMesh;
+
+    /// <summary>Whether <paramref name="hit"/> belongs to this endpoint collider.</summary>
+    public bool Matches(in SpatialHit hit) =>
+        hit.Present && IsSet && hit.Kind == Kind && (Kind == SpatialHitKind.Entity ? hit.Entity == Id : hit.Instance == Id);
+}
+
+/// <summary>
 /// What gets past the walls and shut doors of one game, and how much they deaden a sound. Left alone, nothing gets past and
 /// half of a sound is left.
 /// </summary>
@@ -61,10 +83,10 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     private const float Nothing = .0001f;
 
     /// <summary>How far past a surface that lets something by the line goes on, in metres: past a face, and further into what is solid all through.</summary>
-    private const float PastFace = .005f, PastSolid = .1f;
+    private const float PastFace = .005f, PastSolid = .1f, PastSolidExit = .04f;
 
-    /// <summary>How many surfaces one line goes through before the last one stops it.</summary>
-    private const int Most = 32;
+    /// <summary>How many surfaces one line goes through before the last one stops it, and how many steps a ray may take to exit an ignored solid endpoint box.</summary>
+    private const int Most = 32, MostSolidExit = 64;
 
     private static readonly SpatialQueryFilter Anything = new(uint.MaxValue, uint.MaxValue);
 
@@ -110,15 +132,46 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
         return met.Present;
     }
 
+    /// <summary>
+    /// Whether something stands in its way on the line between two points, ignoring only the specified endpoint collider(s)
+    /// (for example a keeper's own walking box) for non-<see cref="Reaching.Body"/> queries while still respecting real walls,
+    /// shut doors, and any other solid.
+    /// </summary>
+    public bool Stops(Reaching what, Vector3 from, Vector3 to, in EndpointCollider ignoreFrom, in EndpointCollider ignoreTo = default)
+    {
+        Clear(what, from, to, ignoreFrom, ignoreTo, out SpatialHit met);
+        return met.Present;
+    }
+
     /// <summary>How far from one point toward another it gets, in metres: all the way when nothing stops it.</summary>
     public float Clear(Reaching what, Vector3 from, Vector3 to) => Clear(what, from, to, out _);
+
+    /// <summary>
+    /// How far from one point toward another it gets, in metres, ignoring only the specified endpoint collider(s)
+    /// for non-<see cref="Reaching.Body"/> queries while still stopping on real walls, shut doors, and other solids.
+    /// </summary>
+    public float Clear(Reaching what, Vector3 from, Vector3 to, in EndpointCollider ignoreFrom, in EndpointCollider ignoreTo = default) =>
+        Clear(what, from, to, ignoreFrom, ignoreTo, out _);
 
     /// <param name="what">What tries to get there.</param>
     /// <param name="from">Where it starts.</param>
     /// <param name="to">Where it would end.</param>
     /// <param name="met">What stopped it. Not present when nothing did.</param>
     /// <inheritdoc cref="Clear(Reaching, Vector3, Vector3)"/>
-    public float Clear(Reaching what, Vector3 from, Vector3 to, out SpatialHit met)
+    public float Clear(Reaching what, Vector3 from, Vector3 to, out SpatialHit met) =>
+        Clear(what, from, to, default, default, out met);
+
+    /// <summary>
+    /// How far from one point toward another it gets, in metres, ignoring only the specified endpoint collider(s)
+    /// for non-<see cref="Reaching.Body"/> queries while still stopping on real walls, shut doors, and other solids.
+    /// </summary>
+    /// <param name="what">What tries to get there.</param>
+    /// <param name="from">Where it starts.</param>
+    /// <param name="to">Where it would end.</param>
+    /// <param name="ignoreFrom">Optional collider belonging to the starting endpoint (such as a watcher's own walking box) to exclude for non-body queries.</param>
+    /// <param name="ignoreTo">Optional collider belonging to the target endpoint (such as the actor being looked at or reached) to exclude for non-body queries.</param>
+    /// <param name="met">What stopped it. Not present when nothing did.</param>
+    public float Clear(Reaching what, Vector3 from, Vector3 to, in EndpointCollider ignoreFrom, in EndpointCollider ignoreTo, out SpatialHit met)
     {
         using Timing timing = timedAs.Time();
         Vector3 way = to - from;
@@ -126,18 +179,30 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
         met = default;
         if (length <= Nothing) return length;
         way /= length;
-        for (int surface = 1; ; surface++)
+        int solidSteps = 0;
+        for (int surface = 1; ; )
         {
             met = Cast(from + way * gone, way, length - gone);
             if (!met.Present) return length;
             float at = gone + (met.StartSolid ? 0 : (float)met.Distance);
-            if (rules is null || what == Reaching.Body || surface == Most || !rules.Lets(what, met)) return at;
-            gone = met.Kind switch
+            bool ignoredEndpoint = what != Reaching.Body && (ignoreFrom.Matches(met) || ignoreTo.Matches(met));
+            if (what == Reaching.Body || (!ignoredEndpoint && (rules is null || !rules.Lets(what, met)))) return at;
+            if (met.StartSolid && ignoredEndpoint)
             {
-                SpatialHitKind.Entity => MathF.Max(at, Leaves(met.Entity, from, way, from + way * at)) + PastFace,
-                SpatialHitKind.StaticMesh => at + PastFace,
-                _ => at + PastSolid,
-            };
+                if (++solidSteps > MostSolidExit) return at;
+                gone = at + PastSolidExit;
+            }
+            else
+            {
+                if (surface >= Most) return at;
+                surface++;
+                gone = met.Kind switch
+                {
+                    SpatialHitKind.Entity => MathF.Max(at, Leaves(met.Entity, from, way, from + way * at)) + PastFace,
+                    SpatialHitKind.StaticMesh => at + PastFace,
+                    _ => at + PastSolid,
+                };
+            }
             if (length - gone <= Nothing)
             {
                 met = default;
@@ -299,7 +364,8 @@ public sealed class Barriers(ISpatialService spatial, SpatialSession session, Sh
     /// <summary>How far along a line it comes out of a shut door.</summary>
     private float Leaves(ulong door, Vector3 from, Vector3 way, Vector3 met)
     {
-        foreach (ref readonly SpatialEntityCollider leaf in doors!.Colliders.Span)
+        if (doors is null) return 0;
+        foreach (ref readonly SpatialEntityCollider leaf in doors.Colliders.Span)
         {
             // One that stands askew is several boxes, and the line has met one of them.
             if (leaf.Entity != door || Vector3.DistanceSquared(met, Vector3.Clamp(met, leaf.Min, leaf.Max)) > Nothing) continue;

@@ -48,6 +48,7 @@
     ],
     "reason": "Air that runs down is the same count in both games, and Wandering's pull of a river is worth having wherever water flows. How long air lasts, who does without it and how harsh it is to run out stay with each game.",
     "startFrom": "both",
-    "notes": "The gauges from #12732 can run breath down. Swimming movement, currents and drowning still need to work together."
+    "release": "0.1.113-dev",
+    "notes": "RustyWorlds.Moving.InWater and Airway shipped in 0.1.113-dev for wading, swimming, currents, surfacing and breath/drowning gauges; breath lengths, water-breathing exceptions and drowning rules stay with each game."
   }
 }

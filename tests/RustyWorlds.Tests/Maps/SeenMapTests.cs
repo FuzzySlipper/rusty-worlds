@@ -140,13 +140,18 @@ public sealed class SeenMapTests
     }
 
     [Fact]
-    public void Looking_where_everything_is_known_uses_no_new_memory() => Play((bed, barriers, gate) =>
+    public void Looking_where_everything_is_known_uses_no_new_memory() => Memory.None(() =>
     {
-        SeenMap map = new(Rules);
-        for (int i = 0; i < 400; i++) Look(map, barriers, default, i * .02f);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++) Look(map, barriers, default, i * .02f);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        long used = 0;
+        Play((bed, barriers, gate) =>
+        {
+            SeenMap map = new(Rules);
+            for (int i = 0; i < 400; i++) Look(map, barriers, default, i * .02f);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) Look(map, barriers, default, i * .02f);
+            used = GC.GetAllocatedBytesForCurrentThread() - before;
+        });
+        return used;
     });
 
     private static void Look(SeenMap map, Barriers barriers, Vector3 feet, float yaw) => map.Look(barriers, new(feet + Vector3.UnitY * 1.6f, Facing.Forward(yaw)), feet, default);

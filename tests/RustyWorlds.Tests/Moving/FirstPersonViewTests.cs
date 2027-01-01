@@ -381,21 +381,25 @@ public sealed class FirstPersonViewTests
         // Zero heap allocations in steady-state Look + Advance + Sample loop.
         FpsInputFrame zeroFrame = default;
         ViewOffset steadyOffset = new(new(0.02f, 0.01f, 0f), RollDegrees: 0.5f);
-        for (int i = 0; i < 20; i++)
+        Memory.None(() =>
         {
-            view.ApplyLook(input, in zeroFrame, Step);
-            view.Advance(Step);
-            view.Sample(camera, eyes, input, 6 * Step + i * Step, visualOffset: steadyOffset);
-        }
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
-        {
-            view.ApplyLook(input, in zeroFrame, Step);
-            view.Advance(Step);
-            view.Sample(camera, eyes, input, 10.0 + i * Step, visualOffset: steadyOffset);
-        }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0L, allocated);
+            FirstPersonView steadyView = new(new ViewTuning { WorldFovDegrees = 75f, HandFovDegrees = 55.1f });
+            steadyView.Place(facing);
+            for (int i = 0; i < 20; i++)
+            {
+                steadyView.ApplyLook(input, in zeroFrame, Step);
+                steadyView.Advance(Step);
+                steadyView.Sample(camera, eyes, input, 6 * Step + i * Step, visualOffset: steadyOffset);
+            }
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+            {
+                steadyView.ApplyLook(input, in zeroFrame, Step);
+                steadyView.Advance(Step);
+                steadyView.Sample(camera, eyes, input, 10.0 + i * Step, visualOffset: steadyOffset);
+            }
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        });
     });
 
     // --- Helpers ---

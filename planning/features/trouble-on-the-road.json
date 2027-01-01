@@ -41,6 +41,7 @@
       "travelling-on-the-map"
     ],
     "design": "docs/journeys.md",
-    "notes": "The clock can interrupt a passage. Recognising a meeting between moving parties and carrying both into play still needs a rule."
+    "release": "0.1.110-dev",
+    "notes": "RoadRanges (0.1.109-dev) and RoadMeetings (0.1.110-dev) recognise meetings between moving parties, halt travel for a choice, and carry both into live play via Crossings; RoadSightings added terrain-dependent sighting in 0.1.113-dev. Specific encounter types, frequencies and costs stay with each game."
   }
 }

@@ -54,6 +54,10 @@ public sealed record TakingTuning
     public string ReturnedVerb { get; init; } = "returned";
 }
 
+/// <summary>Plain-value save state for active carry-off deduplication keys in <see cref="TakingWitnesses"/>.</summary>
+/// <param name="Keys">Sorted deduplication keys for objects currently carried past their owner's boundary.</param>
+public sealed record CarriedOffState(IReadOnlyList<string> Keys);
+
 /// <summary>
 /// Shared witness handling for taking somebody else's goods, carrying owned objects off, and giving taken goods back.
 /// <para>Adds no second witness store: every witness observation is written directly to <see cref="Knowledge"/> through
@@ -74,6 +78,8 @@ public sealed class TakingWitnesses
     private readonly Func<string, ActorId?>? personOf;
     private readonly Func<ActorId, ActorId, bool>? canWitness;
     private readonly Action<ActorId, Used, Learned?>? onWitnessed;
+    private readonly Func<ActorId, EndpointCollider>? colliderOf;
+    private readonly Func<string, EndpointCollider>? thingColliderOf;
     private readonly TakingTuning tuning;
     private readonly Nearby nearby = new();
     private readonly List<ActorId> scratch = [];
@@ -95,6 +101,15 @@ public sealed class TakingWitnesses
     /// before completion, so an owner or guard can speak up while the player still has time to let go).
     /// </param>
     /// <param name="tuning">Sight, hearing and deed-verb defaults.</param>
+    /// <param name="colliderOf">
+    /// Optional lookup returning an actor's own solid collider so <see cref="FindWitnesses"/> excludes only the
+    /// watcher's and target actor's own endpoint colliders during <see cref="Reaching.Look"/> (preventing a
+    /// shopkeeper's walking box from blinding their own sight ray) while still respecting real walls behind them.
+    /// </param>
+    /// <param name="thingColliderOf">
+    /// Optional lookup returning a target thing's own solid collider so the target thing does not occlude itself
+    /// during <see cref="Reaching.Look"/> while real walls and shut doors still block sight.
+    /// </param>
     public TakingWitnesses(
         Roster roster,
         Barriers barriers,
@@ -106,7 +121,9 @@ public sealed class TakingWitnesses
         Func<string, ActorId?>? personOf = null,
         Func<ActorId, ActorId, bool>? canWitness = null,
         Action<ActorId, Used, Learned?>? onWitnessed = null,
-        TakingTuning? tuning = null)
+        TakingTuning? tuning = null,
+        Func<ActorId, EndpointCollider>? colliderOf = null,
+        Func<string, EndpointCollider>? thingColliderOf = null)
     {
         this.roster = roster ?? throw new ArgumentNullException(nameof(roster));
         this.barriers = barriers ?? throw new ArgumentNullException(nameof(barriers));
@@ -119,6 +136,8 @@ public sealed class TakingWitnesses
         this.canWitness = canWitness;
         this.onWitnessed = onWitnessed;
         this.tuning = tuning ?? new TakingTuning();
+        this.colliderOf = colliderOf;
+        this.thingColliderOf = thingColliderOf;
     }
 
     /// <summary>
@@ -133,7 +152,10 @@ public sealed class TakingWitnesses
         Standing taker = roster.StandingOf(asking.Who);
         Vector3 takerEyes = Uses.Eyes(taker);
         Vector3 point = asking.Of.Placed.Nearest(takerEyes);
-        FindWitnessesCore(asking.Who, taker.Place, takerEyes, point, taker.Middle, use.Carries, into);
+        EndpointCollider secondaryCollider = asking.Of.Person is ActorId targetPerson
+            ? (colliderOf?.Invoke(targetPerson) ?? default)
+            : (thingColliderOf?.Invoke(asking.Of.Id) ?? default);
+        FindWitnessesCore(asking.Who, taker.Place, takerEyes, point, taker.Middle, use.Carries, secondaryCollider, into);
     }
 
     /// <summary>
@@ -144,7 +166,7 @@ public sealed class TakingWitnesses
     {
         ArgumentNullException.ThrowIfNull(into);
         Vector3 scenePoint = roster.InScene(where.Place, where.Feet) + Vector3.UnitY * 0.9f;
-        FindWitnessesCore(actor, where.Place, scenePoint, scenePoint, scenePoint, carries, into);
+        FindWitnessesCore(actor, where.Place, scenePoint, scenePoint, scenePoint, carries, default, into);
     }
 
     /// <summary>
@@ -240,6 +262,12 @@ public sealed class TakingWitnesses
         for (int i = 0; i < saved.Count; i++)
             if (!string.IsNullOrEmpty(saved[i])) carriedOff.Add(saved[i]);
     }
+
+    /// <summary>Plain-value save state record for active carry-off deduplication keys.</summary>
+    public CarriedOffState Read() => new(ReadCarriedOff());
+
+    /// <summary>Restores active carry-off deduplication keys from a <see cref="CarriedOffState"/> save record.</summary>
+    public void Restore(CarriedOffState? saved) => RestoreCarriedOff(saved?.Keys);
 
     private static string CarryOffKey(ActorId carrier, string id) => $"{carrier.Value}:{id}";
 
@@ -382,12 +410,13 @@ public sealed class TakingWitnesses
         }
     }
 
-    private void FindWitnessesCore(ActorId actor, string place, Vector3 primaryLook, Vector3 secondaryLook, Vector3 soundPoint, float carries, List<ActorId> into)
+    private void FindWitnessesCore(ActorId actor, string place, Vector3 primaryLook, Vector3 secondaryLook, Vector3 soundPoint, float carries, in EndpointCollider secondaryCollider, List<ActorId> into)
     {
         float hearRange = carries > 0f ? carries * MathF.Max(0f, tuning.HearMultiplier) : 0f;
         float searchRadius = MathF.Max(tuning.SightRange, hearRange);
         if (searchRadius <= 0f) return;
 
+        EndpointCollider targetActorCollider = colliderOf?.Invoke(actor) ?? default;
         roster.Near(place, primaryLook, searchRadius, nearby);
         ReadOnlySpan<Standing> all = nearby.All;
         for (int i = 0; i < all.Length; i++)
@@ -397,8 +426,9 @@ public sealed class TakingWitnesses
             if (canWitness is not null && !canWitness(watcher.Who, actor)) continue;
 
             Vector3 watcherEyes = Uses.Eyes(watcher);
-            bool saw = CanSee(watcher, watcherEyes, primaryLook)
-                || (secondaryLook != primaryLook && CanSee(watcher, watcherEyes, secondaryLook));
+            EndpointCollider watcherCollider = colliderOf?.Invoke(watcher.Who) ?? default;
+            bool saw = CanSee(watcher, watcherEyes, primaryLook, watcherCollider, targetActorCollider)
+                || (secondaryLook != primaryLook && CanSee(watcher, watcherEyes, secondaryLook, watcherCollider, secondaryCollider));
 
             bool heard = false;
             if (!saw && hearRange > 0f)
@@ -417,7 +447,7 @@ public sealed class TakingWitnesses
         }
     }
 
-    private bool CanSee(in Standing watcher, Vector3 watcherEyes, Vector3 target)
+    private bool CanSee(in Standing watcher, Vector3 watcherEyes, Vector3 target, in EndpointCollider ignoreFrom, in EndpointCollider ignoreTo)
     {
         if (Vector3.Distance(watcherEyes, target) > tuning.SightRange) return false;
         Vector3 toTarget = target - watcherEyes;
@@ -425,6 +455,6 @@ public sealed class TakingWitnesses
         float flatLenSq = flat.LengthSquared();
         if (flatLenSq >= 1e-4f && Vector3.Dot(Facing.Forward(watcher.Yaw), flat / MathF.Sqrt(flatLenSq)) < tuning.FieldOfViewCos)
             return false;
-        return !barriers.Stops(Reaching.Look, watcherEyes, target);
+        return !barriers.Stops(Reaching.Look, watcherEyes, target, ignoreFrom, ignoreTo);
     }
 }

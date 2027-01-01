@@ -135,7 +135,7 @@ public sealed class FlowsTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Between_its_moments_it_makes_no_new_memory()
+    public void Between_its_moments_it_makes_no_new_memory() => Memory.None(() =>
     {
         Bakery bakery = new();
         bakery.Flows.Add(bakery.Bakes(waits: true), 0);
@@ -147,8 +147,8 @@ public sealed class FlowsTests(ITestOutputHelper output)
             bakery.Flows.Settle(1);
             bakery.Flows.Look(1);
         }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    }
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
 
     /// <summary>It says how long it takes and asks for nothing, since the machine is shared.</summary>
     [Fact]

@@ -292,10 +292,13 @@ public sealed class UniformsTests
         Assert.Equal(AppearanceRead.Unclear, inDark.Read);
 
         // Zero allocation for company-scale stateless span query
-        _ = Uniforms.ReadFromHere(companyUniform, 30f, 1f, 0.7f);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) _ = Uniforms.ReadFromHere(companyUniform, 30f, 1f, 0.7f);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        RustyWorlds.Tests.Memory.None(() =>
+        {
+            _ = Uniforms.ReadFromHere(companyUniform, 30f, 1f, 0.7f);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++) _ = Uniforms.ReadFromHere(companyUniform, 30f, 1f, 0.7f);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        });
     }
 
     // --- 2. Clothes observations in Knowledge, WearingAs, smoke & fading ---
@@ -439,11 +442,22 @@ public sealed class UniformsTests
 
         // Repeated observations after close-face recognition refresh via Keeps (same account number, 0 allocations)
         uniforms.Observe("guard-2", "player", metres: 5f, at: 25.1);
-        long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 100; i++) uniforms.Observe("guard-2", "player", metres: 5f, at: 25.2 + i * 0.05);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
         TakenAs g2Still = uniforms.TakenFor("guard-2", "player", 30.15);
         Assert.Equal((TakenKind.Unsure, TakenReason.SeenCloseBefore, changeNumber), (g2Still.Kind, g2Still.Reason, g2Still.Learned!.Account.Number));
+        RustyWorlds.Tests.Memory.None(() =>
+        {
+            (Wardrobe freshWardrobe, _, _, TestUniformRules freshRules, Uniforms freshUniforms) = MakeRig();
+            freshRules.TrueSides["guard-2"] = "watch";
+            freshRules.TrueSides["player"] = null;
+            freshUniforms.Observe("guard-2", "player", metres: 2.5f, at: 10.0);
+            freshWardrobe.Dress("player", Larder.Coat, Larder.Sword, Larder.Ring);
+            freshUniforms.Observe("guard-2", "player", metres: 5f, at: 25.0);
+            freshUniforms.Observe("guard-2", "player", metres: 5f, at: 25.1);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) freshUniforms.Observe("guard-2", "player", metres: 5f, at: 25.2 + i * 0.05);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        });
 
         // Once RemembersCloseFor and ChangedLasts have passed, guard-2 no longer remembers and accepts the uniform
         uniforms.Observe("guard-2", "player", metres: 5f, at: 300.0);
@@ -690,7 +704,7 @@ public sealed class UniformsTests
     // --- 8. Zero per-call allocations in Sides.Of, SideFor, and steady-state Observe (Lead Point 6) ---
 
     [Fact]
-    public void Hot_paths_allocate_zero_bytes_per_call()
+    public void Hot_paths_allocate_zero_bytes_per_call() => RustyWorlds.Tests.Memory.None(() =>
     {
         (Wardrobe wardrobe, Knowledge knowledge, _, TestUniformRules rules, Uniforms uniforms) = MakeRig();
         double now = 10.0;
@@ -726,9 +740,8 @@ public sealed class UniformsTests
             uniforms.Observe("guard-1", "player", metres: 8f, at: now);
             uniforms.Observe("guard-2", "player", metres: 2.5f, at: now);
         }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        Assert.Equal(0, allocated);
-    }
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
 
     // --- 9. Integration with Noticing.Shows (walls block eyewitnesses) and Noticing.Sounds (shout tells inner guard) ---
 
