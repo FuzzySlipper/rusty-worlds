@@ -108,16 +108,18 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
         Vector3 eyes = from.Eyes, way = Vector3.Normalize(from.Forward);
         uses.Near(who, eyes, Tuning.Far, near);
         (int through, float first, float best) = (-1, float.PositiveInfinity, float.PositiveInfinity);
+        EndpointCollider ignoreFrom = uses.ColliderFor(who);
         SpatialHit met = default;
-        float open = near.Count == 0 ? 0 : uses.Barriers.Clear(Reaching.Look, eyes, eyes + way * Tuning.Far, out met);
+        float open = near.Count == 0 ? 0 : uses.Barriers.Clear(Reaching.Look, eyes, eyes + way * Tuning.Far, ignoreFrom, default, out met);
         for (int i = 0; i < near.Count; i++)
         {
             Placed placed = near[i].Placed;
             if (!placed.Faces(eyes)) continue;
+            EndpointCollider ignoreTo = uses.ColliderFor(near[i]);
             Vector3 point;
             if (placed.Meets(eyes, way, Tuning.Far) is float along)
             {
-                if (along > open + placed.Slack && !placed.Is(met)) continue;
+                if (along > open + placed.Slack && !placed.Is(met) && !ignoreTo.Matches(met)) continue;
                 point = eyes + way * along;
                 if (along < first) (first, through, best) = (along, candidates.Count, 0);
             }
@@ -127,7 +129,7 @@ public sealed class Pointing(Uses uses, ActorId who, PointingTuning? tuning = nu
                 float beside = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(point - eyes), way), -1, 1));
                 // What is beside the line counts only within reach, or it would come before something nearer that they mean.
                 PointingHelp help = Tuning.For(near[i]);
-                if (beside > (focus.Selected?.Id == near[i].Actor.Entity.Value ? help.Slip : help.Beside) || !uses.IsNear(who, near[i]) || !placed.OpenAt(uses.Barriers, Reaching.Look, eyes, point)) continue;
+                if (beside > (focus.Selected?.Id == near[i].Actor.Entity.Value ? help.Slip : help.Beside) || !uses.IsNear(who, near[i]) || !placed.OpenAt(uses.Barriers, Reaching.Look, eyes, point, ignoreFrom, ignoreTo)) continue;
                 // Only what there is something to do with is worth holding on to.
                 uses.Of(who, near[i], asked);
                 if (asked.Count == 0) continue;

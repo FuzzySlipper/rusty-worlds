@@ -174,6 +174,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     private readonly List<Use> now = [];
     private readonly HashSet<object> broken = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ActorId, Func<Verb, bool>> askable = [];
+    private List<UseBridge>? bridges;
 
     /// <summary>
     /// Whose things are, in a game where they belong to anyone. Then the words say it, what somebody would mind is known before
@@ -187,8 +188,32 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// </summary>
     public PlayTime? Play { get; init; }
 
+    /// <summary>
+    /// Optional lookup returning an actor's own solid collider so <see cref="Reaches"/> and <see cref="Pointing"/>
+    /// exclude only the reacher's and target person's own endpoint colliders during <see cref="Reaching.Hand"/> /
+    /// <see cref="Reaching.Look"/> while still stopping on real walls, shut doors, and other solids.
+    /// </summary>
+    public Func<ActorId, EndpointCollider>? ColliderOf { get; init; }
+
+    /// <summary>
+    /// Optional lookup returning a usable thing's own solid collider so the thing does not occlude itself during
+    /// <see cref="Reaching.Hand"/> / <see cref="Reaching.Look"/> while real walls behind or in front of it still block.
+    /// </summary>
+    public Func<string, EndpointCollider>? ThingColliderOf { get; init; }
+
     internal IUseRules Rules => rules;
     internal Barriers Barriers => barriers;
+
+    internal void Attach(UseBridge bridge)
+    {
+        bridges ??= [];
+        if (!bridges.Contains(bridge)) bridges.Add(bridge);
+    }
+
+    internal EndpointCollider ColliderFor(ActorId who) => ColliderOf?.Invoke(who) ?? default;
+
+    internal EndpointCollider ColliderFor(in Usable thing) =>
+        thing.Person is ActorId person ? ColliderFor(person) : ThingColliderOf?.Invoke(thing.Id) ?? default;
 
     /// <summary>One thing or person here as it is now. False when it isn't here or nobody has found it.</summary>
     public bool TryGet(string id, out Usable usable)
@@ -289,7 +314,7 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
         if (thing.Person == who) return InHand.Yes;
         return !thing.Placed.Faces(eyes) ? InHand.WrongSide
             : thing.Placed.From(own.Feet, own.Body) > ReachOf(who, by, thing) ? InHand.TooFar
-            : thing.Placed.OpenTo(barriers, Reaching.Hand, eyes) ? InHand.Yes : InHand.InTheWay;
+            : thing.Placed.OpenTo(barriers, Reaching.Hand, eyes, ColliderFor(who), ColliderFor(thing)) ? InHand.Yes : InHand.InTheWay;
     }
 
     /// <summary>How far a thing is from the outside of someone's body, in metres.</summary>
@@ -508,6 +533,39 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
     /// <summary>Why nothing that takes time can be begun, whoever asks and wherever: no time would pass for it. Null when it can.</summary>
     private Refusal? NoTime(in Use use) => (use.Takes > 0 || use.Keeps > 0) && Play?.HeldFast is string by ? new(RefusalKind.QuestionWaiting, $"The world is held by {by}.") : null;
 
+    /// <summary>
+    /// Resumes an underway timed use restored from a save without firing a duplicate <see cref="UsedHow.Began"/>.
+    /// Returns false and sets <paramref name="refusal"/> when the actor, thing, reach, or offer no longer matches.
+    /// </summary>
+    internal bool TryResume(
+        ActorId who,
+        in Usable thing,
+        string verb,
+        string words,
+        bool minded,
+        Portion? what,
+        float into,
+        float takes,
+        Vector3 where,
+        out Refusal? refusal,
+        out Use resumed)
+    {
+        resumed = default;
+        if (!(takes > 0) || !(into >= 0) || float.IsNaN(into) || float.IsNaN(takes))
+        {
+            refusal = new(RefusalKind.Changed, "It isn't as it was any more.");
+            return false;
+        }
+        Named expected = new(thing.Id, thing.Actor.Entity, new Verb(verb, ""), words, minded) { What = what };
+        refusal = Check(who, thing.Id, verb, expected, what, out Asking asking, out Use use);
+        if (refusal is not null) return false;
+        if (!asking.By.TryGet(out Doing? doing)) asking.By.Add(doing = new Doing());
+        Named live = new(thing.Id, thing.Actor.Entity, use.Verb, use.Words, use.Minded) { What = what };
+        underway.Add(new Underway(who, live, Math.Clamp(into, 0, takes), takes) { Hurts = doing.Hurts, Use = use, Where = where });
+        resumed = use;
+        return true;
+    }
+
     /// <summary>They let go of what they are at, and have done nothing.</summary>
     public void Stop(ActorId who)
     {
@@ -581,7 +639,10 @@ public sealed class Uses(Ledger ledger, Roster roster, Barriers barriers, IUseRu
 
     private void Tell(ActorId who, string thing, in Use use, UsedHow how, string? why, Vector3 where, Portion? what, ActorId[] noticed, Handover? hands = null, bool begun = false)
     {
-        rules.Told(new Used(who, thing, use.Verb, how) { Why = why, Where = where, Carries = use.Carries, Minded = use.Minded, Whose = use.Whose, Noticed = noticed, What = what, Hands = hands, Begun = begun || how == UsedHow.BrokeOff });
+        Used used = new(who, thing, use.Verb, how) { Why = why, Where = where, Carries = use.Carries, Minded = use.Minded, Whose = use.Whose, Noticed = noticed, What = what, Hands = hands, Begun = begun || how == UsedHow.BrokeOff };
+        rules.Told(used);
+        if (bridges is not null)
+            for (int i = 0; i < bridges.Count; i++) bridges[i].OnTold(used);
         Tell(who, new News(how switch { UsedHow.Began => NewsKind.Began, UsedHow.Done => NewsKind.Used, UsedHow.Waits => NewsKind.Refused, _ => NewsKind.BrokeOff }, Why: why) { Thing = thing });
     }
 

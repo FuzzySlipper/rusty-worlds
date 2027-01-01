@@ -154,6 +154,39 @@ public sealed class Search(Uses uses, Contents contents, ActorId who, Func<Asked
     /// <summary>What the key does now, or null when nothing is offered.</summary>
     internal (Lot? Lot, int? Onto, EquipmentSlotId? Worn, Asked Asked, Use Use)? Meant => Doing < offered.Count ? (carried?.Lot ?? Line?.Lot, asks[Doing].Told.What?.Onto, asks[Doing].Told.What?.Worn, asks[Doing].Asked, offered[Doing]) : null;
 
+    internal ActorId Who => who;
+
+    /// <summary>
+    /// Stable world reference (<see cref="LotRef"/>) for the currently chosen or carried line and its target world
+    /// thing, or null when nothing is offered. Pass to <see cref="UseBridge"/> to submit and track the live world use.
+    /// </summary>
+    public LotRef? ChosenRef => Doing < asks.Count && asks[Doing].Told is Named told
+        ? new LotRef(told.Thing, told.Made, told.What?.Of) { Onto = told.What?.Onto, Worn = told.What?.Worn }
+        : null;
+
+    /// <summary>
+    /// Stable world reference (<see cref="LotRef"/>) for the line at <paramref name="place"/> on either side, bound to
+    /// <paramref name="targetThing"/> (defaulting to the open thing when <paramref name="ofOwn"/> is false, or the open
+    /// thing / player's own id when <paramref name="ofOwn"/> is true). Returns null when the place is empty or unavailable.
+    /// </summary>
+    public LotRef? RefOf(bool ofOwn, int place, string? targetThing = null)
+    {
+        if (!IsOpen) return null;
+        SearchSide side = ofOwn ? own : inside;
+        if (place < 0 || place >= side.Places.Count || side.Places[place] is not SearchLine line) return null;
+        return RefOf(line, targetThing ?? (ofOwn ? Showing ?? Self : Showing));
+    }
+
+    /// <summary>
+    /// Stable world reference (<see cref="LotRef"/>) for a projected <see cref="SearchLine"/>, bound to
+    /// <paramref name="targetThing"/> (defaulting to the lot's own thing, <see cref="Showing"/>, or the player's own id).
+    /// </summary>
+    public LotRef? RefOf(in SearchLine line, string? targetThing = null)
+    {
+        string? about = targetThing ?? line.Lot.Its?.Thing ?? Showing ?? Self;
+        return about is not null && uses.TryGet(about, out Usable usable) ? LotRef.Of(usable, line.Lot) : null;
+    }
+
     /// <summary>Whether the key does it with everything on that side, and not with so many (<see cref="Many"/>) of the chosen line.</summary>
     public bool MeansAll => Doing < asks.Count && asks[Doing].Asked is { To: All, Much: null };
 
