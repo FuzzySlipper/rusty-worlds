@@ -1,0 +1,43 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "fps_sword_guard",
+  "name": "FPS_Sword_Guard",
+  "description": "Defensive guard ramp (t=0 ready -> t=1 full raised diagonal ward across the view), sampled by YourSide.Height.",
+  "fps": 60,
+  "duration": 0.4,
+  "loop": false,
+  "stance": "relaxed",
+  "anchor": "./fps_sword_ready.pose.json",
+  "marks": {
+    "start": 0,
+    "end": 0.4
+  },
+  "layers": [
+    {
+      "weaponIk": "R",
+      "curve": "eased",
+      "label": "Guard Raise to Diagonal Ward",
+      "keys": [
+        {
+          "t": 0.0,
+          "pos": [36, -28, 0.42],
+          "aim": [-8, 56],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.05, 0.62],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 0.4,
+          "pos": [22, -20, 0.36],
+          "aim": [-54, 40],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.30, 0.62, 0.72],
+          "lockOffHand": false,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}

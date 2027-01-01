@@ -1,0 +1,56 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "fps_sword_guard_jolt",
+  "name": "FPS_Sword_Guard_Jolt",
+  "description": "Blocked blow recoil jolt from full guard pose: sharp inward shove toward eyes then firm settle back to guard.",
+  "fps": 60,
+  "duration": 0.25,
+  "loop": false,
+  "stance": "relaxed",
+  "anchor": "./fps_sword_ready.pose.json",
+  "marks": {
+    "start": 0,
+    "strike": 0.06,
+    "end": 0.25
+  },
+  "cameraImpulses": [
+    { "time": 0.02, "pitchDeg": 1.6, "yawDeg": -1.0, "rollDeg": -2.2, "fovKickDeg": -1.0, "decaySec": 0.14 }
+  ],
+  "layers": [
+    {
+      "weaponIk": "R",
+      "curve": "eased",
+      "label": "Guard Impact Recoil",
+      "keys": [
+        {
+          "t": 0.0,
+          "pos": [22, -20, 0.36],
+          "aim": [-54, 40],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.30, 0.62, 0.72],
+          "lockOffHand": false,
+          "ease": "snapOut"
+        },
+        {
+          "t": 0.06,
+          "pos": [20, -25, 0.27],
+          "aim": [-62, 26],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.38, 0.45, 0.80],
+          "lockOffHand": false,
+          "ease": "backOut"
+        },
+        {
+          "t": 0.25,
+          "pos": [22, -20, 0.36],
+          "aim": [-54, 40],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.30, 0.62, 0.72],
+          "lockOffHand": false,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}

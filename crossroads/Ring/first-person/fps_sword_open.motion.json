@@ -1,0 +1,53 @@
+{
+  "schema": "motion-spec/1",
+  "rig": "parahuman-mpfb-123-v1",
+  "id": "fps_sword_open",
+  "name": "FPS_Sword_Open",
+  "description": "Turned-aside staggered recovery after a parried blow: blade knocked wide right & low, slowly brought back to ready.",
+  "fps": 60,
+  "duration": 0.7,
+  "loop": false,
+  "stance": "relaxed",
+  "anchor": "./fps_sword_ready.pose.json",
+  "marks": {
+    "start": 0,
+    "recover": 0.35,
+    "end": 0.7
+  },
+  "layers": [
+    {
+      "weaponIk": "R",
+      "curve": "eased",
+      "label": "Turned-Aside Recovery",
+      "keys": [
+        {
+          "t": 0.0,
+          "pos": [44, -34, 0.42],
+          "aim": [72, 10],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [0.45, -0.75, 0.48],
+          "lockOffHand": false,
+          "ease": "linear"
+        },
+        {
+          "t": 0.35,
+          "pos": [42, -33, 0.42],
+          "aim": [62, 18],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [0.35, -0.70, 0.62],
+          "lockOffHand": false,
+          "ease": "inOut"
+        },
+        {
+          "t": 0.7,
+          "pos": [36, -28, 0.42],
+          "aim": [-8, 56],
+          "leadWith": "cuttingEdge",
+          "edgeDir": [-0.78, 0.05, 0.62],
+          "lockOffHand": false,
+          "ease": "linear"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,243 @@
+{
+  "schema": "asset-studio.weapon-rig/1",
+  "id": "ring-sword",
+  "weapon": "ring-sword.glb",
+  "recipe": "sword",
+  "side": "R",
+  "aim": {
+    "origin": [
+      0,
+      -0.02,
+      0
+    ],
+    "axis": [
+      0,
+      1,
+      0
+    ],
+    "up": [
+      0,
+      0,
+      1
+    ],
+    "muzzle": [
+      0,
+      0.85,
+      0
+    ]
+  },
+  "offHandSocket": [
+    0,
+    -0.1136,
+    0
+  ],
+  "offHandGrip": {
+    "mode": "wrap",
+    "center": [
+      0,
+      -0.1136,
+      0
+    ],
+    "surfacePoint": [
+      0,
+      -0.1136,
+      0
+    ],
+    "axis": [
+      0,
+      1,
+      0
+    ],
+    "normal": [
+      0,
+      0,
+      -1
+    ],
+    "halfWidthM": 0.013,
+    "halfHeightM": 0.016,
+    "fingerControls": {
+      "curl": 0.86,
+      "thumb": 0.74,
+      "spread": -0.26
+    }
+  },
+  "parts": {
+    "primaryGrip": {
+      "point": [
+        0,
+        -0.02,
+        0
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "facing": [
+        0,
+        0,
+        -1
+      ],
+      "radiusM": 0.0147,
+      "lengthM": 0.19,
+      "node": "ring_sword_1 hilt"
+    },
+    "offHand": {
+      "point": [
+        0,
+        -0.1136,
+        0
+      ],
+      "surfacePoint": [
+        0,
+        -0.1136,
+        0
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        -1
+      ],
+      "mode": "wrap",
+      "halfWidthM": 0.013,
+      "halfHeightM": 0.016
+    },
+    "cuttingEdge": {
+      "point": [
+        0,
+        0.5237,
+        -0.025
+      ],
+      "start": [
+        0,
+        0.1975,
+        -0.025
+      ],
+      "end": [
+        0,
+        0.85,
+        -0.025
+      ],
+      "dir": [
+        0,
+        0,
+        -1
+      ],
+      "planeNormal": [
+        -1,
+        0,
+        0
+      ],
+      "kind": "edge",
+      "doubleEdged": true
+    },
+    "tip": {
+      "point": [
+        0,
+        0.85,
+        0
+      ],
+      "dir": [
+        0,
+        1,
+        0
+      ]
+    },
+    "pommel": {
+      "point": [
+        0,
+        -0.115,
+        0
+      ],
+      "dir": [
+        0,
+        -1,
+        0
+      ]
+    }
+  },
+  "handle": {
+    "source": "named-node",
+    "confidence": 0.94,
+    "center": [
+      0,
+      -0.02,
+      0
+    ],
+    "axis": [
+      0,
+      1,
+      0
+    ],
+    "forwardAxis": [
+      0,
+      0,
+      -1
+    ],
+    "aimAxis": [
+      0,
+      1,
+      0
+    ],
+    "aimUp": [
+      0,
+      0,
+      1
+    ],
+    "lengthM": 0.19,
+    "radiusM": 0.0147,
+    "crossSectionM": [
+      0.013,
+      0.0164
+    ],
+    "guardOffsetM": 0.095,
+    "buttOffsetM": 0.095,
+    "overallLengthM": 1.006,
+    "tipLocal": [
+      0,
+      0.85,
+      0
+    ],
+    "offHandLocal": [
+      0,
+      -0.1136,
+      0
+    ],
+    "offHandGrip": {
+      "mode": "wrap",
+      "center": [
+        0,
+        -0.1136,
+        0
+      ],
+      "surfacePoint": [
+        0,
+        -0.1136,
+        0
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        0,
+        0,
+        -1
+      ],
+      "halfWidthM": 0.013,
+      "halfHeightM": 0.016,
+      "fingerControls": {
+        "curl": 0.86,
+        "thumb": 0.74,
+        "spread": -0.26
+      }
+    },
+    "matchedNodeName": "ring_sword_1 hilt"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "asset-studio.fps-context/1",
+  "name": "crossroads-ring-fps",
+  "rig": "fp-view-68",
+  "characterGlb": "../../content/first-person/ring-arms.glb",
+  "weaponGlb": "../../content/first-person/ring-sword.glb",
+  "weaponRig": "./ring-sword.weapon-rig.json",
+  "camera": {
+    "fovDeg": 70,
+    "nearM": 0.05,
+    "aspect": 1.7778,
+    "fpsOffset": [0, 0, 0]
+  },
+  "alignment": {
+    "maxAimYawDeg": 45,
+    "maxAimPitchDeg": 75,
+    "maxRollDeg": 60,
+    "maxScreenCoveragePct": 45,
+    "checkCrosshairOcclusion": false
+  }
+}

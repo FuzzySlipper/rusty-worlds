@@ -52,6 +52,7 @@ internal sealed class RingScene : IScene
 
     private readonly BoxWorld world;
     private readonly Bodies bodies;
+    private readonly FirstPersonHand firstPersonHand;
     private readonly RingStore store;
     private readonly Happenings happenings = new(kept: 40);
     private readonly CharacterObstacle[] solid = new CharacterObstacle[3];
@@ -68,6 +69,7 @@ internal sealed class RingScene : IScene
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(Boxes);
         bodies = new Bodies(engine, world, MoveTable.Read());
+        firstPersonHand = new FirstPersonHand(engine, world);
         store = making.Own(new RingStore(engine));
         if (saved is null && store.Last is JsonObject last) Values.Take(last);
         Wrong = store.WrongOnes.Count;
@@ -135,6 +137,7 @@ internal sealed class RingScene : IScene
     public void Reshape(BodySize player) => size = player;
     public SpatialSession Session => world.Session;
     internal Bodies Bodies => bodies;
+    internal FirstPersonHand FirstPersonHand => firstPersonHand;
     public WalkGround Ground { get; }
     public WalkGrid Grid => grid ??= world.Ways(new(-HalfSize, -1, -HalfSize), new(HalfSize, 3, HalfSize));
     public Vector3 PlayerFeet { get; }
@@ -511,8 +514,20 @@ internal sealed class RingScene : IScene
         if (!flown)
         {
             bool casts = Fight.CastsNow;
-            id = RingLook.Hand(world, Fight.Yours, id, EyeHeight, leftToo: !casts);
+            if (!InBoxes && Fight.Yours.Holding == Held.Sword)
+            {
+                firstPersonHand.Show(Fight.Yours, played);
+            }
+            else
+            {
+                firstPersonHand.HideThisFrame();
+                id = RingLook.Hand(world, Fight.Yours, id, EyeHeight, leftToo: !casts);
+            }
             if (casts) id = SpellLook.Hand(world, bodies, Fight.Spells!, id, played, EyeHeight);
+        }
+        else
+        {
+            firstPersonHand.HideThisFrame();
         }
         if (Looking && Fight.Last is { Moments: [.., var last] } blow) RingLook.Floor(world, blow, last, id);
         world.Publish();
