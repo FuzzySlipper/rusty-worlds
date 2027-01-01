@@ -488,14 +488,19 @@ public sealed class BodyMotionTests
             Assert.Equal(1, motion.LandingCount);
 
             // Measure steady-state allocations while walking with all motion channels active.
+            MoveStep landed = new() { Grounded = true, Landed = true, LandingSpeed = recordedSpeed };
             MoveStep steadyWalk = new() { Grounded = true, Travelled = Walk * Tick60, Speed = Walk };
-            for (int i = 0; i < 20; i++)
-                motion.Step(in steadyWalk, Walk, Sprint, Tick60);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-                motion.Step(in steadyWalk, Walk, Sprint, Tick60);
-            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert.Equal(0L, alloc);
+            Memory.None(() =>
+            {
+                BodyMotion fresh = new(amounts: MotionAmounts.Gentle);
+                fresh.Step(in landed, Walk, Sprint, Tick60);
+                for (int i = 0; i < 20; i++)
+                    fresh.Step(in steadyWalk, Walk, Sprint, Tick60);
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 1000; i++)
+                    fresh.Step(in steadyWalk, Walk, Sprint, Tick60);
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            });
         });
     }
 

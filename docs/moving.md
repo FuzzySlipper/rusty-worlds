@@ -112,6 +112,22 @@ The Engine keeps owning swimming sweeps, buoyancy, water drag and immersion (`Ch
 
 Start the `water` scene (`scripts/play.sh here water` or the Crossroads browser page): walk down the terraced bank (`WASD`) to wade and swim, compare the still west pool against the flowing east channel, hold `C` to dive under the stone arch and `Space` to rise, let the 15-second air gauge run out, and switch between gradual, immediate and no drowning harm (plus Protected and Water Breathing) on the developer menu's **Water & air** page.
 
+## Wall climbing (`ClimbHolds`, `IClimbHoldQuery`, `RayClimbHoldQuery` and `Climbing`)
+
+The Engine keeps owning rail attachment and capsule sweeps (`CharacterMovementRequest.Climb` / `CharacterMovementMode.Climbing`). Worlds provides the geometry-agnostic vertical profile check, ray-backed hold query, and climb state machine without wrapping `ProposeCharacterStep` or assuming voxels, blocks, or game-specific skill curves.
+
+- **Profile analysis (`ClimbHolds`):** `ClimbHolds.Read(ReadOnlySpan<ClimbSample>, in ClimbHoldTuning)` evaluates ordered face samples with zero allocations for steepness (`SteepestHoldUp`), downward-normal and box-collider overhang lean (`OverhangDown`, `OverhangLeanPerMetre` over `LeanOverMetres`), loose-surface stops (`Grip <= 0`), ledge/slope top-outs, and poorest hold grip along the run.
+- **Hold-query seam (`IClimbHoldQuery` & `RayClimbHoldQuery`):** `RayClimbHoldQuery` casts rays through Engine `ISpatialService.CastRay` into a `stackalloc` `ClimbSample` buffer and classifies surface grip via a game-supplied `IClimbSurfaceGrip` or `Func<SpatialHit, float>`. Games with specialised fast paths (such as Wandering's overworld integer grid) can implement `IClimbHoldQuery` directly.
+- **Climbing state machine (`Climbing`, `ClimbTuning`, `IClimbRules`, `ClimbStamina`, `ClimbSaveState`):**
+  1. Call `RequestClimb()` (deliberate toggle: opens the take-hold window when detached, or lets go when attached) or `Release()`.
+  2. Call `climbing.Prepare(feet, body, forward, verticalIntent, seconds, motionBefore, jumpPressed, aside)` -> `ClimbPlan`, pass `aside: climbPlan.Climbing` to `OnFoot.Prepare`, and hand `climbPlan.Movement` directly to `engine.Spatial.ProposeCharacterStep`. Walking steps (`ClimbGrip.None`) take a zero-raycast, zero-allocation fast path.
+  3. Pass the Engine's receipt to `climbing.Settle(climbPlan, receipt, verticalIntent, seconds)` -> `ClimbStep` (`Attached`, `Grabbed`, `Released`, `Exertion`, `Grip`, `Stop`, `TopsOut`, `ClimbedMetres`, `VerticalDelta`).
+  4. Optional `ClimbStamina` handles grip-scaled climbing/hanging drain, ground-only recovery, and take-hold reserve; games with shared stamina or `Bodies` gauges leave `stamina` null and consume `ClimbStep.Exertion` / `Grip` directly, while `IClimbRules` overrides eligibility, speed, effective grip, and drain scaling. `Read()`/`Restore(ClimbSaveState)` resume mid-wall climbs across save/reload without dropping the climber.
+
+```bash
+dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQualifiedName~Climbing"
+```
+
 ## First-person view (`FirstPersonView`)
 
 The Engine owns the camera handle, interpolation, field-of-view/sensitivity/inversion/camera-motion options (`FpsInput` and `IPlayerOptionsService`) and rendering. Worlds does not wrap `Camera` or `ICameraViewService`: `FirstPersonView` computes one authoritative `Gaze` and builds the `CameraDescriptor` and `CameraSampleRequest` a game passes directly to `engine.CameraView.UpdateCameraSample`.

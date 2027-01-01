@@ -208,8 +208,28 @@ public sealed class DirectivesTests
         world.Sleep(12);
 
         Directive active = world.Directives.Find(steward.Number)!;
-        Assert.Equal(DirectiveStatus.Active, active.Status);
+        Assert.Equal((DirectiveStatus.Active, 1, 34.0), (active.Status, active.Runs, active.NextAt));
         Assert.Equal(1, world.ThreatCalls);
+
+        // Save at t=12 while the same fire persists, reload, and call Look(12) — must NOT re-fire OnThreat or drift NextAt!
+        VentureWorld reloaded = world.Reloaded();
+        reloaded.StayActiveOnThreat = true;
+        reloaded.Clock.Look();
+
+        Directive afterReload = reloaded.Directives.Find(steward.Number)!;
+        Assert.Equal((DirectiveStatus.Active, 1, 34.0), (afterReload.Status, afterReload.Runs, afterReload.NextAt));
+        Assert.Equal(0, reloaded.ThreatCalls);
+
+        // A genuinely new threat (different hazard or re-raised threat) DOES fire immediately!
+        reloaded.Sleep(3); // t=15
+        reloaded.Stashes.Calm(reloaded.Site("shop").Part("store"), 15);
+        reloaded.Clock.Look();
+        reloaded.Stashes.Threaten(reloaded.Site("shop").Part("store"), "flood", 15);
+        reloaded.Clock.Look();
+
+        Directive afterNewThreat = reloaded.Directives.Find(steward.Number)!;
+        Assert.Equal((DirectiveStatus.Active, 2, 39.0), (afterNewThreat.Status, afterNewThreat.Runs, afterNewThreat.NextAt));
+        Assert.Equal(1, reloaded.ThreatCalls);
     }
 
     [Theory]

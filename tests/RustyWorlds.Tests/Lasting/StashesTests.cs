@@ -227,7 +227,7 @@ public sealed class StashesTests
         sites.Set(barn.Part("loft"), Left.Gone, 55);
         stashes.PartChanged(barn.Part("loft"), Left.Whole, 55, "fire");
         Assert.True(stashes.TryGet("loft chest", out Stash? pending));
-        Assert.NotNull(pending.PendingDamage);
+        Assert.Single(pending.PendingDamages!);
 
         if (saveBeforeFirstVisit)
         {
@@ -243,9 +243,79 @@ public sealed class StashesTests
         Assert.True(game.Contents.TryGet("loft chest", out HoldsThings? chest));
         Assert.Equal("coin 8", game.Larder.In(chest.Container));
         Assert.True(stashes.TryGet("loft chest", out Stash? after));
-        Assert.Null(after.PendingDamage);
+        Assert.Null(after.PendingDamages);
         StashImpact impact = Assert.Single(impacts);
         Assert.Equal((55d, 3ul, 8ul), (impact.Moment, impact.DestroyedCount, impact.SurvivingCount));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Multiple_offsite_hazards_before_first_load_apply_in_order_and_match_a_loaded_stash(bool saveBeforeFirstVisit)
+    {
+        (string loadedContents, string[] loadedHazards) = RunScenario(loadedFromStart: true, saveBeforeFirstVisit: false);
+        (string deferredContents, string[] deferredHazards) = RunScenario(loadedFromStart: false, saveBeforeFirstVisit: saveBeforeFirstVisit);
+
+        // Fire destroys paper (apple + book); collapse then destroys metal (hammer), leaving only coins — identical loaded vs never-loaded!
+        Assert.Equal("coin 8", loadedContents);
+        Assert.Equal(loadedContents, deferredContents);
+        Assert.Equal(["fire", "collapse"], loadedHazards);
+        Assert.Equal(loadedHazards, deferredHazards);
+
+        static (string Contents, string[] Hazards) RunScenario(bool loadedFromStart, bool saveBeforeFirstVisit)
+        {
+            Cottage game = new(counts: true);
+            game.Village.Walls.Add((new(-60, -1, -60), new(60, 0, 60)));
+            Sites sites = new(new SimpleSiteRules(), []);
+            Site barn = sites.Add(new SitePlan("barn", new PartPlan("loft")));
+            List<StashImpact> impacts = [];
+            MultiHazardRules rules = new(impacts);
+            Stashes stashes = new(sites, game.Contents, rules);
+
+            if (loadedFromStart) AddChest();
+            stashes.Bind("loft chest", barn.Part("loft"), Owner.Of(game.Player), "chest");
+
+            // First hazard: fire burns paper/food (apple + book) while metal survives.
+            stashes.Strike(barn.Part("loft"), StashExposure.Damage(new Cause(Became.Burnt, Because: "barn fire"), "fire"), 30);
+            // Second hazard before first load: collapse crushes the hammer while coins survive in the rubble.
+            stashes.Strike(barn.Part("loft"), StashExposure.Damage(new Cause(Became.BrokenToPieces, Because: "roof collapse"), "collapse"), 45);
+
+            if (!loadedFromStart)
+            {
+                Assert.True(stashes.TryGet("loft chest", out Stash? queued));
+                Assert.Equal(2, queued.PendingDamages!.Count);
+                if (saveBeforeFirstVisit)
+                {
+                    StashesState saved = StateSnapshot.RoundTrip(stashes.Read(), SavedJson.Default.StashesState);
+                    stashes = new Stashes(sites, game.Contents, rules);
+                    stashes.Restore(saved);
+                }
+                AddChest();
+                game.Contents.Step();
+                Assert.True(stashes.TryGet("loft chest", out Stash? drained));
+                Assert.Null(drained.PendingDamages);
+            }
+
+            Assert.True(game.Contents.TryGet("loft chest", out HoldsThings? chest));
+            return (game.Larder.In(chest.Container), [.. impacts.Select(i => i.Hazard)]);
+
+            void AddChest() => game.Add("loft chest", new(-1, 0, -1), game.Larder.Chest((Larder.Apple, 3), (Larder.Book, 1), (Larder.Hammer, 1), (Larder.Coin, 8)));
+        }
+    }
+
+    private sealed class MultiHazardRules(List<StashImpact> impacts) : IStashRules
+    {
+        public StashExposure OnPartChanged(Stash stash, SitePart part, Left was, double moment, string? hazard) => StashExposure.None;
+
+        public StashItemFate ItemFate(Stash stash, ItemDefinitionId item, bool isUnique, SitePart part, string hazard) =>
+            hazard switch
+            {
+                "fire" => item == Larder.Apple.Id || item == Larder.Book.Id ? StashItemFate.Destroyed : StashItemFate.Survives,
+                "collapse" => item == Larder.Hammer.Id ? StashItemFate.Destroyed : StashItemFate.Survives,
+                _ => StashItemFate.Survives,
+            };
+
+        public void Affected(StashImpact impact) => impacts.Add(impact);
     }
 
     private sealed class SimpleSiteRules : ISiteRules

@@ -411,9 +411,15 @@ internal sealed class HarbourHoldings : IActorMaker<string, string>, IRosterRule
     void IDirectiveRules.Changed(Directive directive, double at, string what)
     {
         bool ours = directive.Principal == Owner.Of(Player);
-        if (what == "evacuated" && directive.Stash is string from && directive.FallbackStash is string to && Stashes.TryGet(from, out Stash? stash))
-            Chronicle.RecordStashEvacuated(stash, to, at, movedCount: 1, cause: "fire", playerInvolved: ours, actors: [directive.Agent]);
-        Chronicle.RecordDirective(directive, at, playerInvolved: ours);
+        if (what is "evacuated" or "partially evacuated"
+            && directive.Stash is string from && directive.FallbackStash is string to
+            && Stashes.TryGet(from, out Stash? stash)
+            && directive.LastMoved is > 0 and ulong moved)
+        {
+            Chronicle.RecordStashEvacuated(stash, to, at, movedCount: moved, cause: stash.Threat ?? "fire", playerInvolved: ours, actors: [directive.Agent]);
+        }
+        if (ChronicleKind.ForDirectiveChange(what) is string kind)
+            Chronicle.RecordDirective(directive, at, kind: kind, playerInvolved: ours);
     }
 
     // IHarmRules — actor deaths and political consequences feed Chronicle naturally!

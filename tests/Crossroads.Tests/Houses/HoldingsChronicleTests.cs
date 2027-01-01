@@ -52,12 +52,13 @@ public sealed class HoldingsChronicleTests
         History deed = world.Histories.Of(HarbourHoldings.DeedName)!;
         if (evacuate)
         {
-            // Everything evacuated to safe vault before collapse; deed is intact and Chronicle recorded evacuation.
+            // Everything evacuated to safe vault before collapse; deed is intact and Chronicle recorded exact moved count (15 coins + 6 grain + 2 uniques = 23).
             Assert.False(deed.IsOver);
             Assert.Equal(HarbourHoldings.SafeVault, deed.Last.InName);
             Assert.Equal("coin 15, grain 6, deed, iron-box", world.ContentsOf(HarbourHoldings.SafeVault));
             Assert.Equal("", world.ContentsOf(HarbourHoldings.ShopChest));
-            Assert.Contains(world.Chronicle.Entries, e => e.Kind == ChronicleKind.StashEvacuated && e.Subject == HarbourHoldings.ShopChest);
+            ChronicleEntry evacuated = Assert.Single(world.Chronicle.Entries, e => e.Kind == ChronicleKind.StashEvacuated && e.Subject == HarbourHoldings.ShopChest);
+            Assert.Equal("23", evacuated.Facts!["moved"]);
         }
         else
         {
@@ -99,13 +100,21 @@ public sealed class HoldingsChronicleTests
         world.Sleep(2 * HarbourHoldings.Day);
         Assert.Equal(1, world.Directives.Find(stake.Number)!.Runs);
 
+        int executedBeforeRebuild = world.Chronicle.CountMatching(new ChronicleQuery { Kind = ChronicleKind.DirectiveExecuted, Actor = "shop-clerk" });
+        Assert.Equal(1, executedBeforeRebuild);
+
         world.RebuildShop();
         Assert.Equal(DirectiveStatus.Active, world.Directives.Find(stake.Number)!.Status);
+        // Rebuilding resumes the directive without logging a phantom execution before the next sale!
+        Assert.Equal(executedBeforeRebuild, world.Chronicle.CountMatching(new ChronicleQuery { Kind = ChronicleKind.DirectiveExecuted, Actor = "shop-clerk" }));
+        Assert.Equal(1, world.Chronicle.CountMatching(new ChronicleQuery { Kind = ChronicleKind.DirectiveResumed, Actor = "shop-clerk" }));
+
         // Restock grain after the fire burnt the old grain so the resumed shop stake can sell again.
         Assert.NotNull(world.BuyGrainFromDepot(sacks: 4, coinsPaid: 4));
 
         world.Sleep(HarbourHoldings.Day + 1);
         Assert.Equal(2, world.Directives.Find(stake.Number)!.Runs);
+        Assert.Equal(2, world.Chronicle.CountMatching(new ChronicleQuery { Kind = ChronicleKind.DirectiveExecuted, Actor = "shop-clerk" }));
 
         static string RunThreeDays(Action<HarbourHoldings> run, double? saveAtDay)
         {

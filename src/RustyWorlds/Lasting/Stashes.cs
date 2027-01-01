@@ -98,8 +98,8 @@ public sealed record Stash(string Thing, string Site, string Part, Owner Owner, 
     /// <summary>World moment when the container was destroyed, or null while it still stands.</summary>
     public double? DestroyedAt { get; init; }
 
-    /// <summary>Deferred damage awaiting first materialization of a stash that was hit off-site before ever loading.</summary>
-    public PendingStashDamage? PendingDamage { get; init; }
+    /// <summary>Ordered deferred hazards awaiting first materialization of a stash that was hit off-site before ever loading.</summary>
+    public IReadOnlyList<PendingStashDamage>? PendingDamages { get; init; }
 
     /// <summary>Whether the stash is currently threatened and not yet destroyed.</summary>
     public bool IsThreatened => !Destroyed && Threat is not null;
@@ -157,7 +157,7 @@ public sealed record StashState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double? ThreatenedSince = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Destroyed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double? DestroyedAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] PendingStashDamage? PendingDamage = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] IReadOnlyList<PendingStashDamage>? PendingDamages = null);
 
 /// <summary>What a save has of all stashes bound to sites.</summary>
 public sealed record StashesState(IReadOnlyList<StashState> All);
@@ -437,7 +437,7 @@ public sealed class Stashes
         for (int i = 0; i < all.Count; i++)
         {
             Stash one = all[i];
-            states[i] = new(one.Thing, one.Site, one.Part, WriteOwner(one.Owner), one.Kind, one.Threat, one.ThreatenedSince, one.Destroyed, one.DestroyedAt, one.PendingDamage);
+            states[i] = new(one.Thing, one.Site, one.Part, WriteOwner(one.Owner), one.Kind, one.Threat, one.ThreatenedSince, one.Destroyed, one.DestroyedAt, one.PendingDamages);
         }
         return new(states);
     }
@@ -460,7 +460,7 @@ public sealed class Stashes
                 ThreatenedSince = one.ThreatenedSince,
                 Destroyed = one.Destroyed,
                 DestroyedAt = one.DestroyedAt,
-                PendingDamage = one.PendingDamage,
+                PendingDamages = one.PendingDamages is { Count: > 0 } pending ? [.. pending] : null,
             };
             AddInternal(restored);
             if (!restored.Destroyed && contents.TryGet(restored.Thing, out HoldsThings? here)) OnLoaded(here);
@@ -470,7 +470,7 @@ public sealed class Stashes
 
     /// <summary>
     /// Called by <see cref="Contents.Here"/> when a container enters the scene: realizes lazy <see cref="HoldsThings.Fills"/>
-    /// on bound stashes so leaving before opening persists their stock, and applies any <see cref="Stash.PendingDamage"/>
+    /// on bound stashes so leaving before opening persists their stock, and applies any <see cref="Stash.PendingDamages"/>
     /// recorded while the stash was unloaded before first access. Allocates nothing for non-stash things.
     /// </summary>
     internal void OnLoaded(HoldsThings its)
@@ -479,22 +479,34 @@ public sealed class Stashes
         Stash current = all[index];
         if (current.Destroyed) return;
         MaterializeStock(its);
-        if (current.PendingDamage is not PendingStashDamage pending) return;
+        if (current.PendingDamages is not { Count: > 0 } pendingList) return;
 
         SitePart part = RequirePart(current.Site, current.Part);
-        Cause cause = new(pending.CauseWhat, Because: pending.CauseBecause);
-        (ulong destroyedCount, ulong survivingCount, IReadOnlyList<StashLoss> losses) = DamageItems(current, part, pending.Hazard, cause, destroyAll: false);
-        bool remove = pending.RemoveIfEmpty && survivingCount == 0 && !contents.Things.IsGone(current.Thing);
-        Stash updated = current with
-        {
-            PendingDamage = null,
-            Destroyed = remove ? true : current.Destroyed,
-            DestroyedAt = remove ? pending.Moment : current.DestroyedAt,
-        };
-        all[index] = updated;
+        all[index] = current with { PendingDamages = null };
         Revision++;
-        if (remove) (pendingRemovals ??= []).Add((current.Thing, cause));
-        rules.Affected(new StashImpact(updated, part, pending.Moment, pending.Hazard, Threatened: false, destroyedCount, survivingCount, remove, losses));
+
+        for (int p = 0; p < pendingList.Count; p++)
+        {
+            PendingStashDamage pending = pendingList[p];
+            if (!byThing.TryGetValue(thing, out index)) return;
+            current = all[index];
+            if (current.Destroyed) return;
+
+            Cause cause = new(pending.CauseWhat, Because: pending.CauseBecause);
+            (ulong destroyedCount, ulong survivingCount, IReadOnlyList<StashLoss> losses) = DamageItems(current, part, pending.Hazard, cause, destroyAll: false);
+            bool remove = pending.RemoveIfEmpty && survivingCount == 0 && !contents.Things.IsGone(current.Thing);
+            Stash updated = current with
+            {
+                PendingDamages = null,
+                Destroyed = remove ? true : current.Destroyed,
+                DestroyedAt = remove ? pending.Moment : current.DestroyedAt,
+            };
+            all[index] = updated;
+            Revision++;
+            if (remove) (pendingRemovals ??= []).Add((current.Thing, cause));
+            rules.Affected(new StashImpact(updated, part, pending.Moment, pending.Hazard, Threatened: false, destroyedCount, survivingCount, remove, losses));
+            if (remove) return;
+        }
     }
 
     /// <summary>Flushes any empty containers marked for removal during <see cref="OnLoaded"/> once <see cref="Things.Add"/> has returned.</summary>
@@ -554,12 +566,14 @@ public sealed class Stashes
                 bool hasPersistedStock = loadedHere || contents.Things.KeptOf(current.Thing, "holds") is not null;
                 if (!hasPersistedStock && !contents.Things.IsGone(current.Thing))
                 {
-                    // Stash has never been loaded or persisted yet; defer damage so its first Fills materializes into damaged state.
+                    // Stash has never been loaded or persisted yet; append deferred damage in order so first load applies every hazard before access.
+                    PendingStashDamage next = new(hazard, exposure.Cause.What, moment, exposure.Cause.Because, exposure.RemoveIfEmpty);
+                    IReadOnlyList<PendingStashDamage> queue = current.PendingDamages is { Count: > 0 } existing ? [.. existing, next] : [next];
                     Stash deferred = current with
                     {
                         Threat = null,
                         ThreatenedSince = null,
-                        PendingDamage = new PendingStashDamage(hazard, exposure.Cause.What, moment, exposure.Cause.Because, exposure.RemoveIfEmpty),
+                        PendingDamages = queue,
                     };
                     all[index] = deferred;
                     Revision++;
@@ -568,7 +582,7 @@ public sealed class Stashes
 
                 (ulong destroyedCount, ulong survivingCount, IReadOnlyList<StashLoss> losses) = DamageItems(current, part, hazard, exposure.Cause, destroyAll: false);
                 bool removed = false;
-                Stash updated = current with { Threat = null, ThreatenedSince = null, PendingDamage = null };
+                Stash updated = current with { Threat = null, ThreatenedSince = null, PendingDamages = null };
                 if (exposure.RemoveIfEmpty && survivingCount == 0 && !contents.Things.IsGone(current.Thing))
                 {
                     RemoveStash(current.Thing, exposure.Cause);
@@ -592,7 +606,7 @@ public sealed class Stashes
                     RemoveStash(current.Thing, exposure.Cause);
                     removed = true;
                 }
-                Stash updated = current with { Threat = null, ThreatenedSince = null, PendingDamage = null, Destroyed = true, DestroyedAt = moment };
+                Stash updated = current with { Threat = null, ThreatenedSince = null, PendingDamages = null, Destroyed = true, DestroyedAt = moment };
                 all[index] = updated;
                 Revision++;
                 StashImpact impact = new(updated, part, moment, hazard, Threatened: false, destroyedCount, SurvivingCount: 0, removed, losses);

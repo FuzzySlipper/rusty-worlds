@@ -18,9 +18,23 @@ public static class ChronicleKind
     public const string DirectiveIssued = "directive.issued";
     public const string DirectiveExecuted = "directive.executed";
     public const string DirectivePaused = "directive.paused";
+    public const string DirectiveResumed = "directive.resumed";
+    public const string DirectiveRedirected = "directive.redirected";
     public const string DirectiveEnded = "directive.ended";
     public const string QuestMilestone = "quest.milestone";
     public const string PoliticalMilestone = "political.milestone";
+
+    /// <summary>Maps a <see cref="IDirectiveRules.Changed"/> event word to a <see cref="ChronicleKind"/>, or null for unknown events.</summary>
+    public static string? ForDirectiveChange(string what) => what switch
+    {
+        "issued" => DirectiveIssued,
+        "executed" => DirectiveExecuted,
+        "paused" or "evacuated" or "partially evacuated" => DirectivePaused,
+        "resumed" => DirectiveResumed,
+        "redirected" => DirectiveRedirected,
+        "completed" or "cancelled" or "aborted" => DirectiveEnded,
+        _ => null,
+    };
 }
 
 /// <summary>One immutable, append-only fact recorded in a <see cref="Chronicle"/>.</summary>

@@ -8,6 +8,7 @@ using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Lasting;
 using RustyWorlds.Living;
+using RustyWorlds.Moving;
 using RustyWorlds.Noticing;
 using RustyWorlds.Questing;
 using RustyWorlds.Roads;
@@ -261,7 +262,7 @@ public sealed class StateRoundTripFixtureTests
                         ThreatenedSince: 215.5,
                         Destroyed: true,
                         DestroyedAt: 260.0,
-                        PendingDamage: new PendingStashDamage("fire", "burnt", 245.0, "harbour fire", RemoveIfEmpty: true)),
+                        PendingDamages: [new PendingStashDamage("fire", "burnt", 245.0, "harbour fire", RemoveIfEmpty: true)]),
                 ]),
             new StashesState([]),
             """{"All":[{"Thing":"shop-chest","Site":"harbour-shop","Part":"upper-back"}]}"""),
@@ -293,7 +294,11 @@ public sealed class StateRoundTripFixtureTests
                         EndedAt: 240.0,
                         Runs: 4,
                         PauseReason: DirectiveReason.Shortage,
-                        LastSummary: "delivered 6 sacks"),
+                        LastSummary: "delivered 6 sacks",
+                        LastMoved: 12,
+                        HandledThreat: "fire",
+                        HandledThreatSince: 190.0,
+                        HandledRuin: true),
                 ]),
             new DirectivesState(0, []),
             """{"Given":3,"All":[{"Number":3,"Kind":"wagon","Agent":"north-carter","Principal":"@11","Posture":"trade","IssuedAt":100}]}"""),
@@ -319,6 +324,27 @@ public sealed class StateRoundTripFixtureTests
                 ]),
             new ChronicleState(0, []),
             """{"NextSequence":2,"Entries":[{"Sequence":1,"At":180.5,"Kind":"site.destroyed"}]}"""),
+
+        new(
+            nameof(ClimbSaveState),
+            typeof(ClimbSaveState),
+            new ClimbSaveState(
+                Attached: true,
+                TakeHoldSeconds: 0.35f,
+                LastGrip: 0.7f,
+                LastStop: ClimbStop.Overhang),
+            new ClimbSaveState(Attached: false),
+            """{"Attached":true}"""),
+
+        new(
+            nameof(ClimbStaminaState),
+            typeof(ClimbStaminaState),
+            new ClimbStaminaState(
+                Current: 42.5f,
+                Maximum: 120f,
+                Blocked: true),
+            new ClimbStaminaState(Current: 0f, Maximum: 100f),
+            """{"Current":42.5,"Maximum":120}"""),
     ];
 
     public static TheoryData<string> FixtureNames => [.. Fixtures.Select(f => f.Name)];
@@ -453,7 +479,27 @@ public sealed class StateRoundTripFixtureTests
             StateSnapshot.Write(savedJourney, SavedJson.Default.JourneyState),
             StateSnapshot.Write(Assert.Single(restoredJourneys.Read()), SavedJson.Default.JourneyState));
 
-        // 5. Stashes (StashesState)
+        // 5. Climbing & ClimbStamina (ClimbSaveState / ClimbStaminaState)
+        RayClimbHoldQuery climbQuery = new(bed.Engine.Spatial, bed.Session);
+        ClimbStamina climbStamina = new(new ClimbStaminaTuning { Maximum = 120f });
+        climbStamina.Spend(35f);
+        climbStamina.Blocked = true;
+        Climbing climbing = new(climbQuery, stamina: climbStamina);
+        climbing.Restore(new ClimbSaveState(Attached: true, TakeHoldSeconds: 0f, LastGrip: 0.6f, LastStop: ClimbStop.Loose));
+        ClimbSaveState savedClimb = StateSnapshot.RoundTrip(climbing.Read(), SavedJson.Default.ClimbSaveState);
+        Climbing restoredClimbing = new(climbQuery);
+        restoredClimbing.Restore(savedClimb);
+        Assert.Equal(
+            StateSnapshot.Write(savedClimb, SavedJson.Default.ClimbSaveState),
+            StateSnapshot.Write(restoredClimbing.Read(), SavedJson.Default.ClimbSaveState));
+        ClimbStaminaState savedStamina = StateSnapshot.RoundTrip(climbStamina.Read(), SavedJson.Default.ClimbStaminaState);
+        ClimbStamina restoredStamina = new();
+        restoredStamina.Restore(savedStamina);
+        Assert.Equal(
+            StateSnapshot.Write(savedStamina, SavedJson.Default.ClimbStaminaState),
+            StateSnapshot.Write(restoredStamina.Read(), SavedJson.Default.ClimbStaminaState));
+
+        // 6. Stashes (StashesState)
         Cottage cottage = new();
         Sites sites = new(new PlainSiteRules(), []);
         Site shop = sites.Add(new SitePlan("shop", new PartPlan("store")));
@@ -467,7 +513,7 @@ public sealed class StateRoundTripFixtureTests
             StateSnapshot.Write(savedStashes, SavedJson.Default.StashesState),
             StateSnapshot.Write(restoredStashes.Read(), SavedJson.Default.StashesState));
 
-        // 6. Directives (DirectivesState)
+        // 7. Directives (DirectivesState)
         Directives directives = new(new PlainDirectiveRules()) { Sites = sites, Stashes = stashes };
         directives.Issue(new DirectiveSpec("wagon", "carter", Owner.Of(Alice), StandingPosture.Trade, 24.0)
         {
@@ -485,7 +531,7 @@ public sealed class StateRoundTripFixtureTests
             StateSnapshot.Write(savedDirectives, SavedJson.Default.DirectivesState),
             StateSnapshot.Write(restoredDirectives.Read(), SavedJson.Default.DirectivesState));
 
-        // 7. Chronicle (ChronicleState)
+        // 8. Chronicle (ChronicleState)
         Chronicle chronicle = new();
         chronicle.RecordDeath(42.0, "bandit", place: "north-road", killer: "player", cause: "arrow", playerInvolved: true);
         chronicle.RecordSiteChange(shop.Part("store"), Left.Damaged, 50.0, cause: "mended");
