@@ -4,6 +4,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Playing;
 using RustyWorlds.Tests.Handling;
 using RustyWorlds.Trading;
 
@@ -172,40 +173,169 @@ public sealed class RecipesTests
     }
 
     [Fact]
-    public void Unique_output_discards_entity_on_failure_and_commits_on_success()
+    public void Unique_output_participates_in_Check_discards_on_failure_and_leaves_no_orphan_entities()
     {
         int discarded = 0;
+        List<Actor> createdActors = [];
+        UniqueOutputFactory hammerFactory = new(
+            Create: () =>
+            {
+                EntityId id = game.Village.Store.Create();
+                createdActors.Add(new Actor(game.Village.Store, id));
+                return new ItemState(id, Larder.Hammer);
+            },
+            Discard: item =>
+            {
+                discarded++;
+                game.Village.Store.Destroy(item.Entity);
+            });
+
+        Assert.Throws<ArgumentNullException>(() => new UniqueOutputFactory(null!, _ => { }));
+        Assert.Throws<ArgumentNullException>(() => new UniqueOutputFactory(() => null!, null!));
+
         Recipe forge = new(
             "forge-hammer",
             Inputs: [new RecipeInput(Larder.Coin.Id, 2)],
-            Outputs:
-            [
-                new RecipeOutput(Larder.Hammer.Id)
-                {
-                    MakeUnique = () => new ItemState(game.Village.Store.Create(), Larder.Hammer),
-                    DiscardUnique = item =>
-                    {
-                        discarded++;
-                        game.Village.Store.Destroy(item.Entity);
-                    },
-                },
-            ]);
+            Outputs: [new RecipeOutput(Larder.Hammer.Id) { Unique = hammerFactory }]);
 
         RecipeContext ctx = new(crafter);
+
         // Probe check fails on missing input and discards its probe entity cleanly.
         RecipeRefusal? missing = recipes.Check(forge, ctx);
         Assert.Equal(RecipeStop.MissingInput, missing!.Value.Stop);
         Assert.Equal(1, discarded);
+        Assert.Equal(createdActors.Count, discarded);
+        Assert.False(createdActors[^1].IsAlive);
+        Assert.False(larder.Store.TryGetItem(createdActors[^1].Entity, out _));
 
-        // Give coins: Check probes and discards, then Craft commits without discarding!
+        // Full separate destination with sufficient coins: Check AND Craft both refuse with NoRoom and leave zero orphan entities!
+        larder.Most["full-box"] = 1;
+        game.Add("full-box", new Vector3(0, 0, -1), new HoldsThings(game.Contents) { Look = Larder.Look });
+        Container box = game.Contents.TryGet("full-box", out HoldsThings? held) ? held.Container : throw new InvalidOperationException();
+        larder.Put(box, Larder.Apple, 1);
         larder.Put(pack, Larder.Coin, 2);
+
+        RecipeContext toFullBox = new(crafter, "full-box") { Crafter = crafter };
+        RecipeRefusal? checkFull = recipes.Check(forge, toFullBox);
+        Assert.NotNull(checkFull);
+        Assert.Equal(RecipeStop.NoRoom, checkFull!.Value.Stop);
+        Assert.Equal(createdActors.Count, discarded);
+        Assert.False(createdActors[^1].IsAlive);
+        Assert.False(larder.Store.TryGetItem(createdActors[^1].Entity, out _));
+
+        RecipeResult craftFull = recipes.Craft(forge, toFullBox);
+        Assert.False(craftFull.Succeeded);
+        Assert.Equal(RecipeStop.NoRoom, craftFull.Refusal!.Value.Stop);
+        Assert.Equal(createdActors.Count, discarded);
+        Assert.False(createdActors[^1].IsAlive);
+        Assert.False(larder.Store.TryGetItem(createdActors[^1].Entity, out _));
+        Assert.Equal(2UL, recipes.CountAvailable(crafter, Larder.Coin.Id));
+
+        // Destination with room: Check probes & discards, then Craft commits with 1 live entity!
         Assert.Null(recipes.Check(forge, ctx));
-        Assert.Equal(2, discarded);
+        Assert.Equal(createdActors.Count, discarded);
+        Assert.False(createdActors[^1].IsAlive);
 
         RecipeResult result = recipes.Craft(forge, ctx);
         Assert.True(result.Succeeded);
-        Assert.Equal(2, discarded);
+        Assert.Equal(createdActors.Count - 1, discarded);
         Assert.Equal(1UL, recipes.CountAvailable(crafter, Larder.Hammer.Id));
+        Assert.True(createdActors[^1].IsAlive);
+        Assert.True(larder.Store.TryGetItem(createdActors[^1].Entity, out _));
+    }
+
+    [Fact]
+    public void Timed_recipe_composes_with_Uses_and_Promises_without_early_output()
+    {
+        // 1. Timed recipe via Uses (Use.Takes = recipe.CraftTime): no early output, single atomic completion when due.
+        Recipe brew = new(
+            "brew-torch",
+            Inputs: [new RecipeInput(Larder.Apple.Id, 2)],
+            Outputs: [new RecipeOutput(Larder.Torch.Id, 1)])
+        {
+            CraftTime = 2.0f,
+        };
+        Verb craftVerb = new("craft", "Crafts at the bench.") { Takes = Verb.AtIt };
+        RecipeContext ctx = new(crafter) { Crafter = crafter };
+        Assert.True(game.Things.Add("worktable", Cottage.Spot(new Vector3(0, 0, -1), 0f), Cottage.Box,
+            actor => actor.Give(new TimedRecipePart(recipes, brew, craftVerb, _ => ctx))));
+
+        // Refused before inputs exist.
+        Assert.NotNull(game.Uses.WouldRefuse(crafter, "worktable", "craft"));
+
+        // Supply inputs and begin timed craft.
+        larder.Put(pack, Larder.Apple, 2);
+        Assert.Null(game.Uses.Begin(crafter, "worktable", "craft"));
+        Assert.True(game.Uses.Busy(crafter));
+
+        // Halfway through CraftTime: still busy, no output created yet, inputs untouched.
+        game.Uses.Step(1.0f);
+        Assert.True(game.Uses.Busy(crafter));
+        Assert.Equal(0UL, recipes.CountAvailable(crafter, Larder.Torch.Id));
+        Assert.Equal(2UL, recipes.CountAvailable(crafter, Larder.Apple.Id));
+
+        // Complete CraftTime: single atomic craft executes once.
+        game.Uses.Step(1.1f);
+        Assert.False(game.Uses.Busy(crafter));
+        Assert.Equal(1UL, recipes.CountAvailable(crafter, Larder.Torch.Id));
+        Assert.Equal(0UL, recipes.CountAvailable(crafter, Larder.Apple.Id));
+
+        // 2. Timed recipe via Promises: due at now + CraftTime, no early output, completes atomically on SettleAt.
+        larder.Put(pack, Larder.Apple, 2);
+        Ownership ownership = new(game.Things, game.Village.Ledger, larder.Marks, new PlainOwners());
+        int executions = 0;
+        Promises promises = new(new RecipePromiseRules(recipes, brew, ctx, () => executions++), ownership);
+        Promise order = promises.Give(brew.Id, Owner.Of(crafter), Owner.Of(crafter), made: 10.0, due: 10.0 + brew.CraftTime, about: "worktable");
+
+        promises.SettleAt(10.0 + brew.CraftTime - 0.1);
+        Assert.Equal(0, executions);
+        Assert.Equal(1UL, recipes.CountAvailable(crafter, Larder.Torch.Id));
+
+        promises.SettleAt(10.0 + brew.CraftTime);
+        Assert.Equal(1, executions);
+        Assert.Equal(2UL, recipes.CountAvailable(crafter, Larder.Torch.Id));
+        Assert.Equal(0UL, recipes.CountAvailable(crafter, Larder.Apple.Id));
+        Assert.Empty(promises.Open);
+    }
+
+    private sealed class TimedRecipePart(Recipes recipes, Recipe recipe, Verb verb, Func<Asking, RecipeContext> contextOf) : IOffersUses
+    {
+        public IReadOnlyList<Verb> Verbs { get; } = [verb];
+
+        public void Offer(in Asking asking, List<Use> uses)
+        {
+            RecipeRefusal? why = recipes.Check(recipe, contextOf(asking));
+            uses.Add(new Use(verb, $"Craft {recipe.Id}") { Takes = recipe.CraftTime, WhyNot = why?.Said });
+        }
+
+        public string? Do(in Asking asking, Verb verb)
+        {
+            RecipeResult result = recipes.Craft(recipe, contextOf(asking));
+            return result.Succeeded ? null : result.Refusal?.Said ?? "Could not craft.";
+        }
+    }
+
+    private sealed class RecipePromiseRules(Recipes recipes, Recipe recipe, RecipeContext ctx, Action onDone) : IPromiseRules
+    {
+        public Falls Due(Promise its, double at)
+        {
+            if (its.What == recipe.Id)
+            {
+                RecipeResult res = recipes.Craft(recipe, ctx);
+                Assert.True(res.Succeeded);
+                onDone();
+            }
+            return Falls.Over;
+        }
+    }
+
+    private sealed class PlainOwners : IOwnerRules
+    {
+        public Owner Around(string thing, in Spot began) => Owner.Nobody;
+        public Leave May(in Asking asking, Verb verb, in Owner owner) => Leave.Free;
+        public bool IsOf(ActorId who, string group) => false;
+        public Owner? After(in Owner gone) => null;
+        public string Says(in Owner owner) => "theirs";
     }
 
     [Fact]

@@ -306,10 +306,9 @@ public sealed class Mechanisms(ClosedWays? ways = null)
             case TriggerMode.TimedReset:
                 if (trigger.On && !trigger.Spec.RefreshOnRetrigger)
                     return new(false, MechanismStop.AlreadyActive);
-                bool wasOn = trigger.On;
                 trigger.On = true;
                 trigger.Remaining = trigger.Spec.ResetAfter;
-                NotifyTrigger(trigger, pulsed: !wasOn);
+                NotifyTrigger(trigger, pulsed: true);
                 return new(true, MechanismStop.None);
 
             default:
@@ -363,22 +362,66 @@ public sealed class Mechanisms(ClosedWays? ways = null)
         }
     }
 
-    /// <summary>Advances timed-reset triggers and moving walls/gates. Zero heap allocations.</summary>
+    /// <summary>
+    /// Advances timed-reset triggers and moving walls/gates. Sub-steps up to each timed-reset expiry so targets
+    /// finish traveling in their prior direction up to the expiry instant before reversing for the remainder.
+    /// Zero heap allocations.
+    /// </summary>
     public void Step(float seconds)
     {
         if (seconds <= 0f || !float.IsFinite(seconds)) return;
 
-        for (int i = 0; i < triggers.Count; i++)
+        float remaining = seconds;
+        while (remaining > 0f)
         {
-            TriggerEntry trigger = triggers[i];
-            if (!trigger.On || trigger.Spec.Mode != TriggerMode.TimedReset) continue;
-            trigger.Remaining -= seconds;
-            if (trigger.Remaining > 0f) continue;
-            trigger.Remaining = 0f;
-            trigger.On = false;
-            NotifyTrigger(trigger, pulsed: false);
-        }
+            float slice = remaining;
+            bool hasExpiry = false;
+            for (int i = 0; i < triggers.Count; i++)
+            {
+                TriggerEntry trigger = triggers[i];
+                if (!trigger.On || trigger.Spec.Mode != TriggerMode.TimedReset) continue;
+                if (trigger.Remaining <= slice)
+                {
+                    slice = trigger.Remaining;
+                    hasExpiry = true;
+                }
+            }
 
+            if (slice > 0f)
+            {
+                for (int i = 0; i < triggers.Count; i++)
+                {
+                    TriggerEntry trigger = triggers[i];
+                    if (!trigger.On || trigger.Spec.Mode != TriggerMode.TimedReset) continue;
+                    trigger.Remaining = MathF.Max(0f, trigger.Remaining - slice);
+                }
+                AdvanceTargets(slice);
+                remaining -= slice;
+            }
+
+            if (hasExpiry)
+            {
+                bool firedAny = false;
+                for (int i = 0; i < triggers.Count; i++)
+                {
+                    TriggerEntry trigger = triggers[i];
+                    if (!trigger.On || trigger.Spec.Mode != TriggerMode.TimedReset || trigger.Remaining > 0f) continue;
+                    trigger.Remaining = 0f;
+                    trigger.On = false;
+                    firedAny = true;
+                    NotifyTrigger(trigger, pulsed: false);
+                }
+                if (!firedAny) break;
+            }
+            else
+            {
+                break;
+            }
+        }
+    }
+
+    private void AdvanceTargets(float seconds)
+    {
         for (int i = 0; i < targets.Count; i++)
         {
             TargetEntry target = targets[i];

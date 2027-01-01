@@ -57,7 +57,13 @@ public sealed class PracticeTests
         Assert.True(practice.Record(Hero, "blade", PracticeOutcome.Success, 105.0).Counted);
         Assert.True(practice.Record(Hero, "blade", PracticeOutcome.Success, 115.0).Counted);
 
-        // 4th use within 60s window -> RateLimited until oldest (100) + 60 = 160.
+        // Retrying at 116 hits BOTH cooldown (120) and full rolling window (160) -> NextAllowedAt must report the later deadline (160)!
+        PracticeResult overlap = practice.Record(Hero, "blade", PracticeOutcome.Success, 116.0);
+        Assert.False(overlap.Counted);
+        Assert.Equal(PracticeRefusal.RateLimited, overlap.Refusal);
+        Assert.Equal(160.0, overlap.NextAllowedAt, 6);
+
+        // 4th use after cooldown elapsed (130) is still RateLimited until oldest (100) + 60 = 160.
         PracticeResult limited = practice.Record(Hero, "blade", PracticeOutcome.Success, 130.0);
         Assert.False(limited.Counted);
         Assert.Equal(PracticeRefusal.RateLimited, limited.Refusal);

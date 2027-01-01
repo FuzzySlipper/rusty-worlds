@@ -57,6 +57,17 @@ public readonly record struct RecipeRefusal(
 /// <param name="WhenShort">Optional game-supplied refusal text when short.</param>
 public sealed record RecipeInput(ItemDefinitionId Item, ulong Quantity, string? WhenShort = null);
 
+/// <summary>
+/// Paired create/discard lifecycle callbacks for a unique crafted output.
+/// Pairing both guarantees every unique output participates in <see cref="Recipes.Check"/> capacity trials
+/// and never leaves an orphan entity in the store when a craft or check is refused.
+/// </summary>
+public sealed record UniqueOutputFactory(Func<ItemState> Create, Action<ItemState> Discard)
+{
+    public Func<ItemState> Create { get; } = Create ?? throw new ArgumentNullException(nameof(Create));
+    public Action<ItemState> Discard { get; } = Discard ?? throw new ArgumentNullException(nameof(Discard));
+}
+
 /// <summary>One output produced by a <see cref="Recipe"/>.</summary>
 /// <param name="Item">Item kind produced.</param>
 /// <param name="Quantity">How many fungible units to create (must be &gt; 0; ignored for unique items, which always produce 1).</param>
@@ -69,13 +80,10 @@ public sealed record RecipeOutput(ItemDefinitionId Item, ulong Quantity = 1)
     public Mark Mark { get; init; }
 
     /// <summary>
-    /// Factory creating a new unique item entity for this output. Only invoked when crafting (or during
-    /// <see cref="Recipes.Check"/> if <see cref="DiscardUnique"/> is also supplied so probe entities are cleaned up).
+    /// Paired create/discard factory for a unique item output. Always participates in both <see cref="Recipes.Check"/>
+    /// (discarded after trial) and <see cref="Recipes.Craft"/> (discarded on refusal, committed on success).
     /// </summary>
-    public Func<ItemState>? MakeUnique { get; init; }
-
-    /// <summary>Destroys an uncommitted unique item entity created by <see cref="MakeUnique"/> when a craft or trial check fails.</summary>
-    public Action<ItemState>? DiscardUnique { get; init; }
+    public UniqueOutputFactory? Unique { get; init; }
 }
 
 /// <summary>
@@ -180,7 +188,7 @@ public sealed class Recipes(Contents contents)
         List<(ItemState State, Action<ItemState> Discard)> probeUnique = [];
         try
         {
-            Deal? deal = BuildDeal(recipe, context, forExecution: false, out List<PartTag> tags, probeUnique);
+            Deal? deal = BuildDeal(recipe, context, out List<PartTag> tags, probeUnique);
             if (deal is null) return null;
             Refused? why = contents.WhyNot(deal);
             return why is Refused refused ? MapRefusal(refused, tags, context) : null;
@@ -194,7 +202,7 @@ public sealed class Recipes(Contents contents)
 
     /// <summary>
     /// Evaluates and executes <paramref name="recipe"/> atomically in <paramref name="context"/> through <see cref="Contents.Do(Deal, out Refused?)"/>.
-    /// On failure, no containers are mutated and any newly materialized unique outputs are passed to <see cref="RecipeOutput.DiscardUnique"/>.
+    /// On failure, no containers are mutated and any newly materialized unique outputs are passed to <see cref="UniqueOutputFactory.Discard"/>.
     /// </summary>
     public RecipeResult Craft(Recipe recipe, in RecipeContext context)
     {
@@ -205,7 +213,7 @@ public sealed class Recipes(Contents contents)
         bool committed = false;
         try
         {
-            Deal? deal = BuildDeal(recipe, context, forExecution: true, out List<PartTag> tags, createdUnique);
+            Deal? deal = BuildDeal(recipe, context, out List<PartTag> tags, createdUnique);
             if (deal is null) return new(null, new RecipeRefusal(RecipeStop.RuleRefused, Said: "Recipe has no inputs or outputs."));
             Handover? handover = contents.Do(deal, out Refused? why);
             if (handover is null)
@@ -259,7 +267,7 @@ public sealed class Recipes(Contents contents)
         {
             ArgumentNullException.ThrowIfNull(output);
             ArgumentNullException.ThrowIfNull(output.Item);
-            if (output.MakeUnique is null) ArgumentOutOfRangeException.ThrowIfZero(output.Quantity);
+            if (output.Unique is null) ArgumentOutOfRangeException.ThrowIfZero(output.Quantity);
         }
     }
 
@@ -301,7 +309,6 @@ public sealed class Recipes(Contents contents)
     private static Deal? BuildDeal(
         Recipe recipe,
         in RecipeContext context,
-        bool forExecution,
         out List<PartTag> tags,
         List<(ItemState State, Action<ItemState> Discard)> createdUnique)
     {
@@ -331,11 +338,10 @@ public sealed class Recipes(Contents contents)
         for (int i = 0; i < recipe.Outputs.Count; i++)
         {
             RecipeOutput output = recipe.Outputs[i];
-            if (output.MakeUnique is Func<ItemState> make)
+            if (output.Unique is UniqueOutputFactory unique)
             {
-                if (!forExecution && output.DiscardUnique is null) continue;
-                ItemState made = make() ?? throw new InvalidOperationException($"Recipe '{recipe.Id}' MakeUnique returned null.");
-                if (output.DiscardUnique is Action<ItemState> discard) createdUnique.Add((made, discard));
+                ItemState made = unique.Create() ?? throw new InvalidOperationException($"Recipe '{recipe.Id}' Unique.Create returned null.");
+                createdUnique.Add((made, unique.Discard));
                 Goes goes = new(context.OutputsTo, made) { Mark = output.Mark };
                 parts.Add(goes);
                 tags.Add(new(goes, PartRole.Output, made.Definition.Id, 1));

@@ -95,14 +95,27 @@ public sealed class MechanismsTests
         Assert.False(mechanisms.IsTriggerOn("timed-b"));
         Assert.False(mechanisms.IsTargetOpen("vault-gate"));
 
-        // Pulse logic toggles target on each activation from either switch.
+        // Pulse logic toggles target on each accepted activation, including two rapid presses of the same timed button,
+        // while automatic timer expiry stays silent.
         mechanisms.AddTrigger(new MechanismTriggerSpec("button-1", TriggerMode.TimedReset, ResetAfter: 1.0f));
         mechanisms.AddTrigger(new MechanismTriggerSpec("button-2", TriggerMode.TimedReset, ResetAfter: 1.0f));
         mechanisms.AddTarget(new MechanismTargetSpec("portcullis", TargetKind.Gate, LinkLogic.ToggleOnPulse));
         mechanisms.Link("button-1", "portcullis");
         mechanisms.Link("button-2", "portcullis");
 
-        mechanisms.Activate("button-1");
+        Assert.True(mechanisms.Activate("button-1").Changed);
+        Assert.True(mechanisms.IsTargetOpen("portcullis"));
+        mechanisms.Step(0.3f);
+        // Second rapid press of the same timed button refreshes timer AND toggles ToggleOnPulse target shut!
+        Assert.True(mechanisms.Activate("button-1").Changed);
+        Assert.False(mechanisms.IsTargetOpen("portcullis"));
+        Assert.InRange(mechanisms.TriggerRemaining("button-1"), 0.99f, 1.01f);
+        // Automatic expiry stays silent (does not toggle back open).
+        mechanisms.Step(1.5f);
+        Assert.False(mechanisms.IsTriggerOn("button-1"));
+        Assert.False(mechanisms.IsTargetOpen("portcullis"));
+
+        mechanisms.Activate("button-2");
         Assert.True(mechanisms.IsTargetOpen("portcullis"));
         mechanisms.Step(1.5f);
         Assert.True(mechanisms.IsTargetOpen("portcullis")); // Stays open after pulse button resets!
@@ -192,10 +205,16 @@ public sealed class MechanismsTests
         Assert.False(restored.IsTargetBlocking("wall"));
         Assert.False(Assert.Single(ways2.All).Shut);
 
-        // After remaining time expires, wall closes and republishes Shut = true to ClosedWays!
+        // Step(4.0f) sub-steps to expiry at 3.8s (wall finishes opening to 1.0) and then closes for only 0.2s -> 0.9 (still passable!).
         restored.Step(4.0f);
-        restored.Step(2.0f);
         Assert.False(restored.IsTriggerOn("catch"));
+        Assert.InRange(restored.TargetProgress("wall"), 0.89f, 0.91f);
+        Assert.False(restored.IsTargetBlocking("wall"));
+        Assert.False(Assert.Single(ways2.All).Shut);
+
+        // Stepping another 1.0s brings progress to 0.4 (< PassableAt 0.5) -> closes and republishes Shut = true to ClosedWays!
+        restored.Step(1.0f);
+        Assert.InRange(restored.TargetProgress("wall"), 0.39f, 0.41f);
         Assert.True(restored.IsTargetBlocking("wall"));
         Assert.True(Assert.Single(ways2.All).Shut);
     }

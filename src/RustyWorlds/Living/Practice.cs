@@ -220,16 +220,22 @@ public sealed class Practice
         bool checksCadence = outcome == PracticeOutcome.Success || rule.CountAttemptsTowardCadence;
         if (checksCadence)
         {
-            if (rule.MinInterval > 0 && entry.LastAcceptedAt is double last)
+            double cooldownUntil = rule.MinInterval > 0 && entry.LastAcceptedAt is double last
+                ? last + rule.MinInterval
+                : double.NegativeInfinity;
+            double windowUntil = rule.MaxPerWindow > 0 && entry.Count >= rule.MaxPerWindow
+                ? entry.Oldest + rule.WindowSeconds
+                : double.NegativeInfinity;
+
+            bool inCooldown = at < cooldownUntil;
+            bool rateLimited = at < windowUntil;
+            if (inCooldown || rateLimited)
             {
-                double readyAt = last + rule.MinInterval;
-                if (at < readyAt)
-                    return new(false, PracticeRefusal.Cooldown, 0, entry.QualifyingUses, entry.EffectiveUses, readyAt);
-            }
-            if (rule.MaxPerWindow > 0 && entry.Count >= rule.MaxPerWindow)
-            {
-                double readyAt = entry.Oldest + rule.WindowSeconds;
-                return new(false, PracticeRefusal.RateLimited, 0, entry.QualifyingUses, entry.EffectiveUses, readyAt);
+                double readyAt = Math.Max(cooldownUntil, windowUntil);
+                PracticeRefusal refusal = rateLimited && windowUntil >= cooldownUntil
+                    ? PracticeRefusal.RateLimited
+                    : inCooldown ? PracticeRefusal.Cooldown : PracticeRefusal.RateLimited;
+                return new(false, refusal, 0, entry.QualifyingUses, entry.EffectiveUses, readyAt);
             }
         }
 
