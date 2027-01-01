@@ -103,7 +103,7 @@ internal sealed class Bodies : IDisposable
         internal double At { get; set; }
         /// <summary>How far they turn their head, in radians, and the turn as the Engine was last told it.</summary>
         internal float Turned { get; set; }
-        internal float Told { get; set; }
+        internal float Told { get; set; } = float.NaN;
         internal JointOverride[] Head { get; } = new JointOverride[2];
 
         /// <summary>Where their feet are, unless they lie or fight, and where their hips are in the model.</summary>
@@ -437,6 +437,7 @@ internal sealed class Bodies : IDisposable
             return true;
         }
         LetsGoOfTheGround(one);
+        if (one.Fights is not null) (one.Fights, one.Told) = (null, float.NaN);
         float seconds = MathF.Max(0, (float)(now - one.At)), went = Vector2.Distance(new(at.X, at.Z), new(one.Feet.X, one.Feet.Z));
         if (seconds > 0 || move != one.Does)
         {
@@ -911,6 +912,7 @@ internal sealed class Bodies : IDisposable
         if (KindOf(who) is not { } kind) return false;
         One one = Known(id, who, does.Move, at, now);
         LetsGoOfTheGround(one);
+        if (one.Fights is not null) (one.Fights, one.Told) = (null, float.NaN);
         float seconds = MathF.Max(0, (float)(now - one.At));
         if (seconds > 0 || does.Move != one.Does)
         {
@@ -1041,7 +1043,7 @@ internal sealed class Bodies : IDisposable
         if (level == one.Level) return level;
         // Another model is moved by a player of its own, which goes on where the one before it was.
         one.Plays?.Dispose();
-        (one.Plays, one.Level, one.Told, one.Makes) = (null, level, 0, default);
+        (one.Plays, one.Level, one.Told, one.Makes) = (null, level, float.NaN, default);
         return level;
     }
 
@@ -1104,7 +1106,11 @@ internal sealed class Bodies : IDisposable
                 Plant(one);
                 continue;
             }
-            if (one.Fights is not null) Hold(one);
+            if (one.Fights is not null)
+            {
+                Hold(one);
+                continue;
+            }
             if (one.Turned == one.Told) continue;
             // The neck does some of it and the head the rest, about the body's own up axis. A model looks the other way than a yaw counts.
             one.Head[0] = Turn(one.Level!.Neck, one.Turned * .4f);

@@ -400,4 +400,117 @@ public sealed class BodiesTests
             }
         });
     }
+
+    /// <summary>
+    /// Regression for R13413-1: a direct <see cref="Move.Lie"/> (such as Street's sleep path) with zero look offset
+    /// must submit the 16 <see cref="Ue5HumanoidRig"/> Follow+Counter twists on first publish and after every near/far
+    /// LOD replacement, while keeping fighting <c>Hold</c> poses intact and remaining zero-allocation in steady state.
+    /// </summary>
+    [Fact]
+    public void SleepingBodyAppliesFollowAndCounterTwistsAtFirstPublishAndAcrossLodSwitch()
+    {
+        using EngineTestHost host = Loaded.Host();
+        host.Call(engine =>
+        {
+            List<(AnimationInstance Instance, int IkCount, JointTwist[] Twists)> poses = [];
+            IEngineContext spying = PoseSpy.Wrap(engine, poses);
+
+            using (BoxWorld world = new(spying, []))
+            using (Bodies bodies = new(spying, world, MoveTable.Read()))
+            {
+                // First publish: direct Move.Lie with looks: null (Turned == 0).
+                bodies.Show(1, "Ada", Move.Lie, new(0, 0, 0), 0, 0);
+                world.Publish();
+                AnimationInstance near1 = bodies.MoverOf(1)!;
+                Assert.Single(poses);
+                Assert.Same(near1, poses[0].Instance);
+                Assert.Equal(16, poses[0].Twists.Length);
+                Assert.Equal(8, poses[0].Twists.Count(t => t.Kind == JointTwistKind.Follow));
+                Assert.Equal(8, poses[0].Twists.Count(t => t.Kind == JointTwistKind.Counter));
+
+                // Second publish at same LOD and zero look offset reuses cached head pose (no redundant SetPose).
+                poses.Clear();
+                bodies.Show(1, "Ada", Move.Lie, new(0, 0, 0), 0, 1 / 60d);
+                world.Publish();
+                Assert.Empty(poses);
+
+                // Near -> far LOD switch while still asleep with zero look offset submits all 16 twists on the new far instance.
+                bodies.Show(1, "Ada", Move.Lie, new(20, 0, 0), 0, 1);
+                world.Publish();
+                AnimationInstance far = bodies.MoverOf(1)!;
+                Assert.NotSame(near1, far);
+                Assert.Single(poses);
+                Assert.Same(far, poses[0].Instance);
+                Assert.Equal(16, poses[0].Twists.Length);
+                Assert.Equal(8, poses[0].Twists.Count(t => t.Kind == JointTwistKind.Follow));
+                Assert.Equal(8, poses[0].Twists.Count(t => t.Kind == JointTwistKind.Counter));
+
+                // Far -> near LOD switch while still asleep with zero look offset submits all 16 twists on the new near instance.
+                poses.Clear();
+                bodies.Show(1, "Ada", Move.Lie, new(14, 0, 0), 0, 2);
+                world.Publish();
+                AnimationInstance near2 = bodies.MoverOf(1)!;
+                Assert.NotSame(far, near2);
+                Assert.Single(poses);
+                Assert.Same(near2, poses[0].Instance);
+                Assert.Equal(16, poses[0].Twists.Length);
+                Assert.Equal(8, poses[0].Twists.Count(t => t.Kind == JointTwistKind.Follow));
+                Assert.Equal(8, poses[0].Twists.Count(t => t.Kind == JointTwistKind.Counter));
+
+                // Fighting first publish keeps Hold()'s arm IK pose intact and does not overwrite it with an empty-IK head pose.
+                poses.Clear();
+                Grip grip = new(new(.25f, 1.15f, .45f), Vector3.UnitZ);
+                bodies.Show(2, "Finn", new Fighting(Move.Ready) { Right = grip }, default, 0, 0);
+                world.Publish();
+                AnimationInstance fighter = bodies.MoverOf(2)!;
+                Assert.Single(poses);
+                Assert.Same(fighter, poses[0].Instance);
+                Assert.Equal(1, poses[0].IkCount);
+                Assert.Equal(16, poses[0].Twists.Length);
+            }
+
+            // Steady-state sleeping with zero look offset stays zero-allocation against the real Engine.
+            using BoxWorld plainWorld = new(engine, []);
+            using Bodies plainBodies = new(engine, plainWorld, MoveTable.Read());
+            long least = long.MaxValue;
+            for (int step = 0; step < 60; step++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                plainBodies.Show(1, "Ada", Move.Lie, new(14, 0, 0), 0, step / 60d);
+                plainWorld.Publish();
+                if (step >= 30) least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+            Assert.Equal(0, least);
+        });
+    }
+
+    private class PoseSpy : System.Reflection.DispatchProxy
+    {
+        private object target = null!;
+        private IAnimationService? animationOverride;
+        private List<(AnimationInstance Instance, int IkCount, JointTwist[] Twists)>? poses;
+
+        internal static IEngineContext Wrap(IEngineContext inner, List<(AnimationInstance Instance, int IkCount, JointTwist[] Twists)> poses)
+        {
+            IAnimationService animProxy = Create<IAnimationService, PoseSpy>();
+            PoseSpy animSpy = (PoseSpy)(object)animProxy;
+            animSpy.target = inner.Animation;
+            animSpy.poses = poses;
+
+            IEngineContext ctxProxy = Create<IEngineContext, PoseSpy>();
+            PoseSpy ctxSpy = (PoseSpy)(object)ctxProxy;
+            ctxSpy.target = inner;
+            ctxSpy.animationOverride = animProxy;
+            return ctxProxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (animationOverride is not null && targetMethod?.Name == "get_" + nameof(IEngineContext.Animation))
+                return animationOverride;
+            if (poses is not null && targetMethod?.Name == nameof(IAnimationService.SetPose) && args is [AnimationPoseRequest req])
+                poses.Add((req.Instance, req.TwoBoneIk.Length, req.Twists.ToArray()));
+            return targetMethod!.Invoke(target, args);
+        }
+    }
 }
