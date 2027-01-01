@@ -631,10 +631,11 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
         ArgumentException.ThrowIfNullOrEmpty(subject);
         if (!rules.JudgesByClothes(watcher) || !rules.JudgedByClothes(subject)) return null;
         Resolution resolved = Resolve(watcher, subject, at);
+        bool exposed = resolved.Reason is TakenReason.KnownFace or TakenReason.SawChange or TakenReason.SeenCloseBefore;
         return resolved.Kind switch
         {
             TakenKind.Deed => PerceivedSide.ByDeed(resolved.Attitude!.Value),
-            TakenKind.Side => resolved.Side is string s ? PerceivedSide.OfSide(s) : PerceivedSide.Unidentified,
+            TakenKind.Side => resolved.Side is string s ? PerceivedSide.OfSide(s, exposed) : PerceivedSide.Unidentified,
             _ => PerceivedSide.Unidentified,
         };
     }
@@ -655,6 +656,24 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
         Resolution resolved = Resolve(watcher, subject, at);
         Learned? backing = resolved.EntryNumber != 0 ? knowledge.FadedByNumber(watcher, resolved.EntryNumber, at) : null;
         return new(resolved.Kind, resolved.Side, resolved.Reason, resolved.Attitude, resolved.Sure, backing);
+    }
+
+    /// <summary>
+    /// Zero-allocation summary of whom <paramref name="watcher"/> takes <paramref name="subject"/> for right now
+    /// (kind, perceived side, reason, deed attitude, and certainty), leaving <see cref="TakenAs.Learned"/> null so
+    /// hot per-actor queries never allocate a faded <see cref="Learned"/> record.
+    /// </summary>
+    public TakenAs TakenSummary(string watcher, string subject, double at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(watcher);
+        ArgumentException.ThrowIfNullOrEmpty(subject);
+        if (!rules.JudgesByClothes(watcher) || !rules.JudgedByClothes(subject))
+        {
+            string? real = rules.TrueSideOf(subject);
+            return new(real is null ? TakenKind.Nobody : TakenKind.Side, real, TakenReason.NotByClothes, null, Sure.Certain, null);
+        }
+        Resolution resolved = Resolve(watcher, subject, at);
+        return new(resolved.Kind, resolved.Side, resolved.Reason, resolved.Attitude, resolved.Sure, null);
     }
 
     /// <summary>Builds a delegate for <see cref="Sides.TakenFor"/> that performs zero allocations per call.</summary>
