@@ -9,10 +9,10 @@
       "state": "yes",
       "how": "A setting players can turn on. Looking around and menus go on working while the world is held. The same switch stops the world behind an open screen and slows it for an instant on a heavy blow.",
       "code": [
-        "src/WorldRpg.Kit/Controls/ActionDrivenTime.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallPlayerTime.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "no",

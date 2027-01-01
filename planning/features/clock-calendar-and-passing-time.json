@@ -12,10 +12,10 @@
         "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallCalendar.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallWorldTime.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallRest.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallPlayerTime.cs",
-        "src/WorldRpg.Kit/Controls/ActionDrivenTime.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Time/DaggerfallPlayerTime.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

@@ -14,7 +14,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallCrimes.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallMerchantService.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",

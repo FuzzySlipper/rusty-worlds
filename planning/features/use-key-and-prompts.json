@@ -11,13 +11,13 @@
       "gaps": "Levers and other dungeon machinery work with use but show no words, because they are found another way.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivation.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs",
-        "src/WorldRpg.Kit/Targeting/InteractionTargetingService.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs"
       ],
       "tasks": [
         11413
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

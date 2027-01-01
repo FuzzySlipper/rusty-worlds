@@ -14,7 +14,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallDoors.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallLockInteractionPolicy.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",

@@ -9,11 +9,11 @@
       "state": "yes",
       "how": "Doors, ways out, containers, people, loose things, bodies and notice boards can all be pointed at within 2.25 metres and up to 60 degrees off centre. Someone standing in front hides what is behind them. Each kind of thing brings its own list of what is near.",
       "code": [
-        "src/WorldRpg.Kit/Targeting/InteractionTargetingService.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationModule.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Interiors/DaggerfallActivationSight.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
