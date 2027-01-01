@@ -3,6 +3,7 @@ using Crossroads.Ring;
 using Crossroads.Scenes;
 using Rusty.Engine;
 using RustyWorlds.Actors;
+using RustyWorlds.Presentation;
 
 namespace Crossroads.Bodily;
 
@@ -16,18 +17,27 @@ internal readonly record struct Blowing(Move Move, float Into, float Falls, floa
     // The strike itself is short, and so whoever takes his time has his arm back for longer.
     private const float Longest = .18f, Share = .45f;
 
-    /// <summary>Which of its three parts it is in, and how far along that: the arm goes back, it strikes, and it recovers.</summary>
-    internal (int Part, float Far) Now
+    /// <summary>Maps simulation timing onto the canonical 3-equal-thirds combat clip via <see cref="CombatTiming.Sample(float, float, float, float)"/>.</summary>
+    internal StrikeSample Sample
     {
         get
         {
             float strikes = MathF.Min(Longest, Falls * Share), back = Falls - strikes;
-            return Into < back ? (0, Math.Clamp(Into / back, 0, 1)) : Into < Falls ? (1, (Into - back) / strikes) : (2, Math.Clamp((Into - Falls) / Recovers, 0, 1));
+            return CombatTiming.Sample(Into, back, strikes, Recovers);
         }
     }
 
+    /// <summary>Which of its three parts it is in, and how far along that: the arm goes back, it strikes, and it recovers.</summary>
+    internal (int Part, float Far) Now => Sample switch
+    {
+        { Phase: StrikePhase.WindUp, PhaseProgress: float p } => (0, p),
+        { Phase: StrikePhase.Active, PhaseProgress: float p } => (1, p),
+        { Phase: StrikePhase.Recovery, PhaseProgress: float p } => (2, p),
+        _ => (2, 1f),
+    };
+
     /// <summary>How far along its motion is, whose three parts are of the same length.</summary>
-    internal float Along => Now is var (part, far) ? Fighting.Part(part, far) : 0;
+    internal float Along => Sample.ClipNormalizedTime;
 }
 
 /// <summary>
@@ -60,7 +70,7 @@ internal sealed record Weapon(Box[] Parts, params Move[] Blows)
     internal static bool IsBlow(Move move) => move is Move.StrikesAbove or Move.StrikesRight or Move.Stabs or Move.Punches;
 
     /// <summary>The blow that comes after so many others.</summary>
-    internal Move After(uint blows) => Blows[blows % Blows.Length];
+    internal Move After(uint blows) => CombatTiming.SelectCombo<Move>(Blows, blows);
 
     /// <summary>Where both hands are in a blow.</summary>
     /// <param name="up">How high they reach.</param>

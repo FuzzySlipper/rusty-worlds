@@ -67,8 +67,10 @@ internal static class Fist
     /// Where the middle of a handle sits in a closed fist, in metres from the wrist in anatomical
     /// <c>(thumbSide, fingers, palm)</c> coordinates, and which way the handle exits by the thumb.
     /// </summary>
-    private static readonly Vector3 AnatomicalMiddle = new(.005f, .0849f, .0297f);
-    private static readonly Vector3 AnatomicalOut = Vector3.Normalize(new(.9625f, .268f, .0423f));
+    internal static readonly Vector3 Middle = new(.005f, .0849f, .0297f);
+    internal static readonly Vector3 Out = Vector3.Normalize(new(.9625f, .268f, .0423f));
+    private static readonly Vector3 AnatomicalMiddle = Middle;
+    private static readonly Vector3 AnatomicalOut = Out;
 
     /// <summary>Canonical right-handed anatomical frame used where the bone frame cancels out (e.g. a tool lying at rest).</summary>
     internal static MotionBankHandFrame Canonical(bool right) =>
