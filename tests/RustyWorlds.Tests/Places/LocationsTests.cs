@@ -192,6 +192,98 @@ public sealed class LocationsTests
     }
 
     [Fact]
+    public void Nested_explicit_return_to_outside_reports_that_spot_as_both_return_and_continuation()
+    {
+        Parish parish = new();
+        Place cellar = parish.Atlas[Parish.Cellar];
+        Place vault = parish.Atlas.Apart("vault", cellar, new(4, 0, 5));
+
+        Spot cellarDoor = new(Parish.Cellar, new(3, 0, 4));
+        Spot vaultSpot = new("vault", new(1, 0, 1));
+        Spot outdoorCamp = new(Parish.Village, new(18, 0, 9));
+
+        using TripGame game = new(parish.Atlas) { AtOnce = Readiness.Ready };
+        Locations locations = new(game.Atlas, game.Game.Game.Ledger, game.Roster, game.Crossings);
+        game.Begin(HouseDoor);
+
+        // Enter cellar through HouseDoor, then enter nested vault with explicit outdoor ReturnTo = outdoorCamp.
+        Assert.Null(game.Crossings.Ask(new Trip("door", CellarEntry) { Through = HouseDoor, HoldsWorld = true }));
+        game.Crossings.Step();
+        Assert.Equal(HouseDoor, locations.ReturnSpotOf(game.Player));
+        Assert.Equal(HouseDoor, locations.ContinuationSpotOf(game.Player));
+
+        Assert.Null(game.Crossings.Ask(new Trip("scripted-hatch", vaultSpot) { ReturnTo = outdoorCamp, HoldsWorld = true }));
+        game.Crossings.Step();
+
+        Location scriptedVault = locations.Of(game.Player);
+        Assert.Same(vault, scriptedVault.Place);
+        Assert.Equal(outdoorCamp, scriptedVault.ReturnSpot);
+        Assert.Equal(outdoorCamp, scriptedVault.ContinuationSpot);
+        Assert.Equal(outdoorCamp, game.Crossings.ReturnSpot);
+        Assert.Equal(outdoorCamp, game.Crossings.ContinuationSpot);
+
+        // Stepping back to cellar and descending normally via Through = cellarDoor still continues at HouseDoor.
+        Assert.Null(game.Crossings.Ask(new Trip("back", cellarDoor) { HoldsWorld = true }));
+        game.Crossings.Step();
+        Assert.Null(game.Crossings.Ask(new Trip("normal-hatch", vaultSpot) { Through = cellarDoor, HoldsWorld = true }));
+        game.Crossings.Step();
+
+        Location normalVault = locations.Of(game.Player);
+        Assert.Equal(cellarDoor, normalVault.ReturnSpot);
+        Assert.Equal(HouseDoor, normalVault.ContinuationSpot);
+        Assert.Equal(cellarDoor, game.Crossings.ReturnSpot);
+        Assert.Equal(HouseDoor, game.Crossings.ContinuationSpot);
+    }
+
+    [Fact]
+    public void Climbing_via_two_way_door_into_parent_without_recorded_entry_retains_structural_exit()
+    {
+        Parish parish = new();
+        Place cellar = parish.Atlas[Parish.Cellar];
+        Place vault = parish.Atlas.Apart("vault", cellar, new(4, 0, 5));
+
+        Spot cellarHatch = new(Parish.Cellar, new(3, 0, 4));
+        Spot vaultLadder = new("vault", new(1, 0, 1));
+        Spot expectedHouseExit = new(Parish.House, new(2, 0, 2));
+
+        using TripGame game = new(parish.Atlas) { AtOnce = Readiness.Ready };
+        Locations locations = new(game.Atlas, game.Game.Game.Ledger, game.Roster, game.Crossings);
+
+        // Cold start directly in cellar with an empty return stack.
+        game.Begin(CellarEntry);
+        Assert.Empty(game.Crossings.Returns);
+        Assert.Equal(expectedHouseExit, locations.ReturnSpotOf(game.Player));
+        Assert.Equal(expectedHouseExit, locations.ContinuationSpotOf(game.Player));
+
+        // Two-way LeadsTo doors between cellar and nested vault.
+        Use goDown = new(new("go-down", "Descend into vault."), "Go down");
+        Use goUp = new(new("go-up", "Climb back to cellar."), "Go up");
+        LeadsTo downDoor = new(game.Crossings, goDown, here: cellarHatch, there: vaultLadder);
+        LeadsTo upDoor = new(game.Crossings, goUp, here: vaultLadder, there: cellarHatch);
+
+        Assert.True(game.Roster.TryGet(game.Player, out Rusty.Engine.Entities.Actor? playerActor));
+        Asking asking = new(game.Player, playerActor, default);
+
+        // Descend into vault: cellarHatch is recorded as vault's return, and continuation resolves through cellar's structural fallback to house!
+        Assert.Null(downDoor.Do(asking, goDown.Verb));
+        game.Crossings.Step();
+        Location inVault = locations.Of(game.Player);
+        Assert.Same(vault, inVault.Place);
+        Assert.Equal(cellarHatch, inVault.ReturnSpot);
+        Assert.Equal(expectedHouseExit, inVault.ContinuationSpot);
+        Assert.Equal(expectedHouseExit, game.Crossings.ContinuationSpot);
+
+        // Climb back up to cellar via two-way door (Through = vaultLadder): vault entry is discarded, cellar NEVER records vaultLadder as its exit!
+        Assert.Null(upDoor.Do(asking, goUp.Verb));
+        game.Crossings.Step();
+        Location backInCellar = locations.Of(game.Player);
+        Assert.Same(cellar, backInCellar.Place);
+        Assert.Empty(game.Crossings.Returns);
+        Assert.Equal(expectedHouseExit, backInCellar.ReturnSpot);
+        Assert.Equal(expectedHouseExit, backInCellar.ContinuationSpot);
+    }
+
+    [Fact]
     public void Failed_crossings_preserve_carried_goods_companions_return_stack_and_survive_reload()
     {
         using TripGame game = new();

@@ -179,11 +179,10 @@ public sealed class Locations(
         bool useCrossings = crossings is not null && (who == crossings.Player || InCompanyOf(who, crossings.Player));
         string apartGround = place.Ground.Name;
 
-        if (useCrossings && crossings!.TryReturnSpot(apartGround, out Spot recorded))
+        if (useCrossings && crossings!.TryReturnSpot(apartGround, out Spot recorded) && !atlas.Within(recorded.Place, apartGround))
         {
             returnSpot = recorded;
-            Spot start = crossings.TryOutermostReturnSpot(apartGround, out Spot outermost) ? outermost : recorded;
-            continuationSpot = ResolveToOutermost(start, useCrossings);
+            continuationSpot = ResolveToOutermost(recorded, useCrossings);
             return;
         }
 
@@ -198,7 +197,7 @@ public sealed class Locations(
         {
             Place? place = atlas.TryFind(current.Place);
             if (place is null || place.Ground.Around is null) return current;
-            if (useCrossings && crossings!.TryReturnSpot(place.Ground.Name, out Spot recorded))
+            if (useCrossings && crossings!.TryReturnSpot(place.Ground.Name, out Spot recorded) && !atlas.Within(recorded.Place, place.Ground.Name))
                 current = recorded;
             else
                 current = StructuralOutward(place.Ground);

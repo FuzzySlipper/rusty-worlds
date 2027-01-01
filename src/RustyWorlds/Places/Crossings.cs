@@ -68,8 +68,25 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     /// <summary>The recorded return spot out of the current apart place, or null when none is recorded.</summary>
     public Spot? ReturnSpot => returns.Count > 0 ? returns[^1].ReturnSpot : null;
 
-    /// <summary>The outermost recorded return spot when inside one or nested apart places, or the player's current spot otherwise.</summary>
-    public Spot? ContinuationSpot => returns.Count > 0 ? returns[0].ReturnSpot : roster.Where(player);
+    /// <summary>The outermost continuation spot resolved outward from the current apart place's return spot, or the player's current spot otherwise.</summary>
+    public Spot? ContinuationSpot
+    {
+        get
+        {
+            if (returns.Count == 0) return roster.Where(player);
+            Spot current = returns[^1].ReturnSpot;
+            for (int depth = 0; depth < 32; depth++)
+            {
+                Place? place = atlas.TryFind(current.Place);
+                if (place is null || place.Ground.Around is null) return current;
+                if (TryReturnSpot(place.Ground.Name, out Spot next) && !atlas.Within(next.Place, place.Ground.Name))
+                    current = next;
+                else
+                    current = atlas.TrySnap(new Spot(place.Ground.Around.Name, place.Ground.At));
+            }
+            return current;
+        }
+    }
 
     /// <summary>Reads the recorded apart-place return stack for saving alongside the ledger.</summary>
     public IReadOnlyList<ReturnEntry> ReadReturns() => returns.Count == 0 ? [] : [.. returns];
@@ -97,20 +114,6 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
             if (string.Equals(returns[i].ApartPlace, apartGroundName, StringComparison.Ordinal))
             {
                 spot = returns[i].ReturnSpot;
-                return true;
-            }
-        }
-        spot = default;
-        return false;
-    }
-
-    internal bool TryOutermostReturnSpot(string apartGroundName, out Spot spot)
-    {
-        for (int i = returns.Count - 1; i >= 0; i--)
-        {
-            if (string.Equals(returns[i].ApartPlace, apartGroundName, StringComparison.Ordinal))
-            {
-                spot = returns[0].ReturnSpot;
                 return true;
             }
         }
@@ -260,12 +263,23 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
                 returns.Add(new ReturnEntry(toGround.Name, Innermost(sameGroundReturn)));
             return;
         }
+
+        if (fromGround is not null && atlas.Within(fromGround.Name, toGround.Name))
+        {
+            // Ascending from a nested apart place into an ancestor with no recorded entry: discard child entries and keep structural fallback unless explicitly overridden.
+            for (int i = returns.Count - 1; i >= 0; i--)
+                if (atlas.Within(returns[i].ApartPlace, toGround.Name)) returns.RemoveAt(i);
+            if (trip.ReturnTo is Spot explicitAncestorReturn)
+                returns.Add(new ReturnEntry(toGround.Name, Innermost(explicitAncestorReturn)));
+            return;
+        }
+
         if (fromGround is not null && !atlas.Within(toGround.Name, fromGround.Name))
             returns.Clear();
 
         if (trip.ReturnTo is Spot explicitReturn)
             returns.Add(new ReturnEntry(toGround.Name, Innermost(explicitReturn)));
-        else if (trip.Through is Spot door)
+        else if (trip.Through is Spot door && !atlas.Within(door.Place, toGround.Name))
             returns.Add(new ReturnEntry(toGround.Name, Innermost(door)));
         else if (fromSpot is Spot from && fromGround is not null && atlas.Within(toGround.Name, fromGround.Name))
             returns.Add(new ReturnEntry(toGround.Name, Innermost(from)));
