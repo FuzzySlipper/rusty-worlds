@@ -530,7 +530,7 @@ public sealed class MotionBankLoadedBody : IDisposable
     private readonly IEngineContext engine;
     private readonly MotionBankManifest manifest;
     private readonly Dictionary<PlantedKey, (PlantedLegs Legs, Stride Stride, MotionBankBodyPartLevel LegPart)> plantedCache = new();
-    private readonly Dictionary<PlantedLegs, MotionBankBodyPartLevel> partByLegs = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<PlantedLegs, (MotionBankBodyPartLevel LegPart, string? PairId)> partByLegs = new(ReferenceEqualityComparer.Instance);
 
     internal MotionBankLoadedBody(
         IEngineContext engine,
@@ -562,7 +562,7 @@ public sealed class MotionBankLoadedBody : IDisposable
     /// and emitting unified joint indices when split across parts).
     /// </summary>
     public (PlantedLegs Legs, Stride Stride) PlantedLegsOf(string standActivityOrClip = "stand", string walkActivityOrClip = "walk") =>
-        PlantedLegsOf(Near.Rig.LeftLeg, Near.Rig.RightLeg, standActivityOrClip, walkActivityOrClip, legPairId: null);
+        PlantedLegsOf(Near.Rig.LeftLeg, Near.Rig.RightLeg, standActivityOrClip, walkActivityOrClip, Near.Rig.DefaultLegPairId);
 
     /// <summary>
     /// Builds (or returns cached) <see cref="PlantedLegs"/> and bank-refined <see cref="Stride"/> for an explicit leg pair
@@ -594,7 +594,7 @@ public sealed class MotionBankLoadedBody : IDisposable
             : legs.Stride;
 
         plantedCache.Add(key, (legs, stride, legPart));
-        partByLegs[legs] = legPart;
+        partByLegs[legs] = (legPart, legPairId);
         return (legs, stride);
     }
 
@@ -628,7 +628,7 @@ public sealed class MotionBankLoadedBody : IDisposable
         {
             return false;
         }
-        (legs, stride) = PlantedLegsOf(Near.Rig.LeftLeg, Near.Rig.RightLeg, standActivityOrClip, walkActivityOrClip);
+        (legs, stride) = PlantedLegsOf(Near.Rig.LeftLeg, Near.Rig.RightLeg, standActivityOrClip, walkActivityOrClip, Near.Rig.DefaultLegPairId);
         return true;
     }
 
@@ -636,7 +636,7 @@ public sealed class MotionBankLoadedBody : IDisposable
     public HipsInClip HipsIn(PlantedLegs legs, string activityOrClip)
     {
         ArgumentNullException.ThrowIfNull(legs);
-        MotionBankBodyPartLevel legPart = partByLegs.TryGetValue(legs, out MotionBankBodyPartLevel? found) ? found : Near.PrimaryPart;
+        MotionBankBodyPartLevel legPart = partByLegs.TryGetValue(legs, out (MotionBankBodyPartLevel LegPart, string? PairId) found) ? found.LegPart : Near.PrimaryPart;
         return legs.HipsIn(engine.Animation, legPart.Mesh, ResolveClipName(activityOrClip));
     }
 
@@ -644,11 +644,13 @@ public sealed class MotionBankLoadedBody : IDisposable
     public Stride RunStrideOf(PlantedLegs legs, string runActivityOrClip = "run", string? legPairId = null)
     {
         ArgumentNullException.ThrowIfNull(legs);
-        MotionBankBodyPartLevel legPart = partByLegs.TryGetValue(legs, out MotionBankBodyPartLevel? found) ? found : Near.PrimaryPart;
+        (MotionBankBodyPartLevel legPart, string? defaultPairId) = partByLegs.TryGetValue(legs, out (MotionBankBodyPartLevel LegPart, string? PairId) found)
+            ? found
+            : (Near.PrimaryPart, Near.Rig.DefaultLegPairId);
         string runClip = ResolveClipName(runActivityOrClip);
         Stride measured = legs.RunIn(engine.Animation, legPart.Mesh, runClip);
         return Frame.TryGetClip(runClip, out MotionBankClip? runMeta)
-            ? runMeta.ApplyToStride(measured, legPairId)
+            ? runMeta.ApplyToStride(measured, legPairId ?? defaultPairId)
             : measured;
     }
 
@@ -965,6 +967,17 @@ public sealed class MotionBankBodyLevel
         ReadOnlySpan<AnimationClipLayer> srcLayers = layers.Span;
         ReadOnlySpan<AnimationJointWeight> srcWeights = jointWeights.Span;
 
+        int maxRemappedWeights = 0;
+        for (int i = 0; i < srcLayers.Length; i++)
+        {
+            AnimationClipLayer layer = srcLayers[i];
+            if (layer.JointWeightsLen > 0 && layer.JointWeightsStart < (uint)srcWeights.Length)
+            {
+                uint avail = (uint)srcWeights.Length - layer.JointWeightsStart;
+                maxRemappedWeights += (int)Math.Min(avail, layer.JointWeightsLen);
+            }
+        }
+
         for (int p = 0; p < parts.Length; p++)
         {
             MotionBankBodyPartLevel part = parts[p];
@@ -976,7 +989,7 @@ public sealed class MotionBankBodyLevel
 
             MotionBankPoseScratch buf = scratch ??= (threadScratch ??= new MotionBankPoseScratch());
             buf.EnsureLayers(srcLayers.Length);
-            buf.EnsureJointWeights(srcWeights.Length);
+            buf.EnsureJointWeights(maxRemappedWeights);
 
             ReadOnlySpan<int> clipMap = part.PrimaryToPartClip;
             ReadOnlySpan<int> jointMap = part.UnifiedToPartJoint;
@@ -992,9 +1005,12 @@ public sealed class MotionBankBodyLevel
 
                 if (layer.JointWeightsLen > 0)
                 {
+                    if (layer.JointWeightsStart >= (uint)srcWeights.Length) continue;
                     uint newStart = (uint)outWeights;
-                    int end = Math.Min(srcWeights.Length, (int)(layer.JointWeightsStart + layer.JointWeightsLen));
-                    for (int w = (int)layer.JointWeightsStart; w < end; w++)
+                    int start = (int)layer.JointWeightsStart;
+                    int len = (int)Math.Min((uint)(srcWeights.Length - start), layer.JointWeightsLen);
+                    int end = start + len;
+                    for (int w = start; w < end; w++)
                     {
                         AnimationJointWeight jw = srcWeights[w];
                         if ((int)jw.Joint >= jointMap.Length) continue;
@@ -1297,6 +1313,7 @@ public sealed class MotionBankRigMap
         MotionBankArm? rightArm,
         LegNames leftLeg,
         LegNames rightLeg,
+        string? defaultLegPairId,
         bool hasLegs,
         MotionBankResolvedLegPair[] legPairs,
         MotionBankFaceMorphs face,
@@ -1315,6 +1332,7 @@ public sealed class MotionBankRigMap
         RightArm = rightArm;
         LeftLeg = leftLeg;
         RightLeg = rightLeg;
+        DefaultLegPairId = defaultLegPairId;
         HasLegs = hasLegs;
         this.legPairs = legPairs;
         Face = face;
@@ -1334,6 +1352,7 @@ public sealed class MotionBankRigMap
     public MotionBankArm? RightArm { get; }
     public LegNames LeftLeg { get; }
     public LegNames RightLeg { get; }
+    public string? DefaultLegPairId { get; }
     public bool HasLegs { get; }
     public IReadOnlyList<MotionBankResolvedLegPair> LegPairs => legPairs;
     public MotionBankFaceMorphs Face { get; }
@@ -1455,6 +1474,7 @@ public sealed class MotionBankRigMap
         MotionBankResolvedLegPair[] pairs;
         LegNames leftLeg;
         LegNames rightLeg;
+        string? defaultLegPairId = null;
         if (boneMap?.LegPairs is { Count: > 0 } mappedPairs)
         {
             pairs = new MotionBankResolvedLegPair[mappedPairs.Count];
@@ -1466,6 +1486,14 @@ public sealed class MotionBankRigMap
             }
             leftLeg = boneMap.LeftLeg is { } explicitLeft ? ToLegNames(explicitLeft) : pairs[0].Left;
             rightLeg = boneMap.RightLeg is { } explicitRight ? ToLegNames(explicitRight) : pairs[0].Right;
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                if (pairs[i].Left == leftLeg && pairs[i].Right == rightLeg)
+                {
+                    defaultLegPairId = pairs[i].Id;
+                    break;
+                }
+            }
         }
         else
         {
@@ -1498,6 +1526,7 @@ public sealed class MotionBankRigMap
             BuildArm("r", boneMap?.RightArm),
             leftLeg,
             rightLeg,
+            defaultLegPairId,
             HasLeg(leftLeg) && HasLeg(rightLeg),
             pairs,
             face,

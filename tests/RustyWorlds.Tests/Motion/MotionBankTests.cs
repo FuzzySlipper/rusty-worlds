@@ -797,6 +797,21 @@ public sealed class MotionBankTests
                 RunOneStep(1f / 30f, new Vector3(0f, 0f, -0.10f));
                 long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
                 Assert.Equal(0, allocated);
+
+                // Regression R13396-2: multiple layers sharing the same joint-weight mask slice (start 0, len 1)
+                // on a fresh scratch must size scratch for the sum of referenced mask lengths without throwing
+                // IndexOutOfRangeException, and allocate 0 bytes in steady state after warmup.
+                MotionBankPoseScratch freshScratch = new();
+                AnimationJointWeight[] sharedHeadMask = [new AnimationJointWeight(headJoint, 1f)];
+                AnimationClipLayer[] sharedMaskLayers =
+                [
+                    new(standClip.ClipIndex, 0.1f, Normalized: true, Weight: 0.5f, Additive: false, ReferenceTime: 0f, JointWeightsStart: 0, JointWeightsLen: 1),
+                    new(anvil.Loop.ClipIndex, 0.4f, Normalized: true, Weight: 0.5f, Additive: false, ReferenceTime: 0f, JointWeightsStart: 0, JointWeightsLen: 1),
+                ];
+                smith.Near.SetLayers(engine.Animation, instances, sharedMaskLayers, sharedHeadMask, freshScratch);
+                long sharedBefore = GC.GetAllocatedBytesForCurrentThread();
+                smith.Near.SetLayers(engine.Animation, instances, sharedMaskLayers, sharedHeadMask, freshScratch);
+                Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - sharedBefore);
             }
             finally
             {
@@ -947,7 +962,19 @@ public sealed class MotionBankTests
             Assert.Equal(2, hindLegs.TurnCount);  // 3-bone hind legs without ball joint
             Assert.Equal(4, frontLegs.TurnCount); // 4-bone front legs with toe joint
             Assert.Equal(0.10f, hindStride.Lands.Left, 1e-3f);
+            Assert.Equal(0.70f, hindStride.Lifts.Left, 1e-3f);
             Assert.Equal(0.30f, frontStride.Lands.Left, 1e-3f);
+            Assert.Equal(0.90f, frontStride.Lifts.Left, 1e-3f);
+
+            // Regression R13396-1: default PlantedLegsOf() and TryPlantedLegsOf() inherit the default named pair ("hind")
+            // so they apply its authored footContacts.pairs.hind timing instead of falling back to measured timing.
+            Assert.Equal("hind", wolf.Near.Rig.DefaultLegPairId);
+            (PlantedLegs defaultLegs, Stride defaultStride) = wolf.PlantedLegsOf("stand", "walk");
+            Assert.Same(hindLegs, defaultLegs);
+            Assert.Equal(hindStride, defaultStride);
+            Assert.True(wolf.TryPlantedLegsOf(out PlantedLegs tryLegs, out Stride tryStride, "stand", "walk"));
+            Assert.Same(hindLegs, tryLegs);
+            Assert.Equal(hindStride, tryStride);
 
             HipsInClip hindHips = wolf.HipsIn(hindLegs, "walk");
             HipsInClip frontHips = wolf.HipsIn(frontLegs, "walk");
