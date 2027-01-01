@@ -85,25 +85,29 @@ public sealed class PagesTests
 
     /// <summary>A fix that must not be lost, up to the page.</summary>
     [Fact]
-    public void Turning_the_head_uses_no_new_memory_on_the_page_either()
+    public void Turning_the_head_uses_no_new_memory_on_the_page_either() => Memory.None(() =>
     {
-        book.Add(Atlas.Field, new(5, 0, 5), "Mushrooms");
-        Compass compass = new(book);
-        CompassPage page = new();
+        Atlas freshAtlas = new();
+        MapBook freshBook = new(freshAtlas);
+        freshBook.Add(Atlas.Field, new(5, 0, 5), "Mushrooms");
+        Compass compass = new(freshBook);
+        CompassPage compassPage = new();
+        UiValueBuilder freshValues = new();
         for (int i = 0; i < 8; i++) Turn(i);
         long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 300; i++) Turn(i);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-        Assert.Contains("Mushrooms, 7 m, south-east", Encoding.UTF8.GetString(values.Utf8));
+        long used = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Contains("Mushrooms, 7 m, south-east", Encoding.UTF8.GetString(freshValues.Utf8));
+        return used;
 
         void Turn(int i)
         {
-            atlas.Here = atlas.Here with { Yaw = i * .02f };
+            freshAtlas.Here = freshAtlas.Here with { Yaw = i * .02f };
             compass.Look();
-            values.Clear();
-            page.Write(values, compass);
+            freshValues.Clear();
+            compassPage.Write(freshValues, compass);
         }
-    }
+    });
 
     private string Write(MapView? view = null)
     {

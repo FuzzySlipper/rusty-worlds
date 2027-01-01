@@ -238,13 +238,14 @@ public sealed class KnowledgeTests
     }
 
     [Fact]
-    public void To_keep_something_in_view_makes_nothing_new()
+    public void To_keep_something_in_view_makes_nothing_new() => RustyWorlds.Tests.Memory.None(() =>
     {
-        long number = knows.Learns("guard", new("thief", "thief") { At = 0 }, How.Saw, 0).Account.Number;
+        Knowledge fresh = new(new Memory());
+        long number = fresh.Learns("guard", new("thief", "thief") { At = 0 }, How.Saw, 0).Account.Number;
         Spot spot = new("street", Vector3.One);
-        knows.Keeps("guard", number, 1, spot);
+        fresh.Keeps("guard", number, 1, spot);
         long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) knows.Keeps("guard", number, i, spot);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
-    }
+        for (int i = 0; i < 1000; i++) fresh.Keeps("guard", number, i, spot);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
 }

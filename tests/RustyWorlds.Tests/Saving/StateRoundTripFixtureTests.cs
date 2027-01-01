@@ -6,6 +6,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Living;
+using RustyWorlds.Moving;
 using RustyWorlds.Noticing;
 using RustyWorlds.Politics;
 using RustyWorlds.Questing;
@@ -260,6 +261,27 @@ public sealed class StateRoundTripFixtureTests
                 ]),
             new CivicStandingState([]),
             """{"Oaths":[{"Subject":"player","Seat":"north","Status":0,"SwornAt":100}]}"""),
+
+        new(
+            nameof(ClimbSaveState),
+            typeof(ClimbSaveState),
+            new ClimbSaveState(
+                Attached: true,
+                TakeHoldSeconds: 0.35f,
+                LastGrip: 0.7f,
+                LastStop: ClimbStop.Overhang),
+            new ClimbSaveState(Attached: false),
+            """{"Attached":true}"""),
+
+        new(
+            nameof(ClimbStaminaState),
+            typeof(ClimbStaminaState),
+            new ClimbStaminaState(
+                Current: 42.5f,
+                Maximum: 120f,
+                Blocked: true),
+            new ClimbStaminaState(Current: 0f, Maximum: 100f),
+            """{"Current":42.5,"Maximum":120}"""),
     ];
 
     public static TheoryData<string> FixtureNames => [.. Fixtures.Select(f => f.Name)];
@@ -393,6 +415,26 @@ public sealed class StateRoundTripFixtureTests
         Assert.Equal(
             StateSnapshot.Write(savedJourney, SavedJson.Default.JourneyState),
             StateSnapshot.Write(Assert.Single(restoredJourneys.Read()), SavedJson.Default.JourneyState));
+
+        // 5. Climbing & ClimbStamina (ClimbSaveState / ClimbStaminaState)
+        RayClimbHoldQuery climbQuery = new(bed.Engine.Spatial, bed.Session);
+        ClimbStamina climbStamina = new(new ClimbStaminaTuning { Maximum = 120f });
+        climbStamina.Spend(35f);
+        climbStamina.Blocked = true;
+        Climbing climbing = new(climbQuery, stamina: climbStamina);
+        climbing.Restore(new ClimbSaveState(Attached: true, TakeHoldSeconds: 0f, LastGrip: 0.6f, LastStop: ClimbStop.Loose));
+        ClimbSaveState savedClimb = StateSnapshot.RoundTrip(climbing.Read(), SavedJson.Default.ClimbSaveState);
+        Climbing restoredClimbing = new(climbQuery);
+        restoredClimbing.Restore(savedClimb);
+        Assert.Equal(
+            StateSnapshot.Write(savedClimb, SavedJson.Default.ClimbSaveState),
+            StateSnapshot.Write(restoredClimbing.Read(), SavedJson.Default.ClimbSaveState));
+        ClimbStaminaState savedStamina = StateSnapshot.RoundTrip(climbStamina.Read(), SavedJson.Default.ClimbStaminaState);
+        ClimbStamina restoredStamina = new();
+        restoredStamina.Restore(savedStamina);
+        Assert.Equal(
+            StateSnapshot.Write(savedStamina, SavedJson.Default.ClimbStaminaState),
+            StateSnapshot.Write(restoredStamina.Read(), SavedJson.Default.ClimbStaminaState));
     });
 
     private sealed class PlainJourneys : IJourneyRules
