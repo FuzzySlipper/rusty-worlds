@@ -12,6 +12,7 @@ internal enum WeaponStance : byte
     MusketShoulder,
     MusketLoad,
     MusketAim,
+    MusketFireRecoil,
     MusketMelee,
     MusketWaver,
     SwordStand,
@@ -65,6 +66,7 @@ internal sealed class BattleRenderer : IDisposable
         internal readonly PropGrip MusketShoulder;
         internal readonly PropGrip MusketLoad;
         internal readonly PropGrip MusketAim;
+        internal readonly PropGrip MusketFireRecoil;
         internal readonly PropGrip MusketMelee;
         internal readonly PropGrip MusketWaver;
         internal readonly PropGrip SwordStand;
@@ -83,6 +85,8 @@ internal sealed class BattleRenderer : IDisposable
             (Transform standHandR, _) = looks.SampleHandsInClip(asset, "Standing-Idle", 0.0f);
             (Transform loadHandR, _) = looks.SampleHandsInClip(asset, "Load", 0.15f);
             (Transform aimHandR, Transform aimHandL) = looks.SampleHandsInClip(asset, "Aim", 0.50f);
+            (Transform flinchHandR, _) = looks.SampleHandsInClip(asset, "Flinch", 0.35f);
+            (Transform staggerHandR, _) = looks.SampleHandsInClip(asset, "Stagger", 0.35f);
             (Transform readyHandR, _) = looks.SampleHandsInClip(asset, "Ready", 0.50f);
 
             static PropGrip AlignInModel(
@@ -110,7 +114,7 @@ internal sealed class BattleRenderer : IDisposable
                 desiredShaftModel: new Vector3(0.05f, 0.96f, 0.25f),
                 desiredTopModel: new Vector3(0f, -0.25f, 0.96f));
 
-            // Musket Aim / Fire: align barrel directly along the soldier's two-handed aiming line from hand_r toward
+            // Musket Aim: align barrel directly along the soldier's two-handed aiming line from hand_r toward
             // extended hand_l (clamped gently forward), barrel sights dead up (+Y)!
             Vector3 twoHandAim = aimHandL.Translation - aimHandR.Translation;
             Vector3 aimShaft = twoHandAim.LengthSquared() > 0.02f
@@ -121,6 +125,13 @@ internal sealed class BattleRenderer : IDisposable
                 desiredShaftModel: aimShaft,
                 desiredTopModel: Vector3.UnitY);
 
+            // Musket Fire Recoil (Flinch interrupt right at volley discharge): Flinch drops R.arm lower than Aim,
+            // so align directly against Flinch's hand_r pose with a crisp forward barrel + subtle ~8 deg kick!
+            MusketFireRecoil = AlignInModel(
+                hand, flinchHandR, fist,
+                desiredShaftModel: new Vector3(0.03f, 0.14f, 0.99f),
+                desiredTopModel: Vector3.UnitY);
+
             // Musket Melee (Ready / Thrust / Cut-Right / Cut-Above / Guard): bayonet leveled forward & slightly up
             // straight at opposing fighters (not tilted into the sky!).
             MusketMelee = AlignInModel(
@@ -128,10 +139,10 @@ internal sealed class BattleRenderer : IDisposable
                 desiredShaftModel: new Vector3(0.10f, 0.16f, 0.98f),
                 desiredTopModel: Vector3.UnitY);
 
-            // Musket Waver: slightly canted high guard / recoil angle.
+            // Musket Waver (Stagger / hit reaction): slightly canted guard/stagger angle aligned to Stagger's hand_r.
             MusketWaver = AlignInModel(
-                hand, readyHandR, fist,
-                desiredShaftModel: new Vector3(0.16f, 0.34f, 0.92f),
+                hand, staggerHandR, fist,
+                desiredShaftModel: new Vector3(0.12f, 0.24f, 0.96f),
                 desiredTopModel: Vector3.UnitY);
 
             // Officer sabre: hilt gripped cleanly in fist, blade raised smartly forward & up.
@@ -163,6 +174,7 @@ internal sealed class BattleRenderer : IDisposable
             WeaponStance.MusketShoulder => MusketShoulder,
             WeaponStance.MusketLoad => MusketLoad,
             WeaponStance.MusketAim => MusketAim,
+            WeaponStance.MusketFireRecoil => MusketFireRecoil,
             WeaponStance.MusketMelee => MusketMelee,
             WeaponStance.MusketWaver => MusketWaver,
             WeaponStance.SwordStand => SwordStand,
@@ -397,6 +409,34 @@ internal sealed class BattleRenderer : IDisposable
         (uint)soldierIndex < (uint)states.Count && states[soldierIndex].Prop is { IsDropped: true } prop
             ? prop.DroppedTransform
             : null;
+
+    internal SoldierTier TierOf(int soldierIndex) =>
+        (uint)soldierIndex < (uint)states.Count ? states[soldierIndex].Tier : SoldierTier.None;
+
+    /// <summary>
+    /// Resolves the world-space weapon shaft (+Y) direction for an attached Near/Mid soldier by composing
+    /// their published <see cref="HeldProp.CurrentGrip"/> onto the skeleton's sampled pose for the active clip.
+    /// </summary>
+    internal bool TryResolveAttachedWeaponWorldDirection(BattleCast.Soldier s, int soldierIndex, out Vector3 worldShaftDir)
+    {
+        worldShaftDir = default;
+        if ((uint)soldierIndex >= (uint)states.Count) return false;
+        DrawState st = states[soldierIndex];
+        if (st.Prop is not { IsHeld: true } prop || !st.WeaponAttachedInEngine) return false;
+        if (st.Tier is not (SoldierTier.Near or SoldierTier.Mid)) return false;
+
+        SoldierLooks.SkinnedAsset asset = skinned.AssetOf(s.Side, st.Tier, Rig, s.Variant);
+        string clip = st.CurrentFrame.HasClip ? st.CurrentFrame.Clip : "Standing-Idle";
+        (Transform handModel, _) = skinned.SampleHandsInClip(asset, clip, st.CurrentFrame.NormalizedTime);
+        Quaternion bodyTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI - s.Yaw);
+        Transform handWorld = new(
+            s.Position + Vector3.Transform(handModel.Translation * s.Scale, bodyTurn),
+            Quaternion.Normalize(bodyTurn * handModel.Rotation),
+            new Vector3(s.Scale));
+        Transform weaponWorld = prop.CurrentGrip.PlaceInWorld(handWorld);
+        worldShaftDir = Vector3.Normalize(Vector3.Transform(Vector3.UnitY, weaponWorld.Rotation));
+        return true;
+    }
 
     // Pop-in telemetry (lead's Addition #3): separates true plain-sight pops (T > 0.10) from normal smoke-edge reveals (0.04 < T <= 0.10).
     internal int TotalShowHideTransitions { get; private set; }
@@ -773,6 +813,8 @@ internal sealed class BattleRenderer : IDisposable
                 }
                 else
                 {
+                    // Step MotionSequence BEFORE weapon grip selection so stance grips match the active clip with zero lag!
+                    st.CurrentFrame = StepSoldierSequence(s, co, st, stepDt, jumpedAhead);
                     // Near and Mid soldiers hold their weapon/flag attached to hand_r via HeldProp + MeshJointAttachment,
                     // and detach/drop it onto the ground when they fall.
                     PublishSkinnedWeapon(s, co, st, tier, bearerObjId, turn, stepDt);
@@ -783,6 +825,7 @@ internal sealed class BattleRenderer : IDisposable
                 st.WeaponAttachedInEngine = false;
                 if (st.Anim.Instance is not null && tier is SoldierTier.Near or SoldierTier.Mid)
                 {
+                    st.CurrentFrame = StepSoldierSequence(s, co, st, stepDt, jumpedAhead);
                     // Keep hidden skinned instance retained with Visible=false (and Pause below) so re-showing has zero creation churn.
                     Appearance look = skinned.AppearanceOf(s.Side, st.Anim.Tier, st.Anim.Rig, st.Anim.Variant);
                     facts.Add(new AppearanceFact(ObjId(s.ObjectId), false, 0, pose, look, false, RenderLayer.Scene, ShadowCasting.None));
@@ -800,7 +843,7 @@ internal sealed class BattleRenderer : IDisposable
         }
         firstPublishDone = true;
 
-        // 6. Step MotionSequence and sync skinned AnimationInstances AFTER PublishSnapshot (pausing hidden/fallen/still figures).
+        // 6. Sync skinned AnimationInstances AFTER PublishSnapshot (pausing hidden/fallen/still figures).
         ActiveSkinnedPlaying = 0;
         ActiveSkinnedPaused = 0;
         for (int i = 0; i < soldiers.Count; i++)
@@ -819,8 +862,7 @@ internal sealed class BattleRenderer : IDisposable
                 continue;
             }
 
-            MotionFrame frame = StepSoldierSequence(s, co, st, stepDt, jumpedAhead);
-            st.CurrentFrame = frame;
+            MotionFrame frame = st.CurrentFrame;
             bool isStill = s.Act == SoldierAct.Stand && !st.Sequence.IsInterrupted;
             bool pauseStill = PauseStill && isStill && st.Distance > 30f;
             skinned.SyncAnimation(st.Anim, ObjId(s.ObjectId), s.Side, st.Tier, Rig, s.Variant, st.Shown, frame, st.Sequence.IsCompleted, pauseStill);
@@ -1018,7 +1060,9 @@ internal sealed class BattleRenderer : IDisposable
         }
         else if (stance != st.LastStance)
         {
-            st.Prop.SwitchGrip(targetGrip, blendSeconds: 0.14f);
+            // Match grip blend duration to the active clip crossfade (snappy on FireRecoil so barrel tracks Flinch immediately).
+            float blend = stance == WeaponStance.MusketFireRecoil ? 0.06f : 0.14f;
+            st.Prop.SwitchGrip(targetGrip, blendSeconds: blend);
             st.LastStance = stance;
         }
 
@@ -1078,10 +1122,19 @@ internal sealed class BattleRenderer : IDisposable
                 : WeaponStance.SwordStand;
 
         if (co.IsMelee || s.Act == SoldierAct.Melee) return WeaponStance.MusketMelee;
+
+        // Match the active MotionFrame clip so Flinch fire-recoil and Stagger use grips aligned to their actual hand_r pose!
+        string clip = st.CurrentFrame.Clip;
+        if (clip == "Flinch") return WeaponStance.MusketFireRecoil;
+        if (clip is "Stagger" or "Stagger-Left" or "Stagger-Right") return WeaponStance.MusketWaver;
+        if (clip == "Aim") return WeaponStance.MusketAim;
+        if (clip == "Load") return WeaponStance.MusketLoad;
+        if (clip is "Standing-Idle" or "Walk") return WeaponStance.MusketShoulder;
+
         return s.Act switch
         {
             SoldierAct.Aim => WeaponStance.MusketAim,
-            SoldierAct.Load => st.Sequence.IsInterrupted ? WeaponStance.MusketAim : WeaponStance.MusketLoad,
+            SoldierAct.Load => WeaponStance.MusketLoad,
             SoldierAct.Waver => WeaponStance.MusketWaver,
             _ => WeaponStance.MusketShoulder,
         };

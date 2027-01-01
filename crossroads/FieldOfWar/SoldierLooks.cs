@@ -114,15 +114,14 @@ internal sealed class SoldierLooks : IDisposable
     internal Appearance AppearanceOf(BattleSide side, SoldierTier tier, RigMode rig, int variant) =>
         AssetOf(side, tier, rig, variant).Look;
 
-    /// <summary>Samples model-space <c>hand_r</c> and <c>hand_l</c> transforms at a clip pose for exact grip alignment.</summary>
+    /// <summary>Samples model-space <c>hand_r</c> and <c>hand_l</c> transforms at a clip pose (normalized time in <c>[0, 1]</c>) for exact grip alignment.</summary>
     internal (Transform HandR, Transform HandL) SampleHandsInClip(SkinnedAsset asset, string clipName, float normalizedTime)
     {
         int jointCount = engine.Animation.ReadJoints(asset.Mesh).Length;
         string clip = ResolveClip(asset, clipName);
-        float duration = asset.ClipDuration(clip, 1f);
-        float sampleSeconds = Math.Clamp(normalizedTime, 0f, 1f) * duration;
+        float part = Math.Clamp(normalizedTime, 0f, 1f);
         JointPose[] pose = engine.Animation.SampleModelJointPose(
-            AnimationModelPoseSampleRequest.OfClip(asset.Mesh, clip, sampleSeconds, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)),
+            AnimationModelPoseSampleRequest.OfClip(asset.Mesh, clip, part, new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One)),
             new JointPose[jointCount]).ToArray();
         Transform handR = asset.HandRJoint < (uint)pose.Length ? pose[(int)asset.HandRJoint].Model : new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One);
         Transform handL = asset.HandLJoint < (uint)pose.Length ? pose[(int)asset.HandLJoint].Model : handR;

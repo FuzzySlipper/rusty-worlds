@@ -366,6 +366,94 @@ public sealed class FieldOfWarTests
     }
 
     [Fact]
+    public void Near_and_mid_line_soldiers_level_muskets_horizontally_during_aim_and_fire_recoil()
+    {
+        using EngineTestHost host = Loaded.Host();
+        (CrossroadsProduct product, Window window) = Loaded.Open(host, "field-of-war");
+        host.Call(_ =>
+        {
+            using (product)
+            {
+                window.GoOn();
+                FieldOfWarScene scene = Assert.IsType<FieldOfWarScene>(product.Stage.Scene);
+                product.Stage.Play.Waits = false;
+                scene.SetSmoke(false);
+                scene.SetCull(false);
+                // Place camera in front of Blue Company 1 (x = 5..15.5) so Company 1 is Near (<36 m).
+                scene.SetLook(18f, 38f, 10f, 42f, 1.25f);
+                window.Update(4);
+
+                Assert.NotNull(scene.Renderer);
+                BattleRenderer renderer = scene.Renderer!;
+                BattleCast cast = scene.Cast;
+
+                // 1. Advance Company 1 cleanly into Aim hold (past the 0..1/3 raise phase) and verify Near-tier Aim barrels are dead horizontal!
+                scene.Advance(18.0);
+                window.Update(90); // 1.5 s into Aim -> solidly holding Aim at ~0.42..0.55 normalized time!
+
+                int verifiedNearAim = 0;
+                for (int i = 0; i < cast.Soldiers.Count; i++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[i];
+                    if (s.Role != BattleRole.Rank || s.IsReserve || s.Act != SoldierAct.Aim) continue;
+                    if (renderer.TierOf(i) != SoldierTier.Near || renderer.ActiveClipOf(i) != "Aim") continue;
+                    if (!renderer.TryResolveAttachedWeaponWorldDirection(s, i, out Vector3 barrelDir)) continue;
+
+                    Vector3 forward = new(MathF.Sin(s.Yaw), 0f, -MathF.Cos(s.Yaw));
+                    float dotFwd = Vector3.Dot(barrelDir, forward);
+                    Assert.True(MathF.Abs(barrelDir.Y) < 0.25f && dotFwd > 0.85f,
+                        $"Near Aim musket not leveled horizontally: idx={i} dir={barrelDir} fwd={forward} dot={dotFwd:F3}");
+                    verifiedNearAim++;
+                }
+                Assert.True(verifiedNearAim >= 10, $"Expected >=10 Near-tier Aim soldiers verified, got {verifiedNearAim}.");
+
+                // 2. Step back ~55 m behind Blue Company 1 so the exact same Aiming company transitions to Mid tier (22-joint pruned)
+                //    and verify Mid-tier Aim barrels are equally dead horizontal!
+                scene.SetLook(12f, 97f, 12f, 42f, 1.25f);
+                window.Update(4);
+
+                int verifiedMidAim = 0;
+                for (int i = 0; i < cast.Soldiers.Count; i++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[i];
+                    if (s.Role != BattleRole.Rank || s.IsReserve || s.Act != SoldierAct.Aim) continue;
+                    if (renderer.TierOf(i) != SoldierTier.Mid || renderer.ActiveClipOf(i) != "Aim") continue;
+                    if (!renderer.TryResolveAttachedWeaponWorldDirection(s, i, out Vector3 barrelDir)) continue;
+
+                    Vector3 forward = new(MathF.Sin(s.Yaw), 0f, -MathF.Cos(s.Yaw));
+                    float dotFwd = Vector3.Dot(barrelDir, forward);
+                    Assert.True(MathF.Abs(barrelDir.Y) < 0.25f && dotFwd > 0.85f,
+                        $"Mid Aim musket not leveled horizontally: idx={i} dir={barrelDir} fwd={forward} dot={dotFwd:F3}");
+                    verifiedMidAim++;
+                }
+                Assert.True(verifiedMidAim >= 10, $"Expected >=10 Mid-tier Aim soldiers verified, got {verifiedMidAim}.");
+
+                // 3. Return close to Company 1, fire volley, and verify Near-tier soldiers keep barrels leveled into the muzzle flash during Flinch recoil!
+                scene.SetLook(18f, 38f, 10f, 42f, 1.25f);
+                window.Update(2);
+                scene.FireVolley();
+                window.Update(12); // 0.20 s into Flinch fire recoil (past the 0.06 s grip blend)
+
+                int verifiedNearFireRecoil = 0;
+                for (int i = 0; i < cast.Soldiers.Count; i++)
+                {
+                    BattleCast.Soldier s = cast.Soldiers[i];
+                    if (s.Role != BattleRole.Rank || s.IsReserve || s.Act == SoldierAct.Fall) continue;
+                    if (renderer.TierOf(i) != SoldierTier.Near || renderer.ActiveClipOf(i) != "Flinch") continue;
+                    if (!renderer.TryResolveAttachedWeaponWorldDirection(s, i, out Vector3 barrelDir)) continue;
+
+                    Vector3 forward = new(MathF.Sin(s.Yaw), 0f, -MathF.Cos(s.Yaw));
+                    float dotFwd = Vector3.Dot(barrelDir, forward);
+                    Assert.True(MathF.Abs(barrelDir.Y) < 0.35f && dotFwd > 0.80f,
+                        $"Near FireRecoil (Flinch) musket pitched away from muzzle flash: idx={i} dir={barrelDir} fwd={forward} dot={dotFwd:F3}");
+                    verifiedNearFireRecoil++;
+                }
+                Assert.True(verifiedNearFireRecoil >= 10, $"Expected >=10 Near-tier FireRecoil soldiers verified, got {verifiedNearFireRecoil}.");
+            }
+        });
+    }
+
+    [Fact]
     public void Melee_pocket_soldiers_cycle_combat_attacks_guards_and_hit_reactions()
     {
         using EngineTestHost host = Loaded.Host();
