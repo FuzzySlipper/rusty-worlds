@@ -402,6 +402,57 @@ public sealed class BodiesTests
     }
 
     /// <summary>
+    /// Regression for #13426: verifies the shipped <c>bank.runtime.json</c> built directly by Asset Studio
+    /// natively preserves foot-contact <c>maxSlideMmPerSec</c>, non-null <c>interruptWindows[].policy</c>,
+    /// and zero unscaled <c>strideM</c> on <c>in_place</c> locomotion loops across every frame.
+    /// </summary>
+    [Fact]
+    public void ShippedRuntimeManifestPreservesFootSlideInterruptPoliciesAndInPlaceStrides()
+    {
+        MotionBankManifest bank = MoveTable.Read().Bank;
+        Assert.Equal(4, bank.Frames.Count);
+
+        string[] inPlaceLoops = ["Walk", "Village-Walk", "Village-Run"];
+        int totalFootSpans = 0, nonZeroSlideSpans = 0, totalInterruptWindows = 0;
+        HashSet<string> seenPolicies = new(StringComparer.Ordinal);
+
+        foreach ((string frameId, MotionBankFrame frame) in bank.Frames)
+        {
+            foreach (string clipName in inPlaceLoops)
+            {
+                Assert.True(frame.TryGetClip(clipName, out MotionBankClip? clip), $"Frame '{frameId}' is missing clip '{clipName}'.");
+                Assert.Equal(0f, clip!.StrideM);
+            }
+
+            foreach (MotionBankClip clip in frame.Clips.Values)
+            {
+                if (clip.FootContacts is { } contacts)
+                {
+                    foreach (MotionBankFootContactSpan span in contacts.Left.Concat(contacts.Right))
+                    {
+                        totalFootSpans++;
+                        if (span.MaxSlideMmPerSec > 0f) nonZeroSlideSpans++;
+                    }
+                }
+
+                foreach (MotionBankInterruptWindow window in clip.InterruptWindows)
+                {
+                    totalInterruptWindows++;
+                    Assert.False(string.IsNullOrWhiteSpace(window.Policy), $"Frame '{frameId}' clip '{clip.Name}' phase '{window.Phase}' is missing interruptWindow.policy.");
+                    seenPolicies.Add(window.Policy!);
+                }
+            }
+        }
+
+        Assert.True(totalFootSpans > 0, "Expected foot contact spans in bank.runtime.json.");
+        Assert.True(nonZeroSlideSpans > 0, "Expected non-zero maxSlideMmPerSec on shipped foot contact spans.");
+        Assert.True(totalInterruptWindows > 0, "Expected interrupt windows in bank.runtime.json.");
+        Assert.Contains("abort", seenPolicies);
+        Assert.Contains("commit_then_ack", seenPolicies);
+        Assert.Contains("immediate_exit", seenPolicies);
+    }
+
+    /// <summary>
     /// Regression for R13413-1: a direct <see cref="Move.Lie"/> (such as Street's sleep path) with zero look offset
     /// must submit the 16 <see cref="Ue5HumanoidRig"/> Follow+Counter twists on first publish and after every near/far
     /// LOD replacement, while keeping fighting <c>Hold</c> poses intact and remaining zero-allocation in steady state.

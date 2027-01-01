@@ -11,16 +11,7 @@
       "triangles": 36000,
       "picture": 1024,
       "cleanFace": true,
-      "keepCoveredAuto": false,
-      "keepCovered": [
-        "garment.shirt",
-        "garment.longsleeve",
-        "garment.tunic",
-        "garment.jerkin",
-        "garment.trousers",
-        "garment.breeches",
-        "garment.long-skirt"
-      ]
+      "keepCoveredAuto": true
     },
     "far": {
       "triangles": 6000,

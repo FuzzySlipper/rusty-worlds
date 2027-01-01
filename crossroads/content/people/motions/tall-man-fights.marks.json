@@ -9,7 +9,17 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 2.4,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 16.4,
+            "minHeightMm": 0
+          }
+        ],
         "right": [
           {
             "startSec": 0,
@@ -17,8 +27,8 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 5.7,
-            "minHeightMm": -0.1
+            "maxSlideMmPerSec": 4.9,
+            "minHeightMm": 5.9
           }
         ]
       },
@@ -49,7 +59,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 0.7,
+            "maxSlideMmPerSec": 0.5,
             "minHeightMm": 0
           }
         ]
@@ -75,24 +85,24 @@
       "footContacts": {
         "left": [
           {
-            "startSec": 0.633,
-            "endSec": 0.833,
-            "startNorm": 0.633,
-            "endNorm": 0.833,
-            "zone": "heel",
-            "maxSlideMmPerSec": 125.9,
-            "minHeightMm": 13.9
+            "startSec": 0.533,
+            "endSec": 0.933,
+            "startNorm": 0.533,
+            "endNorm": 0.933,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 145.9,
+            "minHeightMm": 0
           }
         ],
         "right": [
           {
             "startSec": 0,
-            "endSec": 0.267,
+            "endSec": 0.233,
             "startNorm": 0,
-            "endNorm": 0.267,
+            "endNorm": 0.233,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 526.4,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 524,
+            "minHeightMm": 2.3
           }
         ]
       },
@@ -115,16 +125,62 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.3,
+            "startNorm": 0,
+            "endNorm": 0.433,
+            "zone": "heel",
+            "maxSlideMmPerSec": 251.6,
+            "minHeightMm": 7.6
+          },
+          {
+            "startSec": 2.133,
+            "endSec": 2.633,
+            "startNorm": 0.711,
+            "endNorm": 0.878,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": 7.5
+          },
+          {
+            "startSec": 2.867,
+            "endSec": 3,
+            "startNorm": 0.956,
+            "endNorm": 1,
+            "zone": "heel",
+            "maxSlideMmPerSec": 298.1,
+            "minHeightMm": 10
+          }
+        ],
         "right": [
           {
-            "startSec": 1.467,
-            "endSec": 2.7,
-            "startNorm": 0.489,
-            "endNorm": 0.9,
+            "startSec": 0.3,
+            "endSec": 0.733,
+            "startNorm": 0.1,
+            "endNorm": 0.244,
+            "zone": "heel",
+            "maxSlideMmPerSec": 146.4,
+            "minHeightMm": 14.4
+          },
+          {
+            "startSec": 1.067,
+            "endSec": 1.9,
+            "startNorm": 0.356,
+            "endNorm": 0.633,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 546,
+            "maxSlideMmPerSec": 481.5,
             "minHeightMm": 0
+          },
+          {
+            "startSec": 2.3,
+            "endSec": 2.933,
+            "startNorm": 0.767,
+            "endNorm": 0.978,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 521.3,
+            "minHeightMm": 4.4
           }
         ]
       },
@@ -147,15 +203,52 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.167,
+            "startNorm": 0,
+            "endNorm": 0.389,
+            "zone": "heel",
+            "maxSlideMmPerSec": 173.3,
+            "minHeightMm": 12.4
+          },
+          {
+            "startSec": 1.433,
+            "endSec": 2.767,
+            "startNorm": 0.478,
+            "endNorm": 0.922,
+            "zone": "toe",
+            "maxSlideMmPerSec": 641.4,
+            "minHeightMm": -23.6
+          },
+          {
+            "startSec": 2.967,
+            "endSec": 3,
+            "startNorm": 0.989,
+            "endNorm": 1,
+            "zone": "heel",
+            "maxSlideMmPerSec": 170.6,
+            "minHeightMm": 14.8
+          }
+        ],
         "right": [
           {
-            "startSec": 2.1,
-            "endSec": 2.633,
-            "startNorm": 0.7,
-            "endNorm": 0.878,
+            "startSec": 1.2,
+            "endSec": 1.8,
+            "startNorm": 0.4,
+            "endNorm": 0.6,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 537.6,
+            "maxSlideMmPerSec": 483.6,
+            "minHeightMm": 2.7
+          },
+          {
+            "startSec": 2.4,
+            "endSec": 2.867,
+            "startNorm": 0.8,
+            "endNorm": 0.956,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 515.3,
             "minHeightMm": 0
           }
         ]
@@ -179,16 +272,62 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.2,
+            "startNorm": 0,
+            "endNorm": 0.4,
+            "zone": "heel",
+            "maxSlideMmPerSec": 165.1,
+            "minHeightMm": 9.3
+          },
+          {
+            "startSec": 2.1,
+            "endSec": 2.7,
+            "startNorm": 0.7,
+            "endNorm": 0.9,
+            "zone": "toe",
+            "maxSlideMmPerSec": 504.8,
+            "minHeightMm": -3.3
+          },
+          {
+            "startSec": 2.867,
+            "endSec": 3,
+            "startNorm": 0.956,
+            "endNorm": 1,
+            "zone": "heel",
+            "maxSlideMmPerSec": 330.1,
+            "minHeightMm": 9.4
+          }
+        ],
         "right": [
           {
-            "startSec": 2.267,
-            "endSec": 2.667,
-            "startNorm": 0.756,
-            "endNorm": 0.889,
+            "startSec": 0.1,
+            "endSec": 0.967,
+            "startNorm": 0.033,
+            "endNorm": 0.322,
+            "zone": "heel",
+            "maxSlideMmPerSec": 178.1,
+            "minHeightMm": 11.8
+          },
+          {
+            "startSec": 1.033,
+            "endSec": 1.933,
+            "startNorm": 0.344,
+            "endNorm": 0.644,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 219.2,
+            "maxSlideMmPerSec": 450.8,
             "minHeightMm": 0
+          },
+          {
+            "startSec": 2.033,
+            "endSec": 2.967,
+            "startNorm": 0.678,
+            "endNorm": 0.989,
+            "zone": "heel",
+            "maxSlideMmPerSec": 480.9,
+            "minHeightMm": 3
           }
         ]
       },
@@ -211,16 +350,26 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 2.1,
+            "endSec": 2.7,
+            "startNorm": 0.7,
+            "endNorm": 0.9,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": -7.5
+          }
+        ],
         "right": [
           {
-            "startSec": 2.267,
-            "endSec": 2.667,
-            "startNorm": 0.756,
-            "endNorm": 0.889,
+            "startSec": 2.433,
+            "endSec": 2.833,
+            "startNorm": 0.811,
+            "endNorm": 0.944,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 284.1,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 145.5,
+            "minHeightMm": 4
           }
         ]
       },
@@ -243,15 +392,34 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.167,
+            "startNorm": 0,
+            "endNorm": 0.389,
+            "zone": "heel",
+            "maxSlideMmPerSec": 81.3,
+            "minHeightMm": 6.1
+          },
+          {
+            "startSec": 2.8,
+            "endSec": 3,
+            "startNorm": 0.933,
+            "endNorm": 1,
+            "zone": "heel",
+            "maxSlideMmPerSec": 257.6,
+            "minHeightMm": 6.1
+          }
+        ],
         "right": [
           {
-            "startSec": 1.233,
-            "endSec": 2.733,
-            "startNorm": 0.411,
-            "endNorm": 0.911,
+            "startSec": 0,
+            "endSec": 3,
+            "startNorm": 0,
+            "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 422.6,
+            "maxSlideMmPerSec": 405.8,
             "minHeightMm": 0
           }
         ]
@@ -275,15 +443,34 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.3,
+            "startNorm": 0,
+            "endNorm": 0.433,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 131.4,
+            "minHeightMm": 3.5
+          },
+          {
+            "startSec": 2.767,
+            "endSec": 3,
+            "startNorm": 0.922,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 206.8,
+            "minHeightMm": 3.5
+          }
+        ],
         "right": [
           {
-            "startSec": 1.267,
-            "endSec": 2.767,
-            "startNorm": 0.422,
-            "endNorm": 0.922,
+            "startSec": 0,
+            "endSec": 3,
+            "startNorm": 0,
+            "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 368.7,
+            "maxSlideMmPerSec": 358.5,
             "minHeightMm": 0
           }
         ]
@@ -307,16 +494,44 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 1.267,
+            "startNorm": 0,
+            "endNorm": 0.422,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 116,
+            "minHeightMm": 0
+          },
+          {
+            "startSec": 2.167,
+            "endSec": 2.633,
+            "startNorm": 0.722,
+            "endNorm": 0.878,
+            "zone": "toe",
+            "maxSlideMmPerSec": 276.9,
+            "minHeightMm": 13.4
+          },
+          {
+            "startSec": 2.733,
+            "endSec": 3,
+            "startNorm": 0.911,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 237.4,
+            "minHeightMm": 0
+          }
+        ],
         "right": [
           {
-            "startSec": 1.267,
-            "endSec": 2.733,
-            "startNorm": 0.422,
-            "endNorm": 0.911,
+            "startSec": 0,
+            "endSec": 3,
+            "startNorm": 0,
+            "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 285.6,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 266.5,
+            "minHeightMm": 2
           }
         ]
       },
@@ -341,33 +556,24 @@
       "footContacts": {
         "left": [
           {
-            "startSec": 0.267,
-            "endSec": 2.8,
-            "startNorm": 0.089,
-            "endNorm": 0.933,
-            "zone": "heel",
-            "maxSlideMmPerSec": 767.9,
-            "minHeightMm": 0
+            "startSec": 2.433,
+            "endSec": 2.9,
+            "startNorm": 0.811,
+            "endNorm": 0.967,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 283.2,
+            "minHeightMm": 0.1
           }
         ],
         "right": [
           {
-            "startSec": 0,
-            "endSec": 0.667,
-            "startNorm": 0,
-            "endNorm": 0.222,
-            "zone": "forefoot",
-            "maxSlideMmPerSec": 485.4,
-            "minHeightMm": 1.5
-          },
-          {
-            "startSec": 2.5,
-            "endSec": 3,
-            "startNorm": 0.833,
-            "endNorm": 1,
-            "zone": "forefoot",
-            "maxSlideMmPerSec": 650.5,
-            "minHeightMm": 1.5
+            "startSec": 0.267,
+            "endSec": 0.733,
+            "startNorm": 0.089,
+            "endNorm": 0.244,
+            "zone": "heel",
+            "maxSlideMmPerSec": 89.8,
+            "minHeightMm": 7.4
           }
         ]
       },
@@ -390,16 +596,26 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0.3,
+            "endSec": 0.533,
+            "startNorm": 0.1,
+            "endNorm": 0.178,
+            "zone": "heel",
+            "maxSlideMmPerSec": 307.2,
+            "minHeightMm": 14.5
+          }
+        ],
         "right": [
           {
-            "startSec": 0.733,
-            "endSec": 2.567,
-            "startNorm": 0.244,
-            "endNorm": 0.856,
+            "startSec": 2.3,
+            "endSec": 2.7,
+            "startNorm": 0.767,
+            "endNorm": 0.9,
             "zone": "heel",
-            "maxSlideMmPerSec": 1073.8,
-            "minHeightMm": -0.1
+            "maxSlideMmPerSec": 41,
+            "minHeightMm": 10.7
           }
         ]
       },
@@ -422,25 +638,71 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
-        "right": [
+        "left": [
           {
-            "startSec": 0.2,
-            "endSec": 0.267,
-            "startNorm": 0.067,
-            "endNorm": 0.089,
+            "startSec": 0,
+            "endSec": 0.033,
+            "startNorm": 0,
+            "endNorm": 0.011,
             "zone": "heel",
-            "maxSlideMmPerSec": 224.9,
-            "minHeightMm": 14.5
+            "maxSlideMmPerSec": 292.8,
+            "minHeightMm": 9.1
+          },
+          {
+            "startSec": 0.533,
+            "endSec": 0.867,
+            "startNorm": 0.178,
+            "endNorm": 0.289,
+            "zone": "heel",
+            "maxSlideMmPerSec": 857,
+            "minHeightMm": 7
           },
           {
             "startSec": 0.967,
-            "endSec": 2.633,
+            "endSec": 2.333,
             "startNorm": 0.322,
-            "endNorm": 0.878,
+            "endNorm": 0.778,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": 13.3
+          },
+          {
+            "startSec": 2.8,
+            "endSec": 3,
+            "startNorm": 0.933,
+            "endNorm": 1,
+            "zone": "heel",
+            "maxSlideMmPerSec": 228.3,
+            "minHeightMm": 9.1
+          }
+        ],
+        "right": [
+          {
+            "startSec": 0,
+            "endSec": 0.833,
+            "startNorm": 0,
+            "endNorm": 0.278,
+            "zone": "heel",
+            "maxSlideMmPerSec": 326.3,
+            "minHeightMm": 8.6
+          },
+          {
+            "startSec": 0.9,
+            "endSec": 0.967,
+            "startNorm": 0.3,
+            "endNorm": 0.322,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 2281.9,
+            "maxSlideMmPerSec": 2286.2,
             "minHeightMm": 0
+          },
+          {
+            "startSec": 2.067,
+            "endSec": 3,
+            "startNorm": 0.689,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 392.7,
+            "minHeightMm": 4
           }
         ]
       },
@@ -463,7 +725,17 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 2.4,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 19.9,
+            "minHeightMm": 0
+          }
+        ],
         "right": [
           {
             "startSec": 0,
@@ -471,8 +743,8 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 6.6,
-            "minHeightMm": -0.1
+            "maxSlideMmPerSec": 5.8,
+            "minHeightMm": 6
           }
         ]
       },
@@ -495,7 +767,26 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 0.3,
+            "startNorm": 0,
+            "endNorm": 0.103,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 199,
+            "minHeightMm": 0
+          },
+          {
+            "startSec": 2.667,
+            "endSec": 2.9,
+            "startNorm": 0.92,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 235.9,
+            "minHeightMm": 0
+          }
+        ],
         "right": [
           {
             "startSec": 0,
@@ -503,8 +794,8 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 294.8,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 283.9,
+            "minHeightMm": 5
           }
         ]
       },
@@ -527,16 +818,35 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 0.2,
+            "startNorm": 0,
+            "endNorm": 0.069,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 152.3,
+            "minHeightMm": 0
+          },
+          {
+            "startSec": 2.733,
+            "endSec": 2.9,
+            "startNorm": 0.943,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 205.5,
+            "minHeightMm": 0
+          }
+        ],
         "right": [
           {
-            "startSec": 0.167,
-            "endSec": 2.767,
-            "startNorm": 0.057,
-            "endNorm": 0.954,
+            "startSec": 0,
+            "endSec": 2.9,
+            "startNorm": 0,
+            "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 180.9,
-            "minHeightMm": -0.1
+            "maxSlideMmPerSec": 159.4,
+            "minHeightMm": 3.2
           }
         ]
       },
@@ -559,7 +869,26 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 0.167,
+            "startNorm": 0,
+            "endNorm": 0.167,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 263.5,
+            "minHeightMm": 0
+          },
+          {
+            "startSec": 0.667,
+            "endSec": 1,
+            "startNorm": 0.667,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 153.2,
+            "minHeightMm": 0
+          }
+        ],
         "right": [
           {
             "startSec": 0,
@@ -567,8 +896,8 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 66.3,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 60,
+            "minHeightMm": 4.2
           }
         ]
       },
@@ -591,15 +920,34 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0.4,
+            "endSec": 0.8,
+            "startNorm": 0.4,
+            "endNorm": 0.8,
+            "zone": "toe",
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": 6.8
+          },
+          {
+            "startSec": 0.933,
+            "endSec": 1,
+            "startNorm": 0.933,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 530.3,
+            "minHeightMm": 4.2
+          }
+        ],
         "right": [
           {
-            "startSec": 0.333,
-            "endSec": 0.867,
-            "startNorm": 0.333,
-            "endNorm": 0.867,
+            "startSec": 0,
+            "endSec": 1,
+            "startNorm": 0,
+            "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 173.3,
+            "maxSlideMmPerSec": 324.4,
             "minHeightMm": 0
           }
         ]
@@ -623,16 +971,26 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0.867,
+            "endSec": 1,
+            "startNorm": 0.867,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 528.7,
+            "minHeightMm": 4.3
+          }
+        ],
         "right": [
           {
             "startSec": 0.433,
-            "endSec": 0.867,
+            "endSec": 1,
             "startNorm": 0.433,
-            "endNorm": 0.867,
+            "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 255.7,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 259.5,
+            "minHeightMm": 4.3
           }
         ]
       },
@@ -657,24 +1015,33 @@
       "footContacts": {
         "left": [
           {
-            "startSec": 0.4,
+            "startSec": 0.5,
             "endSec": 0.6,
-            "startNorm": 0.4,
+            "startNorm": 0.5,
             "endNorm": 0.6,
             "zone": "toe",
-            "maxSlideMmPerSec": 433.5,
-            "minHeightMm": 3.7
+            "maxSlideMmPerSec": 0,
+            "minHeightMm": 14.2
+          },
+          {
+            "startSec": 0.767,
+            "endSec": 1,
+            "startNorm": 0.767,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 467,
+            "minHeightMm": 0
           }
         ],
         "right": [
           {
-            "startSec": 0.467,
+            "startSec": 0.633,
             "endSec": 1,
-            "startNorm": 0.467,
+            "startNorm": 0.633,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 518.3,
-            "minHeightMm": 0
+            "maxSlideMmPerSec": 568.5,
+            "minHeightMm": 3
           }
         ]
       },
@@ -699,35 +1066,16 @@
       "footContacts": {
         "left": [
           {
-            "startSec": 2.3,
-            "endSec": 2.367,
-            "startNorm": 0.767,
-            "endNorm": 0.789,
+            "startSec": 2.733,
+            "endSec": 2.867,
+            "startNorm": 0.911,
+            "endNorm": 0.956,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 563.3,
-            "minHeightMm": 13.2
-          },
-          {
-            "startSec": 2.6,
-            "endSec": 2.733,
-            "startNorm": 0.867,
-            "endNorm": 0.911,
-            "zone": "forefoot",
-            "maxSlideMmPerSec": 1063.5,
-            "minHeightMm": 5
-          }
-        ],
-        "right": [
-          {
-            "startSec": 2.3,
-            "endSec": 2.733,
-            "startNorm": 0.767,
-            "endNorm": 0.911,
-            "zone": "forefoot",
-            "maxSlideMmPerSec": 708.3,
+            "maxSlideMmPerSec": 132.7,
             "minHeightMm": 0
           }
-        ]
+        ],
+        "right": []
       },
       "rootMotion": {
         "mode": "in_place",
@@ -748,7 +1096,17 @@
       "marks": {},
       "events": [],
       "footContacts": {
-        "left": [],
+        "left": [
+          {
+            "startSec": 0,
+            "endSec": 0.9,
+            "startNorm": 0,
+            "endNorm": 1,
+            "zone": "forefoot",
+            "maxSlideMmPerSec": 38.3,
+            "minHeightMm": 5.1
+          }
+        ],
         "right": [
           {
             "startSec": 0,
@@ -756,7 +1114,7 @@
             "startNorm": 0,
             "endNorm": 1,
             "zone": "forefoot",
-            "maxSlideMmPerSec": 41.9,
+            "maxSlideMmPerSec": 38.1,
             "minHeightMm": 0
           }
         ]
@@ -827,13 +1185,13 @@
         "left": [],
         "right": [
           {
-            "startSec": 2.2,
-            "endSec": 2.233,
-            "startNorm": 0.733,
-            "endNorm": 0.744,
+            "startSec": 0.8,
+            "endSec": 0.833,
+            "startNorm": 0.267,
+            "endNorm": 0.278,
             "zone": "toe",
             "maxSlideMmPerSec": 0,
-            "minHeightMm": -0.4
+            "minHeightMm": 2.4
           }
         ]
       },

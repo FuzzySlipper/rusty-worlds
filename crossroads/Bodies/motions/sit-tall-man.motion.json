@@ -3,14 +3,14 @@
   "rig": "parahuman-mpfb-123-v1",
   "id": "sit-tall-man",
   "name": "Sit",
-  "description": "Sitting upright fitted to 0.48 m seat for frame tall-man (auto-generated from sit.motion.json by build-bank.mjs).",
+  "description": "Sitting upright fitted to 0.48 m seat for frame tall-man (generated from sit.motion.json by build-bank.mjs).",
   "fps": 10,
   "duration": 4,
   "loop": true,
   "stance": {
     "from": "relaxed",
     "values": {
-      "pelvis.height": -0.34846,
+      "pelvis.height": -0.39172,
       "spine.bend": 6,
       "head.nod": 2,
       "L.leg.raise": 84.2445,

@@ -3,14 +3,14 @@
   "rig": "parahuman-mpfb-123-v1",
   "id": "sit-tall-woman",
   "name": "Sit",
-  "description": "Sitting upright fitted to 0.48 m seat for frame tall-woman (auto-generated from sit.motion.json by build-bank.mjs).",
+  "description": "Sitting upright fitted to 0.48 m seat for frame tall-woman (generated from sit.motion.json by build-bank.mjs).",
   "fps": 10,
   "duration": 4,
   "loop": true,
   "stance": {
     "from": "relaxed",
     "values": {
-      "pelvis.height": -0.31061,
+      "pelvis.height": -0.32142,
       "spine.bend": 6,
       "head.nod": 2,
       "L.leg.raise": 77.7209,

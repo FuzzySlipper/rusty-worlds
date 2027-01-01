@@ -1,6 +1,6 @@
 # Provenance & Attribution — crossroads (1.0.0)
 
-- **Built:** `2027-01-01T10:38:40Z`
+- **Built:** `2027-01-01T12:06:05Z`
 - **Rig:** `ue5-core-82` @ `30 fps`
 
 | Kind | Asset | License | Attribution / Source |
