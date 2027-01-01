@@ -36,6 +36,14 @@ public interface ISightRules
     /// </summary>
     Vector3? BeginningOf(string place) => null;
 
+    /// <summary>
+    /// Whether the observer currently has a live resident body in the scene. Return false while travelling off-scene
+    /// (for example <see cref="Places.Locations.HasLiveBody"/> during <see cref="Roads.RoadTravel"/>) so physical
+    /// entities and sounds near an abandoned departure body never leak into sight or hearing while map-only items and
+    /// direct player happenings still appear.
+    /// </summary>
+    bool HasLiveBody => true;
+
     /// <summary>How far the player can make anything out, in metres. A game with fog or darkness says less.</summary>
     float Farthest => float.PositiveInfinity;
 
@@ -164,11 +172,12 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         // One by one, since taking over the whole set would allocate at every look.
         foreach (string name in now) before.Add(name);
         now.Clear();
-        Arrange();
+        bool liveBody = rules.HasLiveBody;
+        Arrange(liveBody);
         rules.About(about);
         foreach (ref readonly Thing one in CollectionsMarshal.AsSpan(about))
         {
-            bool shows = !one.OnMapOnly && Shows(one);
+            bool shows = liveBody && !one.OnMapOnly && Shows(one);
             if (!shows && !one.OnMap) continue;
             Thing thing = one with { Name = NameFor(one) };
             if (shows)
@@ -181,10 +190,11 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         TakeOffMap();
         foreach (string gone in before)
             if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last)) known[gone] = last with { InView = false };
-        Listen();
+        Listen(liveBody);
         // What happened to it was still told by its name.
-        foreach (string gone in stood)
-            if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last) && Missing(last) && !IsAbout(last.Thing.Id)) Forget(last.Thing);
+        if (liveBody)
+            foreach (string gone in stood)
+                if (!now.Contains(gone) && known.TryGetValue(gone, out Sighting last) && Missing(last) && !IsAbout(last.Thing.Id)) Forget(last.Thing);
     }
 
     private void Know(in Thing thing, bool shows) =>
@@ -226,13 +236,18 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
     }
 
     /// <summary>What they know of by its place lies where that place lies now, or isn't on this ground any more.</summary>
-    private void Arrange()
+    private void Arrange(bool liveBody)
     {
         string? place = null;
         Vector3? begins = null;
         foreach (string name in known.Keys)
         {
             ref Sighting one = ref CollectionsMarshal.GetValueRefOrNullRef(known, name);
+            if (!liveBody && !one.Thing.OnMapOnly)
+            {
+                one = one with { Elsewhere = true, InView = false };
+                continue;
+            }
             if (one.At is not Spot at) continue;
             // One after the other they are mostly in the same place.
             if (at.Place != place) (place, begins) = (at.Place, rules.BeginningOf(at.Place));
@@ -351,7 +366,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
         return far <= one.Carries && far <= one.Carries * ground.Barriers.Heard(one.Where + Vector3.UnitY * OffFloor, Eyes);
     }
 
-    private void Listen()
+    private void Listen(bool liveBody)
     {
         happened.Clear();
         rules.HappenedSince(read, happened);
@@ -365,7 +380,7 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
                 string said = rules.Say(told);
                 noticed.Add(new Noticed(told, said.StartsWith(Someone, StringComparison.Ordinal) ? $"S{said.AsSpan(1)}" : said, null));
             }
-            else if (one.Sound is string sound && Hears(one))
+            else if (liveBody && one.Sound is string sound && Hears(one))
                 noticed.Add(new Noticed(new Happening(++count, one.At, "sound") { Sound = sound }, $"You hear {sound}.", one.Where - Eyes));
         }
 

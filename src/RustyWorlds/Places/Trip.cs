@@ -42,11 +42,23 @@ public sealed class Trip
     public Spot? Through { get; init; }
 
     /// <summary>
+    /// Optional explicit return spot recorded when entering an apart place (for example a dungeon, ship cabin, or scripted room
+    /// entered without a door). When omitted, <see cref="Crossings"/> records <see cref="Through"/> or the actor's pre-crossing
+    /// spot when entering a nested apart place, and clears recorded return spots upon arriving on an outermost ground.
+    /// </summary>
+    public Spot? ReturnTo { get; init; }
+
+    /// <summary>
     /// Told once how it ended. Whatever depends on having gone is done here and not before: the spell is spent, the court closes
     /// the case.
     /// </summary>
     public Action<TripEnd>? Then { get; init; }
 }
+
+/// <summary>One apart-place entry on a traveller's return stack, as plain values for a save.</summary>
+/// <param name="ApartPlace">The ground name of the apart place entered (<see cref="Place.Ground"/>).</param>
+/// <param name="ReturnSpot">Where the traveller returns upon leaving that apart place.</param>
+public readonly record struct ReturnEntry(string ApartPlace, Spot ReturnSpot);
 
 public enum TripOutcome
 {
@@ -197,4 +209,12 @@ public interface ICrossingRules
     /// any more.
     /// </summary>
     Spot Settles(in Traveller who, in Spot found) => found;
+
+    /// <summary>
+    /// Optional atomic commit hook invoked once after every check that can fail has passed and everyone has been placed at their
+    /// settled spots, before <see cref="Edges"/> notifications and before <see cref="IGetsReady.Arrived"/> lets the old ground go.
+    /// Use this to move loose carried goods (<see cref="Handling.Carrying.CarryAcross"/>) or commit crossing-dependent state so a
+    /// failed crossing never mutates them and the old ground never unloads carried items before they move.
+    /// </summary>
+    void Moved(Trip trip, IReadOnlyList<Arrival> arrivals) { }
 }

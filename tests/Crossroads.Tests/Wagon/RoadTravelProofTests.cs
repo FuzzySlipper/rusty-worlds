@@ -456,6 +456,55 @@ public sealed class RoadTravelProofTests
         });
     }
 
+    [Fact]
+    public void Map_travel_leaks_zero_live_body_observations_in_wagon_scene()
+    {
+        using EngineTestHost host = EngineTestHost.Create();
+        host.Call(engine =>
+        {
+            PlayTime play = new();
+            using Making making = new(engine, play);
+            using WagonScene scene = new(making);
+            WagonGame game = scene.Game;
+            Sight sight = new(scene, scene.Ground);
+
+            // On foot: player has a live resident body and sees road things near their starting spot.
+            Spot start = game.Locations.SpotOf(game.Player)!.Value;
+            Assert.True(game.Locations.HasLiveBody(game.Player));
+            Assert.True(scene.HasLiveBody);
+            sight.Look(new Gaze(start.Feet + Vector3.UnitY * 1.6f, -Vector3.UnitZ), game.Clock.Now);
+            Assert.True(sight.InView.Length > 0);
+
+            // Set out on map travel: Locations reports Travelling (no live body), Sight sees zero physical entities at the old body.
+            Assert.Null(game.Travel.SetOut(game.Road, RoadDirection.Forward, Speed));
+            game.Travel.Advance(15);
+
+            Location loc = game.Locations.Of(game.Player);
+            Assert.Equal(LocationKind.Travelling, loc.Kind);
+            Assert.False(loc.HasLiveBody);
+            Assert.False(scene.HasLiveBody);
+            Assert.Equal(game.Travel.Where(), loc.Spot);
+
+            List<Thing> emitted = [];
+            scene.About(emitted);
+            Assert.Empty(emitted);
+
+            sight.Look(new Gaze(start.Feet + Vector3.UnitY * 1.6f, -Vector3.UnitZ), game.Clock.Now);
+            Assert.Equal(0, sight.InView.Length);
+            Assert.Empty(sight.Known);
+            Assert.Null(game.Inspector.Find(Inspector.Nearest));
+            Assert.False((bool)game.Inspector.Data(game.Player)["here"]!);
+
+            // Step down back onto live ground: live resident body and observations resume.
+            Assert.Null(game.Travel.StepDown());
+            FinishLanding(game);
+            Assert.True(game.Locations.HasLiveBody(game.Player));
+            Assert.True(scene.HasLiveBody);
+            Assert.Equal(LocationKind.Resident, game.Locations.Of(game.Player).Kind);
+            Assert.True((bool)game.Inspector.Data(game.Player)["here"]!);
+        });
+    }
+
     private static void WithWagon(Action<IEngineContext, BoxWorld, PlayTime, WagonGame> test, double pace = 1, GateTimes gate = default)
     {
         using EngineTestHost host = EngineTestHost.Create();

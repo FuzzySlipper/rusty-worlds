@@ -36,6 +36,7 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     private readonly List<ActorId> company = [];
     private readonly List<Traveller> along = [];
     private readonly List<Arrival> taken = [];
+    private readonly List<ReturnEntry> returns = [];
     private Going? under;
 
     // Those who come through the last door after the player, by when they first and next try to.
@@ -47,6 +48,8 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     /// <summary>Whose trips these are.</summary>
     public ActorId Player => player;
 
+    internal Spot? CurrentSpot => roster.Where(player);
+
     /// <summary>
     /// How far from the origin of its session a spot may lie without the origin moving there, in metres: the distance the game gives
     /// <see cref="SceneOrigin.Follow"/>. By default it moves on every trip.
@@ -57,10 +60,69 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     public Trip? UnderWay => under?.Trip;
 
     /// <summary>
+    /// Recorded apart-place return stack from outermost to innermost. Updated atomically only when a crossing commits,
+    /// cleared when arriving on an outermost ground, and preserved untouched on every failed crossing.
+    /// </summary>
+    public IReadOnlyList<ReturnEntry> Returns => returns;
+
+    /// <summary>The recorded return spot out of the current apart place, or null when none is recorded.</summary>
+    public Spot? ReturnSpot => returns.Count > 0 ? returns[^1].ReturnSpot : null;
+
+    /// <summary>The outermost recorded return spot when inside one or nested apart places, or the player's current spot otherwise.</summary>
+    public Spot? ContinuationSpot => returns.Count > 0 ? returns[0].ReturnSpot : roster.Where(player);
+
+    /// <summary>Reads the recorded apart-place return stack for saving alongside the ledger.</summary>
+    public IReadOnlyList<ReturnEntry> ReadReturns() => returns.Count == 0 ? [] : [.. returns];
+
+    /// <summary>Restores a saved apart-place return stack before completing a cold-landing save load.</summary>
+    public void RestoreReturns(IReadOnlyList<ReturnEntry>? saved)
+    {
+        returns.Clear();
+        if (saved is null) return;
+        for (int i = 0; i < saved.Count; i++)
+        {
+            ReturnEntry entry = saved[i];
+            if (string.IsNullOrWhiteSpace(entry.ApartPlace))
+                throw new ArgumentException("Saved return entry has an empty ApartPlace.", nameof(saved));
+            if (string.IsNullOrWhiteSpace(entry.ReturnSpot.Place))
+                throw new ArgumentException("Saved return entry has an empty ReturnSpot.Place.", nameof(saved));
+            returns.Add(entry);
+        }
+    }
+
+    internal bool TryReturnSpot(string apartGroundName, out Spot spot)
+    {
+        for (int i = returns.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(returns[i].ApartPlace, apartGroundName, StringComparison.Ordinal))
+            {
+                spot = returns[i].ReturnSpot;
+                return true;
+            }
+        }
+        spot = default;
+        return false;
+    }
+
+    internal bool TryOutermostReturnSpot(string apartGroundName, out Spot spot)
+    {
+        for (int i = returns.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(returns[i].ApartPlace, apartGroundName, StringComparison.Ordinal))
+            {
+                spot = returns[0].ReturnSpot;
+                return true;
+            }
+        }
+        spot = default;
+        return false;
+    }
+
+    /// <summary>
     /// Whether the world has to be held now: while a trip that asks for it is made ready, and whenever the player doesn't stand on
     /// ground that is ready, whatever went wrong. Nothing falls, and nobody attacks, until they do.
     /// </summary>
-    public bool HoldsWorld => under is { Trip.HoldsWorld: true } || roster.PresenceOf(player) == Presence.Away || !roster.IsReady(roster.Where(player)!.Value);
+    public bool HoldsWorld => under is { Trip.HoldsWorld: true } || roster.PresenceOf(player) == Presence.Away || roster.Where(player) is not Spot at || !roster.IsReady(at);
 
     /// <summary>
     /// Asks for a trip. It returns why it can't be, in the game's words, and then nothing has changed, a trip under way goes on, and
@@ -71,8 +133,9 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     {
         ArgumentNullException.ThrowIfNull(trip);
         if (rules.Refuses(trip) is string why) return why;
+        IGetsReady place = rules.MakeReady(trip) ?? throw new InvalidOperationException($"ICrossingRules.MakeReady returned null for trip '{trip.Why}' to '{trip.Place}'.");
         Going? before = under;
-        under = new Going(trip, rules.MakeReady(trip));
+        under = new Going(trip, place);
         if (before is not null) End(before, new TripEnd(TripOutcome.Replaced));
         return null;
     }
@@ -125,6 +188,7 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
             Fail(going, new TripEnd(TripOutcome.NoRoom, Who: none));
             return;
         }
+        if (under != going) return;
         if (rules.Refuses(going.Trip) is string why)
         {
             Fail(going, new TripEnd(TripOutcome.Refused, why));
@@ -150,19 +214,54 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
             for (int i = 0; i < taken.Count; i++) taken[i] = taken[i] with { At = Innermost(rules.Settles(taken[i].Who, taken[i].At)) };
         }
 
+        Spot? fromPlayerSpot = roster.PresenceOf(player) == Presence.Away ? null : roster.Where(player);
         SeeWhoFollows(going.Trip, to);
         (ActorId Who, Place? From, Place To)[] went = Move();
+        UpdateReturns(going.Trip, fromPlayerSpot, taken[0].At);
         LeaveOut();
         under = null;
         try
         {
+            rules.Moved(going.Trip, taken);
             Tell(went);
         }
         finally
         {
+            taken.Clear();
+            along.Clear();
             // They have arrived, also when a line on the list has thrown.
             End(going, new TripEnd(TripOutcome.Arrived));
         }
+    }
+
+    private void UpdateReturns(Trip trip, Spot? fromSpot, in Spot toSpot)
+    {
+        Place toGround = atlas.At(toSpot).Ground;
+        if (toGround.Around is null)
+        {
+            returns.Clear();
+            return;
+        }
+
+        for (int i = returns.Count - 1; i >= 0; i--)
+        {
+            if (!string.Equals(returns[i].ApartPlace, toGround.Name, StringComparison.Ordinal)) continue;
+            if (i + 1 < returns.Count) returns.RemoveRange(i + 1, returns.Count - i - 1);
+            if (trip.ReturnTo is Spot explicitOverride)
+                returns[i] = new ReturnEntry(toGround.Name, Innermost(explicitOverride));
+            return;
+        }
+
+        Place? fromGround = fromSpot is Spot departed && atlas.TryFind(departed.Place) is Place fromPlace ? fromPlace.Ground : null;
+        if (fromGround is not null && fromGround != toGround && !atlas.Within(toGround.Name, fromGround.Name))
+            returns.Clear();
+
+        if (trip.ReturnTo is Spot explicitReturn)
+            returns.Add(new ReturnEntry(toGround.Name, Innermost(explicitReturn)));
+        else if (trip.Through is Spot door)
+            returns.Add(new ReturnEntry(toGround.Name, Innermost(door)));
+        else if (fromSpot is Spot from && fromGround is not null && atlas.Within(toGround.Name, fromGround.Name))
+            returns.Add(new ReturnEntry(toGround.Name, Innermost(from)));
     }
 
     /// <summary>Moves everyone who has a spot, before anyone is told. It answers who has crossed an edge by that, and from where.</summary>
@@ -170,7 +269,7 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     private (ActorId Who, Place? From, Place To)[] Move(bool follow = false)
     {
         (ActorId Who, Place? From, Place To)[] went = [.. taken.Select(one =>
-            (one.Who.Who, !follow && roster.PresenceOf(one.Who.Who) == Presence.Away ? null : atlas[roster.Where(one.Who.Who)!.Value.Place], atlas[one.At.Place]))];
+            (one.Who.Who, (!follow && roster.PresenceOf(one.Who.Who) == Presence.Away) || roster.Where(one.Who.Who) is not Spot from ? null : atlas[from.Place], atlas[one.At.Place]))];
         roster.SetDown([.. taken.Select(one => (one.Who.Who, one.At))]);
         return went;
     }
@@ -279,6 +378,8 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
     {
         if (under != going) return;
         under = null;
+        taken.Clear();
+        along.Clear();
         End(going, end);
     }
 

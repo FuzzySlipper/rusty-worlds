@@ -307,6 +307,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
             }),
         ], saved?.Clock ?? new ClockState(plan.Begins)) { Pace = pace };
         Travel = new RoadTravel(Player, Roster, Clock, Crossings, this, Journeys);
+        Locations = new Locations(Atlas, Ledger, Roster, Crossings, Travel);
         Ranges = new RoadRanges(Clock, this);
         Sightings = new RoadSightings(Clock, Sighting.Knowledge, Sighting, Travel, Sighting.Traces);
         Meetings = new RoadMeetings(Travel, Clock, this, Journeys);
@@ -428,6 +429,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     internal Atlas Atlas { get; }
     internal Edges Edges { get; }
     internal Crossings Crossings { get; }
+    internal Locations Locations { get; }
     internal Journeys Journeys { get; }
     internal RoadTravel Travel { get; }
     internal RoadRanges Ranges { get; }
@@ -522,10 +524,10 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
     }
 
     /// <summary>The single authoritative answer to where the player is: from the trip record while travelling, or from the body on foot.</summary>
-    internal Spot PlayerSpot => Travel.Where();
+    internal Spot PlayerSpot => Locations.SpotOf(Player)!.Value;
 
     /// <summary>Where the player is at a given world-clock moment.</summary>
-    internal Spot PlayerAt(double moment) => Travel.Where(moment);
+    internal Spot PlayerAt(double moment) => Locations.SpotOf(Player, moment)!.Value;
 
     /// <summary>Whether the wagon is within <see cref="Sight"/> of the player's authoritative position, never the abandoned body.</summary>
     internal bool SeesWagon() => Way is Journey one && Near(one.SpotAt(one.At(Clock.Now)).Feet, PlayerSpot.Feet);
@@ -606,7 +608,7 @@ internal sealed class WagonGame : IActorMaker<Kept, string>, IRosterRules, IJour
                 if (Fight?.Now.Counts is double counts && NameOf(of.Who) == CausewayMap.Clerk) of.Add(About.Next, $"they count what is in the store at {of.Time(counts)}");
             })])
     {
-        Where = who => who == Player && Travel.IsActive ? PlayerSpot : null,
+        Locations = Locations,
     };
 
     internal string NameOf(ActorId who) => Ledger.OriginOf(who).Name;

@@ -87,7 +87,10 @@ internal sealed class WagonScene : IScene
         Game = new WagonGame(engine, Session, play, saved, pace, guards, gate, causeway, sightings: causeway is null && !flour, flour);
         if (saved is null && causeway?.From is double from) Game.PassTo(from);
         if (saved is null && flour) Game.PassTo(FlourMap.Enters);
-        everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default));
+        everyone = new RosterThings(Game.Ledger, Game.Roster, Game.Player, WagonGame.Lying, (who, _) => new Thing(Game.NameOf(who), ThingKind.Someone, default, default))
+        {
+            Locations = Game.Locations,
+        };
         Hotbar = saved?.Hotbar ?? (flour ? new HotbarState([new("rest", Much: 1)]) : new([new("rest", Much: LiesFor), new(Game.Note is null ? "shoot" : "follow")]));
         OwnCommands = saved?.OwnCommands;
         play.Takes("your attack", () => Game.Attacking);
@@ -114,7 +117,7 @@ internal sealed class WagonScene : IScene
     public string? HaveWeather(string kind) => Game.Rain is Downpour rain ? rain.HaveWeather(kind) : "There is no weather here.";
     public string WeatherSays => Game.Rain is Downpour rain ? DownpourWords.Weather(rain, Game.Clock.Now) : "";
     public BodySize? BodyOf(ActorId who) => WagonGame.Person;
-    public string PlayersPlace => Game.Roster.StandingOf(Game.Player).Place;
+    public string PlayersPlace => Game.Locations.Of(Game.Player).PlaceName ?? Game.Roster.StandingOf(Game.Player).Place;
     public Vector3 PlayerFeet { get; }
     public float PlayerYawDegrees { get; }
     public (Uses, ActorId)? Usable => (Game.Uses, Game.Player);
@@ -536,11 +539,14 @@ internal sealed class WagonScene : IScene
 
     private Refusal? StillAtIt => Game.Uses.Busy(Game.Player) ? new(RefusalKind.NotReady, "You are still at something else.") : null;
 
+    public bool HasLiveBody => Game.Locations.HasLiveBody(Game.Player);
+
     public void About(List<Thing> things)
     {
+        if (!HasLiveBody) return;
         things.AddRange(WagonWords.Places);
         if (Game.Fight is not null) CausewayWords.About(Game, things);
-        Game.Things.About(things);
+        Game.Things.About(things, Game.Locations.Of(Game.Player));
         everyone.About(things);
     }
 

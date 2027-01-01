@@ -5,6 +5,7 @@ using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Developing;
+using RustyWorlds.Places;
 using RustyWorlds.Playing;
 using RustyWorlds.Walking;
 
@@ -653,6 +654,19 @@ public sealed class Things(EntityStore store, IRosterRules places, Action<string
                         && !one.Actor.Has<Hidden>()
                         && !(one.Actor.TryGet(out Carryable? carried) && carried.IsHeld)) into.Add(one.Usable);
             }
+    }
+
+    /// <summary>
+    /// Adds every visible thing here on the observer's live ground. Emits nothing when <paramref name="observer"/> has no
+    /// live resident body (for example while travelling on a map), preventing abandoned-body leaks.
+    /// </summary>
+    /// <param name="things">What it is added to.</param>
+    /// <param name="observer">The authoritative location of the observing actor (<see cref="Locations.Of(ActorId)"/>).</param>
+    public void About(List<Thing> things, in Location observer)
+    {
+        ArgumentNullException.ThrowIfNull(things);
+        if (!observer.HasLiveBody || observer.Spot is not Spot at) return;
+        About(things, at.Place);
     }
 
     /// <summary>Adds everything here for whoever plays in words (<see cref="ISightRules.About"/>), but for what is hidden.</summary>

@@ -27,7 +27,7 @@ internal sealed class Making(TripGame game, Stretch stretch) : IGetsReady
     public void Arrived()
     {
         game.Told.Add("the old ground goes");
-        game.Here?.LetGo(game.Roster);
+        game.Here?.LetGo(game.Roster, game.Things);
         game.Here = Stretch;
     }
 
@@ -75,6 +75,9 @@ internal sealed class TripGame : ICrossingRules, IDisposable
     /// <summary>The ground the player is on.</summary>
     internal Stretch? Here { get; set; }
 
+    /// <summary>Optional things store whose ground leaves alongside the roster when a crossing arrives.</summary>
+    internal RustyWorlds.Handling.Things? Things { get; set; }
+
     /// <summary>All that was told of edges, ends and ground, in order.</summary>
     internal List<string> Told { get; } = [];
 
@@ -90,6 +93,7 @@ internal sealed class TripGame : ICrossingRules, IDisposable
     internal Func<ActorId, float, double?> Behind { get; set; } = (_, _) => null;
     internal Func<ActorId, double, bool> Tires { get; set; } = (_, waited) => waited >= 5;
     internal Func<Traveller, Spot, IReadOnlyList<Arrival>, Spot?> Finds { get; set; } = (who, near, taken) => near with { Feet = near.Feet + new Vector3(taken.Count, 0, 0) };
+    internal Action<Trip, IReadOnlyList<Arrival>> OnMoved { get; set; } = (_, _) => { };
 
     /// <summary>Loads the ground about a spot, lays what is solid there, and stands the player on it.</summary>
     internal void Begin(Spot at, Action? lay = null)
@@ -148,6 +152,7 @@ internal sealed class TripGame : ICrossingRules, IDisposable
     public bool GivesUp(ActorId who, double waited) => Tires(who, waited);
     public Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) => Finds(who, near, taken);
     public Spot Settles(in Traveller who, in Spot found) => Settling(found);
+    public void Moved(Trip trip, IReadOnlyList<Arrival> arrivals) => OnMoved(trip, arrivals);
 
     public void Dispose() => Session.Dispose();
 }
