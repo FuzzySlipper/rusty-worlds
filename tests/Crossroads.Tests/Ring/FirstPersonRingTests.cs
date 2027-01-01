@@ -13,8 +13,9 @@ namespace Crossroads.Tests.Ring;
 
 /// <summary>
 /// Real <see cref="EngineTestHost"/> verification of Crossroads' <c>fp-view-68</c> first-person combat arms and mounted sword
-/// in the Ring: rig &amp; extras contract, twist chains, Engine <see cref="FirstPersonArms"/> + <see cref="WeaponMount"/>,
-/// every player combat state, simulation invariance, and strictly 0 bytes steady-state GC.
+/// in the Ring: rig &amp; extras contract, <see cref="Ue5FirstPersonRig.Twists"/>, live Engine <see cref="FirstPersonArms"/> +
+/// <see cref="WeaponMount"/>, every player combat state, snapshot eviction &amp; scene-switch recovery, simulation invariance,
+/// and strictly 0 bytes steady-state GC.
 /// </summary>
 public sealed class FirstPersonRingTests
 {
@@ -35,7 +36,7 @@ public sealed class FirstPersonRingTests
         using EngineTestHost host = Loaded.Host();
         host.Call(engine =>
         {
-            // 1. Arms mesh: exact 68 joints matching Ue5FirstPersonRig, Follow + Counter arm twists, and firstPerson.eyeAnchorM extras.
+            // 1. Arms mesh: exact 68 joints matching Ue5FirstPersonRig, Ue5FirstPersonRig.Twists (4 Follow + 4 Counter), and firstPerson.eyeAnchorM extras.
             using ContentReference armsRef = engine.Content.OpenReference(new(FirstPersonHand.ArmsContentPath));
             using RenderResource armsMesh = engine.Animation.OpenAnimatedMeshFromContent(new(armsRef));
             AnimationJointInfo[] joints = engine.Animation.ReadJoints(armsMesh).ToArray();
@@ -44,9 +45,11 @@ public sealed class FirstPersonRingTests
             foreach (string required in Ue5FirstPersonRig.Joints)
                 Assert.Contains(joints, j => j.Id == required);
 
-            // Verify canonical arm twist chains resolve both forearm Follow twists and upper-arm Counter twists.
-            RigTwist[] armTwists = [.. Ue5HumanoidRig.Twists.Where(t => t.Joint.Contains("arm", StringComparison.Ordinal))];
-            JointTwist[] resolvedTwists = RigTwist.Resolve(joints, armTwists);
+            // Assert Engine's Ue5FirstPersonRig.Twists directly: 8 arm twists (4 forearm Follow + 4 upper-arm Counter).
+            Assert.Equal(8, Ue5FirstPersonRig.Twists.Count);
+            Assert.Equal(4, Ue5FirstPersonRig.Twists.Count(t => t.Kind == JointTwistKind.Follow));
+            Assert.Equal(4, Ue5FirstPersonRig.Twists.Count(t => t.Kind == JointTwistKind.Counter));
+            JointTwist[] resolvedTwists = RigTwist.Resolve(joints, Ue5FirstPersonRig.Twists);
             Assert.Equal(8, resolvedTwists.Length);
             Assert.Equal(4, resolvedTwists.Count(t => t.Kind == JointTwistKind.Follow));
             Assert.Equal(4, resolvedTwists.Count(t => t.Kind == JointTwistKind.Counter));
@@ -79,9 +82,13 @@ public sealed class FirstPersonRingTests
             using Appearance swordAppearance = engine.Animation.CreateAnimatedMeshAppearance(new(swordMesh));
             Assert.NotNull(swordAppearance);
 
-            // 4. End-to-end Engine Ue5FirstPersonRig.Arms + FirstPersonArms verification on the real Ring assets.
+            // 4. End-to-end Engine Ue5FirstPersonRig.Arms (carrying all 8 arm twists) + FirstPersonArms verification on the real Ring assets.
             ArmRig rig = FirstPersonHand.CreateRig();
             Assert.Empty(rig.Problems());
+            Assert.Equal(2, rig.Main.Twist.Length);
+            Assert.Equal(2, rig.Main.UpperTwist.Length);
+            Assert.Equal(2, rig.Off.Twist.Length);
+            Assert.Equal(2, rig.Off.UpperTwist.Length);
 
             using FirstPersonArms fp = new(engine.Animation, engine.Content, HeldArms.Clips, rig, objectId: 910_001);
             foreach (string clip in ExpectedClips)
@@ -113,18 +120,18 @@ public sealed class FirstPersonRingTests
     {
         using EngineTestHost host = Loaded.Host();
         Stage stage = Loaded.Begin(host, "ring");
-        host.Call(engine =>
+        host.Call(_ =>
         {
             using (stage)
             {
                 RingScene scene = Assert.IsType<RingScene>(stage.Scene);
                 Vector3 playerFeet = new(0, 0, 8.5f);
 
-                // Capture the exact published snapshot facts for arms & joint-attached sword on every Publish().
+                // Capture the exact published snapshot facts for arms & mounted sword on every Publish().
                 AppearanceFact? publishedArms = null;
                 AppearanceFact? publishedSword = null;
                 ulong expectedArmsId = scene.World.IdOf(FirstPersonHand.ArmsLocalId);
-                ulong expectedSwordId = BoxWorld.HungIdOf(FirstPersonHand.SwordLocalId);
+                ulong expectedSwordId = scene.World.IdOf(FirstPersonHand.SwordLocalId);
                 scene.World.Published += () =>
                 {
                     publishedArms = null;
@@ -146,40 +153,33 @@ public sealed class FirstPersonRingTests
                 {
                     FirstPersonHand hand = scene.FirstPersonHand;
                     Assert.True(hand.WasShown);
-                    Assert.NotNull(hand.Mover);
+                    Assert.NotNull(hand.Arms);
                     Assert.NotNull(hand.SwordMount);
-                    Assert.True(hand.WeaponJointIndex >= 0);
                     Assert.Equal(expectedClip, hand.LastFrame.Clip);
+                    Assert.Equal(expectedClip, hand.Arms!.Clip.Playing?.Clip);
                     Assert.InRange(hand.LastFrame.Time, 0f, 1f);
 
-                    // Verify the live published snapshot actually contains BOTH arms and joint-attached sword on RenderLayer.Viewmodel.
+                    // Verify the live published snapshot contains BOTH FirstPersonArms and WeaponMount.Place sword on RenderLayer.Viewmodel.
                     Assert.NotNull(publishedArms);
                     Assert.True(publishedArms!.Value.Visible);
                     Assert.Equal(RenderLayer.Viewmodel, publishedArms.Value.Layer);
-                    Assert.Equal(FirstPersonHand.ArmsTransform, publishedArms.Value.Transform);
+                    Assert.Equal(hand.Arms.Object, publishedArms.Value.ObjectId);
+                    Assert.True(Vector3.Distance(FirstPersonHand.ArmsTransform.Translation, publishedArms.Value.Transform.Translation) < 1e-5f);
+                    Assert.True(MathF.Abs(Quaternion.Dot(FirstPersonHand.ArmsTransform.Rotation, publishedArms.Value.Transform.Rotation)) > 0.9999f);
 
                     Assert.NotNull(publishedSword);
                     Assert.True(publishedSword!.Value.Visible);
                     Assert.Equal(RenderLayer.Viewmodel, publishedSword.Value.Layer);
-                    Assert.True(publishedSword.Value.HasParentObject);
-                    Assert.Equal(expectedArmsId, publishedSword.Value.ParentObjectId);
-                    var hung = scene.World.HangsOn(FirstPersonHand.SwordLocalId);
-                    Assert.NotNull(hung);
-                    Assert.Equal(FirstPersonHand.ArmsLocalId, hung!.Value.By);
-                    Assert.Equal(hand.SwordMount!.Joint, hung.Value.Joint);
-                    Assert.Equal(new Transform(hand.SwordMount.Position, hand.SwordMount.Turn, new Vector3(hand.SwordMount.Scale)), hung.Value.At);
+                    Assert.Equal(hand.LastSwordTransform, publishedSword.Value.Transform);
 
-                    // Sample the live weapon_r joint pose on the real Engine and verify WeaponMount.Place produces a valid camera-space sword transform.
-                    JointPose[] pose = engine.Animation.SampleJointPose(
-                        AnimationPoseSampleRequest.OfCurrentPlayback(hand.Mover!, FirstPersonHand.ArmsTransform, true)).ToArray();
-                    Transform weaponJoint = pose[hand.WeaponJointIndex].World;
-                    AssertFinite(weaponJoint.Translation);
-                    AssertUnitQuaternion(weaponJoint.Rotation);
-
-                    Transform swordWorld = hand.SwordMount!.Place((weaponJoint.Translation, weaponJoint.Rotation));
+                    (Vector3 Grip, Quaternion Look)? held = hand.Arms.Held(offHand: false);
+                    Assert.NotNull(held);
+                    Transform swordWorld = hand.SwordMount!.Place(held!.Value);
                     AssertFinite(swordWorld.Translation);
                     AssertUnitQuaternion(swordWorld.Rotation);
                     Assert.Equal(new Vector3(hand.SwordMount.Scale), swordWorld.Scale);
+                    Assert.True(Vector3.Distance(swordWorld.Translation, publishedSword.Value.Transform.Translation) < 1e-5f);
+                    Assert.True(MathF.Abs(Quaternion.Dot(swordWorld.Rotation, publishedSword.Value.Transform.Rotation)) > 0.9999f);
                     // Weapon must stay in front of the eye (-Z in Rusty Engine viewmodel space) and within arm's reach.
                     Assert.True(swordWorld.Translation.Z < 0f, $"Expected sword in front of eye (-Z), got {swordWorld.Translation}");
                     Assert.True(swordWorld.Translation.Length() < 1.2f, $"Expected sword within reach, got {swordWorld.Translation}");
@@ -272,6 +272,82 @@ public sealed class FirstPersonRingTests
     }
 
     [Fact]
+    public void RecoversCleanlyFromSnapshotEvictionEmptyInBoxesAndSceneSwitches()
+    {
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = Loaded.Begin(host, "ring");
+        host.Call(engine =>
+        {
+            using (stage)
+            {
+                Vector3 playerFeet = new(0, 0, 8.5f);
+                RingScene ring = Assert.IsType<RingScene>(stage.Scene);
+
+                void StepAndPublish(RingScene scene, float dt = 1f / 60f)
+                {
+                    scene.Step(dt, playerFeet);
+                    scene.Publish();
+                }
+
+                // 1. Prime live FirstPersonArms across idle and active strike blend.
+                StepAndPublish(ring);
+                Assert.True(ring.FirstPersonHand.WasShown);
+                Assert.True(ring.Fight.Strike(hard: false));
+                StepAndPublish(ring, 0.04f);
+                Assert.Equal(FirstPersonHand.SlashRightClip, ring.FirstPersonHand.LastFrame.Clip);
+
+                // 2. Direct snapshot eviction (simulating loading screen / empty snapshot): Ride() must NOT throw CSHARED/CSHARP_ANIMATION_POSE.
+                engine.Graphics.PublishSnapshot([]);
+                StepAndPublish(ring, 0.04f);
+                Assert.True(ring.FirstPersonHand.WasShown);
+                AssertFinite(ring.FirstPersonHand.LastSwordTransform.Translation);
+                AssertUnitQuaternion(ring.FirstPersonHand.LastSwordTransform.Rotation);
+                Assert.True(ring.FirstPersonHand.LastSwordTransform.Translation.Z < 0f);
+
+                // 3. Toggle Empty hands off and back on across multiple frames.
+                ring.Values.Takes(RingValues.Empty);
+                StepAndPublish(ring);
+                StepAndPublish(ring);
+                Assert.False(ring.FirstPersonHand.WasShown);
+
+                ring.Values.Takes(RingValues.WithSword);
+                StepAndPublish(ring);
+                Assert.True(ring.FirstPersonHand.WasShown);
+                AssertFinite(ring.FirstPersonHand.LastSwordTransform.Translation);
+
+                // 4. Toggle InBoxes off and back on mid-guard.
+                ring.Fight.Yours.Asks(true);
+                StepAndPublish(ring, 0.08f);
+                ring.InBoxes = true;
+                StepAndPublish(ring);
+                StepAndPublish(ring);
+                Assert.False(ring.FirstPersonHand.WasShown);
+
+                ring.InBoxes = false;
+                StepAndPublish(ring);
+                Assert.True(ring.FirstPersonHand.WasShown);
+                Assert.Equal(FirstPersonHand.GuardClip, ring.FirstPersonHand.LastFrame.Clip);
+                AssertFinite(ring.FirstPersonHand.LastSwordTransform.Translation);
+
+                // 5. Full scene switch round-trip: ring -> village -> ring.
+                stage.Start("village");
+                stage.Scene.Step(1f / 60f, stage.Scene.PlayerFeet);
+                stage.Scene.Publish();
+
+                stage.Start("ring");
+                RingScene resumed = Assert.IsType<RingScene>(stage.Scene);
+                StepAndPublish(resumed);
+                Assert.True(resumed.FirstPersonHand.WasShown);
+                Assert.NotNull(resumed.FirstPersonHand.Arms);
+                Assert.Equal(FirstPersonHand.IdleClip, resumed.FirstPersonHand.LastFrame.Clip);
+                AssertFinite(resumed.FirstPersonHand.LastSwordTransform.Translation);
+                AssertUnitQuaternion(resumed.FirstPersonHand.LastSwordTransform.Rotation);
+                Assert.True(resumed.FirstPersonHand.LastSwordTransform.Translation.Z < 0f);
+            }
+        });
+    }
+
+    [Fact]
     public void FightOutcomesAreIdenticalWithOrWithoutFirstPersonArms()
     {
         using EngineTestHost host = Loaded.Host();
@@ -323,7 +399,7 @@ public sealed class FirstPersonRingTests
             RingFight fight = new(values, null, dice: 11) { Rules = EmptyHands.Rules };
             fight.Begin(new(0, 0, -values.Foe.Threatens), default);
 
-            // Warm up all clip states so lazy resources, joint attachment, and twist pose are initialized.
+            // Warm up all clip states so lazy FirstPersonArms resources, clips, and twist poses are initialized.
             double played = 0;
             for (int i = 0; i < 120; i++)
             {
@@ -337,7 +413,7 @@ public sealed class FirstPersonRingTests
                 world.Publish();
             }
 
-            // Full steady-state Show + BoxWorld.Publish (SetLayers + joint-attached sword) must allocate strictly 0 bytes.
+            // Full steady-state Show + BoxWorld.Publish (FirstPersonArms.Lead/Ride/Fact/Reach + WeaponMount.Place) must allocate strictly 0 bytes.
             Memory.None(() =>
             {
                 long total = 0;

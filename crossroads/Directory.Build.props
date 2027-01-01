@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- Crossroads' pins, as any game has them that makes land. The first two move together: a Worlds release works with
          the one Engine version it was built for. The hashes are on the release page, with all four lines ready to paste. -->
-    <RustyEnginePackageVersion>0.1.0-dev.3dd7038263da</RustyEnginePackageVersion>
+    <RustyEnginePackageVersion>0.1.0-dev.cf7adc488fd7</RustyEnginePackageVersion>
     <WorldsVersion>0.1.139-dev</WorldsVersion>
     <WorldsSha256>d444677fb3d833e9f82c71c211658fff5ae3f4ba0659ab74254214f2bd8a62b4</WorldsSha256>
     <WorldsLandSha256>0424a323d68c10f3078838f69ac5388f7f2d53b15a6fc74a49a6346b461474cb</WorldsLandSha256>
