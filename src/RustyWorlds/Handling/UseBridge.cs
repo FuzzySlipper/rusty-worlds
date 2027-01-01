@@ -78,7 +78,8 @@ public sealed record PendingUseState(
     string? Stack = null,
     bool IsUnique = false,
     bool FromOwnPack = false,
-    int LotIndex = -1);
+    int LotIndex = -1,
+    int SameKindCount = 0);
 
 /// <summary>Plain-value save state for <see cref="UseBridge"/> so pending screen actions survive save and reload cleanly.</summary>
 public sealed record UseBridgeState(long NextId, IReadOnlyList<PendingUseState> Pending);
@@ -372,6 +373,7 @@ public sealed class UseBridge
             bool isUnique = false;
             bool fromOwnPack = false;
             int lotIndex = -1;
+            int sameKindCount = 0;
 
             if (at.Named.What is Portion what)
             {
@@ -389,7 +391,12 @@ public sealed class UseBridge
                     stack = lot.Stack?.Value;
                     isUnique = lot.Unique is not null;
                     fromOwnPack = lot.Its?.Person == entry.Who;
-                    lotIndex = IndexOfLot(lot);
+                    if (uses.TryGet(at.Named.Thing, out Usable liveUsable)
+                        && liveUsable.Actor.Entity == at.Named.Made
+                        && TryFindLiveLot(entry.Who, liveUsable, lot, out Lot liveLot))
+                    {
+                        LocateLot(liveLot, out lotIndex, out sameKindCount);
+                    }
                 }
             }
 
@@ -411,7 +418,8 @@ public sealed class UseBridge
                 stack,
                 isUnique,
                 fromOwnPack,
-                lotIndex));
+                lotIndex,
+                sameKindCount));
         }
         return new(nextId, saved);
     }
@@ -490,8 +498,12 @@ public sealed class UseBridge
     {
         if (capturing && used.Who == capturingWho)
         {
-            hasCaptured = true;
-            captured = used;
+            // Never let an outer Began overwrite a terminal outcome emitted synchronously during IUseRules.Told (e.g. Uses.Stop -> BrokeOff).
+            if (!hasCaptured || captured.How == UsedHow.Began || used.How != UsedHow.Began)
+            {
+                hasCaptured = true;
+                captured = used;
+            }
             return;
         }
         if (used.How == UsedHow.Began || pending.Count == 0) return;
@@ -546,6 +558,11 @@ public sealed class UseBridge
 
         if (used.How == UsedHow.Began)
         {
+            if (!uses.TryGetUnderway(who, out _))
+            {
+                Used broke = used with { How = UsedHow.BrokeOff, Why = used.Why ?? "It was let go.", Begun = true };
+                return new(0, UseStatus.Refused, new(RefusalKind.Changed, broke.Why!), broke);
+            }
             long id = ++nextId;
             pending.Add(new PendingEntry
             {
@@ -562,13 +579,14 @@ public sealed class UseBridge
 
         if (used.How == UsedHow.Done)
         {
+            NotifyTime(used.Verb);
             long id = ++nextId;
             UseOutcome outcome = new(id, UseStatus.Finished, null, used);
             RecordResolved(outcome);
             return outcome;
         }
 
-        return new(0, UseStatus.Refused, new(RefusalKind.AgainstTheRules, used.Why ?? "It came to nothing."), used);
+        return new(0, UseStatus.Refused, new(used.How == UsedHow.BrokeOff ? RefusalKind.Changed : RefusalKind.AgainstTheRules, used.Why ?? "It came to nothing."), used);
     }
 
     private void NotifyTime(Verb verb)
@@ -606,64 +624,88 @@ public sealed class UseBridge
         return false;
     }
 
-    private static int IndexOfLot(in Lot lot)
+    private static void LocateLot(in Lot lot, out int lotIndex, out int sameKindCount)
     {
-        if (lot.Its is not HoldsThings its) return -1;
+        lotIndex = -1;
+        sameKindCount = 0;
+        if (lot.Its is not HoldsThings its) return;
         IReadOnlyList<Lot> all = lot.Together is not null ? its.Lines : its.Lots;
         bool isUnique = lot.Unique is not null;
-        int index = 0;
         for (int i = 0; i < all.Count; i++)
         {
             Lot current = all[i];
             if (current.Item != lot.Item || (current.Unique is not null) != isUnique) continue;
-            if (current.Is(lot)) return index;
-            index++;
+            if (lotIndex < 0 && current.Is(lot)) lotIndex = sameKindCount;
+            sameKindCount++;
         }
-        return -1;
     }
 
     private bool TryFindRestoredLot(PendingUseState one, in Usable usable, out Lot liveLot)
     {
         liveLot = default;
+        // Never substitute another lot when the selected lot was already absent at save time.
+        if (one.LotIndex < 0) return false;
+
         HoldsThings? holder = one.FromOwnPack
             ? (uses.Asks(one.Who) is Actor self ? Contents.PackOf(self) : null)
             : (usable.Actor.TryGet(out HoldsThings? its) ? its : null);
         if (holder is null) return false;
 
         IReadOnlyList<Lot> all = one.FromOwnPack ? holder.Lines : holder.Lots;
-        if (!one.IsUnique && !string.IsNullOrEmpty(one.Stack))
+        if (!one.IsUnique)
         {
+            if (!string.IsNullOrEmpty(one.Stack))
+            {
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Lot current = all[i];
+                    if (current.Item.Value != one.Item || current.Unique is not null) continue;
+                    for (int s = 0; s < current.Stacks; s++)
+                    {
+                        if (current.At(s).Stack?.Value == one.Stack)
+                        {
+                            liveLot = current;
+                            return true;
+                        }
+                    }
+                }
+                // Exact stack id was recorded and is no longer present: never substitute another stack.
+                return false;
+            }
+
+            int stackSeen = 0;
             for (int i = 0; i < all.Count; i++)
             {
                 Lot current = all[i];
-                if (current.Item.Value == one.Item && current.Stack?.Value == one.Stack)
+                if (current.Item.Value != one.Item || current.Unique is not null) continue;
+                if (stackSeen == one.LotIndex)
                 {
                     liveLot = current;
                     return true;
                 }
+                stackSeen++;
             }
+            return false;
         }
 
-        int seen = 0;
-        int fallback = -1;
+        int uniqueSeen = 0;
+        bool matched = false;
+        Lot candidate = default;
         for (int i = 0; i < all.Count; i++)
         {
             Lot current = all[i];
-            if (current.Item.Value != one.Item || (current.Unique is not null) != one.IsUnique) continue;
-            if (fallback < 0) fallback = i;
-            if (one.LotIndex >= 0 && seen == one.LotIndex)
+            if (current.Item.Value != one.Item || current.Unique is null) continue;
+            if (uniqueSeen == one.LotIndex)
             {
-                liveLot = current;
-                return true;
+                candidate = current;
+                matched = true;
             }
-            seen++;
+            uniqueSeen++;
         }
 
-        if (fallback >= 0)
-        {
-            liveLot = all[fallback];
-            return true;
-        }
-        return false;
+        if (!matched) return false;
+        if (one.SameKindCount > 0 && uniqueSeen != one.SameKindCount) return false;
+        liveLot = candidate;
+        return true;
     }
 }

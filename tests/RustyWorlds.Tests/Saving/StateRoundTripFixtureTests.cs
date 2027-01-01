@@ -180,7 +180,8 @@ public sealed class StateRoundTripFixtureTests
                 Stack: "s1",
                 IsUnique: true,
                 FromOwnPack: true,
-                LotIndex: 1),
+                LotIndex: 1,
+                SameKindCount: 2),
             new PendingUseState(0, default, "", "", "", false, 0f, 0f, Vector3.Zero),
             """{"Id":3,"Who":{"Value":11},"Thing":"stall","Verb":"take","Words":"Steal (the shop's)","Minded":true,"Into":0.25,"Takes":0.6,"Where":{"X":0,"Y":1.2,"Z":-1}}"""),
 

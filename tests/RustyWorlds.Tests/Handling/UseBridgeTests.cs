@@ -157,6 +157,7 @@ public sealed partial class UseBridgeTests
                 owner => owner.Group ?? (owner.Person is ActorId p ? idMap.GetValueOrDefault(p) : null),
                 () => Now,
                 ownership: Ownership,
+                onWitnessed: (w, u, l) => OnWitnessed?.Invoke(w, u, l),
                 colliderOf: wireEndpointColliders ? who => actorColliders.GetValueOrDefault(who) : null);
 
             PlayerPack = GivePack(Player, playerCarryLimit);
@@ -195,6 +196,8 @@ public sealed partial class UseBridgeTests
         internal double Now { get; set; } = 10.0;
         internal DiscoveryPolicy Policy { get; set; } = DiscoveryPolicy.Witnessed;
         internal float TakeDuration { get; set; }
+        internal float TakeKeeps { get; set; }
+        internal Action<ActorId, Used, Learned?>? OnWitnessed { get; set; }
         internal List<Used> Events { get; } = [];
         internal List<string> Warned { get; } = [];
         internal long NextHappening { get; set; } = 1;
@@ -268,9 +271,10 @@ public sealed partial class UseBridgeTests
         // IUseRules
         public void Arrange(in Asking asking, List<Use> uses)
         {
-            if (TakeDuration <= 0f) return;
+            if (TakeDuration <= 0f && TakeKeeps <= 0f) return;
             for (int i = 0; i < uses.Count; i++)
-                if (uses[i].Verb.Name == "take" && uses[i].Minded) uses[i] = uses[i] with { Takes = TakeDuration };
+                if (uses[i].Verb.Name == "take" && uses[i].Minded)
+                    uses[i] = uses[i] with { Takes = TakeDuration, Keeps = TakeKeeps };
         }
 
         public void Notice(in Asking asking, in Use use, List<ActorId> by) => Witnesses.FindWitnesses(asking, use, by);
@@ -289,24 +293,38 @@ public sealed partial class UseBridgeTests
         public string Write(Container container)
         {
             InventoryView view = Store.View(container.Owner);
-            return string.Join(';', view.Stacks.Select(s => $"{s.Definition.Value}:{s.Quantity}:{Ownership.Write(Marks.Of(new StackPlace(container.Owner, s.Id)))}"));
+            IEnumerable<string> stacks = view.Stacks.Select(s => $"{s.Id.Value}|{s.Definition.Value}|{s.Quantity}|{Ownership.Write(Marks.Of(new StackPlace(container.Owner, s.Id)))}");
+            IEnumerable<string> uniques = view.UniqueItems.Select(u => $"*|{u.Definition.Value}|{Ownership.Write(Marks.Of(u.Entity))}");
+            return string.Join(';', stacks.Concat(uniques));
         }
 
         public void Read(Container container, string written)
         {
             if (string.IsNullOrEmpty(written)) { Containers.Restore(container, new([], [])); return; }
             List<InventoryStack> stacks = [];
-            List<(InventoryStackId, Mark)> marks = [];
-            int n = 0;
+            List<ItemState> uniques = [];
+            List<(InventoryStackId, Mark)> stackMarks = [];
+            List<(EntityId, Mark)> uniqueMarks = [];
             foreach (string part in written.Split(';', StringSplitOptions.RemoveEmptyEntries))
             {
-                string[] bits = part.Split(':');
-                InventoryStackId sid = InventoryStackId.Parse($"s{++n}");
-                stacks.Add(new InventoryStack(sid, ItemDefinitionId.Parse(bits[0]), ulong.Parse(bits[1])));
-                if (bits.Length > 2 && bits[2].Length > 0) marks.Add((sid, Ownership.ReadMark(bits[2])));
+                string[] bits = part.Split('|');
+                if (bits[0] == "*")
+                {
+                    ItemDefinition def = bits[1] == Ring.Id.Value ? Ring : Larder.Apple;
+                    EntityId entity = Hamlet.Store.Create();
+                    uniques.Add(new ItemState(entity, def));
+                    if (bits.Length > 2 && bits[2].Length > 0) uniqueMarks.Add((entity, Ownership.ReadMark(bits[2])));
+                }
+                else
+                {
+                    InventoryStackId sid = InventoryStackId.Parse(bits[0]);
+                    stacks.Add(new InventoryStack(sid, ItemDefinitionId.Parse(bits[1]), ulong.Parse(bits[2])));
+                    if (bits.Length > 3 && bits[3].Length > 0) stackMarks.Add((sid, Ownership.ReadMark(bits[3])));
+                }
             }
-            Containers.Restore(container, new(stacks, []));
-            foreach ((InventoryStackId sid, Mark mark) in marks) Marks.Set(new StackPlace(container.Owner, sid), mark);
+            Containers.Restore(container, new(stacks, uniques));
+            foreach ((InventoryStackId sid, Mark mark) in stackMarks) Marks.Set(new StackPlace(container.Owner, sid), mark);
+            foreach ((EntityId eid, Mark mark) in uniqueMarks) Marks.Set(eid, mark);
         }
 
         public string Call(in Lot lot) => lot.Item == Loaf.Id ? "bread" : lot.Item == Ring.Id ? "ring" : lot.Item.Value;
@@ -726,5 +744,188 @@ public sealed partial class UseBridgeTests
             witnesses.Clear();
             rig.Witnesses.FindWitnesses(asking, take, witnesses);
         }
+    });
+
+    /// <summary>
+    /// R13395-1: when a witness callback (or <see cref="IUseRules.Told"/>) synchronously calls <see cref="Uses.Stop"/>
+    /// on <see cref="UsedHow.Began"/>, the bridge must return <see cref="UseStatus.Refused"/> with <see cref="UsedHow.BrokeOff"/>,
+    /// leaving zero pending entries and zero items transferred.
+    /// </summary>
+    [Fact]
+    public void Immediate_guard_stop_on_Began_settles_as_Refused_BrokeOff_with_no_pending_entry() => Bed.Run([], bed =>
+    {
+        LayShopGeometry(bed);
+        Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+        BridgeRig rig = new(barriers, takeDuration: 0.5f);
+        rig.AddStall(loaves: 14);
+        rig.OnWitnessed = (_, used, _) =>
+        {
+            if (used.How == UsedHow.Began) rig.Uses.Stop(used.Who);
+        };
+
+        Assert.True(rig.Uses.TryGet("stall", out Usable stallUsable));
+        Assert.True(rig.Contents.TryGet("stall", out HoldsThings? stall));
+
+        List<UseOutcome> completed = [];
+        UseOutcome outcome = rig.Bridge.Submit(rig.Player, LotRef.Of(stallUsable, stall.Lots[0]), "take", many: 4, onComplete: completed.Add);
+        Assert.Equal(UseStatus.Refused, outcome.Status);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(RefusalKind.Changed, outcome.Refusal!.Kind);
+        Assert.Equal(UsedHow.BrokeOff, outcome.Used!.Value.How);
+        Assert.Null(outcome.Hands);
+        Assert.False(rig.Bridge.HasPending(rig.Player));
+        Assert.Equal(0, rig.Bridge.PendingCount);
+        Assert.False(rig.Uses.Busy(rig.Player));
+        Assert.Empty(completed);
+        Assert.Equal(14ul, stall.Lots[0].Count);
+        Assert.Empty(rig.PlayerHolds.Lots);
+    });
+
+    /// <summary>
+    /// R13395-2: direct projected <see cref="LotRef"/> submissions for immediate actions (<c>Takes == 0</c>) that owe
+    /// recovery time (<c>Keeps &gt; 0</c>) notify <see cref="PlayTime.Begins"/> just like <see cref="Actions.Ask"/> so
+    /// recovery ticks down while a waiting/paused screen remains open and pauses again once clear.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Immediate_projected_use_with_recovery_time_ticks_down_in_waiting_or_paused_screen(bool paused) => Bed.Run([], bed =>
+    {
+        LayShopGeometry(bed);
+        Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+        BridgeRig rig = new(barriers, takeDuration: 0f) { TakeKeeps = 0.3f };
+        rig.AddStall(loaves: 14);
+
+        bool screenOpen = true;
+        if (paused) rig.Play.Holds("pause", () => paused, alsoByHand: false);
+        rig.Play.Screen("pack", () => screenOpen, Behind.Waits);
+        Assert.False(rig.Play.Goes);
+
+        Assert.True(rig.Uses.TryGet("stall", out Usable stallUsable));
+        Assert.True(rig.Contents.TryGet("stall", out HoldsThings? stall));
+
+        UseOutcome first = rig.Bridge.Submit(rig.Player, LotRef.Of(stallUsable, stall.Lots[0]), "take", many: 2);
+        Assert.Equal(UseStatus.Finished, first.Status);
+        Assert.Equal(2ul, first.Hands!.Went.Single().Count);
+        Assert.True(rig.Uses.Busy(rig.Player));
+        Assert.True(rig.Play.Goes); // PlayTime lets recovery pass while screen stays open!
+
+        // While recovery is still owed, a second immediate take is refused as NotReady.
+        UseOutcome tooSoon = rig.Bridge.Submit(rig.Player, LotRef.Of(stallUsable, stall.Lots[0]), "take", many: 2);
+        Assert.Equal(UseStatus.Refused, tooSoon.Status);
+        Assert.Equal(RefusalKind.NotReady, tooSoon.Refusal!.Kind);
+
+        // Advance world steps while screen stays open -> recovery finishes and Play.Goes returns to false!
+        rig.StepWorld(25);
+        Assert.False(rig.Uses.Busy(rig.Player));
+        Assert.False(rig.Play.Goes);
+
+        // Next projected submission succeeds cleanly with the screen still open.
+        UseOutcome second = rig.Bridge.Submit(rig.Player, LotRef.Of(stallUsable, stall.Lots[0]), "take", many: 2);
+        Assert.Equal(UseStatus.Finished, second.Status);
+        Assert.Equal(10ul, stall.Lots[0].Count);
+        Assert.Equal(4ul, rig.PlayerHolds.Lines.Single().Count);
+    });
+
+    /// <summary>
+    /// R13395-3: if the selected unique item (or stack) disappears before save or before reload while an identical-kind
+    /// sibling remains in the container, reload must settle as <see cref="UsedHow.BrokeOff"/> without substituting the sibling.
+    /// </summary>
+    [Fact]
+    public void Save_and_reload_never_substitutes_a_sibling_unique_item_or_stack_when_selected_lot_disappears() => Bed.Run([], bed =>
+    {
+        LayShopGeometry(bed);
+        Barriers barriers = new(bed.Engine.Spatial, bed.Session);
+
+        // Case A: Two unique rings in stall; begin taking ring 1, remove ring 1 before save, save & reload -> ring 2 MUST stay put!
+        BridgeRig rig = new(barriers, takeDuration: 0.6f);
+        Assert.True(rig.Things.Add("stall", new Spot(Hamlet.Gate, new(0f, 0f, -1.0f)), new Shape(new Extent(new(-.35f, 0f, -.35f), new(.35f, .85f, .35f))), thing =>
+        {
+            thing.Give(new HoldsThings(rig.Contents)
+            {
+                Look = new(new("search", "Look inside."), "Look inside"),
+                Fills = filling =>
+                {
+                    filling.Edit.AddUnique(filling.Container, new ItemState(rig.Hamlet.Store.Create(), Ring));
+                    filling.Edit.AddUnique(filling.Container, new ItemState(rig.Hamlet.Store.Create(), Ring));
+                },
+            }).Give(new Belongs(rig.Ownership, Shop));
+        }));
+
+        Assert.True(rig.Uses.TryGet("stall", out Usable stallUsable));
+        Assert.True(rig.Contents.TryGet("stall", out HoldsThings? stall));
+        Assert.Equal(2, stall.Lots.Count);
+        Lot firstRing = stall.Lots[0];
+        EntityId firstRingEntity = firstRing.Unique!.Value;
+
+        UseOutcome pending = rig.Bridge.Submit(rig.Player, LotRef.Of(stallUsable, firstRing), "take", many: 1);
+        Assert.Equal(UseStatus.Pending, pending.Status);
+        rig.StepWorld(10);
+
+        // Move/consume the selected ring BEFORE saving, leaving the second identical ring intact.
+        Assert.True(rig.Contents.Change("stall", (edit, s) => edit.UseUnique(s, firstRingEntity)));
+        Assert.Single(stall.Lots);
+
+        string thingsJson = StateSnapshot.Write(rig.Things.Read(), BridgeSaveJson.Default.ThingsState);
+        string bridgeJson = StateSnapshot.Write(rig.Bridge.Read(), BridgeSaveJson.Default.UseBridgeState);
+
+        BridgeRig reloaded = new(barriers, takeDuration: 0.6f) { Now = rig.Now, NextHappening = rig.NextHappening };
+        reloaded.Things.Restore(StateSnapshot.Read(thingsJson, BridgeSaveJson.Default.ThingsState));
+        Assert.True(reloaded.Things.Add("stall", new Spot(Hamlet.Gate, new(0f, 0f, -1.0f)), new Shape(new Extent(new(-.35f, 0f, -.35f), new(.35f, .85f, .35f))), thing =>
+        {
+            thing.Give(new HoldsThings(reloaded.Contents)
+            {
+                Look = new(new("search", "Look inside."), "Look inside"),
+            }).Give(new Belongs(reloaded.Ownership, Shop));
+        }));
+        reloaded.Bridge.Restore(StateSnapshot.Read(bridgeJson, BridgeSaveJson.Default.UseBridgeState));
+
+        Assert.False(reloaded.Bridge.HasPending(reloaded.Player));
+        Assert.True(reloaded.Bridge.TryGet(pending.Id, out UseOutcome broken));
+        Assert.Equal(UseStatus.Refused, broken.Status);
+        Assert.Equal(UsedHow.BrokeOff, broken.Used!.Value.How);
+        reloaded.StepWorld(40);
+        Assert.True(reloaded.Contents.TryGet("stall", out HoldsThings? reloadedStall));
+        Assert.Single(reloadedStall.Lots); // The second ring stayed put!
+        Assert.Empty(reloaded.PlayerHolds.Lots);
+
+        // Case B: Missing stack id on reload when a different stack of the same item remains -> BrokeOff, sibling stack untouched!
+        BridgeRig stackRig = new(barriers, takeDuration: 0.6f);
+        Assert.True(stackRig.Things.Add("stall", new Spot(Hamlet.Gate, new(0f, 0f, -1.0f)), new Shape(new Extent(new(-.35f, 0f, -.35f), new(.35f, .85f, .35f))), thing =>
+        {
+            thing.Give(new HoldsThings(stackRig.Contents)
+            {
+                Look = new(new("search", "Look inside."), "Look inside"),
+            }).Give(new Belongs(stackRig.Ownership, Shop));
+        }));
+        Assert.True(stackRig.Contents.TryGet("stall", out HoldsThings? stackStall));
+        stackStall.Restore("10 stack-a|loaf|6|;stack-b|loaf|8|");
+        Assert.True(stackRig.Uses.TryGet("stall", out Usable stackUsable));
+        Lot stackA = stackStall.Lots.Single(l => l.Stack?.Value == "stack-a");
+
+        UseOutcome pendingStack = stackRig.Bridge.Submit(stackRig.Player, LotRef.Of(stackUsable, stackA), "take", many: 4);
+        Assert.Equal(UseStatus.Pending, pendingStack.Status);
+        string stackBridgeJson = StateSnapshot.Write(stackRig.Bridge.Read(), BridgeSaveJson.Default.UseBridgeState);
+
+        // Reload into a container that only has stack-b (stack-a is gone) -> must settle BrokeOff, never take from stack-b!
+        BridgeRig reloadedStack = new(barriers, takeDuration: 0.6f);
+        Assert.True(reloadedStack.Things.Add("stall", new Spot(Hamlet.Gate, new(0f, 0f, -1.0f)), new Shape(new Extent(new(-.35f, 0f, -.35f), new(.35f, .85f, .35f))), thing =>
+        {
+            thing.Give(new HoldsThings(reloadedStack.Contents)
+            {
+                Look = new(new("search", "Look inside."), "Look inside"),
+            }).Give(new Belongs(reloadedStack.Ownership, Shop));
+        }));
+        Assert.True(reloadedStack.Contents.TryGet("stall", out HoldsThings? onlyBStall));
+        onlyBStall.Restore("10 stack-b|loaf|8|");
+        reloadedStack.Bridge.Restore(StateSnapshot.Read(stackBridgeJson, BridgeSaveJson.Default.UseBridgeState));
+
+        Assert.False(reloadedStack.Bridge.HasPending(reloadedStack.Player));
+        Assert.True(reloadedStack.Bridge.TryGet(pendingStack.Id, out UseOutcome brokenStack));
+        Assert.Equal(UseStatus.Refused, brokenStack.Status);
+        Assert.Equal(UsedHow.BrokeOff, brokenStack.Used!.Value.How);
+        reloadedStack.StepWorld(40);
+        Assert.Equal(8ul, onlyBStall.Lots.Single().Count);
+        Assert.Empty(reloadedStack.PlayerHolds.Lots);
     });
 }
