@@ -34,6 +34,10 @@
     "design": "docs/effects.md",
     "reason": "Both games want growth through use. The part that counts already names no skill, takes its limits from the game and is tested, so it can move without bringing Daggerfall along. Limits on how often an action counts are easy to get wrong and worth having once. Wandering may choose something different, so its design has to be settled first. If it doesn't count uses, this should stay in Dagger.",
     "startFrom": "dagger",
-    "notes": "The clock can schedule a gain and the Engine stores stats. The rules linking practice, thresholds and improvement are still missing."
+    "tasks": [
+      13401
+    ],
+    "release": "0.1.137-dev",
+    "notes": "RustyWorlds.Living.Practice provides qualifying skill-use counting with attempt/success weighting, cooldowns, rolling-window cadence caps, diminishing-returns hooks, and saveable PracticeState. Skill lists, thresholds, and level-up rules stay in each game."
   }
 }

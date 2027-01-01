@@ -32,6 +32,10 @@
     "plan": "planned",
     "reason": "Both games have the same half: a step by distance walked, and clips taken in turn. Both lack the same other half: asking what the foot landed on. Built once, the shared part would take the step, the landing, the pace and the surface under the foot, and return which sound to play and how loud. The clips, and the list of surfaces, stay with each game.",
     "startFrom": "both",
-    "notes": "The stride, surface and clip selection remain game code. Hearing a walker through Noticing is separate. See Engine #12377 for impact sounds by material."
+    "tasks": [
+      13401
+    ],
+    "release": "0.1.137-dev",
+    "notes": "RustyWorlds.Footwork.Footsteps detects grounded footfalls plus swimming/climbing/landing hooks, classifies surfaces via caller callback, computes gait/encumbrance loudness & carry distance, and routes audibility through Barriers.Heard and Noticing. Audio clips and surface tables stay in each game."
   }
 }

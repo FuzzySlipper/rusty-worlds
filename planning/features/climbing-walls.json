@@ -40,6 +40,7 @@
       13402,
       13404
     ],
+    "release": "0.1.137-dev",
     "notes": "Wandering keeps its voxel overworld PlayerClimb.Find and water-exit StepsOut locally; Dagger plugs Climbing skill, spell speed, and mesh-grip classification into RayClimbHoldQuery + IClimbRules."
   }
 }

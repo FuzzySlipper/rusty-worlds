@@ -37,6 +37,10 @@
     "reason": "Dagger's version already runs the original dungeons' own levers and walls, and at heart has little to do with Daggerfall: something sets off a chain, each link does one thing, and the state is saved. Wandering's ruins and towers have locked gates and vaults but no way to connect a cause to an effect. Any later dungeon game will need the same. What each link does in rules terms, such as a spell or an amount of harm, would be supplied by the game.",
     "startFrom": "dagger",
     "design": "docs/things.md",
-    "notes": "Switch and Openable cover individual uses. The chain of triggers, delays, moving walls and resets still lives in game logic."
+    "tasks": [
+      13401
+    ],
+    "release": "0.1.137-dev",
+    "notes": "RustyWorlds.Handling.Mechanisms links Toggle/Latch/TimedReset triggers to Gate/MovingWall/HiddenDoor targets with Any/All/ToggleOnPulse logic, secret discovery gating, ClosedWays blocked-way publication, and Uses adapters."
   }
 }

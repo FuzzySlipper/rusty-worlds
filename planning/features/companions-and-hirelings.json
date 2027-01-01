@@ -38,7 +38,11 @@
       "finding-a-way",
       "sides-and-allies"
     ],
-    "notes": "The roster already keeps people in company. A hired guard keeps the same identity. Orders, waiting, fighting together and leaving service still need shared rules.",
+    "tasks": [
+      13400
+    ],
+    "release": "0.1.137-dev",
+    "notes": "RustyWorlds.Actors.Companions and CompanionMind provide shared follow/stay/guard/pack orders, crossing holdback & rollback coherence, safe regrouping, mortal/protected policies, DefeatRecovery extraction, and combat/morale coexistence. Wages and hiring stay in games.",
     "design": "docs/people.md"
   }
 }

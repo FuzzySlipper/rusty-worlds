@@ -34,7 +34,16 @@
   },
   "compare": "If Wandering wants shops to close, it needs only a table of hours. It already knows where each keeper is at each hour.",
   "worlds": {
-    "plan": "stays",
-    "reason": "The hours, the locks and what counts as breaking in are rules of the Daggerfall world and are tied to its shops, guilds and law. Wandering has little human villainy by design, so locked doors and break-ins have no place there. Lamps that follow the dark are a small fix for Wandering to make itself."
+    "plan": "planned",
+    "piece": "people",
+    "core": "OpeningHours, composable DayOverrides (holidays, curfews, festivals), ScheduledDoors opening-hours locking on the single Clock, WeatherShelter, and evening SocialVisits.",
+    "reason": "Dagger and Chaos both want living towns with opening-hours door locks, weather sheltering, evening tavern visits, and holiday/curfew overrides; Wandering can adopt the same pieces selectively without taking break-in law.",
+    "startFrom": "dagger",
+    "design": "docs/people.md",
+    "tasks": [
+      13397
+    ],
+    "release": "0.1.137-dev",
+    "notes": "Per-building hours tables, break-in crime rules, and town window-glow visuals stay in each game."
   }
 }

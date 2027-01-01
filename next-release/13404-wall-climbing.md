@@ -1,6 +1,0 @@
-## What is new
-
-- Geometry-agnostic wall climbing core in `RustyWorlds.Moving` (#13404):
-  - Zero-allocation vertical profile analysis (`ClimbHolds.Read(ReadOnlySpan<ClimbSample>, in ClimbHoldTuning)`, `ClimbStop`, `ClimbHold`, `ClimbHoldTuning`) covering steepness limits, downward-normal and box-collider overhang detection, loose-surface stops, ledge/slope top-outs, and poorest-grip aggregation.
-  - Hold-query seam (`IClimbHoldQuery`, `ClimbQueryContext`, `ClimbGrip`, `IClimbSurfaceGrip`) plus built-in `RayClimbHoldQuery` over Engine `ISpatialService.CastRay` and a `stackalloc` sample buffer so games with mesh, collider, or natural terrain walls get zero-allocation hold queries with custom surface grip classification, while games with specialised grid queries can implement `IClimbHoldQuery` directly.
-  - Climbing state machine (`Climbing`, `ClimbTuning`, `IClimbRules`, `ClimbPlan`, `ClimbStep`, `ClimbSaveState`) and optional grip-scaled `ClimbStamina` (`ClimbExertion`, `ClimbStaminaTuning`, `ClimbStaminaState`) mirroring `OnFoot` and `InWater` without wrapping `ISpatialService.ProposeCharacterStep`, taking zero raycasts and zero allocations while walking (`ClimbGrip.None`), and supporting mid-wall save/restore.

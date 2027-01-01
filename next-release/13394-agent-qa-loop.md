@@ -1,5 +1,0 @@
-## What is new
-
-- **Agent-native QA loop on `RustyWorlds.Playing` (#13394):** a shared two-channel foundation for blind agent playtesting and continuous invariant checking across Crossroads and downstream games.
-  - **Channel 1 (player-blind):** `AgentSession`, `Observation`, `FocusState`, `ActiveHolds`, `AvailableAction`, `Reported` (from `SightingRecord` or `Noticing.Learned`), and `RequestStatus` provide zero-time, non-dropping structured JSON snapshots and idempotent request-status queries (`Status(requestId)`) without ever leaking hidden ground truth. `ITypedGame` adds optional default properties `Focus` and `Reports`; existing games need no changes.
-  - **Channel 2 (runner-only):** `QaRunner`, `QaTruth` (with `ReadStock`, `ReadCarrying`, `ReadActors`, `ReadWitnesses`), `QaOracles` (`ItemConservation`, `NoOrphanedCarryingBodies`, `NoStuckOrOutOfPlaceActors`, `NoSilentRefusals`, `Standard`, `Custom`), and `QaRepro` (`ToJson`, `FromJson`, `ToScript`, `Replay`) attach ground-truth inspection, per-step invariant checks, and deterministic first-diff repro capture to both synthetic fixtures and full scenes.

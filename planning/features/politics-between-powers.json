@@ -30,7 +30,15 @@
     }
   },
   "worlds": {
-    "plan": "stays",
-    "reason": "Dagger's board is already a separate piece that knows nothing about the rest of the game, so it would be easy to move. But nobody else wants it. Wandering has ruled this kind of story out. If a third game about rival powers ever comes along, this is the first thing to take."
+    "plan": "planned",
+    "piece": "people",
+    "core": "The regional politics Board, turns, cards, wars/feuds/trade/revolts/supply, and CivicStanding (reputation, notoriety-gated access, loyalty oaths, and Uniforms/Sides disguise bypass).",
+    "reason": "Both Dagger and Chaos (a third game about rival powers and marginal actors) share regional politics and notoriety-gated access; WorldRpg.Politics was already game-agnostic and promoted cleanly into RustyWorlds.Politics.",
+    "startFrom": "dagger",
+    "tasks": [
+      13398
+    ],
+    "release": "0.1.137-dev",
+    "notes": "Wandering keeps rival-power politics unused. Region decks, seat lore, and consequence text stay in each game."
   }
 }

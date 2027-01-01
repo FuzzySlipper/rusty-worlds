@@ -42,8 +42,10 @@
     ],
     "design": "docs/goods.md",
     "tasks": [
-      13023
+      13023,
+      13401
     ],
-    "notes": "Deals, flows and promises can exchange ingredients or schedule work. The game still has to know a recipe, tools, work site and when it can be made."
+    "release": "0.1.137-dev",
+    "notes": "RustyWorlds.Trading.Recipes provides pure recipe evaluation (inputs, fuel, tools, station predicates, craft-time metadata, fungible & unique outputs) executing atomically through Deal and composing cleanly with Uses and Promises for timed crafts."
   }
 }
