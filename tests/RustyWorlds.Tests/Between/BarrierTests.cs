@@ -91,6 +91,77 @@ public sealed class BarrierTests
     });
 
     /// <summary>
+    /// #13395 / Wandering #13273: excluding only the relevant endpoint actor collider (such as a shopkeeper's 1.7 m
+    /// solid walking box) lets their own Look ray see out and lets a Hand reach them over a counter while still
+    /// honoring real walls behind them, third-party solids, and keeping Reaching.Body solid.
+    /// </summary>
+    [Fact]
+    public void Endpoint_collider_helper_excludes_only_keeper_collider_and_keeps_wall_behind_and_body_solid() => Bed.Run([], bed =>
+    {
+        const ulong KeeperBoxId = 501, BystanderBoxId = 502, RealWallId = 503, CounterId = 504, GateEntity = 505;
+
+        // Low shop counter at Z = -1.2 (height 0.9 m, below eye height 1.56 m).
+        bed.Add(CounterId, Vector3.Zero, new Solid(new(-1.5f, 0f, -1.5f), new(1.5f, 0.9f, -1.0f)));
+        // Keeper's 1.7 m solid walking box behind the counter at Z = -2.0.
+        bed.Add(KeeperBoxId, Vector3.Zero, new Solid(new(-0.35f, 0f, -2.35f), new(0.35f, 1.7f, -1.65f)));
+        // Real solid wall directly behind the keeper at Z = -2.8.
+        bed.Add(RealWallId, Vector3.Zero, new Solid(new(-4f, 0f, -3.1f), new(4f, 3f, -2.7f)));
+        // Third-party bystander's 1.7 m solid walking box off to the side at X = 2.0, Z = -1.2.
+        bed.Add(BystanderBoxId, Vector3.Zero, new Solid(new(1.65f, 0f, -1.55f), new(2.35f, 1.7f, -0.85f)));
+
+        TestDoors doors = new(new Door(GateEntity, new(-0.5f, 0f, 1.5f), new(0.5f, 2.2f, 1.7f), Shut: true));
+        Barriers barriers = new(bed.Engine.Spatial, bed.Session, new ShutDoors(doors));
+
+        Vector3 playerEyes = new(0f, 1.56f, 0f);
+        Vector3 keeperEyes = new(0f, 1.56f, -2.0f); // Inside keeper's own 1.7 m box!
+        Vector3 behindWall = new(0f, 1.56f, -3.8f);
+        Vector3 beyondBystander = new(3.5f, 1.56f, -1.2f);
+        Vector3 sideOrigin = new(0.5f, 1.56f, -1.2f);
+
+        EndpointCollider keeper = EndpointCollider.StaticMesh(KeeperBoxId);
+
+        // 1. Without endpoint exclusion, the keeper's own walking box blinds their own Look ray and blocks Hand reach!
+        Assert.True(barriers.Stops(Reaching.Look, keeperEyes, playerEyes));
+        Assert.True(barriers.Stops(Reaching.Hand, playerEyes, keeperEyes));
+
+        // 2. Excluding ONLY the keeper's collider lets keeper Look out to player and lets player Hand reach keeper over the counter!
+        Assert.False(barriers.Stops(Reaching.Look, keeperEyes, playerEyes, keeper));
+        Assert.False(barriers.Stops(Reaching.Hand, playerEyes, keeperEyes, default, keeper));
+
+        // 3. The real wall right behind the keeper STILL blocks Look and Hand even when the keeper collider is excluded!
+        Assert.True(barriers.Stops(Reaching.Look, keeperEyes, behindWall, keeper));
+        Assert.True(barriers.Stops(Reaching.Look, playerEyes, behindWall, default, keeper));
+        Assert.True(barriers.Stops(Reaching.Hand, playerEyes, behindWall, default, keeper));
+        barriers.Clear(Reaching.Look, playerEyes, behindWall, default, keeper, out SpatialHit wallHit);
+        Assert.Equal((SpatialHitKind.StaticMesh, RealWallId), (wallHit.Kind, wallHit.Instance));
+
+        // 4. A third-party solid collider (bystander) is NOT excluded when only keeper is excluded.
+        Assert.True(barriers.Stops(Reaching.Look, sideOrigin, beyondBystander, keeper));
+        Assert.True(barriers.Stops(Reaching.Hand, sideOrigin, beyondBystander, keeper));
+
+        // 5. Reaching.Body is NEVER excluded, even for the matching endpoint collider.
+        Assert.True(barriers.Stops(Reaching.Body, playerEyes, keeperEyes, default, keeper));
+        Assert.True(barriers.Stops(Reaching.Body, keeperEyes, playerEyes, keeper));
+
+        // 6. Entity endpoint collider (e.g. a door/entity collider) can also be excluded cleanly while walls behind still stop.
+        EndpointCollider gate = EndpointCollider.Entity(GateEntity);
+        Assert.True(barriers.Stops(Reaching.Look, playerEyes, new(0f, 1.56f, 2.5f)));
+        Assert.False(barriers.Stops(Reaching.Look, playerEyes, new(0f, 1.56f, 2.5f), default, gate));
+        Assert.True(barriers.Stops(Reaching.Body, playerEyes, new(0f, 1.56f, 2.5f), default, gate));
+
+        // 7. Zero steady-state allocations when querying with EndpointCollider.
+        for (int i = 0; i < 2; i++) Query();
+        Assert.Equal(0, Memory.Least(5, () => { for (int i = 0; i < 100; i++) Query(); }));
+
+        void Query()
+        {
+            barriers.Stops(Reaching.Look, keeperEyes, playerEyes, keeper);
+            barriers.Stops(Reaching.Hand, playerEyes, keeperEyes, default, keeper);
+            barriers.Stops(Reaching.Look, playerEyes, behindWall, default, keeper);
+        }
+    });
+
+    /// <summary>
     /// #12744: the Engine goes through every box it is given with a line, and a town has hundreds of doors. A line gets only
     /// those near it, and meets just what it met with all of them, doors that stand askew and lines along a leaf among it.
     /// </summary>
