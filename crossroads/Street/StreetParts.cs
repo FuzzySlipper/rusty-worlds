@@ -2,6 +2,7 @@ using Rusty.Engine.Entities;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
+using RustyWorlds.Days;
 using RustyWorlds.Handling;
 using RustyWorlds.Playing;
 
@@ -29,10 +30,11 @@ internal sealed class StreetLocks(Func<ActorId> keeper, ActorId neighbour, Func<
 {
     internal const string Shop = "shop-door", House = "house-door";
     internal const double SecondsAnHour = 20, Begins = 9, ShopOpens = 8, ShopShuts = 20, HouseOpens = 7, HouseShuts = 21;
+    internal static readonly OpeningHours ShopWindow = new(ShopOpens, ShopShuts), HouseWindow = new(HouseOpens, HouseShuts);
 
-    internal double Hour => now() % 24;
-    internal bool ShopHours => Hour is >= ShopOpens and < ShopShuts;
-    internal bool HouseHours => Hour is >= HouseOpens and < HouseShuts;
+    internal double Hour => ShopWindow.TimeOfDay(now());
+    internal bool ShopHours => ShopWindow.IsOpen(now());
+    internal bool HouseHours => HouseWindow.IsOpen(now());
 
     /// <summary>The shop is locked once its keeper has locked it. The house goes by the hour, whether anybody is home or not.</summary>
     public bool IsLocked(KeyLock its) => its.Id == House && !HouseHours;
@@ -40,12 +42,7 @@ internal sealed class StreetLocks(Func<ActorId> keeper, ActorId neighbour, Func<
     public bool HasKey(in Asking asking, KeyLock its) => asking.Who == (its.Id == Shop ? keeper() : neighbour) || its.Id == House && Provisions.Has(asking.By, StreetGoods.HouseKey);
 
     /// <summary>Whoever picks the lock of the house has until the morning.</summary>
-    public double Until(KeyLock its, bool locked)
-    {
-        if (its.Id == Shop) return double.PositiveInfinity;
-        double morning = Math.Floor(now() / 24) * 24 + HouseOpens;
-        return morning > now() ? morning : morning + 24;
-    }
+    public double Until(KeyLock its, bool locked) => its.Id == Shop ? double.PositiveInfinity : HouseWindow.NextOpenAfter(now());
 
     public string Says(in Asking asking, KeyLock its) => its.Id == Shop ? "Locked. They open at eight." : "Locked. They are up at seven.";
 

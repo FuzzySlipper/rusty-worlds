@@ -17,6 +17,13 @@ public sealed record Reason(string Name, Func<ActorId, double, Stay?> Asks)
     public bool IsUsual { get; init; }
 
     /// <summary>
+    /// Optional hook invoked during <see cref="Reasons.Begin"/> and <see cref="Reasons.Settle"/> to commit stateful reason updates
+    /// (such as weather-shelter retention) while keeping <see cref="Reasons.Now"/> and <see cref="Asks"/> strictly read-only.
+    /// Not called during <see cref="Reasons.Resume"/> so restored save state is preserved.
+    /// </summary>
+    public Action<double, IEnumerable<ActorId>>? OnSettle { get; init; }
+
+    /// <summary>
     /// What became of them: whoever is dead, down or gone does nothing any more, where they are. The dead and the gone leave their place to others. It goes at the top.
     /// </summary>
     public static Reason WhatBecame(Ledger ledger, string name = "what became of them")

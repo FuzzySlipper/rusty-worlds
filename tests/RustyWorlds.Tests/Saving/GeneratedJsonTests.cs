@@ -94,6 +94,7 @@ namespace RustyWorlds.Tests.Saving;
 [JsonSerializable(typeof(TravelState))]
 [JsonSerializable(typeof(UseBridgeState))]
 [JsonSerializable(typeof(WaterSaveState))]
+[JsonSerializable(typeof(WeatherShelterState))]
 [JsonSerializable(typeof(Yielded))]
 [JsonSerializable(typeof(ZonesState))]
 internal sealed partial class SavedJson : JsonSerializerContext;

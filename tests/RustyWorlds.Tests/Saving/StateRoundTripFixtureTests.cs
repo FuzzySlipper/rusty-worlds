@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Days;
 using RustyWorlds.Handling;
 using RustyWorlds.Living;
 using RustyWorlds.Moving;
@@ -289,6 +290,13 @@ public sealed class StateRoundTripFixtureTests
                 ]),
             new MechanismsState([], []),
             """{"Triggers":[{"Id":"lever-1","On":true,"Discovered":true}],"Targets":[{"Id":"secret-wall","DesiredOpen":true,"Progress":0.75,"Discovered":true}]}"""),
+
+        new(
+            nameof(WeatherShelterState),
+            typeof(WeatherShelterState),
+            new WeatherShelterState(SpellSince: 14.0, Sheltering: [Alice, Bob]),
+            new WeatherShelterState(null, []),
+            """{"SpellSince":14,"Sheltering":[{"Value":11}]}"""),
     ];
 
     public static TheoryData<string> FixtureNames => [.. Fixtures.Select(f => f.Name)];

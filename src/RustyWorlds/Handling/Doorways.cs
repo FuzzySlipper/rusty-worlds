@@ -48,10 +48,14 @@ public sealed class Doorways(ClosedWays ways, Things things, People people, Barr
 
     internal ClosedWays Ways => ways;
 
+    /// <summary>Optional scheduled opening-hours controller stepped alongside doors so opening/closing transitions lock and shut doors automatically.</summary>
+    public ScheduledDoors? Schedule { get; set; }
+
     /// <summary>One step of every door that moves, and of whatever waits to close until somebody has gone.</summary>
     public void Step(float seconds)
     {
         using Timing timing = timedAs.Time();
+        Schedule?.Step();
         for (int i = moving.Count - 1; i >= 0; i--)
             if (!moving[i].Step(seconds)) moving.RemoveAt(i);
         for (int i = waiting.Count - 1; i >= 0; i--)

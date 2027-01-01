@@ -44,7 +44,17 @@ public sealed class Reasons : IExplains
         Town town = towns[wish.Town];
         Seat? seat = line.IsUsual ? town.UsualOf(who) : town.GuestOf(who)?.Seat;
         // What they have for something else is no place for this.
-        return new Being(line.Name, stay, seat is Seat its && wish.Choices.Any(choice => choice.For == its.For && (choice.In is null || choice.In == its.Building)) ? seat : null, town.Waits);
+        return new Being(line.Name, stay, seat is Seat its && Matches(wish.Choices, its) ? seat : null, town.Waits);
+    }
+
+    private static bool Matches(IReadOnlyList<Choice> choices, in Seat seat)
+    {
+        for (int i = 0; i < choices.Count; i++)
+        {
+            Choice choice = choices[i];
+            if (choice.For == seat.For && (choice.In is null || choice.In == seat.Building)) return true;
+        }
+        return false;
     }
 
     /// <summary>What their day has for them, whether or not something else calls them away from it.</summary>
@@ -64,6 +74,7 @@ public sealed class Reasons : IExplains
     {
         ArgumentNullException.ThrowIfNull(people);
         HashSet<ActorId> all = [.. people];
+        Commit(since, all);
         foreach (ActorId who in Everybody.Union(all).Order()) GivesUp(who, AwayTo(who, since));
         Resume(town, all, since, day);
         SettleAll(since);
@@ -92,6 +103,7 @@ public sealed class Reasons : IExplains
     public void Settle(double at, params IEnumerable<ActorId> who)
     {
         SortedSet<ActorId> these = [.. who];
+        Commit(at, these);
         bool free = Rename(these);
         List<(InTown Wish, ActorId Who)> asks = [];
         foreach (ActorId one in these)
@@ -159,6 +171,11 @@ public sealed class Reasons : IExplains
             any |= differs;
         }
         return any;
+    }
+
+    private void Commit(double at, IEnumerable<ActorId> people)
+    {
+        for (int i = 0; i < lines.Length; i++) lines[i].OnSettle?.Invoke(at, people);
     }
 
     private (Reason Line, Stay Stay)? First(ActorId who, double at, bool usual)
