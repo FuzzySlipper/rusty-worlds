@@ -101,7 +101,26 @@ try {
     console.log(`   grip score=${grip.gripJson?.fit?.score}, maxPenetrationMm=${grip.gripJson?.fit?.maxPenetrationMm}`);
   }
 
-  console.log('3. Baking all 7 Ring combat clips onto fp-view-68...');
+  console.log('3. Validating all 7 Ring combat clip specs (studio motion validate)...');
+  for (const specFile of clipSpecs) {
+    const specPath = path.join(here, specFile);
+    const val = JSON.parse(runStudio([
+      'motion', 'validate',
+      specPath,
+      '--fps',
+      '--weapon-rig', swordRig,
+      '--fps-context', fpsContext,
+      '--json',
+    ]));
+    if (!val.report?.ok || !val.fpsReport?.ok) {
+      throw new Error(`validate failed for ${specFile}: ${JSON.stringify({ errors: val.report?.errors, fpsIssues: val.fpsReport?.issues })}`);
+    }
+    const pen = val.fpsReport?.gripClosure?.penetrationMm ?? 0;
+    const issues = val.fpsReport?.issues?.length ?? 0;
+    console.log(`   ${specFile}: ok (fpsIssues=${issues}, gripPenMm=${pen})`);
+  }
+
+  console.log('4. Baking all 7 Ring combat clips onto fp-view-68...');
   const bakedPaths = [];
   for (const specFile of clipSpecs) {
     const specPath = path.join(here, specFile);
@@ -125,7 +144,7 @@ try {
     bakedPaths.push(outClip);
   }
 
-  console.log('4. Merging clips into ring-sword-clips.glb (preserving weapon mount extras)...');
+  console.log('5. Merging clips into ring-sword-clips.glb (preserving weapon mount extras)...');
   const merged = JSON.parse(runStudio([
     'motion', 'merge',
     ...bakedPaths,
@@ -138,13 +157,14 @@ try {
   if (!merged.ok) throw new Error(`merge failed: ${JSON.stringify(merged)}`);
   console.log(`   ring-sword-clips.glb: ${merged.clips.length} clips, ${merged.bytes} bytes`);
 
-  console.log('5. Verifying grip quality across all baked clips (studio motion grip-check)...');
+  console.log('6. Verifying grip quality across all baked clips (studio motion grip-check --limit-mm 3)...');
   const check = JSON.parse(runStudio([
     'motion', 'grip-check',
     '--rig-glb', armsGlb,
     '--weapon-glb', swordGlb,
     '--weapon-rig', swordRig,
     '--clips-glb', clipsPackGlb,
+    '--limit-mm', '3',
     ...(previewDir ? ['--sheet', path.join(previewDir, 'ring-sword-grip-check.png')] : []),
     '--json',
   ]));
@@ -153,23 +173,21 @@ try {
 
   if (previewDir) {
     fs.mkdirSync(previewDir, { recursive: true });
-    console.log(`6. Rendering fps+side preview contact sheets to ${previewDir}...`);
+    console.log(`7. Rendering fp-view-68 WYSIWYG fps+side preview contact sheets to ${previewDir}...`);
     const previews = [
-      ['fps_sword_slash_rl.motion.json', '0.0,0.10,0.14,0.22,0.42', 'ring-fp-slash-rl.png'],
-      ['fps_sword_overhead.motion.json', '0.0,0.16,0.22,0.32,0.56', 'ring-fp-overhead.png'],
-      ['fps_sword_guard.motion.json', '0.0,0.15,0.30,0.40', 'ring-fp-guard.png'],
+      ['FPS_Sword_Slash_RL', '0.0,0.10,0.14,0.22,0.42', 'ring-fp-slash-rl.png'],
+      ['FPS_Sword_Overhead', '0.0,0.16,0.22,0.32,0.56', 'ring-fp-overhead.png'],
+      ['FPS_Sword_Guard', '0.0,0.15,0.30,0.40', 'ring-fp-guard.png'],
     ];
-    for (const [specFile, times, pngName] of previews) {
+    for (const [clipName, times, pngName] of previews) {
       runStudio([
         'motion', 'preview',
-        path.join(here, specFile),
-        '--recipe', recipePath,
-        '--prop', swordGlb,
-        '--weapon-rig', swordRig,
-        '--fps-fov', '70', '--fps-near', '0.05', '--fps-aspect', '16:9',
+        '--glb', armsGlb,
+        '--clips-glb', clipsPackGlb,
+        '--clip', clipName,
+        '--fps-context', fpsContext,
         '--views', 'fps+side',
         '--times', times,
-        '--surface', 'styled',
         '--out', path.join(previewDir, pngName),
         '--json',
       ]);

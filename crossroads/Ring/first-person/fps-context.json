@@ -9,6 +9,7 @@
     "fovDeg": 70,
     "nearM": 0.05,
     "aspect": 1.7778,
+    "eyeAnchorM": [0, 0, 0],
     "fpsOffset": [0, 0, 0]
   },
   "alignment": {

@@ -13,7 +13,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallSwimmingPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

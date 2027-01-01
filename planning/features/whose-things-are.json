@@ -14,7 +14,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallPropertyHoldings.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Items/DaggerfallItemInstances.cs"
       ],
-      "checked": "0eb46dd59"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

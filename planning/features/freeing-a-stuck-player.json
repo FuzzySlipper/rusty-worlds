@@ -9,11 +9,11 @@
       "state": "yes",
       "how": "The body is set at rest in the nearest clear spot within a metre, looking upwards first and then around. It is never put lower or on the far side of a wall. If nothing is clear it stays where it is and the player is told once. Creatures and thrown bodies use the same rule.",
       "code": [
-        "src/WorldRpg.Kit/Controls/CharacterPenetration.cs",
         "src/WorldRpg.Kit/Controls/SpatialMovementSystem.cs",
         "src/WorldRpg.Kit/Actors/ActorNavigationCoordinator.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "6aa25e813",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
