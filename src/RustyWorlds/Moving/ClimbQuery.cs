@@ -68,6 +68,8 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
     private readonly Func<SpatialHit, float>? gripCallback;
     private readonly ClimbHoldTuning tuning;
     private readonly SpatialQueryFilter filter;
+    private readonly int maxSamples;
+    private readonly ClimbSample[]? reusableSamples;
 
     public RayClimbHoldQuery(
         ISpatialService spatial,
@@ -81,6 +83,8 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
         gripInterface = surfaceGrip;
         this.tuning = (tuning ?? ClimbHoldTuning.Default).Validate();
         this.filter = filter ?? DefaultFilter;
+        maxSamples = ComputeMaxSamples(this.tuning);
+        reusableSamples = maxSamples > MaxStackSamples ? new ClimbSample[maxSamples] : null;
     }
 
     public RayClimbHoldQuery(
@@ -95,6 +99,8 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
         gripCallback = surfaceGrip ?? throw new ArgumentNullException(nameof(surfaceGrip));
         this.tuning = (tuning ?? ClimbHoldTuning.Default).Validate();
         this.filter = filter ?? DefaultFilter;
+        maxSamples = ComputeMaxSamples(this.tuning);
+        reusableSamples = maxSamples > MaxStackSamples ? new ClimbSample[maxSamples] : null;
     }
 
     public ClimbHoldTuning Tuning => tuning;
@@ -111,11 +117,10 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
         Vector3 toward = Vector3.Normalize(new Vector3(flat.X, 0f, flat.Y));
         double reach = context.Body.Radius + tuning.HoldReachMetres;
         double spacing = tuning.SampleSpacingMetres;
-        int maxSamples = Math.Max(1, (int)Math.Floor((tuning.HighestSampleMetres - (spacing * 0.5d)) / spacing) + 1) + 1;
 
-        Span<ClimbSample> samples = maxSamples <= MaxStackSamples
-            ? stackalloc ClimbSample[maxSamples]
-            : new ClimbSample[maxSamples];
+        Span<ClimbSample> samples = reusableSamples is not null
+            ? reusableSamples.AsSpan()
+            : stackalloc ClimbSample[maxSamples];
 
         int count = 0;
         bool held = false;
@@ -140,7 +145,7 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
                             && float.IsFinite(crestGrip)
                             && crestGrip > 0f)
                         {
-                            double crestDistance = Math.Max(0d, crestHit.Distance - context.Body.Radius);
+                            double crestDistance = crestHit.Distance - context.Body.Radius;
                             samples[count++] = new ClimbSample(-footholdDepth, crestDistance, crestHit.Normal, crestGrip);
                             held = true;
                             heldAt = crestHit.Point;
@@ -154,7 +159,7 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
             }
 
             float holdGrip = ClassifyGrip(in hit);
-            double distance = Math.Max(0d, hit.Distance - context.Body.Radius);
+            double distance = hit.Distance - context.Body.Radius;
             samples[count++] = new ClimbSample(height, distance, hit.Normal, holdGrip);
 
             if (hit.Normal.Y < tuning.OverhangDown)
@@ -215,4 +220,10 @@ public sealed class RayClimbHoldQuery : IClimbHoldQuery
     private float ClassifyGrip(in SpatialHit hit) =>
         gripInterface is not null ? gripInterface.GripOf(in hit) :
         gripCallback is not null ? gripCallback(hit) : 1f;
+
+    private static int ComputeMaxSamples(in ClimbHoldTuning tuning)
+    {
+        double spacing = tuning.SampleSpacingMetres;
+        return Math.Max(1, (int)Math.Floor((tuning.HighestSampleMetres - (spacing * 0.5d) + 1e-9d) / spacing) + 1) + 1;
+    }
 }

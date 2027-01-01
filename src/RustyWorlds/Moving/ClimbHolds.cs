@@ -4,7 +4,7 @@ namespace RustyWorlds.Moving;
 
 /// <summary>One sample up the face in front of a climber: at a height above the feet, what the body would touch there, if anything.</summary>
 /// <param name="Height">Height above the climber's feet, in metres.</param>
-/// <param name="Distance">Distance from the body's surface to the face, or null where nothing is within reach (open air: a ledge).</param>
+/// <param name="Distance">Signed distance from the body's surface to the face (negative when a projecting feature sits inside the capsule radius ahead of the ray origin), or null where nothing is within reach (open air: a ledge).</param>
 /// <param name="Normal">Surface normal at the sampled point (ignored when <paramref name="Distance"/> is null).</param>
 /// <param name="Grip">Surface hold quality from 0 (loose / unholdable) to 1 (solid handholds).</param>
 public readonly record struct ClimbSample(double Height, double? Distance, Vector3 Normal, float Grip);

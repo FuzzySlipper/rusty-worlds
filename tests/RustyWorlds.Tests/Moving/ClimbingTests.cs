@@ -88,6 +88,21 @@ public sealed class ClimbingTests
         Assert.Equal(1.25f, boxLeanHold.RailHeight, .001f);
         Assert.Equal(ClimbStop.Overhang, boxLeanHold.Stop);
 
+        // 5b. Signed negative surface distance when a projecting box brow sits inside capsule radius still detects overhang (R13404-2).
+        ClimbSample[] closeBoxOverhang =
+        [
+            new(0.25, 0.25, Vector3.UnitZ, 1.0f),
+            new(1.75, 0.25, Vector3.UnitZ, 1.0f),
+            new(2.75, 0.25, Vector3.UnitZ, 1.0f),
+            new(3.25, -0.20, Vector3.UnitZ, 1.0f), // (0.25 - (-0.20)) / 1.5 = 0.30 > 0.27
+            new(5.25, null, Vector3.Zero, 0f),
+        ];
+        ClimbHold closeBoxLeanHold = ClimbHolds.Read(closeBoxOverhang, in tuning);
+        Assert.True(closeBoxLeanHold.Holdable);
+        Assert.False(closeBoxLeanHold.TopsOut);
+        Assert.Equal(2.75f, closeBoxLeanHold.RailHeight, .001f);
+        Assert.Equal(ClimbStop.Overhang, closeBoxLeanHold.Stop);
+
         // 6. Mild step within LeanOverMetres (not an overhang over 1.5 m) stays holdable.
         ClimbSample[] steppedNotOverhang =
         [
@@ -569,6 +584,47 @@ public sealed class ClimbingTests
             Assert.False(boxHold.TopsOut);
         });
 
+    [Fact]
+    public void Projecting_box_brow_reports_overhang_from_both_far_and_close_positions() => InRoom(
+        [
+            Floor(),
+            // Vertical lower wall y = 0..3.0 at z = -2.0..-3.0, horizontal normals only.
+            Box(new(-5f, 0f, -3f), new(5f, 3.0f, -2.0f)),
+            // Box brow projecting 0.45 m forward from y = 3.0..5.0 (z = -1.55..-3.0), open air above y = 5.0.
+            Box(new(-5f, 3.0f, -3f), new(5f, 5.0f, -1.55f)),
+        ],
+        [],
+        (engine, session) =>
+        {
+            RayClimbHoldQuery query = new(engine.Spatial, session);
+            BodySize body = new(Radius, StandingHeight);
+
+            // Far position: 0.78 m from lower wall, 0.33 m from projecting brow (surface distances +0.48 m and +0.03 m).
+            ClimbHold farHold = query.FindHold(new ClimbQueryContext(
+                new Vector3(0f, 0f, -1.22f),
+                body,
+                CharacterStance.Standing,
+                FacingWall,
+                1f,
+                ClimbGrip.Taking));
+            Assert.True(farHold.Holdable);
+            Assert.False(farHold.TopsOut);
+            Assert.Equal(ClimbStop.Overhang, farHold.Stop);
+
+            // Close position: 0.55 m from lower wall, 0.10 m from projecting brow (surface distances +0.25 m and -0.20 m).
+            // Preserving signed distance keeps the full 0.45 m lean (0.30 m/m > 0.27 m/m) instead of clamping to 0 and missing the brow.
+            ClimbHold closeHold = query.FindHold(new ClimbQueryContext(
+                new Vector3(0f, 0f, -1.45f),
+                body,
+                CharacterStance.Standing,
+                FacingWall,
+                1f,
+                ClimbGrip.Taking));
+            Assert.True(closeHold.Holdable);
+            Assert.False(closeHold.TopsOut);
+            Assert.Equal(ClimbStop.Overhang, closeHold.Stop);
+        });
+
     private sealed class CountingQuery(IClimbHoldQuery inner) : IClimbHoldQuery
     {
         public int Calls { get; private set; }
@@ -785,6 +841,41 @@ public sealed class ClimbingAllocationTests
                 return GC.GetAllocatedBytesForCurrentThread() - before;
             });
             Assert.True(climbing.Attached);
+
+            // 3. Finer ray spacing exceeding MaxStackSamples (0.1 m over 24 m = 241 slots) reuses storage with zero allocations (R13404-1).
+            RayClimbHoldQuery fineQuery = new(
+                engine.Spatial,
+                session,
+                new UniformGrip(),
+                new ClimbHoldTuning { SampleSpacingMetres = 0.1d, HighestSampleMetres = 24d });
+            Climbing fineClimbing = new(fineQuery, stamina: stamina);
+            fineClimbing.RequestClimb();
+
+            void OneFineStep(float verticalIntent)
+            {
+                Vector3 feet = pos - Vector3.UnitY * (body.Height * 0.5f);
+                ClimbPlan plan = fineClimbing.Prepare(feet, body, FacingWall, verticalIntent, Step, motion);
+                CharacterControllerCommand cmd = plan.Climbing
+                    ? new CharacterControllerCommand(plan.Movement, Vector2.Zero, 0f, false, false, false, Vector3.Zero, Vector3.Zero, Step, ++seq)
+                    : new CharacterControllerCommand(Vector2.Zero, 0f, false, false, false, Vector3.Zero, Vector3.Zero, Step, ++seq);
+                CharacterStepReceipt receipt = engine.Spatial.ProposeCharacterStep(new CharacterStepRequest(
+                    session, pos, motion, default, default, ReadOnlyMemory<CharacterMeshInstance>.Empty, baseline, cmd));
+                _ = fineClimbing.Settle(plan, receipt, verticalIntent, Step);
+                pos = receipt.Transform.Translation;
+                motion = receipt.Motion;
+            }
+
+            for (int i = 0; i < 10; i++) OneFineStep(1f);
+            Assert.True(fineClimbing.Attached);
+
+            Memory.None(() =>
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 15; i++) OneFineStep(1f);
+                for (int i = 0; i < 15; i++) OneFineStep(-1f);
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+            Assert.True(fineClimbing.Attached);
         });
     }
 
