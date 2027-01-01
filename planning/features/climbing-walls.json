@@ -12,7 +12,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallClimbingPolicy.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Character/DaggerfallPlayerMovement.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "d8ae9514f",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

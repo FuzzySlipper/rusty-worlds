@@ -14,7 +14,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeatherTuning.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Exterior/DaggerfallWeather.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "d8ae9514f",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

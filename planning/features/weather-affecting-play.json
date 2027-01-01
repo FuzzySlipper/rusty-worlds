@@ -16,7 +16,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Society/DaggerfallScheduleShelterResolver.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Quests/DaggerfallDaedricSummoning.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "d8ae9514f",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",
