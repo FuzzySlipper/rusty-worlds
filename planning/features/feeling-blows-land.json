@@ -51,7 +51,8 @@
     "plan": "planned",
     "reason": "It needs only which way the blow went, how hard, and whether it landed. That holds for a sword, an axe or a musket, and any first-person game with fighting wants it. Dagger's is tuned and Wandering is missing nearly all of it. How strong it is stays with the game.",
     "startFrom": "dagger",
-    "notes": "The ring demonstrates feedback and timing. Games still drive their own camera, hand jolt and pause on impact.",
+    "release": "0.1.122-dev",
+    "notes": "RustyWorlds.Holding.BodyMotion shipped in 0.1.122-dev for view lean/jolt, per-hand kick/rebound/brace and optional brief hitstop on blows, blocks, shots and hits taken with independent intensity sliders; weapon weights and feel tuning stay with each game.",
     "design": "docs/fighting.md",
     "tasks": [
       13172

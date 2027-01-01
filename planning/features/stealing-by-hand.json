@@ -58,7 +58,8 @@
       "noticing-a-target",
       "use-key-and-prompts"
     ],
-    "notes": "Ownership, notices of a use and witnesses exist. The complete act of stealing, who catches it and the consequences remain with each game.",
+    "release": "0.1.120-dev",
+    "notes": "RustyWorlds.Handling.TakingWitnesses shipped in 0.1.120-dev for owned-item taking, Steal naming, witness detection and discovery policies over Ownership and Noticing; pickpocket odds, skills and legal consequences stay with each game.",
     "tasks": [
       13174
     ]

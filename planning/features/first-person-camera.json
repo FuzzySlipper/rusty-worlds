@@ -50,7 +50,8 @@
     "reason": "Each game has view settings the other lacks, and any first-person game needs them all. Made once, they are tested once. The Engine still turns and smooths the view.",
     "startFrom": "both",
     "design": "docs/actions.md",
-    "notes": "The Engine exposes options and Worlds has view help. Each game still assembles the first-person view and its movement settings.",
+    "release": "0.1.121-dev",
+    "notes": "RustyWorlds.Moving.FirstPersonView shipped in 0.1.121-dev to keep eye height, gaze, world and held-item lenses, and explicit camera cuts aligned over the Engine's view; game-specific eye heights and lens defaults stay with each game.",
     "tasks": [
       13166
     ]

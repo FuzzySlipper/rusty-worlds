@@ -42,7 +42,8 @@
     "core": "One sway for hands and view, using the one the Engine already has, with a setting to turn it down. Wandering drops its own.",
     "reason": "Wandering knows when a sway should stop: on standing still, in a swing, while aiming. That moves, on top of the sway the Engine already has, so there is one and not three. Dagger can leave it off.",
     "startFrom": "wandering",
-    "notes": "The Engine supplies motion tools. No common gait drives the hands and view in Worlds.",
+    "release": "0.1.122-dev",
+    "notes": "RustyWorlds.Holding.BodyMotion shipped in 0.1.122-dev for step-driven eye bob, hand sway, idle breath and landing dip with ActionCalm and independent intensity sliders; tuning presets stay with each game.",
     "tasks": [
       13171
     ]

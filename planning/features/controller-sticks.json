@@ -53,7 +53,8 @@
     "needs": [
       "remembering-key-presses"
     ],
-    "notes": "ViewHelp helps aim and HeldWay repeats directions on screens. The Engine supplies input curves. No shared movement and look policy covers the two games’ controllers.",
+    "release": "0.1.121-dev",
+    "notes": "RustyWorlds.Moving.StickControl shipped in 0.1.121-dev for stick steering, look response, fine aim and focus latches alongside ViewHelp and HeldWay; button bindings and control sets stay with each game.",
     "design": "docs/actions.md",
     "tasks": [
       13167
