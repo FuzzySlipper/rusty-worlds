@@ -1,6 +1,9 @@
+using System.Numerics;
 using Rusty.Engine;
+using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
 using RustyWorlds.Presentation;
+using RustyWorlds.Tests.Actors;
 
 namespace RustyWorlds.Tests.Presentation;
 
@@ -408,6 +411,91 @@ public sealed class MotionSequenceTests
         }
 
         Assert.True(sawWarning && sawCommitted && sawStrike && sawRecovery);
+    }
+
+    [Fact]
+    public void CombatTimingAttackBackedLungeHoldsPeakDrawAcrossSeenFromInsideHoldExtension()
+    {
+        // Regression for R13431-7: Lunge with Back=0.4, Holds=0, Until=1, GrowsFrom=0 has Attack.WindUp=0.40s
+        // (SeenFromOutside), while Strikes adds a 0.37s hold against a SeenFromInside target (commits at 0.40s,
+        // enters Strike at 0.77s). Sampling must stay strictly monotonic with zero rewind at commitment.
+        Lunge lunge = new(
+            new BlowTimes(Back: 0.4f, Strike: 0.12f, Recovery: 0.6f),
+            new(new(0.2f, 1.95f, -0.05f), new(0.05f, 1.4f, 0.55f), 0f, 140f),
+            new(1.4f, 2.2f) { ToSide = 0.35f, GrowsFrom = 0f },
+            new TurnValues(60f, Until: 1f, 150f, 0.25f))
+        {
+            ComesTo = 1.8f,
+            ComesAtMost = 1.5f,
+        };
+        Attack lungeAttack = new("sword-lunge", lunge);
+        Assert.Equal(0.4f, lungeAttack.WindUp, 1e-4f);
+        Assert.Equal(0.37f, lunge.TimesFor(StruckAt.SeenFromInside).Holds, 1e-4f);
+
+        Hamlet game = new() { Between = static (_, _) => Attitude.Hostile };
+        game.Attacks["lunge"] = lungeAttack;
+        ActorId striker = game.Roster.Make(ActorOrigin.Made("guard"), new Spot(Hamlet.Gate, Vector3.Zero));
+        ActorId target = game.Roster.Make(ActorOrigin.Made("captain"), new Spot(Hamlet.Gate, new(0f, 0f, -2.4f)));
+        game.Roster.Step(game.Roster.Now);
+        game.Names[striker] = "guard";
+        game.Names[target] = "captain";
+        game.StrikesAt = who => who == target ? StruckAt.SeenFromInside : StruckAt.SeenFromOutside;
+
+        Assert.True(game.Strikes.Begin(striker, "lunge", at: target));
+        Doing doing = game.Roster.TryGet(striker, out Actor? actor) && actor.TryGet(out Doing? found)
+            ? found
+            : throw new InvalidOperationException("Striker missing Doing component.");
+
+        float prevHandClip = -1f;
+        float prevDoingClip = -1f;
+        bool sawWarningAt39 = false;
+        bool sawCommittedHold = false;
+        bool sawStrike = false;
+        bool sawRecovery = false;
+
+        for (int step = 1; step <= 140; step++)
+        {
+            game.Strikes.Step(0.01f);
+            float t = step * 0.01f;
+            HandState hand = doing.Of(Hands.Right);
+            if (hand.Is == DoingIs.Free) break;
+
+            StrikeSample sHand = CombatTiming.Sample(in hand);
+            StrikeSample sDoing = CombatTiming.Sample(doing, Hands.Right);
+            Assert.Equal(sHand, sDoing);
+
+            Assert.True(sHand.ClipNormalizedTime >= prevHandClip - 1e-5f,
+                $"Attack-backed lunge rewound at t={t:F2}s ({hand.Is}, IsHeld={hand.IsHeld}, Into={hand.Into:F3}, Until={hand.Until:F3}): {prevHandClip:F4} -> {sHand.ClipNormalizedTime:F4}");
+            Assert.True(sDoing.ClipNormalizedTime >= prevDoingClip - 1e-5f,
+                $"Sample(Doing) rewound at t={t:F2}s: {prevDoingClip:F4} -> {sDoing.ClipNormalizedTime:F4}");
+
+            if (step == 39)
+            {
+                Assert.Equal(DoingIs.Warning, hand.Is);
+                Assert.NotNull(hand.Attack);
+                Assert.Equal(0.39f / 0.40f / 3f, sHand.ClipNormalizedTime, 0.005f);
+                sawWarningAt39 = true;
+            }
+
+            if (hand.Is == DoingIs.Committed && hand.IsHeld)
+            {
+                // Peak draw held at 1/3 throughout the target-added 0.37s hold extension (never drops to ~0.173).
+                Assert.Equal(StrikePhase.WindUp, sHand.Phase);
+                Assert.Equal(1f / 3f, sHand.ClipNormalizedTime, 1e-4f);
+                sawCommittedHold = true;
+            }
+
+            if (hand.Is == DoingIs.Strike) sawStrike = true;
+            if (hand.Is == DoingIs.Recovery) sawRecovery = true;
+
+            prevHandClip = sHand.ClipNormalizedTime;
+            prevDoingClip = sDoing.ClipNormalizedTime;
+        }
+
+        Assert.True(sawWarningAt39, "Expected Warning phase at t=0.39s.");
+        Assert.True(sawCommittedHold, "Expected target-added Committed Hold phase from SeenFromInside.");
+        Assert.True(sawStrike, "Expected transition into Strike phase.");
+        Assert.True(sawRecovery, "Expected transition into Recovery phase.");
     }
 
     [Fact]

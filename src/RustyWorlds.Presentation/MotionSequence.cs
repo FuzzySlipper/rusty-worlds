@@ -685,10 +685,9 @@ public static class CombatTiming
 
     /// <summary>
     /// Maps a live <see cref="HandState"/> from <see cref="Doing"/> onto its 3-equal-thirds combat clip pose.
-    /// When <see cref="HandState.Attack"/> is present, maps wind-up continuously across
-    /// <see cref="DoingIs.Warning"/> and <see cref="DoingIs.Committed"/> via <see cref="Attack.WindUp"/>;
-    /// otherwise holds committed wind-up at full draw (<c>1/3</c>) rather than rewinding when
-    /// <see cref="HandState.Over"/> restarts at commitment.
+    /// Uses a consistent wind-up basis (<see cref="Attack.WindUp"/> when present, clamping smoothly at peak draw
+    /// <c>1/3</c> across any target-added hold extension) and holds committed wind-up at <c>1/3</c> when no
+    /// <see cref="Attack"/> or <see cref="BlowTimes"/> is supplied, so wind-up never rewinds at commitment.
     /// </summary>
     public static StrikeSample Sample(in HandState hand)
     {
@@ -700,8 +699,6 @@ public static class CombatTiming
                 if (hand.Attack is Attack attack)
                 {
                     float windUp = attack.WindUp;
-                    if (hand.Is == DoingIs.Committed && float.IsFinite(hand.Until))
-                        windUp = MathF.Max(windUp, hand.Into + hand.Until);
                     float p = windUp > 0f ? Math.Clamp(hand.Into / windUp, 0f, 1f) : 1f;
                     return new StrikeSample(StrikePhase.WindUp, p * OneThird, p);
                 }
@@ -727,7 +724,8 @@ public static class CombatTiming
 
     /// <summary>
     /// Maps a live <see cref="HandState"/> paired with its <see cref="BlowTimes"/> continuously and monotonically
-    /// across <see cref="DoingIs.Warning"/> -&gt; <see cref="DoingIs.Committed"/> -&gt; <see cref="DoingIs.Strike"/> -&gt; <see cref="DoingIs.Recovery"/>.
+    /// across <see cref="DoingIs.Warning"/> -&gt; <see cref="DoingIs.Committed"/> -&gt; <see cref="DoingIs.Strike"/> -&gt; <see cref="DoingIs.Recovery"/>,
+    /// clamping smoothly at peak draw (<c>1/3</c>) if hold time is extended past <c>Back + Holds</c>.
     /// </summary>
     public static StrikeSample Sample(in HandState hand, in BlowTimes times)
     {
@@ -737,8 +735,6 @@ public static class CombatTiming
             case DoingIs.Committed:
             {
                 float windUp = times.Back + times.Holds;
-                if (hand.Is == DoingIs.Committed && float.IsFinite(hand.Until))
-                    windUp = MathF.Max(windUp, hand.Into + hand.Until);
                 float p = windUp > 0f ? Math.Clamp(hand.Into / windUp, 0f, 1f) : 1f;
                 return new StrikeSample(StrikePhase.WindUp, p * OneThird, p);
             }

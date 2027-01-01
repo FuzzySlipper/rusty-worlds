@@ -75,10 +75,12 @@ public sealed class HeldPropTests
 
         using EngineTestHost host = EngineTestHost.Create(new() { Content = content });
 
-        // Track resources across two EngineTestHost calls so the Engine realizes published animated poses + joint attachments.
+        // Track resources and the exact published AppearanceChangesRequest across calls so we verify the published
+        // MeshJointAttachment + AppearanceFact binding itself against live Engine poses (not just the local PropGrip).
         Material? mat = null;
         MeshResource? propMesh = null;
         Appearance? propAppearance = null;
+        AppearanceChangesRequest publishedChanges = default;
         var bearers = new List<(string Label, ContentReference Ref, RenderResource Mesh, Appearance App, AnimationInstance Inst, ulong BearerId, ulong PropId, uint HandJoint, uint UpperArmJoint, PropGrip Grip, MotionBankHandFrame HandFrame)>();
 
         try
@@ -152,8 +154,21 @@ public sealed class HeldPropTests
                     bearers.Add((spec.Label, cRef, mesh, app, inst, spec.BearerId, spec.PropId, handR, upperArmR, gripR, handFrameR));
                 }
 
+                publishedChanges = new AppearanceChangesRequest(propFacts.ToArray(), ReadOnlyMemory<ulong>.Empty, attachments.ToArray());
                 engine.Graphics.PublishSnapshot(snapshot.ToArray());
-                engine.Graphics.PublishChanges(new AppearanceChangesRequest(propFacts.ToArray(), ReadOnlyMemory<ulong>.Empty, attachments.ToArray()));
+                engine.Graphics.PublishChanges(publishedChanges);
+
+                // Guard: omitting Attachments from PublishChanges must fail our published-binding resolver.
+                AppearanceChangesRequest withoutAttachments = new(propFacts.ToArray(), ReadOnlyMemory<ulong>.Empty, ReadOnlyMemory<MeshJointAttachment>.Empty);
+                Assert.False(TryResolvePublishedChildPose(
+                    engine.Animation,
+                    bearers[0].Mesh,
+                    bearers[0].Inst,
+                    bearers[0].BearerId,
+                    bearers[0].PropId,
+                    withoutAttachments,
+                    out _,
+                    out _));
             });
 
             // Cross-rig anatomical orientation equivalence on REAL ue5-core-82 and mpfb-123 hand frames:
@@ -166,20 +181,27 @@ public sealed class HeldPropTests
             Vector3 mpfbShaftExpected = Vector3.Normalize(bearers[1].HandFrame.ToBoneLocal(shaftAnat));
             Assert.True(Vector3.Dot(mpfbShaftAtCommon, mpfbShaftExpected) > 0.9999f);
 
-            // Call 2: Read realized rest-pose hand joint world transforms, then apply an arm raise override on BOTH rigs
-            // and republish so the next call confirms the hand joint (and attached prop placement) tracks the animated arm.
-            Vector3[] beforeHandPos = new Vector3[bearers.Count];
+            // Call 2: Resolve the PUBLISHED attachment binding (joint name -> Engine ReadJoints index, child/parent IDs,
+            // and local fact transform) against live realized poses before raising upperarm_r on BOTH rigs.
+            Transform[] beforeChildPose = new Transform[bearers.Count];
             host.Call(engine =>
             {
                 for (int i = 0; i < bearers.Count; i++)
                 {
                     var b = bearers[i];
-                    AnimationJointPoseResult poseRes = engine.Animation.ReadJointPose(b.Inst);
-                    Transform handWorld = poseRes.Joints.Span[(int)b.HandJoint].World;
-                    beforeHandPos[i] = handWorld.Translation;
-                    Transform propWorld = b.Grip.PlaceInWorld(handWorld);
-                    Assert.True(float.IsFinite(propWorld.Translation.X) && float.IsFinite(propWorld.Translation.Y) && float.IsFinite(propWorld.Translation.Z));
-                    Assert.InRange(handWorld.Translation.Y, 0.5f, 1.8f);
+                    Assert.True(
+                        TryResolvePublishedChildPose(
+                            engine.Animation, b.Mesh, b.Inst, b.BearerId, b.PropId, publishedChanges,
+                            out uint resolvedJoint, out Transform resolvedChildWorld),
+                        $"Published attachment for {b.Label} failed to resolve against real Engine skeleton.");
+                    Assert.Equal(b.HandJoint, resolvedJoint);
+
+                    Transform liveHandWorld = engine.Animation.ReadJointPose(b.Inst).Joints.Span[(int)b.HandJoint].World;
+                    Transform expectedChildWorld = b.Grip.PlaceInWorld(liveHandWorld);
+                    Assert.True(Vector3.Distance(expectedChildWorld.Translation, resolvedChildWorld.Translation) < 1e-5f);
+                    Assert.True(MathF.Abs(Quaternion.Dot(expectedChildWorld.Rotation, resolvedChildWorld.Rotation)) > 0.99999f);
+                    Assert.InRange(resolvedChildWorld.Translation.Y, 0.5f, 1.8f);
+                    beforeChildPose[i] = resolvedChildWorld;
 
                     // Rotate upperarm_r by 75° to swing the hand upward/forward on both skeletons.
                     JointOverride[] raiseArm =
@@ -200,20 +222,36 @@ public sealed class HeldPropTests
                 }
             });
 
-            // Call 3: Verify the live animated hand_r moved meaningfully on BOTH real rigs and the prop follows it cleanly.
+            // Call 3: Re-resolve the PUBLISHED attachment binding against the updated live pose on BOTH real rigs and verify
+            // the attached child moved with the raised arm and matches the expected anatomical hand-frame placement.
             host.Call(engine =>
             {
                 for (int i = 0; i < bearers.Count; i++)
                 {
                     var b = bearers[i];
-                    AnimationJointPoseResult poseRes = engine.Animation.ReadJointPose(b.Inst);
-                    Transform handWorld = poseRes.Joints.Span[(int)b.HandJoint].World;
-                    float moved = Vector3.Distance(beforeHandPos[i], handWorld.Translation);
-                    Assert.True(moved > 0.15f, $"Expected {b.Label} hand_r to move when upperarm_r posed, moved={moved:F4}m");
+                    Assert.True(
+                        TryResolvePublishedChildPose(
+                            engine.Animation, b.Mesh, b.Inst, b.BearerId, b.PropId, publishedChanges,
+                            out uint resolvedJoint, out Transform afterChildWorld),
+                        $"Published attachment for {b.Label} failed to resolve after arm raise.");
+                    Assert.Equal(b.HandJoint, resolvedJoint);
 
-                    Transform propWorld = b.Grip.PlaceInWorld(handWorld);
-                    Assert.True(Vector3.Distance(propWorld.Translation, handWorld.Translation) < 0.20f);
-                    Transform dropped = HeldProp.DropFromJoint(handWorld, b.Grip, groundY: 0f);
+                    float moved = Vector3.Distance(beforeChildPose[i].Translation, afterChildWorld.Translation);
+                    Assert.True(moved > 0.15f, $"Expected {b.Label} published attached prop to move when upperarm_r posed, moved={moved:F4}m");
+
+                    Transform liveHandWorld = engine.Animation.ReadJointPose(b.Inst).Joints.Span[(int)b.HandJoint].World;
+                    Transform expectedChildWorld = b.Grip.PlaceInWorld(liveHandWorld);
+                    Assert.True(Vector3.Distance(expectedChildWorld.Translation, afterChildWorld.Translation) < 1e-5f);
+                    Assert.True(MathF.Abs(Quaternion.Dot(expectedChildWorld.Rotation, afterChildWorld.Rotation)) > 0.99999f);
+                    Assert.True(Vector3.Distance(afterChildWorld.Translation, liveHandWorld.Translation) < 0.20f);
+
+                    // Verify anatomical shaft alignment from the resolved published child rotation against the live hand frame.
+                    Vector3 resolvedShaftWorld = Vector3.Transform(Vector3.UnitY, afterChildWorld.Rotation);
+                    Vector3 expectedShaftWorld = Vector3.Normalize(Vector3.Transform(b.HandFrame.ToBoneLocal(shaftAnat), liveHandWorld.Rotation));
+                    Assert.True(Vector3.Dot(resolvedShaftWorld, expectedShaftWorld) > 0.9999f,
+                        $"{b.Label} resolved prop shaft {resolvedShaftWorld} did not match live hand frame {expectedShaftWorld}");
+
+                    Transform dropped = HeldProp.DropFromJoint(liveHandWorld, b.Grip, groundY: 0f);
                     Assert.Equal(0.03f, dropped.Translation.Y, 1e-4f);
                 }
             });
@@ -235,6 +273,72 @@ public sealed class HeldPropTests
                 mat?.Dispose();
             });
         }
+    }
+
+    /// <summary>
+    /// Resolves a published <see cref="AppearanceChangesRequest"/> binding (matching child/parent object IDs,
+    /// published <see cref="MeshJointAttachment.Joint"/> resolved against <see cref="IAnimationService.ReadJoints"/>,
+    /// and published local <see cref="AppearanceFact.Transform"/>) against the bearer's live Engine joint pose.
+    /// Fails if <c>Attachments</c> is missing, the parent/child binding is misdirected, or the joint name does not exist.
+    /// </summary>
+    private static bool TryResolvePublishedChildPose(
+        IAnimationService animation,
+        RenderResource bearerMesh,
+        AnimationInstance bearerInstance,
+        ulong bearerObjectId,
+        ulong propObjectId,
+        in AppearanceChangesRequest published,
+        out uint resolvedJointIndex,
+        out Transform childWorldTransform)
+    {
+        resolvedJointIndex = uint.MaxValue;
+        childWorldTransform = default;
+
+        string? boundJointName = null;
+        ReadOnlySpan<MeshJointAttachment> attachments = published.Attachments.Span;
+        for (int i = 0; i < attachments.Length; i++)
+        {
+            if (attachments[i].ChildObjectId == propObjectId)
+            {
+                boundJointName = attachments[i].Joint;
+                break;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(boundJointName)) return false;
+
+        AppearanceFact? childFact = null;
+        ReadOnlySpan<AppearanceFact> upserts = published.Upserts.Span;
+        for (int i = 0; i < upserts.Length; i++)
+        {
+            if (upserts[i].ObjectId == propObjectId)
+            {
+                childFact = upserts[i];
+                break;
+            }
+        }
+        if (childFact is not AppearanceFact fact || !fact.HasParentObject || fact.ParentObjectId != bearerObjectId)
+            return false;
+
+        ReadOnlySpan<AnimationJointInfo> joints = animation.ReadJoints(bearerMesh).Span;
+        for (uint i = 0; i < joints.Length; i++)
+        {
+            if (string.Equals(joints[(int)i].Id, boundJointName, StringComparison.Ordinal))
+            {
+                resolvedJointIndex = i;
+                break;
+            }
+        }
+        if (resolvedJointIndex == uint.MaxValue) return false;
+
+        ReadOnlySpan<JointPose> liveJoints = animation.ReadJointPose(bearerInstance).Joints.Span;
+        if (resolvedJointIndex >= (uint)liveJoints.Length) return false;
+
+        Transform jointWorld = liveJoints[(int)resolvedJointIndex].World;
+        childWorldTransform = new Transform(
+            jointWorld.Translation + Vector3.Transform(fact.Transform.Translation * jointWorld.Scale, jointWorld.Rotation),
+            Quaternion.Normalize(jointWorld.Rotation * fact.Transform.Rotation),
+            jointWorld.Scale * fact.Transform.Scale);
+        return true;
     }
 
     [Fact]
