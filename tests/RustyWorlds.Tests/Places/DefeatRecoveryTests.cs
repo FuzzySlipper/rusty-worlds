@@ -295,8 +295,19 @@ public sealed class DefeatRecoveryTests
             Assert.Equal(DefeatPhase.Relocating, recovery.Phase);
 
             recovery.Redirect(FallbackSpot);
-            recovery.Step();
+            DefeatStep queued = recovery.Step();
+            Assert.Equal(DefeatPhase.Relocating, queued.Phase);
+            Assert.False(queued.Completed);
             third.Crossings.Step();
+
+            // Ordinary Step -> Crossings.Step -> Step sequence surfaces Completed == true once, then returns idle default with 0 allocations.
+            DefeatStep finished = recovery.Step();
+            Assert.True(finished.Completed);
+            Assert.Equal(DefeatPhase.Idle, finished.Phase);
+            Assert.Equal(TripOutcome.Arrived, finished.RelocationEnd?.How);
+            DefeatStep afterDone = recovery.Step();
+            Assert.False(afterDone.Completed);
+            Assert.Null(afterDone.RelocationEnd);
 
             Assert.Equal(DefeatPhase.Idle, recovery.Phase);
             Assert.Equal(100d, clock.Now, 6);
@@ -305,6 +316,93 @@ public sealed class DefeatRecoveryTests
 
             // Zero allocations when idle.
             Assert.Equal(0, Memory.Least(5, () => _ = recovery.Step()));
+        }
+    }
+
+    [Fact]
+    public void Nested_clock_passage_during_captivity_does_not_release_early_including_across_reload()
+    {
+        double? nestedTriggerAt = 10;
+        int nestedStarted = 0;
+        int relocationsStarted = 0;
+        int recoveriesCompleted = 0;
+
+        CaptureRules rules = new(
+            onBeforeRelocate: (_, _) => relocationsStarted++,
+            onRecovered: (_, _, _) => recoveriesCompleted++);
+
+        ClockState savedClock;
+        DefeatRecoveryState savedRecovery;
+        LedgerState<Kept, string> savedLedger;
+
+        // 1) Begin 100-unit captivity; at t=10 a Due starts a 20-unit nested passage. Calling Step(15) stops at t=15 inside the child passage!
+        using (TripGame first = new() { AtOnce = Readiness.Ready })
+        {
+            first.Begin(CellarSpot);
+            Clock clock = null!;
+            clock = new Clock(new SimpleTravelRules(),
+            [
+                new Due("interrogation", () => nestedTriggerAt, _ =>
+                {
+                    nestedTriggerAt = null;
+                    nestedStarted++;
+                    clock.Begin("interrogation", length: 20);
+                }),
+            ], now: 0);
+
+            DefeatRecovery recovery = new(clock, first.Crossings, rules);
+            recovery.Begin(new DefeatPlan("captive", Duration: 100, Destination: VillageSpot));
+
+            DefeatStep midNested = recovery.Step(piece: 15);
+            Assert.Equal(1, nestedStarted);
+            Assert.Equal(15d, clock.Now, 6);
+            Assert.Equal("interrogation", clock.Passage?.Doing);
+            Assert.Equal(Passing.GoesOn, midNested.ClockOutcome);
+            // Captivity must stay Advancing and NOT queue relocation early!
+            Assert.Equal(DefeatPhase.Advancing, midNested.Phase);
+            Assert.Equal(DefeatPhase.Advancing, recovery.Phase);
+            Assert.Null(first.Crossings.UnderWay);
+            Assert.Equal(0, relocationsStarted);
+
+            savedClock = clock.Read();
+            savedRecovery = recovery.Read()!;
+            savedLedger = first.Game.Game.Ledger.Read();
+        }
+
+        // 2) Reload while still inside the child passage: Restore must follow Passage.Within back to the parent captivity passage!
+        JsonSerializerOptions jsonOptions = new() { IncludeFields = true };
+        DefeatRecoveryState? restored = JsonSerializer.Deserialize<DefeatRecoveryState>(JsonSerializer.Serialize(savedRecovery, jsonOptions), jsonOptions);
+
+        using (TripGame second = new(saved: savedLedger, now: savedClock.Now) { AtOnce = Readiness.Ready })
+        {
+            Clock clock = new(new SimpleTravelRules(), [], savedClock);
+            DefeatRecovery recovery = new(clock, second.Crossings, rules);
+            recovery.Restore(restored);
+
+            Assert.Equal(DefeatPhase.Advancing, recovery.Phase);
+            Assert.Equal("interrogation", clock.Passage?.Doing);
+            Assert.Equal("captive", recovery.Passage?.Doing);
+
+            // Passing another 20 units finishes the remaining 15 of "interrogation" (t=30) plus 5 of "captive" (t=35), leaving 85 of captivity.
+            DefeatStep afterChild = recovery.Step(piece: 20);
+            Assert.Equal(35d, clock.Now, 6);
+            Assert.Equal("captive", clock.Passage?.Doing);
+            Assert.Equal(DefeatPhase.Advancing, afterChild.Phase);
+            Assert.Equal(0, relocationsStarted);
+
+            // Finishing the remaining 85 units reaches t=120 (100 captive + 20 nested) and only now requests relocation.
+            DefeatStep doneAdvancing = recovery.Step();
+            Assert.Equal(120d, clock.Now, 6);
+            Assert.Equal(Passing.Over, doneAdvancing.ClockOutcome);
+            Assert.Equal(DefeatPhase.Relocating, doneAdvancing.Phase);
+            Assert.Equal(1, relocationsStarted);
+
+            second.Crossings.Step();
+            DefeatStep completed = recovery.Step();
+            Assert.True(completed.Completed);
+            Assert.Equal(TripOutcome.Arrived, completed.RelocationEnd?.How);
+            Assert.Equal(VillageSpot, second.Roster.Where(second.Player));
+            Assert.Equal(1, recoveriesCompleted);
         }
     }
 

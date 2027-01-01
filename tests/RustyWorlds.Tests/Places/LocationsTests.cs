@@ -149,6 +149,31 @@ public sealed class LocationsTests
             Assert.Equal(new Spot(Parish.Land, new(200, 0, -150)), inRuin.ReturnSpot);
             Assert.Equal(new Spot(Parish.Land, new(200, 0, -150)), inRuin.ContinuationSpot);
 
+            // Moving/unsticking within the same apart ruin (with no recorded entry) preserves the structural fallback, never making ruin its own exit!
+            Spot ruinInnerSpot = new("ruin", new(5, 0, 6));
+            Assert.Null(reloaded.Crossings.Ask(new Trip("unstick", ruinInnerSpot) { HoldsWorld = true }));
+            reloaded.Crossings.Step();
+            Location unstuckInRuin = locations.Of(reloaded.Player);
+            Assert.Same(ruin, unstuckInRuin.Place);
+            Assert.Equal(ruinInnerSpot, unstuckInRuin.Spot);
+            Assert.Empty(reloaded.Crossings.Returns);
+            Assert.Equal(new Spot(Parish.Land, new(200, 0, -150)), unstuckInRuin.ReturnSpot);
+            Assert.Equal(new Spot(Parish.Land, new(200, 0, -150)), unstuckInRuin.ContinuationSpot);
+
+            // Reloading after an intra-ruin unstick still preserves the structural fallback outside ruin.
+            LocationState ruinState = locations.Read();
+            Assert.Empty(ruinState.Returns);
+            LedgerState<Kept, string> ruinLedger = reloaded.Game.Game.Ledger.Read();
+            using (TripGame ruinReloaded = new(parish.Atlas, ruinLedger, reloaded.Roster.Now) { AtOnce = Readiness.Ready })
+            {
+                Locations ruinLoc = new(ruinReloaded.Atlas, ruinReloaded.Game.Game.Ledger, ruinReloaded.Roster, ruinReloaded.Crossings);
+                ruinLoc.Restore(ruinState);
+                Assert.Null(ruinReloaded.Crossings.Ask(new Trip("save-load", ruinInnerSpot) { HoldsWorld = true }));
+                ruinReloaded.Crossings.Step();
+                Assert.Equal(new Spot(Parish.Land, new(200, 0, -150)), ruinLoc.ReturnSpotOf(ruinReloaded.Player));
+                Assert.Equal(new Spot(Parish.Land, new(200, 0, -150)), ruinLoc.ContinuationSpotOf(ruinReloaded.Player));
+            }
+
             // Explicit ReturnTo on Trip overrides structural fallback.
             Spot campReturn = new(Parish.Village, new(12, 0, 5));
             Assert.Null(reloaded.Crossings.Ask(new Trip("portal", CellarEntry) { ReturnTo = campReturn, HoldsWorld = true }));
@@ -383,7 +408,8 @@ public sealed class LocationsTests
         Assert.DoesNotContain(sight.Known, one => one.Thing.Id == "villager" || one.Thing.Id == crate);
         Assert.Contains(sight.Known, one => one.Thing.Id == "town-pin");
         Assert.DoesNotContain(sight.News, n => n.Happening.What == "sound");
-        Assert.Contains(sight.News, n => n.Happening.What == "travel-note");
+        Assert.DoesNotContain(sight.News, n => n.Happening.What == "bell");
+        Assert.Single(sight.News, n => n.Happening.What == "travel-note");
 
         // Inspector reports travelling (here == false) and never matches abandoned-body neighbors via nearest/ahead.
         JsonObject playerData = inspector.Data(player);

@@ -384,7 +384,8 @@ public sealed class Sight(ISightRules rules, WalkGround ground)
                 noticed.Add(new Noticed(new Happening(++count, one.At, "sound") { Sound = sound }, $"You hear {sound}.", one.Where - Eyes));
         }
 
-        // Whoever was in view a moment ago may have left by what happened.
-        string? Called(string? id) => id is null || id == rules.Self ? id : names.TryGetValue(id, out string? name) && (now.Contains(name) || before.Contains(name)) ? name : Someone;
+        // Whoever was in view a moment ago may have left by what happened, except when the observer has left live play.
+        string? Called(string? id) => id is null || id == rules.Self ? id
+            : liveBody && names.TryGetValue(id, out string? name) && (now.Contains(name) || before.Contains(name)) ? name : Someone;
     }
 }

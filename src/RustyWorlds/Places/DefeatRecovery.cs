@@ -196,16 +196,25 @@ public sealed class DefeatRecovery(
     /// <summary>
     /// Advances the active recovery by up to <paramref name="piece"/> units of world time (default: all remaining duration)
     /// during <see cref="DefeatPhase.Advancing"/>, and requests relocation through <see cref="Crossings"/> once in
-    /// <see cref="DefeatPhase.Relocating"/>. Zero allocations when idle.
+    /// <see cref="DefeatPhase.Relocating"/>. When a relocation completes via <see cref="Crossings.Step"/>, the next
+    /// <see cref="Step"/> surfaces that arrival once with <see cref="DefeatStep.Completed"/> = true. Zero allocations when idle.
     /// </summary>
     public DefeatStep Step(double piece = double.PositiveInfinity)
     {
-        if (phase == DefeatPhase.Idle) return default;
+        if (phase == DefeatPhase.Idle)
+        {
+            if (lastCompletedEnd is TripEnd arrived)
+            {
+                lastCompletedEnd = null;
+                return new DefeatStep(DefeatPhase.Idle, RelocationEnd: arrived);
+            }
+            return default;
+        }
         if (!(piece >= 0)) throw new ArgumentOutOfRangeException(nameof(piece), $"Piece must be non-negative, not {piece}.");
 
         if (phase == DefeatPhase.Advancing)
         {
-            if (passage is null || clock.Passage != passage)
+            if (passage is null || !IsPassageActive(clock.Passage, passage))
             {
                 passage = null;
                 phase = DefeatPhase.Relocating;
@@ -224,20 +233,20 @@ public sealed class DefeatRecovery(
                     isAdvancing = false;
                 }
                 double elapsed = clock.Now - before;
-                if (outcome != Passing.Over && clock.Passage == passage)
+                if (IsPassageActive(clock.Passage, passage))
                     return new DefeatStep(DefeatPhase.Advancing, outcome, elapsed);
 
                 passage = null;
                 phase = DefeatPhase.Relocating;
                 AskRelocation();
-                return new DefeatStep(phase, outcome, elapsed, lastCompletedEnd ?? lastFailure);
+                return new DefeatStep(phase, outcome, elapsed, TakeCompletedOrFailure());
             }
         }
 
         if (phase == DefeatPhase.Relocating)
         {
             if (activeTrip is null) AskRelocation();
-            return new DefeatStep(phase, RelocationEnd: lastCompletedEnd ?? lastFailure);
+            return new DefeatStep(phase, RelocationEnd: TakeCompletedOrFailure());
         }
 
         return new DefeatStep(phase);
@@ -270,6 +279,7 @@ public sealed class DefeatRecovery(
         Passage? open = passage;
         Trip? trip = activeTrip;
         Clear();
+        lastCompletedEnd = null;
         open?.GiveUp();
         if (trip is not null && crossings.UnderWay == trip) crossings.CallOff(why);
         return true;
@@ -301,7 +311,7 @@ public sealed class DefeatRecovery(
 
         if (saved.Phase == DefeatPhase.Advancing)
         {
-            if (clock.Passage is Passage existing && existing.Doing == saved.Plan.Doing)
+            if (FindPassage(clock.Passage, saved.Plan.Doing) is Passage existing)
             {
                 passage = existing;
                 phase = DefeatPhase.Advancing;
@@ -442,6 +452,30 @@ public sealed class DefeatRecovery(
         passage = null;
         activeTrip = null;
         lastFailure = null;
+    }
+
+    private TripEnd? TakeCompletedOrFailure()
+    {
+        if (lastCompletedEnd is TripEnd arrived)
+        {
+            lastCompletedEnd = null;
+            return arrived;
+        }
+        return lastFailure;
+    }
+
+    private static bool IsPassageActive(Passage? top, Passage target)
+    {
+        for (Passage? cur = top; cur is not null; cur = cur.Within)
+            if (cur == target) return true;
+        return false;
+    }
+
+    private static Passage? FindPassage(Passage? top, string doing)
+    {
+        for (Passage? cur = top; cur is not null; cur = cur.Within)
+            if (cur.Doing == doing) return cur;
+        return null;
     }
 
     private static void ValidatePlan(DefeatPlan recoveryPlan)

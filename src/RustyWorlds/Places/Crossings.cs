@@ -253,7 +253,14 @@ public sealed class Crossings(ActorId player, Atlas atlas, Roster roster, Edges 
         }
 
         Place? fromGround = fromSpot is Spot departed && atlas.TryFind(departed.Place) is Place fromPlace ? fromPlace.Ground : null;
-        if (fromGround is not null && fromGround != toGround && !atlas.Within(toGround.Name, fromGround.Name))
+        if (fromGround == toGround)
+        {
+            // Stayed on the same apart ground (e.g. unstick or internal move): keep structural fallback unless explicitly overridden.
+            if (trip.ReturnTo is Spot sameGroundReturn)
+                returns.Add(new ReturnEntry(toGround.Name, Innermost(sameGroundReturn)));
+            return;
+        }
+        if (fromGround is not null && !atlas.Within(toGround.Name, fromGround.Name))
             returns.Clear();
 
         if (trip.ReturnTo is Spot explicitReturn)
