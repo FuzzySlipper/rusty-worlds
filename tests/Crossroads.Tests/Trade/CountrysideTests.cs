@@ -387,15 +387,20 @@ public sealed class CountrysideTests(ITestOutputHelper output)
     });
 
     [Fact]
-    public void To_graze_makes_no_new_memory() => Play(game =>
+    public void To_graze_makes_no_new_memory() => Memory.None(() =>
     {
-        Countryside country = game.Life.Trade.Country;
-        Step(game, 5);
-        game.Player = Land.Pasture + new Vector3(30, 0, 0);
-        Step(game, 5);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 200; i++) country.Step(TownPlay.Seconds, game.Player, false);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        long used = 0;
+        Play(game =>
+        {
+            Countryside country = game.Life.Trade.Country;
+            Step(game, 5);
+            game.Player = Land.Pasture + new Vector3(30, 0, 0);
+            Step(game, 5);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 200; i++) country.Step(TownPlay.Seconds, game.Player, false);
+            used = GC.GetAllocatedBytesForCurrentThread() - before;
+        });
+        return used;
     });
 
     private static void Play(Action<TownPlay> play) => TownPlay.Play(OldVillage.Lay(default), game =>

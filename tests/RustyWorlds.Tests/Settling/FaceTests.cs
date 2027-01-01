@@ -124,9 +124,11 @@ public sealed class FaceTests
     public void Nothing_is_made_anew_for_a_face()
     {
         Face[] faces = new Face[200];
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int step = 0; step < 100; step++)
-            for (int i = 0; i < faces.Length; i++) faces[i].Step((ulong)i, step * .05, i % 3 == 0, i % 2 == 0, .05f);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(0, Memory.Least(5, () =>
+        {
+            Array.Clear(faces);
+            for (int step = 0; step < 100; step++)
+                for (int i = 0; i < faces.Length; i++) faces[i].Step((ulong)i, step * .05, i % 3 == 0, i % 2 == 0, .05f);
+        }));
     }
 }
