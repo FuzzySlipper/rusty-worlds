@@ -7,6 +7,7 @@ using RustyWorlds.Between;
 using RustyWorlds.Handling;
 using RustyWorlds.Living;
 using RustyWorlds.Noticing;
+using RustyWorlds.Politics;
 using RustyWorlds.Questing;
 using RustyWorlds.Roads;
 using RustyWorlds.Saving;
@@ -241,6 +242,24 @@ public sealed class StateRoundTripFixtureTests
                 Gauges: [new GaugeState("stamina", 0.65, ["winded"])]),
             new ConditionState(0, [], null),
             """{"Count":2,"Effects":[]}"""),
+
+        new(
+            nameof(CivicStandingState),
+            typeof(CivicStandingState),
+            new CivicStandingState(
+                [
+                    new LoyaltyOath(
+                        Subject: "player",
+                        Seat: "north",
+                        Status: OathStatus.Broken,
+                        SwornAt: 100.0,
+                        ExpiresAt: 500.0,
+                        Terms: "no-high-magic",
+                        ChangedAt: 220.5,
+                        Reason: "breached edict"),
+                ]),
+            new CivicStandingState([]),
+            """{"Oaths":[{"Subject":"player","Seat":"north","Status":0,"SwornAt":100}]}"""),
     ];
 
     public static TheoryData<string> FixtureNames => [.. Fixtures.Select(f => f.Name)];

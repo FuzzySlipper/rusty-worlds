@@ -18,6 +18,7 @@ using RustyWorlds.Moving;
 using RustyWorlds.Noticing;
 using RustyWorlds.Places;
 using RustyWorlds.Playing;
+using RustyWorlds.Politics;
 using RustyWorlds.Questing;
 using RustyWorlds.Reading;
 using RustyWorlds.Roads;
@@ -35,6 +36,7 @@ namespace RustyWorlds.Tests.Saving;
 [JsonSerializable(typeof(CarriedOffState))]
 [JsonSerializable(typeof(CarryState))]
 [JsonSerializable(typeof(ChoosingState))]
+[JsonSerializable(typeof(CivicStandingState))]
 [JsonSerializable(typeof(ClockState))]
 [JsonSerializable(typeof(ConditionState))]
 [JsonSerializable(typeof(CourageState))]
