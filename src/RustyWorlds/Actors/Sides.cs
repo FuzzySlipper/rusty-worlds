@@ -3,21 +3,23 @@ namespace RustyWorlds.Actors;
 /// <summary>
 /// What one actor takes another for when clothes, face or deeds count instead of their true <see cref="Side"/>.
 /// Leave both <see cref="Attitude"/> and <see cref="Side"/> null for someone taken for nobody's side or not yet made out.
+/// <see cref="IdentityExposed"/> is true when the watcher saw through a disguise (known face, spotted clothes change,
+/// close-up memory, or witnessed deed) rather than judging purely by worn clothes.
 /// </summary>
-public readonly record struct PerceivedSide(Attitude? Attitude, string? Side)
+public readonly record struct PerceivedSide(Attitude? Attitude, string? Side, bool IdentityExposed = false)
 {
     /// <summary>Taken for nobody's side, or not yet made out (treated as <see cref="Actors.Attitude.Neutral"/>).</summary>
     public static PerceivedSide Unidentified => default;
 
-    /// <summary>Taken for members of <paramref name="side"/>.</summary>
-    public static PerceivedSide OfSide(string side)
+    /// <summary>Taken for members of <paramref name="side"/> (set <paramref name="identityExposed"/> when recognized through face, spotted change, or close look).</summary>
+    public static PerceivedSide OfSide(string side, bool identityExposed = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(side);
-        return new(null, side);
+        return new(null, side, identityExposed);
     }
 
     /// <summary>Judged directly to this attitude, such as turning hostile after witnessing a deed.</summary>
-    public static PerceivedSide ByDeed(Attitude attitude) => new(attitude, null);
+    public static PerceivedSide ByDeed(Attitude attitude) => new(attitude, null, IdentityExposed: true);
 }
 
 /// <summary>

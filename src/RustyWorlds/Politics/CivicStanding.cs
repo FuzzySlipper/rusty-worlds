@@ -301,12 +301,12 @@ public sealed class CivicStanding(Knowledge knowledge, IStandingRules rules, Uni
         return oath;
     }
 
-    /// <summary>Renews an existing maintained loyalty oath (e.g. extending <paramref name="expiresAt"/>). Returns false if no maintained oath exists.</summary>
+    /// <summary>Renews an existing active maintained loyalty oath (e.g. extending <paramref name="expiresAt"/>). Returns false if no active maintained oath exists at <paramref name="at"/>.</summary>
     public bool RenewLoyalty(string subject, string seat, double at, double? expiresAt = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(subject);
         ArgumentException.ThrowIfNullOrEmpty(seat);
-        if (!oaths.TryGetValue((subject, seat), out LoyaltyOath? existing) || existing.Status != OathStatus.Maintained) return false;
+        if (!oaths.TryGetValue((subject, seat), out LoyaltyOath? existing) || !IsActive(existing, at)) return false;
         PutOath(existing with { ExpiresAt = expiresAt, ChangedAt = at });
         return true;
     }
@@ -396,17 +396,20 @@ public sealed class CivicStanding(Knowledge knowledge, IStandingRules rules, Uni
         ArgumentException.ThrowIfNullOrEmpty(subject);
 
         string? trueSide = rules.TrueSideOf(subject) ?? uniforms?.Rules.TrueSideOf(subject);
+        bool identityExposed = false;
 
         if (perceived is PerceivedSide seen)
         {
             if (seen.Attitude == Attitude.Hostile)
                 return new(AccessLevel.Barred, AccessBasis.WitnessedDeed, ReasonWitnessedDeed, PerceivedSide: seen.Side, Disguised: false, IdentityExposed: true);
 
-            if (!string.IsNullOrEmpty(seen.Side) && !string.Equals(seen.Side, trueSide, StringComparison.Ordinal))
+            if (!seen.IdentityExposed && !string.IsNullOrEmpty(seen.Side) && !string.Equals(seen.Side, trueSide, StringComparison.Ordinal))
                 return EvaluateDisguise(seat, seen.Side, region, Sure.Certain);
+
+            identityExposed = seen.IdentityExposed;
         }
 
-        return EvaluateTrueIdentity(seat, subject, trueSide, at, watcher: null, region, identityExposed: false);
+        return EvaluateTrueIdentity(seat, subject, trueSide, at, watcher: null, region, identityExposed);
     }
 
     // --- Save / restore ---

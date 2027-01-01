@@ -631,10 +631,11 @@ public sealed class Uniforms(Knowledge knowledge, IUniformRules rules) : IExplai
         ArgumentException.ThrowIfNullOrEmpty(subject);
         if (!rules.JudgesByClothes(watcher) || !rules.JudgedByClothes(subject)) return null;
         Resolution resolved = Resolve(watcher, subject, at);
+        bool exposed = resolved.Reason is TakenReason.KnownFace or TakenReason.SawChange or TakenReason.SeenCloseBefore;
         return resolved.Kind switch
         {
             TakenKind.Deed => PerceivedSide.ByDeed(resolved.Attitude!.Value),
-            TakenKind.Side => resolved.Side is string s ? PerceivedSide.OfSide(s) : PerceivedSide.Unidentified,
+            TakenKind.Side => resolved.Side is string s ? PerceivedSide.OfSide(s, exposed) : PerceivedSide.Unidentified,
             _ => PerceivedSide.Unidentified,
         };
     }

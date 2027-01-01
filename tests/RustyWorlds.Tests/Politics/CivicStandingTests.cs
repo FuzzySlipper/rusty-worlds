@@ -230,10 +230,15 @@ public sealed class CivicStandingTests
         Assert.True(h.Standing.RenewLoyalty("player", "north", at: 150, expiresAt: 350));
         Assert.True(h.Standing.Evaluate("north", "player", at: 250).Allowed);
 
-        // Past expiry, oath lapses and LoyaltyRequired applies again.
+        // Past expiry, oath lapses and LoyaltyRequired applies again; RenewLoyalty at or after expiry fails and leaves access restricted until SwearLoyalty.
         AccessVerdict expired = h.Standing.Evaluate("north", "player", at: 350);
         Assert.Equal(AccessLevel.LoyaltyRequired, expired.Level);
         Assert.False(expired.OathHeld);
+        Assert.False(h.Standing.RenewLoyalty("player", "north", at: 350, expiresAt: 500));
+        Assert.False(h.Standing.RenewLoyalty("player", "north", at: 351, expiresAt: 500));
+        AccessVerdict stillRestricted = h.Standing.Evaluate("north", "player", at: 351);
+        Assert.Equal(AccessLevel.LoyaltyRequired, stillRestricted.Level);
+        Assert.False(stillRestricted.OathHeld);
 
         // Re-swear, then renounce: lapses cleanly back to LoyaltyRequired (not Barred).
         h.Standing.SwearLoyalty("player", "north", at: 360);
@@ -430,6 +435,65 @@ public sealed class CivicStandingTests
         AccessVerdict deed = h.Standing.Evaluate("north", "player", at: 20, PerceivedSide.ByDeed(Attitude.Hostile));
         Assert.Equal(AccessLevel.Barred, deed.Level);
         Assert.Equal(AccessBasis.WitnessedDeed, deed.Basis);
+    }
+
+    [Fact]
+    public void Uniforms_SideFor_preserves_exposure_so_Sides_TakenFor_and_watcher_paths_agree_after_saw_change_close_look_and_known_face()
+    {
+        Harness h = new();
+        h.Standing.RecordNotoriety("north", "player", "arson", at: 10);
+
+        // 1. Clean disguise in merchant uniform: both watcher and SideFor/ForSides paths grant disguise bypass.
+        h.Wardrobe.Dress("player", Larder.Sword); // merchants sash (weight 1.0)
+        h.Uniforms.Observe("guard-clean", "player", metres: 10, at: 15);
+        PerceivedSide? cleanPerceived = h.Uniforms.SideFor("guard-clean", "player", at: 15);
+        Assert.Equal(PerceivedSide.OfSide("merchants", identityExposed: false), cleanPerceived);
+        AccessVerdict cleanByWatcher = h.Standing.Evaluate("north", "player", at: 15, watcher: "guard-clean");
+        AccessVerdict cleanByPerceived = h.Standing.Evaluate("north", "player", at: 15, cleanPerceived);
+        Assert.True(cleanByWatcher.Allowed);
+        Assert.True(cleanByWatcher.Disguised);
+        Assert.Equal((cleanByWatcher.Level, cleanByWatcher.Basis, cleanByWatcher.Disguised, cleanByWatcher.IdentityExposed),
+            (cleanByPerceived.Level, cleanByPerceived.Basis, cleanByPerceived.Disguised, cleanByPerceived.IdentityExposed));
+
+        // 2. Spotted clothes change (SawChange retaining previous neutral side "merchants"): both paths expose identity and apply arson bar!
+        h.Uniforms.SawChange("guard-north", "player", at: 20, wasSide: "merchants");
+        PerceivedSide? changedPerceived = h.Uniforms.SideFor("guard-north", "player", at: 20);
+        Assert.Equal(PerceivedSide.OfSide("merchants", identityExposed: true), changedPerceived);
+        AccessVerdict changedByWatcher = h.Standing.Evaluate("north", "player", at: 20, watcher: "guard-north");
+        AccessVerdict changedByPerceived = h.Standing.Evaluate("north", "player", at: 20, changedPerceived);
+        Assert.Equal(AccessLevel.Barred, changedByWatcher.Level);
+        Assert.Equal(AccessBasis.Notoriety, changedByWatcher.Basis);
+        Assert.True(changedByWatcher.IdentityExposed);
+        Assert.False(changedByWatcher.Disguised);
+        Assert.Equal((changedByWatcher.Level, changedByWatcher.Basis, changedByWatcher.Mark, changedByWatcher.Disguised, changedByWatcher.IdentityExposed),
+            (changedByPerceived.Level, changedByPerceived.Basis, changedByPerceived.Mark, changedByPerceived.Disguised, changedByPerceived.IdentityExposed));
+
+        // 3. Close-up unmasked memory (SeenCloseBefore retaining previous "merchants" coat after switching to North coat): both paths bar!
+        h.Wardrobe.Dress("player", Larder.Sword);
+        h.Uniforms.Observe("guard-close", "player", metres: 2, at: 30);
+        h.Wardrobe.Dress("player", Larder.Coat, Larder.Ring);
+        h.Uniforms.Observe("guard-close", "player", metres: 2, at: 40);
+        PerceivedSide? closePerceived = h.Uniforms.SideFor("guard-close", "player", at: 40);
+        Assert.Equal(PerceivedSide.OfSide("merchants", identityExposed: true), closePerceived);
+        AccessVerdict closeByWatcher = h.Standing.Evaluate("north", "player", at: 40, watcher: "guard-close");
+        AccessVerdict closeByPerceived = h.Standing.Evaluate("north", "player", at: 40, closePerceived);
+        Assert.Equal(AccessLevel.Barred, closeByWatcher.Level);
+        Assert.Equal((closeByWatcher.Level, closeByWatcher.Basis, closeByWatcher.Mark, closeByWatcher.Disguised, closeByWatcher.IdentityExposed),
+            (closeByPerceived.Level, closeByPerceived.Basis, closeByPerceived.Mark, closeByPerceived.Disguised, closeByPerceived.IdentityExposed));
+
+        // 4. Known face with true side ("merchants") wearing North disguise: both paths expose identity and bar!
+        h.UniformRules.TrueSides["agent"] = "merchants";
+        h.Standing.RecordNotoriety("north", "agent", "arson", at: 50);
+        h.Wardrobe.Dress("agent", Larder.Coat, Larder.Ring);
+        h.Uniforms.Observe("guard-face", "agent", metres: 10, at: 55);
+        h.Uniforms.RecognizeFace("guard-face", "agent", at: 56);
+        PerceivedSide? facePerceived = h.Uniforms.SideFor("guard-face", "agent", at: 56);
+        Assert.Equal(PerceivedSide.OfSide("merchants", identityExposed: true), facePerceived);
+        AccessVerdict faceByWatcher = h.Standing.Evaluate("north", "agent", at: 56, watcher: "guard-face");
+        AccessVerdict faceByPerceived = h.Standing.Evaluate("north", "agent", at: 56, facePerceived);
+        Assert.Equal(AccessLevel.Barred, faceByWatcher.Level);
+        Assert.Equal((faceByWatcher.Level, faceByWatcher.Basis, faceByWatcher.Mark, faceByWatcher.Disguised, faceByWatcher.IdentityExposed),
+            (faceByPerceived.Level, faceByPerceived.Basis, faceByPerceived.Mark, faceByPerceived.Disguised, faceByPerceived.IdentityExposed));
     }
 
     [Fact]
