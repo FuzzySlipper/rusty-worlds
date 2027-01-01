@@ -313,43 +313,57 @@ public sealed class CrossroadsResidentsTests
         PlacePeopleSpec spec = CrossroadsWardrobe.CreateOldVillageSpec();
         IReadOnlyList<DrawnPerson> cast = CrossroadsWardrobe.GenerateCast(spec);
 
-        // Bearded resident (Finn) has Beard at Near and drops Beard at Far; Far pieces use shipped *-far.glb meshes via FitPieces.
-        DrawnPerson finn = cast.Single(p => p.Id == "finn");
-        PersonAssemblyPlan finnNear = CrossroadsWardrobe.PlanAssembly(finn, PersonLod.Near);
-        PersonAssemblyPlan finnFar = CrossroadsWardrobe.PlanAssembly(finn, PersonLod.Far);
-        Assert.Contains(finnNear.Pieces, p => p.Slot == PersonPieceSlot.Beard);
-        Assert.DoesNotContain(finnFar.Pieces, p => p.Slot == PersonPieceSlot.Beard);
-        Assert.All(finnFar.Pieces, p => Assert.EndsWith("-far.glb", p.MeshPath, StringComparison.Ordinal));
-        Assert.All(finnNear.Pieces, p => Assert.DoesNotContain("-far.glb", p.MeshPath, StringComparison.Ordinal));
+        // FitPieces collapses Crossroads' whole-body GLBs to one complete figure per resident at both Near and Far,
+        // removing unsupported build/hat-seat morphs so no overlapping figures are ever emitted across slots.
+        foreach (DrawnPerson resident in cast)
+        {
+            PersonAssemblyPlan nearPlan = CrossroadsWardrobe.PlanAssembly(resident, PersonLod.Near);
+            PersonAssemblyPlan farPlan = CrossroadsWardrobe.PlanAssembly(resident, PersonLod.Far);
 
-        // Guard (Holm) always wears helm_tall_m: Hair is kept at Near and dropped under the hat at Far.
-        DrawnPerson holm = cast.Single(p => p.Id == "holm");
-        PersonAssemblyPlan holmNear = CrossroadsWardrobe.PlanAssembly(holm, PersonLod.Near);
-        PersonAssemblyPlan holmFar = CrossroadsWardrobe.PlanAssembly(holm, PersonLod.Far);
-        Assert.Contains(holmNear.Pieces, p => p.Slot == PersonPieceSlot.Hair);
-        Assert.DoesNotContain(holmFar.Pieces, p => p.Slot == PersonPieceSlot.Hair);
-        Assert.Contains(holmFar.Pieces, p => p.Slot == PersonPieceSlot.Hat && p.AppearanceKey.StartsWith("hat-u:", StringComparison.Ordinal));
+            PieceSpec nearBody = Assert.Single(nearPlan.Pieces);
+            Assert.Equal(PersonPieceSlot.Coat, nearBody.Slot);
+            Assert.Equal(CrossroadsWardrobe.NearModel(resident.Cut), nearBody.MeshPath);
+            Assert.Empty(nearBody.MorphTargets);
 
-        // FitPieces attaches an Ornament slot at Near for scarf-wearing residents (Ada) and omits it for scarf-plain residents (Rafe).
+            PieceSpec farBody = Assert.Single(farPlan.Pieces);
+            Assert.Equal(PersonPieceSlot.Coat, farBody.Slot);
+            Assert.Equal(CrossroadsWardrobe.FarModel(resident.Cut), farBody.MeshPath);
+            Assert.Empty(farBody.MorphTargets);
+        }
+
+        // Verify exact asset mappings for pinned residents and confirm traits remain metadata without duplicate body meshes.
         DrawnPerson ada = cast.Single(p => p.Id == "ada");
-        DrawnPerson rafe = cast.Single(p => p.Id == "rafe");
-        PersonAssemblyPlan adaNear = CrossroadsWardrobe.PlanAssembly(ada, PersonLod.Near);
-        PersonAssemblyPlan rafeNear = CrossroadsWardrobe.PlanAssembly(rafe, PersonLod.Near);
-        Assert.Contains(adaNear.Pieces, p => p.Slot == PersonPieceSlot.Ornament && p.AppearanceKey.Contains("linen_kerchief", StringComparison.Ordinal));
-        Assert.DoesNotContain(rafeNear.Pieces, p => p.Slot == PersonPieceSlot.Ornament);
+        Assert.Equal("linen_kerchief", ada.Trait("scarf"));
+        Assert.Equal("people/maid.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(ada, PersonLod.Near).Pieces).MeshPath);
+        Assert.Equal("people/maid-far.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(ada, PersonLod.Far).Pieces).MeshPath);
 
-        // CollectPreloadMeshes returns deduplicated shipped paths with every *-far.glb strictly preceding every near *.glb.
+        DrawnPerson bram = cast.Single(p => p.Id == "bram");
+        Assert.Equal("people/keeper.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(bram, PersonLod.Near).Pieces).MeshPath);
+        Assert.Equal("people/keeper-far.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(bram, PersonLod.Far).Pieces).MeshPath);
+
+        DrawnPerson edda = cast.Single(p => p.Id == "edda");
+        Assert.Equal("wool_scarf", edda.Trait("scarf"));
+        Assert.Equal("people/grandmother.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(edda, PersonLod.Near).Pieces).MeshPath);
+        Assert.Equal("people/grandmother-far.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(edda, PersonLod.Far).Pieces).MeshPath);
+
+        DrawnPerson holm = cast.Single(p => p.Id == "holm");
+        Assert.Equal("people/guard.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(holm, PersonLod.Near).Pieces).MeshPath);
+        Assert.Equal("people/guard-far.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(holm, PersonLod.Far).Pieces).MeshPath);
+
+        DrawnPerson rafe = cast.Single(p => p.Id == "rafe");
+        Assert.False(rafe.HasTrait("scarf"));
+        Assert.Equal("moor_drawl", rafe.Trait("dialect"));
+        Assert.Equal("people/robber.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(rafe, PersonLod.Near).Pieces).MeshPath);
+        Assert.Equal("people/robber-far.glb", Assert.Single(CrossroadsWardrobe.PlanAssembly(rafe, PersonLod.Far).Pieces).MeshPath);
+
+        // CollectPreloadMeshes returns exactly the deduplicated far+near body GLBs used by the cast, far strictly before near.
         string[] preloads = CrossroadsWardrobe.CollectPreloadMeshes(cast);
-        Assert.NotEmpty(preloads);
-        Assert.Equal(preloads.Length, preloads.Distinct(StringComparer.Ordinal).Count());
+        string[] expectedFar = [.. cast.Select(p => CrossroadsWardrobe.FarModel(p.Cut)).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal)];
+        string[] expectedNear = [.. cast.Select(p => CrossroadsWardrobe.NearModel(p.Cut)).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal)];
+        Assert.Equal([.. expectedFar, .. expectedNear], preloads);
 
         Func<string, bool> diskExists = CrossroadsWardrobe.AssetExistsOnDisk(ContentRoot);
         Assert.All(preloads, path => Assert.True(diskExists(path), $"Preload mesh '{path}' does not exist under content/."));
-
-        int firstNearIndex = Array.FindIndex(preloads, p => !p.EndsWith("-far.glb", StringComparison.Ordinal));
-        int lastFarIndex = Array.FindLastIndex(preloads, p => p.EndsWith("-far.glb", StringComparison.Ordinal));
-        Assert.True(lastFarIndex >= 0 && firstNearIndex > lastFarIndex,
-            $"Expected all far meshes before near meshes (lastFar={lastFarIndex}, firstNear={firstNearIndex}).");
     }
 
     [Fact]

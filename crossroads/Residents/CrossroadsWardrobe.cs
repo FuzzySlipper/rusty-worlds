@@ -435,7 +435,9 @@ internal static class CrossroadsWardrobe
 
     /// <summary>
     /// Builds Crossroads' <see cref="WardrobeAssetLayout"/> mapped directly onto the shipped
-    /// <c>content/people/*.glb</c> near+far meshes and frame motion packs.
+    /// <c>content/people/*.glb</c> near+far whole-body meshes and frame motion packs.
+    /// Because Crossroads ships complete single-figure GLBs with embedded textures and no build morphs,
+    /// <see cref="FitCrossroadsPieces"/> collapses each runtime assembly plan to a single near/far body piece.
     /// </summary>
     internal static WardrobeAssetLayout CreateAssetLayout() => new(
         FaceModel: static face => NearModel(BodyForFace(face)),
@@ -674,29 +676,21 @@ internal static class CrossroadsWardrobe
 
     private static void FitCrossroadsPieces(DrawnPerson person, CutSpec cut, PersonLod lod, List<PieceSpec> pieces)
     {
-        if (lod == PersonLod.Far)
-        {
-            for (int i = 0; i < pieces.Count; i++)
-            {
-                PieceSpec piece = pieces[i];
-                if (piece.MeshPath.EndsWith(".glb", StringComparison.Ordinal)
-                    && !piece.MeshPath.EndsWith("-far.glb", StringComparison.Ordinal))
-                {
-                    string farPath = string.Concat(piece.MeshPath.AsSpan(0, piece.MeshPath.Length - 4), "-far.glb");
-                    pieces[i] = piece with { MeshPath = farPath };
-                }
-            }
-            return;
-        }
+        // Crossroads ships complete single-figure GLBs (people/<cut>.glb and people/<cut>-far.glb) with embedded
+        // head, face, hair, and garments and without build or hat-seat morphs. Collapse the multi-piece default
+        // plan to one whole-body piece per resident so a renderer never draws overlapping figures; custom traits
+        // such as scarf and dialect remain as metadata on DrawnPerson.Traits.
+        string meshPath = lod == PersonLod.Far ? FarModel(person.Cut) : NearModel(person.Cut);
+        string appearanceKey = lod == PersonLod.Far
+            ? $"body-far:{person.Cut}|{cut.Frame}|{person.Colour}"
+            : $"body-near:{person.Cut}|{cut.Frame}|{person.Colour}";
 
-        if (person.Trait("scarf") is string scarf)
-        {
-            pieces.Add(new PieceSpec(
-                Slot: PersonPieceSlot.Ornament,
-                MeshPath: NearModel(person.Cut),
-                AppearanceKey: $"ornament:scarf|{scarf}|{person.Colour}|{cut.Frame}",
-                MorphTargets: [person.Build]));
-        }
+        pieces.Clear();
+        pieces.Add(new PieceSpec(
+            Slot: PersonPieceSlot.Coat,
+            MeshPath: meshPath,
+            AppearanceKey: appearanceKey,
+            MorphTargets: []));
     }
 
     private static void ValidateShippedFarAndMotionAssets(
