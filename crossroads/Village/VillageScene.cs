@@ -242,6 +242,7 @@ internal sealed class VillageScene : IScene
             {
                 if (!lies && mind is Townsperson { Flees: true }) bodies.Flees(bodyId);
                 if (!lies) combat.ShowAlive(who, bodyId, name, weapon, in blow);
+                else combat.MarkNotAlive(who);
                 // A light says that whoever lies there can be helped up.
                 if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
             }

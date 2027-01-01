@@ -20,6 +20,7 @@ namespace Crossroads.Tests.Village;
 public sealed class RaidCombatPresentationTests
 {
     private const float Dt = VillagePlay.Seconds;
+    private const ulong FirstBody = 100_000;
 
     [Fact]
     public void Raid_attaches_swords_swings_combos_and_triggers_hit_reactions()
@@ -126,31 +127,23 @@ public sealed class RaidCombatPresentationTests
         VillageScene? reloaded = null;
         try
         {
+            // Single live publish on Call 1 (one Step so raiders enter Roster.Here, then Publish once; no extra warmup frames).
             scene = host.Call(engine =>
             {
                 VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules(), raiders: 6);
                 s.Look(-Vector3.UnitZ);
+                s.Step(Dt, s.PlayerFeet);
                 s.Publish();
                 return s;
             });
-
-            // Advance a couple frames so every fighter's AnimationInstance has an evaluated Engine pose and raiders clash with the guard.
-            for (int i = 0; i < 6; i++)
-            {
-                host.Call(_ =>
-                {
-                    scene.Look(-Vector3.UnitZ);
-                    scene.Step(Dt, scene.PlayerFeet);
-                    scene.Publish();
-                });
-            }
 
             ActorId victim = default;
             Vector3 strikeDirection = Vector3.Zero;
             Vector3 victimDeathFeet = Vector3.Zero;
             Vector3 initialPelvis = Vector3.Zero;
+            Transform initialDroppedSword = default;
 
-            // Land a real lethal sword blow from the guard onto the first raider during live combat.
+            // Call 2 immediately after a single live publish: land lethal blow -> must spawn ragdoll and drop sword once.
             host.Call(_ =>
             {
                 ActorId guard = scene.Village.Guard;
@@ -167,18 +160,19 @@ public sealed class RaidCombatPresentationTests
                 scene.Step(Dt, scene.PlayerFeet);
                 scene.Publish();
 
-                Assert.True(scene.Combat.TryGetRagdoll(victim, out HumanoidRagdoll ragdoll), "Expected live HumanoidRagdoll to spawn on lethal blow.");
+                Assert.Equal(1, scene.Combat.TotalRagdollsSpawned);
+                Assert.True(scene.Combat.TryGetRagdoll(victim, out HumanoidRagdoll ragdoll), "Expected live HumanoidRagdoll to spawn after a single live publish.");
                 Assert.False(ragdoll.IsDisposed);
                 Assert.True(scene.Combat.IsDynamicsStepping, "Expected DynamicsWorld to step while ragdoll is active.");
                 initialPelvis = ragdoll.RootPosition;
                 Assert.InRange(initialPelvis.Y, 0.55f, 1.35f);
 
-                Assert.True(scene.Combat.TryGetDroppedWeapon(victim, out Transform dropped, out Weapon weapon), "Expected dead raider's sword to drop onto the village ground.");
+                Assert.True(scene.Combat.TryGetDroppedWeapon(victim, out initialDroppedSword, out Weapon weapon), "Expected dead raider's sword to drop onto the village ground.");
                 Assert.Same(Weapon.Sword, weapon);
-                Assert.InRange(dropped.Translation.Y, 0.01f, 0.06f);
-                Vector3 droppedShaft = Vector3.Transform(Vector3.UnitY, dropped.Rotation);
+                Assert.InRange(initialDroppedSword.Translation.Y, 0.01f, 0.06f);
+                Vector3 droppedShaft = Vector3.Transform(Vector3.UnitY, initialDroppedSword.Rotation);
                 Assert.True(MathF.Abs(droppedShaft.Y) < 0.01f, $"Expected dropped sword to lie flat on ground, got shaft.Y={droppedShaft.Y}");
-                float horizDist = Vector2.Distance(new(dropped.Translation.X, dropped.Translation.Z), new(victimDeathFeet.X, victimDeathFeet.Z));
+                float horizDist = Vector2.Distance(new(initialDroppedSword.Translation.X, initialDroppedSword.Translation.Z), new(victimDeathFeet.X, victimDeathFeet.Z));
                 Assert.True(horizDist < 1.5f, $"Expected dropped sword near fallen raider, got {horizDist:F2} m away.");
             });
 
@@ -230,6 +224,45 @@ public sealed class RaidCombatPresentationTests
             float alongStrike = Vector3.Dot((finalPelvis - initialPelvis) with { Y = 0f }, strikeDirection);
             Assert.True(alongStrike > 0.15f, $"Expected directional strike impulse to knock pelvis along strike direction: alongStrike={alongStrike:F3}m");
 
+            // Regression (R13433-1): walk to the far moor so the village unloads and disposes the ragdoll, then return
+            // to the retained corpse across multiple Engine calls — must NEVER respawn a ragdoll or relocate the sword.
+            for (int i = 0; i < 3; i++)
+            {
+                host.Call(_ =>
+                {
+                    scene.Step(Dt, VillagePlay.FarMoor);
+                    scene.Publish();
+                });
+            }
+
+            host.Call(_ =>
+            {
+                Assert.Equal(Presence.Away, scene.Village.Roster.PresenceOf(victim));
+                Assert.Equal(0, scene.Combat.ActiveRagdollCount);
+                Assert.False(scene.Combat.IsDynamicsStepping);
+            });
+
+            for (int i = 0; i < 4; i++)
+            {
+                host.Call(_ =>
+                {
+                    scene.Step(Dt, VillagePlay.Street);
+                    scene.Publish();
+                });
+            }
+
+            host.Call(engine =>
+            {
+                Assert.NotEqual(Presence.Away, scene.Village.Roster.PresenceOf(victim));
+                Assert.Equal(Fate.Dead, scene.Village.Ledger.FateOf(victim));
+                Assert.Equal(1, scene.Combat.TotalRagdollsSpawned);
+                Assert.Equal(0, scene.Combat.ActiveRagdollCount);
+                Assert.False(scene.Combat.TryGetRagdoll(victim, out _));
+                Assert.False(scene.Combat.IsDynamicsStepping);
+                Assert.True(scene.Combat.TryGetDroppedWeapon(victim, out Transform afterReturn, out _));
+                Assert.Equal(initialDroppedSword, afterReturn);
+            });
+
             // Verify cold-loaded dead actor from a save falls back cleanly to Move.Lie (no ragdoll spawned).
             Func<Making, IScene> kept = host.Call(_ => scene.Kept());
             host.Call(engine =>
@@ -268,27 +301,55 @@ public sealed class RaidCombatPresentationTests
             {
                 VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules(), raiders: 6);
                 s.Look(-Vector3.UnitZ);
+                s.Step(Dt, s.PlayerFeet);
                 s.Publish();
                 return s;
             });
 
-            // Warm up combat, spawn a ragdoll + dropped sword, and settle it.
-            for (int i = 0; i < 6; i++)
-            {
-                host.Call(_ =>
-                {
-                    scene.Step(Dt, scene.PlayerFeet);
-                    scene.Publish();
-                });
-            }
+            // Phase 1: Warm up live presentation with advancing time and held swords + active combo swings, then measure 0 B/frame.
+            ActorId guard = default;
+            ActorId[] raiders = [];
+            string guardName = "";
+            string[] raiderNames = [];
+            Standing guardStanding = default;
+            Standing[] raiderStandings = [];
 
-            ActorId victim = default;
             host.Call(_ =>
             {
-                victim = scene.Village.Raiders.First();
-                scene.Village.Harm.Hurt(victim, new Blow(200, "sword", scene.Village.Guard));
+                guard = scene.Village.Guard;
+                raiders = [.. scene.Village.Raiders];
+                guardName = scene.Village.NameOf(guard);
+                raiderNames = [.. raiders.Select(scene.Village.NameOf)];
+                guardStanding = scene.Village.Roster.StandingOf(guard);
+                raiderStandings = [.. raiders.Select(scene.Village.Roster.StandingOf)];
+
+                // Warm up all bodies, sword GLB, grips, and BoxWorld dictionaries before measuring.
+                for (int i = 0; i < 16; i++)
+                    PublishAlivePresentationFrame(scene, guard, guardName, guardStanding, raiders, raiderNames, raiderStandings, i);
+
+                double playedBefore = scene.Village.Hours.Clock.Played;
+                Memory.None(() =>
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    for (int i = 0; i < 60; i++)
+                        PublishAlivePresentationFrame(scene, guard, guardName, guardStanding, raiders, raiderNames, raiderStandings, i);
+                    return GC.GetAllocatedBytesForCurrentThread() - before;
+                });
+                Assert.True(scene.Village.Hours.Clock.Played > playedBefore + 0.5, "Measured loop must advance Clock.Played so VillageCombat.Step processes dt > 0.");
+            });
+
+            // Phase 2: Kill a raider on the next host call, settle the live ragdoll + visible dropped sword, then measure
+            // advancing frames driving alive held-sword fighters + settled ragdoll corpse + dropped sword + ReadPose.
+            ActorId victim = raiders[0];
+            string victimName = raiderNames[0];
+            Standing victimStanding = default;
+
+            host.Call(_ =>
+            {
+                scene.Village.Harm.Hurt(victim, new Blow(200, "sword", guard));
                 scene.Step(Dt, scene.PlayerFeet);
                 scene.Publish();
+                victimStanding = scene.Village.Roster.StandingOf(victim);
             });
 
             for (int i = 0; i < 600; i++)
@@ -302,38 +363,106 @@ public sealed class RaidCombatPresentationTests
                 if (settled) break;
             }
 
-            // Prove strictly 0 bytes/frame for steady-state VillageCombat operations (Step, DrawDroppedWeapons, PruneRemoved, ReadPose).
             host.Call(engine =>
             {
                 Assert.True(scene.Combat.TryGetRagdoll(victim, out HumanoidRagdoll ragdoll));
                 Assert.True(ragdoll.IsResting);
                 Assert.False(scene.Combat.IsDynamicsStepping);
+                Assert.True(scene.Combat.DroppedWeaponCount >= 1);
 
-                // Warm up JIT paths.
+                guardStanding = scene.Village.Roster.StandingOf(guard);
+                victimStanding = scene.Village.Roster.StandingOf(victim);
+                ActorId[] aliveRaiders = [.. raiders.Where(r => r != victim && scene.Village.Ledger.FateOf(r) == Fate.Alive)];
+                string[] aliveNames = [.. aliveRaiders.Select(scene.Village.NameOf)];
+                Standing[] aliveStandings = [.. aliveRaiders.Select(scene.Village.Roster.StandingOf)];
+
                 for (int i = 0; i < 16; i++)
-                {
-                    scene.Combat.Step();
-                    scene.Combat.PruneRemoved();
-                    ragdoll.ReadPose(engine.Dynamics);
-                }
+                    PublishSettledPresentationFrame(scene, engine.Dynamics, victim, victimName, victimStanding, ragdoll, aliveRaiders, aliveNames, aliveStandings, i);
 
+                double playedBefore = scene.Village.Hours.Clock.Played;
                 Memory.None(() =>
                 {
                     long before = GC.GetAllocatedBytesForCurrentThread();
-                    for (int i = 0; i < 120; i++)
-                    {
-                        scene.Combat.Step();
-                        scene.Combat.PruneRemoved();
-                        ragdoll.ReadPose(engine.Dynamics);
-                    }
+                    for (int i = 0; i < 60; i++)
+                        PublishSettledPresentationFrame(scene, engine.Dynamics, victim, victimName, victimStanding, ragdoll, aliveRaiders, aliveNames, aliveStandings, i);
                     return GC.GetAllocatedBytesForCurrentThread() - before;
                 });
+                Assert.True(scene.Village.Hours.Clock.Played > playedBefore + 0.5, "Settled measured loop must advance Clock.Played so VillageCombat.Step processes dt > 0.");
             });
         }
         finally
         {
             host.Call(_ => scene?.Dispose());
         }
+    }
+
+    private static void PublishAlivePresentationFrame(
+        VillageScene scene,
+        ActorId guard,
+        string guardName,
+        in Standing guardStanding,
+        ActorId[] raiders,
+        string[] raiderNames,
+        Standing[] raiderStandings,
+        int frame)
+    {
+        scene.Village.Hours.Clock.Step(Dt);
+        scene.Combat.Step();
+        double now = scene.Village.Hours.Clock.Played;
+        scene.Bodies.SeenFrom = scene.PlayerFeet;
+
+        Blowing? guardBlow = new(Move.StrikesRight, (frame % 36) * Dt, 0.25f, 0.35f);
+        ulong guardBody = FirstBody + guard.Value;
+        if (scene.Bodies.Show(guardBody, guardName, guardBlow.Value.Move, guardStanding.Feet, guardStanding.Yaw, now, into: guardBlow.Value.Along))
+            scene.Combat.ShowAlive(guard, guardBody, guardName, Weapon.Sword, in guardBlow);
+
+        for (int r = 0; r < raiders.Length; r++)
+        {
+            ActorId raider = raiders[r];
+            ulong bodyId = FirstBody + raider.Value;
+            Blowing? blow = r == 0 ? new(Move.StrikesAbove, (frame % 36) * Dt, 0.25f, 0.35f) : null;
+            if (scene.Bodies.Show(bodyId, raiderNames[r], blow?.Move ?? Move.Stand, raiderStandings[r].Feet, raiderStandings[r].Yaw, now, into: blow?.Along))
+                scene.Combat.ShowAlive(raider, bodyId, raiderNames[r], Weapon.Sword, in blow);
+        }
+
+        scene.Combat.DrawDroppedWeapons();
+        scene.Combat.PruneRemoved();
+        scene.World.Publish();
+    }
+
+    private static void PublishSettledPresentationFrame(
+        VillageScene scene,
+        IDynamicsService dynamics,
+        ActorId victim,
+        string victimName,
+        in Standing victimStanding,
+        HumanoidRagdoll ragdoll,
+        ActorId[] aliveRaiders,
+        string[] aliveNames,
+        Standing[] aliveStandings,
+        int frame)
+    {
+        scene.Village.Hours.Clock.Step(Dt);
+        scene.Combat.Step();
+        double now = scene.Village.Hours.Clock.Played;
+        scene.Bodies.SeenFrom = scene.PlayerFeet;
+
+        ulong victimBody = FirstBody + victim.Value;
+        scene.Combat.TryShowDead(victim, victimBody, victimName, in victimStanding);
+        ragdoll.ReadPose(dynamics);
+
+        for (int r = 0; r < aliveRaiders.Length; r++)
+        {
+            ActorId raider = aliveRaiders[r];
+            ulong bodyId = FirstBody + raider.Value;
+            Blowing? blow = r == 0 ? new(Move.Stabs, (frame % 36) * Dt, 0.25f, 0.35f) : null;
+            if (scene.Bodies.Show(bodyId, aliveNames[r], blow?.Move ?? Move.Stand, aliveStandings[r].Feet, aliveStandings[r].Yaw, now, into: blow?.Along))
+                scene.Combat.ShowAlive(raider, bodyId, aliveNames[r], Weapon.Sword, in blow);
+        }
+
+        scene.Combat.DrawDroppedWeapons();
+        scene.Combat.PruneRemoved();
+        scene.World.Publish();
     }
 
     private static bool IsFinite(Vector3 v) =>

@@ -184,10 +184,10 @@ internal sealed class VillageCombat : IDisposable
     internal void ShowAlive(ActorId who, ulong bodyId, string name, Weapon? weapon, in Blowing? blow)
     {
         FighterState state = GetOrCreate(who, name);
+        state.EligibleForRagdoll = true;
 
         if (bodies.TryGetRagdollSource(bodyId, out _, out RenderResource mesh, out _, out _, out _))
         {
-            state.WasPublishedAlive = true;
             state.LastMesh = mesh;
             EnsureReactionChains(bodyId, mesh);
         }
@@ -233,10 +233,17 @@ internal sealed class VillageCombat : IDisposable
         }
     }
 
+    /// <summary>Notes that an actor is no longer standing alive (e.g. knocked <see cref="Fate.Down"/>) so a later death while lying does not spawn a ragdoll.</summary>
+    internal void MarkNotAlive(ActorId who)
+    {
+        if (fighters.TryGetValue(who.Value, out FighterState? state))
+            state.EligibleForRagdoll = false;
+    }
+
     /// <summary>
     /// Renders a live-killed humanoid via <see cref="HumanoidRagdoll"/> (spawning the ragdoll + applying directional
-    /// strike impulse + dropping their weapon on the death frame). Returns false for cold-loaded corpses or non-humanoids
-    /// so <see cref="VillageScene"/> falls back cleanly to <see cref="Move.Lie"/>.
+    /// strike impulse + dropping their weapon on the death frame). Returns false for cold-loaded corpses, previously
+    /// departed corpses, or non-humanoids so <see cref="VillageScene"/> falls back cleanly to <see cref="Move.Lie"/>.
     /// </summary>
     internal bool TryShowDead(ActorId who, ulong bodyId, string name, in Standing standing)
     {
@@ -246,7 +253,10 @@ internal sealed class VillageCombat : IDisposable
         if (state.Ragdoll is not null)
             return bodies.ShowRagdoll(bodyId);
 
-        if (!state.WasPublishedAlive) return false;
+        if (!state.EligibleForRagdoll) return false;
+        // Consume live-death eligibility immediately so death triggers at most once and never replays on return or after Move.Lie.
+        state.EligibleForRagdoll = false;
+
         if (!bodies.TryGetRagdollSource(
                 bodyId,
                 out AnimationInstance instance,
@@ -338,18 +348,37 @@ internal sealed class VillageCombat : IDisposable
         }
     }
 
-    /// <summary>Disposes ragdolls of any actors that left the scene before <see cref="BoxWorld.Publish"/> releases their bodies.</summary>
+    /// <summary>
+    /// Disposes ragdolls and clears live-death eligibility for any actors that left the scene or went out of sight
+    /// before <see cref="BoxWorld.Publish"/> releases their bodies, so returning to a retained corpse never respawns a ragdoll.
+    /// </summary>
     internal void PruneRemoved()
     {
         for (int i = activeRagdolls.Count - 1; i >= 0; i--)
         {
             FighterState entry = activeRagdolls[i];
-            if (village.Roster.PresenceOf(entry.ActorId) != Presence.Away) continue;
+            if (!HasDeparted(entry.ActorId)) continue;
             entry.Ragdoll?.Dispose();
             entry.Ragdoll = null;
+            entry.EligibleForRagdoll = false;
             activeRagdolls.RemoveAt(i);
         }
+
+        if (activeRagdolls.Count == 0)
+            hasAwakeRagdoll = false;
+
+        for (int i = 0; i < fighterList.Count; i++)
+        {
+            FighterState entry = fighterList[i];
+            if (entry.EligibleForRagdoll && HasDeparted(entry.ActorId))
+                entry.EligibleForRagdoll = false;
+        }
     }
+
+    private bool HasDeparted(ActorId who) =>
+        village.Roster.PresenceOf(who) == Presence.Away
+        || !village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor)
+        || actor.Has<OutOfSight>();
 
     public void Dispose()
     {
@@ -528,7 +557,7 @@ internal sealed class VillageCombat : IDisposable
     {
         internal ActorId ActorId => actorId;
         internal MotionSequence Sequence { get; } = new();
-        internal bool WasPublishedAlive;
+        internal bool EligibleForRagdoll;
         internal RenderResource? LastMesh;
         internal Weapon? LastWeapon;
         internal bool HasGrip;
