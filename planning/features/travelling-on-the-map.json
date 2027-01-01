@@ -38,7 +38,8 @@
     "plan": "planned",
     "reason": "Both games replaced fast travel with the same thing: a party that crosses the map while time runs, that you can hurry, halt and step out of anywhere. What they share is the journey itself: the way, the progress along it, the speeds, the stops, and handing over to the world. That can be written without knowing about gold, sleds or guilds. What the ground costs, how tiredness works and how the map looks stay with each game.",
     "startFrom": "both",
-    "notes": "The wagon travels in 0.1.22-dev. A player stopping anywhere, changing course and resuming on the same clock still needs a shared journey.",
+    "release": "0.1.104-dev",
+    "notes": "The wagon travels in 0.1.22-dev. RoadTravel and RoadCourse shipped in 0.1.104-dev for stopping, changing course and resuming on the shared clock; RoadNetwork added routing in 0.1.109-dev and Roads.Fields added open-ground travel in 0.1.113-dev.",
     "tasks": [
       12684
     ],

@@ -291,26 +291,31 @@ public sealed class StickControlTests
         Assert.Equal(rawTurn, help.Turn(game.Gaze, rawTurn, Step60, active: true));
 
         // Zero heap allocations in steady-state StickControl + FirstPersonView loop.
-        WithEngine(engine =>
+        Memory.None(() =>
         {
-            using FpsInput input = new(engine, FpsInputConfig.Standard, []);
-            StickControl stick = new(new StickTuning { FineAimTurnScale = 0.5f, FineLookScale = 0.6f, MoveCurveExponent = 1.4f });
-            FirstPersonView view = new();
-            ProductInputEvent[] frameEvents = [Axis(ControllerAxis.Axis1, -0.5f), Axis(ControllerAxis.Axis2, 0.4f)];
-            for (int i = 0; i < 20; i++)
+            long allocated = 0;
+            WithEngine(engine =>
             {
-                stick.BeginUpdate(Step60);
-                StickFrame sf = stick.Consume(input, frameEvents, consumeInterval: true, fineAim: true);
-                view.ApplyLook(input, in sf, sf.IntervalConsumed);
-            }
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i++)
-            {
-                stick.BeginUpdate(Step60);
-                StickFrame sf = stick.Consume(input, frameEvents, consumeInterval: true, fineAim: true);
-                view.ApplyLook(input, in sf, sf.IntervalConsumed);
-            }
-            Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+                using FpsInput input = new(engine, FpsInputConfig.Standard, []);
+                StickControl stick = new(new StickTuning { FineAimTurnScale = 0.5f, FineLookScale = 0.6f, MoveCurveExponent = 1.4f });
+                FirstPersonView view = new();
+                ProductInputEvent[] frameEvents = [Axis(ControllerAxis.Axis1, -0.5f), Axis(ControllerAxis.Axis2, 0.4f)];
+                for (int i = 0; i < 20; i++)
+                {
+                    stick.BeginUpdate(Step60);
+                    StickFrame sf = stick.Consume(input, frameEvents, consumeInterval: true, fineAim: true);
+                    view.ApplyLook(input, in sf, sf.IntervalConsumed);
+                }
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < 1000; i++)
+                {
+                    stick.BeginUpdate(Step60);
+                    StickFrame sf = stick.Consume(input, frameEvents, consumeInterval: true, fineAim: true);
+                    view.ApplyLook(input, in sf, sf.IntervalConsumed);
+                }
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+            return allocated;
         });
     }
 

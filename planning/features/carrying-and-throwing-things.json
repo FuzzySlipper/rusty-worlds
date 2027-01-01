@@ -44,7 +44,8 @@
     "plan": "planned",
     "reason": "The hard part is making small objects lie still, wake near the player and follow the hand without shaking, and none of it is about Daggerfall. It would give Wandering something better than destroying what is dropped. Weights, strength and who owns the item stay with the game.",
     "startFrom": "dagger",
-    "notes": "Things settles dropped goods and Blasts handles a lit charge. Holding, carrying and throwing an arbitrary loose object still lack shared handling.",
+    "release": "0.1.118-dev",
+    "notes": "RustyWorlds.Handling.Carrying, Carryable and CarryRules shipped in 0.1.118-dev for lifting, holding, placing and throwing loose physical things while Things settles dropped goods and Blasts handles lit charges; weights, strength limits and ownership stay with each game.",
     "design": "docs/things.md",
     "tasks": [
       13173

@@ -177,32 +177,43 @@ public readonly record struct Placed(Vector3 At, float Turn, Shape Shape)
     /// also finds its way to a corner, since only what is near is asked for that. It doesn't stand in its own way, and neither
     /// does the wall it hangs on.
     /// </summary>
-    public bool OpenTo(Barriers barriers, Reaching what, Vector3 from)
+    public bool OpenTo(Barriers barriers, Reaching what, Vector3 from) =>
+        OpenTo(barriers, what, from, default, default);
+
+    /// <summary>
+    /// Whether anything gets to it from a point, ignoring only the specified endpoint collider(s) (such as the
+    /// reacher's or target actor's own walking box) while still respecting real walls, shut doors, and other solids.
+    /// </summary>
+    public bool OpenTo(Barriers barriers, Reaching what, Vector3 from, in EndpointCollider ignoreFrom, in EndpointCollider ignoreTo = default)
     {
         ArgumentNullException.ThrowIfNull(barriers);
         if (!Faces(from)) return false;
         foreach (ref readonly Extent box in Shape.All)
         {
             Vector3 middle = box.Middle;
-            if (OpenAt(barriers, what, from, Out(Vector3.Clamp(In(from), box.Min, box.Max))) || OpenAt(barriers, what, from, Entered(from, box, middle))
-                || OpenAt(barriers, what, from, Entered(from, box, middle with { Y = box.Max.Y - (box.Max.Y - box.Min.Y) * .05f }))) return true;
+            if (OpenAt(barriers, what, from, Out(Vector3.Clamp(In(from), box.Min, box.Max)), ignoreFrom, ignoreTo)
+                || OpenAt(barriers, what, from, Entered(from, box, middle), ignoreFrom, ignoreTo)
+                || OpenAt(barriers, what, from, Entered(from, box, middle with { Y = box.Max.Y - (box.Max.Y - box.Min.Y) * .05f }), ignoreFrom, ignoreTo)) return true;
             if (what != Reaching.Hand) continue;
             Vector3 aside = (box.Max - box.Min) * .45f;
             for (int corner = 0; corner < 4; corner++)
-                if (OpenAt(barriers, what, from, Entered(from, box, middle + new Vector3((corner & 1) == 0 ? aside.X : -aside.X, 0, (corner & 2) == 0 ? aside.Z : -aside.Z)))) return true;
+                if (OpenAt(barriers, what, from, Entered(from, box, middle + new Vector3((corner & 1) == 0 ? aside.X : -aside.X, 0, (corner & 2) == 0 ? aside.Z : -aside.Z)), ignoreFrom, ignoreTo)) return true;
         }
         return false;
     }
 
     /// <summary>Whether anything gets from somewhere to this one point of it.</summary>
-    internal bool OpenAt(Barriers barriers, Reaching what, Vector3 from, Vector3 point)
+    internal bool OpenAt(Barriers barriers, Reaching what, Vector3 from, Vector3 point) =>
+        OpenAt(barriers, what, from, point, default, default);
+
+    internal bool OpenAt(Barriers barriers, Reaching what, Vector3 from, Vector3 point, in EndpointCollider ignoreFrom, in EndpointCollider ignoreTo)
     {
         if (Shape.Facing != Vector3.Zero) point += Way(Shape.Facing) * OffTheWall;
         Vector3 way = point - from;
         float far = way.Length();
         if (far <= Before) return true;
-        barriers.Clear(what, from, from + way * ((far - Before) / far), out SpatialHit met);
-        return !met.Present || Is(met);
+        barriers.Clear(what, from, from + way * ((far - Before) / far), ignoreFrom, ignoreTo, out SpatialHit met);
+        return !met.Present || Is(met) || ignoreTo.Matches(met);
     }
 
     /// <summary>Whether what a line has met is this thing itself.</summary>

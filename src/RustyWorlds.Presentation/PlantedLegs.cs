@@ -5,8 +5,14 @@ using RustyWorlds.Walking;
 
 namespace RustyWorlds.Presentation;
 
-/// <summary>What the joints of a leg are called in a game's bodies, from the hip down.</summary>
-public readonly record struct LegNames(string Thigh, string Calf, string Foot, string Ball);
+/// <summary>What the joints of a leg are called in a game's bodies, from the hip down. <paramref name="Ball"/> may be null or empty for 3-bone creature legs without a separate toe/ball joint.</summary>
+public readonly record struct LegNames(string Thigh, string Calf, string Foot, string? Ball = null)
+{
+    private readonly float bendSign;
+
+    /// <summary>Direction the mid-joint (knee/hock) bends relative to forward: +1 forward (default, humanoid knees), -1 backward (avian/hock joints).</summary>
+    public float BendSign { get => bendSign == 0f ? 1f : bendSign; init => bendSign = value; }
+}
 
 /// <summary>Where the hips of a model are all through one of its clips (<see cref="PlantedLegs.HipsIn"/>).</summary>
 public sealed class HipsInClip
@@ -49,8 +55,11 @@ public sealed class HipsInClip
 /// </code></example>
 public sealed class PlantedLegs
 {
-    /// <summary>How many chains and how many turns <see cref="Pose"/> writes.</summary>
+    /// <summary>How many chains and how many turns <see cref="Pose(Steps, in Transform, in OfFeet{Vector3}, float, Span{TwoBoneIk}, Span{JointOverride})"/> writes for a 4-bone humanoid leg pair.</summary>
     public const int Chains = 2, Turns = 4;
+
+    /// <summary>How many <see cref="JointOverride"/> turns this rig's legs actually require (4 with ball/toe joints, 2 for 3-bone creature legs without ball joints).</summary>
+    public int TurnCount => (left.HasBall ? 2 : 1) + (right.HasBall ? 2 : 1);
 
     /// <summary>The part of a leg's whole length that the hip may be off the ankle. The body goes lower before it is more.</summary>
     private const float Stretches = .996f;
@@ -228,29 +237,58 @@ public sealed class PlantedLegs
         }
     }
 
+    /// <summary>Returns a view of this <see cref="PlantedLegs"/> whose <see cref="Pose(Steps, in Transform, in OfFeet{Vector3}, float, Span{TwoBoneIk}, Span{JointOverride})"/> emits remapped joint indices (for split-skeleton multi-part assemblies) while <see cref="HipsIn"/> and <see cref="RunIn"/> keep sampling the source mesh's indices.</summary>
+    internal PlantedLegs RemapOutputJoints(ReadOnlySpan<int> partToUnified) =>
+        new(left.WithOutputJoints(partToUnified), right.WithOutputJoints(partToUnified), Stride, Hips);
+
     /// <summary>Bends both legs to where the feet are.</summary>
     /// <param name="steps">The feet.</param>
     /// <param name="placed">Where the model is drawn, and how large.</param>
     /// <param name="hips">Where its clips have the hips now, in the model.</param>
     /// <param name="weight">How much of it is so: 1 for one who stands or walks, and less for one whose clip is to have the feet.</param>
     /// <param name="chains">Where the two chains go.</param>
-    /// <param name="turns">Where the four turns go.</param>
+    /// <param name="turns">Where the turns go (4 slots when both legs have ball joints; unused slots on 3-bone legs are left zero-weight).</param>
     public void Pose(Steps steps, in Transform placed, in OfFeet<Vector3> hips, float weight, Span<TwoBoneIk> chains, Span<JointOverride> turns)
+    {
+        int written = Pose(steps, placed, hips, weight, chains, turns, compactTurns: false);
+        _ = written;
+    }
+
+    /// <summary>
+    /// Bends both legs to where the feet are and returns how many <see cref="JointOverride"/> turns were written
+    /// (<see cref="TurnCount"/>: 4 for 4-bone humanoid legs, 2 for 3-bone creature legs without separate ball joints).
+    /// </summary>
+    public int Pose(Steps steps, in Transform placed, in OfFeet<Vector3> hips, float weight, Span<TwoBoneIk> chains, Span<JointOverride> turns, out int chainsWritten)
+    {
+        chainsWritten = Chains;
+        return Pose(steps, placed, hips, weight, chains, turns, compactTurns: true);
+    }
+
+    private int Pose(Steps steps, in Transform placed, in OfFeet<Vector3> hips, float weight, Span<TwoBoneIk> chains, Span<JointOverride> turns, bool compactTurns)
     {
         // Whoever runs has the clip's own feet.
         weight *= 1 - steps.Runs;
         float large = placed.Scale.Y;
-        Bend(left, steps.Of(0), placed.Translation + Vector3.Transform(hips.Left * placed.Scale, placed.Rotation), chains, turns);
-        Bend(right, steps.Of(1), placed.Translation + Vector3.Transform(hips.Right * placed.Scale, placed.Rotation), chains[1..], turns[2..]);
+        int turnOffset = Bend(left, steps.Of(0), placed.Translation + Vector3.Transform(hips.Left * placed.Scale, placed.Rotation), chains, turns, compactTurns);
+        turnOffset += Bend(right, steps.Of(1), placed.Translation + Vector3.Transform(hips.Right * placed.Scale, placed.Rotation), chains[1..], turns[turnOffset..], compactTurns);
+        return turnOffset;
 
-        void Bend(Leg leg, in Foot foot, Vector3 hip, Span<TwoBoneIk> chain, Span<JointOverride> turn)
+        int Bend(Leg leg, in Foot foot, Vector3 hip, Span<TwoBoneIk> chain, Span<JointOverride> turn, bool compact)
         {
             (Vector3 ankle, Quaternion turned, Quaternion toes) = leg.At(Reached(leg, foot, hip, large), large);
-            // The knee goes ahead of the leg. A place beside the clip's own knee can come to lie on the leg's line, and then the knee turns over.
-            Vector3 knee = (hip + ankle) / 2 + Facing.Forward(steps.Yaw) + Facing.Forward(foot.Sole.Yaw);
-            chain[0] = new(leg.Hip, leg.Knee, leg.Ankle, PoseSpace.World, ankle, knee, weight);
-            turn[0] = JointOverride.Orient(leg.Ankle, PoseSpace.World, turned, weight);
-            turn[1] = JointOverride.Orient(leg.Ball, PoseSpace.World, toes, weight);
+            // The knee goes ahead of the leg (or behind for backward-bending creature hock/avian joints). A place beside the clip's own knee can come to lie on the leg's line, and then the knee turns over.
+            Vector3 knee = (hip + ankle) / 2 + (Facing.Forward(steps.Yaw) + Facing.Forward(foot.Sole.Yaw)) * leg.BendSign;
+            chain[0] = new(leg.OutHip, leg.OutKnee, leg.OutAnkle, PoseSpace.World, ankle, knee, weight);
+            turn[0] = JointOverride.Orient(leg.OutAnkle, PoseSpace.World, turned, weight);
+            if (leg.HasBall)
+            {
+                turn[1] = JointOverride.Orient(leg.OutBall, PoseSpace.World, toes, weight);
+                return 2;
+            }
+            if (compact) return 1;
+            // Fixed-stride legacy callers expect 2 turn slots per leg; a zero-weight override on the knee is a no-op without duplicating OutAnkle.
+            turn[1] = JointOverride.Orient(leg.OutKnee, PoseSpace.World, Quaternion.Identity, 0f);
+            return 2;
         }
     }
 
@@ -281,11 +319,19 @@ public sealed class PlantedLegs
     {
         /// <summary>The ankle and the ball over the sole of a flat foot, and how they are turned there.</summary>
         private readonly Vector3 ankleOver, ballOver;
-        private readonly Quaternion ankleTurned, ballTurned;
+        private readonly Quaternion ankleTurned, ballTurned, restAnkleInv;
 
         internal Leg(AnimationJointInfo[] rig, LegNames names, ReadOnlySpan<JointPose> rest)
         {
-            (Hip, Knee, Ankle, Ball) = (AnimationJoints.IndexOf(rig, names.Thigh), AnimationJoints.IndexOf(rig, names.Calf), AnimationJoints.IndexOf(rig, names.Foot), AnimationJoints.IndexOf(rig, names.Ball));
+            HasBall = !string.IsNullOrWhiteSpace(names.Ball);
+            BendSign = names.BendSign;
+            Hip = AnimationJoints.IndexOf(rig, names.Thigh);
+            Knee = AnimationJoints.IndexOf(rig, names.Calf);
+            Ankle = AnimationJoints.IndexOf(rig, names.Foot);
+            Ball = HasBall ? AnimationJoints.IndexOf(rig, names.Ball!) : Ankle;
+            (OutHip, OutKnee, OutAnkle, OutBall) = (Hip, Knee, Ankle, Ball);
+            restAnkleInv = Quaternion.Inverse(rest[(int)Ankle].Model.Rotation);
+
             Footprint print = PrintIn(rest);
             // A print is given for a yaw of 0, and the model itself looks the other way.
             Quaternion around = Upright(0), back = Quaternion.Inverse(Upright(print.Yaw));
@@ -298,19 +344,54 @@ public sealed class PlantedLegs
             Vector3 Over(in Transform joint) => Vector3.Transform(Vector3.Transform(joint.Translation, around) - print.At, back);
         }
 
+        private Leg(Leg source, uint outHip, uint outKnee, uint outAnkle, uint outBall)
+        {
+            ankleOver = source.ankleOver;
+            ballOver = source.ballOver;
+            ankleTurned = source.ankleTurned;
+            ballTurned = source.ballTurned;
+            restAnkleInv = source.restAnkleInv;
+            HasBall = source.HasBall;
+            BendSign = source.BendSign;
+            Hip = source.Hip;
+            Knee = source.Knee;
+            Ankle = source.Ankle;
+            Ball = source.Ball;
+            Long = source.Long;
+            (OutHip, OutKnee, OutAnkle, OutBall) = (outHip, outKnee, outAnkle, outBall);
+        }
+
+        internal bool HasBall { get; }
+        internal float BendSign { get; }
         internal uint Hip { get; }
         internal uint Knee { get; }
         internal uint Ankle { get; }
         internal uint Ball { get; }
+        internal uint OutHip { get; }
+        internal uint OutKnee { get; }
+        internal uint OutAnkle { get; }
+        internal uint OutBall { get; }
         internal float Long { get; }
         /// <summary>How high the ball of a flat foot is over the ground.</summary>
         internal float BallHigh => ballOver.Y;
 
-        /// <summary>The foot under the ankle, pointing to the ball, for a model that isn't turned. It looks to +Z, and so has turned half round from a yaw of 0.</summary>
+        internal Leg WithOutputJoints(ReadOnlySpan<int> partToUnified) =>
+            new(this, Remap(Hip, partToUnified), Remap(Knee, partToUnified), Remap(Ankle, partToUnified), Remap(Ball, partToUnified));
+
+        private static uint Remap(uint joint, ReadOnlySpan<int> map) =>
+            (int)joint < map.Length && map[(int)joint] >= 0 ? (uint)map[(int)joint] : joint;
+
+        /// <summary>The foot under the ankle, pointing to the ball (or forward for 3-bone legs), for a model that isn't turned. It looks to +Z, and so has turned half round from a yaw of 0.</summary>
         internal Footprint PrintIn(ReadOnlySpan<JointPose> pose)
         {
-            Vector3 ankle = pose[(int)Ankle].Model.Translation, ball = pose[(int)Ball].Model.Translation - ankle;
-            return new(new(-ankle.X, 0, -ankle.Z), Facing.Yaw(new(-ball.X, 0, -ball.Z)));
+            Vector3 ankle = pose[(int)Ankle].Model.Translation;
+            if (HasBall)
+            {
+                Vector3 ball = pose[(int)Ball].Model.Translation - ankle;
+                return new(new(-ankle.X, 0, -ankle.Z), Facing.Yaw(new(-ball.X, 0, -ball.Z)));
+            }
+            Vector3 forward = Vector3.Transform(Vector3.UnitZ, pose[(int)Ankle].Model.Rotation * restAnkleInv);
+            return new(new(-ankle.X, 0, -ankle.Z), Facing.Yaw(new(-forward.X, 0, -forward.Z)));
         }
 
         /// <summary>Rolls a foot over its heel or its ball. The toes stay on the ground under a foot that rises over them.</summary>

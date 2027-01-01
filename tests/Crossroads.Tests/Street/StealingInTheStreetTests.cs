@@ -493,6 +493,54 @@ public sealed class StealingInTheStreetTests
         window.Update(2);
     });
 
+    [Fact]
+    public void Live_search_bridge_in_the_street_tracks_pending_transfer_capping_and_close_cancel() => Play(stage =>
+    {
+        Crossroads.Street.Street street = Fresh(stage);
+        UseBridge bridge = new(street.Uses);
+        StandAt(stage, StreetMap.AtStall, StreetMap.Stall.Centre);
+        Assert.True(street.Contents.TryGet("stall", out HoldsThings? stall));
+
+        // 1. Open stall in Search, capture stable LotRef, and submit a capped transfer (> 14 loaves requested) through live Uses.
+        Assert.Null(stage.Ask(new("search", "stall")));
+        Search search = stage.Hands!.Search!;
+        Assert.True(search.IsOpen);
+        LotRef? chosen = search.ChosenRef;
+        Assert.NotNull(chosen);
+        Assert.Equal("stall", chosen!.Value.Thing);
+
+        // Request 20 when 14 exist and pack holds 12: caps to 14 available, moves 12 into pack with 2 stayed, in one final account!
+        UseOutcome pending = bridge.Submit(street.Player, chosen.Value, "take", many: 20, capToAvailable: true);
+        Assert.Equal(UseStatus.Pending, pending.Status);
+        Assert.Equal(14ul, stall.Lots.Single().Count); // Nothing moved synchronously.
+        Assert.Contains("Hands off!", street.LastSaid);
+
+        // Close Search mid-transfer: live Uses finishes cleanly on normal PlayTime steps with one final Handover!
+        search.Close();
+        Assert.False(search.IsOpen);
+        Advance(stage, 40);
+        Assert.True(bridge.TryGet(pending.Id, out UseOutcome finished));
+        Assert.Equal(UseStatus.Finished, finished.Status);
+        Assert.Equal(12ul, finished.Hands!.Went.Single().Count);
+        Assert.Equal(2ul, finished.Hands.Stayed);
+        Assert.Equal(2ul, stall.Lots.Single().Count);
+
+        // 2. Empty pack, begin another timed transfer, and explicitly cancel it on screen close -> single BrokeOff, 0 moved!
+        Assert.True(street.Contents.Change(street.Player, (edit, own) => edit.Empty(own)));
+        Assert.Null(stage.Ask(new("search", "stall")));
+        UseOutcome toCancel = bridge.Submit(search);
+        Assert.Equal(UseStatus.Pending, toCancel.Status);
+        Advance(stage, 8);
+        search.Close();
+        Assert.True(bridge.Cancel(toCancel.Id));
+        Assert.True(bridge.TryGet(toCancel.Id, out UseOutcome cancelled));
+        Assert.Equal(UseStatus.Refused, cancelled.Status);
+        Assert.Equal(UsedHow.BrokeOff, cancelled.Used!.Value.How);
+        Assert.Null(cancelled.Hands);
+        Assert.Equal(2ul, stall.Lots.Single().Count);
+        Assert.Empty(street.Warned);
+    });
+
     private static ProductInputEvent Payload(string page, object data) => new()
     {
         Kind = InputEventKind.DirectProductPayload,

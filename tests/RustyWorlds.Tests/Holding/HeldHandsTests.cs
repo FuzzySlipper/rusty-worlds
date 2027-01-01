@@ -785,7 +785,7 @@ public sealed class HeldHandsTests
     });
 
     [Fact]
-    public void Step_and_sample_allocate_nothing()
+    public void Step_and_sample_allocate_nothing() => Memory.None(() =>
     {
         HeldHands hands = new(Specs);
         hands.Equip(Hands.Right, "blade");
@@ -817,9 +817,8 @@ public sealed class HeldHandsTests
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         Cycle();
-        long after = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(0L, after - before);
-    }
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
 
     [Fact]
     public void Stow_draw_change_grip_and_two_handed_offhand_yield_roundtrip()
