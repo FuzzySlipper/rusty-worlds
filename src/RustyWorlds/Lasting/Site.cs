@@ -32,8 +32,8 @@ public sealed class Site
 
     public SitePart Part(string name)
     {
-        foreach (SitePart part in Parts)
-            if (part.Name == name) return part;
+        for (int i = 0; i < Parts.Count; i++)
+            if (Parts[i].Name == name) return Parts[i];
         throw new ArgumentException($"'{Name}' has no part '{name}'.", nameof(name));
     }
 

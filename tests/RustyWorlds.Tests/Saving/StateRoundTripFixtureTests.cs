@@ -4,8 +4,10 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Containers;
 using RustyWorlds.Days;
 using RustyWorlds.Handling;
+using RustyWorlds.Lasting;
 using RustyWorlds.Living;
 using RustyWorlds.Moving;
 using RustyWorlds.Noticing;
@@ -14,8 +16,10 @@ using RustyWorlds.Questing;
 using RustyWorlds.Roads;
 using RustyWorlds.Saving;
 using RustyWorlds.Tests.Actors;
+using RustyWorlds.Tests.Handling;
 using RustyWorlds.Tests.Walking;
 using RustyWorlds.Time;
+using RustyWorlds.Trading;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Tests.Saving;
@@ -264,6 +268,84 @@ public sealed class StateRoundTripFixtureTests
             """{"Oaths":[{"Subject":"player","Seat":"north","Status":0,"SwornAt":100}]}"""),
 
         new(
+            nameof(StashesState),
+            typeof(StashesState),
+            new StashesState(
+                [
+                    new StashState(
+                        Thing: "shop-chest",
+                        Site: "harbour-shop",
+                        Part: "upper-back",
+                        Owner: "@11",
+                        Kind: "chest",
+                        Threat: "fire",
+                        ThreatenedSince: 215.5,
+                        Destroyed: true,
+                        DestroyedAt: 260.0,
+                        PendingDamages: [new PendingStashDamage("fire", "burnt", 245.0, "harbour fire", RemoveIfEmpty: true)]),
+                ]),
+            new StashesState([]),
+            """{"All":[{"Thing":"shop-chest","Site":"harbour-shop","Part":"upper-back"}]}"""),
+
+        new(
+            nameof(DirectivesState),
+            typeof(DirectivesState),
+            new DirectivesState(
+                Given: 3,
+                All:
+                [
+                    new DirectiveState(
+                        Number: 3,
+                        Kind: "wagon",
+                        Agent: "north-carter",
+                        Principal: "@11",
+                        Posture: StandingPosture.Trade,
+                        IssuedAt: 100.0,
+                        Site: "harbour-shop",
+                        Part: "store",
+                        Stash: "shop-chest",
+                        FallbackStash: "safe-cellar",
+                        Route: "north-road",
+                        PauseOnRuin: false,
+                        EvacuateWhenThreatened: true,
+                        Status: DirectiveStatus.Paused,
+                        NextAt: 220.0,
+                        LastAt: 196.0,
+                        EndedAt: 240.0,
+                        Runs: 4,
+                        PauseReason: DirectiveReason.Shortage,
+                        LastSummary: "delivered 6 sacks",
+                        LastMoved: 12,
+                        HandledThreat: "fire",
+                        HandledThreatSince: 190.0,
+                        HandledRuin: true),
+                ]),
+            new DirectivesState(0, []),
+            """{"Given":3,"All":[{"Number":3,"Kind":"wagon","Agent":"north-carter","Principal":"@11","Posture":"trade","IssuedAt":100}]}"""),
+
+        new(
+            nameof(ChronicleState),
+            typeof(ChronicleState),
+            new ChronicleState(
+                NextSequence: 2,
+                Entries:
+                [
+                    new ChronicleEntry(
+                        Sequence: 1,
+                        At: 180.5,
+                        Kind: ChronicleKind.SiteDestroyed,
+                        Place: "harbour-shop",
+                        Subject: "harbour-shop.roof",
+                        Cause: "fire",
+                        Actors: ["player", "watchman"],
+                        PlayerInvolved: true,
+                        Summary: "The harbour shop roof collapsed in flames.",
+                        Facts: new Dictionary<string, string> { ["part"] = "roof", ["now"] = "Gone" }),
+                ]),
+            new ChronicleState(0, []),
+            """{"NextSequence":2,"Entries":[{"Sequence":1,"At":180.5,"Kind":"site.destroyed"}]}"""),
+
+        new(
             nameof(ClimbSaveState),
             typeof(ClimbSaveState),
             new ClimbSaveState(
@@ -499,7 +581,67 @@ public sealed class StateRoundTripFixtureTests
         Assert.Equal(
             StateSnapshot.Write(savedMechanisms, SavedJson.Default.MechanismsState),
             StateSnapshot.Write(restoredMechanisms.Read(), SavedJson.Default.MechanismsState));
+
+        // 8. Stashes (StashesState)
+        Cottage cottage = new();
+        Sites sites = new(new PlainSiteRules(), []);
+        Site shop = sites.Add(new SitePlan("shop", new PartPlan("store")));
+        Stashes stashes = new(sites, cottage.Contents, new PlainStashRules());
+        stashes.Bind("shop-chest", shop.Part("store"), Owner.Of(Alice), "chest");
+        stashes.Threaten(shop.Part("store"), "fire", 12.5);
+        StashesState savedStashes = StateSnapshot.RoundTrip(stashes.Read(), SavedJson.Default.StashesState);
+        Stashes restoredStashes = new(sites, cottage.Contents, new PlainStashRules());
+        restoredStashes.Restore(savedStashes);
+        Assert.Equal(
+            StateSnapshot.Write(savedStashes, SavedJson.Default.StashesState),
+            StateSnapshot.Write(restoredStashes.Read(), SavedJson.Default.StashesState));
+
+        // 9. Directives (DirectivesState)
+        Directives directives = new(new PlainDirectiveRules()) { Sites = sites, Stashes = stashes };
+        directives.Issue(new DirectiveSpec("wagon", "carter", Owner.Of(Alice), StandingPosture.Trade, 24.0)
+        {
+            Site = "shop",
+            Part = "store",
+            Stash = "shop-chest",
+            FallbackStash = "safe-cellar",
+            Route = "north-road",
+            EvacuateWhenThreatened = true,
+        }, 0.0);
+        DirectivesState savedDirectives = StateSnapshot.RoundTrip(directives.Read(), SavedJson.Default.DirectivesState);
+        Directives restoredDirectives = new(new PlainDirectiveRules()) { Sites = sites, Stashes = stashes };
+        restoredDirectives.Restore(savedDirectives);
+        Assert.Equal(
+            StateSnapshot.Write(savedDirectives, SavedJson.Default.DirectivesState),
+            StateSnapshot.Write(restoredDirectives.Read(), SavedJson.Default.DirectivesState));
+
+        // 10. Chronicle (ChronicleState)
+        RustyWorlds.Lasting.Chronicle chronicle = new();
+        chronicle.RecordDeath(42.0, "bandit", place: "north-road", killer: "player", cause: "arrow", playerInvolved: true);
+        chronicle.RecordSiteChange(shop.Part("store"), Left.Damaged, 50.0, cause: "mended");
+        ChronicleState savedChronicle = StateSnapshot.RoundTrip(chronicle.Read(), SavedJson.Default.ChronicleState);
+        RustyWorlds.Lasting.Chronicle restoredChronicle = new();
+        restoredChronicle.Restore(savedChronicle);
+        Assert.Equal(
+            StateSnapshot.Write(savedChronicle, SavedJson.Default.ChronicleState),
+            StateSnapshot.Write(restoredChronicle.Read(), SavedJson.Default.ChronicleState));
     });
+
+    private sealed class PlainSiteRules : ISiteRules
+    {
+        public bool Is(SitePart part, string asked) => false;
+        public void Changed(SitePart part, Left was, double moment) { }
+        public void Answers(SitePart part, string asked, bool now, double moment) { }
+    }
+
+    private sealed class PlainStashRules : IStashRules
+    {
+        public StashExposure OnPartChanged(Stash stash, SitePart part, Left was, double moment, string? hazard) => StashExposure.None;
+    }
+
+    private sealed class PlainDirectiveRules : IDirectiveRules
+    {
+        public DirectiveOutcome Execute(Directive directive, double at) => DirectiveOutcome.Continue(at + 24.0);
+    }
 
     private sealed class PlainJourneys : IJourneyRules
     {

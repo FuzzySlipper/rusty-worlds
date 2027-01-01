@@ -72,7 +72,17 @@ public sealed class Sites
         return site;
     }
 
-    public bool TryGet(string name, [NotNullWhen(true)] out Site? site) => (site = all.Find(one => one.Name == name)) is not null;
+    public bool TryGet(string name, [NotNullWhen(true)] out Site? site)
+    {
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].Name == name)
+            {
+                site = all[i];
+                return true;
+            }
+        site = null;
+        return false;
+    }
 
     /// <summary>Something begins to go on with a part.</summary>
     /// <param name="kind">What.</param>

@@ -6,6 +6,7 @@ using RustyWorlds.Actors;
 using RustyWorlds.Between;
 using RustyWorlds.Containers;
 using RustyWorlds.Developing;
+using RustyWorlds.Lasting;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Handling;
@@ -151,8 +152,15 @@ public sealed class Contents
     }
 
     internal double Now => roster.Now;
+    internal Things Things => things;
     internal IContentRules Rules => rules;
     internal ItemContainers Containers => containers;
+    internal Stashes? Stashes { get; set; }
+
+    internal void NotifyGone(IReadOnlyList<EntityId> items)
+    {
+        if (items.Count > 0) rules.Gone(items);
+    }
 
     /// <summary>What has become of whatever is followed, or null in a game that follows nothing.</summary>
     public Histories? Histories => containers.Histories;
@@ -303,6 +311,7 @@ public sealed class Contents
     {
         using Timing timing = timedAs.Time();
         containers.Histories?.Step();
+        Stashes?.FlushRemovals();
         if (!look && containers.Store.Revision == emptiedAt) return;
         look = false;
         for (int i = here.Count - 1; i >= 0; i--) if (i < here.Count) GoIfEmpty(here[i]);
@@ -475,6 +484,7 @@ public sealed class Contents
     {
         here.Add(its);
         look = true;
+        Stashes?.OnLoaded(its);
     }
 
     internal void LookAgain() => look = true;
