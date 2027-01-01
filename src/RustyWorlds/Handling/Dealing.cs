@@ -71,6 +71,38 @@ internal sealed class Dealing(Contents contents, Things things, Ledger ledger, R
         return done;
     }
 
+    /// <summary>Total count of an item kind across all holders of a party, including equipped/kept items.</summary>
+    internal ulong CountOf(Party party, ItemDefinitionId item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (party.IsNobody) return 0;
+        ulong total = 0;
+        List<Open> open = [];
+        try
+        {
+            foreach (Holder holder in party.Holders)
+            {
+                if (open.Exists(one => one.Who == holder)) continue;
+                if (OpenUp(holder) is not Open one) continue;
+                open.Add(one);
+                InventoryView view = containers.Store.View(one.Container.Owner);
+                foreach (InventoryStack stack in view.Stacks)
+                    if (stack.Definition == item) total += stack.Quantity;
+                foreach (UniqueInventoryItem unique in view.UniqueItems)
+                    if (unique.Definition == item) total++;
+            }
+            return total;
+        }
+        finally
+        {
+            for (int i = open.Count - 1; i >= 0; i--)
+            {
+                if (open[i].Away is Contents.Away away) contents.Close(away, open[i].Container);
+                open[i].Visit?.Dispose();
+            }
+        }
+    }
+
     /// <summary>Tries a deal or does it, and says whether everybody who takes part is here.</summary>
     private bool Run(Deal deal, Trial? trial, out Refused? why, out Handover? done)
     {

@@ -797,6 +797,8 @@ public sealed class Contents
         return Dealing.Do(deal, out why);
     }
 
+    internal ulong CountOf(Party party, ItemDefinitionId item) => Dealing.CountOf(party, item);
+
     /// <summary>Why nothing came of a deal, in a sentence for whoever asked.</summary>
     public string Say(in Asking asking, in Refused why) => why.Said ?? rules.Why(asking, why.Stop, intoPack: why.At?.Person == asking.Who);
 
