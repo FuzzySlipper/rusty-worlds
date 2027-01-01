@@ -120,6 +120,22 @@ public sealed class FirstPersonRingTests
                 RingScene scene = Assert.IsType<RingScene>(stage.Scene);
                 Vector3 playerFeet = new(0, 0, 8.5f);
 
+                // Capture the exact published snapshot facts for arms & joint-attached sword on every Publish().
+                AppearanceFact? publishedArms = null;
+                AppearanceFact? publishedSword = null;
+                ulong expectedArmsId = scene.World.IdOf(FirstPersonHand.ArmsLocalId);
+                ulong expectedSwordId = BoxWorld.HungIdOf(FirstPersonHand.SwordLocalId);
+                scene.World.Published += () =>
+                {
+                    publishedArms = null;
+                    publishedSword = null;
+                    foreach (ref readonly AppearanceFact fact in scene.World.Snapshot)
+                    {
+                        if (fact.ObjectId == expectedArmsId) publishedArms = fact;
+                        else if (fact.ObjectId == expectedSwordId) publishedSword = fact;
+                    }
+                };
+
                 void StepAndPublish(float dt = 1f / 60f)
                 {
                     scene.Step(dt, playerFeet);
@@ -135,6 +151,23 @@ public sealed class FirstPersonRingTests
                     Assert.True(hand.WeaponJointIndex >= 0);
                     Assert.Equal(expectedClip, hand.LastFrame.Clip);
                     Assert.InRange(hand.LastFrame.Time, 0f, 1f);
+
+                    // Verify the live published snapshot actually contains BOTH arms and joint-attached sword on RenderLayer.Viewmodel.
+                    Assert.NotNull(publishedArms);
+                    Assert.True(publishedArms!.Value.Visible);
+                    Assert.Equal(RenderLayer.Viewmodel, publishedArms.Value.Layer);
+                    Assert.Equal(FirstPersonHand.ArmsTransform, publishedArms.Value.Transform);
+
+                    Assert.NotNull(publishedSword);
+                    Assert.True(publishedSword!.Value.Visible);
+                    Assert.Equal(RenderLayer.Viewmodel, publishedSword.Value.Layer);
+                    Assert.True(publishedSword.Value.HasParentObject);
+                    Assert.Equal(expectedArmsId, publishedSword.Value.ParentObjectId);
+                    var hung = scene.World.HangsOn(FirstPersonHand.SwordLocalId);
+                    Assert.NotNull(hung);
+                    Assert.Equal(FirstPersonHand.ArmsLocalId, hung!.Value.By);
+                    Assert.Equal(hand.SwordMount!.Joint, hung.Value.Joint);
+                    Assert.Equal(new Transform(hand.SwordMount.Position, hand.SwordMount.Turn, new Vector3(hand.SwordMount.Scale)), hung.Value.At);
 
                     // Sample the live weapon_r joint pose on the real Engine and verify WeaponMount.Place produces a valid camera-space sword transform.
                     JointPose[] pose = engine.Animation.SampleJointPose(
@@ -211,11 +244,13 @@ public sealed class FirstPersonRingTests
                 AssertActiveSword(FirstPersonHand.OpenClip);
                 while (scene.Fight.Yours.IsOpen) StepAndPublish();
 
-                // 8. Empty hands falls back cleanly to RingLook.Hand
+                // 8. Empty hands falls back cleanly to RingLook.Hand (fp arms & sword absent from published snapshot)
                 scene.Values.Takes(RingValues.Empty);
                 Assert.Equal(Held.Nothing, scene.Fight.Yours.Holding);
                 StepAndPublish();
                 Assert.False(scene.FirstPersonHand.WasShown);
+                Assert.Null(publishedArms);
+                Assert.Null(publishedSword);
 
                 // Switch back to sword -> fp-view-68 arms resume cleanly
                 scene.Values.Takes(RingValues.WithSword);
@@ -227,6 +262,8 @@ public sealed class FirstPersonRingTests
                 scene.InBoxes = true;
                 StepAndPublish();
                 Assert.False(scene.FirstPersonHand.WasShown);
+                Assert.Null(publishedArms);
+                Assert.Null(publishedSword);
                 scene.InBoxes = false;
                 StepAndPublish();
                 AssertActiveSword(FirstPersonHand.IdleClip);

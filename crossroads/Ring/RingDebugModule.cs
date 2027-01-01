@@ -176,4 +176,107 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
 
     [DebugCommand("ring.wrong", Description = "Every blow that somebody said was wrong, with what counted and all the values, as JSON.")]
     public DebugCommandResult Wrong() => Ring is { } ring ? DebugCommandResult.Success(ring.Store.WrongOnes.ToJsonString(RingStore.Readable)) : NotThere;
+
+    [DebugCommand("ring.pose", Description = "Deterministically step the live Ring to a first-person combat pose and pause for visual inspection (idle, slash-rl-windup, slash-rl-strike, slash-rl-finish, slash-lr-strike, overhead-windup, overhead-strike, guard, guard-jolt, open, boxes, empty, or resume).")]
+    public DebugCommandResult Pose(string state)
+    {
+        if (Ring is not { } ring) return NotThere;
+        Stage current = stage();
+        if (state == "resume")
+        {
+            current.Paused = false;
+            return DebugCommandResult.Success("Resumed the ring.");
+        }
+
+        // Start from a clean idle sword state so every pose is reproducible independent of prior frames.
+        ring.InBoxes = state == "boxes";
+        ring.Values.Takes(state == "empty" ? RingValues.Empty : RingValues.WithSword);
+        ring.Fight.Yours.Asks(false);
+        void Advance(int steps, float dt = 1f / 60f)
+        {
+            for (int i = 0; i < steps; i++)
+            {
+                ring.Step(dt, current.Player.Feet);
+                ring.Publish();
+            }
+        }
+
+        // Let any prior strike/open/guard finish cleanly before posing.
+        for (int i = 0; i < 120 && (ring.Fight.Yours.Strikes || ring.Fight.Yours.IsOpen || ring.Fight.Yours.Height > 0f); i++)
+            Advance(1);
+
+        switch (state)
+        {
+            case "idle" or "boxes" or "empty":
+                Advance(2);
+                break;
+            case "slash-rl-windup":
+                EnsureBlow(ring, Blow.FromRight, hard: false, Advance);
+                Advance(5);
+                break;
+            case "slash-rl-strike":
+                EnsureBlow(ring, Blow.FromRight, hard: false, Advance);
+                while (ring.Fight.Yours.DrawsBack && ring.Fight.Yours.Over < 0.92f) Advance(1);
+                break;
+            case "slash-rl-finish":
+                EnsureBlow(ring, Blow.FromRight, hard: false, Advance);
+                while (ring.Fight.Yours.DrawsBack) Advance(1);
+                Advance(6);
+                break;
+            case "slash-lr-strike":
+                EnsureBlow(ring, Blow.FromLeft, hard: false, Advance);
+                while (ring.Fight.Yours.DrawsBack && ring.Fight.Yours.Over < 0.92f) Advance(1);
+                break;
+            case "overhead-windup":
+                EnsureBlow(ring, Blow.Above, hard: true, Advance);
+                Advance(10);
+                break;
+            case "overhead-strike":
+                EnsureBlow(ring, Blow.Above, hard: true, Advance);
+                while (ring.Fight.Yours.DrawsBack && ring.Fight.Yours.Over < 0.95f) Advance(1);
+                break;
+            case "guard":
+                ring.Fight.Yours.Asks(true);
+                Advance(25);
+                break;
+            case "guard-jolt":
+                ring.Fight.Yours.Asks(true);
+                Advance(25);
+                ring.Fight.Yours.SeemsCaught();
+                Advance(3);
+                break;
+            case "open":
+                ring.Fight.Yours.TurnedAside(0.6f);
+                Advance(4);
+                break;
+            default:
+                return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments,
+                    $"Unknown pose '{state}'. Use idle, slash-rl-windup, slash-rl-strike, slash-rl-finish, slash-lr-strike, overhead-windup, overhead-strike, guard, guard-jolt, open, boxes, empty, or resume.");
+        }
+
+        current.Paused = true;
+        return DebugCommandResult.Success(new JsonObject
+        {
+            ["pose"] = state,
+            ["shown"] = ring.FirstPersonHand.WasShown,
+            ["clip"] = ring.FirstPersonHand.LastFrame.Clip,
+            ["time"] = Math.Round(ring.FirstPersonHand.LastFrame.Time, 3),
+            ["youDo"] = $"{ring.Fight.Yours.Is}",
+            ["blow"] = $"{ring.Fight.Yours.Blow}",
+            ["guard"] = $"{ring.Fight.Yours.GuardIs}",
+            ["guardHeight"] = Math.Round(ring.Fight.Yours.Height, 3),
+            ["isOpen"] = ring.Fight.Yours.IsOpen,
+        }.ToJsonString());
+
+        static void EnsureBlow(RingScene ring, Blow target, bool hard, Action<int, float> advance)
+        {
+            if (!hard && ring.Fight.Yours.Blow == target)
+            {
+                // Alternating light blows flip FromRight <-> FromLeft; advance one throwaway strike to land on target.
+                ring.Fight.Strike(hard: false);
+                while (ring.Fight.Yours.Strikes) advance(1, 1f / 60f);
+            }
+            ring.Fight.Strike(hard);
+        }
+    }
 }

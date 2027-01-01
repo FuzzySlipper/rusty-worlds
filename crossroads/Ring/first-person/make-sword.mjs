@@ -205,7 +205,7 @@ const doc = {
   materials: [
     { name: 'leather_grip', pbrMetallicRoughness: { baseColorFactor: [0.24, 0.14, 0.08, 1], metallicFactor: 0.05, roughnessFactor: 0.82 } },
     { name: 'brass_fittings', pbrMetallicRoughness: { baseColorFactor: [0.68, 0.54, 0.24, 1], metallicFactor: 0.78, roughnessFactor: 0.34 } },
-    { name: 'forged_steel', pbrMetallicRoughness: { baseColorFactor: [0.76, 0.79, 0.84, 1], metallicFactor: 0.84, roughnessFactor: 0.26 } },
+    { name: 'forged_steel', pbrMetallicRoughness: { baseColorFactor: [0.58, 0.62, 0.68, 1], metallicFactor: 0.65, roughnessFactor: 0.36 } },
   ],
   accessors,
   bufferViews,

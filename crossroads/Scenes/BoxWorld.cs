@@ -231,6 +231,12 @@ internal sealed class BoxWorld : IDisposable
     /// </summary>
     internal ulong IdOf(ulong id) => firstLook + id;
 
+    /// <summary>The snapshot facts that were just published (valid during <see cref="Published"/>).</summary>
+    internal ReadOnlySpan<AppearanceFact> Snapshot => System.Runtime.InteropServices.CollectionsMarshal.AsSpan(drawn);
+
+    /// <summary>The object id under which a box or appearance hung via <see cref="Hang"/> is published.</summary>
+    internal static ulong HungIdOf(ulong id) => FirstDrawnId + id;
+
     /// <summary>Everything that is drawn is on the picture now. Only what is there can be animated.</summary>
     internal event Action? Published;
 
@@ -255,8 +261,8 @@ internal sealed class BoxWorld : IDisposable
         held = 0;
         (hung, hangs) = (hangs, hung);
         hangs.Clear();
-        drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
         Published?.Invoke();
+        drawn.RemoveRange(solid.Count, drawn.Count - solid.Count);
     }
 
     public void Dispose()

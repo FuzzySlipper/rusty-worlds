@@ -136,6 +136,7 @@ internal sealed class RingScene : IScene
     private BodySize? size;
     public void Reshape(BodySize player) => size = player;
     public SpatialSession Session => world.Session;
+    internal BoxWorld World => world;
     internal Bodies Bodies => bodies;
     internal FirstPersonHand FirstPersonHand => firstPersonHand;
     public WalkGround Ground { get; }

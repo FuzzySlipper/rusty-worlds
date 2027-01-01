@@ -22,8 +22,8 @@
       "keys": [
         {
           "t": 0.0,
-          "pos": [44, -34, 0.42],
-          "aim": [72, 10],
+          "pos": [35, -32, 0.44],
+          "aim": [38, 18],
           "leadWith": "cuttingEdge",
           "edgeDir": [0.45, -0.75, 0.48],
           "lockOffHand": false,
@@ -31,8 +31,8 @@
         },
         {
           "t": 0.35,
-          "pos": [42, -33, 0.42],
-          "aim": [62, 18],
+          "pos": [36, -31, 0.44],
+          "aim": [32, 24],
           "leadWith": "cuttingEdge",
           "edgeDir": [0.35, -0.70, 0.62],
           "lockOffHand": false,

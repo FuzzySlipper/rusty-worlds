@@ -11,12 +11,15 @@ namespace Crossroads.Ring;
 /// Sources the canonical rig contract directly from Engine's <see cref="Ue5FirstPersonRig.Arms"/> and reads
 /// <see cref="WeaponMount"/> directly via <see cref="IAnimationService.ReadAssetExtras"/> + <see cref="WeaponMount.Read"/>.
 /// <para>
-/// Drives playback via Engine's zero-allocation <see cref="IAnimationService.SetLayers"/> / <see cref="IAnimationService.SetPose"/>
-/// and attaches <c>ring-sword.glb</c> directly to <c>weapon_r</c> via <see cref="BoxWorld.Hang(ulong,ulong,string,Appearance,in Transform,RenderLayer)"/>
-/// (<see cref="MeshJointAttachment"/>) rather than calling <see cref="FirstPersonArms.Ride"/> per frame, avoiding two
-/// <c>rusty-engine</c> <c>0.1.0-dev.3dd7038263da</c> <see cref="FirstPersonArms"/> issues discovered during #13414 shake-out:
-/// (1) ~12.8 KB/frame steady-state GC inside <see cref="FirstPersonArms.Lead"/>/<c>Ride</c>/<c>Reach</c>, and
-/// (2) <c>CSHARP_ANIMATION_POSE</c> crash in <see cref="FirstPersonArms.Ride"/> after any snapshot eviction (scene switch / loading screen).
+/// <b>Interim workaround tied to <c>rusty-engine #13419</c></b> (posted on the Engine Task requests thread
+/// <c>den-01M6FZT4EWESA4967QNC88Y2RJ</c>): live playback uses Engine's zero-allocation <see cref="IAnimationService.SetLayers"/> /
+/// <see cref="IAnimationService.SetPose"/> and attaches <c>ring-sword.glb</c> directly to <c>weapon_r</c> via
+/// <see cref="BoxWorld.Hang(ulong,ulong,string,Appearance,in Transform,RenderLayer)"/> (<see cref="MeshJointAttachment"/>)
+/// rather than calling <see cref="FirstPersonArms"/> per frame. Once <c>rusty-engine #13419</c> lands (fixing the ~12.8 KB/frame
+/// steady-state GC inside <see cref="FirstPersonArms.Lead"/>/<c>Ride</c>/<c>Reach</c>, the <c>CSHARP_ANIMATION_POSE</c> crash in
+/// <see cref="FirstPersonArms.Ride"/> after snapshot eviction during scene switches/loading screens, and exposing
+/// <c>Ue5FirstPersonRig.Twists</c>), remove this isolated workaround and switch <see cref="FirstPersonHand"/> directly onto
+/// <see cref="FirstPersonArms"/>.
 /// </para>
 /// Strictly read-only presentation from <see cref="YourSide"/>; never alters fight simulation timing or outcomes.
 /// </summary>
