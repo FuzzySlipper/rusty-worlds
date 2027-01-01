@@ -5,7 +5,7 @@
 //     from each frame's `ue5-core-82` reference skeleton.
 //
 // Usage:
-//   STUDIO=/path/to/asset-studio node crossroads/Bodies/build-bank.mjs [--cache-dir <dir>] [--motions-only] [--only <pack>] [--force]
+//   STUDIO=/path/to/asset-studio node crossroads/Bodies/build-bank.mjs [--out-dir <dir>] [--cache-dir <dir>] [--report-path <file|none>] [--motions-only] [--only <pack>] [--force]
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const outDir = path.resolve(here, '../content/people');
+const defaultOutDir = path.resolve(here, '../content/people');
 const bankPath = path.join(here, 'bank.json');
 const bank = JSON.parse(fs.readFileSync(bankPath, 'utf8'));
 
@@ -74,7 +74,7 @@ function sitOn(spec, seat, at) {
   };
 }
 
-function generatePerFrameSitSpecs() {
+function generatePerFrameSitSpecs(outDir) {
   const baseSit = JSON.parse(fs.readFileSync(path.join(here, 'motions/sit.motion.json'), 'utf8'));
   for (const [frameId, frame] of Object.entries(bank.frames)) {
     const refBody = bank.bodies[frame.referenceBody];
@@ -87,28 +87,55 @@ function generatePerFrameSitSpecs() {
   }
 }
 
+function extractValueFlag(argv, flag) {
+  let value = null;
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === flag) {
+      if (i + 1 >= argv.length) throw new Error(`Missing value after ${flag}.`);
+      value = argv[++i];
+    } else if (arg.startsWith(`${flag}=`)) {
+      value = arg.slice(flag.length + 1);
+    } else {
+      rest.push(arg);
+    }
+  }
+  return { value, rest };
+}
+
 const studio = process.env.STUDIO;
 if (!studio) throw new Error('Set STUDIO to the folder of an Asset Studio checkout (e.g. STUDIO=/path/to/asset-studio).');
 const studioBin = path.join(studio, 'bin/studio');
 
-const args = process.argv.slice(2);
-const hasFlag = flag => args.some(a => a === flag || a.startsWith(`${flag}=`));
-const ownsCacheDir = !hasFlag('--cache-dir');
-const cacheDir = ownsCacheDir ? fs.mkdtempSync(path.join(os.tmpdir(), 'crossroads-motion-bank-')) : null;
-const defaultFlags = [
-  ...(cacheDir ? ['--cache-dir', cacheDir] : []),
-  ...(!hasFlag('--report-path') ? ['--report-path', 'none'] : []),
+let passArgs = process.argv.slice(2);
+let outDirFlag, cacheDirFlag, reportPathFlag;
+({ value: outDirFlag, rest: passArgs } = extractValueFlag(passArgs, '--out-dir'));
+({ value: cacheDirFlag, rest: passArgs } = extractValueFlag(passArgs, '--cache-dir'));
+({ value: reportPathFlag, rest: passArgs } = extractValueFlag(passArgs, '--report-path'));
+
+const outDir = outDirFlag ? path.resolve(outDirFlag) : defaultOutDir;
+const ownsCacheDir = !cacheDirFlag;
+const effectiveCacheDir = ownsCacheDir
+  ? fs.mkdtempSync(path.join(os.tmpdir(), 'crossroads-motion-bank-'))
+  : path.resolve(cacheDirFlag);
+const effectiveReportPath = reportPathFlag ?? 'none';
+
+const commonFlags = [
+  '--out-dir', outDir,
+  '--cache-dir', effectiveCacheDir,
+  '--report-path', effectiveReportPath,
 ];
 
 try {
   const missingBody = Object.values(bank.frames).some(
     f => !fs.existsSync(path.join(outDir, bank.bodies[f.referenceBody].model ?? `${f.referenceBody}.glb`)),
   );
-  if (missingBody && !hasFlag('--motions-only')) {
-    execFileSync(studioBin, ['motion', 'build-bank', bankPath, '--out-dir', outDir, ...defaultFlags, '--only', 'tall-man:base'], { stdio: 'inherit' });
+  if (missingBody && !passArgs.includes('--motions-only')) {
+    execFileSync(studioBin, ['motion', 'build-bank', bankPath, ...commonFlags, '--only', 'tall-man:base'], { stdio: 'inherit' });
   }
-  generatePerFrameSitSpecs();
-  execFileSync(studioBin, ['motion', 'build-bank', bankPath, '--out-dir', outDir, ...defaultFlags, ...args], { stdio: 'inherit' });
+  generatePerFrameSitSpecs(outDir);
+  execFileSync(studioBin, ['motion', 'build-bank', bankPath, ...commonFlags, ...passArgs], { stdio: 'inherit' });
 } finally {
-  if (cacheDir) fs.rmSync(cacheDir, { recursive: true, force: true });
+  if (ownsCacheDir) fs.rmSync(effectiveCacheDir, { recursive: true, force: true });
 }
