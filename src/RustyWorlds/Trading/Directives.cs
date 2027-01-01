@@ -35,6 +35,8 @@ public static class DirectiveReason
     public const string Shortage = "shortage";
     public const string RouteBlocked = "route blocked";
     public const string Evacuated = "evacuated";
+    public const string PartiallyEvacuated = "partially evacuated";
+    public const string EvacuationBlocked = "evacuation blocked";
     public const string Cancelled = "cancelled";
 }
 
@@ -99,18 +101,21 @@ public readonly record struct DirectiveOutcome
         new() { Kind = OutcomeKind.Continue, NextAt = nextAt, Summary = summary };
 
     /// <summary>
-    /// Pause due to shortage, blocked route, missing agent, or site ruin. Provide <paramref name="retryAt"/> to re-check on a
-    /// schedule, or leave null to wait for <see cref="Directives.Look"/> / <see cref="Directives.Resume"/>.
+    /// Pause due to shortage, blocked route, missing agent, blocked evacuation, or site ruin. Provide <paramref name="retryAt"/>
+    /// to re-check on a schedule, or leave null to wait for <see cref="Directives.Look"/> / <see cref="Directives.Resume"/>.
     /// </summary>
-    public static DirectiveOutcome Pause(string reason, double? retryAt = null)
+    public static DirectiveOutcome Pause(string reason, double? retryAt = null, string? summary = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        return new() { Kind = OutcomeKind.Pause, Reason = reason, NextAt = retryAt };
+        return new() { Kind = OutcomeKind.Pause, Reason = reason, NextAt = retryAt, Summary = summary };
     }
 
-    /// <summary>Goods were evacuated; pauses as evacuated unless <paramref name="nextAt"/> is provided to keep operating.</summary>
-    public static DirectiveOutcome Evacuated(string? summary = null, double? nextAt = null) =>
-        new() { Kind = OutcomeKind.Evacuated, Summary = summary, NextAt = nextAt };
+    /// <summary>
+    /// Goods were evacuated (completely or partially); pauses with <paramref name="pauseReason"/> (defaults to
+    /// <see cref="DirectiveReason.Evacuated"/>) unless <paramref name="nextAt"/> is provided to keep operating.
+    /// </summary>
+    public static DirectiveOutcome Evacuated(string? summary = null, double? nextAt = null, string? pauseReason = null) =>
+        new() { Kind = OutcomeKind.Evacuated, Summary = summary, NextAt = nextAt, Reason = pauseReason };
 
     /// <summary>Directive fulfilled its standing goal and ends cleanly.</summary>
     public static DirectiveOutcome Complete(string? summary = null) =>
@@ -141,7 +146,7 @@ public interface IDirectiveRules
     /// <summary>
     /// Called when a directive with <see cref="Directive.EvacuateWhenThreatened"/> sees its stash under active threat.
     /// Returning null lets <see cref="Directives"/> perform default evacuation to <see cref="Directive.FallbackStash"/>
-    /// via <see cref="Stashes.Evacuate(string, string, out Refused?, Cause?)"/> (or pause with <see cref="DirectiveReason.StashThreatened"/> if no fallback is set).
+    /// via <see cref="Stashes.Evacuate(string, string, out Refused?, Cause?)"/> (distinguishing complete, partial, empty, and blocked transfers).
     /// </summary>
     DirectiveOutcome? OnThreat(Directive directive, Stash stash, double at) => null;
 
@@ -151,7 +156,7 @@ public interface IDirectiveRules
     /// </summary>
     double? CanResume(Directive directive, double now) => null;
 
-    /// <summary>Optional notification whenever a directive is issued, executed, paused, resumed, redirected, evacuated, or ended.</summary>
+    /// <summary>Optional notification whenever a directive is issued, executed, paused, resumed, redirected, evacuated, partially evacuated, or ended.</summary>
     void Changed(Directive directive, double at, string what) { }
 }
 
@@ -194,6 +199,11 @@ public sealed class Directives
     private readonly IDirectiveRules rules;
     private readonly Ownership? ownership;
     private readonly List<Directive> all = [];
+    // Tracks threats/ruins already handled so a newly raised threat after a normal run at the same timestamp still
+    // fires in Look(now), while custom rules returning Continue do not re-trigger on subsequent Look passes until
+    // the threat/ruin clears and recurs (or the scheduled NextAt arrives).
+    private readonly Dictionary<long, (string Hazard, double Since)> handledThreats = [];
+    private readonly HashSet<long> handledRuins = [];
     private long given;
     private double? next;
     private bool reckoned = true;
@@ -330,6 +340,8 @@ public sealed class Directives
         int index = RequireActiveOrPaused(number);
         Directive updated = all[index] with { Status = DirectiveStatus.Active, PauseReason = null, NextAt = nextAt };
         all[index] = updated;
+        handledThreats.Remove(number);
+        handledRuins.Remove(number);
         Touch();
         rules.Changed(updated, nextAt, "resumed");
         return updated;
@@ -348,6 +360,8 @@ public sealed class Directives
             EndedAt = now,
         };
         all[index] = updated;
+        handledThreats.Remove(number);
+        handledRuins.Remove(number);
         Touch();
         rules.Changed(updated, now, "cancelled");
         return true;
@@ -359,6 +373,8 @@ public sealed class Directives
         int index = IndexOf(number);
         if (index < 0) return false;
         all.RemoveAt(index);
+        handledThreats.Remove(number);
+        handledRuins.Remove(number);
         Touch();
         return true;
     }
@@ -376,7 +392,6 @@ public sealed class Directives
     public void SettleAt(double at)
     {
         if (!(NextAt <= at)) return;
-        // Snapshot numbers only when at least one directive is actually due so callbacks may issue/cancel directives safely.
         List<long> due = [];
         for (int i = 0; i < all.Count; i++)
         {
@@ -393,13 +408,6 @@ public sealed class Directives
 
             if (current.Status == DirectiveStatus.Paused)
             {
-                // A paused directive with a retry schedule checks whether its condition cleared before executing.
-                if (IsSiteRuined(current))
-                {
-                    DirectiveOutcome ruin = rules.OnRuin(current, dueAt);
-                    ApplyOutcome(current.Number, dueAt, ruin);
-                    continue;
-                }
                 current = current with { Status = DirectiveStatus.Active, PauseReason = null };
                 all[index] = current;
             }
@@ -411,8 +419,8 @@ public sealed class Directives
 
     /// <summary>
     /// Reacts to non-time changes (wire to <see cref="Time.LooksAgain"/>): triggers immediate evacuation for active
-    /// directives whose stash just became threatened, and resumes paused directives whose ruin cleared or whose
-    /// <see cref="IDirectiveRules.CanResume"/> returns a moment. Allocates nothing when idle.
+    /// directives whose stash just became threatened, pauses active directives whose site was ruined, and resumes paused
+    /// directives whose ruin cleared or whose <see cref="IDirectiveRules.CanResume"/> returns a moment. Allocates nothing when idle.
     /// </summary>
     public bool Look(double now)
     {
@@ -422,21 +430,42 @@ public sealed class Directives
             Directive one = all[i];
             if (one.IsEnded) continue;
 
-            if (one.Status == DirectiveStatus.Active && one.LastAt != now && one.EvacuateWhenThreatened && one.Stash is string stashId
-                && Stashes is not null && Stashes.IsThreatened(stashId) && Stashes.TryGet(stashId, out Stash? stash))
+            if (one.Status == DirectiveStatus.Active && one.EvacuateWhenThreatened && one.Stash is string stashId && Stashes is not null)
             {
-                DirectiveOutcome outcome = HandleThreat(one, stash, now);
-                ApplyOutcome(one.Number, now, outcome);
-                changed = true;
-                continue;
+                if (Stashes.IsThreatened(stashId) && Stashes.TryGet(stashId, out Stash? stash))
+                {
+                    double since = stash.ThreatenedSince ?? now;
+                    if (!handledThreats.TryGetValue(one.Number, out var seen) || seen.Since != since || seen.Hazard != stash.Threat)
+                    {
+                        handledThreats[one.Number] = (stash.Threat!, since);
+                        DirectiveOutcome outcome = HandleThreat(one, stash, now);
+                        ApplyOutcome(one.Number, now, outcome);
+                        changed = true;
+                        continue;
+                    }
+                }
+                else if (handledThreats.Count > 0)
+                {
+                    handledThreats.Remove(one.Number);
+                }
             }
 
-            if (one.Status == DirectiveStatus.Active && one.LastAt != now && one.PauseOnRuin && IsSiteRuined(one))
+            if (one.Status == DirectiveStatus.Active && one.PauseOnRuin)
             {
-                DirectiveOutcome outcome = rules.OnRuin(one, now);
-                ApplyOutcome(one.Number, now, outcome);
-                changed = true;
-                continue;
+                if (IsSiteRuined(one))
+                {
+                    if (handledRuins.Add(one.Number))
+                    {
+                        DirectiveOutcome outcome = rules.OnRuin(one, now);
+                        ApplyOutcome(one.Number, now, outcome);
+                        changed = true;
+                        continue;
+                    }
+                }
+                else if (handledRuins.Count > 0)
+                {
+                    handledRuins.Remove(one.Number);
+                }
             }
 
             if (one.Status == DirectiveStatus.Paused && one.NextAt is null)
@@ -448,6 +477,8 @@ public sealed class Directives
                         throw new InvalidOperationException($"Directive #{one.Number} cannot resume at {nextAt} before {now}.");
                     Directive resumed = one with { Status = DirectiveStatus.Active, PauseReason = null, NextAt = nextAt };
                     all[i] = resumed;
+                    handledThreats.Remove(one.Number);
+                    handledRuins.Remove(one.Number);
                     Touch();
                     rules.Changed(resumed, now, "resumed");
                     changed = true;
@@ -478,6 +509,8 @@ public sealed class Directives
     {
         ArgumentNullException.ThrowIfNull(saved);
         all.Clear();
+        handledThreats.Clear();
+        handledRuins.Clear();
         given = saved.Given;
         foreach (DirectiveState one in saved.All)
         {
@@ -507,10 +540,16 @@ public sealed class Directives
     {
         if (directive.EvacuateWhenThreatened && directive.Stash is string stashId && Stashes is not null
             && Stashes.IsThreatened(stashId) && Stashes.TryGet(stashId, out Stash? stash))
+        {
+            handledThreats[directive.Number] = (stash.Threat!, stash.ThreatenedSince ?? at);
             return HandleThreat(directive, stash, at);
+        }
 
         if (directive.PauseOnRuin && IsSiteRuined(directive))
+        {
+            handledRuins.Add(directive.Number);
             return rules.OnRuin(directive, at);
+        }
 
         return rules.Execute(directive, at);
     }
@@ -520,7 +559,15 @@ public sealed class Directives
         if (rules.OnThreat(directive, stash, at) is DirectiveOutcome custom) return custom;
         if (Stashes is not null && !string.IsNullOrWhiteSpace(directive.FallbackStash))
         {
-            Stashes.Evacuate(stash.Thing, directive.FallbackStash, out _, new Cause("evacuated", Because: stash.Threat));
+            Handover? done = Stashes.Evacuate(stash.Thing, directive.FallbackStash, out Refused? why, new Cause("evacuated", Because: stash.Threat));
+            if (done is null)
+            {
+                if (why is { Stop: ContainerStop.SourceShort })
+                    return DirectiveOutcome.Pause(DirectiveReason.StashThreatened, summary: $"nothing to evacuate from {stash.Thing}");
+                return DirectiveOutcome.Pause(DirectiveReason.EvacuationBlocked, summary: $"evacuation to {directive.FallbackStash} blocked ({why?.Stop})");
+            }
+            if (why is Refused partial)
+                return DirectiveOutcome.Evacuated($"partially evacuated to {directive.FallbackStash} ({partial.Stop})", pauseReason: DirectiveReason.PartiallyEvacuated);
             return DirectiveOutcome.Evacuated($"evacuated to {directive.FallbackStash}");
         }
         return DirectiveOutcome.Pause(DirectiveReason.StashThreatened);
@@ -561,6 +608,7 @@ public sealed class Directives
                     NextAt = outcome.NextAt,
                     LastAt = at,
                     PauseReason = outcome.Reason,
+                    LastSummary = outcome.Summary ?? current.LastSummary,
                 };
                 what = "paused";
                 break;
@@ -568,16 +616,17 @@ public sealed class Directives
             case DirectiveOutcome.OutcomeKind.Evacuated:
                 if (outcome.NextAt is double after && (!double.IsFinite(after) || after <= at))
                     throw new InvalidOperationException($"Directive #{number} ('{current.Agent}') evacuated at {at} with invalid next time {after}.");
+                string? pauseReason = outcome.NextAt is null ? (outcome.Reason ?? DirectiveReason.Evacuated) : null;
                 updated = current with
                 {
                     Status = outcome.NextAt is not null ? DirectiveStatus.Active : DirectiveStatus.Paused,
                     NextAt = outcome.NextAt,
                     LastAt = at,
                     Runs = current.Runs + 1,
-                    PauseReason = outcome.NextAt is null ? DirectiveReason.Evacuated : null,
-                    LastSummary = outcome.Summary ?? DirectiveReason.Evacuated,
+                    PauseReason = pauseReason,
+                    LastSummary = outcome.Summary ?? pauseReason ?? DirectiveReason.Evacuated,
                 };
-                what = "evacuated";
+                what = pauseReason == DirectiveReason.PartiallyEvacuated ? "partially evacuated" : "evacuated";
                 break;
 
             case DirectiveOutcome.OutcomeKind.Complete:

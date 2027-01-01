@@ -161,6 +161,153 @@ public sealed class DirectivesTests
         Assert.Equal(100.0, next);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_normal_run_at_the_same_clock_moment_does_not_suppress_a_newly_raised_threat(bool directivesBeforeSites)
+    {
+        VentureWorld world = new(directivesFirst: directivesBeforeSites);
+        world.Put("shop-chest", Larder.Apple, 5);
+        world.Stashes.Bind("shop-chest", world.Site("shop").Part("store"), Owner.Of(world.Game.Player), "chest");
+
+        // Directive runs at t=10 — the EXACT same timestamp at which the fire damages and threatens the store!
+        Directive steward = world.Directives.Issue(new DirectiveSpec("shop-stake", "harbour-steward", Owner.Of(world.Game.Player), StandingPosture.Hold, FirstAt: 10)
+        {
+            Site = "shop",
+            Part = "store",
+            Stash = "shop-chest",
+            FallbackStash = "safe-vault",
+            EvacuateWhenThreatened = true,
+        }, issuedAt: 0);
+
+        world.Sites.Begin(world.Burns, world.Site("shop").Part("store"), 0, next: 10, much: 15);
+        world.Sleep(20);
+
+        // Regardless of Due registration order, goods were evacuated at t=10 before collapse at t=15!
+        Directive after = world.Directives.Find(steward.Number)!;
+        Assert.Equal((DirectiveStatus.Paused, DirectiveReason.Evacuated), (after.Status, after.PauseReason));
+        Assert.Equal("", world.ContentsOf("shop-chest"));
+        Assert.Equal("apple 5", world.ContentsOf("safe-vault"));
+    }
+
+    [Fact]
+    public void Custom_OnThreat_returning_Continue_does_not_spin_Clock_Look_at_the_same_moment()
+    {
+        VentureWorld world = new() { StayActiveOnThreat = true };
+        world.Put("shop-chest", Larder.Apple, 2);
+        world.Stashes.Bind("shop-chest", world.Site("shop").Part("store"), Owner.Of(world.Game.Player), "chest");
+        Directive steward = world.Directives.Issue(new DirectiveSpec("shop-stake", "watchman", Owner.Of(world.Game.Player), StandingPosture.Hold, FirstAt: 10)
+        {
+            Site = "shop",
+            Part = "store",
+            Stash = "shop-chest",
+            EvacuateWhenThreatened = true,
+        }, issuedAt: 0);
+
+        world.Sites.Begin(world.Burns, world.Site("shop").Part("store"), 0, next: 10, much: 30);
+        world.Sleep(12);
+
+        Directive active = world.Directives.Find(steward.Number)!;
+        Assert.Equal(DirectiveStatus.Active, active.Status);
+        Assert.Equal(1, world.ThreatCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Scheduled_shortage_retry_respects_PauseOnRuin(bool pauseOnRuin)
+    {
+        VentureWorld world = new() { ShortOnSupply = true };
+        Directive agent = world.Directives.Issue(new DirectiveSpec("wagon", "salvager", Owner.Of(world.Game.Player), StandingPosture.Supply, FirstAt: 6)
+        {
+            Site = "smithy",
+            Part = "forge",
+            PauseOnRuin = pauseOnRuin,
+        }, issuedAt: 0);
+
+        // Hits shortage at t=6, schedules retry at t=18.
+        world.Sleep(8);
+        Assert.Equal((DirectiveStatus.Paused, DirectiveReason.Shortage, 18.0), (world.Directives.Find(agent.Number)!.Status, world.Directives.Find(agent.Number)!.PauseReason, world.Directives.Find(agent.Number)!.NextAt));
+
+        // Forge collapses before retry, while supply recovers.
+        world.Sites.Set(world.Site("smithy").Part("forge"), Left.Gone, 12);
+        world.ShortOnSupply = false;
+
+        world.Sleep(12);
+        Directive after = world.Directives.Find(agent.Number)!;
+        if (pauseOnRuin)
+        {
+            Assert.Equal((DirectiveStatus.Paused, DirectiveReason.SiteRuined, 0), (after.Status, after.PauseReason, after.Runs));
+        }
+        else
+        {
+            Assert.Equal((DirectiveStatus.Active, (string?)null, 1), (after.Status, after.PauseReason, after.Runs));
+        }
+    }
+
+    [Fact]
+    public void Default_evacuation_distinguishes_blocked_partial_empty_and_complete_transfers()
+    {
+        // 1. Full fallback vault -> EvacuationBlocked, Runs stays 0, goods remain in danger.
+        VentureWorld blocked = new(fallbackCapacity: 2);
+        blocked.Put("safe-vault", Larder.Apple, 2);
+        blocked.Put("shop-chest", Larder.Apple, 4);
+        blocked.Stashes.Bind("shop-chest", blocked.Site("shop").Part("store"), Owner.Of(blocked.Game.Player), "chest");
+        Directive blockedOrder = blocked.Directives.Issue(new DirectiveSpec("shop-stake", "steward", Owner.Of(blocked.Game.Player), StandingPosture.Hold, FirstAt: Day)
+        {
+            Site = "shop",
+            Part = "store",
+            Stash = "shop-chest",
+            FallbackStash = "safe-vault",
+            EvacuateWhenThreatened = true,
+        }, 0);
+        blocked.Stashes.Threaten(blocked.Site("shop").Part("store"), "fire", 5);
+        blocked.Clock.Look();
+
+        Directive afterBlocked = blocked.Directives.Find(blockedOrder.Number)!;
+        Assert.Equal((DirectiveStatus.Paused, DirectiveReason.EvacuationBlocked, 0), (afterBlocked.Status, afterBlocked.PauseReason, afterBlocked.Runs));
+        Assert.Equal("apple 4", blocked.ContentsOf("shop-chest"));
+        Assert.Equal("apple 2", blocked.ContentsOf("safe-vault"));
+
+        // 2. Partially fitting load -> PartiallyEvacuated, Runs increments, partial stock moves, remainder stays.
+        VentureWorld partial = new(fallbackCapacity: 3);
+        partial.Put("shop-chest", Larder.Apple, 5);
+        partial.Stashes.Bind("shop-chest", partial.Site("shop").Part("store"), Owner.Of(partial.Game.Player), "chest");
+        Directive partialOrder = partial.Directives.Issue(new DirectiveSpec("shop-stake", "steward", Owner.Of(partial.Game.Player), StandingPosture.Hold, FirstAt: Day)
+        {
+            Site = "shop",
+            Part = "store",
+            Stash = "shop-chest",
+            FallbackStash = "safe-vault",
+            EvacuateWhenThreatened = true,
+        }, 0);
+        partial.Stashes.Threaten(partial.Site("shop").Part("store"), "fire", 5);
+        partial.Clock.Look();
+
+        Directive afterPartial = partial.Directives.Find(partialOrder.Number)!;
+        Assert.Equal((DirectiveStatus.Paused, DirectiveReason.PartiallyEvacuated, 1), (afterPartial.Status, afterPartial.PauseReason, afterPartial.Runs));
+        Assert.Contains("partially evacuated", afterPartial.LastSummary);
+        Assert.Equal("apple 2", partial.ContentsOf("shop-chest"));
+        Assert.Equal("apple 3", partial.ContentsOf("safe-vault"));
+
+        // 3. Empty source stash -> pauses with StashThreatened (not Evacuated), Runs stays 0.
+        VentureWorld empty = new();
+        empty.Stashes.Bind("shop-chest", empty.Site("shop").Part("store"), Owner.Of(empty.Game.Player), "chest");
+        Directive emptyOrder = empty.Directives.Issue(new DirectiveSpec("shop-stake", "steward", Owner.Of(empty.Game.Player), StandingPosture.Hold, FirstAt: Day)
+        {
+            Site = "shop",
+            Part = "store",
+            Stash = "shop-chest",
+            FallbackStash = "safe-vault",
+            EvacuateWhenThreatened = true,
+        }, 0);
+        empty.Stashes.Threaten(empty.Site("shop").Part("store"), "fire", 5);
+        empty.Clock.Look();
+
+        Directive afterEmpty = empty.Directives.Find(emptyOrder.Number)!;
+        Assert.Equal((DirectiveStatus.Paused, DirectiveReason.StashThreatened, 0), (afterEmpty.Status, afterEmpty.PauseReason, afterEmpty.Runs));
+    }
+
     private static string RunWeek(Action<Clock> advance, double? saveAt = null)
     {
         VentureWorld world = new();
@@ -179,9 +326,15 @@ public sealed class DirectivesTests
 
     private sealed class VentureWorld : ISiteRules, IStashRules, IDirectiveRules, ITimeRules
     {
-        internal VentureWorld(VentureWorld? before = null)
+        private readonly bool directivesFirst;
+        private readonly ulong? fallbackCapacity;
+
+        internal VentureWorld(VentureWorld? before = null, bool directivesFirst = false, ulong? fallbackCapacity = null)
         {
+            this.directivesFirst = before?.directivesFirst ?? directivesFirst;
+            this.fallbackCapacity = before?.fallbackCapacity ?? fallbackCapacity;
             Game = new Cottage(counts: true);
+            if (this.fallbackCapacity is ulong limit) Game.Larder.Most["safe-vault"] = limit;
             Game.Village.Walls.Add((new(-60, -1, -60), new(60, 0, 60)));
 
             Burns = new OngoingKind("burns", (one, moment) =>
@@ -229,6 +382,8 @@ public sealed class DirectivesTests
         internal Clock Clock { get; }
         internal List<string> Log { get; } = [];
         internal bool ShortOnSupply { get; set; }
+        internal bool StayActiveOnThreat { get; set; }
+        internal int ThreatCalls { get; private set; }
 
         internal Site Site(string name) => Sites.TryGet(name, out Site? site) ? site : throw new ArgumentException(name);
 
@@ -260,13 +415,19 @@ public sealed class DirectivesTests
             if (!IsHere("safe-vault") && !IsGone("safe-vault")) Game.Add("safe-vault", new(3, 0, -1), Game.Larder.Chest());
         }
 
-        private Timed[] Timed() =>
-        [
-            new Steady("roster", stretch => Game.Village.Roster.Step(stretch.To)),
-            new Due("sites", () => Sites.NextAt, Sites.SettleAt),
-            new Due("directives", () => Directives.NextAt, Directives.SettleAt),
-            new LooksAgain("directives-look", Directives.Look),
-        ];
+        private Timed[] Timed() => directivesFirst
+            ? [
+                new Steady("roster", stretch => Game.Village.Roster.Step(stretch.To)),
+                new Due("directives", () => Directives.NextAt, Directives.SettleAt),
+                new Due("sites", () => Sites.NextAt, Sites.SettleAt),
+                new LooksAgain("directives-look", Directives.Look),
+            ]
+            : [
+                new Steady("roster", stretch => Game.Village.Roster.Step(stretch.To)),
+                new Due("sites", () => Sites.NextAt, Sites.SettleAt),
+                new Due("directives", () => Directives.NextAt, Directives.SettleAt),
+                new LooksAgain("directives-look", Directives.Look),
+            ];
 
         public bool Is(SitePart part, string asked) => false;
         public void Answers(SitePart part, string asked, bool now, double moment) { }
@@ -295,6 +456,13 @@ public sealed class DirectivesTests
             string note = $"{directive.Posture} run #{directive.Runs + 1}";
             Log.Add($"{at:0.##} {directive.Kind}:{directive.Agent} {note}");
             return DirectiveOutcome.Continue(at + Day, note);
+        }
+
+        public DirectiveOutcome? OnThreat(Directive directive, Stash stash, double at)
+        {
+            if (!StayActiveOnThreat) return null;
+            ThreatCalls++;
+            return DirectiveOutcome.Continue(at + Day, "staying on guard");
         }
 
         public double? CanResume(Directive directive, double now) =>

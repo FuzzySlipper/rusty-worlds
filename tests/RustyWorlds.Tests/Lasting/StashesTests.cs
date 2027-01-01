@@ -175,6 +175,97 @@ public sealed class StashesTests
         Assert.Empty(none);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unopened_fills_stash_burns_identically_when_loaded_or_left_away_before_first_open(bool leaveBeforeFire)
+    {
+        Cottage game = new(counts: true);
+        game.Village.Walls.Add((new(-60, -1, -60), new(60, 0, 60)));
+        Sites sites = new(new SimpleSiteRules(), []);
+        Site barn = sites.Add(new SitePlan("barn", new PartPlan("loft")));
+        List<StashImpact> impacts = [];
+        Stashes stashes = new(sites, game.Contents, new SelectiveFireRules(impacts));
+
+        // Add chest with lazy Fills (burnable apples + metal coins) and NEVER open it before leaving.
+        AddLoftChest();
+        stashes.Bind("loft chest", barn.Part("loft"), Owner.Of(game.Player), "chest");
+
+        if (leaveBeforeFire) game.Things.Leave("loft chest");
+
+        // Fire destroys loft while player is near or away.
+        sites.Set(barn.Part("loft"), Left.Gone, 40);
+        stashes.PartChanged(barn.Part("loft"), Left.Whole, 40, "fire");
+
+        if (leaveBeforeFire) AddLoftChest();
+
+        // Opening for the first time shows ONLY surviving metal coins (never freshly spawned unburnt apples!).
+        Assert.True(game.Contents.TryGet("loft chest", out HoldsThings? chest));
+        Assert.Equal("coin 8", game.Larder.In(chest.Container));
+        StashImpact burn = Assert.Single(impacts);
+        Assert.Equal((3ul, 8ul), (burn.DestroyedCount, burn.SurvivingCount));
+
+        void AddLoftChest() => game.Add("loft chest", new(-1, 0, -1), game.Larder.Chest((Larder.Apple, 3), (Larder.Coin, 8)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stash_bound_before_ever_loading_applies_offsite_fire_damage_before_first_access(bool saveBeforeFirstVisit)
+    {
+        Cottage game = new(counts: true);
+        game.Village.Walls.Add((new(-60, -1, -60), new(60, 0, 60)));
+        Sites sites = new(new SimpleSiteRules(), []);
+        Site barn = sites.Add(new SitePlan("barn", new PartPlan("loft")));
+        List<StashImpact> impacts = [];
+        Stashes stashes = new(sites, game.Contents, new SelectiveFireRules(impacts));
+
+        // Bound before the room/chest has ever been loaded into Things.
+        stashes.Bind("loft chest", barn.Part("loft"), Owner.Of(game.Player), "chest");
+
+        // Fire destroys the loft off-site before the player ever visits.
+        sites.Set(barn.Part("loft"), Left.Gone, 55);
+        stashes.PartChanged(barn.Part("loft"), Left.Whole, 55, "fire");
+        Assert.True(stashes.TryGet("loft chest", out Stash? pending));
+        Assert.NotNull(pending.PendingDamage);
+
+        if (saveBeforeFirstVisit)
+        {
+            StashesState saved = StateSnapshot.RoundTrip(stashes.Read(), SavedJson.Default.StashesState);
+            stashes = new Stashes(sites, game.Contents, new SelectiveFireRules(impacts));
+            stashes.Restore(saved);
+        }
+
+        // Player arrives at the burnt barn for the first time and the chest loads with its Fills definition.
+        game.Add("loft chest", new(-1, 0, -1), game.Larder.Chest((Larder.Apple, 3), (Larder.Coin, 8)));
+        game.Contents.Step();
+
+        Assert.True(game.Contents.TryGet("loft chest", out HoldsThings? chest));
+        Assert.Equal("coin 8", game.Larder.In(chest.Container));
+        Assert.True(stashes.TryGet("loft chest", out Stash? after));
+        Assert.Null(after.PendingDamage);
+        StashImpact impact = Assert.Single(impacts);
+        Assert.Equal((55d, 3ul, 8ul), (impact.Moment, impact.DestroyedCount, impact.SurvivingCount));
+    }
+
+    private sealed class SimpleSiteRules : ISiteRules
+    {
+        public bool Is(SitePart part, string asked) => false;
+        public void Changed(SitePart part, Left was, double moment) { }
+        public void Answers(SitePart part, string asked, bool now, double moment) { }
+    }
+
+    private sealed class SelectiveFireRules(List<StashImpact> impacts) : IStashRules
+    {
+        public StashExposure OnPartChanged(Stash stash, SitePart part, Left was, double moment, string? hazard) =>
+            part.Left == Left.Gone ? StashExposure.Damage(new Cause(Became.Burnt, Because: "barn fire"), hazard ?? "fire") : StashExposure.None;
+
+        public StashItemFate ItemFate(Stash stash, ItemDefinitionId item, bool isUnique, SitePart part, string hazard) =>
+            item == Larder.Coin.Id ? StashItemFate.Survives : StashItemFate.Destroyed;
+
+        public void Affected(StashImpact impact) => impacts.Add(impact);
+    }
+
     private sealed class Harbour : ISiteRules, IStashRules, ITimeRules
     {
         private static readonly JsonSerializerOptions Points = new() { IncludeFields = true };
