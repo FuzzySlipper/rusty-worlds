@@ -107,6 +107,7 @@ public sealed class AgentSession : IDisposable
         EnsureNotDisposed();
         if (eventNumber > acknowledgedEvent) acknowledgedEvent = Math.Min(eventNumber, lastEventNumber);
         if (acknowledgedEvent >= lastEventNumber) unreadAlerts.Clear();
+        TrimAcknowledgedEvents();
     }
 
     /// <summary>
@@ -145,7 +146,7 @@ public sealed class AgentSession : IDisposable
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(step);
         string trimmed = command.Trim();
-        if (requestId is not null && TryReplayDuplicate(requestId, trimmed, out ActionResult? prior)) return prior!;
+        if (!string.IsNullOrWhiteSpace(requestId) && TryReplayDuplicate(requestId, trimmed, out ActionResult? prior)) return prior!;
         Begin(trimmed, requestId);
         while (typist.UnderWay) typist.Go(1, step);
         return Finish();
@@ -162,17 +163,25 @@ public sealed class AgentSession : IDisposable
         if (inFlight is not null || typist.UnderWay)
             throw new InvalidOperationException("Another command is already in progress. Finish it before beginning the next.");
         string trimmed = command.Trim();
-        string id = string.IsNullOrWhiteSpace(requestId) ? $"req-{++nextRequestNumber}" : requestId.Trim();
+        string id = string.IsNullOrWhiteSpace(requestId) ? NextRequestId() : requestId.Trim();
         if (requests.TryGetValue(id, out RequestRecord? existing))
         {
             if (!string.Equals(existing.Status.Command, trimmed, StringComparison.Ordinal))
                 throw new InvalidOperationException($"Request ID '{id}' was already used for command '{existing.Status.Command}' and cannot be reused for '{trimmed}'.");
-            return id;
+            throw new InvalidOperationException($"Request ID '{id}' has already completed. Use Act(...) for idempotent replay or Status('{id}') to inspect its outcome.");
         }
         double startedAt = game.Played;
         inFlight = new ActiveRequest(id, trimmed, startedAt);
         typist.Begin(trimmed);
         return id;
+    }
+
+    private string NextRequestId()
+    {
+        string candidate;
+        do candidate = $"req-{++nextRequestNumber}";
+        while (requests.ContainsKey(candidate) || inFlight?.RequestId == candidate);
+        return candidate;
     }
 
     /// <summary>Advances an in-flight command begun with <see cref="Begin"/> by up to <paramref name="steps"/> game steps.</summary>
@@ -256,9 +265,18 @@ public sealed class AgentSession : IDisposable
     private void RecordEvent(Told item)
     {
         if (item.Number <= lastEventNumber && eventLog.Exists(existing => existing.Number == item.Number)) return;
-        if (eventLog.Count >= options.KeptEvents) eventLog.RemoveAt(0);
         eventLog.Add(item);
         if (item.Number > lastEventNumber) lastEventNumber = item.Number;
+        TrimAcknowledgedEvents();
+    }
+
+    /// <summary>Applies <see cref="AgentSessionOptions.KeptEvents"/> only to already-acknowledged history so unread notices are never evicted.</summary>
+    private void TrimAcknowledgedEvents()
+    {
+        while (eventLog.Count > options.KeptEvents && eventLog[0].Number <= acknowledgedEvent)
+        {
+            eventLog.RemoveAt(0);
+        }
     }
 
     private Observation BuildObservation(long afterEvent, bool acknowledge, bool consumeAlerts)
@@ -272,7 +290,11 @@ public sealed class AgentSession : IDisposable
         ActiveHolds holds = new(now.Busy, now.HeldBy, [.. game.Time.UnderWay]);
 
         long cursor = changes.Count > 0 ? changes[^1].Number : Math.Max(afterEvent, acknowledgedEvent);
-        if (acknowledge) acknowledgedEvent = Math.Max(acknowledgedEvent, lastEventNumber);
+        if (acknowledge)
+        {
+            acknowledgedEvent = Math.Max(acknowledgedEvent, lastEventNumber);
+            TrimAcknowledgedEvents();
+        }
         if (consumeAlerts) unreadAlerts.Clear();
 
         return new Observation(

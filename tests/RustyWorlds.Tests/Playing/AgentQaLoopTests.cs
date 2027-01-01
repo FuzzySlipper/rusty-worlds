@@ -196,6 +196,69 @@ public sealed class AgentQaLoopTests
     });
 
     [Fact]
+    public void Automatic_request_ids_skip_caller_supplied_ids_and_keep_statuses_independent() => YardGame.Play(South, game =>
+    {
+        using AgentSession agent = new(game);
+
+        // Caller explicitly claims "req-1" before any implicit request ID has been generated.
+        ActionResult explicitLook = agent.Act("look", game.Step, "req-1");
+        Assert.Equal(("req-1", RequestOutcome.Completed, false), (explicitLook.Request.RequestId, explicitLook.Request.Outcome, explicitLook.Duplicate));
+
+        // Next implicit request with a different command must NOT collide with "req-1" and throw.
+        ActionResult implicitWait = agent.Act("wait 0.1", game.Step);
+        Assert.NotEqual("req-1", implicitWait.Request.RequestId);
+        Assert.Equal((RequestOutcome.Completed, false), (implicitWait.Request.Outcome, implicitWait.Duplicate));
+
+        // Next implicit request repeating the same command "look" must also receive a fresh unused ID and complete cleanly.
+        ActionResult implicitLook = agent.Act("look", game.Step);
+        Assert.NotEqual("req-1", implicitLook.Request.RequestId);
+        Assert.NotEqual(implicitWait.Request.RequestId, implicitLook.Request.RequestId);
+        Assert.Equal((RequestOutcome.Completed, false), (implicitLook.Request.Outcome, implicitLook.Duplicate));
+
+        // All three request statuses remain independently queryable.
+        Assert.Equal(("look", RequestOutcome.Completed), (agent.Status("req-1").Command, agent.Status("req-1").Outcome));
+        Assert.Equal(("wait 0.1", RequestOutcome.Completed), (agent.Status(implicitWait.Request.RequestId).Command, agent.Status(implicitWait.Request.RequestId).Outcome));
+        Assert.Equal(("look", RequestOutcome.Completed), (agent.Status(implicitLook.Request.RequestId).Command, agent.Status(implicitLook.Request.RequestId).Outcome));
+    });
+
+    [Fact]
+    public void Unread_events_are_never_evicted_when_kept_events_limit_is_exceeded() => YardGame.Play(South, game =>
+    {
+        // Tight history limit (KeptEvents = 1) must apply ONLY to already-acknowledged history, never dropping unread notices.
+        using AgentSession agent = new(game, options: new AgentSessionOptions { KeptEvents = 1 });
+
+        bool firstFired = false, secondFired = false;
+        game.Each = played =>
+        {
+            if (!firstFired && played >= 0.15)
+            {
+                firstFired = true;
+                game.Yard.Tell("rain", why: "begins");
+            }
+            if (!secondFired && played >= 0.35)
+            {
+                secondFired = true;
+                game.Yard.Tell("bell");
+            }
+        };
+
+        ActionResult waited = agent.Act("wait 0.5", game.Step);
+        Assert.Equal(["It begins to rain.", "The bell rings."], waited.Answer.Happened.Select(c => c.Said));
+        Assert.Equal(["It begins to rain.", "The bell rings."], waited.Observation.Changes.Select(c => c.Said));
+        Assert.Equal(2, agent.UnreadEventCount);
+
+        // Both unread events survive Peek() and Observe() until acknowledged.
+        Assert.Equal(["It begins to rain.", "The bell rings."], agent.Peek().Changes.Select(c => c.Said));
+        Observation acked = agent.Observe(acknowledge: true);
+        Assert.Equal(["It begins to rain.", "The bell rings."], acked.Changes.Select(c => c.Said));
+        Assert.Equal(0, agent.UnreadEventCount);
+
+        // Once acknowledged, the retained history trims cleanly to KeptEvents (1), keeping the newest acknowledged event.
+        Assert.Empty(agent.Observe().Changes);
+        Assert.Equal(["The bell rings."], agent.ObserveSince(0).Changes.Select(c => c.Said));
+    });
+
+    [Fact]
     public void Blind_player_chasing_stale_report_to_empty_spot_sees_zero_live_position_leaks() => YardGame.Play(South, game =>
     {
         // Hidden target starts and moves entirely behind the wall; player never sees it directly.
