@@ -926,6 +926,77 @@ public sealed class CompanionsTests
     }
 
     [Fact]
+    public void BeginExtraction_detaches_rescuer_from_downed_guarded_follower_and_skips_crossing_restricted_candidates()
+    {
+        using TripGame game = new() { AtOnce = Readiness.Ready };
+        game.Game.Game.OnCatchUp = (_, _) => { };
+        Spot wilds = new(Parish.Land, new(40, 0, 40));
+        Spot camp = new(Parish.Land, new(5, 0, 5));
+        game.Begin(wilds);
+
+        game.Game.Game.Ledger.Protect(game.Player, true);
+        ActorId restrictedCandidate = game.Game.Put("guard", new(Parish.Land, new(37, 0, 40)));
+        ActorId protectedFollower = game.Game.Put("guard", new(Parish.Land, new(38, 0, 40)));
+        ActorId guardOfFollower = game.Game.Put("guard", new(Parish.Land, new(39, 0, 40)));
+        game.Game.Step();
+
+        Locations locations = new(game.Atlas, game.Game.Game.Ledger, game.Roster, game.Crossings);
+        Clock clock = new(new TestTimeRules(), [], now: 100.0);
+        TestDefeatRules defeatRules = new()
+        {
+            OnRecoveredAction = (_, _, _) => game.Game.Game.Harm.Heal(game.Player, 10.0, "extracted"),
+        };
+        DefeatRecovery recovery = new(clock, game.Crossings, defeatRules);
+
+        TestCompanionRules rules = new()
+        {
+            OnMortality = who => who == protectedFollower ? CompanionMortality.Protected : CompanionMortality.Mortal,
+            // First candidate is refused by MayCross for the extraction destination, so TryPlanExtraction must skip them.
+            OnMayCross = (who, trip) => !(who == restrictedCandidate && trip.Why == "extracted to camp"),
+            OnPlanExtraction = (_, _, _, _) => new DefeatPlan("extracted to camp", Duration: 60.0, Destination: camp),
+        };
+        Companions companions = new(game.Player, game.Game.Game.Ledger, game.Roster, game.Game.Game.Sides, rules, locations);
+        game.Along = companions.FilterCrossingParty;
+        game.OnMoved = companions.OnCrossingMoved;
+
+        Assert.Null(companions.Join(restrictedCandidate, 100.0, CompanionOrder.Follow));
+        Assert.Null(companions.Join(protectedFollower, 100.0, CompanionOrder.Follow));
+        Assert.Null(companions.Join(guardOfFollower, 100.0, CompanionOrder.Guard, guardActor: protectedFollower));
+        game.Game.Step();
+
+        // Down BOTH the leader and the protected follower; guardOfFollower's chain was guard -> downed follower -> leader!
+        Assert.True(game.Game.Game.Harm.Hurt(game.Player, Blow.Everything("ambush")).WentDown);
+        Assert.True(game.Game.Game.Harm.Hurt(protectedFollower, Blow.Everything("ambush")).WentDown);
+        companions.OnFateChanged(new FateChange(protectedFollower, Fate.Alive, Fate.Down, "ambush", null, false));
+        Spot downedSpot = game.Roster.Where(protectedFollower)!.Value;
+
+        Assert.True(companions.TryGetStatus(guardOfFollower, out CompanionStatus beforeStatus));
+        Assert.False(beforeStatus.AccompaniesLeader);
+
+        // BeginExtraction skips restrictedCandidate (MayCross == false) and selects guardOfFollower,
+        // re-anchoring guardOfFollower directly onto leader so they travel independently of downed protectedFollower!
+        Assert.True(companions.BeginExtraction(recovery, clock.Now, out CompanionExtraction extraction));
+        Assert.Equal(guardOfFollower, extraction.Rescuer);
+        Assert.Equal(CompanionOrder.Follow, companions.OrderOf(guardOfFollower));
+        Assert.Equal(game.Player, game.Game.Game.Ledger.WhereaboutsOf(guardOfFollower)?.With);
+
+        recovery.Step();
+        game.Update(2);
+        DefeatStep done = recovery.Step();
+        Assert.True(done.Completed);
+
+        // Leader and rescuer arrive together at camp!
+        Assert.InRange(Vector3.Distance(game.InLand(game.Player), camp.Feet), 0f, 1f);
+        Assert.InRange(Vector3.Distance(game.InLand(guardOfFollower), camp.Feet), 0f, 3f);
+
+        // Downed follower stayed behind (held back in the wilds), NOT moved to camp!
+        Assert.True(companions.TryGetStatus(protectedFollower, out CompanionStatus followerAfter));
+        Assert.True(followerAfter.HeldBack);
+        Assert.True(followerAfter.IsIncapacitated);
+        Assert.InRange(Vector3.Distance(game.InLand(protectedFollower), downedSpot.Feet), 0f, 1f);
+    }
+
+    [Fact]
     public void Dependent_guard_stays_held_back_with_guarded_actor_on_crossing_and_preserves_orders_on_failure_and_return()
     {
         using TripGame game = new() { AtOnce = Readiness.Ready };

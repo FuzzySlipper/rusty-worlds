@@ -787,6 +787,12 @@ public sealed class Companions : IExplains
 
             if (rules.PlanExtraction(leader, m.Who, leaderLoc, now) is DefeatPlan plan)
             {
+                Trip extractionTrip = new(plan.TripWhy ?? plan.Doing, plan.Destination)
+                {
+                    HoldsWorld = plan.HoldsWorld,
+                    ReturnTo = plan.ReturnTo,
+                };
+                if (!rules.MayCross(m.Who, extractionTrip)) continue;
                 extraction = new CompanionExtraction(m.Who, plan);
                 return true;
             }
@@ -796,8 +802,9 @@ public sealed class Companions : IExplains
     }
 
     /// <summary>
-    /// Finds a capable rescuer via <see cref="TryPlanExtraction"/>, ensures they accompany the leader across the extraction
-    /// crossing, and starts <paramref name="recovery"/> without duplicating <see cref="DefeatRecovery"/>'s clock or crossing machinery.
+    /// Finds a capable rescuer via <see cref="TryPlanExtraction"/>, ensures they accompany the leader directly (independent of
+    /// any stationary, downed, or restricted intermediate anchor) across the extraction crossing, and starts <paramref name="recovery"/>
+    /// without duplicating <see cref="DefeatRecovery"/>'s clock or crossing machinery.
     /// </summary>
     public bool BeginExtraction(DefeatRecovery recovery, double now, out CompanionExtraction extraction)
     {
@@ -808,7 +815,12 @@ public sealed class Companions : IExplains
         if (index >= 0)
         {
             Member rescuer = members[index];
-            if (!IsInCompanyChainOf(rescuer.Who, leader))
+            bool directlyWithLeader = (rescuer.Order == CompanionOrder.Follow
+                || (rescuer.Order == CompanionOrder.Guard && rescuer.GuardSpot is null && (rescuer.GuardActor is null || rescuer.GuardActor == leader)))
+                && ledger.Knows(rescuer.Who)
+                && ledger.WhereaboutsOf(rescuer.Who) is { Kind: WhereKind.Company, With: ActorId with }
+                && with == leader;
+            if (!directlyWithLeader)
             {
                 rescuer.Order = CompanionOrder.Follow;
                 rescuer.WaitSpot = null;
