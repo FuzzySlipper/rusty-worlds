@@ -3,6 +3,7 @@ using Crossroads.Cubes;
 using Crossroads.Player;
 using Rusty.Engine;
 using RustyWorlds.Handling;
+using RustyWorlds.Presentation;
 using RustyWorlds.Walking;
 
 namespace Crossroads.Scenes;
@@ -211,15 +212,22 @@ internal sealed class BoxWorld : IDisposable
     internal void Hang(ulong id, ulong by, string joint, Appearance look, in Transform at, RenderLayer layer = RenderLayer.Scene)
     {
         AppearanceFact fact = new(FirstDrawnId + id, true, IdOf(by), at, look, true, layer);
-        drawn.Add(fact);
-        hangs[id] = (by, joint, fact.Transform);
+        Hang(id, by, new PropAttachment(fact, new MeshJointAttachment(FirstDrawnId + id, joint)));
+    }
+
+    /// <summary>Draws a <see cref="PropAttachment"/> produced by <see cref="HeldProp"/> with zero heap allocations in steady state.</summary>
+    internal void Hang(ulong id, ulong by, in PropAttachment attachment)
+    {
+        drawn.Add(attachment.Fact);
+        string joint = attachment.JointAttachment.Joint;
+        hangs[id] = (by, joint, attachment.Fact.Transform);
         if (hung.TryGetValue(id, out var was) && was.By == by && was.Joint == joint) return;
         if (held == heldBy.Length)
         {
             Array.Resize(ref heldFacts, held * 2);
             Array.Resize(ref heldBy, held * 2);
         }
-        (heldFacts[held], heldBy[held++]) = (fact, new(FirstDrawnId + id, joint));
+        (heldFacts[held], heldBy[held++]) = (attachment.Fact, attachment.JointAttachment);
     }
 
     /// <summary>On which body and which joint of it something hangs in the last picture, and where it is as the joint has it. Null when it hangs on nobody.</summary>

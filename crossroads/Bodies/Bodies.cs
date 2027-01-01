@@ -90,8 +90,8 @@ internal sealed class Bodies : IDisposable
         internal readonly float[] Busy = new float[moves];
         /// <summary>Which tools of their place they have in their hands.</summary>
         internal readonly bool[] Has = new bool[2];
-        // Their own, because the Engine's AnimationLayerSet makes a new list at every picture. Steps to both ways and a flinch may lie over the moves.
-        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 5];
+        // Their own, because the Engine's AnimationLayerSet makes a new list at every picture. Steps to both ways, a reaction, and a flinch may lie over the moves.
+        internal readonly AnimationClipLayer[] Layers = new AnimationClipLayer[moves + 6];
         internal ulong Id => id;
         internal string Who => who;
         internal ulong Thing => thing;
@@ -153,6 +153,14 @@ internal sealed class Bodies : IDisposable
         internal TwoBoneIk[] Reach { get; } = new TwoBoneIk[2];
         internal JointOverride[] Hands { get; } = new JointOverride[2];
         internal bool IsShown { get; set; }
+        /// <summary>True once this body's <see cref="AnimationInstance"/> has been published at least once while alive.</summary>
+        internal bool HasPublished { get; set; }
+        /// <summary>True for this frame when a live physics <see cref="HumanoidRagdoll"/> owns this body's skeleton pose.</summary>
+        internal bool IsRagdoll { get; set; }
+        /// <summary>Active <see cref="MotionSequence"/> hit-reaction overlay for this frame.</summary>
+        internal Move ReactionMove { get; set; }
+        internal MotionFrame ReactionFrame { get; set; }
+        internal float ReactionWeight { get; set; }
 
         /// <summary>Whether they speak on this picture, whatever their hands are at.</summary>
         internal bool Speaks { get; set; }
@@ -699,20 +707,99 @@ internal sealed class Bodies : IDisposable
     /// <summary>How long it takes until nothing is left of a blow that was broken off, in seconds.</summary>
     private const float BreaksOff = .15f;
 
-    /// <summary>They have a weapon in their right hand, for this picture only, and strike with it. Else it goes along with whatever the hand does.</summary>
-    /// <param name="first">The number under which the scene draws the first piece of it.</param>
-    /// <param name="blow">The blow they are at.</param>
-    internal void Wields(ulong first, ulong id, Weapon weapon, in Blowing? blow)
+    /// <summary>Clip duration in seconds for <paramref name="move"/> on a shown body (0 if unknown).</summary>
+    internal float DurationOf(ulong id, Move move) => all.TryGetValue(id, out One? one) && one.Level is Level level ? level.Moves[(int)move].Lasts : 0f;
+
+    /// <summary>Returns the anatomical hand frame of a shown body with zero allocations.</summary>
+    internal bool TryGetHandFrame(ulong id, bool right, out MotionBankHandFrame frame)
     {
-        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return;
+        if (all.TryGetValue(id, out One? one) && one.Level is Level level)
+        {
+            frame = (right ? level.Right : level.Left).HandFrame;
+            return true;
+        }
+        frame = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Overlays a <see cref="MotionSequence"/> hit-reaction clip (<see cref="Move.Flinch"/> or <see cref="Move.Stagger"/>)
+    /// onto a shown body for this frame without allocating.
+    /// </summary>
+    internal void React(ulong id, Move move, in MotionFrame frame, float weight)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || weight <= 0f) return;
+        one.ReactionMove = move;
+        one.ReactionFrame = frame;
+        one.ReactionWeight = Math.Clamp(weight, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Returns the live animated instance, mesh, world transform, and right-hand joint info for a body that has been
+    /// published at least once, ready to spawn a <see cref="HumanoidRagdoll"/> and drop a <see cref="HeldProp"/>.
+    /// </summary>
+    internal bool TryGetRagdollSource(
+        ulong id,
+        out AnimationInstance instance,
+        out RenderResource mesh,
+        out Transform stands,
+        out MotionBankHandFrame rightHandFrame,
+        out uint rightHandJoint)
+    {
+        if (all.TryGetValue(id, out One? one) && one.HasPublished && one.Plays is AnimationInstance plays && one.Level is Level level)
+        {
+            instance = plays;
+            mesh = level.Mesh;
+            stands = one.Stands;
+            rightHandFrame = level.Right.HandFrame;
+            rightHandJoint = level.Right.Hand;
+            return true;
+        }
+        instance = null!;
+        mesh = null!;
+        stands = default;
+        rightHandFrame = default;
+        rightHandJoint = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Keeps an already-published body visible under live <see cref="HumanoidRagdoll"/> control without overwriting its
+    /// layers, IK pose, root transform, or LOD.
+    /// </summary>
+    internal bool ShowRagdoll(ulong id)
+    {
+        if (!all.TryGetValue(id, out One? one) || one.Plays is null || one.Level is null) return false;
+        one.IsShown = true;
+        one.IsRagdoll = true;
+        world.Draw(one.Id, one.Level.Look, one.Stands);
+        return true;
+    }
+
+    /// <summary>Poses a shown body's hands and arm IK for wielding <paramref name="weapon"/> without hanging box parts.</summary>
+    internal bool PoseWield(ulong id, Weapon weapon, in Blowing? blow)
+    {
+        if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return false;
         one.Grasps = weapon.Parts.Length > 0;
         if (blow is not null) one.Struck = (blow.Value, one.At);
         // A blow that is broken off lets go of the hands over a moment, and one that is over has done so already.
         if (one.Struck is { } last && 1 - (float)(one.At - last.At) / BreaksOff is > 0 and <= 1 and float much)
         {
+            float recoil = 1f - one.ReactionWeight * 0.85f;
+            float weightScale = much * recoil;
             (Grip right, Grip left) = weapon.Hands(last.Blow, one.Level!.Right.Up);
-            (one.Right, one.Left) = (Reaches(right with { Weight = right.Weight * much }, one.Level.Right.HandFrame, 1), Reaches(left with { Weight = left.Weight * much }, one.Level.Left.HandFrame, 1));
+            (one.Right, one.Left) = (Reaches(right with { Weight = right.Weight * weightScale }, one.Level.Right.HandFrame, 1), Reaches(left with { Weight = left.Weight * weightScale }, one.Level.Left.HandFrame, 1));
         }
+        return true;
+    }
+
+    /// <summary>They have a weapon in their right hand, for this picture only, and strike with it. Else it goes along with whatever the hand does.</summary>
+    /// <param name="first">The number under which the scene draws the first piece of it.</param>
+    /// <param name="blow">The blow they are at.</param>
+    internal void Wields(ulong first, ulong id, Weapon weapon, in Blowing? blow)
+    {
+        if (!PoseWield(id, weapon, blow)) return;
+        One one = all[id];
         foreach (Box part in weapon.Parts)
         {
             (Vector3 where, Quaternion turn) = Fist.Holds(one.Level!.Right.HandFrame, part.Centre);
@@ -1043,7 +1130,7 @@ internal sealed class Bodies : IDisposable
         if (level == one.Level) return level;
         // Another model is moved by a player of its own, which goes on where the one before it was.
         one.Plays?.Dispose();
-        (one.Plays, one.Level, one.Told, one.Makes) = (null, level, float.NaN, default);
+        (one.Plays, one.Level, one.Told, one.Makes, one.HasPublished) = (null, level, float.NaN, default, false);
         return level;
     }
 
@@ -1072,6 +1159,14 @@ internal sealed class Bodies : IDisposable
                 continue;
             }
             one.IsShown = false;
+            if (one.IsRagdoll)
+            {
+                one.IsRagdoll = false;
+                one.Grasps = false;
+                one.ReactionWeight = 0f;
+                one.Speaks = false;
+                continue;
+            }
             bool speaks = one.Speaks || one.Does == Move.Talk || one.Gestures == Move.Talk && one.Gesture > .5f;
             one.Speaks = false;
             one.Plays ??= engine.Animation.CreateInstance(new(one.Level!.Look, one.Thing));
@@ -1095,11 +1190,15 @@ internal sealed class Bodies : IDisposable
                 if (runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], runs);
                 if (runs * one.Fear > 0) Lay((int)Move.Flees, one.Along[(int)Move.Flees], runs * one.Fear, one.Level!.Afraid);
                 if (one.Gesture > 0) Lay((int)one.Gestures, one.Along[(int)one.Gestures], one.Gesture, one.Gestures is Move.Nod or Move.Listen ? one.Level!.Heads : one.Level!.Upper);
+                if (one.ReactionWeight > 0f)
+                    one.Layers[many++] = one.ReactionFrame.ToClipLayer(one.Level!.Moves[(int)one.ReactionMove].Clip, one.ReactionWeight);
                 // Every blow has a fist, and so its beginning does for whoever only stands there with something in their hand.
                 if (one.Grasps) Lay((int)Move.StrikesAbove, 0, 1, one.Level!.Fist);
             }
             one.Grasps = false;
+            one.ReactionWeight = 0f;
             engine.Animation.SetLayers(new(one.Plays, one.Layers.AsMemory(0, many), parts ? one.Level!.Weights : default));
+            one.HasPublished = true;
             if (one.Fights is null && one.Level!.Face.HasBlinkAndSpeech) Look(one, one.Level.Face, speaks);
             if (one.IsPlanted)
             {
