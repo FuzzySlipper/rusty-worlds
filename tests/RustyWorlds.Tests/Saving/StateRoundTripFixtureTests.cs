@@ -316,6 +316,56 @@ public sealed class StateRoundTripFixtureTests
             new WeatherShelterState(SpellSince: 14.0, Sheltering: [Alice, Bob]),
             new WeatherShelterState(null, []),
             """{"SpellSince":14,"Sheltering":[{"Value":11}]}"""),
+
+        new(
+            nameof(CompanionEntry),
+            typeof(CompanionEntry),
+            new CompanionEntry(
+                Who: Bob,
+                Order: CompanionOrder.Guard,
+                Mortality: CompanionMortality.Protected,
+                JoinedAt: 42.5)
+            {
+                WaitSpot = new Spot("hamlet", new Vector3(3f, 0f, 4f), 0.5f),
+                GuardSpot = new Spot("hamlet", new Vector3(6f, 0f, 8f), 1.25f),
+                GuardActor = Alice,
+                HeldBack = true,
+                HeldBackAt = new Spot("hamlet", new Vector3(1f, 0f, 2f), 0.25f),
+                PriorSide = "watch",
+                PriorProtected = true,
+                FriendlyFireHits = 2,
+                FriendlyFireDamage = 14.5,
+                LastFriendlyFireAt = 95.0,
+            },
+            new CompanionEntry(
+                Who: Bob,
+                Order: CompanionOrder.Follow,
+                Mortality: CompanionMortality.Mortal,
+                JoinedAt: 0.0),
+            """{"Who":{"Value":22},"Order":0,"Mortality":0,"JoinedAt":42.5}"""),
+
+        new(
+            nameof(CompanionsState),
+            typeof(CompanionsState),
+            new CompanionsState(
+                Leader: Alice,
+                Members:
+                [
+                    new CompanionEntry(
+                        Who: Bob,
+                        Order: CompanionOrder.Stay,
+                        Mortality: CompanionMortality.Protected,
+                        JoinedAt: 10.0)
+                    {
+                        WaitSpot = new Spot("hamlet", new Vector3(2f, 0f, 3f), 0f),
+                        PriorSide = "town",
+                        FriendlyFireHits = 1,
+                        FriendlyFireDamage = 4.0,
+                        LastFriendlyFireAt = 25.0,
+                    },
+                ]),
+            new CompanionsState(Alice, []),
+            """{"Leader":{"Value":11},"Members":[{"Who":{"Value":22},"Order":1,"Mortality":1,"JoinedAt":10}]}"""),
     ];
 
     public static TheoryData<string> FixtureNames => [.. Fixtures.Select(f => f.Name)];
@@ -499,6 +549,23 @@ public sealed class StateRoundTripFixtureTests
         Assert.Equal(
             StateSnapshot.Write(savedMechanisms, SavedJson.Default.MechanismsState),
             StateSnapshot.Write(restoredMechanisms.Read(), SavedJson.Default.MechanismsState));
+
+        // 8. Companions (CompanionsState)
+        ActorId leader = hamlet.Ledger.Know(ActorOrigin.Named("player"));
+        ActorId hireling = hamlet.Ledger.Know(ActorOrigin.Named("driver"));
+        hamlet.Roster.Send(leader, Whereabouts.At(new Spot(Hamlet.Gate, Vector3.Zero)));
+        hamlet.Roster.Send(hireling, Whereabouts.At(new Spot(Hamlet.Gate, new Vector3(2f, 0f, 0f))));
+        hamlet.Roster.Step(11.0);
+        Companions companions = new(leader, hamlet.Ledger, hamlet.Roster, hamlet.Sides);
+        Assert.Null(companions.Join(hireling, now: 11.0));
+        companions.OrderGuard(hireling, now: 12.0, spot: new Spot(Hamlet.Gate, new Vector3(4f, 0f, 1f)));
+        companions.NoteFriendlyFire(hireling, damage: 3.5, now: 15.0);
+        CompanionsState savedCompanions = StateSnapshot.RoundTrip(companions.Read(), SavedJson.Default.CompanionsState);
+        Companions restoredCompanions = new(leader, hamlet.Ledger, hamlet.Roster, hamlet.Sides);
+        restoredCompanions.Restore(savedCompanions);
+        Assert.Equal(
+            StateSnapshot.Write(savedCompanions, SavedJson.Default.CompanionsState),
+            StateSnapshot.Write(restoredCompanions.Read(), SavedJson.Default.CompanionsState));
     });
 
     private sealed class PlainJourneys : IJourneyRules

@@ -58,6 +58,10 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
     /// <summary>For a test: why a piece of ground can't be loaded, if it can't.</summary>
     internal Func<Part, string?> Damaged { get; set; } = _ => null;
 
+    /// <summary>Optional crossing party filter and post-move commit hook (for example <see cref="Companions"/>).</summary>
+    internal Action<Trip, List<Traveller>>? FilterParty { get; set; }
+    internal Action<Trip, IReadOnlyList<Arrival>>? OnMoved { get; set; }
+
     private Spot Here => roster.Where(player)!.Value;
 
     /// <summary>One update, whether or not the world goes on.</summary>
@@ -146,6 +150,9 @@ internal sealed class ParishTrips(ActorId player, Atlas atlas, ParishGround grou
 
     public double? Follows(Trip trip, ActorId who, float far) => Folk.Comes(trip.Through!.Value, who, far);
     public bool GivesUp(ActorId who, double waited) => Folk.GivesUp(who, waited, door => Doors.Bolted && (door == ParishMap.RuinDoor.At || door == ParishMap.WayOut.At));
+
+    public void Party(Trip trip, List<Traveller> along) => FilterParty?.Invoke(trip, along);
+    public void Moved(Trip trip, IReadOnlyList<Arrival> arrivals) => OnMoved?.Invoke(trip, arrivals);
 
     public Spot? Room(in Traveller who, in Spot near, IReadOnlyList<Arrival> taken) => spots.Near(who.Who, near, who.Body, taken);
     public Spot Settles(in Traveller who, in Spot found) => spots.OnFloor(found);

@@ -306,6 +306,31 @@ Said? said = talk.Ask(new Spoken("mara", "player", clock.Now), "ask");
 
 **To see it:** `fire` in a village on the island, and ask the people there: Use at somebody, or `ask kaya`, `who-told kaya` and `mind kaya` by typing. Ask again the next day, and a week later. `town.heard` prints what you have been told and from whom. `crossroads/Towns/TownAsking.cs` has the list.
 
+### Coming along, in code
+
+`RustyWorlds.Actors.Companions` coordinates a leader's small party on the same `ActorId` identities over `Ledger`, `Roster`, `Sides`, and optionally `Locations`, `ClearSpots`, `Contents`, and `Yields` (#13400).
+
+```csharp
+Companions companions = new(player, ledger, roster, sides, rules, locations, clearSpots, contents, yields);
+
+companions.Join(guard, clock.Now, CompanionOrder.Follow);
+companions.OrderStay(scout, clock.Now, at: gateSpot);
+companions.OrderGuard(knight, clock.Now, actor: player);
+companions.GiveItem(guard, ItemDefinitionId.Parse("bandage"), 1, new Cause("supplied", player));
+
+// Wire into ICrossingRules.Party / ICrossingRules.Moved so restricted companions wait outside on commit
+// and failed crossings never mutate companion state:
+//   Party: companions.FilterCrossingParty(trip, along);
+//   Moved: companions.OnCrossingMoved(trip, arrivals);
+```
+
+- **Orders and identity:** `Follow`, `Stay`, and `Guard` (an actor or a fixed `Spot`) keep the actor's existing `ActorId`, update `Roster` whereabouts (`Whereabouts.InCompanyOf` or `Whereabouts.At`), align `Side` while in service, and restore prior side and protection when dismissed or leaving voluntarily (`ICompanionRules.DepartureReason`).
+- **Friendly fire and betrayal:** `NoteFriendlyFire` tracks hits and damage across saves; `ICompanionRules.OnFriendlyFire` chooses `Tolerate`, `Warn`, `Leave`, or `TurnHostile` (persisting `Attitude.Hostile` in `Ledger`).
+- **Pack handover:** `GiveItem`, `TakeItem`, and `Exchange` run atomically through `Contents` + `Deal`, respecting capacity limits, `Container.LetsGo` (`ContainerStop.Kept`), full-pack swaps, and `Histories`.
+- **Safe regrouping and crossings:** `Step` and `TryRegroup` regroup separated or stuck followers onto clear floor via `ClearSpots` without teleporting across walls or into blocked space. Restricted companions (`ICompanionRules.MayCross == false`) are held back cleanly at the entrance on commit and rejoin automatically when the leader returns to shared ground.
+- **Mortality and defeat extraction:** `ICompanionRules.Mortality` chooses `Mortal` (dies and leaves service, staying dead in `Ledger`) or `Protected` (downs and recovers in service). `TryPlanExtraction` / `BeginExtraction` hand a surviving rescuer's `DefeatPlan` straight to `DefeatRecovery`.
+- **Minds and saves:** `Evaluate` and `CompanionMind` run with zero per-step allocations, skip yielded actors (`Yields`), and expose `LeaderDown` for `Courage`. Save and restore with `Companions.Read()` / `Restore(CompanionsState)`.
+
 ## Few or many
 
 | | A village | A town of hundreds | A country |

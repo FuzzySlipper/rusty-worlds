@@ -194,6 +194,8 @@ internal sealed class ParishScene : IScene, IActorMaker<object, object>, IRoster
         public Text? Find(string id) => null;
     }
     internal Atlas Atlas { get; } = ParishMap.Places();
+    internal Ledger Ledger => ledger;
+    internal ClearSpots Spots => spots;
     internal Roster Roster { get; }
     internal ParishTrips Trips { get; }
     internal ActorId Player { get; }

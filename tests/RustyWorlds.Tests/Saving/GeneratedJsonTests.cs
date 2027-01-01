@@ -40,6 +40,8 @@ namespace RustyWorlds.Tests.Saving;
 [JsonSerializable(typeof(ClimbSaveState))]
 [JsonSerializable(typeof(ClimbStaminaState))]
 [JsonSerializable(typeof(ClockState))]
+[JsonSerializable(typeof(CompanionEntry))]
+[JsonSerializable(typeof(CompanionsState))]
 [JsonSerializable(typeof(ConditionState))]
 [JsonSerializable(typeof(CourageState))]
 [JsonSerializable(typeof(DoingState))]
