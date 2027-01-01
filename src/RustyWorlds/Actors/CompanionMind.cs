@@ -19,6 +19,7 @@ public sealed class CompanionMind(
 {
     private readonly Companions companions = companions ?? throw new ArgumentNullException(nameof(companions));
     private CompanionDirective last;
+    private bool reportedLeaderDown;
 
     /// <summary>Most recent directive computed by this mind.</summary>
     public CompanionDirective Last => last;
@@ -29,9 +30,39 @@ public sealed class CompanionMind(
     /// <summary>Pace used when walking beside the leader or returning to a post.</summary>
     public float FollowPace { get; init; } = 0.85f;
 
+    /// <summary>
+    /// Optional turn-owner gate (for example backed by <see cref="Walking.IMeleeTurns"/> / <see cref="Walking.MeleeCircle"/>
+    /// or <see cref="Pressure"/>). Returning false suppresses melee strikes so the companion holds and faces the threat without
+    /// striking out of turn.
+    /// </summary>
+    public Func<ActorId, ActorId, bool>? MayStrike { get; init; }
+
+    /// <summary>
+    /// Optional morale owner (<see cref="Courage"/>). Leader loss is forwarded once via <see cref="Courage.Sees"/>,
+    /// and when morale breaks (<see cref="Heart.Broken"/> without <see cref="Courage.FightsOn"/>) the companion retreats
+    /// instead of overriding morale to attack.
+    /// </summary>
+    public Courage? Courage { get; init; }
+
+    /// <summary>Optional perception delay in seconds passed to <see cref="Courage.Sees"/> when noticing <see cref="Loss.Leader"/>.</summary>
+    public float LeaderLossDelay { get; init; }
+
     public Wish Choose(Knowing knowing)
     {
         last = companions.Evaluate(knowing.Self, knowing);
+        if (Courage is not null)
+        {
+            if (last.LeaderDown && !reportedLeaderDown)
+            {
+                reportedLeaderDown = true;
+                Courage.Sees(Loss.Leader, LeaderLossDelay);
+            }
+            else if (!last.LeaderDown)
+            {
+                reportedLeaderDown = false;
+            }
+        }
+
         switch (last.Intent)
         {
             case CompanionIntent.Incapacitated:
@@ -41,12 +72,21 @@ public sealed class CompanionMind(
             case CompanionIntent.EngageThreat when last.TargetActor is ActorId foe:
                 if (TryFindSeen(knowing.Others, foe, out Seen target))
                 {
+                    if (Courage is { Is: Heart.Broken, FightsOn: false })
+                        return new Wish(Way.From, Toward: target.Feet, Pace: EngagePace);
+
                     float dist = Vector3.Distance(knowing.Here.Feet, target.Feet);
                     Vector3 look = target.Feet - knowing.Here.Feet;
                     if (attackAction is not null && target.Clear && dist <= attackReach)
-                        return new Wish(Way.Stay, Look: look, Do: attackAction, At: foe);
+                    {
+                        if (MayStrike is null || MayStrike(knowing.Self, foe))
+                            return new Wish(Way.Stay, Look: look, Do: attackAction, At: foe);
+                        return new Wish(Way.Stay, Look: look);
+                    }
                     return new Wish(Way.After, Pace: EngagePace, Look: look, At: foe);
                 }
+                if (Courage is { Is: Heart.Broken, FightsOn: false })
+                    return default;
                 return new Wish(Way.After, Pace: EngagePace, At: foe);
 
             case CompanionIntent.FollowLeader:

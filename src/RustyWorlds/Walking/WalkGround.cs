@@ -90,6 +90,20 @@ public sealed class WalkGround(Barriers barriers)
 
     public bool Routes(ulong grid, Vector3 from, Vector3 to, uint visited) => Ask(grid, from, to, 1f, visited).Outcome == NavigationPathOutcome.Reached;
 
+    /// <summary>
+    /// Whether a body can traverse from <paramref name="from"/> to <paramref name="to"/> without crossing a sealed wall or shut door:
+    /// either there is no wall/door in the straight line between them, or a published navigation grid that respects shut doors
+    /// routes between them.
+    /// </summary>
+    internal bool CanReach(BodySize body, Vector3 from, Vector3 to, uint visited = 8192)
+    {
+        if (!Walled(body, from, to)) return true;
+        ReadOnlyMemory<NavigationGridInfo> grids = spatial.ReadNavigationGrids(new NavigationGridsRequest(session));
+        foreach (NavigationGridInfo info in grids.Span)
+            if (KnowsDoors(info.GridId) && Routes(info.GridId, from, to, visited)) return true;
+        return false;
+    }
+
     /// <summary>Whether something stops a blow on the line between two points.</summary>
     internal bool Wards(Vector3 from, Vector3 to) => barriers.Stops(Reaching.Blow, from, to);
 

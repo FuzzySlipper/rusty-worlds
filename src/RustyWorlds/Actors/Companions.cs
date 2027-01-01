@@ -34,7 +34,7 @@ public sealed class Companions : IExplains
 
     private readonly List<Member> members = [];
     private readonly List<ActorId> activeIds = [];
-    private readonly List<(ActorId Who, Spot WaitSpot)> pendingHoldbacks = [];
+    private readonly List<(ActorId Who, Spot WaitSpot, ActorId? DependentAnchor)> pendingHoldbacks = [];
     private readonly (ActorId Who, Spot At)[] singlePlace = new (ActorId, Spot)[1];
     private Trip? pendingTrip;
 
@@ -137,7 +137,8 @@ public sealed class Companions : IExplains
             m.HeldBack,
             m.HeldBackAt,
             m.FriendlyFireHits,
-            m.FriendlyFireDamage);
+            m.FriendlyFireDamage,
+            AccompaniesLeaderChain(m.Who));
         return true;
     }
 
@@ -463,6 +464,7 @@ public sealed class Companions : IExplains
     /// <summary>
     /// Hook for <see cref="ICrossingRules.Party"/>: applies <see cref="ICompanionRules.MayCross"/> and
     /// <see cref="ICompanionRules.MustFitOnCrossing"/> to companions in <paramref name="along"/> without mutating state yet.
+    /// Dependent guards whose guarded actor is held back are also held back together with their anchor.
     /// Any held-back companion is only committed in <see cref="OnCrossingMoved"/> so failed crossings stay 100% coherent.
     /// </summary>
     public void FilterCrossingParty(Trip trip, List<Traveller> along)
@@ -473,6 +475,7 @@ public sealed class Companions : IExplains
         pendingTrip = trip;
         pendingHoldbacks.Clear();
 
+        // Pass 1: hold back companions that are incapacitated or directly refused by MayCross.
         for (int i = along.Count - 1; i >= 0; i--)
         {
             ActorId who = along[i].Who;
@@ -484,19 +487,48 @@ public sealed class Companions : IExplains
             {
                 along.RemoveAt(i);
                 Spot? waitAt = trip.Through ?? trip.ReturnTo ?? CurrentSpot(who) ?? CurrentSpot(leader);
-                if (waitAt is Spot spot) pendingHoldbacks.Add((who, spot));
+                if (waitAt is Spot spot) pendingHoldbacks.Add((who, spot, null));
             }
-            else
+        }
+
+        // Pass 2 (fixed point): hold back any guard whose guarded actor is not crossing (held back or absent from along).
+        bool removedAny;
+        do
+        {
+            removedAny = false;
+            for (int i = along.Count - 1; i >= 0; i--)
             {
-                along[i] = along[i] with { MustFit = rules.MustFitOnCrossing(who, trip) };
+                ActorId who = along[i].Who;
+                int index = IndexOf(who);
+                if (index < 0) continue;
+                Member m = members[index];
+                if (m.Order != CompanionOrder.Guard || m.GuardActor is not ActorId anchor || anchor == leader) continue;
+
+                bool anchorCrossing = ContainsTraveller(along, anchor);
+                if (anchorCrossing) continue;
+
+                along.RemoveAt(i);
+                Spot? anchorWait = TryPendingHoldbackSpot(anchor) ?? trip.Through ?? trip.ReturnTo ?? CurrentSpot(anchor) ?? CurrentSpot(who) ?? CurrentSpot(leader);
+                if (anchorWait is Spot spot) pendingHoldbacks.Add((who, spot, anchor));
+                removedAny = true;
             }
+        }
+        while (removedAny);
+
+        // Pass 3: apply MustFit policy to companions that are crossing.
+        for (int i = 0; i < along.Count; i++)
+        {
+            ActorId who = along[i].Who;
+            if (IndexOf(who) < 0) continue;
+            along[i] = along[i] with { MustFit = rules.MustFitOnCrossing(who, trip) };
         }
     }
 
     /// <summary>
     /// Hook for <see cref="ICrossingRules.Moved"/>: atomically commits held-back companions (moving their ledger whereabouts
-    /// to their outside waiting spot before the old ground unloads), resets stuck timers for companions that crossed,
-    /// and rejoins previously held-back companions when the leader returns to shared ground.
+    /// to their outside waiting spot before the old ground unloads, keeping dependent guards with their held anchor),
+    /// resets stuck timers for companions that crossed, and rejoins previously held-back companions when the leader returns
+    /// to shared ground.
     /// </summary>
     public void OnCrossingMoved(Trip trip, IReadOnlyList<Arrival> arrivals)
     {
@@ -505,29 +537,9 @@ public sealed class Companions : IExplains
 
         Spot? leaderSpot = FindLeaderArrival(arrivals) ?? CurrentSpot(leader);
 
-        // 1. Rejoin previously held-back companions whose waiting spot is on the leader's new ground (and now allowed).
+        // 1. Rejoin previously held-back companions (anchors before dependent guards via fixed-point loop).
         if (leaderSpot is Spot landed)
-        {
-            for (int i = 0; i < members.Count; i++)
-            {
-                Member m = members[i];
-                if (!m.HeldBack || m.HeldBackAt is not Spot waitSpot) continue;
-                if (!ledger.Knows(m.Who) || ledger.FateOf(m.Who) != Fate.Alive) continue;
-                if (!AccompaniesOrder(m)) continue;
-                if (!SameGround(landed.Place, waitSpot.Place) || !rules.MayCross(m.Who, trip)) continue;
-
-                m.HeldBack = false;
-                m.HeldBackAt = null;
-                m.StuckElapsed = 0f;
-                m.HasProgressSample = false;
-                m.NextRegroupAt = 0;
-
-                ActorId companyWith = m.Order == CompanionOrder.Guard && m.GuardActor is ActorId guarded ? guarded : leader;
-                roster.Send(m.Who, Whereabouts.InCompanyOf(companyWith));
-                if (roster.PresenceOf(m.Who) == Presence.Away) roster.GoAfter(m.Who);
-                rules.OnRejoined(m.Who, landed);
-            }
-        }
+            RejoinHeldBackOnGround(landed, trip);
 
         // 2. Reset progress tracking for companions that arrived with the leader.
         for (int i = 0; i < arrivals.Count; i++)
@@ -547,7 +559,7 @@ public sealed class Companions : IExplains
         {
             for (int i = 0; i < pendingHoldbacks.Count; i++)
             {
-                (ActorId who, Spot rawSpot) = pendingHoldbacks[i];
+                (ActorId who, Spot rawSpot, ActorId? dependentAnchor) = pendingHoldbacks[i];
                 int index = IndexOf(who);
                 if (index < 0) continue;
                 Member m = members[index];
@@ -556,7 +568,12 @@ public sealed class Companions : IExplains
                 m.HeldBackAt = waitSpot;
                 m.StuckElapsed = 0f;
                 m.HasProgressSample = false;
-                roster.Send(who, Whereabouts.At(waitSpot));
+
+                if (dependentAnchor is ActorId anchor && ledger.Knows(anchor) && !ledger.IsOver(anchor))
+                    roster.Send(who, Whereabouts.InCompanyOf(anchor));
+                else
+                    roster.Send(who, Whereabouts.At(waitSpot));
+
                 rules.OnHeldBack(who, trip, waitSpot);
             }
             pendingHoldbacks.Clear();
@@ -604,14 +621,7 @@ public sealed class Companions : IExplains
         if (change.Is == Fate.Alive && m.HeldBack && m.HeldBackAt is Spot waitSpot && AccompaniesOrder(m))
         {
             if (HasLiveBody(leader) && CurrentSpot(leader) is Spot leaderSpot && SameGround(leaderSpot.Place, waitSpot.Place))
-            {
-                m.HeldBack = false;
-                m.HeldBackAt = null;
-                ActorId companyWith = m.Order == CompanionOrder.Guard && m.GuardActor is ActorId guarded ? guarded : leader;
-                roster.Send(m.Who, Whereabouts.InCompanyOf(companyWith));
-                if (roster.PresenceOf(m.Who) == Presence.Away) roster.GoAfter(m.Who);
-                rules.OnRejoined(m.Who, leaderSpot);
-            }
+                RejoinHeldBackOnGround(leaderSpot, trip: null);
         }
     }
 
@@ -664,22 +674,11 @@ public sealed class Companions : IExplains
             // Rejoin if leader walked back near where a held-back companion waited on shared ground.
             if (m.HeldBack && m.HeldBackAt is Spot waitSpot && leaderLive && leaderSpot is Spot backSpot && AccompaniesOrder(m))
             {
-                if (SameGround(backSpot.Place, waitSpot.Place))
+                if (CanRejoinHeldBack(m, backSpot, trip: null, requireProximity: true))
                 {
-                    bool returned = string.Equals(backSpot.Place, waitSpot.Place, StringComparison.Ordinal)
-                        || Vector3.Distance(roster.InScene(backSpot.Place, backSpot.Feet), roster.InScene(waitSpot.Place, waitSpot.Feet)) <= tuning.GuardRadius;
-                    if (returned)
-                    {
-                        m.HeldBack = false;
-                        m.HeldBackAt = null;
-                        m.StuckElapsed = 0f;
-                        m.HasProgressSample = false;
-                        m.NextRegroupAt = 0;
-                        ActorId companyWith = m.Order == CompanionOrder.Guard && m.GuardActor is ActorId guarded ? guarded : leader;
-                        roster.Send(m.Who, Whereabouts.InCompanyOf(companyWith));
-                        if (roster.PresenceOf(m.Who) == Presence.Away) roster.GoAfter(m.Who);
-                        rules.OnRejoined(m.Who, backSpot);
-                    }
+                    RejoinMember(m, backSpot);
+                    // Also allow any dependent guard held back with m to rejoin immediately.
+                    RejoinHeldBackOnGround(backSpot, trip: null, requireProximity: true);
                 }
                 continue;
             }
@@ -739,9 +738,10 @@ public sealed class Companions : IExplains
     }
 
     /// <summary>
-    /// Attempts to safely regroup <paramref name="companion"/> to a valid clear walkable spot near the leader on the same ground.
-    /// Never teleports across walls or into blocked space; <paramref name="allowLeaderSpotFallback"/> is reserved for explicit
-    /// crossing-arrival fallbacks onto the leader's validated landing spot.
+    /// Attempts to safely regroup <paramref name="companion"/> to a valid clear walkable spot near their anchor on shared live ground.
+    /// Respects crossing holdbacks and <see cref="CompanionOrder.Stay"/>/fixed-post orders, never teleports across sealed walls or
+    /// shut doors without a traversable path, and reserves <paramref name="allowLeaderSpotFallback"/> for explicit crossing-arrival
+    /// fallbacks onto a validated landing spot.
     /// </summary>
     public bool TryRegroup(ActorId companion, double now, bool allowLeaderSpotFallback = false)
     {
@@ -749,8 +749,26 @@ public sealed class Companions : IExplains
         if (index < 0) return false;
         Member m = members[index];
         if (!ledger.Knows(companion) || ledger.FateOf(companion) != Fate.Alive) return false;
-        if (!HasLiveBody(leader) || CurrentSpot(leader) is not Spot leaderSpot) return false;
-        return TryRegroupMember(m, leaderSpot, now, allowLeaderSpotFallback);
+        if (m.HeldBack || !AccompaniesOrder(m)) return false;
+
+        ActorId anchor = m.Order == CompanionOrder.Guard && m.GuardActor is ActorId guarded ? guarded : leader;
+        if (anchor != leader && IndexOf(anchor) is >= 0 and int anchorIdx && members[anchorIdx].HeldBack) return false;
+        if (!HasLiveBody(anchor) || CurrentSpot(anchor) is not Spot anchorSpot) return false;
+
+        if (!allowLeaderSpotFallback)
+        {
+            if (!ShareLiveGround(anchor, companion)) return false;
+        }
+        else if (roster.PresenceOf(companion) == Presence.Away)
+        {
+            if (ledger.WhereaboutsOf(companion)?.Kind != WhereKind.Company) return false;
+        }
+        else if (!ShareLiveGround(anchor, companion))
+        {
+            return false;
+        }
+
+        return TryRegroupMember(m, anchorSpot, now, allowLeaderSpotFallback);
     }
 
     /// <summary>
@@ -790,12 +808,14 @@ public sealed class Companions : IExplains
         if (index >= 0)
         {
             Member rescuer = members[index];
-            if (!AccompaniesOrder(rescuer))
+            if (!IsInCompanyChainOf(rescuer.Who, leader))
             {
                 rescuer.Order = CompanionOrder.Follow;
                 rescuer.WaitSpot = null;
                 rescuer.GuardSpot = null;
                 rescuer.GuardActor = null;
+                rescuer.HeldBack = false;
+                rescuer.HeldBackAt = null;
                 roster.Send(rescuer.Who, Whereabouts.InCompanyOf(leader));
             }
         }
@@ -1017,23 +1037,26 @@ public sealed class Companions : IExplains
             of.Add(About.Why, $"struck by leader {m.FriendlyFireHits} time(s) for {m.FriendlyFireDamage:0.#} damage");
     }
 
-    private bool TryRegroupMember(Member m, in Spot leaderSpot, double now, bool allowLeaderSpotFallback)
+    private bool TryRegroupMember(Member m, in Spot anchorSpot, double now, bool allowLeaderSpotFallback)
     {
         m.NextRegroupAt = now + tuning.RegroupRetrySeconds;
-        Spot fromSpot = CurrentSpot(m.Who) ?? leaderSpot;
+        Spot? current = CurrentSpot(m.Who);
+        if (!allowLeaderSpotFallback && current is null) return false;
+        Spot fromSpot = current ?? anchorSpot;
         BodySize body = roster.SizeOf(m.Who);
 
-        Spot? candidate = rules.FindRegroupSpot(m.Who, leaderSpot, body, allowLeaderSpotFallback);
+        Spot? candidate = rules.FindRegroupSpot(m.Who, anchorSpot, body, allowLeaderSpotFallback);
         if (candidate is null && clearSpots is not null)
-            candidate = clearSpots.Near(m.Who, leaderSpot, body);
-        if (candidate is null && allowLeaderSpotFallback && roster.IsReady(leaderSpot))
-            candidate = leaderSpot;
+            candidate = clearSpots.Near(m.Who, anchorSpot, body);
+        if (candidate is null && allowLeaderSpotFallback && roster.IsReady(anchorSpot))
+            candidate = anchorSpot;
 
         if (candidate is not Spot target) return false;
         target = Normalize(target);
         if (!roster.IsReady(target)) return false;
-        if (!SameGround(leaderSpot.Place, target.Place)) return false;
-        if (!rules.AcceptsRegroupSpot(m.Who, leaderSpot, target)) return false;
+        if (!SameGround(anchorSpot.Place, target.Place)) return false;
+        if (!allowLeaderSpotFallback && !HasTraversableRegroupPath(m.Who, body, fromSpot, target)) return false;
+        if (!rules.AcceptsRegroupSpot(m.Who, anchorSpot, target)) return false;
 
         singlePlace[0] = (m.Who, target);
         roster.SetDown(singlePlace);
@@ -1042,6 +1065,112 @@ public sealed class Companions : IExplains
         m.HasProgressSample = true;
         rules.OnRegrouped(m.Who, fromSpot, target);
         return true;
+    }
+
+    private bool HasTraversableRegroupPath(ActorId companion, BodySize body, in Spot from, in Spot to)
+    {
+        if (rules.CanTraverseForRegroup(companion, from, to) is bool gameAnswer) return gameAnswer;
+        if (clearSpots is not null) return clearSpots.CanReach(body, from, to);
+        return true;
+    }
+
+    private void RejoinHeldBackOnGround(in Spot landed, Trip? trip, bool requireProximity = false)
+    {
+        bool rejoinedAny;
+        do
+        {
+            rejoinedAny = false;
+            for (int i = 0; i < members.Count; i++)
+            {
+                Member m = members[i];
+                if (!CanRejoinHeldBack(m, landed, trip, requireProximity)) continue;
+                RejoinMember(m, landed);
+                rejoinedAny = true;
+            }
+        }
+        while (rejoinedAny);
+    }
+
+    private bool CanRejoinHeldBack(Member m, in Spot landed, Trip? trip, bool requireProximity)
+    {
+        if (!m.HeldBack || m.HeldBackAt is not Spot waitSpot) return false;
+        if (!ledger.Knows(m.Who) || ledger.FateOf(m.Who) != Fate.Alive) return false;
+        if (!AccompaniesOrder(m)) return false;
+        if (!SameGround(landed.Place, waitSpot.Place)) return false;
+        if (trip is not null && !rules.MayCross(m.Who, trip)) return false;
+
+        if (m.Order == CompanionOrder.Guard && m.GuardActor is ActorId anchor && anchor != leader)
+        {
+            if (!ledger.Knows(anchor) || ledger.FateOf(anchor) != Fate.Alive) return false;
+            int anchorIdx = IndexOf(anchor);
+            if (anchorIdx >= 0 && members[anchorIdx].HeldBack) return false;
+        }
+
+        if (requireProximity)
+        {
+            bool returned = string.Equals(landed.Place, waitSpot.Place, StringComparison.Ordinal)
+                || Vector3.Distance(roster.InScene(landed.Place, landed.Feet), roster.InScene(waitSpot.Place, waitSpot.Feet)) <= tuning.GuardRadius;
+            if (!returned) return false;
+        }
+
+        return true;
+    }
+
+    private void RejoinMember(Member m, in Spot landed)
+    {
+        m.HeldBack = false;
+        m.HeldBackAt = null;
+        m.StuckElapsed = 0f;
+        m.HasProgressSample = false;
+        m.NextRegroupAt = 0;
+
+        ActorId companyWith = m.Order == CompanionOrder.Guard && m.GuardActor is ActorId guarded ? guarded : leader;
+        roster.Send(m.Who, Whereabouts.InCompanyOf(companyWith));
+        if (roster.PresenceOf(m.Who) == Presence.Away) roster.GoAfter(m.Who);
+        rules.OnRejoined(m.Who, landed);
+    }
+
+    private bool IsInCompanyChainOf(ActorId who, ActorId root)
+    {
+        ActorId cur = who;
+        for (int depth = 0; depth < 32; depth++)
+        {
+            if (!ledger.Knows(cur)) return false;
+            if (ledger.WhereaboutsOf(cur) is not { Kind: WhereKind.Company, With: ActorId next }) return false;
+            if (next == root) return true;
+            cur = next;
+        }
+        return false;
+    }
+
+    private bool AccompaniesLeaderChain(ActorId who)
+    {
+        ActorId cur = who;
+        for (int depth = 0; depth < 32; depth++)
+        {
+            int idx = IndexOf(cur);
+            if (idx < 0) return IsInCompanyChainOf(cur, leader);
+            Member m = members[idx];
+            if (!ledger.Knows(m.Who) || ledger.FateOf(m.Who) != Fate.Alive) return false;
+            if (m.HeldBack || !AccompaniesOrder(m)) return false;
+            if (m.Order == CompanionOrder.Follow || m.GuardActor is null || m.GuardActor == leader) return true;
+            cur = m.GuardActor.Value;
+        }
+        return false;
+    }
+
+    private static bool ContainsTraveller(List<Traveller> along, ActorId who)
+    {
+        for (int i = 0; i < along.Count; i++)
+            if (along[i].Who == who) return true;
+        return false;
+    }
+
+    private Spot? TryPendingHoldbackSpot(ActorId who)
+    {
+        for (int i = 0; i < pendingHoldbacks.Count; i++)
+            if (pendingHoldbacks[i].Who == who) return pendingHoldbacks[i].WaitSpot;
+        return null;
     }
 
     private void Depart(int index, CompanionDepartureKind kind, double now, string? reason)

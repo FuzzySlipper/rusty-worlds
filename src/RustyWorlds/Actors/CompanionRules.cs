@@ -149,13 +149,11 @@ public readonly record struct CompanionStatus(
     bool HeldBack,
     Spot? HeldBackAt,
     int FriendlyFireHits,
-    double FriendlyFireDamage)
+    double FriendlyFireDamage,
+    bool AccompaniesLeader = false)
 {
     /// <summary>Whether this companion is currently downed (<see cref="Fate.Down"/>) and unable to fight or cross.</summary>
     public bool IsIncapacitated => Fate == Fate.Down;
-
-    /// <summary>Whether this companion's current order accompanies the leader across places (when alive and not held back).</summary>
-    public bool AccompaniesLeader => Fate == Fate.Alive && !HeldBack && (Order == CompanionOrder.Follow || (Order == CompanionOrder.Guard && GuardSpot is null));
 }
 
 /// <summary>Zero-allocation per-step directive for a companion's mind or group combat role coordinator.</summary>
@@ -241,6 +239,12 @@ public interface ICompanionRules
     /// Return null to fall back to the <see cref="ClearSpots"/> supplied to <see cref="Companions"/> (if any).
     /// </summary>
     Spot? FindRegroupSpot(ActorId companion, in Spot leaderSpot, BodySize body, bool isCrossingFallback) => null;
+
+    /// <summary>
+    /// Optional custom traversal check from <paramref name="from"/> to <paramref name="to"/> before same-ground regrouping.
+    /// Return null to use the built-in <see cref="ClearSpots"/> wall and published navigation-grid reachability check.
+    /// </summary>
+    bool? CanTraverseForRegroup(ActorId companion, in Spot from, in Spot to) => null;
 
     /// <summary>
     /// Optional extra validation for a candidate regroup spot (for example checking grid reachability or unlocked doors).

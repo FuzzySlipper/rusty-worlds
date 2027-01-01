@@ -792,6 +792,340 @@ public sealed class CompanionsTests
         Assert.Equal(WhereKind.Company, game.Game.Game.Ledger.WhereaboutsOf(ally)?.Kind);
     }
 
+    [Fact]
+    public void Automatic_and_manual_regroup_refuse_to_teleport_through_sealed_wall_even_when_room_fits_two_bodies() => Bed.Run(
+    [
+        // Open floor from (-40,-1,-40) to (40,0,40), plus a LARGE 6m x 6m sealed room around (25, 0, 0) that easily fits two bodies.
+        new Solid(new(-40, -1, -40), new(40, 0, 40)),
+        new Solid(new(22f, 0, -3.2f), new(22.3f, 3, 3.2f)),
+        new Solid(new(27.7f, 0, -3.2f), new(28f, 3, 3.2f)),
+        new Solid(new(22f, 0, -3.2f), new(28f, 3, -2.9f)),
+        new Solid(new(22f, 0, 2.9f), new(28f, 3, 3.2f)),
+    ], bed =>
+    {
+        Atlas atlas = new();
+        atlas.Outermost("field");
+        Hamlet game = new() { Atlas = atlas };
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        ClearSpots spots = new(atlas, game.Roster, ground);
+        Locations locations = new(atlas, game.Ledger, game.Roster);
+
+        // Leader stands inside the large sealed room; companion stands outside well beyond RegroupDistance (15m).
+        ActorId leader = Put(game, "captain", new(25, 0, 0), "party", place: "field");
+        ActorId companion = Put(game, "guard", new(-5, 0, 0), "watch", place: "field");
+        Companions companions = new(leader, game.Ledger, game.Roster, game.Sides, locations: locations, clearSpots: spots,
+            tuning: new CompanionTuning { RegroupDistance = 15f, RegroupRetrySeconds = 1f });
+        Assert.Null(companions.Join(companion, 1.0));
+        game.Roster.Step(1.0);
+
+        // Prove the room genuinely has a clear landing spot beside the leader (it easily fits two bodies).
+        Spot leaderSpot = game.Roster.Where(leader)!.Value;
+        Assert.NotNull(spots.Near(companion, leaderSpot, Hamlet.Person));
+
+        Spot outsideBefore = game.Roster.Where(companion)!.Value;
+
+        // Neither automatic Step nor manual TryRegroup may teleport the follower through the sealed wall!
+        companions.Step(2.0, 0.05f);
+        Assert.Equal(outsideBefore, game.Roster.Where(companion)!.Value);
+
+        Assert.False(companions.TryRegroup(companion, now: 4.0));
+        Assert.Equal(outsideBefore, game.Roster.Where(companion)!.Value);
+    });
+
+    [Fact]
+    public void Regroup_succeeds_around_wall_when_published_nav_grid_routes_through_open_doorway() => Bed.Run(
+    [
+        // Open floor plus a 6m x 6m room around (25, 0, 0) WITH a 2m-wide doorway on the +Z wall (x = 24..26).
+        new Solid(new(-40, -1, -40), new(40, 0, 40)),
+        new Solid(new(22f, 0, -3.2f), new(22.3f, 3, 3.2f)),
+        new Solid(new(27.7f, 0, -3.2f), new(28f, 3, 3.2f)),
+        new Solid(new(22f, 0, -3.2f), new(28f, 3, -2.9f)),
+        new Solid(new(22f, 0, 2.9f), new(24f, 3, 3.2f)),
+        new Solid(new(26f, 0, 2.9f), new(28f, 3, 3.2f)),
+    ], bed =>
+    {
+        // Derive a real Engine navigation grid covering both outside and inside through the doorway.
+        WalkGrid grid = bed.Grid(1, new(-10, -1, -10), new(32, 4, 10));
+        Atlas atlas = new();
+        atlas.Outermost("field");
+        Hamlet game = new() { Atlas = atlas };
+        WalkGround ground = new(new Barriers(bed.Engine.Spatial, bed.Session));
+        ClearSpots spots = new(atlas, game.Roster, ground);
+        Locations locations = new(atlas, game.Ledger, game.Roster);
+
+        ActorId leader = Put(game, "captain", new(25, 0, 0), "party", place: "field");
+        ActorId companion = Put(game, "guard", new(2, 0, 0), "watch", place: "field");
+        Companions companions = new(leader, game.Ledger, game.Roster, game.Sides, locations: locations, clearSpots: spots,
+            tuning: new CompanionTuning { RegroupDistance = 15f, RegroupRetrySeconds = 1f });
+        Assert.Null(companions.Join(companion, 1.0));
+        game.Roster.Step(1.0);
+
+        // Straight line hits the west wall, yet the published nav grid routes cleanly through the open doorway!
+        Assert.True(ground.Walled(Hamlet.Person, new(2, 0, 0), new(25, 0, 0)));
+        Assert.True(ground.Routes(grid.Id, new(2, 0, 0), new(25, 0, 0), 8192));
+
+        companions.Step(2.0, 0.05f);
+        Assert.InRange(Vector3.Distance(game.Roster.Where(companion)!.Value.Feet, new(25, 0, 0)), 0.5f, 4.5f);
+    });
+
+    [Fact]
+    public void BeginExtraction_switches_rescuer_guarding_stationary_companion_into_leader_company()
+    {
+        using TripGame game = new() { AtOnce = Readiness.Ready };
+        Spot wilds = new(Parish.Land, new(40, 0, 40));
+        Spot camp = new(Parish.Land, new(5, 0, 5));
+        game.Begin(wilds);
+
+        game.Game.Game.Ledger.Protect(game.Player, true);
+        ActorId waiter = game.Game.Put("guard", new(Parish.Land, new(38, 0, 40)));
+        ActorId rescuer = game.Game.Put("guard", new(Parish.Land, new(39, 0, 40)));
+        game.Game.Step();
+
+        Locations locations = new(game.Atlas, game.Game.Game.Ledger, game.Roster, game.Crossings);
+        Clock clock = new(new TestTimeRules(), [], now: 100.0);
+        TestDefeatRules defeatRules = new()
+        {
+            OnRecoveredAction = (_, _, _) => game.Game.Game.Harm.Heal(game.Player, 10.0, "extracted"),
+        };
+        DefeatRecovery recovery = new(clock, game.Crossings, defeatRules);
+
+        TestCompanionRules rules = new()
+        {
+            // Only the guard watching the stationary companion is chosen to extract.
+            OnPlanExtraction = (_, who, _, _) => who == rescuer ? new DefeatPlan("dragged to camp", Duration: 60.0, Destination: camp) : null,
+        };
+        Companions companions = new(game.Player, game.Game.Game.Ledger, game.Roster, game.Game.Game.Sides, rules, locations);
+        game.Along = companions.FilterCrossingParty;
+        game.OnMoved = companions.OnCrossingMoved;
+
+        Spot waitSpot = game.Roster.Where(waiter)!.Value;
+        Assert.Null(companions.Join(waiter, 100.0, CompanionOrder.Stay, post: waitSpot));
+        Assert.Null(companions.Join(rescuer, 100.0, CompanionOrder.Guard, guardActor: waiter));
+        game.Game.Step();
+
+        // Rescuer is guarding a Stay companion, so they are NOT in the leader's company chain yet!
+        Assert.True(companions.TryGetStatus(rescuer, out CompanionStatus beforeStatus));
+        Assert.False(beforeStatus.AccompaniesLeader);
+        Assert.Equal(waiter, game.Game.Game.Ledger.WhereaboutsOf(rescuer)?.With);
+
+        // Leader falls -> BeginExtraction must re-anchor rescuer into leader's company so rescuer actually crosses!
+        Assert.True(game.Game.Game.Harm.Hurt(game.Player, Blow.Everything("ambush")).WentDown);
+        Assert.True(companions.BeginExtraction(recovery, clock.Now, out CompanionExtraction extraction));
+        Assert.Equal(rescuer, extraction.Rescuer);
+        Assert.Equal(game.Player, game.Game.Game.Ledger.WhereaboutsOf(rescuer)?.With);
+
+        recovery.Step();
+        game.Update(2);
+        DefeatStep done = recovery.Step();
+        Assert.True(done.Completed);
+        Assert.InRange(Vector3.Distance(game.InLand(game.Player), camp.Feet), 0f, 1f);
+        Assert.InRange(Vector3.Distance(game.InLand(rescuer), camp.Feet), 0f, 3f);
+        // Stationary waiter stayed behind at waitSpot.
+        Assert.Equal(WhereKind.At, game.Game.Game.Ledger.WhereaboutsOf(waiter)?.Kind);
+        Assert.Equal(game.Innermost(waitSpot), game.Game.Game.Ledger.WhereaboutsOf(waiter)?.Spot);
+    }
+
+    [Fact]
+    public void Dependent_guard_stays_held_back_with_guarded_actor_on_crossing_and_preserves_orders_on_failure_and_return()
+    {
+        using TripGame game = new() { AtOnce = Readiness.Ready };
+        game.Game.Game.OnCatchUp = (_, _) => { };
+        Spot outside = new(Parish.Land, new(5, 0, 5));
+        Spot doorSpot = new(Parish.Land, new(8, 0, 5));
+        Spot cellarSpot = new(Parish.Cellar, new(2, 0, 2));
+        game.Begin(outside);
+
+        ActorId roadGuard = game.Game.Put("guard", new(Parish.Land, new(6, 0, 5)));
+        ActorId bodyguard = game.Game.Put("guard", new(Parish.Land, new(7, 0, 5)));
+        game.Game.Step();
+
+        Locations locations = new(game.Atlas, game.Game.Game.Ledger, game.Roster, game.Crossings);
+        TestCompanionRules rules = new()
+        {
+            OnMortality = _ => CompanionMortality.Protected,
+            // Only roadGuard is barred from the cellar; bodyguard (who guards roadGuard!) WOULD be allowed on its own.
+            OnMayCross = (who, trip) => !(who == roadGuard && trip.Place == Parish.Cellar),
+        };
+        Companions companions = new(game.Player, game.Game.Game.Ledger, game.Roster, game.Game.Game.Sides, rules, locations);
+        game.Along = companions.FilterCrossingParty;
+        game.OnMoved = companions.OnCrossingMoved;
+
+        Assert.Null(companions.Join(roadGuard, 1.0, CompanionOrder.Follow));
+        Assert.Null(companions.Join(bodyguard, 1.0, CompanionOrder.Guard, guardActor: roadGuard));
+        game.Game.Step();
+
+        // 1. FAILED CROSSING (NoRoom): neither moves, neither is HeldBack, both orders and company links stay intact!
+        Func<Traveller, Spot, IReadOnlyList<Arrival>, Spot?> normalRoom = game.Finds;
+        game.Finds = (_, _, _) => null;
+        Trip? failed = null;
+        failed = new("door", cellarSpot) { Through = doorSpot, Then = end => { if (!end.Arrived) companions.OnCrossingFailed(failed!); } };
+        Assert.Null(game.Crossings.Ask(failed));
+        game.Update();
+        game.Finds = normalRoom;
+
+        Assert.True(companions.TryGetStatus(roadGuard, out CompanionStatus aFail));
+        Assert.True(companions.TryGetStatus(bodyguard, out CompanionStatus bFail));
+        Assert.False(aFail.HeldBack);
+        Assert.False(bFail.HeldBack);
+        Assert.Equal(CompanionOrder.Follow, aFail.Order);
+        Assert.Equal(CompanionOrder.Guard, bFail.Order);
+        Assert.Equal(roadGuard, bFail.GuardActor);
+        Assert.Equal(game.Player, game.Game.Game.Ledger.WhereaboutsOf(roadGuard)?.With);
+        Assert.Equal(roadGuard, game.Game.Game.Ledger.WhereaboutsOf(bodyguard)?.With);
+
+        // 2. SUCCESSFUL CROSSING into cellar: bodyguard MUST stay held back with roadGuard outside (NOT enter cellar)!
+        Assert.Null(game.Crossings.Ask(new Trip("door", cellarSpot) { Through = doorSpot }));
+        game.Update(2);
+
+        Assert.Equal(Parish.Cellar, game.Roster.Where(game.Player)?.Place);
+        Assert.True(companions.TryGetStatus(roadGuard, out CompanionStatus aHeld));
+        Assert.True(companions.TryGetStatus(bodyguard, out CompanionStatus bHeld));
+        Assert.True(aHeld.HeldBack);
+        Assert.True(bHeld.HeldBack);
+        Assert.Equal(roadGuard, bHeld.GuardActor);
+        Assert.Equal(WhereKind.At, game.Game.Game.Ledger.WhereaboutsOf(roadGuard)?.Kind);
+        Assert.Equal(WhereKind.Company, game.Game.Game.Ledger.WhereaboutsOf(bodyguard)?.Kind);
+        Assert.Equal(roadGuard, game.Game.Game.Ledger.WhereaboutsOf(bodyguard)?.With);
+        Assert.NotEqual(Parish.Cellar, game.Roster.Where(bodyguard)?.Place);
+
+        // Manual TryRegroup on held-back roadGuard or bodyguard inside the cellar MUST fail without moving either!
+        Assert.False(companions.TryRegroup(roadGuard, now: 10.0));
+        Assert.False(companions.TryRegroup(bodyguard, now: 10.0));
+        Assert.False(companions.TryRegroup(roadGuard, now: 11.0, allowLeaderSpotFallback: true));
+        Assert.False(companions.TryRegroup(bodyguard, now: 11.0, allowLeaderSpotFallback: true));
+        Assert.NotEqual(Parish.Cellar, game.Roster.Where(roadGuard)?.Place);
+        Assert.NotEqual(Parish.Cellar, game.Roster.Where(bodyguard)?.Place);
+
+        // 3. RETURN outside: both roadGuard AND dependent bodyguard rejoin cleanly!
+        Assert.Null(game.Crossings.Ask(new Trip("door", doorSpot)));
+        game.Update(2);
+
+        Assert.True(companions.TryGetStatus(roadGuard, out CompanionStatus aBack));
+        Assert.True(companions.TryGetStatus(bodyguard, out CompanionStatus bBack));
+        Assert.False(aBack.HeldBack);
+        Assert.False(bBack.HeldBack);
+        Assert.Equal(Presence.Awake, game.Roster.PresenceOf(roadGuard));
+        Assert.Equal(Presence.Awake, game.Roster.PresenceOf(bodyguard));
+        Assert.Equal(game.Player, game.Game.Game.Ledger.WhereaboutsOf(roadGuard)?.With);
+        Assert.Equal(roadGuard, game.Game.Game.Ledger.WhereaboutsOf(bodyguard)?.With);
+
+        // 4. Downed anchor A held back on crossing: B stays held back with downed A until A heals!
+        rules.OnMayCross = null;
+        Assert.True(game.Game.Game.Harm.Hurt(roadGuard, Blow.Everything("wolf")).WentDown);
+        companions.OnFateChanged(new FateChange(roadGuard, Fate.Alive, Fate.Down, "wolf", null, false));
+        Assert.Null(game.Crossings.Ask(new Trip("door", cellarSpot) { Through = doorSpot }));
+        game.Update(2);
+        Assert.True(companions.TryGetStatus(roadGuard, out CompanionStatus aDownHeld) && aDownHeld.HeldBack);
+        Assert.True(companions.TryGetStatus(bodyguard, out CompanionStatus bDownHeld) && bDownHeld.HeldBack);
+
+        // Leader returns while A is still down -> BOTH remain held back!
+        Assert.Null(game.Crossings.Ask(new Trip("door", doorSpot)));
+        game.Update(2);
+        Assert.True(companions.TryGetStatus(roadGuard, out CompanionStatus aStillDown) && aStillDown.HeldBack);
+        Assert.True(companions.TryGetStatus(bodyguard, out CompanionStatus bStillDown) && bStillDown.HeldBack);
+
+        // Heal A back to Alive -> BOTH A and dependent guard B rejoin together!
+        Assert.True(game.Game.Game.Harm.Heal(roadGuard, 10.0, "bandage").GotUp);
+        companions.OnFateChanged(new FateChange(roadGuard, Fate.Down, Fate.Alive, "bandage", game.Player, false));
+        Assert.True(companions.TryGetStatus(roadGuard, out CompanionStatus aHealed) && !aHealed.HeldBack);
+        Assert.True(companions.TryGetStatus(bodyguard, out CompanionStatus bHealed) && !bHealed.HeldBack);
+    }
+
+    [Fact]
+    public void CompanionMind_respects_MeleeCircle_turn_denial_and_Courage_morale_on_leader_loss()
+    {
+        Hamlet game = new();
+        ActorId leader = Put(game, "captain", new(0, 0, 0), "party");
+        ActorId first = Put(game, "guard", new(1.2f, 0, 0), "watch");
+        ActorId second = Put(game, "guard", new(1.2f, 0, 1.0f), "watch");
+        ActorId raider = Put(game, "guard", new(2.4f, 0, 0.5f), "wild");
+
+        Companions companions = new(leader, game.Ledger, game.Roster, game.Sides, yields: game.Yields);
+        Assert.Null(companions.Join(first, 1.0, CompanionOrder.Guard, guardActor: leader));
+        Assert.Null(companions.Join(second, 1.0, CompanionOrder.Guard, guardActor: leader));
+        game.Roster.Step(1.0);
+
+        // Real MeleeCircle with 1 slot around raider so only one companion may strike at a time.
+        MeleeCircle circle = new(new MeleeCircleTuning(Slots: 1, Gap: 0.2f, WaitMargin: 0.6f, Approach: 6f, KeepPace: 0.4f, PatienceSeconds: 4f), static (_, _, _) => true);
+        ulong stepNo = 1;
+        bool ClaimTurn(ActorId attacker, ActorId target)
+        {
+            Standing a = game.Roster.StandingOf(attacker), t = game.Roster.StandingOf(target);
+            float dist = Vector3.Distance(a.Feet, t.Feet);
+            MeleeTurn turn = circle.Claim(new MeleeClaim(
+                new MeleeBody(attacker.Value, a.Feet, a.Body.Radius),
+                new MeleeBody(target.Value, t.Feet, t.Body.Radius),
+                Reach: 2.5f,
+                InReach: dist <= 2.5f,
+                Step: stepNo,
+                Seconds: 0.05f));
+            return turn.Kind == MeleeTurnKind.Slot;
+        }
+
+        // Real Courage morale owner for `first`: base 42, -25 when leader falls => 17 (< Breaks 20).
+        Courage firstCourage = new(new CourageValues { Wavers = 40, Breaks = 20, WaversFor = 0.2f });
+        firstCourage.Look(Worth.Of(42, "steady hireling"));
+
+        CompanionMind firstMind = new(companions, attackAction: "slash", attackReach: 2.5f)
+        {
+            MayStrike = ClaimTurn,
+            Courage = firstCourage,
+        };
+        CompanionMind secondMind = new(companions, attackAction: "slash", attackReach: 2.5f)
+        {
+            MayStrike = ClaimTurn,
+        };
+        if (game.Roster.TryGet(first, out Actor? a1)) a1.Add<IMind>(firstMind);
+        if (game.Roster.TryGet(second, out Actor? a2)) a2.Add<IMind>(secondMind);
+
+        // Step 1: `first` claims the single MeleeCircle slot and strikes; `second` is denied a turn and does NOT strike!
+        game.Minds.Step(0.05f);
+        Assert.Equal("slash", game.Wishes[first].Do);
+        Assert.Equal(raider, game.Wishes[first].At);
+        Assert.Null(game.Wishes[second].Do);
+        Assert.Equal(Way.Stay, game.Wishes[second].Way);
+
+        // Release `first`'s turn: `second` now claims the slot and strikes!
+        circle.Release(first.Value);
+        stepNo++;
+        firstMind = new CompanionMind(companions, attackAction: "slash", attackReach: 2.5f)
+        {
+            MayStrike = (_, _) => false, // hold first back so second claims first
+            Courage = firstCourage,
+        };
+        if (game.Roster.TryGet(first, out Actor? a1Again)) a1Again.Replace<IMind>(firstMind);
+        game.Minds.Step(0.05f);
+        Assert.Equal("slash", game.Wishes[second].Do);
+        Assert.Equal(raider, game.Wishes[second].At);
+
+        // Now leader falls: CompanionMind forwards Loss.Leader to Courage; after WaversFor, Courage breaks and companion retreats!
+        game.Ledger.Protect(leader, true);
+        Assert.True(game.Harm.Hurt(leader, Blow.Everything("ambush")).WentDown);
+
+        // Restore MayStrike on first so only morale prevents attacking.
+        firstMind = new CompanionMind(companions, attackAction: "slash", attackReach: 2.5f)
+        {
+            MayStrike = (_, _) => true,
+            Courage = firstCourage,
+        };
+        if (game.Roster.TryGet(first, out Actor? a1Morale)) a1Morale.Replace<IMind>(firstMind);
+
+        game.Minds.Step(0.05f); // notices leader down -> Courage.Sees(Loss.Leader)
+        Assert.Equal(1, firstCourage.Of(Loss.Leader));
+        firstCourage.Look(Worth.Of(42, "hireling").And(-25 * firstCourage.Of(Loss.Leader), "leader fell"));
+        Assert.Equal(Heart.Wavering, firstCourage.Is);
+
+        // Advance past WaversFor (0.2s) so morale breaks!
+        Assert.True(firstCourage.Step(0.25f));
+        firstCourage.Look(Worth.Of(42, "hireling").And(-25 * firstCourage.Of(Loss.Leader), "leader fell"));
+        Assert.Equal(Heart.Broken, firstCourage.Is);
+
+        // CompanionMind MUST respect Broken morale: retreats (Way.From) with no attack instead of overriding morale!
+        game.Minds.Step(0.05f);
+        Assert.Equal(Way.From, game.Wishes[first].Way);
+        Assert.Null(game.Wishes[first].Do);
+    }
+
     private static ulong CountOf(ContainerContents snapshot, ItemDefinitionId id)
     {
         ulong total = 0;

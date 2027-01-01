@@ -53,6 +53,11 @@ public sealed class ClearSpots(Atlas atlas, Roster roster, WalkGround ground)
     /// </summary>
     public Func<ActorId, Spot, bool>? Accepts { get; init; }
 
+    /// <summary>Whether a body on shared ground has a traversable connection from <paramref name="from"/> to <paramref name="to"/> (clear line or published nav-grid route, never through a sealed wall or shut door).</summary>
+    internal bool CanReach(BodySize body, in Spot from, in Spot to, uint visited = 8192) =>
+        atlas.Together(from.Place, to.Place)
+        && ground.CanReach(body, roster.InScene(from.Place, from.Feet), roster.InScene(to.Place, to.Feet), visited);
+
     /// <summary>The nearest such spot to this one, facing the same way, or null when there is none within reach.</summary>
     /// <param name="who">For whom.</param>
     /// <param name="near">Where they are to stand if they can.</param>

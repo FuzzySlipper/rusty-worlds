@@ -14,6 +14,7 @@ using RustyWorlds.Handling;
 using RustyWorlds.Places;
 using RustyWorlds.Playing;
 using RustyWorlds.Saving;
+using RustyWorlds.Walking;
 
 namespace Crossroads.Tests.Companions;
 
@@ -81,6 +82,19 @@ public sealed class CompanionsCrossroadsTests
             Assert.True(companions.TryGetStatus(scene.Guard, out CompanionStatus heldInRuin));
             Assert.True(heldInRuin.HeldBack);
             Assert.Equal(WhereKind.At, scene.Ledger.WhereaboutsOf(scene.Guard)?.Kind);
+
+            // Manual TryRegroup while Guard is held back outside the Ruin MUST fail without moving Guard or desyncing HoldBack!
+            Spot? guardSpotBefore = scene.Roster.Where(scene.Guard);
+            Whereabouts? guardWhereBefore = scene.Ledger.WhereaboutsOf(scene.Guard);
+            Presence guardPresenceBefore = scene.Roster.PresenceOf(scene.Guard);
+            Assert.False(companions.TryRegroup(scene.Guard, now: 20.0));
+            Assert.False(companions.TryRegroup(scene.Guard, now: 25.0, allowLeaderSpotFallback: true));
+            Assert.True(companions.TryGetStatus(scene.Guard, out CompanionStatus stillHeld));
+            Assert.True(stillHeld.HeldBack);
+            Assert.Equal(heldInRuin.HeldBackAt, stillHeld.HeldBackAt);
+            Assert.Equal(guardWhereBefore, scene.Ledger.WhereaboutsOf(scene.Guard));
+            Assert.Equal(guardPresenceBefore, scene.Roster.PresenceOf(scene.Guard));
+            Assert.Equal(guardSpotBefore, scene.Roster.Where(scene.Guard));
 
             // 3. RETURN to Hamlet: Guard automatically rejoins company!
             Assert.Null(stage.Ask(new Asked("visit") { To = "hamlet" }));
@@ -152,7 +166,7 @@ public sealed class CompanionsCrossroadsTests
         Assert.Contains(village.PackOf(guard).Stacks, s => s.Item == "bandage" && s.Quantity >= 1);
         Assert.Contains(village.PackOf(leader).Stacks, s => s.Item == "coin" && s.Quantity >= 1);
 
-        // Combat & Yields coexistence: Guard order engages an active hostile wolf while skipping a yielded wolf!
+        // Combat, Yields, MeleeCircle turns, and Courage morale coexistence inside the real Village scene!
         Assert.True(companions.OrderGuard(guard, village.Roster.Now, actor: leader));
         ActorId activeFoe = village.Of("wolf-1");
         ActorId yieldedFoe = village.Of("wolf-2");
@@ -162,11 +176,72 @@ public sealed class CompanionsCrossroadsTests
         Seen[] threats =
         [
             new(yieldedFoe, guardNow.Feet + new Vector3(1f, 0f, 0f), Clear: true, Attitude.Hostile, Fate.Alive),
-            new(activeFoe, guardNow.Feet + new Vector3(2.5f, 0f, 0f), Clear: true, Attitude.Hostile, Fate.Alive),
+            new(activeFoe, guardNow.Feet + new Vector3(2.0f, 0f, 0f), Clear: true, Attitude.Hostile, Fate.Alive),
         ];
         CompanionDirective directive = companions.Evaluate(guard, guardNow, threats);
         Assert.Equal(CompanionIntent.EngageThreat, directive.Intent);
         Assert.Equal(activeFoe, directive.TargetActor);
+
+        // Compose CompanionMind with real MeleeCircle (1 slot pre-occupied -> denied turn) and real Courage (breaks on leader loss)!
+        MeleeCircle circle = new(new MeleeCircleTuning(Slots: 1, Gap: 0.2f, WaitMargin: 0.6f, Approach: 6f, KeepPace: 0.4f, PatienceSeconds: 4f), static (_, _, _) => true);
+        // Pre-occupy the single melee slot around activeFoe with another fighter so guard's turn is denied.
+        Vector3 foeFeet = guardNow.Feet + new Vector3(2.0f, 0f, 0f);
+        MeleeTurn holderTurn = circle.Claim(new MeleeClaim(
+            new MeleeBody(keeper.Value, foeFeet + new Vector3(1.2f, 0f, 0f), 0.3f),
+            new MeleeBody(activeFoe.Value, foeFeet, 0.35f),
+            Reach: 2.5f, InReach: true, Step: 1, Seconds: Seconds));
+        Assert.Equal(MeleeTurnKind.Slot, holderTurn.Kind);
+
+        Courage guardCourage = new(new CourageValues { Wavers = 40, Breaks = 20, WaversFor = 0.1f });
+        guardCourage.Look(Worth.Of(40, "village guard"));
+
+        ulong claimStep = 1;
+        CompanionMind guardMind = new(companions, attackAction: "slash", attackReach: 2.5f)
+        {
+            Courage = guardCourage,
+            MayStrike = (attacker, target) =>
+            {
+                MeleeTurn turn = circle.Claim(new MeleeClaim(
+                    new MeleeBody(attacker.Value, village.Roster.StandingOf(attacker).Feet, 0.3f),
+                    new MeleeBody(target.Value, village.Roster.StandingOf(target).Feet, 0.35f),
+                    Reach: 2.5f, InReach: true, Step: claimStep, Seconds: Seconds));
+                return turn.Kind == MeleeTurnKind.Slot;
+            },
+        };
+
+        // Place activeFoe right beside guard in the live Village scene and drive via village.Minds.
+        village.Roster.Send(activeFoe, Whereabouts.At(guardNow with { Feet = guardNow.Feet + new Vector3(1.5f, 0f, 0f) }));
+        play.Step(2);
+        Assert.True(village.Roster.TryGet(guard, out Actor? guardActor));
+        guardActor!.Replace<IMind>(guardMind);
+
+        // Denied turn: keeper holds the single MeleeCircle slot -> guardMind suppresses strike!
+        village.Minds.Follow(guard);
+        play.Step(1);
+        Assert.True(village.Minds.Decided.Count > 0);
+        Assert.Null(village.Minds.Decided[^1].Wish.Do);
+
+        // Release slot -> guard claims MeleeTurnKind.Slot and strikes!
+        circle.Release(keeper.Value);
+        claimStep++;
+        play.Step(1);
+        Assert.Equal("slash", village.Minds.Decided[^1].Wish.Do);
+        Assert.Equal(activeFoe, village.Minds.Decided[^1].Wish.At);
+
+        // Leader falls -> CompanionMind notifies Courage of Loss.Leader -> morale breaks -> guard retreats (Way.From)!
+        village.Ledger.Protect(leader, true);
+        Assert.True(village.Harm.Hurt(leader, Blow.Everything("wolf")).WentDown);
+        play.Step(1);
+        Assert.Equal(1, guardCourage.Of(Loss.Leader));
+        guardCourage.Look(Worth.Of(40, "village guard").And(-25 * guardCourage.Of(Loss.Leader), "leader fell"));
+        Assert.Equal(Heart.Wavering, guardCourage.Is);
+        Assert.True(guardCourage.Step(0.15f));
+        guardCourage.Look(Worth.Of(40, "village guard").And(-25 * guardCourage.Of(Loss.Leader), "leader fell"));
+        Assert.Equal(Heart.Broken, guardCourage.Is);
+        play.Step(1);
+        Assert.Equal(Way.From, village.Minds.Decided[^1].Wish.Way);
+        Assert.Null(village.Minds.Decided[^1].Wish.Do);
+        village.Minds.Follow(null);
 
         // Zero-alloc steady stepping inside the real Village scene.
         companions.Step(village.Roster.Now, Seconds);
