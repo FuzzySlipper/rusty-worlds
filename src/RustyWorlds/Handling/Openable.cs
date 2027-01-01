@@ -120,6 +120,36 @@ public sealed class Openable(Doorways doorways, Use open, Use? shut = null) : IO
         if (State is Opened.Open || State is Opened.Opening && !lasts) Begin(Opened.Shutting);
     }
 
+    /// <summary>Shuts it immediately if nothing is in the way, otherwise begins shutting and waits until clear. One that is open for good stays open.</summary>
+    internal void CloseNow()
+    {
+        ClosedBy = null;
+        if (State is Opened.Shut or Opened.ForGood || lasts) return;
+        if (way is null || doorways.TryClose(way))
+        {
+            State = Opened.Shut;
+            Far = 0;
+            Waits = false;
+            doorways.Leave(this);
+            Look();
+            return;
+        }
+        Begin(Opened.Shutting);
+    }
+
+    /// <summary>Opens it immediately, for schedule transitions across time jumps.</summary>
+    internal void OpenNow()
+    {
+        ClosedBy = null;
+        if (State is Opened.Open or Opened.ForGood) return;
+        way?.Set(false);
+        State = lasts ? Opened.ForGood : Opened.Open;
+        Far = 1;
+        Waits = false;
+        doorways.Leave(this);
+        Look();
+    }
+
     // Whether it stays open once it is.
     private bool lasts;
 

@@ -90,6 +90,26 @@ public sealed class KeyLock : IHoldsShut, IOffersUses, IKeeps
         }
     }
 
+    /// <summary>Whether somebody has manually locked (true) or unlocked (false) this lock and that override still applies, or null when it follows its rules/schedule.</summary>
+    public bool? ManualState
+    {
+        get
+        {
+            Reload();
+            return Turned;
+        }
+    }
+
+    /// <summary>World time when the current manual lock/unlock override expires, or <see cref="double.PositiveInfinity"/> when untouched or permanent.</summary>
+    public double ManualUntil
+    {
+        get
+        {
+            Reload();
+            return Turned is null ? double.PositiveInfinity : until;
+        }
+    }
+
     /// <summary>Whether somebody has locked or unlocked it and that still counts, or null when it is as the hours have it.</summary>
     private bool? Turned => locks.Now < until ? turned : null;
 
@@ -103,6 +123,15 @@ public sealed class KeyLock : IHoldsShut, IOffersUses, IKeeps
         Reload();
         (turned, until) = (locked, locks.Rules.Until(this, locked));
         if (!locked) tries.Clear();
+        Save();
+    }
+
+    /// <summary>Clears any active manual lock/unlock override so the lock immediately follows its rules/schedule again.</summary>
+    public void ClearManual()
+    {
+        Reload();
+        if (turned is null && double.IsPositiveInfinity(until)) return;
+        (turned, until) = (null, double.PositiveInfinity);
         Save();
     }
 
