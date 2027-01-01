@@ -579,9 +579,19 @@ public static class WardrobeValidator
 
                 // Report all cross-frame pin incompatibilities up front so authors see every issue at once.
                 string? pinnedFrame = spec.Frame
-                    ?? (spec.Face is not null && catalog.Faces.TryGetValue(spec.Face, out FaceSpec? pf) ? pf.Frame : null);
+                    ?? (spec.Face is not null && catalog.Faces.TryGetValue(spec.Face, out FaceSpec? pf) ? pf.Frame : null)
+                    ?? (spec.Cut is not null && catalog.Cuts.TryGetValue(spec.Cut, out CutSpec? pc) ? pc.Frame : null)
+                    ?? (spec.Hat is not null && !string.Equals(spec.Hat, "none", StringComparison.Ordinal)
+                        && catalog.Hats.TryGetValue(spec.Hat, out HatSpec? ph) ? ph.Frame : null);
                 if (pinnedFrame is not null)
                 {
+                    if (catalog.Trades.TryGetValue(spec.Trade, out TradeRecipe? tradeRecipe)
+                        && tradeRecipe.Frames is { Length: > 0 }
+                        && !Array.Exists(tradeRecipe.Frames, f => string.Equals(f, pinnedFrame, StringComparison.Ordinal)))
+                    {
+                        Error(rScope, $"Trade '{spec.Trade}' does not allow frame '{pinnedFrame}'.");
+                        preCheckFailed = true;
+                    }
                     if (spec.Face is not null
                         && catalog.Faces.TryGetValue(spec.Face, out FaceSpec? faceSpec)
                         && !string.Equals(faceSpec.Frame, pinnedFrame, StringComparison.Ordinal))
@@ -709,6 +719,13 @@ public static class WardrobeValidator
             return;
         }
 
+        if (catalog.Trades.TryGetValue(p.Trade, out TradeRecipe? tradeSpec)
+            && tradeSpec.Frames is { Length: > 0 }
+            && !Array.Exists(tradeSpec.Frames, f => string.Equals(f, p.Frame, StringComparison.Ordinal)))
+        {
+            Error($"Trade '{p.Trade}' does not allow frame '{p.Frame}'.");
+        }
+
         if (!catalog.Faces.TryGetValue(p.Face, out FaceSpec? face))
             Error($"Unknown face '{p.Face}'.");
         else
@@ -798,14 +815,22 @@ public static class WardrobeValidator
                     }
                     else if (family.FaceTraits is not null && family.FaceTraits.TryGetValue(traitKey, out IReadOnlyDictionary<string, string>? byFace))
                     {
-                        if (hasValue)
+                        bool hasMapping = byFace.TryGetValue(p.Face, out string? expected);
+                        bool expectsAbsent = !hasMapping
+                            || string.IsNullOrWhiteSpace(expected)
+                            || string.Equals(expected, family.NoneKey, StringComparison.Ordinal);
+                        if (expectsAbsent)
                         {
-                            if (!byFace.Values.Contains(actual!, StringComparer.Ordinal))
-                                error($"Trait '{traitKey}' value '{actual}' does not fit ancestry '{p.Ancestry}'.");
+                            if (hasValue)
+                                error($"Trait '{traitKey}' value '{actual}' does not fit face '{p.Face}' on ancestry '{p.Ancestry}'.");
                         }
-                        else if (byFace.ContainsKey(p.Face))
+                        else if (!hasValue)
                         {
-                            error($"Trait '{traitKey}' value '(none)' does not fit ancestry '{p.Ancestry}'.");
+                            error($"Trait '{traitKey}' value '(none)' does not fit face '{p.Face}' on ancestry '{p.Ancestry}'.");
+                        }
+                        else if (!string.Equals(actual, expected, StringComparison.Ordinal))
+                        {
+                            error($"Trait '{traitKey}' value '{actual}' does not fit face '{p.Face}' on ancestry '{p.Ancestry}' (expected '{expected}').");
                         }
                     }
                     else if (hasValue && catalog.TraitGroups?.ContainsKey(traitKey) != true)

@@ -74,7 +74,7 @@ public static class WorkplaceMatcher
 
         List<WorkplaceAssignment> assigned = [];
         List<UnplacedWorker> unplaced = [];
-        Dictionary<(int BuildingNumber, string GoodKey), int> occupancy = [];
+        Dictionary<(int BuildingNumber, GoodFor Good), int> occupancy = [];
 
         foreach (DrawnPerson person in people)
         {
@@ -117,7 +117,7 @@ public static class WorkplaceMatcher
                 continue;
             }
 
-            (int, string) key = (chosen.Number, trade.WorkplaceGood);
+            (int, GoodFor) key = (chosen.Number, good);
             int usedBefore = occupancy.GetValueOrDefault(key, 0);
             occupancy[key] = usedBefore + 1;
             bool shared = usedBefore >= chosen.RoomFor(good);
@@ -141,7 +141,7 @@ public static class WorkplaceMatcher
         TradeRecipe trade,
         DrawnPerson person,
         GoodFor good,
-        Dictionary<(int BuildingNumber, string GoodKey), int> occupancy)
+        Dictionary<(int BuildingNumber, GoodFor Good), int> occupancy)
     {
         // Score each matching building:
         // 1. Free capacity first (used < RoomFor(good)) so every open post fills before shifts share a workplace.
@@ -156,7 +156,7 @@ public static class WorkplaceMatcher
         {
             Building b = matching[i];
             int capacity = b.RoomFor(good);
-            int used = occupancy.GetValueOrDefault((b.Number, trade.WorkplaceGood!), 0);
+            int used = occupancy.GetValueOrDefault((b.Number, good), 0);
             int overflow = used < capacity ? 0 : (used - capacity) + 1;
             int kindRank = RankBuildingKind(b.Kind, person.HomeKind, trade.PreferredBuildingKinds);
             var score = (overflow, kindRank, used, b.Number);

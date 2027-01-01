@@ -110,4 +110,58 @@ public sealed class WorkplaceMatcherTests
         Assert.Contains(report.Unplaced, u => u.PersonId == "s-1" && u.Reason.Contains("unknown workplace good", StringComparison.Ordinal));
         Assert.Contains(report.Unplaced, u => u.PersonId == "unknown-trade" && u.Reason.Contains("not defined", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Distinct_trade_workplace_keys_sharing_the_same_GoodFor_share_building_capacity()
+    {
+        WardrobeCatalog baseCatalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        WardrobeCatalog catalog = baseCatalog with
+        {
+            Trades = new Dictionary<string, TradeRecipe>(baseCatalog.Trades, StringComparer.Ordinal)
+            {
+                ["stevedore"] = baseCatalog.Trades["porter"] with
+                {
+                    Key = "stevedore",
+                    Label = "Stevedore",
+                    WorkplaceGood = "quay_work",
+                },
+            },
+        };
+
+        Dictionary<string, GoodFor> sharedGoods = new(StringComparer.Ordinal)
+        {
+            ["dock_work"] = DockWork,
+            ["quay_work"] = DockWork,
+        };
+
+        PlacePeopleSpec place = new(
+            Place: "shared-good-town",
+            Seed: 12,
+            People: "harbour",
+            Named:
+            [
+                new PlaceResidentSpec("w-1", "porter", Name: "Alden Hale"),
+                new PlaceResidentSpec("w-2", "stevedore", Name: "Bram Cove"),
+                new PlaceResidentSpec("w-3", "stevedore", Name: "Clara Reed"),
+            ]);
+        IReadOnlyList<DrawnPerson> people = PlacePeopleGenerator.Generate(catalog, place);
+
+        Building[] buildings =
+        [
+            new Building(1, "North Wharf", "wharf", [new RoomFor(DockWork, 1)]),
+            new Building(2, "South Wharf", "wharf", [new RoomFor(DockWork, 1)]),
+        ];
+
+        WorkplaceReport report = WorkplaceMatcher.Match(people, catalog, buildings, sharedGoods);
+        Assert.True(report.AllPlaced);
+        Assert.Equal(3, report.Assigned.Count);
+
+        WorkplaceAssignment a1 = report.Assigned.Single(a => a.PersonId == "w-1");
+        WorkplaceAssignment a2 = report.Assigned.Single(a => a.PersonId == "w-2");
+        WorkplaceAssignment a3 = report.Assigned.Single(a => a.PersonId == "w-3");
+
+        Assert.Equal((1, false), (a1.BuildingNumber, a1.SharedSlot));
+        Assert.Equal((2, false), (a2.BuildingNumber, a2.SharedSlot));
+        Assert.True(a3.SharedSlot);
+    }
 }

@@ -131,4 +131,28 @@ public sealed class PieceAssemblyPlannerTests
         Assert.True(lastHatIdx >= 0 && firstBeardIdx > lastHatIdx, "Far hats must preload before near-only beards.");
         Assert.True(firstEyewearIdx > lastHatIdx, "Far hats must preload before near-only eyewear ornaments.");
     }
+
+    [Fact]
+    public void CollectPreloadMeshes_never_duplicates_shared_hair_regardless_of_wearer_order()
+    {
+        WardrobeCatalog catalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        WardrobeAssetLayout layout = TestWardrobeFixture.CreateLayout();
+        PlacePeopleSpec place = new("preload-order", 15, "harbour");
+
+        DrawnPerson hatted = PlacePeopleGenerator.DrawOne(catalog, place, new PlaceResidentSpec(
+            "m-hat", "clerk", Frame: "m", Face: "m_young", Hair: "short", Cut: "coat_m", Hat: "brim_m", Beard: "full"));
+        DrawnPerson hatless = hatted with { Id = "m-bare", Hat = "none" };
+
+        string[] hattedFirst = PieceAssemblyPlanner.CollectPreloadMeshes(catalog, layout, [hatted, hatless]);
+        string[] hatlessFirst = PieceAssemblyPlanner.CollectPreloadMeshes(catalog, layout, [hatless, hatted]);
+
+        Assert.Equal(hattedFirst.Length, hattedFirst.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(hattedFirst, hatlessFirst);
+
+        string sharedHair = layout.HairModel(hatted.Face, hatted.Hair);
+        Assert.Single(hattedFirst, path => string.Equals(path, sharedHair, StringComparison.Ordinal));
+        int hairIdx = Array.IndexOf(hattedFirst, sharedHair);
+        int beardIdx = Array.IndexOf(hattedFirst, layout.BeardModel(hatted.Beard));
+        Assert.True(hairIdx >= 0 && beardIdx > hairIdx, "Far-visible shared hair must preload before near-only beard.");
+    }
 }

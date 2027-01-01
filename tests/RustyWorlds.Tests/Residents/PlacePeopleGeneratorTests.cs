@@ -460,4 +460,118 @@ public sealed class PlacePeopleGeneratorTests
         Assert.Equal("none", envoy.Beard);
         Assert.Contains(envoy.Name.Split(' ')[0], new[] { "Vesper", "Talia" });
     }
+
+    [Fact]
+    public void Shared_build_key_across_frames_works_in_any_frame_order_and_across_redress()
+    {
+        WardrobeCatalog baseCatalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        FrameSpec fWithSharedBuild = baseCatalog.Frames["f"] with
+        {
+            Builds = [.. baseCatalog.Frames["f"].Builds, new FrameBuildSpec("average", "Average")],
+        };
+
+        WardrobeCatalog mFirst = baseCatalog with
+        {
+            Frames = new Dictionary<string, FrameSpec>(StringComparer.Ordinal)
+            {
+                ["m"] = baseCatalog.Frames["m"],
+                ["f"] = fWithSharedBuild,
+            },
+        };
+        WardrobeCatalog fFirst = baseCatalog with
+        {
+            Frames = new Dictionary<string, FrameSpec>(StringComparer.Ordinal)
+            {
+                ["f"] = fWithSharedBuild,
+                ["m"] = baseCatalog.Frames["m"],
+            },
+        };
+
+        PlacePeopleSpec place = new("shared-build", 21, "harbour");
+        PlaceResidentSpec femaleAverage = new("w-1", "porter", Frame: "f", Build: "average");
+
+        DrawnPerson drawnMFirst = PlacePeopleGenerator.DrawOne(mFirst, place, femaleAverage);
+        DrawnPerson drawnFFirst = PlacePeopleGenerator.DrawOne(fFirst, place, femaleAverage);
+        Assert.Equal(drawnMFirst, drawnFFirst);
+        Assert.Equal(("f", "average"), (drawnMFirst.Frame, drawnMFirst.Build));
+
+        // RedressForTrade pins both Frame and Build and must succeed regardless of frame dictionary order.
+        DrawnPerson redressed = PlacePeopleGenerator.RedressForTrade(mFirst, place, drawnMFirst, "clerk");
+        Assert.Equal(("f", "average", "clerk"), (redressed.Frame, redressed.Build, redressed.Trade));
+
+        // A genuinely m-only build still fails on frame f.
+        Assert.Throws<InvalidOperationException>(() =>
+            PlacePeopleGenerator.DrawOne(mFirst, place, new PlaceResidentSpec("bad-b", "porter", Frame: "f", Build: "lean")));
+    }
+
+    [Fact]
+    public void Combined_role_slots_keep_colours_and_hats_when_later_role_reuses_cut()
+    {
+        WardrobeCatalog catalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+
+        // In highland, labour_m already includes coat_m, and clerk_m reuses coat_m while adding colour "ochre".
+        (string[] cuts, string[] colours, string[] hats) = PlacePeopleGenerator.ResolveTradeWardrobe(
+            catalog, catalog.Trades["townsfolk"], catalog.Sets["highland"], "m");
+
+        Assert.Equal(["coat_m", "tunic_m"], cuts);
+        Assert.Contains("ochre", colours);
+        Assert.Contains("russet", colours);
+        Assert.Contains("forest", colours);
+        Assert.Contains("brim_m", hats);
+
+        // Also verify a later role reusing an existing cut contributes a unique hat.
+        DressSetSpec highland = catalog.Sets["highland"];
+        Dictionary<string, RoleRecipe> customRoles = new(highland.Roles, StringComparer.Ordinal)
+        {
+            ["labour_m"] = new("Labourer", ["coat_m"], ["cap_m"], ["russet"]),
+            ["clerk_m"] = new("Clerk", ["coat_m"], ["brim_m"], ["ochre"]),
+        };
+        DressSetSpec reusedCutSet = highland with { Roles = customRoles };
+        (_, string[] unionColours, string[] unionHats) = PlacePeopleGenerator.ResolveTradeWardrobe(
+            catalog, catalog.Trades["townsfolk"], reusedCutSet, "m");
+        Assert.Equal(["ochre", "russet"], unionColours);
+        Assert.Equal(["brim_m", "cap_m"], unionHats);
+    }
+
+    [Fact]
+    public void Trade_frame_restrictions_reject_disallowed_explicit_frame_pins_consistently()
+    {
+        WardrobeCatalog baseCatalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        WardrobeCatalog restricted = baseCatalog with
+        {
+            Trades = new Dictionary<string, TradeRecipe>(baseCatalog.Trades, StringComparer.Ordinal)
+            {
+                ["porter"] = baseCatalog.Trades["porter"] with { Frames = ["m"] },
+            },
+        };
+
+        PlacePeopleSpec place = new("frame-limit", 9, "harbour");
+
+        // Both explicit Frame pin and Face-inferred Frame fail consistently for disallowed frame "f".
+        Assert.Throws<InvalidOperationException>(() =>
+            PlacePeopleGenerator.DrawOne(restricted, place, new PlaceResidentSpec("p-frame", "porter", Frame: "f")));
+        Assert.Throws<InvalidOperationException>(() =>
+            PlacePeopleGenerator.DrawOne(restricted, place, new PlaceResidentSpec("p-face", "porter", Face: "f_young")));
+
+        // Place validation reports the disallowed frame cleanly for both Frame and Face pins.
+        PlacePeopleSpec badPlace = place with
+        {
+            Named =
+            [
+                new PlaceResidentSpec("p-frame", "porter", Frame: "f"),
+                new PlaceResidentSpec("p-face", "porter", Face: "f_young"),
+            ],
+        };
+        ValidationReport report = WardrobeValidator.ValidateAll(restricted, [badPlace], TestWardrobeFixture.CreateLayout(), _ => true);
+        Assert.False(report.IsValid);
+        Assert.Contains(report.Errors, e => e.Scope.EndsWith("/named:p-frame", StringComparison.Ordinal)
+            && e.Message.Contains("does not allow frame 'f'", StringComparison.Ordinal));
+        Assert.Contains(report.Errors, e => e.Scope.EndsWith("/named:p-face", StringComparison.Ordinal)
+            && e.Message.Contains("does not allow frame 'f'", StringComparison.Ordinal));
+
+        // Allowed frame "m" still generates and validates cleanly.
+        PlacePeopleSpec okPlace = place with { Named = [new PlaceResidentSpec("p-ok", "porter", Frame: "m")] };
+        ValidationReport okReport = WardrobeValidator.ValidateAll(restricted, [okPlace], TestWardrobeFixture.CreateLayout(), _ => true);
+        Assert.True(okReport.IsValid);
+    }
 }

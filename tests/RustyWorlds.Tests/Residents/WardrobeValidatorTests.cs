@@ -272,4 +272,55 @@ public sealed class WardrobeValidatorTests
         Assert.True(distinctReport.IsValid);
         Assert.Empty(distinctReport.Twins);
     }
+
+    [Fact]
+    public void Face_derived_trait_validation_matches_generation_for_none_key_and_rejects_other_face_values()
+    {
+        WardrobeCatalog baseCatalog = TestWardrobeFixture.CreateCatalog();
+        WardrobeAssetLayout layout = TestWardrobeFixture.CreateLayout();
+
+        // 1. Map horned coat_tone for m_young to the ancestry NoneKey ("plain"): generation omits it and validation passes.
+        AncestrySpec horned = baseCatalog.Ancestries!["horned"];
+        Dictionary<string, string> mappedCoatTone = new(horned.FaceTraits!["coat_tone"], StringComparer.Ordinal)
+        {
+            ["m_young"] = horned.NoneKey,
+        };
+        WardrobeCatalog withPlainFace = baseCatalog with
+        {
+            Ancestries = new Dictionary<string, AncestrySpec>(baseCatalog.Ancestries!, StringComparer.Ordinal)
+            {
+                ["horned"] = horned with
+                {
+                    FaceTraits = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+                    {
+                        ["coat_tone"] = mappedCoatTone,
+                    },
+                },
+            },
+        };
+
+        PlacePeopleSpec plainPlace = new("face-none", 3, "highland",
+            Named: [new PlaceResidentSpec("h-1", "porter", Frame: "m", Face: "m_young", Ancestry: "horned")]);
+        DrawnPerson generated = Assert.Single(PlacePeopleGenerator.Generate(withPlainFace, plainPlace));
+        Assert.Null(generated.Trait("coat_tone"));
+        ValidationReport plainReport = WardrobeValidator.ValidateAll(withPlainFace, [plainPlace], layout, _ => true);
+        Assert.True(plainReport.IsValid, string.Join("; ", plainReport.Errors.Select(e => e.Message)));
+
+        // Pinning a non-absent coat_tone on a face mapped to NoneKey fails validation.
+        PlacePeopleSpec strayOnPlainFace = plainPlace with
+        {
+            Named = [new PlaceResidentSpec("h-2", "porter", Frame: "m", Face: "m_young", Ancestry: "horned").WithTrait("coat_tone", "wheat")],
+        };
+        ValidationReport strayReport = WardrobeValidator.ValidateAll(withPlainFace, [strayOnPlainFace], layout, _ => true);
+        Assert.False(strayReport.IsValid);
+        Assert.Contains(strayReport.Errors, e => e.Message.Contains("does not fit face 'm_young'", StringComparison.Ordinal));
+
+        // 2. Original fixture maps m_young -> "wheat" and m_older -> "ash": giving m_young "ash" must fail validation.
+        PlacePeopleSpec wrongFaceTrait = new("wrong-face-trait", 4, "highland",
+            Named: [new PlaceResidentSpec("h-3", "porter", Frame: "m", Face: "m_young", Ancestry: "horned").WithTrait("coat_tone", "ash")]);
+        ValidationReport wrongReport = WardrobeValidator.ValidateAll(baseCatalog, [wrongFaceTrait], layout, _ => true);
+        Assert.False(wrongReport.IsValid);
+        Assert.Contains(wrongReport.Errors, e => e.Message.Contains("does not fit face 'm_young'", StringComparison.Ordinal)
+            && e.Message.Contains("expected 'wheat'", StringComparison.Ordinal));
+    }
 }

@@ -236,9 +236,10 @@ public static class PieceAssemblyPlanner
 
             PersonAssemblyPlan nearPlan = Plan(catalog, layout, person, PersonLod.Near);
             foreach (PieceSpec piece in nearPlan.Pieces)
-                if (!farMeshes.Contains(piece.MeshPath))
-                    nearOnlyMeshes.Add(piece.MeshPath);
+                nearOnlyMeshes.Add(piece.MeshPath);
         }
+
+        nearOnlyMeshes.ExceptWith(farMeshes);
 
         List<string> ordered = new(farMeshes.Count + nearOnlyMeshes.Count);
         ordered.AddRange(farMeshes.OrderBy(p => p, StringComparer.Ordinal));

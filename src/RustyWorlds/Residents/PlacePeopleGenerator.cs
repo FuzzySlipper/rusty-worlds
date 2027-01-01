@@ -485,11 +485,16 @@ public static class PlacePeopleGenerator
             foreach (string slot in slots)
             {
                 if (!dressSet.Roles.TryGetValue(slot, out RoleRecipe? role)) continue;
-                int cutsBefore = cuts.Count;
+                bool hasCompatibleCut = false;
                 foreach (string c in role.Cuts)
+                {
                     if (catalog.Cuts.TryGetValue(c, out CutSpec? cs) && string.Equals(cs.Frame, frame, StringComparison.Ordinal))
+                    {
                         cuts.Add(c);
-                if (cuts.Count == cutsBefore) continue;
+                        hasCompatibleCut = true;
+                    }
+                }
+                if (!hasCompatibleCut) continue;
                 foreach (string h in role.Hats)
                     if (string.Equals(h, "none", StringComparison.Ordinal)
                         || (catalog.Hats.TryGetValue(h, out HatSpec? hs) && string.Equals(hs.Frame, frame, StringComparison.Ordinal)))
@@ -768,16 +773,21 @@ public static class PlacePeopleGenerator
             && !string.Equals(spec.Hat, "none", StringComparison.Ordinal)
             && catalog.Hats.TryGetValue(spec.Hat, out HatSpec? hatSpec))
             RequireFrame(hatSpec.Frame, $"hat '{spec.Hat}'");
+        HashSet<string>? buildFrames = null;
         if (!string.IsNullOrWhiteSpace(spec.Build))
         {
+            buildFrames = new HashSet<string>(StringComparer.Ordinal);
             foreach ((string fKey, FrameSpec fSpec) in catalog.Frames)
             {
                 if (fSpec.Builds.Any(b => string.Equals(b.Key, spec.Build, StringComparison.Ordinal)))
-                {
-                    RequireFrame(fKey, $"build '{spec.Build}'");
-                    break;
-                }
+                    buildFrames.Add(fKey);
             }
+            if (buildFrames.Count == 0)
+                throw new InvalidOperationException(
+                    $"Unknown build '{spec.Build}' for resident '{id}' in '{place}'.");
+            if (requiredFrame is not null && !buildFrames.Contains(requiredFrame))
+                throw new InvalidOperationException(
+                    $"Incompatible pins for resident '{id}' in '{place}': build '{spec.Build}' does not belong to frame '{requiredFrame}'.");
         }
 
         List<string> matched = [];
@@ -785,6 +795,7 @@ public static class PlacePeopleGenerator
         {
             FaceSpec face = catalog.Faces[faceKey];
             if (requiredFrame is not null && !string.Equals(face.Frame, requiredFrame, StringComparison.Ordinal)) continue;
+            if (buildFrames is not null && !buildFrames.Contains(face.Frame)) continue;
             if (!string.IsNullOrWhiteSpace(spec.Beard)
                 && !string.Equals(spec.Beard, "none", StringComparison.Ordinal)
                 && !FrameAllowsBeard(catalog, face.Frame))
@@ -809,7 +820,16 @@ public static class PlacePeopleGenerator
         PlaceResidentSpec spec,
         string[] compatibleFaces)
     {
-        if (!string.IsNullOrWhiteSpace(spec.Frame)) return spec.Frame;
+        if (!string.IsNullOrWhiteSpace(spec.Frame))
+        {
+            if (!catalog.Frames.ContainsKey(spec.Frame))
+                throw new InvalidOperationException(
+                    $"Unknown frame '{spec.Frame}' for resident '{id}'.");
+            if (trade.Frames is { Length: > 0 } && !Array.Exists(trade.Frames, f => string.Equals(f, spec.Frame, StringComparison.Ordinal)))
+                throw new InvalidOperationException(
+                    $"Frame '{spec.Frame}' is not allowed for trade '{trade.Key}' (resident '{id}').");
+            return spec.Frame;
+        }
 
         HashSet<string> faceFrames = new(compatibleFaces.Select(f => catalog.Faces[f].Frame), StringComparer.Ordinal);
         IEnumerable<string> candidates = trade.Frames is { Length: > 0 } ? trade.Frames : catalog.Frames.Keys;
