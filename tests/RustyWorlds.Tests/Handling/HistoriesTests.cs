@@ -5,6 +5,7 @@ using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
 using RustyWorlds.Handling;
+using RustyWorlds.Places;
 using RustyWorlds.Tests.Actors;
 
 namespace RustyWorlds.Tests.Handling;
@@ -359,6 +360,22 @@ public sealed class HistoriesTests
     {
         Follow(single, Holds.Here);
         Assert.Null(Histories.WhatIsWrongAfter(It, () => game.Contents.Do(new Deal(new Goes("chest", Party.Nobody, Portion.Everything) { AsFarAsItFits = true, Cause = new("sold") }), out _), "sold"));
+    }
+
+    /// <summary>Defeat recovery stripping either moves a followed item into a captor's container or ends it with the supplied cause.</summary>
+    [Theory, InlineData(true, true), InlineData(true, false), InlineData(false, true), InlineData(false, false)]
+    public void What_is_stripped_on_defeat_is_told_like_the_rest(bool single, bool takenIntoPack)
+    {
+        Follow(single, Holds.Here);
+        Container? to = takenIntoPack ? Larder.PackFor(game.Player) : null;
+        string? ends = takenIntoPack ? null : "confiscated";
+        Assert.Null(Histories.WhatIsWrongAfter(It, () =>
+        {
+            StripResult stripped = DefeatRecovery.Strip(Larder.Containers, In("chest").Container, to, cause: new("confiscated"));
+            Assert.True(stripped.Published);
+        }, ends));
+        Assert.Equal("confiscated", Its.Last.What);
+        Assert.Equal(!takenIntoPack, Its.IsOver);
     }
 
     [Fact]

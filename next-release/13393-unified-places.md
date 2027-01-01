@@ -1,0 +1,8 @@
+## What is new
+
+- **Unified location authority in `RustyWorlds.Places` (`Locations`, `Location`, `LocationKind`, `LocationState`, `ReturnEntry`) (#13393):**
+  - Single zero-allocation query (`Locations.Of(actor)`) over `Atlas`, `Ledger`, `Roster`, optional `Crossings`, and optional `RoadTravel` returning current `Place`/`Spot`, whether the actor has a live resident body (`HasLiveBody`, false during map travel or away — including companions in company of a travelling leader), `InApartPlace`, immediate `ReturnSpot`, and outermost-ground `ContinuationSpot`.
+  - `Crossings` now tracks the player's apart-place return stack atomically (`Trip.ReturnTo`, `Trip.Through`, or nested entry spot, persisted via `Locations.Read()`/`Restore(...)` or `Crossings.ReadReturns()`/`RestoreReturns(...)`) and leaves it untouched on any failed crossing.
+  - Added `ICrossingRules.Moved(Trip, IReadOnlyList<Arrival>)` atomic commit hook running after placement and before `IGetsReady.Arrived()` unloads the old ground, so carried goods (`Carrying.CarryAcross`) move safely on success and stay intact on failed crossings.
+  - Added zero live-body observation leak guards across `RosterThings.Locations`, `Things.About(things, in Location)`, `ISightRules.HasLiveBody`, `Inspector.Locations`, `Locations.ShareLiveGround`, and `Locations.SceneBeginningOf`, wired into Crossroads' `wagon` scene.
+  - Added `DefeatRecovery` (`DefeatPlan`, `DefeatPhase`, `DefeatRecoveryState`, `IDefeatRules`, `DefeatRecovery.Strip`, and `RoadTravel.Abort`) for reload-safe, world-keeps-moving defeat/captivity clock advances, atomic container stripping, and `Crossings` relocation. Existing game code does not need to change until adopting `Locations` or `DefeatRecovery`.

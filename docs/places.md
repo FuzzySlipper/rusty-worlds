@@ -244,6 +244,16 @@ dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQual
 dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj -p:WorldsSource=$PWD --filter "FullyQualifiedName~PlayerRecoveryTests"
 ```
 
+## Unified location authority (`Locations`) and defeat recovery (`DefeatRecovery`)
+
+- **One authoritative query (`Locations`):** composes `Atlas`, `Ledger`, `Roster`, optional `Crossings`, and optional `RoadTravel` so any caller asks `Locations.Of(actor)` (zero allocations in steady state) to get in one `Location` struct:
+  - `Kind` (`Resident`, `Travelling`, `Away`, `Nowhere`) and `HasLiveBody` (false while on `RoadTravel` or away — including for companions in `WhereKind.Company` of a travelling leader),
+  - authoritative `Spot` and `Place` (from `RoadTravel.Where` while travelling, otherwise `Roster.Where`),
+  - `InApartPlace`, immediate `ReturnSpot`, and outermost-ground `ContinuationSpot` (tracked atomically by `Crossings` via `Trip.ReturnTo`, `Trip.Through`, or pre-crossing spot, saved via `Locations.Read()` / `Restore(...)`, with a zero-alloc structural `Atlas` fallback when unrecorded).
+- **Atomic crossing commit hook (`ICrossingRules.Moved`):** runs once only after every check that can fail (`FindRoom`, `AlsoFits`, `Refuses`, `OriginMove`) succeeds and `Roster.SetDown` + return-spot updates commit, and **before** `Edges` notifications and `IGetsReady.Arrived()` unload the old ground (`Stretch.LetGo`). Games move loose carried goods (`Carrying.CarryAcross`) here so failed crossings never mutate them and the old ground never despawns items out of the player's hands.
+- **Zero live-body observation leaks during map travel:** `RosterThings.Locations`, `Things.About(things, in Location)`, `ISightRules.HasLiveBody`, `Locations.ShareLiveGround`, `Locations.SceneBeginningOf`, and `Inspector.Locations` ensure entities and physical sounds near an abandoned departure body never leak while `RoadTravel.IsActive`.
+- **World-keeps-moving defeat recovery (`DefeatRecovery`):** coordinates captivity/unconsciousness/prison recovery over `Clock` + `Crossings` + optional `RoadTravel` + `ItemContainers`. `Begin` cancels any competing `Crossings.UnderWay` trip and aborts any active `RoadTravel` trip (`RoadTravel.Abort`), runs `IDefeatRules.OnCaptured` once (with atomic `DefeatRecovery.Strip` helper that respects `Container.LetsGo`, unequips selected worn items, and records `Cause` in `Histories`), advances the single `Clock` via `Clock.Begin`/`Clock.Pass` so ongoing fires, journeys, and deals keep moving deterministically, and relocates cleanly via `Crossings` with retry, `Redirect`, and save/reload safety.
+
 ## Left out
 
 - **Loading the ground and drawing the far distance.** The Engine and the games do that.

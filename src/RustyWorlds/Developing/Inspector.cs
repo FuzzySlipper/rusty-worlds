@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Nodes;
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Places;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Developing;
@@ -37,6 +38,12 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     /// </summary>
     public Func<ActorId, Spot?>? Where { get; set; }
 
+    /// <summary>
+    /// Optional unified location authority (<see cref="Places.Locations"/>). When set, <see cref="Data"/>, <see cref="Of"/>,
+    /// and <see cref="Find"/> consult it so travelling actors report non-resident and never match abandoned-body neighbours.
+    /// </summary>
+    public Locations? Locations { get; set; }
+
     public string NameOf(ActorId who) => name(who);
     public ActorId Player => player();
     internal Roster Roster => roster;
@@ -56,12 +63,13 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         ActorId you = player();
         if (said is Nearest or Ahead)
         {
-            Spot? ownSpot = Where?.Invoke(you);
+            if (Locations is not null && !Locations.HasLiveBody(you)) return null;
+            Spot? ownSpot = Where?.Invoke(you) ?? Locations?.SpotOf(you);
             if (ownSpot is null && roster.PresenceOf(you) == Presence.Away) return null;
             Vector3 ownFeet = ownSpot is Spot at ? roster.InScene(at.Place, at.Feet) : roster.StandingOf(you).Feet;
             float ownYaw = ownSpot?.Yaw ?? roster.StandingOf(you).Yaw;
             Vector3 way = Facing.Forward(Looks is null ? ownYaw : Facing.Yaw(Looks(), ownYaw));
-            ActorId[] others = [.. roster.Here.Where(who => who != you && FromPlayer(who) <= Far).OrderBy(FromPlayer)];
+            ActorId[] others = [.. roster.Here.Where(who => who != you && (Locations is null || Locations.ShareLiveGround(who, you)) && FromPlayer(who) <= Far).OrderBy(FromPlayer)];
             if (said == Nearest) return others.Length > 0 ? others[0] : null;
             (ActorId Who, float To)[] ahead = [.. others.Select(who => (who, Toward(SceneFeet(who) - ownFeet, way))).Where(one => one.Item2 >= Aside)];
             return ahead.Length > 0 ? ahead.MaxBy(one => one.To).Who : null;
@@ -76,16 +84,21 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     /// </summary>
     public JsonObject Data(ActorId who)
     {
-        bool here = roster.PresenceOf(who) != Presence.Away;
-        Spot? authoritative = Where?.Invoke(who);
+        Location? loc = Locations?.Of(who);
+        bool here = loc?.HasLiveBody ?? roster.PresenceOf(who) != Presence.Away;
+        Spot? authoritative = Where?.Invoke(who) ?? (loc is { IsTravelling: true } ? loc.Value.Spot : null);
         Standing? standing = authoritative is null && here ? roster.StandingOf(who) : null;
-        Spot? spot = authoritative ?? roster.Where(who);
+        Spot? spot = authoritative ?? loc?.Spot ?? roster.Where(who);
         string? place = standing?.Place ?? spot?.Place;
-        Spot? playerSpot = Where?.Invoke(player());
-        string? players = playerSpot?.Place ?? (roster.PresenceOf(player()) == Presence.Away ? null : roster.StandingOf(player()).Place);
+        Location? playerLoc = Locations?.Of(player());
+        Spot? playerSpot = Where?.Invoke(player()) ?? (playerLoc is { IsTravelling: true } ? playerLoc.Value.Spot : null);
+        string? players = playerSpot?.Place ?? (playerLoc is not null
+            ? (playerLoc.Value.HasLiveBody ? playerLoc.Value.PlaceName : null)
+            : (roster.PresenceOf(player()) == Presence.Away ? null : roster.StandingOf(player()).Place));
+        bool sameLiveScene = Locations is null || (who == player() || (here && playerLoc?.HasLiveBody == true));
         Vector3? feet = authoritative is Spot over
-            ? (players is not null && roster.SameGround(over.Place, players) ? roster.InScene(over.Place, over.Feet) : null)
-            : standing?.Feet ?? (spot is Spot at && players is not null && roster.SameGround(at.Place, players) ? roster.InScene(at.Place, at.Feet) : null);
+            ? (players is not null && sameLiveScene && roster.SameGround(over.Place, players) ? roster.InScene(over.Place, over.Feet) : null)
+            : (sameLiveScene ? standing?.Feet : null) ?? (spot is Spot at && players is not null && sameLiveScene && roster.SameGround(at.Place, players) ? roster.InScene(at.Place, at.Feet) : null);
         Vector3? own = standing is Standing one ? roster.InPlace(one.Place, one.Feet) : spot?.Feet;
         return new()
         {
@@ -106,7 +119,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         of.Add(About.Who, $"{name(who)}, {origin.Kind switch { OriginKind.Made => "made here", OriginKind.Born => $"born to {origin.Name}", _ => $"always there as {origin.Name}" }}, number {who.Value}");
         Fate fate = ledger.FateOf(who);
         of.Add(About.Is, fate == Fate.Alive ? "alive" : $"{fate.ToString().ToLowerInvariant()} since {time(ledger.FateSince(who))}");
-        if (actor is not null) Here(of, actor, fate);
+        if (actor is not null && Locations?.IsTravelling(who) != true) Here(of, actor, fate);
         else Away(of);
         if (actor?.TryGet(out IMind? mind) == true && fate == Fate.Alive && mind is IExplains knows) knows.Explain(of);
         foreach (IExplains other in others) other.Explain(of);
@@ -124,6 +137,8 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
             Standing one = roster.StandingOf(who);
             of.Add(About.Where, $"here{Place(one.Place)} at {Point(roster.Where(who)!.Value.Feet)}, facing {Degrees(one.Yaw):0}°{far}");
         }
+        if (Locations?.Of(who) is { InApartPlace: true, ReturnSpot: Spot ret })
+            of.Add(About.Where, $"returns to {ret.Place} at {Point(ret.Feet)}");
         if (fate == Fate.Alive && roster.PresenceOf(who) == Presence.Asleep) of.Add(About.Does, "asleep: they take no part in the steps");
         if (actor.TryGet(out OutOfSight? hidden)) of.Add(About.Where, $"out of sight: {hidden.Why}");
         if (Sent(ledger.WhereaboutsOf(who)) is string sent) of.Add(About.Where, sent);
@@ -161,8 +176,14 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
 
     private void Away(Inspected of)
     {
+        Location? loc = Locations?.Of(of.Who);
+        if (loc is { IsTravelling: true, Spot: Spot travelling })
+        {
+            of.Add(About.Where, $"travelling{Place(travelling.Place)} at {Point(travelling.Feet)}, facing {Degrees(travelling.Yaw):0}°");
+            return;
+        }
         Whereabouts? written = ledger.WhereaboutsOf(of.Who);
-        of.Add(About.Where, (Where?.Invoke(of.Who) ?? roster.Where(of.Who)) is Spot spot ? $"away{Place(spot.Place)} at {Point(spot.Feet)}" : written is null ? "away, at home, where their day has them" : "away");
+        of.Add(About.Where, (Where?.Invoke(of.Who) ?? loc?.Spot ?? roster.Where(of.Who)) is Spot spot ? $"away{Place(spot.Place)} at {Point(spot.Feet)}" : written is null ? "away, at home, where their day has them" : "away");
         if (Sent(written) is string sent) of.Add(About.Where, sent);
     }
 
@@ -178,6 +199,12 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
     private float FromPlayer(ActorId who)
     {
         ActorId you = player();
+        if (Locations is not null)
+        {
+            if (!Locations.ShareLiveGround(you, who)) return float.PositiveInfinity;
+            (Standing a, Standing b) = (roster.StandingOf(you), roster.StandingOf(who));
+            return Vector3.Distance(a.Feet, b.Feet);
+        }
         if (Where?.Invoke(you) is Spot ownSpot)
         {
             Spot? otherSpot = Where?.Invoke(who) ?? roster.Where(who);
@@ -189,7 +216,7 @@ public sealed class Inspector(Roster roster, Ledger ledger, Func<ActorId, string
         return roster.SameGround(own.Place, one.Place) ? Vector3.Distance(own.Feet, one.Feet) : float.PositiveInfinity;
     }
 
-    private Vector3 SceneFeet(ActorId who) => Where?.Invoke(who) is Spot at ? roster.InScene(at.Place, at.Feet) : roster.StandingOf(who).Feet;
+    private Vector3 SceneFeet(ActorId who) => (Where?.Invoke(who) ?? Locations?.SpotOf(who)) is Spot at ? roster.InScene(at.Place, at.Feet) : roster.StandingOf(who).Feet;
 
     private static float Toward(Vector3 off, Vector3 way)
     {

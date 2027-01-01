@@ -228,6 +228,27 @@ public sealed class Atlas
     }
 
     /// <summary>The place of this name, or for a square that hasn't been made the land it lies in, so that asking makes nothing.</summary>
+    internal Place? TryFind(string name) => NearestMade(name);
+
+    /// <summary>
+    /// Like <see cref="Innermost"/>, but never creates new land squares so steady-state location queries allocate nothing.
+    /// </summary>
+    internal Spot TrySnap(in Spot spot)
+    {
+        if (NearestMade(spot.Place) is null) return spot;
+        Place now = GroundOf(spot.Place, out Vector3 lies);
+        while (true)
+        {
+            Place? further = now.Inside.Holding(now, lies, spot.Feet);
+            if (further is null && now.Squares > 0)
+                now.Inside.Squares.TryGetValue(Inside.SquareOf(spot.Feet, lies - now.Lies, now.Squares), out further);
+            if (further is null) break;
+            now = further;
+        }
+        return now.Name == spot.Place ? spot : new Spot(now.Name, spot.Feet + (lies - now.Lies), spot.Turn);
+    }
+
+    /// <summary>The place of this name, or for a square that hasn't been made the land it lies in, so that asking makes nothing.</summary>
     private Place? NearestMade(string name) => places.TryGetValue(name, out Place? place) ? place : SquareNamed(name, out Place? land, out _) ? land : null;
 
     private bool SquareNamed(ReadOnlySpan<char> name, [NotNullWhen(true)] out Place? land, out (int X, int Z) square)

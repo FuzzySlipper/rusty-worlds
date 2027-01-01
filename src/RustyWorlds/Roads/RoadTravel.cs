@@ -1065,6 +1065,33 @@ public sealed class RoadTravel(
         return true;
     }
 
+    /// <summary>
+    /// Aborts an active road trip cleanly without stepping down onto the road (for example when defeated or captured during
+    /// travel and <see cref="Places.DefeatRecovery"/> takes over). Cancels any in-flight landing, gives up the open clock
+    /// passage, clears the trip record so <see cref="HoldsPlay"/> and <see cref="HoldsLoading"/> release, and notifies any
+    /// attached meeting handler.
+    /// </summary>
+    public bool Abort(string why = "aborted")
+    {
+        if (active is null) return false;
+        if (advancing) throw new InvalidOperationException("Cannot abort road travel while mid-advance.");
+        if (pendingLanding is not null && crossings.UnderWay is not null)
+            crossings.CallOff(why);
+        Passage? open = passage;
+        active = null;
+        phase = TravelPhase.Paused;
+        held = null;
+        pending = null;
+        waitUntil = null;
+        pendingLanding = null;
+        arrived = false;
+        deferred = null;
+        passage = null;
+        open?.GiveUp();
+        OnGoingOn?.Invoke();
+        return true;
+    }
+
     /// <summary>Everything worth saving of an active road trip, or null when the player is on foot.</summary>
     public TravelState? Read()
     {

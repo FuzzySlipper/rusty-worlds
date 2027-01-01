@@ -1,5 +1,6 @@
 using Rusty.Engine.Entities;
 using RustyWorlds.Actors;
+using RustyWorlds.Places;
 using RustyWorlds.Walking;
 
 namespace RustyWorlds.Playing;
@@ -8,6 +9,8 @@ namespace RustyWorlds.Playing;
 /// Turns everyone a roster has here into things the player might notice, so that a scene adds only its places and objects.
 /// Where they stand, whether they lie there, whether they go along with the player and whether they draw back to strike at
 /// them comes from the roster. Whoever is out of sight, such as indoors, is left out.
+/// <para>When <see cref="Locations"/> is wired, observes nothing while the player has no live resident body (such as during
+/// <see cref="Roads.RoadTravel"/>), preventing entities near an abandoned departure body from leaking into observations.</para>
 /// </summary>
 /// <param name="ledger">Who goes along with whom.</param>
 /// <param name="roster">Who is here.</param>
@@ -19,12 +22,20 @@ namespace RustyWorlds.Playing;
 /// </param>
 public sealed class RosterThings(Ledger ledger, Roster roster, ActorId player, BodySize lying, Func<ActorId, Actor, Thing> who)
 {
+    /// <summary>
+    /// Optional unified location authority. When set, actors are only reported while the player has a live resident body and
+    /// shares live ground with them (emitting nothing during map travel).
+    /// </summary>
+    public Locations? Locations { get; init; }
+
     public void About(List<Thing> things)
     {
         ArgumentNullException.ThrowIfNull(things);
+        if (Locations is not null && !Locations.HasLiveBody(player)) return;
         foreach (ActorId one in roster.Here)
         {
-            if (one == player || !roster.TryGet(one, out Actor? actor) || actor.Has<OutOfSight>() || !roster.OnOneGround(one, player)) continue;
+            if (one == player || !roster.TryGet(one, out Actor? actor) || actor.Has<OutOfSight>()) continue;
+            if (Locations is not null ? !Locations.ShareLiveGround(one, player) : !roster.OnOneGround(one, player)) continue;
             Standing standing = roster.StandingOf(one);
             bool up = standing.Fate == Fate.Alive;
             Thing thing = who(one, actor);
