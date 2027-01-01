@@ -138,7 +138,7 @@ public sealed class CourageTests
     }
 
     [Fact]
-    public void It_makes_no_new_memory()
+    public void It_makes_no_new_memory() => Memory.None(() =>
     {
         Courage one = new(new());
         one.Sees(Loss.Fell, .1f);
@@ -150,8 +150,8 @@ public sealed class CourageTests
             one.Step(Step);
             one.Look(Worth.Of(55, "a raider").And(-one.Of(Loss.Fell), "he saw them fall"));
         }
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
-    }
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    });
 
     [Fact]
     public void Lines_that_make_no_sense_are_refused()

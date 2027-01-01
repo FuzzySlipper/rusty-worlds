@@ -369,37 +369,43 @@ public sealed class RoundZonesTests
 
     /// <summary>What everybody is asked at each step takes no new memory: a hundred people, twenty of them in gas between two wards, and five zones.</summary>
     [Fact]
-    public void Asking_for_a_hundred_people_at_every_step_takes_no_new_memory() => Bed.Run(Only, bed =>
+    public void Asking_for_a_hundred_people_at_every_step_takes_no_new_memory() => Memory.None(() =>
     {
-        string[] names = [.. Enumerable.Range(0, 100).Select(static i => $"p{i}")];
-        Street street = new(bed, [Gas, Wall, Strip], names);
-        street.Ward.KeepsOutOf = static (zone, _) => zone.Kind == Wall;
-        street.Ward.AvoidsIt = static (_, name) => name[^1] != '7';
-        for (int i = 0; i < 100; i++) street.Put(names[i], i < 20 ? new(i % 5 * .8f - 1.6f, 0, i / 5 - 1.5f) : new(i % 20 - 9.5f, 0, 7 + i / 20 * .7f));
-        street.Ward.Zones.Lay(Gas, Place, default);
-        foreach ((ZoneKind kind, float z) in ((ZoneKind, float)[])[(Wall, -3.4f), (Wall, 3.4f), (Strip, -7), (Strip, -9)]) street.Ward.Zones.Lay(kind, Place, new(0, 0, z));
-        for (int i = 0; i < 5; i++) street.Step(static _ => null);
-        Walker[] walkers = [.. names.Select(name => street.Ward.Roster.WalkerOf(street.Ward.Of(name)))];
-        Ask(200);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        int inside = Ask(200);
-        Assert.Equal((0, 18 * 200), (GC.GetAllocatedBytesForCurrentThread() - before, inside));
-
-        int Ask(int steps)
+        long used = 0;
+        Bed.Run(Only, bed =>
         {
-            int inside = 0;
-            for (int step = 0; step < steps; step++)
+            string[] names = [.. Enumerable.Range(0, 100).Select(static i => $"p{i}")];
+            Street street = new(bed, [Gas, Wall, Strip], names);
+            street.Ward.KeepsOutOf = static (zone, _) => zone.Kind == Wall;
+            street.Ward.AvoidsIt = static (_, name) => name[^1] != '7';
+            for (int i = 0; i < 100; i++) street.Put(names[i], i < 20 ? new(i % 5 * .8f - 1.6f, 0, i / 5 - 1.5f) : new(i % 20 - 9.5f, 0, 7 + i / 20 * .7f));
+            street.Ward.Zones.Lay(Gas, Place, default);
+            foreach ((ZoneKind kind, float z) in ((ZoneKind, float)[])[(Wall, -3.4f), (Wall, 3.4f), (Strip, -7), (Strip, -9)]) street.Ward.Zones.Lay(kind, Place, new(0, 0, z));
+            for (int i = 0; i < 5; i++) street.Step(static _ => null);
+            Walker[] walkers = [.. names.Select(name => street.Ward.Roster.WalkerOf(street.Ward.Of(name)))];
+            Ask(200);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int inside = Ask(200);
+            used = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.Equal(18 * 200, inside);
+
+            int Ask(int steps)
             {
-                foreach (Walker walker in walkers)
+                int inside = 0;
+                for (int step = 0; step < steps; step++)
                 {
-                    if (street.Ward.Zones.WayOut(new(walker.Id), street.Known, new(16, 1, 8)) is not null) inside++;
-                    street.Ward.Zones.LeavesOut(walker);
-                    street.Ward.Zones.MayStep(walker, walker.Feet + new Vector3(0, 0, .05f));
+                    foreach (Walker walker in walkers)
+                    {
+                        if (street.Ward.Zones.WayOut(new(walker.Id), street.Known, new(16, 1, 8)) is not null) inside++;
+                        street.Ward.Zones.LeavesOut(walker);
+                        street.Ward.Zones.MayStep(walker, walker.Feet + new Vector3(0, 0, .05f));
+                    }
+                    street.Ward.Zones.Step();
                 }
-                street.Ward.Zones.Step();
+                return inside;
             }
-            return inside;
-        }
+        });
+        return used;
     });
 
     [Fact]
