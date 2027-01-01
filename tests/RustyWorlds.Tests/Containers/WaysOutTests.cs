@@ -51,6 +51,7 @@ public sealed class WaysOutTests
         ["Contents.PutDown"] = "a new bag, when nothing went into it",
         ["Dealing.Leaves"] = "dealt to nobody, and from hand to hand",
         ["Dealing.GoesAsFar"] = "What_goes_as_far_as_it_fits",
+        ["DefeatRecovery.Strip"] = "What_is_stripped_on_defeat_is_told_like_the_rest",
         ["Wearing.PutOn"] = "One_out_of_a_heap_that_is_lit",
         ["Breaks.Hit"] = "the thing broken to pieces",
         ["Things.Remove"] = "the thing removed",
