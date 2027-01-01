@@ -339,17 +339,6 @@ public sealed class ScheduledDoors : ILockRules
         return schedule.Hours;
     }
 
-    private OpeningHours EffectiveHoursForDay(LockSchedule schedule, double at, long day, out string? whyClosed)
-    {
-        if (Overrides is not null && Overrides.HoursFor(schedule.LockId, at, day) is HoursOverride over)
-        {
-            whyClosed = over.WhyClosed;
-            return over.Hours;
-        }
-        whyClosed = null;
-        return schedule.Hours;
-    }
-
     private double NextTransition(string lockId, double at, TransitionKind kind) =>
         byLock.TryGetValue(lockId, out LockSchedule? schedule) ? NextTransition(schedule, at, kind) : double.PositiveInfinity;
 
@@ -368,35 +357,34 @@ public sealed class ScheduledDoors : ILockRules
 
         double dayLength = regular.DayLength;
         long startDay = regular.DayOf(at);
-        OpeningHours dayHours = EffectiveHoursForDay(schedule, at, startDay, out _);
-        bool openAtCursor = dayHours.IsOpen(at);
+        double scanLimit = (startDay + MaxOverrideScanDays + 1) * dayLength;
+        OpeningHours currentHours = EffectiveHoursOf(schedule, at, out _);
+        bool openAtCursor = currentHours.IsOpen(at);
         double cursor = at;
+        int maxSteps = MaxOverrideScanDays * 16 + 16;
 
-        for (int step = 0; step <= MaxOverrideScanDays; step++)
+        for (int step = 0; step < maxSteps; step++)
         {
-            long checkDay = startDay + step;
-            double dayStart = checkDay * dayLength;
-            double nextDayStart = (checkDay + 1) * dayLength;
+            long cursorDay = regular.DayOf(cursor);
+            double candidate = (cursorDay + 1) * dayLength;
 
-            if (step > 0)
-            {
-                dayHours = EffectiveHoursForDay(schedule, dayStart, checkDay, out _);
-                bool openAtStart = dayHours.IsOpen(dayStart);
-                if (openAtStart != openAtCursor && Matches(kind, becameOpen: openAtStart)) return dayStart;
-                openAtCursor = openAtStart;
-                cursor = dayStart;
-            }
+            double hoursChange = currentHours.NextChange(cursor);
+            if (double.IsFinite(hoursChange) && hoursChange > cursor && hoursChange < candidate)
+                candidate = hoursChange;
 
-            // A single day's OpeningHours has at most two transitions inside [cursor, nextDayStart).
-            for (int inner = 0; inner < 2; inner++)
-            {
-                double change = dayHours.NextChange(cursor);
-                if (!double.IsFinite(change) || change >= nextDayStart || change <= at) break;
-                bool becameOpen = EffectiveHoursOf(schedule, change, out _).IsOpen(change);
-                if (becameOpen != openAtCursor && Matches(kind, becameOpen)) return change;
-                openAtCursor = becameOpen;
-                cursor = change;
-            }
+            if (Overrides.NextHoursChange(schedule.LockId, cursor) is double overrideChange
+                && double.IsFinite(overrideChange) && overrideChange > cursor && overrideChange < candidate)
+                candidate = overrideChange;
+
+            if (candidate > scanLimit) break;
+
+            OpeningHours nextHours = EffectiveHoursOf(schedule, candidate, out _);
+            bool becameOpen = nextHours.IsOpen(candidate);
+            if (becameOpen != openAtCursor && Matches(kind, becameOpen)) return candidate;
+
+            openAtCursor = becameOpen;
+            currentHours = nextHours;
+            cursor = candidate;
         }
 
         return double.PositiveInfinity;

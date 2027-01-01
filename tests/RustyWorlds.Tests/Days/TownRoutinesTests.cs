@@ -166,6 +166,82 @@ public sealed class TownRoutinesTests
     }
 
     [Fact]
+    public void Walker_stays_sheltered_after_arriving_indoors_until_weather_clears_while_indoor_worker_stays_put()
+    {
+        Shire shire = new();
+        AllTowns towns = shire.Make();
+        ActorId walker = Villagers[0], smith = Villagers[1];
+        ActorId[] people = [walker, smith];
+
+        // Track live physical indoor status: smith starts indoors at the forge; walker starts outdoors on the green.
+        HashSet<ActorId> physicallyIndoors = [smith];
+        WeatherReading reading = new(0.8, Since: 14.0, Until: 16.0);
+        InTown innWish = new(Village, [new(Chair, Inn)]);
+        InTown streetWish = new(Village, [new(Well, Building.OpenAir)]);
+        InTown forgeWish = new(Village, [new(Bench, Forge)]);
+
+        WeatherShelter shelter = new(
+            new PlainWeatherRules(
+                needsShelter: (who, _) => !physicallyIndoors.Contains(who),
+                shelterFor: (_, _) => innWish),
+            _ => reading)
+        {
+            Threshold = 0.3,
+            MaxEnterJitter = 0.0,
+            MaxLeaveJitter = 0.1,
+        };
+
+        Reasons reasons = new(towns,
+            shelter.AsReason(),
+            new Reason("work", (who, _) => who == smith
+                ? new Stay("works at forge", Ends.On(18.0)) { InTown = forgeWish }
+                : new Stay("walks the street", Ends.On(18.0)) { InTown = streetWish }) { IsUsual = true });
+
+        // Rain begins: walker seeks shelter at the inn; smith (already indoors) stays at the forge.
+        reasons.Begin(Village, people, 14.05, day: 0);
+        Assert.Equal(("weather shelter", Inn), (reasons.Now(walker, 14.05)!.Reason, reasons.Now(walker, 14.05)!.Seat!.Value.Building));
+        Assert.Equal(("work", Forge), (reasons.Now(smith, 14.05)!.Reason, reasons.Now(smith, 14.05)!.Seat!.Value.Building));
+
+        // Walker physically arrives inside the inn -> NeedsShelter now returns false, yet repeated lookups MUST keep them sheltered!
+        physicallyIndoors.Add(walker);
+        for (double t = 14.1; t < 15.9; t += 0.25)
+        {
+            Being stillInside = reasons.Now(walker, t)!;
+            Assert.Equal(("weather shelter", Inn), (stillInside.Reason, stillInside.Seat!.Value.Building));
+            Assert.Equal(("work", Forge), (reasons.Now(smith, t)!.Reason, reasons.Now(smith, t)!.Seat!.Value.Building));
+        }
+
+        // Save and reload while walker is physically indoors: active shelter state persists without pulling in the smith.
+        WeatherShelterState savedShelter = shelter.Read();
+        AllTowns reloadedTowns = shire.Loads(towns);
+        WeatherShelter reloadedShelter = new(
+            new PlainWeatherRules(
+                needsShelter: (who, _) => !physicallyIndoors.Contains(who),
+                shelterFor: (_, _) => innWish),
+            _ => reading)
+        {
+            Threshold = 0.3,
+            MaxEnterJitter = 0.0,
+            MaxLeaveJitter = 0.1,
+        };
+        reloadedShelter.Restore(savedShelter);
+        Reasons reloadedReasons = new(reloadedTowns,
+            reloadedShelter.AsReason(),
+            new Reason("work", (who, _) => who == smith
+                ? new Stay("works at forge", Ends.On(18.0)) { InTown = forgeWish }
+                : new Stay("walks the street", Ends.On(18.0)) { InTown = streetWish }) { IsUsual = true });
+        reloadedReasons.Resume(Village, people, 14.05, day: 0);
+        Assert.Equal(("weather shelter", Inn), (reloadedReasons.Now(walker, 15.0)!.Reason, reloadedReasons.Now(walker, 15.0)!.Seat!.Value.Building));
+        Assert.Equal(("work", Forge), (reloadedReasons.Now(smith, 15.0)!.Reason, reloadedReasons.Now(smith, 15.0)!.Seat!.Value.Building));
+
+        // Rain clears at 16.0; after leave jitter expires (16.15), walker leaves the inn and returns to walking the street.
+        reading = new WeatherReading(0.0, LastEnded: 16.0);
+        reloadedReasons.Begin(Village, people, 16.15, day: 0);
+        Assert.Equal(("work", Building.OpenAir), (reloadedReasons.Now(walker, 16.15)!.Reason, reloadedReasons.Now(walker, 16.15)!.Seat!.Value.Building));
+        Assert.False(reloadedShelter.IsActivelySheltering(walker));
+    }
+
+    [Fact]
     public void Weather_shelter_FromSkies_tracks_real_weather_front_arrival_and_clearing()
     {
         using EngineTestHost host = EngineTestHost.Create();
@@ -408,12 +484,25 @@ public sealed class TownRoutinesTests
             MaxDepartureJitter = 0.2,
         };
 
-        // Warm up JIT
+        // Warm up JIT (both fair weather and active-sheltering hot path)
         QueryAll();
+        WeatherReading storm = new(0.8, Since: 14.0, Until: 16.0);
+        WeatherShelter activeShelter = new(
+            new PlainWeatherRules((_, _) => false, (_, _) => shelterWish),
+            _ => storm)
+        {
+            Threshold = 0.3,
+        };
+        activeShelter.Restore(new WeatherShelterState(14.0, [who]));
+        _ = activeShelter.IsSheltering(who, 14.5);
 
         Memory.None(() => Memory.Least(5, () =>
         {
-            for (int i = 0; i < 200; i++) QueryAll();
+            for (int i = 0; i < 200; i++)
+            {
+                QueryAll();
+                _ = activeShelter.IsSheltering(who, 14.5);
+            }
         }));
 
         void QueryAll()

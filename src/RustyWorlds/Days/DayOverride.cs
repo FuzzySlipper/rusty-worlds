@@ -29,6 +29,13 @@ public interface IDayOverride
     /// Return null to keep regular opening hours. Implementations queried on hot paths (pointing at a door) should avoid allocating.
     /// </summary>
     HoursOverride? HoursFor(string doorOrBuilding, double at, long day) => null;
+
+    /// <summary>
+    /// Optional next moment strictly after <paramref name="at"/> at which <see cref="HoursFor"/> may change for
+    /// <paramref name="doorOrBuilding"/> (for example the start or end of an intraday curfew such as 12:00 or 15:00).
+    /// Return null when this override only changes on whole-day boundaries or never changes.
+    /// </summary>
+    double? NextHoursChange(string doorOrBuilding, double at) => null;
 }
 
 /// <summary>Delegate-backed <see cref="IDayOverride"/> for concise holiday, festival, market-day, or curfew rules.</summary>
@@ -36,19 +43,23 @@ public sealed class DayOverride : IDayOverride
 {
     private readonly Func<ActorId, double, long, Stay?>? stayFor;
     private readonly Func<string, double, long, HoursOverride?>? hoursFor;
+    private readonly Func<string, double, double?>? nextHoursChange;
 
     /// <param name="name">Name of this override.</param>
     /// <param name="stayFor">Optional schedule override callback.</param>
     /// <param name="hoursFor">Optional opening-hours override callback.</param>
+    /// <param name="nextHoursChange">Optional intraday transition callback returning the next moment strictly after <c>at</c> when <paramref name="hoursFor"/> may change.</param>
     public DayOverride(
         string name,
         Func<ActorId, double, long, Stay?>? stayFor = null,
-        Func<string, double, long, HoursOverride?>? hoursFor = null)
+        Func<string, double, long, HoursOverride?>? hoursFor = null,
+        Func<string, double, double?>? nextHoursChange = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
         this.stayFor = stayFor;
         this.hoursFor = hoursFor;
+        this.nextHoursChange = nextHoursChange;
     }
 
     public string Name { get; }
@@ -56,6 +67,8 @@ public sealed class DayOverride : IDayOverride
     public Stay? StayFor(ActorId who, double at, long day) => stayFor?.Invoke(who, at, day);
 
     public HoursOverride? HoursFor(string doorOrBuilding, double at, long day) => hoursFor?.Invoke(doorOrBuilding, at, day);
+
+    public double? NextHoursChange(string doorOrBuilding, double at) => nextHoursChange?.Invoke(doorOrBuilding, at);
 
     /// <summary>Wraps any <see cref="IDayOverride"/> as a <see cref="Reason"/> for <see cref="Reasons"/>.</summary>
     /// <param name="dayOverride">The override to adapt.</param>
@@ -137,6 +150,15 @@ public sealed class DayOverrides : IDayOverride
         for (int i = 0; i < list.Count; i++)
             if (list[i].HoursFor(doorOrBuilding, at, day) is HoursOverride hours) return hours;
         return null;
+    }
+
+    public double? NextHoursChange(string doorOrBuilding, double at)
+    {
+        double? earliest = null;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].NextHoursChange(doorOrBuilding, at) is double next && double.IsFinite(next) && next > at && !(next >= earliest))
+                earliest = next;
+        return earliest;
     }
 
     /// <summary>Resolves effective opening hours for <paramref name="doorOrBuilding"/> at <paramref name="at"/>, applying the first matching override.</summary>

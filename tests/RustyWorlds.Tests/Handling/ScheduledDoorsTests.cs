@@ -244,6 +244,81 @@ public sealed class ScheduledDoorsTests
     }
 
     [Fact]
+    public void Intraday_curfew_clock_jump_into_and_out_of_curfew_matches_stepping_and_sets_manual_expiry()
+    {
+        // Regular shop hours 08..20 with an intraday curfew 12..15 declaring NextHoursChange.
+        static DayOverrides MakeCurfew() => new(
+            new DayOverride(
+                "midday curfew",
+                hoursFor: (id, at, _) => id == "shop-door" && at is >= 12.0 and < 15.0
+                    ? new HoursOverride(OpeningHours.Closed(), "Locked under curfew.")
+                    : null,
+                nextHoursChange: (id, at) => id != "shop-door" ? null : at < 12.0 ? 12.0 : at < 15.0 ? 15.0 : null));
+
+        // Verify transition discovery & manual override expiry before and during curfew.
+        Play((_, game) =>
+        {
+            double now = 10.0;
+            ScheduledDoors scheduled = new(game.Things, () => now) { Overrides = MakeCurfew() };
+            KeyLock shopLock = scheduled.Register("shop-door", new OpeningHours(8, 20));
+            Assert.True(game.Add("shop-door", default, Leaf, 0, Door(game), new ClosesWay(game.Doorways), shopLock));
+
+            Assert.Equal(12.0, scheduled.NextTransition("shop-door", 10.0));
+            shopLock.Turn(locked: true);
+            Assert.Equal(12.0, shopLock.ManualUntil);
+
+            now = 13.0;
+            shopLock.Turn(locked: false);
+            Assert.Equal(15.0, shopLock.ManualUntil);
+        });
+
+        // Compare jumping directly into curfew (10 -> 13) and out of curfew (13 -> 16) vs stepping every 0.25h.
+        (Opened At13, bool LockedAt13, string? WhyAt13, Opened At16, bool LockedAt16)[] outcomes = [.. new[] { true, false }.Select(jump =>
+        {
+            (Opened At13, bool LockedAt13, string? WhyAt13, Opened At16, bool LockedAt16) result = default;
+            Play((_, game) =>
+            {
+                Clock? clock = null;
+                TestDoorRules rules = new() { OpenOnUnlockFlag = true };
+                ScheduledDoors scheduled = new(game.Things, () => clock!.Now, rules) { Overrides = MakeCurfew() };
+                clock = new Clock(new PlainTime(), [new Due("doors", () => scheduled.NextAt, scheduled.SettleAt)], 10.0);
+                game.Doorways.Schedule = scheduled;
+                KeyLock shopLock = scheduled.Register("shop-door", new OpeningHours(8, 20));
+                Openable door = Door(game);
+                Assert.True(game.Add("shop-door", default, Leaf, 0, door, new ClosesWay(game.Doorways), shopLock));
+
+                // Open the door at 10:00 before curfew starts.
+                Assert.Null(Try(game, game.Player));
+                game.Step(12);
+                Assert.Equal(Opened.Open, door.State);
+
+                Advance(3.0); // 10:00 -> 13:00 (inside curfew)
+                Opened at13 = door.State;
+                bool lockedAt13 = shopLock.Locked;
+                string? whyAt13 = WhyNot(game, game.Player);
+
+                Advance(3.0); // 13:00 -> 16:00 (after curfew lifts)
+                result = (at13, lockedAt13, whyAt13, door.State, shopLock.Locked);
+
+                void Advance(double hours)
+                {
+                    int slices = jump ? 1 : 12;
+                    for (int i = 0; i < slices; i++)
+                    {
+                        clock!.Begin("pass", hours / slices);
+                        clock.Pass();
+                        if (!jump) game.Step(12);
+                    }
+                }
+            });
+            return result;
+        })];
+
+        Assert.Equal((Opened.Shut, true, "Locked under curfew.", Opened.Open, false), outcomes[0]);
+        Assert.Equal(outcomes[0], outcomes[1]);
+    }
+
+    [Fact]
     public void Holiday_and_curfew_overrides_control_shop_doors_and_refusals_and_allocate_nothing() => Play((_, game) =>
     {
         double now = 10.0; // Day 0, 10:00

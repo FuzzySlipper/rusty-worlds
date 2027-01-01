@@ -12,11 +12,27 @@ namespace RustyWorlds.Days;
 /// <param name="LastEnded">When the most recent bad-weather spell ended, allowing people to linger briefly indoors after the rain stops before stepping back out.</param>
 public readonly record struct WeatherReading(double Severity, double? Since = null, double? Until = null, double? LastEnded = null);
 
+/// <summary>Plain-value save state for <see cref="WeatherShelter"/> so actors who entered shelter stay sheltered across reloads.</summary>
+/// <param name="SpellSince">Start time of the active bad-weather spell when known, or null.</param>
+/// <param name="Sheltering">Actors currently sheltered for the active spell, ordered by <see cref="ActorId"/>.</param>
+public sealed record WeatherShelterState(double? SpellSince, IReadOnlyList<ActorId> Sheltering);
+
 /// <summary>What a game decides about who seeks shelter in bad weather and where they go.</summary>
 public interface IWeatherShelterRules
 {
-    /// <summary>Whether <paramref name="who"/> is exposed outdoors at <paramref name="at"/> and should seek shelter (false for people already indoors, asleep, under a covered roof, or exempt).</summary>
+    /// <summary>
+    /// Whether <paramref name="who"/> is exposed outdoors at <paramref name="at"/> and should seek shelter.
+    /// <para>Games may evaluate this against the person's underlying outdoor routine OR against their current physical position:
+    /// once <see cref="WeatherShelter"/> admits someone into shelter during a bad-weather spell, it keeps them sheltered while
+    /// <see cref="RemainsSheltered"/> returns true so arriving indoors does not immediately cancel sheltering.</para>
+    /// </summary>
     bool NeedsShelter(ActorId who, double at);
+
+    /// <summary>
+    /// Whether someone who already entered shelter during the active weather spell should remain sheltered at <paramref name="at"/>.
+    /// Defaults to true until the weather clears (and any leave jitter expires); override to release people early (for example at bedtime).
+    /// </summary>
+    bool RemainsSheltered(ActorId who, double at) => true;
 
     /// <summary>Ordered shelter choices (for example nearest inn, then home, then fallback). Return null if this person has nowhere to shelter.</summary>
     InTown? ShelterFor(ActorId who, double at);
@@ -28,7 +44,8 @@ public interface IWeatherShelterRules
 /// <summary>
 /// Reusable <see cref="Reason"/> rule for outdoor people sheltering indoors during bad weather.
 /// Supports configurable severity thresholds, deterministic per-person enter/leave jitter (so a crowd doesn't snap indoors
-/// in lockstep), and clean capacity/fallback sharing through <see cref="Reasons"/> and <see cref="Towns.Town"/>.
+/// in lockstep), active-spell shelter retention (so arriving inside a shelter doesn't oscillate walkers back into the rain),
+/// and clean capacity/fallback sharing through <see cref="Reasons"/> and <see cref="Towns.Town"/>.
 /// </summary>
 public sealed class WeatherShelter
 {
@@ -37,6 +54,9 @@ public sealed class WeatherShelter
 
     private readonly IWeatherShelterRules rules;
     private readonly Func<double, WeatherReading> weather;
+    private readonly HashSet<ActorId> sheltering = [];
+    private bool inSpell;
+    private double? activeSpellSince;
 
     /// <param name="rules">Who needs shelter and where they prefer to go.</param>
     /// <param name="weather">Reads weather severity at a world-clock moment.</param>
@@ -84,13 +104,16 @@ public sealed class WeatherShelter
     /// <summary>Whether sheltering is shared out as part of the usual day (true) or claimed as a guest spot via <see cref="Reasons.Settle"/> (false).</summary>
     public bool IsUsual { get; init; } = true;
 
+    /// <summary>Whether <paramref name="who"/> has entered shelter for the active weather spell.</summary>
+    public bool IsActivelySheltering(ActorId who) => sheltering.Contains(who);
+
     /// <summary>Deterministic reaction delay for <paramref name="who"/> on <paramref name="day"/> before heading indoors.</summary>
     public double EnterDelayOf(ActorId who, long day) => MaxEnterJitter <= 0 ? 0 : MaxEnterJitter * DayDraw.Unit(who, day, EnterSalt);
 
     /// <summary>Deterministic linger delay for <paramref name="who"/> on <paramref name="day"/> after bad weather clears.</summary>
     public double LeaveDelayOf(ActorId who, long day) => MaxLeaveJitter <= 0 ? 0 : MaxLeaveJitter * DayDraw.Unit(who, day, LeaveSalt);
 
-    /// <summary>Whether <paramref name="who"/> should be sheltering at <paramref name="at"/>. Allocates nothing when the weather callback doesn't.</summary>
+    /// <summary>Whether <paramref name="who"/> should be sheltering at <paramref name="at"/>. Allocates nothing in steady state.</summary>
     public bool IsSheltering(ActorId who, double at) => IsSheltering(who, at, out _);
 
     /// <summary>Whether <paramref name="who"/> should be sheltering at <paramref name="at"/>, along with the expected end moment if known.</summary>
@@ -99,29 +122,73 @@ public sealed class WeatherShelter
         WeatherReading reading = weather(at);
         if (reading.Severity >= Threshold)
         {
+            if (!inSpell || (reading.Since is double spellStart && activeSpellSince is double prev && spellStart != prev))
+            {
+                sheltering.Clear();
+                inSpell = true;
+                activeSpellSince = reading.Since;
+            }
+            else if (activeSpellSince is null && reading.Since is double known)
+            {
+                activeSpellSince = known;
+            }
+
             long day = OpeningHours.DayOf(reading.Since ?? at, DayLength);
             if (reading.Since is double since && at < since + EnterDelayOf(who, day))
             {
                 until = null;
                 return false;
             }
-            if (!rules.NeedsShelter(who, at))
+
+            if (sheltering.Contains(who))
+            {
+                if (!rules.RemainsSheltered(who, at))
+                {
+                    sheltering.Remove(who);
+                    until = null;
+                    return false;
+                }
+            }
+            else if (rules.NeedsShelter(who, at))
+            {
+                sheltering.Add(who);
+            }
+            else
             {
                 until = null;
                 return false;
             }
+
             until = reading.Until is double end ? end + LeaveDelayOf(who, OpeningHours.DayOf(end, DayLength)) : null;
             return true;
         }
+
         if (MaxLeaveJitter > 0 && reading.LastEnded is double ended)
         {
             double leaveAt = ended + LeaveDelayOf(who, OpeningHours.DayOf(ended, DayLength));
-            if (at >= ended && at < leaveAt && rules.NeedsShelter(who, at))
+            if (at >= ended && at < leaveAt)
             {
-                until = leaveAt;
-                return true;
+                bool stays = sheltering.Contains(who) ? rules.RemainsSheltered(who, at) : rules.NeedsShelter(who, at);
+                if (stays)
+                {
+                    sheltering.Add(who);
+                    until = leaveAt;
+                    return true;
+                }
+                sheltering.Remove(who);
+            }
+            else
+            {
+                sheltering.Remove(who);
             }
         }
+        else
+        {
+            if (sheltering.Count > 0) sheltering.Clear();
+            inSpell = false;
+            activeSpellSince = null;
+        }
+
         until = null;
         return false;
     }
@@ -137,14 +204,14 @@ public sealed class WeatherShelter
                 double enterAt = since + EnterDelayOf(who, OpeningHours.DayOf(since, DayLength));
                 if (enterAt > at && rules.NeedsShelter(who, enterAt)) return enterAt;
             }
-            if (reading.Until is double end)
+            if (reading.Until is double end && (sheltering.Contains(who) || rules.NeedsShelter(who, at)))
             {
                 double leaveAt = end + LeaveDelayOf(who, OpeningHours.DayOf(end, DayLength));
                 if (leaveAt > at) return leaveAt;
             }
             return null;
         }
-        if (MaxLeaveJitter > 0 && reading.LastEnded is double ended)
+        if (MaxLeaveJitter > 0 && reading.LastEnded is double ended && (sheltering.Contains(who) || rules.NeedsShelter(who, at)))
         {
             double leaveAt = ended + LeaveDelayOf(who, OpeningHours.DayOf(ended, DayLength));
             if (leaveAt > at) return leaveAt;
@@ -172,6 +239,27 @@ public sealed class WeatherShelter
 
     /// <summary>Adapts this rule as a <see cref="Reason"/> line for <see cref="Reasons"/>.</summary>
     public Reason AsReason(string name = "weather shelter") => new(name, Ask) { IsUsual = IsUsual };
+
+    /// <summary>Clears active shelter retention state.</summary>
+    public void Clear()
+    {
+        sheltering.Clear();
+        inSpell = false;
+        activeSpellSince = null;
+    }
+
+    /// <summary>Plain-value snapshot of active sheltering state for saving.</summary>
+    public WeatherShelterState Read() => new(activeSpellSince, [.. sheltering.Order()]);
+
+    /// <summary>Restores active sheltering state from a save.</summary>
+    public void Restore(WeatherShelterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        sheltering.Clear();
+        foreach (ActorId who in state.Sheltering) sheltering.Add(who);
+        activeSpellSince = state.SpellSince;
+        inSpell = state.SpellSince is not null || sheltering.Count > 0;
+    }
 
     /// <summary>
     /// Creates a weather callback backed by <see cref="Skies"/> at a town position <c>(x, z)</c>.
