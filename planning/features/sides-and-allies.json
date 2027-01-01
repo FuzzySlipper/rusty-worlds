@@ -12,9 +12,11 @@
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallActorPlacement.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallCreatureFactionClashes.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeAim.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallStrikeAim.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallWorldsActors.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "31c8dbe15",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",

@@ -12,10 +12,10 @@
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyTactic.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallScoredEnemyTactic.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallLegacyEnemyTactic.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyMagicModule.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "31c8dbe15",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "no",

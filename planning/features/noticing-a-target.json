@@ -11,10 +11,11 @@
       "gaps": "Darkness makes no difference to an enemy, nor does crouching in the open: a crouched walk is still too fast to count as slow. Only householders asleep at night are harder to wake for someone crouching. Not settled by reading: whether crouching behind a low wall hides the player.",
       "code": [
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemySenses.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallPerceptionPolicy.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallActorSight.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Combat/DaggerfallActorSight.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyNoticing.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "31c8dbe15",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

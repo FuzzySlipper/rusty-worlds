@@ -11,9 +11,11 @@
       "gaps": "Enemies don't call each other. None goes round to come from the side or behind: they only spread round the target once they are close. Each one notices the player for itself.",
       "code": [
         "src/WorldRpg.Kit/Ai/MeleeCircle.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallScoredEnemyTactic.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallScoredEnemyTactic.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyNoticing.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "31c8dbe15",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",

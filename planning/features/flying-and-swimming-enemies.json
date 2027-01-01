@@ -15,7 +15,8 @@
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallFlyerPerches.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallSpectreDrift.cs"
       ],
-      "checked": "472627d4d"
+      "checked": "31c8dbe15",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "partly",

@@ -9,9 +9,11 @@
       "state": "no",
       "how": "Every living creature in the loaded place thinks on every step, near or far. Numbers stay low because a dungeon or a stretch of country holds few.",
       "code": [
-        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs"
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallEnemyBehaviorModule.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Actors/DaggerfallWorldsActors.cs"
       ],
-      "checked": "1cec4c878"
+      "checked": "31c8dbe15",
+      "usesWorlds": true
     },
     "wandering": {
       "state": "yes",
