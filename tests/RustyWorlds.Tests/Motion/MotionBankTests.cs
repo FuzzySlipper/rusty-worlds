@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using Rusty.Engine;
+using Rusty.Engine.FirstPerson;
 using Rusty.Engine.Testing;
 using RustyWorlds.Footwork;
 using RustyWorlds.Motion;
@@ -1022,6 +1023,370 @@ public sealed class MotionBankTests
         });
     }
 
+    [Fact]
+    public void ResolvesAllSixteenUe5HumanoidRigTwistsAndToleratesLegacyPartialRigs()
+    {
+        byte[] fullUe5Glb = BuildBodyGlb(FullUe5TwistsJoints, [.. Ue5HumanoidRig.FaceMorphs]);
+        byte[] legacyPartialGlb = BuildBodyGlb(MinimalUe5Joints, ["blink_l", "blink_r", "mouth_open", "mouth_oh"]);
+        byte[] torsoOnlyGlb = BuildBodyGlb(
+        [
+            new("root", null, Vector3.Zero),
+            new("pelvis", "root", new(0f, 0.95f, 0f)),
+            new("spine_01", "pelvis", new(0f, 0.12f, 0f)),
+            new("spine_02", "spine_01", new(0f, 0.16f, 0f)),
+            new("neck_01", "spine_02", new(0f, 0.30f, 0f)),
+            new("head", "neck_01", new(0f, 0.12f, 0f)),
+        ],
+        []);
+
+        const string manifestJson = """
+            {
+              "schema": "motion-bank-runtime/1",
+              "bankId": "ue5-twists-test",
+              "version": "1.0.0",
+              "rig": "ue5-core-82",
+              "frames": {
+                "ue5":    { "heightM": 1.78, "clipPacks": [] },
+                "legacy": { "heightM": 1.75, "clipPacks": [] },
+                "torso":  { "heightM": 1.70, "clipPacks": [] }
+              },
+              "bodies": {
+                "full":   { "frame": "ue5",    "nearGlb": "full.glb" },
+                "legacy": { "frame": "legacy", "nearGlb": "legacy.glb" },
+                "torso":  { "frame": "torso",  "nearGlb": "torso.glb" }
+              }
+            }
+            """;
+
+        Dictionary<string, ReadOnlyMemory<byte>> content = new(StringComparer.Ordinal)
+        {
+            ["rigs/bank.runtime.json"] = Encoding.UTF8.GetBytes(manifestJson),
+            ["rigs/full.glb"] = fullUe5Glb,
+            ["rigs/legacy.glb"] = legacyPartialGlb,
+            ["rigs/torso.glb"] = torsoOnlyGlb,
+        };
+
+        using EngineTestHost host = EngineTestHost.Create(new() { Content = content });
+        host.Call(engine =>
+        {
+            using MotionBank bank = MotionBank.Open(engine, "rigs/bank.runtime.json");
+
+            // Full ue5-core-82 skeleton resolves all 16 Ue5HumanoidRig.Twists (8 Counter + 8 Follow) identically to RigTwist.Resolve.
+            MotionBankLoadedBody full = bank.OpenBody("full");
+            MotionBankRigMap rig = full.Near.Rig;
+            JointTwist[] expectedTwists = RigTwist.Resolve(full.Near.Joints.Span, Ue5HumanoidRig.Twists);
+            Assert.Equal(16, expectedTwists.Length);
+            Assert.Equal(expectedTwists.Length, rig.Twists.Count);
+            Assert.Equal(8, rig.Twists.Count(t => t.Kind == JointTwistKind.Counter));
+            Assert.Equal(8, rig.Twists.Count(t => t.Kind == JointTwistKind.Follow));
+            for (int i = 0; i < expectedTwists.Length; i++)
+                Assert.Equal(expectedTwists[i], rig.Twists[i]);
+
+            // Canonical Ue5HumanoidRig joint names & all 8 facial morph targets align directly.
+            Assert.NotNull(rig.Root);
+            Assert.Equal(Ue5HumanoidRig.Root, full.Near.Joints.Span[(int)rig.Root!.Value].Id);
+            Assert.Equal(Ue5HumanoidRig.Pelvis, full.Near.Joints.Span[(int)rig.Pelvis!.Value].Id);
+            Assert.Equal(Ue5HumanoidRig.Head, full.Near.Joints.Span[(int)rig.Head!.Value].Id);
+            Assert.Equal(Ue5HumanoidRig.LeftEye, full.Near.Joints.Span[(int)rig.EyeLeft!.Value].Id);
+            Assert.Equal(Ue5HumanoidRig.RightEye, full.Near.Joints.Span[(int)rig.EyeRight!.Value].Id);
+            Assert.Equal(Ue5HumanoidRig.LeftLeg.Upper, rig.LeftLeg.Thigh);
+            Assert.Equal(Ue5HumanoidRig.LeftBall, rig.LeftLeg.Ball);
+            Assert.Equal(Ue5HumanoidRig.RightLeg.Upper, rig.RightLeg.Thigh);
+            Assert.Equal(Ue5HumanoidRig.RightBall, rig.RightLeg.Ball);
+            Assert.True(rig.Face.HasBlinkAndSpeech);
+            Assert.Equal(8, rig.Face.Count);
+            Assert.Equal(0, rig.Face.BlinkLeft);
+            Assert.Equal(1, rig.Face.BlinkRight);
+            Assert.Equal(2, rig.Face.MouthOpen);
+            Assert.Equal(3, rig.Face.MouthOh);
+            Assert.Equal(4, rig.Face.MouthSmile);
+            Assert.Equal(5, rig.Face.MouthFrown);
+            Assert.Equal(6, rig.Face.BrowUp);
+            Assert.Equal(7, rig.Face.BrowFurrow);
+
+            // MotionBankArm exposes backwards-compatible forearm Follow twists AND optional upper-arm Counter twists.
+            MotionBankArm rightArm = rig.RightArm!.Value;
+            Assert.NotNull(rightArm.Twist01);
+            Assert.NotNull(rightArm.Twist02);
+            Assert.Equal(JointTwistKind.Follow, rightArm.Twist01!.Value.Kind);
+            Assert.Equal(JointTwistKind.Follow, rightArm.Twist02!.Value.Kind);
+            Assert.NotNull(rightArm.UpperTwist01);
+            Assert.NotNull(rightArm.UpperTwist02);
+            Assert.Equal(JointTwistKind.Counter, rightArm.UpperTwist01!.Value.Kind);
+            Assert.Equal(-0.8f, rightArm.UpperTwist01.Value.Share, 1e-5f);
+            Assert.Equal(JointTwistKind.Counter, rightArm.UpperTwist02!.Value.Kind);
+            Assert.Equal(-0.2f, rightArm.UpperTwist02.Value.Share, 1e-5f);
+
+            // Backwards-compatible 2-slot buffer gets forearm Follow twists; 4-slot buffer gets all 4 arm twists.
+            JointTwist[] armBuf2 = new JointTwist[2];
+            Assert.Equal(2, rightArm.CopyTwists(armBuf2));
+            Assert.Equal(JointTwistKind.Follow, armBuf2[0].Kind);
+            Assert.Equal(JointTwistKind.Follow, armBuf2[1].Kind);
+            JointTwist[] armBuf4 = new JointTwist[4];
+            Assert.Equal(4, rightArm.CopyTwists(armBuf4));
+            Assert.Equal(JointTwistKind.Counter, armBuf4[2].Kind);
+            Assert.Equal(JointTwistKind.Counter, armBuf4[3].Kind);
+
+            // MotionBankRigMap.CopyTwists is strictly zero-allocation.
+            JointTwist[] allTwistsBuf = new JointTwist[16];
+            int copied = rig.CopyTwists(allTwistsBuf);
+            Assert.Equal(16, copied);
+            Memory.None(() =>
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                copied = rig.CopyTwists(allTwistsBuf);
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+            Assert.Equal(16, copied);
+            for (int i = 0; i < 16; i++) Assert.Equal(expectedTwists[i], allTwistsBuf[i]);
+
+            // Legacy/partial rig (only 4 forearm twists, lowercase blink morphs) skips missing twists cleanly without throwing.
+            MotionBankLoadedBody legacy = bank.OpenBody("legacy");
+            Assert.Equal(4, legacy.Near.Rig.Twists.Count);
+            Assert.All(legacy.Near.Rig.Twists, t => Assert.Equal(JointTwistKind.Follow, t.Kind));
+            Assert.Null(legacy.Near.Rig.RightArm!.Value.UpperTwist01);
+            Assert.Null(legacy.Near.Rig.RightArm.Value.UpperTwist02);
+            Assert.True(legacy.Near.Rig.Face.HasBlinkAndSpeech);
+
+            // Torso-only rig (no arms, legs, or twists) tolerates absence cleanly without throwing.
+            MotionBankLoadedBody torso = bank.OpenBody("torso");
+            Assert.Empty(torso.Near.Rig.Twists);
+            Assert.Null(torso.Near.Rig.LeftArm);
+            Assert.Null(torso.Near.Rig.RightArm);
+            Assert.False(torso.Near.Rig.HasLegs);
+        });
+    }
+
+    [Fact]
+    public void SetPosePreservesCounterTwistsAcrossMultiPartAssembliesWithZeroAllocations()
+    {
+        // Reordered garment subset with upper-arm Counter twists + forearm Follow twists + leg twists in a different joint order.
+        TestJoint[] garmentJoints =
+        [
+            new("root", null, Vector3.Zero),
+            new("pelvis", "root", new(0f, 0.95f, 0f)),
+            new("spine_01", "pelvis", new(0f, 0.12f, 0f)),
+            new("spine_02", "spine_01", new(0f, 0.16f, 0f)),
+            new("clavicle_r", "spine_02", new(-0.05f, 0.24f, 0f)),
+            new("upperarm_r", "clavicle_r", new(-0.13f, -0.02f, 0f)),
+            new("upperarm_twist_02_r", "upperarm_r", new(-0.22f, 0f, 0f)),
+            new("upperarm_twist_01_r", "upperarm_r", new(-0.06f, 0f, 0f)),
+            new("lowerarm_r", "upperarm_r", new(-0.28f, 0f, 0f)),
+            new("lowerarm_twist_02_r", "lowerarm_r", new(-0.05f, 0f, 0f)),
+            new("lowerarm_twist_01_r", "lowerarm_r", new(-0.20f, 0f, 0f)),
+            new("hand_r", "lowerarm_r", new(-0.25f, 0f, 0f)),
+        ];
+
+        TestJoint[] hatJoints =
+        [
+            new("root", null, Vector3.Zero),
+            new("pelvis", "root", new(0f, 0.95f, 0f)),
+            new("spine_01", "pelvis", new(0f, 0.12f, 0f)),
+            new("spine_02", "spine_01", new(0f, 0.16f, 0f)),
+            new("neck_01", "spine_02", new(0f, 0.30f, 0f)),
+            new("head", "neck_01", new(0f, 0.12f, 0f)),
+        ];
+
+        byte[] bodyGlb = BuildBodyGlb(FullUe5TwistsJoints, []);
+        byte[] garmentGlb = BuildBodyGlb(garmentJoints, []);
+        byte[] hatGlb = BuildBodyGlb(hatJoints, []);
+        byte[] packGlb = BuildClipPackGlb(FullUe5TwistsJoints, "thigh_l", "thigh_r", ["Idle"]);
+
+        const string manifestJson = """
+            {
+              "schema": "motion-bank-runtime/1",
+              "bankId": "counter-twist-multipart-test",
+              "version": "1.0.0",
+              "rig": "ue5-core-82",
+              "frames": {
+                "ue5": {
+                  "heightM": 1.78,
+                  "clipPacks": [{ "packId": "base", "glb": "motions/base.glb", "license": "MIT", "bindByJointNames": true }],
+                  "clips": { "Idle": { "packId": "base", "glb": "motions/base.glb", "durationSec": 1.0, "loop": true } }
+                }
+              },
+              "bodies": {
+                "smith": {
+                  "frame": "ue5",
+                  "nearParts": [
+                    { "id": "body",    "glb": "parts/body.glb",    "slot": "body",    "primary": true },
+                    { "id": "garment", "glb": "parts/garment.glb", "slot": "garment", "bindByJointNames": true },
+                    { "id": "hat",     "glb": "parts/hat.glb",     "slot": "hat",     "bindByJointNames": true }
+                  ]
+                }
+              }
+            }
+            """;
+
+        Dictionary<string, ReadOnlyMemory<byte>> content = new(StringComparer.Ordinal)
+        {
+            ["mp/bank.runtime.json"] = Encoding.UTF8.GetBytes(manifestJson),
+            ["mp/parts/body.glb"] = bodyGlb,
+            ["mp/parts/garment.glb"] = garmentGlb,
+            ["mp/parts/hat.glb"] = hatGlb,
+            ["mp/motions/base.glb"] = packGlb,
+        };
+
+        using EngineTestHost host = EngineTestHost.Create(new() { Content = content });
+        host.Call(engine =>
+        {
+            using MotionBank bank = MotionBank.Open(engine, "mp/bank.runtime.json");
+            MotionBankLoadedBody smith = bank.OpenBody("smith");
+            Assert.False(smith.Near.Parts[1].HasIdenticalJointLayout); // forces remap path on garment
+            Assert.Equal(16, smith.Near.Rig.Twists.Count);
+
+            ulong[] entityIds = [401, 402, 403];
+            Transform identityWorld = new(Vector3.Zero, Quaternion.Identity, Vector3.One);
+            AppearanceFact[] facts =
+            [
+                new(entityIds[0], false, 0, identityWorld, smith.Near.Parts[0].Appearance, true, RenderLayer.Scene, ShadowCasting.None),
+                new(entityIds[1], false, 0, identityWorld, smith.Near.Parts[1].Appearance, true, RenderLayer.Scene, ShadowCasting.None),
+                new(entityIds[2], false, 0, identityWorld, smith.Near.Parts[2].Appearance, true, RenderLayer.Scene, ShadowCasting.None),
+            ];
+            engine.Graphics.PublishSnapshot(facts);
+
+            AnimationInstance[] instances = new AnimationInstance[3];
+            smith.Near.CreateInstances(engine.Animation, entityIds, instances);
+            try
+            {
+                Assert.True(smith.Near.TryGetClip("Idle", out MotionBankLoadedClip idle));
+                AnimationClipLayer[] layers = [new(idle.ClipIndex, 0f, Normalized: true, Weight: 1f, Additive: false, ReferenceTime: 0f, JointWeightsStart: 0, JointWeightsLen: 0)];
+                MotionBankPoseScratch scratch = new();
+                smith.Near.SetLayers(engine.Animation, instances, layers, scratch: scratch);
+
+                // Roll upperarm_r by +60 deg about X (the limb axis from upperarm_r to lowerarm_r) and hand_r by +60 deg about X.
+                uint upperR = smith.Near.Rig.RightArm!.Value.Upper;
+                uint handR = smith.Near.Rig.RightArm.Value.Hand;
+                Quaternion roll = Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 3f);
+                JointOverride[] overrides =
+                [
+                    JointOverride.AddLocalRotation(upperR, roll, 1f),
+                    JointOverride.AddLocalRotation(handR, roll, 1f),
+                ];
+
+                JointTwist[] allTwists = new JointTwist[smith.Near.Rig.Twists.Count];
+                int twistCount = smith.Near.Rig.CopyTwists(allTwists);
+                Assert.Equal(16, twistCount);
+
+                // First sample garment without twists (baseline: twist joints inherit parent's exact roll).
+                smith.Near.SetPose(engine.Animation, instances, ReadOnlyMemory<TwoBoneIk>.Empty, overrides, ReadOnlyMemory<JointTwist>.Empty, scratch);
+                Assert.True(smith.Near.Parts[1].TryJoint("upperarm_twist_01_r", out uint gUpperTwist1));
+                Assert.True(smith.Near.Parts[1].TryJoint("upperarm_r", out uint gUpperR));
+                Assert.True(smith.Near.Parts[1].TryJoint("lowerarm_twist_01_r", out uint gLowerTwist1));
+                JointPose[] noTwistPose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(instances[1], identityWorld, true)).ToArray();
+                Quaternion upperBaseRot = noTwistPose[gUpperR].Model.Rotation;
+                Quaternion upperTwistBaseRot = noTwistPose[gUpperTwist1].Model.Rotation;
+                Quaternion lowerTwistBaseRot = noTwistPose[gLowerTwist1].Model.Rotation;
+                Assert.True(MathF.Abs(Quaternion.Dot(upperBaseRot, upperTwistBaseRot)) > 0.999f);
+
+                // Now submit all 16 Follow + Counter twists through MotionBankBodyLevel.SetPose across the multi-part assembly.
+                smith.Near.SetPose(engine.Animation, instances, ReadOnlyMemory<TwoBoneIk>.Empty, overrides, allTwists.AsMemory(0, twistCount), scratch);
+                JointPose[] withTwistPose = engine.Animation.SampleJointPose(AnimationPoseSampleRequest.OfCurrentPlayback(instances[1], identityWorld, true)).ToArray();
+                Quaternion upperTwistAfter = withTwistPose[gUpperTwist1].Model.Rotation;
+                Quaternion lowerTwistAfter = withTwistPose[gLowerTwist1].Model.Rotation;
+
+                // Counter twist (Share = -0.8) rotates upperarm_twist_01_r BACK towards rest (identity), leaving only ~20% of the 60 deg roll (~12 deg)
+                // instead of the full 60 deg inherited roll (which would remain unchanged if Kind were dropped to Follow!).
+                float baseAngleFromRest = 2f * MathF.Acos(Math.Clamp(MathF.Abs(upperTwistBaseRot.W), 0f, 1f));
+                float afterAngleFromRest = 2f * MathF.Acos(Math.Clamp(MathF.Abs(upperTwistAfter.W), 0f, 1f));
+                Assert.InRange(baseAngleFromRest, 0.95f, 1.15f); // ~60 deg (1.047 rad)
+                Assert.InRange(afterAngleFromRest, 0.15f, 0.30f); // ~12 deg (0.209 rad) proves Counter twist preserved!
+
+                // Follow twist (Share = +0.8) rotated lowerarm_twist_01_r significantly from its no-twist orientation.
+                float lowerFollowDelta = 2f * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(lowerTwistBaseRot, lowerTwistAfter)), 0f, 1f));
+                Assert.True(lowerFollowDelta > 0.5f, $"Expected forearm Follow twist to roll on remapped part, got {lowerFollowDelta} rad.");
+
+                // Steady-state SetPose with all 16 Counter + Follow twists must allocate strictly zero bytes.
+                Memory.None(() =>
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    smith.Near.SetPose(engine.Animation, instances, ReadOnlyMemory<TwoBoneIk>.Empty, overrides, allTwists.AsMemory(0, twistCount), scratch);
+                    return GC.GetAllocatedBytesForCurrentThread() - before;
+                });
+            }
+            finally
+            {
+                engine.Graphics.PublishSnapshot([]);
+                foreach (AnimationInstance inst in instances) inst?.Dispose();
+            }
+        });
+    }
+
+    [Fact]
+    public void LoadsUe5FirstPersonRigWeaponMountAndReadAssetExtrasOnRealEngine()
+    {
+        TestJoint[] fpJoints = BuildUe5FirstPersonTestJoints();
+        Assert.Equal(Ue5FirstPersonRig.Joints.Count, fpJoints.Length);
+
+        byte[] armsGlb = BuildFirstPersonArmsGlb(fpJoints, ["FP_Idle"]);
+        object weaponExtras = new
+        {
+            firstPerson = new
+            {
+                weapon = new
+                {
+                    joint = Ue5FirstPersonRig.RightWeapon,
+                    mount = new
+                    {
+                        position = new[] { 0.015f, -0.025f, 0.04f },
+                        quaternion = new[] { 0f, 0f, 0f, 1f },
+                        scale = 1.2f,
+                    },
+                },
+            },
+        };
+        byte[] swordPackGlb = BuildClipPackGlb(fpJoints, Ue5FirstPersonRig.RightWeapon, Ue5FirstPersonRig.Camera, ["FP_Swing"], weaponExtras);
+
+        Dictionary<string, ReadOnlyMemory<byte>> content = new(StringComparer.Ordinal)
+        {
+            ["fp/arms.glb"] = armsGlb,
+            ["fp/sword.glb"] = swordPackGlb,
+        };
+
+        using EngineTestHost host = EngineTestHost.Create(new() { Content = content });
+        host.Call(engine =>
+        {
+            // Direct IAnimationService.ReadAssetExtras + WeaponMount.Read on clip pack & arms mesh.
+            using ContentReference packRef = engine.Content.OpenReference(new("fp/sword.glb"));
+            using RenderResource pack = engine.Animation.OpenAnimationClipPackFromContent(new(packRef));
+            ReadOnlyMemory<byte> packExtras = engine.Animation.ReadAssetExtras(pack);
+            Assert.False(packExtras.IsEmpty);
+            WeaponMount? mount = WeaponMount.Read(packExtras);
+            Assert.NotNull(mount);
+            Assert.Equal(Ue5FirstPersonRig.RightWeapon, mount!.Joint);
+            Assert.Equal(new Vector3(0.015f, -0.025f, 0.04f), mount.Position);
+            Assert.True(MathF.Abs(Quaternion.Dot(Quaternion.Identity, mount.Turn)) > 0.9999f);
+            Assert.Equal(1.2f, mount.Scale, 1e-5f);
+
+            using ContentReference armsRef = engine.Content.OpenReference(new("fp/arms.glb"));
+            using RenderResource armsMesh = engine.Animation.OpenAnimatedMeshFromContent(new(armsRef));
+            ReadOnlyMemory<byte> emptyExtras = engine.Animation.ReadAssetExtras(armsMesh);
+            Assert.True(emptyExtras.IsEmpty);
+            Assert.Null(WeaponMount.Read(emptyExtras));
+
+            // End-to-end Ue5FirstPersonRig.Arms + FirstPersonArms clip playback, Mount lookup, Held pose & WeaponMount.Place.
+            ArmRig fpRig = Ue5FirstPersonRig.Arms("fp/arms.glb", "FP_Idle", new ArmClipPack("fp/sword.glb", "test", "MIT"));
+            Assert.Empty(fpRig.Problems());
+
+            using FirstPersonArms fp = new(engine.Animation, engine.Content, HeldArms.Clips, fpRig, objectId: 9001);
+            Assert.Contains("FP_Idle", fp.Clips);
+            Assert.Contains("FP_Swing", fp.Clips);
+            Assert.Null(fp.Mount("FP_Idle"));
+            Assert.Equal(mount, fp.Mount("FP_Swing"));
+
+            fp.Lead(new ArmClipFrame("FP_Swing", 0.25f, null, 0f), 1f / 60f);
+            (Vector3 riddenGrip, Quaternion riddenTurn) = fp.Ride(HandAim.Clip);
+            fp.Aim(HandAim.Clip, HandAim.Clip);
+            (Vector3 Grip, Quaternion Turn)? held = fp.Held(offHand: false);
+            Assert.NotNull(held);
+            Assert.Equal(riddenGrip, held!.Value.Grip);
+            Assert.True(MathF.Abs(Quaternion.Dot(riddenTurn, held.Value.Turn)) > 0.9999f);
+            Transform placed = mount.Place(held.Value);
+            Assert.Equal(new Vector3(1.2f), placed.Scale);
+            Assert.True(float.IsFinite(placed.Translation.X) && float.IsFinite(placed.Translation.Y) && float.IsFinite(placed.Translation.Z));
+        });
+    }
+
     // ── Minimal in-memory UE5-core-shaped GLB builders for self-contained EngineTestHost tests ─
 
     private readonly record struct TestJoint(string Name, string? Parent, Vector3 LocalPos);
@@ -1059,6 +1424,189 @@ public sealed class MotionBankTests
         new("foot_r", "calf_r", new(0f, -0.42f, 0f)),
         new("ball_r", "foot_r", new(0f, -0.08f, 0.14f)),
     ];
+
+    private static readonly TestJoint[] FullUe5TwistsJoints =
+    [
+        new("root", null, Vector3.Zero),
+        new("pelvis", "root", new(0f, 0.95f, 0f)),
+        new("spine_01", "pelvis", new(0f, 0.12f, 0f)),
+        new("spine_02", "spine_01", new(0f, 0.16f, 0f)),
+        new("neck_01", "spine_02", new(0f, 0.30f, 0f)),
+        new("head", "neck_01", new(0f, 0.12f, 0f)),
+        new("eye_l", "head", new(0.032f, 0.04f, 0.08f)),
+        new("eye_r", "head", new(-0.032f, 0.04f, 0.08f)),
+        new("clavicle_l", "spine_02", new(0.05f, 0.24f, 0f)),
+        new("upperarm_l", "clavicle_l", new(0.13f, -0.02f, 0f)),
+        new("upperarm_twist_01_l", "upperarm_l", new(0.06f, 0f, 0f)),
+        new("upperarm_twist_02_l", "upperarm_l", new(0.22f, 0f, 0f)),
+        new("lowerarm_l", "upperarm_l", new(0.28f, 0f, 0f)),
+        new("lowerarm_twist_01_l", "lowerarm_l", new(0.20f, 0f, 0f)),
+        new("lowerarm_twist_02_l", "lowerarm_l", new(0.05f, 0f, 0f)),
+        new("hand_l", "lowerarm_l", new(0.25f, 0f, 0f)),
+        new("clavicle_r", "spine_02", new(-0.05f, 0.24f, 0f)),
+        new("upperarm_r", "clavicle_r", new(-0.13f, -0.02f, 0f)),
+        new("upperarm_twist_01_r", "upperarm_r", new(-0.06f, 0f, 0f)),
+        new("upperarm_twist_02_r", "upperarm_r", new(-0.22f, 0f, 0f)),
+        new("lowerarm_r", "upperarm_r", new(-0.28f, 0f, 0f)),
+        new("lowerarm_twist_01_r", "lowerarm_r", new(-0.20f, 0f, 0f)),
+        new("lowerarm_twist_02_r", "lowerarm_r", new(-0.05f, 0f, 0f)),
+        new("hand_r", "lowerarm_r", new(-0.25f, 0f, 0f)),
+        new("thigh_l", "pelvis", new(0.10f, -0.03f, 0f)),
+        new("thigh_twist_01_l", "thigh_l", new(0f, -0.08f, 0f)),
+        new("thigh_twist_02_l", "thigh_l", new(0f, -0.28f, 0f)),
+        new("calf_l", "thigh_l", new(0f, -0.42f, 0f)),
+        new("calf_twist_01_l", "calf_l", new(0f, -0.34f, 0f)),
+        new("calf_twist_02_l", "calf_l", new(0f, -0.14f, 0f)),
+        new("foot_l", "calf_l", new(0f, -0.42f, 0f)),
+        new("ball_l", "foot_l", new(0f, -0.08f, 0.14f)),
+        new("thigh_r", "pelvis", new(-0.10f, -0.03f, 0f)),
+        new("thigh_twist_01_r", "thigh_r", new(0f, -0.08f, 0f)),
+        new("thigh_twist_02_r", "thigh_r", new(0f, -0.28f, 0f)),
+        new("calf_r", "thigh_r", new(0f, -0.42f, 0f)),
+        new("calf_twist_01_r", "calf_r", new(0f, -0.34f, 0f)),
+        new("calf_twist_02_r", "calf_r", new(0f, -0.14f, 0f)),
+        new("foot_r", "calf_r", new(0f, -0.42f, 0f)),
+        new("ball_r", "foot_r", new(0f, -0.08f, 0.14f)),
+    ];
+
+    private static TestJoint[] BuildUe5FirstPersonTestJoints()
+    {
+        List<TestJoint> joints =
+        [
+            new("root", null, Vector3.Zero),
+            new("camera", "root", Vector3.Zero),
+            new("weapon_r", "root", new(-0.18f, -0.15f, 0.40f)),
+            new("weapon_l", "root", new(0.18f, -0.15f, 0.40f)),
+            new("pelvis", "root", new(0f, -0.75f, 0f)),
+            new("spine_05", "pelvis", new(0f, 0.50f, 0f)),
+        ];
+
+        void AddArm(string side, float sx)
+        {
+            joints.Add(new($"clavicle_{side}", "spine_05", new(sx * 0.05f, 0.05f, 0f)));
+            joints.Add(new($"upperarm_{side}", $"clavicle_{side}", new(sx * 0.13f, -0.02f, 0f)));
+            joints.Add(new($"upperarm_twist_01_{side}", $"upperarm_{side}", new(sx * 0.06f, 0f, 0.05f)));
+            joints.Add(new($"upperarm_twist_02_{side}", $"upperarm_{side}", new(sx * 0.22f, 0f, 0.15f)));
+            joints.Add(new($"lowerarm_{side}", $"upperarm_{side}", new(sx * 0.04f, -0.10f, 0.26f)));
+            joints.Add(new($"lowerarm_twist_01_{side}", $"lowerarm_{side}", new(0f, 0f, 0.20f)));
+            joints.Add(new($"lowerarm_twist_02_{side}", $"lowerarm_{side}", new(0f, 0f, 0.05f)));
+            joints.Add(new($"hand_{side}", $"lowerarm_{side}", new(0f, 0f, 0.25f)));
+            joints.Add(new($"thumb_01_{side}", $"hand_{side}", new(-sx * 0.02f, -0.01f, 0.03f)));
+            joints.Add(new($"thumb_02_{side}", $"thumb_01_{side}", new(0f, 0f, 0.03f)));
+            joints.Add(new($"thumb_03_{side}", $"thumb_02_{side}", new(0f, 0f, 0.025f)));
+            string[] fingers = ["index", "middle", "ring", "pinky"];
+            for (int f = 0; f < fingers.Length; f++)
+            {
+                string fn = fingers[f];
+                float lateral = sx * (-0.02f + f * 0.015f);
+                joints.Add(new($"{fn}_metacarpal_{side}", $"hand_{side}", new(lateral, 0f, 0.05f)));
+                joints.Add(new($"{fn}_01_{side}", $"{fn}_metacarpal_{side}", new(0f, 0f, 0.04f)));
+                joints.Add(new($"{fn}_02_{side}", $"{fn}_01_{side}", new(0f, 0f, 0.03f)));
+                joints.Add(new($"{fn}_03_{side}", $"{fn}_02_{side}", new(0f, 0f, 0.02f)));
+            }
+        }
+
+        AddArm("l", 1f);
+        AddArm("r", -1f);
+
+        joints.Add(new("thigh_l", "pelvis", new(0.10f, -0.03f, 0f)));
+        joints.Add(new("calf_l", "thigh_l", new(0f, -0.42f, 0f)));
+        joints.Add(new("foot_l", "calf_l", new(0f, -0.42f, 0f)));
+        joints.Add(new("ball_l", "foot_l", new(0f, -0.08f, 0.14f)));
+        joints.Add(new("thigh_r", "pelvis", new(-0.10f, -0.03f, 0f)));
+        joints.Add(new("calf_r", "thigh_r", new(0f, -0.42f, 0f)));
+        joints.Add(new("foot_r", "calf_r", new(0f, -0.42f, 0f)));
+        joints.Add(new("ball_r", "foot_r", new(0f, -0.08f, 0.14f)));
+        return [.. joints];
+    }
+
+    private static byte[] BuildFirstPersonArmsGlb(TestJoint[] joints, string[] clipNames)
+    {
+        List<byte> bin = [];
+        List<object> views = [];
+        List<object> accessors = [];
+
+        int AddAccessor(byte[] data, int componentType, int count, string type, float[]? min = null, float[]? max = null)
+        {
+            while (bin.Count % 4 != 0) bin.Add(0);
+            int offset = bin.Count;
+            bin.AddRange(data);
+            int viewIdx = views.Count;
+            views.Add(new { buffer = 0, byteOffset = offset, byteLength = data.Length });
+            int accIdx = accessors.Count;
+            Dictionary<string, object> acc = new()
+            {
+                ["bufferView"] = viewIdx,
+                ["componentType"] = componentType,
+                ["count"] = count,
+                ["type"] = type,
+            };
+            if (min is not null) acc["min"] = min;
+            if (max is not null) acc["max"] = max;
+            accessors.Add(acc);
+            return accIdx;
+        }
+
+        int posAcc = AddAccessor(Floats([0f, 0f, 0f, 0.1f, 0f, 0.2f, 0f, 0.1f, 0.2f]), 5126, 3, "VEC3", [0f, 0f, 0f], [0.1f, 0.1f, 0.2f]);
+        int nrmAcc = AddAccessor(Floats([0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f]), 5126, 3, "VEC3");
+        int jntAcc = AddAccessor([0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0], 5121, 3, "VEC4");
+        int wgtAcc = AddAccessor(Floats([1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f]), 5126, 3, "VEC4");
+        int idxAcc = AddAccessor(UShorts([0, 1, 2]), 5123, 3, "SCALAR");
+
+        (List<Dictionary<string, object>> nodes, int[] jointIndices, int ibmAcc) = BuildSkeletonNodes(joints, AddAccessor);
+        int meshNodeIdx = nodes.Count;
+        nodes.Add(new Dictionary<string, object> { ["name"] = "ArmsMesh", ["mesh"] = 0, ["skin"] = 0 });
+
+        int timeAcc = AddAccessor(Floats([0f, 0.5f, 1.0f]), 5126, 3, "SCALAR", [0f], [1.0f]);
+        int restRotAcc = AddAccessor(Floats([0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f]), 5126, 3, "VEC4");
+        int weaponNode = Array.FindIndex(joints, j => j.Name == Ue5FirstPersonRig.RightWeapon);
+
+        List<object> animations = [];
+        foreach (string clip in clipNames)
+        {
+            animations.Add(new
+            {
+                name = clip,
+                samplers = new object[] { new { input = timeAcc, output = restRotAcc, interpolation = "LINEAR" } },
+                channels = new object[] { new { sampler = 0, target = new { node = weaponNode, path = "rotation" } } },
+            });
+        }
+
+        Dictionary<string, object> doc = new()
+        {
+            ["asset"] = new { version = "2.0" },
+            ["scene"] = 0,
+            ["scenes"] = new[] { new { nodes = new[] { 0, meshNodeIdx } } },
+            ["nodes"] = nodes,
+            ["meshes"] = new[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["name"] = "Arms",
+                    ["primitives"] = new[]
+                    {
+                        new Dictionary<string, object>
+                        {
+                            ["attributes"] = new Dictionary<string, int>
+                            {
+                                ["POSITION"] = posAcc,
+                                ["NORMAL"] = nrmAcc,
+                                ["JOINTS_0"] = jntAcc,
+                                ["WEIGHTS_0"] = wgtAcc,
+                            },
+                            ["indices"] = idxAcc,
+                        },
+                    },
+                },
+            },
+            ["skins"] = new[] { new { name = "rig", joints = jointIndices, inverseBindMatrices = ibmAcc, skeleton = 0 } },
+            ["animations"] = animations,
+            ["accessors"] = accessors,
+            ["bufferViews"] = views,
+            ["buffers"] = new[] { new { byteLength = bin.Count } },
+        };
+        return PackGlb(doc, bin);
+    }
 
     private static byte[] BuildMinimalUe5BodyGlb(bool includeMorphs) =>
         BuildBodyGlb(MinimalUe5Joints, includeMorphs ? ["blink_L", "blink_R", "mouth_open", "mouth_oh"] : []);
@@ -1155,7 +1703,7 @@ public sealed class MotionBankTests
     private static byte[] BuildMinimalUe5ClipPackGlb(string[] clipNames) =>
         BuildClipPackGlb(MinimalUe5Joints, "thigh_l", "thigh_r", clipNames);
 
-    private static byte[] BuildClipPackGlb(TestJoint[] joints, string leftSwingJoint, string rightSwingJoint, string[] clipNames)
+    private static byte[] BuildClipPackGlb(TestJoint[] joints, string leftSwingJoint, string rightSwingJoint, string[] clipNames, object? assetExtras = null)
     {
         List<byte> bin = [];
         List<object> views = [];
@@ -1213,9 +1761,12 @@ public sealed class MotionBankTests
             });
         }
 
+        Dictionary<string, object> asset = new() { ["version"] = "2.0" };
+        if (assetExtras is not null) asset["extras"] = assetExtras;
+
         Dictionary<string, object> doc = new()
         {
-            ["asset"] = new { version = "2.0" },
+            ["asset"] = asset,
             ["scene"] = 0,
             ["scenes"] = new[] { new { nodes = new[] { 0 } } },
             ["nodes"] = nodes,

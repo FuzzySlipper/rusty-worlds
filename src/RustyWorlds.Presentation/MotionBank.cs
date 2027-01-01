@@ -1035,9 +1035,11 @@ public sealed class MotionBankBodyLevel
     }
 
     /// <summary>
-    /// Submits IK chains, joint overrides, and forearm twists authored in this level's unified joint index space
-    /// to every part instance in lockstep, automatically remapping indices and skipping controls for joints absent
-    /// from a part (e.g. leg IK on a hat or hair mesh) with zero steady-state allocations.
+    /// Submits IK chains, joint overrides, and limb twists (<see cref="JointTwistKind.Follow"/> and
+    /// <see cref="JointTwistKind.Counter"/>) authored in this level's unified joint index space to every part
+    /// instance in lockstep, automatically remapping indices while preserving each twist's <c>Share</c> and
+    /// <c>Kind</c> and skipping controls for joints absent from a part (e.g. leg IK on a hat or hair mesh) with
+    /// zero steady-state allocations.
     /// </summary>
     public void SetPose(
         IAnimationService animation,
@@ -1231,7 +1233,7 @@ public sealed class MotionBankBoundProp
     }
 }
 
-/// <summary>One arm's resolved IK &amp; forearm twist topology (auto-computes geometric twist shares for both UE5 and custom layouts).</summary>
+/// <summary>One arm's resolved IK, forearm (<see cref="JointTwistKind.Follow"/>), and optional upper-arm (<see cref="JointTwistKind.Counter"/>) twist topology.</summary>
 public readonly record struct MotionBankArm(
     uint Upper,
     uint Lower,
@@ -1240,12 +1242,23 @@ public readonly record struct MotionBankArm(
     JointTwist? Twist01,
     JointTwist? Twist02)
 {
-    /// <summary>Writes this arm's available forearm twists into <paramref name="destination"/>, returning how many were written.</summary>
+    /// <summary>Optional proximal upper-arm counter-twist (e.g. <c>upperarm_twist_01_*</c>, <see cref="JointTwistKind.Counter"/>).</summary>
+    public JointTwist? UpperTwist01 { get; init; }
+
+    /// <summary>Optional distal upper-arm counter-twist (e.g. <c>upperarm_twist_02_*</c>, <see cref="JointTwistKind.Counter"/>).</summary>
+    public JointTwist? UpperTwist02 { get; init; }
+
+    /// <summary>
+    /// Writes this arm's available twists into <paramref name="destination"/> (forearm <c>Follow</c> twists first,
+    /// followed by any upper-arm <c>Counter</c> twists), returning how many were written.
+    /// </summary>
     public int CopyTwists(Span<JointTwist> destination)
     {
         int written = 0;
         if (Twist01 is { } first && written < destination.Length) destination[written++] = first;
         if (Twist02 is { } second && written < destination.Length) destination[written++] = second;
+        if (UpperTwist01 is { } upperFirst && written < destination.Length) destination[written++] = upperFirst;
+        if (UpperTwist02 is { } upperSecond && written < destination.Length) destination[written++] = upperSecond;
         return written;
     }
 }
@@ -1293,15 +1306,17 @@ public readonly record struct MotionBankFaceMorphs(
     }
 }
 
-/// <summary>Resolved rig topology (canonical <c>ue5-core-82</c>/<c>mpfb-123</c> by default, or custom humanoid/creature bone map) for a loaded mesh or multi-part assembly.</summary>
+/// <summary>Resolved rig topology (canonical <see cref="Ue5HumanoidRig"/> <c>ue5-core-82</c>/<c>mpfb-123</c> by default, or custom humanoid/creature bone map) for a loaded mesh or multi-part assembly.</summary>
 public sealed class MotionBankRigMap
 {
     private readonly AnimationJointWeight[] upperBodyWeights;
     private readonly AnimationJointWeight[] lowerBodyWeights;
     private readonly AnimationJointWeight[] headWeights;
     private readonly MotionBankResolvedLegPair[] legPairs;
+    private readonly JointTwist[] twists;
 
     private MotionBankRigMap(
+        uint? root,
         uint? pelvis,
         uint? spine01,
         uint? spine02,
@@ -1317,10 +1332,12 @@ public sealed class MotionBankRigMap
         bool hasLegs,
         MotionBankResolvedLegPair[] legPairs,
         MotionBankFaceMorphs face,
+        JointTwist[] twists,
         AnimationJointWeight[] upperBodyWeights,
         AnimationJointWeight[] lowerBodyWeights,
         AnimationJointWeight[] headWeights)
     {
+        Root = root;
         Pelvis = pelvis;
         Spine01 = spine01;
         Spine02 = spine02;
@@ -1336,11 +1353,13 @@ public sealed class MotionBankRigMap
         HasLegs = hasLegs;
         this.legPairs = legPairs;
         Face = face;
+        this.twists = twists;
         this.upperBodyWeights = upperBodyWeights;
         this.lowerBodyWeights = lowerBodyWeights;
         this.headWeights = headWeights;
     }
 
+    public uint? Root { get; }
     public uint? Pelvis { get; }
     public uint? Spine01 { get; }
     public uint? Spine02 { get; }
@@ -1357,9 +1376,25 @@ public sealed class MotionBankRigMap
     public IReadOnlyList<MotionBankResolvedLegPair> LegPairs => legPairs;
     public MotionBankFaceMorphs Face { get; }
 
+    /// <summary>
+    /// All resolved limb twists present on this skeleton (all 16 <see cref="Ue5HumanoidRig.Twists"/> — 8
+    /// <see cref="JointTwistKind.Counter"/> upper-arm/thigh twists and 8 <see cref="JointTwistKind.Follow"/>
+    /// forearm/calf twists — on canonical <c>ue5-core-82</c>, skipping missing optional twists cleanly on
+    /// legacy or partial rigs).
+    /// </summary>
+    public IReadOnlyList<JointTwist> Twists => twists;
+
     public ReadOnlyMemory<AnimationJointWeight> UpperBodyWeights => upperBodyWeights;
     public ReadOnlyMemory<AnimationJointWeight> LowerBodyWeights => lowerBodyWeights;
     public ReadOnlyMemory<AnimationJointWeight> HeadWeights => headWeights;
+
+    /// <summary>Copies this rig's resolved limb twists into <paramref name="destination"/> with zero allocations, returning how many were written.</summary>
+    public int CopyTwists(Span<JointTwist> destination)
+    {
+        int count = Math.Min(twists.Length, destination.Length);
+        twists.AsSpan(0, count).CopyTo(destination);
+        return count;
+    }
 
     public bool TryGetLegPair(string pairId, out MotionBankResolvedLegPair pair)
     {
@@ -1386,7 +1421,7 @@ public sealed class MotionBankRigMap
         {
             if (!string.IsNullOrWhiteSpace(mapped) && index.TryGetValue(mapped, out uint hitMapped)) return hitMapped;
             foreach (string name in fallbacks)
-                if (index.TryGetValue(name, out uint hit)) return hit;
+                if (!string.IsNullOrEmpty(name) && index.TryGetValue(name, out uint hit)) return hit;
             return null;
         }
 
@@ -1406,11 +1441,11 @@ public sealed class MotionBankRigMap
             return [.. list];
         }
 
-        MotionBankArm? BuildArm(string side, MotionBankArmNames? mapped)
+        MotionBankArm? BuildArm(RigLimb canonicalLimb, MotionBankArmNames? mapped)
         {
-            if (Find(mapped?.Upper, $"upperarm_{side}") is not { } upper
-                || Find(mapped?.Lower, $"lowerarm_{side}") is not { } lower
-                || Find(mapped?.Hand, $"hand_{side}") is not { } hand)
+            if (Find(mapped?.Upper, canonicalLimb.Upper) is not { } upper
+                || Find(mapped?.Lower, canonicalLimb.Lower) is not { } lower
+                || Find(mapped?.Hand, canonicalLimb.End) is not { } hand)
                 return null;
 
             Vector3 shoulder = rest[upper].Model.Translation;
@@ -1419,13 +1454,43 @@ public sealed class MotionBankRigMap
             float forearmLenSq = forearm.LengthSquared();
             float reach = Vector3.Distance(shoulder, elbow) + forearm.Length();
 
-            JointTwist? Twist(string? mappedTwist, string fallback)
+            RigTwist? canonicalLower01 = null;
+            RigTwist? canonicalLower02 = null;
+            RigTwist? canonicalUpper01 = null;
+            RigTwist? canonicalUpper02 = null;
+            for (int i = 0; i < Ue5HumanoidRig.Twists.Count; i++)
             {
-                if (Find(mappedTwist, fallback) is not { } twistIdx) return null;
+                RigTwist rt = Ue5HumanoidRig.Twists[i];
+                if (rt.Kind == JointTwistKind.Follow
+                    && string.Equals(rt.From, canonicalLimb.Lower, StringComparison.Ordinal)
+                    && string.Equals(rt.To, canonicalLimb.End, StringComparison.Ordinal))
+                {
+                    if (canonicalLower01 is null) canonicalLower01 = rt;
+                    else if (canonicalLower02 is null) canonicalLower02 = rt;
+                }
+                else if (rt.Kind == JointTwistKind.Counter
+                    && string.Equals(rt.From, canonicalLimb.Upper, StringComparison.Ordinal)
+                    && string.Equals(rt.To, canonicalLimb.Lower, StringComparison.Ordinal))
+                {
+                    if (canonicalUpper01 is null) canonicalUpper01 = rt;
+                    else if (canonicalUpper02 is null) canonicalUpper02 = rt;
+                }
+            }
+
+            JointTwist? ForearmTwist(string? mappedTwist, RigTwist? canonical)
+            {
+                uint? twistIdx = canonical is not null ? Find(mappedTwist, canonical.Joint) : Find(mappedTwist);
+                if (twistIdx is not { } j) return null;
                 float share = forearmLenSq > 1e-8f
-                    ? Math.Clamp(Vector3.Dot(rest[twistIdx].Model.Translation - elbow, forearm) / forearmLenSq, 0f, 1f)
-                    : 0.5f;
-                return new JointTwist(twistIdx, lower, hand, share);
+                    ? Math.Clamp(Vector3.Dot(rest[j].Model.Translation - elbow, forearm) / forearmLenSq, 0f, 1f)
+                    : canonical?.Share ?? 0.5f;
+                return new JointTwist(j, lower, hand, share, JointTwistKind.Follow);
+            }
+
+            JointTwist? UpperTwist(RigTwist? canonical)
+            {
+                if (canonical is null || !index.TryGetValue(canonical.Joint, out uint j)) return null;
+                return new JointTwist(j, upper, lower, canonical.Share, canonical.Kind);
             }
 
             return new MotionBankArm(
@@ -1433,8 +1498,12 @@ public sealed class MotionBankRigMap
                 lower,
                 hand,
                 reach,
-                Twist(mapped?.Twist01, $"lowerarm_twist_01_{side}"),
-                Twist(mapped?.Twist02, $"lowerarm_twist_02_{side}"));
+                ForearmTwist(mapped?.Twist01, canonicalLower01),
+                ForearmTwist(mapped?.Twist02, canonicalLower02))
+            {
+                UpperTwist01 = UpperTwist(canonicalUpper01),
+                UpperTwist02 = UpperTwist(canonicalUpper02),
+            };
         }
 
         int MorphIndex(string? mapped, params string[] fallbacks)
@@ -1461,15 +1530,53 @@ public sealed class MotionBankRigMap
             && index.ContainsKey(leg.Foot)
             && (string.IsNullOrWhiteSpace(leg.Ball) || index.ContainsKey(leg.Ball));
 
-        uint? pelvis = Find(boneMap?.Pelvis, "pelvis");
-        uint? spine01 = Find(boneMap?.Spine01, "spine_01");
-        uint? spine02 = Find(boneMap?.Spine02, "spine_02");
-        uint? neck01 = Find(boneMap?.Neck01, "neck_01");
-        uint? head = Find(boneMap?.Head, "head");
+        IReadOnlyList<string> spine = Ue5HumanoidRig.Spine;
+        uint? root = Find(null, Ue5HumanoidRig.Root);
+        uint? pelvis = Find(boneMap?.Pelvis, Ue5HumanoidRig.Pelvis);
+        uint? spine01 = Find(boneMap?.Spine01, spine[0]);
+        uint? spine02 = Find(boneMap?.Spine02, spine[1]);
+        uint? neck01 = Find(boneMap?.Neck01, spine[5]);
+        uint? head = Find(boneMap?.Head, Ue5HumanoidRig.Head);
 
         AnimationJointWeight[] upper = spine02 is { } ribs ? Mask(j => Under(j, ribs)) : [];
         AnimationJointWeight[] lower = pelvis is { } p && spine01 is { } s1 ? Mask(j => Under(j, p) && !Under(j, s1)) : [];
         AnimationJointWeight[] heads = neck01 is { } n ? Mask(j => Under(j, n)) : [];
+
+        MotionBankArm? leftArm = BuildArm(Ue5HumanoidRig.LeftArm, boneMap?.LeftArm);
+        MotionBankArm? rightArm = BuildArm(Ue5HumanoidRig.RightArm, boneMap?.RightArm);
+
+        // Resolve all present Ue5HumanoidRig.Twists (8 Counter + 8 Follow on ue5-core-82), skipping absent joints cleanly.
+        List<JointTwist> resolvedTwists = new(Ue5HumanoidRig.Twists.Count);
+        for (int i = 0; i < Ue5HumanoidRig.Twists.Count; i++)
+        {
+            RigTwist rt = Ue5HumanoidRig.Twists[i];
+            if (index.TryGetValue(rt.Joint, out uint tj)
+                && index.TryGetValue(rt.From, out uint tf)
+                && index.TryGetValue(rt.To, out uint tt))
+            {
+                resolvedTwists.Add(new JointTwist(tj, tf, tt, rt.Share, rt.Kind));
+            }
+        }
+
+        static void AppendCustomArmTwists(List<JointTwist> list, MotionBankArm? arm)
+        {
+            if (arm is not { } a) return;
+            TryAdd(list, a.Twist01);
+            TryAdd(list, a.Twist02);
+            TryAdd(list, a.UpperTwist01);
+            TryAdd(list, a.UpperTwist02);
+
+            static void TryAdd(List<JointTwist> dst, JointTwist? candidate)
+            {
+                if (candidate is not { } tw) return;
+                for (int i = 0; i < dst.Count; i++)
+                    if (dst[i].Joint == tw.Joint) return;
+                dst.Add(tw);
+            }
+        }
+
+        AppendCustomArmTwists(resolvedTwists, leftArm);
+        AppendCustomArmTwists(resolvedTwists, rightArm);
 
         MotionBankResolvedLegPair[] pairs;
         LegNames leftLeg;
@@ -1497,39 +1604,46 @@ public sealed class MotionBankRigMap
         }
         else
         {
-            leftLeg = boneMap?.LeftLeg is { } ml ? ToLegNames(ml) : new LegNames("thigh_l", "calf_l", "foot_l", "ball_l");
-            rightLeg = boneMap?.RightLeg is { } mr ? ToLegNames(mr) : new LegNames("thigh_r", "calf_r", "foot_r", "ball_r");
+            leftLeg = boneMap?.LeftLeg is { } ml
+                ? ToLegNames(ml)
+                : new LegNames(Ue5HumanoidRig.LeftLeg.Upper, Ue5HumanoidRig.LeftLeg.Lower, Ue5HumanoidRig.LeftLeg.End, Ue5HumanoidRig.LeftBall);
+            rightLeg = boneMap?.RightLeg is { } mr
+                ? ToLegNames(mr)
+                : new LegNames(Ue5HumanoidRig.RightLeg.Upper, Ue5HumanoidRig.RightLeg.Lower, Ue5HumanoidRig.RightLeg.End, Ue5HumanoidRig.RightBall);
             pairs = [new MotionBankResolvedLegPair("legs", leftLeg, rightLeg, HasLeg(leftLeg) && HasLeg(rightLeg))];
         }
 
+        IReadOnlyList<string> canonicalFace = Ue5HumanoidRig.FaceMorphs;
         MotionBankFaceMorphNames? fm = boneMap?.FaceMorphs;
         MotionBankFaceMorphs face = new(
-            MorphIndex(fm?.BlinkLeft, "blink_L", "blink_l"),
-            MorphIndex(fm?.BlinkRight, "blink_R", "blink_r"),
-            MorphIndex(fm?.MouthOpen, "mouth_open"),
-            MorphIndex(fm?.MouthOh, "mouth_oh"),
-            MorphIndex(fm?.MouthSmile, "mouth_smile"),
-            MorphIndex(fm?.MouthFrown, "mouth_frown"),
-            MorphIndex(fm?.BrowUp, "brow_up"),
-            MorphIndex(fm?.BrowFurrow, "brow_furrow"),
+            MorphIndex(fm?.BlinkLeft, canonicalFace[0], "blink_l"),
+            MorphIndex(fm?.BlinkRight, canonicalFace[1], "blink_r"),
+            MorphIndex(fm?.MouthOpen, canonicalFace[2]),
+            MorphIndex(fm?.MouthOh, canonicalFace[3]),
+            MorphIndex(fm?.MouthSmile, canonicalFace[4]),
+            MorphIndex(fm?.MouthFrown, canonicalFace[5]),
+            MorphIndex(fm?.BrowUp, canonicalFace[6]),
+            MorphIndex(fm?.BrowFurrow, canonicalFace[7]),
             morphs.Length);
 
         return new MotionBankRigMap(
+            root,
             pelvis,
             spine01,
             spine02,
             neck01,
             head,
-            Find(boneMap?.EyeLeft, "eye_l", "eye.L"),
-            Find(boneMap?.EyeRight, "eye_r", "eye.R"),
-            BuildArm("l", boneMap?.LeftArm),
-            BuildArm("r", boneMap?.RightArm),
+            Find(boneMap?.EyeLeft, Ue5HumanoidRig.LeftEye, "eye.L"),
+            Find(boneMap?.EyeRight, Ue5HumanoidRig.RightEye, "eye.R"),
+            leftArm,
+            rightArm,
             leftLeg,
             rightLeg,
             defaultLegPairId,
             HasLeg(leftLeg) && HasLeg(rightLeg),
             pairs,
             face,
+            [.. resolvedTwists],
             upper,
             lower,
             heads);
