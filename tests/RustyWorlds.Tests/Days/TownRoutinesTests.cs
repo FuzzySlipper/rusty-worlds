@@ -84,6 +84,37 @@ public sealed class TownRoutinesTests
     }
 
     [Fact]
+    public void OpeningHours_fractional_boundaries_stay_consistent_on_later_days()
+    {
+        OpeningHours shop = new(8, 20 + 20.0 / 60.0);
+        double close = shop.NextCloseAfter(34.0);
+        Assert.False(shop.IsOpen(close));
+        Assert.True(shop.IsOpen(shop.NextOpenAfter(close)));
+
+        // Stress across many days and non-dyadic fractional boundaries (daytime and overnight).
+        OpeningHours[] cases =
+        [
+            new(8, 20 + 20.0 / 60.0),
+            new(8 + 10.0 / 60.0, 19 + 40.0 / 60.0),
+            new(18 + 20.0 / 60.0, 2 + 10.0 / 60.0),
+            new(7 + 1.0 / 7.0, 21 + 5.0 / 7.0),
+        ];
+        foreach (OpeningHours hours in cases)
+        {
+            for (int day = 0; day < 40; day++)
+            {
+                double probe = day * 24.0 + 10.0;
+                double nextClose = hours.NextCloseAfter(probe);
+                double nextOpen = hours.NextOpenAfter(probe);
+                Assert.False(hours.IsOpen(nextClose), $"{hours} still open at NextCloseAfter({probe}) = {nextClose:R}");
+                Assert.True(hours.IsOpen(nextOpen), $"{hours} not open at NextOpenAfter({probe}) = {nextOpen:R}");
+                Assert.True(hours.NextChange(nextClose) > nextClose);
+                Assert.True(hours.NextChange(nextOpen) > nextOpen);
+            }
+        }
+    }
+
+    [Fact]
     public void Weather_sheltering_staggers_entry_and_leave_respects_threshold_and_falls_back_when_inn_is_full()
     {
         Shire shire = new();
@@ -239,6 +270,61 @@ public sealed class TownRoutinesTests
         reloadedReasons.Begin(Village, people, 16.15, day: 0);
         Assert.Equal(("work", Building.OpenAir), (reloadedReasons.Now(walker, 16.15)!.Reason, reloadedReasons.Now(walker, 16.15)!.Seat!.Value.Building));
         Assert.False(reloadedShelter.IsActivelySheltering(walker));
+    }
+
+    [Fact]
+    public void Intervening_lookup_at_another_time_leaves_shelter_snapshot_and_active_shelter_unchanged()
+    {
+        Shire shire = new();
+        AllTowns towns = shire.Make();
+        ActorId walker = Villagers[0], other = Villagers[1];
+        ActorId[] people = [walker, other];
+
+        HashSet<ActorId> physicallyIndoors = [];
+        InTown innWish = new(Village, [new(Chair, Inn)]);
+        InTown streetWish = new(Village, [new(Well, Building.OpenAir)]);
+
+        // Time-dependent weather: raining from 14..16, dry at 17; default MaxLeaveJitter = 0.
+        WeatherShelter shelter = new(
+            new PlainWeatherRules(
+                needsShelter: (who, _) => !physicallyIndoors.Contains(who),
+                shelterFor: (_, _) => innWish),
+            at => at is >= 14.0 and < 16.0
+                ? new WeatherReading(0.8, Since: 14.0, Until: 16.0)
+                : new WeatherReading(0.0, LastEnded: at >= 16.0 ? 16.0 : null))
+        {
+            Threshold = 0.3,
+        };
+
+        Reasons reasons = new(towns,
+            shelter.AsReason(),
+            new Reason("street", (_, _) => new Stay("walks the street", Ends.On(20.0)) { InTown = streetWish }) { IsUsual = true });
+
+        // Admit walker at 15 during rain, then move walker physically indoors.
+        reasons.Begin(Village, people, 15.0, day: 0);
+        Assert.Equal(("weather shelter", Inn), (reasons.Now(walker, 15.0)!.Reason, reasons.Now(walker, 15.0)!.Seat!.Value.Building));
+        physicallyIndoors.Add(walker);
+
+        WeatherShelterState snapshotBefore = shelter.Read();
+        Assert.Contains(walker, snapshotBefore.Sheltering);
+
+        // Read-only lookup for another villager at 17 (dry) must NOT clear retention or mutate Read().
+        Being otherAt17 = reasons.Now(other, 17.0)!;
+        Assert.Equal("street", otherAt17.Reason);
+        Assert.False(shelter.IsSheltering(other, 17.0));
+
+        WeatherShelterState snapshotAfter = shelter.Read();
+        Assert.Equal(snapshotBefore.SpellSince, snapshotAfter.SpellSince);
+        Assert.Equal(snapshotBefore.Sheltering, snapshotAfter.Sheltering);
+
+        // Indoor walker at 15 MUST still hold the shelter reason and inn seat!
+        Being walkerStillAt15 = reasons.Now(walker, 15.0)!;
+        Assert.Equal(("weather shelter", Inn), (walkerStillAt15.Reason, walkerStillAt15.Seat!.Value.Building));
+
+        // Only actual settlement / advancement at 17 clears retention and returns walker to the street.
+        reasons.Begin(Village, people, 17.0, day: 0);
+        Assert.Empty(shelter.Read().Sheltering);
+        Assert.Equal(("street", Building.OpenAir), (reasons.Now(walker, 17.0)!.Reason, reasons.Now(walker, 17.0)!.Seat!.Value.Building));
     }
 
     [Fact]

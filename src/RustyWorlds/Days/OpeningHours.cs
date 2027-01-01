@@ -50,29 +50,31 @@ public readonly record struct OpeningHours
     public static OpeningHours AlwaysOpen(double dayLength = DefaultDayLength) => new(0, dayLength, dayLength);
 
     /// <summary>Whole day index containing <paramref name="at"/>, consistent across negative and positive times.</summary>
-    public long DayOf(double at) => DayOf(at, DayLength);
+    public long DayOf(double at) => DayIndex(at, DayLength);
 
     /// <summary>Whole day index containing <paramref name="at"/> for a given <paramref name="dayLength"/>.</summary>
-    public static long DayOf(double at, double dayLength = DefaultDayLength)
-    {
-        (long day, _) = Split(at, dayLength);
-        return day;
-    }
+    public static long DayOf(double at, double dayLength = DefaultDayLength) => DayIndex(at, dayLength);
 
     /// <summary>Time elapsed since the start of the day containing <paramref name="at"/>, in <c>[0, DayLength)</c>.</summary>
     public double TimeOfDay(double at)
     {
-        (_, double tod) = Split(at, DayLength);
-        return tod;
+        double tod = at - DayIndex(at, DayLength) * DayLength;
+        return tod < 0 || tod >= DayLength ? 0 : tod;
     }
 
-    /// <summary>Whether this window is open at <paramref name="at"/>.</summary>
+    /// <summary>
+    /// Whether this window is open at <paramref name="at"/>.
+    /// Compares <paramref name="at"/> directly against the day's absolute <c>dayStart + Opens</c> and <c>dayStart + Closes</c>
+    /// boundaries so fractional hours stay exact with <see cref="NextOpenAfter"/> and <see cref="NextCloseAfter"/> on every day.
+    /// </summary>
     public bool IsOpen(double at)
     {
         if (IsAlwaysClosed) return false;
         if (IsAlwaysOpen) return true;
-        (_, double tod) = Split(at, DayLength);
-        return WrapsOvernight ? tod >= Opens || tod < Closes : tod >= Opens && tod < Closes;
+        double dayStart = DayIndex(at, DayLength) * DayLength;
+        double openAt = dayStart + Opens;
+        double closeAt = dayStart + Closes;
+        return WrapsOvernight ? at >= openAt || at < closeAt : at >= openAt && at < closeAt;
     }
 
     /// <summary>
@@ -81,34 +83,37 @@ public readonly record struct OpeningHours
     /// </summary>
     public (double Start, double End)? CurrentWindow(double at)
     {
-        if (!IsOpen(at)) return null;
-        (long day, double tod) = Split(at, DayLength);
+        if (IsAlwaysClosed) return null;
+        long day = DayIndex(at, DayLength);
         double dayStart = day * DayLength;
-        if (IsAlwaysOpen) return (dayStart, dayStart + DayLength);
-        if (!WrapsOvernight) return (dayStart + Opens, dayStart + Closes);
-        return tod >= Opens
-            ? (dayStart + Opens, dayStart + DayLength + Closes)
-            : (dayStart - DayLength + Opens, dayStart + Closes);
+        if (IsAlwaysOpen) return (dayStart, (day + 1) * DayLength);
+        double openAt = dayStart + Opens;
+        double closeAt = dayStart + Closes;
+        if (!WrapsOvernight)
+            return at >= openAt && at < closeAt ? (openAt, closeAt) : null;
+        if (at >= openAt) return (openAt, (day + 1) * DayLength + Closes);
+        if (at < closeAt) return ((day - 1) * DayLength + Opens, closeAt);
+        return null;
     }
 
     /// <summary>The next opening boundary strictly after <paramref name="at"/>, or <see cref="double.PositiveInfinity"/> when always open or closed.</summary>
     public double NextOpenAfter(double at)
     {
         if (IsAlwaysClosed || IsAlwaysOpen) return double.PositiveInfinity;
-        (long day, double tod) = Split(at, DayLength);
-        double dayStart = day * DayLength;
-        double candidate = tod < Opens ? dayStart + Opens : dayStart + DayLength + Opens;
-        return candidate > at ? candidate : candidate + DayLength;
+        long day = DayIndex(at, DayLength);
+        double candidate = day * DayLength + Opens;
+        if (candidate <= at) candidate = (day + 1) * DayLength + Opens;
+        return candidate;
     }
 
     /// <summary>The next closing boundary strictly after <paramref name="at"/>, or <see cref="double.PositiveInfinity"/> when always open or closed.</summary>
     public double NextCloseAfter(double at)
     {
         if (IsAlwaysClosed || IsAlwaysOpen) return double.PositiveInfinity;
-        (long day, double tod) = Split(at, DayLength);
-        double dayStart = day * DayLength;
-        double candidate = tod < Closes ? dayStart + Closes : dayStart + DayLength + Closes;
-        return candidate > at ? candidate : candidate + DayLength;
+        long day = DayIndex(at, DayLength);
+        double candidate = day * DayLength + Closes;
+        if (candidate <= at) candidate = (day + 1) * DayLength + Closes;
+        return candidate;
     }
 
     /// <summary>The next open-to-closed or closed-to-open transition strictly after <paramref name="at"/>, or <see cref="double.PositiveInfinity"/> if never changing.</summary>
@@ -128,17 +133,12 @@ public readonly record struct OpeningHours
         return string.Create(CultureInfo.InvariantCulture, $"{hour:00}:{minute:00}");
     }
 
-    internal static (long Day, double TimeOfDay) Split(double at, double dayLength)
+    internal static long DayIndex(double at, double dayLength)
     {
-        double floor = Math.Floor(at / dayLength);
-        double tod = at - floor * dayLength;
-        if (tod >= dayLength)
-        {
-            floor += 1;
-            tod = 0;
-        }
-        else if (tod < 0) tod = 0;
-        return ((long)floor, tod);
+        long day = (long)Math.Floor(at / dayLength);
+        while ((day + 1) * dayLength <= at) day++;
+        while (day * dayLength > at) day--;
+        return day;
     }
 }
 

@@ -319,6 +319,38 @@ public sealed class ScheduledDoorsTests
     }
 
     [Fact]
+    public void Fractional_closing_boundary_shuts_and_locks_door_on_later_day_clock_jump() => Play((_, game) =>
+    {
+        OpeningHours fractionalShop = new(8, 20 + 20.0 / 60.0);
+        double expectedClose = fractionalShop.NextCloseAfter(34.0);
+        Assert.False(fractionalShop.IsOpen(expectedClose));
+
+        Clock? clock = null;
+        ScheduledDoors scheduled = new(game.Things, () => clock!.Now) { Overrides = new DayOverrides() };
+        clock = new Clock(new PlainTime(), [new Due("doors", () => scheduled.NextAt, scheduled.SettleAt)], 34.0);
+        game.Doorways.Schedule = scheduled;
+
+        KeyLock shopLock = scheduled.Register("shop-door", fractionalShop);
+        Openable door = Door(game);
+        Assert.True(game.Add("shop-door", default, Leaf, 0, door, new ClosesWay(game.Doorways), shopLock));
+
+        // Transition at 34 must land on the Day 1 fractional close boundary (~44.33333333333333) rather than skipping it.
+        Assert.Equal(expectedClose, scheduled.NextTransition("shop-door", 34.0));
+
+        // Open the door at 34.0, then jump to 45.0: door must physically shut and lock!
+        Assert.Null(Try(game, game.Player));
+        game.Step(12);
+        Assert.Equal(Opened.Open, door.State);
+
+        clock.Begin("pass", 11.0); // 34.0 -> 45.0
+        clock.Pass();
+        Assert.Equal(45.0, clock.Now);
+        Assert.True(shopLock.Locked);
+        Assert.Equal(Opened.Shut, door.State);
+        Assert.Equal("Locked. Opens at 08:00.", WhyNot(game, game.Player));
+    });
+
+    [Fact]
     public void Holiday_and_curfew_overrides_control_shop_doors_and_refusals_and_allocate_nothing() => Play((_, game) =>
     {
         double now = 10.0; // Day 0, 10:00

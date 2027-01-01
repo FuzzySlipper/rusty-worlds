@@ -74,6 +74,7 @@ public sealed class Reasons : IExplains
     {
         ArgumentNullException.ThrowIfNull(people);
         HashSet<ActorId> all = [.. people];
+        Commit(since, all);
         foreach (ActorId who in Everybody.Union(all).Order()) GivesUp(who, AwayTo(who, since));
         Resume(town, all, since, day);
         SettleAll(since);
@@ -102,6 +103,7 @@ public sealed class Reasons : IExplains
     public void Settle(double at, params IEnumerable<ActorId> who)
     {
         SortedSet<ActorId> these = [.. who];
+        Commit(at, these);
         bool free = Rename(these);
         List<(InTown Wish, ActorId Who)> asks = [];
         foreach (ActorId one in these)
@@ -169,6 +171,11 @@ public sealed class Reasons : IExplains
             any |= differs;
         }
         return any;
+    }
+
+    private void Commit(double at, IEnumerable<ActorId> people)
+    {
+        for (int i = 0; i < lines.Length; i++) lines[i].OnSettle?.Invoke(at, people);
     }
 
     private (Reason Line, Stay Stay)? First(ActorId who, double at, bool usual)
