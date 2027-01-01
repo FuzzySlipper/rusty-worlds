@@ -7,17 +7,18 @@
   "games": {
     "dagger": {
       "state": "yes",
-      "how": "Time is counted in rounds of one game minute. Spells, potions, worn items, poisons, diseases and temple blessings all go through one place. Each kind of effect says whether a second dose stacks, extends, replaces or is refused. When an effect ends, exactly what it did is undone. Effects can be cured by kind, by source or by the item they came from. They are saved and carry on without being applied again. After a long wait at most two days are caught up.",
+      "how": "Timed effects (spells, potions, worn items, poisons, diseases, temple blessings, infections, racial overrides) run on RustyWorlds.Living.Bodies in game minutes with Daggerfall's SecondDose rules, no two-day catch-up cap, minute-by-minute passive healing/harm interleaving, per-minute sunlight and full-moon evaluation across stretches, and underwater rest refusal. Legacy ActiveEffectLifecycle.cs, DaggerfallEffectLifecycle.cs, and ActiveEffectLifecycleTests.cs are deleted.",
       "code": [
-        "src/WorldRpg.Kit/Effects/ActiveEffectLifecycle.cs",
-        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallEffectLifecycle.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallEffects.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Magic/DaggerfallActiveEffectSave.cs",
+        "src/WorldRpg.Rulesets.Daggerfall/Afflictions/DaggerfallPoisonRuntime.cs",
         "src/WorldRpg.Rulesets.Daggerfall/Economy/DaggerfallTempleBlessingEffects.cs"
       ],
       "tasks": [
         12775
       ],
-      "checked": "1cec4c878"
+      "usesWorlds": true,
+      "checked": "6d51e8803"
     },
     "wandering": {
       "state": "partly",
