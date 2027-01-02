@@ -35,19 +35,21 @@ internal static class FightingBody
     private static readonly Dictionary<string, string> Names = Kind.All.Keys.ToDictionary(kind => kind, kind => $"enemy-{kind}");
 
     /// <summary>Shows him with his body, and says where he stands and what he holds, for his weapon to be drawn there. Null for a kind without a body.</summary>
-    internal static (RingLook.Frame Stands, RingLook.Holds Holds)? Show(Bodies bodies, Fighter fight, float large, double now)
+    internal static (RingLook.Frame Stands, RingLook.Holds Holds)? Show(Bodies bodies, Fighter fight, float large, double now, string? who = null)
     {
-        string who = Names[fight.Kind.Name];
+        who ??= Names[fight.Kind.Name];
         (Move move, float? into) = Does(fight);
-        if (fight.Is == DoingIs.Free && fight.Bout != Bout.Fights) return Away(bodies, fight, who, move, into, large, now);
+        float reach = bodies.ReachScaleOf(who);
+        if (fight.Is == DoingIs.Free && fight.Bout != Bout.Fights) return Away(bodies, fight, who, move, into, large, reach, now);
         float down = fight.Is == DoingIs.Down ? Swing.Eased(fight.Into / GoesDown) * (1 - Swing.Eased((fight.Into - (Fighter.Lies - GetsUp)) / GetsUp)) : 0;
         float lasts = fight.Is switch { DoingIs.Down => Fighter.Lies, DoingIs.Stagger => Fighter.Staggered, _ => 0 };
         float loose = lasts > 0 ? MathF.Min(Swing.Eased(fight.Into / Loosens), Swing.Eased((lasts - fight.Into) / Catches)) : 0;
         bool bow = fight.Kind.Holds == Held.Bow, casts = fight.Kind.Casts;
+        WeaponArm drawn = Scaled(fight.ArmDrawn(), reach);
         // Whoever casts has nothing in his hands that could meet you, so they are where the motion has them, and so is the light in them.
         RingLook.Holds holds = casts
-            ? into is float at ? new(bodies.Loosely(who, move, at, fight.ArmDrawn(), 1, large), bodies.Loosely(who, move, at, fight.ArmDrawn(), 1, large, right: false).Hand, default, 0) : default
-            : RingLook.Holds.Of(fight, bodies.Loosely(who, move, into ?? 0, move == Move.Shies ? Shakes(fight.ArmDrawn(), now) : fight.ArmDrawn(), loose, large, right: !bow), large);
+            ? into is float at ? new(bodies.Loosely(who, move, at, drawn, 1, large), bodies.Loosely(who, move, at, drawn, 1, large, right: false).Hand, default, 0) : default
+            : RingLook.Holds.Of(fight, bodies.Loosely(who, move, into ?? 0, move == Move.Shies ? Shakes(drawn, now) : drawn, loose, large, right: !bow), large, reach);
 
         // He falls the way he was thrown, and turns as he does, so that he comes to lie on his back.
         float yaw = fight.Yaw;
@@ -60,7 +62,7 @@ internal static class FightingBody
             tips = Quaternion.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(Vector3.UnitY, way)), down * MathF.PI / 2);
         }
         Vector3 feet = fight.Feet + Vector3.UnitY * (Thick * large * down);
-        (Grip right, Grip left) = casts ? default : Grips(fight, holds, 1 - loose);
+        (Grip right, Grip left) = casts ? default : Grips(fight, holds, 1 - loose, reach);
         Fighting does = new(move, into) { Right = right, Left = left, Tips = tips, Large = large, Jolt = Jolt(fight) };
         if (!bodies.Show(FirstBody + (ulong)fight.Number, who, does, feet, yaw, now)) return null;
         return (new(feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), tips, 0), holds);
@@ -70,23 +72,26 @@ internal static class FightingBody
     /// One who runs, kneels or goes. His arms are his own then and no longer the fight's, and whatever he holds goes along with his hand. When he kneels he lets go of
     /// it, and it lies there until he takes it up again.
     /// </summary>
-    private static (RingLook.Frame, RingLook.Holds)? Away(Bodies bodies, Fighter fight, string who, Move move, float? into, float large, double now)
+    private static (RingLook.Frame, RingLook.Holds)? Away(Bodies bodies, Fighter fight, string who, Move move, float? into, float large, float reach, double now)
     {
         ulong id = FirstBody + (ulong)fight.Number;
         bool bow = fight.Kind.Holds == Held.Bow, falls = fight.Laid is not null && (fight.Bout != Bout.Kneels || fight.BoutFor > LetsGoAt);
         float loose = fight.Bout == Bout.Leaves ? 1 : Swing.Eased(fight.BoutFor / (fight.Bout == Bout.Kneels ? Loosens : Pumps));
-        WeaponArm arm = bodies.Loosely(who, move, into ?? bodies.AlongOf(id, move), fight.ArmDrawn(), loose, large, right: !bow);
-        RingLook.Holds holds = fight.Kind.Casts ? default : RingLook.Holds.Of(fight, arm, large);
-        (Grip right, Grip left) = fight.Kind.Casts || falls || loose >= 1 ? default : Grips(fight, holds, 1 - loose);
+        WeaponArm drawn = Scaled(fight.ArmDrawn(), reach);
+        WeaponArm arm = bodies.Loosely(who, move, into ?? bodies.AlongOf(id, move), drawn, loose, large, right: !bow);
+        RingLook.Holds holds = fight.Kind.Casts ? default : RingLook.Holds.Of(fight, arm, large, reach);
+        (Grip right, Grip left) = fight.Kind.Casts || falls || loose >= 1 ? default : Grips(fight, holds, 1 - loose, reach);
         if (!bodies.Show(id, who, new Fighting(move, into) { Right = right, Left = left, Large = large }, fight.Feet, fight.Yaw, now)) return null;
         if (!falls) return (new(fight.Feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -fight.Yaw), Quaternion.Identity, 0), holds);
         // It falls beside him, and comes to lie flat.
         (Vector3 feet, float yaw) = fight.Laid!.Value;
         float down = fight.Bout == Bout.Kneels ? Math.Clamp((fight.BoutFor - LetsGoAt) / FallsFor, 0, 1) : 1;
-        WeaponArm from = down < 1 ? bodies.Loosely(who, move, Fighting.Part(0, LetsGoAt / Fighter.KneelsDown), fight.ArmDrawn(), 1, large, right: !bow) : default, flat = Flat(fight.Kind.Holds);
+        WeaponArm from = down < 1 ? bodies.Loosely(who, move, Fighting.Part(0, LetsGoAt / Fighter.KneelsDown), drawn, 1, large, right: !bow) : default, flat = Flat(fight.Kind.Holds);
         WeaponArm lies = new(Vector3.Lerp(from.Hand, flat.Hand, down * down), Vector3.Normalize(Vector3.Lerp(from.Blade, flat.Blade, down)));
-        return (new(feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), Quaternion.Identity, 0), RingLook.Holds.Of(fight, lies, large));
+        return (new(feet, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -yaw), Quaternion.Identity, 0), RingLook.Holds.Of(fight, lies, large, reach));
     }
+
+    private static WeaponArm Scaled(in WeaponArm arm, float reach) => reach == 1f ? arm : new(arm.Hand * reach, arm.Blade);
 
     /// <summary>How what he held lies on the floor, to his right and before him. A bow lies on its side.</summary>
     internal static WeaponArm Flat(Held held) => held == Held.Bow ? new(new(.3f, .16f, .6f), Vector3.Normalize(new(.02f, 1, .05f))) : new(new(.28f, .04f, .5f), Vector3.Normalize(new(-.5f, 0, 1)));
@@ -169,17 +174,18 @@ internal static class FightingBody
 
     /// <summary>How his hands lie on what he holds.</summary>
     /// <param name="firm">How much of it his other hand keeps, when he staggers or falls.</param>
-    internal static (Grip Right, Grip Left) Grips(Fighter fight, in RingLook.Holds holds, float firm)
+    internal static (Grip Right, Grip Left) Grips(Fighter fight, in RingLook.Holds holds, float firm, float reach = 1f)
     {
         (Vector3 hand, Vector3 blade) = (holds.Arm.Hand, holds.Arm.Blade);
         // Straight up, seen from the way the weapon points.
         Vector3 up = Vector3.Cross(Vector3.Cross(blade, Vector3.UnitY), blade);
         up = up.LengthSquared() < .01f ? -Vector3.UnitZ : Vector3.Normalize(up);
         float left = LeftFist(fight);
+        Vector3 waitsRight = reach == 1f ? WaitsRight : WaitsRight * reach;
         return fight.Kind.Holds switch
         {
             // Past the hit point a fist would be further out than any arm, and there is no weapon that would be left in the air.
-            Held.Nothing => (new(Vector3.Lerp(hand, WaitsRight, left), up, firm, TooFar.Stretches), new(Vector3.Lerp(holds.Left, hand, left), up, firm, TooFar.Stretches)),
+            Held.Nothing => (new(Vector3.Lerp(hand, waitsRight, left), up, firm, TooFar.Stretches), new(Vector3.Lerp(holds.Left, hand, left), up, firm, TooFar.Stretches)),
             Held.Bow => (new(holds.String, up, firm, TooFar.LetsGo, ElbowUp: true), new(hand, up)),
             Held.Gun => (new(hand, Vector3.Normalize(blade * .7f + up)), new(holds.Left, blade, firm, TooFar.LetsGo)),
             Held.Axe => (new(hand, blade), new(holds.Left, blade, firm, TooFar.LetsGo)),

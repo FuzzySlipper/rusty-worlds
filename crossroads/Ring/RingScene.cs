@@ -200,6 +200,9 @@ internal sealed class RingScene : IScene
     /// <summary>Whether the enemies are drawn from boxes as they once were, to compare the two.</summary>
     internal bool InBoxes { get; set; }
 
+    /// <summary>Optional cast/body override for Ring foes (used by <c>ring.foe-pose</c> for cross-frame visual checks).</summary>
+    internal string? FoeBody { get; set; }
+
     public void Step(float seconds, Vector3 playerFeet)
     {
         played += seconds;
@@ -503,7 +506,7 @@ internal sealed class RingScene : IScene
     {
         ulong id = 1;
         bodies.SeenFrom = seenFrom ?? eyes;
-        for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played);
+        for (int i = 0; i < Fight.Foes.Count; i++) id = RingLook.Draw(world, Fight.Foes[i], id, walked[i], InBoxes ? null : bodies, played, FoeBody);
         if (Values.Courage) id = RingLook.Gate(world, id, Values.GateIsOpen);
         for (int i = 0; i < Fight.Shots.Count; i++) id = RingLook.Flying(world, Fight.Shots[i], id);
         if (Fight.Spells is { } spells)

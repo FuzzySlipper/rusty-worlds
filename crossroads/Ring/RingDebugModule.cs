@@ -1,4 +1,6 @@
+using System.Numerics;
 using System.Text.Json.Nodes;
+using Crossroads.Bodily;
 using Crossroads.Scenes;
 using Rusty.Engine.Debugging;
 using RustyWorlds.Actors;
@@ -277,6 +279,94 @@ internal sealed class RingDebugModule(Func<Stage> stage) : IDebugCommandModule
                 while (ring.Fight.Yours.Strikes) advance(1, 1f / 60f);
             }
             ring.Fight.Strike(hard);
+        }
+    }
+
+    [DebugCommand("ring.foe-pose", Description = "Pose the Ring foe in a named cast/body frame at a deterministic third-person combat state (above-apex, from-right, thrust, guard, ready, or resume).")]
+    public DebugCommandResult FoePose(string who, string state = "above-apex")
+    {
+        if (Ring is not { } ring) return NotThere;
+        Stage current = stage();
+        if (string.Equals(who, "resume", StringComparison.OrdinalIgnoreCase) || string.Equals(state, "resume", StringComparison.OrdinalIgnoreCase))
+        {
+            ring.FoeBody = null;
+            ring.Fight.Only = null;
+            current.Paused = false;
+            return DebugCommandResult.Success("Resumed the ring.");
+        }
+
+        string? resolved = ResolveCast(who);
+        if (resolved is null)
+            return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, $"Unknown body or cast '{who}'. Use default, man/Finn, keeper/Bram, woman/Cora, maid/Ada, or another cast name.");
+
+        ring.InBoxes = false;
+        ring.Values.Choose(RingValues.Sword);
+        ring.FoeBody = resolved.Length == 0 ? null : resolved;
+        ring.Fight.Only = state switch
+        {
+            "above-apex" => Blow.Above,
+            "from-right" => Blow.FromRight,
+            "thrust" => Blow.Thrust,
+            _ => null,
+        };
+        if (state == "guard")
+        {
+            Dial? guardOften = RingValues.All.FirstOrDefault(d => d.Id == $"{RingValues.Sword}.guard.often");
+            if (guardOften is not null) ring.Values.Set(guardOften, 1f);
+        }
+        ring.Fight.Begin(new(0, 0, -ring.Values.Foe.Threatens), current.Player.Feet);
+        Fighter foe = ring.Fight.Foes[0];
+
+        bool Reached() => state switch
+        {
+            "above-apex" => foe.UnderWay is { Blow: Blow.Above } && foe.Holds,
+            "from-right" => foe.UnderWay is { Blow: Blow.FromRight } && foe.Holds,
+            "thrust" => foe.UnderWay is { Blow: Blow.Thrust } && foe.Holds,
+            "guard" => foe.Is == DoingIs.Guard && foe.GuardUp > 0.95f,
+            "ready" => foe.Is == DoingIs.Free,
+            _ => false,
+        };
+
+        if (state is not ("above-apex" or "from-right" or "thrust" or "guard" or "ready"))
+            return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, $"Unknown foe pose '{state}'. Use above-apex, from-right, thrust, guard, ready, or resume.");
+
+        const float dt = 1f / 60f;
+        for (int step = 0; step < 60 * 12 && !Reached(); step++)
+        {
+            ring.Step(dt, current.Player.Feet);
+            ring.Publish();
+        }
+        // Publish once more at the target pose so animation layers/IK reflect the settled frame.
+        ring.Publish();
+        if (!Reached())
+            return DebugCommandResult.Failure(DebugCommandStatus.InvalidArguments, $"Could not reach foe pose '{state}' for '{who}'.");
+
+        current.Paused = true;
+        string activeWho = ring.FoeBody ?? $"enemy-{foe.Kind.Name}";
+        float reach = ring.Bodies.ReachOf(activeWho) ?? 0f;
+        float scale = ring.Bodies.ReachScaleOf(activeWho);
+        Vector3 hand = foe.ArmDrawn().Hand * scale;
+        Vector3 gripWorld = foe.Feet + Vector3.Transform(new Vector3(hand.X, hand.Y, -hand.Z), Quaternion.CreateFromAxisAngle(Vector3.UnitY, -foe.Yaw));
+        return DebugCommandResult.Success(new JsonObject
+        {
+            ["who"] = activeWho,
+            ["pose"] = state,
+            ["reachM"] = Math.Round(reach, 3),
+            ["reachScale"] = Math.Round(scale, 4),
+            ["feet"] = new JsonArray(Math.Round(foe.Feet.X, 3), Math.Round(foe.Feet.Y, 3), Math.Round(foe.Feet.Z, 3)),
+            ["yaw"] = Math.Round(foe.Yaw, 4),
+            ["handLocal"] = new JsonArray(Math.Round(hand.X, 3), Math.Round(hand.Y, 3), Math.Round(hand.Z, 3)),
+            ["gripWorld"] = new JsonArray(Math.Round(gripWorld.X, 3), Math.Round(gripWorld.Y, 3), Math.Round(gripWorld.Z, 3)),
+        }.ToJsonString());
+
+        string? ResolveCast(string name)
+        {
+            if (string.Equals(name, "default", StringComparison.OrdinalIgnoreCase)) return "";
+            // Prefer exact motion-bank body IDs (e.g. "woman", "maid", "keeper", "man") over cast aliases like "keeper" -> "weaver".
+            foreach ((string cast, string body) in ring.Bodies.Table.People)
+                if (string.Equals(body, name, StringComparison.OrdinalIgnoreCase)) return cast;
+            if (ring.Bodies.ReachOf(name) is not null) return name;
+            return null;
         }
     }
 }
