@@ -85,6 +85,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>Optional purely visual eye offset for the current frame (scaled by Engine camera motion; never alters <see cref="Gaze"/>).</summary>
     ViewOffset ViewOffset => ViewOffset.None;
 
+    /// <summary>Optional scene-owned external camera pose (such as the yard's overhead <c>V</c> tactical view); null uses first-person eyes.</summary>
+    CameraPose? OverheadCamera => null;
+
     /// <summary>Changes whenever scene collision edits change outside doors, so body recovery retries at once.</summary>
     ulong GroundRevision => 0;
 

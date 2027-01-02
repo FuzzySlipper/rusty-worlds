@@ -347,6 +347,20 @@ internal sealed class PlayerBody : IDisposable
         engine.CameraView.UpdateCameraSample(view.Sample(camera, Eyes, input, worldSeconds, flying, VisualOffset, clearance, worldHeld));
     }
 
+    /// <summary>Places the camera at a scene-owned pose (such as an overhead tactical view), cutting cleanly with no interpolation.</summary>
+    internal void PublishPose(double worldSeconds, in CameraPose pose, float farPlane)
+    {
+        ViewLens lens = view.Lens(input);
+        CameraDescriptor descriptor = new(
+            pose,
+            CameraBasisMode.Derived,
+            default,
+            new CameraProjection(CameraProjectionKind.Perspective, lens.WorldFovDegrees, 0, view.Tuning.NearPlane, farPlane),
+            new CameraViewport(0, 0, 1, 1),
+            lens.HandFovDegrees);
+        engine.CameraView.UpdateCameraSample(new CameraSampleRequest(camera, descriptor, worldSeconds, 0d, CameraInterpolation.Latest, 1));
+    }
+
     public void Dispose() => camera.Dispose();
 
     /// <summary>A centimetre in a second or less is what is left over from sums, and not movement.</summary>
