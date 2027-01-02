@@ -85,7 +85,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             Log(says);
             console.Warn(stands ? $"{says} \"go on\" goes on all the same." : says);
         };
-        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage(), new WordsPage(), new TalkPage());
+        pages = new(new PackPage(new PackWords(stage)), new CommandsPage(), new HotbarPage(), new HotbarRow(), new CompassPage(), new MapPage(), new JournalPage(), new WordsPage(), new TalkPage(), new TravelPage());
         stage.ScrollLog = pages.Words.Scroll;
         overlays = new Overlays(engine.Graphics);
         timings = new Timings(() => $"{stage.Name}, after {(int)stage.Played / 60}:{(int)stage.Played % 60:00} of play");
@@ -150,11 +150,16 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         broken = true;
         ProductUpdateFacts facts = update.Facts;
         using Timings.Update timed = timings.Begin(facts);
-        // Intents for the lower-left text & command panel work even while the console has the keys or a scene is loading,
+        // Intents for the lower-left text & command panel and overland travel work even while the console has the keys or a scene is loading,
         // and require no --live-debug.
         for (int i = 0; i < update.Input.Length; i++)
         {
             if (pages.Words.Do(textLog, console, update.Input[i])) console.Touched();
+            if (pages.Travel.Do(update.Input[i], out TravelRequest? travelReq) && travelReq is not null)
+            {
+                stage.Scene.HandleTravel(travelReq);
+                console.Touched();
+            }
             uiControls.Hear(update.Input[i]);
         }
         // The console can open and close while something is loading.
@@ -565,6 +570,8 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             if (stage.Scene.OverheadCamera is CameraPose overhead && !stage.View.IsUp)
             {
                 wasOverhead = true;
+                ViewLens lens = stage.Player.View.Lens(stage.Player.Input);
+                stage.Scene.SetViewportInfo((float)lens.WorldFovDegrees, 16f / 9f);
                 stage.Scene.SeenFrom(overhead.Position);
                 stage.Player.PublishPose(worldSeconds, overhead, stage.Scene.DrawnTo);
             }
@@ -597,16 +604,17 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
         publishedMapSaid = map is null ? "" : panelSaid;
         publishedJournalSaid = journal is null ? "" : panelSaid;
         // The compass is put away with a screen open, which has its own lines up there.
-        bool covered = uiControls.IsOpen || map is not null || journal is not null || rings || fills || talk is not null || stage.Hands is { IsOpen: true };
+        bool travelOpen = stage.Scene.TravelOpen;
+        bool covered = travelOpen || uiControls.IsOpen || map is not null || journal is not null || rings || fills || talk is not null || stage.Hands is { IsOpen: true };
         projection.Publish(values, values.Object(
             ("worlds", SampleNotice.Write(values)),
             ("scene", values.String(stage.Name)),
             ("time", values.String(stage.TimeInWords)),
-            ("notice", values.String(stage.Notice)),
-            ("panel", values.String(stage.View.IsUp ? "" : stage.Scene.Panel)),
+            ("notice", values.String(travelOpen ? "" : stage.Notice)),
+            ("panel", values.String(travelOpen || stage.View.IsUp ? "" : stage.Scene.Panel)),
             ("saving", values.String(stage.Saves.Sign)),
             // The page draws what is open, and the short prompt under the crosshair is for the rest.
-            ("use", values.String(stage.View.IsUp || uiControls.IsOpen || open is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.PromptText)),
+            ("use", values.String(travelOpen || stage.View.IsUp || uiControls.IsOpen || open is not null || talk is not null || rings || fills || map is not null || journal is not null ? "" : stage.PromptText)),
             ("talk", pages.Talk.Write(values, talk, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", publishedTalkSaid, talk is null ? "" : stage.Talking!.KeysHelp)),
             ("pack", pages.Pack.Write(values, open, publishedPackSaid, open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
@@ -616,13 +624,14 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", publishedFillingSaid, fills ? quick!.KeysHelp : "")),
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),
             ("map", pages.Map.Write(values, map, publishedMapSaid, map is null ? "" : stage.MapKeysHelp, types: !stage.Controls.OnController)),
+            ("travel", pages.Travel.Write(values, console.IsOpen || stage.Loading is { IsOpen: true } ? null : stage.Scene.OverlandTravel)),
             ("journal", pages.Journal.Write(values, journal, publishedJournalSaid, journal is null ? "" : stage.Notebook!.KeysHelp, types: !stage.Controls.OnController)),
             ("loading", LoadingPage.Write(values, stage.Loading!, stage.GoesOnBy)),
             ("words", pages.Words.Write(values, textLog, console, hidden: stage.Loading is { IsOpen: true } && !console.IsOpen)),
             ("vitals", WriteVitals(values)),
             ("open", values.Boolean(covered)),
             // While its places are there to be filled, or the radial/conversation uses 1–8, this row isn't shown.
-            ("hotbar", console.IsOpen || stage.View.IsUp || uiControls.IsOpen || rings || talk is not null || quick?.Fills is not null && (open is not null || fills) ? values.Null() : pages.Row.Write(values, stage)),
+            ("hotbar", travelOpen || console.IsOpen || stage.View.IsUp || uiControls.IsOpen || rings || talk is not null || quick?.Fills is not null && (open is not null || fills) ? values.Null() : pages.Row.Write(values, stage)),
             ("typingKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Typing, values.String))),
             ("menuKeys", values.Array(Array.ConvertAll(stage.KeysHelp.Menu, values.String))),
             // Somebody may have opened the console from outside, and the page shows it then.
@@ -790,7 +799,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
     }
 
     /// <summary>What the page has of its own for the pointer.</summary>
-    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal, WordsPage Words, TalkPage Talk);
+    internal sealed record Pages(PackPage Pack, CommandsPage Commands, HotbarPage Hotbar, HotbarRow Row, CompassPage Compass, MapPage Map, JournalPage Journal, WordsPage Words, TalkPage Talk, TravelPage Travel);
 
     private DebugCommandResult Observe()
     {

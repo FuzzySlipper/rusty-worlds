@@ -15,6 +15,7 @@ using RustyWorlds.Maps;
 using RustyWorlds.Moving;
 using RustyWorlds.Reading;
 using RustyWorlds.Playing;
+using RustyWorlds.Presentation;
 using RustyWorlds.Questing;
 using RustyWorlds.Pressing;
 using RustyWorlds.Saving;
@@ -87,6 +88,18 @@ internal interface IScene : ISightRules, IDisposable
 
     /// <summary>Optional scene-owned external camera pose (such as the yard's overhead <c>V</c> tactical view); null uses first-person eyes.</summary>
     CameraPose? OverheadCamera => null;
+
+    /// <summary>Optional overland travel screen state published to <c>ui/worlds-travel.ts</c>, or null while inactive.</summary>
+    TravelScreenState? OverlandTravel => null;
+
+    /// <summary>Whether overland travel mode owns pointer and keyboard input right now.</summary>
+    bool TravelOpen => false;
+
+    /// <summary>Handles one request sent from <c>ui/worlds-travel.ts</c>. Returns true when handled.</summary>
+    bool HandleTravel(TravelRequest request) => false;
+
+    /// <summary>Optional viewport info (FOV in degrees and width/height aspect) for scenes that project 3D markers onto the HUD.</summary>
+    void SetViewportInfo(float fovDegrees, float aspect) { }
 
     /// <summary>Changes whenever scene collision edits change outside doors, so body recovery retries at once.</summary>
     ulong GroundRevision => 0;

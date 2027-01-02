@@ -19,13 +19,13 @@ public sealed class OtherKeysTests
     {
         Stage stage = product.Stage;
         window.Update(60);
-        Assert.True(stage.Controls.TryBind("strike", "key-m", PlayerBindingClash.Refuse, out _));
+        Assert.True(stage.Controls.TryBind("strike", "key-y", PlayerBindingClash.Refuse, out _));
         Assert.True(stage.Controls.TryUnbind("strike", "key-j", out _));
         window.Tap(KeyboardControl.KeyJ);
         window.Send(Window.Edge(PointerButton.Primary, InputEdge.Pressed), Window.Edge(PointerButton.Primary, InputEdge.Released));
         window.Update(90);
         Assert.Empty(Blows(stage));
-        window.Tap(KeyboardControl.KeyM);
+        window.Tap(KeyboardControl.KeyY);
         window.Update(90);
         Assert.Equal(["sword"], Blows(stage));
     });
@@ -89,14 +89,14 @@ public sealed class OtherKeysTests
         Assert.StartsWith("1 strike hard", stage.OnHotbar().First().Text);
         Assert.Equal(["mouse-primary", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
 
-        foreach ((string action, string key) in ((string, string)[])[("strike", "m"), ("pause", "f3"), ("developer", "f6"), ("place-1", "f1"), ("use", "f9"), ("line-down", "k")])
+        foreach ((string action, string key) in ((string, string)[])[("strike", "y"), ("pause", "f3"), ("developer", "f6"), ("place-1", "f1"), ("use", "f9"), ("line-down", "k")])
             Assert.Null(Typed($"keys {action} {key}").Refused);
         window.Send();
-        Assert.StartsWith("M strikes", stage.SceneHelp);
+        Assert.StartsWith("Y strikes", stage.SceneHelp);
         Assert.Contains("F3 pauses", stage.KeysHelp.Keys);
         Assert.Contains("F6 opens the developer menu", stage.KeysHelp.Scenes);
         Assert.StartsWith("F1 strike hard", stage.OnHotbar().First().Text);
-        Assert.Equal(["m", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
+        Assert.Equal(["y", "j", "button-7"], Typed("help strike").Commands!.Single().Keys);
         Assert.Equal(["f3", "button-12"], Typed("help pause").Commands!.Single().Keys);
         stage.Player.Place(new(6, .02f, 14.5f), 0);
         window.Update(60);
@@ -111,10 +111,10 @@ public sealed class OtherKeysTests
         Assert.StartsWith("RT strikes", stage.SceneHelp);
         Assert.Contains("RT strikes", stage.KeysHelp.Keys);
         window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 1 });
-        Assert.StartsWith("M strikes", stage.SceneHelp);
+        Assert.StartsWith("Y strikes", stage.SceneHelp);
 
         // One that has no key any more isn't named, and nothing is said with a gap in it.
-        foreach (string line in (string[])["keys strike not m", "keys strike not j", "keys strike not button-7", "keys pause not f3", "keys pause not button-12"]) Assert.Null(Typed(line).Refused);
+        foreach (string line in (string[])["keys strike not y", "keys strike not j", "keys strike not button-7", "keys pause not f3", "keys pause not button-12"]) Assert.Null(Typed(line).Refused);
         window.Send();
         Assert.DoesNotContain("strikes", stage.SceneHelp);
         Assert.DoesNotContain("pauses", stage.KeysHelp.Keys);
@@ -271,10 +271,10 @@ public sealed class OtherKeysTests
         Typist typist = new(stage);
         Assert.Equal("Strike (hold to strike hard) (mouse-primary, j, button-7)", Told("keys strike").Split(": ", 2)[1]);
         Assert.Contains("keys developer: Developer menu (backquote)", Told("keys"));
-        Assert.Contains("strike has m, j, button-7 now.", Told("keys strike m"));
-        Assert.Contains("strike has m, up, button-7 now.", Told("keys strike also up"));
-        Assert.Contains("strike has m, up, button-10 now. commands has q, mouse-back now.", Told("keys strike button-10 take"));
-        Assert.Contains("strike has up, button-10 now.", Told("keys strike not m"));
+        Assert.Contains("strike has y, j, button-7 now.", Told("keys strike y"));
+        Assert.Contains("strike has y, up, button-7 now.", Told("keys strike also up"));
+        Assert.Contains("strike has y, up, button-10 now. commands has q, mouse-back now.", Told("keys strike button-10 take"));
+        Assert.Contains("strike has up, button-10 now.", Told("keys strike not y"));
         Assert.Contains("strike has mouse-primary, j, button-7 now.", Told("keys strike reset"));
         Assert.Contains("strike has the same keys as before.", Told("keys strike reset"));
 

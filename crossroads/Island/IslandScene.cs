@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Crossroads.Bodily;
+using Crossroads.Containers;
 using Crossroads.Player;
 using Crossroads.Saving;
 using Crossroads.Scenes;
@@ -13,12 +14,15 @@ using Rusty.Engine.Interaction;
 using Rusty.Engine.Options;
 using RustyWorlds.Actors;
 using RustyWorlds.Between;
+using RustyWorlds.Commands;
+using RustyWorlds.Containers;
 using RustyWorlds.Conversing;
 using RustyWorlds.Developing;
 using RustyWorlds.Flying;
 using RustyWorlds.Handling;
 using RustyWorlds.Moving;
 using RustyWorlds.Playing;
+using RustyWorlds.Presentation;
 using RustyWorlds.Time;
 using RustyWorlds.Towns;
 using RustyWorlds.Walking;
@@ -39,7 +43,8 @@ namespace Crossroads.Island;
 /// <param name="Dog">Where the dog is and which way it faces, or null when it comes with the player.</param>
 /// <param name="Town">The people of the villages.</param>
 /// <param name="Goods">What they have and what there is in the shops, or null in a save from before there were any: then it is as on the first day.</param>
-internal sealed record IslandSave(ulong Seed, bool HasTrail, string Village, int Walled, Vector3? Feet, float Yaw, bool Crouched, Spot? Dog, TownSave Town, GoodsSave? Goods = null);
+/// <param name="Travel">Overland travel mode state, living parties, rations, and camera, or null in older saves.</param>
+internal sealed record IslandSave(ulong Seed, bool HasTrail, string Village, int Walled, Vector3? Feet, float Yaw, bool Crouched, Spot? Dog, TownSave Town, GoodsSave? Goods = null, IslandTravelSave? Travel = null);
 
 /// <summary>
 /// An island made from a number, to walk all over. Its land is made while the world waits, which takes a second or two, and the ground
@@ -108,6 +113,9 @@ internal sealed class IslandScene : IScene
     private Flames? flames;
     private readonly List<Vector3> burning = [];
     private readonly ShutDoors shut;
+    private IslandTravel? travel;
+    private IslandTravelSave? savedTravel;
+    private string? travelLog;
     // The nearest water of each kind, or null where the island has none.
     private readonly (string Name, Vector3? At)[] nearest = [("river", null), ("lake", null), ("coast", null)];
 
@@ -123,11 +131,16 @@ internal sealed class IslandScene : IScene
         play.Holds("the ground that is loading", () => Loads);
         play.Takes("your shot", () => IsShooting);
         play.Takes("your blow", () => IsStriking);
-        life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods, closed);
+        life = new TownLife(world, Ground, play, saved?.Town, saved?.Goods, closed, extraTimed:
+        [
+            new Due("island-travel", () => travel?.NextAt, at => travel!.SettleAt(at)),
+            new Due("island-ranges", () => travel?.RangesNextAt, at => travel!.RangesSettleAt(at)),
+            new Due("island-sightings", () => travel?.SightingsNextAt, at => travel!.SightingsSettleAt(at)),
+        ]);
         life.Folk.Comes = true;
-        if (saved is not null) (HasTrail, village, walled, PlayerCrouches) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched);
         Make(saved?.Seed ?? seed);
         this.saved = saved;
+        if (saved is not null) (HasTrail, village, walled, PlayerCrouches, savedTravel) = (saved.HasTrail, saved.Village, saved.Walled, saved.Crouched, saved.Travel);
         if (saved?.Feet is Vector3 stood) (stays, dogWas) = ((stood, saved.Yaw), saved.Dog);
     }
 
@@ -143,6 +156,19 @@ internal sealed class IslandScene : IScene
     internal bool IsDrawn => ground is { IsDrawn: true };
     internal uint? RingUnder(Vector3 eyes) => ground?.RingUnder(eyes);
     internal IslandGround? Drawn => ground;
+    internal IslandTravel? Travel => arriving ? null : travel;
+
+    public CameraPose? OverheadCamera => arriving ? null : travel?.OverheadCamera;
+    public TravelScreenState? OverlandTravel => arriving ? null : travel?.BuildProjection();
+    public bool TravelOpen => !arriving && travel?.IsOpen == true;
+    public bool HandleTravel(TravelRequest request) => !arriving && travel?.Handle(request) == true;
+    public void SetViewportInfo(float fovDegrees, float aspect) => travel?.SetViewportInfo(fovDegrees, aspect);
+    public IReadOnlyList<RingLine> OnTheRing => [new("Overland travel", new("travel"))];
+    public SceneVitals? Vitals => travel is null ? null : new SceneVitals
+    {
+        Health = travel.Health,
+        MaxHealth = 100d,
+    };
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; }
@@ -161,7 +187,7 @@ internal sealed class IslandScene : IScene
     private void Make(ulong seed)
     {
         Seed = seed;
-        (Loads, arriving, stays, saved, dogWas) = (true, true, null, null, null);
+        (Loads, arriving, stays, saved, dogWas, savedTravel) = (true, true, null, null, null, null);
         making = MadeIsland.From(seed, HasTrail);
     }
 
@@ -196,6 +222,24 @@ internal sealed class IslandScene : IScene
             trunks = new IslandTrunks(engine, Session, land.Plants);
             // From a save they stand as high as they did, which may be on a bridge or on an upper floor.
             feet = stays is var (spot, _) ? saved is not null ? spot : spot with { Y = (float)land.Walks(spot.X, spot.Z).Height } : land.Start;
+            travel = new IslandTravel(engine, land, Called, life.Standing, life.Clock,
+                (dest, toYaw) => Brings(dest, toYaw),
+                msg => travelLog = msg,
+                () => false,
+                hour => sky.IsHour(hour),
+                count =>
+                {
+                    if (count <= 0) return;
+                    if (!life.Roster.TryGet(life.Player, out Rusty.Engine.Entities.Actor? actor) || Contents.PackOf(actor) is not HoldsThings pack) return;
+                    using ContainerEdit edit = life.Trade.Goods.Containers.Edit();
+                    life.Trade.Goods.Put(edit, pack.Container, TradeGoods.Bread, (ulong)count);
+                    edit.Publish();
+                });
+            if (savedTravel is not null)
+            {
+                travel.Restore(savedTravel);
+                savedTravel = null;
+            }
             (brought, saved) = (null, null);
         }
         ground!.HaveWaves(options.Get(IslandSea.Waves));
@@ -240,7 +284,7 @@ internal sealed class IslandScene : IScene
         if (saved is not null) return saved;
         bool isMade = making is null;
         (Vector3 Feet, float Yaw)? at = !arriving ? (feet, brought ?? yaw) : isMade ? (feet, stays?.Yaw ?? ground!.Land.StartYaw) : stays;
-        return new(Seed, HasTrail, village, walled, at?.Feet, at?.Yaw ?? 0, PlayerCrouches, !isMade || brought is not null ? null : dog is null ? dogWas : new Spot(Called, dog.Feet, dog.Yaw), life.Save(stay: isMade), life.Trade.Save());
+        return new(Seed, HasTrail, village, walled, at?.Feet, at?.Yaw ?? 0, PlayerCrouches, !isMade || brought is not null ? null : dog is null ? dogWas : new Spot(Called, dog.Feet, dog.Yaw), life.Save(stay: isMade), life.Trade.Save(), travel?.Save());
     }
 
     public string Written() => JsonSerializer.Serialize(Save(), AsJson.Whole);
@@ -315,12 +359,13 @@ internal sealed class IslandScene : IScene
         grid?.Clear();
         life.Trade.Country.Stand(null);
         life.Stand();
+        travel?.Dispose();
         woods?.Dispose();
         trunks?.Dispose();
         ground?.Dispose();
         routes?.Dispose();
         built?.Dispose();
-        (grid, dog, woods, trunks, ground, routes, tree, built) = (null, null, null, null, null, null, null, null);
+        (grid, dog, travel, woods, trunks, ground, routes, tree, built) = (null, null, null, null, null, null, null, null, null);
     }
 
     public void Step(float seconds, Vector3 playerFeet)
@@ -328,6 +373,13 @@ internal sealed class IslandScene : IScene
         step++;
         feet = playerFeet;
         ground!.Sea?.Passed(seconds);
+        if (travel is { IsOpen: true })
+        {
+            travel.Step(seconds);
+            sky.IsHour(life.Hour);
+            LookRound(ground.Land);
+            return;
+        }
         // Whoever plays in words gets the same game each time, and so never a trunk or a grid that is a little late.
         trunks!.Follow(feet, deferred: !play.Waits);
         if (grid!.Left(Reach, feet)) grid.Derive(Reach, feet, deferred: !play.Waits);
@@ -335,6 +387,8 @@ internal sealed class IslandScene : IScene
         dog!.Step(seconds, feet, yaw, swims, step);
         BeNearVillage();
         life.Step(seconds, feet, yaw);
+        travel?.StepOnFoot(seconds, feet, yaw);
+        sky.IsHour(life.Hour);
         life.Trade.Gear.Swims = swims;
         life.Trade.Country.Step(seconds, feet, PlayerCrouches && !life.Trade.Gear.IsSeenByLight);
         LookRound(ground.Land);
@@ -364,7 +418,7 @@ internal sealed class IslandScene : IScene
     private Vector3 Eyes => feet + Vector3.UnitY * (body.Height - EyesBelow);
     private static readonly float EyesBelow = new PlayerTuning().EyeBelowTop;
 
-    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), Key.Of(Scenes.Keys.Strike, new Asked("strike"))];
+    public IReadOnlyList<Key> Keys { get; } = [Key.Of(Scenes.Keys.Shoot, new Asked("shoot")), Key.Of(Scenes.Keys.Strike, new Asked("strike")), Key.Of(Scenes.Keys.Travel, new Asked("travel"))];
     public void Foes(Gaze from, float beside, List<InteractionCandidate> into)
     {
         if (WhyNoShot is null) life.Trade.Country.InSight(from, beside, Ground.Barriers, into);
@@ -391,7 +445,8 @@ internal sealed class IslandScene : IScene
     {
         struckUntil = life.Clock.Played + .7;
         VillageGear gear = life.Trade.Gear;
-        if (life.Trade.Country.Strike(Eyes, looking, meant, Ground.Barriers)) gear.Struck(VillageGear.AtFlesh, "You strike a deer down. It lies there, with its meat and its hide.");
+        if (travel?.TryPlayerStrike(Eyes, looking, out string? hitMsg) == true) gear.Struck(VillageGear.AtFlesh, hitMsg ?? "You strike a raider!");
+        else if (life.Trade.Country.Strike(Eyes, looking, meant, Ground.Barriers)) gear.Struck(VillageGear.AtFlesh, "You strike a deer down. It lies there, with its meat and its hide.");
         else if (trunks!.Nearest(feet, AtATree) is not null) gear.Struck(VillageGear.AtWood, "You strike a tree, and the blade notches.");
         else gear.Struck(0, "You strike, and hit nothing.");
     }
@@ -462,7 +517,8 @@ internal sealed class IslandScene : IScene
         actions.Add(new("shoot", "Shoots an arrow at an animal, or straight ahead. It kills a deer that you can see and that is near enough, and all the others run.", asked =>
         {
             readyAt = life.Clock.Played + 1;
-            life.Trade.Country.Shoot(Eyes, looking, asked.Id, Ground.Barriers);
+            if (travel?.TryPlayerShoot(Eyes, looking, out string? shotMsg) == true) travelLog = shotMsg;
+            else life.Trade.Country.Shoot(Eyes, looking, asked.Id, Ground.Barriers);
         })
         {
             On = ActsOn.WhatIsSeen,
@@ -499,6 +555,11 @@ internal sealed class IslandScene : IScene
             Refuses = asked => Loads ? new(RefusalKind.NotReady, "You are still on your way to one.")
                 : asked.Much is double much && much != Math.Floor(much) ? new(RefusalKind.AgainstTheRules, "The islands have whole numbers.") : null,
         });
+        actions.Add(new("travel", "Toggles Mount & Blade-style overland travel over the island, or drops back into first-person 3D where your party stands.", _ => travel?.Toggle())
+        {
+            Plain = true,
+            Refuses = _ => Loads || travel is null ? new(RefusalKind.NotReady, "You are still on your way to an island.") : null,
+        });
     }
 
     private ulong Meant(Asked asked) => asked.Much is double much ? (ulong)much : Seed % Last + 1;
@@ -508,6 +569,7 @@ internal sealed class IslandScene : IScene
     {
         string? whyNot = Loads ? "You are still on your way to one." : null;
         page.Says($"This is island {Seed}.");
+        page.Switch("Overland travel map", TravelOpen, "travel.open true", "travel.open false", "Pull back to the overhead Mount & Blade-style map to route across the island with live caravan, patrol and raider parties.");
         page.Button("Another island", "words.do island", "The one with the next number.", whyNot);
         page.Ask("Island", $"words.do \"island {PageLines.Value}\"", $"A number up to {Last}. Each is another one, and always the same.", numbers: true);
         page.Switch("A trail to a shelter", HasTrail, "island.trail true", "island.trail false", "The island is made anew, and you stay where you are. The trail is cut and filled into the slope and crosses a river on a bridge.");
@@ -731,6 +793,13 @@ internal sealed class IslandScene : IScene
         seen["dog"] = $"{dog!.Feet}";
         seen["trunks"] = trunks!.Count;
         seen["tree"] = tree is Plant near ? $"{near.Name} {near.Foot}" : null;
+        if (travel is not null)
+        {
+            seen["travelOpen"] = travel.IsOpen;
+            seen["travelRations"] = travel.Rations;
+            seen["travelStamina"] = Math.Round(travel.Stamina, 1);
+            if (travelLog is not null) seen["travelLog"] = travelLog;
+        }
         foreach ((string name, Vector3? at) in nearest) seen[name] = $"{at}";
         return seen;
     }
@@ -754,7 +823,7 @@ internal sealed class IslandScene : IScene
             woods ??= new IslandWoods(engine, looks, ground.Land, eyes);
             woods.Follow(eyes);
         }
-        if (Land is not null)
+        if (Land is not null && travel?.IsOpen != true)
         {
             Vector3 forward = Facing.Forward(dog!.Yaw), at = dog.Feet;
             world.Draw(1, new Box(at + new Vector3(0, .42f, 0), new(.26f, .28f, .72f), Fur), dog.Yaw);
@@ -764,6 +833,7 @@ internal sealed class IslandScene : IScene
             world.Draw(5, new Box(at + new Vector3(0, .14f, 0) + forward * .27f, new(.24f, .28f, .09f), Muzzle), dog.Yaw);
             world.Draw(6, new Box(at + new Vector3(0, .14f, 0) - forward * .27f, new(.24f, .28f, .09f), Muzzle), dog.Yaw);
         }
+        travel?.Publish(world, feet, yaw, isDrawn);
         life.Publish();
         burning.Clear();
         life.Trade.Gear.Flames(burning);
@@ -783,6 +853,7 @@ internal sealed class IslandScene : IScene
 
     public void Dispose()
     {
+        travel?.Dispose();
         woods?.Dispose();
         looks?.Dispose();
         ground?.Dispose();
