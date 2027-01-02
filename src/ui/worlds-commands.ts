@@ -1,3 +1,5 @@
+import type { CursorOverridePort } from './worlds-cursor.js';
+
 /** What `RustyWorlds.Presentation.CommandsPage` publishes for an open "Number…" picker, or null. */
 export interface CommandsNumberFacts {
   readonly title: string;
@@ -42,6 +44,12 @@ export interface CommandLineFacts {
   readonly minded?: boolean;
   /** Whether a keyboard or controller confirmation key is currently holding this slice. */
   readonly holding?: boolean;
+  /** Optional semantic icon key rendered beside/above the slice label via `options.renderIcon`. */
+  readonly icon?: string;
+  /** Optional short description displayed in the centre hub when this slice is pointed at. */
+  readonly description?: string;
+  /** Optional hotkey hint displayed in the centre hub (such as "C", "I", "J", "M"). */
+  readonly hotkey?: string;
 }
 
 /** What is asked of the game. It says what the page showed in the direction that is meant. */
@@ -68,6 +76,14 @@ export interface CommandsOptions {
   readonly onto?: { over(x: number, y: number): void; drop(x: number, y: number, carries: string): boolean };
   /** Told when a line that was dragged is let go of anywhere else. */
   readonly letGo?: () => void;
+  /** Optional SVG annular wedge ring drawn behind slice labels (opt-in so games control visual style). */
+  readonly useWedges?: boolean;
+  /** Optional custom icon renderer for `CommandLineFacts.icon`. */
+  readonly renderIcon?: (icon: string, container: HTMLElement) => void;
+  /** Optional custom skinned cursor port for pointer/grabbing feedback. */
+  readonly cursor?: CursorOverridePort;
+  /** Optional guard returning true while an inventory drag is active, preventing radial collision. */
+  readonly isBusyDrag?: () => boolean;
   readonly labels?: Partial<CommandsLabels>;
 }
 
@@ -118,9 +134,20 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   Object.assign(element.style, { position: 'fixed', inset: '0', pointerEvents: 'auto', touchAction: 'none', userSelect: 'none' });
   const ring = make('div', 'ring', element);
   ring.style.pointerEvents = 'auto';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const wedgeSvg = options.useWedges ? document.createElementNS(SVG_NS, 'svg') : null;
+  if (wedgeSvg) {
+    wedgeSvg.setAttribute('class', 'wedges');
+    wedgeSvg.setAttribute('viewBox', '-100 -100 200 200');
+    Object.assign(wedgeSvg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' });
+    ring.append(wedgeSvg);
+  }
+  const wedgePaths: SVGPathElement[] = [];
   const middle = make('div', 'middle', ring);
   Object.assign(middle.style, { position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' });
   const title = make('h2', 'title', middle);
+  const desc = make('p', 'desc', middle);
+  desc.hidden = true;
   const said = make('p', 'said', middle);
   said.setAttribute('role', 'status');
   const back = make('span', 'back', middle);
@@ -152,10 +179,10 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   const keys = make('p', 'keys', element);
   const inHand = make('div', 'in-hand', element);
   inHand.hidden = true;
-  Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  Object.assign(inHand.style, { position: 'fixed', left: '0', top: '0', pointerEvents: 'none', willChange: 'transform', zIndex: 'var(--worlds-z-drag-ghost, 110)' });
   root.append(element);
 
-  interface Line { readonly element: HTMLElement; readonly badge: HTMLElement; readonly text: HTMLElement; readonly note: HTMLElement }
+  interface Line { readonly element: HTMLElement; readonly iconHost: HTMLElement; lastIcon: string; readonly badge: HTMLElement; readonly text: HTMLElement; readonly note: HTMLElement }
   const lines: Line[] = [];
   let facts: CommandsFacts | null = null;
   let typing = false;
@@ -359,11 +386,55 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       : { act, line, words: facts?.lines[line]?.words ?? null, held };
     options.ask(req);
   };
+  const wedgeArcPath = (index: number, count: number, innerR: number, outerR: number): string => {
+    const step = (2 * Math.PI) / count;
+    const gap = Math.min(0.03, step * 0.04);
+    const a0 = -Math.PI / 2 + index * step - step / 2 + gap;
+    const a1 = -Math.PI / 2 + index * step + step / 2 - gap;
+    const ox0 = Math.cos(a0) * outerR;
+    const oy0 = Math.sin(a0) * outerR;
+    const ox1 = Math.cos(a1) * outerR;
+    const oy1 = Math.sin(a1) * outerR;
+    const ix1 = Math.cos(a1) * innerR;
+    const iy1 = Math.sin(a1) * innerR;
+    const ix0 = Math.cos(a0) * innerR;
+    const iy0 = Math.sin(a0) * innerR;
+    const large = a1 - a0 > Math.PI ? 1 : 0;
+    return `M ${ox0.toFixed(2)} ${oy0.toFixed(2)} A ${outerR} ${outerR} 0 ${large} 1 ${ox1.toFixed(2)} ${oy1.toFixed(2)} L ${ix1.toFixed(2)} ${iy1.toFixed(2)} A ${innerR} ${innerR} 0 ${large} 0 ${ix0.toFixed(2)} ${iy0.toFixed(2)} Z`;
+  };
+  const syncWedges = (now: CommandsFacts): void => {
+    if (!wedgeSvg) return;
+    const count = now.lines.length;
+    while (wedgePaths.length > count) wedgePaths.pop()!.remove();
+    for (let i = 0; i < count; i++) {
+      let path = wedgePaths[i];
+      if (!path) {
+        path = document.createElementNS(SVG_NS, 'path');
+        wedgeSvg.append(path);
+        wedgePaths.push(path);
+      }
+      const item = now.lines[i] ?? null;
+      path.setAttribute('d', wedgeArcPath(i, count, MIDDLE * 100 + 2, 98));
+      const classes = ['wedge'];
+      if (item === null) classes.push('empty');
+      else {
+        if (i === now.pointed) classes.push('chosen');
+        if (item.whyNot !== '') classes.push('cannot');
+        if (item.minded) classes.push('minded');
+      }
+      path.setAttribute('class', classes.join(' '));
+    }
+  };
+
+  const setDragCursor = (state: 'grabbing' | 'invalid' | null): void => {
+    options.cursor?.setOverride('worlds-commands-drag', state);
+  };
   const release = (): typeof pressed => {
     clearMouseHold();
     const was = pressed;
     pressed = null;
     inHand.hidden = true;
+    setDragCursor(null);
     if (was && element.hasPointerCapture?.(was.pointer)) element.releasePointerCapture(was.pointer);
     return was;
   };
@@ -570,12 +641,12 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         if (pressed.of === '' || pressed.line === null || !options.onto || Math.hypot(now.x - pressed.x, now.y - pressed.y) < DRAGS_AFTER) return;
         clearMouseHold();
         pressed.drags = true;
+        setDragCursor('grabbing');
         askFor('take', pressed.line);
         inHand.textContent = facts?.lines[pressed.line]?.words ?? '';
       }
       inHand.hidden = false;
-      inHand.style.left = `${now.x}px`;
-      inHand.style.top = `${now.y}px`;
+      inHand.style.transform = `translate3d(${(now.x + 12).toFixed(1)}px, ${(now.y + 12).toFixed(1)}px, 0)`;
       options.onto?.over(now.x, now.y);
       return;
     }
@@ -612,6 +683,14 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (facts === null || facts.number || event.defaultPrevented || options.busy?.() === true) return;
+    if (pressed?.drags && (event.key === 'Escape' || event.key === 'Tab')) {
+      cancel();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
     const tag = (event.target as { readonly tagName?: string } | null)?.tagName?.toUpperCase();
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (event.key !== 'Enter') return;
@@ -681,6 +760,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
   return {
     element,
     show(now) {
+      if (now && options.isBusyDrag?.() === true) return;
       const was = facts;
       facts = now;
       if (!now) {
@@ -727,6 +807,12 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         setTyping(false);
       }
       set(title, now.title);
+      const activeSlice = now.pointed >= 0 ? now.lines[now.pointed] ?? null : null;
+      const descText = activeSlice?.description
+        ? (activeSlice.hotkey ? `${activeSlice.description} [${activeSlice.hotkey}]` : activeSlice.description)
+        : (activeSlice?.hotkey ? `[${activeSlice.hotkey}]` : '');
+      set(desc, descText);
+      desc.hidden = descText === '' || num !== null;
       set(said, now.said);
       set(back, now.hasBack ? labels.back : labels.close);
       set(keys, now.keys);
@@ -737,11 +823,24 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
           const whole = make('div', 'line', ring);
           whole.setAttribute('role', 'option');
           whole.style.position = 'absolute';
+          const iconHost = make('span', 'icon', whole);
+          iconHost.hidden = true;
           const badge = make('span', 'number', whole);
           const text = make('span', 'text', whole);
           const note = make('span', 'note', whole);
-          line = { element: whole, badge, text, note };
+          line = { element: whole, iconHost, lastIcon: '', badge, text, note };
           lines.push(line);
+        }
+        const iconKey = its?.icon ?? '';
+        if (iconKey !== line.lastIcon) {
+          line.lastIcon = iconKey;
+          line.iconHost.replaceChildren();
+          if (iconKey !== '' && options.renderIcon) {
+            options.renderIcon(iconKey, line.iconHost);
+            line.iconHost.hidden = false;
+          } else {
+            line.iconHost.hidden = true;
+          }
         }
         const badgeText = its?.label ?? '';
         set(line.badge, badgeText);
@@ -765,6 +864,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
         element.hidden = false;
         options.opened?.(true);
       }
+      syncWedges(now);
       placeLines();
     },
     back() {

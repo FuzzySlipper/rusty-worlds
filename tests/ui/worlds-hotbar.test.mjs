@@ -74,10 +74,10 @@ test('what is dragged here from elsewhere is seen above the rows, and gone once 
   const { document, hotbar, places } = rows();
   hotbar.show(facts({ open: false, carried: { key: 'apple', words: 'apple 3', picture: '' } }));
   const label = hotbar.element.find('in-hand')[0];
-  const seen = (on, x) => { document.under = on; hotbar.over(x, 5); return [label.hidden, label.find('words')[0].textContent, label.style.left]; };
-  assert.deepEqual(seen(places()[1], 40), [false, 'apple 3', '40px']);
+  const seen = (on, x) => { document.under = on; hotbar.over(x, 5); return [label.hidden, label.find('words')[0].textContent, label.style.transform]; };
+  assert.deepEqual(seen(places()[1], 40), [false, 'apple 3', 'translate3d(52.0px, 17.0px, 0)']);
   // Between two places they still carry it.
-  assert.deepEqual(seen(hotbar.element.find('panel')[0], 50), [false, 'apple 3', '50px']);
+  assert.deepEqual(seen(hotbar.element.find('panel')[0], 50), [false, 'apple 3', 'translate3d(62.0px, 17.0px, 0)']);
   assert.equal(seen(null, 60)[0], true);
   seen(places()[1], 70);
   hotbar.drop(70, 5, 'apple');

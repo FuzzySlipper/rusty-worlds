@@ -1,10 +1,14 @@
 import { keepPart } from './worlds-kept.js';
 import { makePicture, type ShownPicture } from './worlds-pictures.js';
+import type { CursorOverridePort } from './worlds-cursor.js';
+import { createStepper, type Stepper } from './stepper.js';
 
 /** What `RustyWorlds.Presentation.PackPage` publishes of one side. */
 export interface PackSideFacts {
   readonly title: string;
   readonly holds: string;
+  /** Optional currency badge shown in the header (such as "142 gp"). */
+  readonly currency?: string;
   /** How much of what it can hold is in it, for a bar, or null for none. */
   readonly load?: { readonly has: number; readonly most: number } | null;
   readonly columns: number;
@@ -26,6 +30,10 @@ export interface PackPlaceFacts {
   /** How many there are of it, or 0 for a single thing. */
   readonly count: number;
   readonly about: string;
+  /** Rich hover/focus tooltip (comparison stats, effects, lore). Falls back to `about` when omitted. */
+  readonly tooltip?: string;
+  /** Optional rarity hook (`common` | `uncommon` | `rare` | `unique` | game string) styled by themes. */
+  readonly rarity?: string;
   /** Whether it isn't of the kind they are looking for. */
   readonly faded?: boolean;
 }
@@ -113,6 +121,14 @@ export interface PackOptions {
   readonly opened?: (open: boolean) => void;
   /** Where a thing can be dragged to beyond the two sides: the page of the hotbar, which lies above this one. */
   readonly onto?: { over(x: number, y: number): void; drop(x: number, y: number, carries: string): boolean };
+  /** Optional custom skinned cursor port for `grabbing` / `invalid` drag feedback. */
+  readonly cursor?: CursorOverridePort;
+  /** Told whenever an active pointer drag begins or ends (so radials/other overlays avoid colliding). */
+  readonly onDragState?: (dragging: boolean) => void;
+  /** Enables Shift+click inline stack-split dialog using `stepper.ts` (defaults to `true`). */
+  readonly enableSplitDialog?: boolean;
+  /** Optional callback invoked when the player confirms a custom split amount (falls back to half-pick if omitted). */
+  readonly onSplitConfirm?: (request: { readonly own: boolean; readonly place: number; readonly key: string; readonly count: number }) => void;
   readonly labels?: Partial<PackLabels>;
 }
 
@@ -156,6 +172,7 @@ interface Side {
   readonly element: HTMLElement;
   readonly title: HTMLElement;
   readonly holds: HTMLElement;
+  readonly currency: HTMLElement;
   readonly load: HTMLElement;
   readonly full: HTMLElement;
   readonly places: HTMLElement;
@@ -259,6 +276,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const whole = make('section', own ? 'side own' : 'side open', sides);
     const head = make('header', 'head', whole);
     const title = make('h2', 'title', head);
+    const currency = make('span', 'currency', head);
+    currency.hidden = true;
     const holds = make('span', 'holds', head);
     const sort = button('sort', head, () => options.ask({ act: 'sort', own }));
     sort.textContent = labels.sort;
@@ -268,7 +287,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const full = make('div', 'full', load);
     const places = make('div', 'places', whole);
     places.setAttribute('role', 'listbox');
-    return { own, element: whole, title, holds, load, full, places, sort, cells: [], facts: null };
+    return { own, element: whole, title, holds, currency, load, full, places, sort, cells: [], facts: null };
   };
   const open = side(false);
   const own = side(true);
@@ -311,11 +330,56 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   };
   const inHand = make('div', 'in-hand', layer ?? element);
   inHand.hidden = true;
-  Object.assign(inHand.style, { position: 'fixed', pointerEvents: 'none' });
+  Object.assign(inHand.style, { position: 'fixed', left: '0', top: '0', pointerEvents: 'none', willChange: 'transform', zIndex: 'var(--worlds-z-drag-ghost, 110)' });
   const carriedThere = makePicture(inHand);
   const held = make('span', 'held', inHand);
   // Why it can't lie where the pointer is. It stands beside the pointer, where they look.
   const against = make('span', 'why', inHand);
+
+  // Inline stack-split dialog (Shift+click on a stack of 2+), built with shared stepper.ts.
+  const enableSplitDialog = options.enableSplitDialog !== false;
+  const splitBackdrop = make('div', 'worlds-pack-split', element);
+  splitBackdrop.hidden = true;
+  splitBackdrop.setAttribute('role', 'dialog');
+  splitBackdrop.setAttribute('aria-modal', 'true');
+  splitBackdrop.setAttribute('aria-label', 'Split stack');
+  Object.assign(splitBackdrop.style, { position: 'fixed', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--worlds-bg-scrim, rgb(0 0 0 / .6))', zIndex: 'var(--worlds-z-modal, 70)' });
+  const splitBox = make('div', 'split-box', splitBackdrop);
+  const splitTitle = make('h3', 'split-title', splitBox);
+  const splitStepper: Stepper = createStepper('Split amount', { document });
+  splitBox.append(splitStepper.element);
+  const splitActs = make('div', 'split-acts', splitBox);
+  let splitTarget: { readonly at: Spot; readonly count: number; readonly label: string } | null = null;
+  const closeSplit = (): void => {
+    splitTarget = null;
+    splitBackdrop.hidden = true;
+  };
+  const confirmSplit = (): void => {
+    if (!splitTarget || !splitTarget.at.key) {
+      closeSplit();
+      return;
+    }
+    const chosen = splitStepper.value();
+    const { at } = splitTarget;
+    closeSplit();
+    if (options.onSplitConfirm) {
+      options.onSplitConfirm({ own: at.own, place: at.place, key: at.key!, count: chosen });
+    } else {
+      options.ask({ act: 'pick', ...at, half: true });
+    }
+  };
+  const splitCancelBtn = button('split-cancel', splitActs, closeSplit);
+  splitCancelBtn.textContent = 'Cancel';
+  const splitOkBtn = button('split-ok', splitActs, confirmSplit);
+  splitOkBtn.textContent = 'Split';
+  const openSplit = (at: Spot, count: number, label: string): void => {
+    if (count < 2) return;
+    splitTarget = { at, count, label };
+    splitTitle.textContent = `Split ${label} (${count})`;
+    splitStepper.limit(1, count - 1, Math.max(1, Math.floor(count / 2)));
+    splitBackdrop.hidden = false;
+    splitStepper.input.focus?.({ preventScroll: true });
+  };
   root.append(element);
 
   const wornAt = (target: EventTarget | null): number => {
@@ -362,10 +426,22 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (at.worn === undefined) return (at.own ? now.own : now.open)?.whyNot[at.place];
     return now.worn?.whyNot[now.worn.places.findIndex((one) => one.id === at.worn)];
   };
-  const showWhy = (): void => set(against, (over && facts?.carried && whyNotAt(over, facts)) || '');
+  const setDragCursor = (state: 'grabbing' | 'invalid' | null): void => {
+    options.cursor?.setOverride('worlds-pack-drag', state);
+  };
+  const showWhy = (): void => {
+    const why = (over && facts?.carried && whyNotAt(over, facts)) || '';
+    set(against, why);
+    if (pressed?.drags) {
+      const invalid = over === null || why !== '';
+      inHand.classList.toggle('is-invalid-drop', invalid);
+      setDragCursor(invalid ? 'invalid' : 'grabbing');
+    } else {
+      inHand.classList.remove('is-invalid-drop');
+    }
+  };
   const follow = (event: PointerEvent): void => {
-    inHand.style.left = `${event.clientX}px`;
-    inHand.style.top = `${event.clientY}px`;
+    inHand.style.transform = `translate3d(${(event.clientX + 12).toFixed(1)}px, ${(event.clientY + 12).toFixed(1)}px, 0)`;
     over = spotOf(document.elementFromPoint(event.clientX, event.clientY));
     showWhy();
   };
@@ -373,11 +449,15 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const was = pressed;
     pressed = over = null;
     inHand.hidden = true;
+    inHand.classList.remove('is-invalid-drop');
+    element.classList.remove('is-dragging');
+    setDragCursor(null);
     raise(false);
+    if (was?.drags) options.onDragState?.(false);
     if (was?.on.hasPointerCapture?.(was.pointer)) was.on.releasePointerCapture(was.pointer);
     return was;
   };
-  /** The drag has come to nothing: another window, a pointer that was taken away, or a page that closes. */
+  /** The drag has come to nothing: another window, a pointer that was taken away, Escape, Tab, or a page that closes. */
   const cancel = (): void => {
     if (!release()?.drags) return;
     options.onto?.over(-1, -1);
@@ -385,9 +465,16 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
   };
 
   const onDown = (event: PointerEvent): void => {
+    // Allow interacting with split dialog normally.
+    if (!splitBackdrop.hidden) return;
     // Nothing here takes the focus from the game.
     event.preventDefault();
-    if (pressed || (event.button !== 0 && event.button !== 2)) return;
+    if (pressed) {
+      // Right-click mid-drag always cancels the active drag cleanly without touching inventory.
+      if (event.button === 2) cancel();
+      return;
+    }
+    if (event.button !== 0 && event.button !== 2) return;
     const at = spotOf(event.target);
     const cell = wornCells[wornAt(event.target)] ?? cellOf(event.target)?.cell;
     // Beside the lines something can only be put down.
@@ -395,6 +482,13 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (event.button === 2) {
       options.ask(facts?.carried ? { act: 'let-go' } : { act: 'pick', ...at, half: true });
       return;
+    }
+    if (enableSplitDialog && event.shiftKey && !facts?.carried && at.key !== null) {
+      const pile = (at.own ? facts?.own : facts?.open)?.places[at.place];
+      if (pile && pile.count >= 2) {
+        openSplit(at, pile.count, pile.text);
+        return;
+      }
     }
     const on = cell?.element ?? element;
     pressed = { pointer: event.pointerId, on, at, x: event.clientX, y: event.clientY, drags: false };
@@ -410,6 +504,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (!pressed.drags) {
       if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < DRAGS_AFTER || pressed.at.key === null || facts?.carried) return;
       pressed.drags = true;
+      element.classList.add('is-dragging');
+      setDragCursor('grabbing');
+      options.onDragState?.(true);
       options.ask({ act: 'pick', ...pressed.at });
     }
     inHand.hidden = false;
@@ -438,6 +535,33 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     const to = spotOf(document.elementFromPoint(event.clientX, event.clientY));
     options.ask(to ? { act: 'put', ...to, carries: at.key, dragged: true } : { act: 'let-go' });
   };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!splitBackdrop.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSplit();
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        confirmSplit();
+      }
+      return;
+    }
+    if (pressed?.drags && (event.key === 'Escape' || event.key === 'Tab')) {
+      cancel();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+  };
+  const onVisibility = (): void => {
+    if (document.visibilityState === 'hidden') cancel();
+  };
+  const onLeave = (): void => {
+    if (pressed?.drags) cancel();
+  };
   const onMenu = (event: Event): void => event.preventDefault();
   element.addEventListener('pointerdown', onDown);
   element.addEventListener('mousedown', onMenu);
@@ -448,6 +572,9 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     if (pressed && (event as PointerEvent).pointerId === pressed.pointer) cancel();
   });
   element.addEventListener('contextmenu', onMenu);
+  document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('visibilitychange', onVisibility);
+  document.documentElement?.addEventListener?.('mouseleave', onLeave);
   view?.addEventListener('blur', cancel);
 
   const set = (part: HTMLElement, text: string): void => {
@@ -479,6 +606,11 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     cell.element.classList.toggle('cannot', whyNot !== undefined && whyNot !== '');
     cell.element.setAttribute('aria-selected', String(chosen));
     cell.element.title = whyNot ?? '';
+    const tipText = says ? whyNot : (there?.tooltip ?? (whyNot && !carried ? whyNot : ''));
+    if (tipText) cell.element.setAttribute('data-tooltip', tipText);
+    else cell.element.removeAttribute('data-tooltip');
+    if (there?.rarity) cell.element.setAttribute('data-rarity', there.rarity);
+    else cell.element.removeAttribute('data-rarity');
   };
   const showGear = (now: PackGearFacts | null | undefined, all: Shown): void => {
     gear.hidden = !now;
@@ -493,6 +625,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       }
       set(cell.name, its.name);
       cell.element.setAttribute('aria-label', its.name);
+      cell.element.setAttribute('data-equip-slot', its.id);
       Object.assign(cell.element.style, { gridColumn: String(its.column + 1), gridRow: String(its.row + 1) });
       const carried = all.carried?.own === true && all.carried.key === its.holds?.key;
       showCell(cell, its.holds, { chosen: all.chosenWorn === place, carried, mark: '', whyNot: now.whyNot[place] });
@@ -509,6 +642,8 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     its.element.hidden = now === null;
     if (!now) return;
     set(its.title, now.title);
+    set(its.currency, now.currency ?? '');
+    its.currency.hidden = !now.currency;
     set(its.holds, now.holds);
     its.load.hidden = !now.load;
     if (now.load) {
@@ -576,6 +711,7 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
       if (!sent) {
         facts = holding = null;
         kept.forget();
+        closeSplit();
         if (was) {
           // The game has let go of it already.
           release();
@@ -624,13 +760,26 @@ export function mountPack(root: HTMLElement, options: PackOptions): { readonly e
     open: () => options.ask({ act: 'open' }),
     back() {
       if (facts === null) return false;
+      if (!splitBackdrop.hidden) {
+        closeSplit();
+        return true;
+      }
+      if (pressed?.drags) {
+        cancel();
+        return true;
+      }
       cancel();
       options.ask({ act: 'back' });
       return true;
     },
     close: () => options.ask({ act: 'close' }),
     dispose() {
+      closeSplit();
+      splitStepper.dispose();
       release();
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('visibilitychange', onVisibility);
+      document.documentElement?.removeEventListener?.('mouseleave', onLeave);
       view?.removeEventListener('blur', cancel);
       element.remove();
     },

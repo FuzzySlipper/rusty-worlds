@@ -1,0 +1,818 @@
+/**
+ * Skinnable Escape / Pause / Game Menu built on the six shared Rusty Worlds controls
+ * (`range`, `cycler`, `stepper`, `scrollbar`, `select-list`, `tooltip`).
+ *
+ * Hierarchy:
+ * - `main`: Resume, Save Game, Load Game, Settings, Controls & Help, optional custom entries,
+ *           Return to Title / Quit (with unsaved-progress confirmation).
+ * - `save` / `load`: Slot cards with timestamps, scene/place summary, empty states, and
+ *                    confirmation modal (defaulting focus to Cancel) before overwrite/delete.
+ * - `settings`: Tabbed (Gameplay, Graphics, Audio, Controls, Accessibility — or game-defined)
+ *               wired to the 6 shared controls with restriction tooltips on disabled items.
+ * - `controls`: Keyboard + Mouse / Controller reference sections with `<kbd>` keycap badges.
+ * - `confirm`: Reusable modal confirmation defaulting focus to Cancel (`docs/screens.md` rule 10).
+ *
+ * Escape stack (`back()`):
+ * 1. Closes an open `select-list` popup.
+ * 2. Cancels an open confirmation dialog.
+ * 3. Returns from `save`, `load`, `settings`, or `controls` back to `main`.
+ * 4. Closes the Game Menu and resumes play cleanly.
+ */
+import { createCycler, type Cycler, type CyclerOption } from './cycler.js';
+import { mountRangeInput, type RangeInputPort } from './range.js';
+import { mountScrollbar, type Scrollbar } from './scrollbar.js';
+import { mountSelectList, type SelectListInputPort } from './select-list.js';
+import { createStepper, type Stepper } from './stepper.js';
+import { mountTooltips } from './tooltip.js';
+
+export type GameMenuView = 'main' | 'save' | 'load' | 'settings' | 'controls';
+
+export interface SaveSlotEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: 'manual' | 'auto' | 'empty';
+  readonly scene?: string;
+  readonly summary?: string;
+  readonly timestamp?: string;
+  readonly canLoad?: boolean;
+  readonly canDelete?: boolean;
+  readonly canOverwrite?: boolean;
+}
+
+export interface SettingOption {
+  readonly value: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+  readonly restriction?: string;
+}
+
+export type GameSettingItem =
+  | {
+      readonly kind: 'range';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly min: number;
+      readonly max: number;
+      readonly step: number;
+      readonly value: number;
+      readonly format?: (value: number) => string;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onChange: (value: number, committed: boolean) => void;
+    }
+  | {
+      readonly kind: 'cycler';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly value: string;
+      readonly options: readonly CyclerOption[];
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onChange: (value: string) => void;
+    }
+  | {
+      readonly kind: 'stepper';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly min: number;
+      readonly max: number;
+      readonly value: number;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onChange: (value: number) => void;
+    }
+  | {
+      readonly kind: 'select';
+      readonly id: string;
+      readonly label: string;
+      readonly description?: string;
+      readonly value: string;
+      readonly options: readonly SettingOption[];
+      readonly blockClosedTyping?: boolean;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onChange: (value: string) => void;
+    }
+  | {
+      readonly kind: 'button';
+      readonly id: string;
+      readonly label: string;
+      readonly buttonLabel: string;
+      readonly description?: string;
+      readonly disabled?: boolean;
+      readonly restriction?: string;
+      readonly onPress: () => void;
+    }
+  | {
+      readonly kind: 'info';
+      readonly id: string;
+      readonly label: string;
+      readonly value: string;
+      readonly description?: string;
+    };
+
+export interface GameSettingsTab {
+  readonly id: string;
+  readonly label: string;
+  readonly items: readonly GameSettingItem[];
+  readonly onReset?: () => void;
+}
+
+export interface ControlHelpGroup {
+  readonly title: string;
+  readonly device: 'keyboard' | 'gamepad' | 'all';
+  readonly rows: readonly { readonly action: string; readonly keys: string; readonly note?: string }[];
+}
+
+export interface GameMenuExtraAction {
+  readonly id: string;
+  readonly label: string;
+  readonly hint?: string;
+  readonly danger?: boolean;
+  readonly onPress: () => void;
+}
+
+export interface GameMenuState {
+  readonly title?: string;
+  readonly subtitle?: string;
+  readonly hasUnsaved?: boolean;
+  readonly slots?: readonly SaveSlotEntry[];
+  readonly settingsTabs?: readonly GameSettingsTab[];
+  readonly controlsGroups?: readonly ControlHelpGroup[];
+  readonly keyHint?: string;
+  readonly statusMessage?: string;
+  readonly canSave?: boolean;
+  readonly saveDisabledReason?: string;
+}
+
+export interface GameMenuOptions {
+  readonly input?: RangeInputPort & SelectListInputPort;
+  readonly opened?: (open: boolean) => void;
+  readonly onResume?: () => void;
+  readonly onSave?: (slotId: string) => void;
+  readonly onLoad?: (slotId: string) => void;
+  readonly onDeleteSave?: (slotId: string) => void;
+  readonly onReturnToTitle?: () => void;
+  readonly onQuit?: () => void;
+  readonly extraActions?: readonly GameMenuExtraAction[];
+  readonly initialState?: GameMenuState;
+}
+
+export interface MountedGameMenu {
+  readonly element: HTMLElement;
+  isOpen(): boolean;
+  view(): GameMenuView;
+  activeSettingsTab(): string;
+  open(view?: GameMenuView, settingsTab?: string): void;
+  close(): void;
+  back(): boolean;
+  update(state: Partial<GameMenuState>): void;
+  dispose(): void;
+}
+
+interface ConfirmRequest {
+  readonly title: string;
+  readonly body: string;
+  readonly confirmLabel: string;
+  readonly cancelLabel?: string;
+  readonly danger?: boolean;
+  readonly onConfirm: () => void;
+}
+
+export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}): MountedGameMenu {
+  const doc = root.ownerDocument;
+  const view = doc.defaultView;
+
+  let state: GameMenuState = {
+    title: 'Paused',
+    subtitle: '',
+    hasUnsaved: false,
+    slots: [],
+    settingsTabs: [],
+    controlsGroups: [],
+    keyHint: 'Arrows / Tab: navigate · Enter: select · [ / ]: tabs · Esc: back',
+    canSave: true,
+    ...options.initialState,
+  };
+
+  let isOpen = false;
+  let currentView: GameMenuView = 'main';
+  let currentSettingsTab = state.settingsTabs?.[0]?.id ?? '';
+  let controlsDevice: 'keyboard' | 'gamepad' = 'keyboard';
+  let confirmState: ConfirmRequest | null = null;
+  const activeCyclers: Cycler[] = [];
+  const activeSteppers: Stepper[] = [];
+
+  const el = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className: string,
+    parent?: HTMLElement,
+  ): HTMLElementTagNameMap[K] => {
+    const made = doc.createElement(tag);
+    made.className = className;
+    parent?.append(made);
+    return made;
+  };
+
+  const overlay = el('div', 'worlds-game-menu is-main');
+  overlay.hidden = true;
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', state.title ?? 'Game Menu');
+  overlay.setAttribute('data-rusty-ui-interactive', '');
+
+  const scrim = el('div', 'worlds-game-menu__scrim', overlay);
+  const frame = el('div', 'worlds-game-menu__frame', overlay);
+
+  const head = el('header', 'worlds-game-menu__head', frame);
+  const heading = el('div', 'worlds-game-menu__heading', head);
+  const titleEl = el('h2', 'worlds-game-menu__title', heading);
+  const subtitleEl = el('p', 'worlds-game-menu__subtitle', heading);
+  const unsavedBadge = el('span', 'worlds-game-menu__badge', head);
+  unsavedBadge.textContent = 'Unsaved';
+  const backBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small', head);
+  backBtn.type = 'button';
+  backBtn.textContent = 'Back';
+  backBtn.setAttribute('data-tooltip', 'Return to previous view (Escape)');
+
+  const tabsRow = el('div', 'worlds-game-menu__tabs', frame);
+  tabsRow.setAttribute('role', 'tablist');
+  tabsRow.hidden = true;
+
+  const body = el('div', 'worlds-game-menu__body', frame);
+  body.tabIndex = -1;
+
+  const foot = el('footer', 'worlds-game-menu__foot', frame);
+  const statusEl = el('span', 'worlds-game-menu__status', foot);
+  statusEl.setAttribute('role', 'status');
+  const hintEl = el('span', 'worlds-game-menu__hint', foot);
+
+  // Confirmation overlay (always defaults focus to Cancel).
+  const confirmOverlay = el('div', 'worlds-game-menu__confirm', overlay);
+  confirmOverlay.hidden = true;
+  confirmOverlay.setAttribute('role', 'alertdialog');
+  confirmOverlay.setAttribute('aria-modal', 'true');
+  const confirmBox = el('div', 'worlds-game-menu__confirm-box', confirmOverlay);
+  const confirmTitle = el('h3', 'worlds-game-menu__confirm-title', confirmBox);
+  const confirmBody = el('p', 'worlds-game-menu__confirm-body', confirmBox);
+  const confirmActs = el('div', 'worlds-game-menu__confirm-acts', confirmBox);
+  const confirmCancelBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small', confirmActs);
+  confirmCancelBtn.type = 'button';
+  const confirmOkBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small', confirmActs);
+  confirmOkBtn.type = 'button';
+
+  root.append(overlay);
+
+  // Wire all shared Worlds controls onto this menu surface.
+  const rangeController = mountRangeInput(overlay, { input: options.input });
+  const selectList = mountSelectList(overlay, () => {}, { scope: frame, input: options.input });
+  const tooltips = mountTooltips(overlay);
+  const scrollbar: Scrollbar = mountScrollbar(body);
+
+  const disposeControls = (): void => {
+    while (activeCyclers.length > 0) activeCyclers.pop()!.dispose();
+    while (activeSteppers.length > 0) activeSteppers.pop()!.dispose();
+  };
+
+  const closeConfirm = (): void => {
+    confirmState = null;
+    confirmOverlay.hidden = true;
+  };
+
+  const openConfirm = (req: ConfirmRequest): void => {
+    confirmState = req;
+    confirmTitle.textContent = req.title;
+    confirmBody.textContent = req.body;
+    confirmCancelBtn.textContent = req.cancelLabel ?? 'Cancel';
+    confirmOkBtn.textContent = req.confirmLabel;
+    confirmOkBtn.classList.toggle('is-danger', req.danger === true);
+    confirmOkBtn.classList.toggle('is-primary', req.danger !== true);
+    confirmOverlay.hidden = false;
+    // Rule 10 (docs/screens.md): destructive/irreversible confirmation ALWAYS starts on Cancel/No.
+    confirmCancelBtn.focus?.({ preventScroll: true });
+  };
+
+  const setView = (next: GameMenuView, settingsTab?: string): void => {
+    currentView = next;
+    if (settingsTab !== undefined) currentSettingsTab = settingsTab;
+    if (next === 'settings' && !state.settingsTabs?.some((t) => t.id === currentSettingsTab)) {
+      currentSettingsTab = state.settingsTabs?.[0]?.id ?? '';
+    }
+    selectList.close();
+    tooltips.hide();
+    closeConfirm();
+    render();
+    body.scrollTop = 0;
+    scrollbar.update();
+    const first = body.querySelector?.('button:not(:disabled), input:not(:disabled), select:not(:disabled)') as HTMLElement | null;
+    first?.focus?.({ preventScroll: true });
+  };
+
+  const addMenuButton = (
+    parent: HTMLElement,
+    label: string,
+    onClick: () => void,
+    cfg: { primary?: boolean; danger?: boolean; hint?: string; disabled?: boolean; restriction?: string } = {},
+  ): HTMLButtonElement => {
+    const btn = el('button', 'worlds-game-menu__btn', parent);
+    btn.type = 'button';
+    if (cfg.primary) btn.classList.add('is-primary');
+    if (cfg.danger) btn.classList.add('is-danger');
+    if (cfg.disabled) {
+      btn.setAttribute('aria-disabled', 'true');
+      btn.classList.add('is-disabled');
+    }
+    if (cfg.restriction) btn.setAttribute('data-tooltip', cfg.restriction);
+    const left = el('span', '', btn);
+    left.textContent = label;
+    if (cfg.hint) {
+      const right = el('span', 'worlds-game-menu__setting-desc', btn);
+      right.textContent = cfg.hint;
+    }
+    btn.addEventListener('click', () => {
+      if (cfg.disabled) return;
+      onClick();
+    });
+    return btn;
+  };
+
+  const renderMain = (): void => {
+    const list = el('div', 'worlds-game-menu__actions');
+    addMenuButton(list, 'Resume', () => {
+      close();
+      options.onResume?.();
+    }, { primary: true, hint: 'Esc' });
+
+    if (options.onSave) {
+      const canSave = state.canSave !== false;
+      addMenuButton(
+        list,
+        'Save Game',
+        () => setView('save'),
+        {
+          disabled: !canSave,
+          restriction: !canSave ? (state.saveDisabledReason ?? 'Saving is unavailable right now.') : undefined,
+        },
+      );
+    }
+    if (options.onLoad) {
+      addMenuButton(list, 'Load Game', () => setView('load'), {
+        hint: state.slots && state.slots.some((s) => s.kind !== 'empty')
+          ? `${state.slots.filter((s) => s.kind !== 'empty').length} saved`
+          : 'Empty',
+      });
+    }
+    if (state.settingsTabs && state.settingsTabs.length > 0) {
+      addMenuButton(list, 'Settings', () => setView('settings'));
+    }
+    if (state.controlsGroups && state.controlsGroups.length > 0) {
+      addMenuButton(list, 'Controls & Help', () => setView('controls'));
+    }
+    for (const extra of options.extraActions ?? []) {
+      addMenuButton(list, extra.label, extra.onPress, { hint: extra.hint, danger: extra.danger });
+    }
+    if (options.onReturnToTitle) {
+      addMenuButton(list, 'Return to Title', () => {
+        if (state.hasUnsaved) {
+          openConfirm({
+            title: 'Return to title?',
+            body: 'Unsaved progress since your last save will be lost.',
+            confirmLabel: 'Return to Title',
+            cancelLabel: 'Keep Playing',
+            danger: true,
+            onConfirm: () => {
+              close();
+              options.onReturnToTitle?.();
+            },
+          });
+        } else {
+          close();
+          options.onReturnToTitle?.();
+        }
+      }, { danger: true });
+    }
+    if (options.onQuit) {
+      addMenuButton(list, 'Quit Game', () => {
+        if (state.hasUnsaved) {
+          openConfirm({
+            title: 'Quit without saving?',
+            body: 'Unsaved progress since your last save will be lost.',
+            confirmLabel: 'Quit',
+            cancelLabel: 'Cancel',
+            danger: true,
+            onConfirm: () => {
+              close();
+              options.onQuit?.();
+            },
+          });
+        } else {
+          options.onQuit?.();
+        }
+      }, { danger: true });
+    }
+    body.replaceChildren(list);
+  };
+
+  const renderSlots = (mode: 'save' | 'load'): void => {
+    const wrap = el('div', 'worlds-game-menu__slots');
+    const slots = state.slots ?? [];
+    if (slots.length === 0) {
+      const empty = el('p', 'worlds-game-menu__subtitle', wrap);
+      empty.textContent = mode === 'save' ? 'No save slots configured.' : 'No saved games found yet.';
+    }
+    for (const slot of slots) {
+      const card = el('section', slot.kind === 'empty' ? 'worlds-game-menu__slot is-empty' : 'worlds-game-menu__slot', wrap);
+      const info = el('div', '', card);
+      const title = el('h3', 'worlds-game-menu__slot-title', info);
+      title.textContent = slot.label;
+      if (slot.kind !== 'empty') {
+        const tag = el('span', slot.kind === 'manual' ? 'worlds-game-menu__slot-tag is-manual' : 'worlds-game-menu__slot-tag', title);
+        tag.textContent = slot.kind === 'manual' ? 'MANUAL' : 'AUTO';
+      }
+      const meta = el('p', 'worlds-game-menu__slot-meta', info);
+      meta.textContent = slot.kind === 'empty'
+        ? 'Empty slot'
+        : [slot.scene, slot.summary, slot.timestamp].filter(Boolean).join(' · ');
+
+      const acts = el('div', 'worlds-game-menu__slot-acts', card);
+      if (mode === 'save' && options.onSave && slot.canOverwrite !== false) {
+        const saveBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small is-primary', acts);
+        saveBtn.type = 'button';
+        saveBtn.textContent = slot.kind === 'empty' ? 'Save Here' : 'Overwrite';
+        saveBtn.addEventListener('click', () => {
+          if (slot.kind === 'empty') {
+            options.onSave?.(slot.id);
+          } else {
+            openConfirm({
+              title: `Overwrite "${slot.label}"?`,
+              body: `Replace the saved game from ${slot.timestamp ?? slot.scene ?? 'earlier'} with your current progress.`,
+              confirmLabel: 'Overwrite',
+              cancelLabel: 'Cancel',
+              danger: true,
+              onConfirm: () => options.onSave?.(slot.id),
+            });
+          }
+        });
+      }
+      if (mode === 'load' && options.onLoad && slot.kind !== 'empty' && slot.canLoad !== false) {
+        const loadBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small is-primary', acts);
+        loadBtn.type = 'button';
+        loadBtn.textContent = 'Load';
+        loadBtn.addEventListener('click', () => {
+          if (state.hasUnsaved) {
+            openConfirm({
+              title: `Load "${slot.label}"?`,
+              body: 'Unsaved progress since your last save will be lost.',
+              confirmLabel: 'Load Save',
+              cancelLabel: 'Cancel',
+              danger: true,
+              onConfirm: () => {
+                close();
+                options.onLoad?.(slot.id);
+              },
+            });
+          } else {
+            close();
+            options.onLoad?.(slot.id);
+          }
+        });
+      }
+      if (options.onDeleteSave && slot.kind !== 'empty' && slot.canDelete === true) {
+        const delBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small is-danger', acts);
+        delBtn.type = 'button';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          openConfirm({
+            title: `Delete "${slot.label}"?`,
+            body: 'This save will be permanently removed.',
+            confirmLabel: 'Delete',
+            cancelLabel: 'Cancel',
+            danger: true,
+            onConfirm: () => options.onDeleteSave?.(slot.id),
+          });
+        });
+      }
+    }
+    body.replaceChildren(wrap);
+  };
+
+  const renderSettings = (): void => {
+    const tabs = state.settingsTabs ?? [];
+    tabsRow.hidden = tabs.length === 0;
+    tabsRow.replaceChildren(
+      ...tabs.map((tab) => {
+        const btn = el('button', 'worlds-game-menu__tab');
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(tab.id === currentSettingsTab));
+        btn.textContent = tab.label;
+        btn.addEventListener('click', () => setView('settings', tab.id));
+        return btn;
+      }),
+    );
+
+    const activeTab = tabs.find((t) => t.id === currentSettingsTab) ?? tabs[0];
+    const list = el('div', 'worlds-game-menu__settings-list');
+    if (activeTab) {
+      for (const item of activeTab.items) {
+        const disabled = item.kind !== 'info' && item.disabled === true;
+        const row = el('div', disabled ? 'worlds-game-menu__setting-row is-disabled' : 'worlds-game-menu__setting-row', list);
+        const tooltipText = (disabled && item.restriction) ? item.restriction : item.description;
+        if (tooltipText) row.setAttribute('data-tooltip', tooltipText);
+
+        const labelBox = el('div', 'worlds-game-menu__setting-label', row);
+        const nameEl = el('span', 'worlds-game-menu__setting-name', labelBox);
+        nameEl.textContent = item.label;
+        if (item.description) {
+          const desc = el('span', 'worlds-game-menu__setting-desc', labelBox);
+          desc.textContent = item.description;
+        }
+        const controlBox = el('div', 'worlds-game-menu__setting-control', row);
+
+        if (item.kind === 'range') {
+          const input = el('input', 'worlds-game-menu__range', controlBox);
+          input.type = 'range';
+          input.min = String(item.min);
+          input.max = String(item.max);
+          input.step = String(item.step);
+          input.value = String(item.value);
+          input.disabled = disabled;
+          input.setAttribute('aria-label', item.label);
+          if (tooltipText) input.setAttribute('data-tooltip', tooltipText);
+          const readout = el('span', 'worlds-game-menu__range-value', controlBox);
+          const fmt = item.format ?? ((v: number) => String(v));
+          readout.textContent = fmt(item.value);
+          input.addEventListener('input', () => {
+            const v = Number(input.value);
+            readout.textContent = fmt(v);
+            item.onChange(v, false);
+          });
+          input.addEventListener('change', () => {
+            const v = Number(input.value);
+            readout.textContent = fmt(v);
+            item.onChange(v, true);
+          });
+        } else if (item.kind === 'cycler') {
+          const cycler = createCycler(item.label, item.options, item.value, (id) => {
+            if (!disabled) item.onChange(id);
+          }, { document: doc });
+          cycler.output.tabIndex = 0;
+          if (disabled) {
+            cycler.previous.disabled = true;
+            cycler.next.disabled = true;
+            cycler.output.setAttribute('aria-disabled', 'true');
+          }
+          if (tooltipText && !cycler.output.hasAttribute('data-tooltip')) {
+            cycler.output.setAttribute('data-tooltip', tooltipText);
+          }
+          activeCyclers.push(cycler);
+          controlBox.append(cycler.element);
+        } else if (item.kind === 'stepper') {
+          const stepper = createStepper(item.label, { document: doc });
+          stepper.limit(item.min, item.max, item.value);
+          if (disabled) {
+            stepper.down.disabled = true;
+            stepper.up.disabled = true;
+            stepper.input.disabled = true;
+          }
+          if (tooltipText) stepper.element.setAttribute('data-tooltip', tooltipText);
+          stepper.input.addEventListener('input', () => {
+            if (!disabled) item.onChange(stepper.value());
+          });
+          activeSteppers.push(stepper);
+          controlBox.append(stepper.element);
+        } else if (item.kind === 'select') {
+          const select = el('select', 'worlds-game-menu__select', controlBox);
+          select.setAttribute('aria-label', item.label);
+          if (item.blockClosedTyping) select.setAttribute('data-no-step', '');
+          if (disabled) select.disabled = true;
+          if (tooltipText) select.setAttribute('data-tooltip', tooltipText);
+          for (const opt of item.options) {
+            const optionEl = el('option', '', select);
+            optionEl.value = opt.value;
+            optionEl.textContent = opt.label;
+            optionEl.disabled = opt.disabled === true;
+            optionEl.selected = opt.value === item.value;
+          }
+          select.addEventListener('change', () => {
+            if (!disabled) item.onChange(select.value);
+          });
+        } else if (item.kind === 'button') {
+          const btn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small', controlBox);
+          btn.type = 'button';
+          btn.textContent = item.buttonLabel;
+          if (disabled) {
+            btn.setAttribute('aria-disabled', 'true');
+            btn.classList.add('is-disabled');
+          }
+          if (tooltipText) btn.setAttribute('data-tooltip', tooltipText);
+          btn.addEventListener('click', () => {
+            if (!disabled) item.onPress();
+          });
+        } else {
+          const val = el('span', 'worlds-game-menu__range-value', controlBox);
+          val.textContent = item.value;
+        }
+      }
+      if (activeTab.onReset) {
+        const resetBtn = el('button', 'worlds-game-menu__btn worlds-game-menu__btn-small', list);
+        resetBtn.type = 'button';
+        resetBtn.textContent = `Reset ${activeTab.label} to defaults`;
+        resetBtn.addEventListener('click', () => {
+          openConfirm({
+            title: `Reset ${activeTab.label}?`,
+            body: `Restore default values for the ${activeTab.label} tab.`,
+            confirmLabel: 'Reset Tab',
+            cancelLabel: 'Cancel',
+            danger: true,
+            onConfirm: () => {
+              activeTab.onReset?.();
+              render();
+            },
+          });
+        });
+      }
+    }
+    body.replaceChildren(list);
+  };
+
+  const renderControls = (): void => {
+    tabsRow.hidden = false;
+    tabsRow.replaceChildren(
+      ...(['keyboard', 'gamepad'] as const).map((device) => {
+        const btn = el('button', 'worlds-game-menu__tab');
+        btn.type = 'button';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(controlsDevice === device));
+        btn.textContent = device === 'keyboard' ? 'Keyboard & Mouse' : 'Controller';
+        btn.addEventListener('click', () => {
+          controlsDevice = device;
+          render();
+        });
+        return btn;
+      }),
+    );
+
+    const wrap = el('div', '');
+    for (const group of state.controlsGroups ?? []) {
+      if (group.device !== 'all' && group.device !== controlsDevice) continue;
+      const section = el('section', 'worlds-game-menu__controls-group', wrap);
+      const heading = el('h3', 'worlds-game-menu__controls-title', section);
+      heading.textContent = group.title;
+      for (const row of group.rows) {
+        const line = el('div', 'worlds-game-menu__controls-row', section);
+        const action = el('span', '', line);
+        action.textContent = row.action;
+        if (row.note) line.setAttribute('data-tooltip', row.note);
+        const kbd = el('kbd', 'worlds-game-menu__kbd', line);
+        kbd.textContent = row.keys;
+      }
+    }
+    body.replaceChildren(wrap);
+  };
+
+  const render = (): void => {
+    disposeControls();
+    overlay.classList.toggle('is-main', currentView === 'main');
+    const headingText = currentView === 'main'
+      ? (state.title ?? 'Paused')
+      : currentView === 'save'
+        ? 'Save Game'
+        : currentView === 'load'
+          ? 'Load Game'
+          : currentView === 'settings'
+            ? 'Settings'
+            : 'Controls & Help';
+    titleEl.textContent = headingText;
+    overlay.setAttribute('aria-label', headingText);
+    subtitleEl.textContent = state.subtitle ?? '';
+    subtitleEl.hidden = !state.subtitle;
+    unsavedBadge.hidden = !state.hasUnsaved;
+    backBtn.hidden = currentView === 'main';
+    tabsRow.hidden = currentView !== 'settings' && currentView !== 'controls';
+    statusEl.textContent = state.statusMessage ?? '';
+    hintEl.textContent = state.keyHint ?? '';
+
+    if (currentView === 'main') renderMain();
+    else if (currentView === 'save') renderSlots('save');
+    else if (currentView === 'load') renderSlots('load');
+    else if (currentView === 'settings') renderSettings();
+    else renderControls();
+
+    // Ensure scrollbar lives inside scrolling body after replaceChildren.
+    if (scrollbar.track.parentElement !== body) body.append(scrollbar.track);
+    scrollbar.update();
+  };
+
+  const open = (nextView: GameMenuView = 'main', settingsTab?: string): void => {
+    const was = isOpen;
+    isOpen = true;
+    overlay.hidden = false;
+    setView(nextView, settingsTab);
+    if (!was) options.opened?.(true);
+  };
+
+  const close = (): void => {
+    if (!isOpen) return;
+    isOpen = false;
+    selectList.close();
+    tooltips.hide();
+    closeConfirm();
+    disposeControls();
+    overlay.hidden = true;
+    options.opened?.(false);
+  };
+
+  const stepTab = (dir: -1 | 1): void => {
+    if (currentView === 'settings') {
+      const tabs = state.settingsTabs ?? [];
+      if (tabs.length < 2) return;
+      const at = Math.max(0, tabs.findIndex((t) => t.id === currentSettingsTab));
+      const next = tabs[(at + dir + tabs.length) % tabs.length]!;
+      setView('settings', next.id);
+    } else if (currentView === 'controls') {
+      controlsDevice = controlsDevice === 'keyboard' ? 'gamepad' : 'keyboard';
+      render();
+    }
+  };
+
+  const back = (): boolean => {
+    if (!isOpen) return false;
+    if (selectList.isOpen()) {
+      selectList.close();
+      return true;
+    }
+    if (confirmState !== null) {
+      closeConfirm();
+      return true;
+    }
+    if (currentView !== 'main') {
+      setView('main');
+      return true;
+    }
+    close();
+    options.onResume?.();
+    return true;
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!isOpen || event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'text'))) {
+      return;
+    }
+    if (event.key === '[' || event.code === 'BracketLeft') {
+      event.preventDefault();
+      stepTab(-1);
+    } else if (event.key === ']' || event.code === 'BracketRight') {
+      event.preventDefault();
+      stepTab(1);
+    }
+  };
+
+  backBtn.addEventListener('click', () => back());
+  scrim.addEventListener('click', () => {
+    if (confirmState === null && !selectList.isOpen()) {
+      close();
+      options.onResume?.();
+    }
+  });
+  confirmCancelBtn.addEventListener('click', () => closeConfirm());
+  confirmOkBtn.addEventListener('click', () => {
+    const fn = confirmState?.onConfirm;
+    closeConfirm();
+    fn?.();
+  });
+  overlay.addEventListener('keydown', onKeyDown);
+  const onResize = (): void => {
+    if (isOpen) scrollbar.update();
+  };
+  view?.addEventListener('resize', onResize);
+
+  return {
+    element: overlay,
+    isOpen: () => isOpen,
+    view: () => currentView,
+    activeSettingsTab: () => currentSettingsTab,
+    open,
+    close,
+    back,
+    update(patch) {
+      state = { ...state, ...patch };
+      if (isOpen) render();
+    },
+    dispose() {
+      close();
+      overlay.removeEventListener('keydown', onKeyDown);
+      view?.removeEventListener('resize', onResize);
+      rangeController.dispose();
+      selectList.dispose();
+      scrollbar.dispose();
+      tooltips.dispose();
+      overlay.remove();
+    },
+  };
+}

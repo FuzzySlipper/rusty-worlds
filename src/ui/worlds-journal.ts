@@ -1,7 +1,31 @@
+import { mountScrollbar } from './scrollbar.js';
+
 /**
  * The journal the player has open: what they have read and written, a text page by page, and a note as they write it.
+ * Also supports an optional structured Quest Journal view (`quests` tab) with Active/Completed/Failed filters,
+ * live search, sort, pinned/tracked objective indicator, objective checklist, and chronicle entries.
  * `RustyWorlds.Presentation.JournalPage` publishes what this shows and does what is asked for here.
  */
+
+export type QuestStatus = 'active' | 'completed' | 'failed';
+
+export interface JournalQuestObjective {
+  readonly text: string;
+  readonly status: 'active' | 'completed' | 'failed' | 'optional';
+}
+
+export interface JournalQuestFacts {
+  readonly id: string;
+  readonly title: string;
+  readonly status: QuestStatus;
+  readonly location?: string;
+  readonly giver?: string;
+  readonly deadline?: string;
+  readonly reward?: string;
+  readonly summary: string;
+  readonly objectives: readonly JournalQuestObjective[];
+  readonly chronicle: readonly { readonly date?: string; readonly text: string }[];
+}
 
 export interface JournalLineFacts {
   readonly id: string;
@@ -57,6 +81,10 @@ export interface JournalFacts {
   readonly writing: JournalWritingFacts | null;
   readonly said: string;
   readonly keys: string;
+  /** Optional structured quests shown under a `Quests` tab alongside chronicle/books/notes. */
+  readonly quests?: readonly JournalQuestFacts[];
+  /** Currently tracked/pinned quest ID (reflected on HUD/compass). */
+  readonly trackedQuestId?: string | null;
 }
 
 export interface JournalRequest {
@@ -78,6 +106,10 @@ export interface JournalOptions {
   readonly opened?: (open: boolean) => void;
   /** Told when the player begins to type a note and when they are done, since the keyboard belongs to the page meanwhile. */
   readonly types?: (typing: boolean) => void;
+  /** Optional callback when the player pins/unpins a tracked quest from the Quest Journal tab. */
+  readonly onPinQuest?: (questId: string | null) => void;
+  /** Optional callback when the player selects a quest in the Quest Journal tab. */
+  readonly onSelectQuest?: (questId: string) => void;
   readonly labels?: Partial<JournalLabels>;
 }
 
@@ -226,6 +258,69 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
   const back = button('back', head, labels.back, () => ask('back'));
   button('close', head, labels.close, () => ask('close'));
 
+  // Optional Quest Journal tabs & pane (only shown when facts.quests is supplied).
+  const modeTabs = make('div', 'mode-tabs', panel);
+  modeTabs.setAttribute('role', 'tablist');
+  modeTabs.hidden = true;
+  let activeMode: 'quests' | 'archive' = 'archive';
+  let questFilter: 'all' | QuestStatus = 'active';
+  let questSearch = '';
+  let questSort: 'tracked' | 'title' | 'recent' = 'tracked';
+  let selectedQuestId: string | null = null;
+  let hasAutoSwitchedQuests = false;
+  const questTabBtn = button('mode-tab', modeTabs, 'Quests', () => {
+    activeMode = 'quests';
+    if (facts) renderQuestPane(facts);
+    syncModeVisibility();
+  });
+  questTabBtn.setAttribute('role', 'tab');
+  const archiveTabBtn = button('mode-tab', modeTabs, 'Books & Notes', () => {
+    activeMode = 'archive';
+    syncModeVisibility();
+  });
+  archiveTabBtn.setAttribute('role', 'tab');
+
+  const questPane = make('div', 'quests', panel);
+  questPane.hidden = true;
+  const questToolbar = make('div', 'quest-toolbar', questPane);
+  const questFilters = make('div', 'quest-filters', questToolbar);
+  const questFilterBtns = (['active', 'completed', 'failed', 'all'] as const).map((status) => {
+    const label = status === 'all' ? 'All' : `${status[0]!.toUpperCase()}${status.slice(1)}`;
+    const btn = button(`filter ${status}`, questFilters, label, () => {
+      questFilter = status;
+      if (facts) renderQuestPane(facts);
+    });
+    return { status, btn };
+  });
+  const searchInput = make('input', 'quest-search', questToolbar) as HTMLInputElement;
+  searchInput.type = 'text';
+  searchInput.placeholder = 'Search quests…';
+  searchInput.setAttribute('aria-label', 'Search quests');
+  searchInput.addEventListener('input', () => {
+    questSearch = searchInput.value;
+    if (facts) renderQuestPane(facts);
+  });
+  searchInput.addEventListener('focus', () => type(true));
+  searchInput.addEventListener('blur', () => {
+    if (!facts?.writing?.types) type(false);
+  });
+  searchInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      searchInput.blur();
+    }
+  });
+  const sortBtn = button('quest-sort', questToolbar, 'Sort: Tracked', () => {
+    questSort = questSort === 'tracked' ? 'title' : questSort === 'title' ? 'recent' : 'tracked';
+    sortBtn.textContent = questSort === 'tracked' ? 'Sort: Tracked' : questSort === 'title' ? 'Sort: A–Z' : 'Sort: Recent';
+    if (facts) renderQuestPane(facts);
+  });
+  const questSplit = make('div', 'quest-split', questPane);
+  const questList = make('div', 'quest-list', questSplit);
+  questList.setAttribute('role', 'listbox');
+  const questDetail = make('div', 'quest-detail', questSplit);
+
   const list = make('div', 'list', panel);
   list.setAttribute('role', 'listbox');
   const nothing = make('p', 'nothing', panel);
@@ -260,6 +355,10 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
   const remove = button('remove', acts, labels.remove, () => ask('remove'));
   const keys = make('p', 'keys', foot);
   root.append(element);
+
+  const listScrollbar = mountScrollbar(list);
+  const questListScrollbar = mountScrollbar(questList);
+  const questDetailScrollbar = mountScrollbar(questDetail);
 
   const lines = new Map<string, HTMLElement>();
   let order = '';
@@ -399,6 +498,142 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
     }));
   };
 
+  const syncModeVisibility = (): void => {
+    const hasQuests = facts?.quests !== undefined && facts.quests.length > 0 && facts.text === null && facts.writing === null;
+    modeTabs.hidden = !hasQuests;
+    questTabBtn.classList.toggle('on', activeMode === 'quests');
+    questTabBtn.setAttribute('aria-selected', String(activeMode === 'quests'));
+    archiveTabBtn.classList.toggle('on', activeMode === 'archive');
+    archiveTabBtn.setAttribute('aria-selected', String(activeMode === 'archive'));
+    const showQuests = hasQuests && activeMode === 'quests';
+    questPane.hidden = !showQuests;
+    if (showQuests) {
+      list.hidden = true;
+      nothing.hidden = true;
+      acts.hidden = true;
+      questListScrollbar.update();
+      questDetailScrollbar.update();
+    } else if (facts) {
+      list.hidden = !facts.lines?.length;
+      nothing.hidden = facts.lines?.length !== 0;
+      acts.hidden = facts.writing !== null;
+    }
+  };
+
+  const renderQuestPane = (now: JournalFacts): void => {
+    const all = now.quests ?? [];
+    for (const { status, btn } of questFilterBtns) {
+      const count = status === 'all' ? all.length : all.filter((q) => q.status === status).length;
+      const base = status === 'all' ? 'All' : `${status[0]!.toUpperCase()}${status.slice(1)}`;
+      set(btn, `${base} (${count})`);
+      btn.classList.toggle('on', questFilter === status);
+      btn.setAttribute('aria-pressed', String(questFilter === status));
+    }
+    const query = questSearch.trim().toLowerCase();
+    const filtered = all
+      .filter((q) => questFilter === 'all' || q.status === questFilter)
+      .filter((q) => {
+        if (query === '') return true;
+        return q.title.toLowerCase().includes(query)
+          || q.summary.toLowerCase().includes(query)
+          || (q.location?.toLowerCase().includes(query) ?? false)
+          || (q.giver?.toLowerCase().includes(query) ?? false);
+      });
+    const sorted = [...filtered].sort((a, b) => {
+      if (questSort === 'tracked') {
+        const at = a.id === now.trackedQuestId ? 0 : 1;
+        const bt = b.id === now.trackedQuestId ? 0 : 1;
+        if (at !== bt) return at - bt;
+      }
+      if (questSort === 'title') return a.title.localeCompare(b.title);
+      return 0;
+    });
+    if (!sorted.some((q) => q.id === selectedQuestId)) {
+      selectedQuestId = sorted[0]?.id ?? null;
+    }
+    const listNodes = sorted.map((q) => {
+      const row = make('div', `quest-item status-${q.status}`);
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(q.id === selectedQuestId));
+      row.classList.toggle('chosen', q.id === selectedQuestId);
+      row.classList.toggle('tracked', q.id === now.trackedQuestId);
+      const badge = q.status === 'active' ? '◆ ' : q.status === 'completed' ? '✓ ' : '✗ ';
+      const pin = q.id === now.trackedQuestId ? '★ ' : '';
+      const heading = make('div', 'quest-item-title', row);
+      heading.textContent = `${pin}${badge}${q.title}`;
+      const sub = make('div', 'quest-item-meta', row);
+      sub.textContent = [q.location, q.giver, q.deadline].filter(Boolean).join(' · ') || q.status;
+      row.addEventListener('click', () => {
+        selectedQuestId = q.id;
+        options.onSelectQuest?.(q.id);
+        if (facts) renderQuestPane(facts);
+      });
+      return row;
+    });
+    if (listNodes.length === 0) {
+      const empty = make('p', 'nothing');
+      empty.textContent = query ? 'No quests match your search.' : 'No quests in this category.';
+      questList.replaceChildren(empty);
+    } else {
+      questList.replaceChildren(...listNodes);
+    }
+    if (questListScrollbar.track.parentElement !== questList) questList.append(questListScrollbar.track);
+    questListScrollbar.update();
+
+    const active = sorted.find((q) => q.id === selectedQuestId) ?? null;
+    if (!active) {
+      questDetail.replaceChildren();
+      return;
+    }
+    const detailHead = make('div', 'quest-detail-head');
+    const detailTitle = make('h3', 'quest-detail-title', detailHead);
+    detailTitle.textContent = active.title;
+    const isTracked = active.id === now.trackedQuestId;
+    if (active.status === 'active' && options.onPinQuest) {
+      const pinBtn = button(isTracked ? 'pin on' : 'pin', detailHead, isTracked ? '★ Tracked' : '☆ Track', () => {
+        options.onPinQuest?.(isTracked ? null : active.id);
+      });
+      pinBtn.setAttribute('aria-pressed', String(isTracked));
+    }
+    const metaRow = make('div', 'quest-meta-chips');
+    for (const [label, value] of [
+      ['Status', active.status.toUpperCase()],
+      ['From', active.giver],
+      ['Place', active.location],
+      ['Due', active.deadline],
+      ['Reward', active.reward],
+    ] as const) {
+      if (!value) continue;
+      const chip = make('span', `quest-chip ${label.toLowerCase()}`, metaRow);
+      chip.textContent = `${label}: ${value}`;
+    }
+    const summaryEl = make('p', 'quest-summary');
+    summaryEl.textContent = active.summary;
+    const objTitle = make('h4', 'under');
+    objTitle.textContent = 'Objectives';
+    const objList = make('ul', 'quest-objectives');
+    for (const obj of active.objectives) {
+      const li = make('li', `objective status-${obj.status}`, objList);
+      const mark = obj.status === 'completed' ? '✓ ' : obj.status === 'failed' ? '✗ ' : obj.status === 'optional' ? '○ ' : '• ';
+      li.textContent = `${mark}${obj.text}${obj.status === 'optional' ? ' (Optional)' : ''}`;
+    }
+    const nodes: HTMLElement[] = [detailHead, metaRow, summaryEl, objTitle, objList];
+    if (active.chronicle.length > 0) {
+      const chTitle = make('h4', 'under');
+      chTitle.textContent = 'Chronicle';
+      nodes.push(chTitle);
+      const chList = make('div', 'quest-chronicle');
+      for (const entry of active.chronicle) {
+        const p = make('p', 'chronicle-entry', chList);
+        p.textContent = entry.date ? `[${entry.date}] ${entry.text}` : entry.text;
+      }
+      nodes.push(chList);
+    }
+    questDetail.replaceChildren(...nodes);
+    if (questDetailScrollbar.track.parentElement !== questDetail) questDetail.append(questDetailScrollbar.track);
+    questDetailScrollbar.update();
+  };
+
   return {
     element,
     show(now) {
@@ -407,11 +642,18 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
       element.hidden = now === null;
       if (!now) {
         (has = null), (told = ''), (broken = ''), (words = ''), (shownLine = null), (turned = 0);
+        hasAutoSwitchedQuests = false;
         type(false);
         if (was) options.opened?.(false);
         return;
       }
       if (!was) options.opened?.(true);
+      if (now.quests && now.quests.length > 0 && !hasAutoSwitchedQuests && now.text === null && now.writing === null) {
+        activeMode = 'quests';
+        hasAutoSwitchedQuests = true;
+      } else if (!now.quests || now.quests.length === 0) {
+        activeMode = 'archive';
+      }
       // A page that has only just been loaded counts on from the one before.
       if (now.asked > sent) sent = now.asked;
       const its = now.text;
@@ -464,15 +706,26 @@ export function mountJournal(root: HTMLElement, options: JournalOptions): Mounte
       up.hidden = down.hidden = its !== null || kind !== 'note';
       remove.hidden = its !== null || (kind !== 'note' && kind !== 'mark');
       set(remove, now.asks ? labels.sure : labels.remove);
+      if (now.quests && now.quests.length > 0 && now.text === null && now.writing === null) renderQuestPane(now);
+      syncModeVisibility();
+      if (listScrollbar.track.parentElement !== list) list.append(listScrollbar.track);
+      listScrollbar.update();
       type(now.writing?.types === true);
     },
     back() {
       if (facts === null) return false;
+      if (document.activeElement === searchInput) {
+        searchInput.blur();
+        return true;
+      }
       ask('back');
       return true;
     },
     dispose() {
       type(false);
+      listScrollbar.dispose();
+      questListScrollbar.dispose();
+      questDetailScrollbar.dispose();
       view?.removeEventListener('resize', again);
       element.remove();
     },

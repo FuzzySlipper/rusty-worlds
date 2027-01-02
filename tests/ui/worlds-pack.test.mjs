@@ -8,7 +8,7 @@ class Part {
   constructor(document) {
     this.ownerDocument = document;
     const names = new Set();
-    this.classList = { contains: (name) => names.has(name), remove: (name) => names.delete(name), toggle: (name, on) => (on ? names.add(name) : names.delete(name)) };
+    this.classList = { add: (...xs) => { for (const x of xs) if (x) names.add(x); }, contains: (name) => names.has(name), remove: (...xs) => { for (const x of xs) names.delete(x); }, toggle: (name, on) => (on === undefined ? (names.has(name) ? (names.delete(name), false) : (names.add(name), true)) : (on ? names.add(name) : names.delete(name), Boolean(on))) };
     Object.defineProperty(this, 'className', { set: (text) => { names.clear(); for (const name of text.split(' ')) names.add(name); }, get: () => [...names].join(' ') });
   }
   append(...parts) { for (const part of parts) { part.parentElement = this; this.children.push(part); } }
@@ -30,7 +30,7 @@ class Part {
 function page(options = {}) {
   const window = { listeners: {}, now: 1000, addEventListener: (name, act) => { window.listeners[name] = act; }, removeEventListener: (name) => { delete window.listeners[name]; }, setTimeout: () => 1, clearTimeout: () => {}, performance: { now: () => window.now } };
   let under = null;
-  const document = { defaultView: window, createElement: () => new Part(document), elementFromPoint: () => under };
+  const document = { defaultView: window, listeners: {}, addEventListener: (name, act) => { (document.listeners[name] ??= []).push(act); }, removeEventListener: (name, act) => { document.listeners[name] = (document.listeners[name] ?? []).filter((one) => one !== act); }, documentElement: { addEventListener: () => {}, removeEventListener: () => {} }, createElement: () => new Part(document), elementFromPoint: () => under };
   const root = new Part(document), asked = [], had = [], opened = [], presses = [];
   const pack = mountPack(root, { ask: (request) => (request.act === 'have' ? had : asked).push(request), opened: (open) => opened.push(open), ...options });
   const places = (side) => pack.element.find('side')[side].find('place');
