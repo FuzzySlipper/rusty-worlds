@@ -54,6 +54,7 @@ internal static class Keys
         Pack = new("pack", "Your pack", KeyboardControl.KeyI, ControllerButton.Button8) { Group = "Things", Sets = things },
 
         Map = new("map", "Your map", KeyboardControl.KeyM, ControllerButton.Button7) { Group = "Things", Sets = [Parish] },
+        Travel = new("travel", "Overland travel", KeyboardControl.KeyM, ControllerButton.Button5) { Group = "Things", Sets = [Island] },
         // A controller has it on the ring, since no button is free in both scenes.
         Journal = new("journal", "Your journal", KeyboardControl.KeyJ) { Group = "Things", Sets = [Street, Night, Parish] },
 
@@ -142,7 +143,7 @@ internal static class Keys
     /// <summary>All of them, in the order in which the menu has them.</summary>
     internal static readonly InputAction[] All =
     [
-        Use, ThrowCarried, Pack, Map, Journal, Strike, Shoot, Guard, Rest,
+        Use, ThrowCarried, Pack, Map, Travel, Journal, Strike, Shoot, Guard, Rest,
         .. Numbers, PreviousPlace, NextPlace, UseChosen, Commands, RingBack,
         World, Pause, OneStep, HalfSecond, UntilReady, UntilNews,
         Choose, LineUp, LineDown, ToLeft, ToRight, PickUp, PickHalf, Fewer, More, AnotherUse, OtherSide, SortPack, NextFilter, Close, ToHotbar, TakeOff, MapAway, PackAway,

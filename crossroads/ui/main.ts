@@ -37,6 +37,7 @@ import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/
 import { makePicture } from './worlds/worlds-pictures.js';
 import { mountTalk, TALK_CONTRACT, TALK_INTENT, type TalkFacts } from './worlds/worlds-talk.js';
 import { installWorldsTheme } from './worlds/worlds-theme.js';
+import { mountTravel, TRAVEL_CONTRACT, TRAVEL_INTENT, type TravelFacts } from './worlds/worlds-travel.js';
 import { mountVitals, type VitalsFacts } from './worlds/worlds-vitals.js';
 
 /** The key left of the 1. What is printed on it nobody types, so that it opens and closes also from within a line. */
@@ -59,6 +60,7 @@ interface CrossroadsFacts {
   readonly filling: HotbarFacts | null;
   readonly compass: CompassFacts | null;
   readonly map: MapFacts | null;
+  readonly travel?: TravelFacts | null;
   readonly journal: JournalFacts | null;
   readonly loading: LoadingFacts | null;
   readonly words: WordsFacts | null;
@@ -102,6 +104,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   let trackedQuestId: string | null = 'q-crossroads-bell';
   let characterOpen = false;
   let questOverlayOpen = false;
+  let travelOpen = false;
   let draggingPack = false;
   let draggingHotbar = false;
   const isBusyDrag = (): boolean => draggingPack || draggingHotbar;
@@ -144,14 +147,14 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   root.append(panel);
 
   const syncVitals = (): void => {
-    const hide = free || anyUiModal() || lastCovered || typedIn || loads;
+    const hide = free || anyUiModal() || lastCovered || typedIn || loads || travelOpen;
     vitals.show(hide ? null : lastVitals);
   };
 
   const syncQuestTracker = (): void => {
     const quests = buildCrossroadsQuests(lastScene);
     const active = quests.find((q) => q.id === trackedQuestId);
-    const hide = !prefs.showQuestTracker || !active || free;
+    const hide = !prefs.showQuestTracker || !active || free || travelOpen;
     questTracker.hidden = hide;
     if (!active) return;
     trackerTitle.textContent = active.title;
@@ -433,6 +436,26 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ask: (data) => context.intents?.claim(MAP_INTENT, { kind: 'product-payload', contract: MAP_CONTRACT, data: { ...data } }),
     opened: openedDeferred('map'),
     types,
+  });
+  const travel = mountTravel(root, {
+    ask: (data) => context.intents?.claim(TRAVEL_INTENT, { kind: 'product-payload', contract: TRAVEL_CONTRACT, data: { ...data } }),
+    opened: (open) => {
+      travelOpen = open;
+      if (open) {
+        shown.add('travel');
+        context.ui.setInteractionMode('interface');
+        follow(false);
+      } else {
+        exitInterface('travel');
+      }
+      syncQuestTracker();
+      syncVitals();
+    },
+    labels: {
+      activeRoute: 'Marching',
+      previewRoute: 'Charted Way',
+      idleHint: 'Click anywhere on the island or choose a landmark to set out',
+    },
   });
 
   const enrichJournal = (facts: JournalFacts | null): JournalFacts | null => {
@@ -728,6 +751,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     { back: () => ring.backSliders() },
     journal,
     map,
+    travel,
     filling,
     commands,
     talk,
@@ -750,7 +774,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat || menu.isOpen() || gameMenu.isOpen()) return;
     const inField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-    if (!inField && !typing.hasKeys() && !developer.hasKeys()) {
+    if (!inField && !typing.hasKeys() && !developer.hasKeys() && !travelOpen) {
       if (event.code === 'KeyY' || event.code === 'F2') {
         event.preventDefault();
         event.stopPropagation();
@@ -791,6 +815,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       commands.show(null);
       filling.show(null);
       map.show(null);
+      travel.show(null);
       journal.show(null);
       setCharacterOpen(false);
       setQuestOverlay(false);
@@ -837,11 +862,14 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     filling.show(decorateHotbar(facts.filling));
     compass.show(facts.compass);
     map.show(facts.map);
+    travel.show(facts.travel ?? null);
     journal.show(enrichJournal(facts.journal));
     loading.show(facts.loading, () => context.projection?.shown(envelope) ?? Promise.resolve());
     typing.show(facts.words);
     follow();
-    aim.hidden = free;
+    aim.hidden = free || travelOpen;
+    time.hidden = travelOpen;
+    words.hidden = travelOpen;
     syncQuestTracker();
     syncVitals();
     if (characterOpen) {
@@ -891,6 +919,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       commands.dispose();
       filling.dispose();
       map.dispose();
+      travel.dispose();
       journal.dispose();
       questOverlay.dispose();
       characterSheet.dispose();

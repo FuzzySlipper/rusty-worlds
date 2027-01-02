@@ -429,6 +429,8 @@ public sealed class KeysAndWordsTests
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
             // Clear the closed-ground mound before later movement actions run.
             if (action.Name == "close-ground") Assert.Null(stage.Ask(new("close-ground", "clear")));
+            // Drop back out of overland travel before later village actions run.
+            if (action.Name == "travel" && scene == "island") { Assert.Null(stage.Ask(asked)); Settle(); }
         }
 
         static int OnlyByDay(string name) => 0;

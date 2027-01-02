@@ -1745,4 +1745,380 @@ export const CROSSROADS_SKIN_CSS = `
     .worlds-vitals__label, .worlds-vitals__value { font-size: 14px; }
     .worlds-words.passive { bottom: 196px !important; }
   }
+
+  /* =====================================================================
+   * Mount & Blade Overland Travel HUD — Crossroads CRPG Skin
+   * ("Pillars of Eternity II: Deadfire x Stoneshard")
+   * Pure CSS skin layered over Rusty Worlds' worlds-travel.ts — zero forks.
+   * ===================================================================== */
+  :root {
+    --worlds-travel-surface: rgba(18, 14, 10, 0.88);
+    --worlds-travel-surface-strong: rgba(16, 12, 9, 0.94);
+    --worlds-travel-route-active: #f7d58b;
+    --worlds-travel-route-preview: #98cfe6;
+    --worlds-travel-friendly: #88bf72;
+    --worlds-travel-neutral: #d9a44b;
+    --worlds-travel-hostile: #df6149;
+    --worlds-travel-marker-bg: rgba(20, 16, 12, 0.92);
+    --worlds-travel-marker-border: #9e7e4c;
+  }
+
+  /* Forged 9-slice hammered-bronze framing over carved basalt on top bar, side rails, and bottom dock */
+  .worlds-travel__top,
+  .worlds-travel__bottom {
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(217, 164, 75, 0.14) 0%, transparent 58%),
+      linear-gradient(180deg, rgba(20, 16, 12, 0.62) 0%, rgba(10, 8, 6, 0.88) 100%),
+      url("product-content/ui-art/panel-slate-bg.png") repeat,
+      #14100c;
+    background-clip: padding-box;
+    border: 14px solid transparent;
+    border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
+    border-image-slice: 116;
+    border-image-width: 20px;
+    border-image-outset: 0px;
+    border-image-repeat: stretch;
+    border-radius: 0;
+    box-shadow:
+      inset 0 0 22px rgba(0, 0, 0, 0.78),
+      0 14px 36px rgba(0, 0, 0, 0.82);
+  }
+  .worlds-travel__top {
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    padding: 7px 14px;
+  }
+  .worlds-travel__bottom {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+    padding: 8px 14px;
+  }
+  .worlds-travel__rail {
+    top: 108px;
+    bottom: 146px;
+    width: min(17.8rem, 22vw);
+    background:
+      linear-gradient(180deg, rgba(20, 16, 12, 0.66) 0%, rgba(10, 8, 6, 0.86) 100%),
+      url("product-content/ui-art/panel-slate-bg.png") repeat,
+      #14100c;
+    background-clip: padding-box;
+    border: 11px solid transparent;
+    border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
+    border-image-slice: 116;
+    border-image-width: 16px;
+    border-image-outset: 0px;
+    border-image-repeat: stretch;
+    border-radius: 0;
+    box-shadow:
+      inset 0 0 18px rgba(0, 0, 0, 0.76),
+      0 12px 30px rgba(0, 0, 0, 0.8);
+  }
+  .worlds-travel__rail.is-left { left: 12px; }
+  .worlds-travel__rail.is-right { right: 12px; }
+  .worlds-travel__rail-title {
+    font-family: var(--worlds-font-display);
+    font-size: 11px;
+    letter-spacing: .1em;
+    color: var(--worlds-accent-bright);
+    border-bottom: 1px solid rgba(158, 126, 76, 0.44);
+    padding-bottom: 5px;
+    margin-bottom: 2px;
+  }
+
+  /* Engraved title, clock & weather pills */
+  .worlds-travel__title {
+    font-family: var(--worlds-font-display);
+    font-size: 1.15rem;
+    letter-spacing: .04em;
+    color: #fff3d2;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+  .worlds-travel__clock {
+    padding: 1px 7px;
+    background: linear-gradient(180deg, #1b1610, #0e0c09);
+    border: 1px solid #8f6b32;
+    border-radius: 2px;
+    color: var(--worlds-accent-bright);
+  }
+  .worlds-travel__weather {
+    color: #e9d9b6;
+    font-weight: 600;
+  }
+
+  /* Hammered bronze speed & pace chips + primary command buttons */
+  .worlds-travel__chip,
+  .worlds-travel__mini-btn,
+  .worlds-travel__btn,
+  .worlds-travel__encounter-btn {
+    background: linear-gradient(180deg, #2f2820 0%, #1d1914 55%, #14110e 100%);
+    border: 1px solid #755b35;
+    border-top-color: #a68550;
+    border-bottom-color: #3a2d1b;
+    border-radius: 2px;
+    color: #f3e8cf;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 232, 178, 0.16),
+      0 2px 5px rgba(0, 0, 0, 0.58);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    font-family: var(--worlds-font-display);
+    letter-spacing: .03em;
+  }
+  .worlds-travel__chip:hover,
+  .worlds-travel__mini-btn:hover:not(:disabled),
+  .worlds-travel__btn:hover:not(:disabled),
+  .worlds-travel__encounter-btn:hover:not(:disabled) {
+    background: linear-gradient(180deg, #403425 0%, #292117 55%, #1d1711 100%);
+    border-color: var(--worlds-accent-bright);
+    color: #fff8e2;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 238, 194, 0.34),
+      0 0 12px rgba(217, 164, 75, 0.38);
+  }
+  .worlds-travel__chip.is-active,
+  .worlds-travel__chip[aria-pressed="true"],
+  .worlds-travel__btn.is-primary,
+  .worlds-travel__mini-btn[data-tone="primary"],
+  .worlds-travel__encounter-btn[data-tone="primary"] {
+    background: linear-gradient(180deg, rgba(217, 164, 75, 0.52) 0%, rgba(145, 98, 34, 0.58) 55%, rgba(92, 60, 18, 0.72) 100%);
+    border-color: #ffe094;
+    color: #fffaf0;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 244, 210, 0.45),
+      0 0 12px rgba(217, 164, 75, 0.42);
+  }
+  .worlds-travel__mini-btn[data-tone="danger"],
+  .worlds-travel__encounter-btn[data-tone="danger"] {
+    background: linear-gradient(180deg, rgba(168, 52, 36, 0.72) 0%, rgba(102, 26, 18, 0.85) 100%);
+    border-color: #e0654d;
+    color: #fff0ea;
+    box-shadow: 0 0 10px rgba(217, 82, 62, 0.38);
+  }
+
+  /* Sculpted miniature gauges in top bar */
+  .worlds-travel__gauge-track {
+    height: 9px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #060504, #17130f);
+    border: 1px solid #755b35;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.9);
+  }
+  .worlds-travel__gauge[data-tone="health"] .worlds-travel__gauge-fill {
+    background: linear-gradient(180deg, #e05842 0%, #9b2a1c 100%);
+  }
+  .worlds-travel__gauge[data-tone="stamina"] .worlds-travel__gauge-fill {
+    background: linear-gradient(180deg, #86cf70 0%, #488c3e 100%);
+  }
+  .worlds-travel__gauge[data-tone="sustenance"] .worlds-travel__gauge-fill {
+    background: linear-gradient(180deg, #f0c25d 0%, #b57c22 100%);
+  }
+
+  /* Aged-vellum route parchment card inside bottom dock */
+  .worlds-travel__route-card {
+    padding: 7px 12px;
+    background:
+      linear-gradient(180deg, rgba(235, 222, 190, 0.95) 0%, rgba(214, 196, 154, 0.94) 100%),
+      url("product-content/ui-art/parchment-bg.png") center / cover no-repeat;
+    border: 2px solid #8a6a3a;
+    border-top-color: #c29a58;
+    border-radius: 2px;
+    box-shadow:
+      inset 0 0 18px rgba(72, 48, 22, 0.24),
+      0 4px 14px rgba(0, 0, 0, 0.52);
+    color: #261b11;
+    text-shadow: none;
+  }
+  .worlds-travel__route-dest {
+    color: #26170b;
+    font-family: var(--worlds-font-display);
+    font-size: 1rem;
+  }
+  .worlds-travel__route-stats,
+  .worlds-travel__route-costs,
+  .worlds-travel__route-cond,
+  .worlds-travel__route-idle {
+    color: #3f2c1b;
+    font-weight: 600;
+  }
+  .worlds-travel__route-pill {
+    background: rgba(58, 40, 20, 0.14);
+    border: 1px solid rgba(102, 72, 34, 0.52);
+    color: #2c1e12;
+  }
+  .worlds-travel__route-kind {
+    background: #6c4314;
+    border-color: #3f2408;
+    color: #fff3d2;
+  }
+  .worlds-travel__route-kind.is-preview {
+    background: #23495e;
+    border-color: #16303f;
+    color: #e6f6fc;
+  }
+  .worlds-travel__progress {
+    background: rgba(44, 30, 16, 0.22);
+    border-color: #7c5c32;
+  }
+  .worlds-travel__progress-fill {
+    background: linear-gradient(90deg, #b57c22, #e5a93e);
+  }
+  .worlds-travel__refusal {
+    color: #8f1d14;
+  }
+
+  /* Overhead 3D landmark & painted party pins */
+  .worlds-travel__marker {
+    padding: 3px 9px 3px 4px;
+    background: linear-gradient(180deg, rgba(24, 19, 14, 0.94), rgba(12, 10, 8, 0.96));
+    border: 2px solid #9e7e4c;
+    border-radius: 2px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 232, 178, 0.18),
+      0 6px 16px rgba(0, 0, 0, 0.85);
+  }
+  .worlds-travel__marker-icon {
+    width: 30px;
+    height: 30px;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+  }
+  .worlds-travel__marker-name {
+    font-family: var(--worlds-font-display);
+    font-size: 11px;
+    letter-spacing: .03em;
+    color: #fff4d6;
+  }
+  .worlds-travel__marker.is-party[data-disposition="hostile"] {
+    background: linear-gradient(180deg, rgba(58, 18, 14, 0.94), rgba(32, 10, 8, 0.96));
+    border-color: #df6149;
+    box-shadow: 0 0 12px rgba(223, 97, 73, 0.48), 0 6px 16px rgba(0, 0, 0, 0.85);
+  }
+  .worlds-travel__marker.is-party[data-disposition="friendly"] {
+    border-color: #93c47d;
+  }
+  .worlds-travel__party-pin {
+    padding: 4px 10px 4px 6px;
+    background: linear-gradient(180deg, rgba(26, 40, 62, 0.95), rgba(14, 22, 36, 0.97));
+    border: 2px solid #ffe094;
+    border-radius: 2px;
+    box-shadow: 0 0 14px rgba(244, 207, 134, 0.58), 0 6px 18px rgba(0, 0, 0, 0.9);
+  }
+  .worlds-travel__party-icon {
+    width: 28px;
+    height: 28px;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
+  }
+  .worlds-travel__party-label {
+    font-family: var(--worlds-font-display);
+    letter-spacing: .04em;
+    color: #fff7e0;
+  }
+
+  /* Landmark & spotted party rail entries */
+  .worlds-travel__landmark {
+    background: linear-gradient(180deg, #252019, #16130f);
+    border: 1px solid #5f4b2f;
+    border-radius: 2px;
+  }
+  .worlds-travel__landmark.is-selected,
+  .worlds-travel__landmark:hover {
+    background: linear-gradient(180deg, rgba(217, 164, 75, 0.28), rgba(132, 86, 26, 0.34));
+    border-color: var(--worlds-accent-bright);
+  }
+  .worlds-travel__party-card {
+    background: linear-gradient(180deg, rgba(22, 18, 14, 0.9), rgba(12, 10, 8, 0.94));
+    border: 1px solid #6b5431;
+    border-radius: 2px;
+    box-shadow: inset 0 1px 0 rgba(255, 232, 178, 0.12), 0 3px 10px rgba(0, 0, 0, 0.65);
+  }
+  .worlds-travel__party-card-icon {
+    width: 30px;
+    height: 30px;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+  }
+
+  /* Forged bronze & aged-vellum Encounter decision modal */
+  .worlds-travel__encounter {
+    background:
+      linear-gradient(180deg, rgba(235, 222, 190, 0.96) 0%, rgba(212, 192, 148, 0.96) 100%),
+      url("product-content/ui-art/parchment-bg.png") center / cover no-repeat;
+    background-clip: padding-box;
+    border: 20px solid transparent;
+    border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
+    border-image-slice: 116;
+    border-image-width: 26px;
+    border-image-outset: 0px;
+    border-image-repeat: stretch;
+    border-radius: 0;
+    color: #24180d;
+    text-shadow: none;
+    box-shadow:
+      inset 0 0 28px rgba(72, 46, 18, 0.28),
+      0 26px 72px rgba(0, 0, 0, 0.88);
+  }
+  .worlds-travel__encounter.is-forced {
+    box-shadow:
+      inset 0 0 34px rgba(126, 22, 16, 0.34),
+      0 0 42px rgba(217, 74, 52, 0.45),
+      0 26px 72px rgba(0, 0, 0, 0.9);
+  }
+  .worlds-travel__encounter-icon {
+    width: 72px;
+    height: 72px;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.52));
+  }
+  .worlds-travel__encounter-title {
+    color: #241409;
+    font-family: var(--worlds-font-display);
+    text-shadow: none;
+  }
+  .worlds-travel__encounter-speaker,
+  .worlds-travel__encounter-dist,
+  .worlds-travel__encounter-note {
+    color: #4f3520;
+    font-weight: 700;
+  }
+  .worlds-travel__encounter-summary {
+    color: #2a1c10;
+    font-family: var(--worlds-font-serif);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+  .worlds-travel__encounter .worlds-travel__disposition-badge {
+    background: #3d2814;
+    border-color: #6b4b26;
+    color: #f7e4bc;
+  }
+  .worlds-travel__encounter .worlds-travel__disposition-badge[data-disposition="hostile"] {
+    background: #7c1f16;
+    border-color: #b83a2c;
+    color: #ffe8e2;
+  }
+  .worlds-travel__encounter .worlds-travel__disposition-badge[data-disposition="friendly"] {
+    background: #284b22;
+    border-color: #5a8c4e;
+    color: #e8fae0;
+  }
+
+  /* Active & preview route strokes */
+  .worlds-travel__route-line.is-active {
+    stroke: #f7d58b;
+    stroke-width: 4;
+    stroke-dasharray: 12 7;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.95));
+  }
+  .worlds-travel__route-line.is-preview {
+    stroke: #9fd8f0;
+    stroke-width: 3;
+    stroke-dasharray: 6 7;
+    filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.95));
+  }
+  .worlds-travel__keys {
+    color: #cbbba0;
+  }
+  @media (min-width: 2400px) {
+    .worlds-travel__marker-icon, .worlds-travel__party-card-icon { width: 38px; height: 38px; }
+    .worlds-travel__encounter-icon { width: 92px; height: 92px; }
+    .worlds-travel__rail { width: min(22rem, 21vw); top: 126px; bottom: 170px; }
+  }
 `;

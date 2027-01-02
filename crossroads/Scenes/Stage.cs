@@ -569,8 +569,8 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         }
         mapStickHeld = mapStick;
         Moved(line);
-        // Nobody walks with the keys of what they have open.
-        if (opened is not null) frame = default;
+        // Nobody walks with the keys of what they have open or while travelling overhead.
+        if (opened is not null || Scene.TravelOpen) frame = default;
         held = frame;
         if (frame.Movement != Vector2.Zero) CallOff();
         Scene.Look(Player.Gaze, Player.Feet);

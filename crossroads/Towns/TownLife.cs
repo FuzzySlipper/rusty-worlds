@@ -238,7 +238,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
     /// <param name="play">What time goes by in play, or none in a test.</param>
     /// <param name="closed">The ways that doors close there, as the ground knows them.</param>
     /// <param name="saved">What a save has of them, or null at the beginning. Their life goes on with <see cref="GoOn"/>, once the towns stand.</param>
-    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null, GoodsSave? goods = null, ClosedWays? closed = null)
+    internal TownLife(BoxWorld world, WalkGround ground, PlayTime? play = null, TownSave? saved = null, GoodsSave? goods = null, ClosedWays? closed = null, IEnumerable<Timed>? extraTimed = null)
     {
         (this.world, this.ground, this.play) = (world, ground, play);
         shut = new ShutDoors(closed ??= new ClosedWays());
@@ -264,7 +264,7 @@ internal sealed class TownLife : IRosterRules, IActorMaker<object, object>, ITow
         Asking = new TownAsking(this);
         Folk = new TownFolk(this, Answers.Knows);
         Reasons = new Reasons(towns, day.Lines(Ledger, Answers.SetOut, Folk.Stays, (who, at) => loaf.Of(who, at) ?? parcel.Of(who, at)));
-        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new Due("what is promised", () => Trade.Promised.Promises.NextAt, at => Trade.Promised.Promises.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), new Steady("whoever is here", stretch =>
+        Clock = new Clock(this, [new Due("the next part of the day", () => next, _ => BeginPart()), .. Answers.Timed, new Due("what the days bring", () => Trade.Bread.Flows.NextAt, at => Trade.Bread.Flows.SettleAt(at)), new Due("what the land brings", () => Trade.Country.NextAt, at => Trade.Country.SettleAt(at)), new Due("what burns down", () => Trade.Gear.Lights.NextAt, at => Trade.Gear.Lights.SettleAt(at, Trade.Contents)), new Due("what is promised", () => Trade.Promised.Promises.NextAt, at => Trade.Promised.Promises.SettleAt(at)), new LooksAgain("what still waits to be done", at => Trade.Bread.Flows.Look(at)), .. extraTimed ?? [], new Steady("whoever is here", stretch =>
         {
             if (stretch.Doing is null) Roster.Lived(stretch.To);
             else Roster.Pass(stretch.To);
