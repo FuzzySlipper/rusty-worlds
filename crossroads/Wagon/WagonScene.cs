@@ -373,6 +373,7 @@ internal sealed class WagonScene : IScene
             case "forward" or "back":
                 RoadDirection direction = asked.To == "forward" ? RoadDirection.Forward : RoadDirection.Backward;
                 came = travel.SetOut(Game.Road, direction, WagonGame.Speed / Game.Pace, asked.Much) ?? WagonWords.TravelOf(Game);
+                if (travel.IsActive) Game.Search?.Close();
                 break;
             case "go":
                 TravelStep advanced = travel.Advance((asked.Much ?? 60) * Game.Pace);
@@ -532,6 +533,7 @@ internal sealed class WagonScene : IScene
                 string goal = asked.To["to-".Length..];
                 int index = asked.Much is double n ? Math.Max(0, (int)Math.Round(n) - 1) : 0;
                 string? problem = Game.TravelByRoute(goal, index);
+                if (Game.Travel.IsActive) Game.Search?.Close();
                 came = problem ?? WagonWords.TravelOf(Game);
                 break;
         }

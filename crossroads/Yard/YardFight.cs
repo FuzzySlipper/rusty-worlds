@@ -858,15 +858,17 @@ internal sealed class YardFight
         comp.Cooldown = MathF.Max(0f, comp.Cooldown - seconds);
         comp.Chooser.Step(seconds);
 
-        // Pick the living, non-yielded enemy closing on the player (never targets yielded foes!).
+        // Pick the living, active, non-yielded enemy closing on the player (never targets yielded or fleeing foes).
         // Companion keeps beside the player until a foe closes within 9 m, preferring flankers on his side.
+        bool anyActiveHostile = false;
         YardFighter? target = null;
         float bestDist = float.PositiveInfinity;
         for (int i = 0; i < fighters.Count; i++)
         {
             YardFighter f = fighters[i];
-            if (f.IsCompanion || !f.Alive || f.Bout is YardBout.Escaped or YardBout.Yields) continue;
+            if (f.IsCompanion || !f.ActiveInCombat) continue;
             if (Yields.Has(f.ActorId)) continue;
+            anyActiveHostile = true;
             float distToPlayer = Vector3.Distance(f.Feet, PlayerFeet);
             if (distToPlayer > 9.0f && f.FocusTargetId != comp.NumericId) continue;
             // Prefer flankers / wolves on the companion's side so the front wolf holds the road while companion peels the flank!
@@ -883,6 +885,16 @@ internal sealed class YardFight
         {
             StepMeleeAction(comp, target?.NumericId ?? 0, seconds);
             return;
+        }
+
+        if (!anyActiveHostile)
+        {
+            comp.Bout = YardBout.Free;
+            comp.HoldsActiveTurn = false;
+        }
+        else if (comp.Bout == YardBout.Free)
+        {
+            comp.Bout = YardBout.Fights;
         }
 
         if (target is null)
@@ -1768,6 +1780,15 @@ internal sealed class YardFight
         if (raidersFight && watchFight) return;
         Winner = watchFight ? "watch" : raidersFight ? "raiders" : "draw";
         SettledAt = Clock;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (f.Alive && f.Bout == YardBout.Fights)
+            {
+                f.Bout = YardBout.Free;
+                f.HoldsActiveTurn = false;
+            }
+        }
         Emit("watch-settled", Winner, Winner, false);
     }
 
@@ -1797,7 +1818,7 @@ internal sealed class YardFight
                     f.DroppedWeaponFeet = spot + Facing.Forward(f.Yaw) * .55f;
                     Emit("bound-at-well", f.Name, "watch", false);
                 }
-                else if (f.Side == "watch" && f.Bout == YardBout.Fights)
+                else if (f.Side == "watch" && f.Bout is YardBout.Fights or YardBout.Free)
                 {
                     Vector3 spot = YardMap.WatchAftermathSpots[guardIdx % YardMap.WatchAftermathSpots.Length];
                     guardIdx++;

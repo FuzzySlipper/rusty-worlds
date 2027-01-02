@@ -46,6 +46,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
 
     // A walk they were asked to go on, made only once somebody asks for one, and whether they wait for something to happen.
     private Going? going;
+    private WalkGrid? goingGrid;
     private bool listens;
 
     // What the use key couldn't do last, and what they pointed at then.
@@ -422,7 +423,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         now.IsSeen(false);
         Presses.Forget();
-        (held, holding, going, listens, opened, kept) = (default, null, null, false, null, false);
+        (held, holding, going, goingGrid, listens, opened, kept) = (default, null, null, null, false, null, false);
         now = set;
         now.IsSeen(true);
         Belong();
@@ -956,6 +957,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
             Map?.Close();
             Notebook?.View.Close();
             Talking?.View.Close();
+            Hands?.Search?.Close();
         }
         Map?.Look();
         Notebook?.View.Look();
@@ -1000,6 +1002,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
         // What waited for the world may be able to begin now, and has it go on.
         if (!Play.Goes) Presses.Stepped(0);
         if (!Play.Goes) return false;
+        if (going is not null && !ReferenceEquals(goingGrid, Scene.Grid))
+        {
+            going.Stop();
+            (going, goingGrid) = (null, null);
+        }
         if (StandsStill) CallOff();
         FpsInputFrame frame = StandsStill ? default : holding is { Way: Vector2 way } ? held with { Movement = way } : going is { UnderWay: true } ? held with { Movement = Steer(going, seconds) } : held;
         Scene.Look(Player.Gaze, Player.Feet);
@@ -1099,7 +1106,19 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     /// <summary>The player's size and pace in the scene now playing.</summary>
     private PlayerTuning Body => Scene.Body(tuning);
 
-    private Going Going => going ??= new Going(Sight, Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on."), new BodySize(Body.Radius, Body.Height)) { Far = Scene.FarWay };
+    private Going Going
+    {
+        get
+        {
+            WalkGrid current = Scene.Grid ?? throw new InvalidOperationException("Nothing is loaded yet that the player could walk on.");
+            if (going is null || !ReferenceEquals(goingGrid, current))
+            {
+                goingGrid = current;
+                going = new Going(Sight, current, new BodySize(Body.Radius, Body.Height)) { Far = Scene.FarWay };
+            }
+            return going;
+        }
+    }
 
     string ITypedGame.Scene => Name;
     double ITypedGame.Played => Played;
@@ -1315,7 +1334,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     {
         // The walk they were on ends, and the next one goes by the ground they are on now.
         CallOff();
-        going = null;
+        (going, goingGrid) = (null, null);
         if (Player.AboutTo) outcome = "You were taken somewhere else before that was done.";
         Player.Place(feet, yaw * 180 / MathF.PI, onFloor: true);
         Typist?.SetDown();
