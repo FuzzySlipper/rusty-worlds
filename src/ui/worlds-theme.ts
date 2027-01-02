@@ -157,6 +157,17 @@ export const WORLDS_THEME_TOKENS: WorldsTokenMap = Object.freeze({
   '--worlds-vital-warmth': '#4a8bc9',
   '--worlds-vital-air': '#62b6d9',
   '--worlds-vital-mana': '#7a6ad4',
+
+  // Overland Travel HUD (worlds-travel.ts)
+  '--worlds-travel-surface': 'rgb(14 19 25 / .88)',
+  '--worlds-travel-surface-strong': 'rgb(12 16 22 / .95)',
+  '--worlds-travel-route-active': '#f4cf86',
+  '--worlds-travel-route-preview': '#9fd3e8',
+  '--worlds-travel-friendly': '#7eb074',
+  '--worlds-travel-neutral': '#d8a657',
+  '--worlds-travel-hostile': '#d96b52',
+  '--worlds-travel-marker-bg': 'rgb(16 22 28 / .90)',
+  '--worlds-travel-marker-border': '#8a6a3a',
 });
 
 /**
@@ -1855,6 +1866,721 @@ ${tokenBlock(WORLDS_THEME_TOKENS)}
   font-family: var(--worlds-font-mono);
   font-size: var(--worlds-font-size-xs);
   opacity: .88;
+}
+
+/* Overland Travel HUD (worlds-travel.ts) */
+.worlds-travel[hidden],
+.worlds-travel [hidden] {
+  display: none !important;
+}
+.worlds-travel {
+  position: fixed;
+  inset: 0;
+  z-index: var(--worlds-z-panel);
+  pointer-events: none;
+  color: var(--worlds-ink);
+  font-family: var(--worlds-font-body);
+  font-size: var(--worlds-font-size-sm);
+  line-height: var(--worlds-line-height);
+  user-select: none;
+}
+.worlds-travel__canvas-hit {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+.worlds-travel__canvas-hit.is-dragging {
+  cursor: grabbing;
+}
+.worlds-travel__route-svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.worlds-travel__route-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.worlds-travel__route-line.is-active {
+  stroke: var(--worlds-travel-route-active);
+  stroke-width: 3.5;
+  stroke-dasharray: 10 6;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / .85));
+}
+.worlds-travel__route-line.is-preview {
+  stroke: var(--worlds-travel-route-preview);
+  stroke-width: 2.6;
+  stroke-dasharray: 5 6;
+  opacity: .92;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / .85));
+}
+.worlds-travel__route-goal.is-active {
+  fill: var(--worlds-travel-route-active);
+  stroke: var(--worlds-bg-recessed);
+  stroke-width: 2;
+}
+.worlds-travel__route-goal.is-preview {
+  fill: var(--worlds-travel-route-preview);
+  stroke: var(--worlds-bg-recessed);
+  stroke-width: 2;
+}
+.worlds-travel__markers {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.worlds-travel__party-pin {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  background: var(--worlds-travel-surface-strong);
+  border: 2px solid var(--worlds-accent-bright);
+  border-radius: var(--worlds-radius-pill);
+  box-shadow: var(--worlds-shadow-glow), var(--worlds-shadow-md);
+  color: var(--worlds-ink-strong);
+  font-weight: 700;
+  font-size: var(--worlds-font-size-xs);
+  pointer-events: none;
+}
+.worlds-travel__party-arrow {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 9px solid var(--worlds-accent-bright);
+}
+.worlds-travel__party-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.worlds-travel__marker {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--worlds-travel-marker-bg);
+  color: var(--worlds-ink);
+  border: var(--worlds-border-width) solid var(--worlds-travel-marker-border);
+  border-radius: var(--worlds-radius-sm);
+  box-shadow: var(--worlds-shadow-sm);
+  font: inherit;
+  font-size: var(--worlds-font-size-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--worlds-motion-fast) var(--worlds-motion-ease),
+              transform var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-travel__marker:hover,
+.worlds-travel__marker:focus,
+.worlds-travel__marker.is-selected,
+.worlds-travel__marker.is-highlighted {
+  border-color: var(--worlds-accent-bright);
+  box-shadow: var(--worlds-shadow-glow), var(--worlds-shadow-md);
+  z-index: 4;
+}
+.worlds-travel__marker.is-party[data-disposition="hostile"] {
+  border-color: var(--worlds-travel-hostile);
+}
+.worlds-travel__marker.is-party[data-disposition="friendly"] {
+  border-color: var(--worlds-travel-friendly);
+}
+.worlds-travel__marker.is-stale {
+  opacity: .68;
+  border-style: dashed;
+}
+.worlds-travel__marker-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex: none;
+}
+.worlds-travel__marker-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--worlds-accent);
+  flex: none;
+}
+.worlds-travel__marker[data-disposition="hostile"] .worlds-travel__marker-dot {
+  background: var(--worlds-travel-hostile);
+}
+.worlds-travel__marker[data-disposition="friendly"] .worlds-travel__marker-dot {
+  background: var(--worlds-travel-friendly);
+}
+.worlds-travel__marker-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+.worlds-travel__marker-name {
+  font-weight: 700;
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__marker-sub {
+  font-family: var(--worlds-font-mono);
+  font-size: calc(0.68rem * var(--worlds-text-scale));
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__top {
+  position: fixed;
+  top: var(--worlds-space-3);
+  left: var(--worlds-space-3);
+  right: var(--worlds-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--worlds-space-3);
+  padding: 10px 14px;
+  background: var(--worlds-travel-surface-strong);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-md);
+  box-shadow: var(--worlds-shadow-md);
+  pointer-events: auto;
+}
+.worlds-travel__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 11rem;
+}
+.worlds-travel__title {
+  margin: 0;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-lg);
+  color: var(--worlds-accent-bright);
+  letter-spacing: .02em;
+}
+.worlds-travel__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__clock {
+  font-family: var(--worlds-font-mono);
+  color: var(--worlds-ink-strong);
+  font-weight: 600;
+}
+.worlds-travel__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.worlds-travel__speed-group,
+.worlds-travel__pace-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.worlds-travel__control-label {
+  font-size: var(--worlds-font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--worlds-ink-muted);
+  font-weight: 700;
+}
+.worlds-travel__speed-bar,
+.worlds-travel__pace-bar {
+  display: inline-flex;
+  gap: 4px;
+}
+.worlds-travel__pace-hint {
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+  max-width: 16rem;
+}
+.worlds-travel__chip {
+  padding: 5px 10px;
+  font: inherit;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 700;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+  cursor: pointer;
+}
+.worlds-travel__chip:hover,
+.worlds-travel__chip:focus {
+  border-color: var(--worlds-accent-bright);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__chip.is-active,
+.worlds-travel__chip[aria-pressed="true"] {
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent-bright);
+  color: var(--worlds-ink-strong);
+  box-shadow: var(--worlds-shadow-glow);
+}
+.worlds-travel__gauges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.worlds-travel__gauge {
+  min-width: 7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.worlds-travel__gauge-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--worlds-font-size-xs);
+}
+.worlds-travel__gauge-label {
+  color: var(--worlds-ink-muted);
+  font-weight: 600;
+}
+.worlds-travel__gauge-value {
+  font-family: var(--worlds-font-mono);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__gauge-track {
+  height: 7px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border);
+  overflow: hidden;
+}
+.worlds-travel__gauge-fill {
+  height: 100%;
+  background: var(--worlds-accent);
+  transition: width var(--worlds-motion-fast) var(--worlds-motion-ease);
+}
+.worlds-travel__gauge[data-tone="stamina"] .worlds-travel__gauge-fill {
+  background: var(--worlds-vital-stamina);
+}
+.worlds-travel__gauge[data-tone="health"] .worlds-travel__gauge-fill {
+  background: var(--worlds-vital-health);
+}
+.worlds-travel__gauge[data-tone="sustenance"] .worlds-travel__gauge-fill {
+  background: var(--worlds-vital-sustenance);
+}
+.worlds-travel__gauge.is-low .worlds-travel__gauge-track {
+  border-color: var(--worlds-danger);
+}
+.worlds-travel__rail {
+  position: fixed;
+  top: 90px;
+  bottom: 132px;
+  width: min(17.5rem, 23vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  box-sizing: border-box;
+  background: var(--worlds-travel-surface);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-md);
+  box-shadow: var(--worlds-shadow-md);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.worlds-travel__rail.is-left {
+  left: var(--worlds-space-3);
+}
+.worlds-travel__rail.is-right {
+  right: var(--worlds-space-3);
+}
+.worlds-travel__rail-title {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--worlds-border-subtle);
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--worlds-accent-bright);
+}
+.worlds-travel__landmarks,
+.worlds-travel__spotted {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.worlds-travel__landmark {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  text-align: left;
+  font: inherit;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: 1px solid var(--worlds-border-subtle);
+  border-radius: var(--worlds-radius-sm);
+  cursor: pointer;
+}
+.worlds-travel__landmark:hover,
+.worlds-travel__landmark:focus,
+.worlds-travel__landmark.is-selected {
+  border-color: var(--worlds-accent-bright);
+  background: var(--worlds-accent-soft);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__landmark-badge {
+  color: var(--worlds-accent-bright);
+  text-align: center;
+}
+.worlds-travel__landmark-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.worlds-travel__landmark-dist {
+  font-family: var(--worlds-font-mono);
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__empty {
+  margin: 4px 0;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+  font-style: italic;
+}
+.worlds-travel__party-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border);
+  border-left: 3px solid var(--worlds-travel-neutral);
+  border-radius: var(--worlds-radius-sm);
+}
+.worlds-travel__party-card[data-disposition="friendly"] {
+  border-left-color: var(--worlds-travel-friendly);
+}
+.worlds-travel__party-card[data-disposition="hostile"] {
+  border-left-color: var(--worlds-travel-hostile);
+}
+.worlds-travel__party-card.is-stale {
+  opacity: .72;
+}
+.worlds-travel__party-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.worlds-travel__party-card-icon {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.worlds-travel__party-card-name {
+  color: var(--worlds-ink-strong);
+  font-size: var(--worlds-font-size-xs);
+}
+.worlds-travel__disposition-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--worlds-radius-pill);
+  font-size: calc(0.68rem * var(--worlds-text-scale));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  border: 1px solid var(--worlds-travel-neutral);
+  color: var(--worlds-travel-neutral);
+  background: var(--worlds-warning-soft);
+}
+.worlds-travel__disposition-badge[data-disposition="friendly"] {
+  border-color: var(--worlds-travel-friendly);
+  color: var(--worlds-travel-friendly);
+  background: var(--worlds-success-soft);
+}
+.worlds-travel__disposition-badge[data-disposition="hostile"] {
+  border-color: var(--worlds-travel-hostile);
+  color: var(--worlds-travel-hostile);
+  background: var(--worlds-danger-soft);
+}
+.worlds-travel__party-card-meta,
+.worlds-travel__party-card-detail {
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__party-card-status {
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink);
+}
+.worlds-travel__party-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.worlds-travel__mini-btn {
+  padding: 3px 8px;
+  font: inherit;
+  font-size: calc(0.72rem * var(--worlds-text-scale));
+  font-weight: 700;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: 1px solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+  cursor: pointer;
+}
+.worlds-travel__mini-btn:hover:not(:disabled),
+.worlds-travel__mini-btn:focus:not(:disabled) {
+  border-color: var(--worlds-accent-bright);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__mini-btn[data-tone="danger"] {
+  border-color: var(--worlds-danger);
+}
+.worlds-travel__mini-btn[data-tone="primary"] {
+  border-color: var(--worlds-accent);
+  background: var(--worlds-accent-soft);
+}
+.worlds-travel__bottom {
+  position: fixed;
+  left: var(--worlds-space-3);
+  right: var(--worlds-space-3);
+  bottom: var(--worlds-space-3);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "route actions"
+    "status status"
+    "keys keys";
+  gap: 8px 16px;
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--worlds-travel-surface-strong);
+  border: var(--worlds-border-width) solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-md);
+  box-shadow: var(--worlds-shadow-lg);
+  pointer-events: auto;
+}
+.worlds-travel__route-card {
+  grid-area: route;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.worlds-travel__route-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.worlds-travel__route-kind {
+  padding: 1px 7px;
+  border-radius: var(--worlds-radius-pill);
+  font-size: calc(0.68rem * var(--worlds-text-scale));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  background: var(--worlds-accent-soft);
+  border: 1px solid var(--worlds-accent);
+  color: var(--worlds-accent-bright);
+}
+.worlds-travel__route-kind.is-preview {
+  background: var(--worlds-info-soft);
+  border-color: var(--worlds-info);
+  color: var(--worlds-travel-route-preview);
+}
+.worlds-travel__route-dest {
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-md);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__route-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink);
+}
+.worlds-travel__route-pill {
+  padding: 1px 6px;
+  border-radius: var(--worlds-radius-sm);
+  border: 1px solid var(--worlds-border);
+  background: var(--worlds-bg-recessed);
+  font-family: var(--worlds-font-mono);
+}
+.worlds-travel__route-costs,
+.worlds-travel__route-cond,
+.worlds-travel__route-idle {
+  margin: 0;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__progress {
+  height: 6px;
+  border-radius: var(--worlds-radius-pill);
+  background: var(--worlds-bg-recessed);
+  border: 1px solid var(--worlds-border);
+  overflow: hidden;
+}
+.worlds-travel__progress-fill {
+  height: 100%;
+  background: var(--worlds-accent-bright);
+}
+.worlds-travel__refusal {
+  margin: 0;
+  font-size: var(--worlds-font-size-xs);
+  font-weight: 700;
+  color: var(--worlds-danger);
+}
+.worlds-travel__status {
+  grid-area: status;
+  margin: 0;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-accent-bright);
+}
+.worlds-travel__actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.worlds-travel__btn {
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+  cursor: pointer;
+}
+.worlds-travel__btn:hover:not(:disabled),
+.worlds-travel__btn:focus:not(:disabled) {
+  border-color: var(--worlds-accent-bright);
+  color: var(--worlds-ink-strong);
+  box-shadow: var(--worlds-shadow-glow);
+}
+.worlds-travel__btn.is-primary {
+  background: var(--worlds-accent-soft);
+  border-color: var(--worlds-accent-bright);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__btn:disabled {
+  opacity: .5;
+}
+.worlds-travel__keys {
+  grid-area: keys;
+  margin: 0;
+  font-size: calc(0.72rem * var(--worlds-text-scale));
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__encounter-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--worlds-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--worlds-space-4);
+  background: var(--worlds-bg-scrim);
+  pointer-events: auto;
+}
+.worlds-travel__encounter {
+  width: min(34rem, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: var(--worlds-space-3);
+  padding: var(--worlds-space-5);
+  background: var(--worlds-bg-panel);
+  border: 2px solid var(--worlds-border-accent);
+  border-radius: var(--worlds-radius-lg);
+  box-shadow: var(--worlds-shadow-lg);
+}
+.worlds-travel__encounter.is-forced {
+  border-color: var(--worlds-travel-hostile);
+}
+.worlds-travel__encounter-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.worlds-travel__encounter-icon {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  flex: none;
+}
+.worlds-travel__encounter-title-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.worlds-travel__encounter-title {
+  margin: 0;
+  font-family: var(--worlds-font-display);
+  font-size: var(--worlds-font-size-xl);
+  color: var(--worlds-accent-bright);
+}
+.worlds-travel__encounter-speaker,
+.worlds-travel__encounter-dist,
+.worlds-travel__encounter-note {
+  margin: 0;
+  font-size: var(--worlds-font-size-xs);
+  color: var(--worlds-ink-muted);
+}
+.worlds-travel__encounter-summary {
+  margin: 0;
+  color: var(--worlds-ink);
+}
+.worlds-travel__encounter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.worlds-travel__encounter-btn {
+  flex: 1 1 10rem;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--worlds-ink);
+  background: var(--worlds-bg-slot);
+  border: var(--worlds-border-width) solid var(--worlds-border);
+  border-radius: var(--worlds-radius-sm);
+  cursor: pointer;
+}
+.worlds-travel__encounter-btn:hover:not(:disabled),
+.worlds-travel__encounter-btn:focus:not(:disabled) {
+  border-color: var(--worlds-accent-bright);
+  color: var(--worlds-ink-strong);
+  box-shadow: var(--worlds-shadow-glow);
+}
+.worlds-travel__encounter-btn[data-tone="danger"] {
+  border-color: var(--worlds-travel-hostile);
+  background: var(--worlds-danger-soft);
+}
+.worlds-travel__encounter-btn[data-tone="primary"] {
+  border-color: var(--worlds-accent-bright);
+  background: var(--worlds-accent-soft);
+  color: var(--worlds-ink-strong);
+}
+.worlds-travel__encounter-btn:disabled {
+  opacity: .5;
 }
 `;
 
