@@ -3,7 +3,7 @@ using RustyWorlds.Walking;
 
 namespace Crossroads.Yard;
 
-/// <summary>Which Minds 4 trial scenario is running in the yard scene.</summary>
+/// <summary>Which Minds 4 / Minds 5 trial scenario is running in the yard scene.</summary>
 internal enum YardScenario
 {
     /// <summary>Four raiders (leader, archer, two melee) in a farmyard with barn, cart, well, and gate.</summary>
@@ -11,9 +11,12 @@ internal enum YardScenario
 
     /// <summary>Three wolves on a dark road at night with a companion fighting beside the player.</summary>
     Wolves,
+
+    /// <summary>Minds 5: the same four raiders against four of the village watch, watched from the north hill overlook or counted far away.</summary>
+    Watch,
 }
 
-/// <summary>Archetype of a fighter in the yard or road (extensible for Minds 5 village watch).</summary>
+/// <summary>Archetype of a fighter in the yard or road.</summary>
 internal enum YardFighterKind
 {
     RaiderLeader,
@@ -21,6 +24,8 @@ internal enum YardFighterKind
     RaiderArcher,
     Companion,
     Wolf,
+    WatchLeader,
+    WatchMelee,
 }
 
 /// <summary>What a fighter is doing at the bout level.</summary>
@@ -33,7 +38,7 @@ internal enum YardBout
     FetchesHelp,
 }
 
-/// <summary>Data-driven combat and morale tuning for one fighter kind (reusable by Minds 5).</summary>
+/// <summary>Data-driven combat and morale tuning for one fighter kind.</summary>
 internal sealed record YardFighterSpec(
     YardFighterKind Kind,
     string Cast,
@@ -54,7 +59,9 @@ internal sealed record YardFighterSpec(
     bool CanYield,
     bool IsRanged,
     float PreferredRange,
-    float ShotSpeed);
+    float ShotSpeed,
+    int StartingArrows = 0,
+    bool GuardsHome = false);
 
 /// <summary>Shared archetypes, group rules, and pressure defaults for Minds 4 (and ready for Minds 5).</summary>
 internal static class YardDefinitions
@@ -129,7 +136,54 @@ internal static class YardDefinitions
         CanYield: true,
         IsRanged: true,
         PreferredRange: 9.0f,
-        ShotSpeed: 22f);
+        ShotSpeed: 22f,
+        StartingArrows: 12);
+
+    internal static readonly YardFighterSpec WatchLeader = new(
+        Kind: YardFighterKind.WatchLeader,
+        Cast: "guard",
+        Can: MemberCan.Melee | MemberCan.Flank | MemberCan.Cover,
+        MaxHealth: 62f,
+        WalkSpeed: 2.60f,
+        RunSpeed: 4.1f,
+        Reach: 1.95f,
+        BodyRadius: .35f,
+        BodyHeight: 1.86f,
+        AttackWarning: .48f,
+        AttackStrike: .18f,
+        AttackRecovery: .50f,
+        AttackCooldown: .58f,
+        AttackDamage: 13.5f,
+        BaseHeart: 40f,
+        WoundHeartLoss: 36f,
+        CanYield: true,
+        IsRanged: false,
+        PreferredRange: 1.75f,
+        ShotSpeed: 0f,
+        GuardsHome: true);
+
+    internal static readonly YardFighterSpec WatchMelee = new(
+        Kind: YardFighterKind.WatchMelee,
+        Cast: "guard",
+        Can: MemberCan.Melee | MemberCan.Flank | MemberCan.Cover | MemberCan.FetchHelp,
+        MaxHealth: 48f,
+        WalkSpeed: 2.65f,
+        RunSpeed: 4.15f,
+        Reach: 1.85f,
+        BodyRadius: .35f,
+        BodyHeight: 1.78f,
+        AttackWarning: .50f,
+        AttackStrike: .18f,
+        AttackRecovery: .50f,
+        AttackCooldown: .60f,
+        AttackDamage: 11.5f,
+        BaseHeart: 34f,
+        WoundHeartLoss: 40f,
+        CanYield: true,
+        IsRanged: false,
+        PreferredRange: 1.70f,
+        ShotSpeed: 0f,
+        GuardsHome: true);
 
     internal static readonly YardFighterSpec Companion = new(
         Kind: YardFighterKind.Companion,
@@ -185,6 +239,40 @@ internal static class YardDefinitions
         AllowFlank = true,
         AllowCover = tactical,
         AllowFetchHelp = tactical,
+        NeedsLeaderForCoverAndHelp = true,
+        LeaderFallPause = 1.5f,
+        FlankAngle = MathF.PI * .5f,
+        CoverFraction = .45f,
+        CoverMinDistance = 2.2f,
+        CalloutCooldown = 4.0f,
+    };
+
+    /// <summary>Group rules for the four village watch defending their farmyard: hold the gate, flank, and send one runner for help when pressed.</summary>
+    internal static GroupRules WatchGroupRules() => new()
+    {
+        ReassignInterval = 1.0f,
+        MaxPressing = 2,
+        MaxNext = 1,
+        MaxFlanking = 1,
+        AllowFlank = true,
+        AllowCover = false,
+        AllowFetchHelp = true,
+        NeedsLeaderForCoverAndHelp = true,
+        LeaderFallPause = 1.5f,
+        FlankAngle = MathF.PI * .45f,
+        CalloutCooldown = 4.0f,
+    };
+
+    /// <summary>Group rules for raiders fighting the watch without turn throttling: two press, one flanks/covers, one shoots.</summary>
+    internal static GroupRules WatchRaiderGroupRules(bool tactical) => new()
+    {
+        ReassignInterval = 1.0f,
+        MaxPressing = 2,
+        MaxNext = 1,
+        MaxFlanking = 1,
+        AllowFlank = true,
+        AllowCover = tactical,
+        AllowFetchHelp = false,
         NeedsLeaderForCoverAndHelp = true,
         LeaderFallPause = 1.5f,
         FlankAngle = MathF.PI * .5f,

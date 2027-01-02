@@ -1,6 +1,6 @@
 # How enemies think, in code
 
-For whoever builds it. The player-facing design and [starting defaults](minds.md#starting-defaults) are on [the page about minds](minds.md). **Built so far** are the choice itself, `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203), and `Courage` and `Yields` (#13205). Where something else isn't built yet, its names and structure are suggestions.
+For whoever builds it. The player-facing design and [starting defaults](minds.md#starting-defaults) are on [the page about minds](minds.md). **Built so far** are the choice itself, `Choice`, `Worth`, `Chooser`, `Dice` and `ChoosingMind` (#13203), reactive ring trial (#13204), `Courage` and `Yields` (#13205), `CombatGroup`, `GroupTurns`, and the Crossroads `yard` and `road` trials (#13206), and the Crossroads `hill` Watch-vs-Raiders near/far trial with `YardFarRule` (#13207). Where something else isn't built yet, its names and structure are suggestions.
 
 ## What is there already, and what becomes of it
 
@@ -76,6 +76,8 @@ For each person: the choice, since when, the next look, news not yet seen, the d
 
 A pair has one line on the clock with its next moment, as [the trial of the border](far-fights.md#the-rules-that-came-of-it) has it. At that moment courage is asked with the same reasons, from facts that need no body. A person who breaks leaves the pair, with a moment at which they are home. Coming near reads what is there and draws nothing.
 
+In Crossroads' `hill` trial (`YardScenario.Watch` + `YardFarRule`, #13207), four raiders fight four of the village watch in the same farmyard without `Pressure` turn throttling. Leaving the north hill overlook (by walking past 26 m, `away far`, or `rest`) drains active swings/arrows cleanly and continues on discrete 0.5 s moments on the clock with the exact same per-person wounds, arrows, `Courage`, `Yields`, fleeing progress, and saved `Dice` (never re-rolling on transitions). Once settled, hours pass analytically with zero combat ticks, binding yielded raiders at the well and advancing fled survivors down the road.
+
 ## What it should cost
 
 - **A hundred who look three times a second** make about five looks a step. Today everybody awake is asked at every step.
@@ -94,7 +96,12 @@ A pair has one line on the clock with its next moment, as [the trial of the bord
 - **Knowledge:** somebody behind a wall behaves the same whether you stand still or walk away.
 - **To and fro:** nobody changes a choice more than a few times a second, and nobody walks to and fro between two places.
 - **Cost:** a hundred who fight each other, with the memory counted, against [the aim](#what-it-should-cost).
-- **Near and far:** some hundred fights of each, compared by who won, who fell and who ran.
+- **Near and far:** some hundred fights of each, compared by who won, who fell and who ran. **Measured in Crossroads `hill` (#13207)** across 100 seeded Watch vs. Raiders fights (seeds 1–100, `YardFarValues.Measured`, 0.81 s total in `YardWatchTests`):
+
+| 100 fights (seeds 1–100) | Watch wins | Raider wins | Draws | Watch fallen | Watch fled | Watch yielded | Raider fallen | Raider fled | Raider yielded | Duration | Arrows spent |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Near (watched from hill)** | 71 (71.0%) | 27 (27.0%) | 2 | 0.53 | 1.13 | 0.29 | 1.91 | 0.54 | 0.77 | 11.8 s | 3.21 |
+| **Far (counted on clock)** | 69 (69.0%) | 28 (28.0%) | 3 | 0.53 | 1.09 | 0.32 | 1.59 | 1.02 | 0.62 | 10.9 s | 3.47 |
 
 ## Fixes that must not be lost
 

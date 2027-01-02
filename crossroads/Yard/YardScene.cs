@@ -26,18 +26,18 @@ internal sealed record YardSceneSave(
     IReadOnlyList<Happening> Happenings);
 
 /// <summary>
-/// Minds 4 trial scene:
+/// Minds 4 &amp; Minds 5 trial scene:
 /// <list type="bullet">
 /// <item><c>yard</c> (<see cref="YardScenario.Raiders"/>): four raiders (leader, archer, two melee) in a farmyard with barn, cart, well, and gate.</item>
 /// <item><c>road</c> (<see cref="YardScenario.Wolves"/>): three wolves on a dark night road with a companion fighting beside you.</item>
+/// <item><c>hill</c> (<see cref="YardScenario.Watch"/>): the same four raiders against four of the village watch, watched from the north hill overlook or counted far away.</item>
 /// </list>
-/// Press <c>V</c> (<c>yard-view</c>) to toggle the overhead tactical view showing every fighter's <see cref="GroupPart"/>,
-/// melee circle / waiting ring place, and active turn holder.
+/// Press <c>V</c> (<c>yard-view</c>) to toggle the overhead tactical view and <c>F</c> (<c>rest</c>) to let time pass off-screen.
 /// </summary>
 internal sealed class YardScene : IScene
 {
-    private const string Strikes = "strike", Guards = "guard", ViewAction = "yard-view";
-    private const string PreferFrontAction = "prefer-front", TacticalAction = "tactical", GateAction = "yard-gate", ScenarioAction = "scenario";
+    private const string Strikes = "strike", Guards = "guard", ViewAction = "yard-view", RestAction = "rest";
+    private const string PreferFrontAction = "prefer-front", TacticalAction = "tactical", GateAction = "yard-gate", ScenarioAction = "scenario", AwayAction = "away";
     private const string YourBlow = "your blow", YourGuard = "your guard";
 
     private readonly Making making;
@@ -50,22 +50,22 @@ internal sealed class YardScene : IScene
     private WalkGrid grid = null!;
     private YardLook look = null!;
     private readonly Happenings happenings = new(kept: 50);
-    private readonly CharacterObstacle[] obstacles = new CharacterObstacle[8];
+    private readonly CharacterObstacle[] obstacles = new CharacterObstacle[12];
     private Vector3 looking = -Vector3.UnitZ;
     private Vector3? seenFrom;
     private bool flown;
 
-    // Shared deep base slab so BoxWorld keeps one SpatialSession alive even when switching between Raiders and Wolves.
-    private static readonly Box[] BaseFloor = [new(new(0, -1.05f, 0), new(60, 1.0f, 60), new Color(.14f, .16f, .12f, 1)) { IsHidden = true }];
+    // Shared deep base slab so BoxWorld keeps one SpatialSession alive across all three scenarios and north hill walk-off.
+    private static readonly Box[] BaseFloor = [new(new(0, -1.05f, -14f), new(90, 1.0f, 110), new Color(.14f, .16f, .12f, 1)) { IsHidden = true }];
 
-    internal YardScene(Making making, YardScenario scenario = YardScenario.Raiders, YardSceneSave? saved = null)
+    internal YardScene(Making making, YardScenario scenario = YardScenario.Raiders, YardSceneSave? saved = null, ulong seed = 1)
     {
         this.making = making;
         world = making.World(BaseFloor, dark: true);
         bodies = new Bodies(making.Engine, world, MoveTable.Read());
         Ground = new WalkGround(new Barriers(making.Engine.Spatial, world.Session));
         YardScenario active = saved?.Fight.Scenario ?? scenario;
-        BuildScenario(active, saved?.Fight);
+        BuildScenario(active, saved?.Fight, seed);
 
         if (saved is not null)
         {
@@ -77,8 +77,14 @@ internal sealed class YardScene : IScene
         }
         else
         {
-            PlayerFeet = active == YardScenario.Raiders ? YardMap.PlayerStart : YardMap.RoadPlayerStart;
-            PlayerYawDegrees = 0f;
+            PlayerFeet = active switch
+            {
+                YardScenario.Watch => YardMap.HillPlayerStart,
+                YardScenario.Wolves => YardMap.RoadPlayerStart,
+                _ => YardMap.PlayerStart,
+            };
+            PlayerYawDegrees = active == YardScenario.Watch ? YardMap.HillPlayerYawDegrees : 0f;
+            looking = active == YardScenario.Watch ? Vector3.UnitZ : -Vector3.UnitZ;
         }
 
         making.Play.Takes(YourBlow, () => Fight.PlayerSwinging, canAct: true);
@@ -91,7 +97,7 @@ internal sealed class YardScene : IScene
     internal bool Overhead { get; set; }
 
     public CameraPose? OverheadCamera => Overhead
-        ? (Fight.Scenario == YardScenario.Raiders ? YardMap.FarmyardOverhead : YardMap.RoadOverhead)
+        ? (Fight.Scenario == YardScenario.Wolves ? YardMap.RoadOverhead : YardMap.FarmyardOverhead)
         : null;
 
     public SpatialSession Session => world.Session;
@@ -114,21 +120,24 @@ internal sealed class YardScene : IScene
         get
         {
             int count = 0;
-            if (Fight.Scenario == YardScenario.Raiders && !Fight.GateOpen)
+            if (Fight.Scenario is YardScenario.Raiders or YardScenario.Watch && !Fight.GateOpen)
                 obstacles[count++] = YardMap.ShutGateObstacle;
-            for (int i = 0; i < Fight.Fighters.Count && count < obstacles.Length; i++)
+            if (!(Fight.Scenario == YardScenario.Watch && Fight.IsFar))
             {
-                YardFighter f = Fight.Fighters[i];
-                if (!f.Alive || f.Bout == YardBout.Escaped) continue;
-                float r = f.Spec.BodyRadius * .75f;
-                obstacles[count++] = new CharacterObstacle(
-                    f.NumericId,
-                    new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One),
-                    f.Feet - new Vector3(r, 0f, r),
-                    f.Feet + new Vector3(r, f.Spec.BodyHeight, r),
-                    true,
-                    Vector3.Zero,
-                    Vector3.Zero);
+                for (int i = 0; i < Fight.Fighters.Count && count < obstacles.Length; i++)
+                {
+                    YardFighter f = Fight.Fighters[i];
+                    if (!f.Alive || f.Bout == YardBout.Escaped) continue;
+                    float r = f.Spec.BodyRadius * .75f;
+                    obstacles[count++] = new CharacterObstacle(
+                        f.NumericId,
+                        new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One),
+                        f.Feet - new Vector3(r, 0f, r),
+                        f.Feet + new Vector3(r, f.Spec.BodyHeight, r),
+                        true,
+                        Vector3.Zero,
+                        Vector3.Zero);
+                }
             }
             return obstacles.AsMemory(0, count);
         }
@@ -155,6 +164,7 @@ internal sealed class YardScene : IScene
         Key.Of(Scenes.Keys.Strike, new Asked(Strikes)),
         Key.Of(Scenes.Keys.Guard, PlayerKey.While(new Asked(Guards, "up"), new Asked(Guards, "down"))),
         Key.Of(Scenes.Keys.YardView, new Asked(ViewAction)),
+        Key.Of(Scenes.Keys.Rest, new Asked(RestAction)),
     ];
 
     public void Offer(Actions actions)
@@ -173,6 +183,12 @@ internal sealed class YardScene : IScene
         })
         { On = ActsOn.AChoice, Choices = static () => ["up", "down"], Takes = YourGuard });
         actions.Add(new(ViewAction, "Switches the overhead view showing each fighter's group part, melee circle place, and active turn.", _ => Overhead = !Overhead) { WhileHeld = true });
+        actions.Add(new(RestAction, "Lets time pass at once (default 1 minute, or 'rest 60' for an hour) while the yard fight goes on far away.", asked =>
+        {
+            double minutes = asked.Much ?? 1.0;
+            Fight.Rest(minutes * 60.0);
+        })
+        { Much = new("minutes", 1, 120) });
         actions.Add(new(PreferFrontAction, "Switches MeleeCircle PreferInFront (#13006) on or off.", asked =>
         {
             bool next = asked.To switch { "on" => true, "off" => false, _ => !Fight.PreferInFront };
@@ -191,36 +207,63 @@ internal sealed class YardScene : IScene
             Fight.SetGateOpen(next);
         })
         { On = ActsOn.AChoice, Choices = static () => ["open", "shut"] });
-        actions.Add(new(ScenarioAction, "Switches between the four raiders in the farmyard ('raiders') and the three wolves with a companion on the night road ('wolves').", asked =>
+        actions.Add(new(AwayAction, "Steps away past the near/far border ('far') or returns to the hill overlook ('near').", asked =>
+        {
+            bool next = asked.To switch { "far" or "leave" => true, "near" or "return" => false, _ => !Fight.ForceFar };
+            Fight.SetForceFar(next);
+        })
+        { On = ActsOn.AChoice, Choices = static () => ["far", "near"] });
+        actions.Add(new(ScenarioAction, "Switches between farmyard raiders ('raiders'), night road wolves ('wolves'), and watch vs raiders from the hill ('watch').", asked =>
         {
             YardScenario target = asked.To switch
             {
                 "wolves" or "road" => YardScenario.Wolves,
+                "watch" or "hill" => YardScenario.Watch,
                 "raiders" or "yard" => YardScenario.Raiders,
-                _ => Fight.Scenario == YardScenario.Raiders ? YardScenario.Wolves : YardScenario.Raiders,
+                _ => Fight.Scenario switch
+                {
+                    YardScenario.Raiders => YardScenario.Wolves,
+                    YardScenario.Wolves => YardScenario.Watch,
+                    _ => YardScenario.Raiders,
+                },
             };
             SwitchScenario(target);
         })
-        { On = ActsOn.AChoice, Choices = static () => ["raiders", "wolves"] });
+        { On = ActsOn.AChoice, Choices = static () => ["raiders", "wolves", "watch"] });
     }
 
     public IReadOnlyList<DeveloperPage> Pages => pages ??=
     [
-        new("yard", "The yard & road", page =>
+        new("yard", "The yard, road & hill", page =>
         {
             page.Under("Scenario");
-            page.Choice("Active scenario", Fight.Scenario == YardScenario.Raiders ? "Farmyard (4 raiders)" : "Night road (3 wolves + companion)",
+            string currentLabel = Fight.Scenario switch
+            {
+                YardScenario.Watch => "Hill overlook (4 watch vs 4 raiders)",
+                YardScenario.Wolves => "Night road (3 wolves + companion)",
+                _ => "Farmyard (4 raiders)",
+            };
+            page.Choice("Active scenario", currentLabel,
             [
                 ("Farmyard (4 raiders)", "words.do \"scenario raiders\""),
                 ("Night road (3 wolves + companion)", "words.do \"scenario wolves\""),
+                ("Hill overlook (4 watch vs 4 raiders)", "words.do \"scenario watch\""),
             ]);
             page.Under("Debug view & rules");
             page.Switch("Overhead V view (parts, places, turns)", Overhead, $"words.do {ViewAction}", $"words.do {ViewAction}", "Red=Presses, Gold=Next, Magenta=Flanks, Green=Shoots, Cyan=Covers, Crown=Active Turn.");
             page.Switch("PreferInFront melee slots (#13006)", Fight.PreferInFront, $"words.do \"{PreferFrontAction} on\"", $"words.do \"{PreferFrontAction} off\"");
-            if (Fight.Scenario == YardScenario.Raiders)
+            if (Fight.Scenario is YardScenario.Raiders or YardScenario.Watch)
             {
                 page.Switch("Tactical raiders (cover & fetch help)", Fight.Tactical, $"words.do \"{TacticalAction} on\"", $"words.do \"{TacticalAction} off\"");
                 page.Switch("Farmyard gate open", Fight.GateOpen, $"words.do \"{GateAction} open\"", $"words.do \"{GateAction} shut\"");
+            }
+            if (Fight.Scenario == YardScenario.Watch)
+            {
+                page.Under("Near & far");
+                page.Says($"Mode: {(Fight.IsFar ? "FAR (counted on clock)" : "NEAR (watched from hill)")} · Winner: {Fight.Winner ?? "ongoing"} · Clock: {Fight.Clock:0.0} s · Far moments: {Fight.FarMomentsCount}");
+                page.Switch("Away from the overlook (far counted mode)", Fight.ForceFar, $"words.do \"{AwayAction} far\"", $"words.do \"{AwayAction} near\"");
+                page.Button("Pass 1 minute", "words.do rest", "Advances the fight off-screen through YardFarRule.");
+                page.Button("Pass 1 hour", "words.do \"rest 60\"", "Returns an hour later to the settled aftermath.");
             }
             page.Under("Fighters");
             foreach (YardFighter f in Fight.Fighters)
@@ -228,7 +271,10 @@ internal sealed class YardScene : IScene
                 string part = f.IsCompanion ? "Companion" : $"{Fight.PartOf(f)}";
                 string place = f.LastPlace.Kind.ToString();
                 string turn = f.HoldsActiveTurn ? " [TURN]" : "";
-                page.Says($"{f.Name}: {part} · {place}{turn} · {f.Heart.Is} ({f.Heart.Sum.Number:0}) · {f.Bout} · hp {f.Health:0}/{f.Spec.MaxHealth:0}");
+                string extra = f.Spec.StartingArrows > 0 ? $" · arrows {f.ArrowsLeft}/{f.Spec.StartingArrows}" : "";
+                if (f.BoundAtWell) extra += " · BOUND AT WELL";
+                if (f.FledDistance > 0.1f) extra += $" · fled {f.FledDistance:0} m";
+                page.Says($"{f.Name} ({f.Side}): {part} · {place}{turn} · {f.Heart.Is} ({f.Heart.Sum.Number:0}) · {f.Bout} · hp {f.Health:0}/{f.Spec.MaxHealth:0}{extra}");
             }
         }),
     ];
@@ -236,21 +282,32 @@ internal sealed class YardScene : IScene
 
     public string Notice(Func<InputAction, string, string> key)
     {
-        string heading = Fight.Scenario == YardScenario.Raiders
-            ? $"Farmyard: 4 raiders · gate {(Fight.GateOpen ? "open" : "shut")} · {(Fight.Tactical ? "tactical" : "adventurous")} · front-slots {(Fight.PreferInFront ? "on" : "off")}."
-            : $"Night road: 3 wolves & companion · front-slots {(Fight.PreferInFront ? "on" : "off")}.";
+        string heading = Fight.Scenario switch
+        {
+            YardScenario.Watch => $"Hill overlook: 4 watch vs 4 raiders · {(Fight.IsFar ? "FAR (counted)" : "NEAR (live)")} · gate {(Fight.GateOpen ? "open" : "shut")}{(Fight.Winner is string w ? $" · settled ({w})" : "")}.",
+            YardScenario.Wolves => $"Night road: 3 wolves & companion · front-slots {(Fight.PreferInFront ? "on" : "off")}.",
+            _ => $"Farmyard: 4 raiders · gate {(Fight.GateOpen ? "open" : "shut")} · {(Fight.Tactical ? "tactical" : "adventurous")} · front-slots {(Fight.PreferInFront ? "on" : "off")}.",
+        };
 
         if (!Overhead)
         {
             string lastCallout = Fight.Callouts.Count > 0 ? $"\n{Fight.Callouts[^1].Line}" : "";
+            if (Fight.Scenario == YardScenario.Watch)
+            {
+                int watchUp = Fight.Fighters.Count(f => f.Side == "watch" && f.Alive && f.Bout == YardBout.Fights);
+                int raidersUp = Fight.Fighters.Count(f => f.Side == "raiders" && f.Alive && f.Bout == YardBout.Fights);
+                int bound = Fight.Fighters.Count(f => f.BoundAtWell);
+                string boundText = bound > 0 ? $" · {bound} bound at well" : "";
+                return $"{heading} Watch: {watchUp}/4, Raiders: {raidersUp}/4{boundText}.{lastCallout}";
+            }
             return $"{heading} You: {Fight.PlayerHealth:0} hp.{lastCallout}";
         }
 
         // Overhead V view readout: parts, places, turns, and color key.
         IEnumerable<string> summary = Fight.Fighters.Select(f =>
         {
-            string part = f.IsCompanion ? "Companion" : !f.Alive ? "Down" : f.Bout == YardBout.Yields ? "Yields" : f.Bout == YardBout.Runs ? "Runs" : $"{Fight.PartOf(f)}";
-            string place = f.IsCompanion || !f.Alive ? "" : $"/{f.LastPlace.Kind}";
+            string part = f.IsCompanion ? "Companion" : !f.Alive ? "Down" : f.BoundAtWell ? "Bound@Well" : f.Bout == YardBout.Yields ? "Yields" : f.Bout == YardBout.Runs ? "Runs" : f.Bout == YardBout.Escaped ? "Gone" : $"{Fight.PartOf(f)}";
+            string place = f.IsCompanion || !f.Alive || f.Bout != YardBout.Fights ? "" : $"/{f.LastPlace.Kind}";
             string turn = f.HoldsActiveTurn ? "*TURN*" : "";
             return $"{f.Name}:{part}{place}{turn}";
         });
@@ -258,7 +315,7 @@ internal sealed class YardScene : IScene
     }
 
     public string Help(Func<InputAction, string, string> key) =>
-        $"{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.YardView, Overhead ? " returns to first person." : " shows parts, places and turns from above.")}".Trim();
+        $"{key(Scenes.Keys.Strike, " strikes. ")}{key(Scenes.Keys.Guard, " guards while you hold it. ")}{key(Scenes.Keys.Rest, " lets a minute pass. ")}{key(Scenes.Keys.YardView, Overhead ? " returns to first person." : " shows parts, places and turns from above.")}".Trim();
 
     public void Publish()
     {
@@ -306,15 +363,25 @@ internal sealed class YardScene : IScene
         "gate-opened" => "The farmyard gate swings open.",
         "gate-shut" => "The farmyard gate is barred shut.",
         "companion-strike" => $"{known.By} strikes at {known.Who}.",
+        "fetches-help" => $"{known.Who} runs down the road for help.",
+        "bound-at-well" => $"{known.Who} sits bound at the well.",
+        "watch-settled" => $"The yard fight ends ({known.Who}).",
+        "went-far" => "You leave the overlook; the fight goes on out of sight.",
+        "came-near" => "You return to the overlook above the farmyard.",
+        "rested" => "Time passes while the yard goes on without you.",
+        "steadies" => $"{known.Who} finds his heart again.",
         _ => $"{known.By ?? "someone"}: {known.What}.",
     };
 
     public void About(List<Thing> things)
     {
-        foreach (YardFighter f in Fight.Fighters)
-            if (f.Alive && f.Bout != YardBout.Escaped)
-                things.Add(new Thing(f.Name, ThingKind.Someone, f.Feet, new BodySize(f.Spec.BodyRadius, f.Spec.BodyHeight)));
-        if (Fight.Scenario == YardScenario.Raiders)
+        if (!(Fight.Scenario == YardScenario.Watch && Fight.IsFar))
+        {
+            foreach (YardFighter f in Fight.Fighters)
+                if (f.Alive && f.Bout != YardBout.Escaped)
+                    things.Add(new Thing(f.Name, ThingKind.Someone, f.Feet, new BodySize(f.Spec.BodyRadius, f.Spec.BodyHeight)));
+        }
+        if (Fight.Scenario is YardScenario.Raiders or YardScenario.Watch)
         {
             things.Add(new Thing("well", ThingKind.Something, YardMap.WellCenter, new(.8f, 2.2f)));
             things.Add(new Thing("cart", ThingKind.Something, YardMap.CartCenter, new(1.2f, 1.5f)));
@@ -330,6 +397,10 @@ internal sealed class YardScene : IScene
         facts.Add(new Fact("heart", f.Heart.Is.ToString(), $"heart: {f.Heart.Is} ({f.Heart.Sum.Number:0})"));
         facts.Add(new Fact("bout", f.Bout.ToString(), $"bout: {f.Bout}"));
         facts.Add(new Fact("place", f.LastPlace.Kind.ToString(), $"place: {f.LastPlace.Kind}"));
+        if (f.Spec.StartingArrows > 0)
+            facts.Add(new Fact("arrows", f.ArrowsLeft, $"arrows left: {f.ArrowsLeft}"));
+        if (f.BoundAtWell)
+            facts.Add(new Fact("bound", "well", "bound at the well"));
     }
 
     public JsonObject Observe() => new()
@@ -339,6 +410,10 @@ internal sealed class YardScene : IScene
         ["gateOpen"] = Fight.GateOpen,
         ["preferInFront"] = Fight.PreferInFront,
         ["tactical"] = Fight.Tactical,
+        ["isFar"] = Fight.IsFar,
+        ["forceFar"] = Fight.ForceFar,
+        ["winner"] = Fight.Winner,
+        ["farMoments"] = Fight.FarMomentsCount,
         ["clock"] = Math.Round(Fight.Clock, 3),
         ["leaderFallPaused"] = Fight.EnemyGroup.IsLeaderFallPaused,
         ["shotsFired"] = Fight.ShotsFired,
@@ -356,8 +431,10 @@ internal sealed class YardScene : IScene
         ["fighters"] = new JsonArray([.. Fight.Fighters.Select(f => (JsonNode)new JsonObject
         {
             ["name"] = f.Name,
+            ["side"] = f.Side,
             ["alive"] = f.Alive,
             ["health"] = Math.Round(f.Health, 1),
+            ["arrowsLeft"] = f.ArrowsLeft,
             ["knowsPlayer"] = f.KnowsPlayer,
             ["part"] = f.IsCompanion ? "Companion" : Fight.PartOf(f).ToString(),
             ["place"] = f.LastPlace.Kind.ToString(),
@@ -367,18 +444,20 @@ internal sealed class YardScene : IScene
             ["heartValue"] = Math.Round(f.Heart.Sum.Number, 1),
             ["bout"] = f.Bout.ToString(),
             ["yielded"] = Fight.Yields.Has(f.ActorId),
+            ["boundAtWell"] = f.BoundAtWell,
+            ["fledDistance"] = Math.Round(f.FledDistance, 1),
             ["choice"] = f.CurrentChoice,
             ["feet"] = new JsonArray(Math.Round(f.Feet.X, 2), Math.Round(f.Feet.Y, 2), Math.Round(f.Feet.Z, 2)),
         })]),
     };
 
     public string Everything() => string.Create(CultureInfo.InvariantCulture,
-        $"{Fight.Scenario} {Overhead} {Fight.GateOpen} {Fight.PreferInFront} {Fight.Tactical} {Fight.Clock:R} {Fight.PlayerHealth:R} {Fight.ShotsFired} {Fight.TurnHandoffs} {string.Join('|', Fight.Fighters.Select(f => $"{f.Name}:{f.Health:R}:{f.Feet}:{f.Yaw:R}:{Fight.PartOf(f)}:{f.LastPlace.Kind}:{f.Heart.Is}:{f.Bout}:{f.ActionState}"))}");
+        $"{Fight.Scenario} {Overhead} {Fight.GateOpen} {Fight.PreferInFront} {Fight.Tactical} {Fight.IsFar} {Fight.ForceFar} {Fight.Winner ?? "-"} {Fight.FarMomentsCount} {Fight.Clock:R} {Fight.PlayerHealth:R} {Fight.ShotsFired} {Fight.TurnHandoffs} {string.Join('|', Fight.Fighters.Select(f => $"{f.Name}:{f.Health:R}:{f.ArrowsLeft}:{f.Feet}:{f.Yaw:R}:{Fight.PartOf(f)}:{f.LastPlace.Kind}:{f.Heart.Is}:{f.Bout}:{f.ActionState}:{f.BoundAtWell}:{f.FledDistance:R}"))}");
 
     private void SwitchScenario(YardScenario scenario)
     {
         if (Fight.Scenario == scenario) return;
-        BuildScenario(scenario, saved: null);
+        BuildScenario(scenario, saved: null, seed: Fight.Seed);
     }
 
     private void ClearScenarioOwned()
@@ -390,17 +469,19 @@ internal sealed class YardScene : IScene
         scenarioOwned.Clear();
     }
 
-    private void BuildScenario(YardScenario scenario, YardFightSave? saved)
+    private void BuildScenario(YardScenario scenario, YardFightSave? saved, ulong seed)
     {
         ClearScenarioOwned();
 
-        if (scenario == YardScenario.Raiders)
+        bool isFarmyard = scenario is YardScenario.Raiders or YardScenario.Watch;
+        if (isFarmyard)
         {
             scenarioOwned.Add(world.Add(YardMap.FarmyardBoxes));
             sky = new DaySky(making.Engine);
             scenarioOwned.Add(sky);
             if (isSeen) sky.IsSeen(true);
-            gateCells.Shut = !(saved?.GateOpen ?? false);
+            bool defaultOpen = scenario == YardScenario.Watch;
+            gateCells.Shut = !(saved?.GateOpen ?? defaultOpen);
         }
         else
         {
@@ -424,13 +505,13 @@ internal sealed class YardScene : IScene
             gateCells.Shut = false;
         }
 
-        grid = scenario == YardScenario.Raiders ? world.WaysOf(1, .5f, gateCells) : world.WaysOf(1, .5f);
-        if (scenario == YardScenario.Raiders)
-            grid.Derive(new(-13f, -1f, -12f), new(13f, 3f, 18f));
+        grid = isFarmyard ? world.WaysOf(1, .5f, gateCells) : world.WaysOf(1, .5f);
+        if (isFarmyard)
+            grid.Derive(new(-14f, -1f, -38f), new(14f, 7f, 18f));
         else
             grid.Derive(new(-15f, -1f, -18f), new(15f, 3f, 16f));
 
-        Fight = new YardFight(Ground, grid, scenario == YardScenario.Raiders ? gateCells : null, scenario, saved: saved)
+        Fight = new YardFight(Ground, grid, isFarmyard ? gateCells : null, scenario, saved: saved, seed: seed)
         {
             OnHappening = (what, who, by, hurts) =>
                 happenings.Add(new Happening(0, Fight.Clock, what) { Who = who, By = by, Hurts = hurts }),
