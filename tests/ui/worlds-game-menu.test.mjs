@@ -62,6 +62,17 @@ test('mountGameMenu exercises Escape stack, Save/Load confirm defaulting to Canc
   assert.equal(menu.isOpen(), true);
   assert.equal(menu.view(), 'main');
   assert.deepEqual(events, ['open:true']);
+  const focusedLabel = () => document.activeElement?.children?.[0]?.textContent ?? document.activeElement?.textContent ?? '';
+  assert.equal(focusedLabel(), 'Resume');
+
+  document._dispatch(menu.element, makeEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+  assert.equal(focusedLabel(), 'Save Game');
+  document._dispatch(menu.element, makeEvent('keydown', { key: 'End', code: 'End', bubbles: true }));
+  assert.equal(focusedLabel(), 'Quit Game');
+  document._dispatch(menu.element, makeEvent('keydown', { key: 'Home', code: 'Home', bubbles: true }));
+  assert.equal(focusedLabel(), 'Resume');
+  document._dispatch(menu.element, makeEvent('keydown', { key: 'ArrowUp', code: 'ArrowUp', bubbles: true }));
+  assert.equal(focusedLabel(), 'Quit Game');
 
   menu.open('settings', 'gameplay');
   assert.equal(menu.view(), 'settings');
@@ -70,6 +81,11 @@ test('mountGameMenu exercises Escape stack, Save/Load confirm defaulting to Canc
   assert.equal(findAll(menu.element, (n) => n.classList.contains('worlds-stepper')).length, 1);
   assert.equal(findAll(menu.element, (n) => n.tagName === 'INPUT' && n.type === 'range').length, 1);
   assert.equal(findAll(menu.element, (n) => n.tagName === 'SELECT').length, 1);
+  assert.equal(
+    findAll(menu.element, (n) => n.getAttribute?.('data-tooltip') === 'Camera angle').length,
+    0,
+    'inline setting descriptions must not duplicate as overlapping tooltips',
+  );
 
   document._dispatch(menu.element, makeEvent('keydown', { key: ']', code: 'BracketRight', bubbles: true }));
   assert.equal(menu.activeSettingsTab(), 'audio');

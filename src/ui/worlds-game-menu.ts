@@ -520,7 +520,7 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
       for (const item of activeTab.items) {
         const disabled = item.kind !== 'info' && item.disabled === true;
         const row = el('div', disabled ? 'worlds-game-menu__setting-row is-disabled' : 'worlds-game-menu__setting-row', list);
-        const tooltipText = (disabled && item.restriction) ? item.restriction : item.description;
+        const tooltipText = (disabled && item.restriction) ? item.restriction : undefined;
         if (tooltipText) row.setAttribute('data-tooltip', tooltipText);
 
         const labelBox = el('div', 'worlds-game-menu__setting-label', row);
@@ -712,7 +712,10 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
     isOpen = true;
     overlay.hidden = false;
     setView(nextView, settingsTab);
-    if (!was) options.opened?.(true);
+    if (!was) {
+      options.opened?.(true);
+      focusItems()[0]?.focus?.();
+    }
   };
 
   const close = (): void => {
@@ -758,6 +761,26 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
     return true;
   };
 
+  const focusItems = (): HTMLElement[] => {
+    const out: HTMLElement[] = [];
+    const walk = (parent: Element): void => {
+      const children = parent.children;
+      for (let i = 0; i < children.length; i++) {
+        const node = children[i] as HTMLElement;
+        if (node.hidden) continue;
+        const tag = node.tagName;
+        const tab = node.getAttribute?.('tabindex');
+        const interactive = tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tab === '0';
+        if (interactive && !(node as HTMLButtonElement).disabled && node.getAttribute?.('aria-disabled') !== 'true') {
+          out.push(node);
+        }
+        walk(node);
+      }
+    };
+    walk(body);
+    return out;
+  };
+
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!isOpen || event.defaultPrevented) return;
     const target = event.target as HTMLElement | null;
@@ -767,9 +790,30 @@ export function mountGameMenu(root: HTMLElement, options: GameMenuOptions = {}):
     if (event.key === '[' || event.code === 'BracketLeft') {
       event.preventDefault();
       stepTab(-1);
-    } else if (event.key === ']' || event.code === 'BracketRight') {
+      return;
+    }
+    if (event.key === ']' || event.code === 'BracketRight') {
       event.preventDefault();
       stepTab(1);
+      return;
+    }
+    if (confirmState !== null || selectList.isOpen()) return;
+    const inAdjustable = target !== null && (target.tagName === 'SELECT' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'number'));
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+      if (inAdjustable) return;
+      if (target !== null && target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'range' && (event.key === 'Home' || event.key === 'End')) {
+        return;
+      }
+      const items = focusItems();
+      if (items.length === 0) return;
+      event.preventDefault();
+      const current = items.indexOf(doc.activeElement as HTMLElement);
+      let next = 0;
+      if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
+      else if (event.key === 'ArrowUp') next = current <= 0 ? items.length - 1 : current - 1;
+      else if (event.key === 'Home') next = 0;
+      else next = items.length - 1;
+      items[next]?.focus?.();
     }
   };
 
