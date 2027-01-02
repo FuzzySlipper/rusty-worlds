@@ -81,7 +81,7 @@ public sealed class KeysAndWordsTests
         if (scene is not ("letter" or "robber")) left = [.. left.Except(["befalls"])];
         if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
         if (scene != "street") left = [.. left.Except(["release", "stealing"])];
-        if (scene is not ("yard" or "road")) left = [.. left.Except(["prefer-front", "tactical", "yard-gate", "scenario"])];
+        if (scene is not ("yard" or "road" or "hill")) left = [.. left.Except(["prefer-front", "tactical", "yard-gate", "scenario", "away"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));

@@ -17,12 +17,34 @@ internal static class YardMap
 
     internal static readonly Vector3 PlayerStart = new(0, 0, 7.2f);
     internal static readonly Vector3 RoadPlayerStart = new(0, 0, 7.6f);
+    internal static readonly Vector3 HillPlayerStart = new(0f, 3.6f, -16.5f);
+    internal const float HillPlayerYawDegrees = 180f;
+    internal const float NearFarLeaveDistance = 26f, NearFarReturnDistance = 23f;
+    internal static readonly Vector3 YardCenter = Vector3.Zero;
     internal static readonly Vector3 GateCenter = new(0, 0, HalfZ);
     internal static readonly Vector3 OutsideGate = new(0, 0, HalfZ + 4.5f);
     internal static readonly Vector3 WellCenter = new(3.8f, 0, 3.2f);
     internal static readonly Vector3 CartCenter = new(5.6f, 0, -1.6f);
     internal static readonly Vector3 BarnMin = new(-8.2f, 0, -5.6f);
     internal static readonly Vector3 BarnMax = new(-4.4f, 4.0f, 2.0f);
+
+    /// <summary>Spots around the stone well where yielded raiders sit bound once the village watch holds the yard.</summary>
+    internal static readonly Vector3[] WellBoundSpots =
+    [
+        new(WellCenter.X - 1.25f, 0f, WellCenter.Z + .35f),
+        new(WellCenter.X - .45f, 0f, WellCenter.Z + 1.30f),
+        new(WellCenter.X + 1.25f, 0f, WellCenter.Z + .35f),
+        new(WellCenter.X - 1.20f, 0f, WellCenter.Z - .95f),
+    ];
+
+    /// <summary>Post-fight watch guard spots in the settled yard aftermath.</summary>
+    internal static readonly Vector3[] WatchAftermathSpots =
+    [
+        new(WellCenter.X - 2.6f, 0f, WellCenter.Z + 1.0f),
+        new(-1.1f, 0f, HalfZ - 1.6f),
+        new(1.1f, 0f, HalfZ - 1.6f),
+        new(WellCenter.X + 2.1f, 0f, WellCenter.Z + 1.5f),
+    ];
 
     /// <summary>Overhead camera pose looking down into the farmyard (V view).</summary>
     internal static readonly CameraPose FarmyardOverhead = new(new Vector3(0f, 18.5f, 7.5f), -68f, 0f);
@@ -65,6 +87,15 @@ internal static class YardMap
         // Starts tucked on the far north-west corner behind the barn: cannot see player directly until leader calls out.
         (103, "raider-3", YardDefinitions.RaiderMelee, new Vector3(-6.4f, 0, -7.2f), MathF.PI * .75f, false),
         (104, "archer", YardDefinitions.RaiderArcher, new Vector3(4.6f, 0, -6.2f), MathF.PI, false),
+    ];
+
+    /// <summary>Initial spawn placements for the four village watch holding the south gate in Minds 5.</summary>
+    internal static readonly (ulong Id, string Name, YardFighterSpec Spec, Vector3 Feet, float Yaw, bool IsLeader)[] WatchSpawns =
+    [
+        (301, "watch-leader", YardDefinitions.WatchLeader, new Vector3(0.0f, 0, 5.4f), 0f, true),
+        (302, "watch-2", YardDefinitions.WatchMelee, new Vector3(-2.4f, 0, 6.2f), 0f, false),
+        (303, "watch-3", YardDefinitions.WatchMelee, new Vector3(2.2f, 0, 6.6f), 0f, false),
+        (304, "watch-4", YardDefinitions.WatchMelee, new Vector3(-0.3f, 0, 8.6f), 0f, false),
     ];
 
     /// <summary>Initial spawn placements for the companion and three wolves on the night road.</summary>
@@ -129,8 +160,8 @@ internal static class YardMap
     {
         List<Box> boxes =
         [
-            // Ground: grassy surroundings + packed-dirt farmyard floor.
-            new(new(0, -.55f, 0), new(56, 1.0f, 56), Grass),
+            // Ground: grassy surroundings (extending far north behind the overlook ridge for walking across the near/far border) + packed-dirt farmyard floor.
+            new(new(0, -.55f, -14f), new(80, 1.0f, 100), Grass),
             new(new(0, -.49f, 0), new(HalfX * 2f, 1.0f, HalfZ * 2f), Dirt),
             // Approach road leading out through the south gate.
             new(new(0, -.48f, HalfZ + 5f), new(4.4f, 1.0f, 10.5f), Dirt),
@@ -174,9 +205,19 @@ internal static class YardMap
             new(new(WellCenter.X, 2.22f, WellCenter.Z), new(1.75f, .24f, 1.35f), RoofSlate),
             new(new(WellCenter.X, 1.62f, WellCenter.Z), new(1.25f, .10f, .10f), Iron),
 
-            // Gentle overlook hill ridge north of the yard (ready for Minds 5's hill watchpoint).
-            new(new(0, .9f, -18.5f), new(28f, 1.8f, 9f), Grass),
+            // Overlook hill ridge north of the yard for Minds 5's hill watchpoint, with walkable north-side grass terraces down to the heath.
+            new(new(0, 1.8f, -17.75f), new(28f, 3.6f, 9.5f), Grass),
+            // Low flank cairn markers at the overlook ridge edges (framing the view without blocking sightlines).
+            new(new(-6.8f, 3.95f, -13.6f), new(.65f, .70f, .65f), StoneWall),
+            new(new(6.8f, 3.95f, -13.6f), new(.65f, .70f, .65f), StoneWall),
         ];
+        // Twelve gentle 0.30m walkable terraces descending north from Z = -22.5 down to ground level (Y = 0) at Z = -34.5.
+        for (int step = 1; step <= 11; step++)
+        {
+            float h = 3.6f - step * .30f;
+            float z = -22.5f - (step - .5f) * 1.0f;
+            boxes.Add(new(new(0, h / 2f, z), new(28f, h, 1.05f), Grass));
+        }
         return [.. boxes];
     }
 

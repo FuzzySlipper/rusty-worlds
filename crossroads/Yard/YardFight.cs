@@ -14,6 +14,8 @@ internal sealed class YardArrow
 {
     internal ulong Id;
     internal ulong ShooterId;
+    internal string ShooterSide = "raiders";
+    internal ulong IntendedTargetId;
     internal Vector3 Position;
     internal Vector3 Velocity;
     internal Spared Spared;
@@ -21,12 +23,14 @@ internal sealed class YardArrow
     internal bool HitPlayer;
     internal float Age;
 
-    internal YardArrowSave Save() => new(Id, ShooterId, Position, Velocity, Spared, Flying, HitPlayer, Age);
+    internal YardArrowSave Save() => new(Id, ShooterId, ShooterSide, IntendedTargetId, Position, Velocity, Spared, Flying, HitPlayer, Age);
 
     internal static YardArrow Restore(YardArrowSave s) => new()
     {
         Id = s.Id,
         ShooterId = s.ShooterId,
+        ShooterSide = s.ShooterSide ?? "raiders",
+        IntendedTargetId = s.IntendedTargetId,
         Position = s.Position,
         Velocity = s.Velocity,
         Spared = s.Spared,
@@ -36,14 +40,22 @@ internal sealed class YardArrow
     };
 }
 
-internal sealed record YardArrowSave(ulong Id, ulong ShooterId, Vector3 Position, Vector3 Velocity, Spared Spared, bool Flying, bool HitPlayer, float Age);
+internal sealed record YardArrowSave(ulong Id, ulong ShooterId, string ShooterSide, ulong IntendedTargetId, Vector3 Position, Vector3 Velocity, Spared Spared, bool Flying, bool HitPlayer, float Age);
 
-/// <summary>Plain saveable snapshot of the entire yard/road fight.</summary>
+/// <summary>Plain saveable snapshot of the entire yard/road/hill fight.</summary>
 internal sealed record YardFightSave(
     YardScenario Scenario,
     bool GateOpen,
     bool PreferInFront,
     bool Tactical,
+    ulong Seed,
+    bool IsFar,
+    bool ForceFar,
+    string? Winner,
+    double? SettledAt,
+    double NextFarClock,
+    int FarMomentsCount,
+    bool AftermathSettled,
     double Clock,
     ulong StepCount,
     Vector3 PlayerFeet,
@@ -65,6 +77,7 @@ internal sealed record YardFightSave(
     ulong NextArrowId,
     GroupState EnemyGroup,
     GroupState? CompanionEnemyGroup,
+    GroupState? WatchGroup,
     IReadOnlyList<Yielded> Yields,
     IReadOnlyList<YardFighterSave> Fighters,
     IReadOnlyList<YardArrowSave> Arrows,
@@ -97,33 +110,44 @@ internal sealed class YardFight
     private readonly GroupMember[] groupScratch = new GroupMember[16];
     private readonly ulong[] orderScratch = new ulong[16];
     private readonly Dictionary<ulong, YardFighter> byId = [];
+    private readonly Dictionary<ulong, int> watchAttackerCounts = [];
+    private readonly YardFarRule farRule;
 
     private MeleeCircle circle;
     private GroupTurns turns;
     private ulong nextArrowId = 1;
+    private bool aftermathSettled;
 
     internal YardFight(
         WalkGround ground,
         WalkGrid grid,
         YardGateCells? gateCells,
         YardScenario scenario = YardScenario.Raiders,
-        bool gateOpen = false,
+        bool? gateOpen = null,
         bool preferInFront = true,
         bool tactical = false,
-        YardFightSave? saved = null)
+        YardFightSave? saved = null,
+        ulong seed = 1,
+        bool startFar = false,
+        YardFarValues? farValues = null)
     {
         this.ground = ground;
         this.grid = grid;
         this.gateCells = gateCells;
 
         Scenario = saved?.Scenario ?? scenario;
-        GateOpen = saved?.GateOpen ?? gateOpen;
+        GateOpen = saved?.GateOpen ?? gateOpen ?? (Scenario == YardScenario.Watch);
         PreferInFront = saved?.PreferInFront ?? preferInFront;
         Tactical = saved?.Tactical ?? tactical;
+        Seed = saved?.Seed ?? seed;
+        IsFar = saved?.IsFar ?? (Scenario == YardScenario.Watch && startFar);
+        ForceFar = saved?.ForceFar ?? (Scenario == YardScenario.Watch && startFar);
+        NextFarClock = saved?.NextFarClock ?? YardFarRule.MomentStep;
+        farRule = new YardFarRule { Values = farValues ?? YardFarValues.Measured };
 
         if (this.gateCells is not null)
         {
-            this.gateCells.Shut = Scenario == YardScenario.Raiders && !GateOpen;
+            this.gateCells.Shut = Scenario is YardScenario.Raiders or YardScenario.Watch && !GateOpen;
             grid.Update();
         }
 
@@ -131,22 +155,38 @@ internal sealed class YardFight
         CompanionPressure = new Pressure(YardDefinitions.CreatePressureValues());
         Yields = new Yields();
 
-        GroupRules rules = Scenario == YardScenario.Raiders
-            ? YardDefinitions.RaiderGroupRules(Tactical)
-            : YardDefinitions.WolfPackRules;
-        ulong? leaderId = Scenario == YardScenario.Raiders ? 101UL : null;
-        EnemyGroup = new CombatGroup(YardDefinitions.PlayerNumericId, rules, leader: leaderId);
-        CompanionEnemyGroup = Scenario == YardScenario.Wolves
-            ? new CombatGroup(YardDefinitions.CompanionNumericId, YardDefinitions.WolfPackRules)
-            : null;
+        if (Scenario == YardScenario.Watch)
+        {
+            EnemyGroup = new CombatGroup(301UL, YardDefinitions.WatchRaiderGroupRules(Tactical), leader: 101UL);
+            WatchGroup = new CombatGroup(101UL, YardDefinitions.WatchGroupRules(), leader: 301UL);
+            CompanionEnemyGroup = null;
+        }
+        else
+        {
+            GroupRules rules = Scenario == YardScenario.Raiders
+                ? YardDefinitions.RaiderGroupRules(Tactical)
+                : YardDefinitions.WolfPackRules;
+            ulong? leaderId = Scenario == YardScenario.Raiders ? 101UL : null;
+            EnemyGroup = new CombatGroup(YardDefinitions.PlayerNumericId, rules, leader: leaderId);
+            CompanionEnemyGroup = Scenario == YardScenario.Wolves
+                ? new CombatGroup(YardDefinitions.CompanionNumericId, YardDefinitions.WolfPackRules)
+                : null;
+            WatchGroup = null;
+        }
 
         circle = new MeleeCircle(YardDefinitions.CircleTuning(PreferInFront), IsSlotReachable);
         turns = new GroupTurns(circle);
         turns.Add(EnemyGroup);
         if (CompanionEnemyGroup is not null) turns.Add(CompanionEnemyGroup);
+        if (WatchGroup is not null) turns.Add(WatchGroup);
 
-        PlayerFeet = Scenario == YardScenario.Raiders ? YardMap.PlayerStart : YardMap.RoadPlayerStart;
-        PlayerForward = -Vector3.UnitZ;
+        PlayerFeet = Scenario switch
+        {
+            YardScenario.Watch => YardMap.HillPlayerStart,
+            YardScenario.Wolves => YardMap.RoadPlayerStart,
+            _ => YardMap.PlayerStart,
+        };
+        PlayerForward = Scenario == YardScenario.Watch ? Vector3.UnitZ : -Vector3.UnitZ;
         PlayerHealth = PlayerMaxHealth;
 
         SpawnInitialFighters();
@@ -158,6 +198,14 @@ internal sealed class YardFight
     internal bool GateOpen { get; private set; }
     internal bool PreferInFront { get; private set; }
     internal bool Tactical { get; private set; }
+    internal ulong Seed { get; }
+    internal bool IsFar { get; private set; }
+    internal bool ForceFar { get; private set; }
+    internal string? Winner { get; private set; }
+    internal double? SettledAt { get; private set; }
+    internal double NextFarClock { get; private set; }
+    internal int FarMomentsCount { get; private set; }
+    internal YardFarRule FarRule => farRule;
     internal double Clock { get; private set; }
     internal ulong StepCount { get; private set; }
 
@@ -174,6 +222,7 @@ internal sealed class YardFight
 
     internal CombatGroup EnemyGroup { get; }
     internal CombatGroup? CompanionEnemyGroup { get; }
+    internal CombatGroup? WatchGroup { get; }
     internal MeleeCircle Circle => circle;
     internal GroupTurns Turns => turns;
     internal Pressure PlayerPressure { get; }
@@ -209,6 +258,8 @@ internal sealed class YardFight
     internal GroupPart PartOf(YardFighter f)
     {
         if (f.IsCompanion) return GroupPart.None;
+        if (Scenario == YardScenario.Watch)
+            return f.Side == "watch" ? (WatchGroup?.PartOf(f.NumericId) ?? GroupPart.None) : EnemyGroup.PartOf(f.NumericId);
         if (f.FocusTargetId == YardDefinitions.CompanionNumericId && CompanionEnemyGroup is not null)
             return CompanionEnemyGroup.PartOf(f.NumericId);
         return EnemyGroup.PartOf(f.NumericId);
@@ -218,7 +269,7 @@ internal sealed class YardFight
     {
         if (GateOpen == open) return;
         GateOpen = open;
-        if (Scenario == YardScenario.Raiders && gateCells is not null)
+        if (Scenario is YardScenario.Raiders or YardScenario.Watch && gateCells is not null)
         {
             gateCells.Shut = !GateOpen;
             grid.Update();
@@ -234,6 +285,7 @@ internal sealed class YardFight
         turns = new GroupTurns(circle);
         turns.Add(EnemyGroup);
         if (CompanionEnemyGroup is not null) turns.Add(CompanionEnemyGroup);
+        if (WatchGroup is not null) turns.Add(WatchGroup);
         for (int i = 0; i < fighters.Count; i++)
             fighters[i].LastPlace = new MeleeTurn(MeleeTurnKind.OnItsWay, fighters[i].Feet);
     }
@@ -244,6 +296,72 @@ internal sealed class YardFight
         Tactical = tactical;
         if (Scenario == YardScenario.Raiders)
             EnemyGroup.Rules = YardDefinitions.RaiderGroupRules(tactical);
+        else if (Scenario == YardScenario.Watch)
+            EnemyGroup.Rules = YardDefinitions.WatchRaiderGroupRules(tactical);
+    }
+
+    internal void SetForceFar(bool far)
+    {
+        if (ForceFar == far) return;
+        ForceFar = far;
+        if (Scenario != YardScenario.Watch) return;
+        if (far && !IsFar)
+        {
+            DrainActiveNearActions();
+            TransitionToFar();
+        }
+        else if (!far && IsFar && !IsPlayerBeyondFarBorder(PlayerFeet))
+        {
+            TransitionToNear();
+        }
+    }
+
+    /// <summary>
+    /// Lets <paramref name="seconds"/> pass at once.
+    /// In <see cref="YardScenario.Watch"/>, drains any in-flight arrows or active swings cleanly, switches to far mode
+    /// without re-rolling dice, advances through <see cref="YardFarRule"/> on the clock (costing zero combat ticks after settlement),
+    /// and returns seamlessly to near mode if the player is at the hill overlook.
+    /// </summary>
+    internal void Rest(double seconds)
+    {
+        if (seconds <= 0) return;
+        if (Scenario != YardScenario.Watch)
+        {
+            // Non-Watch scenarios step briefly on the real clock so 'rest' works cleanly without long waits.
+            double run = Math.Min(seconds, 0.5);
+            int ticks = Math.Max(1, (int)Math.Round(run * 60.0));
+            float dt = (float)(run / ticks);
+            for (int i = 0; i < ticks; i++)
+                Step(dt, PlayerFeet, PlayerForward);
+            return;
+        }
+
+        bool wasNear = !IsFar;
+        if (wasNear)
+        {
+            DrainActiveNearActions();
+            TransitionToFar();
+        }
+
+        double remaining = seconds;
+        while (remaining > 1e-6 && (Winner is null || HasRunningFighters()))
+        {
+            double dt = Math.Min(remaining, YardFarRule.MomentStep);
+            Clock += dt;
+            farRule.StepMoment(this, dt);
+            FarMomentsCount++;
+            remaining -= dt;
+        }
+        if (remaining > 1e-6)
+        {
+            Clock += remaining;
+            farRule.AdvanceSettled(this, remaining);
+        }
+        NextFarClock = Clock + YardFarRule.MomentStep;
+        Emit("rested", null, "player", false);
+
+        if (!ForceFar && !IsPlayerBeyondFarBorder(PlayerFeet))
+            TransitionToNear();
     }
 
     internal void YouGuard(bool up)
@@ -283,11 +401,20 @@ internal sealed class YardFight
     internal void Step(float seconds, Vector3 playerFeet, Vector3 playerLooking)
     {
         if (seconds <= 0f) return;
-        Clock += seconds;
-        StepCount++;
         PlayerFeet = playerFeet;
         Vector3 horiz = playerLooking with { Y = 0f };
         if (horiz.LengthSquared() > 1e-6f) PlayerForward = Vector3.Normalize(horiz);
+
+        if (Scenario == YardScenario.Watch)
+        {
+            if (PlayerGuardTimer > 0f) PlayerGuardTimer = MathF.Max(0f, PlayerGuardTimer - seconds);
+            if (PlayerSwingTimer > 0f) PlayerSwingTimer = MathF.Max(0f, PlayerSwingTimer - seconds);
+            StepWatch(seconds, playerFeet);
+            return;
+        }
+
+        Clock += seconds;
+        StepCount++;
 
         // 1. Advance player strike, guard tap & pressure timers.
         if (PlayerGuardTimer > 0f) PlayerGuardTimer = MathF.Max(0f, PlayerGuardTimer - seconds);
@@ -346,8 +473,31 @@ internal sealed class YardFight
         {
             foreach (var spawn in YardMap.RaiderSpawns)
             {
-                YardFighter f = new(spawn.Id, spawn.Name, "raiders", spawn.Spec, spawn.Feet, spawn.Yaw, spawn.IsLeader, isCompanion: false, YardDefinitions.RaiderCourage);
+                YardFighter f = new(spawn.Id, spawn.Name, "raiders", spawn.Spec, spawn.Feet, spawn.Yaw, spawn.IsLeader, isCompanion: false, YardDefinitions.RaiderCourage, fightSeed: 0);
                 f.PlayerThreat = PlayerPressure.Adds();
+                fighters.Add(f);
+                byId[f.NumericId] = f;
+            }
+        }
+        else if (Scenario == YardScenario.Watch)
+        {
+            foreach (var spawn in YardMap.RaiderSpawns)
+            {
+                Vector3 pos = ApplySeedJitter(spawn.Feet, Seed, spawn.Id);
+                YardFighter f = new(spawn.Id, spawn.Name, "raiders", spawn.Spec, pos, spawn.Yaw, spawn.IsLeader, isCompanion: false, YardDefinitions.RaiderCourage, fightSeed: Seed);
+                f.KnowsPlayer = true;
+                f.Cooldown = .10f + f.CombatDice.Next() * .25f;
+                f.NextFarAt = .25 + f.CombatDice.Next() * .45;
+                fighters.Add(f);
+                byId[f.NumericId] = f;
+            }
+            foreach (var spawn in YardMap.WatchSpawns)
+            {
+                Vector3 pos = ApplySeedJitter(spawn.Feet, Seed, spawn.Id);
+                YardFighter f = new(spawn.Id, spawn.Name, "watch", spawn.Spec, pos, spawn.Yaw, spawn.IsLeader, isCompanion: false, YardDefinitions.RaiderCourage, fightSeed: Seed);
+                f.KnowsPlayer = true;
+                f.Cooldown = .10f + f.CombatDice.Next() * .25f;
+                f.NextFarAt = .25 + f.CombatDice.Next() * .45;
                 fighters.Add(f);
                 byId[f.NumericId] = f;
             }
@@ -358,7 +508,7 @@ internal sealed class YardFight
             {
                 string side = spawn.IsCompanion ? "party" : "wolves";
                 CourageValues cv = spawn.IsCompanion ? YardDefinitions.RaiderCourage : YardDefinitions.WolfCourage;
-                YardFighter f = new(spawn.Id, spawn.Name, side, spawn.Spec, spawn.Feet, spawn.Yaw, isLeader: false, spawn.IsCompanion, cv);
+                YardFighter f = new(spawn.Id, spawn.Name, side, spawn.Spec, spawn.Feet, spawn.Yaw, isLeader: false, spawn.IsCompanion, cv, fightSeed: 0);
                 if (!spawn.IsCompanion)
                 {
                     f.PlayerThreat = PlayerPressure.Adds();
@@ -373,6 +523,18 @@ internal sealed class YardFight
                 byId[f.NumericId] = f;
             }
         }
+    }
+
+    private static Vector3 ApplySeedJitter(Vector3 feet, ulong seed, ulong actorId)
+    {
+        Dice d = new(YardFighter.MixSeed(seed, actorId, 3));
+        float dx = (d.Next() * 2f - 1f) * .35f;
+        float dz = (d.Next() * 2f - 1f) * .35f;
+        float x = Math.Clamp(feet.X + dx, -YardMap.HalfX + 1.1f, YardMap.HalfX - 1.1f);
+        float z = Math.Clamp(feet.Z + dz, -YardMap.HalfZ + 1.1f, YardMap.HalfZ - 1.1f);
+        if (x > YardMap.BarnMin.X - .5f && x < YardMap.BarnMax.X + .5f && z > YardMap.BarnMin.Z - .5f && z < YardMap.BarnMax.Z + .5f)
+            return feet;
+        return new Vector3(x, feet.Y, z);
     }
 
     private void StepPlayerSwing(float seconds)
@@ -599,7 +761,7 @@ internal sealed class YardFight
         }
     }
 
-    private Worth EvaluateHeart(YardFighter f)
+    internal Worth EvaluateHeart(YardFighter f, bool isFar = false)
     {
         float woundPenalty = MathF.Round(f.Spec.WoundHeartLoss * (1f - f.HealthShare));
         if (f.Spec.Kind == YardFighterKind.Wolf)
@@ -626,18 +788,27 @@ internal sealed class YardFight
             YardFighter other = fighters[i];
             if (other.NumericId == f.NumericId || other.Side != f.Side) continue;
             if (f.KnownLosses.Contains(other.NumericId) || other.Bout == YardBout.Escaped) continue;
+            if (isFar && (!other.Alive || other.Bout is YardBout.Runs or YardBout.Yields)) continue;
             if (Vector3.Distance(f.Feet, other.Feet) <= FriendHeartRange)
             {
                 friendsNear++;
                 if (other.IsLeader && !f.KnowsLeaderFell) leaderNear = true;
             }
         }
+        bool foeBadlyHurt = Scenario == YardScenario.Watch
+            && f.FocusTargetId != 0
+            && byId.TryGetValue(f.FocusTargetId, out YardFighter? foe)
+            && foe.Alive
+            && foe.HealthShare <= .35f;
+
         return Worth.Of(f.Spec.BaseHeart, "heart")
+            .And(f.Spec.GuardsHome ? 30f : 0f, "guards home")
             .And(-woundPenalty, "wounds")
             .And(-10f * (f.Heart.Of(Loss.Fell) + f.Heart.Of(Loss.Ran)), "seen lost")
             .And(-25f * f.Heart.Of(Loss.Leader), "leader fell")
             .And(MathF.Min(20f, 5f * friendsNear), "friends near")
-            .And(leaderNear ? 10f : 0f, "leader near");
+            .And(leaderNear ? 10f : 0f, "leader near")
+            .And(foeBadlyHurt ? 10f : 0f, "foe badly hurt");
     }
 
     private bool IsCornered(YardFighter f)
@@ -882,7 +1053,8 @@ internal sealed class YardFight
             Cornered: IsCornered(f),
             CanYield: f.Spec.CanYield,
             HasCoverPoint: hasCover,
-            Distance: Vector3.Distance(f.Feet, targetFeet));
+            Distance: Vector3.Distance(f.Feet, targetFeet),
+            HasArrows: !f.Spec.IsRanged || f.ArrowsLeft > 0);
 
         if (canTakeTurn) f.Chooser.Happens();
         if (f.Chooser.IsDue) f.Chooser.Look(in moment);
@@ -1108,11 +1280,14 @@ internal sealed class YardFight
                 {
                     Id = nextArrowId++,
                     ShooterId = f.NumericId,
+                    ShooterSide = f.Side,
+                    IntendedTargetId = YardDefinitions.PlayerNumericId,
                     Position = origin,
                     Velocity = velocity,
                     Spared = settled.Why,
                     Flying = true,
                 });
+                if (f.ArrowsLeft > 0) f.ArrowsLeft--;
                 ShotsFired++;
                 if (!threat!.HasShot && settled.Why != Spared.No) FirstArrowsMissed++;
                 threat.Shoots();
@@ -1154,21 +1329,45 @@ internal sealed class YardFight
                 continue;
             }
             Vector3 next = arrow.Position + arrow.Velocity * seconds;
-            // Check player impact only when the arrow was meant to hit (or player walked straight into it).
-            Vector3 playerChest = PlayerFeet + Vector3.UnitY * 1.25f;
-            if (DistanceSegmentPoint(arrow.Position, next, playerChest) < PlayerRadius + .15f)
+            if (Scenario == YardScenario.Watch)
             {
-                arrow.Position = next;
-                arrow.Flying = false;
-                arrow.HitPlayer = true;
+                bool hitFoe = false;
                 if (arrow.Spared == Spared.No)
                 {
-                    PlayerHealth = MathF.Max(1f, PlayerHealth - YardDefinitions.RaiderArcher.AttackDamage);
-                    PlayerHitsTaken++;
-                    PlayerPressure.Hurt(YardDefinitions.RaiderArcher.AttackDamage / PlayerMaxHealth);
-                    Emit("arrow-hits", "player", byId.GetValueOrDefault(arrow.ShooterId)?.Name, true);
+                    for (int j = 0; j < fighters.Count; j++)
+                    {
+                        YardFighter candidate = fighters[j];
+                        if (!candidate.Alive || candidate.Side == arrow.ShooterSide || candidate.Bout == YardBout.Escaped) continue;
+                        if (DistanceSegmentPoint(arrow.Position, next, candidate.Middle) < candidate.Spec.BodyRadius + .22f)
+                        {
+                            arrow.Position = next;
+                            arrow.Flying = false;
+                            ApplyWatchDamage(candidate, YardDefinitions.RaiderArcher.AttackDamage, arrow.ShooterId);
+                            hitFoe = true;
+                            break;
+                        }
+                    }
                 }
-                continue;
+                if (hitFoe) continue;
+            }
+            else
+            {
+                // Check player impact only when the arrow was meant to hit (or player walked straight into it).
+                Vector3 playerChest = PlayerFeet + Vector3.UnitY * 1.25f;
+                if (DistanceSegmentPoint(arrow.Position, next, playerChest) < PlayerRadius + .15f)
+                {
+                    arrow.Position = next;
+                    arrow.Flying = false;
+                    arrow.HitPlayer = true;
+                    if (arrow.Spared == Spared.No)
+                    {
+                        PlayerHealth = MathF.Max(1f, PlayerHealth - YardDefinitions.RaiderArcher.AttackDamage);
+                        PlayerHitsTaken++;
+                        PlayerPressure.Hurt(YardDefinitions.RaiderArcher.AttackDamage / PlayerMaxHealth);
+                        Emit("arrow-hits", "player", byId.GetValueOrDefault(arrow.ShooterId)?.Name, true);
+                    }
+                    continue;
+                }
             }
             if (StopsSight(arrow.Position, next) || next.Y <= .05f || arrow.Age > 3f)
             {
@@ -1375,11 +1574,11 @@ internal sealed class YardFight
 
     private bool StopsSight(Vector3 from, Vector3 to) =>
         ground.Barriers.Stops(Reaching.Look, from, to)
-        || (Scenario == YardScenario.Raiders && !GateOpen && YardMap.SegmentHitsShutGate(from, to));
+        || (Scenario is YardScenario.Raiders or YardScenario.Watch && !GateOpen && YardMap.SegmentHitsShutGate(from, to));
 
     private bool StopsBody(Vector3 from, Vector3 to) =>
         ground.Barriers.Stops(Reaching.Body, from, to)
-        || (Scenario == YardScenario.Raiders && !GateOpen && YardMap.SegmentHitsShutGate(from, to));
+        || (Scenario is YardScenario.Raiders or YardScenario.Watch && !GateOpen && YardMap.SegmentHitsShutGate(from, to));
 
     private bool IsSlotReachable(MeleeBody target, Vector3 point, float bodyRadius)
     {
@@ -1418,11 +1617,874 @@ internal sealed class YardFight
     private void Emit(string what, string? who, string? by, bool hurts) =>
         OnHappening?.Invoke(what, who, by, hurts);
 
+    // =========================================================================
+    // Minds 5: Two-sided Watch vs. Raiders (near without Pressure turns, far counted on clock)
+    // =========================================================================
+
+    internal bool IsPlayerBeyondFarBorder(Vector3 playerFeet)
+    {
+        Vector3 d = (playerFeet - YardMap.YardCenter) with { Y = 0f };
+        float dist = d.Length();
+        return IsFar ? dist > YardMap.NearFarReturnDistance : dist > YardMap.NearFarLeaveDistance;
+    }
+
+    internal bool HasStandingLeader(string side)
+    {
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (f.Side == side && f.IsLeader && f.Alive && f.Bout == YardBout.Fights) return true;
+        }
+        return false;
+    }
+
+    internal YardFighter? PickWatchTarget(YardFighter f, Dictionary<ulong, int> counts)
+    {
+        YardFighter? best = null;
+        float bestScore = float.PositiveInfinity;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter other = fighters[i];
+            if (other.Side == f.Side || !other.Alive || other.Bout != YardBout.Fights) continue;
+            if (Yields.Has(other.ActorId)) continue;
+
+            float dist = Vector3.Distance(f.Feet, other.Feet);
+            int othersAt = counts.GetValueOrDefault(other.NumericId);
+            float score = dist + 2.5f * othersAt;
+            if (other.NumericId == f.FocusTargetId) score -= 1.2f;
+            if (other.NumericId == f.LastAttackerId) score -= 1.6f;
+            if (score < bestScore || (MathF.Abs(score - bestScore) < 1e-4f && best is not null && other.NumericId < best.NumericId))
+            {
+                bestScore = score;
+                best = other;
+            }
+        }
+        return best;
+    }
+
+    internal void RecordFarShot() => ShotsFired++;
+    internal void EmitFarHeartChange(YardFighter f) => Emit(f.Heart.Is == Heart.Wavering ? "wavers" : f.Heart.Is == Heart.Broken ? "breaks" : "steadies", f.Name, f.Name, false);
+    internal void EmitFarEscaped(YardFighter f) => Emit(f.FetchedHelp ? "fetches-help" : "escaped-gate", f.Name, f.Name, false);
+
+    internal bool IsCorneredWatch(YardFighter f)
+    {
+        if (!f.Spec.CanYield) return false;
+        if (!GateOpen)
+            return f.HealthShare < .85f || NearestActiveFoeDistance(f) < 5.5f;
+
+        // Gate is open, but the village watch holds the south gate: a wounded broken fighter with an active foe
+        // between them and the gate (or right beside them) has no clean way out and yields!
+        if (f.HealthShare >= .72f) return false;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter foe = fighters[i];
+            if (foe.Side == f.Side || !foe.Alive || foe.Bout != YardBout.Fights) continue;
+            float dist = Vector3.Distance(f.Feet, foe.Feet);
+            bool blocksGate = f.Side == "raiders" ? foe.Feet.Z >= f.Feet.Z - 1.2f : foe.Feet.Z <= f.Feet.Z + 1.2f;
+            if (dist < 4.5f || (dist < 7.0f && blocksGate))
+                return true;
+        }
+        return false;
+    }
+
+    internal void BreakWatchFighter(YardFighter f)
+    {
+        turns.Release(f.NumericId);
+        f.HoldsActiveTurn = false;
+        f.ActionState = DoingIs.Free;
+
+        if (f.Spec.CanYield && IsCorneredWatch(f))
+        {
+            YieldWatchFighter(f);
+            return;
+        }
+        f.Bout = YardBout.Runs;
+        f.BoutFor = 0f;
+        f.FledAt ??= Clock;
+        f.FledFrom = f.Feet;
+        f.FledDir = HorizontalDir(f.Feet, YardMap.OutsideGate);
+        Emit("runs", f.Name, f.Name, false);
+    }
+
+    internal void YieldWatchFighter(YardFighter f)
+    {
+        turns.Release(f.NumericId);
+        f.HoldsActiveTurn = false;
+        f.ActionState = DoingIs.Free;
+        f.Bout = YardBout.Yields;
+        f.BoutFor = 0f;
+        f.HasWeaponDropped = true;
+        f.DroppedWeaponFeet = f.Feet + Facing.Forward(f.Yaw) * .45f;
+        ActorId yieldedTo = f.Side == "raiders" ? new ActorId(301) : new ActorId(101);
+        Yields.Add(f.ActorId, yieldedTo, Clock);
+        Emit("yields", f.Name, f.Name, false);
+    }
+
+    internal void ApplyWatchDamage(YardFighter target, float damage, ulong by)
+    {
+        if (!target.Alive) return;
+        target.Health = MathF.Max(0f, target.Health - damage);
+        target.LastAttackerId = by;
+        target.Chooser.Happens();
+
+        if (Yields.Has(target.ActorId))
+        {
+            Yields.Ends(target.ActorId);
+            if (target.Alive)
+            {
+                target.Bout = YardBout.Runs;
+                target.FledAt ??= Clock;
+                target.FledFrom = target.Feet;
+                target.FledDir = HorizontalDir(target.Feet, YardMap.OutsideGate);
+            }
+        }
+
+        string? byName = byId.GetValueOrDefault(by)?.Name;
+        if (!target.Alive)
+        {
+            target.ActionState = DoingIs.Down;
+            target.HoldsActiveTurn = false;
+            turns.Release(target.NumericId);
+            Yields.Ends(target.ActorId);
+            Emit("fell", target.Name, byName, true);
+        }
+        else
+        {
+            Emit("hit", target.Name, byName, true);
+        }
+    }
+
+    internal void CheckWatchWinner()
+    {
+        if (Winner is not null) return;
+        bool raidersFight = false, watchFight = false;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (!f.Alive || f.Bout != YardBout.Fights) continue;
+            if (f.Side == "raiders") raidersFight = true;
+            else if (f.Side == "watch") watchFight = true;
+        }
+        if (raidersFight && watchFight) return;
+        Winner = watchFight ? "watch" : raidersFight ? "raiders" : "draw";
+        SettledAt = Clock;
+        Emit("watch-settled", Winner, Winner, false);
+    }
+
+    internal void TrySettleWatchAftermath()
+    {
+        if (Winner is null || aftermathSettled) return;
+        if (SettledAt is not double settled || Clock < settled + YardFarRule.BindCaptivesDelay) return;
+
+        aftermathSettled = true;
+        if (Winner == "watch")
+        {
+            // Watch binds every yielded raider at the stone well and posts surviving watchmen in the yard!
+            int captiveIdx = 0;
+            int guardIdx = 0;
+            for (int i = 0; i < fighters.Count; i++)
+            {
+                YardFighter f = fighters[i];
+                if (!f.Alive) continue;
+                if (f.Side == "raiders" && f.Bout == YardBout.Yields)
+                {
+                    Vector3 spot = YardMap.WellBoundSpots[captiveIdx % YardMap.WellBoundSpots.Length];
+                    captiveIdx++;
+                    f.Feet = spot;
+                    f.Yaw = Facing.Yaw(HorizontalDir(YardMap.WellCenter, spot), f.Yaw);
+                    f.BoundAtWell = true;
+                    f.HasWeaponDropped = true;
+                    f.DroppedWeaponFeet = spot + Facing.Forward(f.Yaw) * .55f;
+                    Emit("bound-at-well", f.Name, "watch", false);
+                }
+                else if (f.Side == "watch" && f.Bout == YardBout.Fights)
+                {
+                    Vector3 spot = YardMap.WatchAftermathSpots[guardIdx % YardMap.WatchAftermathSpots.Length];
+                    guardIdx++;
+                    f.Feet = spot;
+                    f.Yaw = Facing.Yaw(HorizontalDir(spot, YardMap.WellCenter), f.Yaw);
+                    f.ActionState = DoingIs.Free;
+                    f.HoldsActiveTurn = false;
+                }
+            }
+        }
+    }
+
+    internal void TryAssignFarWatchFetchHelp()
+    {
+        if (!HasStandingLeader("watch")) return;
+        int watchActive = 0, raidersActive = 0;
+        float watchHealthSum = 0f;
+        YardFighter? runnerCandidate = null;
+        float bestDist = float.PositiveInfinity;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (f.Side == "watch" && (f.Bout == YardBout.FetchesHelp || f.FetchedHelp)) return;
+            if (!f.Alive || f.Bout != YardBout.Fights) continue;
+            if (f.Side == "watch")
+            {
+                watchActive++;
+                watchHealthSum += f.HealthShare;
+                if (!f.IsLeader && (f.Spec.Can & MemberCan.FetchHelp) != 0)
+                {
+                    float distGate = Vector3.Distance(f.Feet, YardMap.GateCenter);
+                    if (distGate < bestDist)
+                    {
+                        bestDist = distGate;
+                        runnerCandidate = f;
+                    }
+                }
+            }
+            else if (f.Side == "raiders")
+            {
+                raidersActive++;
+            }
+        }
+        bool watchWinning = watchActive >= raidersActive && (watchActive == 0 || watchHealthSum / watchActive >= .68f);
+        if (!watchWinning && watchActive >= 2 && runnerCandidate is not null)
+        {
+            runnerCandidate.Bout = YardBout.FetchesHelp;
+            runnerCandidate.BoutFor = 0f;
+            runnerCandidate.FledAt ??= Clock;
+            runnerCandidate.FledFrom = runnerCandidate.Feet;
+            runnerCandidate.FledDir = HorizontalDir(runnerCandidate.Feet, YardMap.OutsideGate);
+            Emit("fetches-help", runnerCandidate.Name, runnerCandidate.Name, false);
+        }
+    }
+
+    internal YardWatchOutcome GetWatchOutcome()
+    {
+        int watchFallen = 0, watchFled = 0, watchYielded = 0;
+        int raiderFallen = 0, raiderFled = 0, raiderYielded = 0;
+        int arrowsSpent = 0;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (f.Spec.StartingArrows > 0)
+                arrowsSpent += f.Spec.StartingArrows - f.ArrowsLeft;
+            if (f.Side == "watch")
+            {
+                if (!f.Alive) watchFallen++;
+                else if (f.Bout == YardBout.Yields) watchYielded++;
+                else if (f.Bout is YardBout.Runs or YardBout.Escaped or YardBout.FetchesHelp) watchFled++;
+            }
+            else if (f.Side == "raiders")
+            {
+                if (!f.Alive) raiderFallen++;
+                else if (f.Bout == YardBout.Yields) raiderYielded++;
+                else if (f.Bout is YardBout.Runs or YardBout.Escaped) raiderFled++;
+            }
+        }
+        return new YardWatchOutcome(
+            Seed,
+            Winner ?? "ongoing",
+            SettledAt ?? Clock,
+            watchFallen,
+            watchFled,
+            watchYielded,
+            raiderFallen,
+            raiderFled,
+            raiderYielded,
+            arrowsSpent,
+            FarMomentsCount);
+    }
+
+    private void StepWatch(float seconds, Vector3 playerFeet)
+    {
+        bool wantFar = ForceFar || IsPlayerBeyondFarBorder(playerFeet);
+        if (wantFar && !IsFar)
+        {
+            DrainActiveNearActions();
+            TransitionToFar();
+        }
+        else if (!wantFar && IsFar)
+        {
+            TransitionToNear();
+        }
+
+        if (IsFar)
+        {
+            Clock += seconds;
+            StepCount++;
+            if (Winner is null || HasRunningFighters())
+            {
+                while (Clock + 1e-6 >= NextFarClock)
+                {
+                    farRule.StepMoment(this, YardFarRule.MomentStep);
+                    FarMomentsCount++;
+                    NextFarClock += YardFarRule.MomentStep;
+                    if (Winner is not null && !HasRunningFighters()) break;
+                }
+            }
+            else
+            {
+                farRule.AdvanceSettled(this, seconds);
+                NextFarClock = Clock + YardFarRule.MomentStep;
+            }
+            return;
+        }
+
+        StepWatchNear(seconds, drainingNear: false);
+    }
+
+    private void DrainActiveNearActions()
+    {
+        const float dt = 1f / 60f;
+        for (int i = 0; i < 60; i++)
+        {
+            bool anyBusy = arrows.Any(a => a.Flying) || fighters.Any(f => f.Alive && f.ActionState is DoingIs.Warning or DoingIs.Strike);
+            if (!anyBusy) break;
+            StepWatchNear(dt, drainingNear: true);
+        }
+    }
+
+    private void TransitionToFar()
+    {
+        if (IsFar) return;
+        IsFar = true;
+        // Carry each fighter's exact cooldown rhythm into NextFarAt — NEVER re-rolls any dice!
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            turns.Release(f.NumericId);
+            f.HoldsActiveTurn = false;
+            float remain = f.Cooldown;
+            if (f.ActionState == DoingIs.Recovery)
+                remain += MathF.Max(0f, f.Spec.AttackRecovery - f.ActionTimer);
+            f.ActionState = DoingIs.Free;
+            f.ActionTimer = 0f;
+            f.NextFarAt = Clock + Math.Max(.15, remain);
+        }
+        arrows.Clear();
+        NextFarClock = Clock + YardFarRule.MomentStep;
+        Emit("went-far", null, "player", false);
+    }
+
+    private void TransitionToNear()
+    {
+        if (!IsFar) return;
+        IsFar = false;
+        // Carry each fighter's exact NextFarAt rhythm back into Cooldown — NEVER re-rolls any dice!
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            f.ActionState = DoingIs.Free;
+            f.ActionTimer = 0f;
+            f.HoldsActiveTurn = false;
+            f.Cooldown = MathF.Max(0f, (float)(f.NextFarAt - Clock));
+            f.LastPlace = new MeleeTurn(MeleeTurnKind.OnItsWay, f.Feet);
+        }
+        // Gently separate any living non-escaped fighters that stood on the same point in far mode.
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter a = fighters[i];
+            if (!a.Alive || a.Bout == YardBout.Escaped || a.BoundAtWell) continue;
+            for (int j = i + 1; j < fighters.Count; j++)
+            {
+                YardFighter b = fighters[j];
+                if (!b.Alive || b.Bout == YardBout.Escaped || b.BoundAtWell) continue;
+                Vector3 d = (a.Feet - b.Feet) with { Y = 0f };
+                float minDist = a.Spec.BodyRadius + b.Spec.BodyRadius + .20f;
+                if (d.LengthSquared() < minDist * minDist)
+                {
+                    Vector3 push = d.LengthSquared() > 1e-4f ? Vector3.Normalize(d) : Vector3.UnitX;
+                    a.Feet += push * (minDist * .5f);
+                    b.Feet -= push * (minDist * .5f);
+                }
+            }
+        }
+        Emit("came-near", null, "player", false);
+    }
+
+    private bool HasRunningFighters()
+    {
+        for (int i = 0; i < fighters.Count; i++)
+            if (fighters[i].Alive && fighters[i].Bout is YardBout.Runs or YardBout.FetchesHelp)
+                return true;
+        return false;
+    }
+
+    private float NearestActiveFoeDistance(YardFighter f)
+    {
+        float best = float.PositiveInfinity;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter other = fighters[i];
+            if (other.Side == f.Side || !other.Alive || other.Bout != YardBout.Fights) continue;
+            float d = Vector3.Distance(f.Feet, other.Feet);
+            if (d < best) best = d;
+        }
+        return best;
+    }
+
+    private void StepWatchNear(float seconds, bool drainingNear)
+    {
+        Clock += seconds;
+        StepCount++;
+
+        // 1. Advance morale & LoS witnessing for both sides (strictly same EvaluateHeart as far mode).
+        StepWatchNearMorale(seconds);
+
+        // 2. Sync CombatGroups for Raiders and Watch (watch has AllowFetchHelp when not winning!).
+        if (Winner is null)
+        {
+            SyncWatchGroup(EnemyGroup, "raiders", "watch", seconds);
+            ProcessCallouts(EnemyGroup);
+            if (WatchGroup is not null)
+            {
+                SyncWatchGroup(WatchGroup, "watch", "raiders", seconds);
+                ProcessCallouts(WatchGroup);
+            }
+        }
+
+        // 3. Assign per-fighter targets ("who goes for whom" — same rule as far mode!).
+        watchAttackerCounts.Clear();
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (!f.Alive || f.Bout != YardBout.Fights) continue;
+            YardFighter? foe = PickWatchTarget(f, watchAttackerCounts);
+            f.FocusTargetId = foe?.NumericId ?? 0;
+            if (foe is not null)
+                watchAttackerCounts[foe.NumericId] = watchAttackerCounts.GetValueOrDefault(foe.NumericId) + 1;
+        }
+
+        // 4. Step every fighter: MeleeCircle places WITHOUT Pressure turns!
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (!f.Alive) continue;
+            if (f.Bout == YardBout.Escaped)
+            {
+                if (f.FledAt is not null)
+                    f.FledDistance += f.Spec.WalkSpeed * seconds;
+                continue;
+            }
+            f.Cooldown = MathF.Max(0f, f.Cooldown - seconds);
+            f.Chooser.Step(seconds);
+
+            if (f.Bout == YardBout.Yields)
+                continue;
+
+            if (f.Bout == YardBout.Runs)
+            {
+                StepWatchFleeing(f, seconds);
+                continue;
+            }
+
+            if (f.Bout == YardBout.FetchesHelp)
+            {
+                StepWatchFetchHelp(f, seconds);
+                continue;
+            }
+
+            // Advance in-progress blow or shot to completion.
+            if (f.ActionState != DoingIs.Free)
+            {
+                if (f.Spec.IsRanged && f.ShotHitSettled == false && f.ActionState == DoingIs.Warning && f.EffectiveRanged)
+                    StepWatchRangedAction(f, seconds);
+                else if (f.Spec.IsRanged && f.ActionState == DoingIs.Recovery)
+                    StepWatchRangedAction(f, seconds);
+                else
+                    StepWatchMeleeAction(f, seconds);
+                continue;
+            }
+
+            if (drainingNear || Winner is not null) continue;
+
+            YardFighter? target = Find(f.FocusTargetId);
+            if (target is null || !target.Alive || target.Bout != YardBout.Fights) continue;
+
+            GroupPart part = PartOf(f);
+            if (!f.EffectiveRanged && part != GroupPart.FetchesHelp)
+            {
+                MeleeClaim claim = new(
+                    Attacker: f.ToMeleeBody(),
+                    Target: target.ToMeleeBody(),
+                    Reach: f.EffectiveMeleeReach,
+                    InReach: f.InReachOf(target.Feet),
+                    Step: StepCount,
+                    Seconds: seconds)
+                {
+                    TargetForward = Facing.Forward(target.Yaw),
+                };
+                f.LastPlace = turns.Claim(in claim);
+                f.LastPlaceTargetId = target.NumericId;
+            }
+            else
+            {
+                turns.Release(f.NumericId);
+                f.LastPlace = new MeleeTurn(MeleeTurnKind.OnItsWay, f.Feet);
+                f.LastPlaceTargetId = target.NumericId;
+            }
+
+            bool inReach = f.InReachOf(target.Feet);
+            bool clearShot = f.EffectiveRanged && HasClearShotLine(f, target.Feet);
+            bool hasCover = part == GroupPart.Covers && (f.Side == "raiders" ? EnemyGroup : WatchGroup)?.TryGetCoverPoint(f.NumericId, out _) == true;
+
+            // NPC-vs-NPC has places, NO Pressure turn throttling!
+            bool canStrikeNow = !f.EffectiveRanged && inReach && f.Cooldown <= 0f;
+
+            YardMoment moment = new(
+                Part: part,
+                Heart: f.Heart.Is,
+                HasTarget: true,
+                CanSeeTarget: !StopsSight(f.Eye, target.Middle),
+                InReach: inReach,
+                HasClearShotLine: clearShot,
+                HasMeleeTurn: canStrikeNow,
+                TargetGuarding: false,
+                IsRanged: f.Spec.IsRanged,
+                IsWavering: f.Wavering,
+                IsBroken: f.Broken,
+                GateOpen: GateOpen,
+                Cornered: IsCorneredWatch(f),
+                CanYield: f.Spec.CanYield,
+                HasCoverPoint: hasCover,
+                Distance: Vector3.Distance(f.Feet, target.Feet),
+                HasArrows: !f.Spec.IsRanged || f.ArrowsLeft > 0);
+
+            if (canStrikeNow) f.Chooser.Happens();
+            if (f.Chooser.IsDue) f.Chooser.Look(in moment);
+
+            switch (f.CurrentChoice)
+            {
+                case YardFighter.ActStrike when canStrikeNow:
+                    f.ActionState = DoingIs.Warning;
+                    f.ActionTimer = 0f;
+                    f.HoldsActiveTurn = true;
+                    f.AttackDir = HorizontalDir(f.Feet, target.Feet);
+                    Emit("draws-back", target.Name, f.Name, false);
+                    break;
+
+                case YardFighter.ActShoot when clearShot && f.Cooldown <= 0f && f.ArrowsLeft > 0:
+                    f.ActionState = DoingIs.Warning;
+                    f.ActionTimer = 0f;
+                    f.AimTimer = 0f;
+                    f.ShotHitSettled = false;
+                    f.HoldsActiveTurn = true;
+                    f.AttackDir = HorizontalDir(f.Feet, target.Feet);
+                    TurnToward(f, target.Feet, seconds * 4f);
+                    Emit("aims", target.Name, f.Name, false);
+                    break;
+
+                case YardFighter.ActFetchHelp:
+                    f.Bout = YardBout.FetchesHelp;
+                    f.BoutFor = 0f;
+                    f.FledAt ??= Clock;
+                    f.FledFrom = f.Feet;
+                    f.FledDir = HorizontalDir(f.Feet, YardMap.OutsideGate);
+                    StepWatchFetchHelp(f, seconds);
+                    break;
+
+                case YardFighter.ActCover when (f.Side == "raiders" ? EnemyGroup : WatchGroup) is CombatGroup cg && cg.TryGetCoverPoint(f.NumericId, out Vector3 coverPoint):
+                    MoveToward(f, coverPoint, f.Spec.WalkSpeed, seconds);
+                    TurnToward(f, target.Feet, seconds);
+                    break;
+
+                case YardFighter.ActReposition:
+                    StepArcherReposition(f, target.Feet, seconds);
+                    break;
+
+                default:
+                    StepMeleeMove(f, target.Feet, seconds, cautious: f.Wavering);
+                    break;
+            }
+        }
+
+        // 5. Step arrows in flight.
+        StepArrows(seconds);
+
+        // 6. Check victory & aftermath settling.
+        CheckWatchWinner();
+        TrySettleWatchAftermath();
+    }
+
+    private void StepWatchNearMorale(float seconds)
+    {
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter witness = fighters[i];
+            if (!witness.Alive || witness.Bout == YardBout.Escaped) continue;
+
+            for (int j = 0; j < fighters.Count; j++)
+            {
+                YardFighter other = fighters[j];
+                if (other.NumericId == witness.NumericId || other.Side != witness.Side) continue;
+                bool isLost = !other.Alive || other.Bout is YardBout.Runs or YardBout.Yields or YardBout.Escaped;
+                if (!isLost || witness.KnownLosses.Contains(other.NumericId)) continue;
+                if (StopsSight(witness.Eye, other.Middle)) continue;
+
+                witness.KnownLosses.Add(other.NumericId);
+                Loss loss = !other.Alive ? Loss.Fell : Loss.Ran;
+                witness.Heart.Sees(loss, .25f);
+                if (other.IsLeader && !witness.KnowsLeaderFell)
+                {
+                    witness.KnowsLeaderFell = true;
+                    witness.Heart.Sees(Loss.Leader, .25f);
+                    CombatGroup? grp = witness.Side == "watch" ? WatchGroup : EnemyGroup;
+                    if (grp is not null && grp.Leader == other.NumericId && grp.ReportLeaderFell(witness.NumericId))
+                    {
+                        ReadOnlySpan<GroupCallout> latest = grp.Callouts;
+                        if (latest.Length > 0) RecordSingleCallout(latest[^1]);
+                    }
+                }
+            }
+
+            witness.BoutFor += seconds;
+            bool due = witness.Heart.Step(seconds, isSafe: false);
+            if (due || (StepCount % 10 == 0))
+            {
+                Worth heartWorth = EvaluateHeart(witness, isFar: false);
+                if (witness.Heart.Look(heartWorth))
+                {
+                    witness.Chooser.Happens();
+                    EmitFarHeartChange(witness);
+                }
+            }
+
+            if (witness.Heart.Is == Heart.Broken && witness.Bout is YardBout.Fights or YardBout.FetchesHelp)
+                BreakWatchFighter(witness);
+            else if (witness.Bout == YardBout.Runs && witness.Spec.CanYield && witness.BoutFor > .8f && IsCorneredWatch(witness))
+                YieldWatchFighter(witness);
+        }
+    }
+
+    private void SyncWatchGroup(CombatGroup group, string ownSide, string foeSide, float seconds)
+    {
+        // Compute average position of active foes as group focus point.
+        Vector3 foeCenter = Vector3.Zero;
+        int foeCount = 0;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (f.Side == foeSide && f.Alive && f.Bout == YardBout.Fights)
+            {
+                foeCenter += f.Feet;
+                foeCount++;
+            }
+        }
+        if (foeCount == 0) return;
+        foeCenter /= foeCount;
+
+        int count = 0;
+        float ownHealth = 0f;
+        int ownActive = 0;
+        bool alreadyFetching = false;
+        for (int i = 0; i < fighters.Count; i++)
+        {
+            YardFighter f = fighters[i];
+            if (f.Side != ownSide) continue;
+            if (f.FetchedHelp || f.Bout == YardBout.FetchesHelp) alreadyFetching = true;
+            if (!f.Alive || f.Bout == YardBout.Escaped) continue;
+            if (f.Bout == YardBout.Fights)
+            {
+                ownActive++;
+                ownHealth += f.HealthShare;
+            }
+            YardFighter? foe = Find(f.FocusTargetId);
+            Vector3 refTarget = foe is { Alive: true } ? foe.Feet : foeCenter;
+            bool clearLine = !f.EffectiveRanged || HasClearShotLine(f, refTarget);
+            groupScratch[count++] = new GroupMember(
+                Id: f.NumericId,
+                Feet: f.Feet,
+                Can: f.EffectiveRanged ? MemberCan.Shoot : f.Spec.Can,
+                InReach: f.InReachOf(refTarget),
+                InView: true,
+                Striking: f.Striking,
+                Recovering: f.Recovering,
+                Wavering: f.Wavering,
+                Broken: f.Broken,
+                HasClearLine: clearLine,
+                HealthShare: f.HealthShare);
+        }
+        bool isWinning = alreadyFetching || (ownActive >= foeCount && (ownActive == 0 || ownHealth / ownActive >= .68f));
+        group.Step(seconds, foeCenter, groupScratch.AsSpan(0, count), isWinning: isWinning);
+    }
+
+    private void StepWatchMeleeAction(YardFighter f, float seconds)
+    {
+        f.ActionTimer += seconds;
+        switch (f.ActionState)
+        {
+            case DoingIs.Warning:
+                if (f.ActionTimer >= f.Spec.AttackWarning)
+                {
+                    f.ActionState = DoingIs.Strike;
+                    f.ActionTimer = 0f;
+                    YardFighter? target = Find(f.FocusTargetId);
+                    if (target is { Alive: true, Bout: YardBout.Fights } && f.InReachOf(target.Feet))
+                    {
+                        int attackers = watchAttackerCounts.GetValueOrDefault(target.NumericId);
+                        float hitChance = Math.Clamp(.74f + (attackers > 1 ? .06f : 0f) - (f.Wavering ? .10f : 0f), .20f, .95f);
+                        if (f.CombatDice.Next() < hitChance)
+                        {
+                            float dmg = f.Spec.IsRanged ? farRule.Values.ShortBladeDamage : f.Spec.AttackDamage;
+                            ApplyWatchDamage(target, dmg, f.NumericId);
+                        }
+                    }
+                }
+                break;
+
+            case DoingIs.Strike:
+                if (f.ActionTimer >= f.Spec.AttackStrike)
+                {
+                    f.ActionState = DoingIs.Recovery;
+                    f.ActionTimer = 0f;
+                    f.HoldsActiveTurn = false;
+                }
+                break;
+
+            case DoingIs.Recovery:
+                if (f.ActionTimer >= f.Spec.AttackRecovery)
+                {
+                    f.ActionState = DoingIs.Free;
+                    f.ActionTimer = 0f;
+                    float jitter = f.CombatDice.Next() * .20f;
+                    f.Cooldown = (f.Wavering ? f.Spec.AttackCooldown * 1.45f : f.Spec.AttackCooldown) + jitter;
+                    f.Chooser.Ends();
+                }
+                break;
+
+            default:
+                f.ActionState = DoingIs.Free;
+                f.ActionTimer = 0f;
+                f.HoldsActiveTurn = false;
+                break;
+        }
+    }
+
+    private void StepWatchRangedAction(YardFighter f, float seconds)
+    {
+        f.ActionTimer += seconds;
+        switch (f.ActionState)
+        {
+            case DoingIs.Warning:
+                f.AimTimer += seconds;
+                YardFighter? target = Find(f.FocusTargetId);
+                if (target is null || !target.Alive || target.Bout != YardBout.Fights || f.ArrowsLeft <= 0)
+                {
+                    f.ActionState = DoingIs.Free;
+                    f.HoldsActiveTurn = false;
+                    f.Chooser.Ends();
+                    return;
+                }
+                TurnToward(f, target.Feet, seconds * 5f);
+                if (f.AimTimer < f.Spec.AttackWarning) return;
+
+                if (!HasClearShotLine(f, target.Feet))
+                {
+                    if (f.AimTimer > f.Spec.AttackWarning + 1.0f)
+                    {
+                        f.ActionState = DoingIs.Free;
+                        f.HoldsActiveTurn = false;
+                        f.Chooser.Ends();
+                    }
+                    return;
+                }
+
+                float hitChance = Math.Clamp(.64f - (f.Wavering ? .12f : 0f), .15f, .90f);
+                bool willHit = f.CombatDice.Next() < hitChance;
+                Vector3 origin = f.Eye + Facing.Forward(f.Yaw) * .45f;
+                Vector3 dirFlat = HorizontalDir(f.Feet, target.Feet);
+                Vector3 aimPoint = willHit
+                    ? target.Middle
+                    : WideShot.PastTheEar(target.Feet, dirFlat, side: 1f, radius: target.Spec.BodyRadius, ear: 1.45f);
+                Vector3 velocity = Vector3.Normalize(aimPoint - origin) * f.Spec.ShotSpeed;
+
+                f.ArrowsLeft--;
+                ShotsFired++;
+                arrows.Add(new YardArrow
+                {
+                    Id = nextArrowId++,
+                    ShooterId = f.NumericId,
+                    ShooterSide = f.Side,
+                    IntendedTargetId = target.NumericId,
+                    Position = origin,
+                    Velocity = velocity,
+                    Spared = willHit ? Spared.No : Spared.First,
+                    Flying = true,
+                });
+                f.ShotHitSettled = true;
+                f.ActionState = DoingIs.Recovery;
+                f.ActionTimer = 0f;
+                f.HoldsActiveTurn = false;
+                Emit("arrow-loosed", target.Name, f.Name, false);
+                break;
+
+            case DoingIs.Recovery:
+                if (f.ActionTimer >= f.Spec.AttackRecovery)
+                {
+                    f.ActionState = DoingIs.Free;
+                    f.ActionTimer = 0f;
+                    float jitter = f.CombatDice.Next() * .25f;
+                    f.Cooldown = (f.Wavering ? f.Spec.AttackCooldown * 1.45f : f.Spec.AttackCooldown) + jitter;
+                    f.Chooser.Ends();
+                }
+                break;
+
+            default:
+                f.ActionState = DoingIs.Free;
+                f.ActionTimer = 0f;
+                f.HoldsActiveTurn = false;
+                break;
+        }
+    }
+
+    private void StepWatchFleeing(YardFighter f, float seconds)
+    {
+        Vector3 prev = f.Feet;
+        if (GateOpen)
+        {
+            MoveToward(f, YardMap.OutsideGate, f.Spec.RunSpeed, seconds);
+            f.FledDistance += Vector3.Distance(prev, f.Feet);
+            f.FledDir = HorizontalDir(f.Feet, YardMap.OutsideGate);
+            if (f.Feet.Z >= YardMap.HalfZ + 1.8f)
+            {
+                f.Bout = YardBout.Escaped;
+                Emit("escaped-gate", f.Name, f.Name, false);
+            }
+        }
+        else
+        {
+            YardFighter? foe = Find(f.FocusTargetId);
+            Vector3 awayFrom = foe is not null ? foe.Feet : YardMap.GateCenter;
+            Vector3 away = HorizontalDir(awayFrom, f.Feet);
+            Vector3 goal = f.Feet + away * 4.5f;
+            goal = new Vector3(Math.Clamp(goal.X, -YardMap.HalfX + 1.2f, YardMap.HalfX - 1.2f), 0f, Math.Clamp(goal.Z, -YardMap.HalfZ + 1.2f, YardMap.HalfZ - 1.2f));
+            MoveToward(f, goal, f.Spec.RunSpeed, seconds);
+            f.FledDistance += Vector3.Distance(prev, f.Feet);
+        }
+    }
+
+    private void StepWatchFetchHelp(YardFighter f, float seconds)
+    {
+        Vector3 prev = f.Feet;
+        MoveToward(f, GateOpen ? YardMap.OutsideGate : YardMap.GateCenter, f.Spec.RunSpeed, seconds);
+        f.FledDistance += Vector3.Distance(prev, f.Feet);
+        f.FledDir = HorizontalDir(f.Feet, YardMap.OutsideGate);
+        if (GateOpen && f.Feet.Z >= YardMap.HalfZ + 1.8f)
+        {
+            f.FetchedHelp = true;
+            f.Bout = YardBout.Escaped;
+            Emit("fetches-help", f.Name, f.Name, false);
+        }
+    }
+
     internal YardFightSave Save() => new(
         Scenario,
         GateOpen,
         PreferInFront,
         Tactical,
+        Seed,
+        IsFar,
+        ForceFar,
+        Winner,
+        SettledAt,
+        NextFarClock,
+        FarMomentsCount,
+        aftermathSettled,
         Clock,
         StepCount,
         PlayerFeet,
@@ -1444,6 +2506,7 @@ internal sealed class YardFight
         nextArrowId,
         EnemyGroup.State,
         CompanionEnemyGroup?.State,
+        WatchGroup?.State,
         [.. Yields.All],
         [.. fighters.Select(f => f.Save())],
         [.. arrows.Select(a => a.Save())],
@@ -1453,6 +2516,13 @@ internal sealed class YardFight
     {
         Clock = saved.Clock;
         StepCount = saved.StepCount;
+        IsFar = saved.IsFar;
+        ForceFar = saved.ForceFar;
+        Winner = saved.Winner;
+        SettledAt = saved.SettledAt;
+        NextFarClock = saved.NextFarClock;
+        FarMomentsCount = saved.FarMomentsCount;
+        aftermathSettled = saved.AftermathSettled;
         PlayerFeet = saved.PlayerFeet;
         PlayerForward = saved.PlayerForward;
         PlayerHealth = saved.PlayerHealth;
@@ -1474,6 +2544,8 @@ internal sealed class YardFight
         EnemyGroup.State = saved.EnemyGroup;
         if (CompanionEnemyGroup is not null && saved.CompanionEnemyGroup is not null)
             CompanionEnemyGroup.State = saved.CompanionEnemyGroup;
+        if (WatchGroup is not null && saved.WatchGroup is not null)
+            WatchGroup.State = saved.WatchGroup;
         Yields.Restore(saved.Yields);
 
         foreach (YardFighterSave fs in saved.Fighters)

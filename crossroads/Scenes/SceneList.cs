@@ -75,6 +75,8 @@ internal static class SceneList
             making => new YardScene(making, YardScenario.Raiders)),
         ("road", "A dark road at night with three wolves and a companion beside you. One wolf howls to call the pack while the other two flank through the grass, and your companion holds a melee circle and turns of his own. Press V to look from above.",
             making => new YardScene(making, YardScenario.Wolves)),
+        ("hill", "The farmyard without you, watched from the north hill overlook: four raiders against four of the village watch, with places and no turn throttling. Walk off the ridge or rest (F, or 'rest 60' for an hour) and the fight goes on counted on the clock with the same wounds, arrows, courage and dice.",
+            making => new YardScene(making, YardScenario.Watch)),
     ];
 
     /// <summary>Scenes for a check of what is drawn. A tool starts them by name, and neither the menu nor any list has them, for there is nothing to play in them.</summary>
@@ -118,12 +120,12 @@ internal static class SceneList
         "skirmish" => SkirmishScene.From(text),
         "houses" => HousesScene.From(text),
         "letter" => HousesScene.From(text, letter: true),
-        "yard" or "road" => YardScene.From(text),
+        "yard" or "road" or "hill" => YardScene.From(text),
         "battle-bridge" or "battle-field" => BattleScene.From(text, field: name == "battle-field"),
         _ => throw new ArgumentException($"The {name} is never saved.", nameof(name)),
     };
 
-    internal static bool IsSaved(string name) => name is "village" or "robber" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter" or "yard" or "road";
+    internal static bool IsSaved(string name) => name is "village" or "robber" or "skirmish" or "battle-bridge" or "battle-field" or "village-mortal" or "raid" or "street" or "night" or "parish" or "island" or "wagon" or "flour" or "causeway" or "note" or "downpour" or "downpour-early" or "downpour-by-day" or "downpour-near" or "market" or "ring" or "hands" or "water" or "field" or "gate" or "breach" or "houses" or "letter" or "yard" or "road" or "hill";
 
     internal static bool Has(string name) => Maker(name) is not null;
 

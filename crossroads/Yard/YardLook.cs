@@ -27,6 +27,9 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
         RaiderCoat = new(.58f, .18f, .15f, 1),
         LeaderCoat = new(.72f, .24f, .14f, 1),
         ArcherCoat = new(.25f, .42f, .22f, 1),
+        WatchCoat = new(.16f, .38f, .72f, 1),
+        WatchLeaderCoat = new(.14f, .54f, .90f, 1),
+        Rope = new(.74f, .60f, .36f, 1),
         CompanionCoat = new(.18f, .45f, .68f, 1),
         WolfFur = new(.34f, .33f, .35f, 1),
         WolfDark = new(.20f, .20f, .22f, 1),
@@ -53,26 +56,30 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
         bodies.SeenFrom = seenFrom;
         ulong id = 1;
 
-        if (fight.Scenario == YardScenario.Raiders)
+        if (fight.Scenario is YardScenario.Raiders or YardScenario.Watch)
             id = DrawGate(id, fight.GateOpen);
 
-        for (int i = 0; i < fight.Fighters.Count; i++)
+        // Far away nobody has a body; near you every non-escaped fighter is drawn cleanly.
+        if (!(fight.Scenario == YardScenario.Watch && fight.IsFar))
         {
-            YardFighter f = fight.Fighters[i];
-            if (f.Bout == YardBout.Escaped) continue;
-            id = f.Spec.Kind == YardFighterKind.Wolf
-                ? DrawWolf(f, id)
-                : DrawHuman(f, id);
+            for (int i = 0; i < fight.Fighters.Count; i++)
+            {
+                YardFighter f = fight.Fighters[i];
+                if (f.Bout == YardBout.Escaped) continue;
+                id = f.Spec.Kind == YardFighterKind.Wolf
+                    ? DrawWolf(f, id)
+                    : DrawHuman(f, id);
+            }
+
+            // Draw flying / landed arrows.
+            for (int i = 0; i < fight.Arrows.Count; i++)
+                id = DrawArrow(fight.Arrows[i], id);
         }
 
-        // Draw flying / landed arrows.
-        for (int i = 0; i < fight.Arrows.Count; i++)
-            id = DrawArrow(fight.Arrows[i], id);
-
-        // In V overhead view (or flying view), show the player marker + full group tactical overlay.
+        // In V overhead view (or flying view), show the tactical overlay; omit sword viewmodel when watching from the hill.
         if (overhead)
             id = DrawOverheadOverlay(id);
-        else if (!flown)
+        else if (!flown && fight.Scenario != YardScenario.Watch)
             id = DrawPlayerWeapon(id);
     }
 
@@ -108,7 +115,12 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
 
     private ulong DrawHuman(YardFighter f, ulong id)
     {
-        Color coat = f.IsCompanion ? CompanionCoat : f.IsLeader ? LeaderCoat : f.Spec.IsRanged ? ArcherCoat : RaiderCoat;
+        Color coat = f.Side == "watch"
+            ? (f.IsLeader ? WatchLeaderCoat : WatchCoat)
+            : f.IsCompanion ? CompanionCoat
+            : f.IsLeader ? LeaderCoat
+            : f.Spec.IsRanged ? ArcherCoat
+            : RaiderCoat;
         double now = fight.Clock;
         ulong bodyId = FirstBodyId + f.NumericId;
 
@@ -126,6 +138,12 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
         {
             shown = bodies.Show(bodyId, f.Spec.Cast, new Fighting(Move.Kneel, .5f), f.Feet, f.Yaw, now);
             if (!shown) world.Draw(id++, new Box(f.Feet + Vector3.UnitY * .55f, new(.46f, 1.10f, .46f), coat), f.Yaw);
+            if (f.BoundAtWell)
+            {
+                // Rope bindings visible around the seated/kneeling captive at the well.
+                world.Draw(id++, new Box(f.Feet + Vector3.UnitY * .62f, new(.50f, .10f, .50f), Rope), f.Yaw);
+                world.Draw(id++, new Box(f.Feet + Vector3.UnitY * .85f, new(.44f, .08f, .44f), coat), f.Yaw);
+            }
             if (f.HasWeaponDropped)
                 world.Draw(id++, new Box(f.DroppedWeaponFeet + Vector3.UnitY * .04f, new(.06f, .04f, .90f), Steel), f.Yaw + .6f);
             return id;
@@ -160,11 +178,18 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
         {
             world.Draw(id++, new Box(f.Feet + Vector3.UnitY * (f.Spec.BodyHeight * .5f), new(.46f, f.Spec.BodyHeight, .44f), coat), f.Yaw);
         }
+        else if (fight.Scenario == YardScenario.Watch)
+        {
+            // Clear side livery tabard & leader crest so Watch (blue) vs Raiders (red/green) read cleanly from the hill overlook.
+            world.Draw(id++, new Box(f.Feet + Vector3.UnitY * 1.18f, new(.42f, .46f, .28f), coat), f.Yaw);
+            if (f.IsLeader)
+                world.Draw(id++, new Box(f.Feet + Vector3.UnitY * (f.Spec.BodyHeight + .10f), new(.12f, .16f, .34f), TurnCrown), f.Yaw);
+        }
 
         // Draw weapon (bow or sword) held cleanly at the fighter's right/left hand.
         Quaternion rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, -f.Yaw);
         Vector3 Local(Vector3 v) => f.Feet + Vector3.Transform(new Vector3(v.X, v.Y, -v.Z), rot);
-        if (f.Spec.IsRanged)
+        if (f.EffectiveRanged)
         {
             Vector3 bowPos = Local(new(-.18f, 1.32f, .42f));
             world.Draw(id++, new Box(bowPos, new(.05f, 1.25f, .07f), Wood), f.Yaw);
@@ -256,12 +281,15 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
     /// </summary>
     private ulong DrawOverheadOverlay(ulong id)
     {
-        // 1. Player avatar marker + facing wedge + inner melee circle + outer waiting ring.
+        // 1. Player avatar marker + facing wedge (and melee circles only when the player is in the fight).
         float playerYaw = Facing.Yaw(fight.PlayerForward, 0f);
         world.Draw(id++, new Box(fight.PlayerFeet + Vector3.UnitY * .95f, new(.58f, 1.85f, .58f), PlayerBlue) { Shines = true }, playerYaw);
         world.Draw(id++, new Box(fight.PlayerFeet + fight.PlayerForward * .85f + Vector3.UnitY * .12f, new(.22f, .08f, .85f), PlayerBlue) { Shines = true }, playerYaw);
-        id = DrawFloorRing(id, fight.PlayerFeet, radius: 1.75f, segments: 18, thickness: .08f, RingInner);
-        id = DrawFloorRing(id, fight.PlayerFeet, radius: 3.05f, segments: 24, thickness: .06f, RingWait);
+        if (fight.Scenario != YardScenario.Watch)
+        {
+            id = DrawFloorRing(id, fight.PlayerFeet, radius: 1.75f, segments: 18, thickness: .08f, RingInner);
+            id = DrawFloorRing(id, fight.PlayerFeet, radius: 3.05f, segments: 24, thickness: .06f, RingWait);
+        }
 
         // 2. Companion's independent melee circle & marker (in Wolves scenario).
         if (fight.Companion is { Alive: true } comp)
@@ -270,7 +298,7 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
             id = DrawFloorRing(id, comp.Feet, radius: 1.70f, segments: 16, thickness: .08f, CompanionTeal);
         }
 
-        // 3. Per-fighter GroupPart beacon, slot/wait floor pad + tether, archer sightline, and active turn crown.
+        // 3. Per-fighter GroupPart beacon, slot/wait floor pad + tether, archer sightline, and active turn/swing crown.
         for (int i = 0; i < fight.Fighters.Count; i++)
         {
             YardFighter f = fight.Fighters[i];
@@ -278,10 +306,13 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
 
             GroupPart part = fight.PartOf(f);
             Color partColor = f.Broken ? PartBroken : ColorForPart(part);
+            Color ringColor = fight.Scenario == YardScenario.Watch
+                ? (f.Side == "watch" ? WatchLeaderCoat : LeaderCoat)
+                : partColor;
             float beaconY = f.Spec.BodyHeight + .65f;
 
-            // Floor halo ring under fighter in their GroupPart color.
-            id = DrawFloorRing(id, f.Feet, radius: .62f, segments: 8, thickness: .09f, partColor);
+            // Floor halo ring under fighter (side color in Watch, GroupPart color in Raiders/Wolves).
+            id = DrawFloorRing(id, f.Feet, radius: .62f, segments: 8, thickness: .09f, ringColor);
 
             // Distinct overhead shape per GroupPart (legible from top-down camera!).
             switch (part)
@@ -298,7 +329,10 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
                     break;
                 case GroupPart.Shoots:
                     world.Draw(id++, new Box(f.Feet + Vector3.UnitY * beaconY, new(.24f, .24f, .92f), partColor) { Shines = true }, f.Yaw);
-                    id = DrawFloorLine(id, f.Feet, fight.PlayerFeet, .07f, LineClear);
+                    Vector3 shotTarget = fight.Scenario == YardScenario.Watch && fight.Find(f.FocusTargetId) is { Alive: true } watchFoe
+                        ? watchFoe.Feet
+                        : fight.PlayerFeet;
+                    id = DrawFloorLine(id, f.Feet, shotTarget, .07f, LineClear);
                     break;
                 case GroupPart.Covers:
                     world.Draw(id++, new Box(f.Feet + Vector3.UnitY * beaconY, new(.95f, .22f, .26f), partColor) { Shines = true }, f.Yaw);
@@ -320,15 +354,17 @@ internal sealed class YardLook(YardFight fight, BoxWorld world, Bodies bodies)
                 id = DrawFloorLine(id, f.Feet, f.LastPlace.Point, .06f, padColor);
             }
 
-            // Active turn holder crown + bright attack line to whoever they hold the turn on (player OR companion!).
+            // Active turn/swing holder crown + bright attack line to their current target.
             if (f.HoldsActiveTurn)
             {
                 Vector3 crown = f.Feet + Vector3.UnitY * (beaconY + .55f);
                 world.Draw(id++, new Box(crown, new(.95f, .18f, .22f), TurnCrown) { Shines = true });
                 world.Draw(id++, new Box(crown, new(.22f, .18f, .95f), TurnCrown) { Shines = true });
-                Vector3 turnTarget = f.FocusTargetId == YardDefinitions.CompanionNumericId && fight.Companion is { Alive: true } c
-                    ? c.Feet
-                    : fight.PlayerFeet;
+                Vector3 turnTarget = fight.Scenario == YardScenario.Watch && fight.Find(f.FocusTargetId) is { Alive: true } targetFoe
+                    ? targetFoe.Feet
+                    : f.FocusTargetId == YardDefinitions.CompanionNumericId && fight.Companion is { Alive: true } c
+                        ? c.Feet
+                        : fight.PlayerFeet;
                 id = DrawFloorLine(id, f.Feet, turnTarget, .12f, TurnCrown);
             }
         }

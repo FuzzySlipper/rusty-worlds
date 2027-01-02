@@ -1,0 +1,16 @@
+# Four raiders against four of the village watch, watched from the north hill overlook (#13207).
+start hill
+expect leader
+expect watch-leader
+wait 1
+yard-view
+wait 1
+yard-view
+reload
+away far
+wait 2
+reload
+away near
+rest 60
+reload
+wait 1
