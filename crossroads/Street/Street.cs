@@ -237,7 +237,8 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         // How much is behind it depends on when somebody looks, and then it stays as it is. Whoever hid it has long forgotten.
         Put("hatch", StreetMap.Hatch, thing => thing.Give(new HoldsThings(Contents)
         {
-            Look = LookInside, LookEmpty = Empty, Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 20 + (ulong)filling.Now % 10),
+            Look = LookInside, LookEmpty = Empty, Layout = new PackLayout(StreetGoods.InARow, StreetGoods.ContainerPlaces),
+            Fills = filling => Goods.Put(filling.Edit, filling.Container, Wares.Coin, 20 + (ulong)filling.Now % 10),
         }).Give(Lid()).Give(new Hidden()).Give(new Belongs(Whose, Owner.Nobody)), Vector3.UnitX);
         Put("shelf", StreetMap.Shelf, thing => thing.Give(new Trades(this)).Give(Selling((StreetGoods.Bread, Loaves), (Wares.Apple, 8))));
         Put("bag", StreetMap.Bag, thing =>
@@ -285,12 +286,12 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
                 if (follows is not null) filling.Edit.Follow(filling.Container, filling.Edit.Inventory.View(filling.Container.Owner).UniqueItems[0].Entity, follows, new(StreetTales.LayThere));
             },
         });
-        HoldsThings Holding(params (ItemDefinition Item, ulong Count)[] first) => new(Contents) { Look = LookInside, LookEmpty = Empty, Fills = first.Length == 0 ? null : filling => Fill(filling, first) };
+        HoldsThings Holding(params (ItemDefinition Item, ulong Count)[] first) => new(Contents) { Look = LookInside, LookEmpty = Empty, Layout = new PackLayout(StreetGoods.InARow, StreetGoods.ContainerPlaces), Fills = first.Length == 0 ? null : filling => Fill(filling, first) };
         // What the shop sells is the shop's, whoever stands there, and every morning there is as much of it again. What somebody
         // else has put there, or sold to it, stays.
         HoldsThings Selling(params (ItemDefinition Item, ulong Count)[] goods) => new(Contents)
         {
-            Look = LookInside, LookEmpty = Empty, FillsAgain = last => time.Morning(last) < time.Morning(played),
+            Look = LookInside, LookEmpty = Empty, Layout = new PackLayout(StreetGoods.InARow, StreetGoods.ContainerPlaces), FillsAgain = last => time.Morning(last) < time.Morning(played),
             Fills = filling => Fill(filling, [.. goods.Select(one => (one.Item, one.Count - Math.Min(one.Count, Goods.Unmarked(filling.Container, one.Item))))]),
         };
         Openable Door(Leaf leaf) => new(Doorways, ToOpen with { Carries = 6 }, ToShut with { Carries = 6 }) { Takes = .8f, WhenOpen = leaf.WhenOpen };
@@ -612,7 +613,7 @@ internal sealed class Street : IActorMaker<Kept, Notes>, IRosterRules, IMindRule
         {
             HoldsThings pack = new(Contents, Goods.Open(actor.Entity, who, kept?.Pack ?? InPack(origin), who == Player ? StreetGoods.Places : 0, who == Player ? place => Hotbar?.AsksFor(place) == true : null, who == Player ? place => Hotbar?.IsTaken(place) == true : null), who)
             {
-                Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = who == Player ? new PackLayout(StreetGoods.InARow) { SortsFrom = StreetGoods.InARow } : null,
+                Look = new(Look, "Search"), LookEmpty = new(Look, "Search (nothing left)"), Layout = who == Player ? new PackLayout(StreetGoods.InARow) { SortsFrom = 4 } : null,
             };
             actor.Give(pack).Give(new PackUses(Contents, food)).Give(new Provisions(Contents));
             pack.Layout?.Restore(pack, kept?.Laid);

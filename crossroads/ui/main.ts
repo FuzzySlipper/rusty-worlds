@@ -2,9 +2,9 @@ import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel,
 import { addOptionsMenu } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountControls, CONTROLS_CONTRACT, CONTROLS_INTENT } from './controls.js';
-import { CROSSROADS_CURSOR_ART } from './cursor-art.js';
+import { buildCrossroadsCursorArt, CROSSROADS_CURSOR_ART } from './cursor-art.js';
 import { mountHands } from './hands.js';
-import { CROSSROADS_EMBLEM_URL, inferRadialIcon, renderCrossroadsIcon } from './icons.js';
+import { CROSSROADS_EMBLEM_URL, inferRadialIcon, radialArtUrl, renderCrossroadsIcon } from './icons.js';
 import { mountTabbed } from './menu.js';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
@@ -237,12 +237,73 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     follow(resumeGameplay);
   };
 
-  // 5. Hotbar, Pack, Equipment & Transfer (wired to custom cursor & bulletproof drag guards)
+  // 5. Hotbar, Pack, Equipment & Transfer (wired to custom cursor, compact 48-slot sockets & uniform hotbar)
+  const paintPicture = (picture: string): string => {
+    if (!picture) return '';
+    const match = /^pictures\/([a-z0-9-]+)\.svg$/i.exec(picture.trim());
+    return match ? `ui-art/items/${match[1]}.png` : picture;
+  };
+  const inferHotbarArt = (text: string, picture: string): string => {
+    const painted = paintPicture(picture);
+    if (painted) return painted;
+    return text.trim() ? radialArtUrl(inferRadialIcon(text)) : '';
+  };
+  const decoratePackSide = <T extends { readonly places: readonly ({ readonly picture: string } | null)[] }>(side: T | null): T | null => (
+    side
+      ? {
+          ...side,
+          places: side.places.map((p) => (p ? { ...p, picture: paintPicture(p.picture) } : null)),
+        }
+      : null
+  );
+  const decoratePack = (facts: PackFacts | null): PackFacts | null => {
+    if (!facts || !facts.sides) return facts;
+    return {
+      ...facts,
+      sides: {
+        open: decoratePackSide(facts.sides.open),
+        own: decoratePackSide(facts.sides.own)!,
+        worn: facts.sides.worn
+          ? {
+              ...facts.sides.worn,
+              places: facts.sides.worn.places.map((slot) => (
+                slot.holds
+                  ? { ...slot, holds: { ...slot.holds, picture: paintPicture(slot.holds.picture) } }
+                  : slot
+              )),
+            }
+          : facts.sides.worn,
+      },
+    };
+  };
+  const decorateHotbar = (facts: HotbarFacts | null): HotbarFacts | null => {
+    if (!facts || !facts.lies) return facts;
+    return {
+      ...facts,
+      lies: {
+        rows: facts.lies.rows.map((row) => ({
+          ...row,
+          places: row.places.map((place) => ({
+            ...place,
+            picture: place.key !== null ? inferHotbarArt(place.text, place.picture) : '',
+          })),
+        })),
+        carried: facts.lies.carried
+          ? {
+              ...facts.lies.carried,
+              picture: inferHotbarArt(facts.lies.carried.words, facts.lies.carried.picture),
+            }
+          : null,
+      },
+    };
+  };
+
   const filling = mountHotbar(root, {
     ask: (data) => context.intents?.claim(HOTBAR_INTENT, { kind: 'product-payload', contract: HOTBAR_CONTRACT, data: { ...data } }),
     opened: openedDeferred('filling'),
     cursor,
     clearOnDropOff: true,
+    compactSlots: true,
     onDragState: (d) => { draggingHotbar = d; },
   });
   const pack = mountPack(root, {
@@ -251,6 +312,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     onto: filling,
     cursor,
     enableSplitDialog: true,
+    compactGrid: true,
+    showMarks: false,
     onDragState: (d) => { draggingPack = d; },
   });
   const tabbed = mountTabbed(root, {
@@ -285,42 +348,42 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     }
   };
 
-  // 6. Enhanced Radial Menu with SVG wedges, duotone icons, and drag-collision guard
+  // 6. Enhanced Radial Menu with astrolabe metalwork, gilded medallions, SVG wedges, and drag-collision guard
   const applyRadialWedgeAttrs = (host: HTMLElement): void => {
     const paths = host.querySelectorAll('.wedges path');
     for (let i = 0; i < paths.length; i++) {
       const p = paths[i]!;
       const cls = p.getAttribute('class') ?? '';
       if (cls.includes('empty')) {
-        p.setAttribute('fill', '#101216');
-        p.setAttribute('fill-opacity', '0.22');
-        p.setAttribute('stroke', '#d9a44b');
-        p.setAttribute('stroke-opacity', '0.10');
-        p.setAttribute('stroke-width', '0.6');
-      } else if (cls.includes('chosen')) {
-        p.setAttribute('fill', '#d9a44b');
+        p.setAttribute('fill', '#100d0a');
         p.setAttribute('fill-opacity', '0.28');
-        p.setAttribute('stroke', '#f7d58b');
-        p.setAttribute('stroke-opacity', '0.95');
-        p.setAttribute('stroke-width', '1.8');
+        p.setAttribute('stroke', '#8f6b32');
+        p.setAttribute('stroke-opacity', '0.16');
+        p.setAttribute('stroke-width', '0.7');
+      } else if (cls.includes('chosen')) {
+        p.setAttribute('fill', '#e5a93e');
+        p.setAttribute('fill-opacity', '0.36');
+        p.setAttribute('stroke', '#ffdfa0');
+        p.setAttribute('stroke-opacity', '0.98');
+        p.setAttribute('stroke-width', '2.1');
       } else if (cls.includes('minded')) {
-        p.setAttribute('fill', '#e2b25c');
-        p.setAttribute('fill-opacity', '0.18');
-        p.setAttribute('stroke', '#e2b25c');
-        p.setAttribute('stroke-opacity', '0.85');
-        p.setAttribute('stroke-width', '1.2');
+        p.setAttribute('fill', '#c26928');
+        p.setAttribute('fill-opacity', '0.28');
+        p.setAttribute('stroke', '#e8a84a');
+        p.setAttribute('stroke-opacity', '0.88');
+        p.setAttribute('stroke-width', '1.3');
       } else if (cls.includes('cannot')) {
-        p.setAttribute('fill', '#1c1818');
-        p.setAttribute('fill-opacity', '0.45');
-        p.setAttribute('stroke', '#827c72');
-        p.setAttribute('stroke-opacity', '0.24');
+        p.setAttribute('fill', '#1a1513');
+        p.setAttribute('fill-opacity', '0.52');
+        p.setAttribute('stroke', '#6a5d4e');
+        p.setAttribute('stroke-opacity', '0.28');
         p.setAttribute('stroke-width', '0.8');
       } else {
-        p.setAttribute('fill', '#2a2e36');
-        p.setAttribute('fill-opacity', '0.52');
-        p.setAttribute('stroke', '#d9a44b');
-        p.setAttribute('stroke-opacity', '0.28');
-        p.setAttribute('stroke-width', '0.9');
+        p.setAttribute('fill', '#221c15');
+        p.setAttribute('fill-opacity', '0.70');
+        p.setAttribute('stroke', '#b88940');
+        p.setAttribute('stroke-opacity', '0.42');
+        p.setAttribute('stroke-width', '1.0');
       }
     }
   };
@@ -485,7 +548,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     if (patch.textScale !== undefined) theme.setTextScale(prefs.textScale);
     if (patch.contrast !== undefined) theme.setContrast(prefs.contrast);
     if (patch.motion !== undefined) theme.setMotion(prefs.motion);
-    if (patch.cursorSize !== undefined) theme.setTokens({ '--worlds-cursor-size': `${prefs.cursorSize}px` });
+    if (patch.cursorSize !== undefined) {
+      theme.setTokens({ '--worlds-cursor-size': `${prefs.cursorSize}px` });
+      cursor.setArt(buildCrossroadsCursorArt(prefs.cursorSize));
+    }
     if (patch.customCursor !== undefined) cursor.setActive(prefs.customCursor && free);
     if (patch.showWedges !== undefined) {
       const wedgeEl = commands.element.querySelector('.wedges') as SVGElement | null;
@@ -708,12 +774,13 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     saving.textContent = facts.saving;
     use.textContent = facts.use;
     talk.show(facts.talk);
-    pack.show(facts.packInMenu ? null : facts.pack);
-    tabbed.show(facts.packInMenu ? facts.pack : null, facts.notice);
+    const paintedPack = decoratePack(facts.pack);
+    pack.show(facts.packInMenu ? null : paintedPack);
+    tabbed.show(facts.packInMenu ? paintedPack : null, facts.notice);
     controls.show(facts.controlsPage);
     commands.show(decorateCommands(facts.commands));
     if (facts.commands) applyRadialWedgeAttrs(commands.element);
-    filling.show(facts.filling);
+    filling.show(decorateHotbar(facts.filling));
     compass.show(facts.compass);
     map.show(facts.map);
     journal.show(enrichJournal(facts.journal));
@@ -732,7 +799,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       hotbar.replaceChildren(
         ...places.map((place) => {
           const line = document.createElement('li');
-          makePicture(line).show(place.picture);
+          makePicture(line).show(place.empty ? '' : inferHotbarArt(place.text, place.picture));
           const says = document.createElement('span');
           says.textContent = place.whyNot === '' ? place.text : `${place.text} (${place.whyNot})`;
           line.append(says);

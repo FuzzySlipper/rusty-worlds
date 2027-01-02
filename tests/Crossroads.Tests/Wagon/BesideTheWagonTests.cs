@@ -116,32 +116,32 @@ public sealed class BesideTheWagonTests
         stage.Step(default, 1 / 60f);
         Assert.Null(stage.Ask(new("pack")));
         Search search = stage.Hands!.Search!;
-        Assert.Equal(("beans 11 | - | - | -", "weighs 11 of 34", "weighs 11"), (Laid(search.Mine), stage.Scene.Holds(own: true), stage.Scene.About(search.Mine.Places[0]!.Value.Lot)));
-        foreach (int some in (int[])[2, 3, 4]) Assert.Null(stage.Ask(new("split", "beans", some)));
-        Assert.Equal("beans 2 | beans 2 | beans 3 | beans 4 | - | - | - | -", Laid(search.Mine));
+        Assert.Equal(("beans 11 | - | - | - | - | - | - | -", "weighs 11 of 34", "weighs 11"), (Laid(search.Mine), stage.Scene.Holds(own: true), stage.Scene.About(search.Mine.Places[0]!.Value.Lot)));
+        foreach (int some in (int[])[1, 1, 1, 1, 1, 2, 2]) Assert.Null(stage.Ask(new("split", "beans", some)));
+        Assert.Equal("beans 2 | beans 1 | beans 1 | beans 1 | beans 1 | beans 1 | beans 2 | beans 2 | - | - | - | - | - | - | - | -", Laid(search.Mine));
         // By the keys: the last pile goes into the new row.
-        search.Choose(ofOwn: true, 3);
+        search.Choose(ofOwn: true, 7);
         Assert.Null(search.PickUp());
         search.Go(0, 1);
         Assert.Null(search.PutDown());
-        Assert.Equal("beans 2 | beans 2 | beans 3 | - | - | - | - | beans 4", Laid(search.Mine));
+        Assert.Equal("beans 2 | beans 1 | beans 1 | beans 1 | beans 1 | beans 1 | beans 2 | - | - | - | - | - | - | - | - | beans 2", Laid(search.Mine));
         search.Close();
         stage.Reload();
         Assert.Null(stage.Ask(new("search", "store")));
         search = stage.Hands!.Search!;
-        Assert.Equal(("store", "beans 2 | beans 2 | beans 3 | - | - | - | - | beans 4"), (search.Showing, Laid(search.Mine)));
+        Assert.Equal(("store", "beans 2 | beans 1 | beans 1 | beans 1 | beans 1 | beans 1 | beans 2 | - | - | - | - | - | - | - | - | beans 2"), (search.Showing, Laid(search.Mine)));
         // Over to the store and back into another place.
-        search.Choose(ofOwn: true, 7);
+        search.Choose(ofOwn: true, 15);
         Assert.Null(search.PickUp());
         search.Turn();
         Assert.Null(search.PutDown());
-        Assert.Equal((4ul, "beans 2 | beans 2 | beans 3 | -"), (search.Inside.Single().Lot.Count, Laid(search.Mine)));
+        Assert.Equal((2ul, "beans 2 | beans 1 | beans 1 | beans 1 | beans 1 | beans 1 | beans 2 | -"), (search.Inside.Single().Lot.Count, Laid(search.Mine)));
         search.Choose(ofOwn: false, 0);
         Assert.Null(search.PickUp());
-        search.Choose(ofOwn: true, 3);
+        search.Choose(ofOwn: true, 7);
         Assert.Null(search.PutDown());
         Assert.Null(stage.Ask(new("sort")));
-        Assert.Equal("beans 11 | - | - | -", Laid(search.Mine));
+        Assert.Equal("beans 11 | - | - | - | - | - | - | -", Laid(search.Mine));
 
         static string Laid(SearchSide side) => string.Join(" | ", side.Places.Select(there => there is SearchLine line ? $"{line.Name} {line.Lot.Count}" : "-"));
     });

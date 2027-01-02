@@ -53,6 +53,7 @@
     <RustyEngineProductUiInput Include="$(TypeScriptRoot)/package-lock.json" />
     <!-- The pictures of things, which the page loads by itself. -->
     <RustyEngineProductUiContent Include="pictures" />
+    <RustyEngineProductUiContent Include="ui-art" />
   </ItemGroup>
 
   <!-- The models of small cubes, from the Voxel Lab's files into those that the Engine opens. They are packed again when one of the Lab's files
