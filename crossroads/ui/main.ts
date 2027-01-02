@@ -574,6 +574,18 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   };
   const resetPrefs = (): void => applyPrefs(DEFAULT_CROSSROADS_PREFS);
   const syncGameMenuState = (): void => {
+    const wasOpen = gameMenu.isOpen();
+    const bodyEl = wasOpen ? (gameMenu.element.querySelector('.worlds-game-menu__body') as HTMLElement | null) : null;
+    const prevScroll = bodyEl?.scrollTop ?? 0;
+    const activeEl = wasOpen ? (document.activeElement as HTMLElement | null) : null;
+    const focusInside = activeEl !== null && gameMenu.element.contains(activeEl);
+    let focusIndex = -1;
+    let focusRowText = '';
+    if (focusInside && activeEl) {
+      const items = Array.from(gameMenu.element.querySelectorAll<HTMLElement>('.worlds-game-menu__body button, .worlds-game-menu__body [tabindex="0"]'));
+      focusIndex = items.indexOf(activeEl);
+      focusRowText = activeEl.closest('.worlds-game-menu__setting-row')?.querySelector('.worlds-game-menu__setting-label')?.textContent ?? '';
+    }
     gameMenu.update({
       title: 'Crossroads',
       subtitle: `${lastScene ? lastScene[0]!.toUpperCase() + lastScene.slice(1) : 'Crossroads'}${lastTime ? ` · ${lastTime}` : ''}`,
@@ -584,7 +596,24 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       }),
       controlsGroups: CROSSROADS_CONTROLS_GROUPS,
     });
+    if (wasOpen) {
+      const nextBody = gameMenu.element.querySelector('.worlds-game-menu__body') as HTMLElement | null;
+      if (nextBody && prevScroll > 0) nextBody.scrollTop = prevScroll;
+      if (focusInside) {
+        const items = Array.from(gameMenu.element.querySelectorAll<HTMLElement>('.worlds-game-menu__body button, .worlds-game-menu__body [tabindex="0"]'));
+        let target: HTMLElement | undefined;
+        if (focusRowText) {
+          const row = Array.from(gameMenu.element.querySelectorAll<HTMLElement>('.worlds-game-menu__setting-row')).find(
+            (r) => (r.querySelector('.worlds-game-menu__setting-label')?.textContent ?? '') === focusRowText,
+          );
+          target = row?.querySelector<HTMLElement>('button, [tabindex="0"]') ?? undefined;
+        }
+        if (!target && focusIndex >= 0 && focusIndex < items.length) target = items[focusIndex];
+        target?.focus?.();
+      }
+    }
   };
+  void pageOptions.refresh();
   const unsubscribeOptions = pageOptions.subscribe(() => {
     if (gameMenu.isOpen()) syncGameMenuState();
   });
