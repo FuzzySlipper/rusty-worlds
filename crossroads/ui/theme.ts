@@ -27,11 +27,13 @@ export const CROSSROADS_SKIN_CSS = `
   }
 
   /* Game menu polish */
+  .worlds-game-menu__btn { padding: 8px 14px; }
   .worlds-game-menu__btn.is-primary {
     background: linear-gradient(180deg, rgb(217 164 75 / .34), rgb(164 114 42 / .28));
     border-color: var(--worlds-accent-bright);
   }
   .worlds-game-menu__btn.is-danger:first-of-type { margin-top: 4px; }
+  .worlds-journal .tabs { margin-bottom: 6px; }
 
   /* Character sheet equipment silhouettes */
   .worlds-character__gear-slot { position: relative; padding-left: 50px; }
@@ -203,12 +205,15 @@ export const CROSSROADS_SKIN_CSS = `
 
   /* Ornamental menu crest */
   .worlds-game-menu__crest {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
+    padding: 3px;
+    box-sizing: border-box;
     border-radius: 50%;
+    background: var(--worlds-bg-recessed);
     border: 1px solid var(--worlds-accent-border);
     box-shadow: var(--worlds-shadow-sm);
-    object-fit: cover;
+    object-fit: contain;
     flex: none;
   }
   .worlds-game-menu__frame,
@@ -328,15 +333,17 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-pack .place .about.why { color: var(--worlds-danger); font-weight: 600; }
   .worlds-pack .place.empty { background: var(--worlds-bg-slot-empty); border-style: dashed; border-color: var(--worlds-border-subtle); }
   .worlds-pack .place.takes { border-color: var(--worlds-success); background: var(--worlds-success-soft); }
+  .worlds-pack .place.takes:hover { border-color: var(--worlds-accent-bright); background: rgb(126 176 116 / .32); box-shadow: var(--worlds-shadow-glow); }
   .worlds-pack .place.cannot { opacity: .45; border-color: var(--worlds-danger); }
   .worlds-pack .place.carried { opacity: .45; border-style: dashed; border-color: var(--worlds-ink-muted); }
   .worlds-pack .place.chosen { border-color: var(--worlds-accent-bright); opacity: 1; box-shadow: var(--worlds-shadow-glow); }
   .worlds-pack .place[data-rarity="uncommon"] { border-bottom-color: var(--worlds-success); }
   .worlds-pack .place[data-rarity="rare"] { border-bottom-color: var(--worlds-info); }
   .worlds-pack .place[data-rarity="unique"] { border-bottom-color: var(--worlds-accent-bright); }
-  .worlds-pack .foot { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; align-items: center; width: min(68em, 94vw); }
-  .worlds-pack .said { grid-column: 1 / -1; min-height: 1.3em; margin: 0; color: var(--worlds-warning); font-weight: 600; }
-  .worlds-pack .keys { grid-column: 1 / -1; min-height: 2.4em; margin: 0; }
+  .worlds-pack .foot { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 12px; align-items: center; width: min(68em, 94vw); padding: 10px 14px; }
+  .worlds-pack .said { grid-column: 1 / -1; margin: 0; color: var(--worlds-warning); font-weight: 600; }
+  .worlds-pack .said:empty { display: none; }
+  .worlds-pack .keys { grid-column: 1 / -1; min-height: 0; margin: 0; }
   .worlds-pack .amount, .worlds-pack .uses { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .worlds-pack .amount .picture { width: 1.9em; height: 1.9em; }
   .worlds-pack .many { min-width: 2em; text-align: center; font-family: var(--worlds-font-mono); }
@@ -402,8 +409,8 @@ export const CROSSROADS_SKIN_CSS = `
   .worlds-hotbar .places { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
   .worlds-hotbar .place { position: relative; min-height: 4em; padding: 4px 6px; box-sizing: border-box; overflow: hidden; background: var(--worlds-bg-slot); border: 2px solid var(--worlds-border-subtle); border-radius: var(--worlds-radius-sm); font-size: var(--worlds-font-size-xs); line-height: 1.25; transition: transform var(--worlds-motion-fast) var(--worlds-motion-ease), border-color var(--worlds-motion-fast) var(--worlds-motion-ease); }
   .worlds-hotbar .place.is-pulsing { transform: scale(1.06); border-color: var(--worlds-accent-bright); box-shadow: var(--worlds-shadow-glow); }
-  .worlds-hotbar .place.pictured { display: grid; grid-template-columns: auto 1fr; gap: 0 5px; align-content: start; }
-  .worlds-hotbar .place .picture { grid-row: 1 / span 2; width: 2.8em; height: 2.8em; }
+  .worlds-hotbar .place.pictured { display: grid; grid-template-columns: auto 1fr; gap: 2px 6px; align-items: center; align-content: center; }
+  .worlds-hotbar .place .picture { grid-row: 1 / span 2; width: 2.5em; height: 2.5em; align-self: center; }
   .worlds-hotbar .place .count { position: absolute; right: 4px; bottom: 2px; font-family: var(--worlds-font-mono); font-weight: 700; color: var(--worlds-accent-bright); }
   .worlds-hotbar .place .cooldown { position: absolute; inset: auto 0 0 0; background: rgb(0 0 0 / .55); pointer-events: none; }
   .worlds-hotbar .label { display: block; color: var(--worlds-accent); font-family: var(--worlds-font-mono); font-weight: 700; font-size: var(--worlds-font-size-xs); }

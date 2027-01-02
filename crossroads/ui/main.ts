@@ -4,7 +4,7 @@ import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountControls, CONTROLS_CONTRACT, CONTROLS_INTENT } from './controls.js';
 import { CROSSROADS_CURSOR_ART } from './cursor-art.js';
 import { mountHands } from './hands.js';
-import { inferRadialIcon, renderCrossroadsIcon } from './icons.js';
+import { CROSSROADS_EMBLEM_URL, inferRadialIcon, renderCrossroadsIcon } from './icons.js';
 import { mountTabbed } from './menu.js';
 import { mountNight } from './night.js';
 import { mountRing } from './ring.js';
@@ -498,12 +498,12 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       controlsGroups: CROSSROADS_CONTROLS_GROUPS,
     },
   });
-  // Insert bespoke hammered-brass compass emblem into Game Menu header
-  const menuHead = gameMenu.element.querySelector('.worlds-game-menu__head');
+  // Insert bespoke hammered-brass compass emblem into Game Menu header (data URI renders instantly in Servo & Chromium)
+  const menuHead = gameMenu.element.querySelector('.worlds-game-menu__head') as HTMLElement | null;
   if (menuHead) {
     const crest = document.createElement('img');
     crest.className = 'worlds-game-menu__crest';
-    crest.src = 'pictures/ui-emblem.png';
+    crest.src = CROSSROADS_EMBLEM_URL;
     crest.alt = '';
     crest.draggable = false;
     menuHead.insertBefore(crest, menuHead.firstChild);
@@ -580,7 +580,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   let typedIn = false;
   let typingKeys: readonly string[] = [], menuKeys: readonly string[] = [];
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.repeat || menu.isOpen()) return;
+    if (event.repeat || menu.isOpen() || gameMenu.isOpen()) return;
     const inField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
     if (!inField && !typing.hasKeys() && !developer.hasKeys()) {
       if (event.code === 'KeyY' || event.code === 'F2') {
