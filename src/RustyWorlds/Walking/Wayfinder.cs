@@ -650,8 +650,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         Vector3 next = Bodies.Planar(way.Next - goal) <= Rounded ? goal with { Y = way.Next.Y } : way.Next;
         legs[walker.Id] = new(way.Own, way.Next, grid);
-        Vector3 to = MakesFor(walker.Body, floor, way.Own, next, goal, grid, request.Stride, null);
-        return Onward(walker, request, floor, Millimetres(Bodies.Within(floor, to, request.Stride)), Millimetres(Bodies.Within(floor, next, request.Stride)), goal, grid, why);
+        Vector3 to = MakesFor(walker.Body, floor, way.Own, next, goal, grid, request.Stride, null, out bool clearLine);
+        return Onward(walker, request, floor, Millimetres(Bodies.Within(floor, to, request.Stride)), Millimetres(Bodies.Within(floor, next, request.Stride)), goal, grid, why, clearLine);
     }
 
     /// <summary>A step along a kept route, to its next point.</summary>
@@ -659,8 +659,8 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     {
         Vector3 own = route.OwnStand(floor);
         legs[walker.Id] = new(own, next, route.Grid.Id);
-        Vector3 to = MakesFor(walker.Body, floor, own, next, goal, route.Grid.Id, request.Stride, route);
-        return Onward(walker, request, floor, Bodies.Within(floor, to, request.Stride), Bodies.Within(floor, next, request.Stride), goal, route.Grid.Id, why);
+        Vector3 to = MakesFor(walker.Body, floor, own, next, goal, route.Grid.Id, request.Stride, route, out bool clearLine);
+        return Onward(walker, request, floor, Bodies.Within(floor, to, request.Stride), Bodies.Within(floor, next, request.Stride), goal, route.Grid.Id, why, clearLine);
     }
 
     private static Vector3 Millimetres(Vector3 point)
@@ -675,16 +675,25 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// the wall. Then the walker goes to the nearest place on the line that was checked, and on from there; or, if the way to that
     /// isn't clear either, to where its own cell is stood in.
     /// </summary>
-    private Vector3 MakesFor(BodySize body, Vector3 floor, Vector3 own, Vector3 next, Vector3 goal, ulong grid, float stride, WalkRoute? kept)
+    private Vector3 MakesFor(BodySize body, Vector3 floor, Vector3 own, Vector3 next, Vector3 goal, ulong grid, float stride, WalkRoute? kept, out bool clearLine)
     {
+        clearLine = false;
         // Nobody has checked a line to a goal, which may lie anywhere in its cell.
         bool ends = Bodies.Planar(next - goal) <= Rounded;
-        if (kept is not null ? kept.OnClearLine(floor, own, next, ends, Rounded) : !ends && Bodies.FromLine(floor, own, next) <= Rounded) return next;
+        if (kept is not null ? kept.OnClearLine(floor, own, next, ends, Rounded) : !ends && Bodies.FromLine(floor, own, next) <= Rounded)
+        {
+            clearLine = kept is not null;
+            return next;
+        }
         if (ground.ClearWay(body, floor, next))
         {
             kept?.KeepClearLine(floor, next);
             return next;
         }
+        // A body wider than the grid's may stand clear of a wall while its route's stand-points reach into it:
+        // let it continue toward next (where OffWalls slides it along the wall) instead of pulling it back onto the wall line.
+        float allowed = MathF.Max(ground.InWall(body, own), ground.InWall(body, next));
+        if (allowed > Touching && ground.ClearWay(body, floor, next, allowed)) return next;
         if (!ends) return ToLine(next);
         // A goal close behind the end of a wall: by where its cell is stood in, as if the route ended there.
         Vector3 last = kept?.LastStand ?? ground.Ask(grid, goal, goal, 1f, 1).Start;
@@ -807,7 +816,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
     /// cell's middle, and any goal, may be nearer it than the body fits. The step straight at the route's next place, whatever
     /// wall is in its way, is for a crowd.
     /// </summary>
-    private WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 direct, Vector3 goal, ulong grid, NavigationPathOutcome route)
+    private WalkStep Onward(in Walker walker, in WalkRequest request, Vector3 floor, Vector3 waypoint, Vector3 direct, Vector3 goal, ulong grid, NavigationPathOutcome route, bool clearLine = false)
     {
         Vector3 next = waypoint;
         if (rules.Crowd is WalkCrowd crowd && request.Height is null)
@@ -822,6 +831,7 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
             (waypoint, goal) = (ground.HeldOff(walker.Body, floor, waypoint, request.Stride), ground.ClearOfDoors(walker.Body, goal));
             if (aside) direct = ground.HeldOff(walker.Body, floor, direct, request.Stride);
         }
+        if (!clearLine) waypoint = OffWalls(walker.Body, floor, waypoint, grid, request.Stride);
         WalkWay way = new(grid, floor, waypoint, goal, request.Stride, request.Seconds, request.Step);
         ApartStep apart = rules.KeepApart?.Step(walker, aside ? way with { Direct = direct } : way, ground)
             ?? new(waypoint, Facing.Yaw(waypoint - floor, walker.Yaw), Held: false);
@@ -983,6 +993,30 @@ public sealed class Wayfinder(WalkGround ground, WalkRules rules)
         // Beside a door a body stops short of the route's last point.
         if (Bodies.Planar(at - goal) <= Rounded) at = ground.ClearOfDoors(body, goal) is var clear && ground.Fits(grid, body, goal, clear) ? clear : goal;
         return (at - floor) with { Y = 0f };
+    }
+
+    /// <summary>
+    /// A step slid along any wall it would take the body's walking capsule (<see cref="BodySize.WalksIn"/> or full radius)
+    /// into: the Engine opens a cell when its grid's body fits somewhere in it, so a step to a cell or for a wider body may
+    /// reach into a wall it can pass beside. Where the body fits nowhere (as in a narrow gap) or sliding would lose forward
+    /// progress, leave the grid, or press into a shut door, the route's step is followed.
+    /// </summary>
+    private Vector3 OffWalls(BodySize body, Vector3 floor, Vector3 to, ulong grid, float stride)
+    {
+        float into = ground.InWall(body, to);
+        if (into <= Touching) return to;
+        Vector3 step = (to - floor) with { Y = 0f };
+        float stepSq = step.LengthSquared();
+        if (stepSq <= Touching * Touching) return to;
+        float stands = ground.InWall(body, floor);
+        Vector3 along = Bodies.Within(floor, ground.AlongWalls(body, to, 0f), stride);
+        float after = ground.InWall(body, along);
+        if (after >= into - Touching || after > stands + Touching) return to;
+        if (Vector3.Dot((along - floor) with { Y = 0f }, step) < stepSq * .25f) return to;
+        if (!ground.Admits(grid, along) || ground.Walled(body, floor, along)) return to;
+        float door = ground.InDoor(body.Least, along);
+        if (door > Touching && door > MathF.Max(ground.InDoor(body.Least, floor), ground.InDoor(body.Least, to)) + Touching) return to;
+        return along;
     }
 
     /// <summary>A stride straight at a point no route was asked for.</summary>
