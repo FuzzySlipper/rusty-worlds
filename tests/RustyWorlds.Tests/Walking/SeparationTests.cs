@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Text;
 using Rusty.Engine;
 using RustyWorlds.Between;
 using RustyWorlds.Walking;
+using Xunit.Abstractions;
 
 namespace RustyWorlds.Tests.Walking;
 
@@ -10,7 +12,7 @@ namespace RustyWorlds.Tests.Walking;
 /// forth, and queues through a doorway only one fits through at a time rather than stalling in it. Each case runs with
 /// the walkers put where they are told and with them pushed there as bodies.
 /// </summary>
-public sealed class SeparationTests
+public sealed class SeparationTests(ITestOutputHelper output)
 {
     /// <summary>How near the goal a walker stops to strike, as a foe does within its reach.</summary>
     private const float Reach = 1.5f;
@@ -230,6 +232,48 @@ public sealed class SeparationTests
             return most;
         }
     });
+
+    [Fact]
+    public void In_a_crowd_of_20_bodies_stay_within_5_cm_overlap_across_doorway_bend_wall_and_narrow_passage()
+    {
+        StringBuilder failures = new();
+        float worstOverlap = 0f;
+        int over5 = 0;
+        (string Name, Solid[] Walls, Vector3 Goal)[] cases =
+        [
+            ("gap", WallWithAGap, new(0, 0, -8)),
+            ("bend", BentPassage, new(-9, 0, -8)),
+            ("by the wall", WallWithAGap, new(6, 0, .55f)),
+            ("slot", NarrowPassage, new(0, 0, -8)),
+        ];
+        foreach (double cell in new[] { .25, .5, .8 })
+            foreach ((string name, Solid[] walls, Vector3 goal) in cases)
+                foreach (bool wide in new[] { false, true })
+                    Bed.Run(walls, bed =>
+                    {
+                        BodySize body = wide ? Wide : Bed.Person;
+                        Figures crowd = new([.. Enumerable.Range(0, 20).Select(i => new Figure(100 + (ulong)i, new(i % 5 * .7f - 1.4f, 0, 6 + i / 5 * .7f), body))]);
+                        bed.Grid(1, new(-12, -2, -12), new(12, 4, 12), cell);
+                        Wayfinder ways = new(new WalkGround(new Barriers(bed.Engine.Spatial, bed.Session)), new WalkRules { KeepApart = new BodiesApart(crowd, new()) });
+                        float closest = float.MaxValue;
+                        for (ulong step = 1; step <= 900; step++)
+                        {
+                            if (step > 60) closest = MathF.Min(closest, crowd.Closest());
+                            foreach (Figure figure in crowd.All)
+                                figure.Place(ways.Step(figure.Walker, new WalkRequest(goal, Bed.Speed * Seconds, Seconds, [1], 4096, step)));
+                        }
+                        float overlap = MathF.Max(0f, -closest);
+                        worstOverlap = MathF.Max(worstOverlap, overlap);
+                        output.WriteLine($"cell {cell,-4} {name,-11} 20 {(wide ? "wide" : "same")}: max overlap {overlap * 100:0.0} cm");
+                        if (overlap > .05f)
+                        {
+                            over5++;
+                            failures.AppendLine($"cell {cell} {name} {(wide ? "wide" : "same")}: {overlap * 100:0.0} cm");
+                        }
+                    });
+        output.WriteLine($"summary: worst {worstOverlap * 100:0.0} cm, over 5 cm: {over5}/24");
+        Assert.True(over5 == 0, $"{over5}/24 cases exceeded 5 cm overlap (worst {worstOverlap * 100:0.0} cm):\n{failures}");
+    }
 
     [Fact]
     public void Walkers_whose_game_keeps_no_one_apart_overlap() => Bed.Run([], bed =>
