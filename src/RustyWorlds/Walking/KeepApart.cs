@@ -93,6 +93,9 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     /// <summary>How much further into a shut door or a wall than it stood a step may end for rounding alone, in metres.</summary>
     private const float Touching = .0001f;
 
+    /// <summary>How far into another's body a step away from walls may reach before iterative relaxation or refusal steps in, in metres.</summary>
+    private const float BodyRelax = .03f, BodyLimit = .04f;
+
     /// <summary>One that hasn't asked for a step in this many has arrived, or gone.</summary>
     private const ulong AskedWithin = 10;
 
@@ -238,7 +241,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
     /// </summary>
     private (Vector3 Step, float Nearing) Stepped(in Press press, Vector3 heads, WalkGround ground)
     {
-        Vector3 from = press.Way.Floor, step = from + heads * press.Stride;
+        Vector3 from = press.Way.Floor, start = from + heads * press.Stride, step = start;
         for (int pass = 0; pass < Passes; pass++) step += Push(press.Own, press.Nearer, step);
         foreach (ref readonly Walker other in press.Others)
         {
@@ -246,11 +249,48 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
             float keep = MathF.Min(press.ByWall ? Contact(press.Own, other) : Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
             if (press.Own.MeetsHeight(other) && distance < keep && distance > .0001f) step += apart / distance * (keep - distance);
         }
+        step = Bounded(press, from, step, ground);
+        // In a dense crowd, summed pushes or a single Others pass can shove a walker back into another body.
+        // Re-solve with bounded alternating passes whenever a separated walker would step deeper into a body than allowed.
+        float fromInto = IntoBody(press, from);
+        if (fromInto <= BodyLimit && IntoBody(press, step) > BodyRelax + Touching)
+        {
+            Vector3 relaxed = start;
+            for (int pass = 0; pass < Passes; pass++)
+            {
+                relaxed += PushBounded(press.Own, press.Nearer, relaxed);
+                relaxed += PushOthersBounded(press, from, relaxed);
+            }
+            relaxed = Bounded(press, from, relaxed, ground);
+            if (IntoBody(press, relaxed) < IntoBody(press, step)) step = relaxed;
+        }
+        return (step, press.Span - Bodies.Planar(press.Ahead - step));
+    }
+
+    private static Vector3 Bounded(in Press press, Vector3 from, Vector3 step, WalkGround ground)
+    {
         Vector3 taken = (step - from) with { Y = 0f };
         float length = taken.Length();
         step = from + (length > press.Most ? taken * (press.Most / length) : taken);
-        if (press.NearWall) step = ground.AlongWalls(press.Own.Body, step, press.InWall);
-        return (step, press.Span - Bodies.Planar(press.Ahead - step));
+        return press.NearWall ? ground.AlongWalls(press.Own.Body, step, press.InWall) : step;
+    }
+
+    private Vector3 PushOthersBounded(in Press press, Vector3 from, Vector3 point)
+    {
+        Vector3 push = Vector3.Zero;
+        float max = 0f;
+        foreach (ref readonly Walker other in press.Others)
+        {
+            if (!press.Own.MeetsHeight(other)) continue;
+            Vector3 apart = (point - other.Feet) with { Y = 0f };
+            float keep = MathF.Min(press.ByWall ? Contact(press.Own, other) : Room(press.Own, other), Bodies.Planar(from - other.Feet)), distance = apart.Length();
+            if (distance >= keep) continue;
+            float overlap = keep - distance;
+            if (overlap > max) max = overlap;
+            push += (distance > .0001f ? apart / distance : Apart(other)) * overlap;
+        }
+        float len = push.Length();
+        return len > max && len > .0001f ? push * (max / len) : push;
     }
 
     /// <summary>Whether a crowded walker's step goes somewhere: far enough to count, onto the grid, through no wall and no further into anything.</summary>
@@ -264,7 +304,7 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
 
     /// <summary>
     /// Whether a step ends further into a shut door than the walker stands now, as one does that the door shut on, or than
-    /// its own way past the door takes it, or further into a wall, or, slid along a wall, further into someone's body.
+    /// its own way past the door takes it, or further into a wall, or deeper into someone's body than allowed.
     /// </summary>
     private static bool Deeper(in Press press, Vector3 floor, WalkGround ground)
     {
@@ -273,7 +313,8 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         float door = ground.InDoor(body, floor);
         if (door > Touching && door > MathF.Max(ground.InDoor(body, from), ground.InDoor(body, press.Way.Waypoint)) + Touching) return true;
         if (press.NearWall && ground.InWall(body, floor) > press.InWall + Touching) return true;
-        return press.ByWall && IntoBody(press, floor) > IntoBody(press, from) + Touching;
+        float fromInto = IntoBody(press, from), into = IntoBody(press, floor);
+        return press.ByWall ? into > fromInto + Touching : fromInto <= BodyLimit && into > BodyLimit;
     }
 
     /// <summary>How far a walker standing at a point reaches into the body it reaches furthest into there, in metres.</summary>
@@ -303,6 +344,28 @@ public sealed class BodiesApart(IReadOnlyList<Walker> crowd, BodiesApartTuning t
         if (MathF.Abs(side) > LeastProgress) sides[press.Own.Id] = new(MathF.Sign(side), 0f);
         else sides.Remove(press.Own.Id);
         return new(step with { Y = press.Way.Waypoint.Y }, yaw, Held: false);
+    }
+
+    /// <summary>
+    /// Like <see cref="Push"/>, but bounded by the largest single body's push so several bodies on the same side do not
+    /// sum together and overshoot straight into another body on the far side.
+    /// </summary>
+    private Vector3 PushBounded(in Walker own, ReadOnlySpan<Walker> others, Vector3 point)
+    {
+        Vector3 push = Vector3.Zero;
+        float max = 0f;
+        foreach (ref readonly Walker other in others)
+        {
+            if (!own.MeetsHeight(other)) continue;
+            Vector3 apart = (point - other.Feet) with { Y = 0f };
+            float room = Room(own, other), distance = apart.Length();
+            if (distance >= room) continue;
+            float overlap = room - distance;
+            if (overlap > max) max = overlap;
+            push += (distance > .0001f ? apart / distance : Apart(other)) * overlap;
+        }
+        float len = push.Length();
+        return len > max && len > .0001f ? push * (max / len) : push;
     }
 
     /// <summary>How far a walker standing at a point must move to be out of each other's room there, their rooms widened by <paramref name="beyond"/>.</summary>
