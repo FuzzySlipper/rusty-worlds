@@ -26,6 +26,12 @@ public abstract record QuestStep
     /// <summary>The limits that begin to run then. One that runs already begins anew.</summary>
     public IReadOnlyList<string> Starts { get; init; } = [];
 
+    /// <summary>The waits that are closed then, if currently open.</summary>
+    public IReadOnlyList<string> Closes { get; init; } = [];
+
+    /// <summary>The limits that are stopped then, if currently running.</summary>
+    public IReadOnlyList<string> Stops { get; init; } = [];
+
     /// <summary>
     /// Who asks the player for it then, by the name that the record of what people know has for them, or null when nobody does. From then on
     /// the player can answer (<see cref="Quests.Answers"/>). Where and how they are asked is the game's: when they talk, or by a note on a board.
@@ -68,6 +74,18 @@ public sealed record Wait : QuestStep
     public bool AtFirst { get; init; } = true;
 
     /// <summary>
+    /// Whether it stays open after coming about so it can fire again on subsequent looks or events, until closed by <see cref="QuestStep.Closes"/>
+    /// or the quest ends.
+    /// </summary>
+    public bool Repeats { get; init; }
+
+    /// <summary>
+    /// Edge-triggered repeating wait: fires once when <see cref="IsSo"/> is true while armed, stays open disarmed until <see cref="IsSo"/> becomes
+    /// false again to re-arm, and then fires again the next time <see cref="IsSo"/> turns true.
+    /// </summary>
+    public bool Retriggers { get; init; }
+
+    /// <summary>
     /// What has to have been told for it to be worth asking again (<see cref="Quests.Tell"/>), by the game's names. Empty for one that is
     /// asked at every look, because it waits for something that nobody tells, such as daylight.
     /// </summary>
@@ -89,7 +107,17 @@ public sealed record Wait : QuestStep
     public Func<Quest, string?>? Brings { get; init; }
 }
 
-/// <summary>A moment by the game's clock at which it is too late. It is due, and comes at that very moment whatever the player does.</summary>
+/// <summary>Which clock a <see cref="Limit"/> counts by.</summary>
+public enum LimitCounts
+{
+    /// <summary>World time (in the game's unit, such as hours). Moves with sleep and travel as well as play.</summary>
+    Hours,
+
+    /// <summary>Play time, in seconds of active play. Sleep and fast travel do not advance it.</summary>
+    PlaySeconds,
+}
+
+/// <summary>A moment by the game's clock (or play time) at which it is too late. It is due, and comes at that very moment whatever the player does.</summary>
 public sealed record Limit : QuestStep
 {
     /// <param name="name">The game's word for it, once in a kind.</param>
@@ -107,6 +135,9 @@ public sealed record Limit : QuestStep
 
     /// <summary>Why there is one at all.</summary>
     public string Why { get; init; }
+
+    /// <summary>Which clock this limit counts by. Defaults to <see cref="LimitCounts.Hours"/>.</summary>
+    public LimitCounts Counts { get; init; } = LimitCounts.Hours;
 }
 
 /// <summary>What the game writes of a quest, by hand or in a loop over its own data. A <see cref="Quest"/> is one of them under way.</summary>
@@ -172,9 +203,11 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
         {
             foreach (string opens in step.Opens) if (WaitOf(opens) is null) Fault($"has no wait '{opens}' for '{step.Name}' to open");
             foreach (string starts in step.Starts) if (LimitOf(starts) is null) Fault($"has no limit '{starts}' for '{step.Name}' to start");
+            foreach (string closes in step.Closes) if (WaitOf(closes) is null) Fault($"has no wait '{closes}' for '{step.Name}' to close");
+            foreach (string stops in step.Stops) if (LimitOf(stops) is null) Fault($"has no limit '{stops}' for '{step.Name}' to stop");
             foreach (string holds in step.Holds.Concat(step.Lets)) if (PartOf(holds) is null) Fault($"has no part '{holds}' for '{step.Name}' to hold or to let go");
             if (step.Ends is string end && !Ends.Contains(end)) Fault($"comes to '{end}' with '{step.Name}', and that isn't among its ends");
-            if (step.Ends is not null && step.Opens.Count + step.Starts.Count + step.Holds.Count > 0) Fault($"is over with '{step.Name}', and nothing that this opens or starts can come");
+            if (step.Ends is not null && step.Opens.Count + step.Starts.Count + step.Closes.Count + step.Stops.Count + step.Holds.Count > 0) Fault($"is over with '{step.Name}', and nothing that this opens or starts can come");
             if (step is QuestLoss { Another: not null, Ends: not null }) Fault($"is over with '{step.Name}', and nobody takes the place of what is lost then");
             if (step.Offers is not null && step.TakenUpBy is not null) Fault($"has somebody ask anew and somebody else take it up, both with '{step.Name}'");
         }
@@ -207,7 +240,7 @@ public sealed record QuestKind(string Name, IReadOnlyList<string> Ends, IReadOnl
         foreach (Limit limit in Limits)
         {
             if (!comes.Contains(limit)) Fault($"has a limit '{limit.Name}' that nothing starts");
-            if (limit is { Then: null, Ends: null, Opens.Count: 0, Starts.Count: 0, Holds.Count: 0, Lets.Count: 0 }) Fault($"has a limit '{limit.Name}' from which nothing follows");
+            if (limit is { Then: null, Ends: null, Opens.Count: 0, Starts.Count: 0, Closes.Count: 0, Stops.Count: 0, Holds.Count: 0, Lets.Count: 0, Offers: null, TakenUpBy: null }) Fault($"has a limit '{limit.Name}' from which nothing follows");
         }
         bool toNothing = false;
         foreach (QuestPart part in Parts)

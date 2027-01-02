@@ -1,6 +1,6 @@
 # Quests, in code
 
-For whoever builds it. The player-facing design and [design direction](quests.md#design-direction) are on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212), [asking and answering](#built-asking-and-answering) (#13213), and [whom and what a quest needs](#built-whom-and-what-it-needs) (#13215). Of the rest nothing is built unless it says it exists today, and its names may change in the building.
+For whoever builds it. The player-facing design and [design direction](quests.md#design-direction) are on [the page about quests](quests.md) (#13130). Built are [a matter that runs its course](#built-a-matter-that-runs-its-course) (#13212), [asking and answering](#built-asking-and-answering) (#13213), [whom and what a quest needs](#built-whom-and-what-it-needs) (#13215), and [closing, repeating, facts, play-time limits and prompt holds](#built-closing-repeating-facts-play-time-limits-and-prompt-holds) (#13459). Of the rest nothing is built unless it says it exists today, and its names may change in the building.
 
 ## What is there already, and what a quest does with it
 
@@ -196,12 +196,41 @@ new QuestKind("letter", ["kept", "brought back", "gone for good", "nobody asks f
 - **`quests.why`** says who is held and since when, and `quests.make letter receiver` has her be lost in the world, if the game says how.
 - **A kind that has changed since a save** is put to the game: `IQuestRules.Changed` returns the quest as it goes on, or over at no cost. What it still holds is given back at the next look then. If the game says nothing, the quest is left out with a warning, and the save keeps it. A part that a kind needs from the start and that the saved quest has never had is such a change as well.
 
+### Built: closing, repeating, facts, play-time limits and prompt holds
+
+Added to `src/RustyWorlds/Questing` (#13459) with zero breaking changes to existing kinds or saves:
+
+```csharp
+public abstract record QuestStep
+{
+    public IReadOnlyList<string> Closes { get; init; }  // open waits closed when this step comes about (applied before Opens)
+    public IReadOnlyList<string> Stops { get; init; }   // running limits stopped when this step comes about (applied before Starts)
+}
+
+public sealed record Wait : QuestStep
+{
+    public bool Repeats { get; init; }     // stays open after firing (guarded by MostAtOnce = 1000)
+    public bool Retriggers { get; init; }  // edge-triggered: fires once while armed, re-arms once IsSo becomes false
+}
+
+public enum LimitCounts { Hours, PlaySeconds }
+
+public sealed record Limit : QuestStep
+{
+    public LimitCounts Counts { get; init; } = LimitCounts.Hours;
+}
+```
+
+- **Branch cancellation (`Closes` / `Stops`):** a step can shut open waits and stop running limits before applying its own `Opens` and `Starts`. `QuestKind.Check` verifies every named wait and limit exists, rejects `Closes`/`Stops` on an ending step (ending already shuts everything), and treats a `Limit` that closes waits or stops limits as doing real work.
+- **Repeating and edge-triggered waits (`Repeats` / `Retriggers`):** `Repeats` keeps a wait open after it comes about (for wave triggers or counters); `Retriggers` fires once when `IsSo` turns true, stays open disarmed (`QuestWaits.Armed = false`, persisted in saves so reload mid-window never double-fires), and re-arms once `IsSo` becomes false.
+- **Durable per-quest facts (`Quest.Fact`, `SetFact`, `ClearFact`, `Facts`):** string key-value storage saved on `QuestState.Facts` (omitted when empty) and printed sorted by key in `Quests.Why`. Mutating facts inside read-only predicates (`Wait.IsSo`, `Wait.Of`, `QuestPart.IsLost`, `QuestLoss.IsSo`) throws `InvalidOperationException`.
+- **Play-time limits (`LimitCounts.PlaySeconds`):** tracked separately via `quests.NextPlayAt` and settled via `quests.SettlePlayAt(playSeconds)` (or `SettlePlayAt(playSeconds, at)`), so sleep and fast travel advance `Hours` limits without touching `PlaySeconds` limits.
+- **Quest-scoped prompt holds (`Quests.Hold` / `Quests.Release`):** `quests.Hold(quest, reason, at, playAt)` pauses waits, losses, and both `Hours` and `PlaySeconds` limits on that single quest (including when called from `Step.Then`) while other quests keep running. `quests.Release(quest, at, playAt)` shifts all running `Hours` and `PlaySeconds` limits forward by the held duration and re-checks waits. `HeldBy`, `HeldAt`, and `HeldPlayAt` persist in `QuestState` so mid-prompt saves shift deadlines identically after reload.
+
 ### Still to come
 
 | | With which step of the trial |
 | --- | --- |
-| `Follows`, a wait that stops being so. `Shut`, and stopping a limit | The first quest that needs it |
-| `Counts`, whether a limit goes by the hours or by seconds of play | The first quest that needs it |
 | [Three things](#what-the-fifth-step-found) for scripts that a compiler turns into kinds | A switch of Dagger's, if there is ever one |
 
 ### Rules it keeps
