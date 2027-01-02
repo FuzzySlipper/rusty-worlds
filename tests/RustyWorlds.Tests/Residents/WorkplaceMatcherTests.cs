@@ -164,4 +164,83 @@ public sealed class WorkplaceMatcherTests
         Assert.Equal((2, false), (a2.BuildingNumber, a2.SharedSlot));
         Assert.True(a3.SharedSlot);
     }
+
+    [Fact]
+    public void RequirePreferredBuildingKind_blocks_fallback_to_non_preferred_buildings_while_keeping_unrestricted_trades()
+    {
+        WardrobeCatalog baseCatalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        WardrobeCatalog catalog = baseCatalog with
+        {
+            Trades = new Dictionary<string, TradeRecipe>(baseCatalog.Trades, StringComparer.Ordinal)
+            {
+                // Trade with explicit empty PreferredBuildingKinds array should remain unrestricted.
+                ["tutor"] = baseCatalog.Trades["scholar"] with
+                {
+                    Key = "tutor",
+                    Label = "Tutor",
+                    PreferredBuildingKinds = [],
+                },
+            },
+        };
+
+        PlacePeopleSpec place = new(
+            Place: "strict-work-town",
+            Seed: 23,
+            People: "harbour",
+            Named:
+            [
+                new PlaceResidentSpec("clerk-1", "clerk", Name: "Alden Hale"),
+                new PlaceResidentSpec("clerk-home-barn", "clerk", Name: "Bram Cove", HomeKind: "barn"),
+                new PlaceResidentSpec("porter-1", "porter", Name: "Clara Reed"),
+                new PlaceResidentSpec("scholar-1", "scholar", Name: "Della Marsh"),
+                new PlaceResidentSpec("tutor-1", "tutor", Name: "Felix Vale"),
+            ]);
+        IReadOnlyList<DrawnPerson> people = PlacePeopleGenerator.Generate(catalog, place);
+
+        // "barn" offers LedgerWork and StudyWork, but is NOT in clerk's PreferredBuildingKinds ("customs", "counting_house").
+        // "wharf" IS in porter's PreferredBuildingKinds ("warehouse", "wharf").
+        Building[] buildings =
+        [
+            new Building(1, "Barn", "barn", [new RoomFor(LedgerWork, 2), new RoomFor(StudyWork, 2)]),
+            new Building(2, "Wharf", "wharf", [new RoomFor(DockWork, 1)]),
+        ];
+
+        // Default (requirePreferredBuildingKind: false) falls back to any building offering the good.
+        WorkplaceReport relaxed = WorkplaceMatcher.Match(people, catalog, buildings, Goods);
+        Assert.True(relaxed.AllPlaced);
+        Assert.Equal(5, relaxed.Assigned.Count);
+        Assert.All(relaxed.Assigned.Where(a => a.Trade == "clerk"), a => Assert.Equal("barn", a.BuildingKind));
+
+        // Strict mode rejects non-preferred buildings for trades with PreferredBuildingKinds,
+        // while still matching preferred kinds and trades with null/empty PreferredBuildingKinds.
+        WorkplaceReport strict = WorkplaceMatcher.Match(people, catalog, buildings, Goods, requirePreferredBuildingKind: true);
+        Assert.False(strict.AllPlaced);
+        Assert.Equal(3, strict.Assigned.Count);
+        Assert.Equal(2, strict.Unplaced.Count);
+
+        Assert.Equal("wharf", strict.Assigned.Single(a => a.PersonId == "porter-1").BuildingKind);
+        Assert.Equal("barn", strict.Assigned.Single(a => a.PersonId == "scholar-1").BuildingKind);
+        Assert.Equal("barn", strict.Assigned.Single(a => a.PersonId == "tutor-1").BuildingKind);
+
+        foreach (string unplacedId in new[] { "clerk-1", "clerk-home-barn" })
+        {
+            UnplacedWorker unplaced = strict.Unplaced.Single(u => u.PersonId == unplacedId);
+            Assert.Equal("ledger_work", unplaced.WorkplaceGood);
+            Assert.Contains("preferred kind", unplaced.Reason, StringComparison.Ordinal);
+            Assert.Contains("customs", unplaced.Reason, StringComparison.Ordinal);
+            Assert.Contains("counting_house", unplaced.Reason, StringComparison.Ordinal);
+        }
+
+        // Adding a preferred building kind places both clerks cleanly in strict mode.
+        Building[] withCountingHouse =
+        [
+            .. buildings,
+            new Building(3, "Counting House", "counting_house", [new RoomFor(LedgerWork, 2)]),
+        ];
+        WorkplaceReport strictWithPreferred = WorkplaceMatcher.Match(
+            people, catalog, withCountingHouse, Goods, requirePreferredBuildingKind: true);
+        Assert.True(strictWithPreferred.AllPlaced);
+        Assert.All(strictWithPreferred.Assigned.Where(a => a.Trade == "clerk"),
+            a => Assert.Equal("counting_house", a.BuildingKind));
+    }
 }

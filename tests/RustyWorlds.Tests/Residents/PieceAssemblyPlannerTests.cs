@@ -149,10 +149,78 @@ public sealed class PieceAssemblyPlannerTests
         Assert.Equal(hattedFirst.Length, hattedFirst.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(hattedFirst, hatlessFirst);
 
-        string sharedHair = layout.HairModel(hatted.Face, hatted.Hair);
+        string sharedHair = layout.HairModel!(hatted.Face, hatted.Hair);
         Assert.Single(hattedFirst, path => string.Equals(path, sharedHair, StringComparison.Ordinal));
         int hairIdx = Array.IndexOf(hattedFirst, sharedHair);
-        int beardIdx = Array.IndexOf(hattedFirst, layout.BeardModel(hatted.Beard));
+        int beardIdx = Array.IndexOf(hattedFirst, layout.BeardModel!(hatted.Beard));
         Assert.True(hairIdx >= 0 && beardIdx > hairIdx, "Far-visible shared hair must preload before near-only beard.");
+    }
+
+    [Fact]
+    public void Plan_whole_body_layout_skips_null_sub_pieces_and_uses_far_cut_model_at_far_lod()
+    {
+        WardrobeCatalog catalog = TestWardrobeFixture.CreateCatalog(includeAncestriesAndTraits: false);
+        PlacePeopleSpec place = new("whole-body", 21, "harbour");
+        DrawnPerson beardedHatted = PlacePeopleGenerator.DrawOne(catalog, place, new PlaceResidentSpec(
+            "wb-1", "clerk", Frame: "m", Face: "m_young", Hair: "short", Cut: "coat_m", Hat: "brim_m", Beard: "full"));
+
+        // WholeBody factory: only CutModel and FarCutModel supplied; all sub-piece delegates are null.
+        WardrobeAssetLayout wholeBody = WardrobeAssetLayout.WholeBody(
+            cutModel: cut => $"people/{cut}.glb",
+            farCutModel: cut => $"people/{cut}-far.glb");
+
+        PersonAssemblyPlan nearPlan = PieceAssemblyPlanner.Plan(catalog, wholeBody, beardedHatted, PersonLod.Near);
+        PieceSpec nearPiece = Assert.Single(nearPlan.Pieces);
+        Assert.Equal(PersonPieceSlot.Coat, nearPiece.Slot);
+        Assert.Equal("people/coat_m.glb", nearPiece.MeshPath);
+
+        PersonAssemblyPlan farPlan = PieceAssemblyPlanner.Plan(catalog, wholeBody, beardedHatted, PersonLod.Far);
+        PieceSpec farPiece = Assert.Single(farPlan.Pieces);
+        Assert.Equal(PersonPieceSlot.Coat, farPiece.Slot);
+        Assert.Equal("people/coat_m-far.glb", farPiece.MeshPath);
+
+        // Preload puts far cut mesh strictly before near cut mesh with no duplicates.
+        string[] preload = PieceAssemblyPlanner.CollectPreloadMeshes(catalog, wholeBody, [beardedHatted]);
+        Assert.Equal(["people/coat_m-far.glb", "people/coat_m.glb"], preload);
+
+        // When FarCutModel is omitted, Far LOD falls back to CutModel.
+        WardrobeAssetLayout singleLodWholeBody = new(
+            FaceModel: null,
+            FaceTexture: null,
+            FaceDryTexture: null,
+            HairModel: null,
+            CutModel: cut => $"people/{cut}.glb");
+        PieceSpec fallbackFar = Assert.Single(PieceAssemblyPlanner.Plan(catalog, singleLodWholeBody, beardedHatted, PersonLod.Far).Pieces);
+        Assert.Equal("people/coat_m.glb", fallbackFar.MeshPath);
+
+        // Hybrid layout with FaceModel + CutModel + FarCutModel and null Hair/Hat/Beard models emits Coat + Head cleanly.
+        WardrobeAssetLayout headAndBody = new(
+            FaceModel: face => $"people/faces/{face}.glb",
+            FaceTexture: null,
+            FaceDryTexture: null,
+            HairModel: null,
+            CutModel: cut => $"people/{cut}.glb",
+            FarCutModel: cut => $"people/{cut}-far.glb");
+        PersonAssemblyPlan hybridNear = PieceAssemblyPlanner.Plan(catalog, headAndBody, beardedHatted, PersonLod.Near);
+        Assert.Equal([PersonPieceSlot.Coat, PersonPieceSlot.Head], hybridNear.Pieces.Select(p => p.Slot).ToArray());
+        Assert.Equal("people/coat_m.glb", hybridNear.Pieces[0].MeshPath);
+        PersonAssemblyPlan hybridFar = PieceAssemblyPlanner.Plan(catalog, headAndBody, beardedHatted, PersonLod.Far);
+        Assert.Equal([PersonPieceSlot.Coat, PersonPieceSlot.Head], hybridFar.Pieces.Select(p => p.Slot).ToArray());
+        Assert.Equal("people/coat_m-far.glb", hybridFar.Pieces[0].MeshPath);
+
+        // Legacy 11-argument positional construction continues to compile and behave identically.
+        WardrobeAssetLayout positional = new(
+            face => $"people/faces/{face}.glb",
+            face => $"people/faces/{face}.png",
+            null,
+            (face, hair) => $"people/hair/{face}-{hair}.glb",
+            cut => $"people/cuts/{cut}.glb",
+            fabric => $"people/fabrics/{fabric}.png",
+            null,
+            hat => $"people/hats/{hat}.glb",
+            hat => $"people/hats/{hat}.png",
+            beard => $"people/groom/{beard}.glb",
+            eye => $"people/eyes/{eye}.png");
+        Assert.Equal(5, PieceAssemblyPlanner.Plan(catalog, positional, beardedHatted, PersonLod.Near).Pieces.Length);
     }
 }

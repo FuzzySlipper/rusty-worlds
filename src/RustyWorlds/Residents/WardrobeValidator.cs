@@ -57,34 +57,62 @@ public sealed record ValidationReport(
 /// <summary>
 /// Maps catalog piece keys to content asset paths and optional game-specific piece-fitting and asset-validation hooks,
 /// keeping <see cref="PieceAssemblyPlanner"/> and <see cref="WardrobeValidator"/> independent of any game's folder layout.
+/// Multi-part pipelines supply head, hair, hat, beard, and texture delegates; whole-body pipelines may leave
+/// sub-piece and texture delegates <see langword="null"/> and supply <paramref name="CutModel"/> (and optionally
+/// <paramref name="FarCutModel"/>).
 /// </summary>
-/// <param name="FaceModel">Maps a face key to its head mesh path.</param>
-/// <param name="FaceTexture">Maps a face key to its primary head texture path.</param>
+/// <param name="FaceModel">Optional mapping from a face key to its head mesh path; omit on whole-body pipelines.</param>
+/// <param name="FaceTexture">Optional mapping from a face key to its primary head texture path.</param>
 /// <param name="FaceDryTexture">Optional mapping from a face key to a secondary/dry head texture path.</param>
-/// <param name="HairModel">Maps <c>(faceKey, hairKey)</c> to the skull-fitted hair mesh path.</param>
-/// <param name="CutModel">Maps a cut key to its coat/body mesh path.</param>
-/// <param name="FabricTexture">Maps a fabric/pattern key to its texture path.</param>
+/// <param name="HairModel">Optional mapping from <c>(faceKey, hairKey)</c> to the skull-fitted hair mesh path.</param>
+/// <param name="CutModel">Maps a cut key to its near coat/body mesh path.</param>
+/// <param name="FabricTexture">Optional mapping from a fabric/pattern key to its texture path.</param>
 /// <param name="TrimTexture">Optional mapping from a trim key to its texture path (checked when <see cref="CutSpec.Pattern"/> is set).</param>
-/// <param name="HatModel">Maps a hat key to its mesh path.</param>
-/// <param name="HatTexture">Maps a hat key to its texture path.</param>
-/// <param name="BeardModel">Maps a grooming/beard key to its mesh path.</param>
-/// <param name="EyeTexture">Maps an eye paint key to its texture path.</param>
+/// <param name="HatModel">Optional mapping from a hat key to its mesh path.</param>
+/// <param name="HatTexture">Optional mapping from a hat key to its texture path.</param>
+/// <param name="BeardModel">Optional mapping from a grooming/beard key to its mesh path.</param>
+/// <param name="EyeTexture">Optional mapping from an eye paint key to its texture path.</param>
 /// <param name="FitPieces">Optional hook invoked by <see cref="PieceAssemblyPlanner.Plan"/> to adjust pieces or attach game-specific slots.</param>
 /// <param name="ValidateCustomAssets">Optional hook invoked by <see cref="WardrobeValidator.ValidateCatalog"/> to validate game-specific trait/ancestry assets.</param>
+/// <param name="FarCutModel">Optional mapping from a cut key to its <see cref="PersonLod.Far"/> coat/body mesh path; falls back to <paramref name="CutModel"/> when <see langword="null"/>.</param>
 public sealed record WardrobeAssetLayout(
-    Func<string, string> FaceModel,
-    Func<string, string> FaceTexture,
+    Func<string, string>? FaceModel,
+    Func<string, string>? FaceTexture,
     Func<string, string>? FaceDryTexture,
-    Func<string, string, string> HairModel,
+    Func<string, string, string>? HairModel,
     Func<string, string> CutModel,
-    Func<string, string> FabricTexture,
-    Func<string, string>? TrimTexture,
-    Func<string, string> HatModel,
-    Func<string, string> HatTexture,
-    Func<string, string> BeardModel,
-    Func<string, string> EyeTexture,
+    Func<string, string>? FabricTexture = null,
+    Func<string, string>? TrimTexture = null,
+    Func<string, string>? HatModel = null,
+    Func<string, string>? HatTexture = null,
+    Func<string, string>? BeardModel = null,
+    Func<string, string>? EyeTexture = null,
     Action<DrawnPerson, CutSpec, PersonLod, List<PieceSpec>>? FitPieces = null,
-    Action<WardrobeCatalog, Func<string, bool>, List<ValidationIssue>>? ValidateCustomAssets = null);
+    Action<WardrobeCatalog, Func<string, bool>, List<ValidationIssue>>? ValidateCustomAssets = null,
+    Func<string, string>? FarCutModel = null)
+{
+    /// <summary>
+    /// Creates a whole-body <see cref="WardrobeAssetLayout"/> using <paramref name="cutModel"/> (and optional
+    /// <paramref name="farCutModel"/>) with all multi-part sub-piece and texture delegates left <see langword="null"/>.
+    /// </summary>
+    public static WardrobeAssetLayout WholeBody(
+        Func<string, string> cutModel,
+        Func<string, string>? farCutModel = null,
+        Action<DrawnPerson, CutSpec, PersonLod, List<PieceSpec>>? fitPieces = null,
+        Action<WardrobeCatalog, Func<string, bool>, List<ValidationIssue>>? validateCustomAssets = null)
+    {
+        ArgumentNullException.ThrowIfNull(cutModel);
+        return new WardrobeAssetLayout(
+            FaceModel: null,
+            FaceTexture: null,
+            FaceDryTexture: null,
+            HairModel: null,
+            CutModel: cutModel,
+            FitPieces: fitPieces,
+            ValidateCustomAssets: validateCustomAssets,
+            FarCutModel: farCutModel);
+    }
+}
 
 /// <summary>
 /// Full cross-set and cross-place validation check: confirms every referenced asset exists,
@@ -135,6 +163,7 @@ public static class WardrobeValidator
         ArgumentNullException.ThrowIfNull(issues);
 
         void Error(string scope, string message) => issues.Add(new(ValidationSeverity.Error, scope, message));
+        void Warning(string scope, string message) => issues.Add(new(ValidationSeverity.Warning, scope, message));
 
         // 1. Frames & body weights
         HashSet<string> allBuildKeys = new(StringComparer.Ordinal);
@@ -246,14 +275,20 @@ public static class WardrobeValidator
 
         // 6. Eyes
         if (catalog.Eyes.Count == 0) Error("eyes", "Catalog has no eye paints.");
-        foreach (string eye in catalog.Eyes)
-            CheckAsset($"eye:{eye}", layout.EyeTexture(eye), assetExists, issues);
+        if (layout.EyeTexture is not null)
+        {
+            foreach (string eye in catalog.Eyes)
+                CheckAsset($"eye:{eye}", layout.EyeTexture(eye), assetExists, issues);
+        }
 
         // 7. Grooming (beards)
-        foreach (string beard in catalog.Grooming.Keys)
+        if (layout.BeardModel is not null)
         {
-            if (string.Equals(beard, "none", StringComparison.Ordinal)) continue;
-            CheckAsset($"groom:{beard}", layout.BeardModel(beard), assetExists, issues);
+            foreach (string beard in catalog.Grooming.Keys)
+            {
+                if (string.Equals(beard, "none", StringComparison.Ordinal)) continue;
+                CheckAsset($"groom:{beard}", layout.BeardModel(beard), assetExists, issues);
+            }
         }
 
         // 8. Faces & skull-fitted hair
@@ -268,13 +303,18 @@ public static class WardrobeValidator
             if (face.Inks.Length == 0)
                 Error($"face:{faceId}", $"Face '{faceId}' has no hair inks.");
 
-            CheckAsset($"face:{faceId}", layout.FaceModel(faceId), assetExists, issues);
-            CheckAsset($"face:{faceId}", layout.FaceTexture(faceId), assetExists, issues);
+            if (layout.FaceModel is not null)
+                CheckAsset($"face:{faceId}", layout.FaceModel(faceId), assetExists, issues);
+            if (layout.FaceTexture is not null)
+                CheckAsset($"face:{faceId}", layout.FaceTexture(faceId), assetExists, issues);
             if (layout.FaceDryTexture is not null)
                 CheckAsset($"face:{faceId}", layout.FaceDryTexture(faceId), assetExists, issues);
 
-            foreach (string hair in face.Hair)
-                CheckAsset($"face:{faceId}", layout.HairModel(faceId, hair), assetExists, issues);
+            if (layout.HairModel is not null)
+            {
+                foreach (string hair in face.Hair)
+                    CheckAsset($"face:{faceId}", layout.HairModel(faceId, hair), assetExists, issues);
+            }
             foreach (string ink in face.Inks)
                 if (!catalog.Inks.ContainsKey(ink))
                     Error($"face:{faceId}", $"Face '{faceId}' references unknown ink '{ink}'.");
@@ -291,7 +331,10 @@ public static class WardrobeValidator
                 Error($"cut:{cutId}", $"Cut '{cutId}' frame '{cut.Frame}' does not match base face '{cut.BaseFace}' frame '{baseFace.Frame}'.");
 
             CheckAsset($"cut:{cutId}", layout.CutModel(cutId), assetExists, issues);
-            CheckAsset($"cut:{cutId}", layout.FabricTexture(cut.Pattern ?? cutId), assetExists, issues);
+            if (layout.FarCutModel is not null)
+                CheckAsset($"cut:{cutId}", layout.FarCutModel(cutId), assetExists, issues);
+            if (layout.FabricTexture is not null)
+                CheckAsset($"cut:{cutId}", layout.FabricTexture(cut.Pattern ?? cutId), assetExists, issues);
             if (cut.Pattern is not null && layout.TrimTexture is not null)
                 CheckAsset($"cut:{cutId}", layout.TrimTexture(cut.Trims), assetExists, issues);
         }
@@ -301,8 +344,10 @@ public static class WardrobeValidator
         {
             if (!catalog.Frames.ContainsKey(hat.Frame))
                 Error($"hat:{hatId}", $"Hat '{hatId}' references unknown frame '{hat.Frame}'.");
-            CheckAsset($"hat:{hatId}", layout.HatModel(hatId), assetExists, issues);
-            CheckAsset($"hat:{hatId}", layout.HatTexture(hatId), assetExists, issues);
+            if (layout.HatModel is not null)
+                CheckAsset($"hat:{hatId}", layout.HatModel(hatId), assetExists, issues);
+            if (layout.HatTexture is not null)
+                CheckAsset($"hat:{hatId}", layout.HatTexture(hatId), assetExists, issues);
         }
 
         // 11. Sets & their roles
@@ -406,6 +451,11 @@ public static class WardrobeValidator
         // 13. Name pools
         if (!catalog.Names.ContainsKey("default"))
             Error("names", "Catalog must provide a 'default' name pool.");
+        string[] customFrames = catalog.Frames.Keys
+            .Where(frameId => !string.Equals(frameId, "m", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(frameId, "f", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(frameId => frameId, StringComparer.Ordinal)
+            .ToArray();
         foreach ((string poolKey, NamePoolSpec pool) in catalog.Names)
         {
             if (pool.MaleGiven.Length == 0 || pool.FemaleGiven.Length == 0 || pool.Surnames.Length == 0)
@@ -415,6 +465,15 @@ public static class WardrobeValidator
                 foreach ((string frameKey, string[] names) in pool.GivenByFrame)
                     if (names.Length == 0)
                         Error($"names:{poolKey}", $"Name pool '{poolKey}' has an empty given-name list for frame '{frameKey}'.");
+            }
+            foreach (string frameId in customFrames)
+            {
+                if (pool.GivenByFrame is null || !pool.GivenByFrame.ContainsKey(frameId))
+                {
+                    Warning(
+                        $"names:{poolKey}",
+                        $"Name pool '{poolKey}' has no GivenByFrame entry for custom frame '{frameId}' and will fall back to MaleGiven.");
+                }
             }
         }
     }
@@ -734,7 +793,8 @@ public static class WardrobeValidator
                 Error($"Face '{p.Face}' belongs to frame '{face.Frame}', not '{p.Frame}'.");
             if (!face.Hair.Contains(p.Hair, StringComparer.Ordinal))
                 Error($"Hair '{p.Hair}' is not fitted to skull '{p.Face}'.");
-            CheckAsset(scope, layout.HairModel(p.Face, p.Hair), assetExists, issues);
+            if (layout.HairModel is not null)
+                CheckAsset(scope, layout.HairModel(p.Face, p.Hair), assetExists, issues);
         }
 
         if (!catalog.Cuts.TryGetValue(p.Cut, out CutSpec? cut))

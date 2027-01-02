@@ -133,8 +133,10 @@ public static class PieceAssemblyPlanner
 
     /// <summary>
     /// Computes the exact shared pieces and morph targets for <paramref name="person"/> at <paramref name="lod"/>.
-    /// Near draws full face, hair, coat, beard, and hat. Far preserves the coat outline and colours, head
-    /// silhouette, and hat (dropping beard and dropping hair whenever covered by a hat).
+    /// Near draws full face, hair, coat, beard, and hat (when those delegates are supplied on <paramref name="layout"/>).
+    /// Far uses <see cref="WardrobeAssetLayout.FarCutModel"/> for the coat/body when supplied and preserves the coat
+    /// outline and colours, head silhouette, and hat (dropping beard and dropping hair whenever covered by a hat).
+    /// Sub-piece delegates left <see langword="null"/> on whole-body layouts are cleanly skipped.
     /// Invokes <see cref="WardrobeAssetLayout.FitPieces"/> when supplied so games can customize appearance keys
     /// or attach game-specific slots.
     /// </summary>
@@ -159,19 +161,24 @@ public static class PieceAssemblyPlanner
 
         List<PieceSpec> pieces = new(MaxPartsPerPerson);
 
-        // 1. Coat + body below collar (always present, near and far).
-        string coatMesh = layout.CutModel(person.Cut);
+        // 1. Coat + body below collar (always present, near and far; uses FarCutModel at Far LOD when supplied).
+        string coatMesh = lod == PersonLod.Far && layout.FarCutModel is not null
+            ? layout.FarCutModel(person.Cut)
+            : layout.CutModel(person.Cut);
         string coatKey = $"coat:{person.Cut}|{person.Colour}|{face.Skin}";
         pieces.Add(new PieceSpec(PersonPieceSlot.Coat, coatMesh, coatKey, [person.Build]));
 
-        // 2. Head + eyes (always present so face/neck silhouette stays solid from afar).
-        string headMesh = layout.FaceModel(person.Face);
-        string headKey = $"head:{person.Face}|{person.Eyes}";
-        pieces.Add(new PieceSpec(PersonPieceSlot.Head, headMesh, headKey, []));
+        // 2. Head + eyes (present when FaceModel is supplied so face/neck silhouette stays solid from afar).
+        if (layout.FaceModel is not null)
+        {
+            string headMesh = layout.FaceModel(person.Face);
+            string headKey = $"head:{person.Face}|{person.Eyes}";
+            pieces.Add(new PieceSpec(PersonPieceSlot.Head, headMesh, headKey, []));
+        }
 
         // 3. Hair (always near; kept far only if bare-headed so hatless wearers never turn bald at far range).
         bool includeHair = lod == PersonLod.Near || hat is null;
-        if (includeHair)
+        if (includeHair && layout.HairModel is not null)
         {
             string hairMesh = layout.HairModel(person.Face, person.Hair);
             string hairKey = $"hair:{person.Face}|{person.Hair}|{person.Ink}";
@@ -182,15 +189,15 @@ public static class PieceAssemblyPlanner
         }
 
         // 4. Beard (near only — drops cleanly at far distance).
-        if (lod == PersonLod.Near && !string.Equals(person.Beard, "none", StringComparison.Ordinal))
+        if (lod == PersonLod.Near && layout.BeardModel is not null && !string.Equals(person.Beard, "none", StringComparison.Ordinal))
         {
             string beardMesh = layout.BeardModel(person.Beard);
             string beardKey = $"beard:{person.Beard}|{person.Face}|{person.Ink}|{face.Skin}";
             pieces.Add(new PieceSpec(PersonPieceSlot.Beard, beardMesh, beardKey, [person.Face]));
         }
 
-        // 5. Hat (always present near and far so silhouette and faction headwear remain legible at distance).
-        if (hat is not null)
+        // 5. Hat (always present near and far when HatModel is supplied so silhouette and faction headwear remain legible at distance).
+        if (hat is not null && layout.HatModel is not null)
         {
             string hatMesh = layout.HatModel(person.Hat);
             string hatKey = hat.Uniform
