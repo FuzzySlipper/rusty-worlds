@@ -131,7 +131,7 @@ public sealed class Typist
     private Sight sight;
     // What they have seen of the ground they are on, or null while it loads.
     private SeenGround? ground;
-    private Vector3 feet, began;
+    private Vector3 feet, began, origin;
     private Answer answer;
     private string came = "";
     private double took, atMost, step;
@@ -182,11 +182,22 @@ public sealed class Typist
     /// <summary>Current alerts buffered for the command in flight or last completed.</summary>
     internal IReadOnlyList<Alert> CurrentAlerts => news;
 
+    /// <summary>Player-blind explored ground map for the current walk grid, or null while loading.</summary>
+    internal SeenGround? Ground => ground;
+
+    /// <summary>Where the player stood when the current scene began (shifted with <see cref="MoveOrigin"/>).</summary>
+    internal Vector3 Origin => origin;
+
     /// <summary>Reads how things stand right now without spending game time, mutating the script, or clearing unread events.</summary>
     internal Now PeekNow()
     {
         Elsewhere();
         TakeMap();
+        if (!Loads && game.Grid is WalkGrid grid)
+        {
+            if (ground?.Grid != grid) ground = new SeenGround(sight, grid);
+            ground.Look(game.Feet);
+        }
         return Stand();
     }
 
@@ -490,7 +501,7 @@ public sealed class Typist
         attacking.Clear();
         stood.Clear();
         said.Clear();
-        feet = began = game.Feet;
+        feet = began = origin = game.Feet;
         // Where nothing is loaded yet there is nothing to see.
         if (!(unseen = Loads)) LookAbout();
         news.Clear();
@@ -517,7 +528,7 @@ public sealed class Typist
     public void MoveOrigin(Vector3 by)
     {
         ground?.MoveOrigin(by);
-        (feet, began) = (feet + by, began + by);
+        (feet, began, origin) = (feet + by, began + by, origin + by);
         stands.Clear();
         foreach ((string name, Vector3 at) in stood) stands[name] = at + by;
         (stood, stands) = (stands, stood);
@@ -634,7 +645,7 @@ public sealed class Typist
                 _ => asked.Much is null ? "The way goes on from here." : "That is as far as you meant to go.",
             },
             GoingState.There => $"You are {(sight.Knows(to, out Sighting there) && there.Thing.Kind != ThingKind.Place ? "beside" : "at")} {to}.",
-            GoingState.Stuck => $"You are stuck: you got less than 20 cm further in a second, with {left} m to go. That is worth a note.",
+            GoingState.Stuck => $"You are stuck: you got less than 20 cm further in a second, with {left} m to go. {StuckBlocker()} That is worth a note.",
             GoingState.NoWay => $"There is no way on that walking knows, with {left} m to go. You can steer by hand: hold forward 1.",
             GoingState.Gone => $"{to} isn't here any more.",
             _ => $"You are still {left} m from {(going.To is null ? "where you meant to go" : to)}.",
@@ -775,6 +786,25 @@ public sealed class Typist
             for (int i = to.IndexOf('.') is int point and >= 0 ? to.Length - point - 1 : 0; i > 0; i--) digit *= 10;
             return compare switch { "<" => is_ < wanted, ">" => is_ > wanted, _ => Math.Floor(is_ * digit) == Math.Floor(wanted * digit) };
         }
+    }
+
+    /// <summary>Player-blind hint of what stands right ahead of the player when a walk stalls.</summary>
+    private string StuckBlocker()
+    {
+        string? blockerName = null;
+        string blockerWay = "";
+        double nearest = 1.25;
+        foreach (ref readonly Thing thing in sight.InView)
+        {
+            if (thing.Kind == ThingKind.Place) continue;
+            Bearing at = Bearing.Of(thing.Feet - game.Feet, game.Yaw, thing.Body.Radius);
+            bool inFront = at.Way.StartsWith("ahead", StringComparison.Ordinal) || at.Far <= 0.6;
+            if (!inFront || at.Far > nearest) continue;
+            (blockerName, blockerWay, nearest) = (thing.Name, at.Way, at.Far);
+        }
+        return blockerName is not null
+            ? Number($"Blocked near {blockerName} ({nearest:0.#} m, {blockerWay}).")
+            : "Blocked by terrain or geometry.";
     }
 
     /// <summary>A short mark of the whole world as it is now.</summary>

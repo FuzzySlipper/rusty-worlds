@@ -34,6 +34,9 @@ public static class AnswerWords
     /// <summary>A recorded QA repro on one line, for saving or promoting into a regression test.</summary>
     public static string Json(QaRepro repro) => JsonSerializer.Serialize(repro, Plain);
 
+    /// <summary>A Channel 2 QA invariant violation on one line, for writing to <c>violations.jsonl</c>.</summary>
+    public static string Json(QaViolation violation) => JsonSerializer.Serialize(violation, Plain);
+
     /// <summary>The answer as a player reads it: first what came of the command, and then how things are now.</summary>
     public static string Of(Answer answer)
     {

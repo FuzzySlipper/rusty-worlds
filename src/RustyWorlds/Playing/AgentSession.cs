@@ -1,3 +1,6 @@
+using System.Numerics;
+using RustyWorlds.Reading;
+
 namespace RustyWorlds.Playing;
 
 /// <summary>Optional player-blind hooks for <see cref="AgentSession"/>.</summary>
@@ -9,8 +12,30 @@ public sealed record AgentSessionOptions
     /// <summary>Optional player-blind report provider overriding <see cref="ITypedGame.Reports"/>.</summary>
     public Func<IReadOnlyList<Reported>>? Reports { get; init; }
 
+    /// <summary>Optional player-blind provider returning a compact pack/worn/journal summary (journal falls back to <see cref="ITypedGame.Journal"/> when omitted).</summary>
+    public Func<PlayerInventorySummary?>? Summary { get; init; }
+
     /// <summary>Whether to include currently refused actions on visible/known targets with their refusal reasons.</summary>
     public bool IncludeUnavailableActions { get; init; } = true;
+
+    /// <summary>
+    /// Whether to include actions refused solely because the target is out of reach (<see cref="RefusalKind.TooFar"/>).
+    /// Defaults to false because <c>go &lt;target&gt;</c> already advertises walking closer, while non-distance refusals
+    /// (such as <see cref="RefusalKind.AgainstTheRules"/> or <see cref="RefusalKind.NotReady"/>) stay visible.
+    /// </summary>
+    public bool IncludeTooFarActions { get; init; } = false;
+
+    /// <summary>
+    /// Optional cap on <see cref="Observation.Actions"/> count (null for unlimited). Prioritizes available actions (with open
+    /// screen/modal choices and nearest targets first), followed by non-distance refusals.
+    /// </summary>
+    public int? MaxActions { get; init; }
+
+    /// <summary>Whether to include a player-blind <see cref="Observation.Navigation"/> local map window, frontier hints, and relative offset.</summary>
+    public bool IncludeNavigation { get; init; } = true;
+
+    /// <summary>Half-width in metres of the local explored map window in <see cref="Observation.Navigation"/> (default 10 for 21x21 m).</summary>
+    public int MapWindowRadius { get; init; } = 10;
 
     /// <summary>Maximum number of noticed events retained in the session's cursor log.</summary>
     public int KeptEvents { get; init; } = 500;
@@ -49,6 +74,8 @@ public sealed class AgentSession : IDisposable
         this.options = options ?? new AgentSessionOptions();
         if (this.options.KeptEvents < 1) throw new ArgumentOutOfRangeException(nameof(options), "KeptEvents must be positive.");
         if (this.options.KeptRequests < 1) throw new ArgumentOutOfRangeException(nameof(options), "KeptRequests must be positive.");
+        if (this.options.MapWindowRadius < 1) throw new ArgumentOutOfRangeException(nameof(options), "MapWindowRadius must be positive.");
+        if (this.options.MaxActions is <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MaxActions must be positive when specified.");
         if (typist is null)
         {
             this.typist = new Typist(game);
@@ -76,6 +103,9 @@ public sealed class AgentSession : IDisposable
     public int UnreadEventCount => eventLog.Count(one => one.Number > acknowledgedEvent);
 
     internal Typist Typist => typist;
+
+    /// <summary>Internal hook notified whenever this session builds a Channel 1 observation (used by <see cref="QaRunner"/> for contract checking without incrementing sequence).</summary>
+    internal Action<Observation>? Observed { get; set; }
 
     /// <summary>
     /// Captures a player-blind structured observation right now without spending game time or mutating world state.
@@ -284,7 +314,9 @@ public sealed class AgentSession : IDisposable
         Now now = typist.PeekNow();
         FocusState focus = ResolveFocus(now);
         IReadOnlyList<Reported> reports = options.Reports?.Invoke() ?? game.Reports;
-        IReadOnlyList<AvailableAction> actions = BuildActions(now, focus);
+        IReadOnlyList<AvailableAction> actions = BuildActions(now, focus, out int omittedActions);
+        NavigationSlice? navigation = BuildNavigation(focus);
+        PlayerInventorySummary? summary = BuildSummary();
         IReadOnlyList<Told> changes = [.. eventLog.Where(one => one.Number > afterEvent)];
         IReadOnlyList<Alert> alerts = [.. unreadAlerts];
         ActiveHolds holds = new(now.Busy, now.HeldBy, [.. game.Time.UnderWay]);
@@ -297,7 +329,7 @@ public sealed class AgentSession : IDisposable
         }
         if (consumeAlerts) unreadAlerts.Clear();
 
-        return new Observation(
+        Observation observation = new(
             ++sequence,
             now.Scene,
             now.Played,
@@ -312,7 +344,14 @@ public sealed class AgentSession : IDisposable
             alerts,
             holds,
             lastRefusal,
-            cursor);
+            cursor)
+        {
+            Navigation = navigation,
+            Summary = summary,
+            OmittedActions = omittedActions > 0 ? omittedActions : null,
+        };
+        Observed?.Invoke(observation);
+        return observation;
     }
 
     private FocusState ResolveFocus(Now now)
@@ -328,81 +367,150 @@ public sealed class AgentSession : IDisposable
     /// Builds available actions strictly from player-known sightings (<see cref="Sight.Known"/>) and declared
     /// <see cref="Actions"/>. Never reads hidden scene state or live positions of out-of-view targets.
     /// </summary>
-    private IReadOnlyList<AvailableAction> BuildActions(Now now, FocusState focus)
+    private IReadOnlyList<AvailableAction> BuildActions(Now now, FocusState focus, out int omitted)
     {
+        omitted = 0;
         if (focus.Mode == InputFocusMode.Loading) return [];
-        return game.Actions.AtOneLook<IReadOnlyList<AvailableAction>>(() =>
+        int dropped = 0;
+        IReadOnlyList<AvailableAction> built = game.Actions.AtOneLook<IReadOnlyList<AvailableAction>>(() =>
         {
             List<AvailableAction> list = [];
             HashSet<string> seenCommands = new(StringComparer.Ordinal);
+            bool prioritizeChoices = focus.Mode is InputFocusMode.Screen or InputFocusMode.Modal;
 
-            // 1. Target-bound actions for things currently in view (nearest first).
-            foreach (Shown shown in now.Sees)
+            if (prioritizeChoices) AddChoiceAndTargetlessActions(seenCommands, list);
+            AddTargetActions(now, seenCommands, list);
+            if (!prioritizeChoices) AddChoiceAndTargetlessActions(seenCommands, list);
+
+            // Keep available actions ahead of unavailable refusals while preserving screen-first / nearest-first order within each tier.
+            List<AvailableAction> ordered = new(list.Count);
+            foreach (AvailableAction item in list) if (item.Available) ordered.Add(item);
+            foreach (AvailableAction item in list) if (!item.Available) ordered.Add(item);
+
+            if (options.MaxActions is int cap && ordered.Count > cap)
             {
-                if (!game.Sight.Knows(shown.Name, out Sighting sighting)) continue;
-                foreach (PlayerAction action in game.Actions.For(sighting.Thing))
-                {
-                    if (action.Plain && action.Name != "go") continue;
-                    AddTargetAction(action, sighting, shown, seenCommands, list);
-                }
+                dropped = ordered.Count - cap;
+                ordered.RemoveRange(cap, dropped);
             }
+            return ordered;
+        });
+        omitted = dropped;
+        return built;
+    }
 
-            // 2. Navigation / known-target actions for remembered or on-map things out of view.
-            //    Strictly uses player's remembered sighting (never live coordinates of unseen targets).
-            foreach (Shown known in now.Knows)
+    private void AddTargetActions(Now now, HashSet<string> seenCommands, List<AvailableAction> list)
+    {
+        // 1. Target-bound actions for things currently in view (nearest first).
+        foreach (Shown shown in now.Sees)
+        {
+            if (!game.Sight.Knows(shown.Name, out Sighting sighting)) continue;
+            foreach (PlayerAction action in game.Actions.For(sighting.Thing))
             {
-                if (!game.Sight.Knows(known.Name, out Sighting sighting)) continue;
-                foreach (PlayerAction action in game.Actions.For(sighting.Thing))
-                {
-                    if (action.On != ActsOn.WhatIsKnown) continue;
-                    if (action.Plain && action.Name != "go") continue;
-                    AddTargetAction(action, sighting, known, seenCommands, list);
-                }
+                if (action.Plain && action.Name != "go") continue;
+                AddTargetAction(action, sighting, shown, seenCommands, list);
             }
+        }
 
-            // 3. Targetless and choice-based non-plain actions (such as pack, reload, eat apple, etc.).
-            foreach (PlayerAction action in game.Actions.All)
+        // 2. Navigation / known-target actions for remembered or on-map things out of view.
+        //    Strictly uses player's remembered sighting (never live coordinates of unseen targets).
+        foreach (Shown known in now.Knows)
+        {
+            if (!game.Sight.Knows(known.Name, out Sighting sighting)) continue;
+            foreach (PlayerAction action in game.Actions.For(sighting.Thing))
             {
-                if (action.Plain) continue;
-                if (action.On == ActsOn.Nothing)
+                if (action.On != ActsOn.WhatIsKnown) continue;
+                if (action.Plain && action.Name != "go") continue;
+                AddTargetAction(action, sighting, known, seenCommands, list);
+            }
+        }
+    }
+
+    private void AddChoiceAndTargetlessActions(HashSet<string> seenCommands, List<AvailableAction> list)
+    {
+        // 3. Targetless and choice-based non-plain actions (such as pack, reload, eat apple, etc.).
+        foreach (PlayerAction action in game.Actions.All)
+        {
+            if (action.Plain) continue;
+            if (action.On == ActsOn.Nothing)
+            {
+                if (action.NeedsMuch) continue;
+                Asked asked = new(action.Name);
+                Refusal? refusal = game.Actions.WouldRefuse(asked);
+                if (!ShouldInclude(refusal)) continue;
+                if (!seenCommands.Add(action.Name)) continue;
+                list.Add(new AvailableAction(action.Name, action.Name, Short(action.Says))
                 {
-                    if (action.NeedsMuch) continue;
-                    Asked asked = new(action.Name);
+                    Available = refusal is null,
+                    RefusalKind = refusal?.Kind,
+                    Refused = refusal?.Why,
+                    Minded = refusal is null && action.Minded?.Invoke(asked) == true,
+                });
+            }
+            else if (action.On == ActsOn.AChoice || action.Choices is not null)
+            {
+                foreach (string choice in action.Choices?.Invoke() ?? [])
+                {
+                    Asked asked = new(action.Name, choice, action.NeedsMuch ? action.Much?.Least : null);
+                    string command = asked.ToString();
                     Refusal? refusal = game.Actions.WouldRefuse(asked);
-                    if (refusal is not null && !options.IncludeUnavailableActions) continue;
-                    if (!seenCommands.Add(action.Name)) continue;
-                    list.Add(new AvailableAction(action.Name, action.Name, Short(action.Says))
+                    if (!ShouldInclude(refusal)) continue;
+                    if (!seenCommands.Add(command)) continue;
+                    list.Add(new AvailableAction(command, action.Name, Short(action.Says))
                     {
+                        Choice = choice,
                         Available = refusal is null,
                         RefusalKind = refusal?.Kind,
                         Refused = refusal?.Why,
                         Minded = refusal is null && action.Minded?.Invoke(asked) == true,
                     });
                 }
-                else if (action.On == ActsOn.AChoice || action.Choices is not null)
-                {
-                    foreach (string choice in action.Choices?.Invoke() ?? [])
-                    {
-                        Asked asked = new(action.Name, choice, action.NeedsMuch ? action.Much?.Least : null);
-                        string command = asked.ToString();
-                        Refusal? refusal = game.Actions.WouldRefuse(asked);
-                        if (refusal is not null && !options.IncludeUnavailableActions) continue;
-                        if (!seenCommands.Add(command)) continue;
-                        list.Add(new AvailableAction(command, action.Name, Short(action.Says))
-                        {
-                            Choice = choice,
-                            Available = refusal is null,
-                            RefusalKind = refusal?.Kind,
-                            Refused = refusal?.Why,
-                            Minded = refusal is null && action.Minded?.Invoke(asked) == true,
-                        });
-                    }
-                }
             }
-
-            return list;
-        });
+        }
     }
+
+    private bool ShouldInclude(Refusal? refusal) =>
+        refusal is null
+        || (options.IncludeUnavailableActions && (options.IncludeTooFarActions || refusal.Kind != RefusalKind.TooFar));
+
+    private NavigationSlice? BuildNavigation(FocusState focus)
+    {
+        if (!options.IncludeNavigation || focus.Mode == InputFocusMode.Loading) return null;
+        Vector3 delta = game.Feet - typist.Origin;
+        RelativeOffset offset = new(Math.Round(delta.X, 1), Math.Round(-delta.Z, 1), Math.Round(delta.Y, 1));
+        SeenGround? ground = typist.Ground;
+        Map? map = ground?.DrawWindow(game.Feet, options.MapWindowRadius);
+        IReadOnlyList<FrontierHint> frontiers = ground?.Frontiers(game.Feet) ?? [];
+        return new NavigationSlice(offset, map, frontiers);
+    }
+
+    private PlayerInventorySummary? BuildSummary()
+    {
+        PlayerInventorySummary? provided = options.Summary?.Invoke();
+        string? pack = NonBlank(provided?.Pack);
+        string? worn = NonBlank(provided?.Worn);
+        string? journal = NonBlank(provided?.Journal) ?? BuildJournalSummary(game.Journal);
+        return pack is null && worn is null && journal is null ? null : new PlayerInventorySummary(pack, worn, journal);
+    }
+
+    private static string? BuildJournalSummary(Journal? journal)
+    {
+        if (journal is null) return null;
+        List<string> titles = [.. journal.Read.Select(one => one.Title)];
+        int notes = journal.Notes.Count;
+        if (titles.Count == 0 && notes == 0) return null;
+        List<string> parts = [];
+        if (titles.Count > 0)
+        {
+            const int shownMax = 3;
+            string preview = string.Join(", ", titles.Take(shownMax));
+            if (titles.Count > shownMax) preview += $", +{titles.Count - shownMax} more";
+            parts.Add($"{titles.Count} read ({preview})");
+        }
+        if (notes > 0) parts.Add(notes == 1 ? "1 note" : $"{notes} notes");
+        return string.Join("; ", parts);
+    }
+
+    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private void AddTargetAction(
         PlayerAction action,
@@ -416,7 +524,7 @@ public sealed class AgentSession : IDisposable
         string command = asked.ToString();
         if (!seenCommands.Add(command)) return;
         Refusal? refusal = game.Actions.WouldRefuse(asked);
-        if (refusal is not null && !options.IncludeUnavailableActions) return;
+        if (!ShouldInclude(refusal)) return;
         Asked withId = asked with { Id = sighting.Thing.Id };
         into.Add(new AvailableAction(command, action.Name, AnswerWords.Where(shown.At))
         {

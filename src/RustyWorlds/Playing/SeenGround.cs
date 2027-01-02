@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Rusty.Engine;
 using RustyWorlds.Between;
@@ -144,6 +145,100 @@ public sealed class SeenGround(Sight sight, WalkGrid grid)
         }
         rows[own.Z - north][own.X - west] = You;
         return new Map([.. rows.Select(row => new string(row).TrimEnd())], names);
+    }
+
+    /// <summary>
+    /// Draws a bounded player-blind local ASCII window around the player (at most <c>(2*radius+1)</c> metres on a side),
+    /// showing strictly explored ground, seen walls, and known things inside the window.
+    /// </summary>
+    /// <param name="feet">Where the player stands.</param>
+    /// <param name="radius">Half-width in metres around the player (default 10 for a 21x21 m window).</param>
+    public Map? DrawWindow(Vector3 feet, int radius = 10)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(radius, 1);
+        SeenSquare own = SquareOf(feet);
+        int minX = own.X - radius, maxX = own.X + radius, minZ = own.Z - radius, maxZ = own.Z + radius;
+        bool InWindow(SeenSquare sq) => sq.X >= minX && sq.X <= maxX && sq.Z >= minZ && sq.Z <= maxZ;
+
+        List<(SeenSquare At, string Name)> known =
+        [
+            .. sight.Known
+                .Where(one => !sight.Missing(one) && Near(one.Thing.Feet))
+                .Select(one => (At: SquareOf(one.Thing.Feet), one.Thing.Name))
+                .Where(one => InWindow(one.At)),
+        ];
+        SeenSquare[] visibleSeen = [.. seen.Where(InWindow)];
+        SeenSquare[] solid = [.. walls.Select(wall => Standing(wall.Of, feet.Y) ? wall.Beyond : wall.Of).Where(InWindow)];
+        SeenSquare[] all = [.. visibleSeen, .. solid, own, .. known.Select(one => one.At)];
+
+        int west = all.Min(one => one.X), east = all.Max(one => one.X);
+        int north = all.Min(one => one.Z), south = all.Max(one => one.Z);
+        char[][] rows = [.. Enumerable.Range(0, south - north + 1).Select(_ => Enumerable.Repeat(Unseen, east - west + 1).ToArray())];
+        HashSet<SeenSquare> joined = Joined(own, feet.Y);
+        foreach (SeenSquare square in visibleSeen) rows[square.Z - north][square.X - west] = joined.Contains(square) || Standing(square, feet.Y) ? Open : Solid;
+        foreach (SeenSquare square in solid) rows[square.Z - north][square.X - west] = Solid;
+
+        Dictionary<string, string> names = [];
+        foreach ((SeenSquare at, string name) in known)
+        {
+            string letter = Letter(names.Count);
+            names[letter] = name;
+            rows[at.Z - north][at.X - west] = letter[0];
+        }
+        rows[own.Z - north][own.X - west] = You;
+        return new Map([.. rows.Select(row => new string(row).TrimEnd())], names);
+    }
+
+    /// <summary>
+    /// Computes strictly player-blind unexplored frontier bearings purely from <see cref="Squares"/> and <see cref="Walls"/>:
+    /// open reachable explored squares that border an unseen square with no seen wall between them.
+    /// Never peeks at unseen world geometry or hidden areas.
+    /// </summary>
+    /// <param name="feet">Where the player stands.</param>
+    /// <param name="maxHints">Maximum number of compass-grouped frontier hints to return, nearest first.</param>
+    public IReadOnlyList<FrontierHint> Frontiers(Vector3 feet, int maxHints = 6)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxHints, 1);
+        if (seen.Count == 0) return [];
+        SeenSquare own = SquareOf(feet);
+        HashSet<SeenSquare> joined = Joined(own, feet.Y);
+        HashSet<SeenSquare> solidSet = [.. walls.Select(wall => Standing(wall.Of, feet.Y) ? wall.Beyond : wall.Of)];
+        Dictionary<string, float> nearestByWind = new(StringComparer.Ordinal);
+
+        foreach (SeenSquare square in joined)
+        {
+            if (solidSet.Contains(square)) continue;
+            foreach ((int dx, int dz) in ((int, int)[])[(1, 0), (-1, 0), (0, 1), (0, -1)])
+            {
+                SeenSquare neighbor = new(square.X + dx, square.Z + dz);
+                if (seen.Contains(neighbor) || solidSet.Contains(neighbor)) continue;
+                if (Between(square, neighbor) is SeenWall edge && walls.Contains(edge)) continue;
+                Vector3 delta = Middle(neighbor, feet.Y) - feet;
+                float dist = new Vector2(delta.X, delta.Z).Length();
+                string wind = Bearing.WindOf(Facing.Yaw(delta));
+                if (!nearestByWind.TryGetValue(wind, out float best) || dist < best) nearestByWind[wind] = dist;
+            }
+        }
+
+        if (nearestByWind.Count == 0) return [];
+        return
+        [
+            .. nearestByWind
+                .OrderBy(pair => pair.Value)
+                .ThenBy(pair => IndexOfWind(pair.Key))
+                .Take(maxHints)
+                .Select(pair =>
+                {
+                    double far = Math.Round(pair.Value, 1);
+                    return new FrontierHint(pair.Key, far, string.Create(CultureInfo.InvariantCulture, $"{far:0.#} m {pair.Key}"));
+                }),
+        ];
+
+        static int IndexOfWind(string wind)
+        {
+            for (int i = 0; i < Bearing.Winds.Count; i++) if (Bearing.Winds[i] == wind) return i;
+            return Bearing.Winds.Count;
+        }
     }
 
     private bool Covered(SeenSquare square) => grid.Covers(Middle(square, (grid.Min.Y + grid.Max.Y) / 2));

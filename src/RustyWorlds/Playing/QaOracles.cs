@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Rusty.Engine.Mechanics;
 using RustyWorlds.Actors;
 using RustyWorlds.Containers;
@@ -49,6 +50,12 @@ public sealed record QaTruth(double Played)
     public IReadOnlyList<QaWitnessTruth> Witnesses { get; init; } = [];
     public IReadOnlyList<QaCarryTruth> Carried { get; init; } = [];
     public IReadOnlyDictionary<string, string> Extra { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Runner-only hidden strings (secret entity IDs, hidden witness names, unseen coordinates, unforecast events) that must never
+    /// appear anywhere in Channel 1 <see cref="Observation"/> JSON or <see cref="Refusal.Why"/>.
+    /// </summary>
+    public IReadOnlyList<string> HiddenTokens { get; init; } = [];
 
     /// <summary>Reads ground-truth item stock from any set of <see cref="HoldsThings"/> containers.</summary>
     public static IReadOnlyList<QaStockEntry> ReadStock(
@@ -149,7 +156,9 @@ public sealed record QaStepTrace(
     bool IsAside,
     bool IsPlainAction,
     string? GameOutcome,
-    GoingState? GoingStateAfter);
+    GoingState? GoingStateAfter,
+    Observation? ObservationBefore = null,
+    string? WorldAtObservationBefore = null);
 
 /// <summary>Full Channel 2 context evaluated by each <see cref="IQaOracle"/> after a step.</summary>
 public readonly record struct QaStepContext(
@@ -169,7 +178,7 @@ public interface IQaOracle
 }
 
 /// <summary>Built-in Channel 2 invariant oracles for agent-native QA runs.</summary>
-public static class QaOracles
+public static partial class QaOracles
 {
     /// <summary>
     /// Verifies container/item conservation across steps: no item count may duplicate or vanish without an explicit
@@ -199,6 +208,27 @@ public static class QaOracles
     /// </summary>
     public static IQaOracle NoSilentRefusals() => new SilentRefusalOracle();
 
+    /// <summary>
+    /// Verifies that any command advertised with <see cref="AvailableAction.Available"/> == true in the immediately preceding
+    /// observation does not fail with a self-contradictory refusal (<see cref="Refusal.OfTheWords"/>,
+    /// <see cref="RefusalKind.AgainstTheRules"/>, <see cref="RefusalKind.NotReady"/>, <see cref="RefusalKind.TooFar"/>,
+    /// or <see cref="RefusalKind.QuestionWaiting"/>) when executed with no intervening world change.
+    /// </summary>
+    public static IQaOracle ActionContractCoherence() => new ActionContractCoherenceOracle();
+
+    /// <summary>
+    /// Verifies the player is not softlocked in a screen/modal focus with zero available actions, and that
+    /// <see cref="ActiveHolds.Any"/> does not persist indefinitely across <paramref name="maxHeldSteps"/> consecutive steps.
+    /// </summary>
+    public static IQaOracle NoFocusSoftlock(int maxHeldSteps = 10) => new NoFocusSoftlockOracle(maxHeldSteps);
+
+    /// <summary>
+    /// Continuously scans Channel 1 <see cref="Observation.ToJson"/> and <see cref="Refusal.Why"/> on every step for raw
+    /// internal identifiers, CLR type names, unresolved template markers, GUIDs, hidden witness beliefs, unseen internal
+    /// actor IDs, and explicit <see cref="QaTruth.HiddenTokens"/> or <paramref name="forbiddenTokens"/>.
+    /// </summary>
+    public static IQaOracle NoLeakageOrRawIds(IEnumerable<string>? forbiddenTokens = null) => new NoLeakageOrRawIdsOracle(forbiddenTokens);
+
     /// <summary>Creates a custom invariant oracle for game-specific checks.</summary>
     public static IQaOracle Custom(string name, Action<QaStepContext, List<QaViolation>> check)
     {
@@ -207,13 +237,16 @@ public static class QaOracles
         return new CustomOracle(name, check);
     }
 
-    /// <summary>Returns the standard suite of all four continuous QA oracles.</summary>
+    /// <summary>Returns the standard suite of all seven continuous QA oracles.</summary>
     public static IReadOnlyList<IQaOracle> Standard(Histories? histories = null, bool flagPlayerStuck = true) =>
     [
         ItemConservation(histories),
         NoOrphanedCarryingBodies(),
         NoStuckOrOutOfPlaceActors(flagPlayerStuck),
         NoSilentRefusals(),
+        ActionContractCoherence(),
+        NoFocusSoftlock(),
+        NoLeakageOrRawIds(),
     ];
 
     private sealed class ItemConservationOracle(Histories? histories) : IQaOracle
@@ -408,6 +441,231 @@ public static class QaOracles
                     $"Command '{answer.Asked}' was silently ignored: no refusal, zero elapsed time, no state change, no events, and no outcome."));
             }
         }
+    }
+
+    private sealed class ActionContractCoherenceOracle : IQaOracle
+    {
+        public string Name => "action-contract-coherence";
+
+        public void Check(in QaStepContext context, List<QaViolation> violations)
+        {
+            if (context.Action is not ActionResult action || action.Duplicate) return;
+            if (action.Answer.Refused is not Refusal refused) return;
+            if (context.Trace is not { ObservationBefore: Observation before, WorldAtObservationBefore: string observedWorld }) return;
+            if (!string.Equals(observedWorld, context.Trace.WorldBefore, StringComparison.Ordinal)) return;
+            if (string.IsNullOrWhiteSpace(context.Command)) return;
+            string command = context.Command;
+
+            bool wasAdvertisedAvailable = before.Actions.Any(
+                item => item.Available && string.Equals(item.Command, command, StringComparison.OrdinalIgnoreCase));
+            if (!wasAdvertisedAvailable) return;
+
+            bool contradictory = refused.OfTheWords
+                || refused.Kind is RefusalKind.AgainstTheRules or RefusalKind.NotReady or RefusalKind.TooFar or RefusalKind.QuestionWaiting;
+            if (!contradictory) return;
+
+            violations.Add(new QaViolation(
+                Name,
+                context.Step,
+                context.Command,
+                $"Command '{context.Command}' was advertised available=true in the immediately preceding observation, but failed with {refused.Kind}: {refused.Why}"));
+        }
+    }
+
+    private sealed class NoFocusSoftlockOracle : IQaOracle
+    {
+        private readonly int maxHeldSteps;
+        private int consecutiveHeldSteps;
+
+        public NoFocusSoftlockOracle(int maxHeldSteps)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxHeldSteps, 1);
+            this.maxHeldSteps = maxHeldSteps;
+        }
+
+        public string Name => "no-focus-softlock";
+
+        public void Check(in QaStepContext context, List<QaViolation> violations)
+        {
+            if (context.Action is { Duplicate: true }) return;
+            Observation obs = context.Observation;
+
+            bool inScreenOrModal = (obs.Focus.Mode is InputFocusMode.Screen or InputFocusMode.Modal || obs.Holds.HeldBy is not null)
+                && obs.Focus.Mode != InputFocusMode.Loading;
+            if (inScreenOrModal && (obs.OmittedActions ?? 0) == 0 && !obs.Actions.Any(item => item.Available))
+            {
+                string owner = obs.Focus.Screen ?? obs.Holds.HeldBy ?? "unnamed";
+                violations.Add(new QaViolation(
+                    Name,
+                    context.Step,
+                    context.Command,
+                    $"Focus softlock: mode is {obs.Focus.Mode} ({owner}) with zero available actions."));
+            }
+
+            if (context.Action is null) return;
+            if (obs.Holds.Any)
+            {
+                consecutiveHeldSteps++;
+                if (consecutiveHeldSteps >= maxHeldSteps)
+                {
+                    string active = string.Join(", ",
+                        new[] { obs.Holds.BusyWith, obs.Holds.HeldBy }
+                            .Concat(obs.Holds.UnderWay)
+                            .Where(one => !string.IsNullOrWhiteSpace(one))
+                            .Distinct(StringComparer.Ordinal));
+                    violations.Add(new QaViolation(
+                        Name,
+                        context.Step,
+                        context.Command,
+                        $"Persistent hold softlock: Holds.Any remained true for {consecutiveHeldSteps} consecutive steps ({active})."));
+                }
+            }
+            else
+            {
+                consecutiveHeldSteps = 0;
+            }
+        }
+    }
+
+    private sealed partial class NoLeakageOrRawIdsOracle : IQaOracle
+    {
+        private static readonly string[] RawMarkers =
+        [
+            "RustyWorlds.",
+            "System.Collections.",
+            "System.Linq.",
+            "ActorId(",
+            "EntityId(",
+            "ItemDefinitionId(",
+            "{0}",
+            "{{",
+        ];
+
+        private readonly string[] explicitForbidden;
+
+        public NoLeakageOrRawIdsOracle(IEnumerable<string>? forbiddenTokens) =>
+            explicitForbidden = forbiddenTokens is null
+                ? []
+                : [.. forbiddenTokens.Where(token => !string.IsNullOrWhiteSpace(token)).Distinct(StringComparer.Ordinal)];
+
+        public string Name => "no-leakage-or-raw-ids";
+
+        public void Check(in QaStepContext context, List<QaViolation> violations)
+        {
+            string obsJson = context.Observation.ToJson();
+            string? refusalWhy = context.Action?.Answer.Refused?.Why;
+
+            foreach (string marker in RawMarkers)
+            {
+                if (ContainsLeak(obsJson, refusalWhy, marker))
+                {
+                    violations.Add(new QaViolation(
+                        Name,
+                        context.Step,
+                        context.Command,
+                        $"Channel 1 output leaked raw internal/template marker '{marker}'."));
+                    return;
+                }
+            }
+
+            if (GuidPattern().Match(obsJson) is { Success: true } guidMatch)
+            {
+                violations.Add(new QaViolation(
+                    Name,
+                    context.Step,
+                    context.Command,
+                    $"Channel 1 observation leaked raw GUID '{guidMatch.Value}'."));
+                return;
+            }
+            if (refusalWhy is not null && GuidPattern().Match(refusalWhy) is { Success: true } refusalGuid)
+            {
+                violations.Add(new QaViolation(
+                    Name,
+                    context.Step,
+                    context.Command,
+                    $"Channel 1 refusal leaked raw GUID '{refusalGuid.Value}'."));
+                return;
+            }
+
+            foreach (string token in explicitForbidden)
+            {
+                if (ContainsLeak(obsJson, refusalWhy, token))
+                {
+                    violations.Add(new QaViolation(
+                        Name,
+                        context.Step,
+                        context.Command,
+                        $"Channel 1 output leaked forbidden hidden token '{token}'."));
+                    return;
+                }
+            }
+
+            if (context.Truth is not QaTruth truth) return;
+
+            foreach (string token in truth.HiddenTokens)
+            {
+                if (!string.IsNullOrWhiteSpace(token) && ContainsLeak(obsJson, refusalWhy, token))
+                {
+                    violations.Add(new QaViolation(
+                        Name,
+                        context.Step,
+                        context.Command,
+                        $"Channel 1 output leaked Channel 2 hidden token '{token}'."));
+                    return;
+                }
+            }
+
+            foreach (QaWitnessTruth witness in truth.Witnesses)
+            {
+                string knows = witness.Knows;
+                if (knows.Length >= 4 && (knows.Contains(':') || knows.Contains('_') || knows.Contains('-')) && ContainsLeak(obsJson, refusalWhy, knows))
+                {
+                    violations.Add(new QaViolation(
+                        Name,
+                        context.Step,
+                        context.Command,
+                        $"Channel 1 output leaked Channel 2 witness belief '{knows}' (witness '{witness.Witness}')."));
+                    return;
+                }
+            }
+
+            if (truth.Actors.Count == 0) return;
+            HashSet<string> playerKnown = new(StringComparer.OrdinalIgnoreCase) { "player" };
+            foreach (Shown seen in context.Observation.Sees) playerKnown.Add(seen.Name);
+            foreach (Shown known in context.Observation.Knows) playerKnown.Add(known.Name);
+            foreach (Reported report in context.Observation.Reports) playerKnown.Add(report.Matter);
+
+            foreach (QaActorTruth actor in truth.Actors)
+            {
+                if (string.IsNullOrWhiteSpace(actor.Id) || playerKnown.Contains(actor.Id)) continue;
+                if (!IsInternalIdentifier(actor.Id)) continue;
+                if (context.Command is not null && context.Command.Contains(actor.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                if (ContainsLeak(obsJson, refusalWhy, actor.Id))
+                {
+                    violations.Add(new QaViolation(
+                        Name,
+                        context.Step,
+                        context.Command,
+                        $"Channel 1 output leaked unseen internal actor identifier '{actor.Id}'."));
+                    return;
+                }
+            }
+        }
+
+        private static bool ContainsLeak(string obsJson, string? refusalWhy, string token) =>
+            obsJson.Contains(token, StringComparison.Ordinal)
+            || (refusalWhy is not null && refusalWhy.Contains(token, StringComparison.Ordinal));
+
+        private static bool IsInternalIdentifier(string id)
+        {
+            if (id.Contains('_') || id.Contains(':')) return true;
+            int hyphens = 0;
+            foreach (char c in id) if (c == '-') hyphens++;
+            return hyphens >= 2;
+        }
+
+        [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")]
+        private static partial Regex GuidPattern();
     }
 
     private sealed class CustomOracle(string name, Action<QaStepContext, List<QaViolation>> check) : IQaOracle

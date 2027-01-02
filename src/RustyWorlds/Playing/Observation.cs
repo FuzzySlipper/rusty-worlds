@@ -183,6 +183,33 @@ public sealed record Reported(
     private static string Camel(string word) => word.Length == 0 ? word : char.ToLowerInvariant(word[0]) + word[1..];
 }
 
+/// <summary>Coarse player position relative to where the current scene began, in metres.</summary>
+/// <param name="East">Metres east (+X) of the scene start.</param>
+/// <param name="North">Metres north (-Z) of the scene start.</param>
+/// <param name="Up">Metres above (+Y) the scene start.</param>
+public sealed record RelativeOffset(double East, double North, double Up);
+
+/// <summary>One unexplored boundary of <see cref="SeenGround"/> visible from open explored squares, with zero hidden world peeking.</summary>
+/// <param name="Wind">Compass direction toward the unexplored edge (e.g. "north", "east").</param>
+/// <param name="Far">Horizontal distance in metres from the player to the nearest frontier square in that wind.</param>
+/// <param name="Says">Compact human-readable hint (e.g. "11 m north").</param>
+public sealed record FrontierHint(string Wind, double Far, string Says);
+
+/// <summary>
+/// Player-blind local spatial summary built purely from <see cref="SeenGround"/> and scene-start offset:
+/// a bounded explored-only ASCII window around the player, unexplored frontier bearings, and coarse relative position.
+/// </summary>
+public sealed record NavigationSlice(
+    RelativeOffset Offset,
+    Map? Map,
+    IReadOnlyList<FrontierHint> Frontiers);
+
+/// <summary>Compact player-blind summary of carried pack items, worn gear, and journal entries so agents stay anchored across compactions.</summary>
+public sealed record PlayerInventorySummary(
+    string? Pack = null,
+    string? Worn = null,
+    string? Journal = null);
+
 /// <summary>
 /// Channel 1 — one concise, machine-readable, strictly player-blind snapshot of how the world stands for an agent.
 /// Observing spends zero game time and never drops unread events.
@@ -204,6 +231,15 @@ public sealed record Observation(
     Refusal? LastRefusal,
     long LastEventNumber)
 {
+    /// <summary>Optional player-blind local map window, unexplored frontier hints, and coarse offset from scene start.</summary>
+    public NavigationSlice? Navigation { get; init; }
+
+    /// <summary>Optional compact 1-2 line summary of pack, worn gear, and journal entries.</summary>
+    public PlayerInventorySummary? Summary { get; init; }
+
+    /// <summary>Number of additional candidate actions omitted by <see cref="AgentSessionOptions.MaxActions"/>, or null when none were omitted.</summary>
+    public int? OmittedActions { get; init; }
+
     /// <summary>Serializes this observation to single-line JSON using Worlds' browser-safe serializer.</summary>
     public string ToJson() => AnswerWords.Json(this);
 

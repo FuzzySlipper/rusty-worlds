@@ -4,6 +4,7 @@ using RustyWorlds.Containers;
 using RustyWorlds.Handling;
 using RustyWorlds.Noticing;
 using RustyWorlds.Playing;
+using RustyWorlds.Reading;
 using RustyWorlds.Roads;
 using RustyWorlds.Tests.Walking;
 
@@ -36,12 +37,20 @@ public sealed class AgentQaLoopTests
         Assert.Equal("wolf-1", seenWolf.Name);
         Assert.Empty(initial.Knows);
 
-        AvailableAction strikeFar = Assert.Single(initial.Actions, a => a.Command == "strike wolf-1");
-        Assert.Equal(("strike", "wolf-1", false, RefusalKind.TooFar), (strikeFar.Verb, strikeFar.Target, strikeFar.Available, strikeFar.RefusalKind));
-        Assert.False(string.IsNullOrWhiteSpace(strikeFar.Refused));
+        // By default, RefusalKind.TooFar actions are pruned (go <target> already tells the agent to walk closer).
+        Assert.DoesNotContain(initial.Actions, a => a.Command == "strike wolf-1");
 
         AvailableAction goWolf = Assert.Single(initial.Actions, a => a.Command == "go wolf-1");
         Assert.True(goWolf.Available);
+
+        // Opting into IncludeTooFarActions = true surfaces distance refusals explicitly.
+        using (AgentSession verbose = new(game, game.Typist, new AgentSessionOptions { IncludeTooFarActions = true }))
+        {
+            Observation full = verbose.Peek();
+            AvailableAction strikeFar = Assert.Single(full.Actions, a => a.Command == "strike wolf-1");
+            Assert.Equal(("strike", "wolf-1", false, RefusalKind.TooFar), (strikeFar.Verb, strikeFar.Target, strikeFar.Available, strikeFar.RefusalKind));
+            Assert.False(string.IsNullOrWhiteSpace(strikeFar.Refused));
+        }
 
         // JSON serialization round-trip preserves structure and leaks zero hidden identifiers.
         string json = initial.ToJson();
@@ -569,5 +578,216 @@ public sealed class AgentQaLoopTests
             Assert.NotNull(diverged.FirstDiff);
             Assert.Equal((1, "look", "sees"), (diverged.FirstDiff!.Step, diverged.FirstDiff.Command, diverged.FirstDiff.Difference));
         });
+    }
+
+    [Fact]
+    public void Navigation_slice_provides_bounded_seen_window_player_blind_frontiers_and_relative_offset() => YardGame.Play(new(4.5f, 0, 6.5f), game =>
+    {
+        game.Yard.Put("secret-wolf-behind-wall", new(3.5f, 0, -4.5f));
+        game.Yard.Put("keeper", new(-4.5f, 0, 6.5f));
+
+        using AgentSession agent = new(game, options: new AgentSessionOptions { MapWindowRadius = 4 });
+        Observation start = agent.Observe();
+        Assert.NotNull(start.Navigation);
+        Assert.Equal(new RelativeOffset(0, 0, 0), start.Navigation!.Offset);
+        Assert.NotNull(start.Navigation.Map);
+        // Bounded to at most (2 * radius + 1) = 9 rows and columns around the player.
+        Assert.InRange(start.Navigation.Map!.Rows.Count, 1, 9);
+        Assert.All(start.Navigation.Map.Rows, row => Assert.InRange(row.Length, 0, 9));
+        Assert.Contains(start.Navigation.Map.Rows, row => row.Contains('@'));
+        // Never leaks unseen entity behind wall.
+        Assert.DoesNotContain("secret-wolf-behind-wall", start.ToJson(), StringComparison.Ordinal);
+
+        // With the doorway open, frontiers point north/north-west toward unseen ground beyond the wall.
+        Assert.NotEmpty(start.Navigation.Frontiers);
+        Assert.Contains(start.Navigation.Frontiers, hint => hint.Wind is "north" or "north-west" or "west");
+
+        // Walking north updates relative offset cleanly (+North = -Z).
+        agent.Act("go north 2", game.Step);
+        Observation moved = agent.Observe();
+        Assert.True(moved.Navigation!.Offset.North > 1.5, $"Expected North > 1.5, got {moved.Navigation.Offset.North}");
+
+        // Loading suppresses Navigation cleanly.
+        game.Loads = true;
+        Assert.Null(agent.Observe().Navigation);
+        game.Loads = false;
+    });
+
+    [Fact]
+    public void Closed_door_produces_no_frontier_past_shut_wall() => YardGame.Play(new(0, 0, 4), game =>
+    {
+        game.Doors.Set(1, shut: true);
+        using AgentSession agent = new(game);
+        Observation obs = agent.Observe();
+        Assert.NotNull(obs.Navigation);
+        // With the doorway shut, no frontier points due north through the solid wall.
+        Assert.DoesNotContain(obs.Navigation!.Frontiers, hint => hint.Wind == "north");
+    });
+
+    [Fact]
+    public void Actions_budgeting_prunes_too_far_keeps_non_distance_refusals_prioritizes_screen_and_caps_count() => YardGame.Play(South, game =>
+    {
+        game.Yard.Put("keeper", new(0, 0, 2)); // 4 m away (TooFar for strike, available for go)
+        game.Yard.Put("guard", new(2, 0, 2));  // further away
+        game.Actions.Add(new("pray", "Prays quietly.", _ => { })
+        {
+            Refuses = _ => new Refusal(RefusalKind.AgainstTheRules, "Not allowed here."),
+        });
+        game.Actions.Add(new("choose", "Picks a menu option.", _ => { })
+        {
+            On = ActsOn.AChoice,
+            Choices = () => ["alpha", "beta"],
+        });
+
+        FocusState? focus = null;
+        using AgentSession agent = new(game, options: new AgentSessionOptions
+        {
+            Focus = () => focus,
+            MaxActions = 4,
+            Summary = () => new PlayerInventorySummary(Pack: "bread 1", Worn: "coat"),
+        });
+
+        // Journal fallback populates Journal alongside Pack/Worn in Summary.
+        game.Journal = new Journal(new SingleTextRules());
+        game.Journal.Reads("dispatch-1", 0);
+        game.Journal.Add("Check the inn.");
+
+        Observation worldObs = agent.Observe();
+        Assert.NotNull(worldObs.Summary);
+        Assert.Equal(("bread 1", "coat"), (worldObs.Summary!.Pack, worldObs.Summary.Worn));
+        Assert.Contains("1 read (Scout Dispatch)", worldObs.Summary.Journal, StringComparison.Ordinal);
+        Assert.Contains("1 note", worldObs.Summary.Journal, StringComparison.Ordinal);
+
+        // TooFar strike actions are omitted, while cap limits total actions and reports OmittedActions.
+        Assert.Equal(4, worldObs.Actions.Count);
+        Assert.True(worldObs.OmittedActions > 0);
+        Assert.DoesNotContain(worldObs.Actions, a => a.RefusalKind == RefusalKind.TooFar);
+        // Available actions always precede unavailable ones.
+        int lastAvailable = -1, firstUnavailable = int.MaxValue;
+        for (int i = 0; i < worldObs.Actions.Count; i++)
+        {
+            if (worldObs.Actions[i].Available) lastAvailable = i;
+            else if (firstUnavailable == int.MaxValue) firstUnavailable = i;
+        }
+        Assert.True(lastAvailable < firstUnavailable);
+
+        // Without cap, non-distance refusal ("pray") IS preserved while TooFar ("strike keeper") stays pruned.
+        using AgentSession uncapped = new(game, game.Typist, new AgentSessionOptions());
+        Observation all = uncapped.Peek();
+        Assert.Contains(all.Actions, a => a.Command == "pray" && !a.Available && a.RefusalKind == RefusalKind.AgainstTheRules);
+        Assert.DoesNotContain(all.Actions, a => a.Command == "strike keeper");
+        Assert.Null(all.OmittedActions);
+
+        // In Screen focus, choice actions are prioritized ahead of world target actions.
+        focus = FocusState.OnScreen("menu");
+        Observation screenObs = agent.Observe();
+        Assert.Equal("choose alpha", screenObs.Actions[0].Command);
+        Assert.Equal("choose beta", screenObs.Actions[1].Command);
+    });
+
+    [Fact]
+    public void Action_contract_coherence_oracle_catches_self_contradictory_advertised_verb() => YardGame.Play(South, game =>
+    {
+        // Buggy verb: passes WouldRefuse during Observe, then refuses on actual execution with no world change.
+        bool refuse = false;
+        game.Actions.Add(new("fickle", "Advertises available then refuses when executed.", _ => { })
+        {
+            Refuses = _ => refuse ? new Refusal(RefusalKind.AgainstTheRules, "Changed my mind.") : null,
+        });
+
+        using QaRunner runner = new(game, oracles: [QaOracles.ActionContractCoherence()]);
+        Observation obs = runner.Observe();
+        Assert.Contains(obs.Actions, a => a.Command == "fickle" && a.Available);
+
+        refuse = true;
+        QaStepResult step = runner.Run("fickle", game.Step);
+        QaViolation violation = Assert.Single(step.Violations);
+        Assert.Equal("action-contract-coherence", violation.Oracle);
+        Assert.Contains("advertised available=true", violation.Message, StringComparison.OrdinalIgnoreCase);
+    });
+
+    [Fact]
+    public void No_focus_softlock_oracle_catches_zero_action_modal_and_persistent_holds() => YardGame.Play(South, game =>
+    {
+        game.Asks = true; // Modal hold with zero WhileHeld actions -> immediate focus softlock!
+        using QaRunner runner = new(game, oracles: [QaOracles.NoFocusSoftlock(maxHeldSteps: 2)]);
+
+        IReadOnlyList<QaViolation> initial = runner.CheckInvariants("modal-check");
+        QaViolation modalSoftlock = Assert.Single(initial);
+        Assert.Equal("no-focus-softlock", modalSoftlock.Oracle);
+        Assert.Contains("zero available actions", modalSoftlock.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Two consecutive steps while Holds.Any stays true also trips the persistent-hold softlock check.
+        runner.Run("look", game.Step);
+        QaStepResult second = runner.Run("look", game.Step);
+        Assert.Contains(second.Violations, v => v.Oracle == "no-focus-softlock" && v.Message.Contains("Persistent hold", StringComparison.OrdinalIgnoreCase));
+    });
+
+    [Fact]
+    public void No_leakage_or_raw_ids_oracle_catches_hidden_tokens_witness_beliefs_guids_and_clr_types() => YardGame.Play(South, game =>
+    {
+        string leakMessage = "";
+        game.Actions.Add(new("probe", "Triggers a controllable refusal.", _ => { })
+        {
+            Refuses = _ => new Refusal(RefusalKind.AgainstTheRules, leakMessage),
+        });
+
+        using QaRunner runner = new(
+            game,
+            truth: () => new QaTruth(game.Played)
+            {
+                Actors = [new QaActorTruth("raider-leader-secret", "yard", BehindWall)],
+                Witnesses = [new QaWitnessTruth("hidden-guard", "player", "player:stole", game.Played)],
+                HiddenTokens = ["unforecast-hail-40s"],
+            },
+            oracles: [QaOracles.NoLeakageOrRawIds(["top-secret-flag"])]);
+
+        // Clean refusal passes with zero violations.
+        leakMessage = "You cannot do that here.";
+        Assert.Empty(runner.Run("probe", game.Step).Violations);
+
+        // Leaking a hidden token is caught.
+        leakMessage = "Blocked because unforecast-hail-40s.";
+        Assert.Single(runner.Run("probe", game.Step).Violations, v => v.Oracle == "no-leakage-or-raw-ids");
+
+        // Leaking a Channel 2 witness belief is caught.
+        leakMessage = "Guard knows player:stole.";
+        Assert.Single(runner.Run("probe", game.Step).Violations, v => v.Oracle == "no-leakage-or-raw-ids");
+
+        // Leaking an unseen internal actor ID is caught.
+        leakMessage = "Watch out for raider-leader-secret.";
+        Assert.Single(runner.Run("probe", game.Step).Violations, v => v.Oracle == "no-leakage-or-raw-ids");
+
+        // Leaking a raw GUID is caught.
+        leakMessage = "Target 12345678-1234-1234-1234-123456789abc refused.";
+        Assert.Single(runner.Run("probe", game.Step).Violations, v => v.Oracle == "no-leakage-or-raw-ids");
+
+        // Leaking a CLR type / namespace is caught.
+        leakMessage = "Failed on RustyWorlds.Actors.ActorId.";
+        Assert.Single(runner.Run("probe", game.Step).Violations, v => v.Oracle == "no-leakage-or-raw-ids");
+
+        // Leaking an explicit oracle forbidden token is caught.
+        leakMessage = "Flag top-secret-flag is set.";
+        Assert.Single(runner.Run("probe", game.Step).Violations, v => v.Oracle == "no-leakage-or-raw-ids");
+    });
+
+    [Fact]
+    public void Stuck_walk_reports_player_blind_blocker_or_geometry_hint() => YardGame.Play(South, game =>
+    {
+        game.Yard.Put("keeper", new(0, 0, 5.2f));
+        game.Caught = true;
+        Answer nearActor = game.Type("go north 2");
+        Assert.Equal(GoingState.Stuck, game.Going.State);
+        Assert.Contains("Blocked near keeper", nearActor.Came, StringComparison.Ordinal);
+
+        game.Yard.Things.Clear();
+        Answer geometry = game.Type("go north 2");
+        Assert.Equal(GoingState.Stuck, game.Going.State);
+        Assert.Contains("Blocked by terrain or geometry", geometry.Came, StringComparison.Ordinal);
+    });
+
+    private sealed class SingleTextRules : IJournalRules
+    {
+        public Text? Find(string id) => id == "dispatch-1" ? new Text("dispatch-1", "Scout Dispatch", "Wagon seen east.") : null;
     }
 }

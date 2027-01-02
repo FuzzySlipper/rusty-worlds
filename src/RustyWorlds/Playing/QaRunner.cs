@@ -88,7 +88,10 @@ public sealed record QaRepro(
             ?? Check("changes", expected.Changes, actual.Changes)
             ?? Check("alerts", expected.Alerts, actual.Alerts)
             ?? Check("holds", expected.Holds, actual.Holds)
-            ?? Check("lastRefusal", expected.LastRefusal, actual.LastRefusal);
+            ?? Check("lastRefusal", expected.LastRefusal, actual.LastRefusal)
+            ?? Check("navigation", expected.Navigation, actual.Navigation)
+            ?? Check("summary", expected.Summary, actual.Summary)
+            ?? Check("omittedActions", expected.OmittedActions, actual.OmittedActions);
 
         QaObservationDiff? Check<T>(string field, T left, T right)
         {
@@ -121,6 +124,7 @@ public sealed class QaRunner : IDisposable
     private readonly List<QaViolation> violations = [];
     private readonly List<QaReproStep> transcript = [];
     private QaTruth? lastTruth;
+    private (string World, Observation Observation)? lastObserved;
     private int stepNumber;
     private bool disposed;
 
@@ -133,7 +137,10 @@ public sealed class QaRunner : IDisposable
         Typist? typist = null)
     {
         this.game = game ?? throw new ArgumentNullException(nameof(game));
-        Agent = new AgentSession(game, typist, agentOptions);
+        Agent = new AgentSession(game, typist, agentOptions)
+        {
+            Observed = obs => lastObserved = (this.game.Everything(), obs),
+        };
         truthProvider = truth;
         if (oracles is not null) this.oracles.AddRange(oracles);
         string startingPrint = Agent.Typist.Print();
@@ -195,6 +202,7 @@ public sealed class QaRunner : IDisposable
         ArgumentNullException.ThrowIfNull(step);
 
         string worldBefore = game.Everything();
+        (string World, Observation Observation)? observedBefore = lastObserved;
         QaTruth? previousTruth = lastTruth ?? truthProvider?.Invoke();
         (bool isAside, bool isPlain) = Classify(command);
 
@@ -206,7 +214,15 @@ public sealed class QaRunner : IDisposable
         lastTruth = truth;
 
         int currentStep = ++stepNumber;
-        QaStepTrace trace = new(worldBefore, worldAfter, isAside, isPlain, game.Outcome, game.Going?.State);
+        QaStepTrace trace = new(
+            worldBefore,
+            worldAfter,
+            isAside,
+            isPlain,
+            game.Outcome,
+            game.Going?.State,
+            observedBefore?.Observation,
+            observedBefore?.World);
         QaStepContext context = new(currentStep, command.Trim(), action, action.Observation, previousTruth, truth, trace);
 
         List<QaViolation> stepViolations = [];

@@ -15,6 +15,7 @@ scripts/play.sh 1 help             lists everything you can type there
 scripts/play.sh close 1            closes it and says where its script is
 scripts/play.sh run FILE           plays a script and says what isn't as it expects
 scripts/play.sh open --from FILE   goes on from where a script ends
+scripts/play.sh qa [scene]         runs the two-channel NDJSON QA bridge (see docs/agent-qa.md)
 ```
 
 In a window that somebody has open, so that they can look on:

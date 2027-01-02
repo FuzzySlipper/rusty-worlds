@@ -80,7 +80,12 @@ using AgentSession session = new(
 | --- | --- | --- | --- |
 | `Focus` | `Func<FocusState?>?` | `null` | Optional override for `ITypedGame.Focus`; returning `null` falls back to game/modal/world focus. |
 | `Reports` | `Func<IReadOnlyList<Reported>>?` | `null` | Optional override for `ITypedGame.Reports`. Must return only player-known records. |
-| `IncludeUnavailableActions` | `bool` | `true` | When `true`, `Observation.Actions` includes currently refused actions on visible/known targets alongside their `RefusalKind` and `Refused` text. |
+| `Summary` | `Func<PlayerInventorySummary?>?` | `null` | Optional compact 1–2 line pack/worn/journal summary provider (`Journal` automatically falls back to `ITypedGame.Journal` when omitted). |
+| `IncludeUnavailableActions` | `bool` | `true` | When `true`, `Observation.Actions` includes currently refused actions alongside their `RefusalKind` and `Refused` text. |
+| `IncludeTooFarActions` | `bool` | `false` | When `false` (default), omits `RefusalKind.TooFar` refusals (`go <target>` already tells the agent to walk closer) while preserving non-distance refusals like `AgainstTheRules` and `NotReady`. |
+| `MaxActions` | `int?` | `null` | Optional cap on `Observation.Actions` count (prioritizing available actions, open screen/modal choices, and nearest targets; records overflow in `Observation.OmittedActions`). |
+| `IncludeNavigation` | `bool` | `true` | When `true`, attaches `Observation.Navigation` (relative offset from scene start, bounded explored-only local ASCII map window, and player-blind unexplored frontier hints). |
+| `MapWindowRadius` | `int` | `10` | Half-width in metres of the local explored map window in `Observation.Navigation` (default `10` -> at most `21×21` m). |
 | `KeptEvents` | `int` | `500` | Maximum retained *acknowledged* events in the session log. Unread events are never evicted, even when unread count exceeds `KeptEvents`. |
 | `KeptRequests` | `int` | `200` | Maximum completed `RequestStatus` records retained for `Status(requestId)` and idempotent replay. |
 
@@ -136,6 +141,9 @@ Networked model runners and tool wrappers occasionally time out without knowing 
 | `Holds` | `ActiveHolds` | `holds` | What currently keeps the player busy or holds the world still. |
 | `LastRefusal` | `Refusal?` | `lastRefusal` | Most recent command refusal (`null` / omitted if the last completed command succeeded). |
 | `LastEventNumber` | `long` | `lastEventNumber` | Cursor watermark of the highest event number reflected in this observation. |
+| `Navigation` | `NavigationSlice?` | `navigation` | Optional player-blind local spatial summary: coarse `Offset` (`east`, `north`, `up` from scene start), bounded explored-only `Map` window (`SeenGround.DrawWindow`), and `Frontiers` (`SeenGround.Frontiers`). |
+| `Summary` | `PlayerInventorySummary?` | `summary` | Optional compact `pack`, `worn`, and `journal` lines so long-running agents stay anchored across compactions. |
+| `OmittedActions` | `int?` | `omittedActions` | Count of additional candidate actions omitted by `AgentSessionOptions.MaxActions` (omitted when `0` / uncapped). |
 
 Methods: `Observation.ToJson()` and `Observation.FromJson(string json)`.
 
@@ -494,7 +502,7 @@ Key members on `QaRunner`:
 
 ### Built-in invariant oracles (`QaOracles`)
 
-`QaOracles.Standard(Histories? histories = null, bool flagPlayerStuck = true)` enables all four built-in continuous oracles:
+`QaOracles.Standard(Histories? histories = null, bool flagPlayerStuck = true)` enables all seven built-in continuous oracles:
 
 | Factory | Oracle `Name` | What it catches |
 | --- | --- | --- |
@@ -502,6 +510,9 @@ Key members on `QaRunner`:
 | `QaOracles.NoOrphanedCarryingBodies()` | `"no-orphaned-carrying-bodies"` | Inspects `Truth.Carried`: flags non-finite `Centre`, `!TrackedThingExists`, `CarryPhase.Held` with missing or away carrier, `CarryPhase.Settled` with a stray carrier, and `CarryPhase.Airborne` or `CarryPhase.Settling` without a live physics body (`!HasBody`). |
 | `QaOracles.NoStuckOrOutOfPlaceActors(bool flagPlayerStuck = true)` | `"no-stuck-or-out-of-place-actors"` | Flags `Trace.GoingStateAfter == GoingState.Stuck` (when `flagPlayerStuck` is `true`), plus any `QaActorTruth` with non-finite `Feet`, empty `Place`, `Stuck == true`, or `OutOfPlace == true`. |
 | `QaOracles.NoSilentRefusals()` | `"no-silent-refusals"` | Skips duplicate replays, blank commands, and `#` comments. Flags any `Refusal` with blank `Why`, any `RequestOutcome.Refused` missing a `Refusal`, and any non-aside, non-plain command accepted with zero elapsed time, unchanged `WorldBefore`/`WorldAfter`, zero `Happened`, zero `New` alerts, no `Offers`, no `About`/`Map`/`Points`/`Commands`/`Holds`, and no `GameOutcome`. |
+| `QaOracles.ActionContractCoherence()` | `"action-contract-coherence"` | Flags when `Observation.Actions` advertises a command with `available: true` and executing that exact command immediately (with no intervening world change) fails with `OfTheWords`, `AgainstTheRules`, `NotReady`, `TooFar`, or `QuestionWaiting`. |
+| `QaOracles.NoFocusSoftlock(int maxHeldSteps = 10)` | `"no-focus-softlock"` | Flags when `Focus.Mode` is `Screen` or `Modal` (or `Holds.HeldBy != null`) with zero `available: true` actions, or when `Holds.Any` persists across `maxHeldSteps` consecutive steps without clearing. |
+| `QaOracles.NoLeakageOrRawIds(IEnumerable<string>? forbiddenTokens = null)` | `"no-leakage-or-raw-ids"` | Continuously scans `Observation.ToJson()` and `Refusal.Why` on every step for raw CLR type/namespace names, GUIDs, unresolved template markers, `QaTruth.HiddenTokens`, caller `forbiddenTokens`, hidden Channel 2 witness beliefs, and unseen internal actor identifiers. |
 
 #### Plugging in custom game invariants
 
@@ -680,21 +691,46 @@ Test: `Wagon_sightings_blind_agent_follows_stale_report_to_empty_road_without_li
 4. Asserts zero leakage in `afterDispatch.ToJson()`: neither the wagon's live road metres nor `"heading north"` appears anywhere in Channel 1 JSON.
 5. Blind agent follows the stale eastbound report (`go bend`), finds an empty road and dated northbound wheel tracks (`kind: "trail"`, `ageSeconds > 0`), with zero violations and a clean `QaRepro.ToScript()` export.
 
-### Running the tests locally
+### Live CLI / NDJSON bridge (`scripts/play.sh qa`)
 
-Run the Crossroads end-to-end proofs:
+External LLM playtesters, harnesses, and subagents can drive Crossroads headless over line-delimited JSON (NDJSON) on `stdin`/`stdout` without writing C#:
 
 ```bash
-dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj --filter "FullyQualifiedName~AgentQaLoopTests"
+scripts/play.sh qa street --seed run-1 --out /tmp/qa-street-1
+```
+
+Options: `--seed S`, `--out DIR`, `--max-actions N` (default `40`, `0` = unlimited), `--map-radius N` (default `10` for `21×21` m), `--include-too-far`, `--no-map`, `--no-flag-stuck`.
+
+**Channel 1 (`stdin` -> `stdout`, strictly player-blind):**
+- `{"op":"observe","acknowledge":true}` -> `{"ok":true,"op":"observe","observation":{...}}`
+- `{"op":"peek"}` -> `{"ok":true,"op":"peek","observation":{...}}`
+- `{"op":"observeSince","afterEventNumber":3}` -> `{"ok":true,"op":"observeSince","observation":{...}}`
+- `{"op":"acknowledge","eventNumber":3}` -> `{"ok":true,"op":"acknowledge","lastEventNumber":3,"unreadEventCount":0}`
+- `{"op":"act","command":"go stall","requestId":"r1"}` -> `{"ok":true,"op":"act","request":{...},"observation":{...},"duplicate":false}`
+- `{"op":"status","requestId":"r1"}` -> `{"ok":true,"op":"status","request":{...}}`
+- `{"op":"close"}` (or EOF) -> `{"ok":true,"op":"close","steps":4,"played":5.2}`
+
+**Channel 2 (`--out DIR`, host-only — never emitted on `stdout`):**
+- `trajectory.jsonl` — per-step Channel 1 observations and requests (clean dataset for policy evaluation and helper distillation)
+- `violations.jsonl` — per-step `QaViolation` records from `QaOracles.Standard(...)` flushed immediately
+- `repro.json` and `repro.txt` — deterministic `QaRepro` snapshot and Worlds script (updated on violation and on close)
+- `meta.json` — run metadata, step count, elapsed play time, and violation count
+
+### Running the tests locally
+
+Run the Crossroads end-to-end proofs (including the `QaBridge` NDJSON bridge tests):
+
+```bash
+dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj --filter "FullyQualifiedName~AgentQaLoopTests|FullyQualifiedName~QaBridgeTests"
 ```
 
 When developing against local changes under `src/`, point Crossroads at the checkout with `WorldsSource`:
 
 ```bash
-WorldsSource="$PWD" dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj --filter "FullyQualifiedName~AgentQaLoopTests"
+WorldsSource="$PWD" dotnet test tests/Crossroads.Tests/Crossroads.Tests.csproj --filter "FullyQualifiedName~AgentQaLoopTests|FullyQualifiedName~QaBridgeTests"
 ```
 
-Run the fast synthetic (`YardGame`) Worlds unit suite covering `AgentSession`, `Observation`, `RequestStatus`, all four built-in `QaOracles`, and `QaRepro` diffing:
+Run the fast synthetic (`YardGame`) Worlds unit suite covering `AgentSession`, `Observation`, `RequestStatus`, all seven built-in `QaOracles`, and `QaRepro` diffing:
 
 ```bash
 dotnet test tests/RustyWorlds.Tests/RustyWorlds.Tests.csproj --filter "FullyQualifiedName~AgentQaLoopTests"
