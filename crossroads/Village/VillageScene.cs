@@ -219,30 +219,59 @@ internal sealed class VillageScene : IScene
         manners.Begin();
         foreach (ActorId who in Village.Roster.Here)
             if (who != Village.Player && Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? its) && !its.Has<OutOfSight>() && Village.Roster.StandingOf(who) is { Fate: Fate.Alive } there)
-                manners.Sees(who.Value, there.Feet, there.Yaw, its.Get<Doing>() is { Now: Stance.Standing } ? its.Get<Side>().Name : null, now);
+            {
+                its.TryGet(out IMind? itsMind);
+                Doing itsDoing = its.Get<Doing>();
+                bool busyFighting = IsFighting(its.Get<Trade>().Kind, itsMind, itsDoing);
+                manners.Sees(who.Value, there.Feet, there.Yaw, !busyFighting && itsDoing.Now == Stance.Standing ? its.Get<Side>().Name : null, now);
+            }
         foreach (ActorId who in Village.Roster.Here)
         {
             if (who == Village.Player || !Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor) || actor.Has<OutOfSight>()) continue;
             Standing standing = Village.Roster.StandingOf(who);
             ulong bodyId = FirstBody + who.Value;
             string name = Village.NameOf(who);
-            if (standing.Fate == Fate.Dead && combat.TryShowDead(who, bodyId, name, in standing)) continue;
-            if (standing.Fate == Fate.Down) combat.OnDowned(who, bodyId, in standing);
-            Color color = ColorOf(actor.Get<Side>().Name, actor.Get<Trade>().Kind);
+            if (standing.Fate != Fate.Alive)
+            {
+                if (combat.TryShowFallen(who, bodyId, name, in standing, now))
+                {
+                    if (standing.Fate == Fate.Down)
+                    {
+                        Vector3 markerAt = combat.FallenPositionOf(who, standing.Feet);
+                        world.Draw(id++, new Box(markerAt + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
+                    }
+                    continue;
+                }
+                if (standing.Fate == Fate.Down) combat.OnDowned(who, bodyId, in standing);
+            }
+            else
+            {
+                combat.EnsureStanding(who, bodyId);
+            }
+            string kind = actor.Get<Trade>().Kind;
+            Color color = ColorOf(actor.Get<Side>().Name, kind);
             (float wide, float tall) = (standing.Body.Radius * 1.5f, standing.Body.Height);
             bool lies = standing.Fate != Fate.Alive;
             Doing doing = actor.Get<Doing>();
             Attack? attack = doing.Now == Stance.Striking ? doing.Attack : null;
             bool strikes = attack is not null && doing.Into >= attack.WindUp;
             actor.TryGet(out IMind? mind);
-            Weapon? weapon = WeaponOf(attack?.Name, actor.Get<Trade>().Kind, mind, Village.HasHammer(actor));
+            bool isFighting = !lies && IsFighting(kind, mind, doing);
+            Weapon? weapon = WeaponOf(attack?.Name, kind, mind, Village.HasHammer(actor), isFighting);
             Blowing? blow = VillageCombat.SelectBlow(doing, weapon);
+            float? combatLook = isFighting && blow is null ? TargetYawOf(mind, standing.Feet, standing.Yaw) : null;
             // Everyone keeps a number of their own, by which their body goes on moving from one picture to the next.
-            (Move does, float? looks) = lies ? (Move.Lie, null) : blow is { } at ? (at.Move, null) : manners.Of(who.Value, WithPlayer.Nothing, now);
+            (Move does, float? looks) = lies
+                ? (Move.Lie, null)
+                : blow is { } at
+                    ? (at.Move, null)
+                    : isFighting
+                        ? (Move.Ready, combatLook)
+                        : manners.Of(who.Value, WithPlayer.Nothing, now);
             if (bodies.Show(bodyId, name, does, standing.Feet, lies ? standing.Yaw + MathF.PI : standing.Yaw, now, looks, into: lies ? null : blow?.Along))
             {
                 if (!lies && mind is Townsperson { Flees: true }) bodies.Flees(bodyId);
-                if (!lies) combat.ShowAlive(who, bodyId, name, weapon, in blow);
+                if (!lies) combat.ShowAlive(who, bodyId, name, weapon, in blow, isFighting);
                 // A light says that whoever lies there can be helped up.
                 if (standing.Fate == Fate.Down) world.Draw(id++, new Box(standing.Feet + Vector3.UnitY * .6f, new(.2f, LabelHeight, LabelHeight), VillageScene.Low), Facing.Yaw(looking));
             }
@@ -322,16 +351,37 @@ internal sealed class VillageScene : IScene
         world.Dispose();
     }
 
+    /// <summary>Whether an actor is actively engaged in combat and should hold combat readiness rather than casual village idle.</summary>
+    private bool IsFighting(string kind, IMind? mind, Doing doing) =>
+        doing.Now == Stance.Striking
+        || mind is Townsperson { Fights: true } or Follower { Fights: true } or Hunter { Fights: true }
+        || (Village.Raiders.Count > 0 && kind is "raider" or "outlaw" or "guard");
+
+    private float? TargetYawOf(IMind? mind, Vector3 feet, float fallbackYaw)
+    {
+        ActorId? target = mind switch
+        {
+            Townsperson t => t.Target,
+            Follower f => f.Target,
+            Hunter h => h.Target,
+            _ => null,
+        };
+        if (target is not ActorId foe || Village.Roster.PresenceOf(foe) == Presence.Away) return null;
+        Vector3 delta = (Village.Roster.StandingOf(foe).Feet - feet) with { Y = 0f };
+        return delta.LengthSquared() > 1e-4f ? Facing.Yaw(delta, fallbackYaw) : null;
+    }
+
     /// <summary>What somebody has in their hand. Those who live by it always do, and the others while they fight.</summary>
-    private static Weapon? WeaponOf(string? strikes, string kind, IMind? mind, bool hasHammer) => (strikes, kind) switch
+    private static Weapon? WeaponOf(string? strikes, string kind, IMind? mind, bool hasHammer, bool isFighting) => (strikes, kind) switch
     {
         ("sword" or "heavy sword", _) or (null, "raider") => Weapon.Sword,
         ("cudgel", _) or (null, "robber") => Weapon.Cudgel,
         ("knife", _) or (null, "outlaw") => Weapon.Knife,
-        (null, "guard") => mind is Townsperson { Fights: true } ? Weapon.Sword : null,
+        (null, "guard") => isFighting ? Weapon.Sword : null,
         ("hammer", _) => Weapon.Hammer,
-        (null, _) when hasHammer && mind is Townsperson { Fights: true } => Weapon.Hammer,
+        (null, _) when hasHammer && isFighting => Weapon.Hammer,
         ("fists", _) => Weapon.Fists,
+        (null, _) when isFighting && mind is Townsperson { Fights: true } or Follower { Fights: true } => Weapon.Fists,
         _ => null,
     };
 

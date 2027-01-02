@@ -176,7 +176,7 @@ public sealed class RaidCombatPresentationTests
                 Assert.True(horizDist < 1.5f, $"Expected dropped sword near fallen raider, got {horizDist:F2} m away.");
             });
 
-            // Step physics across frames until Engine reports IsResting == true.
+            // Step physics across frames until victim's ragdoll (and any other live raid ragdolls) settle to IsResting == true.
             bool sawActiveMotion = false;
             int restedStep = -1;
             Vector3 finalPelvis = Vector3.Zero;
@@ -199,7 +199,7 @@ public sealed class RaidCombatPresentationTests
                     }
 
                     if (step < 30 && !ragdoll.IsResting) sawActiveMotion = true;
-                    if (step >= 30 && ragdoll.IsResting)
+                    if (step >= 30 && ragdoll.IsResting && !scene.Combat.IsDynamicsStepping)
                     {
                         finalPelvis = ragdoll.RootPosition;
                         return true;
@@ -215,7 +215,7 @@ public sealed class RaidCombatPresentationTests
             }
 
             Assert.True(sawActiveMotion, "Expected ragdoll to be actively tumbling before settling.");
-            Assert.True(restedStep >= 0, "Expected ragdoll to settle to IsResting == true within 600 steps.");
+            Assert.True(restedStep >= 0, "Expected ragdoll(s) to settle to IsResting == true within 600 steps.");
             Assert.False(scene.Combat.IsDynamicsStepping, "Expected DynamicsWorld stepping to pause once all ragdolls are resting.");
 
             // Ground collision caught the falling body cleanly and strike impulse moved it along the strike vector.
@@ -223,6 +223,8 @@ public sealed class RaidCombatPresentationTests
             Assert.True(finalPelvis.Y > -0.15f, $"Expected Village ground collision to catch pelvis above y=-0.15: finalY={finalPelvis.Y:F3}");
             float alongStrike = Vector3.Dot((finalPelvis - initialPelvis) with { Y = 0f }, strikeDirection);
             Assert.True(alongStrike > 0.15f, $"Expected directional strike impulse to knock pelvis along strike direction: alongStrike={alongStrike:F3}m");
+
+            int spawnedBeforeDeparture = scene.Combat.TotalRagdollsSpawned;
 
             // Regression (R13433-1): walk to the far moor so the village unloads and disposes the ragdoll, then return
             // to the retained corpse across multiple Engine calls — must NEVER respawn a ragdoll or relocate the sword.
@@ -255,7 +257,7 @@ public sealed class RaidCombatPresentationTests
             {
                 Assert.NotEqual(Presence.Away, scene.Village.Roster.PresenceOf(victim));
                 Assert.Equal(Fate.Dead, scene.Village.Ledger.FateOf(victim));
-                Assert.Equal(1, scene.Combat.TotalRagdollsSpawned);
+                Assert.Equal(spawnedBeforeDeparture, scene.Combat.TotalRagdollsSpawned);
                 Assert.Equal(0, scene.Combat.ActiveRagdollCount);
                 Assert.False(scene.Combat.TryGetRagdoll(victim, out _));
                 Assert.False(scene.Combat.IsDynamicsStepping);
@@ -414,15 +416,15 @@ public sealed class RaidCombatPresentationTests
         Blowing? guardBlow = new(Move.StrikesRight, (frame % 36) * Dt, 0.25f, 0.35f);
         ulong guardBody = FirstBody + guard.Value;
         if (scene.Bodies.Show(guardBody, guardName, guardBlow.Value.Move, guardStanding.Feet, guardStanding.Yaw, now, into: guardBlow.Value.Along))
-            scene.Combat.ShowAlive(guard, guardBody, guardName, Weapon.Sword, in guardBlow);
+            scene.Combat.ShowAlive(guard, guardBody, guardName, Weapon.Sword, in guardBlow, inCombat: true);
 
         for (int r = 0; r < raiders.Length; r++)
         {
             ActorId raider = raiders[r];
             ulong bodyId = FirstBody + raider.Value;
             Blowing? blow = r == 0 ? new(Move.StrikesAbove, (frame % 36) * Dt, 0.25f, 0.35f) : null;
-            if (scene.Bodies.Show(bodyId, raiderNames[r], blow?.Move ?? Move.Stand, raiderStandings[r].Feet, raiderStandings[r].Yaw, now, into: blow?.Along))
-                scene.Combat.ShowAlive(raider, bodyId, raiderNames[r], Weapon.Sword, in blow);
+            if (scene.Bodies.Show(bodyId, raiderNames[r], blow?.Move ?? Move.Ready, raiderStandings[r].Feet, raiderStandings[r].Yaw, now, into: blow?.Along))
+                scene.Combat.ShowAlive(raider, bodyId, raiderNames[r], Weapon.Sword, in blow, inCombat: true);
         }
 
         scene.Combat.DrawDroppedWeapons();
@@ -456,8 +458,8 @@ public sealed class RaidCombatPresentationTests
             ActorId raider = aliveRaiders[r];
             ulong bodyId = FirstBody + raider.Value;
             Blowing? blow = r == 0 ? new(Move.Stabs, (frame % 36) * Dt, 0.25f, 0.35f) : null;
-            if (scene.Bodies.Show(bodyId, aliveNames[r], blow?.Move ?? Move.Stand, aliveStandings[r].Feet, aliveStandings[r].Yaw, now, into: blow?.Along))
-                scene.Combat.ShowAlive(raider, bodyId, aliveNames[r], Weapon.Sword, in blow);
+            if (scene.Bodies.Show(bodyId, aliveNames[r], blow?.Move ?? Move.Ready, aliveStandings[r].Feet, aliveStandings[r].Yaw, now, into: blow?.Along))
+                scene.Combat.ShowAlive(raider, bodyId, aliveNames[r], Weapon.Sword, in blow, inCombat: true);
         }
 
         scene.Combat.DrawDroppedWeapons();
@@ -594,14 +596,297 @@ public sealed class RaidCombatPresentationTests
                 Assert.True(scene.Combat.TryGetDroppedWeapon(guard, out Transform laterDrop, out _));
                 Assert.Equal(drop, laterDrop);
 
-                // Once helped back up (Fate.Alive), guard reclaims weapon and ground drop clears.
+                // Once helped back up (Fate.Alive), guard reclaims weapon, ragdoll is cleanly disposed, and ground drop clears.
                 scene.Village.Harm.Heal(guard, 200, "help");
                 Assert.Equal(Fate.Alive, scene.Village.Ledger.FateOf(guard));
                 scene.Step(Dt, fromLeft);
                 scene.Publish();
                 Assert.Equal(0, scene.Combat.DroppedWeaponCount);
                 Assert.False(scene.Combat.TryGetDroppedWeapon(guard, out _, out _));
+                Assert.False(scene.Combat.TryGetRagdoll(guard, out _));
             });
+        }
+        finally
+        {
+            host.Call(_ => scene?.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Downed_guard_and_villager_spawn_ragdolls_drop_to_ground_and_recover_cleanly_to_standing()
+    {
+        using EngineTestHost host = Loaded.Host();
+        VillageScene? scene = null;
+        VillageScene? reloaded = null;
+        try
+        {
+            scene = host.Call(engine =>
+            {
+                VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules(), raiders: 6);
+                s.Look(-Vector3.UnitZ);
+                s.Step(Dt, s.PlayerFeet);
+                s.Publish();
+                return s;
+            });
+
+            ActorId guard = default;
+            ActorId villager = default;
+            HumanoidRagdoll? guardRagdoll = null;
+            HumanoidRagdoll? villagerRagdoll = null;
+            AnimationInstance? preRecoveryInstance = null;
+            Vector3 initialGuardPelvis = Vector3.Zero;
+            Vector3 initialGuardHead = Vector3.Zero;
+            Vector3 initialVillagerPelvis = Vector3.Zero;
+
+            // Call 2: knock down both the guard and a villager (HomelyRules -> Fate.Down, NOT Fate.Dead!).
+            host.Call(engine =>
+            {
+                guard = scene.Village.Guard;
+                villager = scene.Village.Of("folk-1");
+                ActorId raider = scene.Village.Raiders.First();
+
+                scene.Village.Harm.Hurt(guard, new Blow(200, "sword", raider));
+                scene.Village.Harm.Hurt(villager, new Blow(200, "sword", raider));
+                Assert.Equal(Fate.Down, scene.Village.Ledger.FateOf(guard));
+                Assert.Equal(Fate.Down, scene.Village.Ledger.FateOf(villager));
+
+                scene.Step(Dt, scene.PlayerFeet);
+                scene.Publish();
+
+                Assert.True(scene.Combat.TryGetRagdoll(guard, out guardRagdoll), "Expected downed guard (Fate.Down) to spawn a live HumanoidRagdoll.");
+                Assert.True(scene.Combat.TryGetRagdoll(villager, out villagerRagdoll), "Expected downed villager (Fate.Down) to spawn a live HumanoidRagdoll.");
+                Assert.False(guardRagdoll.IsDisposed);
+                Assert.False(villagerRagdoll.IsDisposed);
+                Assert.True(scene.Combat.TryGetDroppedWeapon(guard, out _, out Weapon dropped) && ReferenceEquals(dropped, Weapon.Sword));
+
+                preRecoveryInstance = scene.Bodies.MoverOf(FirstBody + guard.Value);
+                Assert.NotNull(preRecoveryInstance);
+
+                initialGuardPelvis = guardRagdoll.RootPosition;
+                initialGuardHead = guardRagdoll.PoseOf(RagdollRegion.Head).Translation;
+                initialVillagerPelvis = villagerRagdoll.RootPosition;
+                Assert.InRange(initialGuardPelvis.Y, 0.55f, 1.35f);
+                Assert.InRange(initialGuardHead.Y, 1.20f, 1.95f);
+                Assert.InRange(initialVillagerPelvis.Y, 0.55f, 1.35f);
+            });
+
+            // Step across multiple Engine ticks and verify both pelvis and head visibly drop onto the ground.
+            bool guardMoved = false;
+            bool villagerMoved = false;
+            Vector3 finalGuardPelvis = Vector3.Zero;
+            Vector3 finalGuardHead = Vector3.Zero;
+            Vector3 finalVillagerPelvis = Vector3.Zero;
+
+            for (int step = 0; step < 300; step++)
+            {
+                bool settled = host.Call(_ =>
+                {
+                    scene.Step(Dt, scene.PlayerFeet);
+                    scene.Publish();
+
+                    Assert.True(scene.Combat.TryGetRagdoll(guard, out HumanoidRagdoll gr));
+                    Assert.True(scene.Combat.TryGetRagdoll(villager, out HumanoidRagdoll vr));
+                    if (Vector3.Distance(gr.RootPosition, initialGuardPelvis) > 0.15f) guardMoved = true;
+                    if (Vector3.Distance(vr.RootPosition, initialVillagerPelvis) > 0.15f) villagerMoved = true;
+
+                    if (step >= 45 && gr.IsResting && vr.IsResting)
+                    {
+                        finalGuardPelvis = gr.RootPosition;
+                        finalGuardHead = gr.PoseOf(RagdollRegion.Head).Translation;
+                        finalVillagerPelvis = vr.RootPosition;
+                        return true;
+                    }
+                    return false;
+                });
+                if (settled) break;
+            }
+
+            Assert.True(guardMoved, "Expected Fate.Down guard ragdoll to physically move while collapsing.");
+            Assert.True(villagerMoved, "Expected Fate.Down villager ragdoll to physically move while collapsing.");
+            Assert.True(finalGuardPelvis.Y < initialGuardPelvis.Y - 0.30f, $"Expected downed guard pelvis to drop to ground: initialY={initialGuardPelvis.Y:F3}, finalY={finalGuardPelvis.Y:F3}");
+            Assert.True(finalGuardHead.Y < initialGuardHead.Y - 0.60f, $"Expected downed guard head to drop to ground: initialY={initialGuardHead.Y:F3}, finalY={finalGuardHead.Y:F3}");
+            Assert.True(finalGuardPelvis.Y > -0.15f, $"Expected ground collision to catch downed guard pelvis: finalY={finalGuardPelvis.Y:F3}");
+            Assert.True(finalVillagerPelvis.Y < initialVillagerPelvis.Y - 0.30f, $"Expected downed villager pelvis to drop to ground: initialY={initialVillagerPelvis.Y:F3}, finalY={finalVillagerPelvis.Y:F3}");
+            Assert.True(finalVillagerPelvis.Y > -0.15f, $"Expected ground collision to catch downed villager pelvis: finalY={finalVillagerPelvis.Y:F3}");
+
+            // Cold-loaded Fate.Down actors from a save must rest cleanly in Move.Lie without spawning ragdolls.
+            Func<Making, IScene> kept = host.Call(_ => scene.Kept());
+            host.Call(engine =>
+            {
+                reloaded = (VillageScene)kept(new Making(engine, new PlayTime()));
+                reloaded.Look(-Vector3.UnitZ);
+                reloaded.Step(Dt, reloaded.PlayerFeet);
+                reloaded.Publish();
+                Assert.Equal(0, reloaded.Combat.TotalRagdollsSpawned);
+                Assert.Equal(0, reloaded.Combat.ActiveRagdollCount);
+                reloaded.Dispose();
+                reloaded = null;
+            });
+
+            // Recover the downed guard (Fate.Down -> Fate.Alive): ragdoll must dispose, Bodies must reset
+            // AnimationInstance cleanly, and the guard must resume animated standing (head back upright).
+            host.Call(engine =>
+            {
+                scene.Village.Harm.Heal(guard, 200, "help");
+                Assert.Equal(Fate.Alive, scene.Village.Ledger.FateOf(guard));
+                scene.Step(Dt, scene.PlayerFeet);
+                scene.Publish();
+
+                Assert.True(guardRagdoll!.IsDisposed, "Expected recovered guard's ragdoll to be disposed.");
+                Assert.False(scene.Combat.TryGetRagdoll(guard, out _));
+                Assert.False(scene.Combat.TryGetDroppedWeapon(guard, out _, out _));
+
+                AnimationInstance? postRecoveryInstance = scene.Bodies.MoverOf(FirstBody + guard.Value);
+                Assert.NotNull(postRecoveryInstance);
+                Assert.NotSame(preRecoveryInstance, postRecoveryInstance);
+            });
+
+            // Next Engine tick: fresh AnimationInstance evaluates a real upright standing/combat pose.
+            host.Call(engine =>
+            {
+                scene.Step(Dt, scene.PlayerFeet);
+                scene.Publish();
+                AnimationInstance? live = scene.Bodies.MoverOf(FirstBody + guard.Value);
+                Assert.NotNull(live);
+                ReadOnlySpan<JointPose> joints = engine.Animation.ReadJointPose(live!).Joints.Span;
+                Assert.True(joints.Length > 0, "Expected recovered guard's fresh AnimationInstance to evaluate live joints.");
+                float maxJointY = 0f;
+                for (int j = 0; j < joints.Length; j++)
+                    if (joints[j].World.Translation.Y > maxJointY) maxJointY = joints[j].World.Translation.Y;
+                Assert.True(maxJointY > 1.35f, $"Expected recovered guard to stand upright again, got maxJointY={maxJointY:F3}");
+            });
+        }
+        finally
+        {
+            host.Call(_ =>
+            {
+                reloaded?.Dispose();
+                scene?.Dispose();
+            });
+        }
+    }
+
+    [Fact]
+    public void Active_raid_fighters_hold_combat_ready_stance_between_swings()
+    {
+        using EngineTestHost host = Loaded.Host();
+        VillageScene? scene = null;
+        try
+        {
+            scene = host.Call(engine =>
+            {
+                VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules(), raiders: 6);
+                s.Look(-Vector3.UnitZ);
+                s.Step(Dt, s.PlayerFeet);
+                s.Publish();
+                return s;
+            });
+
+            int readyObservations = 0;
+            int swingObservations = 0;
+
+            for (int frame = 0; frame < 90; frame++)
+            {
+                host.Call(_ =>
+                {
+                    scene.Look(-Vector3.UnitZ);
+                    scene.Step(Dt, scene.PlayerFeet);
+                    scene.Publish();
+
+                    foreach (ActorId who in scene.Village.Roster.Here)
+                    {
+                        if (who == scene.Village.Player) continue;
+                        if (scene.Village.Ledger.FateOf(who) != Fate.Alive) continue;
+                        if (!scene.Village.Roster.TryGet(who, out Rusty.Engine.Entities.Actor? actor)) continue;
+
+                        string kind = actor.Get<Crossroads.Village.Trade>().Kind;
+                        actor.TryGet(out IMind? mind);
+                        Doing doing = actor.Get<Doing>();
+                        bool fighting = doing.Now == Stance.Striking
+                            || mind is Townsperson { Fights: true } or Follower { Fights: true } or Hunter { Fights: true }
+                            || kind is "raider" or "guard";
+
+                        if (!fighting) continue;
+                        Move? current = scene.Bodies.CurrentMoveOf(FirstBody + who.Value);
+                        Assert.NotNull(current);
+                        bool isCombatMove = current is Move.Ready or Move.Guards || Weapon.IsBlow(current.Value);
+                        Assert.True(isCombatMove, $"Expected actively fighting {scene.Village.NameOf(who)} to hold Move.Ready or a blow, not {current}.");
+                        if (current == Move.Ready) readyObservations++;
+                        else if (Weapon.IsBlow(current.Value)) swingObservations++;
+                    }
+                });
+            }
+
+            Assert.True(readyObservations > 0, "Expected engaged raid fighters to hold Move.Ready between swings.");
+            Assert.True(swingObservations > 0, "Expected engaged raid fighters to execute combat swings.");
+        }
+        finally
+        {
+            host.Call(_ => scene?.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Far_lod_raider_still_spawns_and_settles_ragdoll_on_lethal_blow()
+    {
+        using EngineTestHost host = Loaded.Host();
+        VillageScene? scene = null;
+        try
+        {
+            // PlayerStart is at (1.5, 0, 20); place viewer at z = 25 so gate raiders (~z = 1..3) are > 22 m away (Far LOD!).
+            Vector3 farViewer = new(1.5f, 1.6f, 25f);
+            scene = host.Call(engine =>
+            {
+                VillageScene s = new(new Making(engine, new PlayTime()), new HomelyRules(), raiders: 6);
+                s.SeenFrom(farViewer);
+                s.Look(-Vector3.UnitZ);
+                s.Step(Dt, s.PlayerFeet);
+                s.Publish();
+                return s;
+            });
+
+            ActorId victim = default;
+            Vector3 initialPelvis = Vector3.Zero;
+
+            host.Call(_ =>
+            {
+                victim = scene.Village.Raiders.First();
+                Standing rs = scene.Village.Roster.StandingOf(victim);
+                Assert.True(Vector3.Distance(rs.Feet, farViewer) > 18f, $"Expected raider beyond Far LOD (18 m), got {Vector3.Distance(rs.Feet, farViewer):F2} m.");
+
+                scene.Village.Harm.Hurt(victim, new Blow(200, "sword", scene.Village.Guard));
+                Assert.Equal(Fate.Dead, scene.Village.Ledger.FateOf(victim));
+
+                scene.SeenFrom(farViewer);
+                scene.Step(Dt, scene.PlayerFeet);
+                scene.Publish();
+
+                Assert.True(scene.Combat.TryGetRagdoll(victim, out HumanoidRagdoll ragdoll), "Expected Far-LOD raider to spawn a live HumanoidRagdoll cleanly.");
+                initialPelvis = ragdoll.RootPosition;
+                Assert.InRange(initialPelvis.Y, 0.55f, 1.35f);
+            });
+
+            Vector3 finalPelvis = Vector3.Zero;
+            for (int step = 0; step < 300; step++)
+            {
+                bool done = host.Call(_ =>
+                {
+                    scene.SeenFrom(farViewer);
+                    scene.Step(Dt, scene.PlayerFeet);
+                    scene.Publish();
+                    Assert.True(scene.Combat.TryGetRagdoll(victim, out HumanoidRagdoll ragdoll));
+                    if (step >= 30 && ragdoll.IsResting)
+                    {
+                        finalPelvis = ragdoll.RootPosition;
+                        return true;
+                    }
+                    return false;
+                });
+                if (done) break;
+            }
+
+            Assert.True(finalPelvis.Y < initialPelvis.Y - 0.30f, $"Expected Far-LOD ragdoll pelvis to drop to ground: initialY={initialPelvis.Y:F3}, finalY={finalPelvis.Y:F3}");
+            Assert.True(finalPelvis.Y > -0.15f, $"Expected ground collision to catch Far-LOD ragdoll pelvis: finalY={finalPelvis.Y:F3}");
         }
         finally
         {

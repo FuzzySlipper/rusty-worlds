@@ -781,6 +781,26 @@ internal sealed class Bodies : IDisposable
         return false;
     }
 
+    /// <summary>For a test: what move this body was last shown performing, if any.</summary>
+    internal Move? CurrentMoveOf(ulong id) => all.TryGetValue(id, out One? one) ? one.Does : null;
+
+    /// <summary>
+    /// Releases live ragdoll control on <paramref name="id"/> by disposing its <see cref="AnimationInstance"/> so the
+    /// Engine creates a clean instance with no lingering ragdoll override when the actor stands back up.
+    /// Call only after the corresponding <see cref="HumanoidRagdoll"/> has been disposed.
+    /// </summary>
+    internal void ReleaseRagdoll(ulong id)
+    {
+        if (!all.TryGetValue(id, out One? one)) return;
+        one.Plays?.Dispose();
+        one.Plays = null;
+        one.HasPublished = false;
+        one.IsRagdoll = false;
+        one.IsPlanted = false;
+        one.Told = float.NaN;
+        one.Struck = null;
+    }
+
     /// <summary>
     /// Keeps an already-published body visible under live <see cref="HumanoidRagdoll"/> control without overwriting its
     /// layers, IK pose, root transform, or LOD.
@@ -795,18 +815,47 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>Poses a shown body's hands and arm IK for wielding <paramref name="weapon"/> without hanging box parts.</summary>
-    internal bool PoseWield(ulong id, Weapon weapon, in Blowing? blow)
+    internal bool PoseWield(ulong id, Weapon weapon, in Blowing? blow, bool inCombat = false)
     {
         if (!all.TryGetValue(id, out One? one) || !one.IsShown || !one.IsPlanted) return false;
         one.Grasps = weapon.Parts.Length > 0;
-        if (blow is not null) one.Struck = (blow.Value, one.At);
-        // A blow that is broken off lets go of the hands over a moment, and one that is over has done so already.
-        if (one.Struck is { } last && 1 - (float)(one.At - last.At) / BreaksOff is > 0 and <= 1 and float much)
+        float recoil = 1f - one.ReactionWeight * 0.85f;
+        if (blow is not null)
         {
-            float recoil = 1f - one.ReactionWeight * 0.85f;
+            one.Struck = (blow.Value, one.At);
+            (Grip right, Grip left) = weapon.Hands(blow.Value, one.Level!.Right.Up, fromReady: inCombat);
+            (one.Right, one.Left) = (
+                Reaches(right with { Weight = right.Weight * recoil }, one.Level.Right.HandFrame, 1),
+                Reaches(left with { Weight = left.Weight * recoil }, one.Level.Left.HandFrame, 1));
+            return true;
+        }
+        if (inCombat)
+        {
+            (Grip readyRight, Grip readyLeft) = weapon.ReadyHands(one.Level!.Right.Up, one.At, one.Id);
+            float readyShare = one.Share[(int)Move.Ready] + one.Share[(int)Move.Guards]
+                + one.Share[(int)Move.StrikesAbove] + one.Share[(int)Move.StrikesRight]
+                + one.Share[(int)Move.Stabs] + one.Share[(int)Move.Punches];
+            float stanceWeight = Eased(Math.Clamp(readyShare, 0f, 1f)) * recoil;
+            if (one.Struck is { } last && 1f - (float)(one.At - last.At) / BreaksOff is > 0f and <= 1f and float tail)
+            {
+                (Grip blowRight, Grip blowLeft) = weapon.Hands(last.Blow, one.Level.Right.Up, fromReady: true);
+                float toReady = Eased(1f - tail);
+                readyRight = Grip.Mix(blowRight, readyRight, toReady);
+                readyLeft = Grip.Mix(blowLeft, readyLeft, toReady);
+            }
+            (one.Right, one.Left) = (
+                Reaches(readyRight with { Weight = readyRight.Weight * stanceWeight }, one.Level.Right.HandFrame, 1),
+                Reaches(readyLeft with { Weight = readyLeft.Weight * stanceWeight }, one.Level.Left.HandFrame, 1));
+            return true;
+        }
+        // A blow that is broken off lets go of the hands over a moment, and one that is over has done so already.
+        if (one.Struck is { } prev && 1 - (float)(one.At - prev.At) / BreaksOff is > 0 and <= 1 and float much)
+        {
             float weightScale = much * recoil;
-            (Grip right, Grip left) = weapon.Hands(last.Blow, one.Level!.Right.Up);
-            (one.Right, one.Left) = (Reaches(right with { Weight = right.Weight * weightScale }, one.Level.Right.HandFrame, 1), Reaches(left with { Weight = left.Weight * weightScale }, one.Level.Left.HandFrame, 1));
+            (Grip right, Grip left) = weapon.Hands(prev.Blow, one.Level!.Right.Up);
+            (one.Right, one.Left) = (
+                Reaches(right with { Weight = right.Weight * weightScale }, one.Level.Right.HandFrame, 1),
+                Reaches(left with { Weight = left.Weight * weightScale }, one.Level.Left.HandFrame, 1));
         }
         return true;
     }
@@ -897,7 +946,7 @@ internal sealed class Bodies : IDisposable
     }
 
     /// <summary>The moves in which a foot that is on the ground stays there.</summary>
-    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp or Move.Pumps or Move.ThrowsWater || Weapon.IsBlow(move);
+    private static bool IsOnFeet(Move move) => move is Move.Stand or Move.Walk or Move.Stroll or Move.Hurry or Move.Raise or Move.Ready or Move.Guards or Move.Idle or Move.Listen or Move.Nod or Move.Talk or Move.Gives or Move.Takes or Move.Wave or Move.Hammers or Move.Wipes or Move.Inspects or Move.Watches or Move.Chops or Move.Saws or Move.Lifts or Move.PullsUp or Move.Pumps or Move.ThrowsWater || Weapon.IsBlow(move);
 
     /// <summary>What they do with their head and hands over the move of the whole of them, or <see cref="Move.Sit"/> for nothing. One gesture ends before the next begins.</summary>
     private static void Gestures(One one, Move does, double now)
@@ -979,8 +1028,8 @@ internal sealed class Bodies : IDisposable
     private void Does(One one, Kind kind, Move move, float seconds, float went, bool atOnce)
     {
         one.Does = move;
-        // Nobody has much time to draw back.
-        float turns = Weapon.IsBlow(move) ? TurnsInFight : Turns;
+        // Nobody has much time to draw back or raise their guard.
+        float turns = Weapon.IsBlow(move) || move is Move.Ready or Move.Guards ? TurnsInFight : Turns;
         for (int i = 0; i < motions.Length; i++)
         {
             Played plays = kind.Near.Moves[i];
@@ -1208,8 +1257,10 @@ internal sealed class Bodies : IDisposable
             if (one.IsPlanted)
             {
                 (float walks, float runs) = (one.Walks!.Walks * one.Held, one.Walks.Runs * one.Held);
-                if (walks > 0) Lay((int)Move.Stroll, one.Along[(int)Move.Stroll], walks);
-                if (runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], runs);
+                // Keep upper-body combat stance & swings intact while feet stride/sprint underneath.
+                Part loco = one.Does is Move.Ready or Move.Guards || Weapon.IsBlow(one.Does) ? one.Level!.Legs : default;
+                if (walks > 0) Lay((int)Move.Stroll, one.Along[(int)Move.Stroll], walks, loco);
+                if (runs > 0) Lay((int)Move.Hurry, one.Along[(int)Move.Hurry], runs, loco);
                 if (runs * one.Fear > 0) Lay((int)Move.Flees, one.Along[(int)Move.Flees], runs * one.Fear, one.Level!.Afraid);
                 if (one.Gesture > 0) Lay((int)one.Gestures, one.Along[(int)one.Gestures], one.Gesture, one.Gestures is Move.Nod or Move.Listen ? one.Level!.Heads : one.Level!.Upper);
                 if (one.ReactionWeight > 0f)
