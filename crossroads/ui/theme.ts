@@ -56,6 +56,7 @@ export const CROSSROADS_SKIN_CSS = `
     .worlds-game-menu__btn { padding: 13px 18px; }
     .worlds-game-menu__crest { width: 82px; height: 82px; }
     .worlds-character__portrait { width: 120px; height: 160px; }
+    .worlds-ornament-divider { height: 48px !important; }
   }
 
   /* Forged 9-slice hammered-bronze & wrought-iron window framing over dark carved basalt */
@@ -108,13 +109,13 @@ export const CROSSROADS_SKIN_CSS = `
 
   /* Ornamental filigree compass divider */
   .worlds-ornament-divider {
-    height: var(--worlds-ornament-divider-height, 38px);
+    height: 36px !important;
     margin: -6px 0 -2px;
     background-image: url("product-content/ui-art/header-divider.png");
     background-position: center;
     background-repeat: no-repeat;
     background-size: contain;
-    filter: brightness(1.16) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
+    filter: brightness(1.18) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
     opacity: 0.98;
   }
 
@@ -956,7 +957,7 @@ export const CROSSROADS_SKIN_CSS = `
   }
   .worlds-commands .ring-bezel {
     position: absolute;
-    inset: -18%;
+    inset: -18% !important;
     border: none;
     border-radius: 0;
     box-shadow: none;
