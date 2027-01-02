@@ -412,6 +412,67 @@ public sealed class CivicStandingTests
     }
 
     [Fact]
+    public void Two_guard_witness_and_delayed_news_disguise_scenario()
+    {
+        Harness h = new();
+        h.UniformRules.TrueSides["guard-a"] = "north";
+        h.UniformRules.TrueSides["guard-b"] = "north";
+
+        // 1. Guard A witnesses the caster blast a North member (hostile deed + high-magic notoriety).
+        Learned? deed = h.Uniforms.WitnessedDeed("guard-a", "player", "north", at: 10, intended: true, deed: "blasted");
+        Assert.NotNull(deed);
+        Learned notoriety = h.Standing.RecordNotoriety("guard-a", "player", "high-magic", at: 10, severity: 3);
+
+        // Guard A bars the caster immediately, even after the caster puts on a full North uniform disguise.
+        h.Wardrobe.Dress("player", Larder.Coat, Larder.Ring);
+        h.Uniforms.Observe("guard-a", "player", metres: 10, at: 12);
+        AccessVerdict guardAVerdict = h.Standing.Evaluate("north", "player", at: 12, watcher: "guard-a");
+        Assert.Equal(AccessLevel.Barred, guardAVerdict.Level);
+        Assert.Equal(AccessBasis.WitnessedDeed, guardAVerdict.Basis);
+        Assert.True(guardAVerdict.IdentityExposed);
+        Assert.False(guardAVerdict.Disguised);
+        Assert.Equal(Sure.Certain, guardAVerdict.Sure);
+
+        // 2. Guard B, posted elsewhere and ignorant of the news, meets the disguised caster cleanly.
+        h.Uniforms.Observe("guard-b", "player", metres: 10, at: 20);
+        AccessVerdict guardBIgnorant = h.Standing.Evaluate("north", "player", at: 20, watcher: "guard-b");
+        Assert.True(guardBIgnorant.Allowed);
+        Assert.Equal(AccessLevel.Tolerated, guardBIgnorant.Level);
+        Assert.Equal(AccessBasis.Disguise, guardBIgnorant.Basis);
+        Assert.True(guardBIgnorant.Disguised);
+        Assert.False(guardBIgnorant.IdentityExposed);
+        Assert.Equal("north", guardBIgnorant.PerceivedSide);
+
+        // 3. Delayed notoriety news reaches North's institutional memory from Guard A:
+        //    unmasked civic checks now require sworn loyalty, while Guard B still passes the unrecognized disguise.
+        Learned? spreadNotoriety = h.Standing.SpreadNotoriety("north", "guard-a", notoriety.Account, at: 35);
+        Assert.NotNull(spreadNotoriety);
+        Assert.Equal(Sure.Fairly, spreadNotoriety!.Account.Sure);
+
+        AccessVerdict unmaskedAfterNews = h.Standing.Evaluate("north", "player", at: 36);
+        Assert.Equal(AccessLevel.LoyaltyRequired, unmaskedAfterNews.Level);
+        Assert.Equal(AccessBasis.Notoriety, unmaskedAfterNews.Basis);
+        Assert.Equal("high-magic", unmaskedAfterNews.Mark);
+        Assert.Equal(Sure.Fairly, unmaskedAfterNews.Sure);
+
+        AccessVerdict guardBStillDisguised = h.Standing.Evaluate("north", "player", at: 36, watcher: "guard-b");
+        Assert.True(guardBStillDisguised.Allowed);
+        Assert.True(guardBStillDisguised.Disguised);
+
+        // 4. Delayed deed news finally reaches Guard B from Guard A: Guard B's standing verdict flips to Barred.
+        Learned? heardDeed = h.Knowledge.Hears("guard-b", "guard-a", deed!.Account, How.Told, at: 50);
+        Assert.NotNull(heardDeed);
+        Assert.Equal(Sure.Fairly, heardDeed!.Account.Sure);
+
+        AccessVerdict guardBAfterNews = h.Standing.Evaluate("north", "player", at: 51, watcher: "guard-b");
+        Assert.Equal(AccessLevel.Barred, guardBAfterNews.Level);
+        Assert.Equal(AccessBasis.WitnessedDeed, guardBAfterNews.Basis);
+        Assert.True(guardBAfterNews.IdentityExposed);
+        Assert.False(guardBAfterNews.Disguised);
+        Assert.Equal(Sure.Fairly, guardBAfterNews.Sure);
+    }
+
+    [Fact]
     public void PerceivedSide_overload_integrates_directly_with_Sides_TakenFor_disguises_and_deeds()
     {
         Harness h = new();

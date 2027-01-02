@@ -1,10 +1,33 @@
 namespace RustyWorlds.Politics;
 
 /// <summary>
+/// Options controlling how <see cref="BoardTurn.Play(Board, BoardTurnOptions?)"/> resolves a weekly turn.
+/// </summary>
+/// <param name="RubberBanding">
+/// When <see langword="true"/> (default), leader rubber-banding runs as defined by <see cref="Balance"/>:
+/// <see cref="Board.Leader"/> is updated via <see cref="Balance.FindLeader"/>, harmful World cards fall twice as often
+/// on the leader's regions, seasonal relation drift moves toward <see cref="Balance.LeaderDrift"/> with the leader,
+/// arbiters weigh the leader as a rival and leader-targeting cards may be played, and seats move trailing-first by
+/// prestige (<see cref="Balance.Order"/>).
+/// When <see langword="false"/>, <see cref="Board.Leader"/> is cleared to <see langword="null"/>, seasonal relation
+/// drift moves only toward 0 (no <see cref="Balance.LeaderDrift"/>), harmful World cards fall uniformly without leader
+/// weighting, leader-targeting cards and arbiter leader bias do not trigger, and seats move in deterministic rotating
+/// table order (<see cref="Balance.TableOrder"/>) rather than trailing-first by prestige.
+/// </param>
+public sealed record BoardTurnOptions(bool RubberBanding = true)
+{
+    /// <summary>Default weekly turn rules with leader rubber-banding enabled.</summary>
+    public static BoardTurnOptions Default { get; } = new();
+
+    /// <summary>Weekly turn rules with leader rubber-banding disabled so strong seats can snowball naturally.</summary>
+    public static BoardTurnOptions NoRubberBanding { get; } = new(RubberBanding: false);
+}
+
+/// <summary>
 /// One weekly turn, resolved on Sunday:
 /// <list type="number">
 /// <item>The world's nudges queued since last Sunday are applied, in the order they came (<see cref="Nudges"/>).</item>
-/// <item>The table's leader is found (<see cref="Balance"/>).</item>
+/// <item>The table's leader is found (<see cref="Balance"/>), or cleared when <see cref="BoardTurnOptions.RubberBanding"/> is <see langword="false"/>.</item>
 /// <item>Upkeep:
 /// <list type="bullet">
 /// <item>Conditions that have reached their end are lifted, grudges past their last week are let go, and each region
@@ -33,7 +56,8 @@ namespace RustyWorlds.Politics;
 /// <item>The slow moves due this week arrive, in the order they were played. One that no longer fits its targets, or
 /// changes nothing, fails.</item>
 /// <item>Each seat reviews its plan (<see cref="Intention"/>), then plays a card from its hand, gathers or withdraws from
-/// a trade agreement, the trailing seat by prestige first (<see cref="Balance.Order"/>). A slow card is paid now and arrives its weeks
+/// a trade agreement, the trailing seat by prestige first (<see cref="Balance.Order"/>), or in rotating table order
+/// (<see cref="Balance.TableOrder"/>) when <see cref="BoardTurnOptions.RubberBanding"/> is <see langword="false"/>. A slow card is paid now and arrives its weeks
 /// later. Each seat a move bears on remembers it once it has changed the board (<see cref="Memory"/>). A seat at war
 /// or in a feud may play the cards of open conflict as well as its hand.</item>
 /// <item>Wars and feuds are checked (<see cref="Wars"/>): weariness grows and exhausted wars end in treaties, feuds
@@ -50,8 +74,16 @@ public static class BoardTurn
     public const int SeasonWeeks = 13;
     public const int SettledTrack = 3;
 
-    public static TurnTrace Play(Board board)
+    /// <summary>Resolves one weekly turn with <see cref="BoardTurnOptions.Default"/>.</summary>
+    public static TurnTrace Play(Board board) => Play(board, BoardTurnOptions.Default);
+
+    /// <summary>
+    /// Resolves one weekly turn using <paramref name="options"/> (or <see cref="BoardTurnOptions.Default"/> when
+    /// <see langword="null"/>).
+    /// </summary>
+    public static TurnTrace Play(Board board, BoardTurnOptions? options = null)
     {
+        bool rubberBanding = (options ?? BoardTurnOptions.Default).RubberBanding;
         board.Turn++;
         board.TakeChanges();
         List<NudgeTrace> nudges = [];
@@ -60,8 +92,8 @@ public static class BoardTurn
             NudgeOutcome outcome = Nudges.Apply(board, nudge);
             nudges.Add(new NudgeTrace(nudge, outcome, board.TakeChanges()));
         }
-        board.SetLeader(Balance.FindLeader(board));
-        Upkeep(board);
+        board.SetLeader(rubberBanding ? Balance.FindLeader(board) : null);
+        Upkeep(board, rubberBanding);
         IReadOnlyList<BoardChange> upkeep = board.TakeChanges();
 
         WorldTrace? world = board.TurnWorldCard() is (WorldCard turned, Region region)
@@ -80,11 +112,12 @@ public static class BoardTurn
         }
 
         List<MoveTrace> moves = [];
-        foreach (Seat seat in Balance.Order(board))
+        IReadOnlyList<Seat> seatOrder = rubberBanding ? Balance.Order(board) : Balance.TableOrder(board);
+        foreach (Seat seat in seatOrder)
         {
             Intention.Review(board, seat);
-            IReadOnlyList<MoveOption> options = MoveChooser.Options(board, seat);
-            MoveOption chosen = MoveChooser.Choose(board, seat, options);
+            IReadOnlyList<MoveOption> moveOptions = MoveChooser.Options(board, seat);
+            MoveOption chosen = MoveChooser.Choose(board, seat, moveOptions);
             string id = $"{board.Turn}-{seat.Id}";
             Visibility visibility = Visibility.Public;
             string? origin = null;
@@ -121,7 +154,7 @@ public static class BoardTurn
                 }
             }
             moves.Add(new MoveTrace(id, seat.Id, seat.Plan?.ToString(), chosen.Card, chosen.Targets, chosen.Score, visibility, origin, arrives,
-                [.. options.Where(option => !ReferenceEquals(option, chosen)).Take(MoveTrace.AlternativesShown)], board.TakeChanges()));
+                [.. moveOptions.Where(option => !ReferenceEquals(option, chosen)).Take(MoveTrace.AlternativesShown)], board.TakeChanges()));
         }
         Wars.Check(board);
         IReadOnlyList<BoardChange> wars = board.TakeChanges();
@@ -154,7 +187,7 @@ public static class BoardTurn
         return strongest?.Id;
     }
 
-    private static void Upkeep(Board board)
+    private static void Upkeep(Board board, bool rubberBanding)
     {
         board.ExpireConditions();
         board.ExpireGrudges();
@@ -210,7 +243,10 @@ public static class BoardTurn
             foreach (Seat seat in board.Seats)
                 foreach (Seat other in board.Seats.Where(other => string.CompareOrdinal(seat.Id, other.Id) < 0))
                     if (Feuds.Between(board, seat.Id, other.Id) is not { Heat: > 0 })
-                        board.AdjustRelation(seat, other, Math.Sign(Balance.DriftTarget(board, seat, other) - board.Relation(seat.Id, other.Id)));
+                    {
+                        int target = rubberBanding ? Balance.DriftTarget(board, seat, other) : 0;
+                        board.AdjustRelation(seat, other, Math.Sign(target - board.Relation(seat.Id, other.Id)));
+                    }
         }
         foreach (Seat seat in board.Seats) board.DrawHand(seat);
     }

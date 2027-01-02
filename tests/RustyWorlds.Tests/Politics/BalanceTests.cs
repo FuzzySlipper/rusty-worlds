@@ -233,6 +233,112 @@ public sealed class BalanceTests
     private static bool Paid(TurnTrace turn, Resource resource, string seat = "guild") =>
         turn.Upkeep.Any(change => change.Subject == seat && change.Field == resource.ToString().ToLowerInvariant()
             && int.Parse(change.To, System.Globalization.CultureInfo.InvariantCulture) > int.Parse(change.From, System.Globalization.CultureInfo.InvariantCulture));
+
+    [Fact]
+    public void Disabling_rubber_banding_clears_leader_skips_leader_drift_and_prevents_leader_penalties()
+    {
+        Board board = TestBoards.Create(TestBoards.TwoCrowns().WithGuild());
+        board.SetLeader(board.Seat("west"));
+        board.AdjustRelation(board.Seat("guild"), board.Seat("east"), 1);
+        board.Turn = BoardTurn.SeasonWeeks - 1;
+
+        IReadOnlyList<BoardChange> upkeep = BoardTurn.Play(board, BoardTurnOptions.NoRubberBanding).Upkeep;
+
+        // Pre-existing leader is cleared and no seat is re-tagged as leader despite west's prestige margin.
+        Assert.Null(board.Leader);
+        Assert.Contains(new BoardChange("west", "leader", "west", "none"), upkeep);
+        Assert.Equal("west", Balance.FindLeader(board)?.Id);
+
+        // Seasonal drift still pulls non-zero relations toward 0, but LeaderDrift (-1) never runs on west.
+        Assert.DoesNotContain(upkeep, change => change is { Subject: "east", Field: "relation:west" });
+        Assert.DoesNotContain(upkeep, change => change is { Subject: "guild", Field: "relation:west" });
+        Assert.Contains(new BoardChange("east", "relation:guild", "1", "0"), upkeep);
+
+        // Leader-targeting cards have no legal targets while Board.Leader is null.
+        board.AdjustRelation(board.Seat("east"), board.Seat("west"), 2);
+        Assert.Empty(Balance.LeadersFriends(board));
+        Assert.False(SowDiscord.Playable(board, board.Seat("guild"), ["east"]));
+
+        Card strikeLeader = new("strike-leader", "Strike Leader", CardFamily.Arbitration, 0, 0, 1, CardTarget.Leader, Visibility.Public,
+            [new(CardEffectKind.Take, 1, Resource.Coin)]);
+        Assert.Empty(strikeLeader.Candidates(board, board.Seat("guild")));
+        Assert.False(strikeLeader.Playable(board, board.Seat("guild"), ["west"]));
+    }
+
+    [Fact]
+    public void Without_a_leader_harmful_world_cards_fall_uniformly_without_leader_double_weighting()
+    {
+        WorldCard plague = new("plague", "Plague", ConditionKind.Plague, 1, 1, WorldTarget.AnyRegion);
+        Board board = Board.Create(TestBoards.TwoCrowns(), new CardSet([.. TestBoards.Cards.Cards.Where(card => card.Seat is null)], [plague]), seed: 3);
+        Assert.Null(board.Leader);
+
+        // West holds 2 of 3 regions (west-capital, march), so uniform weighting gives ~2/3 (~0.67) rather than 4/5 (0.80).
+        int west = 0;
+        const int Turns = 600;
+        for (int turn = 0; turn < Turns; turn++)
+            if (board.TurnWorldCard() is (_, Region region) && region.Allegiance == "west") west++;
+
+        Assert.InRange((double)west / Turns, 0.60, 0.73);
+    }
+
+    [Fact]
+    public void Without_a_leader_an_arbiter_does_not_treat_the_leading_seat_as_a_rival_in_MoveChooser()
+    {
+        Card tax = new("tax-leader", "Tax Leader", CardFamily.Trade, 0, 0, 0, CardTarget.OtherSeat, Visibility.Public,
+            [new(CardEffectKind.Take, 1, Resource.Coin)]);
+        CardSet cards = new([.. TestBoards.Cards.Cards, tax], []);
+
+        Board withLeader = Board.Create(Arbitrated().Rich("guild"), cards);
+        withLeader.AdjustRelation(withLeader.Seat("guild"), withLeader.Seat("west"), 2);
+        withLeader.SetLeader(withLeader.Seat("west"));
+        withLeader.Deck(withLeader.Seat("guild")).SetHand([tax]);
+
+        Board withoutLeader = Board.Create(Arbitrated().Rich("guild"), cards);
+        withoutLeader.AdjustRelation(withoutLeader.Seat("guild"), withoutLeader.Seat("west"), 2);
+        withoutLeader.SetLeader(null);
+        withoutLeader.Deck(withoutLeader.Seat("guild")).SetHand([tax]);
+
+        int scoreWithLeader = MoveChooser.Options(withLeader, withLeader.Seat("guild"))
+            .Single(option => option.Card == "tax-leader" && option.Targets.SequenceEqual(["west"])).Score;
+        int scoreWithoutLeader = MoveChooser.Options(withoutLeader, withoutLeader.Seat("guild"))
+            .Single(option => option.Card == "tax-leader" && option.Targets.SequenceEqual(["west"])).Score;
+
+        // With leader set, the arbiter weights west's loss as a rival's (+2 per point lost); without leader, west is friendly (0).
+        Assert.True(scoreWithLeader > scoreWithoutLeader, $"expected leader bias ({scoreWithLeader}) > no leader ({scoreWithoutLeader})");
+    }
+
+    [Fact]
+    public void Disabling_rubber_banding_lets_a_leading_seat_snowball_over_a_multi_turn_run()
+    {
+        WorldCard plague = new("plague", "Plague", ConditionKind.Plague, 1, 4, WorldTarget.AnyRegion);
+        CardSet cards = new(TestBoards.Cards.Cards, [plague]);
+        BoardSetup setup = TestBoards.TwoCrowns().WithGuild();
+        const int RunYears = 3;
+
+        Board noRubber = Board.Create(setup, cards, seed: 11);
+        int startLead = Prestige.Total(noRubber, noRubber.Seat("west")) - Prestige.Total(noRubber, noRubber.Seat("east"));
+        Assert.True(startLead >= Balance.LeadMargin);
+
+        for (int turn = 0; turn < TurnTrace.TurnsIn(RunYears); turn++)
+        {
+            BoardTurn.Play(noRubber, BoardTurnOptions.NoRubberBanding);
+            Assert.Null(noRubber.Leader);
+        }
+
+        GameBalance reportNoRubber = BalanceReport.Play(setup, cards, seed: 11, years: RunYears, BoardTurnOptions.NoRubberBanding);
+        GameBalance reportDefault = BalanceReport.Play(setup, cards, seed: 11, years: RunYears, BoardTurnOptions.Default);
+
+        // Zero weeks tagged as leader when rubber-banding is off; leader was tagged under default rules.
+        Assert.All(reportNoRubber.WeeksLeading.Values, weeks => Assert.Equal(0, weeks));
+        Assert.True(reportDefault.WeeksLeading["west"] > 0);
+
+        // West stays decisively ahead without rubber-banding and holds a stronger lead than with rubber-banding.
+        int endLeadNoRubber = reportNoRubber.Prestige["west"] - reportNoRubber.Prestige["east"];
+        int endLeadDefault = reportDefault.Prestige["west"] - reportDefault.Prestige["east"];
+        Assert.True(endLeadNoRubber > 0, $"expected west to stay ahead without rubber-banding, got lead {endLeadNoRubber}");
+        Assert.True(endLeadNoRubber > endLeadDefault,
+            $"expected larger lead without rubber-banding ({endLeadNoRubber}) than with rubber-banding ({endLeadDefault})");
+    }
 }
 
 /// <summary>The generic valley table played from fixed seeds for ten years, once for every balance report check here.</summary>

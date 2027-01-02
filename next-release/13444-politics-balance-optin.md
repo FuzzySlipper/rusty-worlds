@@ -1,0 +1,5 @@
+## What looks, behaves or costs differently
+
+- `BoardTurn.Play` now accepts an optional `BoardTurnOptions` record (`BoardTurn.Play(Board board, BoardTurnOptions? options = null)`, with `BoardTurn.Play(Board)` preserved and forwarding to `BoardTurnOptions.Default` so existing callers are bit-for-bit unchanged).
+- Passing `BoardTurnOptions.NoRubberBanding` (or `new BoardTurnOptions(RubberBanding: false)`) disables weekly leader rubber-banding for games that want winning seats to snowball naturally: `Board.Leader` stays `null` (disabling leader double-weight on harmful World cards, leader-targeting cards, and arbiter leader rivalry bias), seasonal relation drift moves only toward `0` instead of `Balance.LeaderDrift`, and seats move in deterministic rotating table order (`Balance.TableOrder`) instead of trailing-first by prestige (`Balance.Order`).
+- `BalanceReport.Run` and `BalanceReport.Play` also accept optional `BoardTurnOptions` overloads so multi-year balance checks can measure both rubber-banded and non-rubber-banded runs.
