@@ -28,6 +28,8 @@ export interface CommandsFacts {
   readonly keys: string;
   /** The buttons of the mouse that open the ring, as the browser numbers them. */
   readonly buttons: readonly number[];
+  /** Keyboard `event.code` values that opened the ring (such as `"KeyQ"` or `"KeyE"`), so releasing the opener over the unlocked page sends `let-go`. */
+  readonly openKeys?: readonly string[];
   /** Live state of an open inline "Number…" picker in the centre, or null. */
   readonly number?: CommandsNumberFacts | null;
 }
@@ -207,7 +209,7 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     fired: boolean;
   } | null = null;
   let heldTimer = 0;
-  let keyHolding: { readonly line: number; readonly meant: string; spoiled: boolean; fired: boolean } | null = null;
+  let keyHolding: { readonly line: number; readonly meant: string; readonly code: string; spoiled: boolean; fired: boolean } | null = null;
   let keyHeldTimer = 0;
   let numHolding: { readonly since: number; fired: boolean; readonly viaKey: boolean; readonly pointer?: number } | null = null;
   let numHeldTimer = 0;
@@ -681,6 +683,44 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       askFor('choose', was.line);
     }
   };
+  const stepSlice = (delta: 1 | -1): void => {
+    if (!facts || facts.lines.length === 0) return;
+    const count = facts.lines.length;
+    let at = facts.pointed >= 0 ? facts.pointed : (delta > 0 ? -1 : 0);
+    for (let i = 0; i < count; i++) {
+      at = ((at + delta) % count + count) % count;
+      if (facts.lines[at] !== null) {
+        askFor('point', at);
+        return;
+      }
+    }
+  };
+  const startKeyChoice = (index: number, code: string, event: KeyboardEvent): void => {
+    if (!facts || index < 0 || index >= facts.lines.length) return;
+    const target = facts.lines[index];
+    const meant = snapshotOf(index);
+    if (!target || meant === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!target.minded || target.whyNot !== '') {
+      askFor('choose', index);
+      return;
+    }
+    clearKeyHold();
+    keyHolding = { line: index, meant, code, spoiled: false, fired: false };
+    lines[index]?.element.classList.toggle('holding', true);
+    keyHeldTimer = view?.setTimeout?.(() => {
+      if (keyHolding === null || keyHolding.spoiled || keyHolding.fired) return;
+      if (facts === null || snapshotOf(keyHolding.line) !== keyHolding.meant) {
+        keyHolding.spoiled = true;
+        lines[keyHolding.line]?.element.classList.remove('holding');
+        return;
+      }
+      keyHolding.fired = true;
+      lines[keyHolding.line]?.element.classList.remove('holding');
+      askFor('choose', keyHolding.line, true);
+    }, HELD_AFTER) ?? 0;
+  };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (facts === null || facts.number || event.defaultPrevented || options.busy?.() === true) return;
     if (pressed?.drags && (event.key === 'Escape' || event.key === 'Tab')) {
@@ -693,6 +733,25 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
     }
     const tag = (event.target as { readonly tagName?: string } | null)?.tagName?.toUpperCase();
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      event.stopPropagation();
+      stepSlice(event.key === 'ArrowRight' ? 1 : -1);
+      return;
+    }
+    const code = event.code ?? '';
+    const digitMatch = /^Digit([1-8])$/.exec(code);
+    if (digitMatch) {
+      if (event.repeat) {
+        if (keyHolding !== null) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
+      startKeyChoice(Number(digitMatch[1]) - 1, code, event);
+      return;
+    }
     if (event.key !== 'Enter') return;
     if (event.repeat) {
       if (keyHolding !== null) {
@@ -701,38 +760,23 @@ export function mountCommands(root: HTMLElement, options: CommandsOptions): { re
       }
       return;
     }
-    const index = facts.pointed;
-    if (index < 0 || index >= facts.lines.length) return;
-    const target = facts.lines[index];
-    const meant = snapshotOf(index);
-    if (!target || meant === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!target.minded || target.whyNot !== '') {
-      askFor('choose', index);
-      return;
-    }
-    clearKeyHold();
-    keyHolding = { line: index, meant, spoiled: false, fired: false };
-    lines[index]?.element.classList.toggle('holding', true);
-    keyHeldTimer = view?.setTimeout?.(() => {
-      if (keyHolding === null || keyHolding.spoiled || keyHolding.fired) return;
-      if (facts === null || facts.pointed !== keyHolding.line || snapshotOf(keyHolding.line) !== keyHolding.meant) {
-        keyHolding.spoiled = true;
-        lines[keyHolding.line]?.element.classList.remove('holding');
-        return;
-      }
-      keyHolding.fired = true;
-      lines[keyHolding.line]?.element.classList.remove('holding');
-      askFor('choose', keyHolding.line, true);
-    }, HELD_AFTER) ?? 0;
+    startKeyChoice(facts.pointed, 'Enter', event);
   };
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (event.key !== 'Enter' || keyHolding === null) return;
-    const was = keyHolding;
-    clearKeyHold();
-    if (was.fired || was.spoiled || facts === null || facts.pointed !== was.line || snapshotOf(was.line) !== was.meant) return;
-    askFor('choose', was.line, false);
+    const code = event.code ?? '';
+    if (keyHolding !== null && ((event.key === 'Enter' && keyHolding.code === 'Enter') || (code !== '' && code === keyHolding.code))) {
+      const was = keyHolding;
+      clearKeyHold();
+      if (was.fired || was.spoiled || facts === null || snapshotOf(was.line) !== was.meant) return;
+      askFor('choose', was.line, false);
+      return;
+    }
+    if (facts === null || facts.number || options.busy?.() === true || code === '') return;
+    const tag = (event.target as { readonly tagName?: string } | null)?.tagName?.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (facts.openKeys?.includes(code) === true) {
+      options.ask({ act: 'let-go' });
+    }
   };
   const onMenu = (event: Event): void => event.preventDefault();
   element.addEventListener('pointerdown', onDown);

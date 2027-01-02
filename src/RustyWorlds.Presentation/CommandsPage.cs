@@ -27,6 +27,7 @@ public sealed class CommandsPage
     /// <param name="opens">The mouse buttons that open the ring. The page hears of the mouse in the game's place while the ring is there, and says when one of them comes up.</param>
     /// <param name="numberLabel">Short key label for slice 1–8 (defaults to "1".."8").</param>
     /// <param name="types">Whether an open "Number…" picker should take keyboard focus (false while using a controller).</param>
+    /// <param name="openKeys">Keyboard <c>KeyboardEvent.code</c> values that opened the ring (such as <c>"KeyQ"</c> or <c>"KeyE"</c>), so releasing the opener over the unlocked page sends <c>let-go</c>.</param>
     public uint Write(
         UiValueBuilder values,
         CommandRing? ring,
@@ -34,7 +35,8 @@ public sealed class CommandsPage
         string keys = "",
         IEnumerable<PointerButton>? opens = null,
         Func<int, string>? numberLabel = null,
-        bool types = true)
+        bool types = true,
+        IEnumerable<string>? openKeys = null)
     {
         ArgumentNullException.ThrowIfNull(values);
         if (ring is not { IsOpen: true }) return values.Null();
@@ -79,6 +81,7 @@ public sealed class CommandsPage
             ("said", values.String(middle)),
             ("keys", values.String(keys)),
             ("buttons", values.Array([.. (opens ?? []).Select(InTheBrowser).OfType<int>().Select(button => values.Number(button))])),
+            ("openKeys", values.Array([.. (openKeys ?? []).Where(static code => !string.IsNullOrEmpty(code)).Select(values.String)])),
             ("number", number));
     }
 
