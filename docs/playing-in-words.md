@@ -239,6 +239,8 @@ When a game adopts typed play or agent-native QA:
 
 ## Agent-native QA loop (two channels)
 
+See [agent-qa.md](agent-qa.md) for the dedicated trainer-ready guide covering exact schemas and JSON examples, command grammar, built-in and custom oracles, repro replay, training guidance, and Crossroads walkthroughs.
+
 When an AI agent or automated harness plays a scene through `RustyWorlds.Playing`, Worlds splits what the player sees from what the test runner checks into two strictly separate channels:
 
 - **Channel 1 — Player-blind observation & action (`AgentSession`, `Observation`, `RequestStatus`):**
