@@ -274,7 +274,7 @@ $report.cursorStates["gameMenu"] = [Win11UiInput]::IsOsCursorShowing()
 [Win11UiInput]::TapKey($VK_DOWN, 40)
 [Win11UiInput]::TapKey($VK_ENTER, 50)
 Start-Sleep -Milliseconds 380
-$setChk = Ui-Json '(function(){var tr=document.querySelector(".worlds-game-menu__tabs");var tips=document.querySelectorAll(".worlds-game-menu__setting-row[data-tooltip]").length;var customSliders=document.querySelectorAll(".worlds-slider").length;var nativeRanges=[].slice.call(document.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),inlineTooltips:tips,customSliders:customSliders,nativeRanges:nativeRanges});})()'
+$setChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var tr=m?m.querySelector(".worlds-game-menu__tabs"):null;var tips=m?m.querySelectorAll(".worlds-game-menu__setting-row[data-tooltip]").length:0;var customSliders=m?m.querySelectorAll(".worlds-slider").length:0;var nativeRanges=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({tabsOpen:!!(tr&&!tr.hidden),inlineTooltips:tips,customSliders:customSliders,nativeRanges:nativeRanges});})()'
 $report.checks["settingsArrowEnter"] = ($null -ne $setChk -and $setChk.tabsOpen)
 $report.checks["settingsNoDupTooltips"] = ($null -ne $setChk -and $setChk.inlineTooltips -eq 0)
 $report.checks["settingsNoNativeBlueRanges"] = ($null -ne $setChk -and $setChk.nativeRanges -eq 0)
@@ -282,7 +282,7 @@ $report.checks["settingsNoNativeBlueRanges"] = ($null -ne $setChk -and $setChk.n
 
 # Tab cycle to Graphics (custom FOV slider) -> Audio (custom volume sliders) -> Accessibility & Skin
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 180
-$gfxChk = Ui-Json '(function(){var nr=[].slice.call(document.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length;return JSON.stringify({customSliders:document.querySelectorAll(".worlds-slider").length,nativeRanges:nr});})()'
+$gfxChk = Ui-Json '(function(){var m=document.querySelector(".worlds-game-menu");var nr=m?[].slice.call(m.querySelectorAll("input")).filter(function(i){return i.type==="range";}).length:-1;return JSON.stringify({customSliders:m?m.querySelectorAll(".worlds-slider").length:0,nativeRanges:nr});})()'
 $report.checks["settingsCustomSlidersRendered"] = ($null -ne $gfxChk -and $gfxChk.customSliders -gt 0 -and $gfxChk.nativeRanges -eq 0)
 [Win11UiInput]::CaptureRect($rect, (Join-Path $OutDir "win11-02a-settings-graphics.png"))
 [Win11UiInput]::TapKey($VK_OEM_6, 40); Start-Sleep -Milliseconds 140

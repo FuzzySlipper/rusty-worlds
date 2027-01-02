@@ -28,7 +28,7 @@ export const CROSSROADS_SKIN_CSS = `
     --worlds-pack-gap: 5px;
     --worlds-hotbar-slot-size: 56px;
     --worlds-hotbar-gap: 6px;
-    --worlds-ornament-divider-height: 22px;
+    --worlds-ornament-divider-height: 38px;
     --worlds-ornament-divider-image: url("product-content/ui-art/header-divider.png");
     --worlds-ornament-divider-size: contain;
     --worlds-cursor-size: 38px;
@@ -46,7 +46,7 @@ export const CROSSROADS_SKIN_CSS = `
       --worlds-pack-gap: 7px;
       --worlds-hotbar-slot-size: 74px;
       --worlds-hotbar-gap: 8px;
-      --worlds-ornament-divider-height: 28px;
+      --worlds-ornament-divider-height: 48px;
     }
     .worlds-game-menu__frame { width: min(86rem, 90vw); max-height: min(88vh, 72rem); padding: 26px 32px; }
     .worlds-game-menu.is-main .worlds-game-menu__frame { width: min(38rem, 88vw); }
@@ -72,10 +72,10 @@ export const CROSSROADS_SKIN_CSS = `
       url("product-content/ui-art/panel-slate-bg.png") repeat,
       #16120e;
     background-clip: padding-box;
-    border: 16px solid transparent;
+    border: 20px solid transparent;
     border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
     border-image-slice: 116;
-    border-image-width: 22px;
+    border-image-width: 28px;
     border-image-outset: 0px;
     border-image-repeat: stretch;
     border-radius: 0;
@@ -94,10 +94,10 @@ export const CROSSROADS_SKIN_CSS = `
       url("product-content/ui-art/panel-slate-bg.png") repeat,
       #16120e;
     background-clip: padding-box;
-    border: 10px solid transparent;
+    border: 13px solid transparent;
     border-image-source: url("product-content/ui-art/panel-frame-9slice.png");
     border-image-slice: 116;
-    border-image-width: 14px;
+    border-image-width: 18px;
     border-image-outset: 0px;
     border-image-repeat: stretch;
     border-radius: 0;
@@ -108,13 +108,14 @@ export const CROSSROADS_SKIN_CSS = `
 
   /* Ornamental filigree compass divider */
   .worlds-ornament-divider {
-    height: var(--worlds-ornament-divider-height, 22px);
-    margin: -4px 0 2px;
+    height: var(--worlds-ornament-divider-height, 38px);
+    margin: -6px 0 -2px;
     background-image: url("product-content/ui-art/header-divider.png");
     background-position: center;
     background-repeat: no-repeat;
     background-size: contain;
-    opacity: 0.96;
+    filter: brightness(1.16) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
+    opacity: 0.98;
   }
 
   /* Sculpted title crest in Escape / Game Menu */
@@ -157,6 +158,15 @@ export const CROSSROADS_SKIN_CSS = `
       inset 0 -2px 0 rgba(0, 0, 0, 0.52),
       0 2px 5px rgba(0, 0, 0, 0.52);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  }
+  .worlds-pack [role=button],
+  .worlds-hotbar [role=button],
+  .worlds-journal .button,
+  .worlds-map .button,
+  .worlds-talk .button,
+  .worlds-commands .button {
+    padding: 5px 12px;
+    font-weight: 600;
   }
   .worlds-game-menu__btn {
     padding: 9px 15px;
@@ -927,26 +937,26 @@ export const CROSSROADS_SKIN_CSS = `
     left: 50%;
     top: calc(50% - 4.4em);
     transform: translate(-50%, -50%);
-    width: min(62vh, 76vw);
-    height: min(62vh, 76vw);
-    max-height: calc(100vh - 14.5em);
-    max-width: calc(100vh - 14.5em);
+    width: min(56vh, 66vw);
+    height: min(56vh, 66vw);
+    max-height: calc(100vh - 16em);
+    max-width: calc(100vh - 16em);
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(16, 13, 10, 0.88) 0%, rgba(14, 11, 8, 0.76) 66%, rgba(10, 8, 6, 0.34) 94%, transparent 100%);
+    background: radial-gradient(circle, rgba(16, 13, 10, 0.9) 0%, rgba(14, 11, 8, 0.78) 68%, rgba(10, 8, 6, 0.34) 95%, transparent 100%);
     border: none;
     box-shadow: none;
     pointer-events: auto;
   }
   .worlds-hotbar[hidden] ~ .worlds-commands .ring {
     top: 50%;
-    width: min(66vh, 80vw);
-    height: min(66vh, 80vw);
-    max-height: calc(100vh - 8em);
-    max-width: calc(100vh - 8em);
+    width: min(58vh, 68vw);
+    height: min(58vh, 68vw);
+    max-height: calc(100vh - 11em);
+    max-width: calc(100vh - 11em);
   }
   .worlds-commands .ring-bezel {
     position: absolute;
-    inset: -11%;
+    inset: -18%;
     border: none;
     border-radius: 0;
     box-shadow: none;
@@ -976,7 +986,7 @@ export const CROSSROADS_SKIN_CSS = `
     content: '';
     position: absolute;
     left: 50%;
-    top: 28.5%;
+    top: 29.5%;
     width: 0;
     height: 0;
     transform: translate(-50%, -50%);
@@ -986,8 +996,8 @@ export const CROSSROADS_SKIN_CSS = `
     filter: drop-shadow(0 0 8px rgba(247, 213, 139, 0.92)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.9));
   }
   .worlds-commands .ring-medallion {
-    width: 39%;
-    height: 39%;
+    width: 37%;
+    height: 37%;
     border: none;
     border-radius: 0;
     box-shadow: none;
@@ -1001,11 +1011,11 @@ export const CROSSROADS_SKIN_CSS = `
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     width: max-content;
-    min-width: 4.8em;
-    max-width: 8.6em;
-    padding: 3px 5px;
+    min-width: 4.4em;
+    max-width: 8.2em;
+    padding: 2px 4px;
     box-sizing: border-box;
     text-align: center;
     line-height: 1.15;
@@ -1017,8 +1027,8 @@ export const CROSSROADS_SKIN_CSS = `
                 opacity var(--worlds-motion-fast) var(--worlds-motion-ease);
   }
   .worlds-commands .line .icon {
-    width: 3.1em;
-    height: 3.1em;
+    width: 3.2em;
+    height: 3.2em;
     filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.92));
   }
   .worlds-commands .line .number {
