@@ -1,5 +1,5 @@
 import { createLiveDebugHttpTransport, mountDeveloperShell, mountLiveDebugPanel, mountTunablesPanel, type DeveloperShellPanel } from '@rusty-engine/live-debug';
-import { addOptionsMenu } from '@rusty-engine/options-menu';
+import { addOptionsMenu, readPlayerOptions } from '@rusty-engine/options-menu';
 import type { RustyApplicationUiMount } from '@rusty-engine/product-ui';
 import { mountControls, CONTROLS_CONTRACT, CONTROLS_INTENT } from './controls.js';
 import { buildCrossroadsCursorArt, CROSSROADS_CURSOR_ART } from './cursor-art.js';
@@ -37,6 +37,7 @@ import { mountPack, PACK_CONTRACT, PACK_INTENT, type PackFacts } from './worlds/
 import { makePicture } from './worlds/worlds-pictures.js';
 import { mountTalk, TALK_CONTRACT, TALK_INTENT, type TalkFacts } from './worlds/worlds-talk.js';
 import { installWorldsTheme } from './worlds/worlds-theme.js';
+import { mountVitals, type VitalsFacts } from './worlds/worlds-vitals.js';
 
 /** The key left of the 1. What is printed on it nobody types, so that it opens and closes also from within a line. */
 const LEFT_OF_ONE = 'Backquote';
@@ -61,6 +62,7 @@ interface CrossroadsFacts {
   readonly journal: JournalFacts | null;
   readonly loading: LoadingFacts | null;
   readonly words: WordsFacts | null;
+  readonly vitals?: VitalsFacts | null;
   readonly open: boolean;
   readonly hotbar: {
     readonly revision: number;
@@ -88,12 +90,15 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     extraCss: CROSSROADS_SKIN_CSS,
   });
 
-  // 2. Live HUD preferences (editable in Game Menu -> Settings -> Accessibility & Skin)
+  // 2. Live HUD preferences & real Rusty Engine options (editable inside Game Menu -> Settings)
+  const pageOptions = readPlayerOptions(context);
   let prefs: CrossroadsUiPrefs = { ...DEFAULT_CROSSROADS_PREFS };
-  let lastScene = 'Crossroads';
+  let lastScene = 'street';
   let lastTime = '';
   let lastPack: PackFacts | null = null;
   let lastJournal: JournalFacts | null = null;
+  let lastVitals: VitalsFacts | null = null;
+  let lastCovered = false;
   let trackedQuestId: string | null = 'q-crossroads-bell';
   let characterOpen = false;
   let questOverlayOpen = false;
@@ -135,7 +140,13 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   foot.className = 'foot';
   foot.append(hotbar);
   panel.append(notice.element, words, aim, use, foot, time, saving, questTracker);
+  const vitals = mountVitals(panel, { position: 'bottom-left' });
   root.append(panel);
+
+  const syncVitals = (): void => {
+    const hide = free || anyUiModal() || lastCovered || typedIn || loads;
+    vitals.show(hide ? null : lastVitals);
+  };
 
   const syncQuestTracker = (): void => {
     const quests = buildCrossroadsQuests(lastScene);
@@ -217,6 +228,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       context.ui.focusGameplay();
     }
     syncQuestTracker();
+    syncVitals();
   };
   const opened = (name: string) => (open: boolean): void => {
     if (open) shown.add(name);
@@ -520,7 +532,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     if (on) {
       setQuestOverlay(false);
       context.ui.setInteractionMode('interface');
-      characterSheet.show(buildCharacterFacts(lastScene, lastTime, lastPack));
+      characterSheet.show(buildCharacterFacts(lastScene, lastTime, lastPack, lastVitals));
     } else {
       characterSheet.show(null);
     }
@@ -562,23 +574,49 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   };
   const resetPrefs = (): void => applyPrefs(DEFAULT_CROSSROADS_PREFS);
   const syncGameMenuState = (): void => {
+    const wasOpen = gameMenu.isOpen();
+    const bodyEl = wasOpen ? (gameMenu.element.querySelector('.worlds-game-menu__body') as HTMLElement | null) : null;
+    const prevScroll = bodyEl?.scrollTop ?? 0;
+    const activeEl = wasOpen ? (document.activeElement as HTMLElement | null) : null;
+    const focusInside = activeEl !== null && gameMenu.element.contains(activeEl);
+    let focusIndex = -1;
+    let focusRowText = '';
+    if (focusInside && activeEl) {
+      const items = Array.from(gameMenu.element.querySelectorAll<HTMLElement>('.worlds-game-menu__body button, .worlds-game-menu__body [tabindex="0"]'));
+      focusIndex = items.indexOf(activeEl);
+      focusRowText = activeEl.closest('.worlds-game-menu__setting-row')?.querySelector('.worlds-game-menu__setting-label')?.textContent ?? '';
+    }
     gameMenu.update({
       title: 'Crossroads',
       subtitle: `${lastScene ? lastScene[0]!.toUpperCase() + lastScene.slice(1) : 'Crossroads'}${lastTime ? ` · ${lastTime}` : ''}`,
       hasUnsaved: true,
       slots: buildSaveSlots(lastScene, lastTime),
-      settingsTabs: buildSettingsTabs(
-        prefs,
-        applyPrefs,
-        () => {
-          menu.open();
-          gameMenu.close();
-        },
-        resetPrefs,
-      ),
+      settingsTabs: buildSettingsTabs(pageOptions, prefs, applyPrefs, resetPrefs, () => {
+        if (gameMenu.isOpen()) syncGameMenuState();
+      }),
       controlsGroups: CROSSROADS_CONTROLS_GROUPS,
     });
+    if (wasOpen) {
+      const nextBody = gameMenu.element.querySelector('.worlds-game-menu__body') as HTMLElement | null;
+      if (nextBody && prevScroll > 0) nextBody.scrollTop = prevScroll;
+      if (focusInside) {
+        const items = Array.from(gameMenu.element.querySelectorAll<HTMLElement>('.worlds-game-menu__body button, .worlds-game-menu__body [tabindex="0"]'));
+        let target: HTMLElement | undefined;
+        if (focusRowText) {
+          const row = Array.from(gameMenu.element.querySelectorAll<HTMLElement>('.worlds-game-menu__setting-row')).find(
+            (r) => (r.querySelector('.worlds-game-menu__setting-label')?.textContent ?? '') === focusRowText,
+          );
+          target = row?.querySelector<HTMLElement>('button, [tabindex="0"]') ?? undefined;
+        }
+        if (!target && focusIndex >= 0 && focusIndex < items.length) target = items[focusIndex];
+        target?.focus?.();
+      }
+    }
   };
+  void pageOptions.refresh();
+  const unsubscribeOptions = pageOptions.subscribe(() => {
+    if (gameMenu.isOpen()) syncGameMenuState();
+  });
   const gameMenu = mountGameMenu(root, {
     input: context.input,
     opened: (open) => {
@@ -587,9 +625,11 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
         cursor.clearOverrides();
         context.ui.setInteractionMode('interface');
         follow(false);
+        void pageOptions.refresh();
       } else {
         exitInterface('gameMenu');
       }
+      syncVitals();
     },
     onResume: () => {},
     onSave: () => {
@@ -606,17 +646,23 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       { id: 'restart', label: 'Restart Scene', hint: 'R', danger: true, onPress: () => { gameMenu.close(); runWordsCommand('restart'); } },
     ],
     onReturnToTitle: () => {
-      runWordsCommand('restart');
+      runWordsCommand('start street');
     },
     onQuit: () => {
-      gameMenu.update({ statusMessage: 'Close window to exit desktop build.' });
+      context.intents?.claim('crossroads.quit', {
+        kind: 'product-payload',
+        contract: 'crossroads.quit.v1',
+        data: {},
+      });
     },
     initialState: {
       title: 'Crossroads',
       subtitle: 'Tavern Brass Reference UI',
       hasUnsaved: true,
       slots: buildSaveSlots(lastScene, lastTime),
-      settingsTabs: buildSettingsTabs(prefs, applyPrefs, () => { menu.open(); gameMenu.close(); }, resetPrefs),
+      settingsTabs: buildSettingsTabs(pageOptions, prefs, applyPrefs, resetPrefs, () => {
+        if (gameMenu.isOpen()) syncGameMenuState();
+      }),
       controlsGroups: CROSSROADS_CONTROLS_GROUPS,
     },
   });
@@ -639,7 +685,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     ui: context.ui,
     input: context.input,
   });
-  const menu = addOptionsMenu(root, { context });
+  const menu = addOptionsMenu(root, { context, options: pageOptions });
   const hands = mountHands();
   const night = mountNight(root);
   const ring = mountRing(root, {
@@ -753,6 +799,9 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       loading.show(null);
       typing.show(null);
       compass.show(null);
+      lastVitals = null;
+      lastCovered = false;
+      vitals.show(null);
       cursor.reset();
       follow();
     }
@@ -762,6 +811,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     lastTime = facts.time;
     lastPack = facts.pack;
     lastJournal = facts.journal;
+    lastVitals = facts.vitals ?? null;
+    lastCovered = facts.open;
     notice.show(facts.worlds);
     words.textContent = facts.notice;
     typedIn = facts.typing;
@@ -792,6 +843,10 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
     follow();
     aim.hidden = free;
     syncQuestTracker();
+    syncVitals();
+    if (characterOpen) {
+      characterSheet.show(buildCharacterFacts(lastScene, lastTime, lastPack, lastVitals));
+    }
     const row = facts.hotbar;
     hotbar.hidden = row === null;
     const all = row && kept.take(row.revision, row.lies);
@@ -819,6 +874,8 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
   return {
     dispose() {
       unsubscribe?.();
+      unsubscribeOptions();
+      pageOptions.dispose();
       document.removeEventListener('keydown', onKeyDown, true);
       document.removeEventListener('pointermove', onPointerActivity, { capture: true } as EventListenerOptions);
       document.removeEventListener('keydown', onKeyActivity, { capture: true } as EventListenerOptions);
@@ -841,6 +898,7 @@ export const mountProductUi: RustyApplicationUiMount = (root, context) => {
       talk.dispose();
       loading.dispose();
       compass.dispose();
+      vitals.dispose();
       cursor.dispose();
       theme.dispose();
       menu.dispose();

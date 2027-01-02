@@ -6,7 +6,7 @@
 #   worlds      what is tried from the source
 #   crossroads  what is tried from the packages, but for the folders below:
 #   scenes      Crossroads' tests in the folder Scenes, many of which go through every scene
-#   towns       Crossroads' tests in the folders Towns, Trade, Village, Street, Houses, Parish and Island
+#   towns       Crossroads' tests in the folders Towns, Trade, Village, Street, Parish and Island
 #   playing     Crossroads' tests in the folder Playing, most of which go through every scene
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -99,7 +99,7 @@ crossroads_tests() { dotnet test tests/Crossroads.Tests --nologo --no-build "$@"
 # A test is in one of the four Crossroads parts by where it lies. Nobody has to list it.
 playing=FullyQualifiedName~Crossroads.Tests.Playing.
 scenes=FullyQualifiedName~Crossroads.Tests.Scenes.
-town_groups=(Towns Trade Village Street Houses Parish Island)
+town_groups=(Towns Trade Village Street Parish Island)
 towns=""
 others="FullyQualifiedName!~Crossroads.Tests.Playing.&FullyQualifiedName!~Crossroads.Tests.Scenes."
 for g in "${town_groups[@]}"; do

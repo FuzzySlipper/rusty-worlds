@@ -62,7 +62,7 @@ public sealed class IslandWildsTests(ITestOutputHelper output)
             Assert.Null(stage.Ask(new("save")));
             return (On(stage).Life.NameOf(dead), On(stage).Life.Roster.StandingOf(dead).Feet);
         });
-        host.Call(_ => stage.Start("room"));
+        host.Call(_ => stage.Start("street"));
         host.Call(_ => Assert.Null(stage.Ask(new("load", To: Saves.ByHand))));
         Loaded.Wait(host, () => stage);
         host.Call(_ =>

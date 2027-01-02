@@ -40,6 +40,12 @@ internal sealed record VillageSave(PeopleSave People, GroundSave Ground)
 
     /// <summary>What lies on the ring of the player's own.</summary>
     public HotbarState? OwnCommands { get; init; }
+
+    /// <summary>Whether the village was started under mortal rules.</summary>
+    public bool Mortal { get; init; }
+
+    /// <summary>Whether the robber on the moor quest is active.</summary>
+    public bool Robbers { get; init; }
 }
 
 /// <summary>Everyone, who holds which post, their hours, and what has happened, all at the time of the clock.</summary>

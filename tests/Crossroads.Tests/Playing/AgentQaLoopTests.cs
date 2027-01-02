@@ -2,7 +2,6 @@ using System.Numerics;
 using Crossroads.Player;
 using Crossroads.Scenes;
 using Crossroads.Street;
-using Crossroads.Wagon;
 using Rusty.Engine.Entities;
 using Rusty.Engine.Testing;
 using RustyWorlds.Actors;
@@ -231,101 +230,6 @@ public sealed class AgentQaLoopTests
             Assert.Null(replay.FirstDiff);
             Assert.Empty(replay.Violations);
         });
-    }
-
-    [Fact]
-    public void Wagon_sightings_blind_agent_follows_stale_report_to_empty_road_without_live_leaks()
-    {
-        QaRepro? captured = null;
-
-        WithScene("wagon", stage =>
-        {
-            WagonGame wagon = ((WagonScene)stage.Scene).Game;
-
-            using QaRunner runner = new(
-                stage,
-                metadata: new QaRunMetadata("Crossroads", "dev", "local", "wagon", Seed: "wagon-sightings"),
-                agentOptions: new AgentSessionOptions
-                {
-                    Focus = () => stage.Opened is string open ? FocusState.OnScreen(open) : null,
-                    Reports = () =>
-                    {
-                        float yaw = stage.Player.YawDegrees * MathF.PI / 180f;
-                        return
-                        [
-                            .. wagon.Sightings.KnownBy("player", wagon.Clock.Now)
-                                .Select(record => Reported.From(record, wagon.Clock.Now, stage.Player.Feet, yaw)),
-                        ];
-                    },
-                },
-                truth: () =>
-                {
-                    double liveMetres = wagon.Way?.At(wagon.Clock.Now) ?? -1;
-                    Spot? liveSpot = wagon.Way?.SpotAt(liveMetres);
-                    return new QaTruth(stage.Played)
-                    {
-                        Actors = QaTruth.ReadActors(wagon.Roster, wagon.NameOf),
-                        Extra = new Dictionary<string, string>
-                        {
-                            ["wagon-live-metres"] = Math.Round(liveMetres, 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                            ["wagon-live-heading"] = liveSpot is Spot s ? WagonSightings.HeadingName(s.Yaw) : "unknown",
-                        },
-                    };
-                },
-                oracles: QaOracles.Standard());
-
-            // 1. At start, blind agent sees the wagon heading east.
-            Observation start = runner.Observe();
-            Assert.Contains(start.Sees, one => one.Name == "wagon");
-
-            // 2. Wait 30 s until the wagon is well north behind the bend hedgerow (unseen from both start and dispatch).
-            QaStepResult waited = runner.Run("wait 30", () => stage.Step(Step), "w1");
-            Assert.Empty(waited.Violations);
-            Observation afterLost = runner.Observe();
-            Assert.DoesNotContain(afterLost.Sees, one => one.Name == "wagon");
-            Assert.Contains(afterLost.Changes, c => c.Said.Contains("lose sight of the wagon", StringComparison.OrdinalIgnoreCase));
-
-            // 3. Walk to the dispatch post and read the scout's dated dispatch (from 00:15 heading east).
-            Assert.Empty(runner.Run("go dispatch", () => stage.Step(Step), "w2").Violations);
-            Assert.Empty(runner.Run("read dispatch", () => stage.Step(Step), "w3").Violations);
-
-            Observation afterDispatch = runner.Observe();
-            Assert.DoesNotContain(afterDispatch.Sees, one => one.Name == "wagon");
-            Assert.Contains(afterDispatch.Changes, c => c.Said.Contains("00:15", StringComparison.Ordinal) && c.Said.Contains("east", StringComparison.OrdinalIgnoreCase));
-
-            // Channel 1 reports carry the scout's stale dispatch with explicit age and source.
-            Reported dispatchReport = Assert.Single(afterDispatch.Reports, r => r.Kind == "report" && r.Matter == WagonMap.Wagon);
-            Assert.Equal(("dispatch", "scout", "read", 15.0), (dispatchReport.Source, dispatchReport.BeganBy, dispatchReport.How, dispatchReport.EventAt));
-            Assert.True(dispatchReport.AgeSeconds > 5.0);
-
-            // Channel 2 ground truth confirms the wagon has ALREADY rounded the bend and is northbound far away!
-            QaTruth truthAfterDispatch = runner.Truth()!;
-            double liveMetres = double.Parse(truthAfterDispatch.Extra["wagon-live-metres"], System.Globalization.CultureInfo.InvariantCulture);
-            Assert.True(liveMetres > 28.0, $"Expected wagon past bend (>28 m), got {liveMetres} m.");
-            Assert.Equal("north", truthAfterDispatch.Extra["wagon-live-heading"]);
-
-            // Strictly verify ZERO live-position leakage in Channel 1 serialized JSON:
-            // neither the live northbound heading of the wagon nor its live road metres appear anywhere in reports/you/changes!
-            string blindJson = afterDispatch.ToJson();
-            Assert.DoesNotContain(truthAfterDispatch.Extra["wagon-live-metres"], blindJson, StringComparison.Ordinal);
-            Assert.DoesNotContain("heading north", blindJson, StringComparison.OrdinalIgnoreCase);
-
-            // 4. Blind agent follows the stale eastbound report to the bend -> finds an empty road & dated wheel tracks!
-            Assert.Empty(runner.Run("go bend", () => stage.Step(Step), "w4").Violations);
-            Observation atBend = runner.Observe();
-            Assert.DoesNotContain(atBend.Sees, one => one.Name == "wagon");
-            Assert.Contains(atBend.Changes, c => c.Said.Contains("tracks from 00:20 heading north", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(atBend.Reports, r => r.Kind == "trail" && r.Matter == WagonMap.Wagon && r.AgeSeconds > 0);
-            Assert.Empty(runner.Violations);
-
-            captured = runner.CaptureRepro();
-        });
-
-        // Verify repro round-trips and exports a valid script.
-        Assert.NotNull(captured);
-        string script = QaRepro.FromJson(captured!.ToJson()).ToScript();
-        Assert.Contains("read dispatch", script, StringComparison.Ordinal);
-        Assert.Contains("go bend", script, StringComparison.Ordinal);
     }
 
     private static QaRunner MakeStreetRunner(Stage stage, Crossroads.Street.Street street)

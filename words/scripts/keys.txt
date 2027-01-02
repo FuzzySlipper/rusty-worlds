@@ -1,5 +1,5 @@
 # The player gives things another key by typing. What has that key already is named, and gives it up only when told to.
-start room
+start hands
 keys jump
 keys jump f9
 expect came jump has f9, button-0 now

@@ -258,7 +258,7 @@ public sealed class StickFocusTests
                 using CrossroadsProduct product = new(engine);
                 Window window = new(engine, product, atOnce: 1) { Seconds = 1d / fps };
                 product.Start();
-                product.Stage.Start("room");
+                product.Stage.Start("hands");
                 product.Stage.Play.Waits = true;
                 window.Update(4);
                 double playedBefore = product.Stage.Played;

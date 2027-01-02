@@ -1,7 +1,4 @@
 using System.Numerics;
-using Crossroads.Causeway;
-using Crossroads.Flour;
-using Crossroads.Houses;
 using Crossroads.Island;
 using Crossroads.Parish;
 using Crossroads.Player;
@@ -11,8 +8,6 @@ using Crossroads.Tests.Scenes;
 using Crossroads.Tests.Village;
 using Crossroads.Street;
 using Crossroads.Village;
-using Crossroads.Wagon;
-using Crossroads.WatchGate;
 using Rusty.Engine;
 using Rusty.Engine.Input;
 using Rusty.Engine.Testing;
@@ -32,17 +27,8 @@ public sealed class KeysAndWordsTests
     private const float Step = 1f / 60;
 
     /// <summary>What there is to ask and to switch in the street at night.</summary>
-    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"], InTheRain = ["hurry", "push", "lightning"],
-        AmongTheBarrels = ["set-off", "wide", "even", "thin-walls", "they-run"], OnMarketDay = ["carts", "patient", "fireproof", "ring-of-fire", "minute"],
-        InTheHands = ["equip", "sheathe", "hide-hands", "dummy"], InTheWater = ["policy", "dive", "surface", "water-breathing", "protect", "revive"],
-        // What is at the wagon, far from the yard, and what one says to somebody only once they have said something: that has tests of its own.
-        AwayFromTheBaker = ["take", "put", "shut", "open", "shove", "clear", "promise", "refuse", "later", "give-back", "it-is-here", "has-it-come", "pay", "who-cleared"],
-        // The same of the letter: these come once something else has been said or done, or belong to somebody who stands elsewhere.
-        LaterWithTheLetter = ["refuse", "later", "hand-over", "she-has-it", "bring-back", "it-is-gone", "what-came-of-it", "pay", "where-is-she", "where-is-the-letter", "sell", "buy-back", "burn-letter"];
-
-    // The causeway on three of its mornings.
-    private static bool OnTheCauseway(string scene) => scene is "causeway" or "note" || IsRainy(scene);
-    private static bool IsRainy(string scene) => scene.StartsWith("downpour", StringComparison.Ordinal);
+    private static readonly string[] AtNight = ["heads", "why", "follow", "marks", "rain", "knows", "why-not"],
+        InTheHands = ["equip", "sheathe", "hide-hands", "dummy"], InTheWater = ["policy", "dive", "surface", "water-breathing", "protect", "revive"];
 
     public static TheoryData<string> Names => new(SceneList.All.Select(scene => scene.Name));
 
@@ -63,25 +49,15 @@ public sealed class KeysAndWordsTests
         // These are for a pack with places, which not everyone has.
         if (stage.Hands?.Search is null) left = [.. left.Except(["move", "split", "sort"])];
         // Only at night there is anybody to get past.
-        if (scene != "night") left = [.. left.Except(scene == "houses" ? AtNight.Except(["rain"]) : AtNight)];
-        // Over the battle it marks who is a person. Whether they can lose heart, and how steady they are, is on its page.
-        if (scene == "skirmish") left = [.. left, "marks", "hearts", "steady"];
-        if (scene != "wagon") left = [.. left.Except(["travel", "route", "meeting"])];
-        if (!IsRainy(scene)) left = [.. left.Except(InTheRain)];
-        if (!scene.StartsWith("walking")) left = [.. left.Except(["flood"])];
+        if (stage.Scene.Place != Keys.Night) left = [.. left.Except(AtNight)];
         if (scene != "parish") left = [.. left.Except(["close-ground"])];
         if (scene != "island") left = [.. left.Except(["island", "shot", "fire", "darken"])];
-        if (scene != "barrels") left = [.. left.Except(AmongTheBarrels)];
-        if (scene != "market") left = [.. left.Except(OnMarketDay)];
         if (scene != "hands") left = [.. left.Except(InTheHands)];
         if (scene != "water") left = [.. left.Except(InTheWater)];
-        if (scene != "field") left = [.. left.Except(["field"])];
-        if (scene != "gate") left = [.. left.Except(["gate"])];
-        if (scene is not ("houses" or "letter")) left = [.. left.Except(["neighbours", "firemen"])];
-        if (scene is not ("letter" or "robber")) left = [.. left.Except(["befalls"])];
-        if (!scene.StartsWith("battle-")) left = [.. left.Except(["battle"])];
-        if (scene != "street") left = [.. left.Except(["release", "stealing"])];
-        if (scene is not ("yard" or "road" or "hill")) left = [.. left.Except(["prefer-front", "tactical", "yard-gate", "scenario", "away"])];
+        if (stage.Scene is not VillageScene v || !v.Village.HasRobbers) left = [.. left.Except(["befalls"])];
+        if (scene is not ("village" or "raid")) left = [.. left.Except(["mortal", "robber"])];
+        if (scene != "street") left = [.. left.Except(["release", "stealing", "night", "day"])];
+        if (scene != "yard") left = [.. left.Except(["prefer-front", "tactical", "yard-gate", "scenario", "away"])];
         Assert.Empty(asked.Except(listed));
         Assert.Empty(listed.Except(byKey).Except(left));
         Assert.Empty(left.Intersect(asked));
@@ -108,7 +84,7 @@ public sealed class KeysAndWordsTests
             Play(scene, stage =>
             {
                 does.UnionWith([.. stage.Keys.Select(key => key.Name), .. stage.WalkingKeys.Select(way => way.Action.Name)]);
-                InputAction[] all = [.. Keys.All, .. stage.WalkingKeys.Select(way => way.Action), .. stage.Keys.Select(key => key.Action).Where(action => action.Name is "jump" or "crouch")];
+                InputAction[] all = [.. Keys.All, .. stage.WalkingKeys.Select(way => way.Action), .. stage.SprintKey is InputAction sprint ? (InputAction[])[sprint] : [], .. stage.Keys.Select(key => key.Action).Where(action => action.Name is "jump" or "crouch")];
                 Assert.Equal(all.Select(action => action.Name).Order(), stage.Controls.All.ToArray().Select(one => one.Name).Order());
                 foreach (InputAction action in all) Assert.Equal((action.Name, Window.Of(action).Count()), (action.Name, One(stage, action.Name).Controls.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length));
             });
@@ -163,7 +139,7 @@ public sealed class KeysAndWordsTests
         Assert.Null(stage.Ask(new("pause")));
         string stood = All(stage);
         string[] goOn = [.. stage.Actions.All.Where(action => action.WhileHeld).Select(action => action.Name)];
-        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "yard-view", "travel", "route", "meeting", "field", "field-mode", "field-goal", "field-gate", "field-go", "field-step-down", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
+        Assert.Empty(goOn.Except(["turn", "wait", "world", "pause", "start", "restart", "reload", "save", "saves", "load", "autosave", "loading", "log", "deal", "use-place", "move", "split", "sort", "arrange", Stage.MapAction, Notebook.OpenAction, "what-counted", "wrong", "yard-view", "night", "day", "mortal", "robber", .. AtNight]).Except(stage.Hands?.Words.Names ?? []));
         // The list grows as they come to know of things.
         HashSet<string> done = [];
         while (stage.Actions.All.FirstOrDefault(action => done.Add(action.Name)) is PlayerAction action)
@@ -199,7 +175,6 @@ public sealed class KeysAndWordsTests
     [InlineData("raid", 6, 0)]
     [InlineData("street", 10, 6)]
     [InlineData("parish", 2, 0)]
-    [InlineData("wagon", 5, 1)]
     public void In_a_pause_nothing_in_the_world_can_be_used(string scene, int things, int withAList) => InTheWindow(scene, (product, window) =>
     {
         const string Why = "The world is held by the pause key.";
@@ -296,7 +271,7 @@ public sealed class KeysAndWordsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_sticks_walk_and_turn_as_the_words_do(bool waits) => InTheWindow("room", (product, window) => Play("room", stage =>
+    public void The_sticks_walk_and_turn_as_the_words_do(bool waits) => InTheWindow("ring", (product, window) => Play("ring", stage =>
     {
         product.Stage.Play.Waits = stage.Play.Waits = waits;
         window.Update(60);
@@ -312,7 +287,7 @@ public sealed class KeysAndWordsTests
         Assert.Equal(Window.All(stage), Window.All(product.Stage));
 
         float yaw = product.Stage.Player.YawDegrees;
-        string stood = Window.All(product.Stage);
+        Vector3 stood = product.Stage.Player.Feet;
         window.Send(Stick(ControllerAxis.Axis2, .5f));
         window.Update(20);
         window.Send(Stick(ControllerAxis.Axis2, 0));
@@ -320,9 +295,11 @@ public sealed class KeysAndWordsTests
         Assert.True(turned > 5, $"{turned}");
         window.Update(20);
         Assert.Equal(turned, product.Stage.Player.YawDegrees - yaw);
-        Assert.Equal(stood, Window.All(product.Stage));
+        Assert.Equal(stood, product.Stage.Player.Feet);
         Assert.Null(stage.Ask(new("turn", "right", turned)));
+        KeepUp();
         Assert.Equal(product.Stage.Player.YawDegrees, stage.Player.YawDegrees, .001);
+        Assert.Equal(Window.All(stage), Window.All(product.Stage));
 
         void KeepUp()
         {
@@ -331,7 +308,7 @@ public sealed class KeysAndWordsTests
     }));
 
     [Fact]
-    public void The_view_turns_as_far_in_words_as_with_the_mouse() => InTheWindow("room", (product, window) => Play("room", stage =>
+    public void The_view_turns_as_far_in_words_as_with_the_mouse() => InTheWindow("hands", (product, window) => Play("hands", stage =>
     {
         window.Send(new ProductInputEvent { Kind = InputEventKind.PointerDelta, X = 100, Y = 30 });
         PlayerBody seen = product.Stage.Player;
@@ -369,21 +346,10 @@ public sealed class KeysAndWordsTests
                 "wait" => new("wait", Much: .5),
                 "go" => new("go", "south", 1),
                 // Whether the world waits is what the rest is measured by, another scene begins in the air, and saving does nothing to this one.
-                "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "loading" or "island" => default,
+                "world" or "pause" or "start" or "restart" or "reload" or "save" or "saves" or "load" or "autosave" or "loading" or "island" or "night" or "day" or "mortal" or "robber" => default,
                 "drop" or "eat" or "put" when scene is "street" or "island" => new(action.Name, "bread"),
                 "buy" or "take" when scene == "island" => new(action.Name, "torch", 1),
                 "sell" or "offer" when scene == "island" => new(action.Name, "bread", 1),
-                "drop" or "put" when (scene is "wagon" or "flour" || OnTheCauseway(scene)) => new(action.Name, "beans"),
-                "travel" when scene == "wagon" => new("travel", "forward"),
-                "route" when scene == "wagon" => new("route", "to-store"),
-                "meeting" when scene == "wagon" => new("meeting", "watch"),
-                "field" when scene == "field" => new("field", "go-store"),
-                "gate" when scene == "gate" => new("gate", "face"),
-                "take" or "put" or "wear" or "take-off" when scene == "gate" => new(action.Name, "coat"),
-                "split" when scene == "gate" => default,
-                "battle" => new("battle", "even", 1),
-                "walk" when scene.StartsWith("battle-") => new("walk", "your-leader"),
-                "deed" => new("deed", "tell"),
                 PackPlaces.Name => new(action.Name, Much: 1),
                 "move" => new(action.Name, InThePack(), 3),
                 "split" => new(action.Name, InThePack(), 1),
@@ -394,70 +360,35 @@ public sealed class KeysAndWordsTests
                 "smear" => new(action.Name, "venom"),
                 "eat" => new(action.Name, "venison"),
                 "knows" or "why-not" => new(action.Name, "watchman"),
-                "set-off" => new(action.Name, "barrel-1"),
-                "wide" => new(action.Name, Much: 6),
-                // They are soldiers from the start, which is 50.
-                "steady" => new(action.Name, Much: 80),
                 "cast" or "ready" when scene == "ring" => new(action.Name, "fireball"),
                 "keep" when scene == "ring" => new(action.Name, "beam", .5),
-                "aim" when scene == "breach" => new(action.Name, "stretch"),
-                "befalls" => new(action.Name, scene == "robber" ? "robber-hurt" : "she-moves"),
-                "light" or "douse" or "bomb" when scene is "houses" or "letter" => new(action.Name, "left-front"),
                 "policy" when scene == "water" => new(action.Name, "immediate"),
                 "stealing" when scene == "street" => new(action.Name, "policy"),
                 _ => new(action.Name),
             };
             // One fires in the village itself, helps up whoever is hit and is sorry for it. That has tests of its own.
             if (action.Name is "fire" or "raise" or "sorry" or "ask" or "who-told" && scene == "island") continue;
-            // What one does with the things of the street is tried by day.
-            if (scene == "night" && !AtNight.Contains(action.Name)) continue;
-            if (scene == "letter" && LaterWithTheLetter.Contains(action.Name)) continue;
-            if (scene == "flour" && AwayFromTheBaker.Contains(action.Name)) continue;
-            // Under the rules in which anyone can die nobody lies there beaten.
-            // By the table there is no storm that anybody could push.
-            if (asked == default || scene == "village-mortal" && action.Name == "aid" || scene == "downpour-by-day" && action.Name == "push") continue;
+            if (asked == default) continue;
             if (stage.Scene is IslandScene && action.Name is ("talk" or "use" or "mind")) BeforeTheGuard();
             if (stage.Scene is IslandScene)
             {
                 InTheShop(action.Name);
                 asked = WithGear(action.Name) ?? asked;
             }
-            string? by = scene == "island" ? null : scene is "houses" or "letter" ? action.Name switch { "use" or "talk" when scene is "letter" => "smith", "light" or "douse" or "bomb" or "deal" => "left-door", _ => null } : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : scene == "gate" ? AtTheGate(action.Name) : (scene == "wagon" || OnTheCauseway(scene)) ? OnTheRoad(action.Name) : scene == "flour" ? action.Name is "use" or "talk" or FlourAsking.Wrong or FlourAsking.Wagon ? "baker" : null : action.Name switch { "take" or "put" when inVillage => Hunted(), "take" or "stow" => "chest", "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" or "yes" or "no" or "report" => "guard", "escort" => "trader-1", "search" => Hunted(), _ => null };
+            string? by = scene == "island" ? null : scene == "street" ? InTheStreet(action.Name) : scene == "parish" ? InTheParish(action.Name) : action.Name switch { "take" or "put" when inVillage => Hunted(), "use" => "keeper", "room" => "inn-door", "travel" => "gateway", "aid" or "peace" or "invite" or "part" or "surrender" or "yes" or "no" or "report" => "guard", "escort" => "trader-1", "search" => Hunted(), _ => null };
             if (by is not null) StandBy(by);
             // In a raid the guard may have been struck since, and so may the player: how the fight goes is not what this is about.
             if (by == "guard") Village().Harm.Heal(Village().Guard, 1000, "a rest");
             if (scene == "raid") Village().Harm.Heal(Village().Player, 1000, "a rest");
-            // At its edge nobody is near enough to be somebody.
-            if (stage.Scene is Crossroads.Skirmish.SkirmishScene && action.Name == "deal")
-            {
-                stage.Player.Place(new(0, 0, 14), 0);
-                Assert.Null(stage.Ask(new("wait", Much: .5)));
-                Settle();
-                stage.Sight.Look(stage.Player.Gaze, stage.Played);
-            }
             switch (action.Name)
             {
                 // The ring has just brought them to the spot it knows.
                 case "anchor": Assert.Null(stage.Ask(new("go", "south", 1))); Settle(); break;
-                case "put" when scene != "letter":
+                case "put":
                 case "take" when inVillage:
                     Assert.Null(stage.Ask(new("search", by)));
                     Settle();
                     break;
-                // The first wagon has arrived by then.
-                case "wagon" when scene == "breach": Assert.Null(stage.Ask(new("rest", Much: 1))); Settle(); break;
-                // They come only if something burns, and if anybody may help.
-                case "firemen" when stage.Scene is HousesScene { Game: var houses }:
-                    houses.Neighbours.Help = true;
-                    houses.Light(houses.SiteOf(1).Part(HouseMap.Front));
-                    Settle();
-                    break;
-                // The letter lies upstairs, or where it has just been put down.
-                case "take" when scene is "houses" or "letter": Assert.Null(stage.Ask(new("go", "letter"))); Settle(); break;
-                // What they threw has had all of them go off.
-                case "set-off": Assert.Null(stage.Ask(new("restart"))); Settle(); break;
-                // Nobody waits a minute while somebody burns.
-                case "minute" when stage.Scene is Crossroads.Market.MarketScene { Game: var market }: while (market.NoTime is not null) market.Step(Step, stage.Player.Feet, default); break;
                 // They have one ready from the action before.
                 case "keep" when stage.Scene is Crossroads.Ring.RingScene ring: Assert.True(ring.Fight.Spells!.PutsAway()); break;
                 // Only an empty rifle can be primed, and a ready ward has to be put away before switching to a two-handed prop.
@@ -472,17 +403,6 @@ public sealed class KeysAndWordsTests
                         ? Crossroads.Holding.HoldingGame.Rifle
                         : Crossroads.Holding.HoldingGame.Blade);
                     break;
-                case "field-go" when stage.Scene is Crossroads.Field.FieldScene fieldGo:
-                    fieldGo.Game.Configure(mode: Crossroads.Field.FieldMode.Walker, goal: Crossroads.Field.FieldMap.SouthBranchPlace);
-                    break;
-                case "field-step-down" when stage.Scene is Crossroads.Field.FieldScene fieldStep && !fieldStep.Game.Travel.IsActive:
-                    fieldStep.Game.Configure(mode: Crossroads.Field.FieldMode.Walker, goal: Crossroads.Field.FieldMap.SouthBranchPlace);
-                    Assert.Null(stage.Ask(new("field-go")));
-                    break;
-                case "row" or "deed" when stage.Scene is Crossroads.Battles.BattleScene:
-                    Assert.Null(stage.Ask(new("walk", action.Name == "deed" ? "your-leader" : scene == "battle-field" ? "farm" : "bridge")));
-                    Assert.Null(stage.Ask(new("pass", Much: 5)));
-                    break;
                 // A room costs a coin.
                 case "room": Village().Take(Village().Keeper, "coin", 1); break;
                 case "aid": Village().Harm.Hurt(Village().Guard, Blow.Everything("a fall")); break;
@@ -494,8 +414,6 @@ public sealed class KeysAndWordsTests
                 case "deal": asked = new("deal", stage.Sight.Known.ToArray().First(one => one.InView && stage.Actions.WouldRefuse(new("deal", one.Thing.Name)) is null).Thing.Name); break;
                 case "revive" when stage.Scene is Crossroads.Water.WaterScene water: water.Harm.Hurt(water.PlayerId, new Blow(10, "a test")); break;
             }
-            // A flask that they have lit and kept goes off in their hand.
-            if (stage.Scene is Crossroads.Barrels.BarrelsScene { Game: var barrels }) barrels.Harm.Heal(barrels.Player, 1000, "a rest");
             string before = All(stage);
             if (scene == "raid" && action.Name is ("rest" or "travel") && stage.Actions.WouldRefuse(asked) is Refusal near)
             {
@@ -506,27 +424,14 @@ public sealed class KeysAndWordsTests
             Assert.Equal((asked, action.Takes), (asked, stage.Play.ByHand ? "time by hand" : stage.Play.TakenBy));
             Assert.Equal((asked, action.Takes is not null), (asked, Settle() > 0));
             // The guard of the island says the same again to whoever has just used them, for that is to talk to them.
-            // With the people of the letter it is only a good day. Where there is nothing to use, that is only an answer, and so is what they carry, or what a body in the village has. Lightning to try is only seen and heard, and what comes of a shot in the village is seen once time passes.
-            if (action.Name is not ("lightning" or "shot" or "pack" or "arrange" or "loading" or "log" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && !(scene == "letter" && action.Name is ("use" or "talk")) && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
+            if (action.Name is not ("shot" or "pack" or "arrange" or "loading" or "log" or Stage.MapAction or Notebook.OpenAction) && !((inVillage || scene == "island") && action.Name == "search") && !(scene == "island" && action.Name == "talk") && (action.Name != "deal" || stage.Hands is not null) && (!AtNight.Contains(action.Name) || action.Name is "rain" or "marks")) Assert.NotEqual((asked, before), (asked, All(stage)));
             // The look at a blow holds the world until it is asked for again.
             if (action.Name == "what-counted") Assert.Null(stage.Ask(asked));
             // Clear the closed-ground mound before later movement actions run.
             if (action.Name == "close-ground") Assert.Null(stage.Ask(new("close-ground", "clear")));
-            // Travelling holds the world until stepping back down onto the road.
-            if (action.Name is "travel" or "route" && scene == "wagon")
-            {
-                Assert.Null(stage.Ask(new("travel", "step-down")));
-                while (stage.Scene.Loads) stage.Meanwhile();
-            }
-            if (action.Name is "field-go" or "field" && scene == "field" && stage.Scene is Crossroads.Field.FieldScene fieldAfter && fieldAfter.Game.Travel.IsActive)
-            {
-                Assert.Null(stage.Ask(new("field-step-down")));
-                while (stage.Scene.Loads) stage.Meanwhile();
-            }
         }
 
-        // What there is to say about the robber, before a rest or a journey has taken the day. No first, for after a yes there is none.
-        int OnlyByDay(string name) => scene != "robber" ? 0 : name switch { "no" => 4, "yes" => 3, "report" => 2, "escort" => 1, _ => 0 };
+        static int OnlyByDay(string name) => 0;
 
         // The guard of the island's village, who works outdoors.
         void BeforeTheGuard()
@@ -590,46 +495,7 @@ public sealed class KeysAndWordsTests
             Settle();
         }
 
-        string InThePack() => scene is "street" or "island" ? "bread" : scene == "gate" ? "coat" : (scene is "wagon" or "flour" || OnTheCauseway(scene)) ? "beans" : "bandage";
-
-        // Beside each thing of the gate scene by which it can be done.
-        string? AtTheGate(string verb)
-        {
-            GateGame game = ((GateScene)stage.Scene).Game;
-            switch (verb)
-            {
-                case "use" or "talk":
-                    return GateGame.Guard1Name;
-                case "search" or "take" or "put":
-                    stage.Player.Place(new(-9.2f, .05f, 8.0f), 0);
-                    stage.Player.LookAt(GateMap.ChestBox.Centre);
-                    stage.Sight.Look(stage.Player.Gaze, stage.Played);
-                    if (verb == "put")
-                    {
-                        Assert.True(game.Contents.Change(game.Player, (edit, pack) => { edit.Empty(pack); game.Goods.Put(edit, pack, GateGoods.WatchCoat, 1); }));
-                        Assert.Null(stage.Ask(new("search", GateGame.ChestName)));
-                        Settle();
-                    }
-                    else if (verb == "take")
-                    {
-                        Assert.Null(stage.Ask(new("search", GateGame.ChestName)));
-                        Settle();
-                    }
-                    return GateGame.ChestName;
-                case "wear" or "take-off" or "move" or "sort" or PackPlaces.Name:
-                    Assert.True(game.Contents.Change(game.Player, (edit, pack) =>
-                    {
-                        edit.Empty(pack);
-                        game.Goods.Put(edit, pack, GateGoods.WatchCoat, 1);
-                        if (verb == "sort") game.Goods.Put(edit, pack, GateGoods.WatchCap, 1);
-                    }));
-                    if (verb == "take-off") { Assert.Null(stage.Ask(new("wear", "coat"))); Settle(); }
-                    if (verb == "sort") { Assert.Null(stage.Ask(new("move", "coat", 4))); Settle(); }
-                    return null;
-                default:
-                    return null;
-            }
-        }
+        string InThePack() => scene is "street" or "island" ? "bread" : "bandage";
 
         // Where each thing of the street can be done, with its people standing still and out of the way.
         string? InTheStreet(string verb)
@@ -713,48 +579,6 @@ public sealed class KeysAndWordsTests
                 }));
                 stage.Player.Place(new(x, .05f, -1.35f), x < 5.6f ? 90 : -90);
             }
-        }
-
-        // Beside each thing of the road by which it can be done.
-        string? OnTheRoad(string verb)
-        {
-            // By then the wagon would have arrived, and nobody shoves it any more.
-            // On the causeway the gunner may have knocked them down.
-            if (verb == "shove" || OnTheCauseway(scene))
-            {
-                Assert.Null(stage.Ask(new("restart")));
-                Settle();
-            }
-            WagonGame game = ((WagonScene)stage.Scene).Game;
-            game.SetGate(shut: verb == "open");
-            // They may have put theirs down before.
-            if (verb is "put" or "drop")
-            {
-                ulong more = 0;
-                Assert.True(game.Contents.Change(game.Player, (edit, pack) => more = edit.Add(pack, WagonGoods.Beans.Id, 1, WhenFull.RefuseAll).Added));
-                Assert.Equal(1ul, more);
-            }
-            // As in the street, and out of its place, so that there is something to sort.
-            if (verb is "move" or "split" or "sort")
-            {
-                Assert.True(game.Contents.Change(game.Player, (edit, pack) => { edit.Empty(pack); edit.Add(pack, WagonGoods.Beans.Id, 2, WhenFull.RefuseAll); }));
-                if (verb == "sort") Assert.Null(stage.Ask(new("move", "beans", 3)));
-            }
-            (string? by, Vector3 near) = verb switch
-            {
-                "use" => ("log-1", WagonMap.PlayerStart),
-                "take" => ("log-2", WagonMap.PlayerStart),
-                "search" or "put" or "deal" => ("store", new(57, 0, -26)),
-                "shut" or "open" => ("lever", new(28, 0, -26)),
-                "shove" => ("wagon", WagonMap.PlayerStart),
-                "disable" => (CausewayMap.Gun, CausewayMap.Hill),
-                "ask" => ("factor", CausewayMap.Depot.Feet with { Z = 4 }),
-                "cut" => (NoteMap.Bell, new(58.9f, 0, -23.25f)),
-                "read" => scene == "wagon" ? (WagonSightings.Dispatch, WagonSightings.DispatchNear) : (CausewayMap.Board, CausewayMap.Depot.Feet with { Z = 4 }),
-                _ => ((string?)null, default),
-            };
-            if (by is not null) stage.Player.Place(near with { Y = near.Y + .05f }, 0);
-            return by;
         }
 
         // Before the door at which it can be done, on whichever ground that is. It is found by itself, being the nearest.
@@ -962,50 +786,6 @@ public sealed class KeysAndWordsTests
         }
     });
 
-    /// <summary>In a scene without a clock of its own the time is how long it has been played.</summary>
-    [Theory]
-    [InlineData("containers", 2)]
-    [InlineData("walking-pushed", 3)]
-    public void What_happens_is_written_down_with_the_time_at_which_it_did(string scene, int many) => Play(scene, stage =>
-    {
-        List<double> when = [];
-        // Out of the den, the pack comes and strikes.
-        if (scene != "containers") Assert.Null(stage.Ask(new("door")));
-        for (int i = 0; i < 3000 && when.Count < many; i++)
-        {
-            if (scene == "containers" && i is 100 or 400)
-            {
-                stage.Player.Place(new(-2, 0, .5f), 0);
-                stage.Step(default, Step);
-            }
-            long before = stage.Scene.Happened;
-            if (scene == "containers" && i is 101 or 401) Assert.Null(stage.Ask(new(i == 101 ? "take" : "stow")));
-            else stage.Step(default, Step);
-            if (stage.Scene.Happened > before) when.Add(stage.Played);
-        }
-        List<Happening> told = [];
-        stage.Scene.HappenedSince(0, told);
-        Assert.Equal(when.Count, many);
-        Assert.Equal(when, told.Select(one => one.At).Distinct().Take(many));
-    });
-
-    [Theory]
-    [InlineData("containers", "stow", 2)]
-    [InlineData("containers", "take", 5)]
-    public void What_would_move_nothing_is_refused_and_does_not_turn_the_player(string scene, string deed, int atMost) => Play(scene, stage =>
-    {
-        stage.Player.Place(new(-2, 0, .5f), 90);
-        for (int i = 0; i < 30; i++) stage.Step(default, Step);
-        int went = 0;
-        string stood;
-        long happened;
-        do (stood, happened) = (All(stage), stage.Scene.Happened);
-        while (stage.Ask(new(deed, "chest")) is null && stage.Scene.Happened == happened + 1 && ++went < atMost);
-        Assert.InRange(went, 1, atMost - 1);
-        Assert.Equal((RefusalKind.AgainstTheRules, happened, stood), (stage.Refused?.Kind, stage.Scene.Happened, All(stage)));
-        Assert.NotNull(stage.Actions.WouldRefuse(new(deed)));
-    });
-
     [Theory]
     [InlineData("village", "use", RefusalKind.TooFar)]
     [InlineData("village", "use keeper", RefusalKind.TooFar)]
@@ -1016,13 +796,10 @@ public sealed class KeysAndWordsTests
     [InlineData("village", "travel", RefusalKind.TooFar)]
     [InlineData("village", "strike gateway", RefusalKind.AgainstTheRules)]
     [InlineData("village", "strike wolf", RefusalKind.NothingByThatName)]
-    [InlineData("containers", "take", RefusalKind.TooFar)]
-    [InlineData("containers", "take corpse", RefusalKind.TooFar)]
-    [InlineData("containers", "strike", RefusalKind.NoSuchCommand)]
-    [InlineData("room", "wait", RefusalKind.NoSuchCommand)]
-    [InlineData("room", "hold forward 31", RefusalKind.NoSuchCommand)]
-    [InlineData("room", "start moon", RefusalKind.NothingByThatName)]
-    [InlineData("room", "start walking-pushed 3", RefusalKind.NoSuchCommand)]
+    [InlineData("hands", "wait", RefusalKind.NoSuchCommand)]
+    [InlineData("hands", "hold forward 31", RefusalKind.NoSuchCommand)]
+    [InlineData("hands", "start moon", RefusalKind.NothingByThatName)]
+    [InlineData("hands", "start village 3", RefusalKind.NoSuchCommand)]
     public void A_refusal_costs_no_time_and_changes_nothing(string scene, string line, RefusalKind kind) => Play(scene, stage =>
     {
         stage.Play.Waits = true;

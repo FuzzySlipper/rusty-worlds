@@ -273,47 +273,20 @@ public sealed class TidierScreensTests
     /// text log so they can be scrolled back and compared, and typing commands works through intents alone without --live-debug.
     /// </summary>
     [Fact]
-    public void Text_panel_accumulates_speech_in_note_and_types_without_live_debug() => Loaded.InTheWindow("note", (product, window) =>
+    public void Text_panel_accumulates_speech_and_types_without_live_debug() => Loaded.InTheWindow("street", (product, window) =>
     {
         Stage stage = product.Stage;
         stage.Play.Waits = true;
         window.Update(2);
 
-        // Talk to the factor first (same sequence as words/scripts/note.txt, with speech flowing into TextLog).
-        Assert.Null(stage.Ask(new("go", "factor")));
-        RunUntilReady();
-        Assert.Null(stage.Ask(new("ask", "factor")));
-        window.Update(1);
-
-        // Pass time so the bells ring and the note arrives on the board, then ask the factor again and read the board.
-        Assert.Null(stage.Ask(new("rest", Much: 315)));
-        RunUntilReady();
-        Assert.Null(stage.Ask(new("ask", "factor")));
-        window.Update(1);
+        // Read the notice board and talk to the keeper so speech/answers flow into TextLog.
         Assert.Null(stage.Ask(new("go", "board")));
         RunUntilReady();
         Assert.Null(stage.Ask(new("read", "board")));
         window.Update(1);
 
-        // Earlier answers stay in the log in chronological order; nothing overwrites them, and upper-left HUD Notice does NOT duplicate them.
-        TextEntry[] speeches = [.. product.TextLog.Read().Where(one => one.Kind == TextKind.Speech)];
-        Assert.Contains(speeches, one => one.Text.Contains("heard nothing from the store yet", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(speeches, one => one.Text.Contains("heard the bell ring twice", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(speeches, one => one.Text.Contains("In the store at 09:25:00", StringComparison.OrdinalIgnoreCase));
-        int firstFactor = Array.FindIndex(speeches, one => one.Text.Contains("heard nothing", StringComparison.OrdinalIgnoreCase));
-        int secondFactor = Array.FindIndex(speeches, one => one.Text.Contains("bell ring twice", StringComparison.OrdinalIgnoreCase));
-        int boardRead = Array.FindIndex(speeches, one => one.Text.Contains("In the store at 09:25:00", StringComparison.OrdinalIgnoreCase));
-        Assert.True(firstFactor >= 0 && firstFactor < secondFactor && secondFactor < boardRead);
-
-        // Persistent scene status remains in upper-left Notice without duplicating dialogue or refusals.
-        string noteNotice = stage.Notice;
-        Assert.Contains("It is ", noteNotice);
-        Assert.Contains("The gate is open.", noteNotice);
-        Assert.DoesNotContain("heard the bell ring twice", noteNotice, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("In the store at 09:25:00", noteNotice, StringComparison.OrdinalIgnoreCase);
-
         // A refusal enters TextLog as TextKind.Refusal and is NOT duplicated into upper-left Notice.
-        Refusal? tooFar = stage.Ask(new("ask", "storekeeper"));
+        Refusal? tooFar = stage.Ask(new("open", "chest"));
         Assert.NotNull(tooFar);
         window.Update(1);
         Assert.DoesNotContain(tooFar.Why, stage.Notice);

@@ -105,6 +105,7 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     internal StickControl Stick => stick;
     internal bool FineAim { get; set; }
     internal IEnumerable<(InputAction Action, Asked Asked)> WalkingKeys => Scenes.Keys.Ways(input);
+    internal InputAction? SprintKey => input.Sprint;
 
     internal string Name => now.Name;
     internal IScene Scene => now.Scene;
@@ -1222,7 +1223,11 @@ internal sealed class Stage : ITypedGame, IFlownOver, IDisposable
     private Set Make(string name, Func<Making, IScene> make, bool waits)
     {
         PlayTime play = new() { Waits = waits };
-        using Making making = new(engine, play) { Drawn = Drawn };
+        using Making making = new(engine, play)
+        {
+            Drawn = Drawn,
+            Switch = (nextMake, title) => Go(name, nextMake, title, shows: false, () => Played = 0),
+        };
         IScene scene = make(making);
         making.Made();
         making.Own(scene);

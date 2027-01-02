@@ -36,10 +36,13 @@ internal sealed class VillageScene : IScene
     private readonly BoxWorld world;
     private readonly Bodies bodies;
     private readonly VillageCombat combat;
+    private readonly Action<Func<Making, IScene>, string>? switchScene;
+    private readonly int raidersCount;
     private readonly Manners manners = new();
     private readonly RosterThings everyone;
     private Vector3 looking = -Vector3.UnitZ;
     private Vector3? seenFrom;
+    private (string To, string Says) answer;
 
     // The attack asked for in this step, and whom it was meant for when they were named.
     private (string Deed, Attack With)? asks;
@@ -47,6 +50,8 @@ internal sealed class VillageScene : IScene
 
     internal VillageScene(Making making, IRuleset ruleset, int raiders = 0, VillageSave? saved = null, bool robbers = false)
     {
+        switchScene = making.Switch;
+        raidersCount = raiders;
         (IEngineContext engine, PlayTime play) = (making.Engine, making.Play);
         world = making.World(VillageMap.Boxes);
         bodies = new Bodies(engine, world, MoveTable.Read());
@@ -74,9 +79,59 @@ internal sealed class VillageScene : IScene
     private readonly Flames? fire;
     private readonly List<Vector3> burns = [];
 
-    public IReadOnlyList<DeveloperPage> Pages => pages ??= Village.HasRobbers ? [RobberOnTheMoor.Page(Village)] : [];
+    public IReadOnlyList<DeveloperPage> Pages => pages ??= Village.HasRobbers
+        ? [VillageRulesPage(), RobberOnTheMoor.Page(Village)]
+        : [VillageRulesPage()];
     private DeveloperPage[]? pages;
     private Func<ActorId, bool>? enemy;
+
+    private DeveloperPage VillageRulesPage() => new("village-rules", "Village rules & quests", page =>
+    {
+        bool isMortal = Village.Rules is MortalRules;
+        page.Switch("Mortal rules (anyone can die, blows can miss)", isMortal, "words.do \"mortal on\"", "words.do \"mortal off\"", "Switches between homely rules and mortal rules (seed 7).");
+        page.Switch("Robber on the moor quest", Village.HasRobbers, "words.do \"robber on\"", "words.do \"robber off\"", "Enables or disables the moor robber camp, guard bounty, and captive trader.");
+    });
+
+    public SceneVitals Vitals
+    {
+        get
+        {
+            ActorId player = Village.Player;
+            Fate fate = Village.Ledger.FateOf(player);
+            double health = fate == Fate.Dead ? 0d : Math.Clamp(Village.HealthOf(player) * 100d, 0d, 100d);
+            double combatStamina = Math.Clamp(Village.AmountOf(player, Needs.Stamina), 0d, 1d);
+            double food = Math.Clamp(Village.AmountOf(player, Needs.Food) * 100d, 0d, 100d);
+            double chill = Math.Clamp(Village.AmountOf(player, Needs.Chill), 0d, 1d);
+            double warmth = Math.Clamp((1d - chill) * 100d, 0d, 100d);
+
+            List<SceneVital> extra =
+            [
+                new("sustenance", "Sustenance", Math.Round(food, 1), 100d, "sustenance", $"{Math.Round(food)} / 100",
+                    Low: Village.Is(player, Needs.Starving) || food <= 25d,
+                    Tooltip: "Eat bread, apples, or cooked meat from your pack or hotbar."),
+                new("warmth", "Warmth", Math.Round(warmth, 1), 100d, "warmth", $"{Math.Round(warmth)} / 100",
+                    Low: Village.Is(player, Needs.Cold) || warmth <= 30d,
+                    Tooltip: "Rain and wet clothes chill you until sheltered or warmed."),
+            ];
+
+            List<SceneVitalEffect> effects = [];
+            if (Village.Is(player, Needs.Winded)) effects.Add(new("winded", "Winded", "ailment", Tooltip: "Out of breath — wait a moment before striking."));
+            if (Village.Is(player, Needs.Cold)) effects.Add(new("cold", "Cold", "need", Tooltip: "Chilled by wet clothes or cold weather."));
+            if (Village.Is(player, Needs.Soaked)) effects.Add(new("soaked", "Soaked", "need", Tooltip: "Drenched clothes drain warmth faster."));
+            if (Village.PoisonedFor(player) is not null) effects.Add(new("poisoned", "Poisoned", "ailment", Tooltip: "Venom slows recovery and harms health."));
+            if (Village.Is(player, Needs.Starving)) effects.Add(new("starving", "Starving", "ailment", Tooltip: "Eat food soon to regain strength."));
+            if (Village.Is(player, Needs.Weary)) effects.Add(new("weary", "Weary", "need", Tooltip: "Rest to recover from long travel."));
+            if (Village.Has(player, Ailments.Pallor)) effects.Add(new("pallor", "Pale", "ailment", Tooltip: "Blood loss or illness."));
+
+            return new SceneVitals(
+                Health: Math.Round(health, 1),
+                MaxHealth: 100d,
+                StaminaShare: combatStamina,
+                StaminaExhausted: Village.Is(player, Needs.Winded),
+                ExtraGauges: extra,
+                Effects: effects);
+        }
+    }
 
     public SpatialSession Session => world.Session;
     public WalkGround Ground => Village.Walkable;
@@ -97,7 +152,9 @@ internal sealed class VillageScene : IScene
     public Contents? Contents => Village.Contents;
     public void Opens(Search search) => Village.Opened = search;
 
-    public string? CameOf(string action) => action is "strike" or "strike-hard" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
+    public string? CameOf(string action) => action == answer.To
+        ? answer.Says
+        : action is "strike" or "strike-hard" or "shoot" && meant is { } one && Village.Met is ActorId met && met != one.Who ? $"You meant {one.Name}, but someone else was in the way." : null;
 
     public string Notice(Func<InputAction, string, string> key)
     {
@@ -168,6 +225,50 @@ internal sealed class VillageScene : IScene
             Refuses = asked => StillAtIt ?? (asked.Much is not null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? new(RefusalKind.AgainstTheRules, "You are down, and lie there until you can get up. Nobody can say beforehand how many hours that is.") { Meant = ["rest"] }
                 : Rules(hours.WhyNoRest(asked.Much is null && Village.Ledger.FateOf(Village.Player) == Fate.Down ? Hours.Lies : Hours.Sleep))),
         });
+
+        actions.Add(new("mortal", "Switches between homely rules and mortal rules (anyone can die, blows can miss, wounds don't heal by themselves).", asked =>
+        {
+            bool currently = Village.Rules is MortalRules;
+            bool next = asked.To switch { "on" or "mortal" => true, "off" or "homely" => false, _ => !currently };
+            if (next == currently)
+            {
+                answer = ("mortal", next ? "The village is already under mortal rules." : "The village is already under homely rules.");
+                return;
+            }
+            if (switchScene is not null)
+            {
+                bool hasRobbers = Village.HasRobbers;
+                int raiders = raidersCount;
+                switchScene(m => new VillageScene(m, next ? new MortalRules(seed: 7) : new HomelyRules(), raiders: raiders, robbers: hasRobbers),
+                    next ? "The village under mortal rules" : "The village under homely rules");
+            }
+            else
+            {
+                answer = ("mortal", "Village rules can't be switched here.");
+            }
+        }) { Plain = true, WhileHeld = true, On = ActsOn.AChoice, Choices = static () => ["on", "off"] });
+
+        actions.Add(new("robber", "Turns the robber on the moor quest on or off.", asked =>
+        {
+            bool currently = Village.HasRobbers;
+            bool next = asked.To switch { "on" => true, "off" => false, _ => !currently };
+            if (next == currently)
+            {
+                answer = ("robber", next ? "The robber on the moor is already active." : "The robber on the moor is already off.");
+                return;
+            }
+            if (switchScene is not null)
+            {
+                bool isMortal = Village.Rules is MortalRules;
+                int raiders = raidersCount;
+                switchScene(m => new VillageScene(m, isMortal ? new MortalRules(seed: 7) : new HomelyRules(), raiders: raiders, robbers: next),
+                    next ? "The village with a robber on the moor" : "The village without the moor robber");
+            }
+            else
+            {
+                answer = ("robber", "The moor robber can't be switched here.");
+            }
+        }) { Plain = true, WhileHeld = true, On = ActsOn.AChoice, Choices = static () => ["on", "off"] });
 
         if (Village.HasRobbers)
             actions.Add(new("befalls", "Has one of the things happen that can come of the robber.", asked => RobberOnTheMoor.Befalls(Village, asked.To!))
@@ -329,13 +430,16 @@ internal sealed class VillageScene : IScene
         return making => new VillageScene(making, ruleset, saved: JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole), robbers: robbers);
     }
 
-    public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands }, AsJson.Whole);
+    public string Written() => JsonSerializer.Serialize(Village.Save() with { Hotbar = Hotbar, OwnCommands = OwnCommands, Mortal = Village.Rules is MortalRules, Robbers = Village.HasRobbers }, AsJson.Whole);
 
     /// <summary>The rules begin anew with it, and so do their dice.</summary>
-    internal static Func<Making, IScene> From(string text, Func<IRuleset> rules, bool robbers = false)
+    internal static Func<Making, IScene> From(string text, Func<IRuleset>? rules = null, bool? robbers = null)
     {
         VillageSave saved = JsonSerializer.Deserialize<VillageSave>(text, AsJson.Whole)!;
-        return making => new VillageScene(making, rules(), saved: saved, robbers: robbers);
+        bool useMortal = saved.Mortal;
+        bool useRobbers = robbers ?? saved.Robbers;
+        Func<IRuleset> makeRules = rules ?? (() => useMortal ? new MortalRules(seed: 7) : new HomelyRules());
+        return making => new VillageScene(making, makeRules(), saved: saved, robbers: useRobbers);
     }
 
     public void SavesItself(Autosave autosave, Action<string> before)

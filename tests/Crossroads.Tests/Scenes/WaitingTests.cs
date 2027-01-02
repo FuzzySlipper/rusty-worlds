@@ -281,9 +281,9 @@ public sealed class WaitingTests
             Assert.Equal("The world waits for you.", product.Stage.TimeInWords);
 
             // Another scene waits too, and it is a new game that starts afresh. To run again takes one key.
-            window.Start("room");
+            window.Start("hands");
             window.Update(60);
-            Assert.Equal(("room", 0d, true), (product.Stage.Name, window.Rate, product.Stage.Play.Waits));
+            Assert.Equal(("hands", 0d, true), (product.Stage.Name, window.Rate, product.Stage.Play.Waits));
             window.Tap(KeyboardControl.KeyT);
             Assert.Equal(1, window.Rate);
             product.Restart();

@@ -16,12 +16,9 @@ public sealed class SeenTests
 
     public static TheoryData<string, string> First => new()
     {
-        { "room", "" },
-        { "containers", "chest corpse" },
-        { "walking", "corridor door" },
-        { "walking-pushed", "corridor door" },
+        { "hands", "" },
+        { "street", "barrel" },
         { "village", "gateway stall" },
-        { "village-mortal", "gateway stall" },
         { "raid", "gateway stall" },
     };
 
@@ -119,24 +116,6 @@ public sealed class SeenTests
         Assert.Contains(stage.Sight.Known, one => one.Thing is { Name: "keeper", Id: "keeper" });
 
         (string Id, string Name)[] Known() => [.. stage.Sight.Known.Where(one => one.Thing.Sort == sort).Select(one => (one.Thing.Id, one.Thing.Name))];
-    });
-
-    /// <summary>The den's door is shut and the beasts are behind it, so there is nothing to be seen of them until it opens.</summary>
-    [Fact]
-    public void A_shut_door_hides_what_is_behind_it() => Play("walking", stage =>
-    {
-        Assert.Equal("corridor door", Seen());
-        Assert.Null(stage.Ask(new("door")));
-        Assert.Equal("beast-1 beast-2 corridor door", Seen());
-        Assert.Null(stage.Ask(new("door")));
-        Assert.Equal("corridor door", Seen());
-
-        string Seen()
-        {
-            stage.Step(default, Step);
-            stage.Sight.Look(stage.Player.Gaze, 0);
-            return string.Join(' ', stage.Sight.InView.ToArray().Select(thing => thing.Name).Order());
-        }
     });
 
     private static void Play(string scene, Action<Stage> play)

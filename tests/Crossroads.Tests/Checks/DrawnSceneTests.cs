@@ -12,7 +12,7 @@ public sealed class DrawnSceneTests
     public void Each_starts_by_its_name_says_where_to_look_and_is_in_no_list()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "room");
+        Stage stage = Loaded.Begin(host, "street");
         foreach ((string name, _, _) in SceneList.ForChecks)
             host.Call(_ =>
             {
@@ -28,7 +28,7 @@ public sealed class DrawnSceneTests
         // The next scene has the player's own eyes again.
         host.Call(_ =>
         {
-            stage.Start("room");
+            stage.Start("street");
             stage.Scene.Publish();
             stage.Dispose();
         });

@@ -38,6 +38,7 @@ internal sealed class StreetScene : IScene
     private Vector3? seenFrom;
 
     // What there is to the night, when the player has to get past it.
+    private readonly Action<Func<Making, IScene>, string>? switchScene;
     private readonly NightLights? lights;
     private readonly NightPanel panel = new();
     private Vector3 feet;
@@ -46,6 +47,7 @@ internal sealed class StreetScene : IScene
 
     internal StreetScene(Making making, StreetSave? saved = null, bool night = false)
     {
+        switchScene = making.Switch;
         // The night has things of its own, and no models for them yet.
         CubeScene? cubes = night ? null : new(making.Engine, making.Drawn, StreetMap.InCubes, StreetMap.AlsoInCubes);
         world = making.World(night ? StreetMap.AtNight : StreetMap.DayBoxes, dark: night, cubes: cubes);
@@ -122,8 +124,9 @@ internal sealed class StreetScene : IScene
         night.Caught > 0 ? $"You were caught {(night.Caught == 1 ? "once" : $"{night.Caught} times")}. " : "").TrimEnd();
 
     /// <summary>What there is to try out of stealing and witnesses by day, in the developer menu.</summary>
-    private DeveloperPage StealingPage() => new("stealing", "Stealing", page =>
+    private DeveloperPage StealingPage() => new("stealing", "Stealing & night", page =>
     {
+        page.Switch("Night stealth (after the bell)", false, "words.do night", "words.do day", "Switches the street to night stealth with a patrolling watchman, sleeping keeper, and guard dog.");
         page.Switch("Stop when caught (Prevented)", Street.DiscoveryPolicy == DiscoveryPolicy.Prevented, PageLines.Command("words.do", "stealing prevented"), PageLines.Command("words.do", "stealing witnessed"), "When on, a witness stops the transfer; when off, goods transfer marked and witnesses record the deed.");
         page.Button("Watchman tells the keeper", PageLines.Command("words.do", "stealing tell"), "Passes what the watchman knows about you to the shopkeeper through Knowledge.");
         page.Under("Stall and pack");
@@ -135,6 +138,7 @@ internal sealed class StreetScene : IScene
     /// <summary>What there is to try out at night, in the developer menu.</summary>
     private DeveloperPage NightPage(Night night) => new("night", "The night", page =>
     {
+        page.Switch("Night stealth (after the bell)", true, "words.do night", "words.do day", "Returns to the daytime street.");
         page.Switch("What each has taken in", Heads, "words.do heads", "words.do heads", "Over each head, how much of you.");
         page.Switch("A mark at the edge of the picture", night.Marks, "words.do marks", "words.do marks", "It shows from which side somebody gets uneasy.");
         page.Switch("Rain", night.Rain, "words.do rain", "words.do rain", "It drowns steps.");
@@ -173,6 +177,18 @@ internal sealed class StreetScene : IScene
                 tell: why => Street.Tell("said", Street.NameOf(Street.Player), why),
                 releaseRadial: new RadialPlace("Carry", Words: "Let go") { When = _ => Street.IsCarryingPlayer });
         }
+        actions.Add(new("night", "Switches the street to night stealth after the bell.", _ =>
+        {
+            if (Night is not null) answer = ("night", "It is already night in the street.");
+            else if (switchScene is not null) switchScene(m => new StreetScene(m, night: true), "The street after the bell");
+            else answer = ("night", "Night stealth can't be switched here.");
+        }) { Plain = true, WhileHeld = true });
+        actions.Add(new("day", "Switches the street back to daytime.", _ =>
+        {
+            if (Night is null) answer = ("day", "It is already day in the street.");
+            else if (switchScene is not null) switchScene(m => new StreetScene(m, night: false), "The street by day");
+            else answer = ("day", "Daytime can't be switched here.");
+        }) { Plain = true, WhileHeld = true });
         if (Night is null)
         {
             actions.Add(new("stealing", "Switches stealing discovery policy (witnessed or prevented) or has the watchman tell the keeper.", asked => answer = ("stealing", Street.StealingAction(asked.To ?? "policy")))
@@ -444,7 +460,8 @@ internal sealed class StreetScene : IScene
     internal static Func<Making, IScene> From(string text, bool night = false)
     {
         StreetSave saved = JsonSerializer.Deserialize<StreetSave>(text, AsJson.Whole)!;
-        return making => new StreetScene(making, saved, night);
+        bool isNight = night || saved.Night is not null;
+        return making => new StreetScene(making, saved, isNight);
     }
 
     /// <summary>What they have eaten they have still to swallow after a load. What they were in the middle of is lost.</summary>

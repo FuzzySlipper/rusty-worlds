@@ -1,13 +1,18 @@
 /**
- * Builds rich showcase RPG data for Crossroads' Character Sheet, Quest Journal, Save Slots,
- * Settings (wired to all 6 shared Worlds controls), and Controls & Help overview, reflecting
- * live scene/time/pack/worn-gear facts published by Crossroads.
+ * Builds rich RPG data for Crossroads' Character Sheet, Quest Journal, Save Slots,
+ * real Rusty Engine Settings (Graphics, Audio, Controls keybindings + Crossroads Gameplay & Accessibility/Skin),
+ * and Controls & Help overview, reflecting live scene/time/pack/vitals facts published by Crossroads.
  */
 import type { CharacterFacts } from './worlds/worlds-character.js';
+import {
+  buildEngineSettingsTabs,
+  type EnginePageOptionsLike,
+} from './worlds/worlds-engine-options.js';
 import type { ControlHelpGroup, GameSettingsTab, SaveSlotEntry } from './worlds/worlds-game-menu.js';
 import type { JournalQuestFacts } from './worlds/worlds-journal.js';
 import type { PackFacts } from './worlds/worlds-pack.js';
 import type { WorldsContrastMode, WorldsMotionMode, WorldsPresetName } from './worlds/worlds-theme.js';
+import type { VitalsFacts } from './worlds/worlds-vitals.js';
 
 export interface CrossroadsUiPrefs {
   preset: WorldsPresetName;
@@ -18,11 +23,7 @@ export interface CrossroadsUiPrefs {
   cursorSize: number;
   showWedges: boolean;
   showQuestTracker: boolean;
-  masterVolume: number;
-  musicVolume: number;
-  worldFov: number;
   autosaveMinutes: number;
-  resolutionPreset: string;
 }
 
 export const DEFAULT_CROSSROADS_PREFS: Readonly<CrossroadsUiPrefs> = Object.freeze({
@@ -34,11 +35,7 @@ export const DEFAULT_CROSSROADS_PREFS: Readonly<CrossroadsUiPrefs> = Object.free
   cursorSize: 38,
   showWedges: true,
   showQuestTracker: true,
-  masterVolume: 85,
-  musicVolume: 65,
-  worldFov: 75,
   autosaveMinutes: 2,
-  resolutionPreset: 'native',
 });
 
 export function buildCrossroadsQuests(sceneName: string): readonly JournalQuestFacts[] {
@@ -97,26 +94,37 @@ export function buildCrossroadsQuests(sceneName: string): readonly JournalQuestF
       ],
     },
     {
-      id: 'q-fallen-bridge',
-      title: 'Toll-Bridge Escort',
+      id: 'q-moor-robber',
+      title: 'Smoke on the Moor',
       status: 'failed',
-      giver: 'Road Factor',
-      location: 'Causeway',
-      summary: 'The bridge shutter closed before the convoy departed during the storm.',
+      giver: 'Gate Watch',
+      location: 'Village Moor',
+      summary: 'The robber’s camp moved on before nightfall after the moor patrol was delayed.',
       objectives: [
-        { text: 'Meet the wagon at the north causeway before sundown', status: 'failed' },
+        { text: 'Track the smoke beyond the village gateway before dusk', status: 'failed' },
       ],
       chronicle: [
-        { date: 'Day 0 · Dusk', text: 'Heavy rain washed out the detour; the factor cancelled the run.' },
+        { date: 'Day 0 · Dusk', text: 'Heavy rain masked the trail across the moor.' },
       ],
     },
   ];
+}
+
+type CharacterVitalEntry = CharacterFacts['vitals'][number];
+
+function mapVitalTone(tone?: string): CharacterVitalEntry['tone'] {
+  if (tone === 'health') return 'health';
+  if (tone === 'stamina') return 'stamina';
+  if (tone === 'sustenance') return 'warn';
+  if (tone === 'warmth' || tone === 'air') return 'info';
+  return 'default';
 }
 
 export function buildCharacterFacts(
   sceneName: string,
   timeText: string,
   pack: PackFacts | null,
+  liveVitals: VitalsFacts | null = null,
 ): CharacterFacts {
   const place = sceneName ? sceneName[0]!.toUpperCase() + sceneName.slice(1) : 'Crossroads';
   const wornPlaces = pack?.sides?.worn?.places ?? [];
@@ -134,6 +142,37 @@ export function buildCharacterFacts(
         { id: 'left-hand', slotLabel: 'Left hand', itemName: 'Brass Lantern', summary: 'Warm light · Oil-fed', tooltip: 'Left hand · Lights dark rooms and cellars.' },
       ];
 
+  const vitals: readonly CharacterVitalEntry[] = liveVitals && liveVitals.gauges.length > 0
+    ? liveVitals.gauges
+        .filter((g) => !g.hidden)
+        .map((g) => ({
+          id: g.id,
+          label: g.label,
+          value: g.value,
+          max: g.max,
+          text: g.text ?? `${Math.round(g.value)} / ${Math.round(g.max)}`,
+          tone: mapVitalTone(g.tone),
+          marker: g.exhausted ? 'Exhausted' : g.draining ? 'Draining' : g.low ? 'Low' : 'Steady',
+          tooltip: g.tooltip,
+        }))
+    : [
+        { id: 'health', label: 'Vitality', value: 100, max: 100, text: '100 / 100', tone: 'health', marker: 'Steady', tooltip: 'Health — keep above zero to stay on your feet.' },
+        { id: 'stamina', label: 'Stamina', value: 100, max: 100, text: '100 / 100', tone: 'stamina', marker: 'Ready', tooltip: 'Spent by sprinting (Shift) and heavy combat strikes.' },
+      ];
+
+  const liveEffects = liveVitals?.effects && liveVitals.effects.length > 0
+    ? liveVitals.effects.map((ef) => ({
+        id: ef.id,
+        name: ef.label,
+        kind: ef.kind,
+        badge: ef.badge || undefined,
+        note: ef.tooltip || undefined,
+      }))
+    : [
+        { id: 'e-rested', name: 'Well Rested', kind: 'buff' as const, duration: 'Active', note: 'Full stamina recovery while walking or standing.' },
+        { id: 'e-watch', name: 'Lantern Bearer', kind: 'buff' as const, badge: 'Passive', note: 'Dark passages and cellar corners stay readable.' },
+      ];
+
   const load = pack?.sides?.own?.load;
   return {
     name: 'Wayfarer',
@@ -143,31 +182,22 @@ export function buildCharacterFacts(
     portraitAlt: 'Wayfarer',
     weight: load ? `Carry ${load.has.toFixed(1)} / ${load.most.toFixed(1)} kg` : 'Pack Ready',
     currency: pack?.sides?.own?.currency || '42 silver',
-    vitals: [
-      { id: 'health', label: 'Vitality', value: 92, max: 100, text: '92 / 100', tone: 'health', marker: 'Steady', tooltip: 'Health restores slowly while rested and warm.' },
-      { id: 'stamina', label: 'Stamina', value: 78, max: 100, text: '78 / 100', tone: 'stamina', marker: 'Ready', tooltip: 'Spent by heavy strikes, guarding, and sprinting.' },
-      { id: 'food', label: 'Sustenance', value: 68, max: 100, text: '68 / 100', tone: 'warn', marker: 'Well-fed', tooltip: 'Eat bread, apples, or cooked meat from the pack or hotbar.' },
-      { id: 'warmth', label: 'Warmth', value: 84, max: 100, text: '84 / 100', tone: 'info', marker: 'Dry', tooltip: 'Rain and soaked clothes reduce warmth until sheltered.' },
-    ],
+    vitals,
     attributes: [
       { label: 'Strength', value: '12', mod: '+1', modTone: 'pos', tooltip: 'Melee damage and carry limit.\nBase 11 + Ready 1' },
       { label: 'Endurance', value: '11', tooltip: 'Stamina pool and cold resistance.\nBase 11' },
-      { label: 'Agility', value: '10', tooltip: 'Footwork pace and recovery speed.\nBase 10' },
+      { label: 'Agility', value: '10', tooltip: 'Footwork pace and sprint recovery.\nBase 10' },
       { label: 'Awareness', value: '13', mod: '+2', modTone: 'pos', tooltip: 'Compass clarity and noticing clues.\nBase 11 + Lantern 2' },
     ],
     derived: [
       { label: 'Armour', value: '6', tooltip: 'Mitigates slashing and blunt strikes.' },
       { label: 'Reach', value: '1.8 m', tooltip: 'Equipped melee weapon threat envelope.' },
-      { label: 'Pace', value: '4.6 m/s', tooltip: 'Brisk walking pace on firm road.' },
+      { label: 'Walk / Sprint', value: '4.5 / 7.2 m/s', tooltip: 'Hold Shift to sprint while stamina remains.' },
       { label: 'Light Radius', value: '9 m', tooltip: 'Active lantern illumination radius.' },
       { label: 'Carry Capacity', value: load ? `${load.most.toFixed(1)} kg` : '20.0 kg', tooltip: 'Coat pockets expand maximum load.' },
     ],
     gear,
-    effects: [
-      { id: 'e-rested', name: 'Well Rested', kind: 'buff', duration: '4h left', note: 'Steady stamina recovery on the road.' },
-      { id: 'e-watch', name: 'Lantern Bearer', kind: 'buff', badge: 'Passive', note: 'Dark passages and cellar corners stay readable.' },
-      { id: 'e-chill', name: 'Evening Damp', kind: 'need', badge: 'Mild', note: 'Light chill after dusk outdoors.', remedy: 'Step near a hearth or wear a dry coat.' },
-    ],
+    effects: liveEffects,
     keyHint: 'Hover or focus any stat for breakdown · Click a gear slot to open Pack · Y / Esc: close',
   };
 }
@@ -183,20 +213,23 @@ export function buildSaveSlots(sceneName: string, timeText: string): readonly Sa
 }
 
 export function buildSettingsTabs(
+  pageOptions: EnginePageOptionsLike,
   prefs: CrossroadsUiPrefs,
   apply: (patch: Partial<CrossroadsUiPrefs>) => void,
-  openEngineOptions: () => void,
   resetPrefs: () => void,
+  onEngineUpdated?: () => void,
 ): readonly GameSettingsTab[] {
-  return [
-    {
-      id: 'gameplay',
-      label: 'Gameplay',
-      items: [
+  return buildEngineSettingsTabs(pageOptions, {
+    labels: {
+      accessibility: 'Accessibility & Skin',
+    },
+    appendToTab: {
+      gameplay: [
         {
           kind: 'stepper',
-          id: 'autosave',
+          id: 'crossroads-autosave',
           label: 'Autosave Interval (min)',
+          group: 'Crossroads HUD & Saves',
           description: 'How often Crossroads writes an automatic save slot.',
           min: 1,
           max: 30,
@@ -204,134 +237,34 @@ export function buildSettingsTabs(
           onChange: (v) => apply({ autosaveMinutes: v }),
         },
         {
-          kind: 'cycler',
-          id: 'wedges',
+          kind: 'toggle',
+          id: 'crossroads-wedges',
           label: 'Radial Wedge Ring',
+          group: 'Crossroads HUD & Saves',
           description: 'Show ornamental SVG wedge highlights on the Q command wheel.',
-          value: prefs.showWedges ? 'on' : 'off',
-          options: [
-            { id: 'on', label: 'Shown' },
-            { id: 'off', label: 'Minimal' },
-          ],
-          onChange: (v) => apply({ showWedges: v === 'on' }),
+          value: prefs.showWedges,
+          onLabel: 'Shown',
+          offLabel: 'Minimal',
+          onChange: (v) => apply({ showWedges: v }),
         },
         {
-          kind: 'cycler',
-          id: 'tracker',
+          kind: 'toggle',
+          id: 'crossroads-tracker',
           label: 'HUD Quest Tracker',
+          group: 'Crossroads HUD & Saves',
           description: 'Display pinned objective beside the top-right clock.',
-          value: prefs.showQuestTracker ? 'on' : 'off',
-          options: [
-            { id: 'on', label: 'Shown' },
-            { id: 'off', label: 'Hidden' },
-          ],
-          onChange: (v) => apply({ showQuestTracker: v === 'on' }),
-        },
-        {
-          kind: 'button',
-          id: 'engine-opts',
-          label: 'Engine Options & Keybindings',
-          description: 'Open Rusty Engine’s persistent video, audio, and rebinding menu.',
-          buttonLabel: 'Open Engine Options',
-          onPress: openEngineOptions,
+          value: prefs.showQuestTracker,
+          onLabel: 'Shown',
+          offLabel: 'Hidden',
+          onChange: (v) => apply({ showQuestTracker: v }),
         },
       ],
-      onReset: () => apply({ autosaveMinutes: DEFAULT_CROSSROADS_PREFS.autosaveMinutes, showWedges: true, showQuestTracker: true }),
-    },
-    {
-      id: 'graphics',
-      label: 'Graphics',
-      items: [
-        {
-          kind: 'range',
-          id: 'fov',
-          label: 'Field of View',
-          description: 'Vertical world camera field of view (preview).',
-          min: 55,
-          max: 110,
-          step: 5,
-          value: prefs.worldFov,
-          format: (v) => `${v}°`,
-          onChange: (v) => apply({ worldFov: v }),
-        },
-        {
-          kind: 'select',
-          id: 'res-preset',
-          label: 'UI Scaling Target',
-          description: 'Preview resolution profile for multi-res layout auditing.',
-          value: prefs.resolutionPreset,
-          options: [
-            { value: 'native', label: 'Native Window (Auto)' },
-            { value: '1080p', label: '1080p · Compact' },
-            { value: '1440p', label: '1440p · Balanced' },
-            { value: '4k', label: '4K · High-DPI' },
-            { value: 'locked', label: 'Ultrawide (coming soon)', disabled: true },
-          ],
-          onChange: (v) => apply({ resolutionPreset: v }),
-        },
-        {
-          kind: 'info',
-          id: 'backend',
-          label: 'Renderer',
-          value: 'Vulkan · Servo UI',
-          description: 'All UI overlays render through the Engine’s Servo composition surface.',
-        },
-      ],
-      onReset: () => apply({ worldFov: DEFAULT_CROSSROADS_PREFS.worldFov, resolutionPreset: 'native' }),
-    },
-    {
-      id: 'audio',
-      label: 'Audio',
-      items: [
-        {
-          kind: 'range',
-          id: 'master-vol',
-          label: 'Master Volume',
-          description: 'Overall sound level for gameplay and interface cues.',
-          min: 0,
-          max: 100,
-          step: 5,
-          value: prefs.masterVolume,
-          format: (v) => `${v}%`,
-          onChange: (v) => apply({ masterVolume: v }),
-        },
-        {
-          kind: 'range',
-          id: 'music-vol',
-          label: 'Ambience & Music',
-          description: 'Weather, hearth ambience, and environmental soundbed.',
-          min: 0,
-          max: 100,
-          step: 5,
-          value: prefs.musicVolume,
-          format: (v) => `${v}%`,
-          onChange: (v) => apply({ musicVolume: v }),
-        },
+      accessibility: [
         {
           kind: 'cycler',
-          id: 'ui-audio',
-          label: 'UI Click Feedback',
-          description: 'Audio cues for menu navigation are disabled while muted.',
-          value: 'soft',
-          disabled: true,
-          restriction: 'Audio cues require Engine audio mixer binding.',
-          options: [
-            { id: 'soft', label: 'Subtle' },
-            { id: 'off', label: 'Off' },
-          ],
-          onChange: () => {},
-        },
-      ],
-      onReset: () => apply({ masterVolume: DEFAULT_CROSSROADS_PREFS.masterVolume, musicVolume: DEFAULT_CROSSROADS_PREFS.musicVolume }),
-    },
-    {
-      id: 'accessibility',
-      label: 'Accessibility & Skin',
-      items: [
-        {
-          kind: 'cycler',
-          id: 'skin',
+          id: 'crossroads-skin',
           label: 'UI Theme Skin',
+          group: 'Interface & Skin',
           description: 'Live-swap --worlds-* tokens with zero reload or forked code.',
           value: prefs.preset,
           options: [
@@ -343,9 +276,10 @@ export function buildSettingsTabs(
         },
         {
           kind: 'range',
-          id: 'text-scale',
-          label: 'Text Size',
-          description: 'Independent text scale (0.85× to 1.40×) across all Worlds screens.',
+          id: 'crossroads-text-scale',
+          label: 'UI Text Scale',
+          group: 'Interface & Skin',
+          description: 'Independent text scale (85% to 140%) across all Worlds screens.',
           min: 0.85,
           max: 1.4,
           step: 0.05,
@@ -355,8 +289,9 @@ export function buildSettingsTabs(
         },
         {
           kind: 'cycler',
-          id: 'contrast',
+          id: 'crossroads-contrast',
           label: 'Contrast Mode',
+          group: 'Interface & Skin',
           description: 'High Contrast boosts borders, focus outlines, and text legibility.',
           value: prefs.contrast,
           options: [
@@ -367,8 +302,9 @@ export function buildSettingsTabs(
         },
         {
           kind: 'cycler',
-          id: 'motion',
+          id: 'crossroads-motion',
           label: 'Reduced Motion',
+          group: 'Interface & Skin',
           description: 'Eliminate UI transitions and radial/hover animation scaling.',
           value: prefs.motion,
           options: [
@@ -378,21 +314,21 @@ export function buildSettingsTabs(
           onChange: (v) => apply({ motion: v as WorldsMotionMode }),
         },
         {
-          kind: 'cycler',
-          id: 'cursor-enabled',
+          kind: 'toggle',
+          id: 'crossroads-cursor-enabled',
           label: 'Custom Skinned Cursor',
+          group: 'Pointer & Cursor',
           description: 'Hide OS cursor inside window and render painted gauntleted-dagger & glove cursors.',
-          value: prefs.customCursor ? 'on' : 'off',
-          options: [
-            { id: 'on', label: 'Skinned' },
-            { id: 'off', label: 'OS Default' },
-          ],
-          onChange: (v) => apply({ customCursor: v === 'on' }),
+          value: prefs.customCursor,
+          onLabel: 'Skinned',
+          offLabel: 'OS Default',
+          onChange: (v) => apply({ customCursor: v }),
         },
         {
           kind: 'range',
-          id: 'cursor-size',
+          id: 'crossroads-cursor-size',
           label: 'Cursor Scale',
+          group: 'Pointer & Cursor',
           description: 'Adjust custom in-app cursor size in pixels.',
           min: 28,
           max: 52,
@@ -402,9 +338,18 @@ export function buildSettingsTabs(
           onChange: (v) => apply({ cursorSize: v }),
         },
       ],
-      onReset: resetPrefs,
     },
-  ];
+    extraTabs: [
+      {
+        id: 'accessibility',
+        label: 'Accessibility & Skin',
+        items: [],
+        onReset: resetPrefs,
+      },
+    ],
+    onUpdated: () => onEngineUpdated?.(),
+    onDismissClash: () => onEngineUpdated?.(),
+  });
 }
 
 export const CROSSROADS_CONTROLS_GROUPS: readonly ControlHelpGroup[] = Object.freeze([
@@ -413,6 +358,7 @@ export const CROSSROADS_CONTROLS_GROUPS: readonly ControlHelpGroup[] = Object.fr
     device: 'keyboard',
     rows: [
       { action: 'Move', keys: 'W · A · S · D' },
+      { action: 'Sprint (drains Stamina)', keys: 'Left Shift' },
       { action: 'Look', keys: 'Mouse' },
       { action: 'Jump / Crouch', keys: 'Space / C' },
       { action: 'Interact (Hold for radial)', keys: 'E' },
@@ -422,7 +368,7 @@ export const CROSSROADS_CONTROLS_GROUPS: readonly ControlHelpGroup[] = Object.fr
     title: 'RPG Screens & Actions',
     device: 'keyboard',
     rows: [
-      { action: 'Game Menu (Save, Load, Settings)', keys: 'Esc' },
+      { action: 'Game Menu (Save, Load, Settings, Quit)', keys: 'Esc' },
       { action: 'Quick Command Radial', keys: 'Q', note: 'Hold, point & release — or tap to toggle.' },
       { action: 'Inventory & Equipment', keys: 'I' },
       { action: 'Character Sheet', keys: 'Y / F2' },

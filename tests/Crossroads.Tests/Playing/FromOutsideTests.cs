@@ -53,7 +53,7 @@ public sealed class FromOutsideTests : IDisposable
     public void What_is_not_as_a_script_says_gives_a_picture_too_and_the_program_says_so()
     {
         string file = Path.Combine(folder, "wrong.txt");
-        File.WriteAllLines(file, ["start room", "wait 0.2", "expect wolf-1", "wait 0.1"]);
+        File.WriteAllLines(file, ["start street", "wait 0.2", "expect wolf-1", "wait 0.1"]);
         InAWindow((product, window) =>
         {
             (int code, string said) = window.Run("watch", file, "--at", window.Address, "--pictures", folder);

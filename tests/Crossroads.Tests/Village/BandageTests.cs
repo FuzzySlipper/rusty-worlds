@@ -352,8 +352,9 @@ public sealed class BandageTests
 
     /// <summary>A body has places like everything else that is opened: one drags from it and to it, and what they have lies where they put it, also in a save.</summary>
     [Fact]
-    public void A_body_is_searched_like_a_chest_and_the_pack_keeps_its_places() => Play("village-mortal", stage =>
+    public void A_body_is_searched_like_a_chest_and_the_pack_keeps_its_places() => Play("village", stage =>
     {
+        Assert.Null(stage.Ask(new("mortal", "on")));
         Crossroads.Village.Village village = Of(stage);
         // Beside the stall, where nothing is in the way.
         village.Roster.Walk(village.Keeper, stage.Player.Feet with { Y = 0 } + new Vector3(0, 0, -1.2f), 0);

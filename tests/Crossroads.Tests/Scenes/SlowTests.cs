@@ -52,7 +52,6 @@ public sealed class SlowTests
     [InlineData("raid", "deciding > acting > going after somebody > walking > looking for a way > Engine: Spatial.EvaluateNavigationWaypoint")]
     [InlineData("raid", "deciding > acting > going after somebody > walking > keeping apart")]
     [InlineData("raid", "deciding > sensing > what stands between")]
-    [InlineData("walking", "keeping up the map for walking")]
     public void Walking_has_names_for_its_parts(string scene, string part) => Loaded.InTheWindow(scene, (product, window) =>
     {
         window.Tap(KeyboardControl.KeyT);
@@ -63,8 +62,7 @@ public sealed class SlowTests
 
     [Theory]
     [InlineData("raid")]
-    [InlineData("night")]
-    [InlineData("downpour")]
+    [InlineData("street")]
     public void The_world_goes_on_as_if_nothing_were_timed(string scene)
     {
         Assert.Equal(Lived(timed: false), Lived(timed: true));

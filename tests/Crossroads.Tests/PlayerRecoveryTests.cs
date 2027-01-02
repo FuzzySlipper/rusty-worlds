@@ -153,7 +153,7 @@ public sealed class PlayerRecoveryTests
         StepWalk(player, room.Ground, forward: 1f, steps: 220);
         Assert.Null(player.LastRecovery);
         Assert.True(player.LastStep.Blocked);
-        Assert.InRange(player.Feet.Z, -RoomScene.HalfSize + Tuning.Radius - .05f, -RoomScene.HalfSize + Tuning.Radius + .1f);
+        Assert.InRange(player.Feet.Z, -TestRoom.HalfSize + Tuning.Radius - .05f, -TestRoom.HalfSize + Tuning.Radius + .1f);
 
         // 2. Completely surrounded: stable HeldNoCandidate answer, reported once; recovers when room exists again.
         List<(Vector3, Vector3)> filled = [(new(-6f, -1f, -6f), new(6f, 0f, 6f))];
@@ -349,15 +349,15 @@ public sealed class PlayerRecoveryTests
         for (int i = 0; i < steps; i++) player.Step(frame, Step, obstacles: obstacles, ground: ground, place: Room);
     }
 
-    private static void InTheRoom(Action<IEngineContext, RoomScene, PlayerBody> test)
+    private static void InTheRoom(Action<IEngineContext, TestRoom, PlayerBody> test)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using RoomScene room = new(new Making(engine, new()));
+            using TestRoom room = new(engine);
             using FpsInput input = new(engine, PlayerBody.Reads(Tuning, []));
             using PlayerBody player = new(engine, room.Session, Tuning, input);
-            player.Place(RoomScene.SpawnFeet, 0);
+            player.Place(TestRoom.SpawnFeet, 0);
             test(engine, room, player);
         });
     }

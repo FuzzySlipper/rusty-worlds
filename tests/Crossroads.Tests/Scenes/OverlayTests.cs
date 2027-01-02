@@ -12,13 +12,8 @@ public sealed class OverlayTests
     [Theory]
     [InlineData("raid", "people, bodies, blows, things, grid, ways, days")]
     [InlineData("street", "people, bodies, things, doors, grid, ways")]
-    [InlineData("night", "people, bodies, things, doors, grid, ways, noticing")]
     [InlineData("parish", "people, bodies, blows, things, doors, grid, ways")]
-    [InlineData("wagon", "people, bodies, blows, things, doors, grid, ways")]
     [InlineData("ring", "grid, blows")]
-    [InlineData("barrels", "people, bodies, blows, blasts, doors, grid")]
-    [InlineData("market", "people, bodies, zones, doors, grid, ways")]
-    [InlineData("walking", "doors, grid, ways")]
     public void The_world_goes_on_as_if_nothing_were_drawn(string scene, string overlays)
     {
         Assert.Equal(Lived(drawn: false), Lived(drawn: true));
@@ -43,8 +38,9 @@ public sealed class OverlayTests
     }
 
     [Fact]
-    public void At_night_what_each_has_taken_in_is_the_overlay() => Loaded.InTheWindow("night", (product, window) =>
+    public void At_night_what_each_has_taken_in_is_the_overlay() => Loaded.InTheWindow("street", (product, window) =>
     {
+        Assert.Null(product.Stage.Ask(new("night")));
         window.Update(1);
         Assert.True(product.Console.Do("heads").Done);
         window.Update(2);
@@ -60,7 +56,7 @@ public sealed class OverlayTests
         product.Overlays.Switch("people", true);
         product.Overlays.Switch("grid", true);
         window.Update(2);
-        product.Stage.Start("walking");
+        product.Stage.Start("water");
         window.Update(2);
         Assert.Equal(["grid"], product.Overlays.On);
         product.Stage.Start("street");

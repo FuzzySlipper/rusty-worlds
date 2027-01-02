@@ -12,11 +12,7 @@ public sealed class PaceTests
     [Theory]
     [InlineData("raid")]
     [InlineData("street")]
-    [InlineData("night")]
     [InlineData("parish")]
-    [InlineData("wagon")]
-    [InlineData("downpour")]
-    [InlineData("note")]
     public void The_same_happens_sixty_times_as_fast(string scene)
     {
         (string slow, double played) = Lived(1, 1200);

@@ -37,7 +37,7 @@ public sealed class IslandSaveTests(ITestOutputHelper output)
             return (stage.Saves.In(Saves.ByHand)!.Text, stage.Scene.Where!, stage.Player.Feet, On(stage).Dog!.Feet, Stood(stage), On(stage).Life.Talk.Went().ToArray());
         });
         output.WriteLine($"{where}: {text.Length / 1024f:0} KB");
-        host.Call(_ => stage.Start("room"));
+        host.Call(_ => stage.Start("street"));
         host.Call(_ => Assert.Null(stage.Ask(new("load", To: Saves.ByHand))));
         Loaded.Wait(host, () => stage);
         host.Call(_ =>

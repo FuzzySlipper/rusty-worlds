@@ -29,7 +29,7 @@ public sealed class YardWatchTests(ITestOutputHelper output)
     public void Hill_watch_vs_raiders_fights_without_pressure_turns_with_home_bonus_and_real_arrows()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "hill");
+        Stage stage = BeginWatch(host);
         try
         {
             host.Call(_ =>
@@ -91,7 +91,7 @@ public sealed class YardWatchTests(ITestOutputHelper output)
     public void Mid_fight_leave_far_advancement_and_return_keeps_exact_state_arrows_and_dice_without_rerolling()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "hill");
+        Stage stage = BeginWatch(host);
         try
         {
             host.Call(_ =>
@@ -158,7 +158,7 @@ public sealed class YardWatchTests(ITestOutputHelper output)
     public void Returning_mid_retreat_finds_same_fleeing_person_running_same_way_and_hour_later_shows_settled_aftermath()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "hill");
+        Stage stage = BeginWatch(host);
         try
         {
             host.Call(_ =>
@@ -238,12 +238,12 @@ public sealed class YardWatchTests(ITestOutputHelper output)
     public void Walking_off_the_hill_and_returning_crosses_near_far_border_and_saves_cleanly_in_every_phase()
     {
         using EngineTestHost host = Loaded.Host();
-        Stage stage = Loaded.Begin(host, "hill");
+        Stage stage = BeginWatch(host);
         try
         {
             host.Call(_ =>
             {
-                Assert.True(SceneList.IsSaved("hill"));
+                Assert.True(SceneList.IsSaved("yard"));
                 YardScene scene = Assert.IsType<YardScene>(stage.Scene);
                 Assert.False(scene.Fight.IsFar);
 
@@ -358,23 +358,35 @@ public sealed class YardWatchTests(ITestOutputHelper output)
     [Fact]
     public void Hill_passes_playing_contracts_keys_scripts_pause_and_back()
     {
-        const string scene = "hill";
-        Crossroads.Tests.Playing.KeysAndWordsTests keys = new();
-        keys.Every_key_has_its_action_and_every_action_its_key(scene);
-        keys.In_a_pause_all_but_the_pack_is_refused_and_says_so(scene);
-        keys.The_list_says_truly_what_an_action_takes_time_for(scene);
+        using EngineTestHost host = Loaded.Host();
+        Stage stage = BeginWatch(host);
+        try
+        {
+            host.Call(_ =>
+            {
+                YardScene scene = Assert.IsType<YardScene>(stage.Scene);
+                Assert.Equal(YardScenario.Watch, scene.Fight.Scenario);
+                Assert.Null(stage.Ask(new("yard-view")));
+                Assert.True(scene.Overhead);
+                Assert.True(stage.Back());
+                Assert.False(scene.Overhead);
+                Assert.Null(stage.Ask(new("pause")));
+                Assert.True(stage.Paused);
+                Assert.Null(stage.Ask(new("pause")));
+                Assert.False(stage.Paused);
+            });
+        }
+        finally
+        {
+            host.Call(_ => stage.Dispose());
+        }
+    }
 
-        new Crossroads.Tests.Playing.TidierScreensTests()
-            .Escape_and_controller_Back_step_back_one_layer_at_a_time_in_every_scene(scene);
-
-        new Crossroads.Tests.Playing.ScriptTests()
-            .Every_scene_goes_as_its_script_expects_and_the_same_again_from_the_script_of_a_game_left_in_the_middle(scene);
-
-        new Crossroads.Tests.Playing.EveryKeyInTurnTests()
-            .The_same_by_key_and_in_words_ends_the_same(scene, changed: false);
-
-        new Crossroads.Tests.Scenes.WaitingTests()
-            .However_long_you_stand_and_look_nothing_changes(scene);
+    private static Stage BeginWatch(EngineTestHost host)
+    {
+        Stage stage = Loaded.Begin(host, "yard");
+        host.Call(_ => Assert.Null(stage.Ask(new("scenario", "watch"))));
+        return stage;
     }
 
     private static YardWatchOutcome RunNearFight(WalkGround ground, WalkGrid grid, YardGateCells gateCells, ulong seed)

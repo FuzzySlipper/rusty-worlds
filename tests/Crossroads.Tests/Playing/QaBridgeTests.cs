@@ -117,7 +117,7 @@ public sealed class QaBridgeTests
     }
 
     [Fact]
-    public void Qa_bridge_subprocess_handles_wagon_reports_and_malformed_json_gracefully()
+    public void Qa_bridge_subprocess_handles_street_and_malformed_json_gracefully()
     {
         string outDir = Path.Combine(Path.GetTempPath(), $"crossroads-qa-proc-{Guid.NewGuid():N}");
         try
@@ -131,17 +131,15 @@ public sealed class QaBridgeTests
             };
             start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Crossroads.Words.dll"));
             start.ArgumentList.Add("qa");
-            start.ArgumentList.Add("wagon");
+            start.ArgumentList.Add("street");
             start.ArgumentList.Add("--seed");
-            start.ArgumentList.Add("wagon-proc-1");
+            start.ArgumentList.Add("street-proc-1");
             start.ArgumentList.Add("--out");
             start.ArgumentList.Add(outDir);
 
             using Process process = Process.Start(start)!;
             process.StandardInput.WriteLine("not valid json");
-            process.StandardInput.WriteLine("""{"op":"act","command":"wait 30","requestId":"w1"}""");
-            process.StandardInput.WriteLine("""{"op":"act","command":"go dispatch","requestId":"w2"}""");
-            process.StandardInput.WriteLine("""{"op":"act","command":"read dispatch","requestId":"w3"}""");
+            process.StandardInput.WriteLine("""{"op":"act","command":"wait 0.5","requestId":"w1"}""");
             process.StandardInput.WriteLine("""{"op":"observe"}""");
             process.StandardInput.WriteLine("""{"op":"close"}""");
             process.StandardInput.Close();
@@ -152,18 +150,16 @@ public sealed class QaBridgeTests
             Assert.Equal(0, process.ExitCode);
 
             string[] lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            Assert.Equal(6, lines.Length);
+            Assert.Equal(4, lines.Length);
 
             // Malformed line returns ok:false without crashing the session.
             using (JsonDocument badDoc = JsonDocument.Parse(lines[0]))
                 Assert.False(badDoc.RootElement.GetProperty("ok").GetBoolean());
 
-            // Observe after reading dispatch carries the stale report with zero live-position leakage.
-            using (JsonDocument obsDoc = JsonDocument.Parse(lines[4]))
+            using (JsonDocument obsDoc = JsonDocument.Parse(lines[2]))
             {
                 Observation obs = Observation.FromJson(obsDoc.RootElement.GetProperty("observation").GetRawText());
-                Assert.Contains(obs.Reports, r => r.Kind == "report" && r.Matter == "wagon");
-                Assert.DoesNotContain("heading north", lines[4], StringComparison.OrdinalIgnoreCase);
+                Assert.Equal("street", obs.Scene);
             }
 
             Assert.Empty(File.ReadAllLines(Path.Combine(outDir, "violations.jsonl")));
@@ -200,62 +196,6 @@ public sealed class QaBridgeTests
         Observation peek = Observation.FromJson(peekDoc.RootElement.GetProperty("observation").GetRawText());
         Assert.Equal("yard", peek.Scene);
         Assert.Empty(peek.Changes);
-    }
-
-    [Fact]
-    public void Qa_bridge_wagon_travel_surfaces_while_held_choices_and_help_returns_text()
-    {
-        string outDir = Path.Combine(Path.GetTempPath(), $"crossroads-qa-wagon-travel-{Guid.NewGuid():N}");
-        try
-        {
-            string input = string.Join('\n',
-            [
-                """{"op":"act","command":"help travel","requestId":"h1","acknowledge":true}""",
-                """{"op":"act","command":"travel forward","requestId":"t1","acknowledge":true}""",
-                """{"op":"act","command":"travel step-down","requestId":"t2","acknowledge":true}""",
-                """{"op":"close"}""",
-            ]) + "\n";
-
-            using StringReader reader = new(input);
-            using StringWriter stdout = new();
-            using StringWriter stderr = new();
-
-            int exitCode = QaBridge.Run(new QaBridgeOptions(Scene: "wagon", Seed: "wagon-travel-1", OutDir: outDir), reader, stdout, stderr);
-            Assert.Equal(0, exitCode);
-
-            string[] lines = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            Assert.Equal(4, lines.Length);
-
-            // help travel returns full help text on RequestStatus.Came.
-            using (JsonDocument helpDoc = JsonDocument.Parse(lines[0]))
-            {
-                string came = helpDoc.RootElement.GetProperty("request").GetProperty("came").GetString() ?? "";
-                Assert.Contains("travel", came, StringComparison.OrdinalIgnoreCase);
-                Assert.Contains("step-down", came, StringComparison.OrdinalIgnoreCase);
-            }
-
-            // While travelling (heldBy=travelling), Plain+WhileHeld choices (travel halt, travel step-down) are advertised available!
-            using (JsonDocument travelDoc = JsonDocument.Parse(lines[1]))
-            {
-                Observation obs = Observation.FromJson(travelDoc.RootElement.GetProperty("observation").GetRawText());
-                Assert.Equal("travelling", obs.Holds.HeldBy);
-                Assert.Contains(obs.Actions, a => a.Command == "travel step-down" && a.Available);
-                Assert.Contains(obs.Actions, a => a.Command == "travel halt" && a.Available);
-            }
-
-            // Stepping down clears travelling with zero violations!
-            using (JsonDocument stepDownDoc = JsonDocument.Parse(lines[2]))
-            {
-                Observation obs = Observation.FromJson(stepDownDoc.RootElement.GetProperty("observation").GetRawText());
-                Assert.Null(obs.Holds.HeldBy);
-            }
-
-            Assert.Empty(File.ReadAllLines(Path.Combine(outDir, "violations.jsonl")));
-        }
-        finally
-        {
-            if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
-        }
     }
 
     [Fact]

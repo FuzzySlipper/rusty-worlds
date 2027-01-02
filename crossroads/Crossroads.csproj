@@ -32,8 +32,6 @@
     <AssemblyMetadata Include="Engine" Value="$(RustyEnginePackageVersion)" />
     <!-- In the program itself, so that they are there in a test and when it is played in words. water-pictures.py makes them. -->
     <EmbeddedResource Include="Island/*.png" LogicalName="%(Filename)%(Extension)" />
-    <!-- The same for the thunder. thunder-sounds.py makes it. -->
-    <EmbeddedResource Include="Causeway/*.ogg" LogicalName="%(Filename)%(Extension)" />
     <!-- What the small cubes are made of. The Voxel Lab edits it, as it does the models. -->
     <EmbeddedResource Include="models/surfaces.json" LogicalName="surfaces.json" />
     <EmbeddedResource Include="Bodies/moves.json" LogicalName="moves.json" />
@@ -44,6 +42,7 @@
     <RustyEngineProductInputIntent Include="crossroads.hotbar" Value="payload:crossroads.hotbar.v1" />
     <RustyEngineProductInputIntent Include="crossroads.back" Value="payload:crossroads.back.v1" />
     <RustyEngineProductInputIntent Include="crossroads.controls" Value="payload:crossroads.controls.v1" />
+    <RustyEngineProductInputIntent Include="crossroads.quit" Value="payload:crossroads.quit.v1" />
     <RustyEngineProductInputIntent Include="worlds.commands" Value="payload:worlds.commands.v1" />
     <RustyEngineProductInputIntent Include="worlds.map" Value="payload:worlds.map.v1" />
     <RustyEngineProductInputIntent Include="worlds.journal" Value="payload:worlds.journal.v1" />

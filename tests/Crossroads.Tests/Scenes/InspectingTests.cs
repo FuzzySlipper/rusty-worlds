@@ -1,7 +1,5 @@
 using System.Numerics;
-using Crossroads.Causeway;
 using Crossroads.Scenes;
-using Crossroads.Wagon;
 using Rusty.Engine.Debugging;
 using Rusty.Engine;
 using Rusty.Engine.Input;
@@ -18,10 +16,7 @@ public sealed class InspectingTests
     [Theory]
     [InlineData("raid")]
     [InlineData("street")]
-    [InlineData("night")]
     [InlineData("parish")]
-    [InlineData("wagon")]
-    [InlineData("note")]
     public void The_world_goes_on_as_if_nobody_had_asked(string scene)
     {
         Assert.Equal(Lived(asks: false), Lived(asks: true));
@@ -50,10 +45,7 @@ public sealed class InspectingTests
     [Theory]
     [InlineData("village")]
     [InlineData("street")]
-    [InlineData("night")]
     [InlineData("parish")]
-    [InlineData("wagon")]
-    [InlineData("note")]
     public void Asking_about_everybody_adds_nobody_also_right_after_a_save(string scene) => Loaded.InTheWindow(scene, (product, window) =>
     {
         Same();
@@ -74,8 +66,9 @@ public sealed class InspectingTests
     });
 
     [Fact]
-    public void At_night_the_watchman_says_what_he_has_taken_in_what_he_knows_and_at_what_time() => Loaded.InTheWindow("night", (product, window) =>
+    public void At_night_the_watchman_says_what_he_has_taken_in_what_he_knows_and_at_what_time() => Loaded.InTheWindow("street", (product, window) =>
     {
+        Assert.Null(product.Stage.Ask(new("night")));
         window.Tap(KeyboardControl.KeyT);
         Crossroads.Street.Street street = ((Crossroads.Street.StreetScene)product.Stage.Scene).Street;
         InspectDebugModule people = new(() => product.Stage.Scene.Inspector, () => product.Stage.Scene.Minds);
@@ -117,20 +110,5 @@ public sealed class InspectingTests
         Assert.Contains((About.Next, "venom is over at day 1, 10:00"), told);
         Assert.Contains(village.Inspector.Of(keeper).Lines, one => one is { About: About.Does, Line: "holds the post 'stall'" });
         Assert.Contains(village.Inspector.Of(keeper).Lines, one => one.About == About.Next && one.Line.StartsWith("at day 1, ") && one.Line.EndsWith("indoors"));
-    });
-
-    [Fact]
-    public void On_the_mornings_note_the_factor_says_what_they_know_and_when_they_decide_from_far_away() => Loaded.InTheWindow("note", (product, _) =>
-    {
-        Inspector inspector = product.Stage.Scene.Inspector!;
-        Inspected factor = inspector.Of(inspector.Find("factor")!.Value);
-        Assert.Contains(factor.Lines, one => one.About == About.Next && one.Line.StartsWith("they decide at 09:29"));
-        Inspected driver = inspector.Of(inspector.Find("driver")!.Value);
-        Assert.Contains(driver.Lines, one => one.About == About.Does && one.Line.StartsWith("has the reins of wagon"));
-        WagonScene scene = (WagonScene)product.Stage.Scene;
-        double now = scene.Game.Clock.Now;
-        scene.Game.Note!.Knowledge.Learns("factor", new(ClerksNote.Store, ClerksNote.Empty) { At = now }, How.Saw, now);
-        Assert.Contains(inspector.Of(factor.Who).Lines, one => one.About == About.Knows && one.Line.Contains("Saw it"));
-        Assert.DoesNotContain(inspector.Of(driver.Who).Lines, one => one.About == About.Knows);
     });
 }

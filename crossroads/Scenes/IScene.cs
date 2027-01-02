@@ -101,6 +101,9 @@ internal interface IScene : ISightRules, IDisposable
     /// <summary>What the page shows beside the words, in a scene that has more to show, as JSON. Which scene it is for, it says itself.</summary>
     string Panel => "";
 
+    /// <summary>Live player vitals for the gameplay Vitals HUD and Character Sheet, or null for default full vitality.</summary>
+    SceneVitals? Vitals => null;
+
     /// <summary>Takes one step back on something the scene itself has open (such as the ring's look from above). True when something closed.</summary>
     bool Back() => false;
 

@@ -19,10 +19,10 @@ public sealed class PlayerTests
     {
         Walk(player, forward: 1, seconds: 1);
         Assert.True(player.Grounded);
-        Assert.InRange(player.Feet.Z, RoomScene.SpawnFeet.Z - Tuning.Speed - .1f, RoomScene.SpawnFeet.Z - Tuning.Speed / 2);
+        Assert.InRange(player.Feet.Z, TestRoom.SpawnFeet.Z - Tuning.Speed - .1f, TestRoom.SpawnFeet.Z - Tuning.Speed / 2);
 
         Walk(player, forward: 1, seconds: 4);
-        Assert.InRange(player.Feet.Z, -RoomScene.HalfSize + Tuning.Radius - .05f, -RoomScene.HalfSize + Tuning.Radius + .1f);
+        Assert.InRange(player.Feet.Z, -TestRoom.HalfSize + Tuning.Radius - .05f, -TestRoom.HalfSize + Tuning.Radius + .1f);
         Assert.InRange(player.Feet.Y, -.05f, .05f);
     });
 
@@ -32,7 +32,7 @@ public sealed class PlayerTests
         player.LookBy(90, 0);
         Walk(player, forward: 1, seconds: 1);
         Assert.True(player.Feet.X > Tuning.Speed / 2, $"feet at {player.Feet}");
-        Assert.Equal(RoomScene.SpawnFeet.Z, player.Feet.Z, .05f);
+        Assert.Equal(TestRoom.SpawnFeet.Z, player.Feet.Z, .05f);
     });
 
     [Fact]
@@ -381,17 +381,17 @@ public sealed class PlayerTests
 
     private static void InTheRoom(Action<PlayerBody> test) => InTheRoom(Tuning, (_, _, player) => test(player));
 
-    private static void InTheRoom(Action<IEngineContext, RoomScene, PlayerBody> test) => InTheRoom(Tuning, test);
+    private static void InTheRoom(Action<IEngineContext, TestRoom, PlayerBody> test) => InTheRoom(Tuning, test);
 
-    private static void InTheRoom(PlayerTuning tuning, Action<IEngineContext, RoomScene, PlayerBody> test)
+    private static void InTheRoom(PlayerTuning tuning, Action<IEngineContext, TestRoom, PlayerBody> test)
     {
         using EngineTestHost host = EngineTestHost.Create();
         host.Call(engine =>
         {
-            using RoomScene room = new(new Making(engine, new()));
+            using TestRoom room = new(engine);
             using FpsInput input = new(engine, PlayerBody.Reads(tuning, []));
             using PlayerBody player = new(engine, room.Session, tuning, input);
-            player.Place(RoomScene.SpawnFeet, 0);
+            player.Place(TestRoom.SpawnFeet, 0);
             test(engine, room, player);
         });
     }

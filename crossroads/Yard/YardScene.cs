@@ -55,6 +55,7 @@ internal sealed class YardScene : IScene
     private Vector3? seenFrom;
     private bool flown;
     private string? came;
+    private Action<Vector3, float>? movePlayer;
 
     // Shared deep base slab so BoxWorld keeps one SpatialSession alive across all three scenarios and north hill walk-off.
     private static readonly Box[] BaseFloor = [new(new(0, -1.05f, -14f), new(90, 1.0f, 110), new Color(.14f, .16f, .12f, 1)) { IsHidden = true }];
@@ -104,10 +105,18 @@ internal sealed class YardScene : IScene
     public SpatialSession Session => world.Session;
     public WalkGround Ground { get; private set; } = null!;
     public WalkGrid Grid => grid;
-    public Vector3 PlayerFeet { get; }
-    public float PlayerYawDegrees { get; }
+    public Vector3 PlayerFeet { get; private set; }
+    public float PlayerYawDegrees { get; private set; }
     public string Place => Scenes.Keys.Yard;
     public bool Keeps(string underWay) => underWay is YourBlow or YourGuard;
+    public void MovesPlayer(Action<Vector3> withOrigin, Action<Vector3, float> to) => movePlayer = to;
+
+    public SceneVitals Vitals => new(
+        Health: Math.Round(Math.Clamp(Fight.PlayerHealth, 0f, YardFight.PlayerMaxHealth), 1),
+        MaxHealth: YardFight.PlayerMaxHealth,
+        Effects: Fight.PlayerGuardActive
+            ? [new("guarding", "Guarding", "buff", Tooltip: "Weapon raised to deflect incoming blows.")]
+            : null);
 
     public bool Back()
     {
@@ -502,6 +511,15 @@ internal sealed class YardScene : IScene
     {
         if (Fight.Scenario == scenario) return;
         BuildScenario(scenario, saved: null, seed: Fight.Seed);
+        PlayerFeet = scenario switch
+        {
+            YardScenario.Watch => YardMap.HillPlayerStart,
+            YardScenario.Wolves => YardMap.RoadPlayerStart,
+            _ => YardMap.PlayerStart,
+        };
+        PlayerYawDegrees = scenario == YardScenario.Watch ? YardMap.HillPlayerYawDegrees : 0f;
+        looking = scenario == YardScenario.Watch ? Vector3.UnitZ : -Vector3.UnitZ;
+        movePlayer?.Invoke(PlayerFeet, PlayerYawDegrees * MathF.PI / 180f);
     }
 
     private void ClearScenarioOwned()
@@ -552,7 +570,7 @@ internal sealed class YardScene : IScene
         grid?.Invalidate();
         grid = isFarmyard ? world.WaysOf(1, .5f, gateCells) : world.WaysOf(1, .5f);
         if (isFarmyard)
-            grid.Derive(new(-14f, -1f, -38f), new(14f, 7f, 18f));
+            grid.Derive(new(-17f, -1f, -38f), new(17f, 7f, 18f));
         else
             grid.Derive(new(-15f, -1f, -18f), new(15f, 3f, 16f));
 

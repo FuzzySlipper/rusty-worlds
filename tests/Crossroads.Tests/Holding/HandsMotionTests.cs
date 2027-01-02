@@ -317,7 +317,7 @@ public sealed class HandsMotionTests
     [Fact]
     public void Other_scenes_including_ring_and_street_stay_at_zero_motion_and_feel_debug_controls_work()
     {
-        foreach (string other in (string[])["ring", "street", "room"])
+        foreach (string other in (string[])["ring", "street", "water"])
         {
             Loaded.Play(other, stage =>
             {
