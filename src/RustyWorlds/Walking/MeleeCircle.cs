@@ -16,6 +16,13 @@ namespace RustyWorlds.Walking;
 /// <param name="PatienceSeconds">How long a slot holder may go without its target in reach before it gives the slot up to one waiting.</param>
 public sealed record MeleeCircleTuning(int Slots, float Gap, float WaitMargin, float Approach, float KeepPace, float PatienceSeconds)
 {
+    /// <summary>
+    /// When true and <see cref="MeleeClaim.TargetForward"/> is supplied, an attacker picking a new slot prefers a free
+    /// reachable slot in front of the target rather than behind them, without shuffling an already-held slot when the
+    /// target turns.
+    /// </summary>
+    public bool PreferInFront { get; init; }
+
     public MeleeCircleTuning Validate()
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(Slots, 1);
@@ -43,6 +50,24 @@ public readonly record struct MeleeClaim(MeleeBody Attacker, MeleeBody Target, f
     /// slot there if nobody else's body is in it.
     /// </summary>
     public Vector3? At { get; init; }
+
+    /// <summary>
+    /// Which way the target faces across the floor (horizontal vector), used when <see cref="MeleeCircleTuning.PreferInFront"/>
+    /// is enabled so new slots prefer the target's front side. Ignored when null or zero horizontally.
+    /// </summary>
+    public Vector3? TargetForward { get; init; }
+
+    /// <summary>
+    /// Optional preferred angle around the target (in radians, matching <see cref="MathF.Atan2"/> on Z, X) for coordinated
+    /// group positioning such as flanking or covering. Null keeps the attacker's own bearing.
+    /// </summary>
+    public float? PreferredBearing { get; init; }
+
+    /// <summary>
+    /// When true, places the attacker on the waiting ring instead of taking a close melee slot (for example a group member
+    /// holding ready as <c>Next</c>).
+    /// </summary>
+    public bool WaitOnly { get; init; }
 }
 
 public enum MeleeTurnKind
@@ -207,6 +232,7 @@ public sealed class MeleeCircle : IMeleeTurns
         using Timing timing = timedAs.Time();
         if (!float.IsFinite(claim.Reach) || claim.Reach <= 0f) throw new ArgumentOutOfRangeException(nameof(claim), "A reach is finite and more than nothing.");
         if (!float.IsFinite(claim.MeasuredShort)) throw new ArgumentOutOfRangeException(nameof(claim), "MeasuredShort is finite.");
+        if (claim.PreferredBearing is float preferred && !float.IsFinite(preferred)) throw new ArgumentOutOfRangeException(nameof(claim), "PreferredBearing is finite.");
         (MeleeBody attacker, MeleeBody target, ulong step) = (claim.Attacker, claim.Target, claim.Step);
         if (!claimants.TryGetValue(attacker.Id, out Claimant known) || known.Target != target.Id)
         {
@@ -225,6 +251,8 @@ public sealed class MeleeCircle : IMeleeTurns
         Vector3 offset = (attacker.Feet - target.Feet) with { Y = 0f };
         float distance = offset.Length();
         float bearing = distance > .0001f ? MathF.Atan2(offset.Z, offset.X) : Bodies.ApartAngle(attacker.Id);
+        float searchBearing = claim.PreferredBearing ?? bearing;
+        float? frontAngle = claim.PreferredBearing is null && tuning.PreferInFront ? FrontAngle(claim.TargetForward) : null;
         float halfWidth = HalfWidth(attacker, radius);
 
         // One further off than the waiting ring's outermost queue and Approach is on its way; a holder knocked or left
@@ -241,9 +269,14 @@ public sealed class MeleeCircle : IMeleeTurns
         // One that lost its slot for want of patience takes none again while another claiming now waits for one it can reach.
         bool yielded = waited && was.Yielded;
         bool ground = false;
+        if (claim.WaitOnly && holds)
+        {
+            ring.Holders.Remove(attacker.Id);
+            holds = false;
+        }
         // Whoever strikes from a doorway stands before those behind it, and none of them strikes through it, wherever else
         // it has a place: it has no turn while it stands there, and gives way to the next.
-        bool behind = claim.InReach && Behind(ring, attacker.Id, offset, squeezed: true);
+        bool behind = !claim.WaitOnly && claim.InReach && Behind(ring, attacker.Id, offset, squeezed: true);
         if (behind) ring.Holders.Remove(attacker.Id);
         else if (holds)
         {
@@ -257,8 +290,10 @@ public sealed class MeleeCircle : IMeleeTurns
             }
             else
             {
-                (Arc Arc, Vector3 Point)? kept = claim.At is null && !held.Squeezed && Reaches(target, held.Arc.Angle, radius, attacker.Radius)
-                    ? (new(held.Arc.Angle, halfWidth), OnRing(target, held.Arc.Angle, radius)) : Slot(ring, claim, bearing, radius, halfWidth, ref ground);
+                bool keepHeld = claim.At is null && !held.Squeezed && Reaches(target, held.Arc.Angle, radius, attacker.Radius)
+                    && (claim.PreferredBearing is not float prefHold || MathF.Abs(Difference(held.Arc.Angle, prefHold)) <= MathF.PI * .25f);
+                (Arc Arc, Vector3 Point)? kept = keepHeld
+                    ? (new(held.Arc.Angle, halfWidth), OnRing(target, held.Arc.Angle, radius)) : Slot(ring, claim, searchBearing, radius, halfWidth, ref ground, frontAngle: frontAngle);
                 if (kept is var (arc, point))
                 {
                     ring.Holders[attacker.Id] = new(arc, step, unreached, offset, attacker.Radius, false, held.TookAt, held.EverReached || claim.InReach);
@@ -268,17 +303,17 @@ public sealed class MeleeCircle : IMeleeTurns
         }
         yielded = yielded && AnotherWaits(ring, attacker.Id, step);
         bool shut = behind;
-        if (!holds && !behind && !yielded
+        if (!claim.WaitOnly && !holds && !behind && !yielded
             // One that has an end of an opening is the nearest to that, whoever is nearer the target.
             && (claim.At is not null || Nearest(ring, attacker.Id, distance, claim.InReach, step)))
         {
-            if (ring.Holders.Count < tuning.Slots && Slot(ring, claim, bearing, radius, halfWidth, ref ground) is var (arc, point))
+            if (ring.Holders.Count < tuning.Slots && Slot(ring, claim, searchBearing, radius, halfWidth, ref ground, frontAngle: frontAngle) is var (arc, point))
             {
                 ring.Waiters.Remove(attacker.Id);
                 ring.Holders[attacker.Id] = new(arc, step, 0f, offset, attacker.Radius, false, step, claim.InReach);
                 return new(MeleeTurnKind.Slot, point);
             }
-            if (TryTakeSlot(ring, claim, bearing, radius, halfWidth, distance, ref ground, out ulong victim, out (Arc Arc, Vector3 Point) taken))
+            if (TryTakeSlot(ring, claim, searchBearing, radius, halfWidth, distance, ref ground, frontAngle, out ulong victim, out (Arc Arc, Vector3 Point) taken))
             {
                 ring.Holders.Remove(victim);
                 ring.Waiters.Remove(attacker.Id);
@@ -300,9 +335,9 @@ public sealed class MeleeCircle : IMeleeTurns
         ring.Waiters.Remove(attacker.Id);
         // One that had a place a step ago has ground there. It is looked at once no place is left for it.
         ground = waited && was.Band < Bands;
-        (Arc its, int band) = Place(ring, target, attacker, bearing, waiting, distance, ref ground);
+        (Arc its, int band) = Place(ring, target, attacker, searchBearing, waiting, distance, ref ground);
         if (band == Bands && !ground && !claim.InReach) return ComesRound(ring, claim, offset);
-        if (band == Bands && claim.InReach && ring.Holders.Count < tuning.Slots && !Behind(ring, attacker.Id, offset))
+        if (!claim.WaitOnly && band == Bands && claim.InReach && ring.Holders.Count < tuning.Slots && !Behind(ring, attacker.Id, offset))
         {
             // It reaches its target and has nowhere to wait, as in a doorway. Without a turn it would only stand in the way
             // of the rest, so it strikes from there, though the arc is another's who may strike from elsewhere.
@@ -315,7 +350,7 @@ public sealed class MeleeCircle : IMeleeTurns
         bool standing = waited && was.Standing
             ? off <= tuning.KeepPace && distance >= radius + attacker.Radius
             : off <= tuning.KeepPace * .25f;
-        ring.Waiters[attacker.Id] = new(distance, step, standing, its, band, shut, yielded, claim.InReach);
+        ring.Waiters[attacker.Id] = new(distance, step, standing, its, band, shut || claim.WaitOnly, yielded, claim.InReach);
         return new(MeleeTurnKind.Wait, place, standing);
     }
 
@@ -409,7 +444,7 @@ public sealed class MeleeCircle : IMeleeTurns
     /// allows beside the holders', or, when it already strikes from there, where it stands. Without one,
     /// <paramref name="ground"/> says whether others have it, or there is no ground for one.
     /// </summary>
-    private (Arc Arc, Vector3 Point)? Slot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, ref bool ground, ulong? ignore = null)
+    private (Arc Arc, Vector3 Point)? Slot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, ref bool ground, ulong? ignore = null, float? frontAngle = null)
     {
         Span<Arc> taken = Room(ring.Holders.Count);
         int count = 0;
@@ -422,6 +457,15 @@ public sealed class MeleeCircle : IMeleeTurns
             Arc end = new(MathF.Atan2(off.Z, off.X), MathF.Max(0f, MathF.Asin(claim.Attacker.Radius / far) - EdgeSlack));
             if (!Taken(held, end.Angle, end.HalfWidth)) return (end, at);
         }
+        if (frontAngle is float front)
+        {
+            bool frontGround = ground;
+            if (FreeArc(held, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref frontGround, claim.Attacker.Id, front) is float frontFound)
+            {
+                ground = frontGround;
+                return (new(frontFound, halfWidth), OnRing(claim.Target, frontFound, radius));
+            }
+        }
         if (FreeArc(held, claim.Target, bearing, radius, halfWidth, claim.Attacker.Radius, ref ground, claim.Attacker.Id) is float angle) return (new(angle, halfWidth), OnRing(claim.Target, angle, radius));
         // The ring before it is no ground to stand on, so its place is not there.
         return claim.InReach && !Taken(held, bearing, halfWidth) ? (new(bearing, halfWidth), claim.Attacker.Feet) : null;
@@ -431,7 +475,7 @@ public sealed class MeleeCircle : IMeleeTurns
     /// Lets an attacker already in reach (or clearly nearer by <see cref="TakeMargin"/>) take the slot of a holder that has
     /// never reached its target yet, starting from the furthest such holder whose removal frees a slot for this attacker.
     /// </summary>
-    private bool TryTakeSlot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, float distance, ref bool ground, out ulong takenFrom, out (Arc Arc, Vector3 Point) slot)
+    private bool TryTakeSlot(Ring ring, in MeleeClaim claim, float bearing, float radius, float halfWidth, float distance, ref bool ground, float? frontAngle, out ulong takenFrom, out (Arc Arc, Vector3 Point) slot)
     {
         float ceiling = float.PositiveInfinity;
         ulong lastId = ulong.MaxValue;
@@ -457,7 +501,7 @@ public sealed class MeleeCircle : IMeleeTurns
                 (takenFrom, slot) = (0, default);
                 return false;
             }
-            if (Slot(ring, claim, bearing, radius, halfWidth, ref ground, ignore: victim) is var (arc, point))
+            if (Slot(ring, claim, bearing, radius, halfWidth, ref ground, ignore: victim, frontAngle: frontAngle) is var (arc, point))
             {
                 takenFrom = victim;
                 slot = (arc, point);
@@ -523,7 +567,7 @@ public sealed class MeleeCircle : IMeleeTurns
     /// <paramref name="ground"/> turns true once there is ground for one, taken or not, and that is looked at no further.
     /// A slot is for somebody, and none that they found no way to counts.
     /// </summary>
-    private float? FreeArc(ReadOnlySpan<Arc> taken, MeleeBody target, float bearing, float radius, float halfWidth, float body, ref bool ground, ulong? slotFor = null)
+    private float? FreeArc(ReadOnlySpan<Arc> taken, MeleeBody target, float bearing, float radius, float halfWidth, float body, ref bool ground, ulong? slotFor = null, float? frontAngle = null)
     {
         Round round = new(this, target, bearing, radius, body, ground, slotFor);
         // Every step round the circle, nearest first, and between them each place just beside a taken arc, so a gap
@@ -535,10 +579,10 @@ public sealed class MeleeCircle : IMeleeTurns
             float next = step * SearchStep;
             while (found is null && NearestEdge(taken, bearing, halfWidth, tried, next) is float edge)
             {
-                found = Free(taken, ref round, edge, halfWidth) ? bearing + edge : Free(taken, ref round, -edge, halfWidth) ? bearing - edge : null;
+                found = Free(taken, ref round, edge, halfWidth, frontAngle) ? bearing + edge : Free(taken, ref round, -edge, halfWidth, frontAngle) ? bearing - edge : null;
                 tried = MathF.Abs(edge);
             }
-            found ??= Free(taken, ref round, next, halfWidth) ? bearing + next : step > 0 && Free(taken, ref round, -next, halfWidth) ? bearing - next : null;
+            found ??= Free(taken, ref round, next, halfWidth, frontAngle) ? bearing + next : step > 0 && Free(taken, ref round, -next, halfWidth, frontAngle) ? bearing - next : null;
             tried = next;
         }
         ground = round.Ground;
@@ -558,11 +602,20 @@ public sealed class MeleeCircle : IMeleeTurns
         return nearest;
     }
 
-    private static bool Free(ReadOnlySpan<Arc> taken, ref Round round, float turn, float halfWidth)
+    private static bool Free(ReadOnlySpan<Arc> taken, ref Round round, float turn, float halfWidth, float? frontAngle)
     {
-        bool held = Taken(taken, round.Bearing + turn, halfWidth);
+        float angle = round.Bearing + turn;
+        if (frontAngle is float front && MathF.Abs(Difference(angle, front)) >= MathF.PI * .5f - 1e-4f) return false;
+        bool held = Taken(taken, angle, halfWidth);
         // Beside a held arc the ground is asked about only until some is found.
         return !(held && round.Ground) && round.Allows(turn) && !held;
+    }
+
+    private static float? FrontAngle(Vector3? forward)
+    {
+        if (forward is not Vector3 f) return null;
+        float lengthSq = f.X * f.X + f.Z * f.Z;
+        return lengthSq > 1e-8f ? MathF.Atan2(f.Z, f.X) : null;
     }
 
     private static bool Taken(ReadOnlySpan<Arc> taken, float angle, float halfWidth)
