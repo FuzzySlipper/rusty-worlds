@@ -253,7 +253,7 @@ public sealed class AgentSession : IDisposable
             StartedAt = Math.Round(active.StartedAt, 2),
             FinishedAt = Math.Round(game.Played, 2),
             Took = answer.Took,
-            Came = answer.Came,
+            Came = FormatCame(answer),
             Refused = answer.Refused,
             CutShort = answer.CutShort,
             Happened = answer.Happened,
@@ -376,11 +376,12 @@ public sealed class AgentSession : IDisposable
         {
             List<AvailableAction> list = [];
             HashSet<string> seenCommands = new(StringComparer.Ordinal);
-            bool prioritizeChoices = focus.Mode is InputFocusMode.Screen or InputFocusMode.Modal;
+            bool held = now.HeldBy is not null || focus.Mode == InputFocusMode.Modal;
+            bool prioritizeChoices = held || focus.Mode == InputFocusMode.Screen;
 
-            if (prioritizeChoices) AddChoiceAndTargetlessActions(seenCommands, list);
-            AddTargetActions(now, seenCommands, list);
-            if (!prioritizeChoices) AddChoiceAndTargetlessActions(seenCommands, list);
+            if (prioritizeChoices) AddChoiceAndTargetlessActions(held, seenCommands, list);
+            AddTargetActions(now, held, seenCommands, list);
+            if (!prioritizeChoices) AddChoiceAndTargetlessActions(held, seenCommands, list);
 
             // Keep available actions ahead of unavailable refusals while preserving screen-first / nearest-first order within each tier.
             List<AvailableAction> ordered = new(list.Count);
@@ -398,7 +399,7 @@ public sealed class AgentSession : IDisposable
         return built;
     }
 
-    private void AddTargetActions(Now now, HashSet<string> seenCommands, List<AvailableAction> list)
+    private void AddTargetActions(Now now, bool held, HashSet<string> seenCommands, List<AvailableAction> list)
     {
         // 1. Target-bound actions for things currently in view (nearest first).
         foreach (Shown shown in now.Sees)
@@ -406,7 +407,7 @@ public sealed class AgentSession : IDisposable
             if (!game.Sight.Knows(shown.Name, out Sighting sighting)) continue;
             foreach (PlayerAction action in game.Actions.For(sighting.Thing))
             {
-                if (action.Plain && action.Name != "go") continue;
+                if (action.Plain && action.Name != "go" && !(held && action.WhileHeld)) continue;
                 AddTargetAction(action, sighting, shown, seenCommands, list);
             }
         }
@@ -419,18 +420,18 @@ public sealed class AgentSession : IDisposable
             foreach (PlayerAction action in game.Actions.For(sighting.Thing))
             {
                 if (action.On != ActsOn.WhatIsKnown) continue;
-                if (action.Plain && action.Name != "go") continue;
+                if (action.Plain && action.Name != "go" && !(held && action.WhileHeld)) continue;
                 AddTargetAction(action, sighting, known, seenCommands, list);
             }
         }
     }
 
-    private void AddChoiceAndTargetlessActions(HashSet<string> seenCommands, List<AvailableAction> list)
+    private void AddChoiceAndTargetlessActions(bool held, HashSet<string> seenCommands, List<AvailableAction> list)
     {
-        // 3. Targetless and choice-based non-plain actions (such as pack, reload, eat apple, etc.).
+        // 3. Targetless and choice-based actions (such as pack, reload, eat apple, and Plain+WhileHeld actions like travel while held).
         foreach (PlayerAction action in game.Actions.All)
         {
-            if (action.Plain) continue;
+            if (action.Plain && !(held && action.WhileHeld)) continue;
             if (action.On == ActsOn.Nothing)
             {
                 if (action.NeedsMuch) continue;
@@ -534,6 +535,28 @@ public sealed class AgentSession : IDisposable
             Refused = refusal?.Why,
             Minded = refusal is null && action.Minded?.Invoke(withId) == true,
         });
+    }
+
+    private static string? FormatCame(Answer answer)
+    {
+        if (answer.Refused is not null) return answer.Came;
+
+        // Structured aside replies (help, look <target>, map, compass) carry their payload outside Answer.Came;
+        // surface their player-facing text on RequestStatus.Came so Channel 1 callers see the full reply.
+        if (answer.Commands is not null || answer.About is not null || answer.Map is not null || answer.Points is not null)
+        {
+            string formatted = AnswerWords.Of(answer);
+            if (!string.IsNullOrWhiteSpace(formatted)) return formatted;
+        }
+
+        if (answer.Offers is { Count: > 0 } offers)
+        {
+            string lines = string.Join('\n', offers.Select(offer =>
+                $"  {offer.Line}: {offer.Says}{(offer.Refused is string why ? $" [unavailable: {why}]" : "")}"));
+            return string.IsNullOrWhiteSpace(answer.Came) ? lines : $"{answer.Came}\n{lines}";
+        }
+
+        return answer.Came;
     }
 
     private static string Short(string says) =>

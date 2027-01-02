@@ -786,6 +786,75 @@ public sealed class AgentQaLoopTests
         Assert.Contains("Blocked by terrain or geometry", geometry.Came, StringComparison.Ordinal);
     });
 
+    [Fact]
+    public void While_held_plain_actions_surface_during_holds_and_prevent_focus_softlock() => YardGame.Play(South, game =>
+    {
+        // Mirrors WagonScene's travel verb: Plain = true, WhileHeld = true, On = ActsOn.AChoice.
+        game.Actions.Add(new("journey", "Continues or leaves the journey.", asked =>
+        {
+            if (asked.To == "leave") game.Asks = false;
+        })
+        {
+            Plain = true,
+            WhileHeld = true,
+            On = ActsOn.AChoice,
+            NeedsOne = true,
+            Choices = () => ["on", "leave"],
+        });
+
+        using QaRunner runner = new(game, oracles: [QaOracles.NoFocusSoftlock()]);
+
+        // Outside a hold, Plain = true actions stay omitted from Observation.Actions.
+        Observation worldObs = runner.Observe();
+        Assert.DoesNotContain(worldObs.Actions, a => a.Verb == "journey");
+
+        // While held, Plain + WhileHeld actions surface as available and prevent a false focus softlock!
+        game.Asks = true;
+        Observation heldObs = runner.Observe();
+        Assert.Equal(InputFocusMode.Modal, heldObs.Focus.Mode);
+        Assert.Contains(heldObs.Actions, a => a.Command == "journey on" && a.Available);
+        Assert.Contains(heldObs.Actions, a => a.Command == "journey leave" && a.Available);
+        Assert.Empty(runner.CheckInvariants("held-with-whileheld-choices"));
+
+        // Executing the advertised exit clears the hold cleanly.
+        QaStepResult left = runner.Run("journey leave", game.Step);
+        Assert.Equal(RequestOutcome.Completed, left.Action.Request.Outcome);
+        Assert.Empty(left.Violations);
+        Assert.Equal(InputFocusMode.World, runner.Observe().Focus.Mode);
+    });
+
+    [Fact]
+    public void Structured_asides_populate_request_status_came_for_help_and_look_target() => YardGame.Play(South, game =>
+    {
+        game.Yard.Put("keeper", new(0, 0, 3));
+        using AgentSession agent = new(game);
+
+        ActionResult helpAll = agent.Act("help", game.Step);
+        Assert.Equal(RequestOutcome.Completed, helpAll.Request.Outcome);
+        Assert.Contains("strike", helpAll.Request.Came ?? "", StringComparison.OrdinalIgnoreCase);
+
+        ActionResult helpStrike = agent.Act("help strike", game.Step);
+        Assert.Contains("Strikes at someone", helpStrike.Request.Came ?? "", StringComparison.OrdinalIgnoreCase);
+
+        ActionResult lookKeeper = agent.Act("look keeper", game.Step);
+        Assert.Contains("keeper", lookKeeper.Request.Came ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("north", lookKeeper.Request.Came ?? "", StringComparison.OrdinalIgnoreCase);
+    });
+
+    [Fact]
+    public void Stuck_walk_oracle_does_not_retrigger_on_subsequent_non_walk_commands() => YardGame.Play(South, game =>
+    {
+        using QaRunner runner = new(game, oracles: [QaOracles.NoStuckOrOutOfPlaceActors(flagPlayerStuck: true)]);
+        game.Caught = true;
+
+        QaStepResult stuck = runner.Run("go north 2", game.Step);
+        Assert.Single(stuck.Violations, v => v.Oracle == "no-stuck-or-out-of-place-actors");
+
+        // Subsequent non-walk commands should not re-flag stale GoingState.Stuck.
+        QaStepResult lookAfter = runner.Run("look", game.Step);
+        Assert.Empty(lookAfter.Violations);
+    });
+
     private sealed class SingleTextRules : IJournalRules
     {
         public Text? Find(string id) => id == "dispatch-1" ? new Text("dispatch-1", "Scout Dispatch", "Wagon seen east.") : null;

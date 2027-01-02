@@ -42,11 +42,89 @@ internal static class QaBridge
 
     private static readonly string[] StreetContainers =
     [
-        "stall", "basket", "bag", "barrel", "chest", "shelf", "ring", "hatch",
+        "stall", "basket", "bag", "barrel", "chest", "shelf", "ring", "key", "coins", StreetTales.Box, "hatch",
         Crossroads.Street.Street.CrateLowerId, Crossroads.Street.Street.CrateUpperId,
     ];
 
     private static readonly string[] StreetWitnesses = [Night.Guard, "keeper", "neighbour"];
+
+    /// <summary>Tracks legitimate Street stock creation/consumption causes (hatch lazy fill, fox feeding, player eating).</summary>
+    private sealed class StreetTruthTracker
+    {
+        private bool hatchHadCoins;
+        private bool foxFed;
+        private (string Item, long Count)? pendingEat;
+        private bool pendingEatWasBeforeStep;
+
+        internal void BeforeCommand(Stage stage, string command)
+        {
+            pendingEat = null;
+            pendingEatWasBeforeStep = false;
+            if (stage.Scene is not StreetScene) return;
+            string[] words = command.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (words.Length >= 2 && words[0].Equals("eat", StringComparison.OrdinalIgnoreCase))
+            {
+                long count = 1;
+                if (words.Length >= 3 && long.TryParse(words[^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) && parsed > 0)
+                {
+                    count = parsed;
+                    string item = string.Join('-', words[1..^1]).ToLowerInvariant();
+                    pendingEat = (item, count);
+                }
+                else
+                {
+                    string item = string.Join('-', words[1..]).ToLowerInvariant();
+                    pendingEat = (item, count);
+                }
+                pendingEatWasBeforeStep = true;
+            }
+        }
+
+        internal IReadOnlyList<QaStockCause> CollectCauses(Crossroads.Street.Street street, IReadOnlyList<QaStockEntry> currentStock, IReadOnlyList<QaStockEntry>? previousStock)
+        {
+            List<QaStockCause> causes = [];
+
+            // 1. Hatch fills lazily with 20..29 coins the first time it is opened.
+            ulong hatchCoins = currentStock
+                .Where(s => s.Holder == "hatch" && s.Item == "coin")
+                .Aggregate(0ul, (sum, s) => sum + s.Count);
+            if (!hatchHadCoins && hatchCoins > 0)
+            {
+                hatchHadCoins = true;
+                causes.Add(new QaStockCause("coin", (long)hatchCoins, "hatch-first-open"));
+            }
+
+            // 2. Fox eats 1 bread when Hunger.Fed transitions false -> true (via player 'feed fox' or scavenging).
+            if (street.Roster.TryGet(street.Of("fox"), out Actor? fox) && fox.TryGet(out Hunger? hunger))
+            {
+                if (!foxFed && hunger.Fed)
+                {
+                    foxFed = true;
+                    causes.Add(new QaStockCause("bread", -1, Became.UsedUp));
+                }
+                else if (foxFed && !hunger.Fed)
+                {
+                    foxFed = false;
+                }
+            }
+
+            // 3. Player 'eat <item> [count]' legitimately consumes up to count of that item from player's pack.
+            if (pendingEatWasBeforeStep && pendingEat is (string item, long requested) && previousStock is not null)
+            {
+                long before = previousStock.Where(s => s.Holder == "player" && s.Item == item).Sum(s => (long)s.Count);
+                long after = currentStock.Where(s => s.Holder == "player" && s.Item == item).Sum(s => (long)s.Count);
+                long eaten = before - after;
+                if (eaten > 0 && eaten <= requested)
+                {
+                    causes.Add(new QaStockCause(item, -eaten, Became.UsedUp));
+                }
+            }
+            pendingEatWasBeforeStep = false;
+            pendingEat = null;
+
+            return causes;
+        }
+    }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -99,7 +177,8 @@ internal static class QaBridge
             return 0;
         });
 
-        QaRunner runner = host.Call(_ => BuildRunner(stage, options));
+        StreetTruthTracker streetTracker = new();
+        QaRunner runner = host.Call(_ => BuildRunner(stage, options, streetTracker));
         try
         {
             error.WriteLine($"Crossroads QA bridge ready: scene={options.Scene}{(options.Seed is not null ? $" seed={options.Seed}" : "")}{(outDir is not null ? $" out={outDir}" : "")}");
@@ -115,6 +194,7 @@ internal static class QaBridge
                     host,
                     stage,
                     runner,
+                    streetTracker,
                     trajectoryPath,
                     violationsPath,
                     reproJsonPath,
@@ -155,6 +235,7 @@ internal static class QaBridge
         EngineTestHost host,
         Stage stage,
         QaRunner runner,
+        StreetTruthTracker streetTracker,
         string? trajectoryPath,
         string? violationsPath,
         string? reproJsonPath,
@@ -232,6 +313,7 @@ internal static class QaBridge
 
                     QaStepResult result = host.Call(_ =>
                     {
+                        streetTracker.BeforeCommand(stage, command);
                         QaStepResult stepResult = runner.Run(command, () => stage.Step(StepSeconds), requestId);
                         if (acknowledge && stepResult.Action.Observation.LastEventNumber > 0)
                             runner.Agent.Acknowledge(stepResult.Action.Observation.LastEventNumber);
@@ -307,7 +389,7 @@ internal static class QaBridge
         }
     }
 
-    private static QaRunner BuildRunner(Stage stage, QaBridgeOptions options)
+    private static QaRunner BuildRunner(Stage stage, QaBridgeOptions options, StreetTruthTracker streetTracker)
     {
         QaRunMetadata metadata = new(
             Game: Heading.Now.Game,
@@ -329,11 +411,12 @@ internal static class QaBridge
         };
 
         Histories? histories = stage.Scene.Contents?.Histories;
+        IReadOnlyList<QaStockEntry>? previousStreetStock = null;
         return new QaRunner(
             stage,
             metadata: metadata,
             agentOptions: agentOptions,
-            truth: () => BuildTruth(stage),
+            truth: () => BuildTruth(stage, streetTracker, ref previousStreetStock),
             oracles: QaOracles.Standard(histories, flagPlayerStuck: options.FlagPlayerStuck));
     }
 
@@ -370,24 +453,35 @@ internal static class QaBridge
         return pack is null && worn is null ? null : new PlayerInventorySummary(Pack: pack, Worn: worn);
     }
 
-    private static QaTruth BuildTruth(Stage stage)
+    private static QaTruth BuildTruth(Stage stage, StreetTruthTracker streetTracker, ref IReadOnlyList<QaStockEntry>? previousStreetStock)
     {
         if (stage.Scene is StreetScene streetScene)
         {
             Crossroads.Street.Street street = streetScene.Street;
             List<(string Holder, HoldsThings Container)> containers = [];
-            foreach (string id in StreetContainers)
+            HashSet<string> seenHolders = new(StringComparer.Ordinal);
+            foreach (string id in StreetContainers.Concat(street.Things.Lying))
             {
-                if (street.Contents.TryGet(id, out HoldsThings? box)) containers.Add((id, box));
+                if (seenHolders.Add($"thing:{id}") && street.Contents.TryGet(id, out HoldsThings? box))
+                {
+                    containers.Add((id, box));
+                }
             }
             foreach (ActorId actorId in street.Roster.Here)
             {
                 if (street.Roster.TryGet(actorId, out Actor? actor) && Contents.PackOf(actor) is HoldsThings pack)
-                    containers.Add((street.NameOf(actorId), pack));
+                {
+                    string name = street.NameOf(actorId);
+                    if (seenHolders.Add($"person:{name}")) containers.Add((name, pack));
+                }
             }
+            IReadOnlyList<QaStockEntry> stock = QaTruth.ReadStock(containers, id => id.Value);
+            IReadOnlyList<QaStockCause> causes = streetTracker.CollectCauses(street, stock, previousStreetStock);
+            previousStreetStock = stock;
             return new QaTruth(stage.Played)
             {
-                Stock = QaTruth.ReadStock(containers, id => id.Value),
+                Stock = stock,
+                RecordedCauses = causes,
                 Carried = street.Carrying is Carrying carrying
                     ? QaTruth.ReadCarrying(carrying, street.Things, street.Roster, street.NameOf)
                     : [],

@@ -205,6 +205,7 @@ class PiRpcRunner {
   private suppressNextSettled = false;
   private spiralTimer: NodeJS.Timeout | null = null;
   private wrapUpSent = false;
+  private stopPromise: Promise<void> | null = null;
 
   private readonly opts: CliOptions;
   private readonly log: (m: string) => void;
@@ -444,7 +445,22 @@ class PiRpcRunner {
     return new Promise((resolve) => this.settledWaiters.push(resolve));
   }
 
+  requestWrapUp(reason: string): void {
+    if (this.wrapUpSent || !this.proc || this.proc.killed) return;
+    this.wrapUpSent = true;
+    this.log(`[worlds-pi-agent] requesting wrap-up (${reason})`);
+    this.steer(
+      `${reason}. Please wrap up now: save any final observations to worlds_notes, call worlds_report with your complete QA report, and reply with FINAL_STOP.`,
+    ).catch(() => {});
+  }
+
   async stop(): Promise<void> {
+    if (this.stopPromise) return this.stopPromise;
+    this.stopPromise = this.doStop();
+    return this.stopPromise;
+  }
+
+  private async doStop(): Promise<void> {
     if (this.spiralTimer) {
       clearInterval(this.spiralTimer);
       this.spiralTimer = null;
@@ -454,7 +470,12 @@ class PiRpcRunner {
     await this.abort();
     const proc = this.proc;
     this.proc = null;
-    proc.stdin?.end();
+    if (!proc || proc.killed) return;
+    try {
+      proc.stdin?.end();
+    } catch {
+      // ignore
+    }
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
         try {
@@ -561,6 +582,16 @@ async function main(): Promise<void> {
   const startedAt = Date.now();
   let timedOut = false;
 
+  const wrapLeadSec = opts.timeoutSec >= 180 ? Math.min(75, Math.floor(opts.timeoutSec * 0.15)) : 0;
+  const wrapUpHandle =
+    wrapLeadSec > 0
+      ? setTimeout(() => {
+          if (!fs.existsSync(opts!.interviewPath)) {
+            rpc.requestWrapUp(`Approaching wall-clock timeout (${wrapLeadSec}s remaining)`);
+          }
+        }, (opts.timeoutSec - wrapLeadSec) * 1000)
+      : null;
+
   const timeoutHandle =
     opts.timeoutSec > 0
       ? setTimeout(() => {
@@ -591,6 +622,7 @@ async function main(): Promise<void> {
       if (rpc.toolCalls === before) break;
     }
   } finally {
+    if (wrapUpHandle) clearTimeout(wrapUpHandle);
     if (timeoutHandle) clearTimeout(timeoutHandle);
     await rpc.stop();
   }

@@ -201,4 +201,91 @@ public sealed class QaBridgeTests
         Assert.Equal("yard", peek.Scene);
         Assert.Empty(peek.Changes);
     }
+
+    [Fact]
+    public void Qa_bridge_wagon_travel_surfaces_while_held_choices_and_help_returns_text()
+    {
+        string outDir = Path.Combine(Path.GetTempPath(), $"crossroads-qa-wagon-travel-{Guid.NewGuid():N}");
+        try
+        {
+            string input = string.Join('\n',
+            [
+                """{"op":"act","command":"help travel","requestId":"h1","acknowledge":true}""",
+                """{"op":"act","command":"travel forward","requestId":"t1","acknowledge":true}""",
+                """{"op":"act","command":"travel step-down","requestId":"t2","acknowledge":true}""",
+                """{"op":"close"}""",
+            ]) + "\n";
+
+            using StringReader reader = new(input);
+            using StringWriter stdout = new();
+            using StringWriter stderr = new();
+
+            int exitCode = QaBridge.Run(new QaBridgeOptions(Scene: "wagon", Seed: "wagon-travel-1", OutDir: outDir), reader, stdout, stderr);
+            Assert.Equal(0, exitCode);
+
+            string[] lines = stdout.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.Equal(4, lines.Length);
+
+            // help travel returns full help text on RequestStatus.Came.
+            using (JsonDocument helpDoc = JsonDocument.Parse(lines[0]))
+            {
+                string came = helpDoc.RootElement.GetProperty("request").GetProperty("came").GetString() ?? "";
+                Assert.Contains("travel", came, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("step-down", came, StringComparison.OrdinalIgnoreCase);
+            }
+
+            // While travelling (heldBy=travelling), Plain+WhileHeld choices (travel halt, travel step-down) are advertised available!
+            using (JsonDocument travelDoc = JsonDocument.Parse(lines[1]))
+            {
+                Observation obs = Observation.FromJson(travelDoc.RootElement.GetProperty("observation").GetRawText());
+                Assert.Equal("travelling", obs.Holds.HeldBy);
+                Assert.Contains(obs.Actions, a => a.Command == "travel step-down" && a.Available);
+                Assert.Contains(obs.Actions, a => a.Command == "travel halt" && a.Available);
+            }
+
+            // Stepping down clears travelling with zero violations!
+            using (JsonDocument stepDownDoc = JsonDocument.Parse(lines[2]))
+            {
+                Observation obs = Observation.FromJson(stepDownDoc.RootElement.GetProperty("observation").GetRawText());
+                Assert.Null(obs.Holds.HeldBy);
+            }
+
+            Assert.Empty(File.ReadAllLines(Path.Combine(outDir, "violations.jsonl")));
+        }
+        finally
+        {
+            if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Qa_bridge_street_loose_pickups_and_eating_preserve_item_conservation()
+    {
+        string outDir = Path.Combine(Path.GetTempPath(), $"crossroads-qa-street-cons-{Guid.NewGuid():N}");
+        try
+        {
+            string input = string.Join('\n',
+            [
+                """{"op":"act","command":"go key","requestId":"k1","acknowledge":true}""",
+                """{"op":"act","command":"take key","requestId":"k2","acknowledge":true}""",
+                """{"op":"act","command":"go stall","requestId":"s1","acknowledge":true}""",
+                """{"op":"act","command":"search stall","requestId":"s2","acknowledge":true}""",
+                """{"op":"act","command":"take bread 1","requestId":"s3","acknowledge":true}""",
+                """{"op":"act","command":"eat bread","requestId":"s4","acknowledge":true}""",
+                """{"op":"close"}""",
+            ]) + "\n";
+
+            using StringReader reader = new(input);
+            using StringWriter stdout = new();
+            using StringWriter stderr = new();
+
+            int exitCode = QaBridge.Run(new QaBridgeOptions(Scene: "street", Seed: "street-cons-1", OutDir: outDir), reader, stdout, stderr);
+            Assert.Equal(0, exitCode);
+            Assert.Empty(File.ReadAllLines(Path.Combine(outDir, "violations.jsonl")));
+        }
+        finally
+        {
+            if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
+        }
+    }
 }

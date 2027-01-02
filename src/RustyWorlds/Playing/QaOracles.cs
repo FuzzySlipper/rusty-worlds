@@ -365,7 +365,7 @@ public static partial class QaOracles
 
         public void Check(in QaStepContext context, List<QaViolation> violations)
         {
-            if (flagPlayerStuck && context.Trace?.GoingStateAfter == GoingState.Stuck)
+            if (flagPlayerStuck && context.Trace?.GoingStateAfter == GoingState.Stuck && IsWalkCommand(context.Command))
             {
                 violations.Add(new QaViolation(Name, context.Step, context.Command, "Player became stuck while walking.", context.Action?.Answer.Came));
             }
@@ -389,6 +389,17 @@ public static partial class QaOracles
                     violations.Add(new QaViolation(Name, context.Step, context.Command, $"Actor '{actor.Id}' is out of place in '{actor.Place}'.", actor.Note));
                 }
             }
+        }
+
+        private static bool IsWalkCommand(string? command)
+        {
+            if (string.IsNullOrWhiteSpace(command)) return false;
+            string[] words = Typist.Words(command);
+            if (words.Length == 0) return false;
+            if (words[0].Equals("go", StringComparison.OrdinalIgnoreCase)) return true;
+            return words.Length >= 3
+                && words[0].Equals("within", StringComparison.OrdinalIgnoreCase)
+                && words[2].Equals("go", StringComparison.OrdinalIgnoreCase);
         }
     }
 
