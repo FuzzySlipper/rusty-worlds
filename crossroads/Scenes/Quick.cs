@@ -32,8 +32,8 @@ internal sealed class Quick
     private readonly HeldWay way;
     private readonly Hands? hands;
     private readonly Talking? talking;
-    // The action that opened the radial by holding (Q, E, or Choose), and the single action confirming a minded entry.
-    private InputAction? opener, confirmAction;
+    // The action that opened the radial by holding (Q, E, or Choose), the key action kept for unlocked-page release, and the single action confirming a minded entry.
+    private InputAction? opener, openedAction, confirmAction;
 
     internal Quick(
         Hotbar? bar,
@@ -151,6 +151,16 @@ internal sealed class Quick
         : opener == Keys.Use ? KeyHelp.Buttons(controls, Keys.Use)
         : KeyHelp.Buttons(controls, Keys.Commands);
 
+    /// <summary>Which browser key codes currently act as the opener of the radial (for letting go over an unlocked desktop page).</summary>
+    internal IEnumerable<string> OpenKeys =>
+        openedAction is InputAction action ? KeyHelp.Codes(controls, action.Name) : [];
+
+    /// <summary>
+    /// Releases the C# gameplay opener tracking when pointer unlock hands input to the UI page (`InputClearReason.PointerLockLoss`),
+    /// so the synthesized `Dropped` edge does not slam the radial shut while the player is still physically holding Q or E.
+    /// </summary>
+    internal void KeepOpenForPointerUnlock() => opener = null;
+
     /// <summary>Opens the unified radial on a thing or person's uses from <see cref="Hands.Key"/>.</summary>
     internal void OpenUse(string thing, InputAction? openedBy)
     {
@@ -159,6 +169,7 @@ internal sealed class Quick
         Func<Use, bool>? include = talking is not null && hands.IsPerson(thing) ? use => !talking.HasTopic(thing, use.Verb.Name) : null;
         Ring useRing = Radial.OfUses(hands.ListTitle(thing), hands.Key, out int? defaultSlot, Hands.VerbPlaces, (about, verb) => hands.Words.WouldRefuse(about, verb), hands.Search, include);
         opener = openedBy;
+        openedAction = openedBy;
         confirmAction = null;
         Commands.Open(useRing, held: openedBy is not null, defaultSlot: defaultSlot, onClose: () =>
         {
@@ -172,7 +183,7 @@ internal sealed class Quick
     {
         if (Commands.IsTransient && hands?.Key.Showing is null)
         {
-            (opener, confirmAction) = (null, null);
+            (opener, openedAction, confirmAction) = (null, null, null);
             Commands.Close();
         }
     }
@@ -194,17 +205,20 @@ internal sealed class Quick
                 if (Commands.IsOpen)
                 {
                     opener = null;
+                    openedAction = null;
                     Commands.Back();
                 }
                 else
                 {
                     opener = Keys.Commands;
+                    openedAction = Keys.Commands;
                     Commands.Open(held: true);
                 }
             }
             else if (opener == Keys.Commands)
             {
                 opener = null;
+                openedAction = null;
                 if (one.Edge == ActionEdge.Dropped) Commands.Lose();
                 else refused = Commands.LetGo();
             }
@@ -227,6 +241,7 @@ internal sealed class Quick
         if (!down && Commands.IsOpen && opener is not null && one.Action == opener)
         {
             opener = null;
+            openedAction = null;
             if (one.Edge == ActionEdge.Dropped) Commands.Lose();
             else refused = Commands.LetGo();
             return true;
@@ -253,6 +268,7 @@ internal sealed class Quick
         if (one.Action == Keys.Use || one.Action == Keys.Choose || one.Action == Keys.PickUp)
         {
             opener = null;
+            openedAction = null;
             confirmAction = one.Action;
             refused = Commands.StartConfirm();
             if (!Commands.IsConfirming) confirmAction = null;
@@ -262,6 +278,7 @@ internal sealed class Quick
         {
             if (Commands.Picking is not null) return true;
             opener = null;
+            openedAction = null;
             confirmAction = one.Action;
             refused = Commands.StartConfirm(index);
             if (!Commands.IsConfirming) confirmAction = null;
@@ -270,6 +287,7 @@ internal sealed class Quick
         if (one.Action == Keys.RingBack)
         {
             opener = null;
+            openedAction = null;
             confirmAction = null;
             Commands.Back();
             return true;
@@ -291,7 +309,7 @@ internal sealed class Quick
         Sync();
         if (Commands.Update() is Refusal gone)
         {
-            (opener, confirmAction) = (null, null);
+            (opener, openedAction, confirmAction) = (null, null, null);
             return gone;
         }
         return null;
@@ -303,7 +321,7 @@ internal sealed class Quick
         if (Update() is Refusal gone) return gone;
         if (IsOpen) way.Step(seconds);
         else way.Stop();
-        if (!Commands.IsOpen) (opener, confirmAction) = (null, null);
+        if (!Commands.IsOpen) (opener, openedAction, confirmAction) = (null, null, null);
         if (confirmAction is null || !Commands.IsOpen) return null;
         Refusal? refused = Commands.StepConfirm(seconds);
         if (!Commands.IsConfirming) confirmAction = null;
@@ -313,14 +331,14 @@ internal sealed class Quick
     /// <summary>Forgets what is held, because the keys belong to something else. Whoever still held the ring open has chosen nothing.</summary>
     internal void LetGo()
     {
-        (opener, confirmAction) = (null, null);
+        (opener, openedAction, confirmAction) = (null, null, null);
         way.Stop();
         Commands.Lose();
     }
 
     internal void Close()
     {
-        (opener, confirmAction) = (null, null);
+        (opener, openedAction, confirmAction) = (null, null, null);
         Fills?.Close();
         Commands.Close();
         way.Stop();

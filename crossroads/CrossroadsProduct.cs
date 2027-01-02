@@ -466,8 +466,18 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             if (frame.Movement != Vector2.Zero || yaw != stage.Player.YawDegrees || pitch != stage.Player.PitchDegrees) console.Touched();
             if (!isLast && input[to - 1] is { Kind: InputEventKind.Clear } lost)
             {
-                stage.LoseKeys(lost.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
-                stage.RegainKeys();
+                if (lost.ClearReason is InputClearReason.PointerLockLoss or InputClearReason.ControlRevisionChange
+                    && stage.Quick is { Commands.IsOpen: true } quick)
+                {
+                    // Entering the Ringed control set (ControlRevisionChange) or unlocking the cursor (PointerLockLoss)
+                    // must not slam a held radial shut; keep it open for page keyup/let-go while dropping stale gameplay holds.
+                    quick.KeepOpenForPointerUnlock();
+                }
+                else
+                {
+                    stage.LoseKeys(lost.ClearReason == InputClearReason.FocusLoss ? "another window" : "the window");
+                    stage.RegainKeys();
+                }
             }
             // Escape is the Engine's, which opens its menu with it.
             bool heard = isLast || input[to - 1] is not { Kind: not InputEventKind.Wheel, Edge: InputEdge.Pressed } || input[to - 1] is { Kind: InputEventKind.Key, Keyboard: KeyboardControl.Escape };
@@ -581,7 +591,7 @@ public sealed class CrossroadsProduct : IEngineProduct, IDebugCommandModuleSourc
             ("pack", pages.Pack.Write(values, open, publishedPackSaid, open is null ? "" : stage.Hands!.DoesWhat(open))),
             ("packInMenu", values.Boolean(stage.Scene.PackInMenu)),
             ("controlsPage", values.Boolean(uiControls.IsOpen)),
-            ("commands", pages.Commands.Write(values, quick?.Commands, publishedCommandsSaid, rings ? quick!.KeysHelp : "", rings ? quick!.OpenButtons : null, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", types: !stage.Controls.OnController)),
+            ("commands", pages.Commands.Write(values, quick?.Commands, publishedCommandsSaid, rings ? quick!.KeysHelp : "", rings ? quick!.OpenButtons : null, n => n <= Scenes.Keys.Numbers.Length ? stage.Controls.Label(Scenes.Keys.Numbers[n - 1]) : "", types: !stage.Controls.OnController, openKeys: rings ? quick!.OpenKeys : null)),
             // Show the hotbar tray over the pack or once the player opens filling (B / "Fill the hotbar" / dragging), not cluttering Q over the text log.
             ("filling", pages.Hotbar.Write(values, quick?.Fills, open is not null, (row, place) => row == 0 ? stage.Controls.Label(Scenes.Keys.Numbers[place - 1]) : $"{place}", publishedFillingSaid, fills ? quick!.KeysHelp : "")),
             ("compass", pages.Compass.Write(values, stage.View.IsUp || covered ? null : stage.Compass)),

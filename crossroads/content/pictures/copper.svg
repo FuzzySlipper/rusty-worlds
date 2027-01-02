@@ -1,14 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" stroke-width=".6" stroke-linejoin="round">
-<path fill="#96582f" stroke="#96582f" d="M36.0 53.0L64.0 69.2L64.0 62.1L36.0 45.9Z"/>
-<path fill="#6f4223" stroke="#6f4223" d="M92.0 53.0L64.0 69.2L64.0 62.1L92.0 45.9Z"/>
-<path fill="#cc7840" stroke="#cc7840" d="M64.0 29.7L92.0 45.9L64.0 62.1L36.0 45.9Z"/>
-<path fill="#96582f" stroke="#96582f" d="M64.0 75.6L92.0 91.8L92.0 84.7L64.0 68.5Z"/>
-<path fill="#6f4223" stroke="#6f4223" d="M120.0 75.6L92.0 91.8L92.0 84.7L120.0 68.5Z"/>
-<path fill="#cc7840" stroke="#cc7840" d="M92.0 52.4L120.0 68.5L92.0 84.7L64.0 68.5Z"/>
-<path fill="#96582f" stroke="#96582f" d="M64.0 67.2L92.0 83.4L92.0 76.3L64.0 60.1Z"/>
-<path fill="#6f4223" stroke="#6f4223" d="M120.0 67.2L92.0 83.4L92.0 76.3L120.0 60.1Z"/>
-<path fill="#cc7840" stroke="#cc7840" d="M92.0 44.0L120.0 60.1L92.0 76.3L64.0 60.1Z"/>
-<path fill="#96582f" stroke="#96582f" d="M8.0 82.1L36.0 98.3L36.0 91.2L8.0 75.0Z"/>
-<path fill="#6f4223" stroke="#6f4223" d="M64.0 82.1L36.0 98.3L36.0 91.2L64.0 75.0Z"/>
-<path fill="#cc7840" stroke="#cc7840" d="M36.0 58.8L64.0 75.0L36.0 91.2L8.0 75.0Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs>
+  <radialGradient id="gGlow" cx="50%" cy="46%" r="52%">
+    <stop offset="0%" stop-color="#ffe7a3" stop-opacity=".42"/>
+    <stop offset="100%" stop-color="#ffe7a3" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="gShadow" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#050608" stop-opacity=".42"/>
+    <stop offset="100%" stop-color="#050608" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f2f5fa"/>
+    <stop offset="48%" stop-color="#adb5c2"/>
+    <stop offset="100%" stop-color="#5d6572"/>
+  </linearGradient>
+  <linearGradient id="gBrass" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffea9c"/>
+    <stop offset="50%" stop-color="#cf9b3c"/>
+    <stop offset="100%" stop-color="#785219"/>
+  </linearGradient>
+  <linearGradient id="gSilver" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#ffffff"/>
+    <stop offset="50%" stop-color="#c9cfd9"/>
+    <stop offset="100%" stop-color="#6e7682"/>
+  </linearGradient>
+  <linearGradient id="gCopper" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f0ad82"/>
+    <stop offset="50%" stop-color="#c06b35"/>
+    <stop offset="100%" stop-color="#6b3414"/>
+  </linearGradient>
+  <linearGradient id="gWood" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#b8844c"/>
+    <stop offset="55%" stop-color="#7f542c"/>
+    <stop offset="100%" stop-color="#482c14"/>
+  </linearGradient>
+  <linearGradient id="gLeather" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#a87042"/>
+    <stop offset="100%" stop-color="#57341b"/>
+  </linearGradient>
+  <linearGradient id="gCloth" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#5c7fa3"/>
+    <stop offset="55%" stop-color="#36506e"/>
+    <stop offset="100%" stop-color="#1e2d3f"/>
+  </linearGradient>
+  <radialGradient id="gRed" cx="38%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#f0725b"/>
+    <stop offset="55%" stop-color="#b92d25"/>
+    <stop offset="100%" stop-color="#69120f"/>
+  </radialGradient>
+  <linearGradient id="gBread" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#efc178"/>
+    <stop offset="55%" stop-color="#c27f35"/>
+    <stop offset="100%" stop-color="#7a4618"/>
+  </linearGradient>
+  <radialGradient id="gFlame" cx="50%" cy="62%" r="55%">
+    <stop offset="0%" stop-color="#fffde0"/>
+    <stop offset="42%" stop-color="#ffd24d"/>
+    <stop offset="85%" stop-color="#ea761c"/>
+    <stop offset="100%" stop-color="#c73910" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="gHorn" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f3e8ce"/>
+    <stop offset="60%" stop-color="#c9b489"/>
+    <stop offset="100%" stop-color="#7c6848"/>
+  </linearGradient>
+  <linearGradient id="gSack" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#f0e8d4"/>
+    <stop offset="60%" stop-color="#cbbf9e"/>
+    <stop offset="100%" stop-color="#8b7d5d"/>
+  </linearGradient>
+  <radialGradient id="gGem" cx="36%" cy="32%" r="65%">
+    <stop offset="0%" stop-color="#b8f4ff"/>
+    <stop offset="55%" stop-color="#3798b8"/>
+    <stop offset="100%" stop-color="#17445c"/>
+  </radialGradient>
+  <linearGradient id="gMeat" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#d64f52"/>
+    <stop offset="65%" stop-color="#9e262e"/>
+    <stop offset="100%" stop-color="#5c1319"/>
+  </linearGradient>
+</defs>
+<ellipse cx="64" cy="104" rx="40" ry="9" fill="url(#gShadow)"/>
+      <ellipse cx="52" cy="86" rx="23" ry="10" fill="url(#gCopper)" stroke="#3a1806" stroke-width="3"/>
+      <ellipse cx="76" cy="78" rx="23" ry="10" fill="url(#gCopper)" stroke="#3a1806" stroke-width="3"/>
+      <circle cx="58" cy="54" r="22" fill="url(#gCopper)" stroke="#3a1806" stroke-width="3.2"/>
+      <circle cx="58" cy="54" r="15" fill="none" stroke="#ffd2b0" stroke-width="1.6" opacity=".65"/>
 </svg>
