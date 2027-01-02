@@ -387,6 +387,9 @@ public sealed class YardTests
         new Crossroads.Tests.Playing.ScriptTests()
             .Every_scene_goes_as_its_script_expects_and_the_same_again_from_the_script_of_a_game_left_in_the_middle(scene);
 
+        new Crossroads.Tests.Playing.EveryKeyInTurnTests()
+            .The_same_by_key_and_in_words_ends_the_same(scene, changed: false);
+
         new Crossroads.Tests.Scenes.WaitingTests()
             .However_long_you_stand_and_look_nothing_changes(scene);
     }

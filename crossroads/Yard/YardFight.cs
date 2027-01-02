@@ -246,17 +246,16 @@ internal sealed class YardFight
             EnemyGroup.Rules = YardDefinitions.RaiderGroupRules(tactical);
     }
 
-    internal void YouGuard(bool up, bool tap = false)
+    internal void YouGuard(bool up)
     {
-        if (tap)
+        if (up)
         {
-            PlayerGuarding = false;
+            PlayerGuarding = true;
             PlayerGuardTimer = .25f;
         }
         else
         {
-            PlayerGuarding = up;
-            if (!up) PlayerGuardTimer = 0f;
+            PlayerGuarding = false;
         }
     }
 

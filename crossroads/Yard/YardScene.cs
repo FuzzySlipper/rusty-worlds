@@ -168,8 +168,8 @@ internal sealed class YardScene : IScene
         });
         actions.Add(new(Guards, "Raises or lowers your guard. 'guard up' holds it until 'guard down'.", asked =>
         {
-            if (asked.To is null) Fight.YouGuard(false, tap: true);
-            else Fight.YouGuard(asked.To == "up");
+            Fight.YouGuard(true);
+            if (asked.To != "up") Fight.YouGuard(false);
         })
         { On = ActsOn.AChoice, Choices = static () => ["up", "down"], Takes = YourGuard });
         actions.Add(new(ViewAction, "Switches the overhead view showing each fighter's group part, melee circle place, and active turn.", _ => Overhead = !Overhead) { WhileHeld = true });
